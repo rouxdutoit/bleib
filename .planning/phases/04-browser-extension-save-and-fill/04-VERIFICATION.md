@@ -75,6 +75,8 @@ Browser commands used `PLAYWRIGHT_BROWSERS_PATH=/tmp/bleib-playwright`. Tests co
 
 A real Secret Service smoke check was attempted on a separate D-Bus session with temporary data, runtime and control directories. The host rejected the request with `Failed to query AppArmor policy: Read-only file system`. No successful native keyring round-trip is claimed. The unit regression covers subprocess byte preservation; native installer/keyring acceptance remains open. This check did not use the person's keyring.
 
+The follow-up lean pass removed the extension’s unused per-fact suggestion/mute handlers, manual pairing-code handler and obsolete prompt copy. The owner’s optional rules, CLI setup and native pairing contracts remain exercised and supported. Knip found no unused wallet files or direct dependencies after the additions.
+
 ## Remaining release decisions
 
 - Establish supported Linux distributions and test graphical installation, login startup, lock/unlock, recovery and upgrades there. Rebuild the release installer with the published Chrome extension ID.
