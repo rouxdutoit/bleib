@@ -55,3 +55,11 @@ The owner socket trusts the OS account. Credentialed MCP/browser agents cannot u
 The private owner socket continues to trust software running under the wallet's OS account, including headless CLI workflows. An unlocked wallet's browser handoff uses a one-minute, one-use ticket in a private file. The public unlock path limits failed attempts per session and admits up to two guest verifications at a time. A private-socket unlock can still proceed.
 
 Browser projection permits residence only for a small list of recognized place names. An unfamiliar place can stay in the wallet for review. The extension registers provider scripts only after affirmative consent in extension-owned Settings or popup. Firefox declares data transmitted to the native wallet, including draft and visible memory content.
+
+## Third security review revision
+
+The daemon applies one bounded exponential backoff across failed guest HTTP unlocks. A successful browser unlock clears that delay. The private owner socket and socket-issued browser handoffs have their own admission path. A handoff redeemed while locked still requires the passphrase. Desktop opens a loopback page and shows a one-time code in a private dialog. `bleib ui --browser-code` provides the same fallback in a terminal, and plain `bleib ui` keeps the private-file path. Native acceptance of desktop code dialogs and sandboxed browser packages remains open.
+
+Unmarked wallets with no legacy keyring items keep their existing recovery kit. Before a legacy rotation, warn in English or German that the old kit will stop working for the upgraded wallet and the replacement will be shown once. An interrupted rotation still resumes its cleanup.
+
+Settings can withdraw browser consent. This stops provider scripts in open tabs and unregisters them for future tabs. Re-consent resumes after a reload. Per-site mute pauses quiet saving and quiet filling. First-run copy explains the addition of allowed facts to drafts. Native signed Firefox consent and withdrawal, the AMO ID claim and the macOS caller authentication gate remain release checks.

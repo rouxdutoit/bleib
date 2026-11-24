@@ -4,7 +4,38 @@
 
 ## Security review dispositions
 
-### Second review
+### Third review
+
+The independent review of `fb8ee8e` confirmed the N2 ticket protection, N3 rotation, N6, N7 and the first-run consent gate. The dispositions below cover the remaining gaps found in those paths.
+
+| Finding | Disposition and commit | Regression evidence |
+| --- | --- | --- |
+| **N5 · Guest throttle and lockout** | **Fixed**, `6519e87`. Failed guest HTTP unlocks share a daemon-wide backoff of 1, 2, 4 seconds and so on, capped at a minute. New sessions share the same delay, and a successful HTTP unlock resets it. Up to two guest verifications can be pending. The private owner socket stays exempt, and a browser session redeemed from a socket-issued handoff can still submit the passphrase when guest slots are occupied or the guest delay is active. | `quiet-memory.test.ts` checks the growing delay across fresh sessions, reset on success, wallet still locked at handoff redemption, and browser and socket unlock with both guest slots occupied. |
+| **N2 · Sandboxed browser handoff** | **Fixed in the launcher**, `f7dd96c`. The desktop opens the loopback URL and displays a one-time browser code in its own dialog. `bleib ui --browser-code` displays the code in a terminal. The browser opener receives only the URL and dialog processes receive the code on stdin. Codes expire after a minute, are consumed by a same-origin POST and are cleared by wallet lock. Plain `bleib ui` still offers the private-file handoff. | `desktop-security.test.ts` checks Linux and macOS opener arguments, `keyring-process.test.ts` checks stdin, and `browser-extension.test.ts` checks code secrecy, cross-site rejection, replay, expiry and lock. `wallet/test/browser/phase3.mjs` covers private-file and code redemption in clean Chromium contexts. Real snap/Flatpak browsers and macOS default-browser dispatch still need native acceptance. |
+| **N3 · CLI wallet recovery kit** | **Fixed**, `564bdb2`. Desktop setup keeps the existing recovery kit when the legacy keyring entries are absent. With legacy entries, an English or German confirmation explains that the old kit will stop working for the upgraded wallet and a new kit will be shown once. Existing interrupted rotations resume cleanup. | `desktop-security.test.ts` recovers a CLI wallet with the original kit on both mocked OS paths and checks the English warning, German cancellation, successful rotation and recovery-only legacy item. `keyring-process.test.ts` checks the macOS presence-only probe's found, missing and error responses. |
+| **Browser consent withdrawal and site mute** | **Fixed**, `ab4e6ff`. Settings can clear consent, unregister provider scripts and stop scripts in existing ChatGPT, Claude and Gemini tabs. The per-site checkbox pauses quiet saving and filling. Allowing access again and reloading provider tabs resumes the existing pairing. A wallet operation already dispatched can finish. | `extension/test/unit.mjs` checks registration ordering, cleanup and retained mute settings. Chromium `pauseAndWithdraw` checks saving and filling under mute and withdrawal, detachment in open tabs, unregistered scripts, and restored filling after re-consent in English and German. `f4a7261` exercises withholding insertion when a wallet reply arrives after withdrawal. |
+| **First-run consent wording** | **Fixed**, `2aabbd2`. The first-run dialog explains that bleib can add short facts to the draft before the person sends it, with their permission. | Chromium `providerConsent` checks that the new English and German sentence appears in both Settings and the popup before consent. |
+| **Firefox listing disclosure** | **Recorded**, `8b75d5e`. The extension README's release checklist explains that declared categories go to bleib on this device and that relevant facts can be added to the AI draft when permitted. | `extension/test/unit.mjs` checks both statements in the release section and the built manifest's declared categories. |
+
+#### Third-round checks
+
+| Exact command | Result |
+| --- | --- |
+| `npm --prefix wallet test -- --maxWorkers=2` | **91/91 wallet tests**, 12 files, Node 24.22.2. |
+| `cd wallet && npm exec --offline --yes --package=node@20.0.0 -- node ./node_modules/vitest/vitest.mjs run --maxWorkers=2` | **91/91 wallet tests**, 12 files, Node 20.0.0. Node emitted its experimental X25519 Web Crypto warning. |
+| `npm --prefix extension test` | **14/14 extension tests**. |
+| `PLAYWRIGHT_BROWSERS_PATH=/tmp/bleib-playwright npm run test:browser --prefix wallet` | **48 Chromium axe scans**, **4 private-file handoffs**, **4 one-time code handoffs**, zero violations. |
+| `PLAYWRIGHT_BROWSERS_PATH=/tmp/bleib-playwright npm run test:browser --prefix extension` | **45 Chromium end-to-end flows**, **115 Chromium axe scans**, **32 Firefox axe scans**, zero violations. |
+| `npm --prefix wallet run lint`, `npm --prefix wallet run typecheck`, `npm --prefix extension run typecheck` | Passed. |
+| `swiftc -frontend -parse wallet/desktop/keychain.swift` | Syntax passed. |
+
+#### Third-round release gates
+
+- **macOS (N4)** requires a dedicated signed caller before the Keychain helper can be distributed, Developer ID signing and notarization, and on-device acceptance for Keychain lookup, presence, mutations, absence and cancellation. Swift syntax and mocked subprocess behavior were checked on Linux.
+- **Native desktop** still needs Linux Zenity and Secret Service acceptance, snap/Flatpak loopback and native-messaging checks, and macOS default-browser and AppKit dialog acceptance. Headless fixtures verify loopback redemption without an OS opener.
+- **Firefox** still requires claiming `bleib@bleib.dev` on AMO, a signed install, and consent/withdrawal checks on the signed Firefox extension's owned settings surface. Chromium exercises that surface here. Firefox fixtures check fresh and pre-consented provider-page behavior.
+
+### Second review (historical)
 
 The independent re-review of `f876465..7a87742` confirmed the earlier fixes for C1 on loopback HTTP and H2, M1, M2, L1, L2, L4, L5, L7, L8 and L9. C1 remains closed on loopback HTTP. H1 remains closed for new data and secrets at rest on Linux. Recovery and receipt data remain encrypted at rest, Linux keeps no new unlock or recovery secrets in the login keyring, and every HTTP recovery export requires the passphrase. The owner socket still trusts programs running under the wallet's OS account. On macOS, caller authentication remains an explicit release gate.
 
