@@ -8,7 +8,7 @@ Read [the project scope](.planning/PROJECT.md) and the current phase's CONTEXT b
 - Remove dead code and commented-out code. Record deferred work in the phase CONTEXT.
 - Use names to describe what the code does. Use comments to explain why a choice matters.
 - Keep user-facing errors to one plain sentence. Keep extension copy in English and German, using “du” in German.
-- Treat provider content as untrusted text. Keep notes and receipts in the encrypted wallet. Require approval per AI, kind and destination, and commit receipts before disclosures.
+- Treat provider content as untrusted text. Keep notes and receipts in the encrypted wallet. Select the relevant minimum locally. Ask on the first disclosure to an AI and for each sensitive disclosure, including owner-private kinds and uncertain classifications. Commit receipts before disclosures.
 - Each principle has a test or review check that can fail the change. Use lint and static analysis for dead code, type checking for contracts, and focused tests for behavior and trust boundaries. Review module boundaries, function size, comments and copy in the diff.
 - Keep automated tests offline and use dedicated test accounts only for the separately scheduled provider watcher.
 - Make one logical change per commit. Include `Co-Authored-By: Codex (gpt-6.2-sol) <noreply@openai.com>` on Codex work.
@@ -30,3 +30,13 @@ Read [the project scope](.planning/PROJECT.md) and the current phase's CONTEXT b
 | `vite` override | Keeps Vitest's transform engine compatible with Node 20. |
 | `playwright` | Drives offline browser flows and the isolated compatibility watcher. |
 | `@axe-core/playwright` | Checks rendered surfaces for accessibility regressions. |
+
+## Desktop runtime
+
+- `zenity` supplies the Linux desktop confirmation dialog.
+- `libsecret-tools` supplies Secret Service storage through `secret-tool`, with secrets sent over stdin.
+- `xdg-utils` opens the local wallet in the user's Linux browser.
+- `dpkg` and `dpkg-deb` produce an installable Linux package with declared runtime dependencies.
+- The macOS build uses Apple's Swift compiler, Security, LocalAuthentication and AppleScript for the signed companion and system dialogs.
+
+Static checks, offline trust-boundary tests, dependency audits and browser fixtures enforce the rules above. Native keyring prompts, OS distribution and store installation also require platform acceptance checks recorded in the phase verification.
