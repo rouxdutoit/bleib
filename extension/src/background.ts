@@ -80,11 +80,8 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       if (result.state === 'queued') await bindings.remove(key);
       return result;
     }
-    case 'mute':
-      await storage.set({ [`muted:${site}`]: true });
-      return reply('muted');
-    case 'suggest': return walletRequest({ action: 'propose', site, note: message.note });
     case 'import': return walletRequest({ action: 'import', site, entries: message.entries });
+    case 'wallet': return openWallet('/');
     case 'suggestions': return openWallet('/proposals');
     case 'fill':
       return typeof message.target === 'string' && identifier.test(message.target)
@@ -169,15 +166,6 @@ async function settings(message: Record<string, unknown>, path: string): Promise
       return reply(result.state);
     }
     case 'access': return openWallet('/grants');
-    case 'pair': {
-      if (path !== '/options.html' || typeof message.code !== 'string' || !/^[A-Za-z0-9_-]{24}$/.test(message.code)) {
-        return reply('invalid_code');
-      }
-      const result = await native({ action: 'pair', code: message.code });
-      if (result.state !== 'paired' || !result.credential) return result;
-      await storage.set({ credential: result.credential });
-      return reply('paired');
-    }
     case 'enable':
       if (path !== '/options.html' || !['chatgpt', 'claude', 'gemini'].includes(String(message.site))) return reply('invalid');
       await storage.set({ [`muted:${message.site}`]: message.enabled !== true });

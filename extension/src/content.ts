@@ -107,6 +107,9 @@ function initialize() {
       }));
     }
     if (result.state === 'duplicate') show(copy.autoSaved);
+    if (['locked', 'unpaired', 'offline', 'host_missing'].includes(result.state)) {
+      show(statusText(result.state), button(copy.wallet, async () => { await request('wallet'); }));
+    }
     // Uncertain and sensitive candidates wait in the weekly review without an interruption.
   }
 
@@ -138,6 +141,8 @@ function initialize() {
         editing = false;
         show(restored ? copy.undone : copy.changed);
       }));
+    } else if (['locked', 'unpaired', 'offline', 'host_missing'].includes(result.state)) {
+      show(statusText(result.state), button(copy.wallet, async () => { await request('wallet'); }));
     }
   }
 

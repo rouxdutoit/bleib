@@ -104,16 +104,16 @@ const clickNew = async (page, action) => {
 };
 
 const labels = {
-  'en-US': { autoSaved: 'Saved', undo: 'Undo', question: 'What are you asking your AI?', open: 'Open Wallet', codeLink: 'Connect Wallet', pair: 'Pair', code: 'Pairing code', paired: 'Your browser is paired.',
-    saveTitle: 'Save this to bleib?', use: 'Use from bleib', save: 'Save', ignore: 'Never on This Site',
+  'en-US': { autoSaved: 'Saved', undo: 'Undo', question: 'What are you asking your AI?', open: 'Open Wallet', codeLink: 'Connect Wallet', paired: 'Your browser is paired.',
+    use: 'Use from bleib',
     preview: 'Preview', check: 'Check Again', approval: 'Review in Wallet', insert: 'Insert',
-    import: 'Import into bleib', importTitle: 'Import these memories?', paused: /bleib paused here/,
+    import: 'Import into bleib', paused: /bleib paused here/,
     changed: /Return to an empty chat draft/, status: /Added to your review queue/,
   },
-  'de-DE': { autoSaved: 'Gespeichert', undo: 'Rückgängig', question: 'Was möchtest du deine KI fragen?', open: 'Wallet öffnen', codeLink: 'Wallet verbinden', pair: 'Verbinden', code: 'Verbindungscode',
-    paired: 'Dein Browser ist verbunden.', saveTitle: 'In bleib speichern?', use: 'Aus bleib einfügen', save: 'Speichern',
-    ignore: 'Nie auf dieser Website', preview: 'Vorschau', check: 'Erneut prüfen', approval: 'Im Wallet prüfen',
-    insert: 'Einfügen', import: 'In bleib importieren', importTitle: 'Diese Erinnerungen importieren?',
+  'de-DE': { autoSaved: 'Gespeichert', undo: 'Rückgängig', question: 'Was möchtest du deine KI fragen?', open: 'Wallet öffnen', codeLink: 'Wallet verbinden',
+    paired: 'Dein Browser ist verbunden.', use: 'Aus bleib einfügen',
+    preview: 'Vorschau', check: 'Erneut prüfen', approval: 'Im Wallet prüfen',
+    insert: 'Einfügen', import: 'In bleib importieren',
     paused: /bleib pausiert hier/, changed: /leeren Chatentwurf/, status: /wartet jetzt auf deine Prüfung/,
   },
 };
@@ -307,9 +307,13 @@ try {
     await popup.getByRole('button', { name: t.open }).waitFor();
     const countBefore = (await daemon.wallet.proposals()).length;
     await options.getByRole('button', { name: locale === 'en-US' ? 'Bring My Memory' : 'Meine Erinnerungen mitnehmen' }).click();
-    for (let attempt = 0; attempt < 40 && (await daemon.wallet.proposals()).length <= countBefore; attempt++) await setTimeout(200);
+    await options.getByText(locale === 'en-US' ? 'Opened your AI memory pages to import visible memories.' : 'Deine KI-Erinnerungsseiten sind zum Importieren geöffnet.', { exact: true }).waitFor();
+    const memoryPages = () => context.pages().filter(page => page.url().includes('settings') || page.url().includes('saved-info') || page.url().includes('?memory=1'));
+    for (let attempt = 0; attempt < 40 && memoryPages().length < 3; attempt++) await setTimeout(200);
+    const importedPages = memoryPages();
+    assert.equal(importedPages.length, 3);
+    await Promise.all(importedPages.map(page => page.getByRole('button', { name: t.approval }).waitFor()));
     if (locale === 'en-US') assert.equal((await daemon.wallet.proposals()).length, countBefore + 6);
-    const importedPages = context.pages().filter(page => page.url().includes('settings') || page.url().includes('saved-info') || page.url().includes('?memory=1'));
     for (const page of importedPages) await page.close();
     for (const [width, color] of [[360, 'light'], [360, 'dark'], [1280, 'light'], [1280, 'dark']]) {
       console.log(`Chromium ${locale} ${width}px ${color}`);
