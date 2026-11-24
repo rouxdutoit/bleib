@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { desktopDialog } from './keyring.js';
 import { desktop } from './desktop.js';
-import { spawn } from 'node:child_process';
 import { readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -15,6 +14,7 @@ import { serveStdio } from './mcp.js';
 import { clientName, setupSnippet } from './setup.js';
 import { prepareKit } from './store.js';
 import { installBrowserHost, serveBrowserHost } from './native-host.js';
+import { openBrowser } from './open-browser.js';
 
 const help = `bleib — a local wallet for what you share with your AI
 
@@ -73,13 +73,6 @@ function settings(home: string, origin: string, credential: string, proxy?: Prox
     ...(proxy ? { modelProxy: { protocol: proxy, baseUrl: `${origin}/v1`, apiKey: credential } } : {}),
     http: { type: 'http', url: `${origin}/mcp`, headers: { Authorization: `Bearer ${credential}` } },
   };
-}
-
-function openBrowser(url: string) {
-  const command = process.platform === 'darwin' ? 'open' : 'xdg-open';
-  const child = spawn(command, [url], { stdio: 'ignore', detached: true });
-  child.on('error', () => {});
-  child.unref();
 }
 
 async function main(argv: string[]) {
@@ -168,9 +161,9 @@ async function main(argv: string[]) {
     }
     case 'ui': {
       const origin = walletOrigin(home);
-      const path = await callOwner(home, { action: 'ui' }) as string;
+      const address = await callOwner(home, { action: 'ui' }) as string;
       console.log(origin);
-      openBrowser(new URL(path, origin).href);
+      openBrowser(address);
       break;
     }
     case 'desktop':

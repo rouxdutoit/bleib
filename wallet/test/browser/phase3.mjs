@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AxeBuilder } from '@axe-core/playwright';
 import { chromium } from 'playwright';
-import { startDaemon } from '../../dist/daemon.js';
+import { callOwner, startDaemon } from '../../dist/daemon.js';
 import { prepareKit } from '../../dist/store.js';
 import { installedClients } from '../../dist/client-connect.js';
 
@@ -14,6 +14,7 @@ const phrase = 'browser accessibility test passphrase';
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const output = process.env.BLEIB_BROWSER_SCREENSHOTS;
 let audits = 0;
+let handoffs = 0;
 
 async function audit(page, width, name) {
   const result = await new AxeBuilder({ page }).withTags(tags).analyze();
@@ -48,6 +49,16 @@ async function check(browser, width, colorScheme) {
     await page.getByLabel('Passphrase').fill(phrase);
     await page.getByRole('button', { name: 'Unlock', exact: true }).click();
     await page.getByRole('heading', { name: 'Your notes' }).waitFor();
+    const handoffContext = await browser.newContext();
+    try {
+      const opener = await handoffContext.newPage();
+      await opener.goto(await callOwner(home, { action: 'ui' }));
+      await opener.getByRole('heading', { name: 'Your notes' }).waitFor();
+      assert.equal(opener.url(), origin + '/');
+      handoffs++;
+    } finally {
+      await handoffContext.close();
+    }
     await wallet.importWorkspace(fixture, 'openclaw');
 
     await page.getByRole('link', { name: 'Connect Tools' }).click();
@@ -149,7 +160,7 @@ try {
   for (const width of [360, 1280]) {
     for (const colorScheme of ['light', 'dark']) await check(browser, width, colorScheme);
   }
-  console.log(`Chromium ${browser.version()} · ${audits} axe audits · 0 violations`);
+  console.log(`Chromium ${browser.version()} · ${audits} axe audits · ${handoffs} private browser handoffs · 0 violations`);
 } finally {
   await browser.close();
 }

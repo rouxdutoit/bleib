@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { browserCredential, type BrowserCommand } from '../src/browser-memory.js';
 import { callBrowser, callOwner, startDaemon } from '../src/daemon.js';
 import { prepareKit } from '../src/store.js';
+import { handoff } from './owner-handoff.js';
 
 const pass = 'offline browser fixture passphrase';
 const caller = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/';
@@ -163,15 +164,30 @@ describe('local extension boundary', () => {
     expect(await preview(credential)).toMatchObject({ state: 'no_match' });
   });
 
-  it('rejects cross-site use of a browser handoff without burning the ticket', async () => {
-    const path = await callOwner(home, { action: 'ui' });
-    const blocked = await fetch(daemon.origin + path, {
-      redirect: 'manual', headers: { 'Sec-Fetch-Site': 'cross-site' },
-    });
+  it('puts the browser ticket in a private one-use file and rejects cross-site redemption', async () => {
+    const { file, token, redeem } = await handoff(home, daemon.origin);
+    expect(file.protocol).toBe('file:');
+    expect(file.href).not.toContain(token);
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    const blocked = await redeem({ 'Sec-Fetch-Site': 'cross-site' });
     expect(blocked.status).toBe(403);
-    const direct = await fetch(daemon.origin + path, { redirect: 'manual' });
+    expect((await fetch(daemon.origin + '/open/' + token)).status).toBe(404);
+    const direct = await redeem();
     expect(direct.status).toBe(303);
     expect(direct.headers.get('set-cookie')).toContain('HttpOnly');
     expect(direct.headers.get('referrer-policy')).toBe('no-referrer');
+    await expect(stat(file)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect((await redeem()).headers.get('set-cookie')).toBeNull();
+  });
+
+  it('expires pending browser handoffs and clears them on wallet lock', async () => {
+    const expired = await handoff(home, daemon.origin);
+    now += 60_001;
+    expect((await expired.redeem()).headers.get('set-cookie')).toBeNull();
+    const locked = await handoff(home, daemon.origin);
+    await daemon.wallet.lock();
+    expect(await callOwner(home, { action: 'ui' })).toBe(daemon.origin);
+    await daemon.wallet.unlock(pass);
+    expect((await locked.redeem()).headers.get('set-cookie')).toBeNull();
   });
 });

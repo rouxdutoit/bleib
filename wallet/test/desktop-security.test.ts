@@ -6,12 +6,12 @@ import { prepareKit, prepareRecovery, Store } from '../src/store.js';
 import { startDaemon } from '../src/daemon.js';
 import { desktop } from '../src/desktop.js';
 
-const mocks = vi.hoisted(() => ({ dialog: vi.fn(), phrase: vi.fn(), recovery: vi.fn(), clear: vi.fn(), legacy: vi.fn(), legacyRecovery: vi.fn(), host: vi.fn(), startup: vi.fn() }));
+const mocks = vi.hoisted(() => ({ dialog: vi.fn(), phrase: vi.fn(), recovery: vi.fn(), clear: vi.fn(), legacy: vi.fn(), legacyRecovery: vi.fn(), host: vi.fn(), startup: vi.fn(), spawn: vi.fn() }));
 vi.mock('../src/keyring.js', () => ({ desktopDialog: mocks.dialog, desktopPassphrase: mocks.phrase, showRecovery: mocks.recovery,
   Keyring: class { clearLegacy = mocks.clear; legacyUnlock = mocks.legacy; legacyRecoveryExists = mocks.legacyRecovery; read = mocks.legacy; store = vi.fn(); } }));
 vi.mock('../src/native-host.js', () => ({ installBrowserHost: mocks.host }));
 vi.mock('../src/desktop-startup.js', () => ({ installStartup: mocks.startup }));
-vi.mock('node:child_process', () => ({ spawn: () => ({ on() {}, unref() {} }) }));
+vi.mock('node:child_process', () => ({ spawn: mocks.spawn }));
 let root: string;
 let home: string;
 let daemon: Awaited<ReturnType<typeof startDaemon>>;
@@ -32,6 +32,7 @@ beforeEach(async () => {
   }
   mocks.phrase.mockResolvedValue(newPhrase);
   mocks.legacy.mockResolvedValue(oldPhrase);
+  mocks.spawn.mockReturnValue({ on() {}, unref() {} });
 });
 afterEach(async () => { vi.unstubAllGlobals(); await daemon.close(); await rm(root, { recursive: true, force: true }); });
 
@@ -100,6 +101,17 @@ it('does not require Secret Service for an already migrated Linux wallet', async
   expect(mocks.legacy).not.toHaveBeenCalled();
   expect(mocks.clear).not.toHaveBeenCalled();
   expect(mocks.host).toHaveBeenCalledOnce();
+});
+
+it('passes only a private file address to the browser opener', async () => {
+  await writeFile(join(home, 'desktop-security-v2'), '2\n');
+  mocks.phrase.mockResolvedValue(oldPhrase);
+  await desktop(home, '/synthetic/cli.js');
+  expect(mocks.spawn).toHaveBeenCalledOnce();
+  const [file] = mocks.spawn.mock.calls[0]![1] as string[];
+  const html = await readFile(new URL(file!), 'utf8');
+  expect(file).toMatch(/^file:.*\/\.owner-open-[a-f0-9-]+\.html$/);
+  expect(file).not.toContain(/\/open#([\w-]{43})/.exec(html)![1]);
 });
 
 

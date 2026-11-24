@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { callOwner, startDaemon } from '../src/daemon.js';
+import { handoff } from './owner-handoff.js';
 import { sha256, type Ask, type ToolReply } from '../src/domain.js';
 import { proxyRoutes } from '../src/proxy.js';
 import { prepareKit } from '../src/store.js';
@@ -91,8 +92,8 @@ function proxy(token: string, model: string, content: string, protocol: 'openai'
 }
 
 async function ownerCookie() {
-  const path = await callOwner(home, { action: 'ui' }) as string;
-  const response = await fetch(origin + path, { redirect: 'manual' });
+  const { redeem } = await handoff(home, origin);
+  const response = await redeem();
   return response.headers.get('set-cookie')!.split(';')[0]!;
 }
 

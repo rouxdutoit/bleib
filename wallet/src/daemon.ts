@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { sha256, UserError } from './domain.js';
 import { json, jsonBody, text } from './http.js';
 import { handleBridge, McpHttp } from './mcp.js';
+import { clearAbandonedHandoffs } from './owner-handoff.js';
 import { verifyHome } from './store.js';
 import { handleProxy, isProxyPath, type ProxyRoutes } from './proxy.js';
 import { Browser } from './ui.js';
@@ -162,6 +163,7 @@ export async function startDaemon(directory: string, options: Omit<ConstructorPa
   }
   try {
     // The per-home loopback listener is the writer lock. Only its holder may replace a stale socket.
+    await clearAbandonedHandoffs(home);
     await rm(socketPath(home), { force: true });
     await listen(owner, { path: socketPath(home) });
     await chmod(socketPath(home), 0o600);

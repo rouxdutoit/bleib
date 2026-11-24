@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { callOwner, startDaemon } from '../src/daemon.js';
 import { secret, type ToolReply } from '../src/domain.js';
 import { prepareKit } from '../src/store.js';
+import { handoff } from './owner-handoff.js';
 
 const passphrase = 'synthetic minimum lengthy passphrase';
 const packageBin = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
@@ -59,12 +60,12 @@ const http = (credential: string) => new StreamableHTTPClientTransport(new URL(`
 
 const csrf = (html: string) => /name="csrf" value="([^"]+)"/.exec(html)?.[1] ?? '';
 async function browserSession() {
-  const handoff = await callOwner(home, { action: 'ui' }) as string;
-  const response = await fetch(origin + handoff, { redirect: 'manual' });
+  const { redeem } = await handoff(home, origin);
+  const response = await redeem();
   expect(response.status).toBe(303);
   const cookie = response.headers.get('set-cookie')!;
   expect(cookie).toMatch(/HttpOnly; SameSite=Strict/);
-  const replay = await fetch(origin + handoff, { redirect: 'manual' });
+  const replay = await redeem();
   expect(replay.headers.get('set-cookie')).toBeNull();
   return cookie.split(';')[0]!;
 }

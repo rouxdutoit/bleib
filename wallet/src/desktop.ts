@@ -1,5 +1,4 @@
 import { readFile, writeFile, stat } from 'node:fs/promises';
-import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { callOwner, startDaemon } from './daemon.js';
 import { prepareRecovery, recoveryKit } from './store.js';
@@ -7,12 +6,7 @@ import { UserError } from './domain.js';
 import { desktopDialog, desktopPassphrase, showRecovery, Keyring } from './keyring.js';
 import { installBrowserHost } from './native-host.js';
 import { installStartup } from './desktop-startup.js';
-
-function open(url: string) {
-  const child = spawn(process.platform === 'darwin' ? '/usr/bin/open' : '/usr/bin/xdg-open', [url], { stdio: 'ignore' });
-  child.on('error', () => {});
-  child.unref();
-}
+import { openBrowser } from './open-browser.js';
 
 async function initialize(home: string) {
   const setup = await prepareRecovery(home);
@@ -99,9 +93,7 @@ export async function desktop(home: string, cli: string, background = false) {
       if (process.platform === 'darwin' && saveSystemUnlock && passphrase) await keyring.store('unlock', passphrase);
       await writeFile(join(home, 'desktop-security-v2'), '2\n', { mode: 0o600 });
       await integrations(home, cli);
-      const path = await callOwner(home, { action: 'ui' }) as string;
-      const { walletOrigin } = await import('./daemon.js');
-      open(walletOrigin(home) + path);
+      openBrowser(await callOwner(home, { action: 'ui' }) as string);
     }
   } catch (error) {
     await daemon?.close();

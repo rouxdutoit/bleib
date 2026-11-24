@@ -4,6 +4,7 @@ import { equal, kindSchema, kinds, labels, secret, UserError } from './domain.js
 import { body, redirect, text, typeIs } from './http.js';
 import type { Destination, Grant, Receipt } from './domain.js';
 import { maxMemoryBytes } from './memory.js';
+import { OwnerHandoff } from './owner-handoff.js';
 import { describeRule } from './policy.js';
 import { css } from './ui-style.js';
 import { proposalTitle, type Wallet } from './wallet.js';
@@ -70,24 +71,18 @@ const field = (session: Session) => `<input type="hidden" name="csrf" value="${s
 
 export class Browser {
   private sessions = new Map<string, Session>();
-  private tickets = new Map<string, number>();
+  private handoff: OwnerHandoff;
+  private lockVersion = 0;
   private cookieName: string;
   private connections = new Map<string, { expires: number; credential?: string }>();
 
   constructor(private wallet: Wallet, private origin: string, private now = Date.now) {
     this.cookieName = `bleib_session_${new URL(origin).port}`;
+    this.handoff = new OwnerHandoff(wallet.home, origin, now);
   }
 
   async openFromCli() {
-    if (!(await this.wallet.ownerStatus()).unlocked) return '/';
-    const now = this.now();
-    for (const [id, expires] of this.tickets) {
-      if (expires <= now) this.tickets.delete(id);
-    }
-    if (this.tickets.size >= 16) throw new UserError('Too many browser windows are opening. Try again in a minute.');
-    const ticket = secret();
-    this.tickets.set(ticket, now + 60_000);
-    return `/open/${ticket}`;
+    return (await this.wallet.ownerStatus()).unlocked ? this.handoff.issue() : this.origin;
   }
 
   beginConnection() {
@@ -107,9 +102,10 @@ export class Browser {
   }
 
   clear() {
+    this.lockVersion++;
     for (const session of this.sessions.values()) session.valid = false;
     this.sessions.clear();
-    this.tickets.clear();
+    this.handoff.clear();
     this.connections.clear();
   }
 
@@ -165,17 +161,28 @@ if (/^[A-Za-z0-9_-]{43}$/.test(token)) {
     }
     if (req.method !== 'GET' && req.method !== 'POST') return text(res, 405, 'Method not allowed.');
 
-    const ticket = /^\/open\/([A-Za-z0-9_-]{43})$/.exec(path)?.[1];
-    if (req.method === 'GET' && ticket) {
+    if (path === '/open') {
+      if (req.method === 'GET') return page(res, 'Opening bleib', '<script defer src="/open.js"></script><p><a href="/">Go to the wallet</a></p>');
       res.setHeader('Referrer-Policy', 'no-referrer');
-      const site = req.headers['sec-fetch-site'];
-      if (site && site !== 'none' && site !== 'same-origin') return text(res, 403, 'This request was blocked.');
-      const expires = this.tickets.get(ticket);
-      this.tickets.delete(ticket);
-      if (expires && expires > this.now() && (await this.wallet.ownerStatus()).unlocked) {
+      if (req.headers.origin !== this.origin || !typeIs(req, 'application/x-www-form-urlencoded') ||
+          req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') {
+        return text(res, 403, 'This request was blocked.');
+      }
+      const ticket = new URLSearchParams(await body(req, 128)).get('ticket') ?? '';
+      const version = this.lockVersion;
+      if (await this.handoff.take(ticket) && (await this.wallet.ownerStatus()).unlocked && version === this.lockVersion) {
         this.createSession(res, true);
       }
       return redirect(res, '/');
+    }
+    if (req.method === 'GET' && path === '/open.js') {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
+      return res.end(`const ticket = location.hash.slice(1); history.replaceState(null, '', location.pathname);
+if (/^[A-Za-z0-9_-]{43}$/.test(ticket)) {
+  const form = document.createElement('form'); form.method = 'POST';
+  const token = document.createElement('input'); token.type = 'hidden'; token.name = 'ticket'; token.value = ticket;
+  form.append(token); document.body.append(form); form.submit();
+} else { location.replace('/'); }`);
     }
 
     const query = new URL(req.url ?? '/', this.origin).searchParams;
