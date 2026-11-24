@@ -9,6 +9,8 @@ async function ts(name) {
   return import(`data:text/javascript,${encodeURIComponent(code)}`);
 }
 
+import { session } from '../../.github/scripts/extension-watch.mjs';
+
 const { detectPreference } = await ts('detect');
 const worth = [
   'I prefer aisle seats', 'I’m vegetarian.', 'I am a vegetarian', 'I like dark chocolate.',
@@ -25,7 +27,7 @@ const other = [
   'I prefer seats\nand please send that', 'I like https://example.org', 'I prefer a table; change it',
   'Ich brauche einen Zug heute', 'Ich mag Tee heute', 'Ich mag Tee, wenn es kalt ist',
   'Ich bevorzuge mein Kennwort', 'Heute esse ich Reis', 'Meine Mutter mag Tee',
-  'Ich mag  ', 'Ich möchte gern eine Rechnung schreiben', 'I like a'.repeat(50), 'I like a\u202Etable',
+  'Ich mag  ', 'I prefer the', 'Ich mag mit', 'Ich möchte gern eine Rechnung schreiben', 'I like a'.repeat(50), 'I like a\u202Etable',
 ];
 
 test('explicit preferences in English and German have 12 true positives and four intentional misses', () => {
@@ -33,8 +35,8 @@ test('explicit preferences in English and German have 12 true positives and four
   assert.equal(detectPreference('   I prefer aisle seats  '), 'I prefer aisle seats');
 });
 
-test('the initial negative corpus triggers zero out of 26 prompts', () => {
-  assert.equal(other.length, 26);
+test('the initial negative corpus triggers zero out of 28 prompts', () => {
+  assert.equal(other.length, 28);
   assert.deepEqual(other.filter(detectPreference), []);
 });
 
@@ -109,4 +111,12 @@ test('both production manifests use only the three site grants and bundled code'
     const content = await readFile(new URL(`../dist/${browser}/content.js`, import.meta.url), 'utf8');
     assert.match(content, /mode: "closed"/);
   }
+});
+
+test('the watcher skips absent sessions and rejects malformed session state', () => {
+  assert.equal(session(''), undefined);
+  assert.equal(session('{invalid'), null);
+  assert.equal(session('{"cookies":[],"origins":[]}'), null);
+  const state = { cookies: [{ name: 'test-cookie', value: 'synthetic' }], origins: [] };
+  assert.deepEqual(session(JSON.stringify(state)), state);
 });

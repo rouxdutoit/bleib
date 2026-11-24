@@ -10,6 +10,7 @@ import { setTimeout } from 'node:timers/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { chromium } from 'playwright';
 import { fixture, fixturePaths } from './fixtures.mjs';
+import { launchFirefox } from './firefox.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const walletDir = resolve(dir, '../wallet');
@@ -123,6 +124,7 @@ async function pair(t) {
   await wallet.getByLabel('Passphrase').fill(passphrase);
   await wallet.getByRole('button', { name: 'Unlock' }).click();
   await wallet.getByRole('button', { name: 'Create Pairing Code' }).click();
+  await axe(wallet, 'wallet pairing code', 360, 'light');
   const code = await wallet.locator('pre').textContent();
   assert.match(code, /^[A-Za-z0-9_-]{24}$/);
   await options.bringToFront();
@@ -147,6 +149,7 @@ async function capture(t, note, save = true, width = 360, color = 'light') {
     await page.getByText(t.status).waitFor();
     const review = await clickNew(page, () => page.getByRole('button', { name: t.approval }).click());
     await review.getByText(note, { exact: true }).waitFor();
+    await axe(review, 'wallet proposal review', width, color);
     const proposal = review.locator('li').filter({ hasText: note });
     await proposal.getByLabel('Make available for sharing').check();
     await proposal.getByRole('button', { name: 'Save', exact: true }).click();
@@ -166,7 +169,10 @@ async function fill(t, site, width, color, textarea = false, abandon = false) {
   const insert = panel.getByRole('button', { name: t.insert, exact: true });
   await review.or(insert).first().waitFor();
   if (await review.isVisible()) {
+    await axe(panel, 'fill permission handoff', width, color);
     const approval = await clickNew(panel, () => review.click());
+    await approval.getByRole('button', { name: 'Allow once' }).waitFor();
+    await axe(approval, 'wallet browser permission', width, color);
     await approval.getByRole('button', { name: 'Allow once' }).click();
     await approval.close();
     await panel.bringToFront();
@@ -197,7 +203,7 @@ async function fill(t, site, width, color, textarea = false, abandon = false) {
   flows++;
 }
 
-async function importMemory(t, site, width, color, queue = false) {
+async function importMemory(t, site, width, color, queue = false, unpaired = false) {
   const page = await pageAt(url(fixturePaths[site].memory));
   await page.getByRole('button', { name: t.import }).click();
   await page.getByRole('heading', { name: t.importTitle }).waitFor();
@@ -205,6 +211,7 @@ async function importMemory(t, site, width, color, queue = false) {
   if (queue) {
     await page.getByRole('button', { name: t.import }).click();
     const review = await clickNew(page, () => page.getByRole('button', { name: t.approval }).click());
+    await axe(review, 'wallet provider review queue', width, color);
     const provider = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' }[site];
     assert.equal(await review.getByText(`Provided by ${provider} memory.`, { exact: true }).count(), 2);
     const item = review.locator('li').filter({ hasText: `Provided by ${provider} memory.` }).first();
@@ -216,6 +223,10 @@ async function importMemory(t, site, width, color, queue = false) {
       .getByRole('button', { name: 'Not Now' }).click();
     await review.close();
     flows++;
+  }
+  if (unpaired) {
+    await page.getByRole('button', { name: t.import }).click();
+    await page.getByText('Pair this browser with your wallet.').waitFor();
   }
   await page.close();
 }
@@ -231,9 +242,31 @@ async function paused(t, width, color) {
   }
 }
 
+async function firefoxFixtures() {
+  context = await launchFirefox(join(temp, 'firefox'), resolve(dir, 'dist/fixture-firefox'));
+  context.setDefaultTimeout(8000);
+  await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin
+    ? route.continue() : route.abort('blockedbyclient'));
+  const t = labels['en-US'];
+  const before = scans;
+  for (const [width, color] of [[360, 'light'], [360, 'dark'], [1280, 'light'], [1280, 'dark']]) {
+    for (const site of Object.keys(fixturePaths)) {
+      const chat = await pageAt(url(fixturePaths[site].chat));
+      await chat.getByRole('button', { name: t.use }).waitFor();
+      await axe(chat, `Firefox ${site} use button`, width, color, 'aside');
+      await chat.close();
+      await importMemory(t, site, width, color, false, width === 360 && color === 'light');
+    }
+    await paused(t, width, color);
+  }
+  await context.close();
+  context = undefined;
+  console.log(`Firefox passed temporary add-on, chat and memory fixture checks with ${scans - before} axe scans.`);
+}
+
 try {
   await start();
-  for (const [locale, t] of Object.entries(labels)) {
+  if (process.argv[2] !== 'firefox') for (const [locale, t] of Object.entries(labels)) {
     await launch(locale);
     const options = await pair(t);
     const popup = await pageAt(base + '/popup.html');
@@ -263,7 +296,8 @@ try {
     await context.close();
     context = undefined;
   }
-  console.log(`Chromium passed ${flows} end-to-end flows and ${scans} axe scans.`);
+  if (flows) console.log(`Chromium passed ${flows} end-to-end flows and ${scans} axe scans.`);
+  await firefoxFixtures();
 } finally {
   await context?.close();
   await daemon?.close();

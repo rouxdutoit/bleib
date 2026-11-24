@@ -45,10 +45,10 @@ async function checkChat(page, site, { origin, chat }) {
     if (result.state !== 'chat' || BleibProbe.destination(location.href)?.site !== site ||
         !BleibProbe.emptyDraft(result.editor)) return false;
     const edited = BleibProbe.insertDraft(result.editor, text);
-    if (BleibProbe.draft(result.editor) !== text) return false;
+    if (!edited || document.activeElement !== result.editor || BleibProbe.draft(result.editor) !== text) return false;
     document.execCommand('selectAll');
     document.execCommand('delete');
-    return edited && BleibProbe.emptyDraft(result.editor);
+    return BleibProbe.emptyDraft(result.editor);
   }, { site, text: draftText });
   return insertion ? 'passed' : 'insert';
 }
@@ -65,6 +65,7 @@ async function checkMemory(page, site, { origin, memory }) {
     if (state !== 'memory' && !await blocked(page, navigation.response, origin) &&
         await button.first().waitFor({ state: 'visible', timeout: 6000 }).then(() => true, () => false) &&
         await button.count() === 1) {
+      if (await blocked(page, navigation.response, origin)) return 'blocked';
       await button.click({ timeout: 2500 });
       if (await blocked(page, navigation.response, origin)) return 'blocked';
     }
@@ -79,6 +80,10 @@ async function checkMemory(page, site, { origin, memory }) {
 }
 
 const selectors = [
+  ['ChatGPT editor ID', 'main #prompt-textarea'],
+  ['ProseMirror editor', '.ProseMirror[contenteditable="true"]'],
+  ['Gemini editor wrapper', 'rich-textarea'],
+  ['Quill editor', '.ql-editor[contenteditable="true"]'],
   ['textareas', 'textarea'],
   ['editable fields', '[contenteditable="true"]'],
   ['textboxes', '[role="textbox"]'],
