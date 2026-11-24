@@ -1,0 +1,29 @@
+# Working on bleib
+
+Read [the project scope](.planning/PROJECT.md) and the current phase's CONTEXT before changing the wallet or extension.
+
+## Code
+
+- Give each module one job. Keep functions short enough to read on one screen. Add an abstraction when it removes complexity from today's code.
+- Remove dead code and commented-out code. Record deferred work in the phase CONTEXT.
+- Use names to describe what the code does. Use comments to explain why a choice matters.
+- Keep user-facing errors to one plain sentence. Keep extension copy in English and German, using “du” in German.
+- Treat provider content as untrusted text. Keep notes and receipts in the encrypted wallet. Require approval per AI, kind and destination, and commit receipts before disclosures.
+- Each principle has a test or review check that can fail the change. Use lint and static analysis for dead code, type checking for contracts, and focused tests for behavior and trust boundaries. Review module boundaries, function size, comments and copy in the diff.
+- Keep automated tests offline and use dedicated test accounts only for the separately scheduled provider watcher.
+- Make one logical change per commit. Include `Co-Authored-By: Codex (gpt-6.2-sol) <noreply@openai.com>` on Codex work.
+
+## Dependencies
+
+| Package | Job |
+| --- | --- |
+| `@modelcontextprotocol/sdk` | Runs the wallet's MCP stdio and HTTP transports. |
+| `age-encryption` | Encrypts wallet notes and its transaction journal in the age format. |
+| `yaml` | Reads and writes portable memory frontmatter. |
+| `zod` | Validates data at storage and request boundaries. |
+| `typescript` | Checks contracts and builds the wallet. |
+| `@types/node` | Types the wallet's Node APIs. |
+| `eslint`, `typescript-eslint` | Check the wallet's TypeScript for correctness and dead bindings. |
+| `vitest` | Runs wallet tests in isolated workers. |
+| `playwright` | Drives offline browser flows and the isolated compatibility watcher. |
+| `@axe-core/playwright` | Checks rendered surfaces for accessibility regressions. |

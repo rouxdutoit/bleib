@@ -16,7 +16,7 @@ export interface AgentOperations {
   propose(input: Proposed): Promise<ToolReply>;
 }
 
-export function operations(wallet: Wallet, credential: string): AgentOperations {
+function operations(wallet: Wallet, credential: string): AgentOperations {
   return {
     status: () => wallet.status(credential),
     ask: input => wallet.ask(credential, input),
@@ -46,7 +46,7 @@ async function safe(action: () => Promise<ToolReply>): Promise<ToolReply> {
   }
 }
 
-export function createMcp(ops: AgentOperations) {
+function createMcp(ops: AgentOperations) {
   const server = new McpServer({ name: 'bleib', version: '0.2.0' }, {
     instructions: 'Call bleib_status first. If asked for approval, show the person the approval link and retry after they decide.',
   });
@@ -86,7 +86,7 @@ export function createMcp(ops: AgentOperations) {
   return server;
 }
 
-export function bearer(req: IncomingMessage) {
+function bearer(req: IncomingMessage) {
   const header = req.headers.authorization;
   const token = header?.startsWith('Bearer ') ? header.slice(7) : '';
   return credentialPattern.test(token) ? token : '';

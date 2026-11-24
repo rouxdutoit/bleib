@@ -11,7 +11,7 @@ export const missing = (error: unknown) => (error as NodeJS.ErrnoException).code
 const exists = (error: unknown) => (error as NodeJS.ErrnoException).code === 'EEXIST';
 const walletFile = (home: string) => join(home, 'identity.json');
 
-export async function syncDirectory(directory: string) {
+async function syncDirectory(directory: string) {
   const handle = await open(directory, 'r');
   try {
     await handle.sync();
@@ -43,7 +43,7 @@ async function publish(path: string, bytes: Uint8Array | string, replace = false
   }
 }
 
-export async function initialized(home: string) {
+async function initialized(home: string) {
   try {
     await stat(walletFile(home));
     return true;

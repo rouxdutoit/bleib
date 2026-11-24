@@ -50,7 +50,7 @@ export function destination(value: string, model?: string): Destination {
   return { value: `${match?.[1]}:${provider}`, provider, model: model?.trim() ?? null };
 }
 
-export interface EntryRef { id: string; version: number }
+interface EntryRef { id: string; version: number }
 export interface Entry extends EntryRef {
   ownerOnly?: boolean;
   file: string;

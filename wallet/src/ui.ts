@@ -7,7 +7,7 @@ import { describeRule } from './policy.js';
 import { css } from './ui-style.js';
 import { proposalTitle, type Wallet } from './wallet.js';
 
-export const escape = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, char =>
+const escape = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
 
 

@@ -20,7 +20,7 @@ const derive = promisify<Buffer, Buffer, number, Parameters<typeof scrypt>[3], B
 const parameters = { N: 2 ** 17, r: 8, p: 1, maxmem: 256 * 1024 ** 2 };
 const binding = (recipient: string) => Buffer.from(`bleib wallet identity v1\0${recipient}`);
 
-export function checkPassphrase(passphrase: string) {
+function checkPassphrase(passphrase: string) {
   if (passphrase.length < 12 || Buffer.byteLength(passphrase) > 1024) {
     throw new UserError('Use a passphrase of at least 12 characters and at most 1,024 bytes.');
   }
