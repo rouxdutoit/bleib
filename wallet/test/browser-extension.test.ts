@@ -41,14 +41,18 @@ type Result = { state: string; credential: string; content: string; ticket: stri
 const ipc = (input: BrowserCommand) => callBrowser(home, input) as Promise<Result>;
 const pair = async () => (await ipc({ action: 'pair', code: await daemon.wallet.pairBrowser() })).credential;
 const preview = (credential: string, site: 'claude' | 'gemini' = 'claude') =>
-  ipc({ action: 'preview', site, credential, ask: { kind: 'preferences' } });
+  ipc({ action: 'preview', site, credential, ask: { question: 'Plan a flight and find a window seat' } });
 const release = (credential: string, ticket: string, site: 'claude' | 'gemini' = 'claude') =>
   ipc({ action: 'release', site, credential, ticket });
 
 async function shareable(credential: string, note = 'I prefer aisle seats.') {
-  expect(await ipc({ action: 'propose', site: 'chatgpt', credential, note })).toMatchObject({ state: 'queued', count: 1 });
-  const [item] = await daemon.wallet.proposals();
-  await daemon.wallet.decideProposal(item!.id, 'save', undefined, undefined, true);
+  const result = await ipc({ action: 'propose', site: 'chatgpt', credential, note });
+  if (result.state === 'queued') {
+    const [item] = await daemon.wallet.proposals();
+    await daemon.wallet.decideProposal(item!.id, 'save', { title: 'Provided text', content: note, kind: 'preferences' });
+    const entry = (await daemon.wallet.entries())[0]!;
+    await daemon.wallet.edit(entry.id, entry.version, { title: entry.title, kind: 'preferences', body: note, sensitive: true, ownerOnly: false });
+  } else expect(result.state).toBe('saved');
 }
 async function allowed(credential: string, choice: 'once' | 'always' = 'once') {
   const pending = await preview(credential);
@@ -107,7 +111,7 @@ describe('local extension boundary', () => {
 
   it('requires owner consent for each destination, receipts exact text and consumes a preview once', async () => {
     const credential = await pair();
-    await shareable(credential, 'I prefer a <quiet> table & a "window".');
+    await shareable(credential, 'I prefer a <quiet> window seat & a "view".');
     const shown = await allowed(credential);
     expect(shown.content).toContain('\\u003cquiet\\u003e');
     expect(await daemon.wallet.receipts()).toHaveLength(0);
@@ -154,10 +158,7 @@ describe('local extension boundary', () => {
     expect(await ipc({ ...input, entries: [...input.entries] })).toMatchObject({ state: 'queued', count: 0 });
     const [item] = await daemon.wallet.proposals();
     expect(item).toMatchObject({ pastedFrom: 'Gemini', reason: 'Provided by Gemini memory.' });
-    await daemon.wallet.decideProposal(item!.id, 'save', undefined, undefined, true);
-    const pending = await preview(credential);
-    expect(pending).toMatchObject({ state: 'approval_required' });
-    await daemon.wallet.approve(pending.grant_request_id, 'once', false);
+    await daemon.wallet.decideProposal(item!.id, 'save');
     expect(await preview(credential)).toMatchObject({ state: 'no_match' });
   });
 

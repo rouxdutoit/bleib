@@ -118,7 +118,7 @@ it('traces owner rule confirmation, MCP reference, exact observed release and ti
     expect(preview).toContain('Block health for all agents.');
     expect(await daemon.wallet.rules()).toEqual([]);
     expect((await put({ action: 'save-rule', rule, csrf: field(preview, 'csrf'), fingerprint: field(preview, 'fingerprint') })).status).toBe(303);
-    expect((await context(health)).structuredContent).toEqual({ state: 'denied' });
+    expect((await context(health)).structuredContent).toEqual({ state: 'no_match' });
     expect((await sdk.listTools()).tools.map(tool => tool.name)).toEqual([
       'bleib_status', 'bleib_context_request', 'bleib_propose_memory',
     ]);
@@ -158,10 +158,10 @@ it('traces owner rule confirmation, MCP reference, exact observed release and ti
 
 it('checks stored rules before existing grants and binds agent exceptions by identity', async () => {
   const hosted = await pair('Hosted Claude', undefined, undefined, 'provider:Anthropic');
-  const health: Ask = { kinds: ['health'], purpose: 'Health question' };
+  const health: Ask = { kinds: ['private'], purpose: 'Find my dentist visit' };
   await daemon.wallet.removeRule((await daemon.wallet.rules())[0]!.id);
-  await daemon.wallet.approve(pending(await daemon.wallet.ask(hosted, health)), 'always', true);
-  const rule = await daemon.wallet.previewRule('never share health with hosted models');
+  await daemon.wallet.approve(pending(await daemon.wallet.ask(hosted, health)), 'once', false);
+  const rule = await daemon.wallet.previewRule('never share private with hosted models');
   await daemon.wallet.saveRule(rule.text, rule.fingerprint);
   expect(await daemon.wallet.ask(hosted, health)).toEqual({ state: 'denied' });
   const allowed = await pair('Claude');
@@ -169,8 +169,8 @@ it('checks stored rules before existing grants and binds agent exceptions by ide
   await daemon.wallet.saveRule(only.text, only.fingerprint);
   const sameName = await pair('Claude');
   const work: Ask = { kinds: ['work'], purpose: 'Check work' };
-  expect(await daemon.wallet.ask(allowed, work)).toMatchObject({ state: 'approval_required' });
-  expect(await daemon.wallet.ask(sameName, work)).toEqual({ state: 'denied' });
+  expect(await daemon.wallet.ask(allowed, work)).toMatchObject({ state: 'no_match' });
+  expect(await daemon.wallet.ask(sameName, work)).toEqual({ state: 'no_match' });
   const budget = await daemon.wallet.previewRule('keep dinner plans under €30');
   await daemon.wallet.saveRule(budget.text, budget.fingerprint);
   const dinner = { ...preference, purpose: 'Make dinner plans' };

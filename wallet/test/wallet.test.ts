@@ -141,10 +141,8 @@ describe('crypto and wallet storage', { timeout: 15_000 }, () => {
       await x.wallet.importWorkspace(workspace, 'openclaw');
       expect(await x.wallet.entries()).toHaveLength(2);
       const { credential } = await paired(x.wallet);
-      const id = pending(await x.wallet.ask(credential, ask));
-      expect((await x.wallet.approvals()).find(item => item.id === id)?.content).toBe('');
-      await x.wallet.approve(id, 'once', false);
       expect(await x.wallet.ask(credential, ask)).toEqual({ state: 'no_match' });
+      expect(await x.wallet.approvals()).toEqual([]);
       expect(await x.wallet.receipts()).toEqual([]);
     } finally {
       await x.close();
@@ -201,12 +199,12 @@ describe('pairing and consent', { timeout: 15_000 }, () => {
       const c = await paired(x.wallet, 'Another agent', 'local');
       await x.wallet.approve(pending(await x.wallet.ask(a.credential, ask)), 'always', false);
       expect((await x.wallet.ask(a.credential, { ...ask, purpose: ' CHOOSE   tea ' })).state).toBe('released');
-      expect((await x.wallet.ask(a.credential, { ...ask, question: 'What is preferred?' })).state).toBe('released');
+      expect((await x.wallet.ask(a.credential, { ...ask, question: 'What tea is preferred?' })).state).toBe('released');
       for (const token of [b.credential, c.credential]) {
         pending(await x.wallet.ask(token, ask));
       }
       expect((await x.wallet.ask(a.credential, { ...ask, purpose: 'Write an ad' })).state).toBe('released');
-      pending(await x.wallet.ask(a.credential, { ...ask, kinds: ['identity'] }));
+      expect(await x.wallet.ask(a.credential, { ...ask, kinds: ['identity'] })).toEqual({ state: 'no_match' });
       expect((await x.wallet.receipts()).map(receipt => receipt.destination)).toEqual(['local', 'local', 'local']);
       expect((await x.wallet.receipts())[0]?.purpose).toBe('Write an ad');
     } finally {
@@ -214,7 +212,7 @@ describe('pairing and consent', { timeout: 15_000 }, () => {
     }
   });
 
-  it('requires extra confirmation for sensitive always and supports one exact release under contention', async () => {
+  it('requires fresh approval for sensitive information and supports one exact release under contention', async () => {
     const x = await fresh();
     try {
       await x.wallet.importWorkspace(fixture('openclaw'), 'openclaw');
@@ -222,11 +220,12 @@ describe('pairing and consent', { timeout: 15_000 }, () => {
       const sensitive: Ask = { purpose: 'Find a visit date', kinds: ['private'], question: 'When is the dentist visit?' };
       const id = pending(await x.wallet.ask(credential, sensitive));
       expect((await x.wallet.approvals()).find(item => item.id === id)?.sensitiveKinds).toEqual(['private']);
-      await expect(x.wallet.approve(id, 'always', false)).rejects.toThrow('Confirm ongoing access');
+      await expect(x.wallet.approve(id, 'always', false)).rejects.toThrow('Allow sensitive information once');
       await x.wallet.approve(id, 'once', false);
       const results = await Promise.all([x.wallet.ask(credential, sensitive), x.wallet.ask(credential, sensitive)]);
       expect(results.map(result => result.state)).toEqual(['released', 'approval_required']);
-      await x.wallet.approve(pending(results[1]!), 'always', true);
+      await expect(x.wallet.approve(pending(results[1]!), 'always', true)).rejects.toThrow('Allow sensitive information once');
+      await x.wallet.approve(pending(results[1]!), 'once', false);
       expect((await x.wallet.ask(credential, sensitive)).state).toBe('released');
       const receipts = await x.wallet.receipts();
       expect(receipts).toHaveLength(2);
@@ -237,14 +236,14 @@ describe('pairing and consent', { timeout: 15_000 }, () => {
     }
   });
 
-  it('does not expose whether an unapproved question matched, and remembers a denial', async () => {
+  it('returns no match without prompting and remembers a denial for a real request', async () => {
     const x = await fresh();
     try {
       await x.wallet.importWorkspace(fixture('openclaw'), 'openclaw');
       const { credential } = await paired(x.wallet);
       const request = { ...ask, question: 'Amethyst?' };
-      const pendingId = pending(await x.wallet.ask(credential, request));
-      expect((await x.wallet.approvals()).find(item => item.id === pendingId)?.content).toBe('');
+      expect(await x.wallet.ask(credential, request)).toEqual({ state: 'no_match' });
+      const pendingId = pending(await x.wallet.ask(credential, ask));
       await x.wallet.approve(pendingId, 'no', false);
       expect(await x.wallet.ask(credential, ask)).toEqual({ state: 'denied' });
       expect(await x.wallet.receipts()).toEqual([]);
@@ -301,7 +300,7 @@ describe('pairing and consent', { timeout: 15_000 }, () => {
       const stale = pending(await x.wallet.ask(credential, ask));
       const item = (await x.wallet.entries()).find(entry => entry.kind === 'preferences')!;
       await x.wallet.edit(item.id, item.version, {
-        title: item.title, body: 'Tea is peppermint.', kind: item.kind, sensitive: false,
+        title: item.title, body: 'I prefer peppermint tea.', kind: item.kind, sensitive: false,
       });
       await expect(x.wallet.approve(stale, 'once', false)).rejects.toThrow('notes changed');
       await x.wallet.approve(pending(await x.wallet.ask(credential, ask)), 'always', false);
@@ -310,7 +309,7 @@ describe('pairing and consent', { timeout: 15_000 }, () => {
         title: item.title, body: 'Sensitive tea note.', kind: item.kind, sensitive: true,
       });
       const id = pending(await x.wallet.ask(credential, ask));
-      await expect(x.wallet.approve(id, 'always', false)).rejects.toThrow('Confirm ongoing access');
+      await expect(x.wallet.approve(id, 'always', false)).rejects.toThrow('Allow sensitive information once');
     } finally {
       await x.close();
     }
@@ -324,7 +323,7 @@ describe('pairing and consent', { timeout: 15_000 }, () => {
       expect(result.state).toBe('proposal_pending');
       expect((await x.wallet.proposals())[0]?.content).toBe('Suggested tea');
       expect(await x.wallet.entries()).toEqual([]);
-      pending(await x.wallet.ask(credential, ask));
+      expect(await x.wallet.ask(credential, ask)).toEqual({ state: 'no_match' });
       x.advance(1000);
       expect(await x.wallet.status(credential)).toEqual({ state: 'locked' });
       expect(await x.wallet.propose(credential, { kind: 'preferences', content: 'Tea', reason: 'Test' })).toEqual({ state: 'locked' });
@@ -354,7 +353,7 @@ describe('pairing and consent', { timeout: 15_000 }, () => {
       const answer = await x.wallet.ask(credential, ask);
       expect(answer).toMatchObject({ state: 'released', content: 'My preferred tea is jasmine.' });
       expect((await x.wallet.receipts())[0]).toMatchObject({ content: 'My preferred tea is jasmine.' });
-      pending(await x.wallet.ask(credential, ask));
+      expect((await x.wallet.ask(credential, ask)).state).toBe('released');
     } finally {
       await x.close();
     }

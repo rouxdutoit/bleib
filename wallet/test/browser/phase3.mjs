@@ -57,7 +57,7 @@ async function check(browser, width, colorScheme) {
 
     const { code } = await wallet.pair('Browser agent', 'provider:Example', 'Example model');
     const { credential } = await wallet.redeem(code);
-    assert.equal((await wallet.ask(credential, { purpose: 'Plan a visit', kinds: ['health'] })).state, 'denied');
+    assert.equal((await wallet.ask(credential, { purpose: 'Plan a visit', kinds: ['health'] })).state, 'no_match');
     const request = { purpose: 'Find a visit date', kinds: ['private'], question: 'When is the dentist visit?' };
     const pending = await wallet.ask(credential, request);
     await page.getByRole('link', { name: 'Requests' }).click();
@@ -66,7 +66,7 @@ async function check(browser, width, colorScheme) {
     const approval = page.getByRole('region', { name: 'Share with Browser agent?' });
     assert.equal(await approval.getByText('My dentist visit moved to Friday.').isVisible(), true);
     const buttons = approval.getByRole('button');
-    assert.deepEqual(await buttons.allTextContents(), ['Allow Once', 'Always for Browser agent', "Don't Allow"]);
+    assert.deepEqual(await buttons.allTextContents(), ['Allow Once', "Don't Allow"]);
     for (const button of await buttons.all()) {
       const { width: w, height: h } = await button.boundingBox();
       assert.ok(w >= 44 && h >= 44, 'Approval buttons must have 44 px targets');
