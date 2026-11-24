@@ -41,10 +41,14 @@ Run these from the repository root on Linux or macOS with Node 20 or newer.
 - `bleib import hermes <workspace-or-profile>` reads native `memories/` files or shared workspace memory. For OpenClaw, pass the workspace itself. The importer reads `USER.md`, `MEMORY.md`, and dated notes where present. Imported notes without a recognized category go into **Unsorted private notes**. Classify them in the editor when appropriate. Repeating an import skips previously imported source paths.
 - Open **Rules** to review and save a plain-word rule such as “Never share health with hosted models.”
 - Run `bleib summary` for this week's summary and `bleib verify-receipts` to check the on-disk receipt chain. Use **Export Receipts** or `bleib export-receipts` to export disclosure records with DPV categories and fingerprints.
-- Open **Suggestions** to review agent suggestions or paste memory copied from ChatGPT or Claude.
+- Open **Suggestions** to review agent suggestions or paste memory copied from ChatGPT, Claude or Gemini.
 - `bleib lock` clears the unlocked session. By default it also ends after 15 minutes without owner activity. Set `bleib serve --idle-minutes <minutes>` to choose another interval.
 - To reset a forgotten passphrase, start the daemon and run `bleib recover <kit-file>`. Keep a separate backup of the encrypted wallet as well as the kit.
 - `bleib connect` gives both stdio and Streamable HTTP settings. Stdio uses `BLEIB_AGENT_TOKEN`. HTTP uses its own bearer header. Both use the same local daemon.
+
+## Browser extension
+
+Use the wallet from this checkout with the [Chrome and Firefox extension](../extension/README.md). Its **Browser Extension** page generates a one-use pairing code for an unlocked wallet. The native companion connects over the owner socket. Browser providers have separate consent in **Access**. A browser receipt records the draft text released to the named site.
 
 ## Data and access
 

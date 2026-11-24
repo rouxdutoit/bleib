@@ -22,8 +22,11 @@ Read [the project scope](.planning/PROJECT.md) and the current phase's CONTEXT b
 | `yaml` | Reads and writes portable memory frontmatter. |
 | `zod` | Validates data at storage and request boundaries. |
 | `typescript` | Checks contracts and builds the wallet. |
+| `esbuild` | Bundles extension TypeScript and CSS as static browser assets. |
+| `@types/chrome` | Types the WebExtension APIs used by Chrome and Firefox. |
 | `@types/node` | Types the wallet's Node APIs. |
 | `eslint`, `typescript-eslint` | Check the wallet's TypeScript for correctness and dead bindings. |
 | `vitest` | Runs wallet tests in isolated workers. |
+| `vite` override | Keeps Vitest's transform engine compatible with Node 20. |
 | `playwright` | Drives offline browser flows and the isolated compatibility watcher. |
 | `@axe-core/playwright` | Checks rendered surfaces for accessibility regressions. |

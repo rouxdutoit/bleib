@@ -13,6 +13,7 @@ bleib is a free, open source wallet for what your AIs know about you. Your notes
 | Folder | What |
 |---|---|
 | [`wallet/`](wallet/) | The wallet: encrypted notes, the local MCP door, permissions, plain-word rules, the model proxy, receipts. Start with [`wallet/README.md`](wallet/README.md). |
+| [`extension/`](extension/) | Chrome and Firefox save, fill and memory import from ChatGPT, Claude and Gemini. See the [trial install](extension/README.md). |
 | [`site/`](site/) | The website, [bleib.dev](https://bleib.dev) (Astro, static). |
 | [`docs/`](docs/) | Brief, research, legal notes and drafts. |
 | [`.planning/`](.planning/) | Requirements, roadmap and phase plans. |
