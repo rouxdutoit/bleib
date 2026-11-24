@@ -1,4 +1,94 @@
-# Phase 4 verification
+# Phase 4 follow-up verification
+
+24 November 2026 · Automatic minimum and quieter first use
+
+This section supersedes the earlier per-kind and per-insert policy recorded below.
+
+## Consent behavior
+
+The wallet filters each request locally and releases at most two relevant excerpts. Requested kinds narrow the result and cannot make unrelated notes relevant. A trip request matches travel preferences and excludes unrelated work, health and contact content. The first actual disclosure to each AI needs approval. After that, ordinary excerpts receive an automatic decision on the receipt. Every sensitive or unknown excerpt needs fresh approval, including location and an owner-private kind. The owner can also keep an individual note private.
+
+Existing receipts and their hashes are preserved. New receipts record the selected sensitive kinds and an explicit automatic/once/always decision. Old ongoing sensitive grants cannot bypass fresh approval. The summary treats historical sensitivity without evidence as unknown. Rules and revocation are checked again before release.
+
+The matcher is deterministic and has a deliberately small ordinary vocabulary. It does not establish a complete semantic understanding of a request. A plain MCP client supplies its own question, so the wallet cannot prove that it came from the person. The browser path matches the actual draft.
+
+## Delivery by priority
+
+| Priority | Implemented | Remaining |
+| --- | --- | --- |
+| 1 · Setup | Linux .deb with bundled Node, production dependencies, launcher, keyring unlock and recovery storage, native registration, owner-authenticated recovery export and browser pairing without code copying. macOS .app builder and user-presence Keychain helper source. | Linux native keyring/installer acceptance, a configured published Chrome ID, signed browser distribution, native macOS build and notarization, Windows transport and Hello. Universal password-manager/iCloud recovery exchange is deferred. |
+| 2 · First-run import | Bring My Memory opens all three known memory pages and imports recognized visible entries. Keep All reviews the batch while keeping sensitive/unknown notes private. | Real account variants, closed panels and provider login still need person-driven checks. |
+| 3 · Quiet saving | Explicit ordinary preferences save locally with Undo. Other first-person candidates become encrypted proposals. A reminder is claimed at most once in seven days. | Broad semantic extraction stays in review. |
+| 4 · Quiet filling | After introduction, the first request in a recognized new chat gets matching context automatically with Added from bleib and Undo. Manual previews remain available. | An empty chat cannot establish relevance. Real authenticated editor variants remain acceptance checks. |
+| 5 · Maintenance | Normalized duplicates merge. Explicit preference slots and reviewed residence updates supersede earlier captured facts. Encrypted maintenance events appear beside receipts. Undo restores the earlier eligible value. | Unstructured contradictions and recency claims from imported/agent-generated text do not automatically supersede the person's facts. |
+| 6 · Phone reach | Researched provider-wide instructions and their custody effects. | Mirroring is deferred until account binding, exact writes and withdrawal are verified. There is no supported reversible cross-provider contract. |
+| 7 · Installed tools | Detects known configs, executable names and macOS app bundles for the five supported tools. Connect writes existing setup entries after confirmation and preserves other entries and YAML comments. | The person confirms the provider destination when the runtime model cannot be established locally and may need to restart the tool. |
+
+## Added security and recovery checks
+
+- Automatic saves use a bounded set of ordinary statements. Unknown named entities, locations, mixed content and owner-private kinds enter review.
+- A browser connection uses a random one-use capability, expires after ten minutes, and returns a credential only after independent owner authentication and confirmation. Cross-origin approval is blocked.
+- Quiet filling checks the actual URL, recognized editor and unchanged draft before using a browser editing transaction to prepend context. It checks the same state after asynchronous release. Undo removes only the untouched prefix.
+- Memory Undo cannot erase receipts or modify an edited, superseded or different provider identity's entry.
+- Private-kind choices persist encrypted and invalidate prepared previews. Sensitive ongoing permissions from old wallets cannot bypass the fresh approval.
+- Keyring secrets go through stdin. Recovery is read back before wallet initialization. The subprocess wrapper preserves recovery bytes, including the trailing newline; a regression covers both OS paths. The system keyring and OS account remain a trust boundary.
+- Recovery export requires an owner session, CSRF, same-origin POST and the configured keyring reader.
+- Client config writes refuse symlink paths, unexpected structures, stale content, existing bleib entries and concurrent bleib writers. A failed connection revokes its provisional credential.
+- Provider profiles were not written. Reliable withdrawal and past provider retention cannot be inferred from a local receipt.
+
+## First-run interaction count
+
+The browser fixtures establish these counts after installation. A tab activation counts as one interaction. Typing is listed separately.
+
+| Operation | Clicks or activations | Prompts |
+| --- | --- | --- |
+| Connect Wallet → Connect Browser → return to settings | 3 | 1 connection approval |
+| If the owner page needs unlocking first | +1 | +1 unlock prompt. Keyring authentication depends on the OS. |
+| Bring My Memory on recognized signed-in memory pages | 1 | 0 per-provider import confirmations |
+| Activate an imported memory tab → Review in Wallet → Keep All | 3 | 1 batch review, retaining sensitive items privately |
+| Type a known ordinary preference | 0 | 0 |
+| Type a first request to a new AI, Review in Wallet → Allow Once → return to chat → Check Again | 4 | 1 sharing approval |
+| Type a later ordinary request to the introduced AI | 0 | 0 |
+| Undo an untouched saved fact or draft addition | 1 | 0 |
+| Open Receipts in the wallet | 1 | 0 |
+| Connect an installed tool after confirming its displayed destination | 1 | 1 config-write confirmation |
+
+The ordinary first-run browser walkthrough above totals 12 clicks/activations and 3 confirmations, plus typing, after installation and with an owner session already open. Unlock adds one click and one prompt if needed. Linux first launch adds opening bleib and the wallet-creation confirmation, plus any keyring prompt. The .deb is ready for installation testing. A full OS-installer/store/keyring total was not measured here. The unpublished source install still needs maintainer commands to load/register Chrome. A release package needs its published extension ID to remove that step. macOS user-presence verification can prompt during both storage and read-back.
+
+## Current checks
+
+| Command | Result |
+| --- | --- |
+| `npm test --prefix wallet` | 51 tests in 9 files passed on Node 24.22.2. |
+| `cd wallet && npm exec --yes --package=node@20.0.0 -- node ./node_modules/vitest/vitest.mjs run` | The same 51 tests passed on Node 20.0.0. |
+| `npm run test:browser --prefix wallet` | 44 Chromium axe scans, zero violations, at 360/1280 px in light/dark, including system recovery, detected tools and private-kind choices. |
+| `npm test --prefix extension` | 8 tests passed, including multiline Undo and bounded ordinary classification. The synthetic negative corpus has 0/28 automatic false positives; it does not estimate real-world error rates. |
+| `npm run test:browser --prefix extension` | 27 Chromium E2E flows, 109 Chromium axe scans and 32 Firefox axe scans, zero violations. Includes pairing, three concurrent first-run imports, quiet saves, sensitive batch review, receipt checks and Undo for each composer type. |
+| `npm run lint --prefix wallet`; `npm run typecheck --prefix wallet`; `npm run typecheck --prefix extension` | Passed. |
+| `cd wallet && npm exec --yes --package=knip -- knip --reporter compact` | No findings. |
+| `npm audit --prefix wallet`; `npm audit --prefix extension` | Zero known vulnerabilities. |
+| `npm run build:desktop --prefix wallet` | Built the Linux amd64 .deb with bundled Node, 101 production packages and declared C/C++/desktop runtime dependencies. Inspected package paths and metadata. No desktop package was installed. |
+| `swiftc -frontend -parse wallet/desktop/keychain.swift` | Syntax passed. macOS frameworks and runtime acceptance still require macOS. |
+| `actionlint .github/workflows/extension-watch.yml`; `node --check .github/scripts/extension-watch.mjs`; `node --check .github/scripts/extension-watch-issue.mjs` | Passed; the watcher is unchanged by this follow-up. |
+
+Browser commands used `PLAYWRIGHT_BROWSERS_PATH=/tmp/bleib-playwright`. Tests contact local fixtures only. A test timing error that asserted the first-run queue before all three imports finished was corrected to wait for each provider's completed state.
+
+A real Secret Service smoke check was attempted on a separate D-Bus session with temporary data, runtime and control directories. The host rejected the request with `Failed to query AppArmor policy: Read-only file system`. No successful native keyring round-trip is claimed. The unit regression covers subprocess byte preservation; native installer/keyring acceptance remains open. This check did not use the person's keyring.
+
+## Remaining release decisions
+
+- Establish supported Linux distributions and test graphical installation, login startup, lock/unlock, recovery and upgrades there. Rebuild the release installer with the published Chrome extension ID.
+- Build and sign the macOS companion on macOS, verify user-presence prompts, add login startup and notarize. Windows remains deferred until its transport and Hello path can be tested together.
+- Choose a supported off-device recovery destination. A same-device Secret Service or ThisDeviceOnly Keychain item is insufficient as the only recovery copy.
+- Measure the small ordinary vocabulary in a user pilot before expanding it. Unknown classifications remain sensitive.
+- Validate dedicated signed-in provider variants, stock Firefox native pairing, watcher sessions and human-reviewed fix handoff. The provider-profile mirroring conditions in CONTEXT remain unmet.
+- Claude should review the replacement CONS requirements and implementation. A plain MCP client’s claimed request cannot be authenticated as a human prompt by this transport.
+
+The initial report below is retained as historical evidence.
+
+---
+
+# Initial Phase 4 verification
 
 24 November 2026 · Owner review and signed release pending
 

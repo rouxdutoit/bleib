@@ -48,12 +48,14 @@ Sources: `docs/BRIEF.md`, `docs/research/` (greenfield, Codex, teardowns 1–3; 
 
 ### Consent
 
-- [ ] **CONS-01**: The first time an agent asks for a kind of information (about 12 categories, based on W3C DPV), the user sees exactly what would be shared and where it goes, and chooses Allow once / Always for this agent / No
-- [ ] **CONS-02**: The answer is remembered and only asked again when the agent, the kind of information or the destination changes; unused permissions lapse after 90 days
-- [ ] **CONS-03**: Sensitive kinds (health, finances, other people's private details, credentials) default to "Allow once"
-- [ ] **CONS-04**: User can set rules in plain words (for example "never share health with hosted models"), and agents can never widen a rule or approve their own access
-- [ ] **CONS-05**: The prompt appears inside the agent where it supports MCP elicitation, and otherwise as a local bleib notification or page
-- [ ] **CONS-06**: User can revoke any agent or permission at any time, and the change takes effect on the next request
+The following replacement wording implements the founder's Phase 4 decision and is proposed for Claude's review.
+
+- [ ] **CONS-01**: bleib selects the locally relevant minimum and asks before the first actual disclosure to each paired AI and destination.
+- [ ] **CONS-02**: After introduction, ordinary relevant excerpts flow automatically, with an explicit automatic decision on each receipt. AI-supplied kinds or claims cannot make unrelated content eligible.
+- [ ] **CONS-03**: Health, finances, people, location, owner-private kinds and notes, and uncertain classifications require fresh approval for each disclosure, including to hosted models. Existing ongoing grants cannot bypass this.
+- [ ] **CONS-04**: Rules are optional and owner-controlled. Agents cannot create, change or widen them.
+- [ ] **CONS-05**: Approval appears only for the cases above, through supported MCP elicitation or the local owner page. Weekly summaries and exact receipts provide routine reassurance.
+- [ ] **CONS-06**: The owner can revoke an AI or permission and mark a kind private at any time. The next request rechecks those choices before release.
 
 ### Destination
 
@@ -96,12 +98,18 @@ Sources: `docs/BRIEF.md`, `docs/research/` (greenfield, Codex, teardowns 1–3; 
 ### Extension
 
 - **EXT-01**: Pair Chrome and Firefox to the encrypted local wallet with one-use owner-approved pairing and only the three provider host permissions.
-- **EXT-02**: Offer rare, local save suggestions for explicit preferences and put accepted suggestions in the wallet review queue.
-- **EXT-03**: Preview and insert approved context into a verified chat draft with a durable exact-text receipt and per-AI, kind and destination permission.
+- **EXT-02**: Save confidently ordinary first-person facts locally with Undo and send sensitive or uncertain candidates to a review shown at most weekly.
+- **EXT-03**: Automatically insert the relevant minimum into a recognized new-chat draft after AI introduction, with Undo, fresh sensitive approvals and a durable exact-text receipt.
 - **EXT-04**: Import supported visible provider memories as individually reviewable proposals with provider attribution and documented export and paste fallbacks.
 - **EXT-05**: Pause on changed or ambiguous pages, with a user-initiated report and no automatic submit or telemetry.
 - **EXT-06**: Ship Chrome and Firefox MV3 builds with English and German controls, light/dark appearance, and offline unit, fixture and accessibility coverage.
 - **EXT-07**: Run an opt-in daily provider watcher with dedicated sessions, stop on provider challenges, and file drift evidence for a reviewed agent-drafted fix.
+
+
+- **EXT-08**: Package the local runtime and native host with desktop setup and OS-backed unlock; verify recovery storage before initializing, and explain the need for off-device recovery and wallet backup.
+- **EXT-09**: Offer one first-run action to open all three provider memory pages and a batch review that retains uncertain and sensitive notes privately.
+- **EXT-10**: Merge normalized duplicates and supersede recognized captured fact slots, showing changes beside disclosure receipts and preserving disclosure evidence on Undo.
+- **EXT-11**: Detect supported installed AI tools and write existing setup entries after destination confirmation, preserving unrelated configuration and refusing conflicts.
 
 ## Out of Scope
 
@@ -110,7 +118,7 @@ Sources: `docs/BRIEF.md`, `docs/research/` (greenfield, Codex, teardowns 1–3; 
 | Social coordination ("Nudge") as first product | Needs both people on bleib; empty-network start. Later demo |
 | On-chain permission registry | Public metadata, conflicts with GDPR erasure, deters mainstream and public-sector buyers; signed credentials + revocation list instead |
 | Our own model, chat app or agent | bleib sits under existing agents |
-| Automatic memory extraction without approval | Mem0's users found 97.8% of auto-extracted entries were junk; we use proposals |
+| Unbounded automatic memory extraction | Phase 4 automatically saves only locally classified ordinary facts. Sensitive and uncertain candidates remain proposals. |
 | Payments and purchase mandates | Later, on AP2 / EUDI delegation |
 | Promising anonymity or legal compliance | We promise evidence only |
 
@@ -140,12 +148,12 @@ Sources: `docs/BRIEF.md`, `docs/research/` (greenfield, Codex, teardowns 1–3; 
 | DOOR-02 | Phase 2 | Pending |
 | DOOR-03 | Phase 3 | Pending |
 | DOOR-04 | Phase 2 | Pending |
-| CONS-01 | Phase 2 | Pending |
-| CONS-02 | Phase 2 | Pending |
-| CONS-03 | Phase 2 | Pending |
-| CONS-04 | Phase 3 | Pending |
-| CONS-05 | Phase 2 | Pending |
-| CONS-06 | Phase 2 | Pending |
+| CONS-01 | Phase 2 (revised in 4) | Replacement policy offline verified; Claude review pending. |
+| CONS-02 | Phase 2 (revised in 4) | Replacement policy offline verified; Claude review pending. |
+| CONS-03 | Phase 2 (revised in 4) | Replacement policy offline verified; Claude review pending. |
+| CONS-04 | Phase 3 (revised in 4) | Replacement policy offline verified; Claude review pending. |
+| CONS-05 | Phase 2 (revised in 4) | Replacement policy offline verified; Claude review pending. |
+| CONS-06 | Phase 2 (revised in 4) | Replacement policy offline verified; Claude review pending. |
 | DEST-01 | Phase 2 | Pending |
 | DEST-02 | Phase 3 | Pending |
 | RCPT-01 | Phase 2 | Pending |
@@ -153,7 +161,6 @@ Sources: `docs/BRIEF.md`, `docs/research/` (greenfield, Codex, teardowns 1–3; 
 | RCPT-03 | Phase 3 | Pending |
 | PROP-01 | Phase 3 | Pending |
 | PROP-02 | Phase 3 | Pending |
-
 | EXT-01 | Phase 4 | Chromium verified. Stock Firefox native acceptance pending. |
 | EXT-02 | Phase 4 | Offline verified |
 | EXT-03 | Phase 4 | Offline verified |
@@ -162,13 +169,18 @@ Sources: `docs/BRIEF.md`, `docs/research/` (greenfield, Codex, teardowns 1–3; 
 | EXT-06 | Phase 4 | Offline verified |
 | EXT-07 | Phase 4 | Workflow implemented. Dedicated sessions and agent handoff pending. |
 
+| EXT-08 | Phase 4 | Linux package built; native OS and macOS acceptance pending; Windows deferred. |
+| EXT-09 | Phase 4 | Offline verified; signed-in variants pending. |
+| EXT-10 | Phase 4 | Offline verified for normalized duplicates and explicit slots. |
+| EXT-11 | Phase 4 | Offline config writes verified; native client acceptance pending. |
+
 **Coverage:**
-- v1 requirements: 42 total
-- Mapped to phases: 42
+- v1 requirements: 46 total
+- Mapped to phases: 46
 - Unmapped: 0
 
-By phase: Phase 1 = 12, Phase 2 = 15, Phase 3 = 8, Phase 4 = 7.
+By phase: Phase 1 = 12, Phase 2 = 15, Phase 3 = 8, Phase 4 = 11.
 
 ---
 *Requirements defined: 24 November 2026*
-*Last updated: 24 November 2026 after roadmap creation (traceability filled)*
+*Last updated: 24 November 2026 for the Phase 4 founder follow-up; replacement CONS wording awaits Claude review.*

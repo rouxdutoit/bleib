@@ -88,14 +88,17 @@ Phases execute in numeric order: 1 → 2 → 3
 **Import:** on each provider's own memory page (ChatGPT saved memories, Claude memory, Gemini saved info) the extension offers "Import into bleib"; every entry goes through the existing review queue (Save / Edit / Not Now), marked as provided by that provider. Fallbacks: official data exports and pasted "what do you remember about me" answers (IMPT-02 already handles pasted text).
 **Keeping up with page changes:** a daily watcher (GitHub Actions, real browser, dedicated test accounts per provider) checks message box, insert and memory page on each site; on failure it opens an issue with screenshot and DOM diff, and a coding agent drafts the fix as a pull request for human review and a normal store release. The extension fails safe (pauses on a changed site, never inserts blindly) and offers a user-sent report. No telemetry, no remotely loaded rules. If a provider blocks automated logins or shows a CAPTCHA, fall back to user reports and manual checks; never work around bot detection.
 **Scope notes:** Manifest V3 for Chrome and Firefox first, Safari after; host permissions only for chatgpt.com, claude.ai and gemini.google.com; talks to the local wallet (native messaging or the 127.0.0.1 door); no remote servers. Research first: existing memory extensions (Mem0 OpenMemory, Supermemory, MemoryPlugin) and how bleib differs, MV3 limits, store review rules, minimal permissions, resilience to chat-site UI changes.
-**Requirements:** EXT-01, EXT-02, EXT-03, EXT-04, EXT-05, EXT-06, EXT-07
+**Founder follow-up:** Ordinary relevant context now flows automatically after an AI's first disclosure. Sensitive, owner-private and uncertain information requires fresh approval. Quiet saving, Undo, weekly review and a terminal-free desktop path replace the earlier per-fact and per-insert actions. See the Phase 4 CONTEXT for the revised policy, packaging limits and mobile-profile decision.
+**Requirements:** EXT-01 through EXT-11; revised CONS-01 through CONS-06
 **Depends on:** Phase 3
 **Success Criteria:**
-1. A person pairs once, captures an explicit preference and reviews the resulting local proposal.
-2. The second supported AI receives only the approved draft after a durable receipt.
+1. A person connects once, captures an ordinary preference quietly and can undo the saved fact.
+2. Each AI is introduced once, then receives only relevant ordinary context automatically after a durable receipt. Every sensitive disclosure asks again.
 3. Supported memory pages add separately reviewable, attributed entries.
 4. A changed page pauses and the daily watcher reports drift or an authentication block.
 5. Offline browser and accessibility tests cover the supported flows.
+6. Desktop builds bundle the wallet runtime and native host, use OS-backed unlock, preserve recovery, and expose their native acceptance gates.
+7. One-action import, weekly review, explicit-slot maintenance and confirmed installed-tool setup remove routine work.
 
 **Plans:** 3 plans
 
@@ -103,4 +106,4 @@ Phases execute in numeric order: 1 → 2 → 3
 - [x] 04-02 Provider adapters, import, Firefox and accessible fixture checks
 - [ ] 04-03 Daily watcher, security review and founder live verification
 
-The offline build is verified. Close Phase 4 after dedicated-account acceptance on all three providers, stock Firefox native pairing and a populated watcher run.
+The offline build is verified. Close Phase 4 after dedicated-account acceptance on all three providers, stock Firefox native pairing, native desktop/keyring acceptance, signed distribution and a populated watcher run.
