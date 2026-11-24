@@ -36,7 +36,7 @@ beforeEach(async () => {
   mocks.legacy.mockResolvedValue(oldPhrase);
   mocks.spawn.mockReturnValue({ on() {}, unref() {} });
 });
-afterEach(async () => { vi.unstubAllGlobals(); await daemon.close(); await rm(root, { recursive: true, force: true }); });
+afterEach(async () => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); await daemon.close(); await rm(root, { recursive: true, force: true }); });
 
 it('holds recovery only in memory before the person confirms an external backup', async () => {
   const empty = join(root, 'new-wallet');
@@ -49,6 +49,7 @@ it('holds recovery only in memory before the person confirms an external backup'
 });
 
 it('migrates an old wallet before deleting its only legacy unlock and recovery items', async () => {
+  vi.stubEnv('LANG', 'en_US.UTF-8');
   const oldIdentity = /Recovery key: (\S+)/.exec(await readFile(join(root, 'kit'), 'utf8'))![1]!;
   await daemon.wallet.unlock(oldPhrase);
   await daemon.wallet.importWorkspace(fileURLToPath(new URL('fixtures/openclaw', import.meta.url)), 'openclaw');
@@ -71,6 +72,8 @@ it('migrates an old wallet before deleting its only legacy unlock and recovery i
     await expect(readdir(join(home, 'entries'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
   await desktop(home, '/synthetic/cli.js');
+  expect(mocks.dialog.mock.calls[0]![0].at(-1)).toMatch(/old recovery kit will stop working.*shows you once/);
+  expect(mocks.dialog.mock.invocationCallOrder[0]).toBeLessThan(mocks.recovery.mock.invocationCallOrder[0]!);
   expect(mocks.clear).toHaveBeenCalledOnce();
   expect(await readFile(join(home, 'desktop-security-v2'), 'utf8')).toBe('2\n');
   const newIdentity = /Recovery key: (\S+)/.exec(mocks.recovery.mock.calls[0]![0])![1]!;
@@ -126,6 +129,17 @@ it('preserves legacy keys and disk access when migration is cancelled', async ()
   verified.close();
 });
 
+it('warns in German before changing an exposed wallet and leaves its kit valid if declined', async () => {
+  vi.stubEnv('LANG', 'de_DE.UTF-8');
+  mocks.dialog.mockRejectedValueOnce(new Error('Declined migration'));
+  await expect(desktop(home, '/synthetic/cli.js')).rejects.toThrow('Declined migration');
+  expect(mocks.dialog.mock.calls[0]![0].at(-1)).toMatch(/Wiederherstellungspaket funktioniert nach der Umstellung nicht mehr.*einmal zeigt/);
+  expect(mocks.recovery).not.toHaveBeenCalled();
+  expect(mocks.clear).not.toHaveBeenCalled();
+  const identity = /Recovery key: (\S+)/.exec(await readFile(join(root, 'kit'), 'utf8'))![1]!;
+  await expect(callOwner(home, { action: 'recover', identity, passphrase: oldPhrase })).resolves.toBeNull();
+});
+
 it('does not install browser hosts or login startup without desktop consent', async () => {
   await writeFile(join(home, 'desktop-security-v2'), '2\n');
   mocks.phrase.mockResolvedValue(oldPhrase);
@@ -144,13 +158,20 @@ it('starts in the background without reading secrets or installing integrations'
 });
 
 
-it('opens an existing macOS CLI wallet by passphrase when no Keychain item exists', async () => {
-  vi.stubGlobal('process', new Proxy(process, { get(target, key) { return key === 'platform' ? 'darwin' : Reflect.get(target, key); } }));
+it.each(['linux', 'darwin'])('keeps the recovery kit for a CLI wallet without legacy %s keyring entries', async platform => {
+  vi.stubGlobal('process', new Proxy(process, { get(target, key) { return key === 'platform' ? platform : Reflect.get(target, key); } }));
   mocks.legacy.mockResolvedValue('');
+  mocks.legacyRecovery.mockResolvedValue(false);
   mocks.phrase.mockResolvedValue(oldPhrase);
+  const envelope = await readFile(join(home, 'identity.json'), 'utf8');
   await desktop(home, '/synthetic/cli.js');
-  expect(mocks.phrase).toHaveBeenCalled();
-  expect(mocks.host).toHaveBeenCalledOnce();
+  expect(mocks.phrase).toHaveBeenCalledOnce();
+  expect(mocks.dialog).toHaveBeenCalledOnce(); // Browser and startup integration consent only.
+  expect(mocks.recovery).not.toHaveBeenCalled();
+  expect(mocks.clear).not.toHaveBeenCalled();
+  expect(await readFile(join(home, 'identity.json'), 'utf8')).toBe(envelope);
+  const identity = /Recovery key: (\S+)/.exec(await readFile(join(root, 'kit'), 'utf8'))![1]!;
+  await expect(callOwner(home, { action: 'recover', identity, passphrase: oldPhrase })).resolves.toBeNull();
 });
 
 it('does not require Secret Service for an already migrated Linux wallet', async () => {

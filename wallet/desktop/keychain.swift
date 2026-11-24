@@ -45,7 +45,8 @@ import AppKit
         guard alert.runModal() == .alertFirstButtonReturn else { throw NSError(domain: "bleib", code: 4) }
         return
     }
-    guard args.count == 4, ["store", "lookup", "delete"].contains(args[1]), args[3] == "unlock" || args[1] == "delete" && args[3] == "recovery" else {
+    guard args.count == 4, ["store", "lookup", "delete", "has-recovery"].contains(args[1]),
+        args[3] == "unlock" && args[1] != "has-recovery" || args[3] == "recovery" && ["delete", "has-recovery"].contains(args[1]) else {
         throw NSError(domain: "bleib", code: 1)
     }
     var query: [String: Any] = [
@@ -54,6 +55,15 @@ import AppKit
         kSecAttrAccount as String: args[2] + "." + args[3],
         kSecUseDataProtectionKeychain as String: true
     ]
+    if args[1] == "has-recovery" {
+        query[kSecReturnAttributes as String] = true
+        var attributes: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &attributes)
+        if status == errSecItemNotFound { exit(3) }
+        guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+        FileHandle.standardOutput.write(Data("yes".utf8))
+        return
+    }
     if args[1] == "store" || args[1] == "delete" {
         query[kSecUseAuthenticationContext as String] = try await authenticateMutation(args[1])
     }

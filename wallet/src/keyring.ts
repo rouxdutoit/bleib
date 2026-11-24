@@ -11,7 +11,7 @@ function command(executable: string, args: string[], input?: string) {
     child.stdout.on('data', chunk => buffers.push(chunk));
     child.on('error', () => reject(new UserError('Your system keyring could not be opened.')));
     child.on('close', code => code === 0 ? resolve(Buffer.concat(buffers).toString('utf8'))
-      : code === 3 && executable.endsWith('/bleib-keychain') && args[0] === 'lookup' ||
+      : code === 3 && executable.endsWith('/bleib-keychain') && ['lookup', 'has-recovery'].includes(args[0]!) ||
         code === 1 && executable === '/usr/bin/secret-tool' && ['lookup', 'clear'].includes(args[0]!) && !errorBytes ? resolve('')
       : reject(new UserError('Your system keyring could not finish that step.')));
     child.stdin.on('error', () => {});
@@ -44,7 +44,7 @@ export class Keyring {
   }
 
   async legacyRecoveryExists() {
-    if (this.platform === 'darwin') return true;
+    if (this.platform === 'darwin') return (await this.run(this.helper(), ['has-recovery', this.id, 'recovery'])) === 'yes';
     if (this.platform !== 'linux') return false;
     const contents = await this.run('/usr/bin/secret-tool', ['lookup', 'application', 'bleib', 'wallet', this.id, 'kind', 'recovery']);
     return Boolean(contents);

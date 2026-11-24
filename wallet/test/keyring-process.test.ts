@@ -58,6 +58,18 @@ it('distinguishes a missing macOS unlock item from cancelled user presence', asy
   await expect(ring.read('unlock')).rejects.toThrow('could not finish');
 });
 
+it('checks for a legacy macOS recovery item without reading its secret', async () => {
+  const ring = new Keyring('/wallet', 'darwin');
+  control.output = 'yes';
+  expect(await ring.legacyRecoveryExists()).toBe(true);
+  control.output = '';
+  control.code = 3;
+  expect(await ring.legacyRecoveryExists()).toBe(false);
+  control.code = 1;
+  await expect(ring.legacyRecoveryExists()).rejects.toThrow('could not finish');
+  expect(control.args.map(args => [args[0], args.at(-1)])).toEqual(Array(3).fill(['has-recovery', 'recovery']));
+});
+
 it('does not report unavailable legacy Secret Service as a missing item', async () => {
   const ring = new Keyring('/wallet', 'linux');
   control.code = 1;
