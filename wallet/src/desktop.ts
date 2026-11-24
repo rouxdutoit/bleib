@@ -7,6 +7,7 @@ import { prepareKit } from './store.js';
 import { secret, UserError } from './domain.js';
 import { desktopDialog, Keyring } from './keyring.js';
 import { installBrowserHost } from './native-host.js';
+import { installStartup } from './desktop-startup.js';
 
 function open(url: string) {
   const child = spawn(process.platform === 'darwin' ? '/usr/bin/open' : '/usr/bin/xdg-open', [url], { stdio: 'ignore' });
@@ -16,9 +17,10 @@ function open(url: string) {
 
 async function initialize(home: string, keyring: Keyring) {
   const german = /(^|[_-])de(?:[_-]|$)|^de/i.test(process.env.LC_ALL || process.env.LANG || '');
+  const startup = process.platform === 'linux' ? german ? ' bleib startet bei deiner Anmeldung.' : ' bleib starts when you sign in.' : '';
   const message = german
-    ? 'Dein Wallet mit dem Systemschlüsselbund einrichten? Dort wird auch dein Wiederherstellungsschlüssel gespeichert. Sichere zusätzlich eine Kopie außerhalb dieses Geräts.'
-    : 'Create your wallet using your system keyring? Your recovery key will be saved there too. Keep a separate recovery copy outside this device.';
+    ? 'Dein Wallet mit dem Systemschlüsselbund einrichten? Dort wird auch dein Wiederherstellungsschlüssel gespeichert.' + startup + ' Sichere zusätzlich eine Kopie außerhalb dieses Geräts.'
+    : 'Create your wallet using your system keyring? Your recovery key will be saved there too.' + startup + ' Keep a separate recovery copy outside this device.';
   await desktopDialog(['--question', '--title', 'bleib', '--text', message]);
   const temp = await mkdtemp(join(tmpdir(), 'bleib-setup-'));
   try {
@@ -37,7 +39,7 @@ async function initialize(home: string, keyring: Keyring) {
   }
 }
 
-export async function desktop(home: string, cli: string) {
+export async function desktop(home: string, cli: string, background = false) {
   const keyring = new Keyring(home);
   const exists = await stat(join(home, 'identity.json')).then(() => true, error => {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
@@ -58,9 +60,12 @@ export async function desktop(home: string, cli: string) {
     await installBrowserHost(home, 'firefox', 'bleib@bleib.dev', cli);
     const chromeId = process.env.BLEIB_CHROME_EXTENSION_ID;
     if (chromeId) await installBrowserHost(home, 'chrome', chromeId, cli);
-    const path = await callOwner(home, { action: 'ui' }) as string;
-    const { walletOrigin } = await import('./daemon.js');
-    open(walletOrigin(home) + path);
+    if (process.platform === 'linux') await installStartup(home, cli);
+    if (!background) {
+      const path = await callOwner(home, { action: 'ui' }) as string;
+      const { walletOrigin } = await import('./daemon.js');
+      open(walletOrigin(home) + path);
+    }
   } catch (error) {
     await daemon?.close();
     throw error;

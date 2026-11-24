@@ -7,6 +7,7 @@ import { prepareKit } from '../src/store.js';
 import { kinds } from '../src/domain.js';
 import { assessFact } from '../src/local-memory.js';
 import { Keyring } from '../src/keyring.js';
+import { installStartup } from '../src/desktop-startup.js';
 import { installedClients, writeClientConnection } from '../src/client-connect.js';
 
 const phrase = 'synthetic quiet wallet passphrase';
@@ -154,6 +155,18 @@ it('stores secrets through stdin and verifies recovery storage before using it',
   expect(recorded.every(call => !call.args.join(' ').includes('synthetic secret'))).toBe(true);
   const broken = new Keyring('/synthetic/wallet', 'linux', async () => '');
   await expect(broken.store('recovery', 'kit')).rejects.toThrow('did not retain');
+});
+
+it('installs a private login entry without expanding paths or re-enabling a disabled entry', async () => {
+  const config = join(root, 'config');
+  await installStartup('/wallet 100% $test', '/app/cli.js', config);
+  const path = join(config, 'autostart/bleib.desktop');
+  expect(await readFile(path, 'utf8')).toContain('"/app/cli.js" "--home" "/wallet 100%% \\\\$test" "desktop" "--background"');
+  expect((await stat(path)).mode & 0o777).toBe(0o600);
+  await writeFile(path, '[Desktop Entry]\nHidden=true\n');
+  await installStartup('/wallet', '/app/cli.js', config);
+  expect(await readFile(path, 'utf8')).toBe('[Desktop Entry]\nHidden=true\n');
+  await expect(installStartup('/wallet\nExec=other', '/app/cli.js', config)).rejects.toThrow('control characters');
 });
 
 it('detects and connects all supported config formats while preserving other entries', async () => {

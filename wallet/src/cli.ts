@@ -85,7 +85,7 @@ function openBrowser(url: string) {
 async function main(argv: string[]) {
   const { values, positionals } = parseArgs({
     args: argv, allowPositionals: true, options: {
-      home: { type: 'string' }, 'recovery-kit': { type: 'string' }, 'idle-minutes': { type: 'string' },
+      home: { type: 'string' }, background: { type: 'boolean' }, 'recovery-kit': { type: 'string' }, 'idle-minutes': { type: 'string' },
       destination: { type: 'string' }, 'browser-profile': { type: 'string' }, 'via-proxy': { type: 'string' }, paired: { type: 'boolean' }, model: { type: 'string' }, help: { type: 'boolean', short: 'h' },
     },
   });
@@ -175,7 +175,7 @@ async function main(argv: string[]) {
     }
     case 'desktop':
       try {
-        await desktop(home, await realpath(process.argv[1]!));
+        await desktop(home, await realpath(process.argv[1]!), values.background);
       } catch (error) {
         const message = error instanceof UserError ? error.message : 'bleib could not open your wallet.';
         await desktopDialog(['--error', '--title', 'bleib', '--text', message]).catch(() => {});
