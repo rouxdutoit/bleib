@@ -99,6 +99,8 @@ Phases execute in numeric order: 1 → 2 → 3
 
 **Plans:** 3 plans
 
-- [ ] 04-01 Native pairing and save-to-receipt tracer
-- [ ] 04-02 Provider adapters, import, Firefox and accessible surfaces
-- [ ] 04-03 Daily watcher, security review and founder verification
+- [x] 04-01 Native pairing and save-to-receipt tracer
+- [x] 04-02 Provider adapters, import, Firefox and accessible fixture checks
+- [ ] 04-03 Daily watcher, security review and founder live verification
+
+The offline build is verified. Close Phase 4 after dedicated-account acceptance on all three providers, stock Firefox native pairing and a populated watcher run.

@@ -101,3 +101,10 @@ Resume file: None
 - Branch `wallet` implemented plans 03-01 through 03-03 on 24 November 2026. Remembered permissions follow agent, kind and destination. A stated purpose is recorded on every receipt. Hosted model names remain optional at pairing, and proxy receipts record the observed name.
 - Vitest passed 33 tests on Node 20.0.0 and 24.22.2. Chromium passed 36 axe scans at 360 and 1280 px in light and dark. All five snippets passed SDK disclosure tests. Claude Code, OpenClaw and Hermes also connected in their native CLI checks. See [Phase 3 verification](phases/03-full-control-and-proof/03-VERIFICATION.md).
 - The independent Phase 2 review remained pending at the verification cut. Native Claude Desktop and Cursor acceptance and founder publication remain open. The standalone OpenClaw final-request adapter is deferred.
+
+
+## Phase 4 — Browser extension worktree
+
+- Branch `extension` has Chrome and Firefox MV3 builds, native wallet pairing, provider adapters, review-queue import and a scheduled page watcher.
+- The Chromium tracer completed capture, wallet review, destination consent and exact draft insertion with a durable receipt. Wallet tests passed 39/39 on Node 20 and 24. Chromium completed 17 extension flows and 105 accessibility scans. Firefox completed 32 content-surface scans. The existing wallet browser suite completed 36 scans.
+- Founder acceptance remains open for signed-in provider layouts, stock Firefox native pairing, a populated watcher run and coding-agent assignment. No package or store release was published. [Phase 4 verification](phases/04-browser-extension-save-and-fill/04-VERIFICATION.md)

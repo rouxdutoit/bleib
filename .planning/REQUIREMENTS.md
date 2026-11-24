@@ -154,13 +154,13 @@ Sources: `docs/BRIEF.md`, `docs/research/` (greenfield, Codex, teardowns 1–3; 
 | PROP-01 | Phase 3 | Pending |
 | PROP-02 | Phase 3 | Pending |
 
-| EXT-01 | Phase 4 | Pending |
-| EXT-02 | Phase 4 | Pending |
-| EXT-03 | Phase 4 | Pending |
-| EXT-04 | Phase 4 | Pending |
-| EXT-05 | Phase 4 | Pending |
-| EXT-06 | Phase 4 | Pending |
-| EXT-07 | Phase 4 | Pending |
+| EXT-01 | Phase 4 | Chromium verified. Stock Firefox native acceptance pending. |
+| EXT-02 | Phase 4 | Offline verified |
+| EXT-03 | Phase 4 | Offline verified |
+| EXT-04 | Phase 4 | Fixture verified. Signed-in provider variants pending. |
+| EXT-05 | Phase 4 | Offline verified |
+| EXT-06 | Phase 4 | Offline verified |
+| EXT-07 | Phase 4 | Workflow implemented. Dedicated sessions and agent handoff pending. |
 
 **Coverage:**
 - v1 requirements: 42 total
