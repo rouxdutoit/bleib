@@ -8,7 +8,7 @@ function command(executable: string, args: string[], input?: string) {
     const buffers: Buffer[] = [];
     child.stdout.on('data', chunk => buffers.push(chunk));
     child.on('error', () => reject(new UserError('Your system keyring could not be opened.')));
-    child.on('close', code => code === 0 ? resolve(Buffer.concat(buffers).toString('utf8').trimEnd())
+    child.on('close', code => code === 0 ? resolve(Buffer.concat(buffers).toString('utf8'))
       : reject(new UserError('Your system keyring could not finish that step.')));
     child.stdin.on('error', () => {});
     child.stdin.end(input);
