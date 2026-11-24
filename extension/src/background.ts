@@ -1,3 +1,4 @@
+import { credentials } from './credentials';
 import { fromExtension, reply, type Binding, type Reply } from './messages';
 import { destination, providers, sites, type Site } from './providers';
 
@@ -6,7 +7,8 @@ const life = 10 * 60 * 1000;
 const identifier = /^[0-9a-f-]{36}$/;
 const storage = chrome.storage.local;
 const bindings = chrome.storage.session;
-const startup = storage.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' }).catch(() => undefined) ?? Promise.resolve();
+const startup = Promise.all([storage.remove('credential'), bindings.remove('providerCredentials')]);
+
 
 function native(request: Record<string, unknown>): Promise<Reply> {
   return new Promise(resolve => chrome.runtime.sendNativeMessage(nativeApp, request, (value: Reply | undefined) => {
@@ -16,8 +18,26 @@ function native(request: Record<string, unknown>): Promise<Reply> {
 }
 
 async function walletRequest(request: Record<string, unknown>) {
-  const { credential } = await storage.get('credential');
-  return typeof credential === 'string' ? native({ ...request, credential }) : reply('unpaired');
+  const tokens = await credentials();
+  const requested = request.site as Site | undefined;
+  let result = reply('unpaired');
+  for (const site of requested ? [requested] : sites) {
+    const credential = tokens[site];
+    if (!credential) continue;
+    result = await native({ ...request, credential });
+    if (requested || !['denied', 'unpaired'].includes(result.state)) return result;
+  }
+  return result;
+}
+
+async function keepCredentials(master: string) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(master), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const providerCredentials: Partial<Record<Site, string>> = {};
+  for (const site of sites) {
+    const signed = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`bleib:browser:1:${site}`)));
+    providerCredentials[site] = btoa(String.fromCharCode(...signed)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+  }
+  await credentials(providerCredentials);
 }
 
 async function openWallet(path: string, approval?: string) {
@@ -37,7 +57,7 @@ async function openWallet(path: string, approval?: string) {
 
 async function createBinding(tab: number, href: string, site: Site, target: string) {
   const current = await bindings.get();
-  const old = Object.entries(current).filter(([, value]) => (value as Binding).expires <= Date.now());
+  const old = Object.entries(current).filter(([, value]) => typeof (value as Binding)?.expires === 'number' && (value as Binding).expires <= Date.now());
   if (old.length) await bindings.remove(old.map(([key]) => key));
   if (Object.keys(current).length - old.length >= 40) return reply('unavailable');
   const key = crypto.randomUUID();
@@ -62,7 +82,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'undo-save': return walletRequest({ action: 'undo-save', site, id: message.id });
     case 'quiet-fill': {
       if (typeof message.request !== 'string' || message.request.length < 3 || message.request.length > 500) return reply('invalid');
-      return walletRequest({ action: 'quiet', site, request: message.request });
+      return walletRequest({ action: 'quiet', site, request: message.request, language: message.language === 'de' ? 'de' : 'en' });
     }
     case 'approval':
       return typeof message.url === 'string' ? openWallet('/approvals', message.url) : reply('invalid');
@@ -94,7 +114,7 @@ async function checkTarget(binding: Binding, action: 'check' | 'insert', content
   try {
     if ((await chrome.tabs.get(binding.tab)).url !== binding.href) return false;
     const result = await chrome.tabs.sendMessage(binding.tab, {
-      action, target: binding.target, href: binding.href, ...(content ? { content } : {}),
+      action, target: binding.target, href: binding.href, ...(content ? { content, original: binding.question } : {}),
     }, { frameId: 0 }) as { ok?: boolean } | undefined;
     return result?.ok === true;
   } catch {
@@ -110,9 +130,13 @@ async function fillMessage(message: Record<string, unknown>, senderUrl: URL) {
   const { site } = binding;
   switch (message.action) {
     case 'destination': return { state: 'ready', site };
-    case 'preview':
-      return typeof message.question === 'string' && message.question.trim().length >= 3
-        ? walletRequest({ action: 'preview', site, ask: { question: message.question } }) : reply('invalid');
+    case 'preview': {
+      if (typeof message.question !== 'string' || message.question.trim().length < 3 || message.question.length > 500) return reply('invalid');
+      const question = message.question.trim();
+      const result = await walletRequest({ action: 'preview', site, ask: { question, language: message.language === 'de' ? 'de' : 'en' } });
+      if (result.state === 'preview' && result.ticket) await bindings.set({ [key]: { ...binding, question, ticket: result.ticket } });
+      return result;
+    }
     case 'approve':
       return typeof message.url === 'string' ? openWallet('/approvals', message.url) : reply('invalid');
     case 'insert': return release(binding, key, message.ticket);
@@ -121,11 +145,11 @@ async function fillMessage(message: Record<string, unknown>, senderUrl: URL) {
 }
 
 async function release(binding: Binding, key: string, ticket: unknown) {
-  if (typeof ticket !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(ticket)) return reply('invalid');
+  if (typeof ticket !== 'string' || ticket !== binding.ticket || !binding.question || !/^[A-Za-z0-9_-]{43}$/.test(ticket)) return reply('invalid');
   const result = await walletRequest({ action: 'release', site: binding.site, ticket });
   if (result.state !== 'released' || typeof result.content !== 'string') return result;
   await bindings.remove(key);
-  if (!await checkTarget(binding, 'insert', result.content)) return reply('released_but_changed');
+  if (!await checkTarget(binding, 'insert', result.content + '\n' + binding.question)) return reply('released_but_changed');
   await chrome.tabs.update(binding.tab, { active: true }).catch(() => undefined);
   return reply('inserted');
 }
@@ -159,7 +183,7 @@ async function settings(message: Record<string, unknown>, path: string): Promise
       if (typeof pendingConnection !== 'string') return reply('waiting');
       const result = await native({ action: 'connection', request: pendingConnection });
       if (result.state === 'paired' && result.credential) {
-        await storage.set({ credential: result.credential });
+        await keepCredentials(result.credential);
         await bindings.remove('pendingConnection');
         return reply('paired');
       }

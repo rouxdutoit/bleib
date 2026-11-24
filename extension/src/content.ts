@@ -1,8 +1,9 @@
 import styles from './design.css';
 import { copy, language, statusText } from './copy';
+import { TypedDraft } from './typed-draft';
 import { candidateFact } from './detect';
 import { actions, button, element } from './elements';
-import { draft, emptyDraft, insertDraft, prependDraft, undoPrefix } from './insert';
+import { draft, emptyDraft, prependDraft, undoPrefix } from './insert';
 import { fromExtension, reportUrl, send } from './messages';
 import { destination, memories, surface } from './providers';
 
@@ -10,6 +11,10 @@ type Target = { id: string; href: string; editor: HTMLElement };
 
 function initialize() {
   const host = element('div');
+  for (const [name, value] of Object.entries({ all: 'initial', position: 'fixed', inset: 'auto 16px 16px auto', margin: '0', padding: '0', border: '0', background: 'transparent', isolation: 'isolate', zIndex: '2147483647' })) {
+    host.style.setProperty(name.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()), value, 'important');
+  }
+  host.setAttribute('popover', 'manual');
   const shadow = host.attachShadow({ mode: FIXTURE_ORIGIN ? 'open' : 'closed' });
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(styles);
@@ -19,6 +24,9 @@ function initialize() {
   controls.setAttribute('aria-label', copy.pageLabel);
   shadow.append(controls);
   document.documentElement.append(host);
+  host.showPopover?.();
+  let typed = new TypedDraft();
+  let manualChange: { editor: HTMLElement; prefix: string; original: string } | undefined;
   let href = '';
   let page: ReturnType<typeof surface> = { state: 'paused' };
   let target: Target | undefined;
@@ -84,6 +92,8 @@ function initialize() {
       filled = false;
       attempted = '';
       lastCapture = '';
+      typed = new TypedDraft();
+      manualChange = undefined;
       imported = false;
       resting();
     }
@@ -121,7 +131,7 @@ function initialize() {
   async function quietFill(editor: HTMLElement, original: string, at: string) {
     if (filled || !newChat() || original === attempted || original.length < 3 || original.length > 500) return;
     attempted = original;
-    const result = await request('quiet-fill', { request: original });
+    const result = await request('quiet-fill', { request: original, language });
     const current = surface(destination(location.href));
     if (href !== at || location.href !== at || current.state !== 'chat' || current.editor !== editor ||
         page.state !== 'chat' || page.editor !== editor || draft(editor) !== original) return;
@@ -129,17 +139,17 @@ function initialize() {
       show(copy.reviewNeeded, button(copy.request, async () => { await request('approval', { url: result.approve_url }); }),
         button(copy.check, async () => { attempted = ''; await quietFill(editor, original, at); }));
     } else if (result.state === 'released' && result.content) {
-      const prefix = result.content + ' ';
+      const prefix = result.content + '\n';
       editing = true;
       const inserted = prependDraft(editor, original, prefix);
       editing = false;
       filled = true;
       if (!inserted) return show(copy.released_but_changed);
-      show(copy.autoAdded, button(copy.undo, () => {
+      show(copy.autoAdded, button(copy.removeDraft, () => {
         editing = true;
         const restored = undoPrefix(editor, original, prefix);
         editing = false;
-        show(restored ? copy.undone : copy.changed);
+        show(restored ? copy.draftRemoved : copy.changed);
       }));
     } else if (['locked', 'unpaired', 'offline', 'host_missing'].includes(result.state)) {
       show(statusText(result.state), button(copy.wallet, async () => { await request('wallet'); }));
@@ -151,12 +161,14 @@ function initialize() {
         event instanceof InputEvent && event.isComposing) return;
     clearTimeout(timer);
     const editor = page.editor;
+    if (!(event instanceof InputEvent) || !typed.input(draft(editor), event.data, event.inputType, Date.now())) return;
     const at = href;
     timer = setTimeout(() => {
       const current = surface(destination(location.href));
       if (location.href !== at || current.state !== 'chat' || current.editor !== editor ||
           page.state !== 'chat' || page.editor !== editor) return;
-      const text = draft(editor);
+      const text = typed.read(draft(editor), Date.now());
+      if (text === undefined) return;
       const fact = candidateFact(text);
       if (fact) void saveFact(editor, fact, at);
       else void quietFill(editor, text, at);
@@ -172,10 +184,20 @@ function initialize() {
     const editor = target.editor;
     target = undefined;
     editing = true;
-    const ok = typeof message.content === 'string' && message.content.length <= 4096 && insertDraft(editor, message.content);
+    const content = typeof message.content === 'string' ? message.content : '';
+    const original = typeof message.original === 'string' ? message.original : '';
+    const prefix = original && content.endsWith(original) ? content.slice(0, -original.length) : '';
+    const ok = prefix.endsWith('\n') && content.length <= 4096 && prependDraft(editor, '', content);
     editing = false;
     filled = ok;
-    if (ok) show(copy.autoAdded);
+    if (ok) {
+      manualChange = { editor, prefix, original };
+      show(copy.autoAdded, button(copy.removeDraft, () => {
+        const restored = manualChange && undoPrefix(manualChange.editor, manualChange.original, manualChange.prefix);
+        manualChange = undefined;
+        show(restored ? copy.draftRemoved : copy.changed);
+      }));
+    }
     respond({ ok });
   });
 
@@ -185,6 +207,10 @@ function initialize() {
     setTimeout(() => { rendering = false; paint(); }, 200);
   }).observe(document.documentElement, { childList: true, subtree: true, attributes: true,
     attributeFilter: ['class', 'hidden', 'aria-hidden', 'contenteditable', 'disabled', 'readonly'] });
+  document.addEventListener('keydown', event => {
+    if (!event.isTrusted || page.state !== 'chat' || event.target !== page.editor || event.isComposing) return;
+    typed.key(event.key, draft(page.editor), Date.now(), event.ctrlKey || event.metaKey || event.altKey);
+  }, true);
   document.addEventListener('input', onInput, true);
   document.addEventListener('compositionend', onInput, true);
   window.addEventListener('hashchange', paint);

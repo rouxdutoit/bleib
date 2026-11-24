@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { startDaemon, callBrowser } from '../src/daemon.js';
-import { prepareKit } from '../src/store.js';
+import { prepareKit, Store } from '../src/store.js';
 import { kinds } from '../src/domain.js';
 import { assessFact } from '../src/local-memory.js';
-import { Keyring } from '../src/keyring.js';
+import { browserCredential } from '../src/browser-memory.js';
 import { installStartup } from '../src/desktop-startup.js';
 import { installedClients, writeClientConnection } from '../src/client-connect.js';
 
@@ -16,7 +16,11 @@ let daemon: Awaited<ReturnType<typeof startDaemon>>;
 let credential: string;
 let now: number;
 type Reply = { state: string; id: string; count: number; content: string; grant_request_id: string; request: string; url: string };
-const ipc = (input: unknown) => callBrowser(join(root, 'wallet'), input as Parameters<typeof callBrowser>[1]) as Promise<Reply>;
+const ipc = (value: unknown) => {
+  const input = value as Record<string, unknown>;
+  return callBrowser(join(root, 'wallet'), { ...input, ...(typeof input.credential === 'string'
+    ? { credential: browserCredential(input.credential, (input.site ?? 'chatgpt') as 'chatgpt' | 'claude' | 'gemini') } : {}) } as Parameters<typeof callBrowser>[1]) as Promise<Reply>;
+};
 const capture = (note: string) => ipc({ action: 'propose', credential, site: 'chatgpt', note });
 const quiet = (request: string, site = 'claude') => ipc({ action: 'quiet', credential, site, request });
 
@@ -27,8 +31,7 @@ beforeEach(async () => {
   const setup = await prepareKit(home, kit);
   await setup.confirm(/Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))![1]!, phrase);
   now = Date.now();
-  daemon = await startDaemon(home, { idleMs: 3_600_000, now: () => now,
-    systemUnlock: async () => phrase, systemRecovery: () => readFile(kit, 'utf8') });
+  daemon = await startDaemon(home, { idleMs: 3_600_000, now: () => now });
   await daemon.wallet.unlock(phrase);
   credential = (await daemon.wallet.redeemBrowser(await daemon.wallet.pairBrowser())).credential;
 });
@@ -40,7 +43,7 @@ it('introduces each AI once, then shares only locally relevant ordinary facts', 
   const pending = await quiet('Plan a flight');
   expect(pending.state).toBe('approval_required');
   expect(pending.content).toBeUndefined();
-  await daemon.wallet.approve(pending.grant_request_id, 'once', false);
+  await daemon.wallet.approve(pending.grant_request_id, 'introduce', false);
   expect(await quiet('Plan a flight')).toMatchObject({ state: 'released' });
   const next = await quiet('What tea should I buy?');
   expect(next).toMatchObject({ state: 'released' });
@@ -102,6 +105,8 @@ it('deduplicates, supersedes explicit preferences, and undoes without erasing di
 it('keeps sensitive captures private and limits review reminders to once a week', async () => {
   expect(await capture('I live in Berlin')).toMatchObject({ state: 'queued', count: 1 });
   expect(await ipc({ action: 'review-status', credential })).toMatchObject({ count: 1 });
+  expect(await ipc({ action: 'review-status', credential })).toMatchObject({ count: 1 });
+  await daemon.wallet.markReviewSeen();
   expect(await ipc({ action: 'review-status', credential })).toMatchObject({ count: 0 });
   await daemon.wallet.keepAllProposals();
   expect((await daemon.wallet.entries())[0]!.ownerOnly).toBe(true);
@@ -122,6 +127,8 @@ it('pairs by an owner-approved browser connection without copying a code', async
   const page = await fetch(pending.url);
   const cookie = page.headers.get('set-cookie')!.split(';')[0]!;
   const token = /name="csrf" value="([^"]+)"/.exec(await page.text())![1]!;
+  const bind = await fetch(pending.url, { method: 'POST', redirect: 'manual', headers: { Cookie: cookie, Origin: daemon.origin, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf: token, action: 'bind-connection', request: pending.request }) });
+  expect(bind.status).toBe(303);
   const blocked = await fetch(pending.url, { method: 'POST', redirect: 'manual', headers: {
     Cookie: cookie, Origin: 'https://chatgpt.com', 'Content-Type': 'application/x-www-form-urlencoded',
   }, body: new URLSearchParams({ csrf: token, action: 'approve-browser' }) });
@@ -135,26 +142,10 @@ it('pairs by an owner-approved browser connection without copying a code', async
   const csrf = /name="csrf" value="([^"]+)"/.exec(await view.text())![1]!;
   const connected = await fetch(pending.url, { method: 'POST', headers: {
     Cookie: owner, Origin: daemon.origin, 'Content-Type': 'application/x-www-form-urlencoded',
-  }, body: new URLSearchParams({ csrf, action: 'approve-browser' }) });
+  }, body: new URLSearchParams({ csrf, action: 'approve-browser', connection: pending.request }) });
   expect(connected.status).toBe(200);
   expect(await ipc({ action: 'connection', request: pending.request })).toMatchObject({ state: 'paired' });
   expect(await ipc({ action: 'connection', request: pending.request })).toMatchObject({ state: 'expired' });
-});
-
-it('stores secrets through stdin and verifies recovery storage before using it', async () => {
-  const recorded: { args: string[]; input?: string }[] = [];
-  const values = new Map<string, string>();
-  const ring = new Keyring('/synthetic/wallet', 'linux', async (_exe, args, input) => {
-    recorded.push({ args, input });
-    if (input) values.set(args.at(-1)!, input);
-    return values.get(args.at(-1)!) ?? '';
-  });
-  await ring.store('recovery', 'synthetic recovery');
-  await ring.store('unlock', 'synthetic secret');
-  expect(await ring.read('unlock')).toBe('synthetic secret');
-  expect(recorded.every(call => !call.args.join(' ').includes('synthetic secret'))).toBe(true);
-  const broken = new Keyring('/synthetic/wallet', 'linux', async () => '');
-  await expect(broken.store('recovery', 'kit')).rejects.toThrow('did not retain');
 });
 
 it('installs a private login entry without expanding paths or re-enabling a disabled entry', async () => {
@@ -204,7 +195,10 @@ it('refuses stale or symlinked configuration and never overwrites an existing bl
   await expect(installedClients(root, [])).rejects.toThrow('symbolic link');
 });
 
-it('uses an explicit system-unlock action and owner-only recovery download', async () => {
+it('blocks forged-Origin guest privilege escalation and requires fresh recovery authentication', async () => {
+  await capture('I prefer aisle seats');
+  const pending = await quiet('Plan a flight');
+  await daemon.wallet.lock();
   const guest = await fetch(daemon.origin + '/recovery');
   const cookie = guest.headers.get('set-cookie')!.split(';')[0]!;
   const csrf = /name="csrf" value="([^"]+)"/.exec(await guest.text())![1]!;
@@ -213,13 +207,123 @@ it('uses an explicit system-unlock action and owner-only recovery download', asy
       Cookie: owner, Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded',
     }, body: new URLSearchParams(values) });
   expect((await post({ csrf, action: 'export-recovery' })).status).toBe(403);
-  const unlocked = await post({ csrf, action: 'system-unlock' });
+  for (const [path, action] of [['/recovery', 'system-unlock'], ['/approvals/' + pending.grant_request_id, 'approve'], ['/connections', 'connect-tool'], ['/proposals', 'keep-all']]) {
+    const result = await fetch(daemon.origin + path, { method: 'POST', headers: { Cookie: cookie, Origin: daemon.origin, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf, action: action!, choice: 'introduce' }) });
+    expect(result.status).toBe(403);
+  }
+  expect(await daemon.wallet.ownerStatus()).toEqual({ unlocked: false });
+  const unlocked = await post({ csrf, action: 'unlock', passphrase: phrase });
   expect(unlocked.status).toBe(303);
   const owner = unlocked.headers.get('set-cookie')!.split(';')[0]!;
   const view = await fetch(daemon.origin + '/recovery', { headers: { Cookie: owner } });
   const token = /name="csrf" value="([^"]+)"/.exec(await view.text())![1]!;
   expect((await post({ csrf: token, action: 'export-recovery' }, owner, 'https://claude.ai')).status).toBe(403);
-  const result = await post({ csrf: token, action: 'export-recovery' }, owner);
+  expect((await post({ csrf: token, action: 'export-recovery' }, owner)).status).toBe(400);
+  now += 1001;
+  const result = await post({ csrf: token, action: 'export-recovery', passphrase: phrase }, owner);
   expect(result.headers.get('content-disposition')).toContain('attachment');
-  expect(await result.text()).toBe(await readFile(join(root, 'kit'), 'utf8'));
+  expect(await result.text()).toContain(/Recovery key: (.+)/.exec(await readFile(join(root, 'kit'), 'utf8'))![1]);
+  expect((await post({ csrf: token, action: 'export-recovery' }, owner)).status).toBe(400);
+  now += 31 * 60_000;
+  expect((await post({ csrf: token, action: 'export-recovery', passphrase: phrase }, owner)).status).toBe(403);
+});
+
+
+it('keeps Allow Once separate from introduction and ignores old receipts and automatic grants', async () => {
+  await capture('I prefer aisle seats');
+  await capture('I prefer mint tea');
+  const first = await quiet('Plan a flight');
+  await daemon.wallet.approve(first.grant_request_id, 'once', false);
+  expect((await quiet('Plan a flight')).state).toBe('released');
+  expect((await quiet('Choose tea')).state).toBe('approval_required');
+  const again = await quiet('Plan a flight');
+  await daemon.wallet.approve(again.grant_request_id, 'introduce', false);
+  expect((await quiet('Plan a flight')).state).toBe('released');
+  expect((await quiet('Choose tea')).state).toBe('released');
+  await daemon.wallet.lock();
+  const store = await Store.unlock(join(root, 'wallet'), phrase);
+  await store.commit({ agents: [...store.agents.values()].map(agent => ({ ...agent, introduced: undefined })) });
+  store.close();
+  await daemon.wallet.unlock(phrase);
+  const upgraded = await quiet('Choose tea');
+  expect(upgraded.state).toBe('approval_required');
+  await daemon.wallet.approve(upgraded.grant_request_id, 'introduce', false);
+  expect((await quiet('Choose tea')).state).toBe('released');
+});
+
+it('keeps derived site credentials isolated and never accepts the master on a site channel', async () => {
+  const direct = (site: 'chatgpt' | 'claude', token: string) => callBrowser(join(root, 'wallet'), { action: 'propose', site, credential: token, note: 'I prefer aisle seats' });
+  expect(await direct('chatgpt', credential)).toMatchObject({ state: 'denied' });
+  expect(await direct('claude', browserCredential(credential, 'chatgpt'))).toMatchObject({ state: 'denied' });
+  expect(await direct('chatgpt', browserCredential(credential, 'chatgpt'))).toMatchObject({ state: 'saved' });
+});
+
+it('does not let reads or guest review pages clear the weekly reminder', async () => {
+  await capture('I live in Berlin');
+  expect(await ipc({ action: 'review-status', credential })).toMatchObject({ count: 1 });
+  await fetch(daemon.origin + '/proposals');
+  expect(await ipc({ action: 'review-status', credential })).toMatchObject({ count: 1 });
+  await expect(daemon.wallet.markReviewSeen(() => false)).rejects.toThrow('Unlock');
+  expect(await ipc({ action: 'review-status', credential })).toMatchObject({ count: 1 });
+  await daemon.wallet.markReviewSeen();
+  expect(await ipc({ action: 'review-status', credential })).toMatchObject({ count: 0 });
+});
+
+it('preserves owner sessions on repeat unlock and rate-limits failed attempts', async () => {
+  const guest = await fetch(daemon.origin);
+  const cookie = guest.headers.get('set-cookie')!.split(';')[0]!;
+  const csrf = /name="csrf" value="([^"]+)"/.exec(await guest.text())![1]!;
+  const unlock = (passphrase: string) => fetch(daemon.origin, { method: 'POST', redirect: 'manual', headers: { Cookie: cookie, Origin: daemon.origin, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf, action: 'unlock', passphrase }) });
+  const opened = await unlock(phrase);
+  const owner = opened.headers.get('set-cookie')!.split(';')[0]!;
+  await unlock(phrase);
+  expect(await (await fetch(daemon.origin, { headers: { Cookie: owner } })).text()).toContain('Your notes');
+  expect((await unlock('wrong passphrase')).status).toBe(400);
+  expect(await (await unlock(phrase)).text()).toContain('Wait a moment');
+  expect(await (await fetch(daemon.origin, { headers: { Cookie: owner } })).text()).toContain('Your notes');
+  now += 1001;
+  expect((await unlock(phrase)).status).toBe(303);
+});
+
+
+it('binds fragment pairing to its owner session and supports a second connection', async () => {
+  const first = await ipc({ action: 'begin-connect' });
+  const url = new URL(first.url);
+  expect(url.search).toBe('');
+  expect(url.hash).toBe('#' + first.request);
+  const guest = await fetch(first.url);
+  let cookie = guest.headers.get('set-cookie')!.split(';')[0]!;
+  let csrf = /name="csrf" value="([^"]+)"/.exec(await guest.text())![1]!;
+  const post = (values: Record<string, string>) => fetch(daemon.origin + '/extension-connect', { method: 'POST', redirect: 'manual', headers: { Cookie: cookie, Origin: daemon.origin, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf, ...values }) });
+  await post({ action: 'bind-connection', request: first.request });
+  const unlocked = await post({ action: 'unlock', passphrase: phrase });
+  cookie = unlocked.headers.get('set-cookie')!.split(';')[0]!;
+  const page = await fetch(first.url, { headers: { Cookie: cookie } });
+  csrf = /name="csrf" value="([^"]+)"/.exec(await page.text())![1]!;
+  const second = await ipc({ action: 'begin-connect' });
+  expect((await post({ action: 'approve-browser', connection: second.request })).status).toBe(403);
+  expect((await post({ action: 'approve-browser', connection: first.request })).status).toBe(200);
+  expect(await ipc({ action: 'connection', request: first.request })).toMatchObject({ state: 'paired' });
+  expect(await (await fetch(second.url, { headers: { Cookie: cookie } })).text()).toContain('/connection.js');
+  await post({ action: 'bind-connection', request: second.request });
+  expect((await post({ action: 'approve-browser', connection: second.request })).status).toBe(200);
+  expect(await ipc({ action: 'connection', request: second.request })).toMatchObject({ state: 'paired' });
+});
+
+it('does not let a quiet capture supersede another provider’s captured preference', async () => {
+  const first = await capture('I prefer aisle seats');
+  await ipc({ action: 'propose', credential, site: 'gemini', note: 'I prefer window seats' });
+  expect((await daemon.wallet.entries()).some(entry => entry.id === first.id)).toBe(true);
+});
+
+
+it('queues changes to owner-protected captured slots and retains their privacy through batch review', async () => {
+  const saved = await capture('I prefer aisle seats');
+  await daemon.wallet.edit(saved.id, 1, { title: 'Private seat preference', body: 'I prefer aisle seats', kind: 'preferences', sensitive: true, ownerOnly: true });
+  expect(await capture('I prefer window seats')).toMatchObject({ state: 'queued' });
+  expect((await daemon.wallet.entries()).map(entry => entry.id)).toEqual([saved.id]);
+  await daemon.wallet.keepAllProposals();
+  const [replacement] = await daemon.wallet.entries();
+  expect(replacement).toMatchObject({ sensitive: true, ownerOnly: true });
+  expect((await quiet('Plan a flight')).state).toBe('no_match');
 });

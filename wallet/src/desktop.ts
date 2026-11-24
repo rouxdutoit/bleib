@@ -1,11 +1,10 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { readFile, writeFile, stat } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { callOwner, startDaemon } from './daemon.js';
-import { prepareKit } from './store.js';
-import { secret, UserError } from './domain.js';
-import { desktopDialog, Keyring } from './keyring.js';
+import { prepareRecovery, recoveryKit } from './store.js';
+import { UserError } from './domain.js';
+import { desktopDialog, desktopPassphrase, showRecovery, Keyring } from './keyring.js';
 import { installBrowserHost } from './native-host.js';
 import { installStartup } from './desktop-startup.js';
 
@@ -15,28 +14,57 @@ function open(url: string) {
   child.unref();
 }
 
-async function initialize(home: string, keyring: Keyring) {
-  const german = /(^|[_-])de(?:[_-]|$)|^de/i.test(process.env.LC_ALL || process.env.LANG || '');
-  const startup = process.platform === 'linux' ? german ? ' bleib startet bei deiner Anmeldung.' : ' bleib starts when you sign in.' : '';
-  const message = german
-    ? 'Dein Wallet mit dem Systemschlüsselbund einrichten? Dort wird auch dein Wiederherstellungsschlüssel gespeichert.' + startup + ' Sichere zusätzlich eine Kopie außerhalb dieses Geräts.'
-    : 'Create your wallet using your system keyring? Your recovery key will be saved there too.' + startup + ' Keep a separate recovery copy outside this device.';
-  await desktopDialog(['--question', '--title', 'bleib', '--text', message]);
-  const temp = await mkdtemp(join(tmpdir(), 'bleib-setup-'));
-  try {
-    const kit = join(temp, 'recovery');
-    const setup = await prepareKit(home, kit);
-    const contents = await readFile(kit, 'utf8');
-    const word = /Confirmation word: (\S+)/.exec(contents)![1]!;
-    const passphrase = secret();
-    // Recovery is verified in the OS vault before any wallet file is initialized.
-    await keyring.store('recovery', contents);
-    await keyring.store('unlock', passphrase);
-    await setup.confirm(word, passphrase);
-    return passphrase;
-  } finally {
-    await rm(temp, { recursive: true, force: true });
+async function initialize(home: string) {
+  const setup = await prepareRecovery(home);
+  await showRecovery(setup.contents);
+  const passphrase = await desktopPassphrase();
+  const word = /Confirmation word: (\S+)/.exec(setup.contents)![1]!;
+  await setup.confirm(word, passphrase);
+  return passphrase;
+}
+
+async function integrations(home: string, cli: string) {
+  const path = join(home, 'desktop-consent.json');
+  const agreed = await readFile(path, 'utf8').then(text => text === 'accepted\n', () => false);
+  if (!agreed) {
+    const german = /^de/i.test(process.env.LANG || '');
+    await desktopDialog(['--question', '--title', 'bleib', '--text', german
+      ? 'bleib mit deinem Browser verbinden' + (process.platform === 'linux' ? ' und bei deiner Anmeldung starten?' : '?')
+      : 'Connect bleib to your browser' + (process.platform === 'linux' ? ' and start it when you sign in?' : '?')]);
+    await writeFile(path, 'accepted\n', { flag: 'wx', mode: 0o600 });
   }
+  await installBrowserHost(home, 'firefox', 'bleib@bleib.dev', cli);
+  const chromeId = process.env.BLEIB_CHROME_EXTENSION_ID;
+  if (chromeId) await installBrowserHost(home, 'chrome', chromeId, cli);
+  if (process.platform === 'linux') await installStartup(home, cli);
+}
+
+async function unlockDetails(home: string, keyring: Keyring, exists: boolean, background: boolean) {
+  const secured = await stat(join(home, 'desktop-security-v2')).then(() => true, () => false);
+  const migrate = exists && !secured && !background;
+  let legacy: string | undefined;
+  let cleanupLegacy = false;
+  if (migrate) {
+    await desktopDialog(['--question', '--title', 'bleib', '--text', /^de/i.test(process.env.LANG || '')
+      ? 'Sichere deinen Wiederherstellungsschlüssel außerhalb dieses Geräts und wähle eine eigene Passphrase, bevor bleib die alten Schlüsselbundeinträge entfernt.'
+      : 'Save recovery outside this device and choose your own passphrase before bleib removes the old keyring entries.']);
+    legacy = await keyring.legacyUnlock();
+    cleanupLegacy = Boolean(legacy) || await keyring.legacyRecoveryExists();
+    if (legacy) await recoveryKit(home, legacy).catch(() => { legacy = undefined; });
+  }
+  let passphrase: string | undefined;
+  let saveSystemUnlock = !exists || migrate;
+  if (!background) {
+    if (legacy) passphrase = legacy;
+    else if (!exists) passphrase = await initialize(home);
+    else {
+      const remembered = process.platform === 'darwin' ? await keyring.read('unlock') : undefined;
+      passphrase = remembered || await desktopPassphrase();
+      if (!remembered) saveSystemUnlock = true;
+    }
+  }
+  if (!background && !passphrase) throw new UserError('Enter your passphrase to unlock the wallet.');
+  return { passphrase, migrate, cleanupLegacy, saveSystemUnlock };
 }
 
 export async function desktop(home: string, cli: string, background = false) {
@@ -45,23 +73,32 @@ export async function desktop(home: string, cli: string, background = false) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     return false;
   });
-  const passphrase = exists ? await keyring.read('unlock') : await initialize(home, keyring);
-  if (!passphrase) throw new UserError('Your system keyring did not unlock the wallet.');
-  const connected = await callOwner(home, { action: 'unlock', passphrase }).then(() => true, error => {
+  if (background && !exists) return;
+  const details = await unlockDetails(home, keyring, exists, background);
+  const { migrate, cleanupLegacy, saveSystemUnlock } = details;
+  let { passphrase } = details;
+  const connected = await callOwner(home, passphrase ? { action: 'unlock', passphrase } : { action: 'ui' }).then(() => true, error => {
     if (error instanceof UserError && error.message.startsWith('Start bleib serve')) return false;
     throw error;
   });
   let daemon: Awaited<ReturnType<typeof startDaemon>> | undefined;
   if (!connected) {
-    daemon = await startDaemon(home, { idleMs: 15 * 60_000, systemUnlock: () => keyring.read('unlock'), systemRecovery: () => keyring.read('recovery') });
-    await daemon.wallet.unlock(passphrase);
+    daemon = await startDaemon(home, { idleMs: 15 * 60_000 });
+    if (passphrase) await daemon.wallet.unlock(passphrase);
   }
   try {
-    await installBrowserHost(home, 'firefox', 'bleib@bleib.dev', cli);
-    const chromeId = process.env.BLEIB_CHROME_EXTENSION_ID;
-    if (chromeId) await installBrowserHost(home, 'chrome', chromeId, cli);
-    if (process.platform === 'linux') await installStartup(home, cli);
+    if (migrate && passphrase) {
+      const kit = await recoveryKit(home, passphrase);
+      await showRecovery(kit);
+      passphrase = await desktopPassphrase();
+      await callOwner(home, { action: 'recover', identity: /Recovery key: (\S+)/.exec(kit)![1]!, passphrase });
+      await callOwner(home, { action: 'unlock', passphrase });
+    }
     if (!background) {
+      if (cleanupLegacy) await keyring.clearLegacy();
+      if (process.platform === 'darwin' && saveSystemUnlock && passphrase) await keyring.store('unlock', passphrase);
+      await writeFile(join(home, 'desktop-security-v2'), '2\n', { mode: 0o600 });
+      await integrations(home, cli);
       const path = await callOwner(home, { action: 'ui' }) as string;
       const { walletOrigin } = await import('./daemon.js');
       open(walletOrigin(home) + path);

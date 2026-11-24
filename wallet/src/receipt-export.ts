@@ -38,15 +38,16 @@ export function exportReceipts(receipts: Iterable<Receipt>, chain: { count: numb
         provider: receipt.provider, model: receipt.model, host: receipt.destination_host,
       },
       purpose: receipt.purpose,
-      actions: [dpv + 'Disclose'],
+      actions: receipt.content ? [dpv + 'Disclose'] : [],
       resources: receipt.entries.map((entry, index) => ({
         id: entry.id, version: entry.version, category: categories[receipt.kinds[index]!],
       })),
-      decision: 'allow',
+      decision: receipt.content ? 'allow' : 'withheld',
       consent: {
         grant_ids: receipt.grant_ids, decisions: receipt.decisions,
       },
-      disclosed_at: receipt.time,
+      disclosed_at: receipt.content ? receipt.time : undefined,
+      skipped: receipt.skipped,
       evidence: {
         projection: {
           encoding: 'utf-8', byte_length: Buffer.byteLength(receipt.content),

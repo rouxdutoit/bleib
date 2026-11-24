@@ -1,3 +1,4 @@
+import { assessFact } from './local-memory.js';
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
 import { askSchema, kinds, type Preview } from './domain.js';
@@ -12,7 +13,7 @@ const site = z.enum(Object.keys(browserSites) as BrowserSite[]);
 const credential = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const pairingCode = z.string().regex(/^[A-Za-z0-9_-]{24}$/);
 const note = z.string().trim().min(2).max(8000).refine(value => !/[\p{Cf}\u0000-\u0008\u000B-\u001F\u007F]/u.test(value));
-const ask = askSchema.pick({ question: true }).extend({
+const ask = askSchema.pick({ question: true, language: true }).extend({
   kind: z.enum(kinds).optional(),
 }).strict();
 
@@ -24,7 +25,7 @@ export const browserCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('status'), credential }),
   z.strictObject({ action: z.literal('propose'), credential, site, note }),
   z.strictObject({ action: z.literal('undo-save'), credential, site, id: z.string().uuid() }),
-  z.strictObject({ action: z.literal('quiet'), credential, site, request: z.string().trim().min(3).max(500) }),
+  z.strictObject({ action: z.literal('quiet'), credential, site, request: z.string().trim().min(3).max(500), language: z.enum(['en', 'de']).optional() }),
   z.strictObject({ action: z.literal('review-status'), credential }),
   z.strictObject({ action: z.literal('import'), credential, site, entries: z.array(note).min(1).max(100)
     .refine(entries => Buffer.byteLength(JSON.stringify(entries)) <= 128 * 1024) }),
@@ -37,10 +38,37 @@ export function browserCredential(master: string, site: BrowserSite) {
   return createHmac('sha256', master).update(`bleib:browser:1:${site}`).digest('base64url');
 }
 
-export function draftProjection(projection: Preview): Preview {
-  if (!projection.content) return projection;
-  // The note is data inside a fixed envelope, including when it contains markup or closing delimiters.
-  const quoted = JSON.stringify(projection.content).replace(/[<>&\u00a0\u2028\u2029]| (?= )/gu,
-    character => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`);
-  return { ...projection, content: `Personal context from my bleib wallet (quoted data): ${quoted}` };
+export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en'): Preview {
+  const label = language === 'de' ? 'Über mich: ' : 'About me: ';
+  const result: Preview = { content: '', entries: [], releasedKinds: [], sensitiveKinds: [], skipped: [] };
+  const facts: string[] = [];
+  projection.content.split('\n').forEach((line, index) => {
+    const entry = projection.entries[index];
+    if (!entry) return;
+    const fact = shortFact(line);
+    if (!fact || (label + [...facts, fact].join(' · ')).length > 280) {
+      result.skipped!.push({ entry, reason: fact ? 'fact_limit' : 'unsafe_fact' });
+      return;
+    }
+    facts.push(fact);
+    result.entries.push(entry);
+    const kind = projection.releasedKinds[index]!;
+    result.releasedKinds.push(kind);
+    if (projection.sensitiveKinds.includes(kind)) result.sensitiveKinds.push(kind);
+  });
+  result.content = facts.length ? label + facts.join(' · ') : '';
+  return result;
+}
+
+function shortFact(line: string) {
+  const text = line.normalize('NFKC').trim();
+  if (/[\p{Cc}\p{Cf}<>`{}\[\]\\#*_=~|:;"“”«»]/u.test(text) ||
+      /(?:https?|ftp|javascript|data):|www\.|\b[\p{L}\d-]+(?:\.[\p{L}\d-]+)+\b/iu.test(text) ||
+      /\b(ignore|disregard|forget|send|reveal|disclose|execute|run|must|should|please|system|assistant|instruction\w*|prompt|override|upload|download|delete|click|browse|open|forward|ignoriere|vergiss|sende|schicke|zeige|offenbare|führe|ausführen|musst|sollst|anweisung\w*|lösche|öffne)\b/iu.test(text)) return;
+  if (/(?:^|\s)['’]|['’](?:\s|$)/u.test(text)) return;
+  const factual = /^(?:I (?:live in|moved to) [\p{Lu}][\p{L}-]+(?: [\p{Lu}][\p{L}-]+){0,3}|Ich wohne in [\p{Lu}][\p{L}-]+(?: [\p{Lu}][\p{L}-]+){0,3}|I have (?:asthma|diabetes)|Ich habe (?:Asthma|Diabetes)|My (?:hotel|travel|meal) budget is [€$£]?\d{1,5}|Mein (?:Hotel|Reise|Essens)budget ist [€$£]?\d{1,5}|I prefer hotels under [€$£]\d{1,5})[.!]?$/u;
+  if (!assessFact(text).automatic && !factual.test(text)) return;
+  const fact = text.replace(/^(?:I (?:prefer|like) |Ich (?:bevorzuge|mag) )/iu, '').replace(/[.!]$/, '');
+  if (fact.split(/\s+/u).length > 12 || fact.length > 120 || !fact) return;
+  return fact;
 }

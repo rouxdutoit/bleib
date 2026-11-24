@@ -1,6 +1,6 @@
 import type { Site } from './providers';
 
-export type Binding = { tab: number; href: string; site: Site; target: string; expires: number };
+export type Binding = { tab: number; href: string; site: Site; target: string; expires: number; question?: string; ticket?: string };
 export type Reply = {
   state: string;
   id?: string;

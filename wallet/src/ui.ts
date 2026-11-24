@@ -49,7 +49,7 @@ const entryRoute = new RegExp(`^/entries/(${validId})$`);
 const proposalRoute = new RegExp(`^/proposals/(${validId})$`);
 const receiptRoute = new RegExp(`^/receipts/(${validId})$`);
 const sessionLife = 30 * 60 * 1000;
-interface Session { valid: boolean; csrf: string; owner: boolean; expires: number }
+interface Session { valid: boolean; csrf: string; owner: boolean; expires: number; connection?: string }
 function place(value: string) {
   if (value === 'local') return 'On this device';
   return value.startsWith('provider:') ? 'Agent provider' : 'Third party';
@@ -74,13 +74,13 @@ export class Browser {
   private cookieName: string;
   private connections = new Map<string, { expires: number; credential?: string }>();
 
-  constructor(private wallet: Wallet, private origin: string, private systemUnlock?: () => Promise<string>, private systemRecovery?: () => Promise<string>) {
+  constructor(private wallet: Wallet, private origin: string, private now = Date.now) {
     this.cookieName = `bleib_session_${new URL(origin).port}`;
   }
 
   async openFromCli() {
     if (!(await this.wallet.ownerStatus()).unlocked) return '/';
-    const now = Date.now();
+    const now = this.now();
     for (const [id, expires] of this.tickets) {
       if (expires <= now) this.tickets.delete(id);
     }
@@ -91,16 +91,16 @@ export class Browser {
   }
 
   beginConnection() {
-    for (const [key, value] of this.connections) if (value.expires <= Date.now()) this.connections.delete(key);
+    for (const [key, value] of this.connections) if (value.expires <= this.now()) this.connections.delete(key);
     if (this.connections.size >= 16) throw new UserError('Finish an open browser connection first.');
     const request = secret();
-    this.connections.set(request, { expires: Date.now() + 10 * 60_000 });
-    return { state: 'connect', request, url: `${this.origin}/extension-connect?request=${request}` };
+    this.connections.set(request, { expires: this.now() + 10 * 60_000 });
+    return { state: 'connect', request, url: `${this.origin}/extension-connect#${request}` };
   }
 
   takeConnection(request: string) {
     const connection = this.connections.get(request);
-    if (!connection || connection.expires <= Date.now()) return { state: 'expired' };
+    if (!connection || connection.expires <= this.now()) return { state: 'expired' };
     if (!connection.credential) return { state: 'waiting' };
     this.connections.delete(request);
     return { state: 'paired', credential: connection.credential };
@@ -113,17 +113,22 @@ export class Browser {
     this.connections.clear();
   }
 
+  private authorized(session: Session) {
+    if (session.expires <= this.now()) session.valid = false;
+    return session.valid;
+  }
+
   private getSession(req: IncomingMessage) {
     const cookie = req.headers.cookie?.split(';').map(value => value.trim()).find(value =>
       value.startsWith(`${this.cookieName}=`))?.slice(this.cookieName.length + 1);
     const session = cookie && this.sessions.get(cookie);
-    if (!session || session.expires <= Date.now()) return undefined;
+    if (!session || !this.authorized(session)) return undefined;
     return session;
   }
 
   private createSession(res: ServerResponse, owner: boolean) {
     for (const [id, session] of this.sessions) {
-      if (session.expires <= Date.now()) this.sessions.delete(id);
+      if (session.expires <= this.now()) this.sessions.delete(id);
     }
     if (this.sessions.size >= 128) {
       const guest = [...this.sessions].find(([, session]) => !session.owner);
@@ -131,18 +136,29 @@ export class Browser {
       else throw new UserError('Close an unused browser session and try again.');
     }
     const id = secret();
-    const session = { valid: true, csrf: secret(), owner, expires: owner ? Infinity : Date.now() + sessionLife };
+    const session: Session = { valid: true, csrf: secret(), owner, expires: this.now() + sessionLife };
     this.sessions.set(id, session);
     res.setHeader('Set-Cookie', `${this.cookieName}=${id}; Path=/; HttpOnly; SameSite=Strict`);
     return session;
   }
 
   async handle(req: IncomingMessage, res: ServerResponse, path: string) {
-    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
     res.setHeader('Referrer-Policy', 'strict-origin');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    if (req.method === 'GET' && path === '/connection.js') {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
+      return res.end(`const token = location.hash.slice(1); history.replaceState(null, '', location.pathname);
+if (/^[A-Za-z0-9_-]{43}$/.test(token)) {
+ const form = document.createElement('form'); form.method = 'POST';
+ for (const [name, value] of Object.entries({csrf: document.querySelector('[name="csrf"]').value, action: 'bind-connection', request: token})) {
+  const input = document.createElement('input'); input.type = 'hidden'; input.name = name; input.value = value; form.append(input);
+ }
+ document.body.append(form); form.submit();
+}`);
+    }
     if (req.method === 'GET' && path === '/style.css') {
       res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8' });
       return res.end(css);
@@ -156,7 +172,7 @@ export class Browser {
       if (site && site !== 'none' && site !== 'same-origin') return text(res, 403, 'This request was blocked.');
       const expires = this.tickets.get(ticket);
       this.tickets.delete(ticket);
-      if (expires && expires > Date.now() && (await this.wallet.ownerStatus()).unlocked) {
+      if (expires && expires > this.now() && (await this.wallet.ownerStatus()).unlocked) {
         this.createSession(res, true);
       }
       return redirect(res, '/');
@@ -181,44 +197,53 @@ export class Browser {
         const form = new URLSearchParams(await body(req, 6 * maxMemoryBytes + 8192));
         const session = this.getSession(req);
         if (!session || !equal(form.get('csrf') ?? '', session.csrf)) return text(res, 403, 'This request was blocked.');
-        if (form.get('action') === 'unlock' || form.get('action') === 'system-unlock') {
+        if (path === '/extension-connect' && form.get('action') === 'bind-connection') {
+          const request = form.get('request') ?? '';
+          const pending = this.connections.get(request);
+          if (!pending || pending.expires <= this.now() || pending.credential) return text(res, 403, 'Open a new browser connection.');
+          session.connection = request;
+          return redirect(res, '/extension-connect');
+        }
+        if (form.get('action') === 'system-unlock') return text(res, 403, 'Open the desktop wallet to use system unlock.');
+        if (form.get('action') === 'unlock') {
           const connections = new Map(this.connections);
-          const passphrase = form.get('action') === 'system-unlock' && this.systemUnlock
-            ? await this.systemUnlock() : form.get('passphrase') ?? '';
+          const passphrase = form.get('passphrase') ?? '';
           await this.wallet.unlock(passphrase);
           this.connections = connections;
-          this.createSession(res, true);
+          this.createSession(res, true).connection = session.connection;
           return redirect(res, req.url ?? path);
         }
         if (!session.owner) return text(res, 403, 'Unlock the wallet first.');
-        if (path === '/recovery' && form.get('action') === 'export-recovery' && this.systemRecovery) {
-          const kit = await this.systemRecovery();
+        if (path === '/recovery' && form.get('action') === 'export-recovery') {
+          const kit = await this.wallet.exportRecovery(form.get('passphrase') ?? '', () => this.authorized(session));
           res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8',
             'Content-Disposition': 'attachment; filename="bleib-recovery.txt"', 'Referrer-Policy': 'no-referrer' });
           return res.end(kit);
         }
         if (path === '/connections' && form.get('action') === 'connect-tool') {
           await this.wallet.connectClient(form.get('client') ?? '', form.get('digest') ?? '',
-            form.get('destination') ?? '', await realpath(process.argv[1]!), () => session.valid);
+            form.get('destination') ?? '', await realpath(process.argv[1]!), () => this.authorized(session));
           return redirect(res, '/connections');
         }
         if (path === '/extension-connect' && form.get('action') === 'approve-browser') {
-          const token = query.get('request') ?? '';
+          const token = session.connection ?? '';
+          if (form.get('connection') !== token) return text(res, 403, 'This connection changed.');
           const connection = this.connections.get(token);
-          if (!connection || connection.expires <= Date.now() || connection.credential) throw new UserError('Open the connection from your browser again.');
-          const code = await this.wallet.pairBrowser(() => session.valid);
+          if (!connection || connection.expires <= this.now() || connection.credential) throw new UserError('Open the connection from your browser again.');
+          const code = await this.wallet.pairBrowser(() => this.authorized(session));
           connection.credential = (await this.wallet.redeemBrowser(code)).credential;
+          session.connection = undefined;
           return page(res, 'Browser connected', '<p>You can return to bleib in your browser.</p>');
         }
         if (path === '/extension-connect' && form.get('action') === 'pair-browser') {
-          const code = await this.wallet.pairBrowser(() => session.valid);
+          const code = await this.wallet.pairBrowser(() => this.authorized(session));
           return page(res, 'Pair your browser', `<section class="card">
 <p>Copy this one-use code into the bleib extension within 10 minutes.</p><pre>${code}</pre></section>`);
         }
         if (approvalId && form.get('action') === 'approve') {
           const choice = form.get('choice');
-          if (choice !== 'once' && choice !== 'always' && choice !== 'no') throw new UserError('Choose a decision.');
-          await this.wallet.approve(approvalId, choice, form.get('confirmed') === 'yes', () => session.valid);
+          if (choice !== 'once' && choice !== 'always' && choice !== 'introduce' && choice !== 'no') throw new UserError('Choose a decision.');
+          await this.wallet.approve(approvalId, choice, form.get('confirmed') === 'yes', () => this.authorized(session));
           return redirect(res, '/approvals');
         }
         if (entryId && form.get('action') === 'edit') {
@@ -228,17 +253,17 @@ export class Browser {
             kind: kind.data, title: form.get('title') ?? '', body: (form.get('body') ?? '').replaceAll('\r\n', '\n'),
             sensitive: form.get('sensitive') === 'yes',
             ...(form.has('sharing-setting') ? { ownerOnly: form.get('share') !== 'yes' } : {}),
-          }, () => session.valid);
+          }, () => this.authorized(session));
           return redirect(res, path);
         }
         if (path === '/proposals' && form.get('action') === 'keep-all') {
-          await this.wallet.keepAllProposals(() => session.valid);
+          await this.wallet.keepAllProposals(() => this.authorized(session));
           return redirect(res, '/proposals');
         }
         if (path === '/proposals' && form.get('action') === 'paste') {
           const app = form.get('app');
           if (app !== 'ChatGPT' && app !== 'Claude' && app !== 'Gemini') throw new UserError('Choose where you copied the memory.');
-          await this.wallet.pasteMemory(app, form.get('memory') ?? '', () => session.valid);
+          await this.wallet.pasteMemory(app, form.get('memory') ?? '', () => this.authorized(session));
           return redirect(res, '/proposals');
         }
         if (proposalId) {
@@ -250,38 +275,38 @@ export class Browser {
             if (!kind.success) throw new UserError('Choose a kind of information.');
             edit = { kind: kind.data, title: form.get('title') ?? '', content: (form.get('content') ?? '').replaceAll('\r\n', '\n') };
           }
-          await this.wallet.decideProposal(proposalId, choice === 'dismiss' ? 'dismiss' : 'save', edit, () => session.valid, form.get('share') === 'yes');
+          await this.wallet.decideProposal(proposalId, choice === 'dismiss' ? 'dismiss' : 'save', edit, () => this.authorized(session), form.get('share') === 'yes');
           return redirect(res, '/proposals');
         }
         if (path === '/rules') {
           const action = form.get('action');
           const rule = form.get('rule') ?? '';
           if (action === 'preview-rule') {
-            const preview = await this.wallet.previewRule(rule, () => session.valid);
+            const preview = await this.wallet.previewRule(rule, () => this.authorized(session));
             return page(res, 'Save this rule?', `<section class="card"><p>${escape(describeRule(preview.policy))}</p>
 <form method="post">${field(session)}<input type="hidden" name="rule" value="${escape(preview.text)}">
 <input type="hidden" name="fingerprint" value="${preview.fingerprint}">
 <button class="primary" name="action" value="save-rule">Save Rule</button> <a class="action-link" href="/rules">Cancel</a></form></section>`);
           }
-          if (action === 'save-rule') await this.wallet.saveRule(rule, form.get('fingerprint') ?? '', () => session.valid);
-          else if (action === 'remove-rule') await this.wallet.removeRule(form.get('id') ?? '', () => session.valid);
+          if (action === 'save-rule') await this.wallet.saveRule(rule, form.get('fingerprint') ?? '', () => this.authorized(session));
+          else if (action === 'remove-rule') await this.wallet.removeRule(form.get('id') ?? '', () => this.authorized(session));
           else return text(res, 405, 'Method not allowed.');
           return redirect(res, '/rules');
         }
         if (path === '/approvals' && form.get('action') === 'dismiss-destinations') {
-          await this.wallet.clearDestinationAlerts(() => session.valid);
+          await this.wallet.clearDestinationAlerts(() => this.authorized(session));
           return redirect(res, '/approvals');
         }
         if (path === '/grants' && form.get('action') === 'private-kinds') {
-          await this.wallet.markPrivateKinds(form.getAll('kind'), () => session.valid);
+          await this.wallet.markPrivateKinds(form.getAll('kind'), () => this.authorized(session));
           return redirect(res, '/grants');
         }
         if (path === '/grants' && form.get('action') === 'revoke') {
-          await this.wallet.revoke(form.get('target') ?? '', () => session.valid);
+          await this.wallet.revoke(form.get('target') ?? '', () => this.authorized(session));
           return redirect(res, '/grants');
         }
         if (path === '/' && form.get('action') === 'lock') {
-          await this.wallet.lock(() => session.valid);
+          await this.wallet.lock(() => this.authorized(session));
           return redirect(res, '/');
         }
         return text(res, 405, 'Method not allowed.');
@@ -291,18 +316,18 @@ export class Browser {
       if (!session?.owner || !(await this.wallet.ownerStatus()).unlocked) {
         session = !session || session.owner ? this.createSession(res, false) : session;
         return page(res, 'Unlock your wallet', `<form class="card" method="post">${field(session)}
-<input type="hidden" name="action" value="unlock"><label for="passphrase">Passphrase</label>
+${path === '/extension-connect' ? '<script defer src="/connection.js"></script>' : ''}<input type="hidden" name="action" value="unlock"><label for="passphrase">Passphrase</label>
 <input id="passphrase" name="passphrase" type="password" autocomplete="current-password" required><button class="primary">Unlock</button></form>
-${this.systemUnlock ? `<form class="card" method="post">${field(session)}<button class="primary" name="action" value="system-unlock">Unlock with System</button></form>` : ''}`);
+`);
       }
 
       if (path === '/' || path === '/entries' || entryId) return await this.notes(res, session, entryId, path === '/');
-      if (path === '/recovery') return page(res, 'Recovery', this.systemRecovery
-        ? `<form class="card" method="post">${field(session)}<p>Your recovery key is stored in your system keyring. Keep a separate copy outside this device and back up your encrypted wallet files.</p>
-<button class="primary" name="action" value="export-recovery">Export Recovery Kit</button></form>`
-        : '<p>Use the recovery kit you saved when you created this wallet.</p>');
+      if (path === '/recovery') return page(res, 'Recovery', `<form class="card" method="post">${field(session)}
+<p>Enter your passphrase for each recovery export and save it outside this device.</p>
+<label>Passphrase<input name="passphrase" type="password" autocomplete="current-password" required></label>
+<button class="primary" name="action" value="export-recovery">Export Recovery Kit</button></form>`);
       if (path === '/connections') {
-        const tools = await this.wallet.installedClients(() => session.valid);
+        const tools = await this.wallet.installedClients(() => this.authorized(session));
         return page(res, 'Connect your AI tools', tools.length ? tools.map(tool =>
           `<form class="card" method="post">${field(session)}<h2>${escape(tool.name)}</h2><p>${escape(tool.path)}</p>
 <input type="hidden" name="client" value="${tool.client}"><input type="hidden" name="digest" value="${tool.digest}">
@@ -311,27 +336,27 @@ ${this.systemUnlock ? `<form class="card" method="post">${field(session)}<button
 <button class="primary" name="action" value="connect-tool">Connect ${escape(tool.name)}</button></form>`).join('')
           : '<p>No supported tool configuration was found in your home directory.</p>');
       }
-      if (path === '/extension-connect' && query.has('request')) {
-        const pending = this.connections.get(query.get('request') ?? '');
-        if (!pending || pending.expires <= Date.now()) throw new UserError('Open the connection from your browser again.');
-        return page(res, 'Connect your browser?', `<form class="card" method="post">${field(session)}
-<p>bleib saves ordinary facts locally and shares relevant excerpts after you introduce each AI. Sensitive facts need your approval.</p>
+      if (path === '/extension-connect' && session.connection) {
+        const pending = this.connections.get(session.connection);
+        if (!pending || pending.expires <= this.now()) { session.connection = undefined; return redirect(res, '/extension-connect'); }
+        return page(res, 'Connect your browser?', `<script defer src="/connection.js"></script><form class="card" method="post">${field(session)}
+<input type="hidden" name="connection" value="${escape(session.connection)}"><p>bleib saves ordinary facts locally and shares relevant excerpts after you introduce each AI. Sensitive facts need your approval.</p>
 <button class="primary" name="action" value="approve-browser">Connect Browser</button></form>`);
       }
-      if (path === '/extension-connect') return page(res, 'Pair your browser', `<form class="card" method="post">
+      if (path === '/extension-connect') return page(res, 'Pair your browser', `<script defer src="/connection.js"></script><form class="card" method="post">
 ${field(session)}<p>Connect the bleib extension to this wallet. Sharing decisions stay in your wallet.</p>
 <button class="primary" name="action" value="pair-browser">Create Pairing Code</button></form>`);
       if (path === '/rules') return await this.rules(res, session);
       if (path === '/grants') return await this.access(res, session);
       if (exportPath) {
-        const value = await this.wallet.exportReceipts(query.get('id') ?? undefined, () => session.valid);
+        const value = await this.wallet.exportReceipts(query.get('id') ?? undefined, () => this.authorized(session));
         res.writeHead(200, {
           'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="bleib-receipts.json"',
         });
         return res.end(JSON.stringify(value, null, 2));
       }
       if (path === '/receipts' || receiptId) return await this.receipts(res, session, query, receiptId);
-      if (path === '/proposals' || proposalId) { await this.wallet.markReviewSeen(() => session.valid); return await this.proposals(res, session, proposalId); }
+      if (path === '/proposals' || proposalId) { await this.wallet.markReviewSeen(() => this.authorized(session)); return await this.proposals(res, session, proposalId); }
       return await this.approvals(res, session, approvalId);
     } catch (error) {
       if (error instanceof UserError) return page(res, 'Could not complete that step',
@@ -342,8 +367,8 @@ ${field(session)}<p>Connect the bleib extension to this wallet. Sharing decision
 
   private async notes(res: ServerResponse, session: Session, id?: string, home = false) {
     if (!id) {
-      const entries = await this.wallet.entries(() => session.valid);
-      const alerts = home ? await this.wallet.destinationAlerts(() => session.valid) : [];
+      const entries = await this.wallet.entries(() => this.authorized(session));
+      const alerts = home ? await this.wallet.destinationAlerts(() => this.authorized(session)) : [];
       const list = entries.length ? `<ul class="group" role="list">${entries.map(entry =>
         `<li><a class="row" href="/entries/${entry.id}"><strong>${escape(entry.title)}</strong><span class="secondary">
 ${escape(labels[entry.kind])}${entry.ownerOnly ? ' · Only you' : ''}</span></a></li>`).join('')}</ul>`
@@ -352,7 +377,7 @@ ${escape(labels[entry.kind])}${entry.ownerOnly ? ' · Only you' : ''}</span></a>
       return page(res, 'Your notes', `${notice}${list}${home ? `<form action="/" method="post">${field(session)}
 <button name="action" value="lock">Lock Wallet</button></form>` : ''}`);
     }
-    const entry = await this.wallet.entry(id, () => session.valid);
+    const entry = await this.wallet.entry(id, () => this.authorized(session));
     return page(res, 'Edit note', `<form class="card" method="post">${field(session)}
 <input type="hidden" name="version" value="${entry.version}">
 <label for="title">Title</label><input id="title" name="title" required maxlength="120" value="${escape(entry.title)}">
@@ -365,9 +390,9 @@ ${escape(labels[entry.kind])}${entry.ownerOnly ? ' · Only you' : ''}</span></a>
   }
 
   private async approvals(res: ServerResponse, session: Session, id?: string) {
-    const pending = await this.wallet.approvals(() => session.valid);
+    const pending = await this.wallet.approvals(() => this.authorized(session));
     if (!id) {
-      const alerts = await this.wallet.destinationAlerts(() => session.valid);
+      const alerts = await this.wallet.destinationAlerts(() => this.authorized(session));
       const notice = alerts.length ? `<section class="notice"><h2>Sharing blocked</h2>
 ${alerts.map(item => `<p>bleib blocked ${escape(item.name)} because its model destination differed from the pairing.</p>`).join('')}
 <form method="post">${field(session)}<button name="action" value="dismiss-destinations">Dismiss</button></form></section>` : '';
@@ -381,21 +406,22 @@ ${alerts.map(item => `<p>bleib blocked ${escape(item.name)} because its model de
     return page(res, `Share with ${approval.agentName}?`, `
 <dl>${destinationDetails(approval.destination)}${detail('Purpose', approval.ask.purpose)}
 ${detail('Information', approval.needed.map(kind => labels[kind]).join(', '))}</dl>
+${approval.skipped?.length ? '<p>Some notes were omitted because they could contain instructions or exceed the fact limits.</p>' : ''}
 <h2>What would be shared</h2>${approval.content ? `<pre>${escape(approval.content)}</pre>` : '<p>No matching excerpt.</p>'}
 <form method="post">${field(session)}<input type="hidden" name="action" value="approve">
-${sensitive ? '<p>This includes sensitive information, so bleib asks for this request.</p>' : '<p>After this first introduction, bleib shares only relevant ordinary facts automatically.</p>'}
+${sensitive ? '<p>This includes sensitive information, so bleib asks for this request.</p>' : '<p>Allow Once shares this request only; automatic sharing needs your separate choice.</p>'}
 <div class="actions">
 <button class="primary" name="choice" value="once">Allow Once</button>
-${sensitive ? '' : `<button name="choice" value="always">Always for ${escape(approval.agentName)}</button>`}
+${sensitive ? '' : `<button name="choice" value="introduce">Share everyday preferences with ${escape(approval.agentName)} automatically</button>`}
 <button class="destructive" name="choice" value="no">Don't Allow</button>
 </div></form>`, 200, true);
   }
 
   private async access(res: ServerResponse, session: Session) {
-    const { agents, grants } = await this.wallet.grants(() => session.valid);
+    const { agents, grants } = await this.wallet.grants(() => this.authorized(session));
     const revoke = (id: string, label: string) => `<form method="post">${field(session)}
 <input type="hidden" name="target" value="${id}"><button class="destructive" name="action" value="revoke">${label}</button></form>`;
-    const privateKinds = await this.wallet.privateKinds(() => session.valid);
+    const privateKinds = await this.wallet.privateKinds(() => this.authorized(session));
     const privacy = `<form class="card" method="post">${field(session)}<h2>Always ask about these kinds</h2>
 ${kinds.map(kind => `<label class="check"><input type="checkbox" name="kind" value="${kind}" ${privateKinds.includes(kind) ? 'checked' : ''}>${escape(labels[kind])}</label>`).join('')}
 <button name="action" value="private-kinds">Save Privacy Choices</button></form>`;
@@ -412,7 +438,7 @@ ${revoke(grant.id, grant.duration === 'denied' ? 'Remove Denial' : 'Revoke Permi
   }
 
   private async rules(res: ServerResponse, session: Session) {
-    const rules = await this.wallet.rules(() => session.valid);
+    const rules = await this.wallet.rules(() => this.authorized(session));
     return page(res, 'Sharing rules', `<form class="card" method="post">${field(session)}
 <label for="rule">Write a rule in your own words</label>
 <input id="rule" name="rule" placeholder="Never share health with hosted models" maxlength="240" required>
@@ -425,13 +451,13 @@ ${rules.length ? `<ul class="group" role="list">${rules.map(rule => `<li class="
 
   private async receipts(res: ServerResponse, session: Session, query: URLSearchParams, id?: string) {
     if (!id) {
-      const { receipts, report } = await this.wallet.timeline(() => session.valid);
+      const { receipts, report } = await this.wallet.timeline(() => this.authorized(session));
       const agent = query.get('agent') ?? '';
       const kind = kindSchema.safeParse(query.get('kind')).data;
       const agents = new Map(receipts.map(receipt => [receipt.agent_id, receipt.agent]));
       const visible = receipts.filter(receipt =>
         (!agent || receipt.agent_id === agent) && (!kind || receipt.kinds.includes(kind)));
-      const changes = await this.wallet.memoryChanges(() => session.valid);
+      const changes = await this.wallet.memoryChanges(() => this.authorized(session));
       const maintenance = changes.length ? `<section class="card"><h2>Memory changes</h2><ul>${changes.slice(0, 30).map(event =>
         `<li>${escape(event.action)} · ${escape(event.time)} · <a href="/entries/${event.entry.id}">${escape(event.title)}</a>${event.previous ? ` · replaces <a href="/entries/${event.previous.id}">${escape(event.previousTitle)}</a>` : ''}</li>`).join('')}</ul></section>` : '';
       return page(res, 'What your AI saw', `<section class="widget" aria-labelledby="week">
@@ -450,14 +476,15 @@ ${visible.length ? `<ul class="group" role="list">${visible.map(receipt =>
 <time datetime="${receipt.time}">${escape(new Date(receipt.time).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' }))}</time>
 </a></li>`).join('')}</ul>` : '<p>No matching receipts.</p>'}${maintenance}`);
     }
-    const [receipt] = await this.wallet.receipts(id, () => session.valid) as [Receipt];
+    const [receipt] = await this.wallet.receipts(id, () => this.authorized(session)) as [Receipt];
     return page(res, 'Sharing receipt', `<section class="card"><dl>${detail('Agent', receipt.agent)}
 ${destinationDetails({ ...receipt, value: receipt.destination }, receipt.destination_basis, receipt.destination_host)}${detail('Purpose', receipt.purpose)}
 ${detail('Information', receipt.kinds.map(kind => labels[kind]).join(', '))}
 ${detail('Time (UTC)', receipt.time)}${detail('Receipt ID', receipt.receipt_id)}
 ${detail('Content fingerprint (SHA-256)', receipt.content_digest)}
 ${receipt.outbound_digest ? detail('Model request fingerprint (SHA-256)', receipt.outbound_digest) : ''}</dl>
-<h2>Exactly what was shared</h2><pre>${escape(receipt.content)}</pre></section>`);
+${receipt.skipped?.length ? `<p>${receipt.skipped.length} ${receipt.skipped.length === 1 ? 'note was' : 'notes were'} omitted because the text was unsafe or exceeded the fact limits.</p>` : ''}
+<h2>Exactly what was shared</h2>${receipt.content ? `<pre>${escape(receipt.content)}</pre>` : '<p>Nothing was shared.</p>'}</section>`);
   }
 
   private captureSharing(item: { browserCapture?: true }) {
@@ -465,7 +492,7 @@ ${receipt.outbound_digest ? detail('Model request fingerprint (SHA-256)', receip
   }
 
   private async proposals(res: ServerResponse, session: Session, id?: string) {
-    const proposals = await this.wallet.proposals(() => session.valid);
+    const proposals = await this.wallet.proposals(() => this.authorized(session));
     if (id) {
       const item = proposals.find(proposal => proposal.id === id);
       if (!item) return page(res, 'Suggestion unavailable', '<p>This suggestion has already been reviewed.</p>', 404);

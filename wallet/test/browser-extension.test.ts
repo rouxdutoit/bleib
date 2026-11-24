@@ -38,7 +38,8 @@ afterEach(async () => {
 });
 
 type Result = { state: string; credential: string; content: string; ticket: string; grant_request_id: string };
-const ipc = (input: BrowserCommand) => callBrowser(home, input) as Promise<Result>;
+const ipc = (input: BrowserCommand) => callBrowser(home, 'credential' in input
+  ? { ...input, credential: browserCredential(input.credential, 'site' in input ? input.site : 'chatgpt') } : input) as Promise<Result>;
 const pair = async () => (await ipc({ action: 'pair', code: await daemon.wallet.pairBrowser() })).credential;
 const preview = (credential: string, site: 'claude' | 'gemini' = 'claude') =>
   ipc({ action: 'preview', site, credential, ask: { question: 'Plan a flight and find a window seat' } });
@@ -111,9 +112,9 @@ describe('local extension boundary', () => {
 
   it('requires owner consent for each destination, receipts exact text and consumes a preview once', async () => {
     const credential = await pair();
-    await shareable(credential, 'I prefer a <quiet> window seat & a "view".');
+    await shareable(credential, 'I prefer aisle seats.');
     const shown = await allowed(credential);
-    expect(shown.content).toContain('\\u003cquiet\\u003e');
+    expect(shown.content).toBe('About me: aisle seats');
     expect(await daemon.wallet.receipts()).toHaveLength(0);
     expect(await release(credential, shown.ticket, 'gemini')).toMatchObject({ state: 'stale' });
     expect(await daemon.wallet.status(browserCredential(credential, 'claude'))).toEqual({ state: 'denied' });

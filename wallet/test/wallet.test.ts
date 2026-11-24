@@ -353,7 +353,7 @@ describe('pairing and consent', { timeout: 15_000 }, () => {
       const answer = await x.wallet.ask(credential, ask);
       expect(answer).toMatchObject({ state: 'released', content: 'My preferred tea is jasmine.' });
       expect((await x.wallet.receipts())[0]).toMatchObject({ content: 'My preferred tea is jasmine.' });
-      expect((await x.wallet.ask(credential, ask)).state).toBe('released');
+      expect((await x.wallet.ask(credential, ask)).state).toBe('approval_required');
     } finally {
       await x.close();
     }

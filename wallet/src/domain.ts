@@ -22,6 +22,7 @@ export const askSchema = z.object({
   purpose: z.string().trim().min(1).max(240).regex(/^[^\p{Cc}\p{Cf}]+$/u),
   kinds: z.array(kindSchema).min(1).max(kinds.length),
   question: z.string().trim().max(500).optional(),
+  language: z.enum(['en', 'de']).optional(),
 }).strict();
 export const proposeSchema = z.object({
   content: z.string().trim().min(1).max(8000),
@@ -82,6 +83,8 @@ export interface Agent {
   credentialHash: string;
   revoked: boolean;
   browserSite?: BrowserSite;
+  browserCredentialVersion?: 2;
+  introduced?: { destination: string; time: string };
 }
 export interface Scope { agentId: string; kind: Kind; destination: string; purpose?: string }
 export interface Grant extends Scope {
@@ -94,7 +97,9 @@ export interface Grant extends Scope {
   withdrawn?: true;
   consumePreview?: { request: string; fingerprint: string; expires: number };
 }
+type SkippedFact = { entry: EntryRef; reason: 'unsafe_fact' | 'fact_limit' };
 export interface Preview {
+  skipped?: SkippedFact[];
   content: string;
   entries: EntryRef[];
   sensitiveKinds: Kind[];
@@ -135,6 +140,7 @@ export interface Receipt {
   content: string;
   content_digest: string;
   sensitive_kinds?: Kind[];
+  skipped?: SkippedFact[];
   entries: EntryRef[];
   prev_hash: string | null;
   hash: string;

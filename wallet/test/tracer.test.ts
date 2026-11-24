@@ -85,7 +85,7 @@ it('runs init → import → pair → SDK ask → browser consent → durable re
       content: 'My preferred tea is jasmine.', content_digest: sha256('My preferred tea is jasmine.'),
       purpose: 'Choose tea', kinds: ['preferences'], prev_hash: null,
     });
-    expect((await ask()).structuredContent).toMatchObject({ state: 'released' });
+    expect((await ask()).structuredContent).toMatchObject({ state: 'approval_required' });
     await callOwner(home, { action: 'lock' });
     await callOwner(home, { action: 'unlock', passphrase });
     await expect(callOwner(home, { action: 'receipts', id })).resolves.toEqual([receipt]);

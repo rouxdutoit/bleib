@@ -1,11 +1,30 @@
 import Foundation
 import Security
 import LocalAuthentication
+import AppKit
 
 // This helper is signed with the containing application, so the keychain controls its access.
 func main() throws {
     let args = CommandLine.arguments
-    guard args.count == 4, ["store", "lookup"].contains(args[1]), ["unlock", "recovery"].contains(args[3]) else {
+    if args.count == 2 && args[1] == "show-recovery" {
+        let contents = String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        let alert = NSAlert()
+        alert.messageText = Locale.current.languageCode == "de" ? "Sichere deinen Wiederherstellungsschlüssel außerhalb dieses Geräts" : "Save your recovery key outside this device"
+        alert.informativeText = Locale.current.languageCode == "de" ? "Kopiere diesen Schlüssel in dein externes Backup, bevor du fortfährst." : "Copy this key into your external backup before continuing."
+        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 240))
+        view.string = contents
+        view.isEditable = false
+        view.isSelectable = true
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 600, height: 240))
+        scroll.documentView = view
+        scroll.hasVerticalScroller = true
+        alert.accessoryView = scroll
+        alert.addButton(withTitle: Locale.current.languageCode == "de" ? "Extern gesichert" : "Saved Elsewhere")
+        alert.addButton(withTitle: Locale.current.languageCode == "de" ? "Abbrechen" : "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { throw NSError(domain: "bleib", code: 4) }
+        return
+    }
+    guard args.count == 4, ["store", "lookup", "delete"].contains(args[1]), args[3] == "unlock" || args[1] == "delete" && args[3] == "recovery" else {
         throw NSError(domain: "bleib", code: 1)
     }
     var query: [String: Any] = [
@@ -14,7 +33,10 @@ func main() throws {
         kSecAttrAccount as String: args[2] + "." + args[3],
         kSecUseDataProtectionKeychain as String: true
     ]
-    if args[1] == "store" {
+    if args[1] == "delete" {
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+    } else if args[1] == "store" {
         let data = FileHandle.standardInput.readDataToEndOfFile()
         guard !data.isEmpty else { throw NSError(domain: "bleib", code: 2) }
         var error: Unmanaged<CFError>?
@@ -31,7 +53,9 @@ func main() throws {
                 kSecAttrAccount as String: args[2] + "." + args[3],
                 kSecUseDataProtectionKeychain as String: true
             ]
-            status = SecItemUpdate(match as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+            let removed = SecItemDelete(match as CFDictionary)
+            guard removed == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(removed)) }
+            status = SecItemAdd(query as CFDictionary, nil)
         }
         guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
     } else {
@@ -40,6 +64,7 @@ func main() throws {
         query[kSecUseOperationPrompt as String] = Locale.current.languageCode == "de" ? "Dein bleib-Wallet entsperren" : "Unlock your bleib wallet"
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound { exit(3) }
         guard status == errSecSuccess, let data = item as? Data else {
             throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
         }

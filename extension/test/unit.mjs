@@ -69,6 +69,7 @@ const root = {
     assert.equal(name, 'insertText');
     assert.equal(ui, false);
     root.activeElement.innerText = value;
+    root.activeElement.textContent = value;
     return true;
   },
 };
@@ -111,7 +112,7 @@ test('quiet filling preserves a multiline draft and Undo refuses to overwrite la
   const editor = new Textarea();
   editor.value = 'Plan a flight\nwith a window seat';
   const original = editor.value;
-  const prefix = 'Quoted context. ';
+  const prefix = 'About me: aisle seats\n';
   assert.equal(prependDraft(editor, original, prefix, root), true);
   assert.equal(editor.value, prefix + original);
   editor.value += ' please';
@@ -127,6 +128,7 @@ test('both production manifests use only the three site grants and bundled code'
     assert.deepEqual(manifest.host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
     assert.deepEqual(manifest.permissions, ['storage', 'nativeMessaging']);
     assert.equal(manifest.manifest_version, 3);
+    if (browser === 'firefox') assert.equal(manifest.browser_specific_settings.gecko.id, 'bleib@bleib.dev');
     assert.equal(manifest.externally_connectable, undefined);
     assert.equal(manifest.web_accessible_resources, undefined);
     assert.match(manifest.content_security_policy.extension_pages, /default-src 'none'/);
@@ -141,4 +143,46 @@ test('the watcher skips absent sessions and rejects malformed session state', ()
   assert.equal(session('{"cookies":[],"origins":[]}'), null);
   const state = { cookies: [{ name: 'test-cookie', value: 'synthetic' }], origins: [] };
   assert.deepEqual(session(JSON.stringify(state)), state);
+});
+
+const { TypedDraft } = await ts('typed-draft');
+test('quiet capture accepts only fresh typed text and refuses page rewrites and paste', () => {
+  const typed = new TypedDraft();
+  let text = '';
+  for (const letter of 'I prefer aisle seats') {
+    typed.key(letter, text, 1000, false);
+    text += letter;
+    assert.equal(typed.input(text, letter, 'insertText', 1010), true);
+  }
+  assert.equal(typed.read(text, 2300), text);
+  assert.equal(typed.read('I prefer window seats', 2300), undefined);
+  assert.equal(typed.read(text, 3101), undefined);
+  typed.key('!', 'I prefer window seats', 2400, false);
+  assert.equal(typed.input('I prefer window seats!', '!', 'insertText', 2410), false);
+  const paste = new TypedDraft();
+  assert.equal(paste.input('I prefer tea', 'I prefer tea', 'insertFromPaste', 1), false);
+});
+
+
+test('quiet and manual prepending refuse an embedded object added by a focus handler', () => {
+  let injected = false;
+  const editor = { isConnected: true, textContent: 'original', innerText: 'original', isContentEditable: true,
+    querySelector: () => injected ? {} : null,
+    focus() { root.activeElement = this; injected = true; },
+  };
+  assert.equal(prependDraft(editor, 'original', 'About me: aisle seats\n', root), false);
+  assert.equal(editor.innerText, 'original');
+});
+
+
+test('removing shared context preserves embedded objects added before or during focus', () => {
+  for (const beforeFocus of [true, false]) {
+    let injected = beforeFocus;
+    const editor = { isConnected: true, textContent: 'About me: aisle seatsRequest', innerText: 'About me: aisle seats\nRequest', isContentEditable: true,
+      querySelector: () => injected ? {} : null,
+      focus() { root.activeElement = this; injected = true; },
+    };
+    assert.equal(undoPrefix(editor, 'Request', 'About me: aisle seats\n', root), false);
+    assert.equal(editor.innerText, 'About me: aisle seats\nRequest');
+  }
 });

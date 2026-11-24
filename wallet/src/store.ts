@@ -53,29 +53,24 @@ async function initialized(home: string) {
   }
 }
 
-export async function prepareKit(home: string, kitPath: string) {
+function recoveryText(identity: string, word = '') {
+  return ['bleib recovery kit', '',
+    'Keep this private and save it outside this device with a backup of your encrypted wallet.',
+    `Recovery key: ${identity}`, ...(word ? [`Confirmation word: ${word}`] : []), '',
+  ].join('\n');
+}
+
+export async function recoveryKit(home: string, passphrase: string) {
+  const envelope = parseEnvelope(await readFile(walletFile(home), 'utf8'));
+  return recoveryText(await unwrapIdentity(envelope, passphrase));
+}
+
+export async function prepareRecovery(home: string) {
   if (await initialized(home)) throw new UserError('A wallet already exists here.');
-  const kitDirectory = await realpath(dirname(kitPath));
-  const kitTarget = join(kitDirectory, basename(kitPath));
-  const separation = relative(resolve(home), kitTarget);
-  if (separation !== '..' && !separation.startsWith('../') && !isAbsolute(separation)) {
-    throw new UserError('Save the recovery kit outside the wallet directory.');
-  }
   const identity = await generateIdentity();
   const word = `bleib-${secret(9)}`;
-  try {
-    await publish(kitTarget, [
-      'bleib recovery kit', '',
-      'Keep this file private. Anyone with the recovery key and your wallet files can read them.',
-      'Save a separate copy of this kit and back up your encrypted wallet directory.',
-      'To reset a forgotten passphrase, start bleib serve and run bleib recover <kit-file>.', '',
-      `Recovery key: ${identity}`, `Confirmation word: ${word}`, '',
-    ].join('\n'));
-  } catch (error) {
-    if (exists(error)) throw new UserError('The recovery kit path already exists. Choose another file.');
-    throw error;
-  }
-  return {
+  const contents = recoveryText(identity, word);
+  return { contents,
     async confirm(response: string, passphrase: string) {
       if (!equal(word, response.trim())) throw new UserError('The confirmation word did not match. Wallet setup stopped.');
       const envelope = await wrapIdentity(identity, passphrase);
@@ -87,6 +82,22 @@ export async function prepareKit(home: string, kitPath: string) {
       await publish(walletFile(home), JSON.stringify(envelope));
     },
   };
+}
+
+export async function prepareKit(home: string, kitPath: string) {
+  const kitDirectory = await realpath(dirname(kitPath));
+  const kitTarget = join(kitDirectory, basename(kitPath));
+  const separation = relative(resolve(home), kitTarget);
+  if (separation !== '..' && !separation.startsWith('../') && !isAbsolute(separation)) {
+    throw new UserError('Save the recovery kit outside the wallet directory.');
+  }
+  const setup = await prepareRecovery(home);
+  try { await publish(kitTarget, setup.contents); }
+  catch (error) {
+    if (exists(error)) throw new UserError('The recovery kit path already exists. Choose another file.');
+    throw error;
+  }
+  return setup;
 }
 
 export async function verifyHome(home: string) {

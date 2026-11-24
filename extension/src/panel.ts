@@ -125,14 +125,14 @@ async function fill() {
     const version = ++revision;
     output.textContent = '';
     resultPanel.replaceChildren();
-    const result = await send({ action: 'preview', question: question.value.trim() });
+    const result = await send({ action: 'preview', language, question: question.value.trim() });
     if (version !== revision) return;
     if (result.state === 'approval_required' && result.approve_url) {
       output.textContent = copy.approval;
       resultPanel.append(actions(action('approve', copy.request, output, { url: result.approve_url }, true),
         button(copy.check, showPreview)));
     } else if (result.state === 'preview' && result.content && result.ticket) {
-      const preview = exactDraft(result.content, name, result.ticket, output, state => {
+      const preview = exactDraft(result.content + '\n' + question.value.trim(), name, result.ticket, output, state => {
         resultPanel.replaceChildren();
         if (state === 'inserted') window.close();
       });

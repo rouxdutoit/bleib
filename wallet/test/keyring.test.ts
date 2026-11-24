@@ -1,31 +1,33 @@
 import { expect, it, vi } from 'vitest';
 import { Keyring } from '../src/keyring.js';
 
-vi.mock('node:child_process', async () => {
-  const { EventEmitter } = await import('node:events');
-  const { PassThrough } = await import('node:stream');
-  const values = new Map<string, string>();
-  return { spawn: (_executable: string, args: string[]) => {
-    const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough() });
-    const buffers: Buffer[] = [];
-    child.stdin.on('data', chunk => buffers.push(chunk));
-    child.stdin.on('end', () => {
-      const key = args.at(-1)!;
-      if (args.includes('store')) values.set(key, Buffer.concat(buffers).toString('utf8'));
-      else child.stdout.write(values.get(key) ?? '');
-      child.emit('close', 0);
-    });
-    return child;
-  } };
+it('never stores recovery material or offers Linux login-keyring unlock', async () => {
+  const run = vi.fn(async () => '');
+  const linux = new Keyring('/wallet', 'linux', run);
+  await expect(linux.store('unlock', 'secret')).rejects.toThrow('passphrase');
+  await expect(linux.read('unlock')).rejects.toThrow('passphrase');
+  for (const platform of ['linux', 'darwin'] as const) {
+    await expect(new Keyring('/wallet', platform, run).store('recovery', 'kit')).rejects.toThrow('outside this device');
+    await expect(new Keyring('/wallet', platform, run).read('recovery')).rejects.toThrow('outside this device');
+  }
+  expect(run).not.toHaveBeenCalled();
 });
 
-it('preserves multiline recovery bytes through the real subprocess wrapper on both OS paths', async () => {
-  const recovery = 'Recovery key: synthetic\nConfirmation word: test\n';
-  for (const platform of ['linux', 'darwin'] as const) {
-    const ring = new Keyring('/synthetic/wallet', platform);
-    await ring.store('recovery', recovery);
-    expect(await ring.read('recovery')).toBe(recovery);
-    await ring.store('unlock', 'synthetic secret with trailing space ');
-    expect(await ring.read('unlock')).toBe('synthetic secret with trailing space ');
-  }
+it('uses only an absolute signed-companion path and pipes the unlock secret', async () => {
+  const run = vi.fn(async (_exe: string, _args: string[], input?: string) => input ?? 'synthetic secret ');
+  const ring = new Keyring('/wallet', 'darwin', run);
+  vi.stubEnv('BLEIB_DESKTOP_RESOURCES', 'relative');
+  await expect(ring.read('unlock')).rejects.toThrow('signed');
+  vi.stubEnv('BLEIB_DESKTOP_RESOURCES', '/Applications/bleib.app/Contents/Resources');
+  await ring.store('unlock', 'synthetic secret ');
+  expect(run.mock.calls.every(([exe, args]) => exe.startsWith('/') && !args.includes('synthetic secret '))).toBe(true);
+  expect(await ring.read('unlock')).toBe('synthetic secret ');
+  vi.unstubAllEnvs();
+});
+
+it('removes the prototype recovery and Linux unlock items without reading them', async () => {
+  const run = vi.fn(async () => '');
+  await new Keyring('/wallet', 'linux', run).clearLegacy();
+  expect(run.mock.calls).toHaveLength(2);
+  expect(run.mock.calls.every(call => (call as unknown as [string, string[]])[1][0] === 'clear')).toBe(true);
 });

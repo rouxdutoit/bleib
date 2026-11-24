@@ -1,14 +1,18 @@
 import { spawn } from 'node:child_process';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { sha256, UserError } from './domain.js';
 
 function command(executable: string, args: string[], input?: string) {
   return new Promise<string>((resolve, reject) => {
-    const child = spawn(executable, args, { stdio: ['pipe', 'pipe', 'ignore'] });
+    const child = spawn(executable, args, { stdio: ['pipe', 'pipe', 'pipe'] });
     const buffers: Buffer[] = [];
+    let errorBytes = 0;
+    child.stderr.on('data', chunk => { errorBytes += chunk.length; });
     child.stdout.on('data', chunk => buffers.push(chunk));
     child.on('error', () => reject(new UserError('Your system keyring could not be opened.')));
     child.on('close', code => code === 0 ? resolve(Buffer.concat(buffers).toString('utf8'))
+      : code === 3 && executable.endsWith('/bleib-keychain') && args[0] === 'lookup' ||
+        code === 1 && executable === '/usr/bin/secret-tool' && args[0] === 'lookup' && !errorBytes ? resolve('')
       : reject(new UserError('Your system keyring could not finish that step.')));
     child.stdin.on('error', () => {});
     child.stdin.end(input);
@@ -21,31 +25,68 @@ export class Keyring {
     this.id = sha256(home);
   }
 
+  private helper() {
+    const resources = process.env.BLEIB_DESKTOP_RESOURCES;
+    if (!resources || !isAbsolute(resources)) throw new UserError('Open the signed bleib desktop application.');
+    return join(resources, 'bleib-keychain');
+  }
+
   private invoke(action: 'store' | 'lookup', kind: 'unlock' | 'recovery', input?: string) {
+    if (kind !== 'unlock') throw new UserError('Save recovery information outside this device.');
+    if (this.platform !== 'darwin') throw new UserError('Enter your passphrase to unlock on this platform.');
+    return this.run(this.helper(), [action, this.id, kind], input);
+  }
+
+  async legacyUnlock() {
+    if (this.platform === 'darwin') return this.read('unlock');
+    if (this.platform !== 'linux') return undefined;
+    return this.run('/usr/bin/secret-tool', ['lookup', 'application', 'bleib', 'wallet', this.id, 'kind', 'unlock']);
+  }
+
+  async legacyRecoveryExists() {
+    if (this.platform === 'darwin') return true;
+    if (this.platform !== 'linux') return false;
+    const contents = await this.run('/usr/bin/secret-tool', ['lookup', 'application', 'bleib', 'wallet', this.id, 'kind', 'recovery']);
+    return Boolean(contents);
+  }
+
+  async clearLegacy() {
     if (this.platform === 'linux') {
-      const args = action === 'store' ? ['store', '--label', `bleib ${kind}`] : ['lookup'];
-      return this.run('/usr/bin/secret-tool', [...args, 'application', 'bleib', 'wallet', this.id, 'kind', kind], input);
-    }
-    if (this.platform === 'darwin') {
-      return this.run(join(process.env.BLEIB_DESKTOP_RESOURCES ?? '', 'bleib-keychain'), [action, this.id, kind], input);
-    }
-    throw new UserError('System unlock is available on macOS and Linux.');
+      for (const kind of ['recovery', 'unlock']) {
+        await this.run('/usr/bin/secret-tool', ['clear', 'application', 'bleib', 'wallet', this.id, 'kind', kind]);
+      }
+    } else if (this.platform === 'darwin') await this.run(this.helper(), ['delete', this.id, 'recovery']);
   }
 
   async store(kind: 'unlock' | 'recovery', value: string) {
     await this.invoke('store', kind, value);
-    if (await this.read(kind) !== value) throw new UserError('The system keyring did not retain your recovery information.');
+    if (await this.read(kind) !== value) throw new UserError('The system keychain did not retain your unlock information.');
   }
 
-  read(kind: 'unlock' | 'recovery') {
-    return this.invoke('lookup', kind);
-  }
+  async read(kind: 'unlock' | 'recovery') { return this.invoke('lookup', kind); }
 }
+
+export async function desktopPassphrase() {
+  const message = /(^|[_-])de/i.test(process.env.LANG || '') ? 'Gib deine bleib-Passphrase ein.' : 'Enter your bleib passphrase.';
+  const value = await desktopDialog(['--entry', '--hide-text', '--title', 'bleib', '--text', message]);
+  return value.replace(/\r?\n$/, '');
+}
+
+export async function showRecovery(contents: string) {
+  if (process.platform === 'linux') return command('/usr/bin/zenity',
+    ['--text-info', '--title', 'bleib', '--width', '640', '--height', '440', '--checkbox', /^de/i.test(process.env.LANG || '') ? 'Ich habe das außerhalb dieses Geräts gesichert' : 'I saved this outside this device'], contents);
+  const resources = process.env.BLEIB_DESKTOP_RESOURCES;
+  if (!resources || !isAbsolute(resources)) throw new UserError('Open the signed bleib desktop application.');
+  return command(join(resources, 'bleib-keychain'), ['show-recovery'], contents);
+}
+
 
 export async function desktopDialog(args: string[]) {
   if (process.platform === 'linux') return command('/usr/bin/zenity', args);
   const title = 'bleib';
   const text = args[args.indexOf('--text') + 1] ?? title;
+  if (args.includes('--entry')) return command('/usr/bin/osascript', ['-e',
+    'on run argv\ndisplay dialog (item 1 of argv) with title "bleib" default answer "" with hidden answer\ntext returned of result\nend run', text]);
   if (args.includes('--question')) {
     return command('/usr/bin/osascript', ['-e',
       'on run argv\ndisplay dialog (item 1 of argv) with title "bleib" buttons {"Cancel", "Continue"} default button "Continue"\nend run', text]);
