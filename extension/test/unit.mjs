@@ -137,6 +137,14 @@ test('both production manifests use only the three site grants and bundled code'
   }
 });
 
+test('Firefox declares data carried by draft and memory messages to the desktop wallet', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../dist/firefox/manifest.json', import.meta.url)));
+  assert.deepEqual(manifest.browser_specific_settings.gecko.data_collection_permissions.required, [
+    'websiteContent', 'personalCommunications', 'browsingActivity', 'personallyIdentifyingInfo',
+    'locationInfo', 'healthInfo', 'financialAndPaymentInfo', 'authenticationInfo',
+  ]);
+});
+
 test('the watcher skips absent sessions and rejects malformed session state', () => {
   assert.equal(session(''), undefined);
   assert.equal(session('{invalid'), null);

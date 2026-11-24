@@ -23,7 +23,10 @@ async function browser(target, folder, fixtureOrigin = '') {
       background: { scripts: ['background.js'] },
       browser_specific_settings: { gecko: {
         id: 'bleib@bleib.dev', strict_min_version: '140.0',
-        data_collection_permissions: { required: ['none'] },
+        data_collection_permissions: { required: [
+          'websiteContent', 'personalCommunications', 'browsingActivity', 'personallyIdentifyingInfo',
+          'locationInfo', 'healthInfo', 'financialAndPaymentInfo', 'authenticationInfo',
+        ] },
       } },
     } : { background: { service_worker: 'background.js' }, minimum_chrome_version: '116' }),
   };
