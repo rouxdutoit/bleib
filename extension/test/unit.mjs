@@ -191,6 +191,12 @@ test('Firefox declares data carried by draft and memory messages to the desktop 
   ]);
 });
 
+test('the Firefox release checklist describes both on-device transfer and allowed draft additions', async () => {
+  const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+  const release = readme.split('## Security release checklist\n')[1];
+  assert.match(release, /Firefox listing.*declared categories.*sent to bleib on this device.*when you allow it.*added to your draft on the AI site/);
+});
+
 test('the watcher skips absent sessions and rejects malformed session state', () => {
   assert.equal(session(''), undefined);
   assert.equal(session('{invalid'), null);

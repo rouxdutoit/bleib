@@ -106,6 +106,7 @@ Tests use local fixtures. Production bundles have three provider host grants. Th
 ## Security release checklist
 
 - Claim `bleib@bleib.dev` on Firefox AMO and check the declared categories in a signed install prompt.
+- In the Firefox listing, explain that data in the declared categories is sent to bleib on this device and that, when you allow it, relevant facts can be added to your draft on the AI site.
 - Match the Chrome listing and privacy policy to the in-product disclosure. Verify the first-run prompt in a clean store profile.
 - Before distributing macOS, bind Keychain operations to the signed bleib app through a dedicated caller with a verified designated code requirement and Team ID. The bundled Node interpreter can run arbitrary scripts, so its signature alone cannot establish the caller. A same-account process can invoke the current lookup helper and receive the passphrase if you approve its genuine OS prompt. On a Developer ID-signed build, verify that direct calls from another same-account process fail before a prompt, and that legitimate lookup, store and delete enforce user presence and handle cancellation. Sign and notarize the helper, runtime and app.
 - Test Linux passphrase setup, memory-only recovery, prototype migration, cancellation, locked startup and graphical upgrades.
