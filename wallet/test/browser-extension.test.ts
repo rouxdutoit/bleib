@@ -58,9 +58,9 @@ async function allowed(credential: string, choice: 'once' | 'always' = 'once') {
   return preview(credential);
 }
 
-function runHost(data: unknown, actual = caller, frameLength?: number) {
+function runHost(data: unknown, callers = [caller, caller], frameLength?: number) {
   return new Promise<{ stdout: Buffer; code: number | null }>((resolve, reject) => {
-    const child = spawn(process.execPath, [entry, '--home', home, 'browser-host', caller, actual]);
+    const child = spawn(process.execPath, [entry, '--home', home, 'browser-host', ...callers]);
     const payload = Buffer.from(JSON.stringify(data));
     const header = Buffer.alloc(4);
     header.writeUInt32LE(frameLength ?? payload.length);
@@ -81,8 +81,11 @@ describe('local extension boundary', () => {
     expect(real.code).toBe(0);
     expect(real.stdout.readUInt32LE()).toBe(real.stdout.length - 4);
     expect(framed(real.stdout)).toMatchObject({ state: 'online', origin: daemon.origin });
-    expect((await runHost(command, 'chrome-extension://pppppppppppppppppppppppppppppppp/')).stdout).toHaveLength(0);
-    expect(framed((await runHost(command, caller, 0xffffffff)).stdout)).toMatchObject({ state: 'invalid' });
+    expect((await runHost(command, [caller, 'chrome-extension://pppppppppppppppppppppppppppppppp/'])).stdout).toHaveLength(0);
+    expect(framed((await runHost(command, [caller, caller], 0xffffffff)).stdout)).toMatchObject({ state: 'invalid' });
+    const firefox = ['bleib@bleib.dev', '/example/dev.bleib.wallet.json', 'bleib@bleib.dev'];
+    expect(framed((await runHost(command, firefox)).stdout)).toMatchObject({ state: 'online' });
+    expect((await runHost(command, [...firefox.slice(0, 2), 'other@invalid.example'])).stdout).toHaveLength(0);
     expect(framed((await runHost({ action: 'unlock', passphrase: pass })).stdout)).toMatchObject({ state: 'invalid' });
     const response = await fetch(`${daemon.origin}/extension`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command),
@@ -126,7 +129,10 @@ describe('local extension boundary', () => {
     await daemon.wallet.saveRule(rule.text, rule.fingerprint);
     expect(await release(credential, shown.ticket)).toMatchObject({ state: 'stale' });
     await daemon.wallet.removeRule((await daemon.wallet.rules())[0]!.id);
-    const next = await preview(credential);
+    const staleGrant = await preview(credential);
+    await daemon.wallet.revoke((await daemon.wallet.grants()).grants[0]!.id);
+    expect(await release(credential, staleGrant.ticket)).toMatchObject({ state: 'stale' });
+    const next = await allowed(credential, 'always');
     await daemon.wallet.lock();
     expect(await release(credential, next.ticket)).toMatchObject({ state: 'locked' });
     await daemon.wallet.unlock(pass);
