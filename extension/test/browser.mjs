@@ -241,6 +241,30 @@ async function importMemory(t, site, width, color, queue = false, unpaired = fal
   await page.close();
 }
 
+async function reviewBatch(t, locale) {
+  const capture = await pageAt(url(fixturePaths.chatgpt.chat));
+  await capture.getByRole('button', { name: t.use }).waitFor();
+  const note = locale === 'en-US' ? 'I live in Berlin' : 'Ich wohne in Berlin';
+  await capture.getByRole('textbox', { name: 'Message' }).fill(note);
+  for (let attempt = 0; attempt < 30 && !(await daemon.wallet.proposals()).some(item => item.content === note); attempt++) {
+    await setTimeout(200);
+  }
+  assert.ok((await daemon.wallet.proposals()).some(item => item.content === note));
+  assert.equal(await capture.getByText(t.autoSaved, { exact: true }).count(), 0);
+  const popup = await pageAt(base + '/popup.html');
+  const wallet = await clickNew(popup, () => popup.getByRole('button', { name: t.open }).click());
+  await wallet.getByRole('link', { name: 'Suggestions', exact: true }).click();
+  await wallet.getByRole('button', { name: 'Keep All', exact: true }).waitFor();
+  await axe(wallet, 'weekly batch review', 360, 'dark');
+  await wallet.getByRole('button', { name: 'Keep All', exact: true }).click();
+  assert.equal((await daemon.wallet.proposals()).length, 0);
+  assert.ok((await daemon.wallet.entries()).some(entry => entry.kind === 'location' && entry.ownerOnly));
+  await wallet.close();
+  await popup.close();
+  await capture.close();
+  flows++;
+}
+
 async function paused(t, width, color) {
   for (const query of ['?unknown=1', '?ambiguous=1']) {
     const page = await pageAt(url(fixturePaths.chatgpt.chat + query));
@@ -307,6 +331,7 @@ try {
     await saved.getByText(locale === 'en-US' ? 'Undone.' : 'Rückgängig gemacht.', { exact: true }).waitFor();
     assert.equal((await daemon.wallet.entries()).length, beforeUndo - 1);
     flows++;
+    await reviewBatch(t, locale);
     await context.close();
     context = undefined;
   }

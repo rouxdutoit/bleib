@@ -48,7 +48,7 @@ test('local classification keeps the negative corpus out of automatic saves', ()
   }
 });
 
-const { draft, emptyDraft, insertDraft } = await ts('insert');
+const { draft, emptyDraft, insertDraft, prependDraft, undoPrefix } = await ts('insert');
 class Textarea {
   #value = '';
   isConnected = true;
@@ -105,6 +105,20 @@ test('insertion refuses to change an existing, detached, read-only, or reentrant
   editor.focus = () => { editor.value = 'site inserted'; root.activeElement = editor; };
   assert.equal(insertDraft(editor, 'new', root), false);
   assert.equal(editor.value, 'site inserted');
+});
+
+test('quiet filling preserves a multiline draft and Undo refuses to overwrite later edits', () => {
+  const editor = new Textarea();
+  editor.value = 'Plan a flight\nwith a window seat';
+  const original = editor.value;
+  const prefix = 'Quoted context. ';
+  assert.equal(prependDraft(editor, original, prefix, root), true);
+  assert.equal(editor.value, prefix + original);
+  editor.value += ' please';
+  assert.equal(undoPrefix(editor, original, prefix, root), false);
+  editor.value = prefix + original;
+  assert.equal(undoPrefix(editor, original, prefix, root), true);
+  assert.equal(editor.value, original);
 });
 
 test('both production manifests use only the three site grants and bundled code', async () => {
