@@ -3,8 +3,20 @@ import Security
 import LocalAuthentication
 import AppKit
 
+@MainActor func authenticateMutation(_ action: String) async throws -> LAContext {
+    let context = LAContext()
+    let german = Locale.current.languageCode == "de"
+    let reason = action == "store"
+        ? (german ? "Speichere deine bleib-Passphrase im Schlüsselbund" : "Store your bleib passphrase in Keychain")
+        : (german ? "Lösche den alten bleib-Schlüsselbundeintrag" : "Delete the old bleib Keychain item")
+    guard try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) else {
+        throw NSError(domain: "bleib", code: 4)
+    }
+    return context
+}
+
 // This helper is signed with the containing application, so the keychain controls its access.
-func main() throws {
+@MainActor func main() async throws {
     let args = CommandLine.arguments
     if args.count == 2 && args[1] == "show-recovery" {
         let contents = String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8) ?? ""
@@ -33,6 +45,9 @@ func main() throws {
         kSecAttrAccount as String: args[2] + "." + args[3],
         kSecUseDataProtectionKeychain as String: true
     ]
+    if args[1] == "store" || args[1] == "delete" {
+        query[kSecUseAuthenticationContext as String] = try await authenticateMutation(args[1])
+    }
     if args[1] == "delete" {
         let status = SecItemDelete(query as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
@@ -43,16 +58,11 @@ func main() throws {
         guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .userPresence, &error) else {
             throw NSError(domain: "bleib", code: 3)
         }
+        let match = query
         query[kSecAttrAccessControl as String] = access
         query[kSecValueData as String] = data
         var status = SecItemAdd(query as CFDictionary, nil)
         if status == errSecDuplicateItem {
-            let match: [String: Any] = [
-                kSecClass as String: kSecClassGenericPassword,
-                kSecAttrService as String: "dev.bleib.wallet",
-                kSecAttrAccount as String: args[2] + "." + args[3],
-                kSecUseDataProtectionKeychain as String: true
-            ]
             let removed = SecItemDelete(match as CFDictionary)
             guard removed == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(removed)) }
             status = SecItemAdd(query as CFDictionary, nil)
@@ -71,4 +81,4 @@ func main() throws {
         FileHandle.standardOutput.write(data)
     }
 }
-do { try main() } catch { exit(1) }
+do { try await main() } catch { exit(1) }

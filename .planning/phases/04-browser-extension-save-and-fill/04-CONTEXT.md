@@ -34,7 +34,7 @@ Provider custom instructions can personalize phone apps, but putting a bleib pro
 
 ## Deferred work
 
-- Signed Chrome and Firefox distribution, a configured release ID, native OS acceptance and live provider account variants.
+- Signed Chrome and Firefox distribution, a configured release ID, native OS acceptance and live provider account variants. macOS Keychain caller binding needs a dedicated signed caller and acceptance with a Developer ID build. The current helper gates operations on user presence.
 - Windows packaged runtime and Hello integration, macOS notarized installer and credential-exchange destination support.
 - Full-history or closed-panel imports, arbitrary semantic extraction and contradiction resolution. These stay in review.
 - Persistent provider profiles for mobile under the conditions above.

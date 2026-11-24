@@ -21,7 +21,7 @@ The first launch shows recovery material in a system dialog and asks you to save
 
 Old desktop prototypes stored a random unlock secret and recovery key in the login keyring. During an upgrade, bleib verifies the old wallet, asks you to choose a passphrase and displays a new recovery key for you to save outside this device. It re-encrypts your notes and history, verifies the new wallet, then removes the superseded files and old keyring items. You need the new kit for future recovery. Cancellation before the switch preserves access with the old key. If cleanup is interrupted after the switch, open bleib with the new passphrase to resume. Earlier upgrades already marked complete are skipped. Copies of the old wallet still open with the old key.
 
-On macOS, the app builder compiles a Security/LocalAuthentication/AppKit helper using `.userPresence` for its unlock item. Missing items fall back to a passphrase dialog; cancelled user presence stops the operation. Only an absolute companion path is accepted. **The helper, bundled Node and containing app require Developer ID signing, then notarization before distribution.** The helper has passed syntax parsing here; native Keychain and dialog acceptance remains open. macOS login startup and Windows packaging/Hello remain deferred.
+On macOS, the app builder compiles a Security/LocalAuthentication/AppKit helper using `.userPresence` for its unlock item and device-owner authentication before storing or deleting an item. Missing items fall back to a passphrase dialog; cancelled user presence stops the operation. Only an absolute companion path is accepted. **The helper, bundled Node and containing app require Developer ID signing, then notarization before distribution.** The helper has passed syntax parsing here; native Keychain and dialog acceptance remains open. macOS login startup and Windows packaging/Hello remain deferred.
 
 ## Browser installation
 
@@ -100,7 +100,7 @@ Tests use local fixtures. Production bundles have three provider host grants. Th
 ## Security release checklist
 
 - Claim `bleib@bleib.dev` on Firefox AMO before release; the manifest ID alone does not reserve it.
-- Sign and notarize the macOS helper, bundled runtime and app; verify actual user-presence and missing-item/cancellation behavior on supported macOS versions.
+- Before distributing macOS, bind Keychain operations to the signed bleib app through a dedicated caller with a verified designated code requirement and Team ID. The bundled Node interpreter can run arbitrary scripts, so its signature alone cannot establish the caller. A same-account process can invoke the current lookup helper and receive the passphrase if you approve its genuine OS prompt. On a Developer ID-signed build, verify that direct calls from another same-account process fail before a prompt, and that legitimate lookup, store and delete enforce user presence and handle cancellation. Sign and notarize the helper, runtime and app.
 - Test Linux passphrase setup, memory-only recovery, prototype migration, cancellation, locked startup and graphical upgrades.
 - Pair each browser profile again after the credential migration and choose automatic sharing explicitly for each AI.
 - Treat the page as untrusted presentation: the popover resists hostile CSS but page JavaScript can still hide/remove/restyle it. Pairing, permission decisions and manual Insert confirmations stay in owner/extension pages. In-page removal is not proof that sharing was recalled.

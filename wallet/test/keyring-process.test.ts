@@ -26,9 +26,18 @@ it('preserves exact unlock bytes through stdin and stdout without argument expos
   control.output = 'synthetic secret with trailing space ';
   const ring = new Keyring('/wallet', 'darwin');
   await ring.store('unlock', control.output);
+  expect(control.args.map(args => args[0])).toEqual(['store']);
   expect(await ring.read('unlock')).toBe(control.output);
   expect(control.inputs).toContain(control.output);
   expect(control.args.flat()).not.toContain(control.output);
+});
+
+it('surfaces cancelled macOS Keychain mutations without trying a fallback', async () => {
+  const ring = new Keyring('/wallet', 'darwin');
+  control.code = 1;
+  await expect(ring.store('unlock', 'synthetic secret')).rejects.toThrow('could not finish');
+  await expect(ring.clearLegacy()).rejects.toThrow('could not finish');
+  expect(control.args.map(args => args[0])).toEqual(['store', 'delete']);
 });
 
 it('distinguishes a missing macOS unlock item from cancelled user presence', async () => {

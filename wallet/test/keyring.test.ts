@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, it, vi } from 'vitest';
 import { Keyring } from '../src/keyring.js';
 
@@ -30,4 +31,12 @@ it('removes the prototype recovery and Linux unlock items without reading them',
   await new Keyring('/wallet', 'linux', run).clearLegacy();
   expect(run.mock.calls).toHaveLength(2);
   expect(run.mock.calls.every(call => (call as unknown as [string, string[]])[1][0] === 'clear')).toBe(true);
+});
+
+it('gates macOS Keychain writes on device-owner authentication before mutation', async () => {
+  const source = await readFile(new URL('../desktop/keychain.swift', import.meta.url), 'utf8');
+  expect(source).toMatch(/guard try await context\.evaluatePolicy\(\.deviceOwnerAuthentication[\s\S]*?else \{\s*throw/);
+  const gate = /if args\[1\] == "store" \|\| args\[1\] == "delete" \{\s+query\[kSecUseAuthenticationContext as String\] = try await authenticateMutation\(args\[1\]\)/.exec(source);
+  expect(gate).not.toBeNull();
+  expect(gate!.index).toBeLessThan(source.search(/SecItem(?:Add|Delete|Update)\(/));
 });

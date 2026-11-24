@@ -60,7 +60,6 @@ export class Keyring {
 
   async store(kind: 'unlock' | 'recovery', value: string) {
     await this.invoke('store', kind, value);
-    if (await this.read(kind) !== value) throw new UserError('The system keychain did not retain your unlock information.');
   }
 
   async read(kind: 'unlock' | 'recovery') { return this.invoke('lookup', kind); }
