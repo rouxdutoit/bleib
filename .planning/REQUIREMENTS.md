@@ -93,6 +93,16 @@ Sources: `docs/BRIEF.md`, `docs/research/` (greenfield, Codex, teardowns 1–3; 
 - **REACH-03**: Mobile apps
 - **REACH-04**: Weekly summary by email or notification
 
+### Extension
+
+- **EXT-01**: Pair Chrome and Firefox to the encrypted local wallet with one-use owner-approved pairing and only the three provider host permissions.
+- **EXT-02**: Offer rare, local save suggestions for explicit preferences and put accepted suggestions in the wallet review queue.
+- **EXT-03**: Preview and insert approved context into a verified chat draft with a durable exact-text receipt and per-AI, kind and destination permission.
+- **EXT-04**: Import supported visible provider memories as individually reviewable proposals with provider attribution and documented export and paste fallbacks.
+- **EXT-05**: Pause on changed or ambiguous pages, with a user-initiated report and no automatic submit or telemetry.
+- **EXT-06**: Ship Chrome and Firefox MV3 builds with English and German controls, light/dark appearance, and offline unit, fixture and accessibility coverage.
+- **EXT-07**: Run an opt-in daily provider watcher with dedicated sessions, stop on provider challenges, and file drift evidence for a reviewed agent-drafted fix.
+
 ## Out of Scope
 
 | Feature | Reason |
@@ -144,12 +154,20 @@ Sources: `docs/BRIEF.md`, `docs/research/` (greenfield, Codex, teardowns 1–3; 
 | PROP-01 | Phase 3 | Pending |
 | PROP-02 | Phase 3 | Pending |
 
+| EXT-01 | Phase 4 | Pending |
+| EXT-02 | Phase 4 | Pending |
+| EXT-03 | Phase 4 | Pending |
+| EXT-04 | Phase 4 | Pending |
+| EXT-05 | Phase 4 | Pending |
+| EXT-06 | Phase 4 | Pending |
+| EXT-07 | Phase 4 | Pending |
+
 **Coverage:**
-- v1 requirements: 35 total
-- Mapped to phases: 35
+- v1 requirements: 42 total
+- Mapped to phases: 42
 - Unmapped: 0
 
-By phase: Phase 1 = 12, Phase 2 = 15, Phase 3 = 8.
+By phase: Phase 1 = 12, Phase 2 = 15, Phase 3 = 8, Phase 4 = 7.
 
 ---
 *Requirements defined: 24 November 2026*
