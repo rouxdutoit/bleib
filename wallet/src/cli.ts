@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { desktopDialog } from './keyring.js';
 import { desktop } from './desktop.js';
 import { spawn } from 'node:child_process';
 import { readFile, realpath } from 'node:fs/promises';
@@ -173,7 +174,13 @@ async function main(argv: string[]) {
       break;
     }
     case 'desktop':
-      await desktop(home, await realpath(process.argv[1]!));
+      try {
+        await desktop(home, await realpath(process.argv[1]!));
+      } catch (error) {
+        const message = error instanceof UserError ? error.message : 'bleib could not open your wallet.';
+        await desktopDialog(['--error', '--title', 'bleib', '--text', message]).catch(() => {});
+        process.exitCode = 1;
+      }
       break;
     case 'browser-install':
       console.log(await installBrowserHost(home, first, second, await realpath(process.argv[1]!), values['browser-profile']));

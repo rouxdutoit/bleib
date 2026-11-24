@@ -34,6 +34,7 @@ function page(res: ServerResponse, title: string, fragment: string, status = 200
 <li><a href="/proposals">Suggestions</a></li>
 <li><a href="/extension-connect">Browser Extension</a></li>
 <li><a href="/connections">Connect Tools</a></li>
+<li><a href="/recovery">Recovery</a></li>
 </ul></nav>
 </div></header>
 <main id="main" tabindex="-1">${alert ? `<section class="approval-alert" aria-labelledby="approval-title">
@@ -73,7 +74,7 @@ export class Browser {
   private cookieName: string;
   private connections = new Map<string, { expires: number; credential?: string }>();
 
-  constructor(private wallet: Wallet, private origin: string, private systemUnlock?: () => Promise<string>) {
+  constructor(private wallet: Wallet, private origin: string, private systemUnlock?: () => Promise<string>, private systemRecovery?: () => Promise<string>) {
     this.cookieName = `bleib_session_${new URL(origin).port}`;
   }
 
@@ -167,7 +168,7 @@ export class Browser {
     const receiptId = receiptRoute.exec(path)?.[1];
     const proposalId = proposalRoute.exec(path)?.[1];
     const exportPath = path === '/receipts/export';
-    if (!['/', '/approvals', '/entries', '/grants', '/receipts', '/proposals', '/rules', '/extension-connect', '/connections'].includes(path) &&
+    if (!['/', '/approvals', '/entries', '/grants', '/receipts', '/proposals', '/rules', '/extension-connect', '/connections', '/recovery'].includes(path) &&
         !approvalId && !entryId && !receiptId && !proposalId && !exportPath) {
       return page(res, 'Page not found', '<p>Choose a page from the menu.</p>', 404);
     }
@@ -190,6 +191,12 @@ export class Browser {
           return redirect(res, req.url ?? path);
         }
         if (!session.owner) return text(res, 403, 'Unlock the wallet first.');
+        if (path === '/recovery' && form.get('action') === 'export-recovery' && this.systemRecovery) {
+          const kit = await this.systemRecovery();
+          res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8',
+            'Content-Disposition': 'attachment; filename="bleib-recovery.txt"', 'Referrer-Policy': 'no-referrer' });
+          return res.end(kit);
+        }
         if (path === '/connections' && form.get('action') === 'connect-tool') {
           await this.wallet.connectClient(form.get('client') ?? '', form.get('digest') ?? '',
             form.get('destination') ?? '', await realpath(process.argv[1]!), () => session.valid);
@@ -290,6 +297,10 @@ ${this.systemUnlock ? `<form class="card" method="post">${field(session)}<button
       }
 
       if (path === '/' || path === '/entries' || entryId) return await this.notes(res, session, entryId, path === '/');
+      if (path === '/recovery') return page(res, 'Recovery', this.systemRecovery
+        ? `<form class="card" method="post">${field(session)}<p>Your recovery key is stored in your system keyring. Keep a separate copy outside this device and back up your encrypted wallet files.</p>
+<button class="primary" name="action" value="export-recovery">Export Recovery Kit</button></form>`
+        : '<p>Use the recovery kit you saved when you created this wallet.</p>');
       if (path === '/connections') {
         const tools = await this.wallet.installedClients(() => session.valid);
         return page(res, 'Connect your AI tools', tools.length ? tools.map(tool =>

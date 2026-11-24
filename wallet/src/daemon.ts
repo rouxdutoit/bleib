@@ -118,13 +118,13 @@ function close(server: Server) {
   });
 }
 
-export async function startDaemon(directory: string, options: Omit<ConstructorParameters<typeof Wallet>[2], 'onLock' | 'routes'> & { routes?: ProxyRoutes; systemUnlock?: () => Promise<string> }) {
+export async function startDaemon(directory: string, options: Omit<ConstructorParameters<typeof Wallet>[2], 'onLock' | 'routes'> & { routes?: ProxyRoutes; systemUnlock?: () => Promise<string>; systemRecovery?: () => Promise<string> }) {
   await verifyHome(directory);
   const home = await realpath(directory);
   const origin = walletOrigin(home);
   const address = new URL(origin);
   const wallet = new Wallet(home, origin, { ...options, onLock: () => browser.clear() });
-  const browser = new Browser(wallet, origin, options.systemUnlock);
+  const browser = new Browser(wallet, origin, options.systemUnlock, options.systemRecovery);
   const mcp = new McpHttp(wallet);
   let stopping = false;
   const ui = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, handle(async (req, res) => {

@@ -23,12 +23,21 @@ func main() throws {
         }
         query[kSecAttrAccessControl as String] = access
         query[kSecValueData as String] = data
-        let status = SecItemAdd(query as CFDictionary, nil)
+        var status = SecItemAdd(query as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            let match: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: "dev.bleib.wallet",
+                kSecAttrAccount as String: args[2] + "." + args[3],
+                kSecUseDataProtectionKeychain as String: true
+            ]
+            status = SecItemUpdate(match as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        }
         guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
     } else {
         query[kSecReturnData as String] = true
         query[kSecUseAuthenticationContext as String] = LAContext()
-        query[kSecUseOperationPrompt as String] = "Unlock your bleib wallet"
+        query[kSecUseOperationPrompt as String] = Locale.current.languageCode == "de" ? "Dein bleib-Wallet entsperren" : "Unlock your bleib wallet"
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
         guard status == errSecSuccess, let data = item as? Data else {

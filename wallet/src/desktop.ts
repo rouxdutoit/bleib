@@ -15,8 +15,11 @@ function open(url: string) {
 }
 
 async function initialize(home: string, keyring: Keyring) {
-  await desktopDialog(['--question', '--title', 'bleib', '--text',
-    'Create your wallet using your system keyring? Your recovery key will be saved there too. Export a separate recovery copy from your password manager to protect against losing this device.']);
+  const german = /(^|[_-])de(?:[_-]|$)|^de/i.test(process.env.LC_ALL || process.env.LANG || '');
+  const message = german
+    ? 'Dein Wallet mit dem Systemschlüsselbund einrichten? Dort wird auch dein Wiederherstellungsschlüssel gespeichert. Sichere zusätzlich eine Kopie außerhalb dieses Geräts.'
+    : 'Create your wallet using your system keyring? Your recovery key will be saved there too. Keep a separate recovery copy outside this device.';
+  await desktopDialog(['--question', '--title', 'bleib', '--text', message]);
   const temp = await mkdtemp(join(tmpdir(), 'bleib-setup-'));
   try {
     const kit = join(temp, 'recovery');
@@ -42,18 +45,26 @@ export async function desktop(home: string, cli: string) {
   });
   const passphrase = exists ? await keyring.read('unlock') : await initialize(home, keyring);
   if (!passphrase) throw new UserError('Your system keyring did not unlock the wallet.');
-  const connected = await callOwner(home, { action: 'unlock', passphrase }).then(() => true, () => false);
+  const connected = await callOwner(home, { action: 'unlock', passphrase }).then(() => true, error => {
+    if (error instanceof UserError && error.message.startsWith('Start bleib serve')) return false;
+    throw error;
+  });
   let daemon: Awaited<ReturnType<typeof startDaemon>> | undefined;
   if (!connected) {
-    daemon = await startDaemon(home, { idleMs: 15 * 60_000, systemUnlock: () => keyring.read('unlock') });
+    daemon = await startDaemon(home, { idleMs: 15 * 60_000, systemUnlock: () => keyring.read('unlock'), systemRecovery: () => keyring.read('recovery') });
     await daemon.wallet.unlock(passphrase);
   }
-  await installBrowserHost(home, 'firefox', 'bleib@bleib.dev', cli);
-  const chromeId = process.env.BLEIB_CHROME_EXTENSION_ID;
-  if (chromeId) await installBrowserHost(home, 'chrome', chromeId, cli);
-  const path = await callOwner(home, { action: 'ui' }) as string;
-  const { walletOrigin } = await import('./daemon.js');
-  open(walletOrigin(home) + path);
+  try {
+    await installBrowserHost(home, 'firefox', 'bleib@bleib.dev', cli);
+    const chromeId = process.env.BLEIB_CHROME_EXTENSION_ID;
+    if (chromeId) await installBrowserHost(home, 'chrome', chromeId, cli);
+    const path = await callOwner(home, { action: 'ui' }) as string;
+    const { walletOrigin } = await import('./daemon.js');
+    open(walletOrigin(home) + path);
+  } catch (error) {
+    await daemon?.close();
+    throw error;
+  }
   if (daemon) {
     const stop = () => { void daemon!.close(); };
     process.once('SIGINT', stop);
