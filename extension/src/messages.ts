@@ -3,6 +3,10 @@ import type { Site } from './providers';
 export type Binding = { tab: number; href: string; site: Site; target: string; expires: number };
 export type Reply = {
   state: string;
+  id?: string;
+  request?: string;
+  url?: string;
+  summary?: string;
   content?: string;
   credential?: string;
   count?: number;
@@ -13,11 +17,6 @@ export type Reply = {
   site?: Site;
   muted?: boolean;
 };
-export type Category = 'preferences' | 'activities' | 'schedule' | 'location' | 'education' | 'work' |
-  'identity' | 'contact' | 'relationships' | 'health' | 'finances';
-export const categories: Category[] = ['preferences', 'activities', 'schedule', 'location', 'education',
-  'work', 'identity', 'contact', 'relationships', 'health', 'finances'];
-
 export const reply = (state: string): Reply => ({ state });
 export const reportUrl = 'https://github.com/rouxdutoit/bleib/issues/new?title=Browser%20extension%20page%20changed';
 

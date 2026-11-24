@@ -1,6 +1,6 @@
-import { categoryLabel, copy, language, statusText } from './copy';
+import { copy, language, statusText } from './copy';
 import { actions, button, element } from './elements';
-import { categories, send, useClick } from './messages';
+import { send } from './messages';
 import { providers, sites, type Site } from './providers';
 
 document.documentElement.lang = language;
@@ -36,32 +36,30 @@ async function popup() {
   const output = status();
   app.append(card(element('h1', 'bleib'), output, actions(
     action('wallet', copy.wallet, output, undefined, true),
+    action('import-start', copy.bring, output),
     button(copy.setup, async () => { await chrome.runtime.openOptionsPage(); }),
   )));
-  const result = await send({ action: 'status' });
-  output.textContent = statusText(result.state);
+  const result = await send({ action: 'review-status' });
+  output.textContent = result.count ? copy.weekly(result.count) : result.summary ?? statusText(result.state);
 }
 
 async function options() {
   const output = status();
-  const input = element('input');
-  input.type = 'password';
-  input.maxLength = 24;
-  input.autocomplete = 'off';
-  input.spellcheck = false;
-  const form = element('form', '', 'stack');
-  const submit = element('button', copy.pair, 'primary');
-  submit.type = 'submit';
-  form.append(field(copy.code, input), actions(submit));
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
-    if (!useClick(event) || submit.disabled) return;
-    submit.disabled = true;
-    const result = await send({ action: 'pair', code: input.value.trim() });
-    input.value = '';
-    output.textContent = statusText(result.state);
-    submit.disabled = false;
-  });
+  let polling: ReturnType<typeof setInterval> | undefined;
+  const connect = button(copy.connect, async () => {
+    const result = await send({ action: 'connect' });
+    if (result.state !== 'opened') { output.textContent = statusText(result.state); return; }
+    clearInterval(polling);
+    polling = setInterval(() => {
+      void send({ action: 'connection' }).then(result => {
+        if (result.state === 'paired' || result.state === 'expired') {
+          clearInterval(polling);
+          output.textContent = statusText(result.state);
+        }
+      });
+    }, 1000);
+  }, true);
+  window.addEventListener('pagehide', () => clearInterval(polling));
   const prefs = element('section', '', 'card');
   prefs.append(element('h2', copy.siteSettings));
   for (const site of sites) {
@@ -80,22 +78,17 @@ async function options() {
   app.classList.add('stack');
   app.append(element('h1', 'bleib'), element('p', copy.optionsDesc),
     card(element('h2', copy.pairTitle), element('p', copy.pairCopy, 'secondary'),
-      actions(action('connect', copy.connect, output)), form, output),
-    prefs, actions(action('access', copy.access, output)));
+      actions(connect), output),
+    prefs, actions(action('import-start', copy.bring, output), action('access', copy.access, output)));
   const result = await send({ action: 'status' });
   output.textContent = statusText(result.state);
 }
 
 function fillForm() {
-  const kind = element('select');
-  kind.append(...categories.map(key => {
-    const option = element('option', categoryLabel(key));
-    option.value = key;
-    return option;
-  }));
   const question = element('input');
   question.maxLength = 500;
-  return { kind, question, fields: [field(copy.kind, kind), field(copy.topic, question)] };
+  question.required = true;
+  return { question, fields: [field(copy.topic, question)] };
 }
 
 function exactDraft(content: string, name: string, ticket: string, output: HTMLElement, handleInsert: (result: string) => void) {
@@ -124,7 +117,7 @@ async function fill() {
     return;
   }
   const name = providers[info.site as Site].name;
-  const { kind, question, fields } = fillForm();
+  const { question, fields } = fillForm();
   const resultPanel = element('div', '', 'stack');
   let revision = 0;
 
@@ -132,7 +125,7 @@ async function fill() {
     const version = ++revision;
     output.textContent = '';
     resultPanel.replaceChildren();
-    const result = await send({ action: 'preview', kind: kind.value, question: question.value.trim() || undefined });
+    const result = await send({ action: 'preview', question: question.value.trim() });
     if (version !== revision) return;
     if (result.state === 'approval_required' && result.approve_url) {
       output.textContent = copy.approval;
@@ -155,7 +148,6 @@ async function fill() {
     resultPanel.replaceChildren();
     output.textContent = '';
   };
-  kind.addEventListener('change', clear);
   question.addEventListener('input', clear);
   app.append(element('h1', copy.fillTitle(name)), card(...fields,
     actions(button(copy.preview, showPreview, true), cancel), resultPanel, output));

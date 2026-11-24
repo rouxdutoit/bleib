@@ -1,8 +1,7 @@
-import { categories, fromExtension, reply, type Binding, type Category, type Reply } from './messages';
-import { destination, type Site } from './providers';
+import { fromExtension, reply, type Binding, type Reply } from './messages';
+import { destination, providers, sites, type Site } from './providers';
 
 const nativeApp = 'dev.bleib.wallet';
-const cooldown = 12 * 60 * 60 * 1000;
 const life = 10 * 60 * 1000;
 const identifier = /^[0-9a-f-]{36}$/;
 const storage = chrome.storage.local;
@@ -36,20 +35,6 @@ async function openWallet(path: string, approval?: string) {
   return reply('opened');
 }
 
-let claims: Promise<unknown> = Promise.resolve();
-function claimPrompt(site: Site): Promise<Reply> {
-  const pending = claims.then(async () => {
-    const key = `prompt:${site}`;
-    const { credential, [key]: prompted, [`muted:${site}`]: muted } =
-      await storage.get(['credential', key, `muted:${site}`]);
-    if (!credential || muted || (typeof prompted === 'number' && Date.now() - prompted < cooldown)) return reply('quiet');
-    await storage.set({ [key]: Date.now() });
-    return reply('show');
-  });
-  claims = pending.catch(() => undefined);
-  return pending;
-}
-
 async function createBinding(tab: number, href: string, site: Site, target: string) {
   const current = await bindings.get();
   const old = Object.entries(current).filter(([, value]) => (value as Binding).expires <= Date.now());
@@ -70,7 +55,31 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
   if (!route || !actual || route.site !== actual.site || current !== message.href) return reply('changed');
   const { site } = actual;
   switch (message.action) {
-    case 'claim': return claimPrompt(site);
+    case 'capture': {
+      if ((await storage.get(`muted:${site}`))[`muted:${site}`]) return reply('quiet');
+      return walletRequest({ action: 'propose', site, note: message.note });
+    }
+    case 'undo-save': return walletRequest({ action: 'undo-save', site, id: message.id });
+    case 'quiet-fill': {
+      if (typeof message.request !== 'string' || message.request.length < 3 || message.request.length > 500) return reply('invalid');
+      return walletRequest({ action: 'quiet', site, request: message.request });
+    }
+    case 'approval':
+      return typeof message.url === 'string' ? openWallet('/approvals', message.url) : reply('invalid');
+    case 'import-plan': {
+      const key = `import:${tab}`;
+      const plan = (await bindings.get(key))[key] as { href?: string; expires?: number } | undefined;
+      if (!plan || plan.href !== message.href || (plan.expires ?? 0) <= Date.now()) return reply('quiet');
+      return reply('import');
+    }
+    case 'import-complete': {
+      const key = `import:${tab}`;
+      const plan = (await bindings.get(key))[key] as { href?: string; expires?: number } | undefined;
+      if (!plan || plan.href !== message.href || (plan.expires ?? 0) <= Date.now()) return reply('denied');
+      const result = await walletRequest({ action: 'import', site, entries: message.entries });
+      if (result.state === 'queued') await bindings.remove(key);
+      return result;
+    }
     case 'mute':
       await storage.set({ [`muted:${site}`]: true });
       return reply('muted');
@@ -105,8 +114,8 @@ async function fillMessage(message: Record<string, unknown>, senderUrl: URL) {
   switch (message.action) {
     case 'destination': return { state: 'ready', site };
     case 'preview':
-      return categories.includes(message.kind as Category) && (message.question === undefined || typeof message.question === 'string')
-        ? walletRequest({ action: 'preview', site, ask: { kind: message.kind, question: message.question } }) : reply('invalid');
+      return typeof message.question === 'string' && message.question.trim().length >= 3
+        ? walletRequest({ action: 'preview', site, ask: { question: message.question } }) : reply('invalid');
     case 'approve':
       return typeof message.url === 'string' ? openWallet('/approvals', message.url) : reply('invalid');
     case 'insert': return release(binding, key, message.ticket);
@@ -126,9 +135,39 @@ async function release(binding: Binding, key: string, ticket: unknown) {
 
 async function settings(message: Record<string, unknown>, path: string): Promise<Reply> {
   switch (message.action) {
+    case 'review-status': return walletRequest({ action: 'review-status' });
+    case 'import-start': {
+      for (const site of sites) {
+        const path = FIXTURE_ORIGIN ? `/${site}${site === 'chatgpt' ? '/?memory=1#settings/Personalization' : providers[site].memory}` : providers[site].memory;
+        const href = (FIXTURE_ORIGIN || providers[site].origin) + path;
+        const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
+        await bindings.set({ [`import:${tab.id}`]: { href, expires: Date.now() + life } });
+        await chrome.tabs.update(tab.id!, { url: href });
+      }
+      return reply('import_started');
+    }
     case 'status': return walletRequest({ action: 'status' });
     case 'wallet': return openWallet('/');
-    case 'connect': return openWallet('/extension-connect');
+    case 'connect': {
+      const result = await native({ action: 'begin-connect' });
+      if (result.state !== 'connect' || !result.request || !result.url) return result;
+      await bindings.set({ pendingConnection: result.request });
+      const origin = (await native({ action: 'wallet' })).origin;
+      if (!origin || new URL(result.url).origin !== origin || new URL(origin).hostname !== '127.0.0.1') return reply('invalid');
+      await chrome.tabs.create({ url: result.url });
+      return reply('opened');
+    }
+    case 'connection': {
+      const { pendingConnection } = await bindings.get('pendingConnection');
+      if (typeof pendingConnection !== 'string') return reply('waiting');
+      const result = await native({ action: 'connection', request: pendingConnection });
+      if (result.state === 'paired' && result.credential) {
+        await storage.set({ credential: result.credential });
+        await bindings.remove('pendingConnection');
+        return reply('paired');
+      }
+      return reply(result.state);
+    }
     case 'access': return openWallet('/grants');
     case 'pair': {
       if (path !== '/options.html' || typeof message.code !== 'string' || !/^[A-Za-z0-9_-]{24}$/.test(message.code)) {

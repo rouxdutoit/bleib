@@ -23,3 +23,22 @@ export function insertDraft(editor: HTMLElement, content: string, root: Document
   }
   return draft(editor) === content;
 }
+
+export function replaceDraft(editor: HTMLElement, expected: string, replacement: string, root: Document = document) {
+  if (!editor.isConnected || draft(editor) !== expected || editor.querySelector('img, [contenteditable="false"], [data-mention]')) return false;
+  editor.focus();
+  if (root.activeElement !== editor || draft(editor) !== expected) return false;
+  if (editor instanceof HTMLTextAreaElement) {
+    if (editor.readOnly || editor.disabled) return false;
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(editor, replacement);
+    editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText', data: replacement }));
+  } else {
+    const selection = root.getSelection();
+    const range = root.createRange();
+    range.selectNodeContents(editor);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    if (!root.execCommand('insertText', false, replacement)) return false;
+  }
+  return draft(editor) === replacement;
+}

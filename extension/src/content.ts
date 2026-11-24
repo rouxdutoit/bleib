@@ -1,183 +1,185 @@
 import styles from './design.css';
 import { copy, language, statusText } from './copy';
-import { detectPreference } from './detect';
+import { candidateFact } from './detect';
 import { actions, button, element } from './elements';
-import { draft, emptyDraft, insertDraft } from './insert';
+import { draft, emptyDraft, insertDraft, replaceDraft } from './insert';
 import { fromExtension, reportUrl, send } from './messages';
 import { destination, memories, surface } from './providers';
 
-type Page = ReturnType<typeof surface>;
 type Target = { id: string; href: string; editor: HTMLElement };
 
-function attach() {
+function initialize() {
   const host = element('div');
-  const root = host.attachShadow({ mode: FIXTURE_ORIGIN ? 'open' : 'closed' });
-  const stylesheet = new CSSStyleSheet();
-  stylesheet.replaceSync(styles);
-  root.adoptedStyleSheets = [stylesheet];
+  const shadow = host.attachShadow({ mode: FIXTURE_ORIGIN ? 'open' : 'closed' });
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(styles);
+  shadow.adoptedStyleSheets = [sheet];
   const controls = element('aside', '', 'surface quiet');
   controls.lang = language;
   controls.setAttribute('aria-label', copy.pageLabel);
-  root.append(controls);
+  shadow.append(controls);
   document.documentElement.append(host);
-  return { controls, host };
-}
-
-function initialize() {
-  const { controls, host } = attach();
-  let page: Page = { state: 'paused' };
   let href = '';
+  let page: ReturnType<typeof surface> = { state: 'paused' };
   let target: Target | undefined;
-  let capture: string | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let renderTimer: ReturnType<typeof setTimeout> | undefined;
+  let timer: ReturnType<typeof setTimeout>;
+  let rendering = false;
+  let editing = false;
+  let filled = false;
+  let attempted = '';
+  let imported = false;
+  let lastCapture = '';
 
   const request = (action: string, values: Record<string, unknown> = {}) =>
     send({ action, href: location.href, ...values });
 
-  function paint() {
-    if (!host.isConnected) document.documentElement.append(host);
-    const now = location.href;
-    const next = surface(destination(now));
-    if (now === href && next.state === page.state &&
-        (next.state !== 'chat' || (page.state === 'chat' && next.editor === page.editor)) &&
-        (next.state !== 'memory' || (page.state === 'memory' && next.panel === page.panel))) return;
-    href = now;
-    target = undefined;
-    page = next;
-    resting();
-  }
-
-  function replace(nodes: HTMLElement[], quiet: boolean) {
-    controls.classList.toggle('quiet', quiet);
-    controls.replaceChildren(...nodes);
-  }
-
-  function card(title: string, ...content: HTMLElement[]) {
-    const panel = element('section', '', 'card');
-    panel.append(element('h1', title), ...content);
-    replace([panel], false);
-  }
-
-  function notice(message: string, review = false) {
-    const status = element('p', message, 'status');
-    status.setAttribute('role', 'status');
-    const controls = [button(copy.close, resting)];
-    if (review) controls.unshift(button(copy.review, async () => {
-      const result = await request('suggestions');
-      if (result.state !== 'opened') notice(statusText(result.state));
-    }, true));
-    card('bleib', status, actions(...controls));
+  function show(message: string, ...buttons: HTMLElement[]) {
+    const label = element('p', message, 'status');
+    label.setAttribute('role', 'status');
+    controls.replaceChildren(label, ...buttons);
   }
 
   function resting() {
-    capture = undefined;
-    if (page.state === 'chat') {
-      replace([button(copy.use, beginFill)], true);
-    } else if (page.state === 'memory') {
-      replace([button(copy.import, reviewImport)], true);
-    } else {
+    if (page.state === 'chat') controls.replaceChildren(button(copy.use, manualFill));
+    else if (page.state === 'memory') controls.replaceChildren(button(copy.import, () => importVisible(false)));
+    else {
       const link = element('a', copy.report, 'action');
       link.href = reportUrl;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
-      const status = element('p', copy.paused, 'status');
-      status.setAttribute('role', 'status');
-      card('bleib', status, link);
+      show(copy.paused, link);
     }
   }
 
-  async function beginFill() {
-    if (page.state !== 'chat' || !emptyDraft(page.editor)) return notice(copy.changed);
-    target = { id: crypto.randomUUID(), href: location.href, editor: page.editor };
-    const outcome = await request('fill', { target: target.id });
-    if (outcome.state !== 'opened') notice(statusText(outcome.state));
+  async function manualFill() {
+    if (page.state !== 'chat' || !emptyDraft(page.editor)) return show(copy.changed);
+    target = { id: crypto.randomUUID(), href, editor: page.editor };
+    const result = await request('fill', { target: target.id });
+    if (result.state !== 'opened') show(statusText(result.state));
   }
 
-  function reviewImport() {
+  async function importVisible(planned: boolean) {
     const route = destination(location.href);
     if (!route || page.state !== 'memory') return;
     const entries = memories(route.site, route);
-    if (!entries) return notice(copy.paused);
-    if (!entries.length) return notice(copy.emptyMemory);
-    card(copy.importTitle, element('p', copy.importBody, 'secondary'),
-      actions(button(copy.import, () => importEntries(entries), true), button(copy.cancel, resting)));
-    controls.querySelector('button')?.focus();
+    if (!entries) return show(copy.paused);
+    if (!entries.length) return show(copy.emptyMemory);
+    const at = href;
+    const result = await request(planned ? 'import-complete' : 'import', { entries });
+    if (href !== at) return;
+    if (result.state === 'queued') {
+      imported = true;
+      show(copy.queued(result.count ?? 0), button(copy.review, async () => { await request('suggestions'); }));
+    } else show(statusText(result.state));
   }
 
-  async function importEntries(entries: string[]) {
-    const route = destination(location.href);
-    if (!route || location.href !== href || JSON.stringify(entries) !== JSON.stringify(memories(route.site, route))) {
-      return notice(copy.paused);
+  function paint() {
+    const next = surface(destination(location.href));
+    const changed = href !== location.href || next.state !== page.state ||
+      next.state === 'chat' && page.state === 'chat' && next.editor !== page.editor;
+    if (changed) {
+      href = location.href;
+      page = next;
+      target = undefined;
+      filled = false;
+      attempted = '';
+      lastCapture = '';
+      imported = false;
+      resting();
     }
-    const result = await request('import', { entries });
-    if (location.href !== href) return;
-    if (result.state === 'queued') notice(copy.queued(result.count ?? 0), true);
-    else notice(statusText(result.state));
+    if (next.state === 'memory' && !imported) {
+      imported = true;
+      void request('import-plan').then(result => {
+        if (result.state === 'import') void importVisible(true);
+      });
+    }
   }
 
-  async function suggest(editor: HTMLElement, note: string, at: string) {
-    if (at !== location.href || page.state !== 'chat' || page.editor !== editor || detectPreference(draft(editor)) !== note) return;
-    if ((await request('claim')).state !== 'show' || at !== location.href || detectPreference(draft(editor)) !== note) return;
-    capture = note;
-    const excerpt = element('p', note);
-    excerpt.dir = 'auto';
-    card(copy.saveTitle, excerpt, actions(
-      button(copy.save, async () => {
-        const actual = surface(destination(at));
-        if (capture !== note || at !== location.href || actual.state !== 'chat' || actual.editor !== editor ||
-            detectPreference(draft(editor)) !== note) return;
-        const result = await request('suggest', { note });
-        if (at === location.href) notice(result.state === 'queued' ? copy.saved : statusText(result.state), result.state === 'queued');
-      }, true),
-      button(copy.notNow, resting),
-      button(copy.never, async () => {
-        if ((await request('mute')).state === 'muted') resting();
-        else notice(copy.unavailable);
-      }),
-    ));
+  async function saveFact(editor: HTMLElement, note: string, at: string) {
+    if (note === lastCapture) return;
+    lastCapture = note;
+    const result = await request('capture', { note });
+    if (at !== href || !editor.isConnected || draft(editor).trim() !== note) return;
+    if (result.state === 'saved' && result.id) {
+      show(copy.autoSaved, button(copy.undo, async () => {
+        const outcome = await request('undo-save', { id: result.id });
+        show(statusText(outcome.state));
+      }));
+    }
+    if (result.state === 'duplicate') show(copy.autoSaved);
+    // Uncertain and sensitive candidates wait in the weekly review without an interruption.
+  }
+
+  const newChat = () => {
+    const route = destination(href);
+    return route && ['/', '/new', '/new/', '/app', '/app/'].includes(route.path);
+  };
+
+  async function quietFill(editor: HTMLElement, original: string, at: string) {
+    if (filled || !newChat() || original === attempted || original.length < 3 || original.length > 500) return;
+    attempted = original;
+    const result = await request('quiet-fill', { request: original });
+    if (href !== at || page.state !== 'chat' || page.editor !== editor || draft(editor) !== original) return;
+    if (result.state === 'approval_required' && result.approve_url) {
+      show(copy.reviewNeeded, button(copy.request, async () => { await request('approval', { url: result.approve_url }); }),
+        button(copy.check, async () => { attempted = ''; await quietFill(editor, original, at); }));
+    } else if (result.state === 'released' && result.content) {
+      const combined = result.content + '\n\n' + original;
+      editing = true;
+      const inserted = replaceDraft(editor, original, combined);
+      editing = false;
+      filled = true;
+      if (!inserted) return show(copy.released_but_changed);
+      show(copy.autoAdded, button(copy.undo, () => {
+        editing = true;
+        const restored = replaceDraft(editor, combined, original);
+        editing = false;
+        show(restored ? copy.undone : copy.changed);
+      }));
+    }
   }
 
   function onInput(event: Event) {
-    if (!event.isTrusted || (event instanceof InputEvent && event.isComposing) || page.state !== 'chat' || event.target !== page.editor) return;
+    if (editing || !event.isTrusted || page.state !== 'chat' || event.target !== page.editor ||
+        event instanceof InputEvent && event.isComposing) return;
     clearTimeout(timer);
-    if (capture) resting();
     const editor = page.editor;
-    const note = detectPreference(draft(editor));
-    const at = location.href;
-    if (note) timer = setTimeout(() => { void suggest(editor, note, at); }, 850);
+    const at = href;
+    timer = setTimeout(() => {
+      if (location.href !== at || page.state !== 'chat' || page.editor !== editor) return;
+      const text = draft(editor);
+      const fact = candidateFact(text);
+      if (fact) void saveFact(editor, fact, at);
+      else void quietFill(editor, text, at);
+    }, 1200);
   }
 
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (!fromExtension(sender) || sender.tab || !target || message?.target !== target.id || message.href !== target.href ||
         target.href !== location.href || !['check', 'insert'].includes(String(message.action))) return;
-    const actual = surface(destination(location.href));
-    if (actual.state !== 'chat' || actual.editor !== target.editor || !emptyDraft(target.editor)) {
-      return respond({ ok: false });
-    }
+    const current = surface(destination(location.href));
+    if (current.state !== 'chat' || current.editor !== target.editor || !emptyDraft(target.editor)) return respond({ ok: false });
     if (message.action === 'check') return respond({ ok: true });
     const editor = target.editor;
     target = undefined;
+    editing = true;
     const ok = typeof message.content === 'string' && message.content.length <= 4096 && insertDraft(editor, message.content);
-    if (ok) notice(copy.inserted);
-    return respond({ ok });
+    editing = false;
+    filled = ok;
+    if (ok) show(copy.autoAdded);
+    respond({ ok });
   });
 
-  function schedulePaint() {
-    if (renderTimer !== undefined) return;
-    renderTimer = setTimeout(() => {
-      renderTimer = undefined;
-      paint();
-    }, 200);
-  }
-  new MutationObserver(schedulePaint).observe(document.documentElement, {
-    childList: true, subtree: true, attributes: true, characterData: true,
-    attributeFilter: ['class', 'hidden', 'aria-hidden', 'contenteditable', 'aria-label', 'disabled', 'readonly'],
-  });
+  new MutationObserver(() => {
+    if (rendering) return;
+    rendering = true;
+    setTimeout(() => { rendering = false; paint(); }, 200);
+  }).observe(document.documentElement, { childList: true, subtree: true, attributes: true,
+    attributeFilter: ['class', 'hidden', 'aria-hidden', 'contenteditable', 'disabled', 'readonly'] });
   document.addEventListener('input', onInput, true);
   document.addEventListener('compositionend', onInput, true);
-  window.addEventListener('hashchange', schedulePaint);
-  window.addEventListener('popstate', schedulePaint);
+  window.addEventListener('hashchange', paint);
+  window.addEventListener('popstate', paint);
   paint();
 }
 
