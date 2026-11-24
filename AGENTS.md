@@ -33,6 +33,7 @@ Read [the project scope](.planning/PROJECT.md) and the current phase's CONTEXT b
 
 ## Desktop runtime
 
+- `libc6`, `libgcc-s1` and `libstdc++6` supply the bundled Linux Node binary’s system runtime.
 - `zenity` supplies the Linux desktop confirmation dialog.
 - `libsecret-tools` supplies Secret Service storage through `secret-tool`, with secrets sent over stdin.
 - `xdg-utils` opens the local wallet in the user's Linux browser.

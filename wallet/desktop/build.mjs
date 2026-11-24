@@ -41,7 +41,7 @@ if (platform === 'darwin') {
 Version: 0.1.0
 Architecture: ${architecture}
 Maintainer: bleib <hello@rouxdutoit.com>
-Depends: zenity, libsecret-tools, xdg-utils
+Depends: libc6, libgcc-s1, libstdc++6, zenity, libsecret-tools, xdg-utils
 Description: Encrypted local AI memory wallet
 `);
   execFileSync('dpkg-deb', ['--root-owner-group', '--build', staging, join(root, 'bleib-wallet.deb')], { stdio: 'inherit' });
