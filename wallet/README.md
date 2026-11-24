@@ -72,4 +72,8 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Owner sessions expire after 30 minutes. HTTP cannot request OS/keychain unlock; open the desktop app or enter your passphrase. Every recovery export asks for the passphrase again. macOS uses a signed absolute companion and user-presence access control for its unlock item; native acceptance remains a release gate. Legacy desktop keyring material is removed only after an owner-confirmed, verified migration. The private owner socket trusts your OS account, so isolate agents that can execute arbitrary commands locally.
+## Security boundary
+
+The loopback HTTP interface requires the wallet passphrase to unlock and asks for it again on every recovery export. Owner sessions expire after 30 minutes. When locked, the wallet keeps notes and receipts encrypted at rest. Linux keeps new unlock and recovery secrets out of the login keyring. The macOS helper uses Keychain user presence for unlock. Native acceptance remains a release gate.
+
+The private Unix owner socket trusts all programs running under your OS account. While your wallet is unlocked, those programs can open an owner session, read receipts, approve sharing, pair or revoke agents, and import notes. The socket requires the passphrase for unlock and the recovery identity for passphrase reset. Run agents that can execute arbitrary local commands under a separate OS account or in a sandbox that blocks the wallet and its socket.

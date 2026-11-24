@@ -76,6 +76,19 @@ const form = (url: string, cookie: string, values: Record<string, string>, reque
   });
 
 describe('SDK transports and loopback browser', { timeout: 20_000 }, () => {
+  it('exposes owner commands on the private socket and keeps them off loopback HTTP', async () => {
+    for (const action of ['ui', 'summary', 'import', 'pair', 'redeem', 'revoke']) {
+      const response = await fetch(origin + '/owner', {
+        method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      });
+      expect(response.status).toBe(404);
+      expect(response.headers.get('set-cookie')).toBeNull();
+    }
+    expect(await callOwner(home, { action: 'summary' })).toBeDefined();
+    expect(await browserSession()).toContain('bleib_session_');
+  });
+
   it('uses URL elicitation on HTTP and never treats the client response as consent', async () => {
     const credential = await pair('HTTP agent');
     const sdk = client('http-url', { elicitation: { url: {} } });
