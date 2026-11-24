@@ -1,0 +1,58 @@
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { build } from 'esbuild';
+
+const sites = ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*'];
+const icons = Object.fromEntries([16, 32, 48, 128].map(size => [size, `icons/${size}.png`]));
+const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+async function browser(target, folder, fixtureOrigin = '') {
+  const outdir = `dist/${folder}`;
+  await rm(outdir, { recursive: true, force: true });
+  await mkdir(outdir, { recursive: true });
+  const matches = fixtureOrigin ? ['http://127.0.0.1/*'] : sites;
+  const manifest = {
+    manifest_version: 3, name: 'bleib', version: '0.1.0',
+    description: 'Save and use approved AI memory from your local bleib wallet.',
+    permissions: ['storage', 'nativeMessaging'], host_permissions: matches,
+    incognito: 'not_allowed',
+    content_scripts: [{ matches, js: ['content.js'], run_at: 'document_idle' }],
+    content_security_policy: { extension_pages: csp },
+    action: { default_popup: 'popup.html', default_icon: icons },
+    options_ui: { page: 'options.html', open_in_tab: true }, icons,
+    ...(target === 'firefox' ? {
+      background: { scripts: ['background.js'] },
+      browser_specific_settings: { gecko: {
+        id: 'bleib@bleib.dev', strict_min_version: '140.0',
+        data_collection_permissions: { required: ['none'] },
+      } },
+    } : { background: { service_worker: 'background.js' }, minimum_chrome_version: '116' }),
+  };
+  await build({
+    entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts'],
+    bundle: true, minifySyntax: true, format: 'iife', target: ['chrome116', 'firefox140'], outdir,
+    define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin) },
+    loader: { '.css': 'text' },
+  });
+  await Promise.all([
+    writeFile(`${outdir}/manifest.json`, JSON.stringify(manifest, null, 2) + '\n'),
+    cp('src/design.css', `${outdir}/design.css`),
+    cp('assets', `${outdir}/icons`, { recursive: true }),
+    ...['popup', 'options', 'fill'].map(surface => writeFile(`${outdir}/${surface}.html`,
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="design.css"><script defer src="panel.js"></script></head><body class="${surface}"><main id="app"></main></body></html>\n`)),
+  ]);
+}
+
+if (process.env.BLEIB_FIXTURE_ORIGIN) {
+  const fixtureOrigin = new URL(process.env.BLEIB_FIXTURE_ORIGIN);
+  if (fixtureOrigin.origin !== process.env.BLEIB_FIXTURE_ORIGIN ||
+      fixtureOrigin.hostname !== '127.0.0.1' || fixtureOrigin.protocol !== 'http:') throw new Error('Use a local HTTP fixture origin.');
+  await browser('chrome', 'fixture-chrome', fixtureOrigin.origin);
+  await browser('firefox', 'fixture-firefox', fixtureOrigin.origin);
+} else {
+  await Promise.all([
+    browser('chrome', 'chrome'),
+    browser('firefox', 'firefox'),
+    build({ entryPoints: ['src/probe.ts'], bundle: true, format: 'iife', globalName: 'BleibProbe',
+      outfile: 'dist/watcher/probe.js', define: { FIXTURE_ORIGIN: '""' } }),
+  ]);
+}

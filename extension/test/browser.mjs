@@ -1,0 +1,273 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { setTimeout } from 'node:timers/promises';
+import AxeBuilder from '@axe-core/playwright';
+import { chromium } from 'playwright';
+import { fixture, fixturePaths } from './fixtures.mjs';
+
+const dir = fileURLToPath(new URL('..', import.meta.url));
+const walletDir = resolve(dir, '../wallet');
+const cli = resolve(walletDir, 'dist/cli.js');
+const passphrase = 'synthetic wallet test passphrase';
+const temp = await mkdtemp(join(tmpdir(), 'bl-ext-'));
+const home = join(temp, 'wallet');
+const config = join(temp, 'config');
+const env = { ...process.env, XDG_CONFIG_HOME: config };
+const server = createServer((req, res) => {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.end(fixture(new URL(req.url, 'http://127.0.0.1')));
+});
+server.listen(0, '127.0.0.1');
+await once(server, 'listening');
+const origin = `http://127.0.0.1:${server.address().port}`;
+const url = path => origin + path;
+const run = (args, options) => execFileSync(process.execPath, [cli, '--home', home, ...args], { env, ...options });
+
+let daemon;
+let scans = 0;
+let flows = 0;
+let context;
+let worker;
+let base;
+
+async function start() {
+  execFileSync('npm', ['run', 'build'], { cwd: walletDir, stdio: 'inherit' });
+  const { prepareKit } = await import('../..' + '/wallet/dist/store.js');
+  const { startDaemon } = await import('../..' + '/wallet/dist/daemon.js');
+  const kit = join(temp, 'recover');
+  const setup = await prepareKit(home, kit);
+  const code = /Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))[1];
+  await setup.confirm(code, passphrase);
+  daemon = await startDaemon(home, { idleMs: 1_200_000 });
+  await daemon.wallet.unlock(passphrase);
+  execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin } });
+}
+
+async function launch(locale) {
+  const unpacked = resolve(dir, 'dist/fixture-chrome');
+  const profile = join(temp, locale);
+  context = await chromium.launchPersistentContext(profile, {
+    env, headless: true, channel: 'chromium', locale, reducedMotion: 'reduce',
+    args: [`--disable-extensions-except=${unpacked}`, `--load-extension=${unpacked}`],
+  });
+  context.setDefaultTimeout(8000);
+  await context.route(/^https?:\/\//, route => [origin, daemon.origin].includes(new URL(route.request().url()).origin)
+    ? route.continue() : route.abort('blockedbyclient'));
+  worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker', { timeout: 10_000 });
+  const source = new URL(worker.url());
+  base = `${source.protocol}//${source.host}`;
+  run(['browser-install', 'chrome', new URL(base).hostname, '--browser-profile', profile], { stdio: 'inherit' });
+  const status = await worker.evaluate(() => new Promise(resolve =>
+    chrome.runtime.sendNativeMessage('dev.bleib.wallet', { action: 'wallet' }, result =>
+      resolve({ result, error: chrome.runtime.lastError?.message }))));
+  assert.equal(status.result?.state, 'online', JSON.stringify(status));
+}
+
+async function sized(page, width, color) {
+  await page.setViewportSize({ width, height: 800 });
+  await page.emulateMedia({ colorScheme: color, reducedMotion: 'reduce' });
+}
+
+async function axe(page, name, width, color, selector) {
+  await sized(page, width, color);
+  const builder = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']);
+  if (selector) builder.include(['html > div', selector]);
+  const result = await builder.analyze();
+  assert.deepEqual(result.violations.map(({ id, nodes }) => [id, nodes.map(node => node.target)]), [], name);
+  const layout = await page.evaluate(selector => {
+    const root = selector ? document.querySelector('html > div')?.shadowRoot : document;
+    const controls = Array.from(root?.querySelectorAll('button, a.action') ?? []);
+    return { fits: document.documentElement.scrollWidth <= innerWidth,
+      small: controls.filter(control => control.getBoundingClientRect().height < 44).length };
+  }, selector);
+  assert.deepEqual(layout, { fits: true, small: 0 }, name);
+  scans++;
+}
+
+async function pageAt(address) {
+  const page = await context.newPage();
+  await page.goto(address);
+  return page;
+}
+const clickNew = async (page, action) => {
+  await page.bringToFront();
+  const [next] = await Promise.all([context.waitForEvent('page', { timeout: 8000 }), action()]);
+  await next.waitForLoadState();
+  return next;
+};
+
+const labels = {
+  'en-US': { open: 'Open Wallet', codeLink: 'Get Pairing Code', pair: 'Pair', code: 'Pairing code', paired: 'Your browser is paired.',
+    saveTitle: 'Save this to bleib?', use: 'Use from bleib', save: 'Save', ignore: 'Never on This Site',
+    preview: 'Preview', check: 'Check Again', approval: 'Review in Wallet', insert: 'Insert',
+    import: 'Import into bleib', importTitle: 'Import these memories?', paused: /bleib paused here/,
+    changed: /Return to an empty chat draft/, status: /Added to your review queue/,
+  },
+  'de-DE': { open: 'Wallet öffnen', codeLink: 'Code erstellen', pair: 'Verbinden', code: 'Verbindungscode',
+    paired: 'Dein Browser ist verbunden.', saveTitle: 'In bleib speichern?', use: 'Aus bleib einfügen', save: 'Speichern',
+    ignore: 'Nie auf dieser Website', preview: 'Vorschau', check: 'Erneut prüfen', approval: 'Im Wallet prüfen',
+    insert: 'Einfügen', import: 'In bleib importieren', importTitle: 'Diese Erinnerungen importieren?',
+    paused: /bleib pausiert hier/, changed: /leeren Chatentwurf/, status: /wartet jetzt auf deine Prüfung/,
+  },
+};
+
+async function pair(t) {
+  const options = await pageAt(base + '/options.html');
+  const wallet = await clickNew(options, () => options.getByRole('button', { name: t.codeLink }).click());
+  await wallet.getByLabel('Passphrase').fill(passphrase);
+  await wallet.getByRole('button', { name: 'Unlock' }).click();
+  await wallet.getByRole('button', { name: 'Create Pairing Code' }).click();
+  const code = await wallet.locator('pre').textContent();
+  assert.match(code, /^[A-Za-z0-9_-]{24}$/);
+  await options.bringToFront();
+  await options.getByLabel(t.code, { exact: true }).fill(code);
+  await options.getByRole('button', { name: t.pair, exact: true }).click();
+  await options.getByText(t.paired, { exact: true }).waitFor();
+  await wallet.close();
+  flows++;
+  return options;
+}
+
+async function capture(t, note, save = true, width = 360, color = 'light') {
+  await worker.evaluate(() => chrome.storage.local.remove('prompt:chatgpt'));
+  const page = await pageAt(url(fixturePaths.chatgpt.chat));
+  await sized(page, width, color);
+  await page.getByRole('button', { name: t.use }).waitFor();
+  await page.getByRole('textbox', { name: 'Message' }).pressSequentially(note);
+  await page.getByRole('heading', { name: t.saveTitle }).waitFor();
+  await axe(page, 'save prompt', width, color, 'aside');
+  if (save) {
+    await page.getByRole('button', { name: t.save, exact: true }).click();
+    await page.getByText(t.status).waitFor();
+    const review = await clickNew(page, () => page.getByRole('button', { name: t.approval }).click());
+    await review.getByText(note, { exact: true }).waitFor();
+    const proposal = review.locator('li').filter({ hasText: note });
+    await proposal.getByLabel('Make available for sharing').check();
+    await proposal.getByRole('button', { name: 'Save', exact: true }).click();
+    await review.getByRole('heading', { name: 'Review queue' }).waitFor();
+    await review.close();
+    flows++;
+  }
+  return page;
+}
+
+async function fill(t, site, width, color, textarea = false, abandon = false) {
+  const chat = await pageAt(url(fixturePaths[site].chat + (textarea ? '?textarea=1' : '')));
+  await axe(chat, `${site} chat button`, width, color, 'aside');
+  const panel = await clickNew(chat, () => chat.getByRole('button', { name: t.use }).click());
+  await panel.getByRole('button', { name: t.preview, exact: true }).click();
+  const review = panel.getByRole('button', { name: t.approval });
+  const insert = panel.getByRole('button', { name: t.insert, exact: true });
+  await review.or(insert).first().waitFor();
+  if (await review.isVisible()) {
+    const approval = await clickNew(panel, () => review.click());
+    await approval.getByRole('button', { name: 'Allow once' }).click();
+    await approval.close();
+    await panel.bringToFront();
+    await panel.getByRole('button', { name: t.check }).click();
+  }
+  await insert.waitFor();
+  const exact = await panel.locator('pre').textContent();
+  await axe(panel, `${site} fill preview`, width, color);
+  assert.equal(await chat.getByRole('textbox', { name: 'Message' }).evaluate(el => el.value ?? el.innerText.trim()), '');
+  if (abandon) await chat.getByRole('textbox', { name: 'Message' }).fill('existing draft');
+  const before = await daemon.wallet.verifyReceipts();
+  await panel.bringToFront();
+  await insert.click();
+  if (abandon) {
+    await panel.getByText(t.changed).waitFor();
+    assert.equal((await daemon.wallet.verifyReceipts()).count, before.count);
+    assert.equal(await chat.getByRole('textbox', { name: 'Message' }).innerText(), 'existing draft');
+    await panel.close();
+  } else {
+    await chat.waitForFunction(text => window.events.some(event => event.value === text), exact);
+    const [receipt] = await daemon.wallet.timeline().then(result => result.receipts);
+    assert.equal(receipt.content, exact);
+    assert.equal(receipt.provider.toLowerCase(), site);
+    assert.equal((await daemon.wallet.verifyReceipts()).count, before.count + 1);
+    assert.equal(await chat.evaluate(() => window.events.some(event => event.type === 'submit')), false);
+  }
+  await chat.close();
+  flows++;
+}
+
+async function importMemory(t, site, width, color, queue = false) {
+  const page = await pageAt(url(fixturePaths[site].memory));
+  await page.getByRole('button', { name: t.import }).click();
+  await page.getByRole('heading', { name: t.importTitle }).waitFor();
+  await axe(page, `${site} import review`, width, color, 'aside');
+  if (queue) {
+    await page.getByRole('button', { name: t.import }).click();
+    const review = await clickNew(page, () => page.getByRole('button', { name: t.approval }).click());
+    const provider = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' }[site];
+    assert.equal(await review.getByText(`Provided by ${provider} memory.`, { exact: true }).count(), 2);
+    const item = review.locator('li').filter({ hasText: `Provided by ${provider} memory.` }).first();
+    const text = await item.locator('pre').textContent();
+    await item.getByRole('link', { name: 'Edit' }).click();
+    await review.getByLabel('Note').fill(text + ' Edited.');
+    await review.getByRole('button', { name: 'Save', exact: true }).click();
+    await review.locator('li').filter({ hasText: `Provided by ${provider} memory.` })
+      .getByRole('button', { name: 'Not Now' }).click();
+    await review.close();
+    flows++;
+  }
+  await page.close();
+}
+
+async function paused(t, width, color) {
+  for (const query of ['?unknown=1', '?ambiguous=1']) {
+    const page = await pageAt(url(fixturePaths.chatgpt.chat + query));
+    await page.getByText(t.paused).waitFor();
+    assert.equal(await page.getByRole('button', { name: t.use }).count(), 0);
+    assert.match(await page.locator('aside a').getAttribute('href'), /^https:\/\/github\.com\//);
+    await axe(page, 'paused message', width, color, 'aside');
+    await page.close();
+  }
+}
+
+try {
+  await start();
+  for (const [locale, t] of Object.entries(labels)) {
+    await launch(locale);
+    const options = await pair(t);
+    const popup = await pageAt(base + '/popup.html');
+    await popup.getByRole('button', { name: t.open }).waitFor();
+    for (const [width, color] of [[360, 'light'], [360, 'dark'], [1280, 'light'], [1280, 'dark']]) {
+      console.log(`Chromium ${locale} ${width}px ${color}`);
+      await axe(options, 'options', width, color);
+      await axe(popup, 'popup', width, color);
+      const note = locale === 'en-US' ? 'I prefer aisle seats' : 'Ich bevorzuge einen Gangplatz';
+      const capturePage = await capture(t, note, width === 360 && color === 'light', width, color);
+      await capturePage.close();
+      const index = (width === 1280 ? 2 : 0) + (color === 'dark' ? 1 : 0);
+      const fillSite = ['claude', 'gemini', 'chatgpt', 'claude'][index];
+      await fill(t, fillSite, width, color, index === 2, index === 3);
+      for (const site of Object.keys(fixturePaths)) await importMemory(t, site, width, color, locale === 'en-US' && index === 0);
+      await paused(t, width, color);
+    }
+    const muted = await capture(t, locale === 'en-US' ? 'I prefer cold tea' : 'Ich mag eiskalten Tee', false);
+    await muted.getByRole('button', { name: t.ignore }).click();
+    await muted.getByRole('button', { name: t.use }).waitFor();
+    await worker.evaluate(() => chrome.storage.local.remove('prompt:chatgpt'));
+    await muted.reload();
+    await muted.getByRole('textbox', { name: 'Message' }).pressSequentially('I prefer hot tea');
+    await setTimeout(1000);
+    assert.equal(await muted.getByRole('heading', { name: t.saveTitle }).count(), 0);
+    flows++;
+    await context.close();
+    context = undefined;
+  }
+  console.log(`Chromium passed ${flows} end-to-end flows and ${scans} axe scans.`);
+} finally {
+  await context?.close();
+  await daemon?.close();
+  server.closeAllConnections();
+  await new Promise(done => server.close(done));
+  await rm(temp, { recursive: true, force: true });
+}

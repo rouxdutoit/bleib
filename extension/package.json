@@ -1,0 +1,22 @@
+{
+  "name": "bleib-browser-extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/unit.mjs",
+    "test:browser": "npm run build && node test/browser.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
+    "@types/chrome": "0.3.7",
+    "esbuild": "0.28.2",
+    "playwright": "1.65.1",
+    "typescript": "5.9.3"
+  }
+}

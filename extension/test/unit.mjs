@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { transform } from 'esbuild';
+
+async function ts(name) {
+  const source = await readFile(new URL(`../src/${name}.ts`, import.meta.url), 'utf8');
+  const { code } = await transform(source, { loader: 'ts', format: 'esm' });
+  return import(`data:text/javascript,${encodeURIComponent(code)}`);
+}
+
+const { detectPreference } = await ts('detect');
+const worth = [
+  'I prefer aisle seats', 'I’m vegetarian.', 'I am a vegetarian', 'I like dark chocolate.',
+  'I always choose the window seat.', 'I avoid crowded cafés', 'My favorite drink is oolong tea.',
+  'Ich bin Vegetarierin.', 'Ich esse vegan', 'Ich bevorzuge einen Fensterplatz', 'Ich mag grünen Tee.',
+  'Am liebsten reise ich mit dem Zug.', 'I only drink decaf.', 'Please use metric units.',
+  'Ich vertrage keine Milch.', 'Ich stehe normalerweise um sechs Uhr auf.',
+];
+const other = [
+  'Can you help with an email?', 'I prefer aisle seats today', 'I prefer aisle seats in this story',
+  'I need two seats', 'I prefer a table if possible', 'I prefer to change it this time',
+  '"I prefer aisle seats"', 'Translate I prefer aisle seats', 'I prefer aisle seats?','I like it right now',
+  'I prefer to use my password', 'I prefer to paste my API key', 'I prefer to share my salary',
+  'I prefer seats\nand please send that', 'I like https://example.org', 'I prefer a table; change it',
+  'Ich brauche einen Zug heute', 'Ich mag Tee heute', 'Ich mag Tee, wenn es kalt ist',
+  'Ich bevorzuge mein Kennwort', 'Heute esse ich Reis', 'Meine Mutter mag Tee',
+  'Ich mag  ', 'Ich möchte gern eine Rechnung schreiben', 'I like a'.repeat(50), 'I like a\u202Etable',
+];
+
+test('explicit preferences in English and German have 12 true positives and four intentional misses', () => {
+  assert.deepEqual(worth.filter(note => !detectPreference(note)), worth.slice(12));
+  assert.equal(detectPreference('   I prefer aisle seats  '), 'I prefer aisle seats');
+});
+
+test('the initial negative corpus triggers zero out of 26 prompts', () => {
+  assert.equal(other.length, 26);
+  assert.deepEqual(other.filter(detectPreference), []);
+});
+
+const { draft, emptyDraft, insertDraft } = await ts('insert');
+class Textarea {
+  #value = '';
+  isConnected = true;
+  readOnly = false;
+  disabled = false;
+  selection = [];
+  events = [];
+  get value() { return this.#value; }
+  set value(text) { this.#value = text; }
+  querySelector() { return null; }
+  setSelectionRange(...selection) { this.selection = selection; }
+  dispatchEvent(event) { this.events.push(event); }
+  focus() { root.activeElement = this; }
+}
+const root = {
+  activeElement: undefined,
+  execCommand(name, ui, value) {
+    assert.equal(name, 'insertText');
+    assert.equal(ui, false);
+    root.activeElement.innerText = value;
+    return true;
+  },
+};
+globalThis.HTMLTextAreaElement = Textarea;
+globalThis.InputEvent = class { constructor(type, data) { this.type = type; Object.assign(this, data); } };
+
+test('a textarea insertion uses the native setter, input event and trailing caret', () => {
+  const editor = new Textarea();
+  assert.equal(insertDraft(editor, 'Personal context.', root), true);
+  assert.equal(editor.value, 'Personal context.');
+  assert.deepEqual(editor.selection, [17, 17]);
+  assert.deepEqual(editor.events.map(({ type, inputType }) => [type, inputType]), [['input', 'insertText']]);
+});
+
+test('contenteditable uses a normal editing transaction with literal text', () => {
+  const editor = { isConnected: true, textContent: '', innerText: '', isContentEditable: true,
+    querySelector: () => null, focus() { root.activeElement = this; } };
+  assert.equal(insertDraft(editor, '<literal>', root), true);
+  assert.equal(draft(editor), '<literal>');
+});
+
+test('insertion refuses to change an existing, detached, read-only, or reentrant draft', () => {
+  const editor = new Textarea();
+  editor.value = 'kept';
+  assert.equal(insertDraft(editor, 'new', root), false);
+  assert.equal(editor.value, 'kept');
+  editor.value = '';
+  editor.isConnected = false;
+  assert.equal(emptyDraft(editor), false);
+  editor.isConnected = true;
+  editor.readOnly = true;
+  assert.equal(insertDraft(editor, 'new', root), false);
+  editor.readOnly = false;
+  editor.focus = () => { editor.value = 'site inserted'; root.activeElement = editor; };
+  assert.equal(insertDraft(editor, 'new', root), false);
+  assert.equal(editor.value, 'site inserted');
+});
+
+test('both production manifests use only the three site grants and bundled code', async () => {
+  for (const browser of ['chrome', 'firefox']) {
+    const manifest = JSON.parse(await readFile(new URL(`../dist/${browser}/manifest.json`, import.meta.url)));
+    assert.deepEqual(manifest.host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
+    assert.deepEqual(manifest.permissions, ['storage', 'nativeMessaging']);
+    assert.equal(manifest.manifest_version, 3);
+    assert.equal(manifest.externally_connectable, undefined);
+    assert.equal(manifest.web_accessible_resources, undefined);
+    assert.match(manifest.content_security_policy.extension_pages, /default-src 'none'/);
+    const content = await readFile(new URL(`../dist/${browser}/content.js`, import.meta.url), 'utf8');
+    assert.match(content, /mode: "closed"/);
+  }
+});
