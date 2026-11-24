@@ -18,5 +18,5 @@ export function summarize(receipts: Iterable<Receipt>, now: number) {
   const reassurance = unknown ? 'Review this week’s receipts for sensitive information.' : sensitive ? 'Sensitive information was shared with your approval.' : 'Nothing sensitive.';
   const health = hostedHealth ? 'Your wallet shared health information with a hosted AI this week.'
     : 'Your wallet hasn’t shared health information with a hosted AI this week.';
-  return { agents, facts, summary, reassurance, health, since: start.toISOString() };
+  return { agents, facts, summary, reassurance, health, privacy: unknown ? 'unknown' : sensitive ? 'sensitive' : 'ordinary', since: start.toISOString() };
 }

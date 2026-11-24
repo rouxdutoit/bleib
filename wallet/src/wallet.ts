@@ -451,7 +451,7 @@ export class Wallet {
       const due = this.now() - store.reviewShownAt >= 7 * 24 * 60 * 60_000 ? count : 0;
       if (due) await store.commit({ reviewShownAt: this.now() });
       const summary = summarize(store.receipts.values(), this.now());
-      return { state: 'ready', count: due, summary: summary.summary + ' ' + summary.reassurance };
+      return { state: 'ready', count: due, summary: summary.summary + ' ' + summary.reassurance, week: { agents: summary.agents, facts: summary.facts, privacy: summary.privacy } };
     });
   }
 
@@ -801,7 +801,7 @@ export class Wallet {
         throw new UserError('Enter a title and keep the note between 1 character and 128 KiB.');
       }
 
-      const sensitive = sensitiveKind(kind) || !assessFact(content).automatic;
+      const sensitive = store.privateKinds.has(kind) || sensitiveKind(kind) || !assessFact(content).automatic;
       for (const current of store.entries.values()) {
         if (!current.supersededBy && current.kind === kind &&
             cleanFact(splitMarkdown(await store.readEntry(current)).body) === cleanFact(content)) {
@@ -817,9 +817,10 @@ export class Wallet {
       };
       const markdown = formatMemory(content, metadata, { id: entryId, title, kind, sensitive, updated: time, created: time });
       const assessment = assessFact(content);
-      const previous = assessment.slot && [...store.entries.values()].find(entry => entry.slot === assessment.slot && !entry.supersededBy);
+      const previous = item.browserCapture && assessment.slot && [...store.entries.values()].find(entry =>
+        entry.slot === assessment.slot && !entry.supersededBy);
       const entry = await store.putEntry({ id: entryId, title, kind, sensitive, version: 1,
-        ownerOnly: !(share && assessment.automatic && !sensitive), slot: assessment.slot }, markdown);
+        ownerOnly: !(share && assessment.automatic && !sensitive), slot: item.browserCapture ? assessment.slot : undefined }, markdown);
       await store.commit({ entries: [entry, ...(previous ? [{ ...previous, supersededBy: entryId }] : [])],
         ...(previous ? { memoryChanges: [{ id: randomUUID(), time, action: 'superseded' as const,
           entry: { id: entryId, version: 1 }, previous: { id: previous.id, version: previous.version } }] } : {}),
