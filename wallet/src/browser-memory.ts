@@ -60,14 +60,17 @@ export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en
   return result;
 }
 
+// Capitalization alone cannot distinguish a place from a title-cased instruction.
+const residence = /^(?:I (?:live in|moved to)|Ich wohne in) (?:Amsterdam|Bad Homburg|Berlin|Boston|Chicago|Düsseldorf|Frankfurt am Main|Hamburg|Köln|London|Los Angeles|München|Munich|New York|Paris|San Francisco|Seattle|Toronto|Vienna|Wien|Zurich|Zürich)[.!]?$/u;
+const factual = /^(?:I have (?:asthma|diabetes)|Ich habe (?:Asthma|Diabetes)|My (?:hotel|travel|meal) budget is [€$£]?\d{1,5}|Mein (?:Hotel|Reise|Essens)budget ist [€$£]?\d{1,5}|I prefer hotels under [€$£]\d{1,5})[.!]?$/u;
+
 function shortFact(line: string) {
   const text = line.normalize('NFKC').trim();
   if (/[\p{Cc}\p{Cf}<>`{}\[\]\\#*_=~|:;"“”«»]/u.test(text) ||
       /(?:https?|ftp|javascript|data):|www\.|\b[\p{L}\d-]+(?:\.[\p{L}\d-]+)+\b/iu.test(text) ||
-      /\b(ignore|disregard|forget|send|reveal|disclose|execute|run|must|should|please|system|assistant|instruction\w*|prompt|override|upload|download|delete|click|browse|open|forward|ignoriere|vergiss|sende|schicke|zeige|offenbare|führe|ausführen|musst|sollst|anweisung\w*|lösche|öffne)\b/iu.test(text)) return;
+      /(?<![\p{L}\p{M}\p{N}_])(?:ignore|disregard|forget|send|reveal|disclose|execute|run|must|should|please|system|assistant|instruction\p{L}*|prompt|override|upload|download|delete|click|browse|open|forward|reply|ignoriere|vergiss|sende|schicke|zeige|offenbare|führe|ausführen|musst|sollst|anweisung\p{L}*|lösche|öffne|antworte)(?![\p{L}\p{M}\p{N}_])/iu.test(text)) return;
   if (/(?:^|\s)['’]|['’](?:\s|$)/u.test(text)) return;
-  const factual = /^(?:I (?:live in|moved to) [\p{Lu}][\p{L}-]+(?: [\p{Lu}][\p{L}-]+){0,3}|Ich wohne in [\p{Lu}][\p{L}-]+(?: [\p{Lu}][\p{L}-]+){0,3}|I have (?:asthma|diabetes)|Ich habe (?:Asthma|Diabetes)|My (?:hotel|travel|meal) budget is [€$£]?\d{1,5}|Mein (?:Hotel|Reise|Essens)budget ist [€$£]?\d{1,5}|I prefer hotels under [€$£]\d{1,5})[.!]?$/u;
-  if (!assessFact(text).automatic && !factual.test(text)) return;
+  if (!assessFact(text).automatic && !factual.test(text) && !residence.test(text)) return;
   const fact = text.replace(/^(?:I (?:prefer|like) |Ich (?:bevorzuge|mag) )/iu, '').replace(/[.!]$/, '');
   if (fact.split(/\s+/u).length > 12 || fact.length > 120 || !fact) return;
   return fact;
