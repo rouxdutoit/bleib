@@ -31,6 +31,7 @@ function page(res: ServerResponse, title: string, fragment: string, status = 200
 <li><a href="/rules">Rules</a></li>
 <li><a href="/receipts">Receipts</a></li>
 <li><a href="/proposals">Suggestions</a></li>
+<li><a href="/extension-connect">Browser Extension</a></li>
 </ul></nav>
 </div></header>
 <main id="main" tabindex="-1">${alert ? `<section class="approval-alert" aria-labelledby="approval-title">
@@ -129,6 +130,9 @@ export class Browser {
 
     const ticket = /^\/open\/([A-Za-z0-9_-]{43})$/.exec(path)?.[1];
     if (req.method === 'GET' && ticket) {
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      const site = req.headers['sec-fetch-site'];
+      if (site && site !== 'none' && site !== 'same-origin') return text(res, 403, 'This request was blocked.');
       const expires = this.tickets.get(ticket);
       this.tickets.delete(ticket);
       if (expires && expires > Date.now() && (await this.wallet.ownerStatus()).unlocked) {
@@ -143,7 +147,7 @@ export class Browser {
     const receiptId = receiptRoute.exec(path)?.[1];
     const proposalId = proposalRoute.exec(path)?.[1];
     const exportPath = path === '/receipts/export';
-    if (!['/', '/approvals', '/entries', '/grants', '/receipts', '/proposals', '/rules'].includes(path) &&
+    if (!['/', '/approvals', '/entries', '/grants', '/receipts', '/proposals', '/rules', '/extension-connect'].includes(path) &&
         !approvalId && !entryId && !receiptId && !proposalId && !exportPath) {
       return page(res, 'Page not found', '<p>Choose a page from the menu.</p>', 404);
     }
@@ -162,6 +166,11 @@ export class Browser {
           return redirect(res, path);
         }
         if (!session.owner) return text(res, 403, 'Unlock the wallet first.');
+        if (path === '/extension-connect' && form.get('action') === 'pair-browser') {
+          const code = await this.wallet.pairBrowser(() => session.valid);
+          return page(res, 'Pair your browser', `<section class="card">
+<p>Copy this one-use code into the bleib extension within 10 minutes.</p><pre>${code}</pre></section>`);
+        }
         if (approvalId && form.get('action') === 'approve') {
           const choice = form.get('choice');
           if (choice !== 'once' && choice !== 'always' && choice !== 'no') throw new UserError('Choose a decision.');
@@ -180,7 +189,7 @@ export class Browser {
         }
         if (path === '/proposals' && form.get('action') === 'paste') {
           const app = form.get('app');
-          if (app !== 'ChatGPT' && app !== 'Claude') throw new UserError('Choose where you copied the memory.');
+          if (app !== 'ChatGPT' && app !== 'Claude' && app !== 'Gemini') throw new UserError('Choose where you copied the memory.');
           await this.wallet.pasteMemory(app, form.get('memory') ?? '', () => session.valid);
           return redirect(res, '/proposals');
         }
@@ -193,7 +202,7 @@ export class Browser {
             if (!kind.success) throw new UserError('Choose a kind of information.');
             edit = { kind: kind.data, title: form.get('title') ?? '', content: (form.get('content') ?? '').replaceAll('\r\n', '\n') };
           }
-          await this.wallet.decideProposal(proposalId, choice === 'dismiss' ? 'dismiss' : 'save', edit, () => session.valid);
+          await this.wallet.decideProposal(proposalId, choice === 'dismiss' ? 'dismiss' : 'save', edit, () => session.valid, form.get('share') === 'yes');
           return redirect(res, '/proposals');
         }
         if (path === '/rules') {
@@ -235,6 +244,9 @@ export class Browser {
       }
 
       if (path === '/' || path === '/entries' || entryId) return await this.notes(res, session, entryId, path === '/');
+      if (path === '/extension-connect') return page(res, 'Pair your browser', `<form class="card" method="post">
+${field(session)}<p>Connect the bleib extension to this wallet. Sharing decisions stay in your wallet.</p>
+<button class="primary" name="action" value="pair-browser">Create Pairing Code</button></form>`);
       if (path === '/rules') return await this.rules(res, session);
       if (path === '/grants') return await this.access(res, session);
       if (exportPath) {
@@ -367,6 +379,10 @@ ${receipt.outbound_digest ? detail('Model request fingerprint (SHA-256)', receip
 <h2>Exactly what was shared</h2><pre>${escape(receipt.content)}</pre></section>`);
   }
 
+  private captureSharing(item: { browserCapture?: true }) {
+    return item.browserCapture ? '<label class="check"><input type="checkbox" name="share" value="yes"> Make available for sharing</label>' : '';
+  }
+
   private async proposals(res: ServerResponse, session: Session, id?: string) {
     const proposals = await this.wallet.proposals(() => session.valid);
     if (id) {
@@ -377,19 +393,21 @@ ${receipt.outbound_digest ? detail('Model request fingerprint (SHA-256)', receip
 <label for="title">Title</label><input id="title" name="title" value="${escape(proposalTitle(item))}" maxlength="120" required>
 <label for="kind">Kind of information</label><select id="kind" name="kind">${optionsForKind(item.kind)}</select>
 <label for="content">Note</label><textarea id="content" name="content" rows="8" required>${'\n' + escape(item.content)}</textarea>
+${this.captureSharing(item)}
 <div class="actions"><button class="primary" name="action" value="save-edit">Save</button>
 <a class="action-link" href="/proposals">Cancel</a></div></form>`);
     }
     return page(res, 'Suggested notes', `<form class="card" method="post">${field(session)}
-<h2>Paste memory</h2><label for="app">Copied from</label><select id="app" name="app"><option>ChatGPT</option><option>Claude</option></select>
+<h2>Paste memory</h2><label for="app">Copied from</label><select id="app" name="app"><option>ChatGPT</option><option>Claude</option><option>Gemini</option></select>
 <label for="memory">Memory text</label><textarea id="memory" name="memory" rows="4" required></textarea>
 <button name="action" value="paste">Add to Review</button></form>
 <h2>Review queue</h2>
-${proposals.length ? `<p>Saved suggestions are visible only to you until you enable sharing in the note.</p>
+${proposals.length ? `<p>Saved suggestions are private unless you choose to make a note available for sharing.</p>
 <ul class="group" role="list">${proposals.map(item =>
       `<li class="cell"><h3>${escape(labels[item.kind])} · ${escape(item.agent)}</h3>
 <p class="secondary">${escape(item.reason)}</p><pre>${escape(item.content)}</pre>
 <div class="actions"><form action="/proposals/${item.id}" method="post">${field(session)}
+${this.captureSharing(item)}
 <button class="primary" name="action" value="save">Save</button><a class="action-link"
 href="/proposals/${item.id}">Edit</a><button name="action" value="dismiss">Not Now</button></form></div></li>`).join('')}</ul>`
       : '<p>There are no suggestions to review.</p>'}`);

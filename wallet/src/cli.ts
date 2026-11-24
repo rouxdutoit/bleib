@@ -6,12 +6,13 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { parseArgs } from 'node:util';
-import { callOwner, redeemCode, startDaemon, walletOrigin } from './daemon.js';
+import { callOwner, startDaemon, walletOrigin } from './daemon.js';
 import { credentialPattern, UserError, type ProxyProtocol, type Receipt } from './domain.js';
 import { proxyRoutes } from './proxy.js';
 import { serveStdio } from './mcp.js';
 import { clientName, setupSnippet } from './setup.js';
 import { prepareKit } from './store.js';
+import { installBrowserHost, serveBrowserHost } from './native-host.js';
 
 const help = `bleib — a local wallet for what you share with your AI
 
@@ -28,6 +29,8 @@ Usage: bleib [--home <directory>] <command>
   connect                               Redeem a pairing code for an agent credential
   setup <client> [--paired]             Print a client config. Enter a credential with --paired
   ui                                    Open the local wallet page
+  browser-install chrome|firefox <id> [--browser-profile <directory>]
+                                        Register the local browser connection
   revoke <agent-or-permission-id>        Revoke access
   summary                               See what your AI saw this week
   receipts [receipt-id]                 List receipts or open one
@@ -81,7 +84,7 @@ async function main(argv: string[]) {
   const { values, positionals } = parseArgs({
     args: argv, allowPositionals: true, options: {
       home: { type: 'string' }, 'recovery-kit': { type: 'string' }, 'idle-minutes': { type: 'string' },
-      destination: { type: 'string' }, 'via-proxy': { type: 'string' }, paired: { type: 'boolean' }, model: { type: 'string' }, help: { type: 'boolean', short: 'h' },
+      destination: { type: 'string' }, 'browser-profile': { type: 'string' }, 'via-proxy': { type: 'string' }, paired: { type: 'boolean' }, model: { type: 'string' }, help: { type: 'boolean', short: 'h' },
     },
   });
   const [command, first, second] = positionals;
@@ -145,8 +148,9 @@ async function main(argv: string[]) {
       break;
     }
     case 'connect': {
-      const result = await prompt(async ask => redeemCode(home, (await ask('Pairing code: ')).trim()));
-      console.log(JSON.stringify(settings(home, result.origin, result.credential, result.proxy), null, 2));
+      const code = await prompt(async ask => (await ask('Pairing code: ')).trim());
+      const result = await callOwner(home, { action: 'redeem', code }) as { credential: string; proxy?: ProxyProtocol };
+      console.log(JSON.stringify(settings(home, walletOrigin(home), result.credential, result.proxy), null, 2));
       break;
     }
     case 'setup': {
@@ -167,6 +171,12 @@ async function main(argv: string[]) {
       openBrowser(new URL(path, origin).href);
       break;
     }
+    case 'browser-install':
+      console.log(await installBrowserHost(home, first, second, await realpath(process.argv[1]!), values['browser-profile']));
+      break;
+    case 'browser-host':
+      await serveBrowserHost(home, first, positionals.slice(2));
+      break;
     case 'mcp':
       await serveStdio(walletOrigin(home), process.env.BLEIB_AGENT_TOKEN ?? '');
       break;

@@ -1,0 +1,169 @@
+import { spawn } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { browserCredential, type BrowserCommand } from '../src/browser-memory.js';
+import { callBrowser, callOwner, startDaemon } from '../src/daemon.js';
+import { prepareKit } from '../src/store.js';
+
+const pass = 'offline browser fixture passphrase';
+const caller = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/';
+const entry = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
+
+let root: string;
+let home: string;
+let daemon: Awaited<ReturnType<typeof startDaemon>>;
+let failReceipt: boolean;
+let now: number;
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'bl-browser-'));
+  home = join(root, 'wallet');
+  const kit = join(root, 'kit');
+  const setup = await prepareKit(home, kit);
+  await setup.confirm(/Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))![1]!, pass);
+  failReceipt = false;
+  now = Date.now();
+  daemon = await startDaemon(home, { idleMs: 60 * 60_000, now: () => now, beforeCommit(change) {
+    if (failReceipt && change.receipts?.length) throw new Error('Simulated storage failure');
+  } });
+  await daemon.wallet.unlock(pass);
+});
+
+afterEach(async () => {
+  await daemon?.close();
+  await rm(root, { recursive: true, force: true });
+});
+
+type Result = { state: string; credential: string; content: string; ticket: string; grant_request_id: string };
+const ipc = (input: BrowserCommand) => callBrowser(home, input) as Promise<Result>;
+const pair = async () => (await ipc({ action: 'pair', code: await daemon.wallet.pairBrowser() })).credential;
+const preview = (credential: string, site: 'claude' | 'gemini' = 'claude') =>
+  ipc({ action: 'preview', site, credential, ask: { kind: 'preferences' } });
+const release = (credential: string, ticket: string, site: 'claude' | 'gemini' = 'claude') =>
+  ipc({ action: 'release', site, credential, ticket });
+
+async function shareable(credential: string, note = 'I prefer aisle seats.') {
+  expect(await ipc({ action: 'propose', site: 'chatgpt', credential, note })).toMatchObject({ state: 'queued', count: 1 });
+  const [item] = await daemon.wallet.proposals();
+  await daemon.wallet.decideProposal(item!.id, 'save', undefined, undefined, true);
+}
+async function allowed(credential: string, choice: 'once' | 'always' = 'once') {
+  const pending = await preview(credential);
+  expect(pending.state).toBe('approval_required');
+  expect(pending.content).toBeUndefined();
+  await daemon.wallet.approve(pending.grant_request_id, choice, false);
+  return preview(credential);
+}
+
+function runHost(data: unknown, actual = caller, frameLength?: number) {
+  return new Promise<{ stdout: Buffer; code: number | null }>((resolve, reject) => {
+    const child = spawn(process.execPath, [entry, '--home', home, 'browser-host', caller, actual]);
+    const payload = Buffer.from(JSON.stringify(data));
+    const header = Buffer.alloc(4);
+    header.writeUInt32LE(frameLength ?? payload.length);
+    const output: Buffer[] = [];
+    child.stdout.on('data', chunk => output.push(chunk));
+    child.on('error', reject);
+    child.on('close', code => resolve({ code, stdout: Buffer.concat(output) }));
+    child.stdin.on('error', reject);
+    child.stdin.end(Buffer.concat([header, payload]));
+  });
+}
+const framed = (stdout: Buffer) => JSON.parse(stdout.subarray(4).toString()) as Result;
+
+describe('local extension boundary', () => {
+  it('uses only native framing and the private socket, with no public extension route', async () => {
+    const command = { action: 'wallet' };
+    const real = await runHost(command);
+    expect(real.code).toBe(0);
+    expect(real.stdout.readUInt32LE()).toBe(real.stdout.length - 4);
+    expect(framed(real.stdout)).toMatchObject({ state: 'online', origin: daemon.origin });
+    expect((await runHost(command, 'chrome-extension://pppppppppppppppppppppppppppppppp/')).stdout).toHaveLength(0);
+    expect(framed((await runHost(command, caller, 0xffffffff)).stdout)).toMatchObject({ state: 'invalid' });
+    expect(framed((await runHost({ action: 'unlock', passphrase: pass })).stdout)).toMatchObject({ state: 'invalid' });
+    const response = await fetch(`${daemon.origin}/extension`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command),
+    });
+    expect(response.status).toBe(404);
+  });
+
+  it('separates typed pairing codes, consumes them once and expires abandoned codes', async () => {
+    const code = await daemon.wallet.pairBrowser();
+    await expect(callOwner(home, { action: 'redeem', code })).rejects.toThrow('invalid');
+    const attempts = await Promise.all([ipc({ action: 'pair', code }), ipc({ action: 'pair', code })]);
+    expect(attempts.map(item => item.state).sort()).toEqual(['invalid_code', 'paired']);
+    const ordinary = await daemon.wallet.pair('Agent', 'local');
+    expect(await ipc({ action: 'pair', code: ordinary.code })).toMatchObject({ state: 'invalid_code' });
+    const stale = await daemon.wallet.pairBrowser();
+    now += 11 * 60_000;
+    expect(await ipc({ action: 'pair', code: stale })).toMatchObject({ state: 'invalid_code' });
+  });
+
+  it('requires owner consent for each destination, receipts exact text and consumes a preview once', async () => {
+    const credential = await pair();
+    await shareable(credential, 'I prefer a <quiet> table & a "window".');
+    const shown = await allowed(credential);
+    expect(shown.content).toContain('\\u003cquiet\\u003e');
+    expect(await daemon.wallet.receipts()).toHaveLength(0);
+    expect(await release(credential, shown.ticket, 'gemini')).toMatchObject({ state: 'stale' });
+    expect(await daemon.wallet.status(browserCredential(credential, 'claude'))).toEqual({ state: 'denied' });
+    expect(await release(credential, shown.ticket)).toMatchObject({ state: 'released', content: shown.content });
+    expect(await release(credential, shown.ticket)).toMatchObject({ state: 'stale' });
+    const [receipt] = await daemon.wallet.receipts();
+    expect(receipt).toMatchObject({ content: shown.content, destination: 'provider:Claude', agent: 'Claude (browser)' });
+    expect(await daemon.wallet.verifyReceipts()).toMatchObject({ count: 1 });
+    expect((await preview(credential, 'gemini')).state).toBe('approval_required');
+  });
+
+  it('blocks a changed rule, revoked grant, lock and failed receipt write before release', async () => {
+    const credential = await pair();
+    await shareable(credential);
+    const shown = await allowed(credential, 'always');
+    const rule = await daemon.wallet.previewRule('Never share preferences with hosted models');
+    await daemon.wallet.saveRule(rule.text, rule.fingerprint);
+    expect(await release(credential, shown.ticket)).toMatchObject({ state: 'stale' });
+    await daemon.wallet.removeRule((await daemon.wallet.rules())[0]!.id);
+    const next = await preview(credential);
+    await daemon.wallet.lock();
+    expect(await release(credential, next.ticket)).toMatchObject({ state: 'locked' });
+    await daemon.wallet.unlock(pass);
+    expect(await release(credential, next.ticket)).toMatchObject({ state: 'stale' });
+    const failing = await preview(credential);
+    failReceipt = true;
+    await expect(release(credential, failing.ticket)).rejects.toThrow('could not complete');
+    await daemon.wallet.unlock(pass);
+    expect(await daemon.wallet.receipts()).toHaveLength(0);
+    await daemon.wallet.revoke('Claude (browser)');
+    expect(await preview(credential)).toMatchObject({ state: 'denied' });
+    expect(await preview(credential, 'gemini')).toMatchObject({ state: 'approval_required' });
+  });
+
+  it('imports literal provider entries idempotently and keeps accepted imports private', async () => {
+    const credential = await pair();
+    const input = { action: 'import', credential, site: 'gemini', entries: ['I prefer aisle seats.', 'I prefer aisle seats.'] } as const;
+    expect(await ipc({ ...input, entries: [...input.entries] })).toMatchObject({ state: 'queued', count: 1 });
+    expect(await ipc({ ...input, entries: [...input.entries] })).toMatchObject({ state: 'queued', count: 0 });
+    const [item] = await daemon.wallet.proposals();
+    expect(item).toMatchObject({ pastedFrom: 'Gemini', reason: 'Provided by Gemini memory.' });
+    await daemon.wallet.decideProposal(item!.id, 'save', undefined, undefined, true);
+    const pending = await preview(credential);
+    expect(pending).toMatchObject({ state: 'approval_required' });
+    await daemon.wallet.approve(pending.grant_request_id, 'once', false);
+    expect(await preview(credential)).toMatchObject({ state: 'no_match' });
+  });
+
+  it('rejects cross-site use of a browser handoff without burning the ticket', async () => {
+    const path = await callOwner(home, { action: 'ui' });
+    const blocked = await fetch(daemon.origin + path, {
+      redirect: 'manual', headers: { 'Sec-Fetch-Site': 'cross-site' },
+    });
+    expect(blocked.status).toBe(403);
+    const direct = await fetch(daemon.origin + path, { redirect: 'manual' });
+    expect(direct.status).toBe(303);
+    expect(direct.headers.get('set-cookie')).toContain('HttpOnly');
+    expect(direct.headers.get('referrer-policy')).toBe('no-referrer');
+  });
+});

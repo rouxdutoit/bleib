@@ -1,3 +1,4 @@
+import type { BrowserSite } from './browser-memory.js';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 
@@ -68,6 +69,7 @@ export interface Pairing {
   codeHash: string;
   expires: number;
   used: boolean;
+  browser?: true;
 }
 export interface Agent {
   id: string;
@@ -75,6 +77,7 @@ export interface Agent {
   destination: Destination;
   credentialHash: string;
   revoked: boolean;
+  browserSite?: BrowserSite;
 }
 export interface Scope { agentId: string; kind: Kind; destination: string; purpose?: string }
 export interface Grant extends Scope {
@@ -106,7 +109,7 @@ export interface Approval extends Preview {
 }
 export interface Proposal extends Proposed {
   id: string; agent: string; agentId?: string; time: string;
-  pastedFrom?: 'ChatGPT' | 'Claude'; status?: 'saved' | 'dismissed';
+  pastedFrom?: 'ChatGPT' | 'Claude' | 'Gemini'; browserCapture?: true; status?: 'saved' | 'dismissed';
 }
 export interface Receipt {
   receipt_id: string;

@@ -1,7 +1,7 @@
 import { UserError, type Kind } from './domain.js';
 import { maxMemoryBytes } from './memory.js';
 
-export type MemoryApp = 'ChatGPT' | 'Claude';
+export type MemoryApp = 'ChatGPT' | 'Claude' | 'Gemini';
 
 const categories: [Kind, RegExp][] = [
   ['credentials', /\b(password|passphrase|api key|access token|recovery code)\b/i],
@@ -19,7 +19,7 @@ const categories: [Kind, RegExp][] = [
 ];
 
 const bullet = /^\s*(?:[-*+•‣▪]\s+|\d+[.)]\s+)(.+)$/u;
-const heading = /^(?:#{1,6}\s+|(?:saved memories|memories|memory|manage memories|chatgpt memory|claude memory|what claude remembers about you)\s*:?\s*$)/i;
+const heading = /^(?:#{1,6}\s+|(?:saved memories|memories|memory|manage memories|chatgpt memory|claude memory|gemini memory|what claude remembers about you)\s*:?\s*$)/i;
 
 export function splitPastedMemory(input: string) {
   if (Buffer.byteLength(input) > maxMemoryBytes) throw new UserError('Paste up to 128 KiB of memory at a time.');
@@ -49,9 +49,11 @@ export function splitPastedMemory(input: string) {
   if (entries.length > 100 || entries.some(entry => entry.length > 8000)) {
     throw new UserError('Paste up to 100 entries with no more than 8,000 characters each.');
   }
-  return entries.map(content => {
-    const matching = categories.filter(([, pattern]) => pattern.test(content));
-    const kind = matching.length === 1 ? matching[0]![0] : 'private';
-    return { content, kind };
-  });
+  return entries.map(classifyMemory);
+}
+
+export function classifyMemory(content: string) {
+  const matching = categories.filter(([, pattern]) => pattern.test(content));
+  const kind = matching.length === 1 ? matching[0]![0] : 'private';
+  return { content, kind };
 }

@@ -3,13 +3,14 @@ import { createServer, request, type IncomingMessage, type Server, type ServerRe
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { credentialPattern, sha256, UserError } from './domain.js';
+import { sha256, UserError } from './domain.js';
 import { json, jsonBody, text } from './http.js';
 import { handleBridge, McpHttp } from './mcp.js';
 import { verifyHome } from './store.js';
 import { handleProxy, isProxyPath, type ProxyRoutes } from './proxy.js';
 import { Browser } from './ui.js';
 import { Wallet } from './wallet.js';
+import { browserCommand, pairingCode, type BrowserCommand } from './browser-memory.js';
 
 const socketPath = (home: string) => join(home, 'owner.sock');
 
@@ -24,6 +25,7 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('recover'), identity: z.string().max(100), passphrase: z.string().max(1024) }),
   z.object({ action: z.literal('import'), path: z.string().max(4096), dialect: z.enum(['openclaw', 'hermes']) }),
   z.object({ action: z.literal('pair'), name: z.string().max(100), destination: z.string().max(115), model: z.string().max(100).optional(), proxy: z.enum(['openai', 'anthropic']).optional() }),
+  z.object({ action: z.literal('redeem'), code: pairingCode }).strict(),
   z.object({ action: z.literal('revoke'), target: z.string().max(100) }),
   z.object({ action: z.literal('ui') }),
   z.object({ action: z.literal('summary') }),
@@ -33,7 +35,7 @@ const command = z.discriminatedUnion('action', [
 ]);
 
 type OwnerCommand = z.infer<typeof command>;
-const redeemSchema = z.object({ code: z.string().regex(/^[A-Za-z0-9_-]{24}$/) }).strict();
+const redeemSchema = z.object({ code: pairingCode }).strict();
 
 async function runOwner(wallet: Wallet, browser: Browser, req: IncomingMessage, res: ServerResponse) {
   if (req.method !== 'POST' || req.url !== '/owner') return text(res, 404, 'Page not found.');
@@ -47,6 +49,7 @@ async function runOwner(wallet: Wallet, browser: Browser, req: IncomingMessage, 
     case 'recover': value = await wallet.recover(cmd.identity, cmd.passphrase); break;
     case 'import': value = await wallet.importWorkspace(cmd.path, cmd.dialect); break;
     case 'pair': value = await wallet.pair(cmd.name, cmd.destination, cmd.model, cmd.proxy); break;
+    case 'redeem': value = await wallet.redeem(cmd.code); break;
     case 'revoke': value = await wallet.revoke(cmd.target); break;
     case 'ui': value = await browser.openFromCli(); break;
     case 'verify-receipts': value = await wallet.verifyReceipts(); break;
@@ -55,6 +58,31 @@ async function runOwner(wallet: Wallet, browser: Browser, req: IncomingMessage, 
     case 'receipts': value = await wallet.receipts(cmd.id); break;
   }
   json(res, 200, { value: value ?? null });
+}
+
+async function runBrowser(wallet: Wallet, origin: string, req: IncomingMessage, res: ServerResponse) {
+  const parsed = browserCommand.safeParse(await jsonBody(req, 144 * 1024));
+  if (!parsed.success) return json(res, 400, { value: { state: 'invalid' } });
+  const cmd = parsed.data;
+  let value: unknown;
+  switch (cmd.action) {
+    case 'wallet': value = { state: (await wallet.ownerStatus()).unlocked ? 'online' : 'locked', origin }; break;
+    case 'pair': {
+      try {
+        value = await wallet.redeemBrowser(cmd.code);
+      } catch (error) {
+        if (!(error instanceof UserError)) throw error;
+        value = { state: (await wallet.ownerStatus()).unlocked ? 'invalid_code' : 'locked' };
+      }
+      break;
+    }
+    case 'status': value = await wallet.browserStatus(cmd.credential); break;
+    case 'propose':
+    case 'import': value = await wallet.proposeBrowser(cmd); break;
+    case 'preview': value = await wallet.previewBrowser(cmd); break;
+    case 'release': value = await wallet.releaseBrowser(cmd); break;
+  }
+  return json(res, 200, { value });
 }
 
 function handle(handler: (req: IncomingMessage, res: ServerResponse) => Promise<unknown>) {
@@ -116,6 +144,7 @@ export async function startDaemon(directory: string, options: Omit<ConstructorPa
   const owner = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 },
     handle(async (req, res) => {
       if (stopping) return text(res, 503, 'The wallet is stopping.');
+      if (req.method === 'POST' && req.url === '/extension') return runBrowser(wallet, origin, req, res);
       return runOwner(wallet, browser, req, res);
     }));
   try {
@@ -149,7 +178,15 @@ export async function startDaemon(directory: string, options: Omit<ConstructorPa
   };
 }
 
-export async function callOwner(home: string, input: OwnerCommand): Promise<unknown> {
+export function callOwner(home: string, input: OwnerCommand) {
+  return callSocket(home, '/owner', input);
+}
+
+export function callBrowser(home: string, input: BrowserCommand) {
+  return callSocket(home, '/extension', input);
+}
+
+async function callSocket(home: string, path: '/owner' | '/extension', input: OwnerCommand | BrowserCommand): Promise<unknown> {
   await verifyHome(home);
   const socket = socketPath(home);
   const info = await lstat(socket).catch(() => undefined);
@@ -159,7 +196,7 @@ export async function callOwner(home: string, input: OwnerCommand): Promise<unkn
   const packet = JSON.stringify(input);
   return new Promise((resolve, reject) => {
     const req = request({
-      socketPath: socket, method: 'POST', path: '/owner',
+      socketPath: socket, method: 'POST', path,
       headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(packet) },
     }, res => {
       const parts: Buffer[] = [];
@@ -175,20 +212,8 @@ export async function callOwner(home: string, input: OwnerCommand): Promise<unkn
         }
       });
     });
+    req.setTimeout(15_000, () => req.destroy());
     req.on('error', () => reject(new UserError('Start bleib serve in another terminal, then try again.')));
     req.end(packet);
   });
-}
-
-export async function redeemCode(home: string, code: string) {
-  const origin = walletOrigin(await realpath(home));
-  const res = await fetch(`${origin}/pair`, {
-    method: 'POST', redirect: 'error',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
-  }).catch(() => { throw new UserError('Start bleib serve in another terminal, then try again.'); });
-  const result = await res.json() as { credential?: string; error?: string; proxy?: 'openai' | 'anthropic' };
-  if (!res.ok || !result.credential || !credentialPattern.test(result.credential)) {
-    throw new UserError(result.error ?? 'The pairing code could not be used.');
-  }
-  return { origin, credential: result.credential, proxy: result.proxy };
 }
