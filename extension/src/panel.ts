@@ -171,7 +171,7 @@ async function openPanel() {
     app.querySelector('h1')?.setAttribute('tabindex', '-1');
     app.querySelector('h1')?.focus();
   }, true);
-  app.append(card(element('h1', copy.consentTitle), element('p', copy.consentRead), element('p', copy.consentLocal),
+  app.append(card(element('h1', copy.consentTitle), element('p', copy.consentRead), element('p', copy.consentLocal), element('p', copy.consentFill),
     actions(allow), output));
 }
 

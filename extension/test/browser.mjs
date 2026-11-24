@@ -105,14 +105,16 @@ const clickNew = async (page, action) => {
 
 const labels = {
   'en-US': { autoSaved: 'Saved', undo: 'Undo', remove: 'Remove from Draft', question: 'What are you asking your AI?', open: 'Open Wallet', codeLink: 'Connect Wallet', paired: 'Your browser is paired.',
-    consent: 'Allow bleib to read drafts and memories', local: 'The text goes only to bleib on this device.',
+    consent: 'Allow bleib to read drafts and memories', local: 'bleib processes the text it reads on this device.',
+    consentFill: 'When you allow it, bleib can add short facts about you to your draft before you send it.',
     use: 'Use from bleib',
     preview: 'Preview', check: 'Check Again', approval: 'Review in Wallet', insert: 'Insert',
     import: 'Import into bleib', paused: /bleib paused here/,
     changed: /Return to an empty chat draft/, status: /Added to your review queue/,
   },
   'de-DE': { autoSaved: 'Gespeichert', undo: 'Rückgängig', remove: 'Aus Entwurf entfernen', question: 'Was möchtest du deine KI fragen?', open: 'Wallet öffnen', codeLink: 'Wallet verbinden',
-    consent: 'Lesen von Entwürfen und Erinnerungen erlauben', local: 'Der Text geht nur an bleib auf diesem Gerät.',
+    consent: 'Lesen von Entwürfen und Erinnerungen erlauben', local: 'bleib verarbeitet den gelesenen Text auf diesem Gerät.',
+    consentFill: 'Wenn du es erlaubst, kann bleib kurze Angaben über dich in deinen Entwurf einfügen, bevor du ihn abschickst.',
     paired: 'Dein Browser ist verbunden.', use: 'Aus bleib einfügen',
     preview: 'Vorschau', check: 'Erneut prüfen', approval: 'Im Wallet prüfen',
     insert: 'Einfügen', import: 'In bleib importieren',
@@ -130,6 +132,7 @@ async function providerConsent(t) {
   const allow = settings.getByRole('button', { name: t.consent, exact: true });
   await allow.waitFor();
   await popup.getByRole('button', { name: t.consent, exact: true }).waitFor();
+  for (const surface of [settings, popup]) await surface.getByText(t.consentFill, { exact: true }).waitFor();
   assert.match(await settings.locator('main').innerText(), /chatgpt\.com, claude\.ai.*gemini\.google\.com/);
   assert.ok((await settings.locator('main').innerText()).includes(t.local));
   assert.deepEqual(await scripts(), []);
