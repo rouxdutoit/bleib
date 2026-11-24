@@ -2,15 +2,15 @@ import styles from './design.css';
 import { copy, language, statusText } from './copy';
 import { TypedDraft } from './typed-draft';
 import { candidateFact } from './detect';
-import { actions, button, element } from './elements';
+import { button, element } from './elements';
 import { draft, emptyDraft, prependDraft, undoPrefix } from './insert';
-import { fromExtension, reportUrl, send } from './messages';
-import { hasProviderConsent } from './provider-consent';
+import { fromExtension, reply, reportUrl, send } from './messages';
+import { onConsentWithdrawn, providerTextAccess } from './provider-consent';
 import { destination, memories, surface } from './providers';
 
 type Target = { id: string; href: string; editor: HTMLElement };
 
-function initialize() {
+function initialize(signal: AbortSignal) {
   const host = element('div');
   for (const [name, value] of Object.entries({ all: 'initial', position: 'fixed', inset: 'auto 16px 16px auto', margin: '0', padding: '0', border: '0', background: 'transparent', isolation: 'isolate', zIndex: '2147483647' })) {
     host.style.setProperty(name.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()), value, 'important');
@@ -32,7 +32,7 @@ function initialize() {
   let page: ReturnType<typeof surface> = { state: 'paused' };
   let target: Target | undefined;
   let timer: ReturnType<typeof setTimeout>;
-  let rendering = false;
+  let repaint: ReturnType<typeof setTimeout> | undefined;
   let editing = false;
   let filled = false;
   let attempted = '';
@@ -40,7 +40,7 @@ function initialize() {
   let lastCapture = '';
 
   const request = (action: string, values: Record<string, unknown> = {}) =>
-    send({ action, href: location.href, ...values });
+    signal.aborted ? Promise.resolve(reply('consent_required')) : send({ action, href: location.href, ...values });
 
   function show(message: string, ...buttons: HTMLElement[]) {
     const label = element('p', message, 'status');
@@ -68,6 +68,7 @@ function initialize() {
   }
 
   async function importVisible(planned: boolean) {
+    if (await providerTextAccess() !== 'allowed' || signal.aborted) return;
     const route = destination(location.href);
     if (!route || page.state !== 'memory') return;
     const entries = memories(route.site, route);
@@ -110,7 +111,8 @@ function initialize() {
     if (note === lastCapture) return;
     lastCapture = note;
     const result = await request('capture', { note });
-    if (at !== href || !editor.isConnected || draft(editor).trim() !== note) return;
+    if (result.state === 'quiet' && lastCapture === note) lastCapture = '';
+    if (signal.aborted || at !== href || !editor.isConnected || draft(editor).trim() !== note) return;
     if (result.state === 'saved' && result.id) {
       show(copy.autoSaved, button(copy.undo, async () => {
         const outcome = await request('undo-save', { id: result.id });
@@ -126,13 +128,18 @@ function initialize() {
 
   const newChat = () => {
     const route = destination(href);
-    return route && ['/', '/new', '/new/', '/app', '/app/'].includes(route.path);
+    return route && ['/', '/new', '/new/', '/app', '/app/'].includes(route.path) ? route : undefined;
   };
 
   async function quietFill(editor: HTMLElement, original: string, at: string) {
-    if (filled || !newChat() || original === attempted || original.length < 3 || original.length > 500) return;
+    const route = newChat();
+    if (filled || !route || original === attempted || original.length < 3 || original.length > 500) return;
     attempted = original;
     const result = await request('quiet-fill', { request: original, language });
+    if (await providerTextAccess(route.site) !== 'allowed' || signal.aborted) {
+      if (attempted === original) attempted = '';
+      return;
+    }
     const current = surface(destination(location.href));
     if (href !== at || location.href !== at || current.state !== 'chat' || current.editor !== editor ||
         page.state !== 'chat' || page.editor !== editor || draft(editor) !== original) return;
@@ -176,12 +183,12 @@ function initialize() {
     }, 1200);
   }
 
-  chrome.runtime.onMessage.addListener((message, sender, respond) => {
-    if (!fromExtension(sender) || sender.tab || !target || message?.target !== target.id || message.href !== target.href ||
-        target.href !== location.href || !['check', 'insert'].includes(String(message.action))) return;
+  function checkOrInsert(message: Record<string, unknown>) {
+    if (signal.aborted || !target || message?.target !== target.id || message.href !== target.href ||
+        target.href !== location.href || !['check', 'insert'].includes(String(message.action))) return false;
     const current = surface(destination(location.href));
-    if (current.state !== 'chat' || current.editor !== target.editor || !emptyDraft(target.editor)) return respond({ ok: false });
-    if (message.action === 'check') return respond({ ok: true });
+    if (current.state !== 'chat' || current.editor !== target.editor || !emptyDraft(target.editor)) return false;
+    if (message.action === 'check') return true;
     const editor = target.editor;
     target = undefined;
     editing = true;
@@ -199,26 +206,44 @@ function initialize() {
         show(restored ? copy.draftRemoved : copy.changed);
       }));
     }
-    respond({ ok });
-  });
+    return ok;
+  }
 
-  new MutationObserver(() => {
-    if (rendering) return;
-    rendering = true;
-    setTimeout(() => { rendering = false; paint(); }, 200);
-  }).observe(document.documentElement, { childList: true, subtree: true, attributes: true,
+  const onMessage: Parameters<typeof chrome.runtime.onMessage.addListener>[0] = (message, sender, respond) => {
+    if (!fromExtension(sender) || sender.tab) return;
+    void providerTextAccess().then(access => respond({ ok: access === 'allowed' && checkOrInsert(message) }), () => respond({ ok: false }));
+    return true;
+  };
+  chrome.runtime.onMessage.addListener(onMessage);
+
+  const observer = new MutationObserver(() => {
+    repaint ??= setTimeout(() => { repaint = undefined; paint(); }, 200);
+  });
+  observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true,
     attributeFilter: ['class', 'hidden', 'aria-hidden', 'contenteditable', 'disabled', 'readonly'] });
+  const listening = { capture: true, signal };
   document.addEventListener('keydown', event => {
     if (!event.isTrusted || page.state !== 'chat' || event.target !== page.editor || event.isComposing) return;
     typed.key(event.key, draft(page.editor), Date.now(), event.ctrlKey || event.metaKey || event.altKey);
-  }, true);
-  document.addEventListener('input', onInput, true);
-  document.addEventListener('compositionend', onInput, true);
-  window.addEventListener('hashchange', paint);
-  window.addEventListener('popstate', paint);
+  }, listening);
+  document.addEventListener('input', onInput, listening);
+  document.addEventListener('compositionend', onInput, listening);
+  window.addEventListener('hashchange', paint, { signal });
+  window.addEventListener('popstate', paint, { signal });
+  signal.addEventListener('abort', () => {
+    clearTimeout(timer);
+    clearTimeout(repaint);
+    observer.disconnect();
+    chrome.runtime.onMessage.removeListener(onMessage);
+    host.remove();
+  }, { once: true });
   paint();
 }
 
-void hasProviderConsent().then(allowed => {
-  if (allowed && destination(location.href)) initialize();
-}, () => {});
+const lifetime = new AbortController();
+const stopWatching = onConsentWithdrawn(() => lifetime.abort());
+lifetime.signal.addEventListener('abort', stopWatching, { once: true });
+void providerTextAccess().then(access => {
+  if (access === 'allowed' && !lifetime.signal.aborted && destination(location.href)) initialize(lifetime.signal);
+  else lifetime.abort();
+}, () => lifetime.abort());

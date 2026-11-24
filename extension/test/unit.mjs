@@ -138,6 +138,51 @@ test('both production manifests use only the three site grants and bundled code'
   }
 });
 
+test('provider consent serializes registration, withdrawal and re-consent', async t => {
+  const settings = { 'muted:claude': true };
+  const calls = [];
+  let registered = false;
+  const listeners = new Set();
+  const previousChrome = globalThis.chrome;
+  t.after(() => { globalThis.chrome = previousChrome; });
+  globalThis.chrome = {
+    runtime: { getManifest: () => ({ host_permissions: ['https://claude.ai/*'] }) },
+    storage: {
+      local: {
+        get: async keys => Object.fromEntries([keys].flat().map(key => [key, settings[key]])),
+        set: async values => Object.assign(settings, values),
+        remove: async key => {
+          const oldValue = settings[key];
+          delete settings[key];
+          for (const listener of listeners) listener({ [key]: { oldValue } }, 'local');
+        },
+      },
+      session: { clear: async () => calls.push('clear bindings') },
+      onChanged: { addListener: listener => listeners.add(listener), removeListener: listener => listeners.delete(listener) },
+    },
+    scripting: {
+      getRegisteredContentScripts: async () => registered ? [{ id: 'bleib-providers' }] : [],
+      registerContentScripts: async () => { calls.push('register'); registered = true; },
+      unregisterContentScripts: async () => { calls.push('unregister'); registered = false; },
+    },
+  };
+  const { onConsentWithdrawn, providerTextAccess, syncProviderScripts } = await ts('provider-consent');
+  let stopped = 0;
+  const unsubscribe = onConsentWithdrawn(() => stopped++);
+  assert.equal(await syncProviderScripts(), false);
+  assert.deepEqual(calls, []);
+  const changing = [syncProviderScripts(true), syncProviderScripts(false), syncProviderScripts()];
+  assert.deepEqual(await Promise.all(changing), [true, false, false]);
+  assert.equal(stopped, 1);
+  assert.equal(await providerTextAccess('chatgpt'), 'consent_required');
+  assert.equal(registered, false);
+  unsubscribe();
+  assert.equal(await syncProviderScripts(true), true);
+  assert.equal(await providerTextAccess('chatgpt'), 'allowed');
+  assert.equal(await providerTextAccess('claude'), 'quiet');
+  assert.deepEqual(calls, ['register', 'unregister', 'clear bindings', 'register']);
+});
+
 test('Firefox declares data carried by draft and memory messages to the desktop wallet', async () => {
   const manifest = JSON.parse(await readFile(new URL('../dist/firefox/manifest.json', import.meta.url)));
   assert.deepEqual(manifest.browser_specific_settings.gecko.data_collection_permissions.required, [

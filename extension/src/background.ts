@@ -1,6 +1,6 @@
 import { credentials } from './credentials';
 import { fromExtension, reply, type Binding, type Reply } from './messages';
-import { acceptProviderConsent, enableProviderScripts, hasProviderConsent } from './provider-consent';
+import { providerTextAccess, syncProviderScripts } from './provider-consent';
 import { destination, providers, sites, type Site } from './providers';
 
 const nativeApp = 'dev.bleib.wallet';
@@ -18,8 +18,10 @@ function native(request: Record<string, unknown>): Promise<Reply> {
   }));
 }
 
-async function walletRequest(request: Record<string, unknown>) {
+async function walletRequest(request: Record<string, unknown>, automaticSite?: Site) {
   const tokens = await credentials();
+  const access = await providerTextAccess(automaticSite);
+  if (access !== 'allowed') return reply(access);
   const requested = request.site as Site | undefined;
   let result = reply('unpaired');
   for (const site of requested ? [requested] : sites) {
@@ -76,14 +78,11 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
   if (!route || !actual || route.site !== actual.site || current !== message.href) return reply('changed');
   const { site } = actual;
   switch (message.action) {
-    case 'capture': {
-      if ((await storage.get(`muted:${site}`))[`muted:${site}`]) return reply('quiet');
-      return walletRequest({ action: 'propose', site, note: message.note });
-    }
+    case 'capture': return walletRequest({ action: 'propose', site, note: message.note }, site);
     case 'undo-save': return walletRequest({ action: 'undo-save', site, id: message.id });
     case 'quiet-fill': {
       if (typeof message.request !== 'string' || message.request.length < 3 || message.request.length > 500) return reply('invalid');
-      return walletRequest({ action: 'quiet', site, request: message.request, language: message.language === 'de' ? 'de' : 'en' });
+      return walletRequest({ action: 'quiet', site, request: message.request, language: message.language === 'de' ? 'de' : 'en' }, site);
     }
     case 'approval':
       return typeof message.url === 'string' ? openWallet('/approvals', message.url) : reply('invalid');
@@ -205,16 +204,20 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   const url = new URL(sender.url);
   const base = new URL(chrome.runtime.getURL('/'));
   const owned = url.protocol === base.protocol && url.host === base.host && (sender.frameId ?? 0) === 0;
-  const panel = owned && (url.pathname === '/popup.html' || url.pathname === '/options.html');
+  const options = owned && url.pathname === '/options.html';
+  const panel = options || owned && url.pathname === '/popup.html';
   if (panel && message.action === 'consent-accept') {
-    await acceptProviderConsent();
+    await syncProviderScripts(true);
     return reply('consent_granted');
   }
-  if (!await hasProviderConsent()) return reply('consent_required');
+  if (options && message.action === 'consent-withdraw') {
+    await syncProviderScripts(false);
+    return reply('consent_required');
+  }
   if (panel && message.action === 'consent-status') {
-    await enableProviderScripts();
-    return reply('consent_granted');
+    return reply(await syncProviderScripts() ? 'consent_granted' : 'consent_required');
   }
+  if (await providerTextAccess() !== 'allowed') return reply('consent_required');
   if (!owned) return chatMessage(message, sender, url.href);
   if (url.pathname === '/fill.html') return fillMessage(message, url);
   if (panel) return settings(message, url.pathname);
@@ -227,8 +230,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
 });
 
 async function restoreProviderScripts(openOnboarding = false) {
-  if (await hasProviderConsent()) await enableProviderScripts();
-  else if (openOnboarding) await chrome.runtime.openOptionsPage();
+  if (!await syncProviderScripts() && openOnboarding) await chrome.runtime.openOptionsPage();
 }
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {

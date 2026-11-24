@@ -75,11 +75,16 @@ async function options() {
     });
     prefs.append(field(providers[site].name, input, true));
   }
+  const withdraw = button(copy.consentWithdraw, async () => {
+    const result = await send({ action: 'consent-withdraw' });
+    if (result.state === 'consent_required') window.location.reload();
+    else output.textContent = copy.unavailable;
+  });
   app.classList.add('stack');
   app.append(element('h1', 'bleib'), element('p', copy.optionsDesc),
     card(element('h2', copy.pairTitle), element('p', copy.pairCopy, 'secondary'),
       actions(connect), output),
-    prefs, actions(action('import-start', copy.bring, output), action('access', copy.access, output)));
+    prefs, actions(action('import-start', copy.bring, output), action('access', copy.access, output), withdraw));
   const result = await send({ action: 'status' });
   output.textContent = statusText(result.state);
 }

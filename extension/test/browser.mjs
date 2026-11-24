@@ -107,6 +107,7 @@ const labels = {
   'en-US': { autoSaved: 'Saved', undo: 'Undo', remove: 'Remove from Draft', question: 'What are you asking your AI?', open: 'Open Wallet', codeLink: 'Connect Wallet', paired: 'Your browser is paired.',
     consent: 'Allow bleib to read drafts and memories', local: 'bleib processes the text it reads on this device.',
     consentFill: 'When you allow it, bleib can add short facts about you to your draft before you send it.',
+    withdraw: 'Stop reading my chats',
     use: 'Use from bleib',
     preview: 'Preview', check: 'Check Again', approval: 'Review in Wallet', insert: 'Insert',
     import: 'Import into bleib', paused: /bleib paused here/,
@@ -115,6 +116,7 @@ const labels = {
   'de-DE': { autoSaved: 'Gespeichert', undo: 'Rückgängig', remove: 'Aus Entwurf entfernen', question: 'Was möchtest du deine KI fragen?', open: 'Wallet öffnen', codeLink: 'Wallet verbinden',
     consent: 'Lesen von Entwürfen und Erinnerungen erlauben', local: 'bleib verarbeitet den gelesenen Text auf diesem Gerät.',
     consentFill: 'Wenn du es erlaubst, kann bleib kurze Angaben über dich in deinen Entwurf einfügen, bevor du ihn abschickst.',
+    withdraw: 'Meine Chats nicht mehr lesen',
     paired: 'Dein Browser ist verbunden.', use: 'Aus bleib einfügen',
     preview: 'Vorschau', check: 'Erneut prüfen', approval: 'Im Wallet prüfen',
     insert: 'Einfügen', import: 'In bleib importieren',
@@ -262,6 +264,57 @@ async function quietFill(t, site, width, color) {
   assert.equal(await editor.evaluate(el => el.value ?? el.innerText), original);
   assert.equal(await chat.evaluate(() => window.events.some(event => event.type === 'submit')), false);
   await chat.close();
+  flows++;
+}
+
+async function checkQuietPaused(t, [fillChat, saveChat]) {
+  const before = [(await daemon.wallet.receipts()).length, (await daemon.wallet.entries()).length];
+  const request = fillChat.getByRole('textbox', { name: 'Message' });
+  const note = saveChat.getByRole('textbox', { name: 'Message' });
+  await request.pressSequentially('Plan a flight');
+  await note.pressSequentially('I prefer window seats');
+  await setTimeout(1500);
+  assert.equal(await request.innerText(), 'Plan a flight');
+  assert.equal(await saveChat.getByText(t.autoSaved, { exact: true }).count(), 0);
+  assert.deepEqual([(await daemon.wallet.receipts()).length, (await daemon.wallet.entries()).length], before);
+}
+
+async function pauseAndWithdraw(t, options) {
+  const newChats = () => Promise.all([pageAt(url(fixturePaths.chatgpt.chat)), pageAt(url(fixturePaths.chatgpt.chat))]);
+  const chatgpt = options.getByRole('checkbox', { name: 'ChatGPT' });
+  await options.bringToFront();
+  await chatgpt.uncheck();
+  await options.waitForFunction(async () => (await chrome.storage.local.get('muted:chatgpt'))['muted:chatgpt'] === true);
+  const muted = await newChats();
+  await Promise.all(muted.map(chat => chat.getByRole('button', { name: t.use }).waitFor()));
+  await checkQuietPaused(t, muted);
+  await Promise.all(muted.map(chat => chat.close()));
+  flows++;
+
+  const open = await newChats();
+  const memory = await pageAt(url(fixturePaths.claude.memory));
+  await Promise.all(open.map(chat => chat.getByRole('button', { name: t.use }).waitFor()));
+  await memory.getByRole('button', { name: t.import }).waitFor();
+  await options.bringToFront();
+  await chatgpt.check();
+  await options.waitForFunction(async () => (await chrome.storage.local.get('muted:chatgpt'))['muted:chatgpt'] === false);
+  await options.getByRole('button', { name: t.withdraw, exact: true }).click();
+  const allow = options.getByRole('button', { name: t.consent, exact: true });
+  await allow.waitFor();
+  assert.deepEqual(await options.evaluate(() => chrome.scripting.getRegisteredContentScripts()), []);
+  assert.equal(await options.evaluate(async () => (await chrome.storage.local.get('providerTextConsentV1')).providerTextConsentV1), undefined);
+  for (const page of [...open, memory]) await page.locator('html > div').waitFor({ state: 'detached' });
+  await checkQuietPaused(t, open);
+  await memory.reload();
+  assert.equal(await memory.locator('html > div').count(), 0);
+  await options.bringToFront();
+  await allow.click();
+  await options.getByRole('button', { name: t.withdraw, exact: true }).waitFor();
+  assert.equal(await open[0].locator('html > div').count(), 0);
+  await memory.reload();
+  await memory.getByRole('button', { name: t.import }).waitFor();
+  await Promise.all([...open, memory].map(page => page.close()));
+  await quietFill(t, 'chatgpt', 360, 'light');
   flows++;
 }
 
@@ -465,6 +518,7 @@ try {
     await saved.getByText(locale === 'en-US' ? 'Undone.' : 'Rückgängig gemacht.', { exact: true }).waitFor();
     assert.equal((await daemon.wallet.entries()).length, beforeUndo - 1);
     flows++;
+    await pauseAndWithdraw(t, options);
     await reviewBatch(t, locale);
     await securityFixtures(t, locale);
     await context.close();
