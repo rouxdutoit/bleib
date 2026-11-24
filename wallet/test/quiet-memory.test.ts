@@ -26,7 +26,8 @@ beforeEach(async () => {
   const setup = await prepareKit(home, kit);
   await setup.confirm(/Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))![1]!, phrase);
   now = Date.now();
-  daemon = await startDaemon(home, { idleMs: 3_600_000, now: () => now });
+  daemon = await startDaemon(home, { idleMs: 3_600_000, now: () => now,
+    systemUnlock: async () => phrase, systemRecovery: () => readFile(kit, 'utf8') });
   await daemon.wallet.unlock(phrase);
   credential = (await daemon.wallet.redeemBrowser(await daemon.wallet.pairBrowser())).credential;
 });
@@ -180,7 +181,32 @@ it('refuses stale or symlinked configuration and never overwrites an existing bl
   const options = { home: root, origin: 'http://127.0.0.1:8847', credential: 'secret', executable: '/node', cli: '/bleib' };
   await writeFile(tool!.path, '{"changed":true}');
   await expect(writeClientConnection('claude-code', tool!.digest, options, root)).rejects.toThrow('changed');
+  const refreshed = (await installedClients(root, []))[0]!;
+  await writeClientConnection('claude-code', refreshed.digest, options, root);
+  const configured = (await installedClients(root, []))[0]!;
+  await expect(writeClientConnection('claude-code', configured.digest, options, root)).rejects.toThrow('existing bleib');
+  expect(JSON.parse(await readFile(tool!.path, 'utf8')).changed).toBe(true);
   await rm(tool!.path);
   await symlink(join(root, 'kit'), tool!.path);
   await expect(installedClients(root, [])).rejects.toThrow('symbolic link');
+});
+
+it('uses an explicit system-unlock action and owner-only recovery download', async () => {
+  const guest = await fetch(daemon.origin + '/recovery');
+  const cookie = guest.headers.get('set-cookie')!.split(';')[0]!;
+  const csrf = /name="csrf" value="([^"]+)"/.exec(await guest.text())![1]!;
+  const post = (values: Record<string, string>, owner = cookie, origin = daemon.origin) =>
+    fetch(daemon.origin + '/recovery', { method: 'POST', redirect: 'manual', headers: {
+      Cookie: owner, Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded',
+    }, body: new URLSearchParams(values) });
+  expect((await post({ csrf, action: 'export-recovery' })).status).toBe(403);
+  const unlocked = await post({ csrf, action: 'system-unlock' });
+  expect(unlocked.status).toBe(303);
+  const owner = unlocked.headers.get('set-cookie')!.split(';')[0]!;
+  const view = await fetch(daemon.origin + '/recovery', { headers: { Cookie: owner } });
+  const token = /name="csrf" value="([^"]+)"/.exec(await view.text())![1]!;
+  expect((await post({ csrf: token, action: 'export-recovery' }, owner, 'https://claude.ai')).status).toBe(403);
+  const result = await post({ csrf: token, action: 'export-recovery' }, owner);
+  expect(result.headers.get('content-disposition')).toContain('attachment');
+  expect(await result.text()).toBe(await readFile(join(root, 'kit'), 'utf8'));
 });
