@@ -81,7 +81,6 @@ export class Wallet {
   #queue = Promise.resolve();
   #deadline = 0;
   #timer?: NodeJS.Timeout;
-  #failedUnlockUntil = 0;
 
   constructor(readonly home: string, private readonly origin: string, private readonly options: {
     idleMs: number;
@@ -128,25 +127,15 @@ export class Wallet {
 
   unlock(passphrase: string) {
     return this.serial(async () => {
-      if (this.now() < this.#failedUnlockUntil) throw new UserError('Wait a moment before trying again.');
-      try {
-        const state = await Store.unlock(this.home, passphrase, this.options.beforeCommit);
-        if (this.#state) { state.close(); this.touch(); return; }
-        this.#state = state;
-        this.touch();
-      } catch (error) {
-        this.#failedUnlockUntil = this.now() + 1000;
-        throw error;
-      }
+      const state = await Store.unlock(this.home, passphrase, this.options.beforeCommit);
+      if (this.#state) { state.close(); this.touch(); return; }
+      this.#state = state;
+      this.touch();
     });
   }
 
   exportRecovery(passphrase: string, authorize?: OwnerGuard) {
-    return this.owner(async () => {
-      if (this.now() < this.#failedUnlockUntil) throw new UserError('Wait a moment before trying again.');
-      try { return await recoveryKit(this.home, passphrase); }
-      catch (error) { this.#failedUnlockUntil = this.now() + 1000; throw error; }
-    }, authorize);
+    return this.owner(() => recoveryKit(this.home, passphrase), authorize);
   }
 
   lock(authorize?: OwnerGuard) {

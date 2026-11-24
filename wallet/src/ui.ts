@@ -1,5 +1,6 @@
 import { realpath } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { BrowserAuth } from './browser-auth.js';
 import { equal, kindSchema, kinds, labels, secret, UserError } from './domain.js';
 import { body, redirect, text, typeIs } from './http.js';
 import type { Destination, Grant, Receipt } from './domain.js';
@@ -72,6 +73,7 @@ const field = (session: Session) => `<input type="hidden" name="csrf" value="${s
 export class Browser {
   private sessions = new Map<string, Session>();
   private handoff: OwnerHandoff;
+  private auth: BrowserAuth;
   private lockVersion = 0;
   private cookieName: string;
   private connections = new Map<string, { expires: number; credential?: string }>();
@@ -79,6 +81,7 @@ export class Browser {
   constructor(private wallet: Wallet, private origin: string, private now = Date.now) {
     this.cookieName = `bleib_session_${new URL(origin).port}`;
     this.handoff = new OwnerHandoff(wallet.home, origin, now);
+    this.auth = new BrowserAuth(now);
   }
 
   async openFromCli() {
@@ -215,14 +218,15 @@ if (/^[A-Za-z0-9_-]{43}$/.test(ticket)) {
         if (form.get('action') === 'unlock') {
           const connections = new Map(this.connections);
           const passphrase = form.get('passphrase') ?? '';
-          await this.wallet.unlock(passphrase);
+          await this.auth.verify(session, () => this.wallet.unlock(passphrase));
           this.connections = connections;
           this.createSession(res, true).connection = session.connection;
           return redirect(res, req.url ?? path);
         }
         if (!session.owner) return text(res, 403, 'Unlock the wallet first.');
         if (path === '/recovery' && form.get('action') === 'export-recovery') {
-          const kit = await this.wallet.exportRecovery(form.get('passphrase') ?? '', () => this.authorized(session));
+          const kit = await this.auth.verify(session, () =>
+            this.wallet.exportRecovery(form.get('passphrase') ?? '', () => this.authorized(session)));
           res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8',
             'Content-Disposition': 'attachment; filename="bleib-recovery.txt"', 'Referrer-Policy': 'no-referrer' });
           return res.end(kit);
