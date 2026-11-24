@@ -51,7 +51,7 @@ const entryRoute = new RegExp(`^/entries/(${validId})$`);
 const proposalRoute = new RegExp(`^/proposals/(${validId})$`);
 const receiptRoute = new RegExp(`^/receipts/(${validId})$`);
 const sessionLife = 30 * 60 * 1000;
-interface Session { valid: boolean; csrf: string; owner: boolean; expires: number; connection?: string }
+interface Session { valid: boolean; csrf: string; owner: boolean; handoff: boolean; expires: number; connection?: string }
 function place(value: string) {
   if (value === 'local') return 'On this device';
   return value.startsWith('provider:') ? 'Agent provider' : 'Third party';
@@ -84,8 +84,8 @@ export class Browser {
     this.auth = new BrowserAuth(now);
   }
 
-  async openFromCli() {
-    return (await this.wallet.ownerStatus()).unlocked ? this.handoff.issue() : this.origin;
+  openFromCli() {
+    return this.handoff.issue();
   }
 
   beginConnection() {
@@ -125,17 +125,17 @@ export class Browser {
     return session;
   }
 
-  private createSession(res: ServerResponse, owner: boolean) {
+  private createSession(res: ServerResponse, owner: boolean, handoff = false) {
     for (const [id, session] of this.sessions) {
       if (session.expires <= this.now()) this.sessions.delete(id);
     }
     if (this.sessions.size >= 128) {
-      const guest = [...this.sessions].find(([, session]) => !session.owner);
+      const guest = [...this.sessions].find(([, session]) => !session.owner && !session.handoff);
       if (guest) this.sessions.delete(guest[0]);
       else throw new UserError('Close an unused browser session and try again.');
     }
     const id = secret();
-    const session: Session = { valid: true, csrf: secret(), owner, expires: this.now() + sessionLife };
+    const session: Session = { valid: true, csrf: secret(), owner, handoff, expires: this.now() + sessionLife };
     this.sessions.set(id, session);
     res.setHeader('Set-Cookie', `${this.cookieName}=${id}; Path=/; HttpOnly; SameSite=Strict`);
     return session;
@@ -173,8 +173,9 @@ if (/^[A-Za-z0-9_-]{43}$/.test(token)) {
       }
       const ticket = new URLSearchParams(await body(req, 128)).get('ticket') ?? '';
       const version = this.lockVersion;
-      if (await this.handoff.take(ticket) && (await this.wallet.ownerStatus()).unlocked && version === this.lockVersion) {
-        this.createSession(res, true);
+      if (await this.handoff.take(ticket)) {
+        const { unlocked } = await this.wallet.ownerStatus();
+        if (version === this.lockVersion) this.createSession(res, unlocked, true);
       }
       return redirect(res, '/');
     }
@@ -218,7 +219,7 @@ if (/^[A-Za-z0-9_-]{43}$/.test(ticket)) {
         if (form.get('action') === 'unlock') {
           const connections = new Map(this.connections);
           const passphrase = form.get('passphrase') ?? '';
-          await this.auth.verify(session, () => this.wallet.unlock(passphrase));
+          await this.auth.unlock(session, session.owner || session.handoff, () => this.wallet.unlock(passphrase));
           this.connections = connections;
           this.createSession(res, true).connection = session.connection;
           return redirect(res, req.url ?? path);

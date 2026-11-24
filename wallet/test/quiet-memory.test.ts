@@ -9,6 +9,7 @@ import { assessFact } from '../src/local-memory.js';
 import { browserCredential } from '../src/browser-memory.js';
 import { installStartup } from '../src/desktop-startup.js';
 import { installedClients, writeClientConnection } from '../src/client-connect.js';
+import { handoff } from './owner-handoff.js';
 
 const phrase = 'synthetic quiet wallet passphrase';
 let root: string;
@@ -290,31 +291,38 @@ it('does not let reads or guest review pages clear the weekly reminder', async (
   expect(await ipc({ action: 'review-status', credential })).toMatchObject({ count: 0 });
 });
 
-async function guestUnlock() {
-  const guest = await fetch(daemon.origin);
-  const cookie = guest.headers.get('set-cookie')!.split(';')[0]!;
-  const csrf = /name="csrf" value="([^"]+)"/.exec(await guest.text())![1]!;
+async function browserUnlock(cookie?: string) {
+  const page = await fetch(daemon.origin, { headers: cookie ? { Cookie: cookie } : {} });
+  cookie ??= page.headers.get('set-cookie')!.split(';')[0]!;
+  const csrf = /name="csrf" value="([^"]+)"/.exec(await page.text())![1]!;
   return (passphrase: string) => fetch(daemon.origin, { method: 'POST', redirect: 'manual',
     headers: { Cookie: cookie, Origin: daemon.origin, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ csrf, action: 'unlock', passphrase }) });
 }
 
-it('preserves owner sessions on repeat unlock and rate-limits only the failing guest', async () => {
-  const [unlock, otherGuest] = await Promise.all([guestUnlock(), guestUnlock()]);
+it('shares growing guest backoff across fresh sessions and resets it after successful unlock', async () => {
+  const unlock = await browserUnlock();
   const opened = await unlock(phrase);
   const owner = opened.headers.get('set-cookie')!.split(';')[0]!;
   await unlock(phrase);
   expect(await (await fetch(daemon.origin, { headers: { Cookie: owner } })).text()).toContain('Your notes');
   expect((await unlock('wrong passphrase')).status).toBe(400);
-  expect(await (await unlock(phrase)).text()).toContain('Wait a moment');
-  expect((await otherGuest(phrase)).status).toBe(303);
-  expect(await (await fetch(daemon.origin, { headers: { Cookie: owner } })).text()).toContain('Your notes');
-  now += 1001;
-  expect((await unlock(phrase)).status).toBe(303);
+  expect(await (await (await browserUnlock())(phrase)).text()).toContain('Wait a moment');
+  now += 1000;
+  expect(await (await (await browserUnlock())('wrong passphrase')).text()).not.toContain('Wait a moment');
+  now += 1000;
+  expect(await (await (await browserUnlock())(phrase)).text()).toContain('Wait a moment');
+  now += 1000;
+  expect((await (await browserUnlock())(phrase)).status).toBe(303);
+  expect((await (await browserUnlock())('wrong passphrase')).status).toBe(400);
+  now += 1000;
+  expect((await (await browserUnlock())(phrase)).status).toBe(303);
 });
 
-it('bounds concurrent guest unlock work and keeps private-socket unlock available', async () => {
-  const [first, second, third] = await Promise.all([guestUnlock(), guestUnlock(), guestUnlock()]);
+it('keeps socket and handoff unlock available when guests occupy both verification slots', async () => {
+  await daemon.wallet.lock();
+  const home = join(root, 'wallet');
+  const [first, second, third] = await Promise.all([browserUnlock(), browserUnlock(), browserUnlock()]);
   const unlock = daemon.wallet.unlock.bind(daemon.wallet);
   let admitted = 0;
   let markAdmitted!: () => void;
@@ -332,13 +340,19 @@ it('bounds concurrent guest unlock work and keeps private-socket unlock availabl
   try {
     await waiting;
     expect(await (await third(phrase)).text()).toContain('Wait a moment');
-    await expect(callOwner(join(root, 'wallet'), { action: 'unlock', passphrase: phrase })).resolves.toBeNull();
+    const { redeem } = await handoff(home, daemon.origin);
+    const cookie = (await redeem()).headers.get('set-cookie')!.split(';')[0]!;
+    expect(await daemon.wallet.ownerStatus()).toEqual({ unlocked: false });
+    const trusted = await browserUnlock(cookie);
+    expect((await trusted(phrase)).status).toBe(303);
+    await expect(callOwner(home, { action: 'unlock', passphrase: phrase })).resolves.toBeNull();
   } finally {
     release();
     await Promise.all(attempts);
     spy.mockRestore();
   }
-  expect((await third(phrase)).status).toBe(303);
+  expect(await (await third(phrase)).text()).toContain('Wait a moment');
+  await expect(callOwner(home, { action: 'unlock', passphrase: phrase })).resolves.toBeNull();
 });
 
 

@@ -186,7 +186,6 @@ describe('local extension boundary', () => {
     expect((await expired.redeem()).headers.get('set-cookie')).toBeNull();
     const locked = await handoff(home, daemon.origin);
     await daemon.wallet.lock();
-    expect(await callOwner(home, { action: 'ui' })).toBe(daemon.origin);
     await daemon.wallet.unlock(pass);
     expect((await locked.redeem()).headers.get('set-cookie')).toBeNull();
   });
