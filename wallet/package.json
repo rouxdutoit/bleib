@@ -59,9 +59,14 @@
     "playwright": "1.65.1",
     "typescript": "5.9.3",
     "typescript-eslint": "8.74.0",
-    "vitest": "3.2.7"
+    "vitest": "4.1.12"
   },
   "publishConfig": {
     "access": "public"
+  },
+  "overrides": {
+    "vitest": {
+      "vite": "6.4.6"
+    }
   }
 }
