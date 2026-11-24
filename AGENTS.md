@@ -35,9 +35,9 @@ Read [the project scope](.planning/PROJECT.md) and the current phase's CONTEXT b
 
 - `libc6`, `libgcc-s1` and `libstdc++6` supply the bundled Linux Node binary’s system runtime.
 - `zenity` supplies the Linux desktop confirmation dialog.
-- `libsecret-tools` supplies Secret Service storage through `secret-tool`, with secrets sent over stdin.
+- `libsecret-tools` reads and removes prototype keyring items only during an owner-confirmed migration; Linux does not store new unlock or recovery secrets there.
 - `xdg-utils` opens the local wallet in the user's Linux browser.
 - `dpkg` and `dpkg-deb` produce an installable Linux package with declared runtime dependencies.
-- The macOS build uses Apple's Swift compiler, Security, LocalAuthentication and AppleScript for the signed companion and system dialogs.
+- The macOS build uses Apple's Swift compiler, Security, LocalAuthentication, AppKit and AppleScript for the signed companion and system dialogs.
 
 Static checks, offline trust-boundary tests, dependency audits and browser fixtures enforce the rules above. Native keyring prompts, OS distribution and store installation also require platform acceptance checks recorded in the phase verification.

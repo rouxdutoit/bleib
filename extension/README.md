@@ -1,6 +1,6 @@
 # bleib for Chrome and Firefox
 
-bleib saves ordinary preferences on this device and adds relevant context when you start a chat. You introduce each AI once. Sensitive information and anything bleib cannot confidently classify need approval for each disclosure. Every disclosure has an encrypted receipt.
+bleib saves ordinary preferences on this device and adds relevant context when you start a chat. Automatic sharing starts only when you explicitly introduce an AI; Allow Once remains one request. Sensitive information and anything bleib cannot confidently classify need approval for each disclosure. Every disclosure has an encrypted receipt.
 
 ## Desktop build
 
@@ -15,11 +15,13 @@ npm --prefix wallet run build:desktop
 
 On Linux, this produces `extension/dist/desktop/bleib-wallet.deb`. The package includes Node, production wallet dependencies and a launcher. Its declared system dependencies include the C/C++ runtime, Zenity, Secret Service tools and xdg-utils. Install the package using your distribution's graphical installer and open bleib from the application menu.
 
-The first launch asks to create a wallet, saves and verifies recovery information in your system keyring, creates the encrypted wallet and starts it. Subsequent launches use the keyring. Linux first launch also registers login autostart, disclosed in the creation prompt. You can disable it in your desktop’s startup applications. **Unlock with System** is also available in the local wallet page. The operating system can ask to unlock its keyring. **Recovery → Export Recovery Kit** downloads a separate recovery file after owner authentication.
+The first launch shows recovery material in a system dialog and asks you to save it outside this device, then asks you to choose a passphrase. No recovery kit is automatically stored in a file or keyring. Linux asks for that passphrase in a system dialog when you open bleib. The desktop asks separately before connecting browser hosts or installing login startup. Startup runs the daemon locked.
 
-The keyring copy is on this device. Keep a separate recovery copy and an encrypted wallet backup elsewhere. This build does not put a recovery item in an arbitrary password manager or automatically sync it through iCloud.
+**Recovery → Export Recovery Kit** requires your passphrase for every export. Save the exported copy outside this device together with an encrypted wallet backup. The HTTP wallet has no system-unlock action, and owner sessions expire after 30 minutes. Existing sessions survive another successful unlock.
 
-On macOS, the same build command creates a .app and compiles a Security/LocalAuthentication helper with user-presence access controls. Build, sign and notarize on macOS before distribution. The macOS helper has passed syntax parsing here and needs native acceptance. Windows packaging and Windows Hello are deferred.
+Old desktop prototypes stored a random unlock secret and recovery kit in the login keyring. Upgrade migration first asks in an OS dialog, verifies the existing wallet, shows recovery for off-device backup and asks for a chosen passphrase. Only after a successful rewrap and unlock does it erase legacy items. Cancellation preserves the old access path. If the old keyring service is unavailable, migration stops without claiming completion; new and already migrated Linux wallets do not need that service.
+
+On macOS, the app builder compiles a Security/LocalAuthentication/AppKit helper using `.userPresence` for its unlock item. Missing items fall back to a passphrase dialog; cancelled user presence stops the operation. Only an absolute companion path is accepted. **The helper, bundled Node and containing app require Developer ID signing, then notarization before distribution.** The helper has passed syntax parsing here; native Keychain and dialog acceptance remains open. macOS login startup and Windows packaging/Hello remain deferred.
 
 ## Browser installation
 
@@ -34,19 +36,19 @@ node wallet/dist/cli.js browser-install firefox bleib@bleib.dev
 
 For a custom Chromium `--user-data-dir`, pass the same directory as `--browser-profile <directory>`. Use a consistent `--home` for a nondefault wallet. Sandboxed browser packages may need their native-messaging portal integration. Chrome Web Store and AMO signing are release checks.
 
-Open bleib's **Settings → Connect Wallet**, approve **Connect Browser** in the owner wallet and return to Settings. Pairing finishes automatically. Each browser profile pairs independently. **Access** revokes provider identities separately.
+Open bleib's **Settings → Connect Wallet**, approve **Connect Browser** in the owner wallet and return to Settings. Pairing finishes automatically. Each browser profile pairs independently. An upgrade from the prototype requires reconnecting once; old browser credentials are rejected. **Access** revokes provider identities separately.
 
 ## First minute
 
 1. Choose **Bring My Memory** once. bleib opens the three provider memory pages and imports recognized visible entries. A login, collapsed memory dialog, topic panel or changed layout still needs your action.
 2. Open **Review in Wallet** and choose **Keep All**. Confidently ordinary notes become eligible for sharing. Sensitive and uncertain notes stay private. You can also edit or dismiss entries individually.
 3. Type `I prefer aisle seats` in ChatGPT. bleib saves it quietly and shows **Saved · Undo**. It only automatically saves a small, explainable set of ordinary preferences. Other first-person statements enter the encrypted weekly review without an interruption.
-4. In a new Claude chat, type `Plan a flight`. On this AI's first disclosure, choose **Review in Wallet**, approve once and return to **Check Again**.
-5. In later new chats with that AI, bleib automatically adds the matching minimum after you pause typing and shows **Added from bleib · Undo**. You control Send. Undo restores the original draft only while it still matches. A receipt remains evidence of the earlier release.
+4. In a new Claude chat, type `Plan a flight`. On this AI's first disclosure, choose **Review in Wallet**, choose **Share everyday preferences with Claude automatically** and return to **Check Again**. **Allow Once** shares just this request and does not introduce the AI.
+5. In later new chats with that AI, bleib automatically adds the matching minimum after you pause typing and shows **Shared when added from bleib · Remove from Draft**. The line starts with **About me:** (**Über mich:** in German), contains only short facts, and sits before your unchanged request. You control Send. Remove from Draft removes only bleib’s line while the draft still matches. It preserves your words and cannot recall the provider’s earlier observation; the receipt remains.
 
-The empty chat supplies no request to match. bleib waits for your first draft instead of releasing a generic profile. **Use from bleib** remains available as an explicit alternative. It asks what you need and offers a preview.
+The empty chat supplies no request to match. bleib waits for your first draft instead of releasing a generic profile. **Use from bleib** remains available as an explicit alternative. It asks for your question and previews the exact About-me line followed by those words. Manual filling offers the same context removal.
 
-**Access → Always ask about these kinds** makes any kind private. Each sensitive disclosure asks again, including health, money, people and location. Old ongoing grants cannot bypass this. Optional rules continue to apply. The popup shows a weekly summary and at most one review reminder per seven days.
+**Access → Always ask about these kinds** makes any kind private. Each sensitive disclosure asks again, including health, money, people and location. Old ongoing grants cannot bypass this. Optional rules continue to apply. The popup shows the weekly summary and a pending weekly review. Reading it cannot dismiss the reminder; only an authenticated owner visit to Suggestions does.
 
 ## Import fallbacks and page changes
 
@@ -60,11 +62,11 @@ Open **Wallet → Connect Tools**. bleib checks known configuration paths, macOS
 
 ## Privacy and limitations
 
-The extension grants access to ChatGPT, Claude and Gemini only, plus native messaging to the local wallet. Its browser-local configuration contains a revocable pairing credential. Notes, maintenance history, consent and receipts stay encrypted in the wallet. Processing uses deterministic local rules.
+The extension grants access to ChatGPT, Claude and Gemini only, plus native messaging to the local wallet. Only derived per-site credentials persist, in the extension origin’s IndexedDB. The master credential never persists, and content scripts cannot read that database. Ordinary extension storage contains settings only. Notes, maintenance history, consent and receipts stay encrypted in the wallet. Processing uses deterministic local rules. Quiet capture follows a fresh uninterrupted sequence of trusted typing and requires the delayed draft to match; paste, IME composition and unsupported editing sequences do not qualify for automatic capture. Imports and AI replies never become quiet captures.
 
-Provider pages can read context as soon as it reaches their composer. A receipt records that release and does not establish whether you pressed Send or which model eventually processed it. Undo removes a draft addition and cannot recall a provider's earlier observation.
+Provider pages can read context as soon as it reaches their composer. A receipt records that release and does not establish whether you pressed Send or which model eventually processed it. Removing a draft addition cannot recall a provider's earlier observation. Each fact is limited to 12 words and 120 characters; the data line is limited to 280 characters. Closed ordinary fact values and a small set of factual templates are allowed. URLs, markup, code and instruction-like or unclassifiable facts are omitted, with the reason recorded in the receipt.
 
-A plain MCP client supplies its own question and destination declaration. Local filtering restricts the result but cannot establish that those words came from the person's original prompt. The browser path uses the actual draft. Real signed-in page variants and stock OS/keyring behavior remain release acceptance checks.
+A plain MCP client supplies its own question and destination declaration. Local filtering restricts the result but cannot establish that those words came from the person's original prompt. The browser path uses the actual draft. Real signed-in page variants and stock OS/keyring behavior remain release acceptance checks. The private owner socket trusts the operating-system account; run agents with arbitrary local command access under a separate account or sandbox. Credentialed MCP and browser callers cannot unlock, change rules or approve access.
 
 Provider-profile mirroring for phone apps is deferred. Account-wide custom instructions could reach those apps, but reliable writes, account binding and verified removal across all three providers are not established. A mirrored profile would reside with each provider.
 
@@ -94,3 +96,11 @@ npm run test:browser
 ```
 
 Tests use local fixtures. Production bundles have three provider host grants. The fixture builds use a separate loopback origin and are excluded from store packages.
+
+## Security release checklist
+
+- Claim `bleib@bleib.dev` on Firefox AMO before release; the manifest ID alone does not reserve it.
+- Sign and notarize the macOS helper, bundled runtime and app; verify actual user-presence and missing-item/cancellation behavior on supported macOS versions.
+- Test Linux passphrase setup, memory-only recovery, prototype migration, cancellation, locked startup and graphical upgrades.
+- Pair each browser profile again after the credential migration and choose automatic sharing explicitly for each AI.
+- Treat the page as untrusted presentation: the popover resists hostile CSS but page JavaScript can still hide/remove/restyle it. Pairing, permission decisions and manual Insert confirmations stay in owner/extension pages. In-page removal is not proof that sharing was recalled.

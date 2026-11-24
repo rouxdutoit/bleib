@@ -93,7 +93,7 @@ Phases execute in numeric order: 1 → 2 → 3
 **Depends on:** Phase 3
 **Success Criteria:**
 1. A person connects once, captures an ordinary preference quietly and can undo the saved fact.
-2. Each AI is introduced once, then receives only relevant ordinary context automatically after a durable receipt. Every sensitive disclosure asks again.
+2. Each AI has a separate explicit introduction choice; Allow Once remains single-use. Introduced AIs receive only relevant ordinary context automatically after a durable receipt. Every sensitive disclosure asks again.
 3. Supported memory pages add separately reviewable, attributed entries.
 4. A changed page pauses and the daily watcher reports drift or an authentication block.
 5. Offline browser and accessibility tests cover the supported flows.

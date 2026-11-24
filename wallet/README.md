@@ -1,6 +1,6 @@
 # bleib wallet
 
-bleib keeps your notes in an encrypted local wallet. bleib selects short relevant excerpts locally. You introduce each AI once, then ordinary excerpts flow automatically. Sensitive, private and uncertain content needs approval for each disclosure. Open **Receipts** to see what was shared.
+bleib keeps your notes in an encrypted local wallet. bleib selects short relevant excerpts locally. You can explicitly introduce each AI for automatic ordinary sharing; Allow Once stays limited to one request. Sensitive, private and uncertain content needs approval for each disclosure. Open **Receipts** to see what was shared.
 
 ## Try the core loop
 
@@ -50,13 +50,13 @@ Run these from the repository root on Linux or macOS with Node 20 or newer.
 
 Use the wallet from this checkout with the [Chrome and Firefox extension](../extension/README.md). Its browser-owned connection flow asks for one owner confirmation and completes without copying a pairing code. The native companion connects over the owner socket. Browser providers have separate consent in **Access**. A browser receipt records the draft text released to the named site.
 
-The Linux desktop package is built with `npm run build:desktop`. It bundles Node and uses Secret Service for unlock and recovery storage. The macOS app build uses a Keychain helper with user-presence controls and still needs native acceptance and signing. See the [desktop install and first-run guide](../extension/README.md).
+The Linux desktop package is built with `npm run build:desktop`. It bundles Node, shows recovery in a system dialog for off-device backup, and uses a passphrase dialog on Linux. It never automatically persists the recovery kit. The macOS app build uses a Keychain helper with user-presence controls and still needs native acceptance and signing. See the [desktop install and first-run guide](../extension/README.md).
 
 **Connect Tools** detects supported configurations and writes setup entries after confirmation. **Access** can mark any kind private. **Suggestions → Keep All** keeps sensitive or uncertain notes private. **What your AI saw** includes the weekly reassurance and memory-change history.
 
 ## Data and access
 
-The wallet stores encrypted Markdown and an encrypted journal under `~/.bleib/`. Each answer contains at most two locally matching excerpts, with no more than one per category. Automatic ordinary sharing follows the first disclosure to that paired AI and destination. Owner-private kinds, notes and uncertain classifications require fresh approval. Every receipt records the stated purpose. Optional remembered grants lapse after 90 days without a disclosure; ordinary automatic eligibility still follows the recorded AI introduction. Sensitive categories use single-request approval even when older ongoing grants exist. Approvals are made in the local page. Supported clients can show the link through elicitation.
+The wallet stores encrypted Markdown and an encrypted journal under `~/.bleib/`. Each answer contains at most two locally matching excerpts, with no more than one per category. Automatic ordinary sharing requires an explicit introduction for that AI and destination; receipt history never grants it. Owner-private kinds, notes and uncertain classifications require fresh approval. Every receipt records the stated purpose. Optional remembered grants lapse after 90 days without a disclosure; ordinary automatic eligibility still follows the recorded AI introduction. Sensitive categories use single-request approval even when older ongoing grants exist. Approvals are made in the local page. Supported clients can show the link through elicitation.
 
 Ordinary pairings produce declared receipts. Proxy pairings record the observed provider, host, model and exact request fingerprint. The receipt records the exact text prepared for release and is saved before handoff. The authenticated checkpoint detects missing receipted history. Comparing a complete restored snapshot with a previous export requires keeping that export separately. The wallet binds to IPv4 loopback. Treat other software running in your OS account as having the same access you do, and isolate agents that can execute arbitrary local commands.
 
@@ -71,3 +71,5 @@ npm run build
 npx playwright install chromium
 npm run test:browser
 ```
+
+Owner sessions expire after 30 minutes. HTTP cannot request OS/keychain unlock; open the desktop app or enter your passphrase. Every recovery export asks for the passphrase again. macOS uses a signed absolute companion and user-presence access control for its unlock item; native acceptance remains a release gate. Legacy desktop keyring material is removed only after an owner-confirmed, verified migration. The private owner socket trusts your OS account, so isolate agents that can execute arbitrary commands locally.

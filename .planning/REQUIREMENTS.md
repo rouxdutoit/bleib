@@ -51,7 +51,7 @@ Sources: `docs/BRIEF.md`, `docs/research/` (greenfield, Codex, teardowns 1–3; 
 The following replacement wording implements the founder's Phase 4 decision and is proposed for Claude's review.
 
 - [ ] **CONS-01**: bleib selects the locally relevant minimum and asks before the first actual disclosure to each paired AI and destination.
-- [ ] **CONS-02**: After introduction, ordinary relevant excerpts flow automatically, with an explicit automatic decision on each receipt. AI-supplied kinds or claims cannot make unrelated content eligible.
+- [ ] **CONS-02**: After a separate explicit introduction decision, ordinary relevant excerpts flow automatically, with an explicit automatic decision on each receipt. Allow Once and old receipt history never introduce an AI. AI-supplied kinds or claims cannot make unrelated content eligible.
 - [ ] **CONS-03**: Health, finances, people, location, owner-private kinds and notes, and uncertain classifications require fresh approval for each disclosure, including to hosted models. Existing ongoing grants cannot bypass this.
 - [ ] **CONS-04**: Rules are optional and owner-controlled. Agents cannot create, change or widen them.
 - [ ] **CONS-05**: Approval appears only for the cases above, through supported MCP elicitation or the local owner page. Weekly summaries and exact receipts provide routine reassurance.
@@ -99,14 +99,14 @@ The following replacement wording implements the founder's Phase 4 decision and 
 
 - **EXT-01**: Pair Chrome and Firefox to the encrypted local wallet with one-use owner-approved pairing and only the three provider host permissions.
 - **EXT-02**: Save confidently ordinary first-person facts locally with Undo and send sensitive or uncertain candidates to a review shown at most weekly.
-- **EXT-03**: Automatically insert the relevant minimum into a recognized new-chat draft after AI introduction, with Undo, fresh sensitive approvals and a durable exact-text receipt.
+- **EXT-03**: Automatically insert the relevant minimum into a recognized new-chat draft after AI introduction, as a bounded About me / Über mich data line, with honest context removal, fresh sensitive approvals, recorded omissions and a durable exact-text receipt.
 - **EXT-04**: Import supported visible provider memories as individually reviewable proposals with provider attribution and documented export and paste fallbacks.
 - **EXT-05**: Pause on changed or ambiguous pages, with a user-initiated report and no automatic submit or telemetry.
 - **EXT-06**: Ship Chrome and Firefox MV3 builds with English and German controls, light/dark appearance, and offline unit, fixture and accessibility coverage.
 - **EXT-07**: Run an opt-in daily provider watcher with dedicated sessions, stop on provider challenges, and file drift evidence for a reviewed agent-drafted fix.
 
 
-- **EXT-08**: Package the local runtime and native host with desktop setup and OS-backed unlock; verify recovery storage before initializing, and explain the need for off-device recovery and wallet backup.
+- **EXT-08**: Package the local runtime and native host with desktop setup and OS-backed unlock; confirm off-device recovery backup before initializing, and explain the need for off-device recovery and wallet backup.
 - **EXT-09**: Offer one first-run action to open all three provider memory pages and a batch review that retains uncertain and sensitive notes privately.
 - **EXT-10**: Merge normalized duplicates and supersede recognized captured fact slots, showing changes beside disclosure receipts and preserving disclosure evidence on Undo.
 - **EXT-11**: Detect supported installed AI tools and write existing setup entries after destination confirmation, preserving unrelated configuration and refusing conflicts.
