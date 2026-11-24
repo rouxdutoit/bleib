@@ -14,7 +14,8 @@ import { serveStdio } from './mcp.js';
 import { clientName, setupSnippet } from './setup.js';
 import { prepareKit } from './store.js';
 import { installBrowserHost, serveBrowserHost } from './native-host.js';
-import { openBrowser } from './open-browser.js';
+import { browserCodeInstructions, openBrowser } from './open-browser.js';
+import type { BrowserCode } from './owner-handoff.js';
 
 const help = `bleib — a local wallet for what you share with your AI
 
@@ -31,6 +32,7 @@ Usage: bleib [--home <directory>] <command>
   connect                               Redeem a pairing code for an agent credential
   setup <client> [--paired]             Print a client config. Enter a credential with --paired
   ui                                    Open the local wallet page
+  ui --browser-code                     Open the wallet with a one-time code
   browser-install chrome|firefox <id> [--browser-profile <directory>]
                                         Register the local browser connection
   revoke <agent-or-permission-id>        Revoke access
@@ -79,7 +81,8 @@ async function main(argv: string[]) {
   const { values, positionals } = parseArgs({
     args: argv, allowPositionals: true, options: {
       home: { type: 'string' }, background: { type: 'boolean' }, 'recovery-kit': { type: 'string' }, 'idle-minutes': { type: 'string' },
-      destination: { type: 'string' }, 'browser-profile': { type: 'string' }, 'via-proxy': { type: 'string' }, paired: { type: 'boolean' }, model: { type: 'string' }, help: { type: 'boolean', short: 'h' },
+      destination: { type: 'string' }, 'browser-profile': { type: 'string' }, 'via-proxy': { type: 'string' }, paired: { type: 'boolean' },
+      model: { type: 'string' }, 'browser-code': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     },
   });
   const [command, first, second] = positionals;
@@ -160,6 +163,13 @@ async function main(argv: string[]) {
       break;
     }
     case 'ui': {
+      if (values['browser-code']) {
+        if (!process.stderr.isTTY) throw new UserError('Open bleib from a terminal to display the browser code.');
+        const handoff = await callOwner(home, { action: 'ui', browserCode: true }) as BrowserCode;
+        process.stderr.write(browserCodeInstructions(handoff));
+        openBrowser(handoff.url);
+        break;
+      }
       const origin = walletOrigin(home);
       const address = await callOwner(home, { action: 'ui' }) as string;
       console.log(origin);

@@ -15,6 +15,7 @@ const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const output = process.env.BLEIB_BROWSER_SCREENSHOTS;
 let audits = 0;
 let handoffs = 0;
+let codeHandoffs = 0;
 
 async function audit(page, width, name) {
   const result = await new AxeBuilder({ page }).withTags(tags).analyze();
@@ -58,6 +59,20 @@ async function check(browser, width, colorScheme) {
       handoffs++;
     } finally {
       await handoffContext.close();
+    }
+    const codeContext = await browser.newContext({ viewport: { width, height: 900 }, colorScheme });
+    try {
+      const opener = await codeContext.newPage();
+      const { url, code } = await callOwner(home, { action: 'ui', browserCode: true });
+      await opener.goto(url);
+      await audit(opener, width, 'One-time browser code');
+      await opener.getByLabel('One-time browser code').fill(code);
+      await opener.getByRole('button', { name: 'Open Wallet' }).click();
+      await opener.getByRole('heading', { name: 'Your notes' }).waitFor();
+      assert.equal(opener.url(), origin + '/');
+      codeHandoffs++;
+    } finally {
+      await codeContext.close();
     }
     await wallet.importWorkspace(fixture, 'openclaw');
 
@@ -160,7 +175,7 @@ try {
   for (const width of [360, 1280]) {
     for (const colorScheme of ['light', 'dark']) await check(browser, width, colorScheme);
   }
-  console.log(`Chromium ${browser.version()} · ${audits} axe audits · ${handoffs} private browser handoffs · 0 violations`);
+  console.log(`Chromium ${browser.version()} · ${audits} axe audits · ${handoffs} private-file handoffs · ${codeHandoffs} one-time code handoffs · 0 violations`);
 } finally {
   await browser.close();
 }

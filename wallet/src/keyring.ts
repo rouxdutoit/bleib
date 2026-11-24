@@ -80,6 +80,14 @@ export async function showRecovery(contents: string) {
 }
 
 
+export async function showBrowserCode(contents: string) {
+  if (process.platform === 'linux') return command('/usr/bin/zenity',
+    ['--text-info', '--title', 'bleib', '--width', '460', '--height', '220'], contents);
+  const resources = process.env.BLEIB_DESKTOP_RESOURCES;
+  if (!resources || !isAbsolute(resources)) throw new UserError('Open the signed bleib desktop application.');
+  return command(join(resources, 'bleib-keychain'), ['show-browser-code'], contents);
+}
+
 export async function desktopDialog(args: string[]) {
   if (process.platform === 'linux') return command('/usr/bin/zenity', args);
   const title = 'bleib';

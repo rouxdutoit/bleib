@@ -3,10 +3,11 @@ import { join } from 'node:path';
 import { callBrowser, callOwner, startDaemon } from './daemon.js';
 import { hasRotatedIdentity, prepareRecovery, recoveryKit, replacementRecovery } from './store.js';
 import { UserError } from './domain.js';
-import { desktopDialog, desktopPassphrase, showRecovery, Keyring } from './keyring.js';
+import { desktopDialog, desktopPassphrase, showBrowserCode, showRecovery, Keyring } from './keyring.js';
 import { installBrowserHost } from './native-host.js';
 import { installStartup } from './desktop-startup.js';
-import { openBrowser } from './open-browser.js';
+import { browserCodeInstructions, openBrowser } from './open-browser.js';
+import type { BrowserCode } from './owner-handoff.js';
 
 async function initialize(home: string) {
   const setup = await prepareRecovery(home);
@@ -100,7 +101,9 @@ export async function desktop(home: string, cli: string, background = false) {
       if (process.platform === 'darwin' && saveSystemUnlock && passphrase) await keyring.store('unlock', passphrase);
       await writeFile(join(home, 'desktop-security-v2'), '2\n', { mode: 0o600 });
       await integrations(home, cli);
-      openBrowser(await callOwner(home, { action: 'ui' }) as string);
+      const handoff = await callOwner(home, { action: 'ui', browserCode: true }) as BrowserCode;
+      openBrowser(handoff.url);
+      await showBrowserCode(browserCodeInstructions(handoff));
     }
   } catch (error) {
     await daemon?.close();

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -6,7 +6,8 @@ import { secret, UserError } from './domain.js';
 
 const lifetime = 60_000;
 const filename = /^\.owner-open-[0-9a-f-]{36}\.html$/;
-type Ticket = { path: string; expires: number; timer: NodeJS.Timeout };
+type Ticket = { path?: string; expires: number; timer: NodeJS.Timeout };
+export type BrowserCode = { url: string; code: string };
 
 export async function clearAbandonedHandoffs(home: string) {
   const files = (await readdir(home)).filter(name => filename.test(name));
@@ -18,13 +19,24 @@ export class OwnerHandoff {
 
   constructor(private home: string, private origin: string, private now: () => number) {}
 
-  async issue() {
+  private remember(token: string, path?: string) {
     if (this.tickets.size >= 16) throw new UserError('Too many browser windows are opening. Try again in a minute.');
-    const token = secret();
-    const path = join(this.home, `.owner-open-${randomUUID()}.html`);
     const pending = { path, expires: this.now() + lifetime,
       timer: setTimeout(() => { void this.take(token); }, lifetime).unref() };
     this.tickets.set(token, pending);
+    return pending;
+  }
+
+  issueCode(): BrowserCode {
+    const token = randomBytes(8).toString('hex').toUpperCase();
+    this.remember(token);
+    return { url: this.origin + '/open', code: token.replace(/(.{4})(?!$)/g, '$1-') };
+  }
+
+  async issue() {
+    const token = secret();
+    const path = join(this.home, `.owner-open-${randomUUID()}.html`);
+    const pending = this.remember(token, path);
     const url = this.origin + '/open#' + token;
     try {
       await writeFile(path, `<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">
@@ -46,7 +58,7 @@ export class OwnerHandoff {
     if (!ticket) return false;
     this.tickets.delete(token);
     clearTimeout(ticket.timer);
-    await this.remove(ticket.path);
+    if (ticket.path) await this.remove(ticket.path);
     return ticket.expires > this.now();
   }
 

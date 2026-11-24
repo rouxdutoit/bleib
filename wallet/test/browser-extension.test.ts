@@ -8,6 +8,7 @@ import { browserCredential, type BrowserCommand } from '../src/browser-memory.js
 import { callBrowser, callOwner, startDaemon } from '../src/daemon.js';
 import { prepareKit } from '../src/store.js';
 import { handoff } from './owner-handoff.js';
+import type { BrowserCode } from '../src/owner-handoff.js';
 
 const pass = 'offline browser fixture passphrase';
 const caller = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/';
@@ -188,5 +189,31 @@ describe('local extension boundary', () => {
     await daemon.wallet.lock();
     await daemon.wallet.unlock(pass);
     expect((await locked.redeem()).headers.get('set-cookie')).toBeNull();
+  });
+
+  it('redeems a private browser code only once by same-origin POST and expires unused codes', async () => {
+    const issue = () => callOwner(home, { action: 'ui', browserCode: true }) as Promise<BrowserCode>;
+    const handoff = await issue();
+    expect(handoff.url).toBe(daemon.origin + '/open');
+    const page = await fetch(handoff.url);
+    expect(page.headers.get('set-cookie')).toBeNull();
+    expect(await page.text()).not.toContain(handoff.code);
+
+    const redeem = ({ url, code }: BrowserCode, headers: Record<string, string> = {}) => fetch(url, {
+      method: 'POST', redirect: 'manual',
+      headers: { Origin: daemon.origin, 'Content-Type': 'application/x-www-form-urlencoded', ...headers },
+      body: new URLSearchParams({ code: code.toLowerCase().replaceAll('-', ' ') }),
+    });
+    expect((await redeem(handoff, { 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403);
+    const opened = await redeem(handoff);
+    expect(opened.status).toBe(303);
+    expect(opened.headers.get('set-cookie')).toContain('HttpOnly');
+    expect((await redeem(handoff)).status).toBe(400);
+    const expiring = await issue();
+    now += 60_001;
+    expect((await redeem(expiring)).status).toBe(400);
+    const locked = await issue();
+    await daemon.wallet.lock();
+    expect((await redeem(locked)).headers.get('set-cookie')).toBeNull();
   });
 });

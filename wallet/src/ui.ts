@@ -70,6 +70,11 @@ const optionsForKind = (selected: string) => kinds.map(kind =>
 
 const field = (session: Session) => `<input type="hidden" name="csrf" value="${session.csrf}">`;
 
+const browserCodeForm = `<script defer src="/open.js"></script>
+<form class="card" method="post"><label for="browser-code">One-time browser code</label>
+<input id="browser-code" name="code" type="password" autocomplete="off" maxlength="32" required>
+<button class="primary">Open Wallet</button></form><p><a href="/">Unlock with your passphrase</a></p>`;
+
 export class Browser {
   private sessions = new Map<string, Session>();
   private handoff: OwnerHandoff;
@@ -84,8 +89,8 @@ export class Browser {
     this.auth = new BrowserAuth(now);
   }
 
-  openFromCli() {
-    return this.handoff.issue();
+  openFromCli(browserCode = false) {
+    return browserCode ? this.handoff.issueCode() : this.handoff.issue();
   }
 
   beginConnection() {
@@ -141,6 +146,29 @@ export class Browser {
     return session;
   }
 
+  private async redeemHandoff(req: IncomingMessage, res: ServerResponse) {
+    if (req.headers.origin !== this.origin || !typeIs(req, 'application/x-www-form-urlencoded') ||
+        req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') {
+      return text(res, 403, 'This request was blocked.');
+    }
+    const form = new URLSearchParams(await body(req, 128));
+    const code = form.get('code')?.replace(/[ -]/g, '').toUpperCase();
+    const ticket = code === undefined ? form.get('ticket') : /^[0-9A-F]{16}$/.test(code) ? code : null;
+    const version = this.lockVersion;
+    if (ticket && await this.handoff.take(ticket)) {
+      const { unlocked } = await this.wallet.ownerStatus();
+      if (version === this.lockVersion) {
+        this.createSession(res, unlocked, true);
+        res.setHeader('Referrer-Policy', 'no-referrer');
+        return redirect(res, '/');
+      }
+    }
+    if (code !== undefined) return page(res, 'Open bleib',
+      '<p role="alert">Open bleib again to get a new browser code.</p>' + browserCodeForm, 400);
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    return redirect(res, '/');
+  }
+
   async handle(req: IncomingMessage, res: ServerResponse, path: string) {
     res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
     res.setHeader('Referrer-Policy', 'strict-origin');
@@ -164,21 +192,7 @@ if (/^[A-Za-z0-9_-]{43}$/.test(token)) {
     }
     if (req.method !== 'GET' && req.method !== 'POST') return text(res, 405, 'Method not allowed.');
 
-    if (path === '/open') {
-      if (req.method === 'GET') return page(res, 'Opening bleib', '<script defer src="/open.js"></script><p><a href="/">Go to the wallet</a></p>');
-      res.setHeader('Referrer-Policy', 'no-referrer');
-      if (req.headers.origin !== this.origin || !typeIs(req, 'application/x-www-form-urlencoded') ||
-          req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') {
-        return text(res, 403, 'This request was blocked.');
-      }
-      const ticket = new URLSearchParams(await body(req, 128)).get('ticket') ?? '';
-      const version = this.lockVersion;
-      if (await this.handoff.take(ticket)) {
-        const { unlocked } = await this.wallet.ownerStatus();
-        if (version === this.lockVersion) this.createSession(res, unlocked, true);
-      }
-      return redirect(res, '/');
-    }
+    if (path === '/open') return req.method === 'GET' ? page(res, 'Open bleib', browserCodeForm) : this.redeemHandoff(req, res);
     if (req.method === 'GET' && path === '/open.js') {
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
       return res.end(`const ticket = location.hash.slice(1); history.replaceState(null, '', location.pathname);
@@ -186,7 +200,7 @@ if (/^[A-Za-z0-9_-]{43}$/.test(ticket)) {
   const form = document.createElement('form'); form.method = 'POST';
   const token = document.createElement('input'); token.type = 'hidden'; token.name = 'ticket'; token.value = ticket;
   form.append(token); document.body.append(form); form.submit();
-} else { location.replace('/'); }`);
+}`);
     }
 
     const query = new URL(req.url ?? '/', this.origin).searchParams;

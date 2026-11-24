@@ -8,8 +8,8 @@ import { callOwner, startDaemon } from '../src/daemon.js';
 import { desktop } from '../src/desktop.js';
 import { unseal } from '../src/crypto.js';
 
-const mocks = vi.hoisted(() => ({ dialog: vi.fn(), phrase: vi.fn(), recovery: vi.fn(), clear: vi.fn(), legacy: vi.fn(), legacyRecovery: vi.fn(), host: vi.fn(), startup: vi.fn(), spawn: vi.fn() }));
-vi.mock('../src/keyring.js', () => ({ desktopDialog: mocks.dialog, desktopPassphrase: mocks.phrase, showRecovery: mocks.recovery,
+const mocks = vi.hoisted(() => ({ dialog: vi.fn(), phrase: vi.fn(), recovery: vi.fn(), browserCode: vi.fn(), clear: vi.fn(), legacy: vi.fn(), legacyRecovery: vi.fn(), host: vi.fn(), startup: vi.fn(), spawn: vi.fn() }));
+vi.mock('../src/keyring.js', () => ({ desktopDialog: mocks.dialog, desktopPassphrase: mocks.phrase, showRecovery: mocks.recovery, showBrowserCode: mocks.browserCode,
   Keyring: class { clearLegacy = mocks.clear; legacyUnlock = mocks.legacy; legacyRecoveryExists = mocks.legacyRecovery; read = mocks.legacy; store = vi.fn(); } }));
 vi.mock('../src/native-host.js', () => ({ installBrowserHost: mocks.host }));
 vi.mock('../src/desktop-startup.js', () => ({ installStartup: mocks.startup }));
@@ -163,16 +163,18 @@ it('does not require Secret Service for an already migrated Linux wallet', async
   expect(mocks.host).toHaveBeenCalledOnce();
 });
 
-it('passes only a private file address to the browser opener', async () => {
-  await writeFile(join(home, 'desktop-security-v2'), '2\n');
-  mocks.phrase.mockResolvedValue(oldPhrase);
-  await desktop(home, '/synthetic/cli.js');
-  expect(mocks.spawn).toHaveBeenCalledOnce();
-  const [file] = mocks.spawn.mock.calls[0]![1] as string[];
-  const html = await readFile(new URL(file!), 'utf8');
-  expect(file).toMatch(/^file:.*\/\.owner-open-[a-f0-9-]+\.html$/);
-  expect(file).not.toContain(/\/open#([\w-]{43})/.exec(html)![1]);
-});
+it.each([['linux', '/usr/bin/xdg-open'], ['darwin', '/usr/bin/open']])(
+  'passes only a loopback URL to the %s browser opener and displays the code privately', async (platform, command) => {
+    vi.stubGlobal('process', new Proxy(process, { get(target, key) { return key === 'platform' ? platform : Reflect.get(target, key); } }));
+    await writeFile(join(home, 'desktop-security-v2'), '2\n');
+    mocks.phrase.mockResolvedValue(oldPhrase);
+    await desktop(home, '/synthetic/cli.js');
+    const url = daemon.origin + '/open';
+    expect(mocks.spawn).toHaveBeenCalledExactlyOnceWith(command, [url], { stdio: 'ignore', detached: true });
+    expect(mocks.browserCode.mock.calls[0]![0]).toMatch(/\n[0-9A-F]{4}(?:-[0-9A-F]{4}){3}\n$/);
+    expect(mocks.browserCode.mock.calls[0]![0]).toContain(url);
+    expect((await readdir(home)).some(name => name.startsWith('.owner-open-'))).toBe(false);
+  });
 
 
 it('cleans up an orphaned prototype recovery item only after verified off-device migration', async () => {

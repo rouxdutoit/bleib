@@ -18,6 +18,15 @@ import AppKit
 // This helper is signed with the containing application, so the keychain controls its access.
 @MainActor func main() async throws {
     let args = CommandLine.arguments
+    if args.count == 2 && args[1] == "show-browser-code" {
+        let contents = String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        let alert = NSAlert()
+        alert.messageText = "bleib"
+        alert.informativeText = contents
+        alert.addButton(withTitle: "OK")
+        _ = alert.runModal()
+        return
+    }
     if args.count == 2 && args[1] == "show-recovery" {
         let contents = String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8) ?? ""
         let alert = NSAlert()
