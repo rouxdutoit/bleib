@@ -61,7 +61,15 @@ function merged(client: ReturnType<typeof clientName>, before: string, snippet: 
     document.setIn(route, source.getIn(route));
     return document.toString();
   }
-  const document = JSON.parse(before || '{}') as Record<string, unknown>;
+  let document: Record<string, unknown>;
+  try {
+    document = JSON.parse(before || '{}') as Record<string, unknown>;
+  } catch {
+    throw new UserError('The client configuration could not be read.');
+  }
+  if (!document || typeof document !== 'object' || Array.isArray(document)) {
+    throw new UserError('The client configuration must contain an object.');
+  }
   const source = JSON.parse(snippet) as Record<string, unknown>;
   let target = document;
   let value = source;
@@ -86,7 +94,10 @@ export async function writeClientConnection(client: ReturnType<typeof clientName
   const after = merged(client, before.bytes?.toString('utf8') ?? '', snippet);
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   if ((await realpath(dirname(path))) !== root && !(await realpath(dirname(path))).startsWith(root + '/')) throw new UserError('The client configuration directory changed.');
-  const lock = await open(path + '.bleib-lock', 'wx', 0o600);
+  const lock = await open(path + '.bleib-lock', 'wx', 0o600).catch(error => {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new UserError('Another bleib connection is being saved.');
+    throw error;
+  });
   const temp = path + '.bleib-' + randomUUID();
   try {
     if ((await snapshot(path, root)).digest !== digest) throw new UserError('The client configuration changed before saving.');
