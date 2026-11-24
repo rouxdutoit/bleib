@@ -13,12 +13,14 @@ const envelopeSchema = z.object({
   nonce: z.string().regex(/^[0-9a-f]{24}$/),
   tag: z.string().regex(/^[0-9a-f]{32}$/),
   identity: z.string().regex(/^[0-9a-f]{148}$/),
+  storage: z.literal('rotated').optional(),
 });
 
 type Envelope = z.infer<typeof envelopeSchema>;
 const derive = promisify<Buffer, Buffer, number, Parameters<typeof scrypt>[3], Buffer>(scrypt);
 const parameters = { N: 2 ** 17, r: 8, p: 1, maxmem: 256 * 1024 ** 2 };
-const binding = (recipient: string) => Buffer.from(`bleib wallet identity v1\0${recipient}`);
+const binding = (recipient: string, storage?: Envelope['storage']) =>
+  Buffer.from(`bleib wallet identity v1\0${recipient}${storage ? '\0' + storage : ''}`);
 
 function checkPassphrase(passphrase: string) {
   if (passphrase.length < 12 || Buffer.byteLength(passphrase) > 1024) {
@@ -35,7 +37,7 @@ async function deriveKey(passphrase: string, salt: Buffer) {
   }
 }
 
-export async function wrapIdentity(identity: string, passphrase: string): Promise<Envelope> {
+export async function wrapIdentity(identity: string, passphrase: string, storage?: Envelope['storage']): Promise<Envelope> {
   checkPassphrase(passphrase);
   const recipient = await identityToRecipient(identity);
   const salt = randomBytes(16);
@@ -43,11 +45,11 @@ export async function wrapIdentity(identity: string, passphrase: string): Promis
   const key = await deriveKey(passphrase, salt);
   try {
     const cipher = createCipheriv('aes-256-gcm', key, nonce);
-    cipher.setAAD(binding(recipient));
+    cipher.setAAD(binding(recipient, storage));
     const encrypted = Buffer.concat([cipher.update(identity, 'utf8'), cipher.final()]);
     return {
       version: 1, recipient, salt: salt.toString('hex'), nonce: nonce.toString('hex'),
-      tag: cipher.getAuthTag().toString('hex'), identity: encrypted.toString('hex'),
+      tag: cipher.getAuthTag().toString('hex'), identity: encrypted.toString('hex'), storage,
     };
   } finally {
     key.fill(0);
@@ -61,7 +63,7 @@ export async function unwrapIdentity(envelope: Envelope, passphrase: string) {
   const key = await deriveKey(passphrase, Buffer.from(envelope.salt, 'hex'));
   try {
     const cipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.nonce, 'hex'));
-    cipher.setAAD(binding(envelope.recipient));
+    cipher.setAAD(binding(envelope.recipient, envelope.storage));
     cipher.setAuthTag(Buffer.from(envelope.tag, 'hex'));
     const plaintext = Buffer.concat([cipher.update(Buffer.from(envelope.identity, 'hex')), cipher.final()]);
     try {

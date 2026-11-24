@@ -47,3 +47,12 @@ it('does not report unavailable legacy Secret Service as a missing item', async 
   await expect(ring.legacyUnlock()).rejects.toThrow('could not finish');
   await expect(ring.legacyRecoveryExists()).rejects.toThrow('could not finish');
 });
+
+it('can resume legacy cleanup when an item has already been removed', async () => {
+  const ring = new Keyring('/wallet', 'linux');
+  control.code = 1;
+  await expect(ring.clearLegacy()).resolves.toBeUndefined();
+  expect(control.args.map(args => args.at(-1))).toEqual(['recovery', 'unlock']);
+  control.error = 'Secret Service is unavailable';
+  await expect(ring.clearLegacy()).rejects.toThrow('could not finish');
+});

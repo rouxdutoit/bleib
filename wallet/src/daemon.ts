@@ -24,6 +24,9 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('unlock'), passphrase: z.string().max(1024) }),
   z.object({ action: z.literal('lock') }),
   z.object({ action: z.literal('recover'), identity: z.string().max(100), passphrase: z.string().max(1024) }),
+  z.strictObject({ action: z.literal('migrate'), identity: z.string().regex(/^AGE-SECRET-KEY-1[A-Z0-9]{58}$/),
+    oldPassphrase: z.string().max(1024), newPassphrase: z.string().max(1024) }),
+  z.strictObject({ action: z.literal('finish-migration') }),
   z.object({ action: z.literal('import'), path: z.string().max(4096), dialect: z.enum(['openclaw', 'hermes']) }),
   z.object({ action: z.literal('pair'), name: z.string().max(100), destination: z.string().max(115), model: z.string().max(100).optional(), proxy: z.enum(['openai', 'anthropic']).optional() }),
   z.object({ action: z.literal('redeem'), code: pairingCode }).strict(),
@@ -48,6 +51,8 @@ async function runOwner(wallet: Wallet, browser: Browser, req: IncomingMessage, 
     case 'unlock': value = await wallet.unlock(cmd.passphrase); break;
     case 'lock': value = await wallet.lock(); break;
     case 'recover': value = await wallet.recover(cmd.identity, cmd.passphrase); break;
+    case 'migrate': value = await wallet.migrate(cmd.oldPassphrase, cmd.identity, cmd.newPassphrase); break;
+    case 'finish-migration': value = await wallet.finishMigration(); break;
     case 'import': value = await wallet.importWorkspace(cmd.path, cmd.dialect); break;
     case 'pair': value = await wallet.pair(cmd.name, cmd.destination, cmd.model, cmd.proxy); break;
     case 'redeem': value = await wallet.redeem(cmd.code); break;
@@ -219,7 +224,7 @@ async function callSocket(home: string, path: '/owner' | '/extension', input: Ow
         }
       });
     });
-    req.setTimeout(15_000, () => req.destroy());
+    if (input.action !== 'migrate' && input.action !== 'finish-migration') req.setTimeout(15_000, () => req.destroy());
     req.on('error', () => reject(new UserError('Start bleib serve in another terminal, then try again.')));
     req.end(packet);
   });

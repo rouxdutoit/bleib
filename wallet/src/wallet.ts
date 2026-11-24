@@ -152,6 +152,17 @@ export class Wallet {
     });
   }
 
+  migrate(oldPassphrase: string, identity: string, newPassphrase: string) {
+    return this.serial(async () => {
+      await Store.rotate(this.home, oldPassphrase, identity, newPassphrase);
+      this.close();
+    });
+  }
+
+  finishMigration() {
+    return this.owner(() => Store.eraseSupersededData(this.home));
+  }
+
   private owner<T>(action: (state: Store, now: number) => Promise<T> | T, authorize?: OwnerGuard) {
     return this.serial(() => {
       if (!this.#state || (authorize && !authorize())) throw new UserError('Unlock the wallet first.');

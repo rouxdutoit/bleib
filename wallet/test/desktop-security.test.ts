@@ -1,10 +1,12 @@
 import { mkdtemp, readFile, rm, writeFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { prepareKit, prepareRecovery, Store } from '../src/store.js';
-import { startDaemon } from '../src/daemon.js';
+import { callOwner, startDaemon } from '../src/daemon.js';
 import { desktop } from '../src/desktop.js';
+import { unseal } from '../src/crypto.js';
 
 const mocks = vi.hoisted(() => ({ dialog: vi.fn(), phrase: vi.fn(), recovery: vi.fn(), clear: vi.fn(), legacy: vi.fn(), legacyRecovery: vi.fn(), host: vi.fn(), startup: vi.fn(), spawn: vi.fn() }));
 vi.mock('../src/keyring.js', () => ({ desktopDialog: mocks.dialog, desktopPassphrase: mocks.phrase, showRecovery: mocks.recovery,
@@ -47,14 +49,72 @@ it('holds recovery only in memory before the person confirms an external backup'
 });
 
 it('migrates an old wallet before deleting its only legacy unlock and recovery items', async () => {
+  const oldIdentity = /Recovery key: (\S+)/.exec(await readFile(join(root, 'kit'), 'utf8'))![1]!;
+  await daemon.wallet.unlock(oldPhrase);
+  await daemon.wallet.importWorkspace(fileURLToPath(new URL('fixtures/openclaw', import.meta.url)), 'openclaw');
+  const { code } = await daemon.wallet.pair('Test AI', 'local');
+  const { credential } = await daemon.wallet.redeem(code);
+  const question = { purpose: 'Choose tea', question: 'Which tea?', kinds: ['preferences' as const] };
+  const pending = await daemon.wallet.ask(credential, question);
+  if (pending.state !== 'approval_required') throw new Error('Expected one approval');
+  await daemon.wallet.approve(pending.grant_request_id, 'once', false);
+  await daemon.wallet.ask(credential, question);
+  const notes = await daemon.wallet.entries();
+  const receipts = await daemon.wallet.receipts();
+  expect(receipts).toHaveLength(1);
   mocks.clear.mockImplementation(async () => {
     expect(mocks.recovery).toHaveBeenCalledOnce();
-    const verified = await Store.unlock(home, newPhrase);
-    verified.close();
+    expect(await daemon.wallet.receipts()).toEqual(receipts);
+    expect(await daemon.wallet.verifyReceipts()).toMatchObject({ count: 1, head: receipts[0]!.hash });
+    expect((await daemon.wallet.entries()).map(note => note.id)).toEqual(notes.map(note => note.id));
+    await expect(readdir(join(home, 'journal'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(readdir(join(home, 'entries'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
   await desktop(home, '/synthetic/cli.js');
   expect(mocks.clear).toHaveBeenCalledOnce();
   expect(await readFile(join(home, 'desktop-security-v2'), 'utf8')).toBe('2\n');
+  const newIdentity = /Recovery key: (\S+)/.exec(mocks.recovery.mock.calls[0]![0])![1]!;
+  expect(newIdentity).not.toBe(oldIdentity);
+  const data = join(home, 'rotated-data');
+  for (const folder of ['entries', 'journal']) {
+    for (const file of await readdir(join(data, folder))) {
+      const ciphertext = await readFile(join(data, folder, file));
+      await expect(unseal(oldIdentity, ciphertext)).rejects.toThrow();
+      expect(await unseal(newIdentity, ciphertext)).toBeTruthy();
+    }
+  }
+  const head = await readFile(join(data, 'receipt-head.age'));
+  await expect(unseal(oldIdentity, head)).rejects.toThrow();
+  await expect(callOwner(home, { action: 'recover', identity: oldIdentity, passphrase: oldPhrase })).rejects.toThrow('does not belong');
+  await callOwner(home, { action: 'recover', identity: newIdentity, passphrase: oldPhrase });
+  await daemon.wallet.unlock(oldPhrase);
+  expect(await daemon.wallet.receipts()).toEqual(receipts);
+}, 15_000);
+
+it('resumes legacy cleanup after rotation without displaying a second recovery kit', async () => {
+  mocks.clear.mockRejectedValueOnce(new Error('Keyring unavailable'));
+  await expect(desktop(home, '/synthetic/cli.js')).rejects.toThrow('Keyring unavailable');
+  expect(mocks.recovery).toHaveBeenCalledOnce();
+  mocks.legacy.mockClear();
+  await desktop(home, '/synthetic/cli.js');
+  expect(mocks.legacy).not.toHaveBeenCalled();
+  expect(mocks.clear).toHaveBeenCalledTimes(2);
+  expect(mocks.recovery).toHaveBeenCalledOnce();
+});
+
+it('keeps the original generation and keyring when re-encryption fails before publication', async () => {
+  await daemon.wallet.unlock(oldPhrase);
+  await daemon.wallet.importWorkspace(fileURLToPath(new URL('fixtures/openclaw', import.meta.url)), 'openclaw');
+  const path = join(home, 'entries', (await readdir(join(home, 'entries')))[0]!);
+  const original = await readFile(path);
+  const envelope = await readFile(join(home, 'identity.json'), 'utf8');
+  await writeFile(path, 'damaged');
+  await expect(desktop(home, '/synthetic/cli.js')).rejects.toThrow('could not complete');
+  expect(mocks.clear).not.toHaveBeenCalled();
+  expect(await readFile(join(home, 'identity.json'), 'utf8')).toBe(envelope);
+  await writeFile(path, original);
+  await desktop(home, '/synthetic/cli.js');
+  expect(mocks.clear).toHaveBeenCalledOnce();
 });
 
 it('preserves legacy keys and disk access when migration is cancelled', async () => {

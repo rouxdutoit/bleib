@@ -10,6 +10,8 @@ import type { Agent, Approval, Entry, Grant, Pairing, Proposal, Receipt, MemoryC
 export const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT';
 const exists = (error: unknown) => (error as NodeJS.ErrnoException).code === 'EEXIST';
 const walletFile = (home: string) => join(home, 'identity.json');
+const rotatedData = (home: string) => join(home, 'rotated-data');
+const readEnvelope = async (home: string) => parseEnvelope(await readFile(walletFile(home), 'utf8'));
 
 async function syncDirectory(directory: string) {
   const handle = await open(directory, 'r');
@@ -61,9 +63,16 @@ function recoveryText(identity: string, word = '') {
 }
 
 export async function recoveryKit(home: string, passphrase: string) {
-  const envelope = parseEnvelope(await readFile(walletFile(home), 'utf8'));
+  const envelope = await readEnvelope(home);
   return recoveryText(await unwrapIdentity(envelope, passphrase));
 }
+
+export async function replacementRecovery() {
+  const identity = await generateIdentity();
+  return { identity, contents: recoveryText(identity) };
+}
+
+export const hasRotatedIdentity = async (home: string) => (await readEnvelope(home)).storage === 'rotated';
 
 export async function prepareRecovery(home: string) {
   if (await initialized(home)) throw new UserError('A wallet already exists here.');
@@ -113,12 +122,12 @@ async function requirePrivateHome(home: string) {
 }
 
 export async function recover(home: string, identity: string, passphrase: string) {
-  const previous = parseEnvelope(await readFile(walletFile(home), 'utf8'));
+  const previous = await readEnvelope(home);
   if (!/^AGE-SECRET-KEY-1[A-Z0-9]{58}$/.test(identity) ||
       await identityToRecipient(identity).catch(() => '') !== previous.recipient) {
     throw new UserError('This recovery kit does not belong to the wallet.');
   }
-  const envelope = await wrapIdentity(identity, passphrase);
+  const envelope = await wrapIdentity(identity, passphrase, previous.storage);
   await publish(walletFile(home), JSON.stringify(envelope), true);
 }
 
@@ -173,9 +182,10 @@ export class Store {
   }
 
   static async unlock(home: string, passphrase: string, beforeCommit?: BeforeCommit) {
-    const envelope = parseEnvelope(await readFile(walletFile(home), 'utf8'));
+    const envelope = await readEnvelope(home);
     const identity = await unwrapIdentity(envelope, passphrase);
-    const store = new Store(home, identity, envelope.recipient, beforeCommit);
+    const data = envelope.storage === 'rotated' ? rotatedData(home) : home;
+    const store = new Store(data, identity, envelope.recipient, beforeCommit);
     try {
       const checkpoint = await store.replay();
       if (checkpoint?.count !== store.receipts.size) await store.writeReceiptHead();
@@ -184,6 +194,39 @@ export class Store {
       store.close();
       throw new UserError('The wallet history could not be verified.');
     }
+  }
+
+  static async rotate(home: string, oldPassphrase: string, identity: string, newPassphrase: string) {
+    const previous = await readEnvelope(home);
+    if (previous.storage) throw new UserError('The wallet already has a replacement recovery key.');
+    const oldIdentity = await unwrapIdentity(previous, oldPassphrase);
+    const envelope = await wrapIdentity(identity, newPassphrase, 'rotated');
+    if (previous.recipient === envelope.recipient) throw new UserError('Choose a new recovery key for this wallet.');
+    const data = rotatedData(home);
+    // Only the envelope selects live data, so an interrupted staging directory can be rebuilt.
+    await rm(data, { recursive: true, force: true });
+    await mkdir(data, { mode: 0o700 });
+    await mkdir(join(data, 'entries'), { mode: 0o700 });
+    await mkdir(join(data, 'journal'), { mode: 0o700 });
+    await syncDirectory(home);
+    const source = new Store(home, oldIdentity, previous.recipient);
+    const target = new Store(data, identity, envelope.recipient);
+    try {
+      await source.copyHistory(target);
+      await target.verifyReceipts();
+      await publish(walletFile(home), JSON.stringify(envelope), true);
+    } finally {
+      source.close();
+      target.close();
+    }
+  }
+
+  static async eraseSupersededData(home: string) {
+    if (!await hasRotatedIdentity(home)) throw new UserError('Finish replacing the recovery key first.');
+    for (const name of ['entries', 'journal', 'receipt-head.age']) {
+      await rm(join(home, name), { recursive: true, force: true });
+    }
+    await syncDirectory(home);
   }
 
   close() {
@@ -227,7 +270,26 @@ export class Store {
     await publish(this.receiptHeadPath, bytes, true);
   }
 
-  private async replay() {
+  private async copyHistory(target: Store) {
+    const copied = new Map<string, Pick<Entry, 'digest' | 'file'>>();
+    await this.replay(async change => {
+      if (!change.entries) return target.commit(change);
+      const entries = [];
+      for (const entry of change.entries) {
+        let replacement = copied.get(entry.file);
+        if (!replacement) {
+          const { digest, file } = await target.putEntry(entry, await this.readEntry(entry));
+          replacement = { digest, file };
+          copied.set(entry.file, replacement);
+        }
+        entries.push({ ...entry, ...replacement });
+      }
+      await target.commit({ ...change, entries });
+    });
+    await target.writeReceiptHead();
+  }
+
+  private async replay(onChange?: (change: Change) => Promise<void>) {
     const checkpoint = await this.readReceiptHead();
     let checkpointMatched = !checkpoint || checkpoint.count === 0;
     const dir = join(this.home, 'journal');
@@ -240,6 +302,7 @@ export class Store {
           !equal(this.mac(transaction), mac)) throw new Error('Journal authentication failed');
       if (!checkpoint && transaction.receiptCheckpoint) throw new Error('Receipt checkpoint is missing');
       this.apply(transaction, mac);
+      await onChange?.(transaction.change);
       if (checkpoint?.count === this.receipts.size && checkpoint.hash === this.lastReceipt) checkpointMatched = true;
     }
     if (!checkpointMatched) throw new Error('Receipt history differs from its checkpoint');

@@ -1,7 +1,7 @@
 import { readFile, writeFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { callOwner, startDaemon } from './daemon.js';
-import { prepareRecovery, recoveryKit } from './store.js';
+import { callBrowser, callOwner, startDaemon } from './daemon.js';
+import { hasRotatedIdentity, prepareRecovery, recoveryKit, replacementRecovery } from './store.js';
 import { UserError } from './domain.js';
 import { desktopDialog, desktopPassphrase, showRecovery, Keyring } from './keyring.js';
 import { installBrowserHost } from './native-host.js';
@@ -35,9 +35,11 @@ async function integrations(home: string, cli: string) {
 
 async function unlockDetails(home: string, keyring: Keyring, exists: boolean, background: boolean) {
   const secured = await stat(join(home, 'desktop-security-v2')).then(() => true, () => false);
-  const migrate = exists && !secured && !background;
+  const needsSetup = exists && !secured && !background;
+  const resumeMigration = needsSetup && await hasRotatedIdentity(home);
+  const migrate = needsSetup && !resumeMigration;
   let legacy: string | undefined;
-  let cleanupLegacy = false;
+  let cleanupLegacy = resumeMigration;
   if (migrate) {
     await desktopDialog(['--question', '--title', 'bleib', '--text', /^de/i.test(process.env.LANG || '')
       ? 'Sichere deinen Wiederherstellungsschlüssel außerhalb dieses Geräts und wähle eine eigene Passphrase, bevor bleib die alten Schlüsselbundeinträge entfernt.'
@@ -47,18 +49,27 @@ async function unlockDetails(home: string, keyring: Keyring, exists: boolean, ba
     if (legacy) await recoveryKit(home, legacy).catch(() => { legacy = undefined; });
   }
   let passphrase: string | undefined;
-  let saveSystemUnlock = !exists || migrate;
+  let saveSystemUnlock = !exists || needsSetup;
   if (!background) {
     if (legacy) passphrase = legacy;
     else if (!exists) passphrase = await initialize(home);
     else {
-      const remembered = process.platform === 'darwin' ? await keyring.read('unlock') : undefined;
+      const remembered = process.platform === 'darwin' && !resumeMigration ? await keyring.read('unlock') : undefined;
       passphrase = remembered || await desktopPassphrase();
       if (!remembered) saveSystemUnlock = true;
     }
   }
   if (!background && !passphrase) throw new UserError('Enter your passphrase to unlock the wallet.');
-  return { passphrase, migrate, cleanupLegacy, saveSystemUnlock };
+  return { passphrase, migrate, resumeMigration, cleanupLegacy, saveSystemUnlock };
+}
+
+async function migrateWallet(home: string, oldPassphrase: string) {
+  const newPassphrase = await desktopPassphrase();
+  const kit = await replacementRecovery();
+  await showRecovery(kit.contents);
+  await callOwner(home, { action: 'migrate', identity: kit.identity, oldPassphrase, newPassphrase });
+  await callOwner(home, { action: 'unlock', passphrase: newPassphrase });
+  return newPassphrase;
 }
 
 export async function desktop(home: string, cli: string, background = false) {
@@ -69,9 +80,10 @@ export async function desktop(home: string, cli: string, background = false) {
   });
   if (background && !exists) return;
   const details = await unlockDetails(home, keyring, exists, background);
-  const { migrate, cleanupLegacy, saveSystemUnlock } = details;
+  const { migrate, resumeMigration, cleanupLegacy, saveSystemUnlock } = details;
   let { passphrase } = details;
-  const connected = await callOwner(home, passphrase ? { action: 'unlock', passphrase } : { action: 'ui' }).then(() => true, error => {
+  const connection = passphrase ? callOwner(home, { action: 'unlock', passphrase }) : callBrowser(home, { action: 'wallet' });
+  const connected = await connection.then(() => true, error => {
     if (error instanceof UserError && error.message.startsWith('Start bleib serve')) return false;
     throw error;
   });
@@ -81,13 +93,8 @@ export async function desktop(home: string, cli: string, background = false) {
     if (passphrase) await daemon.wallet.unlock(passphrase);
   }
   try {
-    if (migrate && passphrase) {
-      const kit = await recoveryKit(home, passphrase);
-      await showRecovery(kit);
-      passphrase = await desktopPassphrase();
-      await callOwner(home, { action: 'recover', identity: /Recovery key: (\S+)/.exec(kit)![1]!, passphrase });
-      await callOwner(home, { action: 'unlock', passphrase });
-    }
+    if (migrate && passphrase) passphrase = await migrateWallet(home, passphrase);
+    if (migrate || resumeMigration) await callOwner(home, { action: 'finish-migration' });
     if (!background) {
       if (cleanupLegacy) await keyring.clearLegacy();
       if (process.platform === 'darwin' && saveSystemUnlock && passphrase) await keyring.store('unlock', passphrase);

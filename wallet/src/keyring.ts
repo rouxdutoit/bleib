@@ -12,7 +12,7 @@ function command(executable: string, args: string[], input?: string) {
     child.on('error', () => reject(new UserError('Your system keyring could not be opened.')));
     child.on('close', code => code === 0 ? resolve(Buffer.concat(buffers).toString('utf8'))
       : code === 3 && executable.endsWith('/bleib-keychain') && args[0] === 'lookup' ||
-        code === 1 && executable === '/usr/bin/secret-tool' && args[0] === 'lookup' && !errorBytes ? resolve('')
+        code === 1 && executable === '/usr/bin/secret-tool' && ['lookup', 'clear'].includes(args[0]!) && !errorBytes ? resolve('')
       : reject(new UserError('Your system keyring could not finish that step.')));
     child.stdin.on('error', () => {});
     child.stdin.end(input);
