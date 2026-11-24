@@ -1,0 +1,61 @@
+import type { Kind } from './domain.js';
+
+export const cleanFact = (text: string) => text.normalize('NFKC').trim().replace(/\s+/gu, ' ').replace(/[.!]$/, '').toLowerCase();
+
+const sensitive = /\b(health|doctor|dentist|allerg\w*|diagnos\w*|medication|therapy|salary|income|bank|debt|mortgage|tax|partner|spouse|family|child\w*|parents?|address|email|phone|password|passphrase|token|secret|api key|recovery|gesund\w*|arzt|zahnarzt|allergie\w*|medikament\w*|gehalt|konto|steuer\w*|familie|kinder|adresse|passwort|kennwort)\b/iu;
+const transient = /\b(today|tonight|this time|right now|for now|if|unless|heute|diesmal|gerade|wenn|falls)\b/iu;
+const topics = {
+  travel: /\b(trip|travel|flight|flights|fly|seat|seats|aisle|window|train|rail|hotel|hotels|holiday|vacation|reise\w*|flug\w*|gangplatz|fensterplatz|zug|bahn|urlaub)\b/iu,
+  drink: /\b(tea|coffee|drink|drinks|jasmine|mint|oolong|chamomile|tee|kaffee|trink\w*)\b/iu,
+  food: /\b(food|meal|meals|menu|recipe|recipes|dinner|vegetarian|vegan|eat|spicy|chocolate|essen|rezept\w*|vegetar\w*|vegan\w*|scharf\w*)\b/iu,
+  health: /\b(health|doctor|dentist|allerg\w*|medication|therapy|gesund\w*|arzt|zahnarzt|allergie\w*)\b/iu,
+  money: /\b(finance\w*|salary|income|bank|budget|mortgage|tax|debt|gehalt|konto|steuer\w*)\b/iu,
+  location: /\b(live|lives|moved|based|hometown|location|wohn\w*|umgezogen|ort)\b/iu,
+  work: /\b(work|project|code|coding|office|team|employer|job|program\w*|arbeit\w*|projekt\w*)\b/iu,
+  people: /\b(partner|spouse|family|child\w*|parents?|familie|kinder|beziehung\w*)\b/iu,
+  contact: /\b(email|phone|contact|address|telefon|kontakt|adresse)\b/iu,
+  format: /\b(metric|units|concise|brief|bullets|language|tone|format|metrisch\w*|einheiten|kurz|stichpunkte|sprache)\b/iu,
+};
+type Topic = keyof typeof topics;
+const primary = (text: string) => (Object.keys(topics) as Topic[]).filter(topic => topics[topic].test(text));
+const topicKinds: Partial<Record<Topic, Kind[]>> = {
+  travel: ['preferences', 'activities'], drink: ['preferences'], food: ['preferences'],
+  health: ['health', 'private', 'schedule'], money: ['finances', 'private'],
+  location: ['location', 'private'], work: ['work', 'education', 'private'],
+  people: ['relationships', 'private'], contact: ['contact', 'private'],
+  format: ['preferences'],
+};
+
+export function relevance(request: string, line: string, kind: Kind) {
+  const wanted = primary(request);
+  if (wanted.length) {
+    return wanted.some(topic => topics[topic].test(line) && topicKinds[topic]?.includes(kind));
+  }
+  const ignored = new Set(['prefer', 'preferred', 'preferences', 'like', 'likes', 'always', 'share', 'all', 'memory', 'context', 'information', 'need', 'want']);
+  const terms = request.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+  return terms.some(term => !ignored.has(term) && new RegExp(`(?:^|[^\\p{L}\\p{N}])${term}(?:$|[^\\p{L}\\p{N}])`, 'iu').test(line));
+}
+
+const seat = /^(?:i prefer|ich bevorzuge) (?:an? |einen? )?(aisle seats?|window seats?|gangplatz|fensterplatz)[.!]?$/iu;
+const residence = /^(?:i (?:live in|moved to)|ich (?:wohne (?:jetzt )?in|bin nach)) ([\p{L}][\p{L} -]{1,60})(?: gezogen)?[.!]?$/iu;
+const everyday = /^(?:(?:i (?:prefer|like|love|avoid|always choose)|my (?:preferred|favorite|favourite) (?:tea|coffee|drink|food|seat|format) is|ich (?:bevorzuge|mag|meide)) [\p{L}\p{N}][\p{L}\p{N} ,’'–-]{2,96}|i(?: am|['’]m) (?:a )?(?:vegetarian|vegan)|ich (?:bin|esse) (?:vegetarier(?:in)?|veganer(?:in)?|vegetarisch|vegan))[.!]?$/iu;
+
+const ordinaryValues = /^(?:(?:aisle|window) seats?|(?:green|black|mint|peppermint|chamomile|oolong|jasmine|cold|hot|iced|decaf|herbal) tea|tea|coffee|dark chocolate|quiet (?:hotels|rooms)|rail travel|train travel|metric units|short answers|grünen? tee|eiskalten? tee|tee|kaffee|einen? gangplatz|einen? fensterplatz|gangplatz|fensterplatz|kurze antworten)$/iu;
+
+function ordinaryPreference(content: string) {
+  const value = content.replace(/[.!]$/, '').replace(/^(?:i (?:prefer|like|love|avoid)|ich (?:bevorzuge|mag|meide)) /iu, '');
+  return ordinaryValues.test(value) || /^(?:my (?:preferred|favorite|favourite) tea is (?:jasmine|mint|oolong|saffron|cardamom)|i(?: am|['’]m) (?:a )?(?:vegetarian|vegan)|ich (?:bin|esse) (?:vegetarier(?:in)?|veganer(?:in)?|vegetarisch|vegan))[.!]?$/iu.test(content);
+}
+
+export function assessFact(content: string): { kind: Kind; automatic: boolean; slot?: string } {
+  if (content.length > 240 || /[\p{Cc}\p{Cf}]/u.test(content)) return { kind: 'private', automatic: false };
+  if (residence.test(content)) return { kind: 'location', automatic: false, slot: 'residence' };
+  const automatic = !sensitive.test(content) && !transient.test(content) &&
+    everyday.test(content) && ordinaryPreference(content) && primary(content).some(topic => ['travel', 'drink', 'food', 'format'].includes(topic));
+  return { kind: automatic ? 'preferences' : 'private', automatic,
+    ...(seat.test(content) ? { slot: 'seat' } : /^(?:i prefer .*tea|my (?:preferred|favorite|favourite) tea is .+|ich bevorzuge .*tee)[.!]?$/iu.test(content) ? { slot: 'tea' } : {}) };
+}
+
+export function safeExcerpt(line: string, kind: Kind) {
+  return kind === 'preferences' && assessFact(line).automatic;
+}

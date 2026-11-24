@@ -1,3 +1,5 @@
+import { installedClients, writeClientConnection } from './client-connect.js';
+import { clientName } from './setup.js';
 import { randomUUID } from 'node:crypto';
 import {
   askSchema, canonical, credentialPattern, destination, equal, kinds, kindSchema, normalize,
@@ -10,6 +12,7 @@ import { classifyMemory, splitPastedMemory, type MemoryApp } from './paste.js';
 import { blocked, constraints, parseRule } from './policy.js';
 import { exportReceipts } from './receipt-export.js';
 import { summarize } from './summary.js';
+import { assessFact, cleanFact } from './local-memory.js';
 import { browserCredential, browserSites, draftProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
 
 const tenMinutes = 10 * 60 * 1000;
@@ -44,7 +47,8 @@ function currentGrant(store: Store, scope: Scope, now: number, sensitive: boolea
       if (!grant.purpose || grant.purpose === scope.purpose) return grant;
       continue;
     }
-    if (grant.duration === 'always' && now - grant.lastUsed >= grantLifetime) continue;
+    if ((grant.duration === 'always' || grant.duration === 'automatic') && now - grant.lastUsed >= grantLifetime) continue;
+    if (sensitive && grant.duration !== 'once') continue;
     if (sensitive && !grant.sensitive) continue;
     const preview = grant.consumePreview;
     if (grant.duration === 'once' && (!preview || preview.expires <= now ||
@@ -184,6 +188,30 @@ export class Wallet {
     });
   }
 
+  installedClients(authorize?: OwnerGuard) {
+    return this.owner(() => installedClients(), authorize);
+  }
+
+  connectClient(name: string, digest: string, place: string, cli: string, authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const client = clientName(name);
+      const detected = (await installedClients()).find(item => item.client === client && item.digest === digest);
+      if (!detected) throw new UserError('Refresh the installed tools before connecting.');
+      const credential = secret();
+      const agent: Agent = { id: randomUUID(), name: detected.name, destination: destination(place),
+        credentialHash: sha256(credential), revoked: false };
+      await store.commit({ agents: [agent] });
+      try {
+        await writeClientConnection(client, digest, { home: this.home, origin: this.origin, credential,
+          executable: process.execPath, cli });
+      } catch (error) {
+        await store.commit({ agents: [{ ...agent, revoked: true }] });
+        throw error;
+      }
+      return { name: agent.name, connectedAt: new Date(now).toISOString() };
+    }, authorize);
+  }
+
   pair(name: string, place: string, model?: string, protocol?: ProxyProtocol) {
     return this.owner(async (state, now) => {
       const cleanName = name.trim();
@@ -276,8 +304,8 @@ export class Wallet {
       const parsed = askSchema.parse(input);
       const ask = { ...parsed, kinds: [...new Set(parsed.kinds)].sort() };
       const now = this.now();
-      if (blocked(store.rules.values(), agent, ask)) return { state: 'denied' };
       const projection = await project(store, ask, now);
+      if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' };
       const request = requestKey(ask);
       const fingerprint = previewKey(projection);
       const consent = this.consent(store, agent, ask, projection, now);
@@ -306,10 +334,19 @@ export class Wallet {
     const needed: Kind[] = [];
     const request = requestKey(ask);
     const fingerprint = previewKey(projection);
-    for (const kind of ask.kinds) {
-      const grant = currentGrant(store, scopeFor(agent, kind, ask.purpose), now,
+    const introduced = [...store.receipts.values()].some(receipt => receipt.agent_id === agent.id &&
+      receipt.destination === agent.destination.value);
+    for (const kind of projection.releasedKinds) {
+      let grant = currentGrant(store, scopeFor(agent, kind, ask.purpose), now,
         projection.sensitiveKinds.includes(kind), request, fingerprint);
       if (grant?.duration === 'denied') return;
+      const withdrawn = [...store.grants.values()].some(item => item.withdrawn && sameScope(item, scopeFor(agent, kind, ask.purpose)));
+      if (!grant && introduced && !withdrawn && !projection.sensitiveKinds.includes(kind)) {
+        const id = `automatic:${agent.id}:${kind}`;
+        if (store.grants.get(id)?.revoked) return;
+        grant = { ...scopeFor(agent, kind, ask.purpose), id, duration: 'automatic',
+          sensitive: false, lastUsed: now, revoked: false };
+      }
       if (grant) grants.set(kind, grant);
       else needed.push(kind);
     }
@@ -348,10 +385,10 @@ export class Wallet {
   previewBrowser(input: Extract<BrowserCommand, { action: 'preview' }>) {
     const { credential, site } = input;
     return this.withAgent(browserCredential(credential, site), async (store, agent) => {
-      const ask = { purpose: browserPurpose, kinds: [input.ask.kind], question: input.ask.question };
+      const ask = { purpose: browserPurpose, kinds: input.ask.kind ? [input.ask.kind] : [...kinds], question: input.ask.question };
       const now = this.now();
-      if (blocked(store.rules.values(), agent, ask)) return { state: 'denied' } as const;
       const projection = draftProjection(await project(store, ask, now));
+      if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' } as const;
       const consent = this.consent(store, agent, ask, projection, now);
       if (!consent) return { state: 'denied' } as const;
       const fingerprint = previewKey(projection);
@@ -381,10 +418,11 @@ export class Wallet {
       if (!preview || preview.agentId !== agent.id) return { state: 'stale' } as const;
       this.#browserPreviews.delete(ticket);
       const { ask } = preview;
-      if (preview.expires <= now || blocked(store.rules.values(), agent, ask)) return { state: 'stale' } as const;
+      if (preview.expires <= now) return { state: 'stale' } as const;
       const projection = draftProjection(await project(store, ask, now));
       const consent = this.consent(store, agent, ask, projection, now);
-      if (!projection.content || previewKey(projection) !== preview.fingerprint || !consent || consent.needed.length) {
+      if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds }) ||
+          !projection.content || previewKey(projection) !== preview.fingerprint || !consent || consent.needed.length) {
         return { state: 'stale' } as const;
       }
       const { grants } = consent;
@@ -394,12 +432,96 @@ export class Wallet {
     }, site);
   }
 
+  async quietBrowser(input: Extract<BrowserCommand, { action: 'quiet' }>) {
+    const shown = await this.previewBrowser({ action: 'preview', credential: input.credential,
+      site: input.site, ask: { question: input.request } });
+    if (shown.state !== 'preview') return shown;
+    return this.releaseBrowser({ action: 'release', credential: input.credential, site: input.site, ticket: shown.ticket });
+  }
+
+  reviewStatus(credential: string) {
+    return this.serial(async () => {
+      const store = this.#state;
+      if (!store) return { state: 'locked' };
+      const permitted = (Object.keys(browserSites) as BrowserSite[]).some(site =>
+        [...store.agents.values()].some(agent => !agent.revoked &&
+          equal(agent.credentialHash, sha256(browserCredential(credential, site)))));
+      if (!permitted) return { state: 'denied' };
+      const count = [...store.proposals.values()].filter(item => !item.status).length;
+      const due = this.now() - store.reviewShownAt >= 7 * 24 * 60 * 60_000 ? count : 0;
+      if (due) await store.commit({ reviewShownAt: this.now() });
+      const summary = summarize(store.receipts.values(), this.now());
+      return { state: 'ready', count: due, summary: summary.summary + ' ' + summary.reassurance };
+    });
+  }
+
+  async keepAllProposals(authorize?: OwnerGuard) {
+    const pending = await this.proposals(authorize);
+    for (const item of pending) {
+      await this.decideProposal(item.id, 'save', undefined, authorize, assessFact(item.content).automatic);
+    }
+  }
+
+  markReviewSeen(authorize?: OwnerGuard) {
+    return this.owner(store => store.commit({ reviewShownAt: this.now() }), authorize);
+  }
+
+  memoryChanges(authorize?: OwnerGuard) {
+    return this.owner(store => [...store.memoryChanges.values()].reverse().map(event => ({ ...event,
+      title: store.entries.get(event.entry.id)?.title ?? event.entry.id,
+      previousTitle: event.previous && store.entries.get(event.previous.id)?.title })), authorize);
+  }
+
+  private async saveCaptured(store: Store, agent: Agent, content: string) {
+    const assessment = assessFact(content);
+    const time = new Date(this.now()).toISOString();
+    for (const entry of store.entries.values()) {
+      if (!entry.supersededBy && cleanFact(splitMarkdown(await store.readEntry(entry)).body) === cleanFact(content)) {
+        return { state: 'duplicate' as const };
+      }
+    }
+    const id = randomUUID();
+    const previous = assessment.slot && [...store.entries.values()].find(entry =>
+      entry.slot === assessment.slot && !entry.supersededBy && entry.automaticCapture && !entry.ownerOnly);
+    const markdown = formatMemory(content, { source: { origin: 'chat', basis: 'provided', at: time } },
+      { id, title: proposalTitle({ content } as Proposal), kind: assessment.kind,
+        sensitive: false, updated: time, created: time });
+    const entry = await store.putEntry({ id, title: content.slice(0, 80), kind: assessment.kind,
+      sensitive: false, version: 1, automaticCapture: true, captureAgentId: agent.id, slot: assessment.slot }, markdown);
+    await store.commit({ entries: [entry, ...(previous ? [{ ...previous, supersededBy: id }] : [])],
+      memoryChanges: [{ id: randomUUID(), time, action: previous ? 'superseded' : 'saved', entry: { id, version: 1 },
+        ...(previous ? { previous: { id: previous.id, version: previous.version } } : {}) }] });
+    return { state: 'saved' as const, id };
+  }
+
+  undoCapture(input: Extract<BrowserCommand, { action: 'undo-save' }>) {
+    return this.withAgent(browserCredential(input.credential, input.site), async (store, agent) => {
+      const entry = store.entries.get(input.id);
+      if (!entry || entry.captureAgentId !== agent.id || !entry.automaticCapture || entry.version !== 1 || entry.supersededBy) {
+        return { state: 'stale' } as const;
+      }
+      const event = [...store.memoryChanges.values()].find(item => item.entry.id === entry.id && item.action !== 'undo');
+      const previous = event?.previous && store.entries.get(event.previous.id);
+      if (previous && (previous.version !== event!.previous!.version || previous.supersededBy !== entry.id)) {
+        return { state: 'stale' } as const;
+      }
+      await store.commit({ entries: [{ ...entry, supersededBy: 'undone' },
+        ...(previous ? [{ ...previous, supersededBy: undefined }] : [])],
+        memoryChanges: [{ id: randomUUID(), time: new Date(this.now()).toISOString(), action: 'undo',
+          entry: { id: entry.id, version: entry.version }, ...(event?.previous ? { previous: event.previous } : {}) }] });
+      return { state: 'undone' } as const;
+    }, input.site);
+  }
+
   proposeBrowser(input: Extract<BrowserCommand, { action: 'propose' | 'import' }>) {
     const { credential, site } = input;
     return this.withAgent(browserCredential(credential, site), async (store, agent) => {
       const app = browserSites[site].name;
+      if (input.action === 'propose' && assessFact(input.note).automatic && !store.privateKinds.has('preferences')) {
+        return this.saveCaptured(store, agent, input.note);
+      }
       const candidates: ProposedNote[] = input.action === 'propose'
-        ? [{ content: input.note, kind: 'preferences', reason: `Saved from your ${app} draft.`, browserCapture: true }]
+        ? [{ content: input.note, kind: assessFact(input.note).kind, reason: `Saved from your ${app} draft.`, browserCapture: true }]
         : input.entries.map(content => ({ ...classifyMemory(content), pastedFrom: app, reason: `Provided by ${app} memory.` }));
       const known = new Set([...store.proposals.values()].filter(item => input.action === 'import'
         ? item.pastedFrom === app : item.agentId === agent.id && item.browserCapture).map(item => normalize(item.content)));
@@ -444,9 +566,9 @@ export class Wallet {
       grant_ids: grantIds, content: projection.content, content_digest: sha256(projection.content),
       decisions: projection.releasedKinds.map(kind => {
         const { id, duration, decidedAt } = grants.get(kind)!;
-        return { kind, grant_id: id, mode: duration === 'once' ? 'once' : 'always', decided_at: decidedAt };
+        return { kind, grant_id: id, mode: duration === 'automatic' ? 'automatic' : duration === 'once' ? 'once' : 'always', decided_at: decidedAt };
       }),
-      entries: projection.entries, prev_hash: previous,
+      sensitive_kinds: projection.sensitiveKinds, entries: projection.entries, prev_hash: previous,
     };
     return { ...body, hash: sha256(canonical(body)) };
   }
@@ -498,17 +620,18 @@ export class Wallet {
           replacements.push(unavailableProjection);
           continue;
         }
-        if (reference.agentId !== agent.id || blocked(store.rules.values(), agent, reference.ask)) {
+        if (reference.agentId !== agent.id) {
           return { state: 'reference_unavailable' } as const;
         }
         const { ask } = reference;
         const projection = await project(store, ask, now);
         const fingerprint = previewKey(projection);
-        if (fingerprint !== reference.fingerprint) return { state: 'reference_unavailable' } as const;
-        const grants = new Map<Kind, Grant>();
-        for (const [index, kind] of ask.kinds.entries()) {
-          const grant = currentGrant(store, scopeFor(agent, kind, ask.purpose), now, projection.sensitiveKinds.includes(kind),
-            requestKey(ask), fingerprint);
+        if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds }) || fingerprint !== reference.fingerprint) return { state: 'reference_unavailable' } as const;
+        const consent = this.consent(store, agent, ask, projection, now);
+        if (!consent || consent.needed.length) return { state: 'reference_unavailable' } as const;
+        const { grants } = consent;
+        for (const [index, kind] of projection.releasedKinds.entries()) {
+          const grant = grants.get(kind);
           if (!grant || grant.duration === 'denied' || grant.id !== reference.grants[index] ||
               (grant.duration === 'once' && consumed.has(grant.id))) return { state: 'reference_unavailable' } as const;
           if (grant.duration === 'once') consumed.add(grant.id);
@@ -537,6 +660,14 @@ export class Wallet {
       }
       return { state: 'forwarded', dispatch: dispatch(payload) } as const;
     });
+  }
+
+  privateKinds(authorize?: OwnerGuard) {
+    return this.owner(store => [...store.privateKinds], authorize);
+  }
+
+  markPrivateKinds(values: unknown[], authorize?: OwnerGuard) {
+    return this.owner(store => store.commit({ privateKinds: [...new Set(values.map(value => kindSchema.parse(value)))] }), authorize);
   }
 
   rules(authorize?: OwnerGuard) {
@@ -582,21 +713,21 @@ export class Wallet {
     return this.owner((store, now) => summarize(store.receipts.values(), now), authorize);
   }
 
-  approve(id: string, choice: 'once' | 'always' | 'no', confirmed: boolean, authorize?: OwnerGuard) {
+  approve(id: string, choice: 'once' | 'always' | 'no', _confirmed: boolean, authorize?: OwnerGuard) {
     return this.owner(async (store, now) => {
       const approval = store.approvals.get(id);
       const agent = approval && store.agents.get(approval.agentId);
       if (!approval || approval.decided || approval.expires <= now || !agent || agent.revoked) {
         throw new UserError('This request is no longer active.');
       }
-      if (blocked(store.rules.values(), agent, approval.ask)) throw new UserError('A wallet rule blocks this request.');
+      if (blocked(store.rules.values(), agent, { ...approval.ask, kinds: approval.releasedKinds })) throw new UserError('A wallet rule blocks this request.');
       const base = await project(store, approval.ask, now);
       const projection = agent.browserSite ? draftProjection(base) : base;
       if (previewKey(projection) !== approval.fingerprint) {
         throw new UserError('The notes changed. Ask the agent to send a new request.');
       }
-      if (choice === 'always' && approval.needed.some(kind => approval.sensitiveKinds.includes(kind)) && !confirmed) {
-        throw new UserError('Confirm ongoing access to sensitive information, or choose Allow once.');
+      if (choice === 'always' && approval.sensitiveKinds.length) {
+        throw new UserError('Allow sensitive information once for this request.');
       }
       const grants = [];
       for (const kind of approval.needed) {
@@ -670,16 +801,29 @@ export class Wallet {
         throw new UserError('Enter a title and keep the note between 1 character and 128 KiB.');
       }
 
+      const sensitive = sensitiveKind(kind) || !assessFact(content).automatic;
+      for (const current of store.entries.values()) {
+        if (!current.supersededBy && current.kind === kind &&
+            cleanFact(splitMarkdown(await store.readEntry(current)).body) === cleanFact(content)) {
+          await store.commit({ proposals: [{ ...item, status: 'saved' }] });
+          return;
+        }
+      }
       const entryId = randomUUID();
       const time = new Date(now).toISOString();
-      const sensitive = sensitiveKind(kind);
       const metadata = {
         source: { origin: item.pastedFrom ? 'import' : item.browserCapture ? 'chat' : 'agent', basis: 'provided', at: item.time },
         ...(item.pastedFrom ? { x_import: { format: item.pastedFrom } } : {}),
       };
       const markdown = formatMemory(content, metadata, { id: entryId, title, kind, sensitive, updated: time, created: time });
-      const entry = await store.putEntry({ id: entryId, title, kind, sensitive, version: 1, ownerOnly: !(item.browserCapture && share) }, markdown);
-      await store.commit({ entries: [entry], proposals: [{ ...item, status: 'saved' }] });
+      const assessment = assessFact(content);
+      const previous = assessment.slot && [...store.entries.values()].find(entry => entry.slot === assessment.slot && !entry.supersededBy);
+      const entry = await store.putEntry({ id: entryId, title, kind, sensitive, version: 1,
+        ownerOnly: !(share && assessment.automatic && !sensitive), slot: assessment.slot }, markdown);
+      await store.commit({ entries: [entry, ...(previous ? [{ ...previous, supersededBy: entryId }] : [])],
+        ...(previous ? { memoryChanges: [{ id: randomUUID(), time, action: 'superseded' as const,
+          entry: { id: entryId, version: 1 }, previous: { id: previous.id, version: previous.version } }] } : {}),
+        proposals: [{ ...item, status: 'saved' }] });
     }, authorize);
   }
 
@@ -697,14 +841,14 @@ export class Wallet {
           item.ask.kinds.includes(grant.kind) &&
           (grant.duration !== 'denied' || !grant.purpose || normalize(item.ask.purpose) === grant.purpose)));
       await store.commit({
-        ...(grant ? { grants: [{ ...grant, revoked: true }] } : agent ? { agents: [{ ...agent, revoked: true }] } : {}),
+        ...(grant ? { grants: [{ ...grant, revoked: true, withdrawn: true }] } : agent ? { agents: [{ ...agent, revoked: true }] } : {}),
         approvals: approvals.map(item => ({ ...item, decided: true })),
       });
     }, authorize);
   }
 
   entries(authorize?: OwnerGuard) {
-    return this.owner(store => Array.from(store.entries.values()), authorize);
+    return this.owner(store => Array.from(store.entries.values()).filter(entry => !entry.supersededBy), authorize);
   }
 
   entry(id: string, authorize?: OwnerGuard) {

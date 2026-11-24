@@ -1,3 +1,4 @@
+import { relevance, safeExcerpt } from './local-memory.js';
 import { constants } from 'node:fs';
 import { lstat, open, readdir, realpath, stat } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
@@ -175,7 +176,7 @@ export async function project(store: Store, ask: Ask, now: number): Promise<Prev
   const terms = [...new Set(query.filter(word => word.length > 1 && !stopWords.has(word)))];
   const matching = new Map<Kind, { entry: Entry; line: string; score: number }>();
   for (const entry of store.entries.values()) {
-    if (entry.ownerOnly || !ask.kinds.includes(entry.kind)) continue;
+    if (entry.ownerOnly || entry.supersededBy || !ask.kinds.includes(entry.kind)) continue;
     const { body, metadata } = splitMarkdown(await store.readEntry(entry));
     if (metadata.lifecycle === 'archived' || metadata.lifecycle === 'stale' ||
         dateExpired(metadata.valid_until, now, true) || dateExpired(metadata.expires, now) ||
@@ -193,18 +194,20 @@ export async function project(store: Store, ask: Ask, now: number): Promise<Prev
       if (fence || !eligibleLine(trimmed)) continue;
       const line = trimmed.replace(/^(?:[-*+] |\d+\. )/, '');
       const tokens = new Set(words(line));
-      const score = terms.filter(term => tokens.has(term)).length + (ask.question ? 0 : 1);
+      const score = relevance(ask.question || ask.purpose, line, entry.kind)
+        ? 1 + terms.filter(term => tokens.has(term)).length : 0;
       if (score > (matching.get(entry.kind)?.score ?? 0)) matching.set(entry.kind, { entry, line, score });
     }
   }
   const selected = ask.kinds.flatMap(kind => {
     const match = matching.get(kind);
     return match ? [match] : [];
-  });
+  }).sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id)).slice(0, 2);
   return {
     content: selected.map(item => item.line).join('\n'),
     entries: selected.map(({ entry: { id, version } }) => ({ id, version })),
     releasedKinds: selected.map(item => item.entry.kind),
-    sensitiveKinds: ask.kinds.filter(kind => sensitiveKind(kind) || matching.get(kind)?.entry.sensitive),
+    sensitiveKinds: selected.filter(item => store.privateKinds.has(item.entry.kind) || sensitiveKind(item.entry.kind) || item.entry.sensitive ||
+      !safeExcerpt(item.line, item.entry.kind)).map(item => item.entry.kind),
   };
 }

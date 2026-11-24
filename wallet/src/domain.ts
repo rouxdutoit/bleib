@@ -15,7 +15,7 @@ export const labels: Record<Kind, string> = {
   credentials: 'Credentials', private: 'Unsorted private notes',
 };
 export const sensitiveKind = (kind: Kind) =>
-  ['health', 'finances', 'relationships', 'credentials', 'private'].includes(kind);
+  ['health', 'finances', 'relationships', 'location', 'contact', 'identity', 'credentials', 'private'].includes(kind);
 
 export const kindSchema = z.enum(kinds);
 export const askSchema = z.object({
@@ -60,6 +60,10 @@ export interface Entry extends EntryRef {
   kind: Kind;
   sensitive: boolean;
   sourceId?: string;
+  slot?: string;
+  supersededBy?: string;
+  automaticCapture?: true;
+  captureAgentId?: string;
 }
 
 export interface Pairing {
@@ -82,11 +86,12 @@ export interface Agent {
 export interface Scope { agentId: string; kind: Kind; destination: string; purpose?: string }
 export interface Grant extends Scope {
   id: string;
-  duration: 'once' | 'always' | 'denied';
+  duration: 'once' | 'always' | 'automatic' | 'denied';
   sensitive: boolean;
   lastUsed: number;
   decidedAt?: string;
   revoked: boolean;
+  withdrawn?: true;
   consumePreview?: { request: string; fingerprint: string; expires: number };
 }
 export interface Preview {
@@ -120,7 +125,7 @@ export interface Receipt {
   destination_basis: 'declared' | 'observed';
   destination_host?: string;
   outbound_digest?: string;
-  decisions?: { kind: Kind; grant_id: string; mode: 'once' | 'always'; decided_at?: string }[];
+  decisions?: { kind: Kind; grant_id: string; mode: 'once' | 'always' | 'automatic'; decided_at?: string }[];
   provider: string | null;
   model: string | null;
   purpose: string;
@@ -129,6 +134,7 @@ export interface Receipt {
   grant_ids: string[];
   content: string;
   content_digest: string;
+  sensitive_kinds?: Kind[];
   entries: EntryRef[];
   prev_hash: string | null;
   hash: string;
@@ -156,4 +162,12 @@ export function canonical(value: unknown): string {
   const record = value as Record<string, unknown>;
   return `{${Object.keys(record).sort().filter(key => record[key] !== undefined)
     .map(key => `${JSON.stringify(key)}:${canonical(record[key])}`).join(',')}}`;
+}
+
+export interface MemoryChange {
+  id: string;
+  time: string;
+  action: 'saved' | 'superseded' | 'undo';
+  entry: { id: string; version: number };
+  previous?: { id: string; version: number };
 }

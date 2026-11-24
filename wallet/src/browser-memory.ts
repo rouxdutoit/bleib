@@ -13,14 +13,19 @@ const credential = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const pairingCode = z.string().regex(/^[A-Za-z0-9_-]{24}$/);
 const note = z.string().trim().min(2).max(8000).refine(value => !/[\p{Cf}\u0000-\u0008\u000B-\u001F\u007F]/u.test(value));
 const ask = askSchema.pick({ question: true }).extend({
-  kind: z.enum(kinds).refine(kind => kind !== 'credentials' && kind !== 'private'),
+  kind: z.enum(kinds).optional(),
 }).strict();
 
 export const browserCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('wallet') }),
+  z.strictObject({ action: z.literal('begin-connect') }),
+  z.strictObject({ action: z.literal('connection'), request: credential }),
   z.strictObject({ action: z.literal('pair'), code: pairingCode }),
   z.strictObject({ action: z.literal('status'), credential }),
   z.strictObject({ action: z.literal('propose'), credential, site, note }),
+  z.strictObject({ action: z.literal('undo-save'), credential, site, id: z.string().uuid() }),
+  z.strictObject({ action: z.literal('quiet'), credential, site, request: z.string().trim().min(3).max(500) }),
+  z.strictObject({ action: z.literal('review-status'), credential }),
   z.strictObject({ action: z.literal('import'), credential, site, entries: z.array(note).min(1).max(100)
     .refine(entries => Buffer.byteLength(JSON.stringify(entries)) <= 128 * 1024) }),
   z.strictObject({ action: z.literal('preview'), credential, site, ask }),

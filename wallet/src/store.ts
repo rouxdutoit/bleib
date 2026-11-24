@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { generateIdentity, identityToRecipient, journalKey, parseEnvelope, seal, unseal, unwrapIdentity, wrapIdentity } from './crypto.js';
 import { canonical, equal, secret, sha256, UserError } from './domain.js';
 import type { Rule } from './policy.js';
-import type { Agent, Approval, Entry, Grant, Pairing, Proposal, Receipt } from './domain.js';
+import type { Agent, Approval, Entry, Grant, Pairing, Proposal, Receipt, MemoryChange, Kind } from './domain.js';
 
 export const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT';
 const exists = (error: unknown) => (error as NodeJS.ErrnoException).code === 'EEXIST';
@@ -123,6 +123,9 @@ interface Change {
   approvals?: Approval[];
   proposals?: Proposal[];
   receipts?: Receipt[];
+  memoryChanges?: MemoryChange[];
+  reviewShownAt?: number;
+  privateKinds?: Kind[];
 }
 interface Transaction { sequence: number; previous: string | null; change: Change; receiptCheckpoint?: true }
 const receiptHeadSchema = z.object({
@@ -141,6 +144,9 @@ export class Store {
   readonly approvals = new Map<string, Approval>();
   readonly proposals = new Map<string, Proposal>();
   readonly receipts = new Map<string, Receipt>();
+  readonly memoryChanges = new Map<string, MemoryChange>();
+  reviewShownAt = 0;
+  privateKinds = new Set<Kind>();
   lastReceipt: string | null = null;
   #sequence = 0;
   #head: string | null = null;
@@ -258,6 +264,9 @@ export class Store {
     for (const entry of change.entries ?? []) this.entries.set(entry.id, entry);
     for (const grant of change.grants ?? []) this.grants.set(grant.id, grant);
     for (const approval of change.approvals ?? []) this.approvals.set(approval.id, approval);
+    for (const event of change.memoryChanges ?? []) this.memoryChanges.set(event.id, event);
+    if (change.privateKinds) this.privateKinds = new Set(change.privateKinds);
+    if (change.reviewShownAt !== undefined) this.reviewShownAt = change.reviewShownAt;
     for (const proposal of change.proposals ?? []) this.proposals.set(proposal.id, proposal);
     for (const receipt of change.receipts ?? []) {
       const { hash, ...body } = receipt;

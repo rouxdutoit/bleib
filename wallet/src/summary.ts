@@ -1,4 +1,4 @@
-import type { Receipt } from './domain.js';
+import { sensitiveKind, type Receipt } from './domain.js';
 
 export function summarize(receipts: Iterable<Receipt>, now: number) {
   const start = new Date(now);
@@ -13,7 +13,10 @@ export function summarize(receipts: Iterable<Receipt>, now: number) {
   const hostedHealth = week.some(receipt => receipt.kinds.includes('health') && receipt.destination !== 'local');
   const summary = agents ? `This week ${agents} ${agents === 1 ? 'AI' : 'AIs'} saw ${facts} ${facts === 1 ? 'fact' : 'facts'}.`
     : 'Your wallet hasn’t shared any facts this week.';
+  const unknown = week.some(receipt => receipt.sensitive_kinds === undefined);
+  const sensitive = week.some(receipt => (receipt.sensitive_kinds?.length ?? 0) > 0 || receipt.kinds.some(sensitiveKind));
+  const reassurance = unknown ? 'Review this week’s receipts for sensitive information.' : sensitive ? 'Sensitive information was shared with your approval.' : 'Nothing sensitive.';
   const health = hostedHealth ? 'Your wallet shared health information with a hosted AI this week.'
     : 'Your wallet hasn’t shared health information with a hosted AI this week.';
-  return { agents, facts, summary, health, since: start.toISOString() };
+  return { agents, facts, summary, reassurance, health, since: start.toISOString() };
 }

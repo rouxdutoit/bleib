@@ -60,12 +60,14 @@ async function runOwner(wallet: Wallet, browser: Browser, req: IncomingMessage, 
   json(res, 200, { value: value ?? null });
 }
 
-async function runBrowser(wallet: Wallet, origin: string, req: IncomingMessage, res: ServerResponse) {
+async function runBrowser(wallet: Wallet, browser: Browser, origin: string, req: IncomingMessage, res: ServerResponse) {
   const parsed = browserCommand.safeParse(await jsonBody(req, 144 * 1024));
   if (!parsed.success) return json(res, 400, { value: { state: 'invalid' } });
   const cmd = parsed.data;
   let value: unknown;
   switch (cmd.action) {
+    case 'begin-connect': value = browser.beginConnection(); break;
+    case 'connection': value = browser.takeConnection(cmd.request); break;
     case 'wallet': value = { state: (await wallet.ownerStatus()).unlocked ? 'online' : 'locked', origin }; break;
     case 'pair': {
       try {
@@ -76,6 +78,9 @@ async function runBrowser(wallet: Wallet, origin: string, req: IncomingMessage, 
       }
       break;
     }
+    case 'review-status': value = await wallet.reviewStatus(cmd.credential); break;
+    case 'quiet': value = await wallet.quietBrowser(cmd); break;
+    case 'undo-save': value = await wallet.undoCapture(cmd); break;
     case 'status': value = await wallet.browserStatus(cmd.credential); break;
     case 'propose':
     case 'import': value = await wallet.proposeBrowser(cmd); break;
@@ -113,13 +118,13 @@ function close(server: Server) {
   });
 }
 
-export async function startDaemon(directory: string, options: Omit<ConstructorParameters<typeof Wallet>[2], 'onLock' | 'routes'> & { routes?: ProxyRoutes }) {
+export async function startDaemon(directory: string, options: Omit<ConstructorParameters<typeof Wallet>[2], 'onLock' | 'routes'> & { routes?: ProxyRoutes; systemUnlock?: () => Promise<string> }) {
   await verifyHome(directory);
   const home = await realpath(directory);
   const origin = walletOrigin(home);
   const address = new URL(origin);
   const wallet = new Wallet(home, origin, { ...options, onLock: () => browser.clear() });
-  const browser = new Browser(wallet, origin);
+  const browser = new Browser(wallet, origin, options.systemUnlock);
   const mcp = new McpHttp(wallet);
   let stopping = false;
   const ui = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, handle(async (req, res) => {
@@ -144,7 +149,7 @@ export async function startDaemon(directory: string, options: Omit<ConstructorPa
   const owner = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 },
     handle(async (req, res) => {
       if (stopping) return text(res, 503, 'The wallet is stopping.');
-      if (req.method === 'POST' && req.url === '/extension') return runBrowser(wallet, origin, req, res);
+      if (req.method === 'POST' && req.url === '/extension') return runBrowser(wallet, browser, origin, req, res);
       return runOwner(wallet, browser, req, res);
     }));
   try {
