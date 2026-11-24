@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { desktop } from './desktop.js';
 import { spawn } from 'node:child_process';
 import { readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -171,6 +172,9 @@ async function main(argv: string[]) {
       openBrowser(new URL(path, origin).href);
       break;
     }
+    case 'desktop':
+      await desktop(home, await realpath(process.argv[1]!));
+      break;
     case 'browser-install':
       console.log(await installBrowserHost(home, first, second, await realpath(process.argv[1]!), values['browser-profile']));
       break;

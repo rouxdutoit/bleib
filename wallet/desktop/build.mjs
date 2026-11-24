@@ -1,0 +1,49 @@
+import { cp, mkdir, writeFile, chmod, rm } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { resolve, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const wallet = fileURLToPath(new URL('..', import.meta.url));
+const root = resolve(wallet, '../extension/dist/desktop');
+const platform = process.platform;
+if (!['linux', 'darwin'].includes(platform)) throw new Error('Build on Linux or macOS.');
+const chrome = process.env.BLEIB_CHROME_EXTENSION_ID;
+if (chrome && !/^[a-p]{32}$/.test(chrome)) throw new Error('Enter the published Chrome extension ID.');
+execFileSync('npm', ['run', 'build'], { cwd: wallet, stdio: 'inherit' });
+await rm(root, { recursive: true, force: true });
+const app = platform === 'darwin' ? join(root, 'bleib.app/Contents') : join(root, 'bleib');
+const resources = platform === 'darwin' ? join(app, 'Resources') : join(app, 'resources');
+await mkdir(resources, { recursive: true });
+await cp(join(wallet, 'dist'), join(resources, 'dist'), { recursive: true });
+await cp(join(wallet, 'package.json'), join(resources, 'package.json'));
+await cp(join(wallet, 'package-lock.json'), join(resources, 'package-lock.json'));
+execFileSync('npm', ['ci', '--omit=dev', '--ignore-scripts'], { cwd: resources, stdio: 'inherit' });
+await cp(process.execPath, join(resources, 'node'));
+await chmod(join(resources, 'node'), 0o755);
+const launcher = `#!/bin/sh\nBLEIB_DESKTOP_RESOURCES="$(CDPATH= cd -- "$(dirname -- "$0")/${platform === 'darwin' ? '../Resources' : 'resources'}" && pwd)"\nexport BLEIB_DESKTOP_RESOURCES\n${chrome ? `BLEIB_CHROME_EXTENSION_ID='${chrome}'\nexport BLEIB_CHROME_EXTENSION_ID\n` : ''}exec "$BLEIB_DESKTOP_RESOURCES/node" "$BLEIB_DESKTOP_RESOURCES/dist/cli.js" desktop\n`;
+if (platform === 'darwin') {
+  await mkdir(join(app, 'MacOS'));
+  await writeFile(join(app, 'MacOS/bleib'), launcher, { mode: 0o755 });
+  execFileSync('swiftc', [join(wallet, 'desktop/keychain.swift'), '-o', join(resources, 'bleib-keychain')]);
+  await writeFile(join(app, 'Info.plist'), `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.bleib.wallet</string><key>CFBundleName</key><string>bleib</string><key>CFBundleExecutable</key><string>bleib</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>0.1.0</string></dict></plist>`);
+} else {
+  await writeFile(join(app, 'bleib'), launcher, { mode: 0o755 });
+  await writeFile(join(root, 'bleib.desktop'), `[Desktop Entry]\nType=Application\nName=bleib\nExec="${join(app, 'bleib')}"\nTerminal=false\nCategories=Utility;Security;\n`, { mode: 0o755 });
+  const staging = join(root, 'package');
+  await mkdir(join(staging, 'opt'), { recursive: true });
+  await cp(app, join(staging, 'opt/bleib'), { recursive: true });
+  await mkdir(join(staging, 'usr/share/applications'), { recursive: true });
+  await writeFile(join(staging, 'usr/share/applications/bleib.desktop'),
+    '[Desktop Entry]\nType=Application\nName=bleib\nExec=/opt/bleib/bleib\nTerminal=false\nCategories=Utility;Security;\n');
+  await mkdir(join(staging, 'DEBIAN'), { recursive: true });
+  const architecture = execFileSync('dpkg', ['--print-architecture'], { encoding: 'utf8' }).trim();
+  await writeFile(join(staging, 'DEBIAN/control'), `Package: bleib-wallet
+Version: 0.1.0
+Architecture: ${architecture}
+Maintainer: bleib <hello@rouxdutoit.com>
+Depends: zenity, libsecret-tools, xdg-utils
+Description: Encrypted local AI memory wallet
+`);
+  execFileSync('dpkg-deb', ['--root-owner-group', '--build', staging, join(root, 'bleib-wallet.deb')], { stdio: 'inherit' });
+}
+console.log(root);

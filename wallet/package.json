@@ -44,7 +44,8 @@
     "pretest": "npm run build",
     "test": "vitest run",
     "prepack": "npm run build",
-    "test:browser": "npm run build && node test/browser/phase3.mjs"
+    "test:browser": "npm run build && node test/browser/phase3.mjs",
+    "build:desktop": "node desktop/build.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
