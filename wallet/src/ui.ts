@@ -242,7 +242,7 @@ if (/^[A-Za-z0-9_-]{43}$/.test(token)) {
         }
         if (approvalId && form.get('action') === 'approve') {
           const choice = form.get('choice');
-          if (choice !== 'once' && choice !== 'always' && choice !== 'introduce' && choice !== 'no') throw new UserError('Choose a decision.');
+          if (choice !== 'once' && choice !== 'introduce' && choice !== 'no') throw new UserError('Choose a decision.');
           await this.wallet.approve(approvalId, choice, form.get('confirmed') === 'yes', () => this.authorized(session));
           return redirect(res, '/approvals');
         }

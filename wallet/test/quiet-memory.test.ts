@@ -229,6 +229,27 @@ it('blocks forged-Origin guest privilege escalation and requires fresh recovery 
 });
 
 
+it('rejects the retired approval form choice without writing a receipt or changing approval', async () => {
+  await capture('I prefer aisle seats');
+  const pending = await quiet('Plan a flight');
+  const url = `${daemon.origin}/approvals/${pending.grant_request_id}`;
+  const guest = await fetch(url);
+  let cookie = guest.headers.get('set-cookie')!.split(';')[0]!;
+  let csrf = /name="csrf" value="([^"]+)"/.exec(await guest.text())![1]!;
+  const post = (values: Record<string, string>) => fetch(url, {
+    method: 'POST', redirect: 'manual',
+    headers: { Cookie: cookie, Origin: daemon.origin, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ csrf, ...values }),
+  });
+  const unlocked = await post({ action: 'unlock', passphrase: phrase });
+  cookie = unlocked.headers.get('set-cookie')!.split(';')[0]!;
+  csrf = /name="csrf" value="([^"]+)"/.exec(await (await fetch(url, { headers: { Cookie: cookie } })).text())![1]!;
+  const receipts = await daemon.wallet.receipts();
+  expect((await post({ action: 'approve', choice: 'always', confirmed: 'yes' })).status).toBe(400);
+  expect(await daemon.wallet.receipts()).toEqual(receipts);
+  expect((await quiet('Plan a flight')).state).toBe('approval_required');
+});
+
 it('keeps Allow Once separate from introduction and ignores old receipts and automatic grants', async () => {
   await capture('I prefer aisle seats');
   await capture('I prefer mint tea');
