@@ -279,6 +279,36 @@ async function checkQuietPaused(t, [fillChat, saveChat]) {
   assert.deepEqual([(await daemon.wallet.receipts()).length, (await daemon.wallet.entries()).length], before);
 }
 
+async function withdrawDuringFill(t, options) {
+  const chat = await pageAt(url(fixturePaths.chatgpt.chat));
+  await chat.getByRole('button', { name: t.use }).waitFor();
+  const draft = chat.getByRole('textbox', { name: 'Message' });
+  let observe;
+  let resume;
+  const observed = new Promise(resolve => { observe = resolve; });
+  const wait = new Promise(resolve => { resume = resolve; });
+  const quiet = daemon.wallet.quietBrowser;
+  daemon.wallet.quietBrowser = async input => {
+    const result = await quiet.call(daemon.wallet, input);
+    observe(result.state);
+    await wait;
+    return result;
+  };
+  const timeout = new AbortController();
+  try {
+    await draft.pressSequentially('Plan a flight');
+    assert.equal(await Promise.race([observed, setTimeout(5000, 'timed out', { signal: timeout.signal })]), 'released');
+    await options.bringToFront();
+    await options.getByRole('button', { name: t.withdraw, exact: true }).click();
+    await chat.locator('html > div').waitFor({ state: 'detached' });
+  } finally {
+    timeout.abort();
+    resume();
+    daemon.wallet.quietBrowser = quiet;
+  }
+  return chat;
+}
+
 async function pauseAndWithdraw(t, options) {
   const newChats = () => Promise.all([pageAt(url(fixturePaths.chatgpt.chat)), pageAt(url(fixturePaths.chatgpt.chat))]);
   const chatgpt = options.getByRole('checkbox', { name: 'ChatGPT' });
@@ -298,13 +328,14 @@ async function pauseAndWithdraw(t, options) {
   await options.bringToFront();
   await chatgpt.check();
   await options.waitForFunction(async () => (await chrome.storage.local.get('muted:chatgpt'))['muted:chatgpt'] === false);
-  await options.getByRole('button', { name: t.withdraw, exact: true }).click();
+  const inFlight = await withdrawDuringFill(t, options);
   const allow = options.getByRole('button', { name: t.consent, exact: true });
   await allow.waitFor();
   assert.deepEqual(await options.evaluate(() => chrome.scripting.getRegisteredContentScripts()), []);
   assert.equal(await options.evaluate(async () => (await chrome.storage.local.get('providerTextConsentV1')).providerTextConsentV1), undefined);
   for (const page of [...open, memory]) await page.locator('html > div').waitFor({ state: 'detached' });
   await checkQuietPaused(t, open);
+  assert.equal(await inFlight.getByRole('textbox', { name: 'Message' }).innerText(), 'Plan a flight');
   await memory.reload();
   assert.equal(await memory.locator('html > div').count(), 0);
   await options.bringToFront();
@@ -313,7 +344,7 @@ async function pauseAndWithdraw(t, options) {
   assert.equal(await open[0].locator('html > div').count(), 0);
   await memory.reload();
   await memory.getByRole('button', { name: t.import }).waitFor();
-  await Promise.all([...open, memory].map(page => page.close()));
+  await Promise.all([...open, memory, inFlight].map(page => page.close()));
   await quietFill(t, 'chatgpt', 360, 'light');
   flows++;
 }
