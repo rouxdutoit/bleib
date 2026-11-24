@@ -7,6 +7,7 @@ export type Reply = {
   request?: string;
   url?: string;
   summary?: string;
+  week?: { agents: number; facts: number; privacy: string };
   content?: string;
   credential?: string;
   count?: number;

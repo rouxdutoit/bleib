@@ -2,7 +2,7 @@ import styles from './design.css';
 import { copy, language, statusText } from './copy';
 import { candidateFact } from './detect';
 import { actions, button, element } from './elements';
-import { draft, emptyDraft, insertDraft, replaceDraft } from './insert';
+import { draft, emptyDraft, insertDraft, prependDraft, undoPrefix } from './insert';
 import { fromExtension, reportUrl, send } from './messages';
 import { destination, memories, surface } from './providers';
 
@@ -119,20 +119,22 @@ function initialize() {
     if (filled || !newChat() || original === attempted || original.length < 3 || original.length > 500) return;
     attempted = original;
     const result = await request('quiet-fill', { request: original });
-    if (href !== at || page.state !== 'chat' || page.editor !== editor || draft(editor) !== original) return;
+    const current = surface(destination(location.href));
+    if (href !== at || location.href !== at || current.state !== 'chat' || current.editor !== editor ||
+        page.state !== 'chat' || page.editor !== editor || draft(editor) !== original) return;
     if (result.state === 'approval_required' && result.approve_url) {
       show(copy.reviewNeeded, button(copy.request, async () => { await request('approval', { url: result.approve_url }); }),
         button(copy.check, async () => { attempted = ''; await quietFill(editor, original, at); }));
     } else if (result.state === 'released' && result.content) {
-      const combined = result.content + '\n\n' + original;
+      const prefix = result.content + ' ';
       editing = true;
-      const inserted = replaceDraft(editor, original, combined);
+      const inserted = prependDraft(editor, original, prefix);
       editing = false;
       filled = true;
       if (!inserted) return show(copy.released_but_changed);
       show(copy.autoAdded, button(copy.undo, () => {
         editing = true;
-        const restored = replaceDraft(editor, combined, original);
+        const restored = undoPrefix(editor, original, prefix);
         editing = false;
         show(restored ? copy.undone : copy.changed);
       }));
@@ -146,7 +148,9 @@ function initialize() {
     const editor = page.editor;
     const at = href;
     timer = setTimeout(() => {
-      if (location.href !== at || page.state !== 'chat' || page.editor !== editor) return;
+      const current = surface(destination(location.href));
+      if (location.href !== at || current.state !== 'chat' || current.editor !== editor ||
+          page.state !== 'chat' || page.editor !== editor) return;
       const text = draft(editor);
       const fact = candidateFact(text);
       if (fact) void saveFact(editor, fact, at);

@@ -24,21 +24,53 @@ export function insertDraft(editor: HTMLElement, content: string, root: Document
   return draft(editor) === content;
 }
 
-export function replaceDraft(editor: HTMLElement, expected: string, replacement: string, root: Document = document) {
-  if (!editor.isConnected || draft(editor) !== expected || editor.querySelector('img, [contenteditable="false"], [data-mention]')) return false;
+export function prependDraft(editor: HTMLElement, expected: string, prefix: string, root: Document = document) {
+  if (!editor.isConnected || draft(editor) !== expected || /[\r\n]/u.test(prefix) ||
+      editor.querySelector('img, [contenteditable="false"], [data-mention]')) return false;
   editor.focus();
   if (root.activeElement !== editor || draft(editor) !== expected) return false;
   if (editor instanceof HTMLTextAreaElement) {
     if (editor.readOnly || editor.disabled) return false;
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(editor, replacement);
-    editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText', data: replacement }));
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(editor, prefix + expected);
+    editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: prefix }));
   } else {
     const selection = root.getSelection();
     const range = root.createRange();
     range.selectNodeContents(editor);
+    range.collapse(true);
     selection?.removeAllRanges();
     selection?.addRange(range);
-    if (!root.execCommand('insertText', false, replacement)) return false;
+    if (!root.execCommand('insertText', false, prefix)) return false;
   }
-  return draft(editor) === replacement;
+  return draft(editor) === prefix + expected;
+}
+
+export function undoPrefix(editor: HTMLElement, expected: string, prefix: string, root: Document = document) {
+  if (!editor.isConnected || draft(editor) !== prefix + expected) return false;
+  editor.focus();
+  if (draft(editor) !== prefix + expected || root.activeElement !== editor) return false;
+  if (editor instanceof HTMLTextAreaElement) {
+    if (editor.readOnly || editor.disabled) return false;
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(editor, expected);
+    editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }));
+  } else {
+    const walker = root.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    const first = walker.nextNode();
+    if (!first) return false;
+    let end: Node | null = first;
+    let remaining = prefix.length;
+    while (end && remaining > (end.textContent?.length ?? 0)) {
+      remaining -= end.textContent?.length ?? 0;
+      end = walker.nextNode();
+    }
+    if (!end) return false;
+    const range = root.createRange();
+    range.setStart(first, 0);
+    range.setEnd(end, remaining);
+    const selection = root.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    if (!root.execCommand('delete')) return false;
+  }
+  return draft(editor) === expected;
 }

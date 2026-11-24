@@ -11,7 +11,8 @@ async function ts(name) {
 
 import { session } from '../../.github/scripts/extension-watch.mjs';
 
-const { detectPreference } = await ts('detect');
+const { candidateFact } = await ts('detect');
+const { assessFact } = await ts('../../wallet/src/local-memory');
 const worth = [
   'I prefer aisle seats', 'I’m vegetarian.', 'I am a vegetarian', 'I like dark chocolate.',
   'I always choose the window seat.', 'I avoid crowded cafés', 'My favorite drink is oolong tea.',
@@ -30,14 +31,21 @@ const other = [
   'Ich mag  ', 'I prefer the', 'Ich mag mit', 'Ich möchte gern eine Rechnung schreiben', 'I like a'.repeat(50), 'I like a\u202Etable',
 ];
 
-test('explicit preferences in English and German have 12 true positives and four intentional misses', () => {
-  assert.deepEqual(worth.filter(note => !detectPreference(note)), worth.slice(12));
-  assert.equal(detectPreference('   I prefer aisle seats  '), 'I prefer aisle seats');
+test('ordinary first-person candidates are detected while questions and quoted text are ignored', () => {
+  assert.equal(candidateFact('   I prefer aisle seats  '), 'I prefer aisle seats');
+  assert.equal(candidateFact('Ich wohne in Berlin'), 'Ich wohne in Berlin');
+  for (const value of ['Can you help with an email?', '"I prefer aisle seats"', 'Translate I prefer aisle seats', 'Meine Mutter mag Tee']) {
+    assert.equal(candidateFact(value), undefined);
+  }
 });
 
-test('the initial negative corpus triggers zero out of 28 prompts', () => {
+test('local classification keeps the negative corpus out of automatic saves', () => {
   assert.equal(other.length, 28);
-  assert.deepEqual(other.filter(detectPreference), []);
+  assert.deepEqual(other.filter(note => assessFact(note).automatic), []);
+  assert.ok(worth.filter(note => assessFact(note).automatic).length >= 6);
+  for (const note of ['I prefer tea in Berlin', 'I like tea with Alice', 'I prefer tea with medication', 'I prefer an unknown blend']) {
+    assert.equal(assessFact(note).automatic, false);
+  }
 });
 
 const { draft, emptyDraft, insertDraft } = await ts('insert');

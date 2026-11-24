@@ -40,7 +40,7 @@ async function popup() {
     button(copy.setup, async () => { await chrome.runtime.openOptionsPage(); }),
   )));
   const result = await send({ action: 'review-status' });
-  output.textContent = result.count ? copy.weekly(result.count) : result.summary ?? statusText(result.state);
+  output.textContent = result.count ? copy.weekly(result.count) : result.week ? copy.week(result.week.agents, result.week.facts, result.week.privacy) : statusText(result.state);
 }
 
 async function options() {

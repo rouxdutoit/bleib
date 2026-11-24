@@ -1,11 +1,13 @@
 const en = {
   undo: 'Undo', autoSaved: 'Saved', autoAdded: 'Added from bleib', reviewNeeded: 'Review sharing',
+  week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Your wallet has shared nothing this week.'
+    : `${agents} ${agents === 1 ? 'AI' : 'AIs'} saw ${facts} ${facts === 1 ? 'thing' : 'things'}. ${privacy === 'ordinary' ? 'Nothing sensitive.' : 'Review your receipts for details.'}`,
   weekly: (count: number) => `bleib learned ${count} things. Review them in your wallet.`,
   bring: 'Bring My Memory', import_started: 'Opened your AI memory pages to import visible memories.',
   undone: 'Undone.',
-  
+
   review: 'Review in Wallet', use: 'Use from bleib', import: 'Import into bleib',
-  
+
   emptyMemory: 'There are no memories to import.', queued: (number: number) =>
     number === 0 ? 'These memories are already in your wallet review history.'
       : number === 1 ? 'Added 1 memory for review.' : `Added ${number} memories for review.`,
@@ -31,12 +33,14 @@ const en = {
 };
 const de: typeof en = {
   undo: 'Rückgängig', autoSaved: 'Gespeichert', autoAdded: 'Aus bleib ergänzt', reviewNeeded: 'Freigabe prüfen',
+  week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Dein Wallet hat diese Woche noch nichts geteilt.'
+    : `${agents} ${agents === 1 ? 'KI hat' : 'KIs haben'} ${facts} ${facts === 1 ? 'Angabe' : 'Angaben'} gesehen. ${privacy === 'ordinary' ? 'Keine sensiblen Daten.' : 'Die Einzelheiten findest du in deinen Belegen.'}`,
   weekly: (count: number) => `bleib hat ${count} Dinge gelernt. Prüfe sie in deinem Wallet.`,
   bring: 'Meine Erinnerungen mitnehmen', import_started: 'Deine KI-Erinnerungsseiten sind zum Importieren geöffnet.',
   undone: 'Rückgängig gemacht.',
-  
+
   review: 'Im Wallet prüfen', use: 'Aus bleib einfügen', import: 'In bleib importieren',
-  
+
   emptyMemory: 'Es gibt keine Erinnerungen zum Importieren.', queued: (number: number) =>
     number === 0 ? 'Diese Erinnerungen wurden dir schon zur Prüfung vorgelegt.'
       : number === 1 ? 'Eine Erinnerung wartet auf deine Prüfung.' : `${number} Erinnerungen warten auf deine Prüfung.`,
