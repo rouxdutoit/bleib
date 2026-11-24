@@ -49,3 +49,9 @@ Browser output uses closed ordinary values and a few strict factual templates, w
 The in-page host uses a top-layer popover and important styles against CSS interference. Page JavaScript can still hide or restyle page-owned UI; treat it as presentation, not an authorization boundary. Pairing, permissions and manual Insert are confirmed on wallet/extension-owned surfaces. Context removal is deliberately not described as un-sharing. Broader arbitrary-language facts, automatic IME/paste capture and an unforgeable page-owned host remain outside the supported contracts.
 
 The owner socket trusts the OS account. Credentialed MCP/browser agents cannot unlock, alter rules or approve access; arbitrary code under the wallet UID is outside that isolation boundary. Native signing/keychain behavior, OS installer UX and live provider layouts remain release checks. Claim the Firefox ID on AMO before release.
+
+## Second security review revision
+
+The private owner socket continues to trust software running under the wallet's OS account, including headless CLI workflows. An unlocked wallet's browser handoff uses a one-minute, one-use ticket in a private file. The public unlock path limits failed attempts per session and admits up to two guest verifications at a time. A private-socket unlock can still proceed.
+
+Browser projection permits residence only for a small list of recognized place names. An unfamiliar place can stay in the wallet for review. The extension registers provider scripts only after affirmative consent in extension-owned Settings or popup. Firefox declares data transmitted to the native wallet, including draft and visible memory content.

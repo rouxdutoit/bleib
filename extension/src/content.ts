@@ -5,6 +5,7 @@ import { candidateFact } from './detect';
 import { actions, button, element } from './elements';
 import { draft, emptyDraft, prependDraft, undoPrefix } from './insert';
 import { fromExtension, reportUrl, send } from './messages';
+import { hasProviderConsent } from './provider-consent';
 import { destination, memories, surface } from './providers';
 
 type Target = { id: string; href: string; editor: HTMLElement };
@@ -218,4 +219,6 @@ function initialize() {
   paint();
 }
 
-if (destination(location.href)) initialize();
+void hasProviderConsent().then(allowed => {
+  if (allowed && destination(location.href)) initialize();
+}, () => {});

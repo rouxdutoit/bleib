@@ -36,6 +36,8 @@ node wallet/dist/cli.js browser-install firefox bleib@bleib.dev
 
 For a custom Chromium `--user-data-dir`, pass the same directory as `--browser-profile <directory>`. Use a consistent `--home` for a nondefault wallet. Sandboxed browser packages may need their native-messaging portal integration. Chrome Web Store and AMO signing are release checks.
 
+On first use, read the disclosure in bleib's popup or Settings and choose **Allow bleib to read drafts and memories**. That enables provider scripts for the browser profile. Reload any provider tab that was already open. bleib uses draft text on ChatGPT, Claude and Gemini to match and save preferences. The visible memory entries go to the wallet only when you import them. The text it reads goes only to bleib on this device. Wallet approval for sharing with an AI is a separate decision. [Chrome Web Store disclosure guidance](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq#10-how-do-i-satisfy-the-prominent-disclosure-requirement)
+
 Open bleib's **Settings → Connect Wallet**, approve **Connect Browser** in the owner wallet and return to Settings. Pairing finishes automatically. Each browser profile pairs independently. An upgrade from the prototype requires reconnecting once; old browser credentials are rejected. **Access** revokes provider identities separately.
 
 ## First minute
@@ -101,7 +103,8 @@ Tests use local fixtures. Production bundles have three provider host grants. Th
 
 ## Security release checklist
 
-- Claim `bleib@bleib.dev` on Firefox AMO before release; the manifest ID alone does not reserve it.
+- Claim `bleib@bleib.dev` on Firefox AMO and check the declared categories in a signed install prompt.
+- Match the Chrome listing and privacy policy to the in-product disclosure. Verify the first-run prompt in a clean store profile.
 - Before distributing macOS, bind Keychain operations to the signed bleib app through a dedicated caller with a verified designated code requirement and Team ID. The bundled Node interpreter can run arbitrary scripts, so its signature alone cannot establish the caller. A same-account process can invoke the current lookup helper and receive the passphrase if you approve its genuine OS prompt. On a Developer ID-signed build, verify that direct calls from another same-account process fail before a prompt, and that legitimate lookup, store and delete enforce user presence and handle cancellation. Sign and notarize the helper, runtime and app.
 - Test Linux passphrase setup, memory-only recovery, prototype migration, cancellation, locked startup and graphical upgrades.
 - Pair each browser profile again after the credential migration and choose automatic sharing explicitly for each AI.

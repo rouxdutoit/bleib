@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { createConnection, createServer } from 'node:net';
+import { join } from 'node:path';
 import { firefox } from 'playwright';
 
 async function localPort() {
@@ -59,7 +61,14 @@ async function addTemporary(port, addonPath) {
   }
 }
 
-export async function launchFirefox(profile, addonPath) {
+export async function launchFirefox(profile, addonPath, consented = false) {
+  // Playwright cannot navigate to Firefox extension-owned pages in this harness.
+  // A second profile starts with the saved setting in Firefox's JSON storage backend.
+  if (consented) {
+    const settings = join(profile, 'browser-extension-data', 'bleib@bleib.dev');
+    await mkdir(settings, { recursive: true });
+    await writeFile(join(settings, 'storage.js'), JSON.stringify({ providerTextConsentV1: true }));
+  }
   const port = await localPort();
   const context = await firefox.launchPersistentContext(profile, {
     locale: 'en-US', reducedMotion: 'reduce',
@@ -67,6 +76,7 @@ export async function launchFirefox(profile, addonPath) {
     firefoxUserPrefs: {
       'devtools.debugger.remote-enabled': true,
       'devtools.debugger.prompt-connection': false,
+      'extensions.webextensions.ExtensionStorageIDB.enabled': false,
     },
   });
   try {

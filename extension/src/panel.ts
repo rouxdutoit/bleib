@@ -153,6 +153,26 @@ async function fill() {
     actions(button(copy.preview, showPreview, true), cancel), resultPanel, output));
 }
 
-if (document.body.classList.contains('popup')) void popup();
-else if (document.body.classList.contains('options')) void options();
-else void fill();
+async function openPanel() {
+  if (document.body.classList.contains('fill')) return fill();
+  const showPanel = () => document.body.classList.contains('popup') ? popup() : options();
+  const current = await send({ action: 'consent-status' });
+  if (current.state === 'consent_granted') return showPanel();
+  const output = status();
+  if (current.state !== 'consent_required') output.textContent = copy.unavailable;
+  const allow = button(copy.consentAllow, async () => {
+    const result = await send({ action: 'consent-accept' });
+    if (result.state !== 'consent_granted') {
+      output.textContent = copy.unavailable;
+      return;
+    }
+    app.replaceChildren();
+    await showPanel();
+    app.querySelector('h1')?.setAttribute('tabindex', '-1');
+    app.querySelector('h1')?.focus();
+  }, true);
+  app.append(card(element('h1', copy.consentTitle), element('p', copy.consentRead), element('p', copy.consentLocal),
+    actions(allow), output));
+}
+
+void openPanel();

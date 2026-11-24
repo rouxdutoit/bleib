@@ -1,5 +1,6 @@
 import { credentials } from './credentials';
 import { fromExtension, reply, type Binding, type Reply } from './messages';
+import { acceptProviderConsent, enableProviderScripts, hasProviderConsent } from './provider-consent';
 import { destination, providers, sites, type Site } from './providers';
 
 const nativeApp = 'dev.bleib.wallet';
@@ -203,9 +204,20 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   await startup;
   const url = new URL(sender.url);
   const base = new URL(chrome.runtime.getURL('/'));
-  if (url.protocol !== base.protocol || url.host !== base.host) return chatMessage(message, sender, url.href);
+  const owned = url.protocol === base.protocol && url.host === base.host && (sender.frameId ?? 0) === 0;
+  const panel = owned && (url.pathname === '/popup.html' || url.pathname === '/options.html');
+  if (panel && message.action === 'consent-accept') {
+    await acceptProviderConsent();
+    return reply('consent_granted');
+  }
+  if (!await hasProviderConsent()) return reply('consent_required');
+  if (panel && message.action === 'consent-status') {
+    await enableProviderScripts();
+    return reply('consent_granted');
+  }
+  if (!owned) return chatMessage(message, sender, url.href);
   if (url.pathname === '/fill.html') return fillMessage(message, url);
-  if (url.pathname === '/popup.html' || url.pathname === '/options.html') return settings(message, url.pathname);
+  if (panel) return settings(message, url.pathname);
   return reply('denied');
 }
 
@@ -213,3 +225,13 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   void routeMessage(message as Record<string, unknown>, sender).then(respond, () => respond(reply('unavailable')));
   return true;
 });
+
+async function restoreProviderScripts(openOnboarding = false) {
+  if (await hasProviderConsent()) await enableProviderScripts();
+  else if (openOnboarding) await chrome.runtime.openOptionsPage();
+}
+
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  void restoreProviderScripts(reason === 'install' || reason === 'update').catch(() => {});
+});
+chrome.runtime.onStartup.addListener(() => { void restoreProviderScripts().catch(() => {}); });

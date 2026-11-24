@@ -105,18 +105,61 @@ const clickNew = async (page, action) => {
 
 const labels = {
   'en-US': { autoSaved: 'Saved', undo: 'Undo', remove: 'Remove from Draft', question: 'What are you asking your AI?', open: 'Open Wallet', codeLink: 'Connect Wallet', paired: 'Your browser is paired.',
+    consent: 'Allow bleib to read drafts and memories', local: 'The text goes only to bleib on this device.',
     use: 'Use from bleib',
     preview: 'Preview', check: 'Check Again', approval: 'Review in Wallet', insert: 'Insert',
     import: 'Import into bleib', paused: /bleib paused here/,
     changed: /Return to an empty chat draft/, status: /Added to your review queue/,
   },
   'de-DE': { autoSaved: 'Gespeichert', undo: 'Rückgängig', remove: 'Aus Entwurf entfernen', question: 'Was möchtest du deine KI fragen?', open: 'Wallet öffnen', codeLink: 'Wallet verbinden',
+    consent: 'Lesen von Entwürfen und Erinnerungen erlauben', local: 'Der Text geht nur an bleib auf diesem Gerät.',
     paired: 'Dein Browser ist verbunden.', use: 'Aus bleib einfügen',
     preview: 'Vorschau', check: 'Erneut prüfen', approval: 'Im Wallet prüfen',
     insert: 'Einfügen', import: 'In bleib importieren',
     paused: /bleib pausiert hier/, changed: /leeren Chatentwurf/, status: /wartet jetzt auf deine Prüfung/,
   },
 };
+
+async function providerConsent(t) {
+  const chat = await pageAt(url(fixturePaths.chatgpt.chat));
+  const memory = await pageAt(url(fixturePaths.claude.memory));
+  const settings = await pageAt(base + '/options.html');
+  const popup = await pageAt(base + '/popup.html');
+  const read = message => settings.evaluate(message => chrome.runtime.sendMessage(message), message);
+  const scripts = () => settings.evaluate(() => chrome.scripting.getRegisteredContentScripts());
+  const allow = settings.getByRole('button', { name: t.consent, exact: true });
+  await allow.waitFor();
+  await popup.getByRole('button', { name: t.consent, exact: true }).waitFor();
+  assert.match(await settings.locator('main').innerText(), /chatgpt\.com, claude\.ai.*gemini\.google\.com/);
+  assert.ok((await settings.locator('main').innerText()).includes(t.local));
+  assert.deepEqual(await scripts(), []);
+  assert.equal((await read({ action: 'import-start' })).state, 'consent_required');
+  await popup.close();
+  await allow.evaluate(button => button.click());
+  const entries = (await daemon.wallet.entries()).length;
+  const proposals = (await daemon.wallet.proposals()).length;
+  await chat.getByRole('textbox', { name: 'Message' }).pressSequentially('I prefer aisle seats');
+  await axe(settings, 'provider consent', 360, 'light');
+  await setTimeout(1300);
+  assert.equal(await chat.locator('html > div').count(), 0);
+  assert.equal(await memory.locator('html > div').count(), 0);
+  assert.deepEqual(await scripts(), []);
+  assert.equal((await daemon.wallet.entries()).length, entries);
+  assert.equal((await daemon.wallet.proposals()).length, proposals);
+
+  await settings.bringToFront();
+  await allow.click();
+  await settings.getByRole('button', { name: t.codeLink }).waitFor();
+  assert.deepEqual((await scripts()).map(script => script.id), ['bleib-providers']);
+  assert.equal(await chat.locator('html > div').count(), 0);
+  await chat.reload();
+  await chat.getByRole('button', { name: t.use }).waitFor();
+  await memory.reload();
+  await memory.getByRole('button', { name: t.import }).waitFor();
+  await settings.reload();
+  await settings.getByRole('button', { name: t.codeLink }).waitFor();
+  for (const page of [chat, memory, settings]) await page.close();
+}
 
 async function pair(t) {
   const options = await pageAt(base + '/options.html');
@@ -337,12 +380,31 @@ async function paused(t, width, color) {
 }
 
 async function firefoxFixtures() {
-  context = await launchFirefox(join(temp, 'firefox'), resolve(dir, 'dist/fixture-firefox'));
+  const addon = resolve(dir, 'dist/fixture-firefox');
+  context = await launchFirefox(join(temp, 'firefox-fresh'), addon);
+  await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin
+    ? route.continue() : route.abort('blockedbyclient'));
+  const fresh = await pageAt(url(fixturePaths.chatgpt.chat));
+  await fresh.getByRole('textbox', { name: 'Message' }).pressSequentially('I prefer aisle seats');
+  await setTimeout(1300);
+  assert.equal(await fresh.locator('html > div').count(), 0);
+  await context.close();
+
+  context = await launchFirefox(join(temp, 'firefox-consented'), addon, true);
   context.setDefaultTimeout(8000);
   await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin
     ? route.continue() : route.abort('blockedbyclient'));
   const t = labels['en-US'];
   const before = scans;
+  // Temporary add-on installation returns before its asynchronous onInstalled handler registers scripts.
+  const ready = await pageAt(url(fixturePaths.chatgpt.chat));
+  const control = ready.getByRole('button', { name: t.use });
+  for (let attempt = 0; attempt < 12 && !await control.isVisible(); attempt++) {
+    await setTimeout(250);
+    await ready.reload();
+  }
+  await control.waitFor();
+  await ready.close();
   for (const [width, color] of [[360, 'light'], [360, 'dark'], [1280, 'light'], [1280, 'dark']]) {
     for (const site of Object.keys(fixturePaths)) {
       const chat = await pageAt(url(fixturePaths[site].chat));
@@ -355,13 +417,15 @@ async function firefoxFixtures() {
   }
   await context.close();
   context = undefined;
-  console.log(`Firefox passed temporary add-on, chat and memory fixture checks with ${scans - before} axe scans.`);
+  console.log(`Firefox passed pre-consent blocking and post-consent chat and memory checks with ${scans - before} axe scans.`);
 }
 
 try {
   await start();
   if (process.argv[2] !== 'firefox') for (const [locale, t] of Object.entries(labels)) {
     await launch(locale);
+    await providerConsent(t);
+    flows++;
     const options = await pair(t);
     const repeated = await pair(t);
     await repeated.close();

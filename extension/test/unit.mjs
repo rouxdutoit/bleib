@@ -126,7 +126,8 @@ test('both production manifests use only the three site grants and bundled code'
   for (const browser of ['chrome', 'firefox']) {
     const manifest = JSON.parse(await readFile(new URL(`../dist/${browser}/manifest.json`, import.meta.url)));
     assert.deepEqual(manifest.host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
-    assert.deepEqual(manifest.permissions, ['storage', 'nativeMessaging']);
+    assert.deepEqual(manifest.permissions, ['storage', 'nativeMessaging', 'scripting']);
+    assert.equal(manifest.content_scripts, undefined);
     assert.equal(manifest.manifest_version, 3);
     if (browser === 'firefox') assert.equal(manifest.browser_specific_settings.gecko.id, 'bleib@bleib.dev');
     assert.equal(manifest.externally_connectable, undefined);
