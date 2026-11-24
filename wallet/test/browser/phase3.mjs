@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +7,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { chromium } from 'playwright';
 import { startDaemon } from '../../dist/daemon.js';
 import { prepareKit } from '../../dist/store.js';
+import { installedClients } from '../../dist/client-connect.js';
 
 const fixture = fileURLToPath(new URL('../fixtures/openclaw', import.meta.url));
 const phrase = 'browser accessibility test passphrase';
@@ -30,8 +31,11 @@ async function check(browser, width, colorScheme) {
   try {
     const setup = await prepareKit(home, kit);
     await setup.confirm(/Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))[1], phrase);
-    daemon = await startDaemon(home, { idleMs: 120_000 });
+    daemon = await startDaemon(home, { idleMs: 120_000,
+      systemUnlock: async () => phrase, systemRecovery: () => readFile(kit, 'utf8') });
     const { origin, wallet } = daemon;
+    await writeFile(join(root, '.claude.json'), '{}');
+    wallet.installedClients = () => installedClients(root, []);
     const page = await context.newPage();
     await page.goto(origin);
     await page.keyboard.press('Tab');
@@ -46,6 +50,13 @@ async function check(browser, width, colorScheme) {
     await page.getByRole('button', { name: 'Unlock', exact: true }).click();
     await page.getByRole('heading', { name: 'Your notes' }).waitFor();
     await wallet.importWorkspace(fixture, 'openclaw');
+
+    await page.getByRole('link', { name: 'Connect Tools' }).click();
+    await page.getByRole('button', { name: 'Connect Claude Code' }).waitFor();
+    await audit(page, width, 'Detected tools and destination confirmation');
+    await page.getByRole('link', { name: 'Recovery', exact: true }).click();
+    await page.getByRole('button', { name: 'Export Recovery Kit' }).waitFor();
+    await audit(page, width, 'System recovery export');
 
     await page.getByRole('link', { name: 'Rules' }).click();
     await page.getByLabel('Write a rule in your own words').fill('Never share health with hosted models');
@@ -117,6 +128,9 @@ async function check(browser, width, colorScheme) {
     assert.equal((await wallet.proposals()).length, 0);
 
     await page.getByRole('link', { name: 'Access' }).click();
+    await page.getByRole('checkbox', { name: 'Preferences', exact: true }).check();
+    await page.getByRole('button', { name: 'Save Privacy Choices' }).click();
+    assert.deepEqual(await wallet.privateKinds(), ['preferences']);
     await audit(page, width, 'Agent access');
     await page.getByRole('button', { name: 'Revoke Agent' }).click();
     assert.equal((await wallet.status(credential)).state, 'denied');
