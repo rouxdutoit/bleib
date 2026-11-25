@@ -91,33 +91,33 @@ export function establishRecovery(view: OwnerView, kit?: string) {
   const copy = vaultCopy(view.language);
   const output = alert();
   let savedKit = false;
-  let ticket: string | undefined;
+  let backup: { ticket: string; downloadId: number } | undefined;
   const acknowledge = button(copy.finish, async () => {
-    const response = await ownerMessage({ action: 'vault-backup-confirm', ticket });
+    const response = await ownerMessage({ action: 'vault-backup-confirm', ...backup });
     if (view.report(response, output)) await view.reload();
   }, true);
   acknowledge.disabled = true;
-  const saveRecovery = () => {
-    if (kit) {
-      saveKit(kit);
+  const saveRecovery = async () => {
+    if (!kit) return { state: 'owner_locked' };
+    const result = await saveKit(kit);
+    if (result.state === 'owner_ok') {
       savedKit = true;
-      acknowledge.disabled = !ticket;
-      return Promise.resolve({ state: 'owner_ok' });
+      acknowledge.disabled = !backup;
     }
-    return Promise.resolve({ state: 'owner_locked' });
+    return result;
   };
   const panel = setupPanel(copy.firstBackup, element('p', copy.backupHelp), element('p', copy.backupFirst, 'secondary'));
   if (!kit) panel.append(withPhrase(copy.kit, proof => [field(view.copy.passphrase, proof)], async passphrase => {
     const result = await ownerMessage({ action: 'vault-recovery-kit', passphrase });
     if (!view.report(result, output)) return;
     kit = (result.value as { kit: string }).kit;
-    await saveRecovery();
+    view.report(await saveRecovery(), output);
   }));
   panel.append(actions(...(kit ? [doneAction(view, copy.kit, copy.kitSaved, saveRecovery, output)] : []),
     doneAction(view, copy.archive, copy.archiveSaved, async () => {
       const result = await downloadFile('backup', view.language, undefined, false);
       if (result.state === 'owner_ok') {
-        ticket = (result.value as { ticket: string }).ticket;
+        backup = result.value as { ticket: string; downloadId: number };
         acknowledge.disabled = !savedKit;
       }
       return result;

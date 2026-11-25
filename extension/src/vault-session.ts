@@ -154,8 +154,12 @@ export class BrowserVault {
     return recoveryText(identity);
   }
 
-  async confirmBackup() {
-    if (!await this.ready() || !this.active) throw new UserError('owner_locked');
+  backupGeneration() {
+    return this.active?.generation;
+  }
+
+  async confirmBackup(generation: string) {
+    if (!await this.ready() || this.active?.generation !== generation) throw new UserError('owner_locked');
     const marker = await this.recovery();
     await this.saveRecovery({ ...marker, id: this.active.id, ready: true, backupAt: Date.now() });
   }

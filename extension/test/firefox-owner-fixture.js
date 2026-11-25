@@ -27,7 +27,22 @@
     const archive = await send({ action: 'owner-file', file: 'backup' });
     check(archive?.state === 'owner_ok', 'Backup: ' + archive?.state);
     check(atob(archive.value.data).startsWith('age-encryption.org/v1'), 'Encrypted backup format');
-    check((await send({ action: 'vault-backup-confirm', ticket: archive.value.ticket })).state === 'owner_ok', 'Backup confirmation');
+    const { ticket, data } = archive.value;
+    const bytes = Uint8Array.from(atob(data), value => value.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+    check((await send({ action: 'vault-backup-bind', ticket, url })).state === 'owner_ok', 'Bind backup download');
+    check((await send({ action: 'vault-backup-confirm', ticket, downloadId: 0 })).state === 'invalid', 'Reject missing download');
+    check(!(await send({ action: 'vault-status' })).value.backupAt, 'No backup date before download');
+    // Skip the native chooser in the headless fixture and use the real downloads API.
+    const downloadId = await browser.downloads.download({ url, filename: 'fixture-backup.age', saveAs: false });
+    for (let index = 0; index < 50; index++) {
+      const [item] = await browser.downloads.search({ id: downloadId });
+      if (item?.state === 'complete') break;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    check((await send({ action: 'vault-backup-confirm', ticket, downloadId })).state === 'owner_ok', 'Backup confirmation');
+    check((await browser.downloads.search({ id: downloadId })).length === 0, 'Download history erased');
+    URL.revokeObjectURL(url);
     check((await command({ action: 'lock' })).state === 'owner_ok', 'Lock');
     check(!(await command({ action: 'owner-status' })).value.unlocked, 'Locked session');
     check((await command({ action: 'unlock', passphrase: phrase })).state === 'owner_ok', 'Passphrase unlock');

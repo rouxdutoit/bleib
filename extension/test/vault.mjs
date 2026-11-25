@@ -97,8 +97,8 @@ async function picture(page, locale, name) {
   await page.screenshot({ path: join(artifacts, `${locale}-${name}.png`) });
 }
 
-async function download(page, name, path) {
-  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name, exact: true }).click()]);
+async function download(page, name, path, controls = page) {
+  const [file] = await Promise.all([page.waitForEvent('download'), controls.getByRole('button', { name, exact: true }).click()]);
   await file.saveAs(path);
   return readFile(path);
 }
@@ -117,8 +117,12 @@ async function onboard(page, locale) {
   const ciphertext = await download(page, t.archive, archive);
   assert.match(contents.toString(), /^bleib recovery kit[\s\S]+Recovery key: AGE-SECRET-KEY-1/u);
   assert.match(ciphertext.subarray(0, 23).toString(), /^age-encryption\.org\/v1/u);
+  assert.equal((await owner(page, { action: 'vault-status' })).value.backupAt, undefined);
+  assert.deepEqual(await page.evaluate(async () => (await chrome.downloads.search({})).map(item => item.state)), ['complete']);
   await page.getByRole('button', { name: t.ack, exact: true }).click();
   await page.getByRole('navigation').waitFor();
+  assert.ok((await owner(page, { action: 'vault-status' })).value.backupAt);
+  assert.deepEqual(await page.evaluate(() => chrome.downloads.search({})), []);
   cases++;
   return { kit, archive, identity: /Recovery key: (\S+)/u.exec(contents.toString())[1] };
 }
@@ -259,6 +263,8 @@ async function throttleAcrossWake(page, cdp) {
   await delay(Math.max(0, second.retryAt - Date.now()));
   assert.equal((await unlock(phrase)).state, 'owner_ok');
   assert.equal(await read(), undefined);
+  await page.reload();
+  await page.getByRole('navigation').waitFor();
   cases++;
 }
 
@@ -314,6 +320,17 @@ async function browserArchive(page, identity, receipt) {
   const [file] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: title, exact: true }).click()]);
   await file.saveAs(full);
   await dialog.getByRole('button', { name: 'Backup verified', exact: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => chrome.downloads.search({})), []);
+  await page.keyboard.press('Escape');
+  await page.getByText('Export', { exact: true }).click();
+  const exportTitle = 'Export everything';
+  await page.getByRole('button', { name: exportTitle, exact: true }).click();
+  await dialog.getByLabel('Passphrase', { exact: true }).fill(phrase);
+  const plaintext = await download(page, exportTitle, join(root, 'export.md'), dialog);
+  assert.match(plaintext.toString(), /aisle seats/i);
+  await dialog.getByRole('button', { name: 'Exported', exact: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => chrome.downloads.search({})), []);
+  cases++;
   const { Store } = await import('../../wallet/dist/store.js');
   const desktop = join(root, 'desktop-restore');
   await mkdir(desktop, { mode: 0o700 });

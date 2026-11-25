@@ -221,7 +221,7 @@ test('both production manifests use only the three site grants and bundled code'
   for (const browser of ['chrome', 'firefox']) {
     const manifest = JSON.parse(await readFile(new URL(`../dist/${browser}/manifest.json`, import.meta.url)));
     assert.deepEqual(manifest.host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
-    assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage']);
+    assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads']);
     assert.equal(manifest.content_scripts, undefined);
     assert.equal(manifest.commands['add-details'].suggested_key.default, 'Alt+Shift+U');
     assert.equal(manifest.commands['add-details'].description, '__MSG_addDetails__');
@@ -253,6 +253,37 @@ test('the packaged Argon2id agrees with an independent 48 MiB, two-pass vector',
   const result = await argon2id(encode.encode('bleib fixture passphrase'), encode.encode('0123456789abcdef'));
   // Independently generated with Node's native crypto.argon2Sync.
   assert.equal(Buffer.from(result).toString('hex'), 'b8e3f24fea4e1273e8c623be823465fd2e1e0aafa9d57904e507a351d3cd4848');
+});
+
+test('downloads require a complete matching file and handle cancellation and early completion', async () => {
+  const { localDownloadUrl, completedDownload, waitForDownload } = await ts('vault-download');
+  const listeners = () => {
+    const live = new Set();
+    return { live, addListener: value => live.add(value), removeListener: value => live.delete(value) };
+  };
+  const url = 'blob:chrome-extension://fixture/514bbf8a-16f6-4c0a-85e3-79ff482ae491';
+  const onChanged = listeners();
+  const onErased = listeners();
+  let item = { url, state: 'in_progress', exists: true };
+  const previous = globalThis.chrome;
+  globalThis.chrome = { runtime: { getURL: () => 'chrome-extension://fixture/' },
+    downloads: { onChanged, onErased, search: async () => [item] } };
+  try {
+    assert.equal(localDownloadUrl(url), true);
+    assert.equal(localDownloadUrl(url + '?other'), false);
+    assert.equal(localDownloadUrl('https://fixture/' + url), false);
+    assert.equal(await completedDownload(1, url), false);
+    const cancelled = waitForDownload(1);
+    for (const listener of onChanged.live) listener({ id: 1, state: { current: 'interrupted' }, error: { current: 'USER_CANCELED' } });
+    assert.equal(await cancelled, 'cancelled');
+    item = { ...item, state: 'complete' };
+    assert.equal(await waitForDownload(1), 'complete');
+    assert.equal(await completedDownload(1, url), true);
+    assert.equal(await completedDownload(1, 'wrong'), false);
+    assert.equal(onChanged.live.size + onErased.live.size, 0);
+  } finally {
+    globalThis.chrome = previous;
+  }
 });
 
 test('profile alternatives isolate accounts and workspaces and abstain on ambiguity', async () => {

@@ -4,7 +4,8 @@ import { ownerCommand, runOwnerCore } from '../../wallet/src/owner-core';
 import { secret } from '../../wallet/src/primitives';
 import type { WalletCore } from '../../wallet/src/wallet-core';
 import { reply, type Reply } from './messages';
-import type { BrowserVault } from './vault-session';
+import { completedDownload, localDownloadUrl } from './vault-download';
+import { memoryStorage, type BrowserVault } from './vault-session';
 
 const phrase = (value: unknown) => {
   if (typeof value !== 'string' || value.length > 1024) throw new UserError('invalid');
@@ -52,9 +53,10 @@ function restoreData(backup: unknown, kit: unknown) {
   }
 }
 
-export class VaultOwner {
-  private backup?: { ticket: string; caller: string; expires: number };
+const backupKey = 'vaultBackupDownload';
+type PendingBackup = { ticket: string; caller: string; expires: number; generation: string; url?: string };
 
+export class VaultOwner {
   constructor(private readonly vault: BrowserVault) {}
 
   private async file(message: Record<string, unknown>, wallet: WalletCore, caller: string) {
@@ -62,19 +64,39 @@ export class VaultOwner {
     const verify = message.file === 'backup' && onboarding ? async () => true : wallet.fresh(phrase(message.passphrase));
     const data = await exportFile(wallet, message.file, verify);
     if (message.file !== 'backup') return ok({ data });
+    const generation = this.vault.backupGeneration();
+    if (!generation) return reply('owner_locked');
     const ticket = secret();
-    this.backup = { ticket, caller, expires: Date.now() + 5 * 60_000 };
+    await memoryStorage.set({ [backupKey]: { ticket, caller, expires: Date.now() + 15 * 60_000, generation } satisfies PendingBackup });
     return ok({ data, ticket });
+  }
+
+  private async backup(message: Record<string, unknown>, caller: string) {
+    const pending = (await memoryStorage.get(backupKey))[backupKey] as PendingBackup | undefined;
+    if (!pending || pending.expires <= Date.now() || pending.caller !== caller || message.ticket !== pending.ticket ||
+        !await this.vault.ready() || this.vault.backupGeneration() !== pending.generation) return reply('invalid');
+    if (message.action === 'vault-backup-bind') {
+      if (pending.url || !localDownloadUrl(message.url)) return reply('invalid');
+      await memoryStorage.set({ [backupKey]: { ...pending, url: message.url } satisfies PendingBackup });
+      return ok();
+    }
+    const { downloadId } = message;
+    if (!pending.url || typeof downloadId !== 'number' || !Number.isSafeInteger(downloadId) ||
+        !await completedDownload(downloadId, pending.url)) return reply('invalid');
+    await this.vault.confirmBackup(pending.generation);
+    await chrome.downloads.erase({ id: downloadId });
+    await memoryStorage.remove(backupKey);
+    return ok();
   }
 
   async handle(message: Record<string, unknown>, caller: string): Promise<Reply> {
     switch (message.action) {
       case 'vault-status': return ok(await this.vault.status());
       case 'vault-create':
-        this.backup = undefined;
+        await memoryStorage.remove(backupKey);
         return ok(await this.vault.setup(phrase(message.passphrase)));
       case 'owner-restore': {
-        this.backup = undefined;
+        await memoryStorage.remove(backupKey);
         try {
           await this.vault.setup(phrase(message.passphrase), restoreData(message.backup, message.kit));
         } catch (error) {
@@ -83,12 +105,8 @@ export class VaultOwner {
         }
         return ok();
       }
-      case 'vault-backup-confirm': {
-        if (!this.backup || this.backup.expires <= Date.now() || this.backup.caller !== caller || message.ticket !== this.backup.ticket) return reply('invalid');
-        this.backup = undefined;
-        await this.vault.confirmBackup();
-        return ok();
-      }
+      case 'vault-backup-bind':
+      case 'vault-backup-confirm': return this.backup(message, caller);
       case 'vault-recovery-kit': return ok({ kit: await this.vault.recoveryKit(phrase(message.passphrase)) });
       case 'vault-passkey-unlock':
       case 'vault-passkey-enroll': {
@@ -121,7 +139,7 @@ export class VaultOwner {
       return ok();
     }
     if (cmd.action === 'lock') {
-      this.backup = undefined;
+      await memoryStorage.remove(backupKey);
       await this.vault.lock();
       return ok();
     }
@@ -130,7 +148,7 @@ export class VaultOwner {
     if (!wallet) return reply('owner_locked');
     const value = await runOwnerCore(wallet, cmd, { paginate: true });
     if (cmd.action === 'delete-all') {
-      this.backup = undefined;
+      await memoryStorage.remove(backupKey);
       await this.vault.resetRecovery();
     }
     return ok(value);

@@ -18,7 +18,7 @@ async function browser(target, folder, fixtureOrigin = '') {
     manifest_version: 3, name: 'bleib', version: '0.1.0',
     default_locale: 'en',
     description: 'Save and use approved AI memory from your local bleib wallet.',
-    permissions: ['storage', 'scripting', 'unlimitedStorage'], host_permissions: matches,
+    permissions: ['storage', 'scripting', 'unlimitedStorage', 'downloads'], host_permissions: matches,
     incognito: 'not_allowed',
     content_security_policy: { extension_pages: policy },
     commands: { 'add-details': { suggested_key: { default: 'Alt+Shift+U' }, description: '__MSG_addDetails__' } },
