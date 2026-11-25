@@ -938,7 +938,10 @@ async function ownerScreens(t, locale, options) {
   const photo = async name => {
     for (const [width] of reviewSizes) for (const color of ['light', 'dark']) {
       await axe(page, `owner ${name} ${locale}`, width, color);
-      await page.locator('h1').evaluate(heading => heading.blur());
+      await page.evaluate(() => {
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && !active.closest('.menu-items, dialog[open]')) active.blur();
+      });
       await page.mouse.move(0, 0);
       await page.screenshot({ path: join(ownerDir, `${locale}-${color}-${name}-${width}.png`) });
       if (name === 'sharing' || name === 'sharing-allowed' || name === 'delete') {
@@ -952,14 +955,21 @@ async function ownerScreens(t, locale, options) {
   const control = name => page.getByRole('button', { name, exact: true });
   const nav = name => page.locator('nav').getByRole('button', { name, exact: true });
   await unlockOwner(page, t);
+  const current = nav(t.owner.your);
+  await current.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  assert.equal(await current.evaluate(item => item.matches(':focus-visible') && getComputedStyle(item).outlineStyle === 'solid'), true);
+  await current.click();
+  assert.equal(await current.evaluate(item => getComputedStyle(item).outlineStyle), 'none');
   const healthRow = page.locator('.memory-row').filter({ hasText: original }).getByRole('button');
   await healthRow.waitFor();
-  assert.equal(await healthRow.locator('.icon-tile').getAttribute('data-tone'), 'favorite');
-  assert.equal(await healthRow.locator('.cell-copy strong').textContent(), 'Asthma');
-  assert.equal(await healthRow.locator('.pill').textContent(), de ? 'Privat' : 'Private');
+  assert.equal(await healthRow.locator('.row-symbol').getAttribute('data-symbol'), 'favorite');
+  assert.equal(await healthRow.locator('.cell-copy strong').textContent(), original);
+  assert.equal(await healthRow.locator('.cell-copy .secondary').textContent(), de ? 'Gesundheit · Privat' : 'Health · Private');
   const tea = page.locator('.memory-row').filter({ hasText: 'I like tea.' });
-  assert.equal(await tea.locator('.cell-copy strong').textContent(), de ? 'Tee' : 'Tea');
-  assert.deepEqual(await tea.locator('.pill').allTextContents(), []);
+  assert.equal(await tea.locator('.cell-copy strong').textContent(), 'I like tea.');
+  assert.equal(await tea.locator('.cell-copy .secondary').textContent(), de ? 'Essen' : 'Food');
   assert.equal(await control(t.owner.edit).count(), 0);
   assert.equal(await control(de ? 'Alles löschen' : 'Delete everything').count(), 0);
   await photo('memories');
@@ -1018,10 +1028,10 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await disclosure.press('Enter');
   assert.ok((await approval.locator('pre').textContent()).includes(original.replace(/\.$/u, '')));
   await disclosure.press('Enter');
-  assert.equal(await approval.locator('.icon-tile').getAttribute('data-tone'), 'favorite');
+  assert.equal(await approval.locator('.card > .owner-icon').getAttribute('data-symbol'), 'favorite');
   assert.equal(await approval.getByRole('button', { name: t.owner.auto, exact: true }).count(), 0);
   await photo('sharing');
-  const heart = approval.locator('.icon-tile[data-tone="favorite"]');
+  const heart = approval.locator('.owner-icon[data-symbol="favorite"]');
   assert.equal(await heart.evaluate(node => getComputedStyle(node).color), 'rgb(255, 55, 95)');
   await axe(page, 'owner sharing alert', 360, 'light');
   assert.equal(await heart.evaluate(node => getComputedStyle(node).color), 'rgb(255, 45, 85)');
@@ -1111,16 +1121,33 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   assert.equal(await instructions.count(), 2);
   assert.deepEqual(await instructions.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fontSize)), ['15px', '15px']);
   await recovery.locator('summary').first().press('Enter');
-  await page.locator('.disclosure-row > summary').filter({ hasText: de ? 'Vorschläge' : 'Suggestions' }).press('Enter');
-  await page.getByText(de ? 'bleib lernt auf diesem Gerät aus deinen Entscheidungen.' : 'bleib learns from your choices on this device.').waitFor();
-  await control(de ? 'Gelerntes zurücksetzen' : 'Reset what bleib learned').press('Enter');
-  await control(de ? 'Zurückgesetzt' : 'Reset').waitFor();
-  await page.locator('.disclosure-row > summary').filter({ hasText: t.withdraw }).press('Enter');
-  await page.locator('.disclosure-body').getByRole('button', { name: t.withdraw, exact: true }).waitFor();
-  await axe(page, 'owner settings', 360, 'dark');
+  const suggestions = de ? 'Vorschläge' : 'Suggestions';
+  await control(suggestions).press('Enter');
+  const suggestionsSheet = page.getByRole('dialog', { name: suggestions });
+  const reset = suggestionsSheet.getByRole('button', { name: de ? 'Gelerntes zurücksetzen' : 'Reset what bleib learned', exact: true });
+  const resetDone = suggestionsSheet.getByRole('button', { name: de ? 'Zurückgesetzt' : 'Reset', exact: true });
+  assert.equal(await resetDone.count(), 0);
+  await photo('suggestions-sheet');
+  await reset.press('Enter');
+  await resetDone.waitFor();
+  await photo('suggestions-reset');
+  await page.keyboard.press('Escape');
+
+  const access = de ? 'Chat-Zugriff' : 'Chat access';
+  await control(access).press('Enter');
+  const chatSheet = page.getByRole('dialog', { name: access });
+  await chatSheet.getByRole('button', { name: de ? 'Chat-Zugriff ausschalten' : 'Turn off chat access', exact: true }).waitFor();
+  await photo('chat-access-sheet');
+  await page.keyboard.press('Escape');
   const alternate = locale === 'en-US' ? 'de' : 'en';
-  await picker.press('Enter');
+  await picker.click();
+  await page.mouse.move(0, 0);
+  const choices = page.locator('.language-menu .menu-items button');
+  assert.deepEqual(await choices.evaluateAll(items => items.map(item => getComputedStyle(item).backgroundColor)),
+    ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
   await photo('language-menu');
+  await page.keyboard.press('ArrowDown');
+  await photo('language-menu-keyboard');
   await page.getByRole('menuitemradio', { name: alternate === 'de' ? 'Deutsch' : 'English', exact: true }).click();
   await page.waitForFunction(language => document.documentElement.lang === language, alternate);
   await picker.press('Enter');
@@ -1140,6 +1167,12 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await recoverySheet.getByRole('button', { name: t.owner.cancel, exact: true }).click();
   await recoverySheet.waitFor({ state: 'hidden' });
   await unlockOwner(page, t);
+  await nav(t.owner.settings).click();
+  await control(access).click();
+  await chatSheet.getByRole('button', { name: de ? 'Chat-Zugriff ausschalten' : 'Turn off chat access', exact: true }).click();
+  await chatSheet.getByRole('button', { name: de ? 'Zugriff ausgeschaltet' : 'Access turned off', exact: true }).waitFor();
+  assert.equal(await page.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length), 0);
+  await photo('chat-access-off');
 }
 
 async function ownerOnlyScreens(t, locale, options) {

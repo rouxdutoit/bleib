@@ -8,14 +8,12 @@ import { factLabel } from './fact-labels';
 import { kindLabels } from './owner-copy';
 import { dialog, doneAction, kindLabel, kindPill, kindSymbol, paginate, type OwnerView } from './owner-controls';
 import { searchField, alert, field, input, section, select, symbolPill } from './ui/forms';
-import { emptyState, panel, chevron, iconTile, ownerIcon, providerTile, rowList, textPair } from './ui/layout';
+import { emptyState, panel, chevron, ownerIcon, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { exportImportButton, pendingImportReviews } from './owner-import';
 import { endSession, ownerCall } from './owner-transport';
 
 const alwaysPrivate = new Set(['identity', 'contact', 'location', 'health', 'finances', 'relationships', 'credentials', 'private']);
 const kinds = Object.keys(kindLabels).filter(kind => kind !== 'travel' && kind !== 'food') as Kind[];
-
-type MemoryGroup = { rows: HTMLUListElement; count: HTMLElement };
 
 function memoryLabel(view: OwnerView, entry: Entry) {
   const fact = factLabel(entry.title, entry.kind, view.language);
@@ -32,10 +30,11 @@ function entryLine(view: OwnerView, entry: Entry, label: ReturnType<typeof memor
   const privateEntry = entry.sensitive || entry.ownerOnly || alwaysPrivate.has(entry.kind) || privateKinds.has(entry.kind);
   const row = element('li', '', 'memory-row');
   const open = button('', () => entryDetails(view, entry.id, label.text, () => remove(row)));
-  open.classList.add('owner-cell');
   open.setAttribute('aria-haspopup', 'dialog');
-  open.append(iconTile(label.symbol), textPair(label.text, label.text === entry.title ? undefined : entry.title),
-    ...(privateEntry ? [symbolPill(view.copy.private, 'lock')] : []), chevron());
+  const kind = kindLabel(view, label.kind);
+  const metadata = privateEntry ? [kind, view.copy.private].join(' · ') : kind;
+  rowContent(open, ownerIcon(label.symbol), textPair(entry.title, metadata), chevron());
+  row.dataset.searchLabel = label.text;
   row.append(open);
   return row;
 }
@@ -56,17 +55,16 @@ export async function memories(view: OwnerView) {
   const reply = await ownerCall({ action: 'private-kinds' });
   if (!view.report(reply)) return;
   const privateKinds = new Set(reply.value as Kind[]);
-  const groups = new Map<keyof typeof kindLabels, MemoryGroup>();
+  const groups = new Map<keyof typeof kindLabels, HTMLUListElement>();
   const filter = () => {
     const query = search.value.trim().toLocaleLowerCase(view.language);
     let matches = 0;
-    for (const { rows, count } of groups.values()) {
+    for (const rows of groups.values()) {
       let visible = 0;
       for (const row of rows.querySelectorAll<HTMLElement>('.memory-row')) {
-        row.hidden = !(row.textContent ?? '').toLocaleLowerCase(view.language).includes(query);
+        row.hidden = ![row.textContent, row.dataset.searchLabel].some(value => value?.toLocaleLowerCase(view.language).includes(query));
         if (!row.hidden) visible++;
       }
-      count.textContent = String(visible);
       rows.closest('section')!.hidden = visible === 0;
       matches += visible;
     }
@@ -80,18 +78,18 @@ export async function memories(view: OwnerView) {
       empty.remove();
       const label = memoryLabel(view, entry);
       const { kind } = label;
-      let group = groups.get(kind);
-      if (!group) {
-        group = { rows: element('ul', '', 'group-rows'), count: element('span', '', 'list-count') };
-        group.rows.setAttribute('role', 'list');
-        groups.set(kind, group);
-        list.append(rowList(kindLabel(view, kind), group.rows, group.count));
+      let rows = groups.get(kind);
+      if (!rows) {
+        rows = element('ul', '', 'group-rows');
+        rows.setAttribute('role', 'list');
+        groups.set(kind, rows);
+        list.append(rowList(kindLabel(view, kind), rows));
       }
-      const { rows } = group;
-      rows.append(entryLine(view, entry, label, privateKinds, row => {
+      const group = rows;
+      group.append(entryLine(view, entry, label, privateKinds, row => {
         row.remove();
-        if (!rows.childElementCount) {
-          rows.closest('section')?.remove();
+        if (!group.childElementCount) {
+          group.closest('section')?.remove();
           groups.delete(kind);
           if (!groups.size) list.append(empty);
         }
@@ -240,7 +238,7 @@ function proposalCard(view: OwnerView, item: Proposal) {
   const header = element('div', '', 'card-identity');
   const title = element('h2', item.agent);
   title.dir = 'auto';
-  header.append(providerTile(item.agent), title, kindPill(view, item.kind));
+  header.append(providerIcon(item.agent), title, kindPill(view, item.kind));
   const card = element('section', '', 'card review-card');
   edit.classList.add('quiet');
   card.append(header, ...(item.exportSource ? [element('p', copy.exportSource(item.exportSource), 'secondary')]

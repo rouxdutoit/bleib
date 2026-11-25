@@ -9,7 +9,7 @@ import { downloadFile, fileBase64, saveKit } from './vault-files';
 import { vaultCopy } from './vault-copy';
 import { filePicker } from './ui/file-picker';
 import { mark } from './ui/icons';
-import { iconTile, ownerIcon, textPair } from './ui/layout';
+import { ownerIcon, rowContent, textPair } from './ui/layout';
 import { requestVaultPersistence, type vaultPersistence } from './vault-db';
 
 export type VaultStatus = { phase: 'new' | 'recovery' | 'ready' | 'storage_lost'; unlocked: boolean;
@@ -184,8 +184,7 @@ export function establishRecovery(view: OwnerView, vault: VaultStatus, kit?: str
     if (result.state === 'owner_ok') savedBackup = result.value as NonNullable<typeof savedBackup>;
     return result;
   }, output, () => advance(copy.recoveryTitle, copy.kitHelp, recovery));
-  const storage = element('div', '', 'owner-cell');
-  storage.append(iconTile('lock'), textPair(copy.storageTitle, copy.storage[vault.storagePersistence]));
+  const storage = rowContent(element('div'), ownerIcon('lock'), textPair(copy.storageTitle, copy.storage[vault.storagePersistence]));
   panel.append(element('p', copy.backupHelp), storage, output, setupActions(backup));
   return panel;
 }

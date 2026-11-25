@@ -20,7 +20,7 @@ Apple’s guidelines set the interaction patterns. The palette comes from the bl
 | --- | --- | --- |
 | Surfaces | `--page`, `--tray`, `--card`, `--cell` | Yellow or near-black page, inset groups and distinct cards and cells. Cards inside a chat use the opaque card surface. |
 | Labels and symbols | `--ink`, `--muted`, `--label`, `--label-2`, `--on-card-muted` | Ink for links, plain actions and feature symbols. Use muted ink for supporting text on the yellow page. Use the website’s HIG label tokens for pills and accessory symbols. Underline links and plain actions on hover. |
-| Controls | `--btn`, `--btn-ink`, `--focus`, `--fill`, `--hairline` | Primary actions and enabled switches use near-black in light mode and yellow in dark mode. Use the website focus colour and distinguish selection with an outline. |
+| Controls | `--btn`, `--btn-ink`, `--focus`, `--fill`, `--hairline` | Primary actions and enabled switches use near-black in light mode and yellow in dark mode. Use a rounded tint fill for the selected sidebar row and reserve the focus ring for keyboard focus. In menus, a checkmark identifies the saved choice and the active row alone receives a fill. |
 | Feedback | `--bleib`, `--brand-ink`, `--health`, `--danger` | The pressed action turns yellow with dark text and a drawn tick. Health keeps the site’s pink heart in each appearance. Destructive actions stay red. |
 
 Use the 15/20 instruction role in setup, backup and recovery. Keep form labels and secondary controls on their existing type scale.
@@ -31,7 +31,7 @@ Test both appearances with translated strings. Relative type and spacing support
 
 ## Mark
 
-Use the standalone bleib mark from the bleib.dev closer throughout the product. Draw it in `--ink`, black in light mode and light ink in dark mode, on the surrounding surface without a tile, square or circle. Scale its width to the adjacent text and preserve its proportions. Keep the solid shape for the browser action and store icons (16–128 px).
+Use the standalone bleib mark from the bleib.dev closer throughout the product. Draw it in `--ink`, black in light mode and light ink in dark mode, on the surrounding surface without a tile, square or circle. Scale its width to the adjacent text and preserve its proportions. Keep the solid shape for the browser action and store icons (16–128 px). Interface symbols sit directly on their surface. Place no square, circle or tile behind a symbol, including the Health heart, provider logos and destructive symbols.
 
 ## Components
 
@@ -40,10 +40,10 @@ Use the standalone bleib mark from the bleib.dev closer throughout the product. 
 | QuickType suggestions, AutoFill and attachments | Put the composer suggestion near the draft when it fits. Show only suggested details, one prominent action, and a removable, single-line About me chip. Keep Undo after completion. | Covering the composer when there’s usable space above it. |
 | Control Center and menu-bar extras | Place status and labeled shortcuts in one material, with a leading symbol and trailing disclosure. | Multiple competing prominent pills. |
 | Sidebar and compact navigation | Use a leading sidebar at desktop widths, visible selection and leading window titles. Reflow the same destinations at narrow widths. | Using the same heading size for page titles and content labels. |
-| Inset grouped lists | Group related rows. Use separators, trailing accessories, switches for Boolean state and checkmarks for selected menu choices. | Putting a disclosure symbol on an immediate destructive action. |
+| Inset grouped lists | Place section headings above rounded groups. Align leading symbols and row text across the group. Start separators at the text, and place values or disclosures at the trailing edge. | Putting a disclosure symbol on an immediate destructive action. |
 | Segmented controls, search and menus | Keep filter choices as accessible radios. Use local search for the displayed memories and a checkmarked menu for language choices in Settings. | Hiding the selected value or requiring the pointer. |
 | Prominent, glass, bordered and plain buttons | Use one tinted primary action, bordered or filled secondary choices and plain dismiss actions. Setup uses a compact trailing action row. | Using larger size alone to establish priority among competing choices. |
-| Sheets and action sheets | Use named dialogs for focused editing and explicit confirmations. Keep Escape and a visible dismissal. Use disclosures for secondary information people can inspect in place. | Nesting dialogs for incidental choices. |
+| Sheets and action sheets | Use named dialogs for focused editing and explicit confirmations. Keep Escape and a visible dismissal. Show a focused sheet when a Settings row leads to a single action. Use disclosures for secondary information people can inspect in place. | Nesting dialogs for incidental choices. |
 | Alerts | Use a short, descriptive title, purpose, preferred action, hairlines and a red destructive label. Place the preferred action last in a row or first in a stack. Keep the exact share preview and delete confirmation. | Assigning a destructive default or removing a required proof. |
 | Widgets, progress and empty states | Lead with the weekly count. Give the current step a clear heading and use a finished label and tick. Explain an empty list in one sentence. | Guessing a percentage or using an icon as the only status. |
 | Onboarding and recovery | Lead with the mark, one explanation and the available unlock method. Use separate steps for the vault proof, encrypted backup, recovery kit and confirmation. Explain where to store each file. | Bundling a recovery kit with the encrypted backup. |

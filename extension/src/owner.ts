@@ -4,7 +4,7 @@ import { offerPasskey } from './passkey';
 import { vaultUnlockControls } from './vault-lock-view';
 import { backupReminder, establishRecovery, welcome, type VaultStatus } from './vault-onboarding';
 import { vaultCopy, vaultError } from './vault-copy';
-import { mark, type SymbolName } from './ui/icons';
+import { mark } from './ui/icons';
 import { actions, button, element } from './ui/elements';
 import type { Reply } from './messages';
 import { deutsch, english } from './owner-copy';
@@ -14,14 +14,12 @@ import { memories, review } from './owner-memories';
 import { ais, approvals } from './owner-sharing';
 import { receipts, settings } from './owner-files-view';
 import { menuButton } from './ui/menu';
-import { ownerIcon, windowLayout } from './ui/layout';
+import { ownerSymbol } from './ui/owner-symbols';
+import { ownerIcon, toolbarTitle, windowLayout } from './ui/layout';
 import { desktop, endSession, ownerCall, ownerMessage } from './owner-transport';
 
 const routes = ['your', 'review', 'approvals', 'ais', 'receipts', 'settings'] as const;
 type Route = typeof routes[number];
-const routeIcons: Record<Route, SymbolName> = {
-  your: 'badge', review: 'school', approvals: 'lock', ais: 'person', receipts: 'schedule', settings: 'tune',
-};
 const app = document.querySelector<HTMLElement>('#app')!;
 let current: Route = 'your';
 let selected: string | undefined;
@@ -169,9 +167,7 @@ async function render() {
   const lock = button(copy.lock, async () => {
     if (view.report(await ownerCall({ action: 'lock' }))) await hideMemories();
   });
-  lock.classList.add('lock-control');
-  lock.prepend(ownerIcon('lock'));
-  header.append(lock);
+  lock.prepend(ownerSymbol('lock'));
   const nav = element('nav', '', 'owner-nav');
   nav.setAttribute('aria-label', copy.navigation);
   const short = view.language === 'de'
@@ -181,13 +177,14 @@ async function render() {
     const text = route === 'approvals' || route === 'ais' ? short[route] : copy[route];
     const link = button(text, () => navigate(route));
     link.setAttribute('aria-label', copy[route]);
-    link.prepend(ownerIcon(routeIcons[route]));
+    link.prepend(ownerSymbol(route));
     if (route === current) link.setAttribute('aria-current', 'page');
     nav.append(link);
   }
   const title = element('h1', copy[current]);
   title.tabIndex = -1;
-  stage.append(title, info, flash);
+  toolbarTitle(title, lock, header);
+  stage.append(info, flash);
   windowLayout(app, header, nav, stage);
   title.focus();
   switch (current) {

@@ -1,7 +1,8 @@
 import { actions, button, element } from './ui/elements';
 import { dialog, doneAction, type OwnerView } from './owner-controls';
 import { alert, field } from './ui/forms';
-import { disclosureRow, ownerIcon, textPair } from './ui/layout';
+import { disclosureRow, textPair } from './ui/layout';
+import { ownerSymbol } from './ui/owner-symbols';
 import { dialogSignal, newPassphrase, ownerVerification } from './owner-proof-view';
 import { canUsePasskey, registerAndUse } from './passkey';
 import { vaultCopy } from './vault-copy';
@@ -35,9 +36,7 @@ function changeMethod(view: OwnerView, vault: VaultStatus, action: Change, title
 export function unlockMethods(view: OwnerView, vault: VaultStatus) {
   const copy = vaultCopy(view.language);
   const label = vault.passkey ? vault.passphrase ? copy.bothMethods : copy.passkeyOnly : copy.passphraseOnly;
-  const symbol = element('span');
-  symbol.append(ownerIcon('lock'));
-  const row = disclosureRow(textPair(copy.unlockMethods, label), symbol);
+  const row = disclosureRow(textPair(copy.unlockMethods, label), ownerSymbol('unlockMethods'));
   const change = (action: Change, title: string, done: string) => changeMethod(view, vault, action, title, done);
   const body = element('div', '', 'stack disclosure-body');
   if (canUsePasskey) body.append(actions(change('vault-passkey-enroll', vault.passkey ? copy.replacePasskey : copy.enroll, copy.enrolled)));

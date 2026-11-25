@@ -3,8 +3,9 @@ import { complete, completeButton } from './button-state';
 import { showDialog } from './dialog';
 import { filePicker } from './file-picker';
 import { alert, field, input, password, progress, radioGroup, searchField, select, symbolPill } from './forms';
+import { ownerSymbol } from './owner-symbols';
 import { mark } from './icons';
-import { disclosureRow, emptyState, iconTile, panel, rowList, status, textPair, windowLayout } from './layout';
+import { disclosureRow, emptyState, panel, rowContent, rowList, status, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
 import { contextMenu, menuButton } from './menu';
 
@@ -106,7 +107,8 @@ function sheetStates() {
 
 function displayStates() {
   const rows = element('div', '', 'group-rows');
-  const row = disclosureRow(textPair(text('Opening your bleib', 'So öffnest du dein bleib'), text('Passphrase', 'Passphrase')), iconTile('lock'));
+  const row = disclosureRow(textPair(text('Opening your bleib', 'So öffnest du dein bleib'), 'Passphrase'), ownerSymbol('unlockMethods'));
+  rows.append(rowContent(element('div'), ownerSymbol('language'), textPair(text('Language', 'Sprache'))));
   row.append(element('p', text('Change in Settings.', 'Ändere das in den Einstellungen.'), 'disclosure-body'));
   rows.append(row);
   const banner = panel(status(text('Saved to bleib', 'In bleib gespeichert')), actions(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')));

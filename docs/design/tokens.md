@@ -52,6 +52,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--rule` | `1px` |
 | `--focus-width` | `2px` |
 | `--readable` | `43rem` |
+| `--form-width` | `48rem` |
+| `--search-width` | `30rem` |
 | `--sheet-width` | `32rem` |
 | `--floating-width` | `23rem` |
 | `--window-width` | `78rem` |
@@ -66,8 +68,10 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--toolbar-height` | `3.5rem` |
 | `--window-gutter` | `var(--space-8)` |
 | `--z-toolbar` | `2` |
-| `--tile` | `2rem` |
-| `--tile-icon` | `1.125rem` |
+| `--owner-glyph` | `1.125rem` |
+| `--row-inset` | `var(--space-4)` |
+| `--row-gap` | `var(--space-3)` |
+| `--row-text-inset` | `calc(var(--row-inset) + var(--owner-glyph) + var(--row-gap))` |
 | `--compact-glyph` | `.875rem` |
 | `--removable-inset` | `calc(var(--target-accessory) + var(--space-1))` |
 | `--field-inset` | `var(--space-3)` |
@@ -126,16 +130,16 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--fill` | `rgb(118 118 128 / 0.12)`, `rgb(118 118 128 / 0.24)` |
 | `--btn` | `#0a0a0a`, `#f6e79a` |
 | `--btn-ink` | `#ffffff`, `#0a0a0a` |
+| `--selection-fill` | `color-mix(in srgb, var(--bleib) 78%, var(--ink))`, `var(--bleib)` |
+| `--selection-ink` | `var(--brand-ink)` |
 | `--focus` | `#0a0a0a`, `#f6e79a` |
 | `--health` | `#ff2d55`, `#ff375f` |
-| `--health-tile` | `color-mix(in srgb, var(--health) 8%, var(--cell))` |
 | `--bleib` | `#f6e79a` |
 | `--brand-ink` | `#0a0a0a` |
 | `--control` | `var(--fill)` |
 | `--line` | `var(--hairline)`, `var(--owner-border)` |
 | `--owner-border` | `var(--on-card-muted)` |
 | `--danger` | `#b21b28`, `#ff9b9e` |
-| `--danger-bg` | `#ffebee`, `#462629` |
 | `--glass` | `color-mix(in srgb, var(--cell) 96%, transparent)`, `var(--cell)` |
 | `--glass-edge` | `var(--hairline)`, `var(--owner-border)` |
 | `--backdrop` | `rgb(0 0 0 / .38)`, `rgb(0 0 0 / .57)` |

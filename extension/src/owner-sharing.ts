@@ -8,7 +8,7 @@ import { kindLabels } from './owner-copy';
 import { dialog, doneAction, kindLabel, kindPill, kindSymbol, paginate,
   type OwnerView, type Page } from './owner-controls';
 import { alert, description, field, input, password, section, select, symbolPill } from './ui/forms';
-import { disclosureRow, iconTile, providerTile, rowList, textPair } from './ui/layout';
+import { disclosureRow, ownerIcon, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { desktop, ownerCall } from './owner-transport';
 import { providerTextAccess } from './provider-consent';
 import { sites, type Site } from './providers';
@@ -47,7 +47,7 @@ export async function approvals(view: OwnerView, selected?: string, vault?: Vaul
 
 function approvalTile(item: Approval) {
   const kind = item.sensitiveKinds[0] ?? item.needed[0];
-  return kind ? iconTile(kindSymbol(kind)) : providerTile(item.agentName, item.destination.provider);
+  return kind ? ownerIcon(kindSymbol(kind)) : providerIcon(item.agentName, item.destination.provider);
 }
 
 function approvalTitle(view: OwnerView, item: Approval) {
@@ -139,7 +139,7 @@ function AI(view: OwnerView, ai: Grants['agents'][number], paused: boolean) {
     badge.textContent = copy.disconnected;
   });
   disconnect.classList.add('quiet');
-  const details = disclosureRow(textPair(ai.name), providerTile(ai.name, ai.destination.provider), badge);
+  const details = disclosureRow(textPair(ai.name), providerIcon(ai.name, ai.destination.provider), badge);
   const body = element('div', '', 'disclosure-body stack');
   body.append(description([[copy.where, destinationLabel(view, ai.destination)]]),
     ...(paused ? [element('p', copy.pausedHere, 'secondary')] : []), toggle, actions(disconnect), output);
@@ -244,8 +244,8 @@ async function tools(view: OwnerView) {
   if (installed.length) {
     const rows = element('div', '', 'group-rows');
     rows.append(...installed.map(tool => {
-      const row = element('section', '', 'owner-cell tool-row');
-      row.append(providerTile(tool.name), element('h3', tool.name), button(copy.connect, () => connectTool(view, tool)));
+      const row = rowContent(element('section', '', 'tool-row'), providerIcon(tool.name), element('h3', tool.name, 'cell-copy'),
+        button(copy.connect, () => connectTool(view, tool)));
       return row;
     }));
     stage.append(rowList(copy.tools, rows));

@@ -70,3 +70,31 @@ Chromium 159 and Firefox 159 fixture probes support native dialogs, popovers, co
 Run `npm --prefix extension run test:design` to build the development-only gallery and check it. It writes its captures under `extension/test/artifacts/phase07/ak/after/gallery`. Run `BLEIB_UI_GALLERY=1 npm --prefix extension run build` to open `dist/ui-dev/ui-gallery.html` without running the suite. The store package build omits the gallery page and script.
 
 The same computed checks run in the provider, vault and desktop fixtures. They read type, tracking, spacings, colours, control and radius tokens from the stylesheet, then inspect the rendered extension surface. The provider audit scopes itself to bleib's shadow root. Native control internals, transient anchor coordinates, browser prose links, and layout-driven growth for wrapped copy are handled as described by the component contracts. At 360 px, check accessibility and overflow. Generated screenshots show states exercised by the fixtures, including keyboard focus and visible proof errors.
+
+## Owner window and symbols
+
+Run AL uses the System Settings and Passwords patterns for the desktop window. The toolbar’s leading title aligns with the content pane, and Lock is a trailing toolbar item. The pane fills the window beside the sidebar. Memory and receipt lists use the pane width. Settings forms cap at the derived 768 px `--form-width`, and the search field caps at 480 px. [Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars), [System Settings](https://support.apple.com/en-za/guide/mac-help/mh15217/27/mac/27), [Passwords](https://support.apple.com/guide/passwords/welcome/mac).
+
+Each row has a bare 18 px symbol frame, leading label and optional trailing accessory. At desktop widths the row inset is 16 px and the glyph-to-label gap is 12 px. The separator starts at 46 px from the group edge, aligned to the label. The 12/15 semibold heading sits above the rounded group. These are derived values. A memory row shows the stored title once and its category and privacy in the secondary line. Suggestions and Chat access use one primary action in a sheet. Completion is shown after a successful action. [Lists and tables](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables), [Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets).
+
+Sidebar selection is a tint fill with a distinct keyboard outline on focus. Menus use a checkmark for the stored choice and tint only the hovered or keyboard-active row. Reduced appearance settings continue to use the shared palette or the browser’s system highlight in forced-colours mode. [Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars), [Menus](https://developer.apple.com/design/human-interface-guidelines/menus).
+
+| Meaning | Material Symbols Rounded glyph |
+| --- | --- |
+| Your bleib | `collections_bookmark` |
+| Review | `checklist` |
+| Sharing requests | `inbox` |
+| AIs and tools | `forum` |
+| Receipts | `receipt_long` |
+| Settings | `settings` |
+| Language | `language` |
+| Suggestions | `lightbulb` |
+| Backup and recovery | `settings_backup_restore` |
+| Export | `ios_share` |
+| Turn off provider Memory | `history_toggle_off` |
+| How your bleib opens | `key` |
+| Chat access | `visibility_off` |
+| Delete everything | `delete` |
+| Lock | `lock` |
+
+New command glyphs use Material Symbols Rounded’s regular, unfilled 24 px source geometry, displayed in the shared 18 px optical frame. The existing lock and health heart retain their recognizable filled shapes. Fallback AI logos use `smart_toy`. Symbols have transparent backgrounds. The semantic map is maintained in [owner-symbols.ts](../../extension/src/ui/owner-symbols.ts) and checked against rendered roles. [Apache-2.0 glyph sources](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/web).

@@ -12,24 +12,15 @@ export function ownerIcon(symbol: SymbolName) {
   return icon;
 }
 
-export function iconTile(symbol: SymbolName) {
-  const tile = element('span', '', 'icon-tile');
-  tile.dataset.tone = symbol;
-  tile.append(ownerIcon(symbol));
-  return tile;
-}
-
-export function providerTile(name: string, provider?: string | null) {
+export function providerIcon(name: string, provider?: string | null) {
   const source = [name, provider].map(value => value?.toLowerCase()).find(value =>
     value && Object.hasOwn(providerIcons, value));
-  if (!source) return iconTile('person');
-  const tile = element('span', '', 'icon-tile provider-icon');
-  const image = element('img');
+  if (!source) return ownerIcon('smart_toy');
+  const image = element('img', '', 'owner-icon provider-icon');
   image.alt = '';
   image.src = `owner-icons/${providerIcons[source]}.svg`;
-  tile.dataset.brand = providerIcons[source];
-  tile.append(image);
-  return tile;
+  image.dataset.brand = providerIcons[source];
+  return image;
 }
 
 export function textPair(title: string, subtitle?: string) {
@@ -51,20 +42,34 @@ export function chevron() {
   return icon;
 }
 
-export function rowList(title: string, rows: HTMLElement, count?: HTMLElement) {
-  const card = element('section', '', 'card list-card');
-  const header = element('div', '', 'list-head');
-  header.append(element('h2', title), ...(count ? [count] : []));
-  card.append(header, rows);
-  return card;
+export function rowList(title: string, rows: HTMLElement) {
+  const group = element('section', '', 'grouped-list');
+  group.append(element('h2', title, 'group-heading'), rows);
+  return group;
 }
 
-export function disclosureRow(label: HTMLElement, icon: HTMLElement, trailing?: HTMLElement) {
+export function rowContent<T extends HTMLElement>(cell: T, icon: HTMLElement | SVGSVGElement, label: HTMLElement, trailing?: HTMLElement) {
+  cell.classList.add('owner-cell');
+  icon.classList.add('row-symbol');
+  cell.append(icon, label);
+  if (trailing) cell.append(trailing);
+  return cell;
+}
+
+export function disclosureRow(label: HTMLElement, icon: HTMLElement | SVGSVGElement, trailing?: HTMLElement) {
   const details = element('details', '', 'disclosure-row');
-  const trigger = element('summary', '', 'owner-cell');
-  trigger.append(icon, label, ...(trailing ? [trailing] : []), chevron());
-  details.append(trigger);
+  const accessory = element('span', '', 'row-accessory');
+  if (trailing) accessory.append(trailing);
+  accessory.append(chevron());
+  details.append(rowContent(element('summary'), icon, label, accessory));
   return details;
+}
+
+export function toolbarTitle(title: HTMLHeadingElement, command: HTMLButtonElement, header: HTMLElement) {
+  header.classList.add('owner-toolbar');
+  title.classList.add('toolbar-title');
+  command.classList.add('toolbar-command');
+  header.append(title, command);
 }
 
 export function panel(...children: HTMLElement[]) {
