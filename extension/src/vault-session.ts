@@ -52,7 +52,7 @@ export class BrowserVault {
       backupAt: marker?.backupAt, passkey: root.passkey && { id: root.passkey.id, evaluation: root.passkey.evaluation } };
   }
 
-  private async activate(id: string, identity: string, expires = Date.now() + life, generation = crypto.randomUUID()) {
+  private async activate(id: string, identity: string, expires = Date.now() + life, generation: string = crypto.randomUUID()) {
     await this.lock();
     const store = await BrowserStore.resume(identity, id);
     await this.wallet.resume(store, expires);
