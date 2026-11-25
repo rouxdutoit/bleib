@@ -15,7 +15,7 @@ bleib has no tracking. Your memories and receipts stay encrypted on your device.
 ## Setup together
 
 1. Open the pilot build in Chrome or Firefox. Create a passphrase, keep your recovery kit somewhere private, and make an encrypted backup. For a supervised session on the Phase 5 build, connect your browser to the local bleib app first.
-2. Open your bleib and try the sample. Allow draft access for the supported AIs you use.
+2. Open your bleib and try the sample, or use a fictional preference if we’re testing the Phase 5 build. Allow draft access for the supported AIs you use.
 3. In Review, choose a provider export you downloaded or paste a few memories. Check the source and use Keep for the ones you want. Follow the guide if you want to turn that AI’s Memory off.
 4. Open a new chat. Check the pills, remove anything you want to leave out, and choose Add. Follow the approval in your bleib. Look for the line and its receipt.
 
@@ -25,7 +25,7 @@ bleib has no tracking. Your memories and receipts stay encrypted on your device.
 2. Mention a real everyday preference while drafting a message. Find the saved pill, Undo, then check your bleib.
 3. Start a new chat in your other AI. Use a detail you kept from the first one. Remove one suggestion before Add and check the receipt.
 4. Use a fictional private detail, such as “I have asthma.” Check the Save to bleib? choice and decline it. If you would like to test sharing, keep the fictional detail deliberately and check the exact approval in your bleib.
-5. Restore a sample backup into a fresh browser profile with the original profile closed. Check one memory and the last receipt fingerprint.
+5. With the extension-only build, restore a sample backup into a fresh browser profile with the original profile closed. Check one memory and the last receipt fingerprint.
 
 ## Interview prompts
 

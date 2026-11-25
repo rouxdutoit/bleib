@@ -15,7 +15,7 @@ bleib hat kein Tracking. Deine Erinnerungen und Belege bleiben verschlüsselt au
 ## Gemeinsam einrichten
 
 1. Öffne die Testversion in Chrome oder Firefox. Wähle eine Passphrase, bewahre dein Wiederherstellungsset sicher auf und erstelle eine verschlüsselte Sicherung. Wenn wir noch die Version aus Phase 5 testen, verbinde zuerst deinen Browser mit der bleib-App auf deinem Gerät.
-2. Öffne dein bleib und probiere das Beispiel aus. Erlaube den Zugriff auf Entwürfe für die unterstützten KIs, die du nutzt.
+2. Öffne dein bleib und probiere das Beispiel aus. Wenn wir die Version aus Phase 5 testen, verwende eine erfundene Vorliebe. Erlaube den Zugriff auf Entwürfe für die unterstützten KIs, die du nutzt.
 3. Öffne „Überprüfen“. Wähle einen heruntergeladenen Datenexport oder füge ein paar Erinnerungen als Text ein. Prüfe, woher die Angaben kommen, und wähle „Behalten“ für die, die du übernehmen möchtest. Die Anleitung zeigt dir, wie du Memory bei der KI ausschaltest, wenn du möchtest.
 4. Starte einen neuen Chat. Schau dir die Vorschläge an, entferne, was du weglassen willst, und wähle „Hinzufügen“. Bestätige in deinem bleib. Schau dir die Zeile im Chat und den Beleg an.
 
@@ -25,7 +25,7 @@ bleib hat kein Tracking. Deine Erinnerungen und Belege bleiben verschlüsselt au
 2. Erwähne beim Schreiben eine echte Vorliebe. Schau dir die gespeicherte Angabe an, mach das Speichern rückgängig und prüfe dein bleib.
 3. Starte in deiner anderen KI einen neuen Chat. Nutze eine Angabe aus dem ersten Chat. Entferne einen Vorschlag vor dem Hinzufügen und sieh dir den Beleg an.
 4. Verwende eine erfundene sensible Angabe, etwa „Ich habe Asthma.“ Schau dir die Frage „In bleib speichern?“ an und lehne ab. Wenn du auch das Teilen testen möchtest, speichere die erfundene Angabe bewusst und prüfe in deinem bleib genau, was du freigibst.
-5. Schließe das bisherige Browserprofil und stelle eine Beispielsicherung in einem frischen Profil wieder her. Vergleiche eine Erinnerung und den Fingerabdruck des letzten Belegs.
+5. Nutze dafür die Version, die allein im Browser läuft. Schließe das bisherige Browserprofil und stelle eine Beispielsicherung in einem frischen Profil wieder her. Vergleiche eine Erinnerung und den Fingerabdruck des letzten Belegs.
 
 ## Fragen für die Gespräche
 
