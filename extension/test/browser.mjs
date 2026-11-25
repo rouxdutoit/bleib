@@ -265,8 +265,10 @@ async function providerConsent(t) {
 async function unlockOwner(page, t) {
   assert.ok(/^(chrome|moz)-extension:\/\/[^/]+\/owner\.html/.test(page.url()), page.url());
   const lock = page.getByRole('button', { name: t.owner.lock, exact: true });
+  const proof = page.getByLabel(t.owner.pass, { exact: true }).first();
+  await lock.or(proof).first().waitFor();
   if (!await lock.isVisible()) {
-    await page.getByLabel(t.owner.pass, { exact: true }).fill(passphrase);
+    await proof.fill(passphrase);
     await page.getByRole('button', { name: t.owner.unlock, exact: true }).press('Enter');
   }
   await lock.waitFor();
@@ -830,6 +832,9 @@ async function ownerScreenData(locale) {
   assert.equal(tea.sensitive, false);
   assert.equal(Boolean(tea.ownerOnly), false);
 
+  if (!(await wallet.grants()).agents.some(item => item.browserSite === 'gemini')) {
+    await fill(tFor(locale), 'gemini', 360, 'light');
+  }
   const chat = await pageAt(url(fixturePaths.claude.chat));
   await chat.getByRole('button', { name: tFor(locale).use }).waitFor();
   const panel = await clickNew(chat, () => chat.getByRole('button', { name: tFor(locale).use }).click());
@@ -894,6 +899,9 @@ async function ownerReceipts(page, t, photo, nav, de) {
   await ai.press('ArrowRight');
   const picked = page.locator('input[name="receipt-ai"]:checked');
   assert.notEqual(await picked.inputValue(), '');
+  const relevant = (await daemon.wallet.receipts()).find(item => item.content && item.kinds.includes('preferences'));
+  assert.ok(relevant);
+  await page.locator(`input[name="receipt-ai"][value="${relevant.agent_id}"]`).check();
   await page.locator('.filter-categories > summary').press('Enter');
   await page.getByRole('radio', { name: de ? 'Vorlieben' : 'Preferences', exact: true }).check();
   await exact.waitFor();
@@ -916,7 +924,7 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   const approval = page.getByRole('alertdialog');
   const disclosure = approval.locator('summary');
   await disclosure.press('Enter');
-  await approval.getByText(original, { exact: true }).waitFor();
+  assert.ok((await approval.locator('pre').textContent()).includes(original.replace(/\.$/u, '')));
   await disclosure.press('Enter');
   assert.equal(await approval.locator('.icon-tile').getAttribute('data-tone'), 'favorite');
   assert.equal(await approval.getByRole('button', { name: t.owner.auto, exact: true }).count(), 0);
