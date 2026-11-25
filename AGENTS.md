@@ -2,6 +2,13 @@
 
 Read [the project scope](.planning/PROJECT.md) and the current phase's CONTEXT before changing the wallet or extension.
 
+## UI rules
+
+- Keep every design value in [`extension/src/ui/design.css`](extension/src/ui/design.css). Compose shared components and layout patterns, and regenerate `docs/design/tokens.md` when a token changes.
+- Before building a component or screen, look in `extension/src/ui/`, then check browser-native controls, then maintained MIT or Apache-2.0 libraries. Build new only when none fits and record why in `docs/design/apple-spec.md`.
+- Use the public Apple HIG and macOS 27 as the desktop reference with bleib colours. Use installed system typography where available. Keep Apple kits, bundled Apple fonts and Apple symbols out of this cross-platform product.
+- Every new component belongs in the shared library with a developer gallery entry and automated checks.
+
 ## Code
 
 - Give each module one job. Keep functions short enough to read on one screen. Add an abstraction when it removes complexity from today's code.
