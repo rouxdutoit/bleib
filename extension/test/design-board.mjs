@@ -1,84 +1,111 @@
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join, relative, resolve } from 'node:path';
+import { readDesign } from './design-tokens.mjs';
 
-const root = resolve(process.argv[2] ?? 'test/artifacts/phase07');
-const design = await readFile(new URL('../src/ui/design.css', import.meta.url), 'utf8');
+const root = resolve(process.argv[2] ?? 'test/artifacts/phase07/ak');
+const historical = resolve(root, '..', 'after');
+const hig = 'https://developer.apple.com/design/human-interface-guidelines/';
 const sections = [
-  ['Composer suggestions', 'extension', ['first-share', 'share-offer', 'added', 'always-on'],
-    'Floating card near the draft; One prominent action; Undo after adding'],
-  ['About me', 'extension', ['automatic-chip'],
-    'Single-line attachment label; Trailing remove control; Composer stays editable'],
-  ['Saving in chat', 'extension', ['quiet-save', 'save-offer', 'saved'],
-    'Quiet everyday save with Undo; Sensitive save asks in place; Saved action shows the tick'],
-  ['Toolbar popup', 'extension', ['popup'],
-    'Menu-bar module; Status above shortcuts; Leading symbols and trailing disclosures'],
-  ['Memory guide and import', 'extension', ['memory-guide', 'import-summary'],
-    'Grouped information; Live status; Identifiable private rows'],
-  ['Owner app', 'extension/owner', ['memories', 'review', 'memory-detail', 'ais', 'settings', 'locked', 'passphrase-recovery'],
-    'Wide sidebar and narrow navigation; Leading large titles; Search and grouped lists'],
-  ['Receipts', 'extension/owner', ['receipts'],
-    'Weekly count leads the widget; Visible filter selection; Exact details remain accessible'],
-  ['Passkey setup and recovery', 'vault', ['first-passkey', 'passkey-fallback', 'passkey-lock', 'recovery-unlock'],
-    'One prominent action; Passphrase fallback in place; Recovery opens in a separate dialog with Cancel'],
-  ['Welcome and passphrase', 'vault', ['first-run', 'first-passphrase'],
-    'Standalone ink mark and three feature rows; Full-width Continue; Separate credential step'],
-  ['Backup and restore', 'vault', ['first-backup', 'first-recovery-kit', 'first-confirmation', 'first-ready', 'restore'],
-    'One primary action per step; Separate recovery kit and confirmation; Native file inputs'],
-  ['Sharing and deletion alerts', 'extension/owner', ['sharing-card', 'sharing-allowed-card', 'delete-card'],
-    'Leading title and short message; Stacked actions and hairlines; Red deletion and required proof'],
-  ['Desktop renderer', 'desktop', ['native-unlock', 'settings-and-recovery', 'typed-deletion-confirmation', 'sensitive-sharing-alert', 'receipt-and-summary', 'memories'],
-    'Same owner CSS and hierarchy; Native bridge and system dialogs'],
+  ['From first run to your bleib', 'vault', ['first-run', 'first-passkey', 'first-passphrase', 'passkey-fallback', 'first-backup',
+    'first-recovery-kit', 'first-confirmation'], 'setup',
+  '22/26 Bold heading; 15/20 instructions; One primary and one Other Options trigger; 8 px action gap; Separate backup and kit'],
+  ['Lock and recovery', 'vault', ['passkey-lock', 'recovery-unlock', 'recovery-unlock-wrong', 'settings-recovery-kit', 'restore', 'restore-selected'], 'sheets',
+  'Constrained dialog; 24 px inset; 32 px action targets; Native file chooser and selected name; Cancel leads'],
+  ['Composer and About me', 'extension', ['first-share', 'share-offer', 'added', 'always-on', 'automatic-chip',
+    'chatgpt-offer', 'claude-offer', 'gemini-offer'], 'popovers',
+  'Anchored to the draft; 13/16 title; 12/15 pills; 24 px remove target; Yellow completion tick'],
+  ['Saving in chat', 'extension', ['quiet-save', 'save-offer', 'saved', 'chatgpt-quiet-save', 'claude-quiet-save', 'gemini-quiet-save', 'chatgpt-save-offer', 'claude-save-offer', 'gemini-save-offer'], 'notifications',
+  '16 px radius; 12 px inset; Everyday Undo in place; Private and uncertain save ask first'],
+  ['Toolbar module', 'extension', ['popup', 'options'], 'toolbar',
+  '368 px maximum popup; One status region; Leading symbols and labelled shortcuts'],
+  ['Import and Memory', 'extension', ['import-summary', 'import-chatgpt', 'import-claude', 'import-gemini', 'memory-guide'], 'settings',
+  'Native file picker; Direct preview; Separate sensitive review; Readable provider instructions'],
+  ['Memories and Settings', 'extension/owner', ['memories', 'review', 'memory-detail', 'edit', 'ais', 'settings', 'language-menu',
+    'locked', 'passphrase-recovery', 'unlock-methods'], 'settings',
+  'Edge-aligned sidebar and uniform toolbar; Inset sections; Leading labels; Readable trailing accessories'],
+  ['Receipts', 'extension/owner', ['receipts'], 'settings',
+  '26/32 weekly figure; Visible filter selection; Exact details and receipt fingerprint'],
+  ['Alerts', 'extension/owner', ['sharing-card', 'sharing-allowed-card', 'delete-card'], 'alerts',
+  'Leading copy; Preferred action trails; Red destructive action; Exact detail and proof'],
+  ['Shared desktop renderer', 'desktop', ['native-unlock', 'settings-and-recovery', 'typed-deletion-confirmation',
+    'sensitive-sharing-alert', 'receipt-and-summary', 'memories'], 'settings',
+  'Same library and desktop type ramp; Native bridge and system dialogs'],
+  ['Component gallery', 'gallery', ['gallery', 'gallery-menu', 'gallery-sheet', 'gallery-alert'], 'menus',
+  'Regular and large actions; Bilingual fields; Menu type-ahead and Escape; Both appearances'],
 ];
 
-function image(phase, folder, locale, color, state, width) {
-  const tag = folder === 'desktop' ? locale.slice(0, 2) : locale;
-  const names = [
-    [tag, color, state, width].join('-'),
-    [tag, color, state === 'memories' && width === 360 ? 'memories-mobile' : state].join('-'),
-    [tag, state].join('-'),
-  ];
-  return names.map(name => join(phase, folder, name + '.png')).find(path => existsSync(join(root, path)));
-}
+const sources = {
+  setup: ['Setup Assistant and Apple Account', 'https://support.apple.com/guide/macbook-pro/set-up-your-mac-apd831707cb3/2026/mac/27',
+    'Apple Account Sign In measured 17/20 at 44 px. Setup Assistant shows discrete choices.', 'apple-account.png'],
+  sheets: ['Mac sheets and iCloud', hig + 'sheets', 'Centered window-modal sheet. iCloud Sign In measured 19/20 at 44 px.', 'apple-icloud.png'],
+  popovers: ['Mac popovers', hig + 'popovers', 'Position the transient card near the action it belongs to. Compact dimensions are derived.'],
+  notifications: ['Mac notifications', 'https://support.apple.com/guide/mac-help/get-notifications-mchle7f8a9b0/mac', 'A brief, readable banner with an action. The banner stays by the draft for Undo.'],
+  toolbar: ['Passwords in the menu bar', 'https://support.apple.com/guide/passwords/menu-bar-mchldd5eb88d/mac', 'Compact module with shortcuts into the main app. Width is derived.'],
+  settings: ['System Settings on macOS 27', 'https://support.apple.com/en-za/guide/mac-help/mh15217/27/mac/27',
+    'Leading edge sidebar, grouped forms and trailing accessories. Body text 13/16 from HIG Typography.'],
+  alerts: ['Mac alerts', hig + 'alerts', 'Cancel leads in a row. Put the default action last. Sheet and alert geometry is derived.'],
+  menus: ['macOS 27 menus', hig + 'menus', 'Short groups with separators and a checked choice. 24 px web rows and 8 px inset are derived.'],
+};
 
-function pairs(folder, state) {
-  const variants = [];
-  for (const locale of ['en-US', 'de-DE']) for (const color of ['light', 'dark']) for (const width of [360, 1280]) {
-    const after = image('after', folder, locale, color, state, width);
-    if (!after) continue;
-    const earlierSetup = state === 'first-passphrase' ? 'first-run' :
-      ['first-recovery-kit', 'first-confirmation', 'first-ready'].includes(state) ? 'first-backup' : state;
-    const before = image('before', folder, locale, color, earlierSetup, width);
-    const preview = (file, label) => file
-      ? '<a href="' + file + '"><img alt="' + label + '" loading="lazy" src="' + file + '"></a>'
-      : '<p>See the related screen on this board.</p>';
-    variants.push('<details><summary>' + locale + ' · ' + color + ' · ' + width + ' px</summary>' +
-      '<div class="pair"><figure><figcaption>Before</figcaption>' + preview(before, 'Before') +
-      '</figure><figure><figcaption>After</figcaption>' + preview(after, 'After') + '</figure></div></details>');
+function image(folder, locale, color, state, width, phase) {
+  const tag = ['desktop', 'gallery'].includes(folder) ? locale.slice(0, 2) : locale;
+  const names = [`${tag}-${color}-${state}-${width}`];
+  if (folder === 'gallery' && state !== 'gallery') names.unshift(`${tag}-${color}-gallery-${width}-${state.slice(8)}`);
+  const exact = join(root, phase, folder);
+  const paths = names.map(name => join(exact, name + '.png'));
+  if (phase === 'before' && width !== 1440) {
+    const baseline = join(historical, folder);
+    paths.push(...names.map(name => join(baseline, name + '.png')));
+    // Phase 7's legacy extension filenames omit width for the canonical capture.
+    if (width === 360 && folder === 'extension') paths.push(join(baseline, `${tag}-${color}-${state}.png`));
+    if (folder === 'extension/owner' && state === 'memories' && width === 360) paths.push(join(baseline, `${tag}-${color}-memories-mobile.png`));
   }
-  return variants.join('');
+  const found = paths.find(existsSync);
+  return found && relative(root, found);
 }
 
-const content = sections.map(([title, folder, states, checks], index) => {
-  const checklist = checks.split('; ').map(check => '<li>' + check + '</li>').join('');
-  const frames = states.map(state => {
-    const entries = pairs(folder, state);
-    return entries ? '<h3>' + state.replaceAll('-', ' ') + '</h3>' + entries : '';
-  }).join('');
-  return '<section id="surface-' + index + '"><h2>' + title + '</h2><ul>' + checklist + '</ul>' + frames + '</section>';
-}).join('');
-const index = sections.map(([title], part) => '<li><a href="#surface-' + part + '">' + title + '</a></li>').join('');
+function preview(file, label, missing) {
+  return file
+    ? `<a href="${file}"><img alt="${label}" loading="lazy" src="${file}"></a>`
+    : `<p>${missing}</p>`;
+}
+function variants(folder, state) {
+  const previews = [];
+  for (const width of [1280, 1440, 360]) for (const locale of ['en-US', 'de-DE']) for (const color of ['light', 'dark']) {
+    const after = image(folder, locale, color, state, width, 'after');
+    const before = image(folder, locale, color, state, width, 'before');
+    previews.push(`<details><summary>${locale} · ${color} · ${width} px</summary><div class="board-pair">
+      <figure><figcaption>Before</figcaption>${preview(before, 'Before', 'Baseline capture unavailable for this variant.')}</figure>
+      <figure><figcaption>After</figcaption>${preview(after, 'After', 'Capture unavailable for this variant.')}</figure></div></details>`);
+  }
+  return previews.join('\n');
+}
+
+const content = sections.map(([title, folder, states, source, checks], index) => {
+  const [label, url, measurement, sourceImage] = sources[source];
+  const file = sourceImage && existsSync(join(root, 'references', sourceImage)) && 'references/' + sourceImage;
+  return `<section id="surface-${index}"><h2>${title}</h2>
+    <p>${measurement} <a href="${url}">${label}</a></p>
+    ${file ? preview(file, label, '') : ''}
+    <ul>${checks.split('; ').map(check => `<li>${check}</li>`).join('')}</ul>
+    ${states.map(state => `<h3>${state.replaceAll('-', ' ')}</h3>${variants(folder, state)}`).join('')}
+    </section>`;
+}).join('\n');
+const index = sections.map(([title], index) => `<li><a href="#surface-${index}">${title}</a></li>`).join('');
 const css = [
-  'body{font:16px/1.5 system-ui,sans-serif;max-width:76rem;margin:auto;padding:2rem}',
+  'body{max-width:var(--window-width);margin:auto;padding:var(--space-6)}',
   'main{inline-size:100%;padding:0}',
-  'section{margin:2rem 0;padding:1.5rem;border-radius:1rem;background:var(--card)}',
-  'details{padding:.5rem} summary{cursor:pointer}',
-  '.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}',
-  'figure{margin:0} figcaption{font-weight:600;margin:.5rem 0} img{display:block;max-width:100%;max-height:44rem;object-fit:contain;object-position:top left}',
-  '@media(max-width:40rem){body{padding:1rem}.pair{grid-template-columns:1fr}}',
+  'section{margin-block:var(--space-8);padding:var(--panel-inset);border-radius:var(--radius-group);background:var(--card)}',
+  'details{padding:var(--space-2)} summary{cursor:pointer}',
+  '.board-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--section-gap)}',
+  'figure{margin:0} figcaption{font-weight:var(--weight-semibold);margin-block:var(--space-2)} img{display:block;max-width:100%;max-height:var(--dialog-max-height);object-fit:contain;object-position:top left}',
+  '@media(max-width:40rem){body{padding:var(--space-4)}.board-pair{grid-template-columns:1fr}}',
 ].join('\n');
-await writeFile(join(root, 'index.html'), '<!doctype html><html lang="en"><meta charset="utf-8">' +
-  '<meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib before and after</title>' +
-  '<style>' + design + '\n' + css + '</style><main><h1>bleib before and after</h1><p>Open a row to inspect the offline fixture captures.</p>' +
-  '<nav aria-label="Surfaces"><ul>' + index + '</ul></nav>' + content + '</main></html>');
+await mkdir(root, { recursive: true });
+await writeFile(join(root, 'index.html'), `<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib desktop design board</title>
+<style>${(await readDesign()).replace(/@font-face\s*\{[^}]*\}/u, '')}\n${css}</style>
+<main><h1>bleib desktop design board</h1><p>Desktop measurements at 1280 × 800 and 1440 × 900. 360 px captures document reflow. Baseline uses the frozen Phase 7 and Run AK fixture captures.</p>
+<nav aria-label="Surfaces"><ul>${index}</ul></nav>${content}</main></html>`);
 console.log('Wrote ' + join(root, 'index.html'));
