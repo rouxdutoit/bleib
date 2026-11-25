@@ -31,8 +31,6 @@ export const browserCommand = z.discriminatedUnion('action', [
     include: z.array(z.number().int().min(0).max(1)).max(2),
     mode: z.enum(['add', 'automatic', 'remove', 'dismiss', 'cancel']) }),
   z.strictObject({ action: z.literal('review-status'), credential }),
-  z.strictObject({ action: z.literal('import'), credential, site, entries: z.array(note).min(1).max(100)
-    .refine(entries => Buffer.byteLength(JSON.stringify(entries)) <= 128 * 1024) }),
   z.strictObject({ action: z.literal('preview'), credential, site, ask }),
   z.strictObject({ action: z.literal('release'), credential, site, ticket: credential }),
 ]);

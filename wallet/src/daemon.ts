@@ -39,8 +39,7 @@ async function runBrowser(wallet: Wallet, connections: BrowserConnections, req: 
     case 'pick': value = await wallet.pickBrowser(cmd); break;
     case 'undo-save': value = await wallet.undoCapture(cmd); break;
     case 'status': value = await wallet.browserStatus(cmd.credential); break;
-    case 'propose':
-    case 'import': value = await wallet.proposeBrowser(cmd); break;
+    case 'propose': value = await wallet.proposeBrowser(cmd); break;
     case 'preview': value = await wallet.previewBrowser(cmd); break;
     case 'release': value = await wallet.releaseBrowser(cmd); break;
   }

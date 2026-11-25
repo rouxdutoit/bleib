@@ -70,7 +70,8 @@ export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImp
   const de = language === 'de';
   const name = providers[site].name;
   const title = de ? `Memory in ${name} ausschalten?` : `Turn off Memory in ${name}?`;
-  const intro = element('p', de ? 'Deine Erinnerungen sind in deinem bleib.' : 'Your memories are in your bleib.');
+  const intro = element('p', de ? 'Wenn du die gewünschten Angaben behalten hast, kannst du Memory hier ausschalten.'
+    : 'Once you’ve kept the details you want, you can turn off Memory here.');
   const steps = element('ol', '', 'memory-steps');
   steps.append(...settings[site].steps.map(step => element('li', step[de ? 1 : 0])));
   const status = element('p', state === 'unknown'

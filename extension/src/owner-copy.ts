@@ -1,4 +1,11 @@
 export const english = {
+  importExport: 'Import a data export', openExport: (name: string) => `Open ${name} export settings`,
+  exportLocal: 'bleib reads the file on this device. Choose what to keep in Review.',
+  exportFile: 'Downloaded file', reviewFile: 'Find details to review', fileReviewed: 'File reviewed',
+  chooseExport: 'Choose the file you downloaded.', emptyExport: 'This file has no saved memories or clear preferences to review.',
+  invalidExport: 'Choose a supported, smaller export file or paste your memories.',
+  exportReady: (count: number) => count === 0 ? 'These details are already in your review history.' : `${count} ${count === 1 ? 'detail is' : 'details are'} ready to review.`,
+  exportSource: (source: 'memory' | 'chat'): string => source === 'memory' ? 'Saved memory in your export' : 'Your words in an exported chat',
   your: 'Your bleib', review: 'Review', approvals: 'Sharing requests', ais: 'AIs and tools',
   receipts: 'Receipts', settings: 'Settings', unlock: 'Unlock', lock: 'Lock',
   locked: 'Unlock your bleib to see your memories.', passphrase: 'Passphrase', touch: 'Unlock with Touch ID',
@@ -69,6 +76,13 @@ export const english = {
 };
 
 export const deutsch: typeof english = {
+  importExport: 'Datenexport importieren', openExport: (name: string) => `Export in ${name} öffnen`,
+  exportLocal: 'bleib liest die Datei auf diesem Gerät. Unter „Überprüfen“ wählst du aus, was du behalten möchtest.',
+  exportFile: 'Heruntergeladene Datei', reviewFile: 'Angaben zum Prüfen suchen', fileReviewed: 'Datei geprüft',
+  chooseExport: 'Wähle die heruntergeladene Datei aus.', emptyExport: 'In dieser Datei sind keine gespeicherten Erinnerungen oder eindeutigen Vorlieben.',
+  invalidExport: 'Wähle eine kleinere, unterstützte Exportdatei oder füge deine Erinnerungen als Text ein.',
+  exportReady: (count: number) => count === 0 ? 'Diese Angaben sind schon in deiner Prüfliste erfasst.' : count === 1 ? 'Eine Angabe wartet auf deine Prüfung.' : `${count} Angaben warten auf deine Prüfung.`,
+  exportSource: (source: 'memory' | 'chat'): string => source === 'memory' ? 'Gespeicherte Erinnerung aus deinem Export' : 'Deine eigenen Worte aus einem exportierten Chat',
   your: 'Dein bleib', review: 'Überprüfen', approvals: 'Anfragen zum Teilen', ais: 'KI und Programme',
   receipts: 'Belege', settings: 'Einstellungen', unlock: 'Entsperren', lock: 'Sperren',
   locked: 'Entsperre dein bleib, um deine Erinnerungen zu sehen.', passphrase: 'Passphrase', touch: 'Mit Touch ID entsperren',

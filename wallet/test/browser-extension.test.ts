@@ -147,13 +147,17 @@ describe('local extension boundary', () => {
     expect(await preview(credential, 'gemini')).toMatchObject({ state: 'approval_required' });
   });
 
-  it('imports literal provider entries idempotently and keeps accepted imports private', async () => {
+  it('accepts export details only through the owner route and keeps imports in Review', async () => {
     const credential = await pair();
-    const input = { action: 'import', credential, site: 'gemini', entries: ['I prefer aisle seats.', 'I prefer aisle seats.'] } as const;
-    expect(await ipc({ ...input, entries: [...input.entries] })).toMatchObject({ state: 'queued', count: 1 });
-    expect(await ipc({ ...input, entries: [...input.entries] })).toMatchObject({ state: 'queued', count: 0 });
+    const oldRoute = { action: 'import', credential, site: 'gemini', entries: ['I prefer aisle seats.'] };
+    expect(await runHost(oldRoute).then(result => framed(result.stdout))).toMatchObject({ state: 'invalid' });
+    const entry = { content: 'I prefer aisle seats.', source: 'chat' } as const;
+    const upload = { action: 'import-provider-export' as const, provider: 'Gemini' as const, entries: [entry, entry] };;
+    expect(await callOwner(daemon.wallet.home, upload)).toEqual({ count: 1 });
+    expect(await callOwner(daemon.wallet.home, upload)).toEqual({ count: 0 });
     const [item] = await daemon.wallet.proposals();
-    expect(item).toMatchObject({ pastedFrom: 'Gemini', reason: 'Provided by Gemini memory.' });
+    expect(item).toMatchObject({ pastedFrom: 'Gemini', exportSource: 'chat' });
+    expect(await daemon.wallet.entries()).toHaveLength(0);
     await daemon.wallet.decideProposal(item!.id, 'save');
     expect(await preview(credential)).toMatchObject({ state: 'no_match' });
   });

@@ -29,7 +29,7 @@ const bundledPicker = new LocalPicker();
 type BrowserOffer = { agentId: string; ask: Ask; projection: Preview; observations: Observation[]; expires: number;
   approval?: { include: string; id: string }; removed: Set<number>; automatic: boolean };
 type BrowserPreview = { agentId: string; ask: Ask; fingerprint: string; expires: number };
-type ProposedNote = Omit<Proposal, 'id' | 'time' | 'agent'>;
+
 type Consent = { grants: Map<Kind, Grant>; needed: Kind[] };
 
 
@@ -754,7 +754,7 @@ export class Wallet {
   async keepAllProposals(authorize?: OwnerGuard) {
     const pending = await this.proposals(authorize);
     for (const item of pending) {
-      await this.decideProposal(item.id, 'save', undefined, authorize, assessFact(item.content).automatic);
+      await this.decideProposal(item.id, 'save', undefined, authorize, !item.exportSource && assessFact(item.content).automatic);
     }
   }
 
@@ -834,36 +834,25 @@ export class Wallet {
     }, input.site);
   }
 
-  proposeBrowser(input: Extract<BrowserCommand, { action: 'propose' | 'import' }>) {
-    const { credential, site } = input;
+  proposeBrowser(input: Extract<BrowserCommand, { action: 'propose' }>) {
+    const { credential, site, note } = input;
     return this.withAgent(credential, async (store, agent) => {
-      const app = browserSites[site].name;
-      if (input.action === 'propose') {
-        if (input.capture) return this.captureBrowser(store, agent, input);
-        if (input.ticket) return { state: 'invalid' } as const;
-        const assessment = assessFact(input.note);
-        const protectedSlot = assessment.slot && [...store.entries.values()].some(entry => replacementSlot(entry) === assessment.slot &&
-          !entry.supersededBy && (entry.sensitive || entry.ownerOnly || entry.version !== 1 || !entry.automaticCapture));
-        if (assessment.automatic && !store.privateKinds.has('preferences') && !protectedSlot) return this.saveCaptured(store, agent, input.note);
+      if (input.capture) return this.captureBrowser(store, agent, input);
+      if (input.ticket) return { state: 'invalid' } as const;
+      const assessment = assessFact(note);
+      const protectedSlot = assessment.slot && [...store.entries.values()].some(entry => replacementSlot(entry) === assessment.slot &&
+        !entry.supersededBy && (entry.sensitive || entry.ownerOnly || entry.version !== 1 || !entry.automaticCapture));
+      if (assessment.automatic && !store.privateKinds.has('preferences') && !protectedSlot) return this.saveCaptured(store, agent, note);
+      const proposals = [...store.proposals.values()];
+      if (proposals.some(item => item.agentId === agent.id && item.browserCapture && normalize(item.content) === normalize(note))) {
+        return { state: 'queued', count: 0 } as const;
       }
-      const candidates: ProposedNote[] = input.action === 'propose'
-        ? [{ content: input.note, kind: assessFact(input.note).kind, reason: `Saved from your ${app} draft.`, browserCapture: true }]
-        : input.entries.map(content => ({ ...classifyMemory(content), pastedFrom: app, reason: `Provided by ${app} memory.` }));
-      const known = new Set([...store.proposals.values()].filter(item => input.action === 'import'
-        ? item.pastedFrom === app : item.agentId === agent.id && item.browserCapture).map(item => normalize(item.content)));
-      const proposals = candidates.filter(item => {
-        const key = normalize(item.content);
-        if (known.has(key)) return false;
-        known.add(key);
-        return true;
-      });
-      const count = [...store.proposals.values()].filter(item => !item.status).length;
-      if (proposals.length + count > maxPendingProposals) return { state: 'unavailable' } as const;
-      const time = new Date(this.now()).toISOString();
-      if (proposals.length) await store.commit({ proposals: proposals.map(item => ({
-        ...item, id: randomUUID(), agent: app, agentId: agent.id, time,
-      })) });
-      return { state: 'queued', count: proposals.length } as const;
+      if (proposals.filter(item => !item.status).length >= maxPendingProposals) return { state: 'unavailable' } as const;
+      const app = browserSites[site].name;
+      await store.commit({ proposals: [{ id: randomUUID(), content: note, kind: assessment.kind,
+        reason: `Saved from your ${app} draft.`, browserCapture: true, agent: app, agentId: agent.id,
+        time: new Date(this.now()).toISOString() }] });
+      return { state: 'queued', count: 1 } as const;
     }, site);
   }
 
@@ -1122,6 +1111,28 @@ export class Wallet {
     }, authorize);
   }
 
+  importProviderExport(app: MemoryApp, entries: { content: string; source: 'memory' | 'chat' }[], authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const existing = [...store.proposals.values()];
+      const known = new Set(existing.filter(item => item.pastedFrom === app).map(item => normalize(item.content)));
+      const time = new Date(now).toISOString();
+      const proposals: Proposal[] = [];
+      for (const { content, source } of entries) {
+        const key = normalize(content);
+        if (known.has(key)) continue;
+        known.add(key);
+        const kind = source === 'chat' ? assessBrowserCapture(content).kind : classifyMemory(content).kind;
+        proposals.push({ id: randomUUID(), agent: app, pastedFrom: app, exportSource: source,
+          content, kind, reason: `From your ${app} export.`, time });
+      }
+      if (existing.filter(item => !item.status).length + proposals.length > maxPendingProposals) {
+        throw new UserError('Review some details before importing more.');
+      }
+      if (proposals.length) await store.commit({ proposals });
+      return { count: proposals.length };
+    }, authorize);
+  }
+
   decideProposal(id: string, decision: 'save' | 'dismiss',
     edit?: { title: string; content: string; kind: Kind }, authorize?: OwnerGuard, share = false) {
     return this.owner(async (store, now) => {
@@ -1156,7 +1167,7 @@ export class Wallet {
       const time = new Date(now).toISOString();
       const metadata = {
         source: { origin: item.pastedFrom ? 'import' : item.browserCapture ? 'chat' : 'agent', basis: 'provided', at: item.time },
-        ...(item.pastedFrom ? { x_import: { format: item.pastedFrom } } : {}),
+        ...(item.pastedFrom ? { x_import: { format: item.pastedFrom, ...(item.exportSource ? { source: item.exportSource } : {}) } } : {}),
       };
       const markdown = formatMemory(content, metadata, { id: entryId, title, kind, sensitive, updated: time, created: time });
       const entry = await store.putEntry({ id: entryId, title, kind, sensitive, version: 1,

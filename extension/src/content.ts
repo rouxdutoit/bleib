@@ -8,7 +8,7 @@ import { draft, emptyDraft, prependDraft, undoPrefix } from './insert';
 import { fromExtension, reply, reportUrl, send, type Reply } from './messages';
 import { isMemorySettings, memoryGuide, memoryState } from './memory-guide';
 import { onConsentWithdrawn, providerTextAccess } from './provider-consent';
-import { destination, memories, providers, surface } from './providers';
+import { destination, providers, surface } from './providers';
 
 type Target = { id: string; href: string; editor: HTMLElement };
 
@@ -37,8 +37,6 @@ function initialize(signal: AbortSignal) {
   let editing = false;
   let filled = false;
   let attempted = '';
-  let imported = false;
-  let importCount: number | undefined;
   let observedMemory: ReturnType<typeof memoryState> | undefined;
   let lastCapture = '';
   let awaitingDraft = false;
@@ -59,14 +57,10 @@ function initialize(signal: AbortSignal) {
     if (offer?.at === location.href) void request('quiet-choice', { ticket: offer.ticket, mode: 'cancel', include: [] });
     awaitingDraft = false;
     const route = destination(href);
-    if (route && (importCount !== undefined || isMemorySettings(route))) {
-      observedMemory = isMemorySettings(route) ? memoryState(route.site) : 'unknown';
-      const guide = memoryGuide(route.site, observedMemory, importCount !== undefined);
-      if (importCount !== undefined) show(copy.queued(importCount), button(copy.review, async () => { await request('suggestions'); }), guide);
-      else if (page.state === 'memory') controls.replaceChildren(button(copy.import, () => importVisible(false)), guide);
-      else controls.replaceChildren(guide);
+    if (route && isMemorySettings(route)) {
+      observedMemory = memoryState(route.site);
+      controls.replaceChildren(memoryGuide(route.site, observedMemory));
     } else if (page.state === 'chat') controls.replaceChildren(button(copy.use, manualFill));
-    else if (page.state === 'memory') controls.replaceChildren(button(copy.import, () => importVisible(false)));
     else {
       const link = element('a', copy.report, 'action');
       link.href = reportUrl;
@@ -83,23 +77,6 @@ function initialize(signal: AbortSignal) {
     if (result.state !== 'opened') show(statusText(result.state));
   }
 
-  async function importVisible(planned: boolean) {
-    if (await providerTextAccess() !== 'allowed' || signal.aborted) return;
-    const route = destination(location.href);
-    if (!route || page.state !== 'memory') return;
-    const entries = memories(route.site, route);
-    if (!entries) return show(copy.paused);
-    if (!entries.length) return show(copy.emptyMemory);
-    const at = href;
-    const result = await request(planned ? 'import-complete' : 'import', { entries });
-    if (href !== at) return;
-    if (result.state === 'queued') {
-      imported = true;
-      importCount = result.count ?? 0;
-      resting();
-    } else show(statusText(result.state));
-  }
-
   function paint() {
     const route = destination(location.href);
     const next = surface(route);
@@ -113,17 +90,9 @@ function initialize(signal: AbortSignal) {
       attempted = '';
       lastCapture = '';
       typed = new TypedDraft();
-      imported = false;
-      importCount = undefined;
       observedMemory = undefined;
       resting();
     } else if (route && isMemorySettings(route) && memoryState(route.site) !== observedMemory) resting();
-    if (next.state === 'memory' && !imported) {
-      imported = true;
-      void request('import-plan').then(result => {
-        if (result.state === 'import') void importVisible(true);
-      });
-    }
   }
 
   function sameDraft(editor: HTMLElement, original: string, at: string) {

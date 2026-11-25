@@ -15,6 +15,7 @@ const request = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('owner-file'), file: z.enum(['export-all', 'export-receipts', 'backup']), language }),
   z.strictObject({ action: z.literal('native-unlock') }),
   z.strictObject({ action: z.literal('show-kit') }),
+  z.strictObject({ action: z.literal('export-settings'), site: z.enum(['chatgpt', 'claude', 'gemini']) }),
   z.strictObject({ action: z.literal('memory-settings'), site: z.enum(['chatgpt', 'claude', 'gemini']) }),
 ]);
 const filenames = { 'export-all': 'bleib.md', 'export-receipts': 'bleib-receipts.json', backup: 'bleib-backup.age' };
@@ -22,6 +23,12 @@ const settings = {
   chatgpt: 'https://chatgpt.com/#settings/Personalization',
   claude: 'https://claude.ai/settings/personalization',
   gemini: 'https://gemini.google.com/personalization-settings',
+};
+
+const exports = {
+  chatgpt: 'https://chatgpt.com/#settings/DataControls',
+  claude: 'https://claude.ai/settings/privacy',
+  gemini: 'https://takeout.google.com/',
 };
 
 async function presence(home: string) {
@@ -32,6 +39,7 @@ async function presence(home: string) {
 async function desktopRequest(home: string, input: z.infer<typeof request>) {
   if (input.action === 'owner') return callOwner(home, input.command);
   if (input.action === 'memory-settings') { openBrowser(settings[input.site]); return; }
+  if (input.action === 'export-settings') { openBrowser(exports[input.site]); return; }
   if (input.action === 'native-unlock') {
     const passphrase = await presence(home).catch(() => '');
     if (!passphrase) return { cancelled: true };

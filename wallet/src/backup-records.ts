@@ -31,6 +31,7 @@ const proposal = z.strictObject({
   id, time, agent: z.string().min(1).max(100), agentId: id.optional(),
   content: z.string().min(1).max(8000), kind: kindSchema, reason: z.string().min(1).max(500),
   pastedFrom: z.enum(['ChatGPT', 'Claude', 'Gemini']).optional(),
+  exportSource: z.enum(['memory', 'chat']).optional(),
   browserCapture: z.literal(true).optional(),
   status: z.enum(['saved', 'dismissed']).optional(),
 });

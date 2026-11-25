@@ -355,3 +355,117 @@ test('removing shared context preserves embedded objects added before or during 
     assert.equal(editor.innerText, 'About me: aisle seats\nRequest');
   }
 });
+
+const archiveModules = await build({ entryPoints: ['src/provider-export.ts'], bundle: true, format: 'esm', write: false });
+const { providerExport } = await import(`data:text/javascript;base64,${Buffer.from(archiveModules.outputFiles[0].contents).toString('base64')}`);
+const { deflateRawSync } = await import('node:zlib');
+const { decodeText, readText } = await ts('export-archive');
+const { readExportRecords } = await ts('export-records');
+
+function singleMemberZip(name, body, method = 0) {
+  const filename = Buffer.from(name);
+  const contents = Buffer.from(body);
+  const payload = method === 8 ? deflateRawSync(contents) : contents;
+  let crc = 0xffffffff;
+  for (const byte of contents) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+  }
+  crc = (crc ^ 0xffffffff) >>> 0;
+  const local = Buffer.alloc(30);
+  const central = Buffer.alloc(46);
+  const end = Buffer.alloc(22);
+  local.writeUInt32LE(0x04034b50);
+  local.writeUInt16LE(20, 4);
+  local.writeUInt16LE(method, 8);
+  local.writeUInt32LE(crc, 14);
+  local.writeUInt32LE(payload.length, 18);
+  local.writeUInt32LE(contents.length, 22);
+  local.writeUInt16LE(filename.length, 26);
+  central.writeUInt32LE(0x02014b50);
+  central.writeUInt16LE(20, 4);
+  central.writeUInt16LE(20, 6);
+  central.writeUInt16LE(method, 10);
+  central.writeUInt32LE(crc, 16);
+  central.writeUInt32LE(payload.length, 20);
+  central.writeUInt32LE(contents.length, 24);
+  central.writeUInt16LE(filename.length, 28);
+  end.writeUInt32LE(0x06054b50);
+  end.writeUInt16LE(1, 8);
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(central.length + filename.length, 12);
+  end.writeUInt32LE(local.length + filename.length + payload.length, 16);
+  return Buffer.concat([local, filename, payload, central, filename, end]);
+}
+
+const exportFile = (body, name) => new File([body], name);
+
+test('reads saved Claude memories from a bounded deflated ZIP and skips deleted entries', async () => {
+  const archive = singleMemberZip('memories.json', JSON.stringify([
+    { conversations_memory: '- I prefer rail travel.\n- I am vegetarian.',
+      project_memories: { 'example': 'I prefer metric units.' } },
+    { text: 'Deleted memory', deleted: true },
+  ]), 8);
+  assert.deepEqual(await providerExport('claude', exportFile(archive, 'claude.zip')), [
+    { content: 'I prefer rail travel.', source: 'memory' },
+    { content: 'I am vegetarian.', source: 'memory' },
+    { content: 'I prefer metric units.', source: 'memory' },
+  ]);
+});
+
+test('rejects invalid paths, broken checksums and oversized ZIP members', async () => {
+  const body = JSON.stringify({ memories: ['I like green tea.'] });
+  for (const name of ['../memories.json', '/memories.json', 'takeout\\memories.json', 'C:/memories.json']) {
+    await assert.rejects(providerExport('chatgpt', exportFile(singleMemberZip(name, body), 'example.zip')));
+  }
+  const damaged = singleMemberZip('memories.json', body);
+  damaged[30 + 'memories.json'.length + body.indexOf('green')] = 'G'.charCodeAt(0);
+  await assert.rejects(providerExport('chatgpt', exportFile(damaged, 'example.zip')));
+  const large = singleMemberZip('memories.json', ' '.repeat(24 * 1024 * 1024 + 1), 8);
+  await assert.rejects(providerExport('chatgpt', exportFile(large, 'example.zip')));
+  await assert.rejects(readText(decodeText(new Blob(['pieces']).stream(), 2)));
+});
+
+test('imports ChatGPT text from the human side of the current conversation only', async () => {
+  const message = (role, content) => ({ author: { role }, content: { content_type: 'text', parts: [content] } });
+  const data = [{ current_node: 'latest', mapping: {
+    latest: { parent: 'middle', message: message('user', 'Ich bevorzuge grünen Tee.') },
+    middle: { parent: 'first', message: message('assistant', 'I prefer winter camping.') },
+    first: { parent: 'system', message: message('user', 'If I prefer trains, what should I do?') },
+    system: { message: message('system', 'I prefer black coffee.') },
+    other: { message: message('user', 'I prefer skis.') },
+  } }];
+  assert.deepEqual(await providerExport('chatgpt', exportFile(JSON.stringify(data), 'conversations-000.json')), [
+    { content: 'Ich bevorzuge grünen Tee.', source: 'chat' },
+  ]);
+});
+
+test('imports only attributable human text from Gemini and Claude chat records', async () => {
+  const gemini = singleMemberZip('Takeout/My Activity/Gemini Apps/MyActivity.json', JSON.stringify([
+    { title: 'Prompted I prefer trains.', products: ['Gemini Apps'], response: 'I prefer cars.' },
+    { title: 'Prompted I prefer cars.', products: ['Google Search'] },
+    { title: 'I prefer cars.', products: ['Gemini Apps'] },
+  ]));
+  assert.deepEqual(await providerExport('gemini', exportFile(gemini, 'takeout.zip')), [{ content: 'I prefer trains.', source: 'chat' }]);
+  const claude = [{ chat_messages: [
+    { sender: 'assistant', text: 'I prefer cars.' },
+    { sender: 'human', text: 'I prefer cars.', content: [{ type: 'tool_result', text: 'I prefer cars.' }] },
+    { sender: 'human', text: 'I prefer trains.' },
+  ] }];
+  assert.deepEqual(await providerExport('claude', exportFile(JSON.stringify(claude), 'conversations.json')), [
+    { content: 'I prefer trains.', source: 'chat' },
+  ]);
+});
+
+test('streams conversation records across chunk boundaries and rejects incomplete arrays', async () => {
+  const records = [{ text: 'Brackets [}] and quotes " inside text' }, { nested: [null, { word: 'über' }] }];
+  async function* chunks(text) {
+    for (let index = 0; index < text.length; index += 3) yield text.slice(index, index + 3);
+  }
+  const actual = [];
+  for await (const record of readExportRecords(chunks(JSON.stringify(records)))) actual.push(record);
+  assert.deepEqual(actual, records);
+  for (const invalid of ['[{"text": "unfinished"}', '[{},]', '[{}{}]', '[{}] extra']) {
+    await assert.rejects(async () => { for await (const item of readExportRecords(chunks(invalid))) assert.ok(item); });
+  }
+});

@@ -1,7 +1,7 @@
 import { credentials } from './credentials';
 import { fromExtension, reply, type Binding, type Reply } from './messages';
 import { providerTextAccess, syncProviderScripts } from './provider-consent';
-import { destination, providers, sites, type Site } from './providers';
+import { destination, sites, type Site } from './providers';
 
 const nativeApp = 'dev.bleib.wallet';
 const life = 10 * 60 * 1000;
@@ -89,21 +89,6 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
         ? walletRequest({ action: 'pick', site, ticket: message.ticket, include: message.include, mode: message.mode }, site) : reply('invalid');
     case 'approval':
       return typeof message.id === 'string' ? openWallet('approvals', message.id) : reply('invalid');
-    case 'import-plan': {
-      const key = `import:${tab}`;
-      const plan = (await bindings.get(key))[key] as { href?: string; expires?: number } | undefined;
-      if (!plan || plan.href !== message.href || (plan.expires ?? 0) <= Date.now()) return reply('quiet');
-      return reply('import');
-    }
-    case 'import-complete': {
-      const key = `import:${tab}`;
-      const plan = (await bindings.get(key))[key] as { href?: string; expires?: number } | undefined;
-      if (!plan || plan.href !== message.href || (plan.expires ?? 0) <= Date.now()) return reply('denied');
-      const result = await walletRequest({ action: 'import', site, entries: message.entries });
-      if (result.state === 'queued') await bindings.remove(key);
-      return result;
-    }
-    case 'import': return walletRequest({ action: 'import', site, entries: message.entries });
     case 'wallet': return openWallet();
     case 'suggestions': return openWallet('review');
     case 'fill':
@@ -160,16 +145,7 @@ async function release(binding: Binding, key: string, ticket: unknown) {
 async function settings(message: Record<string, unknown>, path: string): Promise<Reply> {
   switch (message.action) {
     case 'review-status': return walletRequest({ action: 'review-status' });
-    case 'import-start': {
-      for (const site of sites) {
-        const path = FIXTURE_ORIGIN ? `/${site}${site === 'chatgpt' ? '/?memory=1#settings/Personalization' : providers[site].memory}` : providers[site].memory;
-        const href = (FIXTURE_ORIGIN || providers[site].origin) + path;
-        const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
-        await bindings.set({ [`import:${tab.id}`]: { href, expires: Date.now() + life } });
-        await chrome.tabs.update(tab.id!, { url: href });
-      }
-      return reply('import_started');
-    }
+    case 'import-start': return openWallet('review');
     case 'status': return walletRequest({ action: 'status' });
     case 'wallet': return openWallet();
     case 'connect': {
@@ -234,7 +210,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if ((panel || owner) && message.action === 'consent-status') {
     return reply(await syncProviderScripts() ? 'consent_granted' : 'consent_required');
   }
-  if (panel && (message.action === 'wallet' || message.action === 'access')) return settings(message, url.pathname);
+  if (panel && (message.action === 'wallet' || message.action === 'access' || message.action === 'import-start')) return settings(message, url.pathname);
   if (await providerTextAccess() !== 'allowed') return reply('consent_required');
   if (!owned) return chatMessage(message, sender, url.href);
   if (url.pathname === '/fill.html') return fillMessage(message, url);
