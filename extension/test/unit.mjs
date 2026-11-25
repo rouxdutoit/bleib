@@ -294,7 +294,7 @@ test('profile alternatives isolate accounts and workspaces and abstain on ambigu
     chatgpt: 'https://chatgpt.com', claude: 'https://claude.ai', gemini: 'https://gemini.google.com',
   }[site]), { querySelectorAll: selector => nodes.filter(node => selector.includes(node.selector)) });
   const profile = (selector, dataset = {}, href = null, label = null, hidden = false) => ({
-    selector, dataset, isConnected: true, getClientRects: () => hidden ? [] : [{}], closest: () => null,
+    selector, dataset, tagName: href ? 'A' : 'BUTTON', isConnected: true, getClientRects: () => hidden ? [] : [{}], closest: () => null,
     getAttribute: name => name === 'href' ? href : label,
   });
   const previous = globalThis.getComputedStyle;
@@ -310,10 +310,11 @@ test('profile alternatives isolate accounts and workspaces and abstain on ambigu
     assert.equal(scope('chatgpt', '/', [one, one]), undefined);
     assert.equal(scope('chatgpt', '/g/custom-gpt', [profile(chatgpt, { accountId: 'account_123' })]), undefined);
     const active = { email: 'owner@example.test' };
-    const personal = scope('chatgpt', '/', [profile(chatgpt, active, '/u/owner')]);
+    const personal = scope('chatgpt', '/', [profile(chatgpt, { ...active, workspaceType: 'personal' }, '/u/owner')]);
     const team = scope('chatgpt', '/', [profile(chatgpt, active, '/w/team/owner')]);
     assert.ok(personal && team);
     assert.notEqual(personal, team);
+    assert.equal(scope('chatgpt', '/', [profile(chatgpt, active, '/u/owner')]), undefined);
     assert.equal(scope('chatgpt', '/', [profile(chatgpt, { ...active, workspaceType: 'personal' }, '/w/team/owner')]), undefined);
     assert.equal(scope('chatgpt', '/', [profile(chatgpt, active, 'https://example.test/u/owner')]), undefined);
 
@@ -329,6 +330,7 @@ test('profile alternatives isolate accounts and workspaces and abstain on ambigu
     assert.equal(scope('gemini', '/app', [google]), scope('gemini', '/app?authuser=0', [google]));
     assert.equal(scope('gemini', '/app', [google]), scope('gemini', '/app', [google, { ...other, getClientRects: () => [] }]));
     assert.equal(scope('gemini', '/app?authuser=1', [google]), undefined);
+    assert.equal(scope('gemini', '/app?authuser=1', [other]), undefined);
     assert.equal(scope('gemini', '/u/1/app?authuser=0', [google]), undefined);
     assert.equal(scope('gemini', '/app?authuser=other@example.test', [google]), undefined);
     assert.equal(scope('gemini', '/app?authuser=0', []), undefined);

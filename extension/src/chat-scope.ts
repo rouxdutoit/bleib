@@ -19,7 +19,7 @@ function unique(root: Document, selector: string) {
 
 function ownChatGptProfileLink(profile: HTMLElement, url: URL) {
   const href = profile.getAttribute('href');
-  if (!href) return;
+  if (profile.tagName !== 'A' || !href) return;
   const link = new URL(href, url);
   if (link.origin !== url.origin) return;
   if (/^\/u\/[\w-]{1,80}\/?$/u.test(link.pathname)) return { personal: true } as const;
@@ -44,7 +44,7 @@ function workspaceScope(site: 'chatgpt' | 'claude', url: URL, root: Document) {
   }
   if (link?.personal === false && kind !== 'personal') return sha256(account + '\0profile-workspace\0' + link.workspace);
   // One account can select multiple workspaces without changing the chat URL.
-  if (kind === 'personal' || link?.personal === true) return sha256(account + '\0personal');
+  if (kind === 'personal') return sha256(account + '\0personal');
 }
 
 function googleAccount(url: URL, root: Document) {
@@ -53,9 +53,11 @@ function googleAccount(url: URL, root: Document) {
   if (!address || !email.test(address)) return;
   const hints = [...url.searchParams.getAll('authuser'), ...(/^\/u\/(\d+)\//u.exec(url.pathname)?.slice(1) ?? [])];
   const href = profile?.getAttribute('href');
-  const menuHint = href && new URL(href, url).searchParams.get('authuser');
+  const menu = href ? new URL(href, url) : undefined;
+  const menuHint = menu?.origin === 'https://accounts.google.com' && menu.pathname === '/SignOutOptions'
+    ? menu.searchParams.get('authuser') : undefined;
   if (new Set(hints).size > 1 || hints.some(hint => email.test(hint)
-    ? hint.toLowerCase() !== address : !/^\d{1,3}$/u.test(hint) || Boolean(menuHint && menuHint !== hint))) return;
+    ? hint.toLowerCase() !== address : !/^\d{1,3}$/u.test(hint) || menuHint !== hint)) return;
   // The address identifies the Google account. Numbered sign-in slots can be reused.
   return sha256(address);
 }

@@ -11,7 +11,7 @@
     !node.closest('[inert], [aria-hidden="true"], [hidden], [contenteditable="true"], [role="textbox"]'));
   const node = visible.length === 1 ? visible[0] : null;
   const fields = node?.dataset ?? {};
-  const href = node?.getAttribute('href');
+  const href = node?.tagName === 'A' ? node.getAttribute('href') : null;
   let profilePath = '';
   try { if (href && new URL(href, location.href).origin === location.origin) profilePath = new URL(href, location.href).pathname; }
   catch { /* The diagnostic only reports recognized shapes. */ }
