@@ -1,0 +1,88 @@
+import { z } from 'zod';
+import { backupLimit } from './backup.js';
+import { canonical, kindSchema, sha256, UserError } from './domain.js';
+
+const id = z.uuid();
+const digest = z.string().regex(/^[a-f0-9]{64}$/u);
+const time = z.iso.datetime();
+const kindList = z.array(kindSchema).max(32);
+const entryRef = z.strictObject({ id, version: z.int().positive() });
+
+const entry = entryRef.extend({
+  title: z.string().min(1).max(120),
+  kind: kindSchema,
+  sensitive: z.boolean(),
+  ownerOnly: z.boolean().optional(),
+  file: z.string().min(1).max(128),
+  digest,
+  sourceId: digest.optional(),
+  slot: z.string().min(1).max(80).optional(),
+  supersededBy: id.optional(),
+  automaticCapture: z.literal(true).optional(),
+  captureAgentId: id.optional(),
+});
+
+const proposal = z.strictObject({
+  id, time, agent: z.string().min(1).max(100), agentId: id.optional(),
+  content: z.string().min(1).max(8000), kind: kindSchema, reason: z.string().min(1).max(500),
+  pastedFrom: z.enum(['ChatGPT', 'Claude', 'Gemini']).optional(),
+  browserCapture: z.literal(true).optional(),
+  status: z.enum(['saved', 'dismissed']).optional(),
+});
+
+const rule = z.strictObject({
+  id, text: z.string().min(1).max(240), policy: z.discriminatedUnion('type', [
+    z.strictObject({ type: z.literal('block'), kind: kindSchema, hosted: z.boolean() }),
+    z.strictObject({ type: z.literal('restrict'), kind: kindSchema, agentId: id, agentName: z.string().min(1).max(100) }),
+    z.strictObject({ type: z.literal('constraint'), topic: z.string().min(1).max(80),
+      currency: z.literal('EUR'), cents: z.int().positive().max(99_999_999) }),
+  ]),
+});
+
+const receipt = z.strictObject({
+  receipt_id: id, time, agent: z.string().min(1).max(100), agent_id: id,
+  destination: z.string().min(1).max(115), destination_basis: z.enum(['declared', 'observed']),
+  destination_host: z.string().min(1).max(260).optional(), outbound_digest: digest.optional(),
+  provider: z.string().min(1).max(100).nullable(), model: z.string().min(1).max(240).nullable(),
+  purpose: z.string().min(1).max(240), kinds: kindList,
+  grant_id: z.union([id, z.literal('nothing-released')]), grant_ids: z.array(id).max(32),
+  decisions: z.array(z.strictObject({ kind: kindSchema, grant_id: id,
+    mode: z.enum(['once', 'always', 'automatic']), decided_at: time.optional() })).max(32).optional(),
+  content: z.string().max(16_384), content_digest: digest,
+  sensitive_kinds: kindList.optional(), not_shared_kinds: kindList.optional(),
+  skipped: z.array(z.strictObject({ entry: entryRef, reason: z.enum(['unsafe_fact', 'fact_limit']) })).max(32).optional(),
+  entries: z.array(entryRef).max(32), prev_hash: digest.nullable(), hash: digest,
+});
+
+const backup = z.strictObject({
+  entries: z.array(z.strictObject({ entry, markdown: z.string().min(1).max(backupLimit) })),
+  rules: z.array(rule), proposals: z.array(proposal), receipts: z.array(receipt), privateKinds: kindList,
+});
+
+export type BackupContents = z.infer<typeof backup>;
+
+function unique(ids: string[]) {
+  return new Set(ids).size === ids.length;
+}
+
+function validReceiptChain(receipts: BackupContents['receipts']) {
+  let previous: string | null = null;
+  for (const { hash, ...body } of receipts) {
+    if (body.prev_hash !== previous || sha256(canonical(body)) !== hash || sha256(body.content) !== body.content_digest) return false;
+    previous = hash;
+  }
+  return unique(receipts.map(item => item.receipt_id));
+}
+
+export function parseBackup(data: string): BackupContents {
+  try {
+    const records = backup.parse(JSON.parse(data));
+    if (!unique(records.entries.map(item => item.entry.id)) ||
+        !unique(records.rules.map(item => item.id)) ||
+        !unique(records.proposals.map(item => item.id)) ||
+        !validReceiptChain(records.receipts)) throw new Error('Invalid backup references');
+    return records;
+  } catch {
+    throw new UserError('This backup contains invalid bleib data.');
+  }
+}

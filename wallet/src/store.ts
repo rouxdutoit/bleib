@@ -3,6 +3,7 @@ import { link, mkdir, open, readFile, readdir, realpath, rename, rm, stat } from
 import { basename, dirname, join, relative, isAbsolute, resolve } from 'node:path';
 import { z } from 'zod';
 import { createBackup, openBackup } from './backup.js';
+import { parseBackup, type BackupContents } from './backup-records.js';
 import { generateIdentity, identityToRecipient, journalKey, parseEnvelope, seal, unseal, unwrapIdentity, wrapIdentity } from './crypto.js';
 import { canonical, equal, secret, sha256, UserError } from './domain.js';
 import type { Rule } from './policy.js';
@@ -183,9 +184,6 @@ const receiptHeadSchema = z.object({
 }).strict();
 type ReceiptHead = z.infer<typeof receiptHeadSchema>;
 type BeforeCommit = (change: Readonly<Change>) => void;
-type BackupContents = Pick<Change, 'rules' | 'proposals' | 'receipts' | 'privateKinds'> & {
-  entries: { entry: Entry; markdown: string }[];
-};
 
 export class Store {
   readonly rules = new Map<string, Rule>();
@@ -241,9 +239,9 @@ export class Store {
 
   static async restoreBackup(home: string, identity: string, passphrase: string, ciphertext: Uint8Array) {
     if (await initialized(home)) throw new UserError('Restore your backup in a new bleib.');
+    const { entries, receipts, proposals, privateKinds, rules } = parseBackup(await openBackup(identity, ciphertext));
     const storage = `data-${randomUUID()}`;
     const envelope = await wrapIdentity(identity, passphrase, storage);
-    const { entries, receipts, proposals, privateKinds, rules } = JSON.parse(await openBackup(identity, ciphertext)) as BackupContents;
     const directory = await stageData(home, storage);
     const target = new Store(directory, identity, envelope.recipient);
     try {
