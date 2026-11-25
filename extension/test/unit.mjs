@@ -356,7 +356,7 @@ test('removing shared context preserves embedded objects added before or during 
   }
 });
 
-const archiveModules = await build({ entryPoints: ['src/provider-export.ts'], bundle: true, format: 'esm', write: false });
+const archiveModules = await build({ entryPoints: [new URL('../src/provider-export.ts', import.meta.url).pathname], bundle: true, format: 'esm', write: false });
 const { providerExport } = await import(`data:text/javascript;base64,${Buffer.from(archiveModules.outputFiles[0].contents).toString('base64')}`);
 const { deflateRawSync } = await import('node:zlib');
 const { decodeText, readText } = await ts('export-archive');
