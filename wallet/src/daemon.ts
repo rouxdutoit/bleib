@@ -11,6 +11,7 @@ import { verifyHome } from './store.js';
 import { handleProxy, isProxyPath, type ProxyRoutes } from './proxy.js';
 import { Browser } from './ui.js';
 import { Wallet } from './wallet.js';
+import { acquireWriterLock } from './writer-lock.js';
 import { browserCommand, pairingCode, type BrowserCommand } from './browser-memory.js';
 
 const socketPath = (home: string) => join(home, 'owner.sock');
@@ -158,34 +159,35 @@ export async function startDaemon(directory: string, options: Omit<ConstructorPa
       if (req.method === 'POST' && req.url === '/extension') return runBrowser(wallet, browser, origin, req, res);
       return runOwner(wallet, browser, req, res);
     }));
+  const releaseWriter = await acquireWriterLock(home);
   try {
     await listen(ui, { host: '127.0.0.1', port: Number(address.port) });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
-      throw new UserError('The wallet daemon address is busy. Check whether bleib serve is already running.');
-    }
-    throw error;
-  }
-  try {
-    // The per-home loopback listener is the writer lock. Only its holder may replace a stale socket.
     await clearAbandonedHandoffs(home);
     await rm(socketPath(home), { force: true });
     await listen(owner, { path: socketPath(home) });
     await chmod(socketPath(home), 0o600);
   } catch (error) {
     if (owner.listening) await close(owner);
-    await close(ui);
+    if (ui.listening) await close(ui);
+    await releaseWriter();
+    if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
+      throw new UserError('The wallet transport address is busy.');
+    }
     throw error;
   }
+  let shutdown: Promise<void> | undefined;
   return {
     origin,
     wallet,
-    async close() {
+    close() {
       stopping = true;
-      await close(owner);
-      await mcp.close();
-      await wallet.lock();
-      await close(ui);
+      return shutdown ??= (async () => {
+        await close(owner);
+        await mcp.close();
+        await wallet.lock();
+        await close(ui);
+        await releaseWriter();
+      })();
     },
   };
 }
