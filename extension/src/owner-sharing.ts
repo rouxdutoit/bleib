@@ -234,8 +234,7 @@ async function tools(view: OwnerView) {
     stage.append(section(copy.connections, element('p', copy.connectExplain),
       ...(!items.length ? [element('p', copy.connectEmpty)] : items.map(item => connectionCard(view, item, dates))),
       actions(button(copy.refresh, () => view.reload()))));
-  } else {
-    stage.append(section(copy.connections, element('p', copy.openDesktop)));
+
   }
   const result = await ownerCall({ action: 'installed-tools' });
   if (!view.report(result)) return;

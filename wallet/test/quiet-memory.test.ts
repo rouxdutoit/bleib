@@ -341,3 +341,26 @@ it('queues changes to owner-protected captured slots and retains their privacy t
   expect(replacement).toMatchObject({ sensitive: true, ownerOnly: true });
   expect((await quiet('Plan a flight')).state).toBe('no_match');
 });
+
+it('binds manual approval to its exact browser tab scope and drops pending decisions on lock', async () => {
+  await capture('I prefer aisle seats');
+  const preview = (scope: string) => ipc({ action: 'preview', credential, site: 'claude',
+    requestScope: scope.repeat(64), ask: { question: 'Plan a flight' } });
+  const first = await preview('a');
+  const second = await preview('b');
+  expect(first.state).toBe('approval_required');
+  expect(second.state).toBe('approval_required');
+  expect(second.grant_request_id).not.toBe(first.grant_request_id);
+
+  await daemon.wallet.approve(first.grant_request_id, 'once', false);
+  expect((await preview('b')).state).toBe('approval_required');
+  const approved = await preview('a');
+  expect(approved.state).toBe('preview');
+  expect(await ipc({ action: 'release', credential, site: 'claude', ticket: approved.ticket })).toMatchObject({ state: 'released' });
+  expect((await preview('a')).state).toBe('approval_required');
+  await daemon.wallet.lock();
+  await daemon.wallet.unlock(phrase);
+  expect((await daemon.wallet.approvals()).map(item => item.id)).not.toContain(second.grant_request_id);
+  await expect(daemon.wallet.approve(second.grant_request_id, 'once', false)).rejects.toThrow('no longer active');
+  expect((await daemon.wallet.verifyReceipts()).count).toBe(1);
+});

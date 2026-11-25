@@ -1,22 +1,26 @@
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
+import { resolve } from 'node:path';
 
 const sites = ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*'];
 const icons = Object.fromEntries([16, 32, 48, 128].map(size => [size, `icons/${size}.png`]));
-const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const csp = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 async function browser(target, folder, fixtureOrigin = '') {
   const outdir = `dist/${folder}`;
   await rm(outdir, { recursive: true, force: true });
   await mkdir(`${outdir}/icons`, { recursive: true });
   const matches = fixtureOrigin ? ['http://127.0.0.1/*'] : sites;
+  const miniLM = target === 'chrome' && process.env.BLEIB_MINILM === '1';
+  const nano = target === 'chrome' && process.env.BLEIB_NANO === '1';
+  const policy = miniLM ? csp.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self';") : csp;
   const manifest = {
     manifest_version: 3, name: 'bleib', version: '0.1.0',
     default_locale: 'en',
     description: 'Save and use approved AI memory from your local bleib wallet.',
-    permissions: ['storage', 'nativeMessaging', 'scripting'], host_permissions: matches,
+    permissions: ['storage', 'scripting'], host_permissions: matches,
     incognito: 'not_allowed',
-    content_security_policy: { extension_pages: csp },
+    content_security_policy: { extension_pages: policy },
     commands: { 'add-details': { suggested_key: { default: 'Alt+Shift+U' }, description: '__MSG_addDetails__' } },
     action: { default_popup: 'popup.html', default_icon: icons },
     options_ui: { page: 'options.html', open_in_tab: true }, icons,
@@ -34,9 +38,20 @@ async function browser(target, folder, fixtureOrigin = '') {
   await build({
     entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts'],
     bundle: true, minifySyntax: true, format: 'iife', target: ['chrome116', 'firefox140'], outdir,
-    define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin) },
+    define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin), FIREFOX: JSON.stringify(target === 'firefox'), MINILM_ENABLED: JSON.stringify(miniLM), NANO_ENABLED: JSON.stringify(nano) },
     loader: { '.css': 'text', '.woff2': 'binary' },
   });
+  if (miniLM) {
+    await build({ entryPoints: ['src/picker-worker.ts'], bundle: true, format: 'esm', target: 'chrome116', outdir });
+    const assets = `${outdir}/picker/minilm`;
+    await mkdir(assets, { recursive: true });
+    await Promise.all([
+      ...['encoder.onnx.gz', 'save-int8.onnx', 'request-int8.onnx', 'tokenizer.json', 'tokenizer_config.json',
+        'LICENSE-APACHE', 'LICENSE-ONNXRUNTIME', 'NOTICE', 'SHA256SUMS'].map(name => cp(`../wallet/picker/${name}`, `${assets}/${name}`)),
+      ...['ort-wasm-simd-threaded.wasm', 'ort-wasm-simd-threaded.mjs'].map(name =>
+        cp(`node_modules/onnxruntime-web/dist/${name}`, `${assets}/${name}`)),
+    ]);
+  }
   for (const [locale, description] of [['en', 'Add suggested details'], ['de', 'Vorgeschlagene Angaben hinzufügen']]) {
     const folder = `${outdir}/_locales/${locale}`;
     await mkdir(folder, { recursive: true });
@@ -44,12 +59,13 @@ async function browser(target, folder, fixtureOrigin = '') {
   }
   await Promise.all([
     writeFile(`${outdir}/manifest.json`, JSON.stringify(manifest, null, 2) + '\n'),
+    cp('picker', `${outdir}/picker`, { recursive: true }),
     cp('assets/fonts', `${outdir}/fonts`, { recursive: true }),
     cp('src/font.css', `${outdir}/font.css`),
     cp('src/design.css', `${outdir}/design.css`),
     cp('src/owner.css', `${outdir}/owner.css`),
     cp('src/owner-icons', `${outdir}/owner-icons`, { recursive: true }),
-    writeFile(`${outdir}/owner.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="font.css"><link rel="stylesheet" href="design.css"><link rel="stylesheet" href="owner.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>
+    writeFile(`${outdir}/owner.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="font.css"><link rel="stylesheet" href="design.css"><link rel="stylesheet" href="owner.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>
 `),
     ...Object.values(icons).map(path => cp(`assets/${path.split('/').at(-1)}`, `${outdir}/${path}`)),
     ...['popup', 'options', 'fill'].map(surface => writeFile(`${outdir}/${surface}.html`,
@@ -57,12 +73,26 @@ async function browser(target, folder, fixtureOrigin = '') {
   ]);
 }
 
-if (process.env.BLEIB_FIXTURE_ORIGIN) {
+if (process.env.BLEIB_DESKTOP_OWNER) {
+  const owner = 'dist/desktop-owner';
+  await mkdir(owner, { recursive: true });
+  await Promise.all(['owner.html', 'font.css', 'design.css', 'owner.css', 'fonts', 'owner-icons'].map(name =>
+    cp(`dist/chrome/${name}`, `${owner}/${name}`, { recursive: true })));
+  await build({
+    entryPoints: ['src/owner.ts'], bundle: true, minifySyntax: true, format: 'iife', target: 'es2022',
+    outfile: 'dist/desktop-owner/owner.js', define: { FIXTURE_ORIGIN: '""', FIREFOX: 'true', MINILM_ENABLED: 'false', NANO_ENABLED: 'false' },
+    plugins: [{ name: 'desktop-owner-bridge', setup(plugin) {
+      plugin.onResolve({ filter: /^\.\/owner-transport$/ }, () => ({ path: resolve('src/desktop-transport.ts') }));
+    } }],
+  });
+} else if (process.env.BLEIB_FIXTURE_ORIGIN) {
   const fixtureOrigin = new URL(process.env.BLEIB_FIXTURE_ORIGIN);
   if (fixtureOrigin.origin !== process.env.BLEIB_FIXTURE_ORIGIN ||
       fixtureOrigin.hostname !== '127.0.0.1' || fixtureOrigin.protocol !== 'http:') throw new Error('Use a local HTTP fixture origin.');
-  await browser('chrome', 'fixture-chrome', fixtureOrigin.origin);
-  await browser('firefox', 'fixture-firefox', fixtureOrigin.origin);
+  const mode = process.env.BLEIB_FIXTURE_SUITE ?? 'fixture';
+  if (!['fixture', 'en-US', 'de-DE', 'firefox', 'vault'].includes(mode)) throw new Error('Unknown browser fixture suite.');
+  if (mode !== 'firefox') await browser('chrome', mode + '-chrome', fixtureOrigin.origin);
+  if (mode === 'fixture' || mode === 'firefox') await browser('firefox', mode + '-firefox', fixtureOrigin.origin);
 } else {
   await Promise.all([
     browser('chrome', 'chrome'),

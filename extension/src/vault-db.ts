@@ -1,0 +1,102 @@
+import { UserError } from '../../wallet/src/domain';
+import type { Envelope, Passkey } from './vault-crypto';
+
+export type VaultRoot = {
+  id: string;
+  revision: number;
+  recipient: string;
+  envelope: Envelope;
+  passkey?: Passkey;
+  checkpoint: Uint8Array;
+};
+export type EncryptedFiles = ReadonlyMap<string, Uint8Array>;
+export type VaultHistory = { root?: VaultRoot; segments: Uint8Array[]; files: string[] };
+const database = 'bleib-vault';
+const stores = ['vault', 'journal', 'entries'];
+
+function storageError(error: DOMException | null) {
+  if (error?.name === 'QuotaExceededError') return new UserError('storage_full');
+  if (error?.name === 'NotReadableError' || error?.name === 'UnknownError') return new UserError('storage_lost');
+  return error ?? new Error('Vault transaction aborted');
+}
+
+function open() {
+  return new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(database, 1);
+    request.onupgradeneeded = () => { for (const name of stores) request.result.createObjectStore(name); };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(storageError(request.error));
+    request.onblocked = () => reject(new Error('Vault is blocked'));
+  });
+}
+
+export async function primeVault() {
+  const db = await open();
+  db.close();
+}
+
+async function transaction<T>(names: string[], mode: IDBTransactionMode, work: (tx: IDBTransaction) => () => T) {
+  const db = await open();
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction(names, mode, { durability: 'strict' });
+      tx.onabort = () => reject(storageError(tx.error));
+      const finish = work(tx);
+      tx.oncomplete = () => resolve(finish());
+    });
+  } finally {
+    db.close();
+  }
+}
+
+function capture<T>(request: IDBRequest<T>) {
+  let value: T;
+  // Copy request results while the request callback still owns the browser's backing data.
+  request.onsuccess = () => { value = request.result; };
+  return () => value;
+}
+
+function read<T>(store: string, key: IDBValidKey) {
+  return transaction([store], 'readonly', tx => capture<T | undefined>(tx.objectStore(store).get(key)));
+}
+
+export const readRoot = () => read<VaultRoot>('vault', 'root');
+export const readFile = (key: string) => read<Uint8Array>('entries', key);
+
+export function readHistory() {
+  return transaction(stores, 'readonly', tx => {
+    const root = capture<VaultRoot | undefined>(tx.objectStore('vault').get('root'));
+    const segments = capture<Uint8Array[]>(tx.objectStore('journal').getAll());
+    const files = capture(tx.objectStore('entries').getAllKeys());
+    return () => ({ root: root(), segments: segments(), files: files() as string[] });
+  });
+}
+
+export function equalsRoot(left?: VaultRoot, right?: VaultRoot) {
+  if (!left || !right) return left === right;
+  return left.id === right.id && left.revision === right.revision &&
+    left.checkpoint?.length === right.checkpoint.length &&
+    left.checkpoint.every((byte, index) => byte === right.checkpoint[index]);
+}
+
+type Mutation = { clear?: boolean; trim?: string[]; sequence?: number; segment?: Uint8Array; files?: EncryptedFiles };
+
+export function writeVault(before: VaultRoot | undefined, after: VaultRoot, change: Mutation = {}) {
+  return transaction(stores, 'readwrite', tx => {
+    const vault = tx.objectStore('vault');
+    const current = vault.get('root');
+    current.onsuccess = () => {
+      if (!equalsRoot(current.result, before)) return tx.abort();
+      const journal = tx.objectStore('journal');
+      const entries = tx.objectStore('entries');
+      if (change.clear || change.trim) journal.clear();
+      if (change.clear) entries.clear();
+      for (const file of change.trim ?? []) entries.delete(file);
+      for (const [file, bytes] of change.files ?? []) entries.add(bytes, file);
+      if (change.segment) journal.add(change.segment, change.sequence);
+      vault.put(after, 'root');
+    };
+    // A successful put can still roll back if another write in the transaction fails.
+    return () => undefined;
+  });
+}

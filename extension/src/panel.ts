@@ -47,22 +47,6 @@ async function popup() {
 
 async function options() {
   const output = status();
-  let polling: ReturnType<typeof setInterval> | undefined;
-  const connect = button(copy.connect, async () => {
-    const result = await send({ action: 'connect' });
-    if (result.state !== 'opened' || !result.code) { output.textContent = statusText(result.state); return; }
-    output.textContent = copy.connectPending(result.code);
-    clearInterval(polling);
-    polling = setInterval(() => {
-      void send({ action: 'connection' }).then(result => {
-        if (result.state === 'paired' || result.state === 'expired') {
-          clearInterval(polling);
-          output.textContent = result.state === 'expired' ? copy.connectExpired : statusText(result.state);
-        }
-      });
-    }, 1000);
-  }, true);
-  window.addEventListener('pagehide', () => clearInterval(polling));
   const prefs = element('section', '', 'card');
   prefs.append(element('h2', copy.siteSettings));
   for (const site of sites) {
@@ -85,8 +69,7 @@ async function options() {
   });
   app.classList.add('stack');
   app.append(element('h1', 'bleib'), element('p', copy.optionsDesc),
-    card(element('h2', copy.pairTitle), element('p', copy.pairCopy, 'secondary'),
-      actions(connect), output),
+    actions(action('wallet', copy.wallet, output, undefined, true)), output,
     prefs, actions(action('import-start', copy.bring, output), action('access', copy.access, output), withdraw),
     element('p', copy.sharingRules, 'secondary'), ...sites.map(site => memoryGuide(site)));
   const result = await send({ action: 'status' });

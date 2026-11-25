@@ -35,7 +35,10 @@ async function applyConsent(choice?: boolean) {
     runAt: 'document_idle', persistAcrossSessions: true,
   }]);
   if (!allowed && registered) await chrome.scripting.unregisterContentScripts(filter);
-  if (choice === false) await chrome.storage.session.clear();
+  if (choice === false) {
+    const keys = Object.keys(await chrome.storage.session.get()).filter(key => key.startsWith('fill:'));
+    if (keys.length) await chrome.storage.session.remove(keys);
+  }
   if (choice === true) await chrome.storage.local.set({ [consentKey]: true });
   return allowed;
 }

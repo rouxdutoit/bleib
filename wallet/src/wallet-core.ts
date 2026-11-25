@@ -27,7 +27,7 @@ const maxPendingProposals = 256;
 const browserPurpose = 'Insert context into a chat draft';
 type BrowserOffer = { agentId: string; ask: Ask; projection: Preview; observations: Observation[]; expires: number;
   approval?: { include: string; id: string; pinned: Set<string> }; removed: Set<number>; automatic: number[]; first: boolean; pinned: Set<string>; privateEntries: Set<string> };
-type BrowserPreview = { agentId: string; ask: Ask; fingerprint: string; expires: number };
+type BrowserPreview = { agentId: string; ask: Ask; request: string; fingerprint: string; expires: number };
 
 type Consent = { grants: Map<Kind, Grant>; needed: Kind[] };
 
@@ -119,6 +119,7 @@ export class WalletCore {
   #addUndo = new Map<string, { agentId: string; observations: Observation[]; expires: number }>();
   #browserOffers = new Map<string, BrowserOffer>();
   #browserPreviews = new Map<string, BrowserPreview>();
+  #scopedApprovals = new Set<string>();
   #captureOffers = new Map<string, { agentId: string; digest: string; expires: number }>();
   #importUndo = new Map<string, ImportUndo>();
   #deletionUndo = new Map<string, { entry: Entry; expires: number }>();
@@ -197,6 +198,7 @@ export class WalletCore {
     this.#slotMigration = undefined;
     this.#references.clear();
     this.#browserPreviews.clear();
+    this.#scopedApprovals.clear();
     this.#browserOffers.clear();
     this.#addUndo.clear();
     this.#captureOffers.clear();
@@ -541,7 +543,7 @@ export class WalletCore {
   }
 
   private async requestApproval(store: Store, agent: Agent, ask: Ask, projection: Preview,
-    needed: Kind[], request: string, fingerprint: string, now: number, browserSuggestion?: true): Promise<ToolReply> {
+    needed: Kind[], request: string, fingerprint: string, now: number, browserSuggestion?: true, browserScoped?: true): Promise<ToolReply> {
     const pending = [...store.approvals.values()].filter(item =>
       item.agentId === agent.id && !item.decided && item.expires > now);
     const prior = pending.find(item => item.request === request && item.fingerprint === fingerprint &&
@@ -551,7 +553,7 @@ export class WalletCore {
     const approval: Approval = {
       ...projection, id: randomUUID(), agentId: agent.id, agentName: agent.name, destination: agent.destination,
       ask, ...(agent.browserSite ? { ownerTask: browserReceiptPurpose(agent.browserSite, ask.question, ask.language) } : {}),
-      ...(browserSuggestion ? { browserSuggestion } : {}), needed, request, fingerprint, expires: now + tenMinutes, decided: false,
+      ...(browserSuggestion ? { browserSuggestion } : {}), ...(browserScoped ? { browserScoped } : {}), needed, request, fingerprint, expires: now + tenMinutes, decided: false,
     };
     await store.commit({ approvals: [approval] });
     return this.approvalReply(approval.id, true);
@@ -598,11 +600,21 @@ export class WalletCore {
         return { state: 'no_match' } as const;
       }
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' } as const;
-      const consent = this.consent(store, agent, ask, projection, now);
+      const request = input.requestScope ? sha256(requestKey(ask) + input.requestScope) : requestKey(ask);
+      const consent = this.consent(store, agent, ask, projection, now, request);
       if (!consent) return { state: 'denied' } as const;
       const fingerprint = previewKey(projection);
       if (consent.needed.length) {
-        return this.requestApproval(store, agent, ask, projection, consent.needed, requestKey(ask), fingerprint, now);
+        const approval = await this.requestApproval(store, agent, ask, projection, consent.needed, request, fingerprint, now,
+          undefined, input.requestScope ? true : undefined);
+        if (input.requestScope && approval.state === 'approval_required') {
+          for (const id of this.#scopedApprovals) {
+            const old = store.approvals.get(id);
+            if (!old || old.expires <= now || old.decided) this.#scopedApprovals.delete(id);
+          }
+          this.#scopedApprovals.add(approval.grant_request_id);
+        }
+        return approval;
       }
       if (!projection.content) {
         const used = this.usedGrants(consent.grants, projection, now);
@@ -610,11 +622,11 @@ export class WalletCore {
         return { state: 'no_match' } as const;
       }
       for (const [key, preview] of this.#browserPreviews) {
-        if (preview.expires <= now || preview.agentId === agent.id) this.#browserPreviews.delete(key);
+        if (preview.expires <= now || preview.agentId === agent.id && (!input.requestScope || preview.request === request)) this.#browserPreviews.delete(key);
       }
       if (this.#browserPreviews.size >= 256) return { state: 'unavailable' } as const;
       const ticket = secret();
-      this.#browserPreviews.set(ticket, { agentId: agent.id, ask, fingerprint, expires: now + tenMinutes });
+      this.#browserPreviews.set(ticket, { agentId: agent.id, ask, request, fingerprint, expires: now + tenMinutes });
       return { state: 'preview', content: projection.content, kinds: projection.releasedKinds, ticket,
         automatic: false } as const;
     }, site);
@@ -630,7 +642,7 @@ export class WalletCore {
       const { ask } = preview;
       if (preview.expires <= now) return { state: 'stale' } as const;
       const projection = await projectBrowser(store, ask, now);
-      const consent = this.consent(store, agent, ask, projection, now);
+      const consent = this.consent(store, agent, ask, projection, now, preview.request);
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds }) ||
           !projection.content || previewKey(projection) !== preview.fingerprint || !consent || consent.needed.length) {
         return { state: 'stale' } as const;
@@ -1179,6 +1191,7 @@ export class WalletCore {
       if (!approval || approval.decided || approval.expires <= now || !agent || agent.revoked) {
         throw new UserError('This request is no longer active.');
       }
+      if (approval.browserScoped && !this.#scopedApprovals.has(id)) throw new UserError('This request is no longer active.');
       if (approval.browserSuggestion && ![...this.#browserOffers.values()].some(offer =>
         offer.approval?.id === id && offer.expires > now)) throw new UserError('This request is no longer active.');
       if (blocked(store.rules.values(), agent, { ...approval.ask, kinds: approval.releasedKinds })) throw new UserError('A wallet rule blocks this request.');
@@ -1452,6 +1465,7 @@ export class WalletCore {
   approvals(authorize?: OwnerGuard) {
     return this.owner((store, now) => Array.from(store.approvals.values()).filter(item =>
       !item.decided && item.expires > now && !store.agents.get(item.agentId)?.revoked &&
+      (!item.browserScoped || this.#scopedApprovals.has(item.id)) &&
       (!item.browserSuggestion || [...this.#browserOffers.values()].some(offer => offer.approval?.id === item.id))), authorize);
   }
 

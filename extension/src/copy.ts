@@ -1,7 +1,7 @@
 const en = {
   undo: 'Undo', autoSaved: 'Saved', savedTo: 'Saved to bleib', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', notNow: 'Not now',
   add: 'Add', added: 'Added', allowed: 'Allowed', aboutMe: 'About me',
-  shareTitle: 'Add to your message?', alwaysAdd: (name: string) => `Always add for ${name}`, alwaysOn: 'Always on',
+  shareTitle: (name: string) => `Share only what ${name} needs`, alwaysAdd: (name: string) => `Always add for ${name}`, alwaysOn: 'Always on',
   justOnce: 'Just this once', shortcut: (keys: string) => `Add with ${keys}`,
   removeSuggestion: (label: string) => `Remove ${label}`,
   asksFirst: (label: string) => `${label} · Ask first`,
@@ -16,10 +16,10 @@ const en = {
 
   review: 'Review in your bleib', use: 'Use from bleib',
   paused: 'bleib paused here: the page changed.', report: 'Report a Page Change',
-  setup: 'Settings', wallet: 'Open your bleib', connectPending: (code: string) => `In the bleib desktop app, open AIs and tools and approve this browser only if the code matches ${code}.`,
-  connectExpired: 'This request expired. Start the browser connection again.', pairTitle: 'Connect your browser',
-  pairCopy: 'Connect your browser to save preferences and share details when you choose.',
-  connect: 'Connect to bleib', ready: 'Connected to your bleib.',
+  setup: 'Settings', wallet: 'Open your bleib', ready: 'Your bleib is ready.',
+  backup_required: 'Save your backup and recovery kit to start using your bleib.',
+  storage_lost: 'Open your bleib to restore your memories from a backup.',
+  storage_full: 'Your bleib is out of space.',
   consentTitle: 'Allow bleib to read your drafts?',
   consentRead: 'bleib reads your drafts on chatgpt.com, claude.ai, and gemini.google.com to save preferences and find useful details to share.',
   consentLocal: 'bleib processes the text it reads on this device. bleib reads nothing on these pages until you choose Allow.',
@@ -27,9 +27,9 @@ const en = {
   consentAllow: 'Allow bleib to read drafts',
   consentWithdraw: 'Stop reading my chats',
   consent_required: 'Open bleib Settings to allow access to drafts.',
-  paired: 'Your browser is connected.', locked: 'Unlock your bleib and try again.',
-  host_missing: 'Install the local browser connection and try again.',
-  offline: 'Start bleib and try again.', unpaired: 'Connect this browser to your bleib.',
+  locked: 'Unlock your bleib and try again.',
+
+
   denied: 'Check the sharing permissions in your bleib.',
   invalid: 'Check the information and try again.', unavailable: 'bleib couldn’t finish this step.',
   stale: 'Preview again because the previous preview changed or expired.', no_match: 'There are no matching details to share.',
@@ -46,7 +46,7 @@ const en = {
 const de: typeof en = {
   undo: 'Rückgängig', autoSaved: 'Gespeichert', savedTo: 'In bleib gespeichert', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', notNow: 'Jetzt nicht',
   add: 'Hinzufügen', added: 'Hinzugefügt', allowed: 'Erlaubt', aboutMe: 'Über mich',
-  shareTitle: 'Zu deiner Nachricht hinzufügen?', alwaysAdd: (name: string) => `Für ${name} immer hinzufügen`, alwaysOn: 'Immer an',
+  shareTitle: (name: string) => `Teile nur, was ${name} braucht`, alwaysAdd: (name: string) => `Für ${name} immer hinzufügen`, alwaysOn: 'Immer an',
   justOnce: 'Nur dieses Mal', shortcut: (keys: string) => `Mit ${keys} hinzufügen`,
   removeSuggestion: (label: string) => `${label} entfernen`,
   asksFirst: (label: string) => `${label} · Erst fragen`,
@@ -61,10 +61,10 @@ const de: typeof en = {
 
   review: 'In deinem bleib prüfen', use: 'Aus bleib einfügen',
   paused: 'bleib pausiert hier, weil sich die Seite geändert hat.', report: 'Seitenänderung melden',
-  setup: 'Einstellungen', wallet: 'Dein bleib öffnen', connectPending: (code: string) => `Öffne in der bleib-App „KI und Programme“ und bestätige diesen Browser nur, wenn der Code ${code} übereinstimmt.`,
-  connectExpired: 'Diese Anfrage ist abgelaufen. Starte die Verbindung noch einmal.', pairTitle: 'Browser verbinden',
-  pairCopy: 'Verbinde deinen Browser, damit du Vorlieben speichern und passende Angaben teilen kannst.',
-  connect: 'Mit bleib verbinden', ready: 'Mit deinem bleib verbunden.',
+  setup: 'Einstellungen', wallet: 'Dein bleib öffnen', ready: 'Dein bleib ist bereit.',
+  backup_required: 'Speichere deine Sicherung und dein Wiederherstellungspaket, um dein bleib zu nutzen.',
+  storage_lost: 'Öffne dein bleib, um deine Erinnerungen aus einer Sicherung wiederherzustellen.',
+  storage_full: 'Dein bleib hat keinen freien Speicher mehr.',
   consentTitle: 'Darf bleib deine Entwürfe lesen?',
   consentRead: 'bleib liest deine Entwürfe auf chatgpt.com, claude.ai und gemini.google.com, um Vorlieben zu speichern und passende Angaben zum Teilen zu finden.',
   consentLocal: 'bleib verarbeitet den gelesenen Text auf diesem Gerät. Erst wenn du zustimmst, liest bleib etwas auf diesen Seiten.',
@@ -72,9 +72,9 @@ const de: typeof en = {
   consentAllow: 'Lesen von Entwürfen erlauben',
   consentWithdraw: 'Meine Chats nicht mehr lesen',
   consent_required: 'Erlaube den Zugriff auf Entwürfe in den bleib-Einstellungen.',
-  paired: 'Dein Browser ist verbunden.', locked: 'Entsperre dein bleib und versuch es noch einmal.',
-  host_missing: 'Installiere die lokale Browserverbindung und versuch es noch einmal.',
-  offline: 'Starte bleib und versuch es noch einmal.', unpaired: 'Verbinde diesen Browser mit deinem bleib.',
+  locked: 'Entsperre dein bleib und versuch es noch einmal.',
+
+
   denied: 'Prüfe in deinem bleib, was du zum Teilen freigegeben hast.',
   invalid: 'Prüfe deine Angaben und versuch es noch einmal.', unavailable: 'bleib konnte diesen Schritt nicht abschließen.',
   stale: 'Öffne die Vorschau erneut, weil sie sich geändert hat oder abgelaufen ist.', no_match: 'Es gibt keine passenden Angaben zum Teilen.',

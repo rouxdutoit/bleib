@@ -39,7 +39,13 @@ export function prependDraft(editor: HTMLElement, expected: string, prefix: stri
     const selection = root.getSelection();
     const range = root.createRange();
     range.selectNodeContents(editor);
-    if (expected) range.collapse(true);
+    if (expected) {
+      // A root boundary before a paragraph lets Firefox insert a second block.
+      const first = root.createTreeWalker(editor, NodeFilter.SHOW_TEXT).nextNode();
+      if (!first) return false;
+      range.setStart(first, 0);
+      range.collapse(true);
+    }
     selection?.removeAllRanges();
     selection?.addRange(range);
     const parts = prefix.split('\n');

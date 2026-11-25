@@ -39,7 +39,7 @@ export function fixture(url) {
 <style>body{margin:24px;font:16px system-ui;color:#222;background:white}
 [contenteditable],textarea{display:block;min-height:80px;border:1px solid #666;padding:12px;max-width:420px;}
 @media(prefers-color-scheme:dark){body{background:#111;color:white}}</style></head>
-<body><main data-provider-memory="${url.searchParams.has('memoryOff') ? 'off' : 'on'}"><h1>Local fixture</h1>${content}
+<body><main ${url.searchParams.has('unknownAccount') ? '' : 'data-fixture-recipient="account-a"'} data-provider-memory="${url.searchParams.has('memoryOff') ? 'off' : 'on'}"><h1>Local fixture</h1>${content}
 <script>
 window.events = [];
 document.addEventListener('input', event => {

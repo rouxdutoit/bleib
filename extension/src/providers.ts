@@ -1,3 +1,5 @@
+declare global { const FIREFOX: boolean; }
+
 export const providers = {
   chatgpt: { name: 'ChatGPT', origin: 'https://chatgpt.com', chat: '/',
     composer: 'main #prompt-textarea', route: /^(?:\/|\/c\/[\w-]+\/?|\/g\/[\w-]+(?:\/c\/[\w-]+)?\/?)$/ },

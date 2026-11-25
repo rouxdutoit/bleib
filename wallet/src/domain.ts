@@ -113,6 +113,7 @@ export interface Approval extends Preview {
   ask: Ask;
   ownerTask?: string;
   browserSuggestion?: true;
+  browserScoped?: true;
   needed: Kind[];
   request: string;
   fingerprint: string;

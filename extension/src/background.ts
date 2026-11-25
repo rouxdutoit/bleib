@@ -1,53 +1,38 @@
-import { credentials } from './credentials';
+import { browserCommand } from '../../wallet/src/browser-memory';
+import { runBrowserCore } from '../../wallet/src/browser-route';
+import { UserError } from '../../wallet/src/domain';
+import { sha256 } from '../../wallet/src/primitives';
+import type { ChatScope } from './chat-scope';
 import { fromExtension, reply, type Binding, type Reply } from './messages';
 import { providerTextAccess, syncProviderScripts } from './provider-consent';
-import { destination, sites, type Site } from './providers';
+import { destination, providers, sites, type Site } from './providers';
+import { VaultOwner } from './vault-owner';
+import { BrowserVault, memoryStorage } from './vault-session';
 
-const nativeApp = 'dev.bleib.wallet';
-const life = 10 * 60 * 1000;
-const identifier = /^[0-9a-f-]{36}$/;
+const life = 10 * 60_000;
+const identifier = /^[0-9a-f-]{36}$/u;
+const token = /^[A-Za-z0-9_-]{43}$/u;
 const storage = chrome.storage.local;
-const bindings = chrome.storage.session;
-const startup = Promise.all([storage.remove('credential'), bindings.remove('providerCredentials')]);
+const vault = new BrowserVault();
+const owner = new VaultOwner(vault);
+type Target = ChatScope & { tab: number; site: Site; container?: string; documentId?: string };
+type Ticket = { key: string; expires: number; draft?: string; afterAutomatic?: string; approval?: string };
+const tickets = new Map<string, Ticket>();
+let releaseGeneration = 0;
 
+const targetKey = ({ tab, href, document, recipient, documentId, container }: Target) =>
+  JSON.stringify([tab, href, document, recipient, documentId, container]);
 
-function native(request: Record<string, unknown>): Promise<Reply> {
-  return new Promise(resolve => chrome.runtime.sendNativeMessage(nativeApp, request, (value: Reply | undefined) => {
-    const error = chrome.runtime.lastError;
-    resolve(error || !value || typeof value.state !== 'string' ? reply('host_missing') : value);
-  }));
-}
-
-async function walletRequest(request: Record<string, unknown>, automaticSite?: Site) {
-  const tokens = await credentials();
-  const access = await providerTextAccess(automaticSite);
+async function walletRequest(request: Record<string, unknown>, target: Target): Promise<Reply> {
+  const access = await providerTextAccess(target.site);
   if (access !== 'allowed') return reply(access);
-  const requested = request.site as Site | undefined;
-  let result = reply('unpaired');
-  for (const site of requested ? [requested] : sites) {
-    const credential = tokens[site];
-    if (!credential) continue;
-    result = await native({ ...request, credential });
-    if (result.state === 'consent_withdrawn') {
-      if ((await credentials())[site] === credential) {
-        await credentials({});
-        await syncProviderScripts(false);
-      }
-      return reply('consent_required');
-    }
-    if (requested || !['denied', 'unpaired'].includes(result.state)) return result;
-  }
-  return result;
-}
-
-async function keepCredentials(master: string) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(master), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const providerCredentials: Partial<Record<Site, string>> = {};
-  for (const site of sites) {
-    const signed = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`bleib:browser:1:${site}`)));
-    providerCredentials[site] = btoa(String.fromCharCode(...signed)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-  }
-  await credentials(providerCredentials);
+  const result = await vault.credential(target.site, target.recipient, target.container);
+  if (!('wallet' in result) || !result.wallet) return reply(result.state);
+  const { wallet, credential, generation } = result;
+  const requestScope = typeof request.requestScope === 'string' ? sha256(generation + request.requestScope) : undefined;
+  const parsed = browserCommand.safeParse({ ...request, ...(requestScope && { requestScope }), site: target.site, credential });
+  if (!parsed.success || !('site' in parsed.data)) return reply('invalid');
+  return runBrowserCore(wallet, parsed.data);
 }
 
 async function openWallet(section = '', approval?: string) {
@@ -57,198 +42,246 @@ async function openWallet(section = '', approval?: string) {
   return reply('opened');
 }
 
-async function createBinding(tab: number, href: string, site: Site, target: string) {
-  const current = await bindings.get();
-  const old = Object.entries(current).filter(([, value]) => typeof (value as Binding)?.expires === 'number' && (value as Binding).expires <= Date.now());
-  if (old.length) await bindings.remove(old.map(([key]) => key));
-  if (Object.keys(current).length - old.length >= 40) return reply('unavailable');
+async function createBinding(target: Target, editor: string) {
+  const current = await memoryStorage.get();
+  const old = Object.entries(current).filter(([key, value]) => key.startsWith('fill:') && (value as Binding).expires <= Date.now());
+  if (old.length) await memoryStorage.remove(old.map(([key]) => key));
+  if (Object.keys(current).filter(key => key.startsWith('fill:')).length - old.length >= 40) return reply('unavailable');
   const key = crypto.randomUUID();
-  await bindings.set({ [key]: { tab, href, site, target, expires: Date.now() + life } satisfies Binding });
-  await chrome.tabs.create({ url: chrome.runtime.getURL(`fill.html#${key}`), openerTabId: tab });
+  await memoryStorage.set({ [`fill:${key}`]: { ...target, target: editor, expires: Date.now() + life } satisfies Binding });
+  await chrome.tabs.create({ url: chrome.runtime.getURL(`fill.html#${key}`), openerTabId: target.tab });
   return reply('opened');
 }
 
-// Serialize the count across tabs so the privacy line is offered three times per profile.
-let introductions = Promise.resolve();
-function privacyHint() {
-  const seen = introductions.then(async () => {
-    const { privacyHints } = await storage.get({ privacyHints: 0 });
-    const count = typeof privacyHints === 'number' ? privacyHints : 0;
-    if (count >= 3) return false;
-    await storage.set({ privacyHints: count + 1 });
-    return true;
-  });
-  introductions = seen.then(() => {}, () => {});
-  return seen;
+async function privacyHint() {
+  const { privacyHints } = await storage.get({ privacyHints: 0 });
+  const count = typeof privacyHints === 'number' ? privacyHints : 0;
+  if (count >= 3) return false;
+  await storage.set({ privacyHints: count + 1 });
+  return true;
+}
+
+async function activeChat(target: Target, action: string, fields: Record<string, unknown> = {}, generation?: number) {
+  try {
+    if (await providerTextAccess(target.site) !== 'allowed' || (await chrome.tabs.get(target.tab)).url !== target.href) return false;
+    if (generation !== undefined && (generation !== releaseGeneration || !vault.activeNow())) return false;
+    const { href, document, recipient, documentId } = target;
+    const response = await chrome.tabs.sendMessage(target.tab, { action, href, document, recipient, ...fields },
+      { frameId: 0, ...(documentId ? { documentId } : {}) });
+    return response?.ok === true;
+  } catch {
+    return false;
+  }
+}
+
+function remember(value: string, target: Target, draft?: string) {
+  const now = Date.now();
+  for (const [key, item] of tickets) if (item.expires <= now) tickets.delete(key);
+  if (tickets.size >= 256) tickets.delete(tickets.keys().next().value!);
+  tickets.set(value, { key: targetKey(target), expires: now + life, draft: draft && sha256(draft) });
+}
+
+function scopedTicket(value: unknown, target: Target) {
+  if (typeof value !== 'string' || !token.test(value) && !identifier.test(value)) return;
+  const item = tickets.get(value);
+  if (item?.expires && item.expires > Date.now() && item.key === targetKey(target)) return item;
+}
+
+function scope(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string): Target | undefined {
+  const tab = sender.tab?.id;
+  if (sender.frameId !== 0 || tab === undefined || typeof message.href !== 'string' ||
+      typeof message.document !== 'string' || !identifier.test(message.document)) return;
+  const route = destination(url);
+  const current = destination(message.href);
+  if (!route || !current || route.site !== current.site || sender.origin && sender.origin !== new URL(message.href).origin) return;
+  const cookieStoreId = (sender.tab as chrome.tabs.Tab & { cookieStoreId?: string }).cookieStoreId;
+  const recipient = typeof message.recipient === 'string' && /^[A-Za-z0-9_-]{1,100}$/u.test(message.recipient) ? message.recipient : undefined;
+  return { tab, href: message.href, document: message.document, site: current.site, recipient,
+    documentId: sender.documentId, container: cookieStoreId };
+}
+
+async function choice(message: Record<string, unknown>, target: Target) {
+  const item = scopedTicket(message.ticket, target);
+  if (!item) return reply('stale');
+  const { mode, include, draft } = message;
+  const cancel = mode === 'cancel' || mode === 'dismiss' || mode === 'remove';
+  if (!cancel && (typeof draft !== 'string' || draft.length > 4096 ||
+      ![item.draft, item.afterAutomatic].includes(sha256(draft)) || !await activeChat(target, 'chat-check', { draft }))) return reply('changed');
+  const generation = releaseGeneration;
+  const result = await walletRequest({ action: 'pick', ticket: message.ticket, include, mode }, target);
+  if (result.grant_request_id) item.approval = result.grant_request_id;
+  if (result.state !== 'released') return result;
+  if (generation !== releaseGeneration || !await vault.ready() || !await activeChat(target, 'chat-check', { draft }, generation) || generation !== releaseGeneration || !vault.activeNow()) return reply('released_but_changed');
+  if (result.undo) remember(result.undo, target);
+  if (mode === 'automatic') item.afterAutomatic = sha256(result.content + '\n' + draft);
+  else tickets.delete(message.ticket as string);
+  return result;
 }
 
 async function chatMessage(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string) {
-  const tab = sender.tab?.id;
-  if (sender.frameId !== 0 || tab === undefined || typeof message.href !== 'string') return reply('denied');
-  const route = destination(url);
-  const current = (await chrome.tabs.get(tab)).url;
-  const actual = destination(message.href);
-  if (!route || !actual || route.site !== actual.site || current !== message.href) return reply('changed');
-  const { site } = actual;
+  const target = scope(message, sender, url);
+  if (!target || (await chrome.tabs.get(target.tab)).url !== target.href) return reply('changed');
+  const { site, href } = target;
+  if (!providers[site].route.test(destination(href)!.path)) return reply('changed');
   switch (message.action) {
-    case 'capture': return walletRequest({ action: 'propose', site, note: message.note, capture: 'offer',
-      ...(typeof message.ticket === 'string' ? { ticket: message.ticket } : {}) }, site);
-    case 'undo-save': return walletRequest({ action: 'undo-save', site, id: message.id });
+    case 'capture': {
+      if (message.ticket && !scopedTicket(message.ticket, target)) return reply('stale');
+      if (typeof message.note !== 'string' || typeof message.draft !== 'string' || message.draft.length > 1024 ||
+          message.note !== message.draft.trim() || !await activeChat(target, 'chat-check', { draft: message.draft })) return reply('changed');
+      const result = await walletRequest({ action: 'propose', note: message.note, capture: 'offer', ticket: message.ticket }, target);
+      if (result.ticket) remember(result.ticket, target);
+      if (result.id) remember(result.id, target);
+      return result;
+    }
+    case 'undo-save':
+      return scopedTicket(message.id, target)
+        ? walletRequest({ action: 'undo-save', id: message.id }, target) : reply('stale');
     case 'quiet-fill': {
-      if (typeof message.request !== 'string' || message.request.length < 3 || message.request.length > 500) return reply('invalid');
-      return walletRequest({ action: 'quiet', site, request: message.request, language: message.language === 'de' ? 'de' : 'en', offer: true }, site);
+      if (typeof message.request !== 'string' || !await activeChat(target, 'chat-check', { draft: message.request })) return reply('changed');
+      const result = await walletRequest({ action: 'quiet', request: message.request, language: message.language, offer: true }, target);
+      if (result.ticket) remember(result.ticket, target, message.request);
+      return result;
     }
     case 'share-hint': {
       const shortcut = (await chrome.commands.getAll()).find(command => command.name === 'add-details')?.shortcut;
       return { state: 'ready', value: { shortcut, privacy: await privacyHint() } };
     }
     case 'undo-add':
-      return walletRequest({ action: 'undo-add', site, ticket: message.ticket }, site);
-    case 'quiet-choice':
-      return typeof message.ticket === 'string' && /^[A-Za-z0-9_-]{43}$/.test(message.ticket)
-        ? walletRequest({ action: 'pick', site, ticket: message.ticket, include: message.include, mode: message.mode }, site) : reply('invalid');
+      return scopedTicket(message.ticket, target) ? walletRequest({ action: 'undo-add', ticket: message.ticket }, target) : reply('stale');
+    case 'quiet-choice': return choice(message, target);
     case 'approval':
-      return typeof message.id === 'string' ? openWallet('approvals', message.id) : reply('invalid');
+      return typeof message.id === 'string' && [...tickets.values()].some(item => item.approval === message.id && item.key === targetKey(target))
+        ? openWallet('approvals', message.id) : reply('invalid');
     case 'wallet': return openWallet();
     case 'suggestions': return openWallet('review');
     case 'fill':
-      return typeof message.target === 'string' && identifier.test(message.target)
-        ? createBinding(tab, current, site, message.target) : reply('denied');
+      return typeof message.target === 'string' && identifier.test(message.target) && await activeChat(target, 'chat-check')
+        ? createBinding(target, message.target) : reply('denied');
     default: return reply('denied');
   }
 }
 
-async function checkTarget(binding: Binding, action: 'check' | 'insert', content?: string) {
-  try {
-    if ((await chrome.tabs.get(binding.tab)).url !== binding.href) return false;
-    const result = await chrome.tabs.sendMessage(binding.tab, {
-      action, target: binding.target, href: binding.href, ...(content ? { content, original: binding.question } : {}),
-    }, { frameId: 0 }) as { ok?: boolean } | undefined;
-    return result?.ok === true;
-  } catch {
-    return false;
-  }
-}
-
 async function fillMessage(message: Record<string, unknown>, senderUrl: URL) {
-  const key = senderUrl.hash.slice(1);
-  if (!identifier.test(key)) return reply('changed');
-  const binding = (await bindings.get(key))[key] as Binding | undefined;
-  if (!binding || binding.expires <= Date.now() || !await checkTarget(binding, 'check')) return reply('changed');
-  const { site } = binding;
+  const id = senderUrl.hash.slice(1);
+  if (!identifier.test(id)) return reply('changed');
+  const key = `fill:${id}`;
+  const binding = (await memoryStorage.get(key))[key] as Binding | undefined;
+  if (!binding || binding.expires <= Date.now() || !await activeChat(binding, 'check', { target: binding.target })) return reply('changed');
   switch (message.action) {
-    case 'destination': return { state: 'ready', site };
+    case 'destination': return { state: 'ready', site: binding.site };
     case 'preview': {
       if (typeof message.question !== 'string' || message.question.trim().length < 3 || message.question.length > 500) return reply('invalid');
       const question = message.question.trim();
-      const result = await walletRequest({ action: 'preview', site, ask: { question, language: message.language === 'de' ? 'de' : 'en' } });
-      if (result.state === 'preview' && result.ticket) await bindings.set({ [key]: { ...binding, question, ticket: result.ticket } });
+      const result = await walletRequest({ action: 'preview', ask: { question, language: message.language },
+        requestScope: sha256(key + targetKey(binding)) }, binding);
+      await memoryStorage.set({ [key]: { ...binding, question, ticket: result.ticket, approval: result.grant_request_id } });
       return result;
     }
     case 'approve':
-      return typeof message.id === 'string' ? openWallet('approvals', message.id) : reply('invalid');
+      return typeof message.id === 'string' && message.id === binding.approval ? openWallet('approvals', message.id) : reply('invalid');
     case 'insert': return release(binding, key, message.ticket);
     default: return reply('denied');
   }
 }
 
 async function release(binding: Binding, key: string, ticket: unknown) {
-  if (typeof ticket !== 'string' || ticket !== binding.ticket || !binding.question || !/^[A-Za-z0-9_-]{43}$/.test(ticket)) return reply('invalid');
-  const result = await walletRequest({ action: 'release', site: binding.site, ticket });
+  if (typeof ticket !== 'string' || ticket !== binding.ticket || !binding.question || !token.test(ticket)) return reply('invalid');
+  const generation = releaseGeneration;
+  const result = await walletRequest({ action: 'release', ticket }, binding);
   if (result.state !== 'released' || typeof result.content !== 'string') return result;
-  await bindings.remove(key);
-  if (!await checkTarget(binding, 'insert', result.content + '\n' + binding.question)) return reply('released_but_changed');
+  await memoryStorage.remove(key);
+  if (generation !== releaseGeneration || !await vault.ready() || generation !== releaseGeneration || !await activeChat(binding, 'insert', { target: binding.target,
+    content: result.content + '\n' + binding.question, original: binding.question }, generation)) return reply('released_but_changed');
   await chrome.tabs.update(binding.tab, { active: true }).catch(() => undefined);
   return reply('inserted');
 }
 
-async function settings(message: Record<string, unknown>, path: string): Promise<Reply> {
+async function settings(message: Record<string, unknown>, options: boolean): Promise<Reply> {
   switch (message.action) {
-    case 'review-status': return walletRequest({ action: 'review-status' });
+    case 'review-status': return (await vault.ready())?.browserOverview() ?? reply('locked');
     case 'import-start': return openWallet('review');
-    case 'status': return walletRequest({ action: 'status' });
+    case 'status': return reply((await vault.ready()) ? 'ready' : 'locked');
     case 'wallet': return openWallet();
-    case 'connect': {
-      const { pendingConnection } = await bindings.get('pendingConnection');
-      const result = await native({ action: 'begin-connect', request: pendingConnection });
-      if (result.state !== 'connect') return reply(result.state);
-      if (!result.request || !result.code || !/^\d{6}$/u.test(result.code)) return reply('unavailable');
-      await bindings.set({ pendingConnection: result.request });
-      return { state: 'opened', code: result.code };
-    }
-    case 'connection': {
-      const { pendingConnection } = await bindings.get('pendingConnection');
-      if (typeof pendingConnection !== 'string') return reply('waiting');
-      const result = await native({ action: 'connection', request: pendingConnection });
-      if (result.state === 'paired' && result.credential) {
-        await keepCredentials(result.credential);
-        await bindings.remove('pendingConnection');
-        return reply('paired');
-      }
-      if (result.state === 'expired') await bindings.remove('pendingConnection');
-      return reply(result.state);
-    }
     case 'access': return openWallet('ais');
     case 'enable':
-      if (path !== '/options.html' || !['chatgpt', 'claude', 'gemini'].includes(String(message.site))) return reply('invalid');
+      if (!options || !sites.includes(message.site as Site)) return reply('invalid');
       await storage.set({ [`muted:${message.site}`]: message.enabled !== true });
       return reply('updated');
     default: return reply('denied');
   }
 }
 
-async function routeMessage(message: Record<string, unknown>, sender: chrome.runtime.MessageSender) {
-  if (!message || typeof message !== 'object' || !sender.url || !fromExtension(sender)) return reply('denied');
-  await startup;
+async function routeMessage(message: Record<string, unknown>, sender: chrome.runtime.MessageSender): Promise<Reply> {
+  if (!message || typeof message !== 'object' || !sender.url || !fromExtension(sender) || sender.tab?.incognito) return reply('denied');
   const url = new URL(sender.url);
   const base = new URL(chrome.runtime.getURL('/'));
   const owned = url.protocol === base.protocol && url.host === base.host && (sender.frameId ?? 0) === 0;
   const options = owned && url.pathname === '/options.html';
   const panel = options || owned && url.pathname === '/popup.html';
-  const owner = owned && url.pathname === '/owner.html';
-  if (owner) {
-    switch (message.action) {
-      case 'owner':
-      case 'owner-file':
-      case 'owner-restore':
-      case 'owner-device-unlock': return native(message);
-      case 'provider-settings':
-        await chrome.runtime.openOptionsPage();
-        return reply('opened');
-      default:
-        break;
-    }
+  const ownerTab = owned && url.pathname === '/owner.html' && sender.tab?.id !== undefined;
+  if (ownerTab && message.action === 'provider-settings') {
+    await chrome.runtime.openOptionsPage();
+    return reply('opened');
   }
   if (panel && message.action === 'consent-accept') {
     await syncProviderScripts(true);
     return reply('consent_granted');
   }
-  if ((options || owner) && message.action === 'consent-withdraw') {
+  if ((options || ownerTab) && message.action === 'consent-withdraw') {
+    tickets.clear();
     await syncProviderScripts(false);
+    await vault.renewConsent();
     return reply('consent_required');
   }
-  if ((panel || owner) && message.action === 'consent-status') {
+  if ((panel || ownerTab) && message.action === 'consent-status') {
     return reply(await syncProviderScripts() ? 'consent_granted' : 'consent_required');
   }
-  if (panel && (message.action === 'wallet' || message.action === 'access' || message.action === 'import-start')) return settings(message, url.pathname);
+  if (ownerTab) return owner.handle(message, `${sender.tab!.id}:${sender.documentId ?? ''}`);
+  if (panel && await providerTextAccess() === 'allowed') return settings(message, options);
+  if (panel && ['wallet', 'access', 'import-start'].includes(String(message.action))) return settings(message, options);
   if (await providerTextAccess() !== 'allowed') return reply('consent_required');
   if (!owned) return chatMessage(message, sender, url.href);
   if (url.pathname === '/fill.html') return fillMessage(message, url);
-  if (panel) return settings(message, url.pathname);
   return reply('denied');
 }
 
+function interruptRelease(message: Record<string, unknown>, sender: chrome.runtime.MessageSender) {
+  if (!message || !fromExtension(sender) || sender.tab?.incognito || (sender.frameId ?? 0) !== 0 || !sender.url) return;
+  const page = sender.url.split('#')[0]?.split('?')[0];
+  const owns = page === chrome.runtime.getURL('owner.html') && sender.tab?.id !== undefined;
+  const options = page === chrome.runtime.getURL('options.html');
+  if ((owns || options) && message.action === 'consent-withdraw') {
+    releaseGeneration++;
+    return storage.remove('providerTextConsentV1');
+  }
+  if (options && message.action === 'enable' && message.enabled !== true && sites.includes(message.site as Site)) {
+    releaseGeneration++;
+    return storage.set({ [`muted:${message.site}`]: true });
+  }
+  const command = message.command as { action?: string } | undefined;
+  if (owns && message.action === 'owner' && ['lock', 'delete-all'].includes(command?.action ?? '')) releaseGeneration++;
+}
+
+// Serialize lifecycle changes with routed wallet actions. Content messages never refresh unlock.
+let queue = Promise.resolve();
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  void routeMessage(message as Record<string, unknown>, sender).then(respond, () => respond(reply('unavailable')));
+  const interrupted = interruptRelease(message, sender);
+  const run = queue.then(async () => { await interrupted; return routeMessage(message, sender); });
+  queue = run.then(() => {}, () => {});
+  void run.then(respond, error => {
+    const known = error instanceof UserError && /^[a-z_]+$/.test(error.message);
+    respond(reply(known ? error.message : error instanceof UserError ? 'request_failed' : 'unavailable'));
+  });
   return true;
 });
 
-async function restoreProviderScripts(openOnboarding = false) {
-  if (!await syncProviderScripts() && openOnboarding) await chrome.runtime.openOptionsPage();
+async function restoreProviderScripts() {
+  await syncProviderScripts();
 }
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
-  void restoreProviderScripts(reason === 'install' || reason === 'update').catch(() => {});
+  if (reason === 'install') void openWallet().catch(() => {});
+  void restoreProviderScripts().catch(() => {});
 });
 chrome.runtime.onStartup.addListener(() => { void restoreProviderScripts().catch(() => {}); });
 

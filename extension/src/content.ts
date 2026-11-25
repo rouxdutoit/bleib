@@ -1,3 +1,4 @@
+import { currentRecipient, matchesChat } from './chat-scope';
 import styles from './design.css';
 import font from '../assets/fonts/inter-latin-variable.woff2';
 import { aboutMeChip, card, complete, completeButton, pill, savedCard, shareCard, waitForCompletion } from './cards';
@@ -53,8 +54,9 @@ function initialize(signal: AbortSignal) {
   let insertion: { editor: HTMLElement; prefix: string; tickets: string[] } | undefined;
   let activeOffer: { ticket: string; at: string } | undefined;
 
+  const documentKey = crypto.randomUUID();
   const request = (action: string, values: Record<string, unknown> = {}) =>
-    signal.aborted ? Promise.resolve(reply('consent_required')) : send({ action, href: location.href, ...values });
+    signal.aborted ? Promise.resolve(reply('consent_required')) : send({ action, href: location.href, document: documentKey, recipient: currentRecipient(), ...values });
 
   function show(message: string, ...buttons: HTMLElement[]) {
     const label = element('p', message, 'status');
@@ -142,7 +144,7 @@ function initialize(signal: AbortSignal) {
     if (note === lastCapture) return;
     lastCapture = note;
     const original = draft(editor);
-    const result = await request('capture', { note });
+    const result = await request('capture', { note, draft: original });
     if (result.state === 'quiet' && lastCapture === note) lastCapture = '';
     const route = destination(at);
     if (!route || await providerTextAccess(route.site) !== 'allowed' || !sameDraft(editor, original, at)) return;
@@ -159,7 +161,7 @@ function initialize(signal: AbortSignal) {
       brief(saved, editor);
     } else if (result.state === 'confirm_save' && result.ticket) {
       confirmSave(editor, original, note, result.ticket, result.kind, at);
-    } else if (['locked', 'unpaired', 'offline', 'host_missing'].includes(result.state)) {
+    } else if (['locked', 'backup_required', 'storage_lost', 'storage_full'].includes(result.state)) {
       show(statusText(result.state), button(copy.wallet, async () => { await request('wallet'); }));
     }
   }
@@ -168,7 +170,7 @@ function initialize(signal: AbortSignal) {
     const save = completeButton(copy.save, copy.autoSaved, async () => {
       if (!sameDraft(editor, original, at)) return resting();
       skip.disabled = true;
-      const result = await request('capture', { note, ticket });
+      const result = await request('capture', { note, ticket, draft: original });
       if (!save.isConnected || !sameDraft(editor, original, at)) return;
       if (result.state !== 'saved' && result.state !== 'duplicate') return show(statusText(result.state));
       awaitingDraft = false;
@@ -205,7 +207,7 @@ function initialize(signal: AbortSignal) {
     }
     if (result.state === 'suggested' && result.ticket && result.pills?.length) {
       await offerChoice(route.site, editor, original, at, result);
-    } else if (['locked', 'unpaired', 'offline', 'host_missing'].includes(result.state)) {
+    } else if (['locked', 'backup_required', 'storage_lost', 'storage_full'].includes(result.state)) {
       show(statusText(result.state), button(copy.wallet, async () => { await request('wallet'); }));
     }
     if (shortcutDraft?.editor === editor && shortcutDraft.text === original) shortcutDraft = undefined;
@@ -215,7 +217,7 @@ function initialize(signal: AbortSignal) {
     original: string, at: string, result: Reply) {
     const ticket = result.ticket!;
     activeOffer = { ticket, at };
-    const choose = (mode: string, include: number[] = []) => request('quiet-choice', { ticket, include, mode });
+    const choose = (mode: string, include: number[] = []) => request('quiet-choice', { ticket, include, mode, draft: expected });
     let expected = original;
     const matches = () => sameDraft(editor, expected, at);
     const dismiss = async () => {
@@ -365,7 +367,7 @@ function initialize(signal: AbortSignal) {
       const fact = candidateFact(text);
       if (fact) void saveFact(editor, fact, at);
       else void quietFill(editor, text, at);
-    }, 1200);
+    }, 170);
   }
 
   function checkOrInsert(message: Record<string, unknown>) {
@@ -406,7 +408,12 @@ function initialize(signal: AbortSignal) {
         }
         return respond({ ok: true });
       }
-      return respond({ ok: checkOrInsert(message) });
+      if (message?.action === 'chat-check') {
+        const current = surface(destination(location.href));
+        return respond({ ok: matchesChat(message, documentKey) && current.state === 'chat' &&
+          (message.draft === undefined || draft(current.editor) === message.draft) });
+      }
+      return respond({ ok: matchesChat(message, documentKey) && checkOrInsert(message) });
     }).catch(() => respond({ ok: false }));
     return true;
   };

@@ -1,3 +1,7 @@
+import { canUsePasskey, usePasskey } from './passkey';
+import { backupReminder, type VaultStatus } from './vault-onboarding';
+import { vaultCopy } from './vault-copy';
+import { downloadFile, saveKit, type FileAction } from './vault-files';
 import type { Kind, Receipt } from '../../wallet/src/domain';
 import type { Wallet } from '../../wallet/src/wallet';
 import { mark } from './card-icons';
@@ -11,7 +15,6 @@ import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { kindLabels } from './owner-copy';
 import { providers, sites } from './providers';
 
-type FileAction = 'export-all' | 'export-receipts' | 'backup';
 type Summary = Awaited<ReturnType<Wallet['summary']>>;
 type Change = Awaited<ReturnType<Wallet['memoryChanges']>>[number];
 
@@ -23,7 +26,7 @@ function exportButton(view: OwnerView, file: FileAction, title: string, done: st
       const output = alert();
       const save = doneAction(view, title, done, () => {
         if (!proof.reportValidity()) return Promise.resolve({ state: 'cancelled' });
-        const result = ownerMessage({ action: 'owner-file', file, language: view.language, passphrase: proof.value });
+        const result = downloadFile(file, view.language, proof.value);
         proof.value = '';
         return result;
       }, output);
@@ -182,15 +185,35 @@ function settingsRow(label: string, icon: Parameters<typeof iconTile>[0], ...con
   return row;
 }
 
-export async function settings(view: OwnerView, languagePicker: HTMLElement) {
+function recoveryControl(view: OwnerView, enroll = false) {
+  const localized = vaultCopy(view.language);
+  const title = enroll ? localized.enroll : localized.kit;
+  return button(title, () => { dialog(view, title, () => {
+    const proof = password();
+    const output = alert();
+    const action = doneAction(view, title, enroll ? localized.enrolled : localized.kitSaved, async () => {
+      if (!proof.reportValidity()) return { state: 'cancelled' };
+      const passphrase = proof.value;
+      proof.value = '';
+      if (enroll) return usePasskey(undefined, passphrase);
+      const response = await ownerMessage({ action: 'vault-recovery-kit', passphrase });
+      if (response.state === 'owner_ok') saveKit((response.value as { kit: string }).kit);
+      return response;
+    }, output);
+    return [field(view.copy.passphrase, proof), actions(action), output];
+  }); });
+}
+
+export async function settings(view: OwnerView, languagePicker: HTMLElement, vault?: VaultStatus) {
   const { stage, copy } = view;
   const rows = element('div', '', 'group-rows');
   const language = element('div', '', 'owner-cell');
   language.append(iconTile('tune'), textPair(copy.language), languagePicker);
   const backup = settingsRow(copy.backupLabel, 'lock', element('p', copy.backupExplain, 'secondary'),
     actions(exportButton(view, 'backup', copy.backup, copy.backupDone),
-      ...(desktop ? [doneAction(view, copy.recovery, copy.reviewed, () => ownerMessage({ action: 'show-kit' }))] : [])),
-    element('h3', copy.restore), element('p', copy.restoreExplain, 'secondary'));
+      ...(desktop ? [doneAction(view, copy.recovery, copy.reviewed, () => ownerMessage({ action: 'show-kit' }))] : [recoveryControl(view)])),
+    ...(vault ? [backupReminder(view, vault.backupAt)] : []),
+    element('h3', copy.restore), element('p', desktop ? copy.restoreExplain : vaultCopy(view.language).restoreHelp, 'secondary'));
   const file = settingsRow(copy.exportLabel, 'badge', element('p', copy.exportExplain, 'secondary'),
     actions(exportButton(view, 'export-all', copy.exportAll, copy.exported)));
   const guides = settingsRow(copy.memory, 'person', ...sites.map(site =>
@@ -199,6 +222,7 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement) {
   const learning = settingsRow(copy.learning, 'tune', element('p', copy.learningExplain, 'secondary'),
     actions(doneAction(view, copy.resetLearning, copy.learningReset, () => ownerCall({ action: 'reset-picker' }))));
   rows.append(language, learning, backup, file, guides);
+  if (!desktop && canUsePasskey) rows.append(settingsRow(vaultCopy(view.language).withPasskey, 'lock', actions(recoveryControl(view, true))));
   stage.append(rowList(copy.data, rows));
   const access = await consent(view);
   const privacy = element('div', '', 'group-rows');

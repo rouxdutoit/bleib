@@ -8,7 +8,7 @@ export function summarize(receipts: Iterable<Receipt>, now: number) {
     const time = Date.parse(receipt.time);
     return receipt.content.length > 0 && time >= start.getTime() && time <= now;
   });
-  const agents = new Set(week.map(receipt => receipt.agent_id)).size;
+  const agents = new Set(week.map(receipt => receipt.browser_site ?? receipt.agent_id)).size;
   const facts = week.reduce((count, receipt) => count + receipt.entries.length, 0);
   const hostedHealth = week.some(receipt => receipt.kinds.includes('health') && receipt.destination !== 'local');
   const healthKnown = !week.some(receipt => receipt.destination !== 'local' &&

@@ -89,7 +89,7 @@ export function shareCard(name: string, suggestions: SuggestedPill[], first: boo
   const control = completeButton(copy.add, copy.added, async () => activate('once', control));
   const completion = element('div', '', 'share-completion');
   completion.setAttribute('role', 'status');
-  const shell = card(copy.shareTitle, always, control, pills, footer, privacy, completion);
+  const shell = card(copy.shareTitle(name), always, control, pills, footer, privacy, completion);
   let busy = false;
   let finished = false;
 

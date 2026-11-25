@@ -11,7 +11,7 @@ import { prepareKit } from '../../dist/store.js';
 import { installedClients } from '../../dist/client-connect.js';
 
 const extension = new URL('../../../extension/', import.meta.url);
-const ownerPage = new URL('dist/chrome/owner.html', extension).href;
+const ownerPage = new URL('dist/desktop-owner/owner.html', extension).href;
 const fixture = fileURLToPath(new URL('../fixtures/openclaw', import.meta.url));
 const phrase = 'browser accessibility test passphrase';
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -226,6 +226,7 @@ async function check(browser, width, colorScheme) {
 }
 
 execFileSync('npm', ['run', 'build'], { cwd: fileURLToPath(extension), stdio: 'inherit' });
+execFileSync('npm', ['run', 'build'], { cwd: fileURLToPath(extension), stdio: 'inherit', env: { ...process.env, BLEIB_DESKTOP_OWNER: '1' } });
 const executablePath = process.env.BLEIB_BROWSER_EXECUTABLE || undefined;
 const browser = await chromium.launch({
   executablePath, headless: true, args: executablePath ? ['--no-sandbox', '--disable-dev-shm-usage'] : [],

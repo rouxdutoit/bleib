@@ -32,7 +32,7 @@ export const browserCommand = z.discriminatedUnion('action', [
     mode: z.enum(['add', 'once', 'introduce', 'automatic', 'remove', 'dismiss', 'cancel']) }),
   z.strictObject({ action: z.literal('undo-add'), credential, site, ticket: credential }),
   z.strictObject({ action: z.literal('review-status'), credential }),
-  z.strictObject({ action: z.literal('preview'), credential, site, ask }),
+  z.strictObject({ action: z.literal('preview'), credential, site, ask, requestScope: z.string().regex(/^[a-f0-9]{64}$/u).optional() }),
   z.strictObject({ action: z.literal('release'), credential, site, ticket: credential }),
 ]);
 export type BrowserCommand = z.infer<typeof browserCommand>;

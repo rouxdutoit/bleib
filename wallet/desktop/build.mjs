@@ -28,10 +28,11 @@ for (const line of (await readFile(join(pickAssets, 'SHA256SUMS'), 'utf8')).trim
 await cp(join(wallet, 'picker'), join(resources, 'picker'), { recursive: true });
 const extension = resolve(wallet, '../extension');
 execFileSync('npm', ['run', 'build'], { cwd: extension, stdio: 'inherit' });
+execFileSync('npm', ['run', 'build'], { cwd: extension, stdio: 'inherit', env: { ...process.env, BLEIB_DESKTOP_OWNER: '1' } });
 const ownerAssets = join(resources, 'owner');
 await mkdir(ownerAssets, { recursive: true });
 for (const name of ['owner.html', 'owner.js', 'font.css', 'design.css', 'owner.css']) {
-  await cp(join(extension, 'dist/chrome', name), join(ownerAssets, name));
+  await cp(join(extension, name === 'owner.js' ? 'dist/desktop-owner' : 'dist/chrome', name), join(ownerAssets, name));
 }
 for (const name of ['owner-icons', 'fonts']) {
   await cp(join(extension, 'dist/chrome', name), join(ownerAssets, name), { recursive: true });
@@ -70,7 +71,7 @@ if (platform === 'darwin') {
   await writeFile(join(staging, 'DEBIAN/control'), `Package: bleib-wallet
 Version: 0.1.0
 Architecture: ${architecture}
-Maintainer: bleib <hello@rouxdutoit.com>
+Maintainer: bleib <hello@bleib.dev>
 Depends: libc6, libgcc-s1, libstdc++6, zenity, libsecret-tools, xdg-utils, python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1
 Description: Encrypted local AI memory wallet
 `);

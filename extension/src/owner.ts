@@ -1,3 +1,8 @@
+import { primeVault } from './vault-db';
+import { offerModelHost } from './model-host';
+import { canUsePasskey, usePasskey } from './passkey';
+import { backupReminder, establishRecovery, welcome, type VaultStatus } from './vault-onboarding';
+import { vaultCopy, vaultError } from './vault-copy';
 import { mark, type SymbolName } from './card-icons';
 import { actions, button, element } from './elements';
 import type { Reply } from './messages';
@@ -7,7 +12,7 @@ import { memories, review } from './owner-memories';
 import { ais, approvals } from './owner-sharing';
 import { receipts, settings } from './owner-files-view';
 import { iconTile, ownerIcon } from './owner-layout';
-import { desktop, endSession, keepSession, ownerCall, ownerMessage } from './owner-transport';
+import { desktop, endSession, ownerCall, ownerMessage } from './owner-transport';
 
 const routes = ['your', 'review', 'approvals', 'ais', 'receipts', 'settings'] as const;
 type Route = typeof routes[number];
@@ -18,6 +23,7 @@ const app = document.querySelector<HTMLElement>('#app')!;
 let current: Route = 'your';
 let selected: string | undefined;
 let unlocked = false;
+let recoveryKit: string | undefined;
 let revision = 0;
 let info: HTMLElement;
 let flash: HTMLElement;
@@ -66,18 +72,15 @@ function navigate(route: Route) {
   return render();
 }
 
-async function unlock(view: OwnerView, control?: HTMLInputElement, device = false) {
-  const pending = control ? ownerCall({ action: 'unlock', passphrase: control.value })
-    : ownerMessage({ action: desktop ? 'native-unlock' : 'owner-device-unlock' });
+async function unlock(view: OwnerView, control?: HTMLInputElement) {
+  const pending = control ? ownerCall({ action: 'unlock', passphrase: control.value }) : ownerMessage({ action: 'native-unlock' });
   if (control) control.value = '';
-  const result = await pending;
-  if (!view.report(result)) return;
-  if (device) keepSession(result);
+  if (!view.report(await pending)) return;
   unlocked = true;
   await render();
 }
 
-function unlockCard(view: OwnerView) {
+function unlockCard(view: OwnerView, vault?: VaultStatus) {
   const { copy } = view;
   const panel = element('section', '', 'card lock-card');
   const heading = element('h1', copy.your);
@@ -97,16 +100,9 @@ function unlockCard(view: OwnerView) {
       finally { submit.disabled = false; }
     });
     panel.append(form);
-    if (/Mac/i.test(navigator.platform)) panel.append(actions(button(copy.touch, () => unlock(view, undefined, true))));
-  }
-  if (!desktop) {
-    const restore = element('details', '', 'restore-link');
-    const start = button(copy.restore, async () => {
-      const result = await ownerMessage({ action: 'owner-restore', language: view.language });
-      if (view.report(result)) view.banner(copy.restoreDone);
-    });
-    restore.append(element('summary', copy.restore), element('p', copy.restoreExplain), actions(start));
-    panel.append(restore);
+    if (canUsePasskey && vault?.passkey) panel.append(actions(button(vaultCopy(view.language).withPasskey, async () => {
+      if (view.report(await usePasskey(vault.passkey))) await view.reload();
+    })));
   }
   return panel;
 }
@@ -129,7 +125,7 @@ function setupView(stage: HTMLElement, version: number): OwnerView {
         return false;
       }
       const text = copy[reply.state as keyof typeof copy];
-      (output ?? info).textContent = typeof text === 'string' ? text : copy.unavailable;
+      (output ?? info).textContent = vaultError(lang, reply.state) ?? (typeof text === 'string' ? text : copy.unavailable);
       return false;
     },
     banner(message, extra) { if (revision === version) showBanner(message, extra); },
@@ -145,6 +141,7 @@ function showBanner(message: string, extra?: HTMLElement) {
 
 async function hideMemories(reply?: Reply) {
   endSession();
+  recoveryKit = undefined;
   unlocked = false;
   await render();
   if (reply) {
@@ -158,8 +155,12 @@ async function render() {
   const stage = element('div', '', 'workspace');
   const view = setupView(stage, version);
   const { copy } = view;
+  const result = desktop ? undefined : await ownerMessage({ action: 'vault-status' });
+  if (revision !== version) return;
+  const vault = result?.value as VaultStatus | undefined;
+  if (!desktop) unlocked = vault?.unlocked === true;
   document.documentElement.lang = view.language;
-  app.classList.toggle('owner-unlocked', unlocked);
+  app.classList.toggle('owner-unlocked', unlocked && vault?.phase !== 'recovery');
   const header = element('header', '', 'app-header');
   flash = element('div', '', 'status-banner');
   info = alert();
@@ -167,9 +168,19 @@ async function render() {
   header.append(logo);
   if (!unlocked) {
     header.append(localePicker(view));
-    app.replaceChildren(header, info, flash, unlockCard(view));
+    const panel = vault?.phase === 'new' || vault?.phase === 'storage_lost'
+      ? welcome(view, vault.phase === 'storage_lost', kit => { recoveryKit = kit; void render(); })
+      : unlockCard(view, vault);
+    app.replaceChildren(header, info, flash, panel);
+    if (result && result.state !== 'owner_ok') view.report(result);
     return;
   }
+  if (vault?.phase === 'recovery') {
+    header.append(localePicker(view));
+    app.replaceChildren(header, info, flash, establishRecovery(view, recoveryKit));
+    return;
+  }
+  recoveryKit = undefined;
   const lock = button(copy.lock, async () => {
     if (view.report(await ownerCall({ action: 'lock' }))) await hideMemories();
   });
@@ -190,12 +201,20 @@ async function render() {
   app.replaceChildren(header, nav, stage);
   title.focus();
   switch (current) {
-    case 'your': await memories(view); break;
+    case 'your':
+      if (vault) {
+        stage.append(backupReminder(view, vault.backupAt));
+        if ((await ownerMessage({ action: 'consent-status' })).state === 'consent_required') {
+          stage.append(actions(button(vaultCopy(view.language).enable, async () => { await ownerMessage({ action: 'provider-settings' }); })));
+        }
+      }
+      if (revision === version) await memories(view);
+      break;
     case 'review': await review(view); break;
     case 'approvals': await approvals(view, selected); break;
     case 'ais': await ais(view); break;
     case 'receipts': await receipts(view); break;
-    case 'settings': await settings(view, localePicker(view)); break;
+    case 'settings': await settings(view, localePicker(view), vault); break;
   }
 }
 
@@ -209,6 +228,8 @@ async function checkLock() {
 }
 
 async function start() {
+  offerModelHost();
+  if (!desktop && FIREFOX) await primeVault().catch(() => {});
   if (desktop) {
     const reply = await ownerCall({ action: 'owner-language' });
     if (typeof reply.value === 'string') locale = reply.value;
@@ -222,7 +243,7 @@ async function start() {
   if (status.state === 'offline' || status.state === 'host_missing') info.textContent = language() === 'de' ? deutsch.offline : english.offline;
   window.setInterval(() => { void checkLock(); }, 3000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkLock(); });
-  window.addEventListener('pagehide', () => { endSession(); unlocked = false; app.replaceChildren(); closeDialogs(); });
+  window.addEventListener('pagehide', () => { endSession(); recoveryKit = undefined; unlocked = false; app.replaceChildren(); closeDialogs(); });
   window.addEventListener('pageshow', event => { if (event.persisted) void render(); });
 }
 

@@ -1,25 +1,22 @@
 import type { Site } from './providers';
 
-export type Binding = { tab: number; href: string; site: Site; target: string; expires: number; question?: string; ticket?: string };
-export type SuggestedPill = { index: number } & ({ kind: string; detail: string; slot?: string; privateDetail?: never } |
+export type Binding = import('./chat-scope').ChatScope & { tab: number; site: Site; target: string; expires: number; container?: string; question?: string; ticket?: string; approval?: string };
+export type SuggestedPill = { index: number } & ({ kind: string; detail?: string; slot?: string; privateDetail?: never } |
   { privateDetail: true; kind?: never; detail?: never; slot?: never });
 export type Reply = {
   state: string;
   value?: unknown;
   id?: string;
-  request?: string;
-  code?: string;
   summary?: string;
   week?: { agents: number; facts: number; privacy: string };
   content?: string;
   kind?: string;
-  kinds?: string[];
+  kinds?: readonly string[];
   pills?: SuggestedPill[];
   automatic?: boolean;
   automaticIndices?: number[];
   first?: boolean;
   undo?: string;
-  credential?: string;
   count?: number;
   ticket?: string;
   grant_request_id?: string;

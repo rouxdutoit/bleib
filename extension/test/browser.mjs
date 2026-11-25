@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { appendFile, cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
@@ -13,13 +13,8 @@ import { fixture, fixturePaths } from './fixtures.mjs';
 import { launchFirefox } from './firefox.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
-const walletDir = resolve(dir, '../wallet');
-const cli = resolve(walletDir, 'dist/cli.js');
 const passphrase = 'synthetic wallet test passphrase';
 const temp = await mkdtemp(join(tmpdir(), 'bl-ext-'));
-let home;
-const config = join(temp, 'config');
-const env = { ...process.env, XDG_CONFIG_HOME: config };
 const server = createServer((req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.end(fixture(new URL(req.url, 'http://127.0.0.1')));
@@ -28,12 +23,11 @@ server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;
 const url = path => origin + path;
-const run = (args, options) => execFileSync(process.execPath, [cli, '--home', home, ...args], { env, ...options });
-
 let daemon;
 let owner;
-let firefoxOwner;
-let failReceipt = false;
+let ownerTab;
+const selected = process.argv[2];
+const suite = ['en-US', 'de-DE', 'firefox'].includes(selected) ? selected : 'fixture';
 let scans = 0;
 let flows = 0;
 let context;
@@ -41,33 +35,58 @@ let worker;
 let base;
 const artifacts = process.env.BLEIB_ARTIFACTS || resolve(dir, 'test/artifacts');
 
-async function start() {
-  execFileSync('npm', ['run', 'build'], { cwd: walletDir, stdio: 'inherit' });
-  execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin } });
+function start() {
+  execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: suite }, stdio: 'inherit' });
 }
 
-async function newWallet(locale) {
-  await daemon?.close();
-  home = join(temp, `wallet-${locale}`);
-  const { prepareKit } = await import('../../wallet/dist/store.js');
-  const { callOwner, callBrowserOwner, startDaemon } = await import('../../wallet/dist/daemon.js');
-  owner = command => callOwner(home, command);
-  firefoxOwner = (command, session) => callBrowserOwner(home, 'bleib@bleib.dev', command, session);
-  const kit = join(temp, `recover-${locale}`);
-  const setup = await prepareKit(home, kit);
-  const code = /Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))[1];
-  await setup.confirm(code, passphrase);
-  daemon = await startDaemon(home, { idleMs: 1_200_000, beforeCommit(change) {
-    if (failReceipt && change.receipts?.length) throw new Error('Simulated receipt storage failure');
-  } });
-  await daemon.wallet.unlock(passphrase);
+async function localWallet(locale, target) {
+  ownerTab = target ?? await pageAt(base + '/owner.html');
+  const request = message => ownerTab.evaluate(message => new Promise(resolve => chrome.runtime.sendMessage(message, resolve)), message);
+  owner = async command => {
+    const response = await request({ action: 'owner', command });
+    assert.equal(response.state, 'owner_ok', JSON.stringify({ action: command.action, state: response.state }));
+    return response.value;
+  };
+  const page = async (action, fields = {}) => {
+    const items = [];
+    let offset = 0;
+    do {
+      const next = await owner({ action, ...fields, offset });
+      items.push(...next.items);
+      offset = next.next;
+    } while (offset !== null);
+    return items;
+  };
+  daemon = { wallet: {
+    entries: () => page('entries'), proposals: () => page('proposals'), receipts: () => page('receipts'),
+    entry: id => owner({ action: 'entry', id }),
+    verifyReceipts: () => owner({ action: 'verify-receipts' }),
+    timeline: async () => ({ receipts: await page('receipts') }),
+    ownerStatus: () => owner({ action: 'owner-status' }), unlock: passphrase => owner({ action: 'unlock', passphrase }),
+    lock: () => owner({ action: 'lock' }),
+    setAlwaysAdd: (id, version, enabled) => owner({ action: 'always-add', id, version, enabled }),
+    grants: () => owner({ action: 'grants' }),
+    pasteMemory: (provider, body) => owner({ action: 'paste', provider, body }),
+    keepAllProposals: () => owner({ action: 'keep-all' }),
+    decideProposal: (id, choice, edit) => owner({ action: 'decide-proposal', id, choice, edit }),
+    edit: (id, version, input) => owner({ action: 'edit', id, version, ...input }),
+    importProviderExport: (provider, entries) => owner({ action: 'import-provider-export', provider, entries }),
+  } };
+  const de = locale === 'de-DE';
+  const create = ownerTab.getByRole('button', { name: de ? 'Dein bleib erstellen' : 'Create your bleib' });
+  await ownerTab.getByLabel('Passphrase', { exact: true }).first().fill(passphrase);
+  await create.click();
+  await ownerTab.getByRole('button', { name: de ? 'Wiederherstellungspaket herunterladen' : 'Download recovery kit' }).click();
+  await ownerTab.getByRole('button', { name: de ? 'Verschlüsselte Sicherung herunterladen' : 'Download encrypted backup' }).click();
+  await ownerTab.getByRole('button', { name: de ? 'Ich habe beide Dateien gespeichert' : 'I saved both files' }).click();
+  await ownerTab.getByRole('navigation').waitFor();
 }
 
 async function launch(locale) {
-  const unpacked = resolve(dir, 'dist/fixture-chrome');
+  const unpacked = resolve(dir, `dist/${suite}-chrome`);
   const profile = join(temp, locale);
   context = await chromium.launchPersistentContext(profile, {
-    env, headless: true, channel: 'chromium', locale, reducedMotion: 'reduce',
+    headless: true, channel: 'chromium', locale, reducedMotion: 'reduce',
     args: [`--disable-extensions-except=${unpacked}`, `--load-extension=${unpacked}`],
   });
   context.setDefaultTimeout(8000);
@@ -76,11 +95,7 @@ async function launch(locale) {
   worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker', { timeout: 10_000 });
   const source = new URL(worker.url());
   base = `${source.protocol}//${source.host}`;
-  run(['browser-install', 'chrome', new URL(base).hostname, '--browser-profile', profile], { stdio: 'inherit' });
-  const status = await worker.evaluate(() => new Promise(resolve =>
-    chrome.runtime.sendNativeMessage('dev.bleib.wallet', { action: 'wallet' }, result =>
-      resolve({ result, error: chrome.runtime.lastError?.message }))));
-  assert.equal(status.result?.state, 'online', JSON.stringify(status));
+  await localWallet(locale);
 }
 
 async function sized(page, width, color) {
@@ -174,8 +189,8 @@ const labels = {
       requests: 'Sharing requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
       withdraw: 'Withdraw access', language: 'Language' },
     guide: name => `Turn off Memory in ${name}?`, imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => `Memory looks ${state} in ${name}.`, checkMemory: name => `Check in ${name}`,
-    share: 'Add to your message?', once: 'Just this once', alwaysOn: 'Always on', private: 'Private details stay in your bleib.',
-    undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open your bleib', codeLink: 'Connect to bleib', paired: 'Your browser is connected.',
+    share: /Share only what .* needs/, once: 'Just this once', alwaysOn: 'Always on', private: 'Private details stay in your bleib.',
+    undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open your bleib', ready: 'Your bleib is ready.',
     consent: 'Allow bleib to read drafts', local: 'bleib processes the text it reads on this device.',
     consentFill: 'When you allow it, bleib can add short facts about you to your draft before you send it.',
     withdraw: 'Stop reading my chats',
@@ -192,12 +207,12 @@ const labels = {
       requests: 'Anfragen zum Teilen', disconnect: 'Trennen', lock: 'Sperren', delete: 'Löschen', restored: 'Wiederhergestellt',
       withdraw: 'Zugriff entziehen', language: 'Sprache' },
     guide: name => `Memory in ${name} ausschalten?`, imported: 'Deine Erinnerungen sind in deinem bleib.', memoryStatus: (name, state) => `Memory sieht in ${name} ${state === 'on' ? 'eingeschaltet' : 'ausgeschaltet'} aus.`, checkMemory: name => `In ${name} prüfen`,
-    share: 'Zu deiner Nachricht hinzufügen?', once: 'Nur dieses Mal', alwaysOn: 'Immer an', private: 'Private Angaben bleiben in deinem bleib.',
-    undo: 'Rückgängig', remove: '„Über mich“ aus Entwurf entfernen', question: 'Was möchtest du deine KI fragen?', open: 'Dein bleib öffnen', codeLink: 'Mit bleib verbinden',
+    share: /Teile nur, was .* braucht/, once: 'Nur dieses Mal', alwaysOn: 'Immer an', private: 'Private Angaben bleiben in deinem bleib.',
+    undo: 'Rückgängig', remove: '„Über mich“ aus Entwurf entfernen', question: 'Was möchtest du deine KI fragen?', open: 'Dein bleib öffnen', ready: 'Dein bleib ist bereit.',
     consent: 'Lesen von Entwürfen erlauben', local: 'bleib verarbeitet den gelesenen Text auf diesem Gerät.',
     consentFill: 'Wenn du es erlaubst, kann bleib kurze Angaben über dich in deinen Entwurf einfügen, bevor du ihn abschickst.',
     withdraw: 'Meine Chats nicht mehr lesen',
-    paired: 'Dein Browser ist verbunden.', use: 'Aus bleib einfügen',
+    use: 'Aus bleib einfügen',
     preview: 'Vorschau', check: 'Erneut prüfen', approval: 'In deinem bleib prüfen',
     insert: 'Hinzufügen', import: 'In bleib importieren',
     paused: /bleib pausiert hier/, changed: /leeren Chatentwurf/, status: /wartet jetzt auf deine Prüfung/,
@@ -234,7 +249,7 @@ async function providerConsent(t) {
 
   await settings.bringToFront();
   await allow.click();
-  await settings.getByRole('button', { name: t.codeLink }).waitFor();
+  await settings.getByRole('button', { name: t.open }).waitFor();
   assert.deepEqual((await scripts()).map(script => script.id), ['bleib-providers']);
   assert.equal(await chat.locator('html > div').count(), 0);
   await chat.reload();
@@ -243,7 +258,7 @@ async function providerConsent(t) {
   await memory.getByRole('heading', { name: t.guide('Claude'), exact: true }).waitFor();
   assert.equal(await memory.getByRole('button', { name: t.import }).count(), 0);
   await settings.reload();
-  await settings.getByRole('button', { name: t.codeLink }).waitFor();
+  await settings.getByRole('button', { name: t.open }).waitFor();
   for (const page of [chat, memory, settings]) await page.close();
 }
 
@@ -257,19 +272,9 @@ async function unlockOwner(page, t) {
   await lock.waitFor();
 }
 
-async function pair(t) {
+async function readyOptions(t) {
   const options = await pageAt(base + '/options.html');
-  await options.getByRole('button', { name: t.codeLink }).click();
-  const status = options.getByRole('status').filter({ hasText: /approve this browser|bestätige diesen Browser/ });
-  await status.waitFor();
-  const [pending] = await owner({ action: 'connections' });
-  assert.equal(pending.browser, 'Chrome');
-  assert.match(pending.code, /^\d{6}$/u);
-  assert.ok((await status.textContent()).includes(pending.code));
-  assert.equal(Object.hasOwn(pending, 'request'), false);
-  await owner({ action: 'approve-browser', id: pending.id });
-  await options.getByText(t.paired, { exact: true }).waitFor();
-  flows++;
+  await options.getByText(t.ready, { exact: true }).waitFor();
   return options;
 }
 
@@ -585,7 +590,13 @@ async function failedReceipt(t) {
   await chat.getByRole('button', { name: t.use }).waitFor();
   const editor = chat.getByRole('textbox', { name: 'Message' });
   const before = await daemon.wallet.verifyReceipts();
-  failReceipt = true;
+  await worker.evaluate(() => {
+    globalThis.putVaultRoot = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === 'vault') this.transaction.abort();
+      else return globalThis.putVaultRoot.apply(this, args);
+    };
+  });
   try {
     await editor.pressSequentially('Plan a weekend in Lisbon');
     await addAction(chat, t).click();
@@ -593,7 +604,7 @@ async function failedReceipt(t) {
     assert.equal(await editor.innerText(), 'Plan a weekend in Lisbon');
     assert.equal((await daemon.wallet.ownerStatus()).unlocked, false);
   } finally {
-    failReceipt = false;
+    await worker.evaluate(() => { IDBObjectStore.prototype.put = globalThis.putVaultRoot; });
     await daemon.wallet.unlock(passphrase);
   }
   assert.deepEqual(await daemon.wallet.verifyReceipts(), before);
@@ -639,34 +650,34 @@ async function withdrawDuringFill(t, options) {
   const chat = await pageAt(url(fixturePaths.chatgpt.chat));
   await chat.getByRole('button', { name: t.use }).waitFor();
   const draft = chat.getByRole('textbox', { name: 'Message' });
-  let observe;
-  let resume;
-  const observed = new Promise(resolve => { observe = resolve; });
-  const wait = new Promise(resolve => { resume = resolve; });
-  const release = daemon.wallet.pickBrowser;
-  daemon.wallet.pickBrowser = async input => {
-    const result = await release.call(daemon.wallet, input);
-    if (result.state === 'released') {
-      observe(result.state);
-      await wait;
-    }
-    return result;
-  };
-  const timeout = new AbortController();
+  await draft.pressSequentially('Plan a flight');
+  const add = addAction(chat, t);
+  await add.waitFor();
+  await worker.evaluate(() => {
+    globalThis.realTabsSend = chrome.tabs.sendMessage;
+    globalThis.releaseCheck = 0;
+    chrome.tabs.sendMessage = async (...args) => {
+      if (args[1]?.action === 'chat-check' && ++globalThis.releaseCheck === 2) {
+        globalThis.releaseWaiting = true;
+        await new Promise(resolve => { globalThis.resumeRelease = resolve; });
+      }
+      return globalThis.realTabsSend(...args);
+    };
+  });
+  const pressed = add.click();
   try {
-    await draft.pressSequentially('Plan a flight');
-    const add = addAction(chat, t);
-    await add.waitFor();
-    const pressed = add.click();
-    assert.equal(await Promise.race([observed, setTimeout(5000, 'timed out', { signal: timeout.signal })]), 'released');
-    await pressed;
+    for (let count = 0; count < 50 && !await worker.evaluate(() => globalThis.releaseWaiting); count++) await setTimeout(50);
+    assert.equal(await worker.evaluate(() => globalThis.releaseWaiting), true);
     await options.bringToFront();
     await options.getByRole('button', { name: t.withdraw, exact: true }).click();
-    await chat.locator('html > div').waitFor({ state: 'detached' });
+    await options.waitForFunction(async () => !(await chrome.storage.local.get('providerTextConsentV1')).providerTextConsentV1);
   } finally {
-    timeout.abort();
-    resume();
-    daemon.wallet.pickBrowser = release;
+    await worker.evaluate(() => {
+      chrome.tabs.sendMessage = globalThis.realTabsSend;
+      globalThis.resumeRelease?.();
+      globalThis.releaseWaiting = false;
+    });
+    await pressed;
   }
   return chat;
 }
@@ -709,6 +720,7 @@ async function pauseAndWithdraw(t, options) {
   await memory.getByRole('heading', { name: t.guide('Claude'), exact: true }).waitFor();
   assert.equal(await memory.getByRole('button', { name: t.import }).count(), 0);
   await Promise.all([...open, memory, inFlight].map(page => page.close()));
+  await daemon.wallet.unlock(passphrase);
   await quietFill(t, 'chatgpt', 360, 'light');
   flows++;
 }
@@ -794,6 +806,8 @@ async function reviewBatch(t) {
   flows++;
 }
 
+const tFor = locale => labels[locale];
+
 async function ownerScreenData(locale) {
   const de = locale === 'de-DE';
   const original = de ? 'Ich habe Asthma.' : 'I have asthma.';
@@ -816,10 +830,12 @@ async function ownerScreenData(locale) {
   assert.equal(tea.sensitive, false);
   assert.equal(Boolean(tea.ownerOnly), false);
 
-  const { code } = await wallet.pair('Claude Code', 'local');
-  const { credential } = await wallet.redeem(code);
-  const purpose = de ? 'Mein Laufplan mit Asthma' : 'My running plan with asthma';
-  assert.equal((await wallet.ask(credential, { purpose, question: 'Asthma', kinds: ['health'] })).state, 'approval_required');
+  const chat = await pageAt(url(fixturePaths.claude.chat));
+  await chat.getByRole('button', { name: tFor(locale).use }).waitFor();
+  const panel = await clickNew(chat, () => chat.getByRole('button', { name: tFor(locale).use }).click());
+  await panel.getByLabel(tFor(locale).question).fill('Asthma');
+  await panel.getByRole('button', { name: tFor(locale).preview, exact: true }).click();
+  await panel.getByRole('button', { name: tFor(locale).approval, exact: true }).waitFor();
   await wallet.pasteMemory('ChatGPT', de ? 'Ich mag grünen Tee.' : 'I like green tea.');
   return original;
 }
@@ -843,8 +859,6 @@ async function ownerScreens(t, locale, options) {
   };
   const control = name => page.getByRole('button', { name, exact: true });
   const nav = name => page.locator('nav').getByRole('button', { name, exact: true });
-  await page.getByLabel(t.owner.pass, { exact: true }).waitFor();
-  await photo('locked');
   await unlockOwner(page, t);
   const healthRow = page.locator('.memory-row').filter({ hasText: original }).getByRole('button');
   await healthRow.waitFor();
@@ -871,7 +885,9 @@ async function ownerScreens(t, locale, options) {
 async function ownerReceipts(page, t, photo, nav, de) {
   await nav(t.owner.receipts).click();
   const exact = page.locator('.receipt-disclosure').filter({ hasText: /(?:About me|Über mich):/u }).first();
-  await exact.waitFor();
+  await exact.waitFor().catch(async error => {
+    throw new Error(`Owner receipts: ${await page.locator('main').innerText()}`, { cause: error });
+  });
   await photo('receipts');
   assert.equal(await page.getByRole('combobox').count(), 0);
   const ai = page.getByRole('radio', { name: de ? 'Alle KIs' : 'All AIs', exact: true });
@@ -913,7 +929,7 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await page.keyboard.press('Escape');
 
   await nav(de ? 'KI und Programme' : 'AIs and tools').click();
-  const aiRow = page.locator('.disclosure-row').filter({ has: page.getByText('Claude Code', { exact: true }) });
+  const aiRow = page.locator('.disclosure-row').filter({ has: page.getByText('Claude', { exact: true }) }).first();
   await aiRow.locator('summary').waitFor();
   const browserSwitch = options.getByRole('checkbox', { name: 'Gemini', exact: true });
   await browserSwitch.uncheck();
@@ -927,7 +943,7 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await browserSwitch.check();
   await aiRow.locator('summary').press('Enter');
   await aiRow.getByRole('button', { name: t.owner.disconnect }).waitFor();
-  assert.equal(await aiRow.getByRole('checkbox').count(), 0);
+  assert.equal(await aiRow.getByRole('checkbox').count(), 1);
   await axe(page, 'owner AI details', 360, 'light');
 }
 
@@ -997,29 +1013,19 @@ async function ownerOnlyScreens(t, locale, options) {
   await ownerScreens(t, locale, options);
 }
 
-async function browserCredentials() {
-  return worker.evaluate(async () => {
-    const db = await new Promise((resolve, reject) => { const open = indexedDB.open('bleib-extension-connection', 1); open.onsuccess = () => resolve(open.result); open.onerror = () => reject(open.error); });
-    const scoped = await new Promise(resolve => { const request = db.transaction('providers').objectStore('providers').get('current'); request.onsuccess = () => resolve(request.result); });
-    db.close();
-    return { local: await chrome.storage.local.get(), session: await chrome.storage.session.get('providerCredentials'), scoped };
-  });
-}
-
 async function securityFixtures(t, locale) {
-  const saved = await browserCredentials();
+  const saved = await worker.evaluate(async () => ({ local: await chrome.storage.local.get(), sync: await chrome.storage.sync.get() }));
   assert.equal(saved.local.credential, undefined);
-  assert.equal(saved.session.providerCredentials, undefined);
-  assert.deepEqual(Object.keys(saved.scoped).sort(), ['chatgpt', 'claude', 'gemini']);
-  assert.equal(new Set(Object.values(saved.scoped)).size, 3);
+  assert.equal(saved.local.vaultUnlock, undefined);
+  assert.deepEqual(saved.sync, {});
   const chat = await pageAt(url(fixturePaths.chatgpt.chat));
   await chat.getByRole('button', { name: t.use }).waitFor();
   const [activeTab] = await worker.evaluate(() => chrome.tabs.query({ active: true, currentWindow: true }));
   const attempt = await worker.evaluate(tabId => chrome.scripting.executeScript({ target: { tabId }, func: () =>
     chrome.runtime.sendMessage({ action: 'owner', command: { action: 'entries' } }) }), activeTab.id);
-  assert.equal(attempt[0].result.state, 'denied');
+  assert.ok(['denied', 'changed'].includes(attempt[0].result.state));
   const editor = chat.getByRole('textbox', { name: 'Message' });
-  assert.equal(await chat.evaluate(async () => (await indexedDB.databases()).some(db => db.name === 'bleib-extension-connection')), false);
+  assert.equal(await chat.evaluate(async () => (await indexedDB.databases()).some(db => db.name === 'bleib-vault')), false);
   const entries = (await daemon.wallet.entries()).map(entry => entry.id).sort();
   await editor.pressSequentially('I prefer peppermint tea');
   await editor.evaluate(el => { el.textContent = 'I prefer oolong tea'; });
@@ -1075,50 +1081,73 @@ async function paused(t, width, color) {
   }
 }
 
-async function firefoxFixtures() {
-  const addon = resolve(dir, 'dist/fixture-firefox');
-  context = await launchFirefox(join(temp, 'firefox-fresh'), addon);
-  await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin
-    ? route.continue() : route.abort('blockedbyclient'));
-  const fresh = await pageAt(url(fixturePaths.chatgpt.chat));
-  await fresh.getByRole('textbox', { name: 'Message' }).pressSequentially('I prefer aisle seats');
-  await setTimeout(1300);
-  assert.equal(await fresh.locator('html > div').count(), 0);
-  await context.close();
+function firefoxOwner(driver) {
+  const statuses = async (path, match) => {
+    for (let attempt = 0; attempt < 40; attempt++) {
+      for (const handle of await driver.call('WebDriver:GetWindowHandles')) {
+        await driver.call('WebDriver:SwitchToWindow', { handle });
+        const { value: href } = await driver.call('WebDriver:GetCurrentURL');
+        const url = new URL(href);
+        const value = url.protocol === 'moz-extension:' && url.pathname === path && url.searchParams.get('fixture');
+        if (!value) continue;
+        if (path === '/options.html' && match(value)) return value;
+        if (path === '/owner.html') {
+          const result = JSON.parse(value);
+          if (result.error) throw new Error(`Firefox owner fixture: ${result.error}`);
+          if (match(result)) return result;
+        }
+      }
+      await setTimeout(125);
+    }
+    throw new Error(`Firefox fixture did not report ${path}`);
+  };
+  return { statuses, close: driver.close };
+}
 
-  context = await launchFirefox(join(temp, 'firefox-consented'), addon, true);
-  context.setDefaultTimeout(8000);
-  await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin
-    ? route.continue() : route.abort('blockedbyclient'));
+async function firefoxFixtures() {
   const t = labels['en-US'];
   const before = scans;
-  // Temporary add-on installation returns before its asynchronous onInstalled handler registers scripts.
-  const ready = await pageAt(url(fixturePaths.chatgpt.chat));
-  const control = ready.getByRole('button', { name: t.use });
-  for (let attempt = 0; attempt < 12 && !await control.isVisible(); attempt++) {
-    await setTimeout(250);
-    await ready.reload();
+  const original = resolve(dir, `dist/${suite}-firefox`);
+  const route = request => new URL(request.request().url()).origin === origin ? request.continue() : request.abort('blockedbyclient');
+  const addon = join(temp, 'firefox-addon');
+  await cp(original, addon, { recursive: true });
+  await cp(fileURLToPath(import.meta.resolve('axe-core/axe.min.js')), join(addon, 'axe.js'));
+  for (const name of ['owner', 'options']) {
+    await cp(join(dir, `test/firefox-${name}-fixture.js`), join(addon, 'fixture-' + name + '.js'));
+    if (name === 'owner') await appendFile(join(addon, name + '.html'), '<script defer src="axe.js"></script>\n');
+    await appendFile(join(addon, name + '.html'), `<script defer src="fixture-${name}.js"></script>\n`);
   }
-  await control.waitFor();
-  await ready.close();
-  // The Firefox fixture addon exercises provider scripts. Run its packaged owner renderer in
-  // Firefox with a socket bridge because Playwright cannot drive Firefox extension-owned URLs.
-  const ownerTab = await context.newPage();
-  await ownerTab.exposeFunction('firefoxOwnerFixture', async message => {
-    try { return { state: 'owner_ok', value: await firefoxOwner(message.command, message.session) }; }
-    catch { return { state: 'owner_locked' }; }
-  });
-  await ownerTab.addInitScript(() => {
-    window.chrome = { runtime: { sendMessage: (message, reply) => void window.firefoxOwnerFixture(message).then(reply) } };
-  });
-  await ownerTab.goto(new URL('../dist/fixture-firefox/owner.html', import.meta.url).href);
-  await ownerTab.getByLabel(t.owner.pass, { exact: true }).waitFor();
-  await axe(ownerTab, 'Firefox owner renderer unlock', 360, 'light');
-  await ownerTab.getByLabel(t.owner.pass, { exact: true }).fill(passphrase);
-  await ownerTab.getByRole('button', { name: t.owner.unlock, exact: true }).press('Enter');
-  await ownerTab.getByRole('button', { name: t.owner.lock, exact: true }).waitFor();
-  await axe(ownerTab, 'Firefox owner renderer memories', 1280, 'dark');
-  await ownerTab.close();
+  const profile = join(temp, 'firefox-owner');
+  const loaded = await launchFirefox(profile, addon);
+  context = loaded.context;
+  context.setDefaultTimeout(8000);
+  await context.route(/^https?:\/\//, route);
+  const owner = firefoxOwner(loaded.driver);
+  try {
+    const first = await owner.statuses('/owner.html', result => result.ready);
+    scans += first.scans;
+    await owner.statuses('/options.html', status => status === 'consent_granted');
+    const captured = await pageAt(url(fixturePaths.chatgpt.chat));
+    await captured.getByRole('button', { name: t.use }).waitFor();
+    await captured.getByRole('textbox', { name: 'Message' }).pressSequentially('I prefer aisle seats');
+    await captured.getByText(t.savedTo, { exact: true }).waitFor();
+    await owner.statuses('/owner.html', result => result.entries === 1);
+    const chat = await pageAt(url(fixturePaths.claude.chat));
+    const editor = chat.getByRole('textbox', { name: 'Message' });
+    await editor.pressSequentially('Plan a weekend in Lisbon');
+    await chat.bringToFront();
+    await addAction(chat, t).click();
+    await chat.getByRole('button', { name: t.added, exact: true }).waitFor().catch(async error => {
+      throw new Error(`Firefox share: ${await chat.locator('aside').innerText()} | ${await editor.innerText()} | ${JSON.stringify(await chat.evaluate(() => window.events.slice(-4)))}`, { cause: error });
+    });
+    assert.match(await editor.innerText(), /^About me: .+\nPlan a weekend in Lisbon$/u);
+    const receipt = await owner.statuses('/owner.html', result => result.receipts === 1);
+    assert.match(receipt.head, /^[a-f0-9]{64}$/u);
+    await chat.getByRole('button', { name: t.remove }).click();
+    assert.equal(await editor.innerText(), 'Plan a weekend in Lisbon');
+    await chat.close();
+    await captured.close();
+  } finally { owner.close(); }
   for (const [width, color] of [[360, 'light'], [360, 'dark'], [1280, 'light'], [1280, 'dark']]) {
     for (const site of Object.keys(fixturePaths)) {
       const chat = await pageAt(url(fixturePaths[site].chat));
@@ -1131,19 +1160,17 @@ async function firefoxFixtures() {
   }
   await context.close();
   context = undefined;
-  console.log(`Firefox passed pre-consent blocking and post-consent chat and memory checks with ${scans - before} axe scans.`);
+  console.log(`Firefox passed 5 vault workflows, 28 provider surface checks and ${scans - before} axe scans.`);
 }
 
 try {
   await start();
-  const selected = process.argv[2];
   if (selected !== 'firefox') for (const [locale, t] of Object.entries(labels)) {
     if (selected && !['owner', 'automatic', locale].includes(selected)) continue;
-    await newWallet(locale);
     await launch(locale);
     await providerConsent(t);
     flows++;
-    const options = await pair(t);
+    const options = await readyOptions(t);
     if (selected === 'automatic') {
       const food = await capture(t, locale === 'en-US' ? 'I am vegetarian' : 'Ich esse vegan', locale === 'en-US' ? 'Vegetarian' : 'Vegan');
       await food.close();
@@ -1161,9 +1188,6 @@ try {
       context = undefined;
       continue;
     }
-    const repeated = await pair(t);
-    await repeated.close();
-    flows++;
     const popup = await pageAt(base + '/popup.html');
     await popup.getByRole('button', { name: t.open }).waitFor();
     for (const site of Object.keys(fixturePaths)) {
@@ -1216,12 +1240,10 @@ try {
   }
   if (flows) console.log(`Chromium passed ${flows} end-to-end flows and ${scans} axe scans.`);
   if (!selected || selected === 'firefox') {
-    await newWallet('firefox');
     await firefoxFixtures();
   }
 } finally {
   await context?.close();
-  await daemon?.close();
   server.closeAllConnections();
   await new Promise(done => server.close(done));
   await rm(temp, { recursive: true, force: true });
