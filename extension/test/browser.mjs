@@ -415,7 +415,8 @@ async function saveCards(t, locale, color) {
   await page.getByRole('heading', { name: t.saveTitle }).waitFor();
   const detail = color === 'light' ? 'Asthma' : locale === 'en-US' ? 'Private detail' : 'Private Angabe';
   await expectPills(page, [detail], [color === 'light' ? 'favorite' : 'lock']);
-  if (color === 'light') assert.equal(await page.locator('.pill svg').evaluate(icon => getComputedStyle(icon).color), 'rgb(255, 45, 85)');
+  assert.equal(await page.locator('.pill svg').evaluate(icon => getComputedStyle(icon).color),
+    color === 'light' ? 'rgba(60, 60, 67, 0.6)' : 'rgba(235, 235, 245, 0.6)');
   assert.equal((await daemon.wallet.entries()).length, before);
   assert.equal((await daemon.wallet.proposals()).length, queued);
   await axe(page, 'explicit save card', 360, color, 'aside');
