@@ -14,6 +14,22 @@ export type VaultHistory = { root?: VaultRoot; segments: Uint8Array[]; files: st
 const database = 'bleib-vault';
 const stores = ['vault', 'journal', 'entries'];
 
+export async function vaultPersistence(): Promise<'persistent' | 'best_effort' | 'unknown'> {
+  try {
+    // Chromium reports the bucket mode separately from the extension's eviction exemption.
+    if (await navigator.storage?.persisted() || await chrome.permissions.contains({ permissions: ['unlimitedStorage'] })) {
+      return 'persistent';
+    }
+    return navigator.storage ? 'best_effort' : 'unknown';
+  } catch { return 'unknown'; }
+}
+
+export async function requestVaultPersistence() {
+  try {
+    if (await vaultPersistence() !== 'persistent') await navigator.storage?.persist();
+  } catch { /* The recovery files remain necessary when persistence is unavailable. */ }
+}
+
 function storageError(error: DOMException | null) {
   if (error?.name === 'QuotaExceededError') return new UserError('storage_full');
   if (error?.name === 'NotReadableError' || error?.name === 'UnknownError') return new UserError('storage_lost');

@@ -221,7 +221,7 @@ test('both production manifests use only the three site grants and bundled code'
   for (const browser of ['chrome', 'firefox']) {
     const manifest = JSON.parse(await readFile(new URL(`../dist/${browser}/manifest.json`, import.meta.url)));
     assert.deepEqual(manifest.host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
-    assert.deepEqual(manifest.permissions, ['storage', 'scripting']);
+    assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage']);
     assert.equal(manifest.content_scripts, undefined);
     assert.equal(manifest.commands['add-details'].suggested_key.default, 'Alt+Shift+U');
     assert.equal(manifest.commands['add-details'].description, '__MSG_addDetails__');

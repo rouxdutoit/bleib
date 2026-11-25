@@ -20,6 +20,7 @@
     check(!(await chrome.scripting.getRegisteredContentScripts()).length, 'Chat scripts need prior consent');
     const before = await send({ action: 'vault-status' });
     check(before.value?.phase === 'new', 'Initial status: ' + JSON.stringify(before));
+    check(before.value.storagePersistence === 'persistent', 'Persistent extension storage');
     const setup = await send({ action: 'vault-create', passphrase: phrase });
     check(setup?.state === 'owner_ok', 'Setup: ' + setup?.state + ' ' + setup?.value);
     check(setup.value.kit.includes('Recovery key:'), 'Recovery kit');

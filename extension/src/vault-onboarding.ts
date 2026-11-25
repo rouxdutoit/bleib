@@ -3,8 +3,10 @@ import { alert, doneAction, field, password, type OwnerView } from './owner-cont
 import { ownerMessage } from './owner-transport';
 import { downloadFile, fileBase64, saveKit } from './vault-files';
 import { vaultCopy } from './vault-copy';
+import { requestVaultPersistence, type vaultPersistence } from './vault-db';
 
 export type VaultStatus = { phase: 'new' | 'recovery' | 'ready' | 'storage_lost'; unlocked: boolean;
+  storagePersistence: Awaited<ReturnType<typeof vaultPersistence>>;
   backupAt?: number; passkey?: import('./passkey').RegisteredPasskey };
 
 function withPhrase(title: string, body: (passphrase: HTMLInputElement) => HTMLElement[], run: (passphrase: string) => Promise<void>) {
@@ -47,6 +49,7 @@ export function restoreCard(view: OwnerView, open = false) {
         view.report({ state: 'restore_failed' }, output);
         return;
       }
+      await requestVaultPersistence();
       const reply = await ownerMessage({ action: 'owner-restore', backup: await fileBase64(file), kit: await recovery.text(), passphrase });
       if (view.report(reply, output)) await view.reload();
     }), output);
@@ -78,6 +81,7 @@ export function welcome(view: OwnerView, lost: boolean, onCreate: (kit: string) 
   if (lost) return setupPanel(view.copy.your, element('p', copy.lost), restoreCard(view, true));
   return setupPanel(view.copy.your, element('p', copy.welcome), element('p', copy.firstProof, 'secondary'),
     withPhrase(copy.create, proof => [field(view.copy.passphrase, proof)], async passphrase => {
+      await requestVaultPersistence();
       const reply = await ownerMessage({ action: 'vault-create', passphrase });
       if (view.report(reply, output)) onCreate((reply.value as { kit: string }).kit);
     }), output, sample(view), restoreCard(view));

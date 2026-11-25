@@ -5,7 +5,7 @@ import { authenticate, base64url, sha256 } from '../../wallet/src/primitives';
 import { WalletCore } from '../../wallet/src/wallet-core';
 import { openPicker } from './browser-picker';
 import { BrowserStore } from './vault-store';
-import { readRoot } from './vault-db';
+import { readRoot, vaultPersistence } from './vault-db';
 import { unwrap } from './vault-crypto';
 import type { Site } from './providers';
 
@@ -42,14 +42,13 @@ export class BrowserVault {
   }
 
   async status() {
-    const root = await readRoot();
-    const marker = await this.recovery();
+    const [root, marker, storagePersistence] = await Promise.all([readRoot(), this.recovery(), vaultPersistence()]);
     if (!root || (marker && root.id !== marker.id)) await this.lock();
-    if (!root) return { phase: marker ? 'storage_lost' : 'new', unlocked: false };
-    if (marker && root.id !== marker.id) return { phase: 'storage_lost', unlocked: false };
+    if (!root) return { phase: marker ? 'storage_lost' : 'new', unlocked: false, storagePersistence };
+    if (marker && root.id !== marker.id) return { phase: 'storage_lost', unlocked: false, storagePersistence };
     const unlocked = await this.ready();
     return { phase: marker?.ready ? 'ready' : 'recovery', unlocked: Boolean(unlocked),
-      backupAt: marker?.backupAt, passkey: root.passkey && { id: root.passkey.id, evaluation: root.passkey.evaluation } };
+      storagePersistence, backupAt: marker?.backupAt, passkey: root.passkey && { id: root.passkey.id, evaluation: root.passkey.evaluation } };
   }
 
   private async activate(id: string, identity: string, expires = Date.now() + life, generation: string = crypto.randomUUID()) {
@@ -133,6 +132,7 @@ export class BrowserVault {
   }
 
   async setup(passphrase: string, backup?: { identity: string; bytes: Uint8Array }) {
+    if (!backup && (await this.recovery()) && !await readRoot()) throw new UserError('storage_lost');
     const { id, identity, kit } = await BrowserStore.setup(passphrase, backup);
     await this.saveRecovery({ id, ready: Boolean(backup), backupAt: backup ? Date.now() : undefined });
     await this.activate(id, identity);

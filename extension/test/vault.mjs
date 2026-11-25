@@ -389,7 +389,9 @@ try {
   context = await launch(profile);
   const reopened = await context.newPage();
   await reopened.goto(new URL('owner.html', (await background(context)).url()).href);
-  assert.equal((await owner(reopened, { action: 'vault-status' })).value.unlocked, false);
+  const beforeLoss = (await owner(reopened, { action: 'vault-status' })).value;
+  assert.equal(beforeLoss.unlocked, false);
+  assert.equal(beforeLoss.storagePersistence, 'persistent');
   await unlock(reopened);
   assert.equal((await command(reopened, { action: 'verify-receipts' })).head, receipt.hash);
   await reopened.evaluate(() => new Promise((resolve, reject) => {
@@ -399,6 +401,11 @@ try {
   }));
   await reopened.reload();
   await reopened.getByText(/storage is missing or damaged/u).waitFor();
+  assert.deepEqual((await owner(reopened, { action: 'vault-status' })).value, {
+    phase: 'storage_lost', unlocked: false, storagePersistence: 'persistent',
+  });
+  assert.deepEqual(await reopened.evaluate(() => chrome.storage.session.get('vaultUnlock')), {});
+  assert.equal((await owner(reopened, { action: 'vault-create', passphrase: phrase })).state, 'storage_lost');
   cases += 2;
   await context.close();
 
