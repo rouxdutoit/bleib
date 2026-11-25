@@ -1,5 +1,30 @@
 # Phase 4 security review and About me verification
 
+## 25 November 2026 · Extension landing-page dispositions
+
+Implementation commit `b8291fe`.
+
+| Promise | Disposition | Regression evidence |
+| --- | --- | --- |
+| **Save and Undo** | Trusted typing starts capture. A closed everyday preference is saved with Undo. Sensitive, protected and unclassified statements get a private save offer. The wallet binds a short-lived ticket to the statement and the AI connection. Save keeps the statement private. A decline or expired offer leaves no entry or encrypted review item. Provider imports still use review. | Extension unit classification and Chromium `saveCards`, `capture`, `pauseAndWithdraw` and `securityFixtures` cover the two paths, duplicate handling, Undo, page rewrites and consent withdrawal. Existing M1 and M2 checks also run in the wallet suite. |
+| **Turn off provider Memory** | After each provider import and in extension Settings, English and German guides link to the provider’s own setting. On a visible settings page, bleib reads a recognized switch and shows its state. Other layouts get manual steps. The guide adds no host permissions and uses no provider API. | `memoryGuideFlow` checks visible switch values in Chromium and Firefox. Chromium automatic filling checks all three fixture providers with Memory off. Chromium also checks quiet and explicit saving with Memory off. |
+| **Purpose in receipts** | The wallet derives a bounded task label from the browser request, such as “Lisbon weekend”, and falls back to the provider’s new-chat label. The task label is written to the encrypted receipt and stays out of the inserted line. | Extension unit purpose and projection tests exercise both languages, limits, fallback and unsafe text. Chromium `shareOffer` and `quietFill` check actual receipts. |
+| **About me** | After the first approval or a one-time approval, the preview shows the details as separate pills under “Share only what {AI} needs”. Add requires a matching draft and a committed receipt. The × removes the line while preserving later edits to the person’s own words. Everyday automatic sharing still uses the per-AI choice. | Chromium `shareOffer`, `quietFill`, `failedReceipt`, `withdrawDuringFill` and `securityFixtures` check preview, release, receipt failure, page changes, removal and no Send action. |
+| **Words and permissions** | Extension copy uses “your bleib” and “dein bleib”. Sharing settings explain that sensitive details, including contact, identity and sign-in details, always ask and that Always lapses after 90 days without use. | English and German fixture assertions and axe checks cover extension Settings, popup and chat cards. |
+
+Live signed-in settings variants and the native signed-browser acceptance gates below remain open. Receipt labels use a small English and German task vocabulary. Unknown tasks use the new-chat label.
+
+| Exact command | Result |
+| --- | --- |
+| `npm --prefix extension test` | 17 unit tests passed. |
+| `npm --prefix wallet test -- --maxWorkers=2` | 91 wallet tests passed in 12 files. |
+| `cd wallet && npm exec --offline --yes --package=node@20.0.0 -- node ./node_modules/vitest/vitest.mjs run --maxWorkers=2` | 91 wallet tests passed in 12 files. Node 20 emitted its experimental X25519 Web Crypto warning. |
+| `PLAYWRIGHT_BROWSERS_PATH=/tmp/bleib-playwright npm run test:browser --prefix extension` | 68 Chromium flows, 141 Chromium axe scans and 44 Firefox axe scans passed with zero axe violations. |
+| `PLAYWRIGHT_BROWSERS_PATH=/tmp/bleib-playwright npm run test:browser --prefix wallet` | 48 Chromium axe scans, 4 private-file handoffs and 4 one-time code handoffs passed with zero axe violations. |
+| `npm --prefix extension run typecheck`, `npm --prefix wallet run lint`, `npm --prefix wallet run typecheck` | Passed. |
+
+Chromium wrote 24 synthetic-fixture screenshots to the ignored `extension/test/artifacts/` directory. Each of `en-US-light`, `en-US-dark`, `de-DE-light` and `de-DE-dark` has `quiet-save`, `save-offer`, `saved`, `share-offer`, `added` and `memory-guide` PNGs.
+
 24 November 2026 · This section supersedes the earlier setup, implicit-introduction and Undo descriptions below.
 
 ## Security review dispositions

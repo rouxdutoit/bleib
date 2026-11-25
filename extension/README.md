@@ -1,6 +1,6 @@
 # bleib for Chrome and Firefox
 
-bleib saves ordinary preferences on this device and adds relevant context when you start a chat. Automatic sharing starts only when you explicitly introduce an AI; Allow Once remains one request. Sensitive information and anything bleib cannot confidently classify need approval for each disclosure. Every disclosure has an encrypted receipt.
+bleib is an AI memory wallet for ChatGPT, Claude and Gemini. Your memories and receipts stay encrypted in your bleib on this device. You choose what to save and what each AI can see.
 
 ## Desktop build
 
@@ -38,21 +38,24 @@ For a custom Chromium `--user-data-dir`, pass the same directory as `--browser-p
 
 On first use, read the disclosure in bleib's popup or Settings and choose **Allow bleib to read drafts and memories**. That enables provider scripts for the browser profile. Reload any provider tab that was already open. bleib uses draft text on ChatGPT, Claude and Gemini to match and save preferences. The visible memory entries go to the wallet only when you import them. bleib processes what it reads on this device and can add relevant facts to an AI draft under your wallet sharing choices. [Chrome Web Store disclosure guidance](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq#10-how-do-i-satisfy-the-prominent-disclosure-requirement)
 
-In Settings, clear a site's checkbox under **Quiet saving and filling** to pause both automatic actions on that site. Choose **Stop reading my chats** to withdraw browser access across all three sites, including in tabs that are already open. You can allow access again and reload the provider tabs to resume.
+In Settings, clear a site's checkbox under **Save and add details automatically** to pause both automatic actions on that site. Choose **Stop reading my chats** to withdraw browser access across all three sites, including in tabs that are already open. You can allow access again and reload the provider tabs to resume.
 
-Open bleib's **Settings → Connect Wallet**, approve **Connect Browser** in the owner wallet and return to Settings. Pairing finishes automatically. Each browser profile pairs independently. An upgrade from the prototype requires reconnecting once; old browser credentials are rejected. **Access** revokes provider identities separately.
+Open bleib's **Settings → Connect to bleib**, approve **Connect Browser** in the owner wallet and return to Settings. Pairing finishes automatically. Each browser profile pairs independently. An upgrade from the prototype requires reconnecting once; old browser credentials are rejected. **Manage sharing** lets you change access for each AI.
 
 ## First minute
 
-1. Choose **Bring My Memory** once. bleib opens the three provider memory pages and imports recognized visible entries. A login, collapsed memory dialog, topic panel or changed layout still needs your action.
-2. Open **Review in Wallet** and choose **Keep All**. Confidently ordinary notes become eligible for sharing. Sensitive and uncertain notes stay private. You can also edit or dismiss entries individually.
-3. Type `I prefer aisle seats` in ChatGPT. bleib saves it quietly and shows **Saved · Undo**. It only automatically saves a small, explainable set of ordinary preferences. Other first-person statements enter the encrypted weekly review without an interruption.
-4. In a new Claude chat, type `Plan a flight`. On this AI's first disclosure, choose **Review in Wallet**, choose **Share everyday preferences with Claude automatically** and return to **Check Again**. **Allow Once** shares just this request and does not introduce the AI.
-5. In later new chats with that AI, bleib automatically adds the matching minimum after you pause typing and shows **Shared when added from bleib · Remove from Draft**. The line starts with **About me:** (**Über mich:** in German), contains only short facts, and sits before your unchanged request. You control Send. Remove from Draft removes only bleib’s line while the draft still matches. It preserves your words and cannot recall the provider’s earlier observation; the receipt remains.
+1. Choose **Import my memories**. bleib opens the three AI settings pages and brings in the visible memories. Use **Review in your bleib** to keep, edit or dismiss them.
+2. Type `I prefer aisle seats`. bleib shows **Saved to bleib**, the detail, and **Undo**. A sensitive or unclear statement brings up **Save to bleib?** with **Save** and **Not now**. Save keeps the detail private and shows **Saved**. Leaving the card or choosing **Not now** leaves your bleib as it was.
+3. Type `Plan a weekend in Lisbon` in a new chat. The first time that AI can use a matching detail, choose **Review in your bleib**. After **Allow Once**, return and choose **Check Again**. **Share only what Claude needs** shows the details and what stays private. Choose **Add** to put an **About me** line in your draft.
+4. If you choose to share everyday preferences automatically with an AI, matching details can be added to later new chats with an **Automatic** label. Use **×** on **About me** to remove the line and keep what you typed. The AI can read that line as soon as it appears in the draft. You decide when to send the chat.
 
-The empty chat supplies no request to match. bleib waits for your first draft instead of releasing a generic profile. **Use from bleib** remains available as an explicit alternative. It asks for your question and previews the exact About-me line followed by those words. Manual filling offers the same context removal.
+**Use from bleib** opens a preview on a bleib page from an empty draft. It shows the exact **About me** line and the question before you choose **Add**.
 
-**Access → Always ask about these kinds** makes any kind private. Each sensitive disclosure asks again, including health, money, people and location. Old ongoing grants cannot bypass this. Optional rules continue to apply. The popup shows the weekly summary and a pending weekly review. Reading it cannot dismiss the reminder; only an authenticated owner visit to Suggestions does.
+bleib asks every time before sharing sensitive details, including health, money, people, location, contact details, identity and sign-in details. **Always** permissions expire after 90 days without use. You can make any kind of detail private from **Manage sharing**. The popup shows your weekly summary and reminds you to review imported memories when they are ready.
+
+### Turn off Memory in each AI
+
+Use the guide that appears after import, or open bleib Settings. The guide links to [ChatGPT’s Personalization settings](https://chatgpt.com/#settings/Personalization), [Claude’s Your Claude settings](https://claude.ai/settings/personalization) and [Gemini’s Personal Intelligence settings](https://gemini.google.com/personalization-settings). bleib uses your own saved details with Memory switched off. On an open provider settings page, the guide reports the state when it recognizes the visible switch. It gives manual steps for other layouts.
 
 ## Import fallbacks and page changes
 
@@ -66,11 +69,11 @@ Open **Wallet → Connect Tools**. bleib checks known configuration paths, macOS
 
 ## Privacy and limitations
 
-The extension grants access to ChatGPT, Claude and Gemini only, plus native messaging to the local wallet. Only derived per-site credentials persist, in the extension origin’s IndexedDB. The master credential never persists, and content scripts cannot read that database. Ordinary extension storage contains settings only. Notes, maintenance history, consent and receipts stay encrypted in the wallet. Processing uses deterministic local rules. Quiet capture follows a fresh uninterrupted sequence of trusted typing and requires the delayed draft to match; paste, IME composition and unsupported editing sequences do not qualify for automatic capture. Imports and AI replies never become quiet captures.
+The extension grants access to ChatGPT, Claude and Gemini only, plus native messaging to the local wallet. Only derived per-site credentials persist, in the extension origin’s IndexedDB. The master credential never persists, and content scripts cannot read that database. Ordinary extension storage contains settings only. Notes, maintenance history, consent and receipts stay encrypted in the wallet. Processing uses deterministic local rules. Draft capture requires a fresh sequence of trusted typing and a matching draft after the pause. Pasted text, AI replies, page edits, IME composition and unsupported editing sequences do not qualify. Save offers expire without being written to disk. Imports still enter encrypted review.
 
 Firefox declares visible memory entries as website content and chat drafts as personal communications. The provider name passed with the text is browsing activity. Drafts and saved memory can contain identifying, location, health, financial or credential details, so the manifest also declares those categories. The extension reads those details only within drafts or visible memory entries. Mozilla treats transfer to the desktop wallet through native messaging as data transmission. [Firefox consent categories](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/#taxonomy) · [Native messaging consent](https://extensionworkshop.com/documentation/develop/best-practices-for-collecting-user-data-consents/#know-your-privacy-settings)
 
-Provider pages can read context as soon as it reaches their composer. A receipt records that release and does not establish whether you pressed Send or which model eventually processed it. Removing a draft addition cannot recall a provider's earlier observation. Each fact is limited to 12 words and 120 characters; the data line is limited to 280 characters. Closed ordinary fact values and a small set of factual templates are allowed. URLs, markup, code and instruction-like or unclassifiable facts are omitted, with the reason recorded in the receipt.
+Provider pages can read About me as soon as it reaches their composer. A receipt records that release and does not establish whether you pressed Send or which model eventually processed it. Removing a draft addition cannot recall a provider's earlier observation. Each detail is limited to 12 words and 120 characters, and the line is limited to 280 characters. Closed ordinary fact values and a small set of factual templates are allowed. URLs, markup, code and instruction-like or unclassifiable facts are omitted, with the reason recorded in the receipt. The receipt includes a short, local task description when bleib recognizes one, or a general new-chat label. That description stays in your bleib.
 
 A plain MCP client supplies its own question and destination declaration. Local filtering restricts the result but cannot establish that those words came from the person's original prompt. The browser path uses the actual draft. Real signed-in page variants and stock OS/keyring behavior remain release acceptance checks. The loopback wallet requires the passphrase to unlock and for each recovery export. Notes and receipts stay encrypted at rest, and Linux keeps new unlock and recovery secrets out of the login keyring. The private owner socket trusts programs running under your OS account. When the wallet is unlocked, they can open an owner session, read receipts, approve sharing, pair or revoke agents, and import notes. Run agents with arbitrary local command access under a separate account or in a sandbox that blocks the wallet and its socket. Credentialed MCP and browser callers lack these owner permissions.
 
@@ -98,10 +101,10 @@ To enable agent-drafted fixes, configure Copilot cloud agent and `BLEIB_WATCH_AG
 npm run typecheck
 npm test
 npx playwright install chromium firefox
-npm run test:browser
+PLAYWRIGHT_BROWSERS_PATH=/tmp/bleib-playwright npm run test:browser
 ```
 
-Tests use local fixtures. Production bundles have three provider host grants. The fixture builds use a separate loopback origin and are excluded from store packages.
+Tests use local fixtures. Production bundles have three provider host grants. The fixture builds use a separate loopback origin and are excluded from store packages. The Chromium suite writes English and German screenshots in light and dark to the ignored `test/artifacts/` directory.
 
 ## Security release checklist
 
