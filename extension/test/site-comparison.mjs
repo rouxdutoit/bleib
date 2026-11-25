@@ -15,7 +15,7 @@ const browser = await chromium.launch();
 const rows = [
   ['Share offer', 'share-offer', '.hero .fill', 2],
   ['Added', 'added', '.hero .fill', 3],
-  ['Quiet save', 'quiet-save', '.note:has(.save-detail)', 2],
+  ['Quiet save', 'quiet-save', '.fill:has(.b.quiet), .note:has(.save-detail)', 3],
   ['Save offer', 'save-offer', '.fill', 3],
   ['Saved', 'saved', '.fill', 4],
   ['Allow once', 'owner/sharing-card', '.card.alert', 1],
