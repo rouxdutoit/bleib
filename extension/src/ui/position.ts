@@ -1,3 +1,5 @@
+import { element } from './elements';
+
 function setPoint(control: HTMLElement, block: number, inline: number) {
   control.style.setProperty('--anchor-block', block + 'px');
   control.style.setProperty('--anchor-inline', inline + 'px');
@@ -37,4 +39,21 @@ export function preserveHeight(node: HTMLElement) {
 export function duration(node: HTMLElement, token: '--notification-time' | '--typeahead-time') {
   const value = getComputedStyle(node).getPropertyValue(token).trim();
   return parseFloat(value) * (value.endsWith('ms') ? 1 : 1000);
+}
+
+export function guideOutline() {
+  const outline = element('div', '', 'guide-outline');
+  outline.hidden = true;
+  outline.setAttribute('aria-hidden', 'true');
+  return outline;
+}
+
+export function placeGuideOutline(outline: HTMLElement, target?: HTMLElement) {
+  outline.hidden = !target;
+  if (!target) return;
+  const bounds = target.getBoundingClientRect();
+  outline.hidden = bounds.bottom < 0 || bounds.top > innerHeight;
+  setPoint(outline, bounds.top, bounds.left);
+  outline.style.setProperty('--guide-block', bounds.height + 'px');
+  outline.style.setProperty('--guide-inline', bounds.width + 'px');
 }

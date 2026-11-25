@@ -204,6 +204,7 @@ async function finishBackup(page, locale, name, invalidate = false) {
   assert.equal((await owner(page, { action: 'vault-status' })).value.backupAt, undefined);
   assert.deepEqual(await page.evaluate(async () => (await chrome.downloads.search({})).map(item => item.state)), ['complete', 'complete']);
   await page.getByRole('button', { name: t.ack, exact: true }).click();
+  await page.getByRole('button', { name: locale === 'de-DE' ? 'Überspringen' : 'Skip', exact: true }).click();
   await page.getByRole('navigation').waitFor();
   assert.ok((await owner(page, { action: 'vault-status' })).value.backupAt);
   assert.deepEqual(await page.evaluate(() => chrome.downloads.search({})), []);

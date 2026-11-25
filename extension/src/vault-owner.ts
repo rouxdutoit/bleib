@@ -253,6 +253,8 @@ export class VaultOwner {
     const wallet = await this.vault.ready();
     if (cmd.action === 'owner-status') return ok({ unlocked: Boolean(wallet) });
     if (!wallet) return reply('owner_locked');
+    if ((cmd.action === 'guided-import-preview' || cmd.action === 'guided-import-save') &&
+        !(await this.vault.recovery())?.ready) return reply('backup_required');
     if (cmd.action === 'approve' && !cmd.passphrase && cmd.choice !== 'no') {
       const root = await this.root();
       if (!root.wrappers.passphrase) {

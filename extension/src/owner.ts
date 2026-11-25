@@ -17,6 +17,9 @@ import { receipts, settings } from './owner-files-view';
 import { menuButton } from './ui/menu';
 import { ownerSymbol } from './ui/owner-symbols';
 import { ownerIcon, toolbarTitle, windowLayout } from './ui/layout';
+import { importDialog } from './owner-import';
+import { sites, type Site } from './providers';
+import { importAnswer, importPicker } from './owner-import-tour';
 import { desktop, endSession, ownerCall, ownerMessage } from './owner-transport';
 
 const routes = ['your', 'review', 'approvals', 'ais', 'receipts', 'settings'] as const;
@@ -27,6 +30,7 @@ let selected: string | undefined;
 let unlocked = false;
 let recoveryKit: string | undefined;
 let revision = 0;
+let showImport = false;
 let info: HTMLElement;
 let flash: HTMLElement;
 let locale = '';
@@ -39,6 +43,7 @@ function language(): Language {
 }
 
 function readRoute() {
+  if (location.hash) showImport = false;
   if (desktop) return;
   const [page, target] = location.hash.slice(1).split('/');
   current = routes.includes(page as Route) ? page as Route : 'your';
@@ -164,10 +169,18 @@ async function render() {
     return;
   }
   if (vault?.phase === 'recovery') {
-    app.replaceChildren(info, flash, establishRecovery(view, vault, recoveryKit));
+    app.replaceChildren(info, flash, establishRecovery(view, vault, recoveryKit, async () => {
+      showImport = true;
+      await view.reload();
+    }));
     return;
   }
   recoveryKit = undefined;
+  if (!desktop && showImport) {
+    app.classList.remove('owner-unlocked');
+    importPicker(view, app, async () => { showImport = false; await view.reload(); });
+    return;
+  }
   const lock = button(copy.lock, async () => {
     if (view.report(await ownerCall({ action: 'lock' }))) await hideMemories();
   });
@@ -192,6 +205,20 @@ async function render() {
   stage.append(info, flash);
   windowLayout(app, header, nav, stage);
   title.focus();
+  if (!desktop && revision === version) {
+    const route = location.hash.slice(1);
+    const exportSite = route.startsWith('export-') && sites.includes(route.slice(7) as Site) ? route.slice(7) as Site : undefined;
+    if (exportSite) {
+      importDialog(view, exportSite, true);
+      history.replaceState(null, '', 'owner.html');
+    }
+    if (['import-reply', 'bring', 'next-ai'].includes(route)) {
+      const leave = () => { history.replaceState(null, '', 'owner.html'); };
+      leave();
+      if (route === 'import-reply') void importAnswer(view, leave);
+      else importPicker(view, undefined, undefined, route === 'next-ai');
+    }
+  }
   switch (current) {
     case 'your': {
       let nudge: LibraryOptions['nudge'];
@@ -236,6 +263,7 @@ async function start() {
     locale = localStorage.getItem(languageKey) ?? '';
   }
   readRoute();
+  window.addEventListener('hashchange', () => { readRoute(); void render(); });
   const status = await ownerCall({ action: 'owner-status' });
   unlocked = status.state === 'owner_ok' && (status.value as { unlocked: boolean })?.unlocked === true;
   await render();

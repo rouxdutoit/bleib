@@ -126,6 +126,19 @@ try {
     await axe(page);
     await page.screenshot({ path: file.replace(/\.png$/u, '-alert.png'), fullPage: true });
     await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: language === 'en' ? 'Show the guide' : 'Hinweis zeigen' }).press('Enter');
+    await page.locator('.guide-outline').waitFor({ state: 'visible' });
+    await axe(page);
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'guide outline');
+      checks++;
+    }
+    await page.screenshot({ path: file.replace(/\.png$/u, '-guide.png') });
+    if (language === 'en' && colorScheme === 'light' && width === 1280) {
+      const change = await page.addStyleTag({ content: '.guide-outline { pointer-events: auto !important; }' });
+      await assert.rejects(checkDesktopDesign(page, 'guide outline drift'), /pointer-transparent/u);
+      await change.evaluate(node => node.remove());
+    }
     const save = page.getByRole('button', { name: language === 'en' ? 'Save' : 'Speichern', exact: true });
     await save.press('Enter');
     await page.getByRole('button', { name: language === 'en' ? 'Saved' : 'Gespeichert', exact: true }).waitFor();

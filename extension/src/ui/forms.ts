@@ -116,12 +116,12 @@ export function searchField(label: string, maximum = 120, clearLabel?: string) {
 }
 
 
-export function categoryPill(label: string, count: number, selected: boolean, change: () => void, symbol?: SymbolName) {
+export function categoryPill(label: string, count: number | undefined, selected: boolean, change: () => void, symbol?: SymbolName) {
   const control = button('', change);
   control.classList.add('category-pill');
   control.setAttribute('aria-pressed', String(selected));
   const pill = symbolPill(label, symbol);
-  pill.append(element('span', String(count), 'pill-count'));
+  if (count !== undefined) pill.append(element('span', String(count), 'pill-count'));
   control.append(pill);
   return control;
 }

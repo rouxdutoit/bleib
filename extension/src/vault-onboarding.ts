@@ -81,7 +81,7 @@ function setupHeading(title: string) {
   return header;
 }
 
-function setupPanel(title: string, ...items: HTMLElement[]) {
+export function setupPanel(title: string, ...items: HTMLElement[]) {
   const panel = element('section', '', 'card setup-flow');
   panel.append(setupHeading(title), ...items);
   return panel;
@@ -142,7 +142,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean,
   return panel;
 }
 
-export function establishRecovery(view: OwnerView, vault: VaultStatus, kit?: string) {
+export function establishRecovery(view: OwnerView, vault: VaultStatus, kit?: string, ready = view.reload) {
   const copy = vaultCopy(view.language);
   const output = alert();
   const panel = setupPanel(copy.firstBackup);
@@ -162,7 +162,7 @@ export function establishRecovery(view: OwnerView, vault: VaultStatus, kit?: str
       return { state: 'cancelled' };
     }
     return response;
-  }, output, () => view.reload());
+  }, output, ready);
   const confirm = () => advance(copy.confirmBackup, copy.backupFirst, setupActions(acknowledge));
   const verification = ownerVerification(view, vault, vault.viaRecovery ? 'recovery' : undefined, undefined, output);
   const recovery = element('div', '', 'stack');

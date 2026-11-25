@@ -8,6 +8,7 @@ import { ownerSymbol } from './owner-symbols';
 import { mark } from './icons';
 import { disclosureRow, emptyState, ownerIcon, panel, rowContent, rowList, status, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
+import { guideOutline, placeGuideOutline } from './position';
 import { contextMenu, menuButton } from './menu';
 
 const german = new URLSearchParams(location.search).get('language') === 'de';
@@ -149,10 +150,21 @@ function splitStates() {
   return split.root;
 }
 
+function guidanceStates() {
+  const outline = guideOutline();
+  const control = button(text('Show the guide', 'Hinweis zeigen'), () => {
+    placeGuideOutline(outline, control);
+  });
+  window.addEventListener('resize', () => {
+    if (!outline.hidden) placeGuideOutline(outline, control);
+  });
+  return [actions(control), outline];
+}
+
 group('buttons', text('Buttons', 'Tasten'), ...buttonStates());
 group('fields', text('Fields and selection', 'Felder und Auswahl'), ...formStates());
 group('menus', text('Menus and popovers', 'Menüs und Einblendungen'), ...menuStates());
 group('dialogs', text('Sheets, alerts and files', 'Dialoge, Warnungen und Dateien'), ...sheetStates());
-group('display', text('Lists and status', 'Listen und Status'), ...displayStates());
+group('display', text('Lists and status', 'Listen und Status'), ...displayStates(), ...guidanceStates());
 group('split-example', text('Split view', 'Geteilte Ansicht'), splitStates());
 windowLayout(app, toolbar, nav, content);

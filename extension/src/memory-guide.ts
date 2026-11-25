@@ -48,10 +48,14 @@ function label(control: HTMLElement, root: Document) {
     ? [...(control.labels ?? [])].map(item => item.textContent).join(' ') : '')).trim();
 }
 
-export function memoryState(site: Site, root: Document = document): MemoryState {
+export function memorySwitches(site: Site, root: Document = document) {
   const scope = site === 'chatgpt' ? '[role="dialog"], dialog[open]' : 'main, [role="main"]';
-  const controls = [...root.querySelectorAll<HTMLElement>('[role="switch"], input[type="checkbox"]')]
+  return [...root.querySelectorAll<HTMLElement>('[role="switch"], input[type="checkbox"]')]
     .filter(node => visible(node) && node.closest(scope) && labels[site].test(label(node, root)));
+}
+
+export function memoryState(site: Site, root: Document = document): MemoryState {
+  const controls = memorySwitches(site, root);
   const states = controls.map(node => node instanceof HTMLInputElement ? String(node.checked) : node.getAttribute('aria-checked'));
   if (!states.length || states.some(state => state !== 'true' && state !== 'false')) return 'unknown';
   const names = controls.map(node => label(node, root).toLowerCase());
@@ -65,8 +69,12 @@ export function memoryState(site: Site, root: Document = document): MemoryState 
   return 'off';
 }
 
+export function memorySettingsUrl(site: Site) {
+  return (FIXTURE_ORIGIN ? `${FIXTURE_ORIGIN}/${site}` : providers[site].origin) + settings[site].path;
+}
+
 export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImport = false,
-  language = german ? 'de' : 'en', openInDesktop?: () => Promise<void>) {
+  language = german ? 'de' : 'en', openInDesktop?: () => Promise<void>, extra?: HTMLElement, inSettings = false) {
   const de = language === 'de';
   const name = providers[site].name;
   const title = de ? `Memory in ${name} ausschalten?` : `Turn off Memory in ${name}?`;
@@ -80,7 +88,8 @@ export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImp
       : `Memory looks ${state} in ${name}.`), 'secondary');
   status.setAttribute('role', 'status');
   const buttonLabel = de ? `In ${name} prüfen` : `Check in ${name}`;
-  const href = (FIXTURE_ORIGIN ? `${FIXTURE_ORIGIN}/${site}` : providers[site].origin) + settings[site].path;
+  const href = memorySettingsUrl(site);
   return card(title, ...(afterImport ? [intro] : []), steps, status,
-    openInDesktop ? button(buttonLabel, openInDesktop) : link(buttonLabel, href, true));
+    ...(inSettings ? [] : [openInDesktop ? button(buttonLabel, openInDesktop) : link(buttonLabel, href, true)]),
+    ...(extra ? [extra] : []));
 }

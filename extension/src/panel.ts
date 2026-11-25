@@ -35,6 +35,21 @@ async function popup() {
   const module = card(title, output, list);
   module.classList.add('glass');
   app.append(module);
+  const waiting = (await send({ action: 'tour-exports' })).value as Partial<Record<Site, { arrived?: boolean }>> | undefined;
+  const site = waiting && sites.find(site => waiting[site]);
+  if (site) {
+    const de = language === 'de';
+    const name = providers[site].name;
+    const label = waiting[site]?.arrived ? (de ? `Dein Export von ${name} ist da.` : `Your ${name} export is here.`) :
+      (de ? `Dein Export von ${name} steht noch aus` : `Waiting for your ${name} export`);
+    const notice = element('div', '', 'stack');
+    notice.append(element('p', label, 'secondary'), actions(
+      action('tour-open-export', de ? 'Export hinzufügen' : 'Add your export', output, { site }),
+      button(de ? 'Ausblenden' : 'Dismiss', async () => {
+        if ((await send({ action: 'tour-export-dismiss', site })).state === 'owner_ok') notice.remove();
+      })));
+    module.append(notice);
+  }
   const result = await send({ action: 'review-status' });
   output.textContent = result.count ? copy.weekly(result.count) : result.week ? copy.week(result.week.agents, result.week.facts, result.week.privacy) : statusText(result.state);
 }

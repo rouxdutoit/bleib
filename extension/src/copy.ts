@@ -89,7 +89,8 @@ const de: typeof en = {
   pageLabel: 'bleib-Bedienelemente', previewLabel: 'Genauer Entwurfstext',
 };
 export const german = /^de\b/i.test(navigator.language);
-export const copy = german ? de : en;
+export const providerCopy = (language: 'en' | 'de') => language === 'de' ? de : en;
+export const copy = providerCopy(german ? 'de' : 'en');
 export const language = german ? 'de' : 'en';
 
 export function statusText(state: string) {

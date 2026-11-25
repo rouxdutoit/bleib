@@ -1,0 +1,186 @@
+import { reply, type Reply } from './messages';
+import { destination, providers, sites, type Site } from './providers';
+import { exportGuides } from './export-guide-data';
+import { downloadQuery, matchesExport } from './export-download';
+import { providerTextAccess, syncProviderScripts } from './provider-consent';
+import { memorySettingsUrl, isMemorySettings } from './memory-guide';
+
+const tourKey = 'importTourV1';
+const waitingKey = 'waitingExportsV1';
+const choicesKey = 'importTourChoicesV1';
+const duration = 40 * 60_000;
+type Stage = 'draft' | 'sent' | 'review' | 'memory' | 'settings' | 'example' | 'practice' | 'export';
+type Tour = { site: Site; stage: Stage; tab: number; owner: number; language: 'en' | 'de'; expires: number; example?: string; returning?: boolean };
+type Waiting = Partial<Record<Site, { requestedAt: number; arrived?: true }>>;
+
+const store = chrome.storage.local;
+const session = chrome.storage.session;
+const ownerUrl = (route: string) => chrome.runtime.getURL(`owner.html${route ? '#' + route : ''}`);
+const origin = (site: Site) => FIXTURE_ORIGIN ? `${FIXTURE_ORIGIN}/${site}` : providers[site].origin;
+const chat = (site: Site) => origin(site) + providers[site].chat;
+const validSite = (value: unknown): value is Site => sites.includes(value as Site);
+
+async function getTour() {
+  const { [tourKey]: candidate } = await session.get(tourKey) as { [tourKey]?: Tour };
+  return candidate && candidate.expires > Date.now() ? candidate : undefined;
+}
+
+async function writeTour(tour: Tour, stage: Stage) {
+  await session.set({ [tourKey]: { ...tour, stage, expires: Date.now() + duration } });
+}
+
+async function tourMove(tour: Tour, stage: Stage, url: string) {
+  await writeTour(tour, stage);
+  const same = (await chrome.tabs.get(tour.tab)).url === url;
+  await chrome.tabs.update(tour.tab, { url, active: true });
+  if (same) await chrome.tabs.reload(tour.tab);
+  return reply('opened');
+}
+
+async function readWaiting() {
+  return ((await store.get(waitingKey))[waitingKey] ?? {}) as Waiting;
+}
+
+let exportQueue = Promise.resolve();
+function updateWaiting(change: (waiting: Waiting) => void) {
+  const run = exportQueue.then(async () => {
+    const waiting = await readWaiting();
+    change(waiting);
+    await store.set({ [waitingKey]: waiting });
+  });
+  exportQueue = run.catch(() => {});
+  return run;
+}
+
+export function watchExport(delta: chrome.downloads.DownloadDelta) {
+  if (delta.state?.current !== 'complete') return;
+  return (async () => {
+    const waiting = await readWaiting();
+    for (const site of sites) {
+      const item = waiting[site];
+      if (!item || item.arrived) continue;
+      const [download] = await chrome.downloads.search(downloadQuery(site, delta.id));
+      if (!download || !matchesExport(site, download, item.requestedAt)) continue;
+      await updateWaiting(current => {
+        if (current[site]?.requestedAt === item.requestedAt) current[site] = { ...item, arrived: true };
+      });
+    }
+  })();
+}
+
+async function requestExport(site: Site, owner: number, language: Tour['language'], tab?: number) {
+  await updateWaiting(waiting => { waiting[site] = { requestedAt: Date.now() }; });
+  const target = new URL(exportGuides[site].url);
+  const url = FIXTURE_ORIGIN ? origin(site) + target.pathname + target.hash : target.href;
+  if (site === 'gemini' && !FIXTURE_ORIGIN) {
+    const tour = tab !== undefined ? await getTour() : undefined;
+    if (tour) await writeTour(tour, 'export');
+    await chrome.tabs.create({ url });
+    return reply('opened');
+  }
+  const id = tab ?? (await chrome.tabs.create({ url: 'about:blank' })).id;
+  if (id === undefined) return reply('unavailable');
+  return tourMove({ site, stage: 'export', tab: id, owner, language, expires: 0 }, 'export', url);
+}
+
+export async function handleTour(message: Record<string, unknown>, sender: chrome.runtime.MessageSender,
+  owner: boolean, panel: boolean): Promise<Reply> {
+  const here = sender.tab?.id;
+  const action = message.action;
+  if ((sender.frameId ?? 0) !== 0) return reply('denied');
+  if (action === 'tour-exports' && (owner || panel)) return { state: 'owner_ok', value: await readWaiting() };
+  if (action === 'tour-export-dismiss' && (owner || panel) && validSite(message.site)) {
+    const site = message.site;
+    await updateWaiting(waiting => { delete waiting[site]; });
+    return reply('owner_ok');
+  }
+  if (action === 'tour-open-export' && panel && validSite(message.site) && (await readWaiting())[message.site]) {
+    await chrome.tabs.create({ url: ownerUrl('export-' + message.site) });
+    return reply('opened');
+  }
+  if (action === 'tour-clear' && owner) {
+    const tour = await getTour();
+    if (tour?.owner === here) await session.remove(tourKey);
+    return reply('owner_ok');
+  }
+  const language = message.language === 'de' ? 'de' : 'en';
+  if (owner && here !== undefined && validSite(message.site)) {
+    if (action === 'tour-official') return requestExport(message.site, here, language);
+    if (action === 'tour-start') {
+      const site = message.site;
+      if (await providerTextAccess() !== 'allowed' && message.allow !== true) return reply('consent_required');
+      if (message.allow === true) {
+        await syncProviderScripts(true);
+        await store.remove(`muted:${site}`);
+      }
+      if (await providerTextAccess(site) !== 'allowed') return reply('consent_required');
+      const tab = (await chrome.tabs.create({ url: 'about:blank' })).id;
+      if (tab === undefined) return reply('unavailable');
+      const returning = (await store.get('importCoachSeenV1')).importCoachSeenV1 === true;
+      return tourMove({ site, stage: 'draft', tab, owner: here, language, expires: 0, returning }, 'draft', chat(site));
+    }
+  }
+  const tour = await getTour();
+  if (!tour) return reply('stale');
+  if (owner) {
+    if (here !== tour.owner) return reply('denied');
+    if (action === 'tour-owner') return { state: 'owner_ok', value: { site: tour.site, stage: tour.stage } };
+    if (action === 'tour-memory' && tour.stage === 'review') return tourMove(tour, 'memory', chat(tour.site));
+    if (action === 'tour-example-type' && tour.stage === 'review') {
+      const example = exampleType(message.example);
+      await session.set({ [tourKey]: { ...tour, example } });
+      return reply('owner_ok');
+    }
+    return reply('denied');
+  }
+  if (panel || here !== tour.tab || !sender.url || await providerTextAccess(tour.site) !== 'allowed') return reply('denied');
+  const current = (await chrome.tabs.get(here)).url;
+  const route = destination(sender.url);
+  const at = current ? destination(current) : undefined;
+  if (!route || !at || route.site !== tour.site || at.site !== tour.site) return reply('denied');
+  const normal = !at.hash && providers[tour.site].route.test(at.path);
+  const signIn = /^(?:\/login|\/sign-in|\/auth\/login)\/?$/u.test(at.path);
+  if (action === 'tour-status' && (normal || signIn && tour.stage === 'draft' || tour.stage === 'settings' && isMemorySettings(at) || tour.stage === 'export')) {
+    return { state: 'owner_ok', value: { stage: tour.stage, language: tour.language, example: tour.example, returning: tour.returning } };
+  }
+  if (action === 'tour-skip' && tour.stage !== 'review') {
+    await session.remove(tourKey);
+    await chrome.tabs.update(tour.owner, { url: ownerUrl(tour.stage === 'draft' || tour.stage === 'sent' ? 'bring' : 'next-ai'), active: true });
+    return reply('opened');
+  }
+  if (action === 'tour-review' && normal && tour.stage === 'sent') {
+    await writeTour(tour, 'review');
+    await chrome.tabs.update(tour.owner, { url: ownerUrl('import-reply'), active: true });
+    return reply('opened');
+  }
+  if (action === 'tour-drafted' && normal && at.path === providers[tour.site].chat && !new URL(current!).search) {
+    if (tour.stage === 'draft') await writeTour(tour, 'sent');
+    else if (tour.stage === 'example') await writeTour(tour, 'practice');
+    else return reply('stale');
+    return reply('owner_ok');
+  }
+  if (action === 'tour-settings' && normal && tour.stage === 'memory') return tourMove(tour, 'settings', memorySettingsUrl(tour.site));
+  if (action === 'tour-full' && (normal || signIn) && ['draft', 'sent'].includes(tour.stage)) return requestExport(tour.site, tour.owner, tour.language, tour.tab);
+  if (action === 'tour-continue' && (normal && tour.stage === 'memory' || isMemorySettings(at) && tour.stage === 'settings')) {
+    const choices = (await store.get(choicesKey))[choicesKey] ?? {};
+    const selection = message.off === true ? 'off' : message.off === false ? 'done' : 'later';
+    await store.set({ [choicesKey]: { ...choices, [tour.site]: selection } });
+    return beginExample(tour, tour.example);
+  }
+  return reply('denied');
+}
+
+function exampleType(value: unknown) {
+  return value === 'flight' || value === 'dinner' || value === 'work' ? value : 'weekend';
+}
+
+async function beginExample(tour: Tour, type: unknown) {
+  const { importCoachSeenV1 } = await store.get('importCoachSeenV1');
+  if (importCoachSeenV1 === true) {
+    await session.remove(tourKey);
+    await chrome.tabs.update(tour.owner, { url: ownerUrl('next-ai'), active: true });
+    return reply('opened');
+  }
+  await store.set({ importCoachSeenV1: true });
+  return tourMove({ ...tour, example: exampleType(type) }, 'example', chat(tour.site));
+}

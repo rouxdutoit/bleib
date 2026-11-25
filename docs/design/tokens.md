@@ -51,6 +51,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--radius-panel` | `1rem` |
 | `--capsule` | `999px` |
 | `--rule` | `1px` |
+| `--guide-block` | `0px` |
+| `--guide-inline` | `0px` |
 | `--focus-width` | `2px` |
 | `--readable` | `43rem` |
 | `--form-width` | `48rem` |

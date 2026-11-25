@@ -10,47 +10,44 @@ import { filePicker } from './ui/file-picker';
 import { providerExport } from './provider-export';
 import { providers, sites, type Site } from './providers';
 
-const exports = {
-  // https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data
-  chatgpt: { url: 'https://chatgpt.com/#settings/DataControls', instructions: [
-    ['Open Settings, go to Data Controls and choose Export Data.', 'Öffne die Einstellungen, gehe zu „Datenkontrollen“ und wähle „Daten exportieren“.'],
-    ['Confirm and download the ZIP from the email.', 'Bestätige den Export und lade die ZIP-Datei aus der E-Mail herunter.'],
-  ] },
-  // https://support.claude.com/en/articles/9450526-export-your-claude-data
-  claude: { url: 'https://claude.ai/settings/privacy', instructions: [
-    ['In Settings under Privacy, choose Export data.', 'Wähle in den Einstellungen unter „Datenschutz“ die Option „Daten exportieren“.'],
-    ['Open the email and download the ZIP while signed in to Claude.', 'Öffne die E-Mail und lade die ZIP-Datei herunter, während du bei Claude angemeldet bist.'],
-  ] },
-  // https://support.google.com/gemini/answer/16920332
-  gemini: { url: 'https://takeout.google.com/', instructions: [
-    ['Deselect all products. Select My Activity, then choose only Gemini Apps under All activity data included.', 'Hebe die Auswahl für alle Produkte auf. Wähle „Meine Aktivitäten“ und unter „Alle Aktivitätsdaten eingeschlossen“ nur „Gemini-Apps“.'],
-    ['Choose Next step, select ZIP and create the export. Download it when Google emails you.', 'Wähle „Nächster Schritt“ und dann ZIP. Erstelle den Export und lade ihn herunter, sobald die E-Mail von Google da ist.'],
-  ] },
-} as const;
+import { exportGuides } from './export-guide-data';
+import { showGuidedReview } from './guided-import-view';
+import { importFile as parseImportFile, importLimit } from './import-format';
 
 export function exportImportButton(view: OwnerView) {
   return button(view.copy.importExport, () => importDialog(view));
 }
 
-function exportSteps(site: Site, view: OwnerView) {
-  const { instructions, url } = exports[site];
+export function exportSteps(site: Site, view: OwnerView) {
+  const { instructions, url } = exportGuides[site];
   const steps = element('ol', '', 'memory-steps');
   steps.append(...instructions.map(step => element('li', step[view.language === 'de' ? 1 : 0])));
   const title = view.copy.openExport(providers[site].name);
   return [steps, desktop ? button(title, async () => { await ownerMessage({ action: 'export-settings', site }); }) : link(title, url, true)];
 }
 
-function importDialog(view: OwnerView) {
+export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided = false) {
   const { copy } = view;
   dialog(view, copy.importExport, shell => {
-    const provider = select(sites.map(site => [site, providers[site].name]), 'chatgpt');
+    const provider = select(sites.map(site => [site, providers[site].name]), selected);
     const instructions = element('div', '', 'stack');
     const site = () => provider.value as Site;
     const output = alert();
-    const file = filePicker(copy.exportFile, '.zip,.json,.html', () => { output.textContent = ''; });
+    const file = filePicker(copy.exportFile, '.zip,.json,.html', () => { output.textContent = ''; }, guided
+      ? view.language === 'de' ? 'Du kannst die Datei auch hierher ziehen.' : 'You can also drop the file here.'
+      : undefined);
     const finish = element('div', '', 'stack');
     const refresh = () => {
-      instructions.replaceChildren(...exportSteps(site(), view));
+      const steps = exportSteps(site(), view);
+      instructions.replaceChildren(...(guided ? steps.slice(0, 1) : steps));
+      if (guided) instructions.append(button(view.language === 'de' ? 'Export-Einstellungen öffnen' : 'Open export settings',
+        async () => {
+          const result = await ownerMessage({ action: 'tour-official', site: site(), language: view.language });
+          if (result.state === 'opened') {
+            output.textContent = view.language === 'de' ? 'Der Downloadlink kommt per E-Mail.' : 'The download link arrives by email.';
+            output.setAttribute('role', 'status');
+          } else view.report(result, output);
+        }));
       file.clear();
       output.textContent = '';
     };
@@ -64,6 +61,24 @@ function importDialog(view: OwnerView) {
       }
       provider.disabled = file.choose.disabled = true;
       try {
+        if (/\.json$/iu.test(chosen.name) && chosen.size <= importLimit) {
+          const text = await chosen.text();
+          if (/["]format["]\s*:\s*["]bleib-import["]/u.test(text)) {
+            const parsed = parseImportFile(text, site());
+            if (!parsed.facts.length) {
+              output.textContent = copy.emptyExport;
+              return { state: 'cancelled' };
+            }
+            if (!shell.open || !shell.isConnected) return { state: 'cancelled' };
+            form.hidden = true;
+            file.clear();
+            await showGuidedReview(view, finish, providers[site()].name, parsed.facts.map(item => item.content), {
+              groups: parsed.facts.map(item => item.group),
+              saved() { if (guided) void ownerMessage({ action: 'tour-export-dismiss', site: site() }); },
+            });
+            return { state: 'cancelled' };
+          }
+        }
         const entries = await providerExport(site(), chosen);
         if (!shell.open || !shell.isConnected) return { state: 'cancelled' };
         if (!entries.length) {
@@ -78,6 +93,7 @@ function importDialog(view: OwnerView) {
         provider.disabled = file.choose.disabled = false;
       }
     }, output, async reply => {
+      if (guided) await ownerMessage({ action: 'tour-export-dismiss', site: site() });
       file.clear();
       const summary = reply.value as ImportSummary & { canUndo: boolean };
       const status = element('p', copy.exportSummary(providers[site()].name, summary), 'import-summary');

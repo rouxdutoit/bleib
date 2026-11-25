@@ -56,6 +56,8 @@
   --radius-panel: 1rem;
   --capsule: 999px;
   --rule: 1px;
+  --guide-block: 0px;
+  --guide-inline: 0px;
   --focus-width: 2px;
   --readable: 43rem;
   --form-width: 48rem;
@@ -1053,3 +1055,16 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .tidy-preview { margin: 0; padding-inline-start: var(--space-5); overflow-wrap: anywhere; }
 #split-example { grid-column: 1 / -1; }
 #split-example .split-view { block-size: auto; min-block-size: var(--toolbar-height); }
+
+.guide-outline {
+  position: fixed;
+  inset: var(--anchor-block) auto auto var(--anchor-inline);
+  block-size: var(--guide-block);
+  inline-size: var(--guide-inline);
+  pointer-events: none;
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-width);
+  border-radius: var(--radius-control);
+}
+
+:host .guide-outline[hidden] { display: none; }

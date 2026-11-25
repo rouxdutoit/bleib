@@ -6,9 +6,10 @@ import { plusGlyph } from './ui/icons';
 import { emptyState, ownerIcon, rowContent, textPair } from './ui/layout';
 import { contextMenu, menuButton, type MenuEntry } from './ui/menu';
 import { selectionList, splitView } from './ui/split-view';
+import { exportReminder, importButtons } from './owner-import-tour';
 import { setupExample } from './vault-onboarding';
 import { kindLabel, kindSymbol, type OwnerView, type Page } from './owner-controls';
-import { ownerCall } from './owner-transport';
+import { desktop, ownerCall } from './owner-transport';
 import { addMemory, changeMemory, changeSharing, memoryDetailView, removeMemory } from './memory-detail-view';
 import { formatDate, words, type MemoryDetail, type MemoryIndex } from './memory-library-copy';
 
@@ -31,6 +32,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   let filter: Filter = 'all';
   let sort: Sort = 'recent';
   let entries: MemoryIndex[] = [];
+  const remind = desktop ? [] : await exportReminder(view);
   let selected: string | undefined;
   let detail: ReturnType<typeof memoryDetailView> | undefined;
   let detailVersion = 0;
@@ -135,7 +137,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       const message = query ? t(`No results for “${search.control.value.trim()}”`, `Keine Ergebnisse für „${search.control.value.trim()}“`) :
         !entries.length ? copy.empty : t('No memories in this view.', 'In dieser Ansicht gibt es keine Erinnerungen.');
       listBody.append(emptyState(message));
-      if (!entries.length) listBody.append(actions(setupExample(view)));
+      if (!entries.length) listBody.append(actions(...(desktop ? [] : importButtons(view)), setupExample(view)), ...remind);
     } else if (items.length > limit) listBody.append(actions(button(copy.more, () => { limit += 80; refreshRows(); })));
   }
 

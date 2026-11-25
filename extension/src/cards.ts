@@ -57,6 +57,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean,
   function done({ remove }: AddedDetail, winner: HTMLButtonElement) {
     finished = true;
     preserveHeight(shell);
+    winner.hidden = false;
     complete(winner);
     for (const item of [always, control, footer]) if (item !== winner && !item.contains(winner)) item.hidden = true;
     title.removeAttribute('aria-description');

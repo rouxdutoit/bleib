@@ -39,6 +39,10 @@ export async function checkStyleOwnership() {
 export async function checkDesktopDesign(page, name, selector = 'body') {
   const issues = await page.locator(selector).evaluate((surface, tokens) => {
     const root = surface.getRootNode();
+    const guideIssues = [...root.querySelectorAll('.guide-outline:not([hidden])')].filter(node => {
+      const style = getComputedStyle(node);
+      return style.pointerEvents !== 'none' || node.getAttribute('aria-hidden') !== 'true';
+    }).map(() => 'guide outline must be decorative and pointer-transparent');
     const properties = getComputedStyle(surface);
     const variables = tokens.map(token => [token, properties.getPropertyValue(token).trim()]);
     const probe = document.createElement('span');
@@ -195,7 +199,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       }
     }
     buttonStyle.remove();
-    return { issues: [...new Set(issue)], fits: root instanceof ShadowRoot || document.documentElement.scrollWidth <= innerWidth };
+    return { issues: [...new Set([...guideIssues, ...issue])], fits: root instanceof ShadowRoot || document.documentElement.scrollWidth <= innerWidth };
   }, tokens);
   assert.equal(issues.fits, true, name + ' fits the viewport');
   assert.deepEqual(issues.issues, [], name);

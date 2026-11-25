@@ -1,6 +1,6 @@
 import { currentRecipient, matchesChat } from './chat-scope';
 import { chatShadow } from './ui/shadow';
-import { placeComposerBanner, placeComposerChip, duration } from './ui/position';
+import { placeComposerBanner, placeComposerChip, duration, guideOutline } from './ui/position';
 import { aboutMeChip, pill, savedCard, shareCard } from './cards';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { chatPanel as card, status } from './ui/layout';
@@ -12,6 +12,7 @@ import { draft, emptyDraft, prependDraft, undoPrefix } from './insert';
 import { fromExtension, reply, reportUrl, send, type Reply } from './messages';
 import { isMemorySettings, memoryGuide, memoryState } from './memory-guide';
 import { onConsentWithdrawn, providerTextAccess } from './provider-consent';
+import { importTourContent, insertTourDraft } from './import-tour-content';
 import { destination, surface } from './providers';
 
 type Target = { id: string; href: string; editor: HTMLElement };
@@ -24,7 +25,8 @@ function initialize(signal: AbortSignal) {
   const composerControl = element('div', '', 'composer-control');
   composerControl.lang = language;
   composerControl.hidden = true;
-  shadow.append(controls, composerControl);
+  const outline = guideOutline();
+  shadow.append(controls, composerControl, outline);
   document.documentElement.append(host);
   host.showPopover?.();
   let typed = new TypedDraft();
@@ -47,6 +49,11 @@ function initialize(signal: AbortSignal) {
   const documentKey = crypto.randomUUID();
   const request = (action: string, values: Record<string, unknown> = {}) =>
     signal.aborted ? Promise.resolve(reply('consent_required')) : send({ action, href: location.href, document: documentKey, recipient: currentRecipient(), ...values });
+
+  const tour = importTourContent(controls, outline, signal, (editor, text) => {
+    editing = true;
+    try { return insertTourDraft(editor, text); } finally { editing = false; }
+  }, (editor, text) => quietFill(editor, text, location.href));
 
   function show(message: string, ...buttons: HTMLElement[]) {
     controls.replaceChildren(status(message), ...buttons);
@@ -94,11 +101,13 @@ function initialize(signal: AbortSignal) {
       resting();
     } else if (route && isMemorySettings(route) && memoryState(route.site) !== observedMemory) resting();
     positionControls();
+    void tour.paint().then(positionControls);
   }
 
   function positionControls() {
     positionChip();
     positionBanner();
+    tour.position();
   }
 
   function positionBanner() {
@@ -197,6 +206,11 @@ function initialize(signal: AbortSignal) {
     }
     if (result.state === 'suggested' && result.ticket && result.pills?.length) {
       await offerChoice(route.site, editor, original, at, result);
+      if (tour.practice()) {
+        controls.querySelector('.chat-card')?.append(element('p', language === 'de'
+          ? '„Hinzufügen“ gilt einmal. Mit „Immer hinzufügen“ merkst du dir die Auswahl für diese KI.'
+          : 'Add is for this message. Always add remembers your choice for this AI.', 'secondary'), actions(tour.skip()));
+      }
     } else if (['locked', 'backup_required', 'storage_lost', 'storage_full'].includes(result.state)) {
       show(statusText(result.state), button(copy.wallet, async () => { await request('wallet'); }));
     }
@@ -250,13 +264,15 @@ function initialize(signal: AbortSignal) {
           controls.replaceChildren(offer.card);
           offer.done({ remove });
           offer.control.focus();
-          brief(offer.card, editor);
+          if (tour.practice()) offer.card.append(actions(tour.continued()));
+          else brief(offer.card, editor);
         }, dismiss);
         return;
       }
       const remove = insertChoice(editor, expected, outcome);
       if (!remove) return;
-      brief(offer.card, editor);
+      if (tour.practice()) offer.card.append(actions(tour.continued()));
+      else brief(offer.card, editor);
       return { remove };
     }, index => { void choose('remove', [index]); }, () => { void dismiss(); });
     awaitingDraft = true;
@@ -340,6 +356,7 @@ function initialize(signal: AbortSignal) {
   function onInput(event: Event) {
     if (editing || page.state !== 'chat' || event.target !== page.editor ||
         event instanceof InputEvent && event.isComposing) return;
+    if (tour.blocking()) { void tour.paint(); return; }
     shortcutDraft = undefined;
     if (insertion) positionChip();
     if (awaitingDraft) resting();

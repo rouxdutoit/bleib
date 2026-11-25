@@ -10,6 +10,7 @@ import { withProofDerivation } from './vault-crypto';
 import { VaultOwner } from './vault-owner';
 import { deriveInWorker, proofChannel, type DeriveKey } from './vault-proof';
 import { serveProof } from './vault-proof-port';
+import { handleTour, watchExport } from './import-tour-state';
 import { BrowserVault, memoryStorage } from './vault-session';
 
 const life = 10 * 60_000;
@@ -222,6 +223,11 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   const options = owned && url.pathname === '/options.html';
   const panel = options || owned && url.pathname === '/popup.html';
   const ownerTab = owned && url.pathname === '/owner.html' && sender.tab?.id !== undefined;
+  if (typeof message.action === 'string' && message.action.startsWith('tour-')) {
+    if (!['tour-exports', 'tour-export-dismiss', 'tour-clear', 'tour-open-export'].includes(message.action) &&
+        (!await vault.ready() || !(await vault.recovery())?.ready)) return reply('owner_locked');
+    return handleTour(message, sender, ownerTab, panel);
+  }
   if (ownerTab && message.action === 'provider-settings') {
     await chrome.runtime.openOptionsPage();
     return reply('opened');
@@ -232,6 +238,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   }
   if ((options || ownerTab) && message.action === 'consent-withdraw') {
     tickets.clear();
+    await chrome.storage.session.remove('importTourV1');
     await syncProviderScripts(false);
     await vault.renewConsent();
     return reply('consent_required');
@@ -313,3 +320,5 @@ chrome.commands.onCommand.addListener((command, tab) => {
     await chrome.tabs.sendMessage(active.id, { action: 'add-shortcut', href: active.url }, { frameId: 0 });
   })().catch(() => {});
 });
+
+chrome.downloads.onChanged.addListener(delta => { void watchExport(delta)?.catch(() => {}); });
