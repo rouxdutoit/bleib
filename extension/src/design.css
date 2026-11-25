@@ -122,7 +122,7 @@ button:active:not(.done), .action:active { opacity: 0.8; }
 .draft-preview summary { min-block-size: 44px; padding-block: 11px; cursor: pointer; }
 .draft-preview pre { margin-block-start: 6px; }
 .share-details, .save-details { gap: 6px; }
-.share-footer { min-block-size: 28px; }
+.share-footer, .save-offer .actions { min-block-size: 28px; }
 .share-footer .secondary { font-size: 13px; }
 .chat-card:has(.complete-action.done) .share-footer .secondary { min-block-size: 28px; display: grid; align-items: center; }
 .chat-card:has(.complete-action) .pill { background: var(--cell); }

@@ -1,5 +1,5 @@
 import { materialSymbol, type SymbolName } from './card-icons';
-import { complete, completeButton } from './cards';
+import { complete, completeButton, waitForCompletion } from './cards';
 import { actions, button, element } from './elements';
 import type { Reply } from './messages';
 import { kindLabels, type OwnerCopy } from './owner-copy';
@@ -108,6 +108,7 @@ export function doneAction(view: OwnerView, title: string, done: string, run: ()
     const reply = await run();
     if (!view.report(reply, output)) return;
     complete(control);
+    await waitForCompletion(control);
     await after?.(reply);
   });
   return control;

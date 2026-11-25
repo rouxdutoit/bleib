@@ -142,6 +142,7 @@ function initialize(signal: AbortSignal) {
     });
     const skip = button(copy.notNow, () => { resting(); editor.focus(); });
     const offer = card(copy.saveTitle, save, actions(pill(note, kind), skip));
+    offer.classList.add('save-offer');
     const title = offer.querySelector('.chat-title-text')!;
     offer.querySelector('h2')?.setAttribute('aria-live', 'polite');
     awaitingDraft = true;
