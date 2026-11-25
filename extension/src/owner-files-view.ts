@@ -1,3 +1,5 @@
+import { sharingDefaults } from './memory-review';
+import { words } from './memory-library-copy';
 import { unlockMethods } from './owner-unlock-settings';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
 import { backupReminder, type VaultStatus } from './vault-onboarding';
@@ -198,7 +200,20 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, vau
       primary: doneAction(view, copy.resetLearning, copy.learningReset, () => ownerCall({ action: 'reset-picker' })),
     }), copy.close).classList.add('settings-sheet');
   });
+  const defaults = await sharingDefaults(view);
+  if (!stage.isConnected) return;
+  const defaultsTitle = words(view.language, 'Sharing defaults', 'Standards fürs Teilen');
   rows.append(language, learning, backup, file, guides);
+  if (defaults.some(item => item.active)) {
+    rows.append(settingsDetailRow(defaultsTitle, 'defaults', () => {
+      dialog(view, defaultsTitle, () => defaults.filter(item => item.active).map(item => {
+        const label = `${item.name} · ${kindLabel(view, item.kind)}`;
+        const clear = doneAction(view, words(view.language, 'Remove default', 'Standard entfernen'), copy.saved,
+          () => ownerCall({ action: 'sharing-default', agent: item.id, kind: item.kind, choice: null }));
+        return actions(element('p', label), clear);
+      }), copy.close);
+    }));
+  }
   if (!desktop && vault) {
     const method = unlockMethods(view, vault);
     rows.append(method);

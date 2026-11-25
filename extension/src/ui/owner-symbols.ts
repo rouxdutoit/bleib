@@ -10,6 +10,7 @@ export const ownerSymbols = {
   settings: 'settings',
   language: 'language',
   suggestions: 'lightbulb',
+  defaults: 'tune',
   backup: 'settings_backup_restore',
   export: 'ios_share',
   providerMemory: 'history_toggle_off',

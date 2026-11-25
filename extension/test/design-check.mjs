@@ -58,11 +58,11 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
           fonts.add([style.fontSize, style.lineHeight, weight, style.letterSpacing === 'normal' ? '0px' : style.letterSpacing].join('/'));
         }
       }
-      if (/^--(?:space-|action-gap|section-gap|panel-inset|group-inset|row-(?:gap|inset)|field-(?:block-)?inset|divider-inset|menu-(?:item-)?inset|setup-action-gap|button-(?:block-inset|inline-inset|gap)|focus-width|rule|removable-inset)/u.test(name)) {
+      if (/^--(?:space-|action-gap|section-gap|panel-inset|group-inset|row-(?:gap|inset)|field-(?:block-)?inset|divider-inset|menu-(?:item-)?inset|setup-action-gap|button-(?:block-inset|inline-inset|gap)|memory-pill-(?:gap|inline-end)|focus-width|rule|removable-inset)/u.test(name)) {
         probe.style.paddingTop = value;
         spacing.add(style.paddingTop);
       }
-      if (/^--(?:target|row-height|menu-item-height|button-height)/u.test(name)) {
+      if (/^--(?:target|row-height|menu-item-height|button-height|memory-(?:search|row)-height)/u.test(name)) {
         probe.style.width = value;
         measures.add(parseFloat(style.width));
       }
@@ -83,7 +83,11 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       const label = node.getAttribute('aria-label') ?? node.textContent.trim().replace(/\s+/gu, ' ').slice(0, 55);
       issue.push(node.tagName.toLowerCase() + (node.className ? '.' + node.className : '') + ' “' + label + '” ' + reason);
     };
-    const visible = node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden';
+    const visible = node => {
+      const disclosure = node.closest('details:not([open])');
+      if (disclosure && !disclosure.querySelector(':scope > summary')?.contains(node)) return false;
+      return node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden';
+    };
     const expected = Object.fromEntries(variables.map(([token, value]) => [token.slice(2), value]));
     const buttonStyle = document.createElement('span');
     buttonStyle.hidden = true;
@@ -96,14 +100,14 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       'minBlockSize', 'paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight', 'columnGap'];
     const checkButton = (control, style) => {
       if (style.fontWeight !== expected['weight-medium']) found(control, 'button label weight ' + style.fontWeight);
-      if (control.matches('.owner-cell, .nav-item, .menu-item')) return;
-      const iconOnly = control.matches('.close, .import-remove');
+      if (control.matches('.owner-cell, .nav-item, .menu-item, .category-pill')) return;
+      const iconOnly = control.matches('.close, .import-remove, .search-clear, .memory-add');
       if (!iconOnly) {
         for (const name of buttonMetrics) {
           if (style[name] !== reference[name]) found(control, `button ${name} ${style[name]} expected ${reference[name]}`);
         }
       }
-      for (const icon of [...control.querySelectorAll('svg')].filter(visible)) {
+      for (const icon of [...control.querySelectorAll('svg')].filter(icon => visible(icon) && !icon.closest('.done-label[aria-hidden=true]'))) {
         const box = icon.getBoundingClientRect();
         const size = parseFloat(reference.width);
         if (!icon.matches('.button-icon') || Math.abs(box.height - size) > 0.01 || Math.abs(box.width - size) > 0.01) {

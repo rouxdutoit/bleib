@@ -3,16 +3,25 @@ import { downChevron } from './icons';
 import { duration } from './position';
 import { anchoredPopover } from './popover';
 
-type Item = { label: string; run: () => void | Promise<void>; checked?: boolean; disabled?: boolean; destructive?: boolean };
-type Entry = Item | 'separator';
+type Item = { label: string; run?: () => void | Promise<void>; checked?: boolean; disabled?: boolean; destructive?: boolean; submenu?: Entry[] };
+export type MenuEntry = Item | 'separator' | { heading: string };
+type Entry = MenuEntry;
 
-function menuItem(entry: Entry, dismiss: () => void) {
+function menuItem(entry: Entry, dismiss: () => void, sub: (items: Entry[]) => void) {
   if (entry === 'separator') {
     const divider = element('div', '', 'menu-separator');
     divider.setAttribute('role', 'separator');
     return divider;
   }
-  const control = button('', async () => { dismiss(); await entry.run(); });
+  if ('heading' in entry) {
+    const title = element('div', entry.heading, 'menu-heading');
+    title.setAttribute('role', 'presentation');
+    return title;
+  }
+  const control = button('', async () => {
+    if (entry.submenu) sub(entry.submenu);
+    else { dismiss(); await entry.run?.(); }
+  });
   control.classList.add('menu-item');
   control.tabIndex = -1;
   control.disabled = entry.disabled ?? false;
@@ -22,6 +31,17 @@ function menuItem(entry: Entry, dismiss: () => void) {
   const check = element('span', entry.checked ? '✓' : '', 'menu-check');
   check.setAttribute('aria-hidden', 'true');
   control.append(check, element('span', entry.label, 'menu-label'));
+  if (entry.submenu) {
+    control.setAttribute('aria-haspopup', 'menu');
+    const arrow = element('span', '›', 'menu-submenu');
+    arrow.setAttribute('aria-hidden', 'true');
+    control.append(arrow);
+    control.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowRight' || control.disabled) return;
+      event.preventDefault();
+      sub(entry.submenu!);
+    });
+  }
   return control;
 }
 
@@ -36,8 +56,19 @@ export function menuButton(label: string, entries: Entry[], accessibleName = lab
   trigger.setAttribute('aria-haspopup', 'menu');
   trigger.setAttribute('aria-expanded', 'false');
   trigger.setAttribute('aria-controls', panel.id);
-  const items = entries.map(entry => menuItem(entry, () => close(true)));
-  const enabled = items.filter(item => item instanceof HTMLButtonElement && !item.disabled);
+  let enabled: HTMLButtonElement[] = [];
+  let parentLabel: string | undefined;
+  function render(items: Entry[]) {
+    const controls = items.map(entry => menuItem(entry, () => close(true), submenu => {
+      parentLabel = typeof entry === 'object' && 'label' in entry ? entry.label : undefined;
+      render(submenu);
+      enabled.find(control => control.getAttribute('aria-checked') === 'true')?.focus();
+      if (!panel.contains(document.activeElement)) enabled[0]?.focus();
+    }));
+    enabled = controls.filter((item): item is HTMLButtonElement => item instanceof HTMLButtonElement && !item.disabled);
+    resetTypeahead();
+    panel.replaceChildren(...controls);
+  }
   let anchor: HTMLElement = trigger;
 
   function close(restoreFocus: boolean) {
@@ -48,6 +79,8 @@ export function menuButton(label: string, entries: Entry[], accessibleName = lab
   }
 
   function open(last = false, source: HTMLElement = trigger) {
+    parentLabel = undefined;
+    render(entries);
     if (!enabled.length) return;
     anchor = source;
     resetTypeahead();
@@ -57,7 +90,14 @@ export function menuButton(label: string, entries: Entry[], accessibleName = lab
     (last ? enabled.at(-1) : checked ?? enabled[0])?.focus({ preventScroll: true });
   }
 
-  panel.append(...items);
+  panel.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowLeft' || !parentLabel) return;
+    event.preventDefault();
+    const selected = parentLabel;
+    parentLabel = undefined;
+    render(entries);
+    enabled.find(control => control.querySelector('.menu-label')?.textContent === selected)?.focus();
+  });
   root.append(trigger, panel);
   panel.addEventListener('toggle', () => trigger.setAttribute('aria-expanded', String(popover.isOpen())));
   root.addEventListener('focusout', event => {
@@ -68,7 +108,7 @@ export function menuButton(label: string, entries: Entry[], accessibleName = lab
     event.preventDefault();
     open(event.key === 'ArrowUp');
   });
-  const resetTypeahead = menuKeys(panel, enabled, close);
+  const resetTypeahead = menuKeys(panel, () => enabled, close);
   return { root, trigger, open };
 }
 
@@ -80,7 +120,7 @@ function arrowIndex(key: string, current: number, length: number) {
   return undefined;
 }
 
-function menuKeys(panel: HTMLElement, enabled: HTMLElement[], close: (restore: boolean) => void) {
+function menuKeys(panel: HTMLElement, items: () => HTMLElement[], close: (restore: boolean) => void) {
   let previous = '';
   let lastKey = 0;
   panel.addEventListener('keydown', event => {
@@ -89,6 +129,7 @@ function menuKeys(panel: HTMLElement, enabled: HTMLElement[], close: (restore: b
       close(true);
       return;
     }
+    const enabled = items();
     const index = enabled.findIndex(control => control === event.target);
     const next = arrowIndex(event.key, index, enabled.length);
     if (next !== undefined) {
@@ -108,11 +149,11 @@ function menuKeys(panel: HTMLElement, enabled: HTMLElement[], close: (restore: b
   return () => { previous = ''; };
 }
 
-export function contextMenu(source: HTMLElement, menu: ReturnType<typeof menuButton>) {
+export function contextMenu(source: HTMLElement, open: (source: HTMLElement) => void) {
   function show(event: MouseEvent | KeyboardEvent) {
     if (!event.isTrusted) return;
     event.preventDefault();
-    menu.open(false, source);
+    open(source);
   }
   source.addEventListener('contextmenu', show);
   source.addEventListener('keydown', event => {

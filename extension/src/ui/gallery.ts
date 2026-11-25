@@ -1,11 +1,12 @@
+import { selectionList, splitView } from './split-view';
 import { actions, button, element, link } from './elements';
 import { complete, completeButton } from './button-state';
 import { showDialog } from './dialog';
 import { filePicker } from './file-picker';
-import { alert, field, input, password, progress, radioGroup, searchField, select, symbolPill } from './forms';
+import { alert, field, input, password, progress, radioGroup, searchField, categoryPill, select, symbolPill } from './forms';
 import { ownerSymbol } from './owner-symbols';
 import { mark } from './icons';
-import { disclosureRow, emptyState, panel, rowContent, rowList, status, textPair, windowLayout } from './layout';
+import { disclosureRow, emptyState, ownerIcon, panel, rowContent, rowList, status, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
 import { contextMenu, menuButton } from './menu';
 
@@ -81,7 +82,7 @@ function menuStates() {
     { label: text('Unavailable', 'Nicht verfügbar'), disabled: true, run: () => {} },
     { label: text('Delete…', 'Löschen …'), destructive: true, run: () => { output.textContent = text('Delete selected.', 'Löschen gewählt.'); } },
   ]);
-  contextMenu(options.trigger, options);
+  contextMenu(options.trigger, source => options.open(false, source));
   const hint = element('p', text('Right-click Other options to open its context menu.', 'Öffne das Kontextmenü mit einem Rechtsklick auf Weitere Optionen.'));
   const popover = popoverButton(text('About receipts', 'Über Belege'), [
     element('p', text('A receipt shows what an AI received.', 'Im Beleg steht, was eine KI erhalten hat.')),
@@ -124,9 +125,34 @@ function displayStates() {
   ];
 }
 
+function splitStates() {
+  const split = splitView(text('Example list', 'Beispielliste'), text('Example detail', 'Beispieldetails'));
+  const filter = categoryPill(text('Food', 'Essen'), 1, true, () => {}, 'restaurant');
+  const pills = element('div', '', 'category-pills');
+  pills.append(filter);
+  const name = text('I like tea.', 'Ich mag Tee.');
+  const heading = element('h2', name, 'memory-detail-title');
+  const select = () => {
+    choice.setAttribute('aria-pressed', 'true');
+    split.showDetail(true);
+    split.detail.replaceChildren(heading);
+  };
+  const list = selectionList(select, select);
+  const choice = button('', select);
+  choice.classList.add('memory-choice');
+  choice.setAttribute('aria-pressed', 'false');
+  const row = element('li', '', 'memory-row');
+  row.append(rowContent(choice, ownerIcon('restaurant'), textPair(name)));
+  list.append(row);
+  split.list.append(pills, list);
+  split.detail.append(emptyState(text('Select a memory', 'Wähle eine Erinnerung')));
+  return split.root;
+}
+
 group('buttons', text('Buttons', 'Tasten'), ...buttonStates());
 group('fields', text('Fields and selection', 'Felder und Auswahl'), ...formStates());
 group('menus', text('Menus and popovers', 'Menüs und Einblendungen'), ...menuStates());
 group('dialogs', text('Sheets, alerts and files', 'Dialoge, Warnungen und Dateien'), ...sheetStates());
 group('display', text('Lists and status', 'Listen und Status'), ...displayStates());
+group('split-example', text('Split view', 'Geteilte Ansicht'), splitStates());
 windowLayout(app, toolbar, nav, content);

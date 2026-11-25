@@ -58,6 +58,9 @@ try {
       const misaligned = await page.addStyleTag({ content: '.menu-trigger .button-icon { transform: translateY(1px); }' });
       await assert.rejects(checkDesktopDesign(page, 'misaligned button icon'), /button icon optical centre differs by over 0.5 px/u);
       await misaligned.evaluate(node => node.remove());
+      const oversize = await page.addStyleTag({ content: '#split-example .split-view { --memory-list-width: 400px; }' });
+      await assert.rejects(checkDesktopDesign(page, 'oversize memory pane'), /requires a 320–380 px list/u);
+      await oversize.evaluate(node => node.remove());
       const primary = page.locator('#buttons .primary').first();
       const before = await primary.boundingBox();
       const checkHover = () => primary.evaluate(node => {

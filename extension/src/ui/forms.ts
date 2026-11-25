@@ -1,6 +1,6 @@
-import { materialSymbol, type SymbolName } from './icons';
+import { closeGlyph, materialSymbol, type SymbolName } from './icons';
 import { ownerIcon } from './layout';
-import { element } from './elements';
+import { button, element, iconButton } from './elements';
 
 export function section(title: string, ...items: HTMLElement[]) {
   const card = element('section', '', 'card');
@@ -61,6 +61,7 @@ export function select(choices: [string, string][], value: string) {
 
 export function symbolPill(label: string, symbol?: SymbolName) {
   const pill = element('span', '', 'pill');
+  pill.dataset.ui = 'pill';
   if (symbol) {
     const icon = materialSymbol(symbol);
     icon.classList.add('symbol');
@@ -93,11 +94,34 @@ export function radioGroup(label: string, name: string, choices: readonly (reado
   return group;
 }
 
-export function searchField(label: string, maximum = 120) {
+export function searchField(label: string, maximum = 120, clearLabel?: string) {
   const control = input('', 'search', maximum);
   control.placeholder = label;
   control.setAttribute('aria-label', label);
   const root = element('div', '', 'search-field');
   root.append(ownerIcon('search'), control);
+  if (clearLabel) {
+    const clear = iconButton(clearLabel, closeGlyph(), () => {
+      control.value = '';
+      control.dispatchEvent(new Event('input', { bubbles: true }));
+      control.focus();
+    });
+    root.classList.add('clearable-search');
+    clear.classList.add('search-clear');
+    clear.hidden = true;
+    control.addEventListener('input', () => { clear.hidden = !control.value; });
+    root.append(clear);
+  }
   return { root, control };
+}
+
+
+export function categoryPill(label: string, count: number, selected: boolean, change: () => void, symbol?: SymbolName) {
+  const control = button('', change);
+  control.classList.add('category-pill');
+  control.setAttribute('aria-pressed', String(selected));
+  const pill = symbolPill(label, symbol);
+  pill.append(element('span', String(count), 'pill-count'));
+  control.append(pill);
+  return control;
 }

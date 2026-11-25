@@ -69,6 +69,16 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--toolbar-height` | `3.5rem` |
 | `--window-gutter` | `var(--space-8)` |
 | `--z-toolbar` | `2` |
+| `--memory-list-width` | `22rem` |
+| `--memory-row-height` | `var(--button-height)` |
+| `--memory-search-height` | `2.25rem` |
+| `--memory-detail-width` | `42rem` |
+| `--split-compact` | `0`, `1` |
+| `--memory-pill-gap` | `.3125rem` |
+| `--memory-pill-inline-end` | `.625rem` |
+| `--memory-pill-icon` | `var(--button-icon-size)` |
+| `--memory-nudge-gap` | `var(--space-2)` |
+| `--memory-toolbar-icon-target` | `var(--button-height)` |
 | `--owner-glyph` | `1.125rem` |
 | `--row-inset` | `var(--space-4)` |
 | `--row-gap` | `var(--space-3)` |

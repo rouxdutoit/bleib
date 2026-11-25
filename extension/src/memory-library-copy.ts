@@ -1,0 +1,22 @@
+import type { Entry } from '../../wallet/src/domain';
+import type { MemoryCategory, SharingChoice } from '../../wallet/src/memory-assistance';
+
+export const words = (language: 'en' | 'de', en: string, de: string) => language === 'de' ? de : en;
+export type MemoryIndex = Entry & { privateEntry: boolean; lastUsed?: string; automaticFor?: string[] };
+export type SharingRow = { id: string; name: string; allowed: boolean; choice: SharingChoice; override?: SharingChoice };
+export type MemoryDetail = Entry & {
+  body: string; created: string; origin?: string; source?: string;
+  privateEntry: boolean; fixedPrivacy: boolean;
+  choices: SharingRow[];
+  history: { time: string; agent: string; id: string }[];
+};
+
+export function storedCategory(category: MemoryCategory) {
+  if (category === 'food' || category === 'travel') return { kind: 'preferences' as const, category };
+  return { kind: category, category: undefined };
+}
+
+export function formatDate(value: string, language: 'en' | 'de') {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(date) : '';
+}

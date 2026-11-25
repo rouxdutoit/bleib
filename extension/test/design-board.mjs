@@ -40,7 +40,16 @@ const sections = [
   'Primary, secondary and plain capsule buttons; Bilingual fields; Menu type-ahead and Escape; Both appearances'],
 ];
 
+if (run(root) === 'AO') sections.unshift(
+  ['Your bleib', 'extension/owner', ['memories', 'memory-category', 'memory-search', 'memory-meaning-search',
+    'memory-no-results', 'memory-detail', 'memory-context', 'memory-sort', 'edit', 'memory-new', 'memory-delete',
+    'memory-empty', 'memory-collapsed', 'duplicate-review', 'learned-default', 'memory-nudge'], 'passwords',
+  '352 px list and independent details; 44 px compact rows; No desktop disclosure chevrons; One selected category; Local assistance and undo'],
+);
+
 const sources = {
+  passwords: ['Apple Passwords guide and artwork', 'https://support.apple.com/en-au/guide/passwords/mchl901b1b95/3.0/mac/27',
+    'Public reference for the three-pane layout, search, sort, selection and editable detail.', 'apple-passwords.png'],
   setup: ['Setup Assistant and Apple Account', 'https://support.apple.com/guide/macbook-pro/set-up-your-mac-apd831707cb3/2026/mac/27',
     'Apple Account Sign In measured 17/20 at 44 px. Setup Assistant shows discrete choices.', 'apple-account.png'],
   sheets: ['Mac sheets and iCloud', hig + 'sheets', 'Centered window-modal sheet. iCloud Sign In measured 19/20 at 44 px.', 'apple-icloud.png'],
@@ -77,12 +86,20 @@ function preview(file, label, missing) {
 }
 function variants(folder, state) {
   const previews = [];
-  for (const width of [1280, 1440, 360]) for (const locale of ['en-US', 'de-DE']) for (const color of ['light', 'dark']) {
+  const comparePasswords = run(root) === 'AO' && folder === 'extension/owner' &&
+    (/^(?:memory-|memories$|edit$|duplicate-review$|learned-default$)/u).test(state);
+  const widths = comparePasswords ? state === 'memory-collapsed' ? [360] : [1280, 1440] : [1280, 1440, 360];
+  for (const width of widths) for (const locale of ['en-US', 'de-DE']) for (const color of ['light', 'dark']) {
     const after = image(folder, locale, color, state, width, 'after');
-    const before = image(folder, locale, color, state, width, 'before');
-    const baseline = folder !== 'gallery' ? `<figure><figcaption>${baselineLabel}</figcaption>${preview(before, 'Before', 'Baseline capture unavailable for this variant.')}</figure>` : '';
+    const exact = image(folder, locale, color, state, width, 'before');
+    const before = exact || comparePasswords && image(folder, locale, color, 'memories', width, 'before');
+    const label = before && !exact ? baselineLabel + ' · full list' : baselineLabel;
+    const reference = 'references/apple-passwords.png';
+    const third = comparePasswords && existsSync(join(root, reference)) ?
+      '<figure><figcaption>Apple Passwords · reference</figcaption>' + preview(reference, 'Apple Passwords public support screenshot', '') + '</figure>' : '';
+    const baseline = folder !== 'gallery' ? `<figure><figcaption>${label}</figcaption>${preview(before, 'Before', 'Baseline capture unavailable for this variant.')}</figure>` : '';
     previews.push(`<details><summary>${locale} · ${color} · ${width} px</summary><div class="board-pair">
-      ${baseline}
+      ${third}${baseline}
       <figure><figcaption>${currentLabel}</figcaption>${preview(after, 'After', 'Capture unavailable for this variant.')}</figure></div></details>`);
   }
   return previews.join('\n');
@@ -90,13 +107,17 @@ function variants(folder, state) {
 
 const content = sections.map(([title, folder, states, source, checks], index) => {
   const [label, url, measurement, sourceImage] = sources[source];
-  const referenceRoot = comparison ? resolve(comparison, '..', 'references') : join(root, 'references');
+  const referenceRoot = source === 'passwords' ? join(root, 'references') : comparison ? resolve(comparison, '..', 'references') : join(root, 'references');
   const referencePath = sourceImage && [referenceRoot, resolve(root, '..', 'ak', 'references')]
     .map(directory => join(directory, sourceImage)).find(existsSync);
   const file = referencePath && relative(root, referencePath);
   return `<section id="surface-${index}"><h2>${title}</h2>
     <p>${measurement} <a href="${url}">${label}</a></p>
     ${file ? preview(file, label, '') : ''}
+    ${source === 'passwords' && existsSync(join(root, 'references/bitwarden-desktop.jpg')) ?
+      preview('references/bitwarden-desktop.jpg', 'Bitwarden desktop official guide', '') : ''}
+    ${source === 'passwords' && existsSync(join(root, 'references/bitwarden-web.jpg')) ?
+      preview('references/bitwarden-web.jpg', 'Bitwarden web vault official guide', '') : ''}
     <ul>${checks.split('; ').map(check => `<li>${check}</li>`).join('')}</ul>
     ${states.map(state => `<h3>${state.replaceAll('-', ' ')}</h3>${variants(folder, state)}`).join('')}
     </section>`;

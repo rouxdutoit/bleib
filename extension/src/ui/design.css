@@ -74,6 +74,16 @@
   --toolbar-height: 3.5rem;
   --window-gutter: var(--space-8);
   --z-toolbar: 2;
+  --memory-list-width: 22rem;
+  --memory-row-height: var(--button-height);
+  --memory-search-height: 2.25rem;
+  --memory-detail-width: 42rem;
+  --split-compact: 0;
+  --memory-pill-gap: .3125rem;
+  --memory-pill-inline-end: .625rem;
+  --memory-pill-icon: var(--button-icon-size);
+  --memory-nudge-gap: var(--space-2);
+  --memory-toolbar-icon-target: var(--button-height);
   --owner-glyph: 1.125rem;
   --row-inset: var(--space-4);
   --row-gap: var(--space-3);
@@ -928,3 +938,118 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 @keyframes spin { to { transform: rotate(var(--full-turn)); } }
 
 .popover-panel[popover]:not(:popover-open) { display: none; }
+
+
+/* The memory library keeps the controls and selection with the list. */
+.owner .memory-workspace { gap: 0; }
+.split-view {
+  display: grid;
+  grid-template-columns: var(--memory-list-width) minmax(0, 1fr);
+  min-inline-size: 0;
+  min-block-size: calc(100dvh - var(--toolbar-height));
+  background: var(--card);
+}
+.owner-unlocked > .memory-workspace { padding: 0; }
+.memory-workspace > :is(.notice, .status-banner) { padding-inline: var(--window-gutter); }
+.split-list {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  min-block-size: 0;
+  border-inline-end: var(--rule) solid var(--line);
+  background: var(--cell);
+}
+.memory-list-header { padding: var(--space-3); border-block-end: var(--rule) solid var(--line); }
+.memory-list-header > .actions { flex-wrap: nowrap; }
+.memory-list-header .search-field { flex: 1; min-inline-size: 0; }
+.clearable-search input {
+  min-block-size: var(--memory-search-height);
+  border-radius: var(--capsule);
+  padding-inline-end: var(--space-10);
+}
+.clearable-search input::-webkit-search-cancel-button { display: none; }
+.search-clear {
+  position: absolute;
+  inset-inline-end: var(--space-2);
+  padding: 0;
+  min-block-size: var(--target-accessory);
+  inline-size: var(--target-accessory);
+  background: transparent;
+  backdrop-filter: none;
+}
+.memory-add { inline-size: var(--memory-toolbar-icon-target); padding: 0; }
+.memory-filters { display: flex; align-items: center; min-inline-size: 0; gap: var(--space-2); }
+.category-pills {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: var(--space-1);
+}
+.category-pill {
+  padding: 0;
+  min-block-size: var(--target);
+  flex: none;
+  background: transparent;
+  backdrop-filter: none;
+}
+.category-pill .pill {
+  font-weight: var(--weight-medium);
+  gap: var(--memory-pill-gap);
+  padding-inline: var(--space-2) var(--memory-pill-inline-end);
+  white-space: nowrap;
+}
+.category-pill .symbol { inline-size: var(--memory-pill-icon); block-size: var(--memory-pill-icon); }
+.category-pill[aria-pressed="true"] .pill { background: var(--selection-fill); color: var(--selection-ink); }
+.category-pill[aria-pressed="true"] .symbol { color: inherit; }
+.pill-count { font-variant-numeric: tabular-nums; }
+.menu-heading { padding: var(--space-1) var(--menu-item-inset); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.menu-items button:has(.menu-submenu) { grid-template-columns: var(--space-3) minmax(0, 1fr) auto; }
+.menu-submenu { margin-inline-start: var(--space-2); }
+.menu-items { max-block-size: var(--dialog-max-height); overflow: auto; }
+.split-detail { min-inline-size: 0; min-block-size: 0; padding: var(--panel-inset) var(--window-gutter); }
+.memory-detail-content { display: grid; align-content: start; gap: var(--section-gap); max-inline-size: var(--memory-detail-width); }
+.owner h2.memory-detail-title { font: var(--type-large-title); letter-spacing: var(--track-large-title); }
+.memory-detail-title:focus { outline: none; }
+.memory-detail-section { display: grid; gap: var(--space-2); border-block-start: var(--rule) solid var(--line); padding-block-start: var(--space-3); }
+.memory-detail-section .check { justify-self: start; flex-direction: row; gap: var(--space-3); }
+.memory-detail-section .memory-original { font: var(--type-instructions); letter-spacing: var(--track-instructions); }
+.memory-detail-toolbar { justify-content: end; }
+.memory-detail-empty { margin-block: var(--space-12); text-align: center; }
+.memory-sharing-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.memory-prefill { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.memory-nudge { display: flex; align-items: center; flex-wrap: wrap; gap: var(--memory-nudge-gap); }
+.memory-nudge:empty, .memory-context:empty { display: none; }
+.memory-list-body { overflow: auto; min-inline-size: 0; padding: var(--space-2); min-block-size: 0; }
+.owner .selection-list { background: transparent; }
+.owner .selection-list > *::before { display: none; }
+.owner button.memory-choice {
+  min-block-size: var(--memory-row-height);
+  border-radius: var(--radius-control);
+  padding-block: var(--space-1);
+}
+.owner .memory-choice .cell-copy { overflow: hidden; }
+.owner .memory-choice .cell-copy > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.owner .memory-choice[aria-pressed="true"] { background: var(--selection-fill); color: var(--selection-ink); }
+.owner .memory-choice[aria-pressed="true"] .secondary { color: inherit; }
+.split-back { display: none; }
+@media (min-width: 60em) {
+  .split-view { block-size: calc(100dvh - var(--toolbar-height)); }
+  .split-detail { overflow: auto; }
+}
+@media (max-width: 59.999em) {
+  .split-view {
+    --split-compact: 1;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .split-list { border-inline-end: 0; }
+  .split-view:not(.split-has-selection) .split-detail,
+  .split-view.split-has-selection .split-list { display: none; }
+  .split-back { display: inline-flex; margin-inline-end: auto; }
+}
+.pill-menu-trigger { background: var(--fill); }
+.tidy-preview { margin: 0; padding-inline-start: var(--space-5); overflow-wrap: anywhere; }
+#split-example { grid-column: 1 / -1; }
+#split-example .split-view { block-size: auto; min-block-size: var(--toolbar-height); }

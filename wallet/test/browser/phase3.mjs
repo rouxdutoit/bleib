@@ -63,7 +63,6 @@ async function desktopBridge(page, home, files) {
 async function auditGerman(page, width, wallet, credential) {
   const nav = name => page.locator('nav').getByRole('button', { name, exact: true });
   const control = name => page.getByRole('button', { name, exact: true });
-  const dialog = () => page.locator('dialog[open]');
   const language = async (settings, choice) => {
     await nav(settings).click();
     await page.locator('.language-menu .menu-trigger').press('Enter');
@@ -83,7 +82,7 @@ async function auditGerman(page, width, wallet, credential) {
   await memory.waitFor();
   await audit(page, width, 'Memories');
   await memory.press('Enter');
-  await dialog().getByRole('button', { name: 'Bearbeiten', exact: true }).press('Enter');
+  await page.locator('.split-detail').getByRole('button', { name: 'Bearbeiten', exact: true }).press('Enter');
   await audit(page, width, 'Memory editor');
   await page.keyboard.press('Escape');
   await nav('Belege').click();
@@ -212,18 +211,16 @@ async function check(browser, width, colorScheme) {
     await audit(page, width, 'Memories');
     const memory = page.locator('.memory-row').getByRole('button', { name: /^Tastes/ });
     await memory.press('Enter');
-    await pop('Edit').press('Enter');
-    await dialog().getByLabel('Memory', { exact: true }).fill('The new tea is mint. <script>not markup</script>');
+    const details = page.locator('.split-detail');
+    await details.getByRole('button', { name: 'Edit', exact: true }).press('Enter');
+    await details.getByLabel('Memory', { exact: true }).fill('The new tea is mint. <script>not markup</script>');
     await audit(page, width, 'Memory editor');
-    await pop('Save').click();
-    await pop('Saved').waitFor();
-    const previousRow = await memory.elementHandle();
-    await pop('Close').click();
-    await previousRow.waitForElementState('hidden');
-    await memory.press('Enter');
-    await dialog().getByText('The new tea is mint. <script>not markup</script>', { exact: true }).waitFor();
-    await pop('Delete').click();
+    await details.getByRole('button', { name: 'Done', exact: true }).click();
+    await details.getByText('The new tea is mint. <script>not markup</script>', { exact: true }).waitFor();
+    await details.getByRole('button', { name: 'Delete', exact: true }).click();
+    await dialog().getByRole('button', { name: 'Delete', exact: true }).click();
     await control('Undo').click();
+    if (width === 360) await page.locator('.split-back').click();
     await memory.waitFor();
 
     await wallet.propose(credential, { kind: 'preferences', content: 'I prefer mint tea.', reason: 'Use it for the next menu.' });

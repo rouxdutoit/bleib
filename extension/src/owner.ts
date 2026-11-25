@@ -2,7 +2,7 @@ import { primeVault } from './vault-db';
 import { offerModelHost } from './model-host';
 import { offerPasskey } from './passkey';
 import { vaultUnlockControls } from './vault-lock-view';
-import { backupReminder, establishRecovery, welcome, type VaultStatus } from './vault-onboarding';
+import { establishRecovery, welcome, type VaultStatus } from './vault-onboarding';
 import { vaultCopy, vaultError } from './vault-copy';
 import { mark } from './ui/icons';
 import { actions, button, buttonIconLabel, element } from './ui/elements';
@@ -10,7 +10,8 @@ import type { Reply } from './messages';
 import { deutsch, english } from './owner-copy';
 import { type Language, type OwnerView } from './owner-controls';
 import { alert, progress } from './ui/forms';
-import { memories, review } from './owner-memories';
+import { review } from './owner-memories';
+import { memories, type LibraryOptions } from './owner-library';
 import { ais, approvals } from './owner-sharing';
 import { receipts, settings } from './owner-files-view';
 import { menuButton } from './ui/menu';
@@ -29,6 +30,8 @@ let revision = 0;
 let info: HTMLElement;
 let flash: HTMLElement;
 let locale = '';
+let libraryShortcuts: ((event: KeyboardEvent) => void) | undefined;
+app.addEventListener('keydown', event => libraryShortcuts?.(event));
 const languageKey = 'bleib-owner-language';
 
 function language(): Language {
@@ -133,6 +136,7 @@ async function hideMemories(reply?: Reply) {
 }
 
 async function render() {
+  libraryShortcuts = undefined;
   const version = ++revision;
   const stage = element('div', '', 'workspace');
   const view = setupView(stage, version);
@@ -189,15 +193,20 @@ async function render() {
   windowLayout(app, header, nav, stage);
   title.focus();
   switch (current) {
-    case 'your':
+    case 'your': {
+      let nudge: LibraryOptions['nudge'];
       if (vault) {
-        stage.append(backupReminder(view, vault.backupAt));
         if ((await ownerMessage({ action: 'consent-status' })).state === 'consent_required') {
-          stage.append(actions(button(vaultCopy(view.language).enable, async () => { await ownerMessage({ action: 'provider-settings' }); })));
+          nudge = { key: 'provider-access', text: vaultCopy(view.language).enable,
+            action: () => { void ownerMessage({ action: 'provider-settings' }); } };
+        } else if (vault.backupAt && Date.now() - vault.backupAt >= 30 * 86_400_000) {
+          nudge = { key: 'backup-' + vault.backupAt, text: view.language === 'de' ?
+            'Deine letzte Sicherung ist über 30 Tage alt.' : 'Your last backup is over 30 days old.' };
         }
       }
-      if (revision === version) await memories(view);
+      if (revision === version) await memories(view, { receipts: () => navigate('receipts'), nudge, shortcuts: handler => { libraryShortcuts = handler; } });
       break;
+    }
     case 'review': await review(view); break;
     case 'approvals': await approvals(view, selected, vault); break;
     case 'ais': await ais(view); break;
@@ -233,7 +242,7 @@ async function start() {
   if (status.state === 'offline' || status.state === 'host_missing') info.textContent = language() === 'de' ? deutsch.offline : english.offline;
   window.setInterval(() => { void checkLock(); }, 3000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkLock(); });
-  window.addEventListener('pagehide', () => { endSession(); recoveryKit = undefined; unlocked = false; app.replaceChildren(); closeDialogs(); });
+  window.addEventListener('pagehide', () => { libraryShortcuts = undefined; endSession(); recoveryKit = undefined; unlocked = false; app.replaceChildren(); closeDialogs(); });
   window.addEventListener('pageshow', event => { if (event.persisted) void render(); });
 }
 

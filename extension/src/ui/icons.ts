@@ -288,3 +288,9 @@ export function closeGlyph() {
   image.classList.add('button-stroke');
   return image;
 }
+
+export function plusGlyph() {
+  const { image } = svg('0 0 24 24', 'M5 12h14M12 5v14');
+  image.classList.add('button-stroke');
+  return image;
+}

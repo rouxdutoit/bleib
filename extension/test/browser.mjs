@@ -87,6 +87,20 @@ async function localWallet(locale, target) {
   await ownerTab.getByRole('button', { name: de ? 'Paket speichern' : 'Save Recovery Kit' }).click();
   await ownerTab.getByRole('button', { name: de ? 'Ich habe beide Dateien gespeichert' : 'I saved both files' }).click();
   await ownerTab.getByRole('navigation').waitFor();
+  if (selected && ['owner', locale].includes(selected)) {
+    await ownerTab.getByText(de ? 'Wähle eine Erinnerung' : 'Select a memory', { exact: true }).waitFor();
+    for (const [width, height] of reviewSizes) for (const color of ['light', 'dark']) {
+      await ownerTab.setViewportSize({ width, height });
+      await axe(ownerTab, `owner empty ${locale}`, width, color);
+      await ownerTab.screenshot({ path: join(artifacts, 'owner', `${locale}-${color}-memory-nudge-${width}.png`) });
+    }
+    await ownerTab.locator('.memory-nudge button.plain').click();
+    for (const [width, height] of reviewSizes) for (const color of ['light', 'dark']) {
+      await ownerTab.setViewportSize({ width, height });
+      await axe(ownerTab, `owner empty with nudge dismissed ${locale}`, width, color);
+      await ownerTab.screenshot({ path: join(artifacts, 'owner', `${locale}-${color}-memory-empty-${width}.png`) });
+    }
+  }
 }
 
 async function launch(locale) {
@@ -936,7 +950,9 @@ async function ownerScreens(t, locale, options) {
   const page = await pageAt(base + '/owner.html');
   const de = locale === 'de-DE';
   const photo = async name => {
-    for (const [width] of reviewSizes) for (const color of ['light', 'dark']) {
+    const newState = /^(?:memory-(?!detail$|search$)|learned-default$|duplicate-review$)/u.test(name);
+    const sizes = reviewSizes.filter(([width]) => name === 'memory-collapsed' ? width === 360 : !newState || width !== 360);
+    for (const [width] of sizes) for (const color of ['light', 'dark']) {
       await axe(page, `owner ${name} ${locale}`, width, color);
       await page.evaluate(() => {
         const active = document.activeElement;
@@ -976,19 +992,51 @@ async function ownerScreens(t, locale, options) {
   assert.equal(await control(t.owner.edit).count(), 0);
   assert.equal(await control(de ? 'Alles löschen' : 'Delete everything').count(), 0);
   await photo('memories');
+  const food = page.locator('.category-pill').filter({ hasText: de ? 'Essen' : 'Food' });
+  await food.click();
+  await tea.waitFor();
+  assert.equal(await page.locator('.category-pill[aria-pressed="true"]').filter({ hasText: de ? 'Essen' : 'Food' }).count(), 1);
+  await photo('memory-category');
+  await page.locator('.category-pill').first().click();
   const search = page.getByRole('searchbox');
+  await search.fill(de ? 'Flug' : 'flights');
+  await page.locator('.memory-row').filter({ hasText: /aisle|Gangplatz/u }).first().waitFor();
+  await photo('memory-meaning-search');
   await search.fill('Asthma');
-  assert.equal(await page.locator('.memory-row:visible').count(), 1);
-  assert.equal(await page.locator('.memory-groups .group-heading').count(), 0);
-  assert.equal(await healthRow.locator('.cell-copy .secondary').textContent(), de ? 'Gesundheit · Privat' : 'Health · Private');
+  await healthRow.waitFor();
+  assert.equal(await healthRow.locator('.cell-copy .secondary').textContent().then(text => text.startsWith(de ? 'Privat' : 'Private')), true);
   await photo('memory-search');
-  await search.fill(de ? 'Essen' : 'Food');
-  assert.equal(await tea.locator('.cell-copy .secondary').textContent(), de ? 'Essen' : 'Food');
   await search.fill('no result 177');
+  await page.getByText(/No results for|Keine Ergebnisse für/u).waitFor();
   assert.equal(await page.locator('.memory-row:visible').count(), 0);
-  await search.fill('');
-  assert.equal(await tea.locator('.cell-copy .secondary').count(), 0);
+  await photo('memory-no-results');
+  await page.locator('.search-clear').click();
+  await healthRow.waitFor();
+  await page.locator('.memory-filters .menu-trigger').click();
+  await page.getByRole('menu', { name: de ? 'Sortierung und Ansicht' : 'Sort and view' }).waitFor();
+  await photo('memory-sort');
+  await page.keyboard.press('Escape');
+  await healthRow.click({ button: 'right' });
+  await page.getByRole('menu', { name: de ? 'Aktionen für die Erinnerung' : 'Memory actions' }).waitFor();
+  await photo('memory-context');
+  await page.keyboard.press('Escape');
+  await page.locator('.memory-add').press('Enter');
+  const create = page.locator('.new-memory-sheet');
+  await create.waitFor();
+  await create.getByRole('textbox').fill(de ? 'Ich bevorzuge grünen Tee' : 'I prefer green tea');
+  await create.getByRole('button', { name: /Food|Essen/u }).waitFor();
+  assert.equal(await create.getByRole('checkbox').isChecked(), false);
+  await photo('memory-new');
+  await create.getByRole('button', { name: t.owner.save, exact: true }).click();
+  await page.locator('.split-detail').getByRole('heading', { name: de ? 'Ich bevorzuge grünen Tee' : 'I prefer green tea', exact: true }).waitFor();
+  await sized(page, 360, 'light');
+  assert.equal(await page.locator('.split-list').isVisible(), false);
+  await photo('memory-collapsed');
+  await sized(page, 360, 'light');
+  await page.locator('.split-back').click();
+  await page.locator('.split-list').waitFor();
 
+  await ownerAssistances(page, t, photo, nav, de);
   await ownerReceipts(page, t, photo, nav, de);
   await ownerSharing(page, t, photo, nav, control, options, original, de);
   await ownerMemoryChanges(page, t, photo, nav, control, healthRow, original);
@@ -996,6 +1044,31 @@ async function ownerScreens(t, locale, options) {
 
   await page.close();
   flows++;
+}
+
+async function ownerAssistances(page, t, photo, nav, de) {
+  const ai = (await daemon.wallet.grants()).agents.find(item => item.browserSite === 'chatgpt');
+  assert.ok(ai);
+  for (const text of ['I prefer mint tea.', 'I prefer black tea.', 'I prefer green tea.']) {
+    const { id } = await owner({ action: 'new-memory', body: text, sensitive: false });
+    await owner({ action: 'memory-sharing', id, version: 1, agent: ai.id, choice: 'ask' });
+  }
+  await owner({ action: 'new-memory', body: 'I like dark chocolate.', sensitive: false });
+  await owner({ action: 'new-memory', body: 'I like dark chocolate', sensitive: false });
+  await nav(t.owner.review).click();
+  const offer = page.locator('.learned-default-offer');
+  await offer.waitFor();
+  await photo('learned-default');
+  const duplicate = page.locator('.tidy-suggestion').filter({ hasText: 'I like dark chocolate' });
+  await duplicate.waitFor();
+  await photo('duplicate-review');
+  await duplicate.getByRole('button', { name: de ? 'Zusammenführen' : 'Merge', exact: true }).click();
+  await duplicate.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: t.undo, exact: true }).press('Enter');
+  await duplicate.waitFor();
+  await offer.getByRole('button', { name: de ? 'Jedes Mal fragen' : 'Ask each time', exact: true }).click();
+  await offer.waitFor({ state: 'detached' });
+  assert.equal((await owner({ action: 'sharing-defaults' })).some(item => item.id === ai.id && item.active === 'ask'), true);
 }
 
 async function ownerReceipts(page, t, photo, nav, de) {
@@ -1076,26 +1149,25 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
 
 async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, original) {
   await nav(t.owner.your).click();
+  await sized(page, 1280, 'light');
   await healthRow.press('Enter');
-  const detail = page.getByRole('dialog');
-  await detail.getByText(original, { exact: true }).waitFor();
+  const detail = page.locator('.split-detail');
+  await detail.getByRole('heading', { name: original, exact: true }).waitFor();
   await photo('memory-detail');
-  await page.keyboard.press('Escape');
-  assert.equal(await healthRow.evaluate(node => node === document.activeElement), true);
+  await sized(page, 1280, 'light');
   await healthRow.press('Enter');
-  await detail.getByRole('button', { name: t.owner.edit, exact: true }).press('Enter');
   const literal = 'literal <script>window.untrustedExecuted = true</script>';
   await detail.getByLabel(t.owner.memory, { exact: true }).fill(literal);
   await photo('edit');
-  await detail.getByRole('button', { name: t.owner.save, exact: true }).click();
-  await detail.getByRole('button', { name: t.owner.saved, exact: true }).waitFor();
-  const previousRow = await healthRow.elementHandle();
-  await page.keyboard.press('Escape');
-  await previousRow.waitForElementState('hidden');
-  await healthRow.press('Enter');
+  await detail.getByRole('button', { name: (await page.locator('html').getAttribute('lang')) === 'de' ? 'Fertig' : 'Done', exact: true }).click();
   await detail.getByText(literal, { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => window.untrustedExecuted), undefined);
   await detail.getByRole('button', { name: t.owner.delete, exact: true }).click();
+  const confirmation = page.locator('dialog.memory-delete');
+  await confirmation.waitFor();
+  await photo('memory-delete');
+  await sized(page, 1280, 'light');
+  await confirmation.getByRole('button', { name: t.owner.delete, exact: true }).click();
   await healthRow.waitFor({ state: 'detached' });
   await control(t.undo).press('Enter');
   await healthRow.waitFor();

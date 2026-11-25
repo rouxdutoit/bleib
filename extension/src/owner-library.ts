@@ -1,0 +1,295 @@
+import { memoryCategory, type MemoryCategory } from '../../wallet/src/memory-assistance';
+import { relevance } from '../../wallet/src/local-memory';
+import { actions, button, element, iconButton } from './ui/elements';
+import { categoryPill, searchField } from './ui/forms';
+import { plusGlyph } from './ui/icons';
+import { emptyState, ownerIcon, rowContent, textPair } from './ui/layout';
+import { contextMenu, menuButton, type MenuEntry } from './ui/menu';
+import { selectionList, splitView } from './ui/split-view';
+import { setupExample } from './vault-onboarding';
+import { kindLabel, kindSymbol, type OwnerView, type Page } from './owner-controls';
+import { ownerCall } from './owner-transport';
+import { addMemory, changeMemory, changeSharing, memoryDetailView, removeMemory } from './memory-detail-view';
+import { formatDate, words, type MemoryDetail, type MemoryIndex } from './memory-library-copy';
+
+type Sort = 'recent' | 'name' | 'category';
+type Filter = 'all' | 'private' | 'always';
+type Category = 'all' | MemoryCategory;
+export type LibraryOptions = { receipts(): Promise<void>; shortcuts(handle: (event: KeyboardEvent) => void): void; nudge?: { key: string; text: string; action?: () => void } };
+
+export async function memories(view: OwnerView, options: LibraryOptions) {
+  const { copy, language, stage } = view;
+  const t = (en: string, de: string) => words(language, en, de);
+  const split = splitView(t('Memory list', 'Erinnerungsliste'), t('Memory details', 'Details zur Erinnerung'));
+  const header = element('div', '', 'memory-list-header');
+  const search = searchField(t('Search memories', 'Erinnerungen suchen'), 120, t('Clear search', 'Suche leeren'));
+  const filters = element('div', '', 'memory-filters');
+  const pills = element('div', '', 'category-pills');
+  pills.setAttribute('role', 'group');
+  pills.setAttribute('aria-label', copy.kind);
+  let category: Category = 'all';
+  let filter: Filter = 'all';
+  let sort: Sort = 'recent';
+  let entries: MemoryIndex[] = [];
+  let selected: string | undefined;
+  let detail: ReturnType<typeof memoryDetailView> | undefined;
+  let detailVersion = 0;
+  let indexVersion = 0;
+  let searchVersion = 0;
+  let semantic = new Set<string>();
+  let query = '';
+  let limit = 80;
+
+  const list = selectionList(row => select(row.dataset.memory!, false, true), row => void enterEdit(row.dataset.memory!));
+  const listBody = element('div', '', 'memory-list-body');
+  const newButton = iconButton(t('New memory', 'Neue Erinnerung'), plusGlyph(), () => addMemory(view, added));
+  newButton.classList.add('memory-add');
+  newButton.setAttribute('aria-keyshortcuts', 'Meta+N Control+N');
+  search.control.setAttribute('aria-keyshortcuts', 'Meta+F Control+F');
+  const order = element('div');
+  filters.append(pills, order);
+  const nudge = localNudge(view, options.nudge);
+  header.append(actions(search.root, newButton), filters, nudge);
+  listBody.append(list);
+  split.list.append(header, listBody);
+  const context = element('div', '', 'memory-context');
+  split.list.append(context);
+  split.detail.append(emptyState(t('Select a memory', 'Wähle eine Erinnerung')));
+  split.detail.firstElementChild?.classList.add('memory-detail-empty');
+  stage.classList.add('memory-workspace');
+  stage.append(split.root);
+
+  function renderSorter(focus = false) {
+    const sorting: [Sort, string][] = [['recent', t('Recently added', 'Zuletzt hinzugefügt')],
+      ['name', t('Name', 'Name')], ['category', copy.kind]];
+    const viewing: [Filter, string][] = [['all', t('All', 'Alle')],
+      ['private', t('Private only', 'Nur private')], ['always', t('Always add', 'Immer hinzufügen')]];
+    const menu = menuButton(t('View', 'Ansicht'), [
+      { heading: t('Sort by', 'Sortieren nach') },
+      ...sorting.map(([value, label]) => ({ label, checked: sort === value, run: () => { sort = value; rerender(true); } })),
+      'separator', { heading: t('Show', 'Anzeigen') },
+      ...viewing.map(([value, label]) => ({ label, checked: filter === value, run: () => { filter = value; rerender(true); } })),
+    ], t('Sort and view', 'Sortierung und Ansicht'));
+    order.replaceChildren(menu.root);
+    if (focus) menu.trigger.focus();
+  }
+
+  function categories() {
+    const counts = new Map<Category, number>([['all', entries.length]]);
+    for (const entry of entries) {
+      const key = memoryCategory(entry);
+      if (key !== 'private') counts.set(key, (counts.get(key) ?? 0) + 1);
+      if (entry.privateEntry) counts.set('private', (counts.get('private') ?? 0) + 1);
+    }
+    if (!counts.has('private')) counts.set('private', 0);
+    if (!counts.has(category)) category = 'all';
+    const activeIndex = [...pills.children].findIndex(item => item === document.activeElement);
+    const items = [...counts].sort(([a], [b]) => a === 'all' ? -1 : b === 'all' ? 1 :
+      kindLabel(view, a).localeCompare(kindLabel(view, b), language));
+    pills.replaceChildren(...items.map(([value, count]) =>
+      categoryPill(value === 'all' ? t('All', 'Alle') : kindLabel(view, value), count, category === value, () => {
+        category = value;
+        rerender();
+      }, value === 'all' ? undefined : kindSymbol(value))));
+    if (activeIndex >= 0) (pills.children[activeIndex] as HTMLElement | undefined)?.focus();
+  }
+
+  function filtered() {
+    const found = entries.filter(entry => {
+      const kind = memoryCategory(entry);
+      if (category !== 'all' && (category === 'private' ? !entry.privateEntry : category !== kind)) return false;
+      if (filter === 'private' && !entry.privateEntry || filter === 'always' && !entry.alwaysAdd &&
+          !Object.values(entry.sharing ?? {}).includes('always') && !entry.automaticFor?.length) return false;
+      return !query || semantic.has(entry.id) || [entry.title, kindLabel(view, kind), entry.privateEntry ? copy.private : '']
+        .some(value => value.toLocaleLowerCase(language).includes(query)) || relevance(query, entry.title, entry.kind);
+    });
+    if (sort === 'recent') return found.sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0));
+    return found.sort((a, b) => (sort === 'category' ?
+      kindLabel(view, memoryCategory(a)).localeCompare(kindLabel(view, memoryCategory(b)), language) : 0) ||
+      a.title.localeCompare(b.title, language, { sensitivity: 'base', numeric: true }));
+  }
+
+  function refreshRows() {
+    const activeId = document.activeElement instanceof HTMLButtonElement ? document.activeElement.dataset.memory : undefined;
+    const items = filtered();
+    if (selected && !items.some(item => item.id === selected)) clearDetail();
+    list.replaceChildren(...items.slice(0, limit).map((entry, index) => {
+      const row = element('li', '', 'memory-row');
+      const active = selected === entry.id;
+      const trigger = button('', () => select(entry.id, true));
+      trigger.classList.add('memory-choice');
+      trigger.dataset.memory = entry.id;
+      trigger.setAttribute('aria-pressed', String(active));
+      trigger.tabIndex = active || !selected && index === 0 ? 0 : -1;
+      const metadata = [];
+      if (entry.privateEntry && category !== 'private') metadata.push(copy.private);
+      if (entry.automaticFor?.length) metadata.push(entry.automaticFor.join(', '));
+      else if (entry.lastUsed) metadata.push(t('Used', 'Verwendet') + ' ' + formatDate(entry.lastUsed, language));
+      row.append(rowContent(trigger, ownerIcon(kindSymbol(memoryCategory(entry))), textPair(entry.title, metadata.join(' · '))));
+      contextMenu(trigger, source => openContext(entry, source));
+      return row;
+    }));
+    listBody.replaceChildren(list);
+    if (activeId) updateSelection(activeId);
+    if (!items.length) {
+      const message = query ? t(`No results for “${search.control.value.trim()}”`, `Keine Ergebnisse für „${search.control.value.trim()}“`) :
+        !entries.length ? copy.empty : t('No memories in this view.', 'In dieser Ansicht gibt es keine Erinnerungen.');
+      listBody.append(emptyState(message));
+      if (!entries.length) listBody.append(actions(setupExample(view)));
+    } else if (items.length > limit) listBody.append(actions(button(copy.more, () => { limit += 80; refreshRows(); })));
+  }
+
+  function rerender(focus = false) {
+    categories();
+    renderSorter(focus);
+    refreshRows();
+  }
+
+  function clearDetail() {
+    selected = undefined;
+    detail = undefined;
+    detailVersion++;
+    split.showDetail(false);
+    const placeholder = emptyState(t('Select a memory', 'Wähle eine Erinnerung'));
+    placeholder.classList.add('memory-detail-empty');
+    split.detail.replaceChildren(placeholder);
+  }
+
+  function back() {
+    const id = selected;
+    clearDetail();
+    updateSelection(id);
+  }
+
+  function updateSelection(focus?: string) {
+    for (const button of list.querySelectorAll<HTMLButtonElement>('.memory-choice')) {
+      button.setAttribute('aria-pressed', String(button.dataset.memory === selected));
+      button.tabIndex = button.dataset.memory === selected || !selected && button === list.querySelector('button') ? 0 : -1;
+      if (focus && button.dataset.memory === focus) button.focus();
+    }
+  }
+
+  async function readDetail(id: string) {
+    const reply = await ownerCall({ action: 'memory-detail', id });
+    if (!stage.isConnected || !view.report(reply)) return;
+    return reply.value as MemoryDetail;
+  }
+
+  async function select(id: string, focusDetail: boolean, focusRow = false) {
+    const version = ++detailVersion;
+    selected = id;
+    updateSelection(focusRow ? id : undefined);
+    detail = undefined;
+    if (!split.isCompact() || focusDetail) split.showDetail(true);
+    const value = await readDetail(id);
+    if (!value || version !== detailVersion) return;
+    detail = memoryDetailView(view, value, refresh, back, options.receipts);
+    split.detail.replaceChildren(detail.root);
+    if (focusDetail && split.isCompact()) detail.focus();
+  }
+
+  async function enterEdit(id: string) {
+    if (selected !== id || !detail) await select(id, true);
+    if (selected === id) {
+      split.showDetail(true);
+      detail?.edit();
+    }
+  }
+
+  async function openContext(entry: MemoryIndex, source: HTMLElement) {
+    const version = ++detailVersion;
+    const value = await readDetail(entry.id);
+    if (!value || !source.isConnected || version !== detailVersion) return;
+    const menu = menuButton(t('Memory actions', 'Aktionen für die Erinnerung'), [
+      { label: copy.edit, run: () => enterEdit(entry.id) },
+      { label: t('Copy', 'Kopieren'), run: async () => {
+        try { await navigator.clipboard.writeText(value.body.trim()); }
+        catch { view.banner(t('Could not copy this memory.', 'Die Erinnerung konnte nicht kopiert werden.')); }
+      } },
+      { label: value.privateEntry ? t('Mark as Not Private', 'Als nicht privat markieren') : t('Mark as Private', 'Als privat markieren'),
+        disabled: value.fixedPrivacy, run: () => changeMemory(view, value,
+          { sensitive: !value.privateEntry, ownerOnly: false }, refresh) },
+      { label: t('Always add for…', 'Immer hinzufügen für …'), submenu: value.choices.map(ai => ({
+        label: ai.name, checked: ai.choice === 'always', disabled: ai.choice !== 'always' && !ai.allowed,
+        run: () => changeSharing(view, value, ai.id, ai.choice === 'always' ? 'ask' : 'always', refresh),
+      })), disabled: !value.choices.length },
+      'separator', { label: copy.delete, destructive: true, run: () => removeMemory(view, entry, refresh) },
+    ] satisfies MenuEntry[]);
+    menu.trigger.hidden = true;
+    context.replaceChildren(menu.root);
+    menu.open(false, source);
+  }
+
+  async function refresh(id?: string) {
+    const ticket = ++indexVersion;
+    const accumulated: MemoryIndex[] = [];
+    let offset: number | null = 0;
+    do {
+      const reply = await ownerCall({ action: 'memory-index', offset });
+      if (!stage.isConnected || ticket !== indexVersion || !view.report(reply)) return;
+      const page = reply.value as Page<MemoryIndex>;
+      accumulated.push(...page.items);
+      offset = page.next;
+      entries = [...accumulated];
+      if (accumulated.length === page.items.length && !id) rerender();
+    } while (offset !== null);
+    if (!id) clearDetail();
+    rerender();
+    if (id) await select(id, true);
+  }
+
+  function added(id?: string) {
+    search.control.value = '';
+    search.control.dispatchEvent(new Event('input', { bubbles: true }));
+    category = 'all';
+    filter = 'all';
+    return refresh(id);
+  }
+
+  pills.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const choices = [...pills.querySelectorAll('button')];
+    const current = choices.findIndex(choice => choice === event.target);
+    if (current < 0) return;
+    event.preventDefault();
+    choices[(current + choices.length + (event.key === 'ArrowLeft' ? -1 : 1)) % choices.length]?.focus();
+  });
+  search.control.addEventListener('input', async () => {
+    const version = ++searchVersion;
+    query = search.control.value.trim().toLocaleLowerCase(language);
+    semantic = new Set();
+    refreshRows();
+    if (!query) return;
+    const reply = await ownerCall({ action: 'memory-search', query, language });
+    if (version !== searchVersion || !stage.isConnected || reply.state !== 'owner_ok') return;
+    semantic = new Set(reply.value as string[]);
+    refreshRows();
+  });
+  options.shortcuts(event => {
+    if (!stage.isConnected || !event.isTrusted) return;
+    if (event.defaultPrevented || (!event.metaKey && !event.ctrlKey) || event.altKey || event.shiftKey || event.target instanceof Element &&
+        event.target.closest('dialog')) return;
+    if (event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      if (split.isCompact() && selected) back();
+      search.control.focus();
+    } else if (event.key.toLowerCase() === 'n') {
+      event.preventDefault();
+      addMemory(view, added);
+    }
+  });
+  await refresh();
+}
+
+function localNudge(view: OwnerView, item?: LibraryOptions['nudge']) {
+  const area = element('div', '', 'memory-nudge');
+  if (!item || sessionStorage.getItem('bleib-dismissed-' + item.key)) return area;
+  const text = item.action ? button(item.text, item.action) : element('p', item.text, 'secondary');
+  const dismiss = button(words(view.language, 'Dismiss', 'Ausblenden'), () => {
+    sessionStorage.setItem('bleib-dismissed-' + item.key, '1');
+    area.replaceChildren();
+  });
+  dismiss.classList.add('plain');
+  area.append(text, dismiss);
+  return area;
+}

@@ -88,11 +88,43 @@ export async function checkOwnerDesign(surface) {
         }
       }
     }
-    for (const row of find('.memory-row')) {
-      const [main, secondary, extra] = row.querySelectorAll('.cell-copy > *');
-      if (!main?.matches('strong') || !main.textContent.trim() || extra ||
-          (secondary && (!secondary.matches('.secondary') || !secondary.textContent.trim())) ||
-          (!secondary && !row.closest('.grouped-list'))) problem(row, 'memory row needs one label and additional details where applicable');
+    for (const split of find('.split-view')) {
+      const list = split.querySelector('.split-list');
+      const detail = split.querySelector('.split-detail');
+      const bounds = split.getBoundingClientRect();
+      const pane = list?.getBoundingClientRect();
+      const right = detail?.getBoundingClientRect();
+      const gauge = document.createElement('span');
+      gauge.style.inlineSize = 'var(--memory-list-width)';
+      gauge.hidden = true;
+      split.append(gauge);
+      const expected = parseFloat(getComputedStyle(gauge).inlineSize);
+      gauge.remove();
+      if (!pane || !right || !same(pane.left, bounds.left) || !same(pane.right, right.left) ||
+          !same(right.right, bounds.right) || !same(pane.width, expected) || pane.width < 320 || pane.width > 380) {
+        problem(split, 'split view requires a 320–380 px list and remaining detail pane');
+      }
+      const active = list?.querySelector('.category-pill[aria-pressed="true"] .pill > span')?.textContent;
+      for (const control of split.querySelectorAll('.category-pill')) {
+        if (!control.querySelector('[data-ui="pill"]')) problem(control, 'category filter must use a shared pill');
+      }
+      for (const control of split.querySelectorAll('[aria-haspopup="menu"]:not([hidden])')) {
+        if (!control.matches('.menu-trigger, .menu-item')) problem(control, 'pull-down must use the shared menu');
+      }
+      for (const row of split.querySelectorAll('.memory-row')) {
+        const rect = row.getBoundingClientRect();
+        const [main, secondary, extra] = row.querySelectorAll('.cell-copy > *');
+        if (!main?.matches('strong') || !main.textContent.trim() || extra ||
+            secondary && (!secondary.matches('.secondary') || !secondary.textContent.trim())) {
+          problem(row, 'memory row needs one title and optional metadata');
+        }
+        if (row.querySelector('.chevron')) problem(row, 'desktop memory rows cannot have disclosure chevrons');
+        if (!pane || rect.right > pane.right + 1 || rect.left < pane.left - 1) problem(row, `memory row ${rect.left}–${rect.right} exceeds its list pane ${pane?.left}–${pane?.right}`);
+        if (main && getComputedStyle(main).textOverflow !== 'ellipsis') problem(row, 'memory title must truncate');
+        if (active && secondary?.textContent.split('·').some(value => value.trim() === active)) {
+          problem(row, 'secondary text must not repeat the active category');
+        }
+      }
     }
     for (const sheet of find('.settings-sheet[open]')) {
       const [action] = sheet.querySelectorAll('.sheet-actions .primary');
@@ -110,7 +142,9 @@ export async function checkOwnerDesign(surface) {
       const nav = body.querySelector('.owner-nav')?.getBoundingClientRect();
       const title = body.querySelector('.owner-toolbar > h1.toolbar-title');
       const lock = body.querySelector('.owner-toolbar > button.toolbar-command');
-      const start = rect.left + parseFloat(getComputedStyle(workspace).paddingInlineStart);
+      const style = getComputedStyle(workspace);
+      const start = rect.left + parseFloat(workspace.classList.contains('memory-workspace') ?
+        getComputedStyle(title).paddingInlineStart : style.paddingInlineStart);
       const width = rect.right - parseFloat(getComputedStyle(workspace).paddingInlineEnd) - start;
       if (!nav || !same(nav.right, rect.left) || !same(app.right, rect.right)) problem(workspace, 'workspace must fill the pane beside the sidebar');
       if (!title || !lock || !visible(lock) || !same(title.getBoundingClientRect().left +
@@ -118,7 +152,7 @@ export async function checkOwnerDesign(surface) {
           lock.getBoundingClientRect().right <= title.getBoundingClientRect().right) {
         problem(workspace, 'toolbar title and Lock action must align with the content pane');
       }
-      for (const list of find('.memory-groups, .receipt-list')) {
+      for (const list of find('.receipt-list')) {
         if (!same(list.getBoundingClientRect().width, width)) problem(list, 'list must fill the content pane');
       }
       for (const form of find('.grouped-form')) {

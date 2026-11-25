@@ -38,20 +38,6 @@ function secondaryText(text: string) {
   return detail;
 }
 
-export function listRowText(title: string, metadata: string[]) {
-  const label = textPair(title);
-  const detail = secondaryText('');
-  const unique = [...new Set(metadata)];
-  return { label, showInSection(heading?: string) {
-    const subtitle = unique.filter(value => value !== heading).join(' · ');
-    if (!subtitle) detail.remove();
-    else {
-      detail.textContent = subtitle;
-      if (!detail.parentNode) label.append(detail);
-    }
-  } };
-}
-
 export function chevron() {
   const icon = element('span', '', 'chevron');
   icon.setAttribute('aria-hidden', 'true');
