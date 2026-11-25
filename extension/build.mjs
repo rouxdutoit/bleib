@@ -3,12 +3,12 @@ import { build } from 'esbuild';
 
 const sites = ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*'];
 const icons = Object.fromEntries([16, 32, 48, 128].map(size => [size, `icons/${size}.png`]));
-const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 async function browser(target, folder, fixtureOrigin = '') {
   const outdir = `dist/${folder}`;
   await rm(outdir, { recursive: true, force: true });
-  await mkdir(outdir, { recursive: true });
+  await mkdir(`${outdir}/icons`, { recursive: true });
   const matches = fixtureOrigin ? ['http://127.0.0.1/*'] : sites;
   const manifest = {
     manifest_version: 3, name: 'bleib', version: '0.1.0',
@@ -33,18 +33,20 @@ async function browser(target, folder, fixtureOrigin = '') {
     entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts'],
     bundle: true, minifySyntax: true, format: 'iife', target: ['chrome116', 'firefox140'], outdir,
     define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin) },
-    loader: { '.css': 'text' },
+    loader: { '.css': 'text', '.woff2': 'binary' },
   });
   await Promise.all([
     writeFile(`${outdir}/manifest.json`, JSON.stringify(manifest, null, 2) + '\n'),
+    cp('assets/fonts', `${outdir}/fonts`, { recursive: true }),
+    cp('src/font.css', `${outdir}/font.css`),
     cp('src/design.css', `${outdir}/design.css`),
     cp('src/owner.css', `${outdir}/owner.css`),
     cp('src/owner-icons', `${outdir}/owner-icons`, { recursive: true }),
-    writeFile(`${outdir}/owner.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="design.css"><link rel="stylesheet" href="owner.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>
+    writeFile(`${outdir}/owner.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="font.css"><link rel="stylesheet" href="design.css"><link rel="stylesheet" href="owner.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>
 `),
-    cp('assets', `${outdir}/icons`, { recursive: true }),
+    ...Object.values(icons).map(path => cp(`assets/${path.split('/').at(-1)}`, `${outdir}/${path}`)),
     ...['popup', 'options', 'fill'].map(surface => writeFile(`${outdir}/${surface}.html`,
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="design.css"><script defer src="panel.js"></script></head><body class="${surface}"><main id="app"></main></body></html>\n`)),
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="font.css"><link rel="stylesheet" href="design.css"><script defer src="panel.js"></script></head><body class="${surface}"><main id="app"></main></body></html>\n`)),
   ]);
 }
 

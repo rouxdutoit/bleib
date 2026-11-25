@@ -30,10 +30,12 @@ const extension = resolve(wallet, '../extension');
 execFileSync('npm', ['run', 'build'], { cwd: extension, stdio: 'inherit' });
 const ownerAssets = join(resources, 'owner');
 await mkdir(ownerAssets, { recursive: true });
-for (const name of ['owner.html', 'owner.js', 'design.css', 'owner.css']) {
+for (const name of ['owner.html', 'owner.js', 'font.css', 'design.css', 'owner.css']) {
   await cp(join(extension, 'dist/chrome', name), join(ownerAssets, name));
 }
-await cp(join(extension, 'dist/chrome/owner-icons'), join(ownerAssets, 'owner-icons'), { recursive: true });
+for (const name of ['owner-icons', 'fonts']) {
+  await cp(join(extension, 'dist/chrome', name), join(ownerAssets, name), { recursive: true });
+}
 await cp(join(wallet, 'package.json'), join(resources, 'package.json'));
 await cp(join(wallet, 'package-lock.json'), join(resources, 'package-lock.json'));
 execFileSync('npm', ['ci', '--omit=dev', '--ignore-scripts'], { cwd: resources, stdio: 'inherit' });

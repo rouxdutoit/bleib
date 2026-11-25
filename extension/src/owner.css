@@ -17,7 +17,7 @@
   --owner-shadow: 0 1px 2px #2423190c;
   min-block-size: 100vh;
   color: var(--label);
-  font: 400 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+  font: 400 16px/1.45 var(--font-ui);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -143,7 +143,6 @@
 @media (prefers-color-scheme: dark) {
   .owner .provider-icon:is([data-brand="openai"], [data-brand="gemini"]) img { filter: invert(1); }
 }
-.owner .pill { font-size: 13px; font-weight: 580; }
 .owner .memory-row .pill { color: var(--secondary); background: transparent; padding-inline: 0; }
 .owner .encryption-note, .owner .widget-privacy { display: flex; align-items: center; gap: 7px; }
 .owner .encryption-note .owner-icon, .owner .widget-privacy .owner-icon { inline-size: 14px; block-size: 14px; }
@@ -180,7 +179,7 @@
   font-variant-numeric: tabular-nums; margin-inline-end: 5px;
 }
 .owner .receipt-tools { justify-content: flex-end; gap: 4px; }
-.owner button.quiet { background: transparent; color: var(--secondary); }
+.owner button.quiet { background: var(--fill); color: var(--label); }
 .owner button.quiet.done { background: var(--bleib); color: #0a0a0a; }
 .owner .receipt-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 4px 10px; }
 .owner .filter-pills { display: flex; flex-wrap: wrap; gap: 4px; min-inline-size: 0; padding: 0; margin: 0; border: 0; }
@@ -246,8 +245,15 @@
 }
 .owner dialog::backdrop { background: #0008; }
 .owner dialog .card { padding: clamp(15px, 4vw, 23px); border: 0; }
+.owner .sharing-dialog .primary {
+  min-block-size: 44px; padding-inline: 12px;
+  font: 500 17px/22px var(--font-ui); letter-spacing: -0.025em;
+}
+.owner .sharing-dialog .done-label { gap: 6px; }
+.owner .sharing-dialog .tick { inline-size: 16px; block-size: 16px; }
+
 .owner .dialog-dismiss { justify-content: end; }
-.owner .dialog-dismiss button { background: transparent; color: var(--secondary); }
+
 .owner textarea {
   color: var(--label); background: var(--bg); border: 1px solid var(--owner-border);
   border-radius: 8px; inline-size: 100%; padding: 8px 12px; font: inherit; resize: vertical;
@@ -264,7 +270,7 @@
 .owner .grant-row { margin-block: 4px; }
 
 @media (hover: hover) {
-  .owner :is(button.owner-cell, summary.owner-cell, button.quiet):hover { background: var(--control); }
+  .owner :is(button.owner-cell, summary.owner-cell):hover { background: var(--control); }
   .owner button.quiet.done:hover { background: var(--bleib); }
   .owner .owner-nav button:not([aria-current]):hover { background: var(--card); }
 }

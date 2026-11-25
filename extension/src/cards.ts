@@ -71,13 +71,16 @@ function aboutMeChip(remove: () => void) {
   const close = button('×', remove);
   close.setAttribute('aria-label', copy.removeDraft);
   close.classList.add('close');
-  const chip = element('span', '', 'chip');
-  chip.append(element('span', copy.aboutMe), close);
+  const chip = pill(copy.aboutMe, undefined, { text: copy.aboutMe, symbol: 'person' });
+  chip.className = 'chip';
+  chip.append(close);
   return chip;
 }
 
+type AddedDetail = { remove: () => void; content: string };
+
 export function shareCard(name: string, suggestions: SuggestedPill[],
-  add: (indices: number[]) => Promise<(() => void) | undefined>, remove: (index: number) => void, dismiss: () => void) {
+  add: (indices: number[]) => Promise<AddedDetail | undefined>, remove: (index: number) => void, dismiss: () => void) {
   const selected = new Map(suggestions.map(item => [item.index, item]));
   const pills = actions();
   pills.classList.add('share-details');
@@ -85,19 +88,22 @@ export function shareCard(name: string, suggestions: SuggestedPill[],
   status.setAttribute('role', 'status');
   const preview = exactPreview('');
   const skip = button(copy.notNow, dismiss);
-  const done = (remove: () => void) => {
+  const footer = actions(skip, status);
+  footer.classList.add('share-footer');
+  const done = ({ remove, content }: AddedDetail) => {
+    for (const row of [pills, footer]) row.style.minBlockSize = `${row.getBoundingClientRect().height}px`;
     complete(control);
     pills.replaceChildren(aboutMeChip(remove));
     status.textContent = copy.autoAdded;
     skip.remove();
-    preview.remove();
+    preview.querySelector('pre')!.textContent = content;
   };
   const control = completeButton(copy.add, copy.added, async () => {
     for (const button of pills.querySelectorAll('button')) button.disabled = true;
     skip.disabled = true;
     try {
-      const remove = await add([...selected.keys()]);
-      if (remove) done(remove);
+      const added = await add([...selected.keys()]);
+      if (added) done(added);
     } finally {
       for (const button of pills.querySelectorAll('button')) button.disabled = false;
       skip.disabled = false;
@@ -132,7 +138,7 @@ export function shareCard(name: string, suggestions: SuggestedPill[],
     pills.append(node);
   }
   refresh();
-  return { card: card(copy.shareTitle(name), pills, actions(control, skip), status, preview), done, control };
+  return { card: card(copy.shareTitle(name), control, pills, footer, preview), done, control };
 }
 
 export function addedCard(remove: () => void, automatic = false) {

@@ -12,7 +12,7 @@ const en = {
     : `${agents} ${agents === 1 ? 'AI' : 'AIs'} saw ${facts} ${facts === 1 ? 'thing' : 'things'}. ${privacy === 'ordinary' ? 'Nothing sensitive.' : 'Review your receipts for details.'}`,
   weekly: (count: number) => `${count} memories are ready to review in your bleib.`,
   bring: 'Import my memories',
-  undone: 'Undone.', removeDraft: 'Remove About me from draft', draftRemoved: 'Removed from your draft. The AI may already have seen it.',
+  undone: 'Undone.', removeDraft: 'Remove About me from draft', draftRemoved: 'Removed from your draft. The chat site may already have read it.',
 
   review: 'Review in your bleib', use: 'Use from bleib',
   paused: 'bleib paused here: the page changed.', report: 'Report a Page Change',
@@ -39,10 +39,10 @@ const en = {
   siteSettings: 'Save and suggest details', access: 'Manage sharing',
   fillTitle: (name: string) => `Use bleib in ${name}`, topic: 'What are you asking your AI?',
   preview: 'Preview', request: 'Review in your bleib', check: 'Check Again', approval: 'Choose what to share in your bleib.',
-  fillCopy: (name: string) => `This adds the text below to your ${name} draft. The AI can see it as soon as you add it. You decide when to send it.`,
+  fillCopy: (name: string) => `This adds the text below to your ${name} draft. The chat site can read it as soon as you add it. You decide when to send it.`,
   cancel: 'Cancel',
   pageLabel: 'bleib controls', previewLabel: 'Exact draft text',
-  sharedWhenAdded: 'The AI can see this as soon as you add it.',
+  sharedWhenAdded: 'The chat site can read this as soon as you add it.',
 };
 const de: typeof en = {
   undo: 'Rückgängig', autoSaved: 'Gespeichert', savedTo: 'In bleib gespeichert', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', notNow: 'Jetzt nicht',
@@ -58,7 +58,7 @@ const de: typeof en = {
     : `${agents} ${agents === 1 ? 'KI hat' : 'KIs haben'} ${facts} ${facts === 1 ? 'Angabe' : 'Angaben'} gesehen. ${privacy === 'ordinary' ? 'Keine sensiblen Daten.' : 'Die Einzelheiten findest du in deinen Belegen.'}`,
   weekly: (count: number) => `In deinem bleib warten ${count} Erinnerungen auf dich.`,
   bring: 'Meine Erinnerungen mitnehmen',
-  undone: 'Rückgängig gemacht.', removeDraft: '„Über mich“ aus Entwurf entfernen', draftRemoved: 'Aus deinem Entwurf entfernt. Die KI hat es möglicherweise schon gesehen.',
+  undone: 'Rückgängig gemacht.', removeDraft: '„Über mich“ aus Entwurf entfernen', draftRemoved: 'Aus deinem Entwurf entfernt. Die Chatseite hat den Text möglicherweise schon gelesen.',
 
   review: 'In deinem bleib prüfen', use: 'Aus bleib einfügen',
   paused: 'bleib pausiert hier, weil sich die Seite geändert hat.', report: 'Seitenänderung melden',
@@ -85,10 +85,10 @@ const de: typeof en = {
   siteSettings: 'Angaben speichern und vorschlagen', access: 'Freigaben verwalten',
   fillTitle: (name: string) => `bleib in ${name} verwenden`, topic: 'Was möchtest du deine KI fragen?',
   preview: 'Vorschau', request: 'In deinem bleib prüfen', check: 'Erneut prüfen', approval: 'Wähle in deinem bleib, was du teilen möchtest.',
-  fillCopy: (name: string) => `bleib fügt den Text unten in deinen Entwurf in ${name} ein. Die KI kann ihn sehen, sobald du ihn einfügst. Du entscheidest, wann du ihn abschickst.`,
+  fillCopy: (name: string) => `bleib fügt den Text unten in deinen Entwurf in ${name} ein. Die Chatseite kann ihn lesen, sobald du ihn einfügst. Du entscheidest, wann du ihn abschickst.`,
   cancel: 'Abbrechen',
   pageLabel: 'bleib-Bedienelemente', previewLabel: 'Genauer Entwurfstext',
-  sharedWhenAdded: 'Die KI kann das sehen, sobald du es einfügst.',
+  sharedWhenAdded: 'Die Chatseite kann den Text lesen, sobald du ihn einfügst.',
 };
 export const german = /^de\b/i.test(navigator.language);
 export const copy = german ? de : en;

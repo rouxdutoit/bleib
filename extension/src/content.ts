@@ -1,4 +1,5 @@
 import styles from './design.css';
+import font from '../assets/fonts/inter-latin-variable.woff2';
 import { addedCard, card, complete, completeButton, pill, savedCard, shareCard, waitForCompletion } from './cards';
 import { copy, language, statusText } from './copy';
 import { TypedDraft } from './typed-draft';
@@ -13,6 +14,10 @@ import { destination, providers, surface } from './providers';
 type Target = { id: string; href: string; editor: HTMLElement };
 
 function initialize(signal: AbortSignal) {
+  // A bundled face gives the isolated card the same type without fetching from the chat page.
+  const face = new FontFace('bleib Inter', font, { weight: '100 900' });
+  document.fonts.add(face);
+  signal.addEventListener('abort', () => document.fonts.delete(face), { once: true });
   const host = element('div');
   for (const [name, value] of Object.entries({ all: 'initial', position: 'fixed', inset: 'auto 16px 16px auto', margin: '0', padding: '0', border: '0', background: 'transparent', isolation: 'isolate', zIndex: '2147483647' })) {
     host.style.setProperty(name.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()), value, 'important');
@@ -136,7 +141,7 @@ function initialize(signal: AbortSignal) {
       title.textContent = copy.savedTo;
     });
     const skip = button(copy.notNow, () => { resting(); editor.focus(); });
-    const offer = card(copy.saveTitle, actions(pill(note, kind)), actions(save, skip));
+    const offer = card(copy.saveTitle, save, actions(pill(note, kind), skip));
     const title = offer.querySelector('.chat-title-text')!;
     offer.querySelector('h2')?.setAttribute('aria-live', 'polite');
     awaitingDraft = true;
@@ -193,12 +198,13 @@ function initialize(signal: AbortSignal) {
             const remove = insertChoice(editor, original, reply);
             if (!remove) return;
             controls.replaceChildren(offer.card);
-            offer.done(remove);
+            offer.done({ remove, content: reply.content! });
             offer.control.focus();
           }, dismiss);
           return;
         }
-        return insertChoice(editor, original, outcome);
+        const remove = insertChoice(editor, original, outcome);
+        return remove && { remove, content: outcome.content! };
       }, index => { void choose('remove', [index]); }, () => { void dismiss(); });
       awaitingDraft = true;
       controls.replaceChildren(offer.card);
