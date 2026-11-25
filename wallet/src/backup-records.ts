@@ -28,6 +28,7 @@ const entry = entryRef.extend({
   supersededBy: id.optional(),
   automaticCapture: z.literal(true).optional(),
   captureAgentId: id.optional(),
+  providerScope: z.enum(['chatgpt', 'claude', 'gemini']).optional(),
 }).refine(({ id: entryId, version, file }) => {
   const prefix = `${entryId}.${version}.`;
   return file.startsWith(prefix) && file.endsWith('.md.age') && id.safeParse(file.slice(prefix.length, -7)).success;

@@ -703,3 +703,84 @@ test('passkey challenge capacity and caller slots survive a fresh worker instanc
   assert.equal(Object.keys(state.vaultPasskeyChallenges).length, 32);
   assert.equal(state.vaultPasskeyChallenges['1:document'], undefined);
 });
+
+const ap = new Map();
+for (const name of ['import-format', 'onboarding-answers', 'export-download']) {
+  const { outputFiles } = await build({ entryPoints: [new URL(`../src/${name}.ts`, import.meta.url).pathname],
+    bundle: true, platform: 'node', format: 'esm', write: false });
+  ap.set(name, await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`));
+}
+const { importReply, importFile, importPrompt, importLimit } = ap.get('import-format');
+for (const site of ['chatgpt', 'claude', 'gemini']) for (const language of ['en', 'de']) {
+  test(`bleib import v1 on ${site} in ${language}`, () => {
+    const de = language === 'de';
+    const preference = de ? 'Ich bevorzuge kurze Antworten.' : 'I prefer short answers.';
+    const memory = de ? 'Ich habe Asthma.' : 'I have asthma.';
+    const envelope = { format: 'bleib-import', version: 1, source: site, language,
+      about: [], preferences: [{ text: preference, kind: 'preferences' }], memories: [memory] };
+    const json = JSON.stringify(envelope);
+    const fence = '\x60\x60\x60';
+    const block = input => `${fence}json\n${input}\n${fence}`;
+    const output = [{ content: preference, group: 'preferences' }, { content: memory, group: 'memories' }];
+    assert.deepEqual(importFile(json, site).facts, output);
+    assert.deepEqual(importReply('Here you go.\n' + block('{}') + '\n\n' + block(json) + '\nThanks!', site), output);
+    assert.deepEqual(importReply(`Here you go.\n- ${de ? 'Vorliebe' : 'preference'}: ${preference}\n${memory}\nDone.`, site), output);
+    assert.deepEqual(importReply('Here you go.\n--\n', site), []);
+    assert.throws(() => importReply(block(json.replace('bleib-import', 'some-import')), site));
+    assert.throws(() => importReply(block(JSON.stringify({ ...envelope, hidden: true })), site));
+    assert.throws(() => importReply(block(json.replace(memory, '<script>alert(1)</script>')), site));
+    assert.throws(() => importReply(block(json.replace(memory, 'x'.repeat(501))), site));
+    assert.throws(() => importReply('x'.repeat(importLimit + 1), site));
+    assert.throws(() => importReply((de ? 'Erinnerung' : 'memory') + ': <img src=x>', site));
+    assert.throws(() => importFile(json.replace('"version":1', '"version":2'), site));
+    assert.throws(() => importFile(JSON.stringify({ ...envelope, memories: Array(201).fill(memory) }), site));
+    const prompt = importPrompt(site, language);
+    assert.ok(prompt.includes(`"source":"${site}"`));
+    assert.ok(prompt.includes(`"language":"${language}"`));
+    assert.match(prompt, de ? /Erfinde nichts/u : /Invent nothing/u);
+  });
+}
+
+test('onboarding loads five localized questions, maps options to facts and skips imported answers', () => {
+  const { questions, questionPlan, choice, customChoice } = ap.get('onboarding-answers');
+  assert.equal(questions.length, 5);
+  for (const page of questions) {
+    assert.notEqual(page.title.en, page.title.de);
+    for (const group of page.groups) for (const option of group.options) {
+      assert.ok(choice(group, option.id, 'en').content.endsWith('.'));
+      assert.ok(choice(group, option.id, 'de').content.endsWith('.'));
+      assert.ok(choice(group, option.id, 'de').label);
+    }
+  }
+  const imported = ['Keep answers short.', 'I prefer a casual tone in answers.', 'I prefer metric units.', 'Ich esse vegetarisch.'];
+  const plan = questionPlan(imported, 'de', 'en-US');
+  assert.deepEqual(plan.pages.map(page => page.id), ['food', 'travel', 'work', 'language']);
+  assert.deepEqual(plan.preselected.map(option => option.id), ['short', 'casual', 'metric', 'vegetarian']);
+  assert.deepEqual(plan.pages[0].groups.map(group => group.id), ['avoid']);
+  assert.equal(plan.initial.label, 'Englisch');
+  const group = questions[0].groups[0];
+  assert.equal(customChoice(group, '  Einfach   erklärt  ', 'custom').content, 'Einfach erklärt');
+  assert.equal(customChoice(group, '<b>Text</b>', 'custom'), undefined);
+  assert.equal(customChoice(group, 'https://example.com', 'custom'), undefined);
+});
+
+test('download matching requires completed provider-specific names, verified origins and a pending time', () => {
+  const { matchesExport } = ap.get('export-download');
+  const startTime = '2026-11-25T23:00:00.000Z';
+  const after = Date.parse(startTime) - 1;
+  for (const [site, url, filename] of [
+    ['chatgpt', 'https://files.oaiusercontent.com/export', '/Downloads/chatgpt-data-export.zip'],
+    ['claude', 'https://claude.ai/export', 'C:\\Downloads\\claude-export.zip'],
+    ['gemini', 'https://takeout.google.com/download', '/Downloads/takeout-20261125T230000Z-1-001.zip'],
+  ]) {
+    const download = { state: 'complete', incognito: false, startTime, filename, url, finalUrl: url };
+    assert.ok(matchesExport(site, download, after));
+    assert.ok(matchesExport(site, { ...download, filename: 'bleib-import.json' }, after));
+    for (const item of [
+      { filename: 'backup.zip' }, { state: 'in_progress' }, { incognito: true },
+      { url: 'https://untrusted.example/export' }, { finalUrl: 'https://untrusted.example/export' },
+      { url: url.replace('https://', 'http://') }, { filename: 'bleib-import.json.exe' },
+    ]) assert.equal(matchesExport(site, { ...download, ...item }, after), false);
+    assert.equal(matchesExport(site, download, after + 2), false);
+  }
+});

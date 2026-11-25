@@ -4,7 +4,7 @@ import {
   proposeSchema, secret, sensitiveKind, sha256, UserError,
 } from './domain.js';
 import type { Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, Scope, ToolReply } from './domain.js';
-import { formatMemory, maxMemoryBytes, project, splitMarkdown, type ImportDialect } from './memory.js';
+import { availableToProvider, formatMemory, maxMemoryBytes, project, splitMarkdown, type ImportDialect } from './memory.js';
 import type { JournalStore as Store } from './journal.js';
 import { splitPastedMemory, type MemoryApp } from './paste.js';
 import { blocked, constraints, parseRule } from './policy.js';
@@ -19,7 +19,7 @@ import { type LocalPicker, memorySlot, pickerAbstains, templateSlot } from './pi
 import { isSlot } from './slots.js';
 import { highConfidence, learnChoices, type Observation } from './picker-learning.js';
 
-import { importDetails, settleImport, undoImport, type ImportUndo, type ProviderDetail } from './provider-import.js';
+import { applyGuidedImport, importDetails, planGuidedImport, settleImport, undoImport, type GuidedSelection, type GuidedSource, type ImportUndo, type ProviderDetail } from './provider-import.js';
 
 const tenMinutes = 10 * 60 * 1000;
 const grantLifetime = 90 * 24 * 60 * 60 * 1000;
@@ -600,7 +600,7 @@ export class WalletCore {
     return this.withAgent(credential, async (store, agent) => {
       const ask = { purpose: browserPurpose, kinds: input.ask.kind ? [input.ask.kind] : [...kinds], question: input.ask.question, language: input.ask.language };
       const now = this.now();
-      const projection = await projectBrowser(store, ask, now);
+      const projection = await projectBrowser(store, ask, now, site);
       if (!projection.content && projection.skipped?.length) {
         const receipt = this.makeReceipt(store, agent, ask, projection, new Map(), now, store.lastReceipt);
         await store.commit({ receipts: [receipt] });
@@ -648,7 +648,7 @@ export class WalletCore {
       this.#browserPreviews.delete(ticket);
       const { ask } = preview;
       if (preview.expires <= now) return { state: 'stale' } as const;
-      const projection = await projectBrowser(store, ask, now);
+      const projection = await projectBrowser(store, ask, now, site);
       const consent = this.consent(store, agent, ask, projection, now, preview.request);
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds }) ||
           !projection.content || previewKey(projection) !== preview.fingerprint || !consent || consent.needed.length) {
@@ -716,7 +716,7 @@ export class WalletCore {
       const first = Boolean(agent.browserRecipientUnknown) || !this.hasReleasedTo(store, agent.id);
       const automaticEnabled = !first && this.isAutomatic(store, agent, now);
       const { projection, privateEntries, scored, pinned } = await suggestBrowser(store, ask, now, scores,
-        first || automaticEnabled, entry => this.pinFor(entry, agent));
+        first || automaticEnabled, entry => this.pinFor(entry, agent), input.site);
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' } as const;
       const consent = this.consent(store, agent, ask, projection, now, undefined, true);
       if (!consent) return { state: 'denied' } as const;
@@ -831,7 +831,7 @@ export class WalletCore {
       const expected = subsetBrowserProjection(offer.projection, include, offer.ask.language, offer.privateEntries);
       // The rendered projection applies the more protective policy to all details of the same kind.
       expected.sensitiveKinds = expected.releasedKinds.filter(kind => expected.sensitiveKinds.includes(kind));
-      const projection = await revalidateSuggestion(store, offer.ask, expected, now, offer.pinned);
+      const projection = await revalidateSuggestion(store, offer.ask, expected, now, offer.pinned, input.site);
       if (!projection?.content || previewKey(projection) !== previewKey(expected)) return { state: 'stale' } as const;
       const ask = offer.ask;
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' } as const;
@@ -1212,8 +1212,8 @@ export class WalletCore {
         offer.approval?.id === id && offer.expires > now)) throw new UserError('This request is no longer active.');
       if (blocked(store.rules.values(), agent, { ...approval.ask, kinds: approval.releasedKinds })) throw new UserError('A wallet rule blocks this request.');
       const pending = [...this.#browserOffers.values()].find(offer => offer.approval?.id === id);
-      const projection = approval.browserSuggestion ? await revalidateSuggestion(store, approval.ask, approval, now, pending?.approval?.pinned)
-        : await (agent.browserSite ? projectBrowser(store, approval.ask, now) : project(store, approval.ask, now));
+      const projection = approval.browserSuggestion ? await revalidateSuggestion(store, approval.ask, approval, now, pending?.approval?.pinned, agent.browserSite)
+        : await (agent.browserSite ? projectBrowser(store, approval.ask, now, agent.browserSite) : project(store, approval.ask, now));
       if (!projection || previewKey(projection) !== approval.fingerprint) {
         throw new UserError('The notes changed. Ask the agent to send a new request.');
       }
@@ -1288,12 +1288,33 @@ export class WalletCore {
     }, authorize);
   }
 
+  guidedImportPreview(facts: string[], authorize?: OwnerGuard) {
+    return this.owner(async store => {
+      const plan = await planGuidedImport(store, facts);
+      return { revision: plan.revision, rows: plan.rows.map(({ conflicts, ...row }) => ({
+        ...row, conflicts: conflicts.map(item => item.content), conflictSites: conflicts.map(item => item.site ?? null),
+      })) };
+    }, authorize);
+  }
+
+  saveGuidedImport(source: GuidedSource, facts: string[], selection: GuidedSelection[], revision: string, authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const { summary, undo } = await applyGuidedImport(store, source, facts, selection, revision, now, content => this.classifySlot(content));
+      this.rememberImportUndo(summary.id, undo);
+      return { ...summary, canUndo: this.#importUndo.has(summary.id) };
+    }, authorize);
+  }
+
+  private rememberImportUndo(id: string, undo: ImportUndo, pending = 0) {
+    for (const [key, record] of this.#importUndo) if (record.expires <= this.now()) this.#importUndo.delete(key);
+    if (this.#importUndo.size >= 32) this.#importUndo.delete(this.#importUndo.keys().next().value!);
+    if (undo.entries.length || pending) this.#importUndo.set(id, undo);
+  }
+
   importProviderExport(app: MemoryApp, entries: ProviderDetail[], authorize?: OwnerGuard) {
     return this.owner(async (store, now) => {
       const { summary, undo } = await importDetails(store, app, entries, now, content => this.classifySlot(content));
-      for (const [id, record] of this.#importUndo) if (record.expires <= now) this.#importUndo.delete(id);
-      if (this.#importUndo.size >= 32) this.#importUndo.delete(this.#importUndo.keys().next().value!);
-      if (undo.entries.length || summary.sensitive) this.#importUndo.set(summary.id, undo);
+      this.rememberImportUndo(summary.id, undo, summary.sensitive);
       return { ...summary, canUndo: this.#importUndo.has(summary.id) };
     }, authorize);
   }
@@ -1446,7 +1467,7 @@ export class WalletCore {
       const history = [...store.receipts.values()].filter(receipt => receipt.entries.some(ref => ref.id === id))
         .slice(-3).reverse().map(({ time, agent, receipt_id }) => ({ time, agent, id: receipt_id }));
       const always = !!await alwaysAddCandidate(store, entry, now);
-      const choices = [...store.agents.values()].filter(agent => agent.browserSite && !agent.revoked).map(agent => ({
+      const choices = [...store.agents.values()].filter(agent => agent.browserSite && !agent.revoked && availableToProvider(entry, agent.browserSite)).map(agent => ({
         id: agent.id, name: agent.name,
         allowed: always && !agent.browserRecipientUnknown && this.isAutomatic(store, agent, now) && this.hasReleasedTo(store, agent.id),
         override: entry.sharing?.[agent.id],
@@ -1481,7 +1502,7 @@ export class WalletCore {
     return this.owner(async (store, now) => {
       const entry = store.entries.get(id);
       const agent = store.agents.get(agentId);
-      if (!entry || entry.supersededBy || entry.version !== version || !agent?.browserSite || agent.revoked) {
+      if (!entry || entry.supersededBy || entry.version !== version || !agent?.browserSite || agent.revoked || !availableToProvider(entry, agent.browserSite)) {
         throw new UserError('Open the current memory and try again.');
       }
       if (choice === 'always' && (agent.browserRecipientUnknown || !this.isAutomatic(store, agent, now) ||

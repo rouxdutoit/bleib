@@ -2,6 +2,7 @@ import { relevance, safeExcerpt } from './local-memory.js';
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
 import { normalize, sensitiveKind, UserError } from './domain.js';
+import type { BrowserSite } from './browser-memory.js';
 import type { Ask, Entry, Kind, Preview } from './domain.js';
 import type { JournalStore as Store } from './journal.js';
 import { byteLength } from './primitives.js';
@@ -101,12 +102,16 @@ export async function activeMemory(store: Store, entry: Entry, now: number) {
   return body;
 }
 
-export async function project(store: Store, ask: Ask, now: number): Promise<Preview> {
+export function availableToProvider(entry: Entry, site?: BrowserSite) {
+  return !entry.providerScope || entry.providerScope === site;
+}
+
+export async function project(store: Store, ask: Ask, now: number, site?: BrowserSite): Promise<Preview> {
   const query = words(ask.question || ask.purpose);
   const terms = [...new Set(query.filter(word => word.length > 1 && !stopWords.has(word)))];
   const matching = new Map<Kind, { entry: Entry; line: string; score: number }>();
   for (const entry of store.entries.values()) {
-    if (entry.ownerOnly || entry.supersededBy || !ask.kinds.includes(entry.kind)) continue;
+    if (entry.ownerOnly || entry.supersededBy || !ask.kinds.includes(entry.kind) || !availableToProvider(entry, site)) continue;
     const body = await activeMemory(store, entry, now);
     if (body === undefined) continue;
     let fence = '';

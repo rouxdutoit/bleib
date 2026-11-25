@@ -45,6 +45,7 @@ const regularSeatChoice = /^(?:I always (?:book|choose) (?:(?:an?|the) )?(?:aisl
 const workStyle = /^(?:I prefer (?:brief meeting agendas|short status updates)|Ich bevorzuge (?:kurze Tagesordnungen|kurze Statusberichte))[.!]?$/iu;
 const formatPreference = /^(?:I prefer (?:(?:metric|imperial) units|(?:English|German) (?:replies|answers))|Ich bevorzuge (?:(?:metrische|imperiale) Einheiten|(?:englische|deutsche) Antworten))[.!]?$/iu;
 const ordinaryBrowserPreference = /^(?:I prefer (?:budget hotels|short answers|long answers)|Ich bevorzuge (?:günstige Hotels|kurze Antworten|lange Antworten))[.!]?$/iu;
+const guidedReplyStyles = /^(?:I prefer (?:detailed answers|answers of moderate length|a (?:casual|neutral|formal) tone in answers)|I write to AIs in (?:English|German|French|Spanish|Italian)|Ich bevorzuge (?:Antworten mittlerer Länge|ausführliche Antworten|einen (?:lockeren|neutralen|förmlichen) Ton in Antworten)|Ich schreibe auf (?:Englisch|Deutsch|Französisch|Spanisch|Italienisch) mit KI)[.!]?$/iu;
 const privateKinds: [Kind, RegExp][] = [
   ['credentials', /\b(?:password|passphrase|api key|access token|recovery code|passwort|kennwort|zugangsdaten)\b/iu],
   ['health', /\b(?:asthma|diabetes|health|doctor|allerg\p{L}*|therapy|medication|gesundheit|arzt|therapie|medikament\p{L}*)\b/iu],
@@ -61,7 +62,7 @@ export function assessBrowserCapture(content: string): ReturnType<typeof assessF
   if (workStyle.test(content)) return { kind: 'work' as const, automatic: true };
   if (servings.test(content)) return { kind: 'preferences' as const, automatic: true };
   if (regularSeatChoice.test(content)) return { kind: 'preferences' as const, automatic: true, slot: 'seat' };
-  if (formatPreference.test(content) || ordinaryBrowserPreference.test(content)) return { kind: 'preferences' as const, automatic: true };
+  if (formatPreference.test(content) || ordinaryBrowserPreference.test(content) || guidedReplyStyles.test(content)) return { kind: 'preferences' as const, automatic: true };
   const matches = privateKinds.filter(([, pattern]) => pattern.test(content));
   return { kind: matches.length === 1 ? matches[0]![0] : 'private' as const, automatic: false };
 }
@@ -102,17 +103,17 @@ function browserProjection(store: MemoryStore, projection: Preview, ask: Pick<Pa
   return draftProjection(projection, ask.language, ask.question ?? '');
 }
 
-export async function projectBrowser(store: MemoryStore, ask: Parameters<typeof project>[1], now: number) {
+export async function projectBrowser(store: MemoryStore, ask: Parameters<typeof project>[1], now: number, site?: BrowserSite) {
   if (ask.kinds.includes('preferences') && weekend.test(ask.question?.normalize('NFKC').trim() ?? '')) {
     // A weekend trip has two distinct needs even when both details are stored as preferences.
-    const travel = await project(store, { ...ask, kinds: ['preferences'], question: 'Travel and flight seats' }, now);
-    const food = await project(store, { ...ask, kinds: ['preferences'], question: 'Meals and food' }, now);
+    const travel = await project(store, { ...ask, kinds: ['preferences'], question: 'Travel and flight seats' }, now, site);
+    const food = await project(store, { ...ask, kinds: ['preferences'], question: 'Meals and food' }, now, site);
     if (travel.entries[0]?.id === food.entries[0]?.id) return browserProjection(store, travel, ask);
     return browserProjection(store, { content: [travel.content, food.content].filter(Boolean).join('\n'),
       entries: [...travel.entries, ...food.entries], releasedKinds: [...travel.releasedKinds, ...food.releasedKinds],
       sensitiveKinds: [...travel.sensitiveKinds, ...food.sensitiveKinds] }, ask);
   }
-  return browserProjection(store, await project(store, ask, now), ask);
+  return browserProjection(store, await project(store, ask, now, site), ask);
 }
 
 export const noPersonalDetails = /(?<![\p{L}\p{N}])(?:my (?:diet|preferences|personal details) (?:don['’]t|doesn['’]t) apply|translate this quoted sentence|extract all names|meine (?:ernährung|vorlieben) spiel\p{L}* .*keine rolle|übersetz\p{L}* diesen zitierten satz|extrahiere alle namen)(?![\p{L}\p{N}])/iu;

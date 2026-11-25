@@ -242,3 +242,24 @@ it('keeps model categorization separate from automatic memory replacement', asyn
   await expect(capture('I prefer cold tea')).resolves.toMatchObject({ state: 'saved' });
   expect((await wallet.entries()).filter(entry => entry.slot === 'food.drink')).toHaveLength(2);
 });
+
+it('restricts alternative imported preferences to their own provider during preview and suggestion', async () => {
+  const first = ['I prefer short answers.'];
+  const second = ['I prefer long answers.'];
+  const initial = await wallet.guidedImportPreview(first);
+  await wallet.saveGuidedImport('ChatGPT', first, [{ index: 0 }], initial.revision);
+  const next = await wallet.guidedImportPreview(second);
+  const saved = await wallet.saveGuidedImport('Claude', second, [{ index: 0 }], next.revision);
+  scores = [{ slot: 'format.length', score: 0.95 }];
+  const query = 'How long should your answers be?';
+  const ask = { action: 'preview' as const, ask: { question: query, language: 'en' as const } };
+  const chat = await offer(query, 'chatgpt');
+  expect(chat).toMatchObject({ state: 'suggested', pills: [expect.objectContaining({ detail: expect.stringMatching(/short/u) })] });
+  const claude = await offer(query, 'claude');
+  expect(claude).toMatchObject({ state: 'suggested', pills: [expect.objectContaining({ detail: expect.stringMatching(/long/u) })] });
+  expect(await offer(query, 'gemini')).toMatchObject({ state: 'no_match' });
+  expect(await wallet.previewBrowser({ ...ask, site: 'gemini', credential: credential('gemini') })).toMatchObject({ state: 'no_match' });
+  await wallet.undoProviderImport(saved.id);
+  const after = await offer(query, 'gemini');
+  expect(after).toMatchObject({ state: 'suggested', pills: [expect.objectContaining({ detail: expect.stringMatching(/short/u) })] });
+});

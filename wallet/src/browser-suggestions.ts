@@ -1,7 +1,7 @@
-import { activeMemory } from './memory.js';
+import { activeMemory, availableToProvider } from './memory.js';
 import type { Ask, Entry, Preview } from './domain.js';
 import type { JournalStore as Store } from './journal.js';
-import { browserFactParts, browserFactSensitive, draftProjection, noPersonalDetails, projectBrowser } from './browser-memory.js';
+import { browserFactParts, browserFactSensitive, draftProjection, noPersonalDetails, projectBrowser, type BrowserSite } from './browser-memory.js';
 import { pickerAbstains, rankedNeeds, type SlotScore } from './picker.js';
 import { isSlot, type Slot } from './slots.js';
 
@@ -25,7 +25,7 @@ export async function alwaysAddCandidate(store: Store, entry: Entry, now: number
   if (preview.content) return { entry, body };
 }
 
-export async function suggestBrowser(store: Store, ask: Ask, now: number, scores?: SlotScore[], usePins = false, pinFor = (entry: Entry): boolean | undefined => entry.alwaysAdd) {
+export async function suggestBrowser(store: Store, ask: Ask, now: number, scores?: SlotScore[], usePins = false, pinFor = (entry: Entry): boolean | undefined => entry.alwaysAdd, site?: BrowserSite) {
   const question = ask.question ?? '';
   if (pickerAbstains(question) || noPersonalDetails.test(question) || sendPrivate.test(question)) {
     return { projection: draftProjection({ content: '', entries: [], releasedKinds: [], sensitiveKinds: [] }), privateEntries: new Set<string>(), scored: [], pinned: new Set<string>() };
@@ -36,7 +36,7 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, scores
   const pins: Candidate[] = [];
   const available = new Map<Slot, Candidate | null>();
   for (const entry of store.entries.values()) {
-    if (entry.ownerOnly || entry.supersededBy || !ask.kinds.includes(entry.kind)) continue;
+    if (entry.ownerOnly || entry.supersededBy || !ask.kinds.includes(entry.kind) || !availableToProvider(entry, site)) continue;
     if (usePins && pins.length < alwaysAddLimit && pinFor(entry)) {
       const candidate = await alwaysAddCandidate(store, entry, now);
       if (candidate) { pins.push(candidate); continue; }
@@ -48,7 +48,7 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, scores
   }
   const pinned = new Set(pins.map(({ entry }) => entry.id));
   if (!scores && !established.length) {
-    const fallback = await projectBrowser(store, ask, now);
+    const fallback = await projectBrowser(store, ask, now, site);
     if (!pins.length) return { projection: fallback, privateEntries: privacyFromProjection(fallback), scored: [], pinned };
     const others = browserFactParts(fallback.content);
     for (const [index, ref] of fallback.entries.entries()) {
@@ -85,12 +85,12 @@ function renderCandidates(candidates: Candidate[], store: Store, ask: Ask, pinne
   }, ask.language, ask.question, pinned);
 }
 
-export async function revalidateSuggestion(store: Store, ask: Ask, expected: Preview, now: number, pinned?: Set<string>) {
+export async function revalidateSuggestion(store: Store, ask: Ask, expected: Preview, now: number, pinned?: Set<string>, site?: BrowserSite) {
   const candidates = [];
   const facts = browserFactParts(expected.content);
   for (const [index, ref] of expected.entries.entries()) {
     const entry = store.entries.get(ref.id);
-    if (!entry || entry.version !== ref.version || entry.kind !== expected.releasedKinds[index]) return;
+    if (!entry || entry.version !== ref.version || entry.kind !== expected.releasedKinds[index] || !availableToProvider(entry, site)) return;
     const memory = await activeMemory(store, entry, now);
     if (!memory) return;
     // The bound entry version keeps the originally selected statement immutable.

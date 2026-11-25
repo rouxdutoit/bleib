@@ -4,6 +4,10 @@ Read [the project scope](.planning/PROJECT.md) and the current phase's CONTEXT b
 
 ## UI rules
 
+> Anything we want to do, if the answer is 'we can do it for the user' we should basically be doing it.
+>
+> Least friction to get going, maximum output immediately after having some experience of it.
+
 - Keep every design value in [`extension/src/ui/design.css`](extension/src/ui/design.css). Compose shared components and layout patterns, and regenerate `docs/design/tokens.md` when a token changes.
 - Before building a component or screen, look in `extension/src/ui/`, then check browser-native controls, then maintained MIT or Apache-2.0 libraries. Build new only when none fits and record why in `docs/design/apple-spec.md`.
 - Use the public Apple HIG and macOS 27 as the desktop reference with bleib colours. Use installed system typography where available. Keep Apple kits, bundled Apple fonts and Apple symbols out of this cross-platform product.

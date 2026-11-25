@@ -1,15 +1,16 @@
-import { randomUUID } from './primitives.js';
-import { sensitiveKind, UserError, type Entry, type Kind, type Proposal } from './domain.js';
-import { assessBrowserCapture } from './browser-memory.js';
+import { randomUUID, sha256 } from './primitives.js';
+import { canonical, sensitiveKind, UserError, type Entry, type Kind, type Proposal } from './domain.js';
+import { assessBrowserCapture, type BrowserSite } from './browser-memory.js';
 import { cleanFact } from './local-memory.js';
 import { formatMemory, splitMarkdown } from './memory.js';
 import { classifyMemory, type MemoryApp } from './paste.js';
+import { equivalentAnswer, exclusiveAnswer } from './guided-answers.js';
 import { templateSlot } from './picker.js';
 import type { JournalStore as Store } from './journal.js';
 
 export type ProviderDetail = { content: string; source: 'memory' | 'chat'; observedAt?: number };
 export type ImportSummary = { id: string; found: number; kept: number; sensitive: number; merged: number };
-export type ImportUndo = { entries: Entry[]; previous: Entry[]; expires: number };
+export type ImportUndo = { entries: Entry[]; previous: Entry[]; scoped?: { before: Entry; after: Entry }[]; expires: number };
 type Classify = (content: string) => Promise<string>;
 type Group = { kind: Kind; sensitive: boolean; details: ProviderDetail[]; prior?: Entry; priorTime?: number };
 const replacements = new Set(['travel.seat', 'food.diet', 'food.drink', 'food.servings',
@@ -27,7 +28,7 @@ function newest(a: ProviderDetail, b: ProviderDetail) {
   return (a.observedAt ?? 0) - (b.observedAt ?? 0) || Number(a.source === 'memory') - Number(b.source === 'memory');
 }
 
-async function writeDetails(store: Store, app: MemoryApp, group: Group, now: number, classifySlot: Classify) {
+async function writeDetails(store: Store, app: MemoryApp | 'bleib', group: Group, now: number, classifySlot: Classify, providerScope?: BrowserSite) {
   const entries: Entry[] = [];
   let next = group.prior && (group.details.at(-1)?.observedAt ?? 0) <= (group.priorTime ?? 0) ? group.prior : undefined;
   for (const detail of [...group.details].reverse()) {
@@ -39,7 +40,7 @@ async function writeDetails(store: Store, app: MemoryApp, group: Group, now: num
     const markdown = formatMemory(detail.content, metadata, { id, title, kind: group.kind,
       sensitive: group.sensitive, updated: time, created: time });
     next = await store.putEntry({ id, title, kind: group.kind, sensitive: group.sensitive, addedAt: now, version: 1,
-      ...(group.sensitive ? { ownerOnly: true } : {}), ...(next ? { supersededBy: next.id } : {}),
+      ...(group.sensitive ? { ownerOnly: true } : {}), ...(providerScope ? { providerScope } : {}), ...(next ? { supersededBy: next.id } : {}),
       slot: await classifySlot(detail.content) }, markdown);
     entries.push(next);
   }
@@ -150,13 +151,90 @@ export async function undoImport(store: Store, id: string, undo: ImportUndo, now
   const added = new Set(undo.entries.map(entry => entry.id));
   if (undo.expires <= now || undo.entries.some(saved => {
     const active = store.entries.get(saved.id);
-    return !active || active.version !== saved.version || active.alwaysAdd || active.supersededBy !== saved.supersededBy;
+    return !active || active.version !== saved.version || active.alwaysAdd || active.supersededBy !== saved.supersededBy || active.providerScope !== saved.providerScope;
   }) || undo.previous.some(previous => {
     const active = store.entries.get(previous.id);
     return !active || active.version !== previous.version || !added.has(active.supersededBy ?? '');
+  }) || undo.scoped?.some(({ after }) => {
+    const active = store.entries.get(after.id);
+    return !active || canonical(active) !== canonical(after);
   })) throw new UserError('Some imported memories changed, so this import can no longer be undone.');
   const heads = undo.entries.filter(entry => !entry.supersededBy || !added.has(entry.supersededBy));
-  await store.commit({ entries: undo.previous, removedEntries: heads.map(entry => entry.id),
+  await store.commit({ entries: [...undo.previous, ...(undo.scoped ?? []).map(item => item.before)], removedEntries: heads.map(entry => entry.id),
     removedProposals: [...store.proposals.values()].filter(item => item.importId === id).map(item => item.id) });
   await store.purgeDeletions(now, true);
+}
+
+export type GuidedSource = MemoryApp | 'bleib';
+export type GuidedSelection = { index: number; replace?: boolean };
+
+function sourceSite(app: unknown): BrowserSite | undefined {
+  if (app === 'ChatGPT') return 'chatgpt';
+  if (app === 'Claude') return 'claude';
+  if (app === 'Gemini') return 'gemini';
+}
+
+export async function planGuidedImport(store: Store, facts: string[]) {
+  const requestedSlots = new Set(facts.map(exclusiveAnswer).filter(Boolean));
+  const existing: { entry: Entry; content: string; site?: BrowserSite }[] = [];
+  const known = new Set<number>();
+  for (const entry of store.entries.values()) {
+    if (entry.supersededBy) continue;
+    const { body, metadata } = splitMarkdown(await store.readEntry(entry));
+    const content = body.trim();
+    for (const [index, fact] of facts.entries()) if (equivalentAnswer(content, fact)) known.add(index);
+    if (requestedSlots.has(exclusiveAnswer(content))) existing.push({ entry, content, site: sourceSite((metadata.x_import as { format?: unknown } | undefined)?.format) });
+  }
+  const unique: string[] = [];
+  const rows = facts.flatMap((content, index) => {
+    if (known.has(index) || unique.some(text => equivalentAnswer(text, content))) return [];
+    unique.push(content);
+    const slot = exclusiveAnswer(content);
+    const conflicts = slot ? existing.filter(row => exclusiveAnswer(row.content) === slot) : [];
+    const choiceNeeded = !!slot && (conflicts.length > 0 || facts.some((other, ref) =>
+      ref !== index && exclusiveAnswer(other) === slot && !equivalentAnswer(content, other)));
+    return [{ index, content, ...classify(store, content), conflicts, choiceNeeded }];
+  });
+  const revision = sha256(JSON.stringify(rows));
+  return { rows, revision };
+}
+
+export async function applyGuidedImport(store: Store, app: GuidedSource, facts: string[], selected: GuidedSelection[],
+  revision: string, now: number, classifySlot: Classify) {
+  const plan = await planGuidedImport(store, facts);
+  if (plan.revision !== revision) throw new UserError('review_changed');
+  const checked = new Map(selected.map(item => [item.index, item]));
+  const rows = plan.rows.filter(row => checked.has(row.index));
+  if (checked.size !== selected.length || rows.length !== checked.size) throw new UserError('review_changed');
+  const scope = sourceSite(app);
+  const selectedSlots = rows.map(row => exclusiveAnswer(row.content));
+  // A replacement always has just one winner. Keeping both adds independent entries.
+  if (rows.some(row => checked.get(row.index)?.replace &&
+      selectedSlots.filter(slot => slot && slot === exclusiveAnswer(row.content)).length > 1)) {
+    throw new UserError('review_changed');
+  }
+  const undo: ImportUndo = { entries: [], previous: [], expires: now + 10 * 60_000 };
+  const updates: Entry[] = [];
+  for (const row of rows) {
+    const replace = checked.get(row.index)?.replace;
+    const perProvider = !replace && scope && row.conflicts.length > 0 &&
+      row.conflicts.every(item => item.site && item.site !== scope) &&
+      selectedSlots.filter(slot => slot && slot === exclusiveAnswer(row.content)).length === 1;
+    const entries = await writeDetails(store, app, { kind: row.kind, sensitive: row.sensitive,
+      details: [{ content: row.content, source: 'memory' }] }, now, classifySlot, perProvider ? scope : undefined);
+    undo.entries.push(...entries);
+    for (const conflict of row.conflicts) {
+      if (replace) {
+        undo.previous.push(conflict.entry);
+        updates.push({ ...conflict.entry, supersededBy: entries[0]!.id });
+      } else if (perProvider && conflict.entry.providerScope !== conflict.site) {
+        const after = { ...conflict.entry, providerScope: conflict.site };
+        (undo.scoped ??= []).push({ before: conflict.entry, after });
+        updates.push(after);
+      }
+    }
+  }
+  if (undo.entries.length) await store.commit({ entries: [...undo.entries, ...updates] });
+  return { summary: { id: randomUUID(), found: facts.length, kept: undo.entries.length, sensitive: 0,
+    merged: facts.length - plan.rows.length }, undo };
 }

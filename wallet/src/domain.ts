@@ -68,6 +68,7 @@ export interface Entry extends EntryRef {
   supersededBy?: string;
   automaticCapture?: true;
   captureAgentId?: string;
+  providerScope?: BrowserSite;
 }
 
 export interface Pairing {

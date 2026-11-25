@@ -453,3 +453,45 @@ it('resumes file cleanup before compacting a second deletion after a restart', a
     restarted.close();
   }
 });
+
+it('keeps guided imports selective, private and reversible across AI providers', async () => {
+  const original = ['I prefer short answers.', 'I have asthma.'];
+  let plan = await daemon.wallet.guidedImportPreview(original);
+  expect(plan.rows.map(({ content, kind, sensitive, choiceNeeded }) => ({ content, kind, sensitive, choiceNeeded }))).toEqual([
+    { content: original[0], kind: 'preferences', sensitive: false, choiceNeeded: false },
+    { content: original[1], kind: 'health', sensitive: true, choiceNeeded: false },
+  ]);
+  await daemon.wallet.saveGuidedImport('ChatGPT', original, [{ index: 0 }], plan.revision);
+  expect((await entries()).some(entry => entry.kind === 'health')).toBe(false);
+  const next = ['Ich bevorzuge kurze Antworten.', 'I prefer long answers.', original[1]!];
+  plan = await daemon.wallet.guidedImportPreview(next);
+  expect(plan.rows.map(row => row.index)).toEqual([1, 2]);
+  expect(plan.rows[0]?.conflicts).toEqual([original[0]]);
+  expect(plan.rows[0]?.choiceNeeded).toBe(true);
+  const saved = await daemon.wallet.saveGuidedImport('Claude', next, [{ index: 1, replace: true }, { index: 2 }], plan.revision);
+  expect(saved).toMatchObject({ kept: 2, merged: 1, canUndo: true });
+  const items = await entries();
+  expect(items.some(entry => entry.title === original[0])).toBe(false);
+  expect(items.some(entry => entry.title === next[1])).toBe(true);
+  expect(items.find(entry => entry.kind === 'health')).toMatchObject({ sensitive: true, ownerOnly: true });
+  await expect(daemon.wallet.saveGuidedImport('Claude', next, [{ index: 1 }], plan.revision)).rejects.toThrow('review_changed');
+  await daemon.wallet.undoProviderImport(saved.id);
+  expect((await entries()).some(entry => entry.title === original[0])).toBe(true);
+  expect((await entries()).some(entry => entry.title === next[1])).toBe(false);
+  expect((await entries()).some(entry => entry.kind === 'health')).toBe(false);
+});
+
+it('keeps both contradictory imported preferences unless a replacement is selected', async () => {
+  const first = ['I prefer short answers.'];
+  const second = ['I prefer long answers.'];
+  const firstPlan = await daemon.wallet.guidedImportPreview(first);
+  await daemon.wallet.saveGuidedImport('ChatGPT', first, [{ index: 0 }], firstPlan.revision);
+  const secondPlan = await daemon.wallet.guidedImportPreview(second);
+  await daemon.wallet.saveGuidedImport('Gemini', second, [{ index: 0 }], secondPlan.revision);
+  const imported = (await entries()).filter(entry => [...first, ...second].includes(entry.title));
+  expect(imported.map(entry => entry.supersededBy)).toEqual([undefined, undefined]);
+  expect(imported.find(entry => entry.title === first[0])?.providerScope).toBe('chatgpt');
+  expect(imported.find(entry => entry.title === second[0])?.providerScope).toBe('gemini');
+  const result = await daemon.wallet.guidedImportPreview(['I prefer a neutral tone in answers.']);
+  expect(result.rows[0]).toMatchObject({ kind: 'preferences', sensitive: false });
+});
