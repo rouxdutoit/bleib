@@ -64,3 +64,9 @@ The values labelled derived in this spec are derived from public guidance. Edita
 | Optical effects | No additional rendering library. CSS tint, blur and a defined edge cover the documented material hierarchy. More complex simulated refraction would duplicate the compositing path and consume budget in the chat overlay. |
 
 Chromium 159 and Firefox 159 fixture probes support native dialogs, popovers, command invokers and CSS anchor positioning. Chromium supports customizable select. Firefox falls back to its native select UI. Chrome 116 and Firefox 140 keep the script positioning fallback for menu anchors. Dialogs use native `showModal()` because shared modal flows insert a trusted proof-specific form and markup before opening it.
+
+## Verification
+
+Run `npm --prefix extension run test:design` to build the development-only gallery and check it. It writes its captures under `extension/test/artifacts/phase07/ak/after/gallery`. Run `BLEIB_UI_GALLERY=1 npm --prefix extension run build` to open `dist/ui-dev/ui-gallery.html` without running the suite. The store package build omits the gallery page and script.
+
+The same computed checks run in the provider, vault and desktop fixtures. They read type, tracking, spacings, colours, control and radius tokens from the stylesheet, then inspect the rendered extension surface. The provider audit scopes itself to bleib's shadow root. Native control internals, transient anchor coordinates, browser prose links, and layout-driven growth for wrapped copy are handled as described by the component contracts. At 360 px, check accessibility and overflow. Generated screenshots show states exercised by the fixtures, including keyboard focus and visible proof errors.

@@ -67,3 +67,37 @@ Chromium 159.0.8154.6 and the Playwright Firefox fixture ran offline on Linux.
 | `extension/ node test/site-comparison.mjs <local-site-dist> <after/extension>` | Four comparison boards, seven pairs each. |
 
 The browser runs cover the applicable [Phase 4 regression checks](../04-browser-extension-save-and-fill/04-VERIFICATION.md). The first vault timing run under concurrent test load measured 341 ms. The isolated rerun used the same 300 ms limit. The optional model worker bundle and the baseline differ only in the bundler’s source-path comments. The baseline warm-up was 2,787 ms on the same machine.
+
+## Run AK desktop verification
+
+The [macOS 27 research](../../../docs/design/macos-research.md), [desktop spec](../../../docs/design/apple-spec.md), [generated tokens](../../../docs/design/tokens.md) and [flow counts](../../../docs/design/ak-flows.md) document the current interface. Run AK uses public Apple documentation and web measurements. Metrics without a published measurement are derived. Apple Design Resources kit assets, component data and fonts are excluded.
+
+The owner and shared desktop renderer use a leading sidebar, uniform toolbar, compact forms and trailing primary actions. Setup shows one primary action and Other Options. Firefox opens directly to its passphrase form. Confirming both verified files opens the owner window. The example lives in the empty memories view. Recovery and import reuse the same native file chooser. Memory search, edit, filters, receipts and Settings use the shared controls. The toolbar popup and the three provider overlays reuse the same type, palette, labels, material and completion tick. Sensitive decisions, exact previews and receipt-before-release remain covered by the offline fixtures.
+
+### Commands and results
+
+Set `TMPDIR=/home/roux/.cache/bleib-codex-tmp` and `PLAYWRIGHT_BROWSERS_PATH=/tmp/bleib-playwright` for this worktree. The recorded runs used Node 24.22.2, Chromium 159.0.8154.6 and Firefox 159.0.
+
+| Command | Result |
+| --- | --- |
+| `npm --prefix extension test` | 33 unit tests. The unit gate checks stylesheet ownership and generated token documentation. |
+| `npm --prefix extension run typecheck` | Passed. |
+| `npm --prefix extension run test:design` | 40 computed desktop design checks and 60 axe and reflow checks. |
+| `npm --prefix extension run test:browser -- en-US` | 42 workflows, 172 desktop design checks and 168 axe scans. |
+| `npm --prefix extension run test:browser -- de-DE` | 41 workflows, 172 desktop design checks and 168 axe scans. |
+| `npm --prefix extension run test:browser -- owner` | 16 workflows, 136 desktop design checks and 198 axe scans. |
+| `npm --prefix extension run test:firefox` | 6 vault workflows, 1 isolated-world session check, 28 provider-surface checks, 16 desktop design checks and 34 axe scans. |
+| `npm --prefix extension run test:owner` | 51 cases, 136 desktop design checks and 206 axe scans. |
+| `npm --prefix wallet run test:browser` | 6 renderer workflows, 92 desktop design checks and 138 axe scans. Main owner, recovery, share, receipt and edit surfaces include German captures. |
+| `npm --prefix wallet run typecheck` and `npm --prefix wallet run lint` | Passed. |
+| `cd wallet && ./node_modules/.bin/vitest run --testTimeout=15000 --maxWorkers=4` | 171 tests in 18 files after the wallet build. |
+
+All axe scans reported zero violations. The design gate checks computed type and tracking, spacing, colours, radii, minimum control sizes and hit targets, action-stack hierarchy, alignment and shared component ownership at 1280 × 800 and 1440 × 900. At 360 px it checks accessibility and reflow. The gallery includes a deliberate off-token mutation and verifies that the gate rejects it.
+
+At 4× renderer throttling, first run became usable in **601 ms**, the card appeared in **213 ms**, and the median Argon2id derivation took **794 ms**. The extension's added idle memory was **96.6 MiB** with the worker running and **7.0 MiB** after suspension. The full browser process tree measured **158.9 MiB** after suspension against a **151.9 MiB** clean-browser baseline. The existing gate measures the increase and enforces 150,000,000 bytes. Gzip sizes for Chrome's composer, owner and popup scripts were 128.9, 167.3 and 15.2 KiB. At `44bb6d3` they were 123.7, 165.6 and 17.1 KiB. There is no new production dependency.
+
+### Board and release acceptance
+
+Open the [Run AK board](../../../extension/test/artifacts/phase07/ak/index.html). It links to the measured Apple web references and the public Mac guidance beside each set of fixture captures. The board includes the [gallery captures](../../../extension/test/artifacts/phase07/ak/after/gallery). Run `node extension/test/design-board.mjs extension/test/artifacts/phase07/ak` to rebuild the local index. Set `BLEIB_ARTIFACTS` to the relevant `after/extension`, `after/vault` or `after/desktop` directory when running the suites. Baseline 1440 px captures came from a temporary source snapshot of `44bb6d3`, with the older Phase 7 captures available for comparable 360 and 1280 px states. The board labels absent variants. Screenshots stay under the worktree's ignored artifact directory.
+
+CSS approximates diffusion and edge definition. The browser and OS render native window chrome, password and passkey prompts, file pickers and Firefox's select fallback. Signed browser installs, native platform rendering and manual assistive technology acceptance remain release checks.

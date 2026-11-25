@@ -29,7 +29,7 @@ const sections = [
   ['Alerts', 'extension/owner', ['sharing-card', 'sharing-allowed-card', 'delete-card'], 'alerts',
   'Leading copy; Preferred action trails; Red destructive action; Exact detail and proof'],
   ['Shared desktop renderer', 'desktop', ['native-unlock', 'settings-and-recovery', 'typed-deletion-confirmation',
-    'sensitive-sharing-alert', 'receipt-and-summary', 'memories'], 'settings',
+    'sensitive-sharing-alert', 'receipt-and-summary', 'memories', 'memory-editor', 'data-import', 'empty-memories'], 'settings',
   'Same library and desktop type ramp; Native bridge and system dialogs'],
   ['Component gallery', 'gallery', ['gallery', 'gallery-menu', 'gallery-popover', 'gallery-sheet', 'gallery-alert'], 'menus',
   'Regular and large actions; Bilingual fields; Menu type-ahead and Escape; Both appearances'],
@@ -75,8 +75,9 @@ function variants(folder, state) {
   for (const width of [1280, 1440, 360]) for (const locale of ['en-US', 'de-DE']) for (const color of ['light', 'dark']) {
     const after = image(folder, locale, color, state, width, 'after');
     const before = image(folder, locale, color, state, width, 'before');
+    const baseline = folder !== 'gallery' ? `<figure><figcaption>Before</figcaption>${preview(before, 'Before', 'Baseline capture unavailable for this variant.')}</figure>` : '';
     previews.push(`<details><summary>${locale} · ${color} · ${width} px</summary><div class="board-pair">
-      <figure><figcaption>Before</figcaption>${preview(before, 'Before', 'Baseline capture unavailable for this variant.')}</figure>
+      ${baseline}
       <figure><figcaption>After</figcaption>${preview(after, 'After', 'Capture unavailable for this variant.')}</figure></div></details>`);
   }
   return previews.join('\n');
