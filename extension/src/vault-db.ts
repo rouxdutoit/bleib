@@ -14,6 +14,22 @@ export type VaultHistory = { root?: VaultRoot; segments: Uint8Array[]; files: st
 const database = 'bleib-vault';
 const stores = ['vault', 'journal', 'entries'];
 
+export async function vaultPersistence(): Promise<'persistent' | 'best_effort' | 'unknown'> {
+  try {
+    // Chromium reports the bucket mode separately from the extension's eviction exemption.
+    if (await navigator.storage?.persisted() || await chrome.permissions.contains({ permissions: ['unlimitedStorage'] })) {
+      return 'persistent';
+    }
+    return navigator.storage ? 'best_effort' : 'unknown';
+  } catch { return 'unknown'; }
+}
+
+export async function requestVaultPersistence() {
+  try {
+    if (await vaultPersistence() !== 'persistent') await navigator.storage?.persist();
+  } catch { /* The recovery files remain necessary when persistence is unavailable. */ }
+}
+
 function storageError(error: DOMException | null) {
   if (error?.name === 'QuotaExceededError') return new UserError('storage_full');
   if (error?.name === 'NotReadableError' || error?.name === 'UnknownError') return new UserError('storage_lost');
@@ -81,6 +97,18 @@ export function equalsRoot(left?: VaultRoot, right?: VaultRoot) {
 
 type Mutation = { clear?: boolean; trim?: string[]; sequence?: number; segment?: Uint8Array; files?: EncryptedFiles };
 
+export function upgradeEnvelope(before: VaultRoot, envelope: Envelope) {
+  return transaction(['vault'], 'readwrite', tx => {
+    const vault = tx.objectStore('vault');
+    const current = vault.get('root');
+    current.onsuccess = () => {
+      if (!equalsRoot(current.result, before) || current.result.envelope.version !== undefined) return tx.abort();
+      vault.put({ ...current.result, envelope }, 'root');
+    };
+    return () => undefined;
+  });
+}
+
 export function writeVault(before: VaultRoot | undefined, after: VaultRoot, change: Mutation = {}) {
   return transaction(stores, 'readwrite', tx => {
     const vault = tx.objectStore('vault');
@@ -94,7 +122,9 @@ export function writeVault(before: VaultRoot | undefined, after: VaultRoot, chan
       for (const file of change.trim ?? []) entries.delete(file);
       for (const [file, bytes] of change.files ?? []) entries.add(bytes, file);
       if (change.segment) journal.add(change.segment, change.sequence);
-      vault.put(after, 'root');
+      // A passphrase upgrade may have committed since this journal snapshot was loaded.
+      const envelope = before && !change.clear ? current.result.envelope : after.envelope;
+      vault.put({ ...after, envelope }, 'root');
     };
     // A successful put can still roll back if another write in the transaction fails.
     return () => undefined;

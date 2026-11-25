@@ -5,8 +5,10 @@ import { downloadFile, fileBase64, saveKit } from './vault-files';
 import { vaultCopy } from './vault-copy';
 import { mark, type SymbolName } from './card-icons';
 import { ownerIcon, textPair } from './owner-layout';
+import { requestVaultPersistence, type vaultPersistence } from './vault-db';
 
 export type VaultStatus = { phase: 'new' | 'recovery' | 'ready' | 'storage_lost'; unlocked: boolean;
+  storagePersistence: Awaited<ReturnType<typeof vaultPersistence>>;
   backupAt?: number; passkey?: import('./passkey').RegisteredPasskey };
 
 function withPhrase(title: string, body: (passphrase: HTMLInputElement) => HTMLElement[], run: (passphrase: string) => Promise<void>) {
@@ -49,6 +51,7 @@ export function restoreCard(view: OwnerView, open = false) {
         view.report({ state: 'restore_failed' }, output);
         return;
       }
+      await requestVaultPersistence();
       const reply = await ownerMessage({ action: 'owner-restore', backup: await fileBase64(file), kit: await recovery.text(), passphrase });
       if (view.report(reply, output)) await view.reload();
     }), output);
@@ -111,6 +114,7 @@ export function welcome(view: OwnerView, lost: boolean, onCreate: (kit: string) 
   const back = button(copy.back, open);
   back.classList.add('plain');
   const form = withPhrase(copy.create, proof => [field(view.copy.passphrase, proof)], async passphrase => {
+    await requestVaultPersistence();
     const reply = await ownerMessage({ action: 'vault-create', passphrase });
     if (view.report(reply, output)) onCreate((reply.value as { kit: string }).kit);
   });
@@ -122,7 +126,7 @@ export function establishRecovery(view: OwnerView, kit?: string) {
   const copy = vaultCopy(view.language);
   const output = alert();
   const panel = setupPanel(copy.firstBackup);
-  let ticket: string | undefined;
+  let savedBackup: { ticket: string; downloadId: number } | undefined;
   const advance = (title: string, symbol: SymbolName, text: string, control: HTMLElement) => {
     control.classList.add('full-width');
     panel.replaceChildren(setupHeading(title, symbol), element('p', text), control, output);
@@ -131,9 +135,10 @@ export function establishRecovery(view: OwnerView, kit?: string) {
   const start = button(copy.start, () => view.reload(), true);
   const retry = button(copy.retryBackup, () => view.reload(), true);
   const acknowledge = button(copy.finish, async () => {
-    if (!ticket) return;
-    const response = await ownerMessage({ action: 'vault-backup-confirm', ticket });
+    if (!savedBackup) return;
+    const response = await ownerMessage({ action: 'vault-backup-confirm', ...savedBackup });
     if (response.state === 'invalid') {
+      await chrome.downloads.erase({ id: savedBackup.downloadId }).catch(() => {});
       advance(copy.firstBackup, 'lock', copy.backupExpired, retry);
     } else if (view.report(response, output)) {
       advance(copy.ready, 'badge', copy.readyHelp, start);
@@ -142,20 +147,18 @@ export function establishRecovery(view: OwnerView, kit?: string) {
   const confirm = () => advance(copy.confirmBackup, 'lock', copy.backupFirst, acknowledge);
   const saveRecovery = () => {
     if (!kit) return Promise.resolve({ state: 'owner_locked' });
-    saveKit(kit);
-    return Promise.resolve({ state: 'owner_ok' });
+    return saveKit(kit);
   };
   const recovery = kit ? doneAction(view, copy.saveRecovery, copy.kitSaved, saveRecovery, output, confirm)
     : withPhrase(copy.saveRecovery, proof => [field(view.copy.passphrase, proof)], async passphrase => {
       const result = await ownerMessage({ action: 'vault-recovery-kit', passphrase });
       if (!view.report(result, output)) return;
       kit = (result.value as { kit: string }).kit;
-      await saveRecovery();
-      confirm();
+      if (view.report(await saveRecovery(), output)) confirm();
     });
   const backup = doneAction(view, copy.saveBackup, copy.archiveSaved, async () => {
     const result = await downloadFile('backup', view.language, undefined, false);
-    if (result.state === 'owner_ok') ticket = (result.value as { ticket: string }).ticket;
+    if (result.state === 'owner_ok') savedBackup = result.value as NonNullable<typeof savedBackup>;
     return result;
   }, output, () => advance(copy.recoveryTitle, 'lock', copy.backupHelp, recovery));
   backup.classList.add('full-width');

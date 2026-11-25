@@ -5,23 +5,24 @@ import { authenticate, base64url, sha256 } from '../../wallet/src/primitives';
 import { WalletCore } from '../../wallet/src/wallet-core';
 import { openPicker } from './browser-picker';
 import { BrowserStore } from './vault-store';
-import { readRoot } from './vault-db';
+import { readRoot, vaultPersistence } from './vault-db';
 import { unwrap } from './vault-crypto';
 import type { Site } from './providers';
 
 type Session = { id: string; identity: string; expires: number; generation: string };
 const sessionKey = 'vaultUnlock';
+const throttleKey = 'vaultProofThrottle';
 const markersKey = 'vaultRecovery';
 const life = 15 * 60_000;
 type Recovery = { id: string; ready: boolean; backupAt?: number; consentScope?: string };
+type ProofThrottle = { attempts: number; retryAt: number };
 
 export const memoryStorage = chrome.storage.session;
+// Firefox exposes storage.session to extension pages and the background only.
 const trusted = FIREFOX ? Promise.resolve() : memoryStorage.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' }) ?? Promise.resolve();
 
 export class BrowserVault {
   private active?: Session;
-  private attempts = 0;
-  private retryAt = 0;
   private wallet = new WalletCore('', {
     unlock: async () => { throw new UserError('proof_failed'); },
     verify: async passphrase => { await this.verify(() => BrowserStore.verify(passphrase)); },
@@ -42,14 +43,13 @@ export class BrowserVault {
   }
 
   async status() {
-    const root = await readRoot();
-    const marker = await this.recovery();
+    const [root, marker, storagePersistence] = await Promise.all([readRoot(), this.recovery(), vaultPersistence()]);
     if (!root || (marker && root.id !== marker.id)) await this.lock();
-    if (!root) return { phase: marker ? 'storage_lost' : 'new', unlocked: false };
-    if (marker && root.id !== marker.id) return { phase: 'storage_lost', unlocked: false };
+    if (!root) return { phase: marker ? 'storage_lost' : 'new', unlocked: false, storagePersistence };
+    if (marker && root.id !== marker.id) return { phase: 'storage_lost', unlocked: false, storagePersistence };
     const unlocked = await this.ready();
     return { phase: marker?.ready ? 'ready' : 'recovery', unlocked: Boolean(unlocked),
-      backupAt: marker?.backupAt, passkey: root.passkey && { id: root.passkey.id, evaluation: root.passkey.evaluation } };
+      storagePersistence, backupAt: marker?.backupAt, passkey: root.passkey && { id: root.passkey.id, evaluation: root.passkey.evaluation } };
   }
 
   private async activate(id: string, identity: string, expires = Date.now() + life, generation: string = crypto.randomUUID()) {
@@ -102,19 +102,27 @@ export class BrowserVault {
   }
 
   private async verify<T>(work: () => Promise<T>) {
-    if (Date.now() < this.retryAt) throw new UserError('try_later');
+    await trusted;
+    const previous = (await memoryStorage.get(throttleKey))[throttleKey] as ProofThrottle | undefined;
+    if (previous && Date.now() < previous.retryAt) throw new UserError('try_later');
+    const count = Math.min(previous?.attempts ?? 0, 6);
+    const delay = Math.min(60_000, 1000 * 2 ** count);
+    const attempts = Math.min(count + 1, 6);
+    // Record an attempt before running the derivation so a stopped worker cannot drop it.
+    await memoryStorage.set({ [throttleKey]: { attempts, retryAt: Date.now() + delay } satisfies ProofThrottle });
+    let result: T;
     try {
-      const result = await work();
-      this.attempts = this.retryAt = 0;
-      return result;
+      result = await work();
     } catch (error) {
-      this.retryAt = Date.now() + Math.min(60_000, 1000 * 2 ** Math.min(6, this.attempts++));
+      await memoryStorage.set({ [throttleKey]: { attempts, retryAt: Date.now() + delay } satisfies ProofThrottle });
       throw error;
     }
+    await memoryStorage.remove(throttleKey);
+    return result;
   }
 
   async unlock(passphrase: string) {
-    const { root, identity } = await this.verify(() => BrowserStore.verify(passphrase));
+    const { root, identity } = await this.verify(() => BrowserStore.verify(passphrase, true));
     if (this.active?.id !== root.id || !await this.ready()) await this.activate(root.id, identity);
   }
 
@@ -133,6 +141,7 @@ export class BrowserVault {
   }
 
   async setup(passphrase: string, backup?: { identity: string; bytes: Uint8Array }) {
+    if (!backup && (await this.recovery()) && !await readRoot()) throw new UserError('storage_lost');
     const { id, identity, kit } = await BrowserStore.setup(passphrase, backup);
     await this.saveRecovery({ id, ready: Boolean(backup), backupAt: backup ? Date.now() : undefined });
     await this.activate(id, identity);
@@ -145,8 +154,12 @@ export class BrowserVault {
     return recoveryText(identity);
   }
 
-  async confirmBackup() {
-    if (!await this.ready() || !this.active) throw new UserError('owner_locked');
+  backupGeneration() {
+    return this.active?.generation;
+  }
+
+  async confirmBackup(generation: string) {
+    if (!await this.ready() || this.active?.generation !== generation) throw new UserError('owner_locked');
     const marker = await this.recovery();
     await this.saveRecovery({ ...marker, id: this.active.id, ready: true, backupAt: Date.now() });
   }

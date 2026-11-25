@@ -2,7 +2,7 @@ import { generateIdentity, identityToRecipient, recoveryText, seal, unseal } fro
 import { canonical, equal, sha256, UserError, type Entry } from '../../wallet/src/domain';
 import { JournalStore, receiptHeadSchema, type Change, type Transaction } from '../../wallet/src/journal';
 import { phraseBytes, unwrap, wrap, type Passkey } from './vault-crypto';
-import { equalsRoot, readFile, readHistory, readRoot, writeVault, type VaultHistory, type VaultRoot } from './vault-db';
+import { equalsRoot, readFile, readHistory, readRoot, upgradeEnvelope, writeVault, type VaultHistory, type VaultRoot } from './vault-db';
 
 const vaultLimit = 16 * 1024 ** 2;
 const receiptReserve = 2 * 1024 ** 2;
@@ -33,10 +33,16 @@ export class BrowserStore extends JournalStore {
     }
   }
 
-  static async verify(passphrase: string) {
+  static async verify(passphrase: string, upgrade = false) {
     const root = await readRoot();
     if (!root) throw new UserError('storage_lost');
-    return { root, identity: await unwrap(root.recipient, root.envelope, phraseBytes(passphrase)) };
+    const identity = await unwrap(root.recipient, root.envelope, phraseBytes(passphrase));
+    if (upgrade && root.envelope.version === undefined) {
+      const envelope = await wrap(identity, root.recipient, phraseBytes(passphrase));
+      await upgradeEnvelope(root, envelope);
+      root.envelope = envelope;
+    }
+    return { root, identity };
   }
 
   static async resume(identity: string, id: string) {

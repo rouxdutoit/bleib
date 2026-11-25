@@ -1201,6 +1201,7 @@ async function firefoxFixtures() {
   const addon = join(temp, 'firefox-addon');
   await cp(original, addon, { recursive: true });
   await cp(fileURLToPath(import.meta.resolve('axe-core/axe.min.js')), join(addon, 'axe.js'));
+  await cp(join(dir, 'test/firefox-session-fixture.js'), join(addon, 'fixture-session.js'));
   for (const name of ['owner', 'options']) {
     await cp(join(dir, `test/firefox-${name}-fixture.js`), join(addon, 'fixture-' + name + '.js'));
     if (name === 'owner') await appendFile(join(addon, name + '.html'), '<script defer src="axe.js"></script>\n');
@@ -1209,6 +1210,7 @@ async function firefoxFixtures() {
   const profile = join(temp, 'firefox-owner');
   const loaded = await launchFirefox(profile, addon);
   context = loaded.context;
+  const contextVersion = context.browser().version();
   context.setDefaultTimeout(8000);
   await context.route(/^https?:\/\//, route);
   const owner = firefoxOwner(loaded.driver);
@@ -1217,6 +1219,8 @@ async function firefoxFixtures() {
     scans += first.scans;
     await owner.statuses('/options.html', status => status === 'consent_granted');
     const captured = await pageAt(url(fixturePaths.chatgpt.chat));
+    await captured.waitForFunction(() => document.documentElement.dataset.sessionProbe);
+    assert.equal(await captured.locator('html').getAttribute('data-session-probe'), 'blocked');
     await captured.getByRole('button', { name: t.use }).waitFor();
     await captured.getByRole('textbox', { name: 'Message' }).pressSequentially('I prefer aisle seats');
     await captured.getByText(t.savedTo, { exact: true }).waitFor();
@@ -1249,7 +1253,7 @@ async function firefoxFixtures() {
   }
   await context.close();
   context = undefined;
-  console.log(`Firefox passed 5 vault workflows, 28 provider surface checks and ${scans - before} axe scans.`);
+  console.log(`Firefox ${contextVersion} passed 5 vault workflows, 1 isolated-world session check, 28 provider surface checks and ${scans - before} axe scans.`);
 }
 
 try {

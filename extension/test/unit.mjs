@@ -221,7 +221,7 @@ test('both production manifests use only the three site grants and bundled code'
   for (const browser of ['chrome', 'firefox']) {
     const manifest = JSON.parse(await readFile(new URL(`../dist/${browser}/manifest.json`, import.meta.url)));
     assert.deepEqual(manifest.host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
-    assert.deepEqual(manifest.permissions, ['storage', 'scripting']);
+    assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads']);
     assert.equal(manifest.content_scripts, undefined);
     assert.equal(manifest.commands['add-details'].suggested_key.default, 'Alt+Shift+U');
     assert.equal(manifest.commands['add-details'].description, '__MSG_addDetails__');
@@ -234,6 +234,8 @@ test('both production manifests use only the three site grants and bundled code'
     assert.equal(manifest.externally_connectable, undefined);
     assert.equal(manifest.web_accessible_resources, undefined);
     assert.match(manifest.content_security_policy.extension_pages, /default-src 'none'/);
+    assert.match(manifest.content_security_policy.extension_pages, /script-src 'self' 'wasm-unsafe-eval'/);
+    assert.doesNotMatch(manifest.content_security_policy.extension_pages, /'unsafe-eval'/);
     const content = await readFile(new URL(`../dist/${browser}/content.js`, import.meta.url), 'utf8');
     assert.match(content, /mode: "closed"/);
     for (const file of ['background.js', 'owner.js', 'panel.js']) {
@@ -241,6 +243,101 @@ test('both production manifests use only the three site grants and bundled code'
       assert.doesNotMatch(bundle, /sendNativeMessage|connectNative|bleibOwnerReply/);
     }
   }
+});
+
+test('the packaged Argon2id agrees with an independent 48 MiB, two-pass vector', async () => {
+  const { outputFiles } = await build({ entryPoints: [new URL('../src/vault-argon2.ts', import.meta.url).pathname],
+    bundle: true, format: 'esm', target: 'es2022', loader: { '.wasm': 'binary' }, write: false });
+  const { argon2id } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+  const encode = new TextEncoder();
+  const result = await argon2id(encode.encode('bleib fixture passphrase'), encode.encode('0123456789abcdef'));
+  // Independently generated with Node's native crypto.argon2Sync.
+  assert.equal(Buffer.from(result).toString('hex'), 'b8e3f24fea4e1273e8c623be823465fd2e1e0aafa9d57904e507a351d3cd4848');
+});
+
+test('downloads require a complete matching file and handle cancellation and early completion', async () => {
+  const { localDownloadUrl, completedDownload, waitForDownload } = await ts('vault-download');
+  const listeners = () => {
+    const live = new Set();
+    return { live, addListener: value => live.add(value), removeListener: value => live.delete(value) };
+  };
+  const url = 'blob:chrome-extension://fixture/514bbf8a-16f6-4c0a-85e3-79ff482ae491';
+  const onChanged = listeners();
+  const onErased = listeners();
+  let item = { url, state: 'in_progress', exists: true };
+  const previous = globalThis.chrome;
+  globalThis.chrome = { runtime: { getURL: () => 'chrome-extension://fixture/' },
+    downloads: { onChanged, onErased, search: async () => [item] } };
+  try {
+    assert.equal(localDownloadUrl(url), true);
+    assert.equal(localDownloadUrl(url + '?other'), false);
+    assert.equal(localDownloadUrl('https://fixture/' + url), false);
+    assert.equal(await waitForDownload(undefined), 'request_failed');
+    assert.equal(await completedDownload(1, url), false);
+    const cancelled = waitForDownload(1);
+    for (const listener of onChanged.live) listener({ id: 1, state: { current: 'interrupted' }, error: { current: 'USER_CANCELED' } });
+    assert.equal(await cancelled, 'cancelled');
+    item = { ...item, state: 'complete' };
+    assert.equal(await waitForDownload(1), 'complete');
+    assert.equal(await completedDownload(1, url), true);
+    assert.equal(await completedDownload(1, 'wrong'), false);
+    assert.equal(onChanged.live.size + onErased.live.size, 0);
+  } finally {
+    globalThis.chrome = previous;
+  }
+});
+
+test('profile alternatives isolate accounts and workspaces and abstain on ambiguity', async () => {
+  const { outputFiles } = await build({ entryPoints: [new URL('../src/chat-scope.ts', import.meta.url).pathname],
+    bundle: true, format: 'esm', target: 'es2022', define: { FIXTURE_ORIGIN: '""' }, write: false });
+  const { providerRecipient } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+  const scope = (site, path, nodes) => providerRecipient(site, new URL(path, {
+    chatgpt: 'https://chatgpt.com', claude: 'https://claude.ai', gemini: 'https://gemini.google.com',
+  }[site]), { querySelectorAll: selector => nodes.filter(node => selector.includes(node.selector)) });
+  const profile = (selector, dataset = {}, href = null, label = null, hidden = false) => ({
+    selector, dataset, tagName: href ? 'A' : 'BUTTON', isConnected: true, getClientRects: () => hidden ? [] : [{}], closest: () => null,
+    getAttribute: name => name === 'href' ? href : label,
+  });
+  const previous = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = () => ({ visibility: 'visible' });
+  try {
+    const chatgpt = 'accounts-profile-button';
+    const one = profile(chatgpt, { accountId: 'account_123', workspaceId: 'workspace_123' });
+    assert.ok(scope('chatgpt', '/', [one]));
+    assert.equal(scope('chatgpt', '/c/thread-a', [one]), scope('chatgpt', '/c/thread-b', [one]));
+    assert.notEqual(scope('chatgpt', '/', [one]), scope('chatgpt', '/', [
+      profile(chatgpt, { accountId: 'account_123', workspaceId: 'workspace_456' }),
+    ]));
+    assert.equal(scope('chatgpt', '/', [one, one]), undefined);
+    assert.equal(scope('chatgpt', '/g/custom-gpt', [profile(chatgpt, { accountId: 'account_123' })]), undefined);
+    const active = { email: 'owner@example.test' };
+    const personal = scope('chatgpt', '/', [profile(chatgpt, { ...active, workspaceType: 'personal' }, '/u/owner')]);
+    const team = scope('chatgpt', '/', [profile(chatgpt, active, '/w/team/owner')]);
+    assert.ok(personal && team);
+    assert.notEqual(personal, team);
+    assert.equal(scope('chatgpt', '/', [profile(chatgpt, active, '/u/owner')]), undefined);
+    assert.equal(scope('chatgpt', '/', [profile(chatgpt, { ...active, workspaceType: 'personal' }, '/w/team/owner')]), undefined);
+    assert.equal(scope('chatgpt', '/', [profile(chatgpt, active, 'https://example.test/u/owner')]), undefined);
+
+    const claude = 'user-menu-button';
+    assert.equal(scope('claude', '/new', [profile(claude, active)]), undefined);
+    const first = scope('claude', '/new', [profile(claude, { ...active, organizationType: 'personal' })]);
+    const second = scope('claude', '/new', [profile(claude, { ...active, organizationId: 'organization_123' })]);
+    assert.ok(first && second);
+    assert.notEqual(first, second);
+
+    const google = profile('#gb', {}, 'https://accounts.google.com/SignOutOptions?authuser=0', 'Google Account: Owner (OWNER@example.test)');
+    const other = profile('#gb', {}, null, 'Google Account: Other (other@example.test)');
+    assert.equal(scope('gemini', '/app', [google]), scope('gemini', '/app?authuser=0', [google]));
+    assert.equal(scope('gemini', '/app', [google]), scope('gemini', '/app', [google, { ...other, getClientRects: () => [] }]));
+    assert.equal(scope('gemini', '/app?authuser=1', [google]), undefined);
+    assert.equal(scope('gemini', '/app?authuser=1', [other]), undefined);
+    assert.equal(scope('gemini', '/u/1/app?authuser=0', [google]), undefined);
+    assert.equal(scope('gemini', '/app?authuser=other@example.test', [google]), undefined);
+    assert.equal(scope('gemini', '/app?authuser=0', []), undefined);
+    assert.equal(scope('gemini', '/app', [google, other]), undefined);
+    assert.notEqual(scope('gemini', '/app', [google]), scope('gemini', '/app', [other]));
+  } finally { globalThis.getComputedStyle = previous; }
 });
 
 test('packages a dedicated owner document with only local assets for both browsers', async () => {
