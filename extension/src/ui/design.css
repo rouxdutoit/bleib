@@ -643,7 +643,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .restore-link summary { color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 .owner .restore-link .actions { margin-block-start: var(--space-2); }
 .owner .notice { margin-block: var(--space-1); }
-.owner [role="alert"]:empty, .owner [role="status"]:empty { display: none; }
+.owner [role="alert"]:empty:not(.file-notice),
+.owner [role="status"]:empty:not(.file-selection) { display: none; }
 .owner .status-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .owner .status-banner:empty { display: none; }
 
