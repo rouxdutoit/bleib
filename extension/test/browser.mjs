@@ -738,7 +738,11 @@ async function ownerReceipts(page, t, photo, nav, de) {
   await exact.waitFor();
   await exact.locator('summary').press('Enter');
   await exact.locator('pre').waitFor();
-  assert.ok(await page.locator('.receipt-card').first().locator('.receipt-tick').count());
+  const card = exact.locator('..');
+  await card.getByText(de ? 'Genauer Wortlaut' : 'Exact text', { exact: true }).waitFor();
+  assert.match(await exact.locator('pre').textContent(), /^(?:About me|Über mich): /u);
+  assert.match(await card.locator('dd').first().textContent(), de ? /^Chat in (?:ChatGPT|Claude|Gemini)$/u : /^(?:ChatGPT|Claude|Gemini)’s chat$/u);
+  assert.ok(await card.locator('.shared-values .pill [data-symbol]').count());
   await axe(page, 'owner receipt filters and exact text', 360, 'dark');
 }
 

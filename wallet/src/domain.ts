@@ -123,6 +123,7 @@ export interface Receipt {
   agent_id: string;
   destination: string;
   destination_basis: 'declared' | 'observed';
+  browser_site?: BrowserSite;
   destination_host?: string;
   outbound_digest?: string;
   decisions?: { kind: Kind; grant_id: string; mode: 'once' | 'always' | 'automatic'; decided_at?: string }[];

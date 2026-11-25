@@ -1,14 +1,15 @@
 import type { Kind, Receipt } from '../../wallet/src/domain';
 import type { Wallet } from '../../wallet/src/wallet';
-import { drawTick, mark } from './card-icons';
+import { mark } from './card-icons';
 import { actions, button, element } from './elements';
+import { factLabel } from './fact-labels';
 import { memoryGuide } from './memory-guide';
-import { alert, description, dialog, doneAction, field, kindLabel, kindPill, paginate, password, type OwnerView } from './owner-controls';
+import { alert, description, dialog, doneAction, field, kindLabel, kindPill, paginate, password, symbolPill, type OwnerView } from './owner-controls';
 import { disclosureRow, iconTile, ownerIcon, providerTile, rowList, textPair } from './owner-layout';
 import { deleteEverything } from './owner-memories';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { kindLabels } from './owner-copy';
-import { sites } from './providers';
+import { providers, sites } from './providers';
 
 type FileAction = 'export-all' | 'export-receipts' | 'backup';
 type Summary = Awaited<ReturnType<Wallet['summary']>>;
@@ -121,29 +122,32 @@ async function receiptList(view: OwnerView) {
   await filter();
 }
 
-function sharedDetails({ copy }: OwnerView, entry: Receipt) {
+const aboutMe = /^(?:About me|Über mich): /u;
+
+function sharedDetails({ copy, language }: OwnerView, entry: Receipt) {
   if (!entry.content) return [element('p', copy.nothingShared, 'secondary')];
   const exact = element('pre', entry.content);
   exact.dir = 'auto';
-  const prefix = /^(?:About me|Über mich): /u.exec(entry.content);
-  const facts = prefix ? entry.content.slice(prefix[0].length).split(' · ') : [entry.content];
-  if (!prefix || facts.length !== entry.entries.length) return [checkedDetails([exact])];
-  const disclosure = element('details', '', 'receipt-disclosure');
-  disclosure.append(element('summary', copy.exactText), exact);
-  return [checkedDetails(facts.map(fact => element('bdi', fact))), disclosure];
-}
-
-function checkedDetails(facts: HTMLElement[]) {
+  const prefix = aboutMe.exec(entry.content);
+  const facts = prefix ? entry.content.slice(prefix[0].length).split(' · ') : entry.content.split('\n');
   const list = element('ul', '', 'shared-values');
   list.setAttribute('role', 'list');
-  for (const fact of facts) {
-    const row = element('li');
-    const tick = element('span', '', 'receipt-tick');
-    tick.append(drawTick());
-    row.append(tick, fact);
-    list.append(row);
-  }
-  return list;
+  entry.kinds.forEach((kind, index) => {
+    const label = factLabel(facts.length === entry.kinds.length ? facts[index]! : '', kind, language);
+    const item = element('li');
+    item.append(symbolPill(label.text, label.symbol));
+    list.append(item);
+  });
+  const disclosure = element('details', '', 'receipt-disclosure');
+  disclosure.append(element('summary', copy.exactText), exact);
+  return [list, disclosure];
+}
+
+function receiptDestination({ copy }: OwnerView, entry: Receipt) {
+  if (entry.destination === 'local') return copy.onDevice;
+  if (entry.browser_site && Object.hasOwn(providers, entry.browser_site)) return copy.chatDestination(providers[entry.browser_site].name);
+  const evidence = entry.destination_basis === 'observed' ? copy.observed : copy.toolDestination(entry.agent);
+  return [entry.provider ?? entry.destination, entry.model, entry.destination_host, evidence].filter(Boolean).join(' · ');
 }
 
 function receiptCard(view: OwnerView, entry: Receipt) {
@@ -153,9 +157,7 @@ function receiptCard(view: OwnerView, entry: Receipt) {
   const name = element('h2', entry.agent);
   name.dir = 'auto';
   head.append(providerTile(entry.agent, entry.provider), name);
-  const where = entry.destination === 'local' ? copy.onDevice
-    : [entry.provider ?? entry.destination, entry.model, entry.destination_host,
-      entry.destination_basis === 'observed' ? copy.observed : copy.declared].filter(Boolean).join(' · ');
+  const where = receiptDestination(view, entry);
   const date = new Date(entry.time).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' });
   const stayed = !entry.not_shared_kinds ? element('p', copy.withheldUnavailable, 'secondary')
     : entry.not_shared_kinds.length ? actions(...entry.not_shared_kinds.map(kind => kindPill(view, kind)))

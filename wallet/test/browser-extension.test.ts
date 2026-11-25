@@ -116,7 +116,7 @@ describe('local extension boundary', () => {
     expect(await release(credential, shown.ticket)).toMatchObject({ state: 'released', content: shown.content });
     expect(await release(credential, shown.ticket)).toMatchObject({ state: 'stale' });
     const [receipt] = await daemon.wallet.receipts();
-    expect(receipt).toMatchObject({ content: shown.content, destination: 'provider:Claude', agent: 'Claude' });
+    expect(receipt).toMatchObject({ content: shown.content, destination: 'provider:Claude', agent: 'Claude', browser_site: 'claude' });
     expect(await daemon.wallet.verifyReceipts()).toMatchObject({ count: 1 });
     expect((await preview(credential, 'gemini')).state).toBe('approval_required');
   });

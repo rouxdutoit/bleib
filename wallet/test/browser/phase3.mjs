@@ -131,7 +131,12 @@ async function check(browser, width, colorScheme) {
     await page.getByRole('radio', { name: 'Fixture AI', exact: true }).check();
     await page.locator('.filter-categories > summary').press('Enter');
     await page.getByRole('radio', { name: 'Private', exact: true }).check();
-    await page.getByText(answer.content, { exact: true }).waitFor();
+    const receipt = page.locator('.receipt-card');
+    await receipt.getByText('Example · Example model · The destination Fixture AI gave', { exact: true }).waitFor();
+    await receipt.locator('.shared-values').getByText('Private detail', { exact: true }).waitFor();
+    assert.equal(await receipt.locator('.shared-values [data-symbol]').getAttribute('data-symbol'), 'lock');
+    await receipt.getByText('Exact text', { exact: true }).press('Enter');
+    await receipt.getByText(answer.content, { exact: true }).waitFor();
     await page.getByRole('heading', { name: 'Not shared', exact: true }).waitFor();
     await audit(page, width, 'Receipt and summary');
     await control('Export receipts').click();
