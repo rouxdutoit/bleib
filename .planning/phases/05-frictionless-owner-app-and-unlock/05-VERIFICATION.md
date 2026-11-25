@@ -35,12 +35,40 @@ The private-file handoff, expiry/replay and one-time code tests in `browser-exte
 | --- | --- |
 | **N2 · Browser owner handoff** | Removed the browser code, private handoff files and fragments. Browser connections use an expiring native capability bound to the host and profile, with an independent desktop decision. Browser content and MCP cannot decide. |
 | **N5 · Guest guesses and admission** | Removed guest HTTP unlock. The daemon applies a bounded shared backoff and admits one unlock verification at a time. Fresh sensitive actions verify again inside the serialized wallet operation. |
-| **N3 · Recovery keys during migration** | Retained the owner warning before legacy rotation and the original kit for CLI wallets without legacy entries. The backup archive uses the current identity. Restore verifies the chain before publishing the new identity envelope. |
+| **N3 · Recovery keys during migration** | New local setup records authenticated provenance. Historical desktop clues or known exposure trigger an owner decision before rotation. Restore validates the records and receipt chain before publishing the new identity envelope. |
 | **Scoped credentials, minimum disclosure and receipt integrity** | The browser owner session can only be minted by a successful owner unlock. Derived provider credentials stay separate. Native message schemas distinguish compatibility, owner and provider commands. A changed profile, scope, or release preview fails closed. Existing C1/H1/M1/M2 regression paths remain covered. |
 | **Browser consent and privacy** | Owner tab withdrawal unregisters provider scripts and clears active provider bindings. Desktop revokes all browser credentials immediately and each profile clears browser consent on its next wallet contact. The owner tab and native window render provider data as text. No browser permissions were added. |
-| **Platform trust boundary** | The owner socket trusts the OS account. A crash can leave an empty writer lock directory that requires a verified stopped daemon before cleanup. A busy legacy TCP transport address can still prevent daemon startup. Native macOS signing and Keychain caller binding remain release checks. |
+| **Platform trust boundary** | The owner socket trusts the OS account. A writer records its boot, PID, and start time before publishing the lock. Stale locks are reclaimed and a live owner keeps the lock. A busy transport address can still prevent daemon startup. Native macOS signing and Keychain caller binding remain release checks. |
 
-## Checks
+## Owner-app review dispositions
+
+The independent review of `7ed4459..e1d6350` found no critical or high issues. These dispositions apply to the release-blocker follow-up on `extension`.
+
+| Item | Disposition | Regression coverage |
+| --- | --- | --- |
+| 1. Writer lock | **Fixed**, `257d82b`, `0c914c2`. A complete owner record is published atomically. Reclamation uses boot, PID and start time. An owner that is still running or cannot be verified keeps the lock. An old empty directory can be recovered when its owner socket has no listener. | `writer-lock.test.ts` exercises a real SIGKILL, concurrent acquirers, previous boot, same-boot PID reuse, a live holder, and an empty legacy lock with and without a listener. |
+| 2. Single memory deletion | **Fixed**, `adca98a`, `03e068b`. After ten minutes, owner lock or shutdown, bleib compacts the authenticated journal and deletes all versions of the memory file. The next unlock resumes interrupted cleanup. Exact receipt content and hashes survive. | `owner-app.test.ts` checks expiry, another live Undo, journal scrubbing, all file versions, lock, shutdown, restart, and receipt chain verification. |
+| 3. Backup validation | **Fixed**, `9088e33`, `f25a28c`. Restore authenticates the archive and validates every record and the receipt chain before creating a storage generation. Entry IDs, versions, file names and memory sizes are checked. | `backup-records.test.ts` covers invalid path-shaped IDs, versions, kinds, duplicate entries, oversized or malformed memory, invalid rule and review records, and incomplete receipt evidence. `owner-app.test.ts` verifies the supported backup round trip. |
+| 4. Recovery key provenance (N3) | **Fixed for identifiable prototype wallets**, `2faa931`, `4d28f59`. New wallets authenticate local key origin in the envelope. The prototype and historical CLI shared an envelope format. When the old launcher or generated passphrase leaves the origin ambiguous, the owner identifies the setup before the separate replacement confirmation. | `desktop-security.test.ts` covers missing prototype keyring items, old and marked CLI recovery, interrupted cleanup, cancellation, and preserving receipt hashes. `keyring-process.test.ts` covers the native choice on both OS paths. |
+| 5. Identifying browser connections (N1) | **Fixed**, `bf531a8`. The extension and desktop show the same six-digit code, with the browser and time on desktop. Codes differ across open requests and expire after ten minutes. The desktop still approves the original caller-bound request. | `quiet-memory.test.ts` checks code stability, uniqueness, caller binding, expiry, replay and lock. Both browser suites check what the person sees. |
+| 6. Provider Memory wording | **Fixed**, `931919b`. The EN and DE guide describes what the switch looks like and links to the provider’s setting. | The extension browser suite checks both switch observations and the verification link on the three local provider fixtures. |
+| 7. About me filtering (N6) | **Fixed for the Q2 cases**, `4bbe390`. The browser admits bounded factual statements when the draft gives a reason to use them. German grouping marks are permitted only inside a validated monetary statement. The Q2 offline replay of 152 drafts kept all 25 correct keyword picks and removed all 28 irrelevant picks from the old filter. It found no additional irrelevant picks. Consent and receipt-before-release are unchanged. | `about-line.test.ts` tests all 25 original picks with their drafts, unrelated drafts, URL-like values, and the existing instruction and residence cases. The browser and wallet suites check consent, stale previews and receipt failure. |
+| 8. Receipt wording | **Fixed**, `06de226`. Shared details use the localized pill labels and symbols. Exact text has its own disclosure. New browser receipts identify the provider’s chat. Installed tool receipts distinguish observed destinations from what the tool reported. | `browser-extension.test.ts` checks the receipt provenance. Both browser suites check shared labels, symbols, exact text and destination wording. |
+
+## Owner-app release checks
+
+| Exact command | Result |
+| --- | --- |
+| `npm --prefix wallet test -- --maxWorkers=2` | 143 passed in 15 files on Node 24.22.2. |
+| `cd wallet && npm exec --offline --yes --package=node@20.0.0 -- node ./node_modules/vitest/vitest.mjs run --maxWorkers=2` | 143 passed in 15 files on Node 20.0.0. Node reported its experimental X25519 Web Crypto warning. |
+| `npm --prefix extension test` | 20 passed. |
+| `cd wallet && node ./node_modules/vitest/vitest.mjs run --maxWorkers=2 test/owner-app.test.ts` | 14 owner socket tests passed on Node 24.22.2. |
+| `PLAYWRIGHT_BROWSERS_PATH=/tmp/bleib-playwright node extension/test/browser.mjs owner` | 17 Chromium owner flows and 73 axe scans. Zero violations. |
+| `PLAYWRIGHT_BROWSERS_PATH=/tmp/bleib-playwright npm run test:browser --prefix wallet` | 4 desktop renderer workflows and 48 Chromium axe audits. Zero violations. |
+| `PLAYWRIGHT_BROWSERS_PATH=/tmp/bleib-playwright npm run test:browser --prefix extension` | 70 Chromium flows, 189 Chromium axe scans, and 46 Firefox axe scans. Zero violations. |
+| `npm --prefix wallet run lint`, `npm --prefix wallet run typecheck`, `npm --prefix extension run typecheck` | Passed. |
+
+## Step 1 baseline checks
 
 | Exact command | Result |
 | --- | --- |
@@ -59,4 +87,4 @@ The native Linux GTK/WebKit window exchanged requests and replies through both p
 
 ## Deferred
 
-Step 2 adds WebAuthn PRF unlock with passphrase fallback. Step 3 qualifies one-touch approval of exact sensitive actions. Step 4 qualifies recovery on two physical devices. Stock Firefox native messaging, installed desktop OS dialogs, macOS signing and Keychain caller binding, snap/Flatpak integration, and live provider acceptance remain open. The Linux and browser automated checks use only local fixtures.
+Step 2 adds WebAuthn PRF unlock with passphrase fallback. Step 3 qualifies one-touch approval of exact sensitive actions. Step 4 qualifies recovery on two physical devices. Stock Firefox native messaging, installed desktop OS dialogs, macOS signing and Keychain caller binding, snap/Flatpak integration, and live provider acceptance remain open. The Linux and browser automated checks use only local fixtures. The broader About me selection and the local model are deferred. A historical prototype without its original launcher, generated passphrase, or any matching keyring evidence has no automatic provenance signal. After an interrupted deletion, compaction requires the next unlock so bleib can authenticate and rewrite the encrypted journal. Older receipts without browser provenance use the recorded destination and tool wording.
