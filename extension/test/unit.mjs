@@ -255,6 +255,57 @@ test('the packaged Argon2id agrees with an independent 48 MiB, two-pass vector',
   assert.equal(Buffer.from(result).toString('hex'), 'b8e3f24fea4e1273e8c623be823465fd2e1e0aafa9d57904e507a351d3cd4848');
 });
 
+test('profile alternatives isolate accounts and workspaces and abstain on ambiguity', async () => {
+  const { outputFiles } = await build({ entryPoints: [new URL('../src/chat-scope.ts', import.meta.url).pathname],
+    bundle: true, format: 'esm', target: 'es2022', define: { FIXTURE_ORIGIN: '""' }, write: false });
+  const { providerRecipient } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+  const scope = (site, path, nodes) => providerRecipient(site, new URL(path, {
+    chatgpt: 'https://chatgpt.com', claude: 'https://claude.ai', gemini: 'https://gemini.google.com',
+  }[site]), { querySelectorAll: selector => nodes.filter(node => selector.includes(node.selector)) });
+  const profile = (selector, dataset = {}, href = null, label = null, hidden = false) => ({
+    selector, dataset, isConnected: true, getClientRects: () => hidden ? [] : [{}], closest: () => null,
+    getAttribute: name => name === 'href' ? href : label,
+  });
+  const previous = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = () => ({ visibility: 'visible' });
+  try {
+    const chatgpt = 'accounts-profile-button';
+    const one = profile(chatgpt, { accountId: 'account_123', workspaceId: 'workspace_123' });
+    assert.ok(scope('chatgpt', '/', [one]));
+    assert.equal(scope('chatgpt', '/c/thread-a', [one]), scope('chatgpt', '/c/thread-b', [one]));
+    assert.notEqual(scope('chatgpt', '/', [one]), scope('chatgpt', '/', [
+      profile(chatgpt, { accountId: 'account_123', workspaceId: 'workspace_456' }),
+    ]));
+    assert.equal(scope('chatgpt', '/', [one, one]), undefined);
+    assert.equal(scope('chatgpt', '/g/custom-gpt', [profile(chatgpt, { accountId: 'account_123' })]), undefined);
+    const active = { email: 'owner@example.test' };
+    const personal = scope('chatgpt', '/', [profile(chatgpt, active, '/u/owner')]);
+    const team = scope('chatgpt', '/', [profile(chatgpt, active, '/w/team/owner')]);
+    assert.ok(personal && team);
+    assert.notEqual(personal, team);
+    assert.equal(scope('chatgpt', '/', [profile(chatgpt, { ...active, workspaceType: 'personal' }, '/w/team/owner')]), undefined);
+    assert.equal(scope('chatgpt', '/', [profile(chatgpt, active, 'https://example.test/u/owner')]), undefined);
+
+    const claude = 'user-menu-button';
+    assert.equal(scope('claude', '/new', [profile(claude, active)]), undefined);
+    const first = scope('claude', '/new', [profile(claude, { ...active, organizationType: 'personal' })]);
+    const second = scope('claude', '/new', [profile(claude, { ...active, organizationId: 'organization_123' })]);
+    assert.ok(first && second);
+    assert.notEqual(first, second);
+
+    const google = profile('#gb', {}, 'https://accounts.google.com/SignOutOptions?authuser=0', 'Google Account: Owner (OWNER@example.test)');
+    const other = profile('#gb', {}, null, 'Google Account: Other (other@example.test)');
+    assert.equal(scope('gemini', '/app', [google]), scope('gemini', '/app?authuser=0', [google]));
+    assert.equal(scope('gemini', '/app', [google]), scope('gemini', '/app', [google, { ...other, getClientRects: () => [] }]));
+    assert.equal(scope('gemini', '/app?authuser=1', [google]), undefined);
+    assert.equal(scope('gemini', '/u/1/app?authuser=0', [google]), undefined);
+    assert.equal(scope('gemini', '/app?authuser=other@example.test', [google]), undefined);
+    assert.equal(scope('gemini', '/app?authuser=0', []), undefined);
+    assert.equal(scope('gemini', '/app', [google, other]), undefined);
+    assert.notEqual(scope('gemini', '/app', [google]), scope('gemini', '/app', [other]));
+  } finally { globalThis.getComputedStyle = previous; }
+});
+
 test('packages a dedicated owner document with only local assets for both browsers', async () => {
   for (const browser of ['chrome', 'firefox']) {
     const root = new URL(`../dist/${browser}/`, import.meta.url);
