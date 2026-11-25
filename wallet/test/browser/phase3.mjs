@@ -107,7 +107,7 @@ async function check(browser, width, colorScheme) {
     const request = { purpose: 'Find a visit date', kinds: ['private'], question: 'When is the dentist visit?' };
     assert.equal((await wallet.ask(credential, request)).state, 'approval_required');
     await nav('Sharing requests').click();
-    await control('Show').click();
+    await control('Review request').click();
     const approval = page.getByRole('alertdialog', { name: 'Share with Fixture AI?' });
     await approval.getByText('My dentist visit moved to Friday.', { exact: true }).waitFor();
     await audit(page, width, 'Sensitive sharing alert');
@@ -119,17 +119,17 @@ async function check(browser, width, colorScheme) {
     await done.waitFor();
     assert.equal(await done.locator('.tick path').getAttribute('pathLength'), '1');
     assert.equal(await done.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(246, 231, 154)');
-    await pop('Cancel').click();
+    await pop('Close').click();
     const answer = await wallet.ask(credential, request);
     assert.equal(answer.content, 'My dentist visit moved to Friday.');
 
     await nav('Receipts').click();
-    await page.getByText('1 fact shared with 1 AI this week.', { exact: true }).waitFor();
-    await page.getByLabel('Who', { exact: true }).selectOption({ label: 'Fixture AI' });
-    await page.getByLabel('Kind', { exact: true }).selectOption('private');
-    await control('Filter').click();
+    await page.getByText('1 detail shared with 1 AI', { exact: true }).waitFor();
+    await page.getByRole('radio', { name: 'Fixture AI', exact: true }).check();
+    await page.locator('.filter-categories > summary').press('Enter');
+    await page.getByRole('radio', { name: 'Private', exact: true }).check();
     await page.getByText(answer.content, { exact: true }).waitFor();
-    await page.getByText('What wasn’t shared', { exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Not shared', exact: true }).waitFor();
     await audit(page, width, 'Receipt and summary');
     await control('Export receipts').click();
     await control('Exported').waitFor();
@@ -138,17 +138,21 @@ async function check(browser, width, colorScheme) {
     assert.equal(report.receipts[0].content, answer.content);
 
     await nav('Your bleib').click();
-    await page.getByRole('button', { name: 'Edit · Tastes' }).click();
+    const memory = page.locator('.memory-row').getByRole('button', { name: /^Tastes/ });
+    await memory.press('Enter');
+    await pop('Edit').press('Enter');
     await dialog().getByLabel('Memory', { exact: true }).fill('The new tea is mint. <script>not markup</script>');
     await audit(page, width, 'Memory editor');
     await pop('Save').click();
     await pop('Saved').waitFor();
-    await pop('Cancel').click();
-    await page.getByRole('button', { name: 'Edit · Tastes' }).click();
-    assert.match(await dialog().getByLabel('Memory', { exact: true }).inputValue(), /<script>not markup<\/script>/);
+    const previousRow = await memory.elementHandle();
+    await pop('Close').click();
+    await previousRow.waitForElementState('hidden');
+    await memory.press('Enter');
+    await dialog().getByText('The new tea is mint. <script>not markup</script>', { exact: true }).waitFor();
     await pop('Delete').click();
     await control('Undo').click();
-    await page.getByRole('button', { name: 'Edit · Tastes' }).waitFor();
+    await memory.waitFor();
 
     await wallet.propose(credential, { kind: 'preferences', content: 'I prefer mint tea.', reason: 'Use it for the next menu.' });
     await nav('Review').click();
@@ -172,7 +176,8 @@ async function check(browser, width, colorScheme) {
     assert.equal((await wallet.proposals()).length, 0);
 
     await nav('AIs and tools').click();
-    await page.getByRole('checkbox', { name: 'Automatic', exact: true }).check();
+    await page.locator('.disclosure-row > summary').filter({ hasText: 'Fixture AI' }).press('Enter');
+    await page.getByRole('checkbox', { name: 'Share everyday details automatically' }).check();
     await page.getByText('Automatic', { exact: true }).last().waitFor();
     await control('Disconnect').click();
     await control('Disconnected').waitFor();
@@ -180,8 +185,10 @@ async function check(browser, width, colorScheme) {
     await audit(page, width, 'AI access');
 
     await nav('Settings').click();
+    await page.locator('.disclosure-row > summary').filter({ hasText: 'Backup and recovery' }).press('Enter');
     await control('Show recovery kit').waitFor();
     await audit(page, width, 'Settings and recovery');
+    await page.locator('.disclosure-row > summary').filter({ hasText: 'Export' }).press('Enter');
     await control('Export everything').click();
     await control('Exported').waitFor();
     assert.match(await readFile(files['export-all'], 'utf8'), /Tastes|The new tea is mint/);

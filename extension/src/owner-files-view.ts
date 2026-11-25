@@ -1,8 +1,10 @@
 import type { Kind, Receipt } from '../../wallet/src/domain';
 import type { Wallet } from '../../wallet/src/wallet';
+import { drawTick, mark } from './card-icons';
 import { actions, button, element } from './elements';
 import { memoryGuide } from './memory-guide';
-import { alert, description, dialog, doneAction, field, kindLabel, kindPill, paginate, password, section, select, type OwnerView } from './owner-controls';
+import { alert, description, dialog, doneAction, field, kindLabel, kindPill, paginate, password, type OwnerView } from './owner-controls';
+import { disclosureRow, iconTile, ownerIcon, providerTile, rowList, textPair } from './owner-layout';
 import { deleteEverything } from './owner-memories';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { kindLabels } from './owner-copy';
@@ -33,13 +35,33 @@ export async function receipts(view: OwnerView) {
   const { stage, copy } = view;
   const result = await ownerCall({ action: 'summary' });
   if (!view.report(result)) return;
-  const summary = result.value as Summary;
-  stage.append(section(copy.facts(summary.facts, summary.agents),
-    element('p', summary.hostedHealth ? copy.healthShared : summary.healthKnown ? copy.healthStayed : copy.healthReview, 'secondary')));
-  stage.append(actions(exportButton(view, 'export-receipts', copy.exportReceipts, copy.exported),
-    doneAction(view, copy.verify, copy.verified, () => ownerCall({ action: 'verify-receipts' }))));
+  const toolbar = actions(exportButton(view, 'export-receipts', copy.exportReceipts, copy.exported),
+    doneAction(view, copy.verify, copy.verified, () => ownerCall({ action: 'verify-receipts' })));
+  toolbar.classList.add('receipt-tools');
+  for (const control of toolbar.children) control.classList.add('quiet');
+  stage.append(weeklyWidget(view, result.value as Summary), toolbar);
   await receiptList(view);
-  const history = element('details');
+  await changeHistory(view);
+}
+
+function weeklyWidget({ copy }: OwnerView, summary: Summary) {
+  const card = element('section', '', 'card weekly-widget');
+  const heading = element('h2', '', 'widget-heading');
+  const logo = element('span', '', 'brand-mark');
+  logo.append(mark());
+  heading.append(logo, document.createTextNode(copy.weekly));
+  const total = element('p', '', 'weekly-total');
+  total.append(element('strong', String(summary.facts)), document.createTextNode(' ' + copy.facts(summary.facts, summary.agents)));
+  const privacy = element('p', '', 'widget-privacy secondary');
+  privacy.append(ownerIcon(summary.hostedHealth ? 'favorite' : 'lock'), document.createTextNode(
+    summary.hostedHealth ? copy.healthShared : summary.healthKnown ? copy.healthStayed : copy.healthReview));
+  card.append(heading, total, privacy);
+  return card;
+}
+
+async function changeHistory(view: OwnerView) {
+  const { stage, copy } = view;
+  const history = element('details', '', 'card history-disclosure');
   const changes = element('div', '', 'stack');
   const next = element('div');
   history.append(element('summary', copy.changes), changes, next);
@@ -52,81 +74,160 @@ export async function receipts(view: OwnerView) {
   });
 }
 
+function filterPills(label: string, name: string, choices: [string, string][]) {
+  const group = element('fieldset', '', 'filter-pills');
+  group.append(element('legend', label));
+  for (const [index, [value, text]] of choices.entries()) {
+    const option = element('label', '', 'filter-pill');
+    const radio = element('input');
+    radio.type = 'radio';
+    radio.name = name;
+    radio.value = value;
+    radio.checked = index === 0;
+    option.append(radio, element('span', text));
+    group.append(option);
+  }
+  return group;
+}
+
 async function receiptList(view: OwnerView) {
   const { stage, copy } = view;
-  const list = element('div', '', 'stack');
-  const more = element('div');
   const sources = await ownerCall({ action: 'receipt-sources' });
   if (!view.report(sources)) return;
-  const ai = select([['', copy.anyAI], ...(sources.value as [string, string][])], '');
-  const kinds = Object.keys(kindLabels).filter(kind => kind !== 'travel' && kind !== 'food') as Kind[];
-  const category = select([['', copy.anyKind], ...kinds.map(kind => [kind, kindLabel(view, kind)] as [string, string])], '');
+  const ai = filterPills(copy.who, 'receipt-ai', [['', copy.anyAI], ...(sources.value as [string, string][])]);
+  const kinds = (Object.keys(kindLabels) as (keyof typeof kindLabels)[]).filter(kind => kind !== 'travel' && kind !== 'food');
+  const category = filterPills(copy.kind, 'receipt-kind', [['', copy.anyKind], ...kinds.map(kind => [kind, kindLabel(view, kind)] as [string, string])]);
+  const details = element('details', '', 'filter-categories');
+  const summary = element('summary', copy.anyKind);
+  details.append(summary, category);
+  const filters = element('div', '', 'receipt-filters');
+  const output = element('div');
+  filters.append(ai, details);
+  stage.append(filters, output);
   const filter = async () => {
-    const kind = category.value ? category.value as Kind : undefined;
-    const agent = ai.value || undefined;
-    list.replaceChildren();
-    more.replaceChildren();
+    const picked = category.querySelector<HTMLInputElement>(':checked');
+    const kind = (picked?.value || undefined) as Kind | undefined;
+    const agent = ai.querySelector<HTMLInputElement>(':checked')?.value || undefined;
+    summary.textContent = kind ? kindLabel(view, kind) : copy.anyKind;
+    const list = element('div', '', 'stack receipt-list');
+    const more = element('div');
+    output.replaceChildren(list, more);
     await paginate<Receipt>(view, more, offset => ({ action: 'receipts', offset, kind, agent }), items => {
-      if (!items.length) list.append(element('p', copy.receiptEmpty, 'card'));
+      if (!items.length) list.append(element('p', kind || agent ? copy.noMatchingReceipts : copy.receiptEmpty, 'card'));
       for (const item of items) list.append(receiptCard(view, item));
     });
   };
-  const filters = actions(field(copy.who, ai), field(copy.kind, category), button(copy.filter, filter));
-  filters.classList.add('receipt-filters');
-  stage.append(filters, list, more);
+  filters.addEventListener('change', () => { void filter(); });
   await filter();
 }
 
-function receiptCard(view: OwnerView, entry: Receipt) {
-  const { copy } = view;
-  const exact = element('pre', entry.content || copy.nothingShared);
+function sharedDetails({ copy }: OwnerView, entry: Receipt) {
+  if (!entry.content) return [element('p', copy.nothingShared, 'secondary')];
+  const exact = element('pre', entry.content);
   exact.dir = 'auto';
+  const prefix = /^(?:About me|Über mich): /u.exec(entry.content);
+  const facts = prefix ? entry.content.slice(prefix[0].length).split(' · ') : [entry.content];
+  if (!prefix || facts.length !== entry.entries.length) return [checkedDetails([exact])];
+  const disclosure = element('details', '', 'receipt-disclosure');
+  disclosure.append(element('summary', copy.exactText), exact);
+  return [checkedDetails(facts.map(fact => element('bdi', fact))), disclosure];
+}
+
+function checkedDetails(facts: HTMLElement[]) {
+  const list = element('ul', '', 'shared-values');
+  list.setAttribute('role', 'list');
+  for (const fact of facts) {
+    const row = element('li');
+    const tick = element('span', '', 'receipt-tick');
+    tick.append(drawTick());
+    row.append(tick, fact);
+    list.append(row);
+  }
+  return list;
+}
+
+function receiptCard(view: OwnerView, entry: Receipt) {
+  const { copy, language } = view;
+  const card = element('section', '', 'card receipt-card');
+  const head = element('div', '', 'card-identity');
+  const name = element('h2', entry.agent);
+  name.dir = 'auto';
+  head.append(providerTile(entry.agent, entry.provider), name);
+  const where = entry.destination === 'local' ? copy.onDevice
+    : [entry.provider ?? entry.destination, entry.model, entry.destination_host,
+      entry.destination_basis === 'observed' ? copy.observed : copy.declared].filter(Boolean).join(' · ');
+  const date = new Date(entry.time).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' });
   const stayed = !entry.not_shared_kinds ? element('p', copy.withheldUnavailable, 'secondary')
     : entry.not_shared_kinds.length ? actions(...entry.not_shared_kinds.map(kind => kindPill(view, kind)))
       : element('p', copy.nothingElse, 'secondary');
-  const where = entry.destination === 'local' ? copy.onDevice
-    : [entry.provider ?? entry.destination, entry.model, entry.destination_host, entry.destination_basis === 'observed' ? copy.observed : copy.declared].filter(Boolean).join(' · ');
-  return section(entry.agent, description([
-    [copy.who, entry.agent], [copy.where, where],
-    [copy.when, new Date(entry.time).toLocaleString(view.language)], [copy.why, entry.purpose],
-  ]), element('h3', copy.shared), exact, element('h3', copy.stayed), stayed,
-  ...(entry.skipped?.length ? [element('p', copy.omitted)] : []), description([[copy.fingerprint, entry.hash]]));
+  const fingerprint = element('details', '', 'receipt-disclosure');
+  fingerprint.append(element('summary', copy.fingerprint), element('code', entry.hash));
+  const withheld = element('div', '', 'receipt-withheld');
+  const label = element('h3', '');
+  label.append(ownerIcon('lock'), document.createTextNode(copy.stayed));
+  withheld.append(label, stayed);
+  card.append(head, description([[copy.where, where], [copy.when, date], [copy.why, entry.purpose]]),
+    ...(entry.content ? [element('h3', copy.shared)] : []), ...sharedDetails(view, entry), withheld,
+    ...(entry.skipped?.length ? [element('p', copy.omitted, 'secondary')] : []), fingerprint);
+  return card;
+}
+
+function settingsRow(label: string, icon: Parameters<typeof iconTile>[0], ...content: HTMLElement[]) {
+  const row = disclosureRow(textPair(label), iconTile(icon));
+  const body = element('div', '', 'stack disclosure-body');
+  body.append(...content);
+  row.append(body);
+  return row;
 }
 
 export async function settings(view: OwnerView, languagePicker: HTMLElement) {
   const { stage, copy } = view;
-  stage.append(section(copy.language, languagePicker),
-    section(copy.data, element('p', copy.exportExplain), actions(exportButton(view, 'export-all', copy.exportAll, copy.exported)),
-      actions(button(copy.deleteButton, () => deleteEverything(view)))),
-    section(copy.backupLabel, element('p', copy.backupExplain), actions(exportButton(view, 'backup', copy.backup, copy.backupDone),
+  const rows = element('div', '', 'group-rows');
+  const language = element('div', '', 'owner-cell');
+  language.append(iconTile('tune'), textPair(copy.language), languagePicker);
+  const backup = settingsRow(copy.backupLabel, 'lock', element('p', copy.backupExplain, 'secondary'),
+    actions(exportButton(view, 'backup', copy.backup, copy.backupDone),
       ...(desktop ? [doneAction(view, copy.recovery, copy.reviewed, () => ownerMessage({ action: 'show-kit' }))] : [])),
-      element('h3', copy.restore), element('p', copy.restoreExplain)),
-  );
-  const controls = await consent(view);
-  stage.append(section(copy.consent, element('p', copy.consentExplain), controls),
-    section(copy.memory, ...sites.map(site => memoryGuide(site, 'unknown', false, view.language, desktop
-      ? async () => { view.report(await ownerMessage({ action: 'memory-settings', site })); } : undefined))));
+    element('h3', copy.restore), element('p', copy.restoreExplain, 'secondary'));
+  const file = settingsRow(copy.exportLabel, 'badge', element('p', copy.exportExplain, 'secondary'),
+    actions(exportButton(view, 'export-all', copy.exportAll, copy.exported)));
+  const guides = settingsRow(copy.memory, 'person', ...sites.map(site =>
+    memoryGuide(site, 'unknown', false, view.language, desktop
+      ? async () => { view.report(await ownerMessage({ action: 'memory-settings', site })); } : undefined)));
+  rows.append(language, backup, file, guides);
+  stage.append(rowList(copy.data, rows));
+  const access = await consent(view);
+  const privacy = element('div', '', 'group-rows');
+  const erase = button('', () => deleteEverything(view));
+  erase.classList.add('owner-cell', 'destructive');
+  erase.setAttribute('aria-haspopup', 'dialog');
+  erase.append(iconTile('lock'), textPair(copy.deleteButton));
+  privacy.append(access, erase);
+  stage.append(rowList(copy.privacySettings, privacy));
 }
 
 async function consent(view: OwnerView) {
-  if (desktop) return actions(button(view.copy.disconnectBrowsers, () => {
-    dialog(view, view.copy.disconnectBrowsers, () => [
-      element('p', view.copy.disconnectBrowsersExplain),
-      actions(doneAction(view, view.copy.disconnectBrowsers, view.copy.browsersDisconnected,
-        () => ownerCall({ action: 'disconnect-browsers' }))),
-    ]);
-  }));
+  const { copy } = view;
+  if (desktop) return settingsRow(copy.stopReading, 'person', element('p', copy.desktopConsentExplain, 'secondary'),
+    actions(button(copy.disconnectBrowsers, () => {
+      dialog(view, copy.disconnectBrowsers, () => [
+        element('p', copy.disconnectBrowsersExplain),
+        actions(doneAction(view, copy.disconnectBrowsers, copy.browsersDisconnected,
+          () => ownerCall({ action: 'disconnect-browsers' }))),
+      ]);
+    })));
   const output = alert();
   const status = await ownerMessage({ action: 'consent-status' });
   const allowed = status.state === 'consent_granted';
-  const withdraw = view.language === 'de' ? 'Zugriff entziehen' : 'Withdraw access';
-  const update = button(withdraw, async () => {
+  const update = button(copy.stopReading, async () => {
     const result = await ownerMessage({ action: 'consent-withdraw' });
     if (result.state === 'consent_required') await view.reload();
     else view.report(result, output);
   });
-  return actions(button(view.copy.browserSettings, async () => {
+  const manage = button(copy.browserSettings, async () => {
     const result = await ownerMessage({ action: 'provider-settings' });
     if (result.state !== 'opened') view.report(result, output);
-  }), ...(allowed ? [update] : []), output);
+  });
+  return settingsRow(copy.stopReading, 'person', element('p', allowed ? copy.consentExplain : copy.accessOff, 'secondary'),
+    actions(manage, ...(allowed ? [update] : [])), output);
 }

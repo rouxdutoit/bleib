@@ -1,4 +1,4 @@
-import { mark } from './card-icons';
+import { mark, type SymbolName } from './card-icons';
 import { actions, button, element } from './elements';
 import type { Reply } from './messages';
 import { deutsch, english } from './owner-copy';
@@ -6,10 +6,14 @@ import { alert, field, password, select, type Language, type OwnerView } from '.
 import { memories, review } from './owner-memories';
 import { ais, approvals } from './owner-sharing';
 import { receipts, settings } from './owner-files-view';
+import { iconTile, ownerIcon } from './owner-layout';
 import { desktop, endSession, keepSession, ownerCall, ownerMessage } from './owner-transport';
 
 const routes = ['your', 'review', 'approvals', 'ais', 'receipts', 'settings'] as const;
 type Route = typeof routes[number];
+const routeIcons: Record<Route, SymbolName> = {
+  your: 'badge', review: 'school', approvals: 'lock', ais: 'person', receipts: 'schedule', settings: 'tune',
+};
 const app = document.querySelector<HTMLElement>('#app')!;
 let current: Route = 'your';
 let selected: string | undefined;
@@ -77,7 +81,7 @@ function unlockCard(view: OwnerView) {
   const { copy } = view;
   const panel = element('section', '', 'card lock-card');
   const heading = element('h1', copy.your);
-  panel.append(heading, element('p', copy.locked), element('p', copy.encrypted, 'secondary'));
+  panel.append(iconTile('lock'), heading, element('p', copy.locked), element('p', copy.encrypted, 'secondary'));
   if (desktop) panel.append(actions(button(copy.unlock, () => unlock(view), true)));
   else {
     const proof = password();
@@ -96,7 +100,7 @@ function unlockCard(view: OwnerView) {
     if (/Mac/i.test(navigator.platform)) panel.append(actions(button(copy.touch, () => unlock(view, undefined, true))));
   }
   if (!desktop) {
-    const restore = element('details');
+    const restore = element('details', '', 'restore-link');
     const start = button(copy.restore, async () => {
       const result = await ownerMessage({ action: 'owner-restore', language: view.language });
       if (view.report(result)) view.banner(copy.restoreDone);
@@ -155,31 +159,35 @@ async function render() {
   const view = setupView(stage, version);
   const { copy } = view;
   document.documentElement.lang = view.language;
-  app.classList.add('stack');
-  const header = element('header');
+  app.classList.toggle('owner-unlocked', unlocked);
+  const header = element('header', '', 'app-header');
   flash = element('div', '', 'status-banner');
   info = alert();
   const logo = brand();
   header.append(logo);
   if (!unlocked) {
-    header.append(actions(localePicker(view)));
+    header.append(localePicker(view));
     app.replaceChildren(header, info, flash, unlockCard(view));
     return;
   }
-  header.append(button(copy.lock, async () => {
+  const lock = button(copy.lock, async () => {
     if (view.report(await ownerCall({ action: 'lock' }))) await hideMemories();
-  }));
-  const nav = element('nav');
-  nav.setAttribute('aria-label', copy.your);
+  });
+  lock.classList.add('lock-control');
+  lock.prepend(ownerIcon('lock'));
+  header.append(lock);
+  const nav = element('nav', '', 'owner-nav');
+  nav.setAttribute('aria-label', copy.navigation);
   for (const route of routes) {
     const link = button(copy[route], () => navigate(route));
+    link.prepend(ownerIcon(routeIcons[route]));
     if (route === current) link.setAttribute('aria-current', 'page');
     nav.append(link);
   }
   const title = element('h1', copy[current]);
   title.tabIndex = -1;
-  stage.append(title);
-  app.replaceChildren(header, nav, info, flash, stage);
+  stage.append(title, info, flash);
+  app.replaceChildren(header, nav, stage);
   title.focus();
   switch (current) {
     case 'your': await memories(view); break;

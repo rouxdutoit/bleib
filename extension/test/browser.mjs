@@ -189,7 +189,7 @@ const labels = {
   'en-US': { autoSaved: 'Saved', savedTo: 'Saved to bleib', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', skip: 'Not now',
     add: 'Add', added: 'Added', allowed: 'Allowed', manual: 'Shared when added from your bleib', automatic: 'Automatic',
     owner: { unlock: 'Unlock', pass: 'Passphrase', your: 'Your bleib', review: 'Review', allow: 'Allow Once',
-      auto: 'Allow and turn on Automatic', keepAll: 'Keep all', edit: 'Edit', discard: 'Discard',
+      auto: 'Allow and turn on Automatic', keepAll: 'Keep all', edit: 'Edit', discard: 'Discard', discarded: 'Discarded',
       memory: 'Memory', cancel: 'Cancel', save: 'Save', saved: 'Saved', settings: 'Settings', receipts: 'Receipts',
       requests: 'Sharing requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
       withdraw: 'Withdraw access', language: 'Language' },
@@ -207,7 +207,7 @@ const labels = {
   'de-DE': { autoSaved: 'Gespeichert', savedTo: 'In bleib gespeichert', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', skip: 'Jetzt nicht',
     add: 'Hinzufügen', added: 'Hinzugefügt', allowed: 'Erlaubt', manual: 'Beim Einfügen aus deinem bleib geteilt', automatic: 'Automatisch',
     owner: { unlock: 'Entsperren', pass: 'Passphrase', your: 'Dein bleib', review: 'Überprüfen', allow: 'Einmal erlauben',
-      auto: 'Erlauben und automatisch teilen', keepAll: 'Alle behalten', edit: 'Bearbeiten', discard: 'Verwerfen',
+      auto: 'Erlauben und automatisch teilen', keepAll: 'Alle behalten', edit: 'Bearbeiten', discard: 'Verwerfen', discarded: 'Verworfen',
       memory: 'Erinnerung', cancel: 'Abbrechen', save: 'Speichern', saved: 'Gespeichert', settings: 'Einstellungen', receipts: 'Belege',
       requests: 'Anfragen zum Teilen', disconnect: 'Trennen', lock: 'Sperren', delete: 'Löschen', restored: 'Wiederhergestellt',
       withdraw: 'Zugriff entziehen', language: 'Sprache' },
@@ -622,6 +622,7 @@ async function importMemory(t, site, width, color, queue = false, unpaired = fal
     await dialog.getByRole('button', { name: t.owner.saved, exact: true }).waitFor();
     await dialog.getByRole('button', { name: t.owner.cancel, exact: true }).click();
     await cards.first().getByRole('button', { name: t.owner.discard, exact: true }).click();
+    await cards.first().getByRole('button', { name: t.owner.discarded, exact: true }).waitFor();
     await review.close();
     flows++;
   }
@@ -647,50 +648,191 @@ async function reviewBatch(t) {
   flows++;
 }
 
-async function ownerScreens(t, locale) {
+async function ownerScreenData(locale) {
+  const de = locale === 'de-DE';
+  const original = de ? 'Ich habe Asthma.' : 'I have asthma.';
+  const { wallet } = daemon;
+  let entry = (await wallet.entries()).find(item => item.kind === 'health' &&
+    [original, original.slice(0, -1)].includes(item.title));
+  if (!entry) {
+    await wallet.pasteMemory('Claude', original);
+    const proposal = (await wallet.proposals()).find(item => item.content === original);
+    await wallet.decideProposal(proposal.id, 'save', { title: original, content: original, kind: 'health' });
+    entry = (await wallet.entries()).find(item => item.title === original);
+  }
+  assert.ok(entry);
+  await wallet.edit(entry.id, entry.version, { title: original, body: original, kind: 'health', sensitive: true, ownerOnly: false });
+  const tea = (await wallet.entries()).find(item => item.title === 'I like tea.');
+  assert.equal(tea?.kind, 'preferences');
+  const teaDetail = await wallet.entry(tea.id);
+  assert.equal(teaDetail.body.trim(), de ? 'I like tea.' : 'I like tea. Edited.');
+  assert.equal(tea.sensitive, !de);
+  assert.equal(tea.ownerOnly, !de);
+
+  const { code } = await wallet.pair('Claude Code', 'local');
+  const { credential } = await wallet.redeem(code);
+  const purpose = de ? 'Mein Laufplan mit Asthma' : 'My running plan with asthma';
+  assert.equal((await wallet.ask(credential, { purpose, question: 'Asthma', kinds: ['health'] })).state, 'approval_required');
+  await wallet.pasteMemory('ChatGPT', de ? 'Ich mag grünen Tee.' : 'I like green tea.');
+  return original;
+}
+
+async function ownerScreens(t, locale, options) {
   const ownerDir = join(artifacts, 'owner');
   await mkdir(ownerDir, { recursive: true });
+  const original = await ownerScreenData(locale);
   const page = await pageAt(base + '/owner.html');
-  const photo = async (color, name) => {
-    await axe(page, `owner ${name} ${locale}`, 1100, color);
-    await page.locator('h1').evaluate(heading => heading.blur());
-    await page.screenshot({ path: join(ownerDir, `${locale}-${color}-${name}.png`) });
+  const de = locale === 'de-DE';
+  const photo = async (name, width = 1100) => {
+    for (const color of ['light', 'dark']) {
+      await axe(page, `owner ${name} ${locale}`, width, color);
+      await page.locator('h1').evaluate(heading => heading.blur());
+      await page.mouse.move(0, 0);
+      await page.screenshot({ path: join(ownerDir, `${locale}-${color}-${name}.png`) });
+    }
   };
-  await page.getByLabel(t.owner.pass, { exact: true }).waitFor();
-  for (const color of ['light', 'dark']) await photo(color, 'locked');
-  await unlockOwner(page, t);
-  await page.locator('.memory-row').first().waitFor();
-  for (const color of ['light', 'dark']) await photo(color, 'memories');
+  const control = name => page.getByRole('button', { name, exact: true });
   const nav = name => page.locator('nav').getByRole('button', { name, exact: true });
-  await nav(t.owner.receipts).click();
-  await page.getByRole('button', { name: /^(Check receipts|Belege prüfen)$/u }).waitFor();
-  await page.getByRole('combobox', { name: /^(Kind|Kategorie)$/u }).selectOption('preferences');
-  await page.getByRole('button', { name: /^(Filter|Filtern)$/u }).click();
-  await page.locator('pre').filter({ hasText: /^(About me|Über mich):/u }).first().waitFor();
-  for (const color of ['light', 'dark']) await photo(color, 'receipts');
+  await page.getByLabel(t.owner.pass, { exact: true }).waitFor();
+  await photo('locked');
+  await unlockOwner(page, t);
+  const healthRow = page.locator('.memory-row').filter({ hasText: original }).getByRole('button');
+  await healthRow.waitFor();
+  assert.equal(await healthRow.locator('.icon-tile').getAttribute('data-tone'), 'favorite');
+  assert.equal(await healthRow.locator('.cell-copy strong').textContent(), 'Asthma');
+  assert.equal(await healthRow.locator('.pill').textContent(), de ? 'Privat' : 'Private');
+  const tea = page.locator('.memory-row').filter({ hasText: 'I like tea.' });
+  assert.equal(await tea.locator('.cell-copy strong').textContent(), de ? 'Tee' : 'Tea');
+  assert.deepEqual(await tea.locator('.pill').allTextContents(), de ? [] : ['Private']);
+  assert.equal(await control(t.owner.edit).count(), 0);
+  assert.equal(await control(de ? 'Alles löschen' : 'Delete everything').count(), 0);
+  await photo('memories');
+  await photo('memories-mobile', 360);
 
+  await ownerReceipts(page, t, photo, nav, de);
+  await ownerSharing(page, t, photo, nav, control, options, original, de);
+  await ownerMemoryChanges(page, t, photo, nav, control, healthRow, original);
+  await ownerSettings(page, t, photo, nav, control, locale);
+
+  await page.close();
+  flows++;
+}
+
+async function ownerReceipts(page, t, photo, nav, de) {
+  await nav(t.owner.receipts).click();
+  const exact = page.locator('.receipt-disclosure').filter({ hasText: /(?:About me|Über mich):/u }).first();
+  await exact.waitFor();
+  await photo('receipts');
+  assert.equal(await page.getByRole('combobox').count(), 0);
+  const ai = page.getByRole('radio', { name: de ? 'Alle KIs' : 'All AIs', exact: true });
+  await ai.press('ArrowRight');
+  const picked = page.locator('input[name="receipt-ai"]:checked');
+  assert.notEqual(await picked.inputValue(), '');
+  await page.locator('.filter-categories > summary').press('Enter');
+  await page.getByRole('radio', { name: de ? 'Vorlieben' : 'Preferences', exact: true }).check();
+  await exact.waitFor();
+  await exact.locator('summary').press('Enter');
+  await exact.locator('pre').waitFor();
+  assert.ok(await page.locator('.receipt-card').first().locator('.receipt-tick').count());
+  await axe(page, 'owner receipt filters and exact text', 360, 'dark');
+}
+
+async function ownerSharing(page, t, photo, nav, control, options, original, de) {
+  await nav(t.owner.review).click();
+  await control(t.owner.discard).first().waitFor();
+  await photo('review');
+  await nav(t.owner.requests).click();
+  await control(de ? 'Anfrage prüfen' : 'Review request').press('Enter');
+  const approval = page.getByRole('alertdialog');
+  await approval.getByText(original, { exact: true }).waitFor();
+  assert.equal(await approval.locator('.icon-tile').getAttribute('data-tone'), 'favorite');
+  assert.equal(await approval.getByRole('button', { name: t.owner.auto, exact: true }).count(), 0);
+  await photo('sharing');
+  await axe(page, 'owner sharing alert', 360, 'light');
+  await approval.getByLabel(t.owner.pass, { exact: true }).fill(passphrase);
+  await approval.getByRole('button', { name: t.owner.allow, exact: true }).press('Enter');
+  await approval.getByRole('button', { name: t.allowed, exact: true }).waitFor();
+  await photo('sharing-allowed');
+  await page.keyboard.press('Escape');
+
+  await nav(de ? 'KI und Programme' : 'AIs and tools').click();
+  const aiRow = page.locator('.disclosure-row').filter({ has: page.getByText('Claude Code', { exact: true }) });
+  await aiRow.locator('summary').waitFor();
+  const browserSwitch = options.getByRole('checkbox', { name: 'Gemini', exact: true });
+  await browserSwitch.uncheck();
+  await nav(de ? 'KI und Programme' : 'AIs and tools').click();
+  const gemini = page.locator('.disclosure-row > summary').filter({ has: page.getByText('Gemini', { exact: true }) });
+  const paused = gemini.getByText(de ? 'Pausiert' : 'Paused', { exact: true });
+  await paused.first().waitFor();
+  assert.equal(await paused.count(), await gemini.count());
+  assert.equal(await gemini.first().locator('img').evaluate(image => image.complete && image.naturalWidth > 0), true);
+  await photo('ais');
+  await browserSwitch.check();
+  await aiRow.locator('summary').press('Enter');
+  await aiRow.getByRole('checkbox').waitFor();
+  await axe(page, 'owner AI details', 360, 'light');
+}
+
+async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, original) {
   await nav(t.owner.your).click();
-  const edit = page.locator('.memory-row').getByRole('button').first();
-  await edit.click();
-  // Provider-origin text must remain literal when rendered in the browser-owned tab.
-  await page.getByLabel(t.owner.memory, { exact: true }).fill('literal <script>window.untrustedExecuted = true</script>');
-  await page.getByRole('dialog').getByRole('button', { name: t.owner.save, exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: t.owner.saved, exact: true }).waitFor();
-  await page.getByRole('dialog').getByRole('button', { name: t.owner.cancel, exact: true }).click();
+  await healthRow.press('Enter');
+  const detail = page.getByRole('dialog');
+  await detail.getByText(original, { exact: true }).waitFor();
+  await photo('memory-detail');
+  await page.keyboard.press('Escape');
+  assert.equal(await healthRow.evaluate(node => node === document.activeElement), true);
+  await healthRow.press('Enter');
+  await detail.getByRole('button', { name: t.owner.edit, exact: true }).press('Enter');
+  const literal = 'literal <script>window.untrustedExecuted = true</script>';
+  await detail.getByLabel(t.owner.memory, { exact: true }).fill(literal);
+  await detail.getByRole('button', { name: t.owner.save, exact: true }).click();
+  await detail.getByRole('button', { name: t.owner.saved, exact: true }).waitFor();
+  const previousRow = await healthRow.elementHandle();
+  await page.keyboard.press('Escape');
+  await previousRow.waitForElementState('hidden');
+  await healthRow.press('Enter');
+  await detail.getByText(literal, { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => window.untrustedExecuted), undefined);
+  await detail.getByRole('button', { name: t.owner.delete, exact: true }).click();
+  await healthRow.waitFor({ state: 'detached' });
+  await control(t.undo).press('Enter');
+  await healthRow.waitFor();
+}
+
+async function ownerSettings(page, t, photo, nav, control, locale) {
+  const de = locale === 'de-DE';
   await nav(t.owner.settings).click();
-  await page.getByRole('combobox', { name: t.owner.language }).waitFor();
+  const picker = page.getByRole('combobox', { name: t.owner.language });
+  await picker.waitFor();
+  await control(de ? 'Alles löschen' : 'Delete everything').waitFor();
+  await photo('settings');
+  await page.locator('.disclosure-row > summary').filter({ hasText: t.withdraw }).press('Enter');
+  await page.locator('.disclosure-body').getByRole('button', { name: t.withdraw, exact: true }).waitFor();
   await axe(page, 'owner settings', 360, 'dark');
   const alternate = locale === 'en-US' ? 'de' : 'en';
-  await page.getByRole('combobox', { name: t.owner.language }).press(alternate === 'de' ? 'End' : 'ArrowDown');
+  await picker.press(alternate === 'de' ? 'End' : 'ArrowDown');
   await page.getByRole('combobox', { name: alternate === 'de' ? 'Sprache' : 'Language' }).press('Home');
-  await page.getByRole('combobox', { name: t.owner.language }).waitFor();
-  await page.getByRole('button', { name: t.owner.lock, exact: true }).click();
+  await picker.waitFor();
+  await control(t.owner.lock).click();
   await page.getByLabel(t.owner.pass, { exact: true }).waitFor();
   assert.equal(await page.locator('.memory-row').count(), 0);
   await unlockOwner(page, t);
-  await page.close();
-  flows++;
+}
+
+async function ownerOnlyScreens(t, locale, options) {
+  const de = locale === 'de-DE';
+  for (const [note, label] of [
+    [de ? 'Ich esse vegan' : 'I am vegetarian', de ? 'Vegan' : 'Vegetarian'],
+    [de ? 'Ich bevorzuge einen Gangplatz' : 'I prefer aisle seats', de ? 'Gangplatz' : 'Aisle seat'],
+  ]) await (await capture(t, note, label)).close();
+  await shareOffer(t, locale, 'light');
+  const preference = await capture(t, de ? 'Ich bevorzuge kurze Antworten' : 'I prefer budget hotels',
+    de ? 'Kurze Antworten' : 'Budget hotels');
+  await preference.close();
+  await fill(t, 'gemini', 360, 'light');
+  await importMemory(t, 'chatgpt', 360, 'light', !de);
+  await daemon.wallet.keepAllProposals();
+  await ownerScreens(t, locale, options);
 }
 
 async function securityFixtures(t, locale) {
@@ -827,12 +969,18 @@ try {
   await start();
   const selected = process.argv[2];
   if (selected !== 'firefox') for (const [locale, t] of Object.entries(labels)) {
-    if (selected && selected !== locale) continue;
+    if (selected && selected !== 'owner' && selected !== locale) continue;
     await newWallet(locale);
     await launch(locale);
     await providerConsent(t);
     flows++;
     const options = await pair(t);
+    if (selected === 'owner') {
+      await ownerOnlyScreens(t, locale, options);
+      await context.close();
+      context = undefined;
+      continue;
+    }
     const repeated = await pair(t);
     await repeated.close();
     flows++;
@@ -890,7 +1038,7 @@ try {
     await reviewBatch(t);
     await securityFixtures(t, locale);
     if (locale === 'en-US') await failedReceipt(t);
-    await ownerScreens(t, locale);
+    await ownerScreens(t, locale, options);
     await context.close();
     context = undefined;
   }

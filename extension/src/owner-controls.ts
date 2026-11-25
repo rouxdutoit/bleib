@@ -97,8 +97,10 @@ export function kindLabel(view: OwnerView, kind: keyof typeof kindLabels) {
 }
 
 export function kindPill(view: OwnerView, kind: keyof typeof kindLabels) {
-  return symbolPill(kindLabel(view, kind), symbols[kind]);
+  return symbolPill(kindLabel(view, kind), kindSymbol(kind));
 }
+
+export const kindSymbol = (kind: keyof typeof kindLabels) => symbols[kind];
 
 export function doneAction(view: OwnerView, title: string, done: string, run: () => Promise<Reply>,
   output?: HTMLElement, after?: (reply: Reply) => void | Promise<void>) {
@@ -111,14 +113,16 @@ export function doneAction(view: OwnerView, title: string, done: string, run: ()
   return control;
 }
 
-export function dialog(view: OwnerView, title: string, build: (shell: HTMLDialogElement) => HTMLElement[]) {
+export function dialog(view: OwnerView, title: string, build: (shell: HTMLDialogElement) => HTMLElement[], closeLabel = view.copy.cancel) {
   const shell = element('dialog');
   const heading = element('h2', title);
   heading.id = 'owner-dialog-title';
   shell.setAttribute('aria-labelledby', heading.id);
   const body = element('div', '', 'card');
-  const close = button(view.copy.cancel, () => shell.close());
-  body.append(heading, ...build(shell), actions(close));
+  const close = button(closeLabel, () => shell.close());
+  const dismiss = actions(close);
+  dismiss.classList.add('dialog-dismiss');
+  body.append(heading, ...build(shell), dismiss);
   shell.append(body);
   shell.addEventListener('close', () => shell.remove(), { once: true });
   view.stage.append(shell);

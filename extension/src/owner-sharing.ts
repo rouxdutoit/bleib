@@ -2,9 +2,12 @@ import type { Approval, Destination, Kind } from '../../wallet/src/domain';
 import type { Wallet } from '../../wallet/src/wallet';
 import { actions, button, element } from './elements';
 import { kindLabels } from './owner-copy';
-import { alert, description, dialog, doneAction, field, input, kindLabel, kindPill, paginate, password, section, select,
+import { alert, description, dialog, doneAction, field, input, kindLabel, kindPill, kindSymbol, paginate, password, section, select,
   symbolPill, type OwnerView, type Page } from './owner-controls';
+import { disclosureRow, iconTile, providerTile, rowList, textPair } from './owner-layout';
 import { desktop, ownerCall } from './owner-transport';
+import { providerTextAccess } from './provider-consent';
+import { sites, type Site } from './providers';
 
 type Grants = Awaited<ReturnType<Wallet['grants']>>;
 type Tool = Awaited<ReturnType<Wallet['installedClients']>>[number];
@@ -27,8 +30,7 @@ export async function approvals(view: OwnerView, selected?: string) {
   stage.append(list, more);
   await paginate<Approval>(view, more, offset => ({ action: 'approvals', offset }), items => {
     if (!items.length) list.append(element('p', copy.approvalEmpty, 'card'));
-    for (const item of items) list.append(section(`${copy.share} ${item.agentName}?`, element('p', item.ownerTask ?? item.ask.purpose),
-      actions(...item.needed.map(kind => kindPill(view, kind)), button(copy.show, () => approvalDialog(view, item)))));
+    for (const item of items) list.append(approvalCard(view, item));
   });
   if (selected) {
     const result = await ownerCall({ action: 'approvals', id: selected });
@@ -39,10 +41,25 @@ export async function approvals(view: OwnerView, selected?: string) {
   }
 }
 
+function approvalTile(item: Approval) {
+  const kind = item.sensitiveKinds[0] ?? item.needed[0];
+  return kind ? iconTile(kindSymbol(kind)) : providerTile(item.agentName, item.destination.provider);
+}
+
+function approvalCard(view: OwnerView, item: Approval) {
+  const { copy } = view;
+  const card = section(copy.share(item.agentName), element('p', item.ownerTask ?? item.ask.purpose, 'request-purpose'),
+    element('p', item.sensitiveKinds.length ? copy.sharingPrivacy : copy.firstShare, 'secondary'),
+    actions(button(copy.show, () => approvalDialog(view, item), true)));
+  card.classList.add('request-card');
+  card.prepend(approvalTile(item));
+  return card;
+}
+
 function approvalDialog(view: OwnerView, item: Approval) {
   const { copy } = view;
   const isPrivate = item.sensitiveKinds.length > 0;
-  const shell = dialog(view, `${copy.share} ${item.agentName}?`, modal => {
+  const shell = dialog(view, copy.share(item.agentName), modal => {
     const proof = isPrivate ? password() : undefined;
     const output = alert();
     const preview = element('pre', item.content || copy.nothingShared);
@@ -63,41 +80,68 @@ function approvalDialog(view: OwnerView, item: Approval) {
     const automatic = doneAction(view, copy.allowAuto, copy.allowed, () => run('introduce'), output, () => { finished(automatic); });
     automatic.hidden = isPrivate;
     const deny = doneAction(view, copy.notNow, copy.reviewed, () => run('no'), output, () => { finished(deny); });
+    automatic.classList.remove('primary');
+    deny.classList.remove('primary');
     const badge = element('div', '', 'actions');
     badge.append(...item.needed.map(kind => kindPill(view, kind)));
-    return [badge, description([[copy.where, destinationLabel(view, item.destination)], [copy.forTask, item.ownerTask ?? item.ask.purpose]]),
-      element('p', isPrivate ? copy.sharingPrivacy : copy.firstShare), element('h3', copy.shareDetails), preview,
+    const reason = element('div', '', 'request-reason');
+    const task = element('p', item.ownerTask ?? item.ask.purpose, 'request-purpose');
+    task.dir = 'auto';
+    reason.append(task, element('p', isPrivate ? copy.sharingPrivacy : copy.firstShare, 'secondary'));
+    return [reason, description([[copy.where, destinationLabel(view, item.destination)]]), badge,
+      element('h3', copy.shareDetails), preview,
       ...(item.skipped?.length ? [element('p', copy.omitted)] : []), ...(proof ? [field(copy.passphrase, proof)] : []),
       actions(allow, deny, automatic), output];
-  });
+  }, copy.close);
+  shell.classList.add('sharing-dialog');
+  shell.querySelector('.card')?.prepend(approvalTile(item));
   shell.setAttribute('role', 'alertdialog');
+  const title = shell.querySelector('h2');
+  if (title) { title.tabIndex = -1; title.focus(); }
   shell.addEventListener('close', () => {
     if (location.hash.startsWith('#approvals/')) history.replaceState(null, '', '#approvals');
   }, { once: true });
 }
 
-function AI(view: OwnerView, ai: Grants['agents'][number]) {
+function AI(view: OwnerView, ai: Grants['agents'][number], paused: boolean) {
   const { copy } = view;
   const automatic = input('', 'checkbox');
   automatic.checked = ai.automatic;
   automatic.disabled = !ai.introduced && !ai.automatic;
-  const badge = symbolPill(ai.automatic ? copy.automatic : copy.askFirst);
+  const status = () => paused ? copy.paused : automatic.checked ? copy.automatic : copy.askFirst;
+  const badge = element('span', status(), 'cell-status');
+  badge.setAttribute('role', 'status');
   const output = alert();
   automatic.addEventListener('change', async event => {
     if (!event.isTrusted) return;
     automatic.disabled = true;
     const result = await ownerCall({ action: 'automatic', id: ai.id, enabled: automatic.checked });
-    if (view.report(result, output)) badge.textContent = automatic.checked ? copy.automatic : copy.askFirst;
+    if (view.report(result, output)) badge.textContent = status();
     else automatic.checked = !automatic.checked;
     automatic.disabled = false;
   });
-  const toggle = field(copy.automatic, automatic);
+  const toggle = field(copy.automaticChoice, automatic);
   const disconnect = doneAction(view, copy.disconnect, copy.disconnected, () => ownerCall({ action: 'revoke', target: ai.id }), output, () => {
     toggle.hidden = true;
     badge.textContent = copy.disconnected;
   });
-  return section(ai.name, actions(badge), description([[copy.where, destinationLabel(view, ai.destination)]]),
-    toggle, actions(disconnect), output);
+  disconnect.classList.add('quiet');
+  const details = disclosureRow(textPair(ai.name), providerTile(ai.name, ai.destination.provider), badge);
+  const body = element('div', '', 'disclosure-body stack');
+  body.append(description([[copy.where, destinationLabel(view, ai.destination)]]),
+    ...(paused ? [element('p', copy.pausedHere, 'secondary')] : []), toggle, actions(disconnect), output);
+  details.append(body);
+  return details;
+}
+
+async function pausedSites() {
+  if (desktop) return new Set<Site>();
+  // The mute switch belongs to this browser profile.
+  const access = await Promise.allSettled(sites.map(site => providerTextAccess(site)));
+  return new Set(sites.filter((_, index) => {
+    const result = access[index];
+    return result?.status === 'fulfilled' && result.value !== 'allowed';
+  }));
 }
 
 export async function ais(view: OwnerView) {
@@ -105,14 +149,18 @@ export async function ais(view: OwnerView) {
   const result = await ownerCall({ action: 'grants' });
   if (!view.report(result)) return;
   const { agents, grants } = result.value as Grants;
-  stage.append(element('p', copy.aiIntro), element('p', copy.alwaysAsk, 'secondary'),
-    ...agents.map(ai => AI(view, ai)), element('p', copy.providerMayKeep, 'secondary'));
+  const paused = agents.some(ai => ai.browserSite) ? await pausedSites() : new Set<Site>();
+  const rows = element('div', '', 'group-rows');
+  rows.append(...agents.map(ai => AI(view, ai, ai.browserSite !== undefined && paused.has(ai.browserSite))));
+  stage.append(element('p', copy.aiIntro, 'secondary'),
+    agents.length ? rowList(copy.connectedAIs, rows) : element('p', copy.noAIs, 'card'),
+    element('p', copy.alwaysAsk, 'secondary'), element('p', copy.providerMayKeep, 'secondary'));
   if (grants.length) {
     const permission = element('details');
     permission.append(element('summary', copy.accessDecisions));
     for (const grant of grants) {
       const name = agents.find(ai => ai.id === grant.agentId)?.name ?? '';
-      const row = element('div', '', 'memory-row');
+      const row = element('div', '', 'actions grant-row');
       const output = alert();
       row.append(element('span', name), kindPill(view, grant.kind), doneAction(view, copy.remove, copy.reviewed,
         () => ownerCall({ action: 'revoke', target: grant.id }), output), output);
@@ -146,9 +194,15 @@ async function tools(view: OwnerView) {
   const result = await ownerCall({ action: 'installed-tools' });
   if (!view.report(result)) return;
   const installed = result.value as Tool[];
-  if (installed.length) stage.append(section(copy.tools, ...installed.map(tool => {
-    return section(tool.name, actions(button(copy.connect, () => connectTool(view, tool))));
-  })));
+  if (installed.length) {
+    const rows = element('div', '', 'group-rows');
+    rows.append(...installed.map(tool => {
+      const row = element('section', '', 'owner-cell tool-row');
+      row.append(providerTile(tool.name), element('h3', tool.name), button(copy.connect, () => connectTool(view, tool)));
+      return row;
+    }));
+    stage.append(rowList(copy.tools, rows));
+  }
 }
 
 function connectTool(view: OwnerView, tool: Tool) {

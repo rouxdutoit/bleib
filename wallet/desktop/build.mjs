@@ -22,6 +22,7 @@ await mkdir(ownerAssets, { recursive: true });
 for (const name of ['owner.html', 'owner.js', 'design.css', 'owner.css']) {
   await cp(join(extension, 'dist/chrome', name), join(ownerAssets, name));
 }
+await cp(join(extension, 'dist/chrome/owner-icons'), join(ownerAssets, 'owner-icons'), { recursive: true });
 await cp(join(wallet, 'package.json'), join(resources, 'package.json'));
 await cp(join(wallet, 'package-lock.json'), join(resources, 'package-lock.json'));
 execFileSync('npm', ['ci', '--omit=dev', '--ignore-scripts'], { cwd: resources, stdio: 'inherit' });

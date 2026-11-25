@@ -39,6 +39,7 @@ async function browser(target, folder, fixtureOrigin = '') {
     writeFile(`${outdir}/manifest.json`, JSON.stringify(manifest, null, 2) + '\n'),
     cp('src/design.css', `${outdir}/design.css`),
     cp('src/owner.css', `${outdir}/owner.css`),
+    cp('src/owner-icons', `${outdir}/owner-icons`, { recursive: true }),
     writeFile(`${outdir}/owner.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="design.css"><link rel="stylesheet" href="owner.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>
 `),
     cp('assets', `${outdir}/icons`, { recursive: true }),

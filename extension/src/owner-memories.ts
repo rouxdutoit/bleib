@@ -1,88 +1,134 @@
 import type { Entry, Kind, Proposal } from '../../wallet/src/domain';
 import { actions, button, element } from './elements';
+import { factLabel } from './fact-labels';
 import { kindLabels } from './owner-copy';
-import { alert, dialog, doneAction, field, input, kindLabel, kindPill, paginate, password, section, select, symbolPill, type OwnerView } from './owner-controls';
+import { alert, dialog, doneAction, field, input, kindLabel, kindPill, kindSymbol, paginate, password, section, select, symbolPill, type OwnerView } from './owner-controls';
+import { chevron, iconTile, ownerIcon, providerTile, rowList, textPair } from './owner-layout';
 import { endSession, ownerCall } from './owner-transport';
 
 const alwaysPrivate = new Set(['identity', 'contact', 'location', 'health', 'finances', 'relationships', 'credentials', 'private']);
 const kinds = Object.keys(kindLabels).filter(kind => kind !== 'travel' && kind !== 'food') as Kind[];
 
-function category(entry: Entry) {
-  if (entry.slot === 'seat') return 'travel';
-  if (entry.slot === 'tea' || /vegetari|vegan|(?:\btea\b)|(?:\btee\b)/i.test(entry.title) && entry.kind === 'preferences') return 'food';
-  return entry.kind;
+type MemoryGroup = { rows: HTMLUListElement; count: HTMLElement };
+
+function memoryLabel(view: OwnerView, entry: Entry) {
+  const fact = factLabel(entry.title, entry.kind, view.language);
+  const fallback = factLabel('', entry.kind, view.language);
+  const kind: keyof typeof kindLabels = entry.kind !== 'preferences' ? entry.kind
+    : fact.symbol === 'flight' || entry.slot === 'seat' ? 'travel'
+      : ['eco', 'restaurant', 'local_cafe'].includes(fact.symbol) || entry.slot === 'tea' ? 'food' : entry.kind;
+  return { kind, text: fact.text === fallback.text ? entry.title : fact.text,
+    symbol: fact.text === fallback.text ? kindSymbol(kind) : fact.symbol };
 }
 
-function entryLine(view: OwnerView, entry: Entry, privateKinds: Set<Kind>) {
-  const name = element('div', '', 'actions memory-name');
-  name.append(element('strong', entry.title));
-  if (entry.sensitive || entry.ownerOnly || alwaysPrivate.has(entry.kind) || privateKinds.has(entry.kind)) {
-    name.append(symbolPill(view.copy.private, 'lock'));
-  }
-  const row = element('div', '', 'memory-row');
-  const edit = button(view.copy.edit, () => editEntry(view, entry.id, row));
-  edit.setAttribute('aria-label', `${view.copy.edit} · ${entry.title}`);
-  row.append(name, edit);
+function entryLine(view: OwnerView, entry: Entry, label: ReturnType<typeof memoryLabel>, privateKinds: Set<Kind>,
+  remove: (row: HTMLLIElement) => void) {
+  const privateEntry = entry.sensitive || entry.ownerOnly || alwaysPrivate.has(entry.kind) || privateKinds.has(entry.kind);
+  const row = element('li', '', 'memory-row');
+  const open = button('', () => entryDetails(view, entry.id, label.text, () => remove(row)));
+  open.classList.add('owner-cell');
+  open.setAttribute('aria-haspopup', 'dialog');
+  open.append(iconTile(label.symbol), textPair(label.text, label.text === entry.title ? undefined : entry.title),
+    ...(privateEntry ? [symbolPill(view.copy.private, 'lock')] : []), chevron());
+  row.append(open);
   return row;
 }
 
 export async function memories(view: OwnerView) {
   const { stage, copy } = view;
-  const list = element('div', '', 'stack');
+  const list = element('div', '', 'memory-groups');
   const more = element('div');
-  stage.append(element('p', copy.encrypted, 'secondary'), list, more);
+  const empty = element('p', copy.empty, 'card');
+  const reassurance = element('p', '', 'encryption-note secondary');
+  reassurance.append(ownerIcon('lock'), document.createTextNode(copy.encrypted));
+  stage.append(reassurance, list, more);
   const reply = await ownerCall({ action: 'private-kinds' });
   if (!view.report(reply)) return;
   const privateKinds = new Set(reply.value as Kind[]);
-  const groups = new Map<keyof typeof kindLabels, HTMLElement>();
+  const groups = new Map<keyof typeof kindLabels, MemoryGroup>();
+  const updateCount = (group: MemoryGroup) => { group.count.textContent = String(group.rows.childElementCount); };
   await paginate<Entry>(view, more, offset => ({ action: 'entries', offset }), entries => {
-    if (!groups.size && !entries.length) list.append(element('p', copy.empty, 'card'));
+    if (!groups.size && !entries.length) list.append(empty);
     for (const entry of entries) {
-      const kind = category(entry);
-      let rows = groups.get(kind);
-      if (!rows) {
-        rows = element('div', '', 'memory-group');
-        groups.set(kind, rows);
-        list.append(section(kindLabel(view, kind), rows));
+      empty.remove();
+      const label = memoryLabel(view, entry);
+      const { kind } = label;
+      let group = groups.get(kind);
+      if (!group) {
+        group = { rows: element('ul', '', 'group-rows'), count: element('span', '', 'list-count') };
+        group.rows.setAttribute('role', 'list');
+        groups.set(kind, group);
+        list.append(rowList(kindLabel(view, kind), group.rows, group.count));
       }
-      rows.append(entryLine(view, entry, privateKinds));
+      const { rows } = group;
+      const current = group;
+      rows.append(entryLine(view, entry, label, privateKinds, row => {
+        row.remove();
+        updateCount(current);
+        if (!rows.childElementCount) {
+          rows.closest('section')?.remove();
+          groups.delete(kind);
+          if (!groups.size) list.append(empty);
+        }
+      }));
+      updateCount(group);
     }
   });
 }
 
-async function editEntry(view: OwnerView, id: string, row: HTMLElement) {
+async function entryDetails(view: OwnerView, id: string, label: string, remove: () => void) {
   const result = await ownerCall({ action: 'entry', id });
-  if (!view.report(result)) return;
+  if (!view.report(result) || !view.stage.isConnected) return;
   const entry = result.value as Entry & { body: string };
   const { copy } = view;
-  dialog(view, copy.edit, shell => {
-    const title = input(entry.title, 'text', 120);
-    const body = element('textarea');
-    body.value = entry.body;
-    body.rows = 6;
-    const kind = select(kinds.map(kind => [kind, kindLabel(view, kind)]), entry.kind);
-    const sensitive = input('', 'checkbox');
-    sensitive.checked = entry.sensitive;
-    const ownerOnly = input('', 'checkbox');
-    ownerOnly.checked = entry.ownerOnly === true;
+  dialog(view, label, shell => {
     const output = alert();
-    const save = doneAction(view, copy.save, copy.saved, () => ownerCall({ action: 'edit', id, version: entry.version,
-      title: title.value, body: body.value, kind: kind.value as Kind, sensitive: sensitive.checked, ownerOnly: ownerOnly.checked }), output,
-    () => { erase.disabled = true; shell.addEventListener('close', () => void view.reload(), { once: true }); });
     const erase = button(copy.delete, async () => {
       const reply = await ownerCall({ action: 'delete', id, version: entry.version });
       if (!view.report(reply, output)) return;
       const { token } = reply.value as { token: string };
       shell.close();
-      const group = row.parentElement;
-      row.remove();
-      if (!group?.childElementCount) group?.closest('section')?.remove();
-      view.banner(copy.deleted, doneAction(view, copy.undo, copy.restored, () => ownerCall({ action: 'undo-delete', token }),
-        undefined, () => view.reload()));
+      remove();
+      const undo = doneAction(view, copy.undo, copy.restored, () => ownerCall({ action: 'undo-delete', token }),
+        undefined, () => view.reload());
+      view.banner(copy.deleted, undo);
+      undo.focus();
     });
-    return [field(copy.title, title), field(copy.entry, body), field(copy.kind, kind),
-      field(copy.private, sensitive), field(copy.onlyYou, ownerOnly), actions(save, erase), output];
-  });
+    erase.classList.add('destructive');
+    const detail = element('div', '', 'stack');
+    const original = element('p', entry.body, 'memory-original');
+    original.dir = 'auto';
+    const editor = entryEditor(view, entry, shell, output, erase);
+    editor.hidden = true;
+    const edit = button(copy.edit, () => {
+      detail.hidden = true;
+      editor.hidden = false;
+      editor.querySelector('input')?.focus();
+    }, true);
+    detail.append(original, actions(edit, erase));
+    return [detail, editor, output];
+  }, copy.close);
+}
+
+function entryEditor(view: OwnerView, entry: Entry & { body: string }, shell: HTMLDialogElement,
+  output: HTMLElement, erase: HTMLButtonElement) {
+  const { copy } = view;
+  const title = input(entry.title, 'text', 120);
+  const body = element('textarea');
+  body.value = entry.body;
+  body.rows = 6;
+  const kind = select(kinds.map(kind => [kind, kindLabel(view, kind)]), entry.kind);
+  const sensitive = input('', 'checkbox');
+  sensitive.checked = entry.sensitive;
+  const ownerOnly = input('', 'checkbox');
+  ownerOnly.checked = entry.ownerOnly === true;
+  const save = doneAction(view, copy.save, copy.saved, () => ownerCall({ action: 'edit', id: entry.id, version: entry.version,
+    title: title.value, body: body.value, kind: kind.value as Kind, sensitive: sensitive.checked, ownerOnly: ownerOnly.checked }), output,
+  () => { erase.disabled = true; shell.addEventListener('close', () => void view.reload(), { once: true }); });
+  const editor = element('div', '', 'stack');
+  editor.append(field(copy.title, title), field(copy.entry, body), field(copy.kind, kind),
+    field(copy.private, sensitive), field(copy.onlyYou, ownerOnly), actions(save));
+  return editor;
 }
 
 export function deleteEverything(view: OwnerView) {
@@ -102,6 +148,7 @@ export function deleteEverything(view: OwnerView) {
       shell.close();
       await view.locked(copy.deleted);
     }, true);
+    erase.classList.add('destructive-fill');
     erase.disabled = true;
     typed.addEventListener('input', () => { erase.disabled = typed.value !== copy.deleteWords; });
     return [element('p', copy.deleteExplain), field(copy.deleteType, typed), field(copy.passphrase, passphrase), actions(erase), output];
@@ -144,9 +191,17 @@ function proposalCard(view: OwnerView, item: Proposal) {
       save.hidden = true;
       edit.hidden = true;
     });
+  discard.classList.remove('primary');
   const edit = button(copy.edit, () => editProposal(view, item));
-  return section(item.agent, actions(kindPill(view, item.kind)),
-    ...(!item.pastedFrom ? [element('p', item.reason, 'secondary')] : []), preview, actions(save, discard, edit), output);
+  const header = element('div', '', 'card-identity');
+  const title = element('h2', item.agent);
+  title.dir = 'auto';
+  header.append(providerTile(item.agent), title, kindPill(view, item.kind));
+  const card = element('section', '', 'card review-card');
+  edit.classList.add('quiet');
+  card.append(header, ...(!item.pastedFrom ? [element('p', item.reason, 'secondary')] : []),
+    preview, actions(save, discard, edit), output);
+  return card;
 }
 
 function editProposal(view: OwnerView, item: Proposal) {
