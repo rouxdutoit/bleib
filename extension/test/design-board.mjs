@@ -10,7 +10,7 @@ const sections = [
   ['From first run to your bleib', 'vault', ['first-run', 'first-passkey', 'first-passphrase', 'passkey-fallback', 'first-backup',
     'first-recovery-kit', 'first-confirmation'], 'setup',
   '22/26 Bold heading; 15/20 instructions; One primary and one Other Options trigger; 8 px action gap; Separate backup and kit'],
-  ['Lock and recovery', 'vault', ['passkey-lock', 'recovery-unlock', 'recovery-unlock-wrong', 'settings-recovery-kit', 'restore', 'restore-selected'], 'sheets',
+  ['Lock and recovery', 'vault', ['passkey-lock', 'recovery-unlock', 'recovery-unlock-error', 'recovery-unlock-selected', 'settings-recovery-kit', 'restore', 'restore-selected'], 'sheets',
   'Constrained dialog; 24 px inset; 32 px action targets; Native file chooser and selected name; Cancel leads'],
   ['Composer and About me', 'extension', ['first-share', 'share-offer', 'added', 'always-on', 'automatic-chip',
     'chatgpt-offer', 'claude-offer', 'gemini-offer'], 'popovers',

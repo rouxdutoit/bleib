@@ -10,7 +10,7 @@ import { setTimeout } from 'node:timers/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { chromium } from 'playwright';
 import { fixture, fixturePaths } from './fixtures.mjs';
-import { checkDesktopDesign, reviewSizes } from './design-check.mjs';
+import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from './design-check.mjs';
 import { launchFirefox } from './firefox.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
@@ -1067,6 +1067,7 @@ async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, origi
   await detail.getByRole('button', { name: t.owner.edit, exact: true }).press('Enter');
   const literal = 'literal <script>window.untrustedExecuted = true</script>';
   await detail.getByLabel(t.owner.memory, { exact: true }).fill(literal);
+  await photo('edit');
   await detail.getByRole('button', { name: t.owner.save, exact: true }).click();
   await detail.getByRole('button', { name: t.owner.saved, exact: true }).waitFor();
   const previousRow = await healthRow.elementHandle();
@@ -1093,6 +1094,10 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
     text.selectNodeContents(node);
     return text.getClientRects().length;
   }), 1);
+  const methods = page.locator('.disclosure-row > summary').filter({ hasText: de ? 'So öffnest du dein bleib' : 'How your bleib opens' });
+  await methods.press('Enter');
+  await photo('unlock-methods');
+  await methods.press('Enter');
   await control(de ? 'Alles löschen' : 'Delete everything').waitFor();
   await photo('settings');
   await control(de ? 'Alles löschen' : 'Delete everything').click();
@@ -1304,7 +1309,7 @@ async function firefoxFixtures() {
   }
   await context.close();
   context = undefined;
-  console.log(`Firefox ${contextVersion} passed 6 vault workflows, 1 isolated-world session check, 28 provider surface checks and ${scans - before} axe scans.`);
+  console.log(`Firefox ${contextVersion} passed 6 vault workflows, 1 isolated-world session check, 28 provider surface checks and ${scans - before} axe scans and ${desktopChecksPassed()} desktop design checks.`);
 }
 
 try {
@@ -1386,7 +1391,7 @@ try {
     await context.close();
     context = undefined;
   }
-  if (flows) console.log(`Chromium passed ${flows} end-to-end flows and ${scans} axe scans.`);
+  if (flows) console.log(`Chromium passed ${flows} end-to-end flows and ${scans} axe scans and ${desktopChecksPassed()} desktop design checks.`);
   if (!selected || selected === 'firefox') {
     await firefoxFixtures();
   }

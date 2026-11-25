@@ -9,6 +9,8 @@ const css = await readDesign();
 const tokens = [...new Set(tokenEntries(css).map(([name]) => name))];
 export const desktopSizes = [[1280, 800], [1440, 900]];
 export const reviewSizes = [...desktopSizes, [360, 800]];
+let desktopChecks = 0;
+export const desktopChecksPassed = () => desktopChecks;
 
 async function files(root) {
   const entries = await readdir(root, { withFileTypes: true });
@@ -27,6 +29,8 @@ export async function checkStyleOwnership() {
     const content = await readFile(file, 'utf8');
     assert.doesNotMatch(content, /\.style\b|insertRule\s*\(|style\s*=|setAttribute\(\s*['"]style|\.createElement\(\s*['"](?:button|a|input|textarea|select|summary|dialog|progress)['"]/u, path);
   }
+  const build = await readFile(new URL('../build.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(build, /<style\b|\bstyle\s*=/iu, 'Build templates use the same stylesheet');
 }
 
 export async function checkDesktopDesign(page, name, selector = 'body') {
@@ -137,4 +141,5 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
   }, tokens);
   assert.equal(issues.fits, true, name + ' fits the viewport');
   assert.deepEqual(issues.issues, [], name);
+  desktopChecks++;
 }

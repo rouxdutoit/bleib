@@ -11,7 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
-import { checkDesktopDesign, reviewSizes } from './design-check.mjs';
+import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from './design-check.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
@@ -1031,7 +1031,7 @@ try {
     await context.close();
   }
 
-  console.log(JSON.stringify({ chromium: chromiumVersion, cases, scans, firstRunMilliseconds: first,
+  console.log(JSON.stringify({ chromium: chromiumVersion, cases, scans, desktopDesignChecks: desktopChecksPassed(), firstRunMilliseconds: first,
     ...versions, idleExtensionMiB: memory, beforeSuspensionMiB: beforeSuspension - plain,
     idleBrowserMiB: enabled, idleBaselineMiB: plain }, null, 2));
 } finally {

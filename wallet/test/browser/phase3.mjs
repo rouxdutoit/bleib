@@ -8,7 +8,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { chromium } from 'playwright';
 import { callBrowser, callOwner, startDaemon } from '../../dist/daemon.js';
 import { prepareKit } from '../../dist/store.js';
-import { checkDesktopDesign, reviewSizes } from '../../../extension/test/design-check.mjs';
+import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from '../../../extension/test/design-check.mjs';
 import { installedClients } from '../../dist/client-connect.js';
 
 const extension = new URL('../../../extension/', import.meta.url);
@@ -253,7 +253,7 @@ try {
   for (const [width] of reviewSizes) {
     for (const colorScheme of ['light', 'dark']) await check(browser, width, colorScheme);
   }
-  console.log(`Chromium ${browser.version()} · ${audits} axe audits · ${workflows} desktop renderer workflows · 0 violations`);
+  console.log(`Chromium ${browser.version()} · ${audits} axe audits · ${workflows} desktop renderer workflows · ${desktopChecksPassed()} desktop design checks · 0 violations`);
 } finally {
   await browser.close();
 }
