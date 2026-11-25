@@ -32,7 +32,7 @@ function entryLine(view: OwnerView, entry: Entry, label: ReturnType<typeof memor
   const open = button('', () => entryDetails(view, entry.id, label.text, () => remove(row)));
   open.setAttribute('aria-haspopup', 'dialog');
   const kind = kindLabel(view, label.kind);
-  const metadata = privateEntry ? [kind, view.copy.private].join(' · ') : kind;
+  const metadata = privateEntry && kind !== view.copy.private ? [kind, view.copy.private].join(' · ') : kind;
   rowContent(open, ownerIcon(label.symbol), textPair(entry.title, metadata), chevron());
   row.dataset.searchLabel = label.text;
   row.append(open);

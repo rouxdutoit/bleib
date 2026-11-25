@@ -70,7 +70,7 @@ export async function checkOwnerDesign(surface) {
       for (const [index, wrapper] of cells.entries()) {
         const cell = wrapper.matches('.owner-cell') ? wrapper : wrapper.querySelector(':scope > .owner-cell');
         const [icon, label] = cell?.children ?? [];
-        if (!icon?.matches('.row-symbol') || !label?.matches('.cell-copy')) {
+        if (!icon?.matches('svg.row-symbol, img.row-symbol') || !label?.matches('.cell-copy')) {
           problem(wrapper, 'row needs a leading symbol and label');
           continue;
         }
@@ -88,7 +88,8 @@ export async function checkOwnerDesign(surface) {
       const secondary = row.querySelector('.cell-copy > .secondary');
       const kind = row.closest('.grouped-list')?.querySelector('.group-heading')?.textContent;
       const privacy = document.documentElement.lang === 'de' ? 'Privat' : 'Private';
-      if (!main?.textContent.trim() || ![kind, kind && kind + ' · ' + privacy].includes(secondary?.textContent) ||
+      const metadata = kind === privacy ? [kind] : [kind, kind && kind + ' · ' + privacy];
+      if (!main?.textContent.trim() || !metadata.includes(secondary?.textContent) ||
         row.querySelectorAll('.cell-copy > *').length !== 2) problem(row, 'memory row needs one label followed by kind and optional privacy');
     }
     for (const sheet of find('.settings-sheet[open]')) {
