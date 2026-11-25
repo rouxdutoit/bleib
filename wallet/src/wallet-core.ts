@@ -936,7 +936,7 @@ export class WalletCore {
       previousTitle: event.previous && store.entries.get(event.previous.id)?.title })), authorize);
   }
 
-  private async saveCaptured(store: Store, agent: Agent, content: string, assessment = assessFact(content), ownerOnly = false) {
+  private async saveCaptured(store: Store, captureBy: string, content: string, assessment = assessFact(content), ownerOnly = false) {
     const time = new Date(this.now()).toISOString();
     for (const entry of store.entries.values()) {
       if (!entry.supersededBy && cleanFact(splitMarkdown(await store.readEntry(entry)).body) === cleanFact(content)) {
@@ -947,70 +947,80 @@ export class WalletCore {
     const slot = await this.classifySlot(content);
     const captureSlot = assessment.slot;
     const previous = !ownerOnly && captureSlot && [...store.entries.values()].find(entry =>
-      replacementSlot(entry) === captureSlot && !entry.supersededBy && entry.automaticCapture && entry.captureAgentId === agent.id && entry.version === 1 && !entry.sensitive && !entry.ownerOnly);
-    const markdown = formatMemory(content, { source: { origin: 'chat', basis: 'provided', at: time } },
+      replacementSlot(entry) === captureSlot && !entry.supersededBy && entry.automaticCapture && entry.captureAgentId === captureBy && entry.version === 1 && !entry.sensitive && !entry.ownerOnly);
+    const markdown = formatMemory(content, { source: { origin: captureBy === 'owner' ? 'user' : 'chat', basis: 'provided', at: time } },
       { id, title: proposalTitle({ content } as Proposal), kind: assessment.kind,
         sensitive: ownerOnly, updated: time, created: time });
     const entry = await store.putEntry({ id, title: content.slice(0, 80), kind: assessment.kind,
-      sensitive: ownerOnly, addedAt: Date.parse(time), version: 1, ...(ownerOnly ? { ownerOnly } : { automaticCapture: true, captureAgentId: agent.id }), slot, captureSlot }, markdown);
+      sensitive: ownerOnly, addedAt: Date.parse(time), version: 1, ...(ownerOnly ? { ownerOnly, ...(captureBy === 'owner' && { captureAgentId: captureBy }) } : { automaticCapture: true, captureAgentId: captureBy }), slot, captureSlot }, markdown);
     await store.commit({ entries: [entry, ...(previous ? [{ ...previous, supersededBy: id }] : [])],
       memoryChanges: [{ id: randomUUID(), time, action: previous ? 'superseded' : 'saved', entry: { id, version: 1 },
         ...(previous ? { previous: { id: previous.id, version: previous.version } } : {}) }] });
     return { state: 'saved' as const, id, kind: assessment.kind };
   }
 
-  private captureBrowser(store: Store, agent: Agent, input: Extract<BrowserCommand, { action: 'propose' }>) {
+  private captureFact(store: Store, captureBy: string, note: string, ticket?: string) {
     const now = this.now();
-    const { note, ticket } = input;
     if (note.length > 240 || /[\p{Cc}\p{Cf}]/u.test(note)) return { state: 'invalid' } as const;
     const assessment = assessBrowserCapture(note);
     const digest = sha256(note);
     if (ticket) {
       const offer = this.#captureOffers.get(ticket);
-      if (!offer || offer.agentId !== agent.id || offer.expires <= now || offer.digest !== digest) return { state: 'stale' } as const;
+      if (!offer || offer.agentId !== captureBy || offer.expires <= now || offer.digest !== digest) return { state: 'stale' } as const;
       this.#captureOffers.delete(ticket);
-      return this.saveCaptured(store, agent, note, assessment, true);
+      return this.saveCaptured(store, captureBy, note, assessment, true);
     }
     const protectedSlot = assessment.slot && [...store.entries.values()].some(entry => replacementSlot(entry) === assessment.slot &&
       !entry.supersededBy && (entry.sensitive || entry.ownerOnly || entry.version !== 1 || !entry.automaticCapture));
     if (assessment.automatic && !store.privateKinds.has(assessment.kind) && !protectedSlot) {
-      return this.saveCaptured(store, agent, note, assessment);
+      return this.saveCaptured(store, captureBy, note, assessment);
     }
     for (const [key, offer] of this.#captureOffers) if (offer.expires <= now) this.#captureOffers.delete(key);
     if (this.#captureOffers.size >= 256) return { state: 'unavailable' } as const;
     const key = secret();
-    this.#captureOffers.set(key, { agentId: agent.id, digest, expires: now + tenMinutes });
+    this.#captureOffers.set(key, { agentId: captureBy, digest, expires: now + tenMinutes });
     return { state: 'confirm_save', ticket: key, kind: assessment.kind } as const;
   }
 
+  captureOwner(note: string, ticket?: string, authorize?: OwnerGuard) {
+    return this.owner(async store => this.captureFact(store, 'owner', note, ticket), authorize);
+  }
+
+  undoOwnerCapture(id: string, authorize?: OwnerGuard) {
+    return this.owner(store => this.undoCaptured(store, 'owner', id), authorize);
+  }
+
   undoCapture(input: Extract<BrowserCommand, { action: 'undo-save' }>) {
-    return this.withAgent(input.credential, async (store, agent) => {
-      const entry = store.entries.get(input.id);
-      if (!entry || entry.captureAgentId !== agent.id || !entry.automaticCapture || entry.version !== 1 || entry.supersededBy) {
-        return { state: 'stale' } as const;
-      }
-      const event = [...store.memoryChanges.values()].find(item => item.entry.id === entry.id && item.action !== 'undo');
-      const previous = event?.previous && store.entries.get(event.previous.id);
-      if (previous && (previous.version !== event!.previous!.version || previous.supersededBy !== entry.id)) {
-        return { state: 'stale' } as const;
-      }
-      await store.commit({ entries: [{ ...entry, supersededBy: 'undone' },
-        ...(previous ? [{ ...previous, supersededBy: undefined }] : [])],
-        memoryChanges: [{ id: randomUUID(), time: new Date(this.now()).toISOString(), action: 'undo',
-          entry: { id: entry.id, version: entry.version }, ...(event?.previous ? { previous: event.previous } : {}) }] });
-      return { state: 'undone' } as const;
-    }, input.site);
+    return this.withAgent(input.credential, (store, agent) => this.undoCaptured(store, agent.id, input.id), input.site);
+  }
+
+  private async undoCaptured(store: Store, captureBy: string, id: string) {
+    const entry = store.entries.get(id);
+    if (!entry || entry.captureAgentId !== captureBy || (!entry.automaticCapture && captureBy !== 'owner') ||
+        entry.version !== 1 || entry.supersededBy) {
+      return { state: 'stale' } as const;
+    }
+    const event = [...store.memoryChanges.values()].find(item => item.entry.id === entry.id && item.action !== 'undo');
+    const previous = event?.previous && store.entries.get(event.previous.id);
+    if (previous && (previous.version !== event!.previous!.version || previous.supersededBy !== entry.id)) {
+      return { state: 'stale' } as const;
+    }
+    await store.commit({ entries: [{ ...entry, supersededBy: 'undone' },
+      ...(previous ? [{ ...previous, supersededBy: undefined }] : [])],
+      memoryChanges: [{ id: randomUUID(), time: new Date(this.now()).toISOString(), action: 'undo',
+        entry: { id: entry.id, version: entry.version }, ...(event?.previous ? { previous: event.previous } : {}) }] });
+    return { state: 'undone' } as const;
   }
 
   proposeBrowser(input: Extract<BrowserCommand, { action: 'propose' }>) {
     const { credential, site, note } = input;
     return this.withAgent(credential, async (store, agent) => {
-      if (input.capture) return this.captureBrowser(store, agent, input);
+      if (input.capture) return this.captureFact(store, agent.id, note, input.ticket);
       if (input.ticket) return { state: 'invalid' } as const;
       const assessment = assessFact(note);
       const protectedSlot = assessment.slot && [...store.entries.values()].some(entry => replacementSlot(entry) === assessment.slot &&
         !entry.supersededBy && (entry.sensitive || entry.ownerOnly || entry.version !== 1 || !entry.automaticCapture));
-      if (assessment.automatic && !store.privateKinds.has('preferences') && !protectedSlot) return this.saveCaptured(store, agent, note);
+      if (assessment.automatic && !store.privateKinds.has('preferences') && !protectedSlot) return this.saveCaptured(store, agent.id, note);
       const proposals = [...store.proposals.values()];
       if (proposals.some(item => item.agentId === agent.id && item.browserCapture && normalize(item.content) === normalize(note))) {
         return { state: 'queued', count: 0 } as const;
@@ -1476,7 +1486,7 @@ export class WalletCore {
       }));
       return { ...entry, body, created: String(metadata.recorded_at ?? metadata.x_created ?? ''), origin, source, history, choices,
         privateEntry: privateMemory(entry, store.privateKinds), fixedPrivacy: sensitiveKind(entry.kind) ||
-          store.privateKinds.has(entry.kind) || memoryDefaults(body).sensitive };
+          store.privateKinds.has(entry.kind) || privateMemory(entry, store.privateKinds) && memoryDefaults(body).sensitive };
     }, authorize);
   }
 

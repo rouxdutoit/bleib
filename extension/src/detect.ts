@@ -4,3 +4,18 @@ export function candidateFact(value: string): string | undefined {
     /^(?:I(?:['’]m| am| prefer| like| love| avoid| live| moved| work| use| cook for| usually cook for| have| always (?:book|choose|use))|My [\p{L} ]{1,40} is|Ich (?:bin|mag|bevorzuge|meide|wohne|arbeite|koche (?:meistens |normalerweise )?für|habe|esse|buche immer|wähle immer)|Mein(?:e|er)? [\p{L} ]{1,40} ist)\s+\S/iu.test(text)
     ? text : undefined;
 }
+
+// An explicit owner entry can be uncertain. Only split prose at sentence
+// boundaries when the following sentence is recognizable as a separate fact.
+export function memoryStatements(text: string, language: 'en' | 'de') {
+  return text.trim().split(/\r?\n/u).flatMap(line => {
+    const statements: string[] = [];
+    for (const { segment } of new Intl.Segmenter(language, { granularity: 'sentence' }).segment(line)) {
+      const value = segment.trim();
+      if (!value) continue;
+      if (!statements.length || candidateFact(value)) statements.push(value);
+      else statements[statements.length - 1] += ' ' + value;
+    }
+    return statements;
+  });
+}

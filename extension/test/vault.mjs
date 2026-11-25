@@ -412,7 +412,7 @@ async function recoverySettings(page, locale, kit) {
   const sheet = page.getByRole('dialog', { name: t.openKit });
   await chooseFile(sheet.getByRole('button', { name: t.chooseKit, exact: true }), kit);
   await sheet.getByRole('button', { name: t.unlock, exact: true }).click();
-  await page.getByRole('heading', { name: t.settings, exact: true }).waitFor();
+  await page.locator('nav').getByRole('button', { name: t.settings, exact: true, current: 'page' }).waitFor();
   assert.equal((await owner(page, { action: 'vault-status' })).value.viaRecovery, true);
   await page.getByRole('button', { name: t.replacePasskey, exact: true }).click();
   const dialog = page.getByRole('dialog', { name: t.replacePasskey });
@@ -679,7 +679,7 @@ async function passkeyOwnerActions(flow) {
   await page.getByRole('button', { name: openKit, exact: true }).click();
   await chooseFile(recovery.getByRole('button', { name: chooseKit, exact: true }), files.kit);
   await recovery.getByRole('button', { name: 'Unlock', exact: true }).click();
-  await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
+  await page.locator('nav').getByRole('button', { name: 'Settings', exact: true, current: 'page' }).waitFor();
   assert.equal((await owner(page, { action: 'vault-status' })).value.viaRecovery, true);
   await authenticator(page, cdp);
   await page.getByRole('button', { name: 'Replace passkey', exact: true }).click();

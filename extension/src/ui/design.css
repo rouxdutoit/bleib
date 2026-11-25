@@ -1090,7 +1090,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   .owner-window > .workspace { grid-row: 1; overflow: auto; }
 }
 
-.owner-window > .memory-workspace { padding: 0; }
+.owner #app.owner-window > .memory-workspace { padding: 0; }
 .owner-window .split-view { min-block-size: 100dvh; }
 .memory-list-header { padding: 0 0 var(--space-2); }
 .memory-column-toolbar {
@@ -1121,3 +1121,15 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 @media (min-width: 60em) {
   .owner-window .split-view { block-size: 100dvh; }
 }
+.memory-composer-host:not(:empty) { padding: 0 var(--space-3) var(--space-2); }
+.memory-composer { display: grid; gap: var(--space-2); }
+.memory-composer textarea { inline-size: 100%; }
+.popup-search-results:empty { display: none; }
+.popup-search-results button { text-align: start; }
+.surface[data-no-room] { visibility: hidden; }
+.completion-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--row-gap);
+}
+.completion-notice .tick { color: var(--bleib); }

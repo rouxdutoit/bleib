@@ -36,6 +36,8 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('memory-index'), offset }),
   z.strictObject({ action: z.literal('memory-search'), query: z.string().trim().min(1).max(120), language }),
   z.strictObject({ action: z.literal('memory-detail'), id }),
+  z.strictObject({ action: z.literal('capture-memory'), note: z.string().trim().min(2).max(240), ticket: token.optional() }),
+  z.strictObject({ action: z.literal('undo-capture-memory'), id }),
   z.strictObject({ action: z.literal('new-memory'), body: z.string().trim().min(2).max(8000), kind: kindSchema.optional(), category: projectedCategory.optional(), sensitive: z.boolean() }),
   z.strictObject({ action: z.literal('memory-sharing'), id, version, agent: id, choice: z.enum(['always', 'ask']).nullable() }),
   z.strictObject({ action: z.literal('sharing-defaults') }),
@@ -88,7 +90,7 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('approve-browser'), id }),
   z.strictObject({ action: z.literal('decline-browser'), id }),
   z.strictObject({ action: z.literal('disconnect-browsers') }),
-  z.strictObject({ action: z.literal('receipts'), id: receiptId.optional(), agent: receiptId.optional(), kind: kindSchema.optional(), offset }),
+  z.strictObject({ action: z.literal('receipts'), id: receiptId.optional(), agent: receiptId.optional(), memory: id.optional(), kind: kindSchema.optional(), offset }),
   z.strictObject({ action: z.literal('receipt-sources') }),
   z.strictObject({ action: z.literal('summary') }),
   z.strictObject({ action: z.literal('memory-changes'), offset }),
@@ -132,6 +134,8 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
     case 'memory-index': return page(await wallet.memoryIndex(allowed), cmd.offset, 100);
     case 'memory-search': return wallet.memorySearch(cmd.query, cmd.language, allowed);
     case 'memory-detail': return wallet.memoryDetail(cmd.id, allowed);
+    case 'capture-memory': return wallet.captureOwner(cmd.note, cmd.ticket, allowed);
+    case 'undo-capture-memory': return wallet.undoOwnerCapture(cmd.id, allowed);
     case 'new-memory': return wallet.newMemory(cmd.body, cmd.kind, cmd.sensitive, cmd.category, allowed);
     case 'memory-sharing': return wallet.memorySharing(cmd.id, cmd.version, cmd.agent, cmd.choice, allowed);
     case 'sharing-defaults': return wallet.sharingDefaults(allowed);
@@ -176,7 +180,8 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
     case 'clear-alerts': return wallet.clearDestinationAlerts(allowed);
     case 'receipts': {
       const receipts = (await wallet.receipts(cmd.id, allowed)).filter(item =>
-        (!cmd.agent || item.agent_id === cmd.agent) && (!cmd.kind || item.kinds.includes(cmd.kind)));
+        (!cmd.agent || item.agent_id === cmd.agent) && (!cmd.kind || item.kinds.includes(cmd.kind)) &&
+        (!cmd.memory || item.entries.some(entry => entry.id === cmd.memory)));
       return cmd.offset === undefined && !paginate ? receipts : page(receipts, cmd.offset);
     }
     case 'summary': return wallet.summary(allowed);

@@ -50,7 +50,7 @@ function readRoute() {
   if (desktop) return;
   const [page, target] = location.hash.slice(1).split('/');
   current = page === 'activity' ? 'receipts' : routes.includes(page as Route) ? page as Route : 'your';
-  selected = current === 'approvals' && target && /^[a-f0-9-]{36}$/.test(target) ? target : undefined;
+  selected = (current === 'approvals' || current === 'receipts') && target && /^[a-f0-9-]{36}$/.test(target) ? target : undefined;
 }
 
 function brand() {
@@ -79,10 +79,10 @@ function localePicker(view: OwnerView) {
   return picker.root;
 }
 
-function navigate(route: Route) {
-  if (!desktop) history.replaceState(null, '', route === 'your' ? 'owner.html' : `#${route}`);
+function navigate(route: Route, id?: string) {
+  if (!desktop) history.replaceState(null, '', route === 'your' ? 'owner.html' : `#${route}${id ? '/' + id : ''}`);
   current = route;
-  selected = undefined;
+  selected = id;
   return render();
 }
 
@@ -237,13 +237,13 @@ async function render() {
             'Deine letzte Sicherung ist über 30 Tage alt.' : 'Your last backup is over 30 days old.' };
         }
       }
-      if (revision === version) await memories(view, { receipts: () => navigate('receipts'), nudge, shortcuts: handler => { libraryShortcuts = handler; } });
+      if (revision === version) await memories(view, { receipts: id => navigate('receipts', id), nudge, shortcuts: handler => { libraryShortcuts = handler; } });
       break;
     }
     case 'review': stage.append(actions(button(copy.approvals, () => navigate('approvals')))); await review(view); break;
     case 'approvals': stage.append(element('h1', copy.approvals, 'pane-title')); await approvals(view, selected, vault); break;
     case 'ais': stage.append(element('h1', copy.ais, 'pane-title')); await ais(view); break;
-    case 'receipts': await receipts(view, vault); break;
+    case 'receipts': await receipts(view, vault, selected); break;
     case 'settings': stage.append(actions(button(copy.ais, () => navigate('ais')))); await settings(view, localePicker(view), vault); break;
   }
 }

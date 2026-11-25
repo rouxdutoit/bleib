@@ -972,7 +972,18 @@ async function ownerScreens(t, locale, options) {
     }
   };
   const control = name => page.getByRole('button', { name, exact: true });
-  const nav = name => page.locator('nav').getByRole('button', { name, exact: true });
+  const nav = name => {
+    if (name === t.owner.receipts) return page.locator('nav').getByRole('button', { name: de ? 'Aktivität' : 'Activity', exact: true });
+    if (name === t.owner.requests) return { async click() {
+      await page.locator('nav').getByRole('button', { name: t.owner.review, exact: true }).click();
+      await control(name).click();
+    } };
+    if (name === (de ? 'KI und Programme' : 'AIs and tools')) return { async click() {
+      await page.locator('nav').getByRole('button', { name: t.owner.settings, exact: true }).click();
+      await control(name).click();
+    } };
+    return page.locator('nav').getByRole('button', { name, exact: true });
+  };
   await unlockOwner(page, t);
   const current = nav(t.owner.your);
   await current.focus();
@@ -1024,15 +1035,21 @@ async function ownerScreens(t, locale, options) {
   await photo('memory-context');
   await page.keyboard.press('Escape');
   await page.locator('.memory-add').press('Enter');
-  const create = page.locator('.new-memory-sheet');
+  const create = page.locator('.memory-composer');
   await create.waitFor();
-  await create.getByRole('textbox').fill(de ? 'Ich bevorzuge grünen Tee' : 'I prefer green tea');
-  await create.getByRole('button', { name: /Food|Essen/u }).waitFor();
-  assert.equal(await create.getByRole('checkbox').isChecked(), false);
+  const compose = create.getByRole('textbox');
+  const teaDraft = de ? 'Ich bevorzuge grünen Tee' : 'I prefer green tea';
+  await compose.fill(teaDraft);
+  await compose.press('Shift+Enter');
+  await compose.pressSequentially(de ? 'Ich habe Asthma.' : 'I have asthma.');
   await photo('memory-new');
-  await create.getByRole('button', { name: t.owner.save, exact: true }).click();
-  await page.locator('.split-detail').getByRole('heading', { name: de ? 'Ich bevorzuge grünen Tee' : 'I prefer green tea', exact: true }).waitFor();
+  await compose.press('Enter');
+  await create.getByRole('heading', { name: de ? 'In bleib speichern?' : 'Save to bleib?' }).waitFor();
+  await create.getByRole('button', { name: de ? 'Nicht jetzt' : 'Not now', exact: true }).click();
+  await page.locator('.split-detail').getByRole('heading', { name: teaDraft, exact: true }).waitFor();
+  await create.getByRole('button', { name: t.owner.cancel, exact: true }).click();
   await sized(page, 360, 'light');
+  if (await page.locator('.split-list').isVisible()) await page.locator('.memory-row').filter({ hasText: teaDraft }).click();
   assert.equal(await page.locator('.split-list').isVisible(), false);
   await photo('memory-collapsed');
   await sized(page, 360, 'light');

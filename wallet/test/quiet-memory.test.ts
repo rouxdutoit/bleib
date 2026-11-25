@@ -405,3 +405,27 @@ it('binds a merge to the displayed proposal and restores both memories with Undo
   await wallet.undoTidy(token);
   expect(await wallet.entries()).toHaveLength(2);
 });
+
+it('reuses chat capture for owner drafts and keeps confirmation and undo scoped', async () => {
+  const { wallet } = daemon;
+  const first = await wallet.captureOwner('Ich bevorzuge einen Gangplatz.');
+  const replacement = await wallet.captureOwner('I prefer window seats.');
+  expect(first).toMatchObject({ state: 'saved' });
+  expect(replacement).toMatchObject({ state: 'saved' });
+  if (first.state !== 'saved' || replacement.state !== 'saved') return;
+  expect(await wallet.entries()).toMatchObject([{ id: replacement.id }]);
+  expect(await ipc({ action: 'undo-save', credential, site: 'chatgpt', id: replacement.id })).toMatchObject({ state: 'stale' });
+  expect(await wallet.undoOwnerCapture(replacement.id)).toEqual({ state: 'undone' });
+  expect(await wallet.entries()).toMatchObject([{ id: first.id }]);
+  const privateNote = 'I have asthma.';
+  const review = await wallet.captureOwner(privateNote);
+  expect(review.state).toBe('confirm_save');
+  expect(await wallet.entries()).toHaveLength(1);
+  if (review.state !== 'confirm_save') return;
+  expect(await wallet.captureOwner('I have diabetes.', review.ticket)).toEqual({ state: 'stale' });
+  const saved = await wallet.captureOwner(privateNote, review.ticket);
+  expect(saved.state).toBe('saved');
+  if (saved.state !== 'saved') return;
+  expect(await wallet.memoryDetail(saved.id)).toMatchObject({ privateEntry: true, fixedPrivacy: true, ownerOnly: true });
+  expect(await wallet.undoOwnerCapture(saved.id)).toEqual({ state: 'undone' });
+});

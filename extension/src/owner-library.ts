@@ -10,13 +10,14 @@ import { exportReminder, importButtons } from './owner-import-tour';
 import { setupExample } from './vault-onboarding';
 import { kindLabel, kindSymbol, type OwnerView, type Page } from './owner-controls';
 import { desktop, ownerCall } from './owner-transport';
-import { addMemory, changeMemory, changeSharing, memoryDetailView, removeMemory } from './memory-detail-view';
+import { changeMemory, changeSharing, memoryDetailView, removeMemory } from './memory-detail-view';
+import { memoryComposer } from './memory-composer';
 import { formatDate, words, type MemoryDetail, type MemoryIndex } from './memory-library-copy';
 
 type Sort = 'recent' | 'name' | 'category';
 type Filter = 'all' | 'private' | 'always';
 type Category = 'all' | MemoryCategory;
-export type LibraryOptions = { receipts(): Promise<void>; shortcuts(handle: (event: KeyboardEvent) => void): void; nudge?: { key: string; text: string; action?: () => void } };
+export type LibraryOptions = { receipts(id?: string): Promise<void>; shortcuts(handle: (event: KeyboardEvent) => void): void; nudge?: { key: string; text: string; action?: () => void } };
 
 export async function memories(view: OwnerView, options: LibraryOptions) {
   const { copy, language, stage } = view;
@@ -44,7 +45,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
 
   const list = selectionList(row => select(row.dataset.memory!, false, true), row => void enterEdit(row.dataset.memory!));
   const listBody = element('div', '', 'memory-list-body');
-  const newButton = iconButton(t('New memory', 'Neue Erinnerung'), plusGlyph(), () => addMemory(view, added));
+  const newButton = iconButton(t('New memory', 'Neue Erinnerung'), plusGlyph(), compose);
   newButton.classList.add('memory-add');
   newButton.setAttribute('aria-keyshortcuts', 'Meta+N Control+N');
   search.control.setAttribute('aria-keyshortcuts', 'Meta+F Control+F');
@@ -55,7 +56,8 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   const nudge = localNudge(view, options.nudge);
   const tools = actions(search.root, newButton);
   tools.classList.add('memory-column-toolbar');
-  header.append(tools, filters, nudge);
+  const entry = element('div', '', 'memory-composer-host');
+  header.append(tools, entry, filters, nudge);
   listBody.append(list);
   split.list.append(header, listBody);
   const context = element('div', '', 'memory-context');
@@ -91,11 +93,14 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     const activeIndex = [...pills.children].findIndex(item => item === document.activeElement);
     const items = [...counts].sort(([a], [b]) => a === 'all' ? -1 : b === 'all' ? 1 :
       kindLabel(view, a).localeCompare(kindLabel(view, b), language));
-    pills.replaceChildren(...items.map(([value, count]) =>
-      categoryPill(value === 'all' ? t('All', 'Alle') : kindLabel(view, value), count, category === value, () => {
+    pills.replaceChildren(...items.map(([value, count]) => {
+      const control = categoryPill(value === 'all' ? t('All', 'Alle') : kindLabel(view, value), count, category === value, () => {
         category = value;
         rerender();
-      }, value === 'all' ? undefined : kindSymbol(value))));
+      }, value === 'all' ? undefined : kindSymbol(value));
+      control.dataset.category = value;
+      return control;
+    }));
     queueMicrotask(fadePills);
     if (activeIndex >= 0) (pills.children[activeIndex] as HTMLElement | undefined)?.focus();
   }
@@ -104,7 +109,11 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     pillRegion.classList.toggle('has-more-pills', pills.scrollLeft + pills.clientWidth < pills.scrollWidth - 1);
   }
   pills.addEventListener('scroll', fadePills, { passive: true });
-  new ResizeObserver(fadePills).observe(pills);
+  const pillSize = new ResizeObserver(() => {
+    if (pills.isConnected) fadePills();
+    else pillSize.disconnect();
+  });
+  pillSize.observe(pills);
 
   function filtered() {
     const found = entries.filter(entry => {
@@ -196,7 +205,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     if (!split.isCompact() || focusDetail) split.showDetail(true);
     const value = await readDetail(id);
     if (!value || version !== detailVersion) return;
-    detail = memoryDetailView(view, value, refresh, back, options.receipts);
+    detail = memoryDetailView(view, value, refresh, back, () => options.receipts(id));
     split.detail.replaceChildren(detail.tools, detail.root);
     if (focusDetail && split.isCompact()) detail.focus();
   }
@@ -249,7 +258,17 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     } while (offset !== null);
     if (!id) clearDetail();
     rerender();
-    if (id) await select(id, true);
+    if (id) await select(id, entry.childElementCount === 0);
+  }
+
+  function compose() {
+    if (split.isCompact() && selected) back();
+    const composer = memoryComposer(view, added, () => {
+      entry.replaceChildren();
+      newButton.focus();
+    });
+    entry.replaceChildren(composer.root);
+    composer.focus();
   }
 
   function added(id?: string) {
@@ -289,7 +308,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       search.control.focus();
     } else if (event.key.toLowerCase() === 'n') {
       event.preventDefault();
-      addMemory(view, added);
+      compose();
     }
   });
   await refresh();

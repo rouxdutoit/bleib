@@ -1,4 +1,4 @@
-import { mark, materialSymbol, type SymbolName } from './icons';
+import { drawTick, mark, materialSymbol, type SymbolName } from './icons';
 import { element } from './elements';
 
 const providerIcons: Record<string, string> = {
@@ -132,4 +132,15 @@ export function notification(title: string, ...children: HTMLElement[]) {
   shell.classList.add('notification');
   shell.querySelector('h2')?.setAttribute('aria-live', 'polite');
   return shell;
+}
+
+export function completionNotice(title: string, detail: string) {
+  const message = element('div', '', 'completion-notice done');
+  message.setAttribute('role', 'status');
+  const tick = drawTick();
+  tick.setAttribute('aria-hidden', 'true');
+  const copy = element('div', '', 'cell-copy');
+  copy.append(element('strong', title), element('p', detail));
+  message.append(tick, copy);
+  return message;
 }

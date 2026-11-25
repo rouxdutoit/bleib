@@ -87,9 +87,14 @@ try {
       await page.emulateMedia({ contrast: 'no-preference' });
     }
     const menu = page.locator('.menu-trigger');
+    await menu.click();
+    await page.getByRole('menu').waitFor();
+    assert.equal(await page.getByRole('menu').evaluate(panel => [...panel.querySelectorAll('button')].some(item =>
+      item.matches(':focus-visible, :hover') || getComputedStyle(item).backgroundColor !== 'rgba(0, 0, 0, 0)')), false);
+    await page.keyboard.press('Escape');
     await menu.press('ArrowDown');
     await page.getByRole('menu').waitFor();
-    assert.equal(await page.locator('[aria-checked=true]').evaluate(item => item === document.activeElement), true);
+    assert.equal(await page.getByRole('menu').locator('button:not(:disabled)').first().evaluate(item => item === document.activeElement), true);
     if (width !== 360) {
       await checkDesktopDesign(page, 'open gallery menu');
       checks++;

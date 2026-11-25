@@ -35,7 +35,7 @@ function exportButton(view: OwnerView, file: FileAction, title: string, done: st
   }, true);
 }
 
-export async function receipts(view: OwnerView, vault?: VaultStatus) {
+export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: string) {
   const { stage, copy } = view;
   const result = await ownerCall({ action: 'summary' });
   if (!view.report(result)) return;
@@ -43,7 +43,7 @@ export async function receipts(view: OwnerView, vault?: VaultStatus) {
     doneAction(view, copy.verify, copy.verified, () => ownerCall({ action: 'verify-receipts' })));
   toolbar.classList.add('receipt-tools');
   stage.append(weeklyWidget(view, result.value as Summary), toolbar);
-  await receiptList(view);
+  await receiptList(view, memory);
   await changeHistory(view);
 }
 
@@ -75,7 +75,7 @@ async function changeHistory(view: OwnerView) {
   });
 }
 
-async function receiptList(view: OwnerView) {
+async function receiptList(view: OwnerView, memory?: string) {
   const { stage, copy } = view;
   const sources = await ownerCall({ action: 'receipt-sources' });
   if (!view.report(sources)) return;
@@ -87,6 +87,20 @@ async function receiptList(view: OwnerView) {
   details.append(summary, category);
   const filters = element('div', '', 'receipt-filters');
   const output = element('div');
+  if (memory) {
+    const entry = await ownerCall({ action: 'memory-detail', id: memory });
+    const title = (entry.value as { title?: string } | undefined)?.title;
+    if (title) {
+      const remove = button(view.language === 'de' ? 'Alle Erinnerungen' : 'All memories', async () => {
+        memory = undefined;
+        if (!desktop) history.replaceState(null, '', '#receipts');
+        constraint.remove();
+        await filter();
+      });
+      const constraint = actions(symbolPill(title), remove);
+      stage.append(constraint);
+    }
+  }
   filters.append(ai, details);
   stage.append(filters, output);
   const filter = async () => {
@@ -97,8 +111,8 @@ async function receiptList(view: OwnerView) {
     const list = element('div', '', 'stack receipt-list');
     const more = element('div');
     output.replaceChildren(list, more);
-    await paginate<Receipt>(view, more, offset => ({ action: 'receipts', offset, kind, agent }), items => {
-      if (!items.length) list.append(element('p', kind || agent ? copy.noMatchingReceipts : copy.receiptEmpty, 'card'));
+    await paginate<Receipt>(view, more, offset => ({ action: 'receipts', offset, kind, agent, memory }), items => {
+      if (!items.length) list.append(element('p', kind || agent || memory ? copy.noMatchingReceipts : copy.receiptEmpty, 'card'));
       for (const item of items) list.append(receiptCard(view, item));
     });
   };

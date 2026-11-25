@@ -1,5 +1,5 @@
-import { sensitiveKind, type Entry } from '../../wallet/src/domain';
-import { memoryCategory, memoryDefaults, type MemoryCategory, type SharingChoice } from '../../wallet/src/memory-assistance';
+import type { Entry } from '../../wallet/src/domain';
+import { memoryCategory, type MemoryCategory, type SharingChoice } from '../../wallet/src/memory-assistance';
 import { actions, button, element } from './ui/elements';
 import { alert, field, input } from './ui/forms';
 import { formGroup, ownerIcon, textPair } from './ui/layout';
@@ -163,50 +163,4 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
   };
   read();
   return { root, tools, edit, focus: () => title.focus() };
-}
-
-export function addMemory(view: OwnerView, added: Updated) {
-  const { copy, language } = view;
-  const label = words(language, 'New memory', 'Neue Erinnerung');
-  const sheet = dialog(view, label, shell => {
-    const body = element('textarea');
-    body.maxLength = 8000;
-    body.rows = 4;
-    body.autofocus = true;
-    const category = element('div', '', 'memory-prefill');
-    const privacy = input('', 'checkbox');
-    const info = field(copy.private, privacy);
-    const output = alert();
-    let chosen: MemoryCategory | undefined;
-    let overridePrivacy = false;
-    const save = button(copy.save, async () => {
-      if (body.value.trim().length < 2) return;
-      const reply = await ownerCall({ action: 'new-memory', body: body.value, sensitive: privacy.checked,
-        ...(chosen && storedCategory(chosen)) });
-      if (!view.report(reply, output)) return;
-      shell.close();
-      const { id } = reply.value as { id: string };
-      await added(id);
-      const undo = doneAction(view, copy.undo, copy.restored,
-        () => ownerCall({ action: 'delete', id, version: 1 }), undefined, () => added());
-      view.banner(copy.saved, undo);
-    }, true);
-    const refresh = () => {
-      const classified = memoryDefaults(body.value);
-      const predicted = chosen ?? memoryCategory({ kind: classified.kind, title: body.value });
-      privacy.disabled = classified.sensitive || sensitiveKind(storedCategory(predicted).kind);
-      privacy.checked = privacy.disabled || overridePrivacy;
-      save.disabled = body.value.trim().length < 2;
-      category.replaceChildren(categoryMenu(view, predicted, value => {
-        chosen = value;
-        refresh();
-        category.querySelector('button')?.focus();
-      }));
-    };
-    body.addEventListener('input', refresh);
-    privacy.addEventListener('change', event => { if (event.isTrusted) overridePrivacy = privacy.checked; });
-    refresh();
-    return { body: [field(copy.entry, body), category, info, output], primary: save };
-  }, copy.cancel);
-  sheet.classList.add('new-memory-sheet');
 }

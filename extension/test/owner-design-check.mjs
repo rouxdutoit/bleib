@@ -21,6 +21,25 @@ export async function checkOwnerDesign(surface) {
     const formLimit = parseFloat(getComputedStyle(probe).width);
     probe.remove();
 
+    const frame = body.querySelector('.owner-window');
+    if (frame) {
+      const sidebar = frame.querySelector('.owner-nav');
+      const box = sidebar?.getBoundingClientRect();
+      if (frame.querySelector(':scope > header') || frame.querySelector('.owner-toolbar')) problem(frame, 'repeats the window header');
+      if (box && innerWidth >= 720 && (!same(box.top, 0) || !same(box.bottom, innerHeight))) problem(sidebar, 'sidebar does not fill the window');
+      if (!sidebar?.querySelector('.sidebar-lock')) problem(frame, 'needs Lock in the sidebar');
+      const centers = find('.memory-column-toolbar :is(input, button)').filter(node => !node.matches('.search-clear')).map(node => {
+        const { top, height } = node.getBoundingClientRect();
+        return top + height / 2;
+      });
+      if (centers.some(center => Math.abs(center - centers[0]) > 0.5)) problem(frame, 'toolbar center lines differ by more than 0.5 px');
+      if (find('.memory-column-toolbar .destructive').length) problem(frame, 'destructive action in the toolbar');
+      const detail = frame.querySelector('.memory-detail-content:has(.memory-detail-heading)');
+      if (detail && (detail.querySelectorAll(':scope > .grouped-list').length !== 3 || detail.querySelector('.memory-detail-section'))) {
+        problem(detail, 'detail rows must be inside three inset groups');
+      }
+    }
+
     for (const icon of find('.owner-icon')) {
       const style = getComputedStyle(icon);
       if (icon.closest('.icon-tile') || style.backgroundColor !== transparent || style.backgroundImage !== 'none' ||
@@ -142,18 +161,10 @@ export async function checkOwnerDesign(surface) {
       const app = workspace.parentElement.getBoundingClientRect();
       const rect = workspace.getBoundingClientRect();
       const nav = body.querySelector('.owner-nav')?.getBoundingClientRect();
-      const title = body.querySelector('.owner-toolbar > h1.toolbar-title');
-      const lock = body.querySelector('.owner-toolbar > button.toolbar-command');
       const style = getComputedStyle(workspace);
-      const start = rect.left + parseFloat(workspace.classList.contains('memory-workspace') ?
-        getComputedStyle(title).paddingInlineStart : style.paddingInlineStart);
-      const width = rect.right - parseFloat(getComputedStyle(workspace).paddingInlineEnd) - start;
+      const start = rect.left + parseFloat(style.paddingInlineStart);
+      const width = rect.right - parseFloat(style.paddingInlineEnd) - start;
       if (!nav || !same(nav.right, rect.left) || !same(app.right, rect.right)) problem(workspace, 'workspace must fill the pane beside the sidebar');
-      if (!title || !lock || !visible(lock) || !same(title.getBoundingClientRect().left +
-          parseFloat(getComputedStyle(title).paddingInlineStart), start) ||
-          lock.getBoundingClientRect().right <= title.getBoundingClientRect().right) {
-        problem(workspace, 'toolbar title and Lock action must align with the content pane');
-      }
       for (const list of find('.receipt-list')) {
         if (!same(list.getBoundingClientRect().width, width)) problem(list, 'list must fill the content pane');
       }
