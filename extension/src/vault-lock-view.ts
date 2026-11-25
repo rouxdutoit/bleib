@@ -1,9 +1,10 @@
 import { actions, button, element } from './elements';
-import { alert, dialog, field, password, type OwnerView } from './owner-controls';
-import { readKit, recoveryFile } from './owner-proof-view';
+import { alert, dialog, doneAction, field, password, type OwnerView } from './owner-controls';
+import { readKit } from './owner-proof-view';
 import { ownerCall, ownerMessage } from './owner-transport';
 import { canUsePasskey, passkeyAction } from './passkey';
 import { vaultCopy } from './vault-copy';
+import { filePicker } from './vault-file-picker';
 import type { VaultStatus } from './vault-onboarding';
 
 function phraseUnlock(view: OwnerView) {
@@ -30,20 +31,34 @@ function recoveryUnlock(view: OwnerView, recovered: () => Promise<void>) {
   const copy = vaultCopy(view.language);
   const recovery = button(copy.withRecovery, () => {
     dialog(view, copy.withRecovery, shell => {
-      const kit = recoveryFile();
       const output = alert();
-      const open = button(view.copy.unlock, async () => {
-        if (!kit.reportValidity()) return;
-        const text = await readKit(kit);
-        kit.value = '';
-        if (!shell.open) return;
-        const result = text ? await ownerMessage({ action: 'vault-recovery-unlock', kit: text }) : { state: 'recovery_proof_failed' };
-        if (view.report(result, output)) {
-          shell.close();
-          await recovered();
+      output.classList.add('file-notice');
+      const kit = filePicker(copy.chooseKit, '.txt', () => {
+        open.disabled = !kit.file;
+        output.textContent = '';
+      });
+      kit.choose.autofocus = true;
+      const open = doneAction(view, view.copy.unlock, copy.unlocked, async () => {
+        kit.choose.disabled = true;
+        try {
+          const text = await readKit(kit.file);
+          if (!shell.open) return { state: 'cancelled' };
+          const result = text ? await ownerMessage({ action: 'vault-recovery-unlock', kit: text }) : { state: 'recovery_proof_failed' };
+          if (shell.open && result.state !== 'owner_ok') {
+            kit.choose.disabled = false;
+            kit.choose.focus();
+            kit.clear();
+          }
+          return result;
+        } finally {
+          kit.choose.disabled = false;
         }
-      }, true);
-      return [element('p', copy.recoveryUnlockHelp, 'recovery-explanation'), field(copy.kitFile, kit), actions(open), output];
+      }, output, async () => {
+        if (shell.open) shell.close();
+        await recovered();
+      });
+      open.disabled = true;
+      return { body: [element('p', copy.recoveryUnlockHelp, 'recovery-explanation'), kit.root, output], primary: open };
     });
   });
   recovery.classList.add('plain');

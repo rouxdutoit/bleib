@@ -114,16 +114,25 @@ export function doneAction(view: OwnerView, title: string, done: string, run: ()
   return control;
 }
 
-export function dialog(view: OwnerView, title: string, build: (shell: HTMLDialogElement) => HTMLElement[], closeLabel = view.copy.cancel) {
+type DialogContent = HTMLElement[] | { body: HTMLElement[]; primary: HTMLButtonElement };
+
+export function dialog(view: OwnerView, title: string, build: (shell: HTMLDialogElement) => DialogContent, closeLabel = view.copy.cancel) {
   const shell = element('dialog');
   const heading = element('h2', title);
   heading.id = 'owner-dialog-title';
   shell.setAttribute('aria-labelledby', heading.id);
   const body = element('div', '', 'card');
   const close = button(closeLabel, () => shell.close());
-  const dismiss = actions(close);
-  dismiss.classList.add('dialog-dismiss');
-  body.append(heading, ...build(shell), dismiss);
+  const content = build(shell);
+  if (Array.isArray(content)) {
+    const dismiss = actions(close);
+    dismiss.classList.add('dialog-dismiss');
+    body.append(heading, ...content, dismiss);
+  } else {
+    const footer = element('div', '', 'sheet-actions');
+    footer.append(content.primary, close);
+    body.append(heading, ...content.body, footer);
+  }
   shell.append(body);
   shell.addEventListener('close', () => shell.remove(), { once: true });
   view.stage.append(shell);

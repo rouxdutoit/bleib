@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import AxeBuilder from '@axe-core/playwright';
@@ -78,7 +78,9 @@ const labels = {
     create: 'Create your bleib', recovery: 'Save your backup', kit: 'Save Recovery Kit',
     archive: 'Save Backup', ack: 'I saved both files', restore: 'Restore your bleib',
     storage: 'Your browser protects your bleib when it frees up space.',
-    archiveFile: 'Encrypted backup file', kitFile: 'Recovery kit file', lock: 'Lock', use: 'Use from bleib',
+    chooseBackup: 'Choose Encrypted Backup…', chooseKit: 'Choose Recovery Kit…',
+    unlock: 'Unlock', wrongKit: 'Choose the recovery kit that belongs to your bleib.', lock: 'Lock', use: 'Use from bleib',
+    settings: 'Settings', replacePasskey: 'Replace passkey',
   },
   'de-DE': {
     first: 'Weiter', passkey: 'Mit Passkey fortfahren', fallback: 'Passphrase verwenden', passkeyError: /Einrichtung des Passkeys nicht abgeschlossen/u, passkeyUnlock: 'Mit Passkey entsperren', openKit: 'Mit Wiederherstellungspaket öffnen',
@@ -87,8 +89,9 @@ const labels = {
     kit: 'Paket speichern', archive: 'Sicherung speichern',
     ack: 'Ich habe beide Dateien gespeichert', restore: 'Dein bleib wiederherstellen',
     storage: 'Dein Browser behält dein bleib, wenn er Speicherplatz freigibt.',
-    archiveFile: 'Verschlüsselte Sicherungsdatei', kitFile: 'Datei mit dem Wiederherstellungspaket',
-    lock: 'Sperren', use: 'Aus bleib einfügen',
+    chooseBackup: 'Verschlüsselte Sicherung auswählen …', chooseKit: 'Wiederherstellungspaket auswählen …',
+    unlock: 'Entsperren', wrongKit: 'Wähle das Wiederherstellungspaket aus, das zu deinem bleib gehört.',
+    lock: 'Sperren', use: 'Aus bleib einfügen', settings: 'Einstellungen', replacePasskey: 'Passkey ersetzen',
   },
 };
 
@@ -111,8 +114,10 @@ async function picture(page, locale, name) {
         assert.equal(await page.locator('body').evaluate(node => getComputedStyle(node).backgroundColor),
           colorScheme === 'light' ? 'rgb(246, 231, 154)' : 'rgb(10, 10, 10)');
       }
-      if (name.includes('passkey') || name === 'recovery-unlock') {
-        const wrapped = await page.locator('button:visible').evaluateAll(controls => controls.filter(control => {
+      const recoverySheet = name.startsWith('recovery-unlock') || name === 'settings-recovery-kit';
+      if (name.includes('passkey') || recoverySheet) {
+        const selector = recoverySheet ? '.sheet-actions button' : 'button:visible';
+        const wrapped = await page.locator(selector).evaluateAll(controls => controls.filter(control => {
           const walker = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
           const lines = new Set();
           for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -125,7 +130,8 @@ async function picture(page, locale, name) {
         }).map(control => control.textContent));
         assert.deepEqual(wrapped, [], name);
       }
-      await page.screenshot({ animations: 'disabled', path: join(artifacts, `${locale}-${colorScheme}-${name}-${width}.png`) });
+      await page.screenshot({ animations: 'disabled', fullPage: name.startsWith('restore'),
+        path: join(artifacts, `${locale}-${colorScheme}-${name}-${width}.png`) });
     }
   }
 }
@@ -136,12 +142,27 @@ async function download(page, name, path, controls = page) {
   return readFile(path);
 }
 
+async function chooseFile(control, file) {
+  const [chooser] = await Promise.all([control.page().waitForEvent('filechooser'), control.press('Enter')]);
+  await chooser.setFiles(file);
+}
+
 async function onboard(page, locale) {
   const t = labels[locale];
   await picture(page, locale, 'first-run');
   const restore = page.locator('summary').filter({ hasText: t.restore });
   await restore.press('Enter');
   await picture(page, locale, 'restore');
+  const pickers = page.locator('.restore-link .file-picker');
+  assert.equal(await pickers.locator('input[type=file]:visible').count(), 0);
+  await chooseFile(page.getByRole('button', { name: t.chooseBackup, exact: true }), {
+    name: 'bleib-backup.age', mimeType: 'application/octet-stream', buffer: Buffer.from('fixture'),
+  });
+  await chooseFile(page.getByRole('button', { name: t.chooseKit, exact: true }), {
+    name: 'bleib-recovery-kit.txt', mimeType: 'text/plain', buffer: Buffer.from('fixture'),
+  });
+  assert.deepEqual(await pickers.getByRole('status').allTextContents(), ['bleib-backup.age', 'bleib-recovery-kit.txt']);
+  await picture(page, locale, 'restore-selected');
   await restore.press('Enter');
   const fallback = page.getByRole('button', { name: t.fallback, exact: true });
   await fallback.or(page.getByRole('button', { name: t.first, exact: true })).click();
@@ -316,6 +337,92 @@ async function rawRoot(page) {
   });
 }
 
+async function assertSheetLayout(page, unlock, cancel) {
+  for (const width of [320, 360, 447, 448, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [primaryBox, secondaryBox] = await Promise.all([unlock.boundingBox(), cancel.boundingBox()]);
+    assert.equal(primaryBox.height, secondaryBox.height);
+    if (width < 448) {
+      assert.equal(primaryBox.x, secondaryBox.x);
+      assert.equal(primaryBox.width, secondaryBox.width);
+      assert.ok(primaryBox.y < secondaryBox.y);
+    } else {
+      assert.equal(primaryBox.y, secondaryBox.y);
+      assert.ok(secondaryBox.x < primaryBox.x);
+    }
+  }
+  await page.setViewportSize({ width: 360, height: 800 });
+}
+
+async function recoverySheet(page, locale, kit) {
+  const t = labels[locale];
+  const trigger = page.getByRole('button', { name: t.openKit, exact: true });
+  const sheet = page.getByRole('dialog', { name: t.openKit });
+  const choose = sheet.getByRole('button', { name: t.chooseKit, exact: true });
+  const unlock = sheet.getByRole('button', { name: t.unlock, exact: true });
+  const cancel = sheet.getByRole('button', { name: t.cancel, exact: true });
+  await trigger.press('Enter');
+  assert.equal(await choose.evaluate(button => document.activeElement === button), true);
+  assert.equal(await unlock.isDisabled(), true);
+  assert.equal(await sheet.locator('input[type=file]:visible').count(), 0);
+  await picture(page, locale, 'recovery-unlock');
+
+  await chooseFile(choose, { name: '<wrong-kit>.txt', mimeType: 'text/plain', buffer: Buffer.from('wrong kit') });
+  const selected = sheet.getByRole('status');
+  assert.equal(await selected.innerText(), '<wrong-kit>.txt');
+  assert.equal(await unlock.isEnabled(), true);
+  await assertSheetLayout(page, unlock, cancel);
+  await page.keyboard.press('Tab');
+  assert.equal(await unlock.evaluate(button => document.activeElement === button), true);
+  await page.keyboard.press('Tab');
+  assert.equal(await cancel.evaluate(button => document.activeElement === button), true);
+  await page.locator('.lock-card button[aria-haspopup="dialog"]').evaluate(button => button.focus());
+  assert.equal(await cancel.evaluate(button => document.activeElement === button), true);
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await sheet.getByRole('alert').filter({ hasText: t.wrongKit }).waitFor();
+  assert.equal(await unlock.isDisabled(), true);
+  assert.equal(await selected.textContent(), '');
+  await picture(page, locale, 'recovery-unlock-error');
+
+  await chooseFile(choose, kit);
+  assert.equal(await selected.innerText(), basename(kit));
+  await selected.locator('.tick').waitFor();
+  assert.equal(await sheet.locator('.file-notice').textContent(), '');
+  await picture(page, locale, 'recovery-unlock-selected');
+  await cancel.click();
+  assert.equal(await trigger.evaluate(button => document.activeElement === button), true);
+  await trigger.press('Enter');
+  assert.equal(await unlock.isDisabled(), true);
+  await page.keyboard.press('Escape');
+  await sheet.waitFor({ state: 'hidden' });
+  assert.equal(await trigger.evaluate(button => document.activeElement === button), true);
+  await waitForProofThrottle(page);
+  cases += 3;
+}
+
+async function recoverySettings(page, locale, kit) {
+  const t = labels[locale];
+  await page.getByRole('button', { name: t.openKit, exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: t.openKit });
+  await chooseFile(sheet.getByRole('button', { name: t.chooseKit, exact: true }), kit);
+  await sheet.getByRole('button', { name: t.unlock, exact: true }).click();
+  await page.getByRole('heading', { name: t.settings, exact: true }).waitFor();
+  assert.equal((await owner(page, { action: 'vault-status' })).value.viaRecovery, true);
+  await page.getByRole('button', { name: t.replacePasskey, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: t.replacePasskey });
+  assert.equal(await dialog.locator('input[type=file]:visible').count(), 0);
+  await chooseFile(dialog.getByRole('button', { name: t.chooseKit, exact: true }), kit);
+  assert.equal(await dialog.getByRole('status').innerText(), basename(kit));
+  await assertSheetLayout(page, dialog.getByRole('button', { name: t.replacePasskey, exact: true }),
+    dialog.getByRole('button', { name: t.cancel, exact: true }));
+  await picture(page, locale, 'settings-recovery-kit');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: t.lock, exact: true }).click();
+  cases++;
+}
+
 async function passkeyFirst(browser, locale) {
   const page = await browser.newPage();
   await page.goto(new URL('owner.html', (await background(browser)).url()).href);
@@ -341,19 +448,8 @@ async function passkeyFirst(browser, locale) {
   assert.deepEqual(await page.locator('.lock-card > p').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fontSize)),
     ['17px', '15.9375px']);
   await picture(page, locale, 'passkey-lock');
-  const openKit = page.getByRole('button', { name: t.openKit, exact: true });
-  const recovery = page.getByRole('dialog', { name: t.openKit });
-  await openKit.press('Enter');
-  await recovery.getByLabel(t.kitFile, { exact: true }).waitFor();
-  await picture(page, locale, 'recovery-unlock');
-  await recovery.getByLabel(t.kitFile, { exact: true }).setInputFiles(files.kit);
-  await recovery.getByRole('button', { name: t.cancel, exact: true }).click();
-  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-haspopup') === 'dialog');
-  await openKit.press('Enter');
-  assert.equal(await recovery.getByLabel(t.kitFile, { exact: true }).inputValue(), '');
-  await page.keyboard.press('Escape');
-  await recovery.waitFor({ state: 'hidden' });
-  cases++;
+  await recoverySheet(page, locale, files.kit);
+  await recoverySettings(page, locale, files.kit);
   await page.bringToFront();
   await passkeyUnlock.click();
   await page.getByRole('navigation').waitFor();
@@ -568,16 +664,18 @@ async function passkeyOwnerActions(flow) {
   assert.equal((await owner(page, { action: 'vault-recovery-unlock', kit: await readFile(files.kit, 'utf8') })).state, 'try_later');
   await waitForProofThrottle(page);
   cases++;
-  const { openKit } = labels['en-US'];
+  const { openKit, chooseKit } = labels['en-US'];
   const recovery = page.getByRole('dialog', { name: openKit });
   await page.getByRole('button', { name: openKit, exact: true }).click();
-  await recovery.getByLabel('Recovery kit file').setInputFiles(files.kit);
+  await chooseFile(recovery.getByRole('button', { name: chooseKit, exact: true }), files.kit);
   await recovery.getByRole('button', { name: 'Unlock', exact: true }).click();
   await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
   assert.equal((await owner(page, { action: 'vault-status' })).value.viaRecovery, true);
   await authenticator(page, cdp);
   await page.getByRole('button', { name: 'Replace passkey', exact: true }).click();
-  await dialog.getByLabel('Recovery kit file').setInputFiles(files.kit);
+  assert.equal(await dialog.locator('input[type=file]:visible').count(), 0);
+  await chooseFile(dialog.getByRole('button', { name: chooseKit, exact: true }), files.kit);
+  assert.equal(await dialog.getByRole('status').innerText(), basename(files.kit));
   await dialog.getByRole('button', { name: 'Replace passkey', exact: true }).click();
   await dialog.getByRole('button', { name: 'Passkey ready', exact: true }).waitFor();
   await page.keyboard.press('Escape');
@@ -790,11 +888,12 @@ async function settingsRecoveryKit(page, identity) {
 }
 
 async function restore(page, kit, backup) {
-  await page.locator('summary').filter({ hasText: 'Dein bleib wiederherstellen' }).click();
-  await page.getByLabel('Verschlüsselte Sicherungsdatei').setInputFiles(backup);
-  await page.getByLabel('Datei mit dem Wiederherstellungspaket').setInputFiles(kit);
+  const t = labels['de-DE'];
+  await page.locator('summary').filter({ hasText: t.restore }).click();
+  await chooseFile(page.getByRole('button', { name: t.chooseBackup, exact: true }), backup);
+  await chooseFile(page.getByRole('button', { name: t.chooseKit, exact: true }), kit);
   await page.locator('details').getByLabel('Passphrase', { exact: true }).fill(phrase);
-  await page.getByRole('button', { name: 'Dein bleib wiederherstellen', exact: true }).click();
+  await page.getByRole('button', { name: t.restore, exact: true }).click();
   await page.getByRole('navigation').waitFor();
   assert.equal((await command(page, { action: 'entries' })).items.length, 2);
   assert.equal((await command(page, { action: 'grants' })).agents.length, 0);

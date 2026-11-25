@@ -12,9 +12,9 @@ function changeMethod(view: OwnerView, vault: VaultStatus, action: Change, title
   return button(title, () => { dialog(view, title, shell => {
     const signal = dialogSignal(shell);
     const method = action === 'vault-remove-passphrase' ? 'passkey' : vault.viaRecovery ? 'recovery' : undefined;
-    const proof = ownerVerification(view, vault, method, signal);
-    const passphrase = action === 'vault-set-passphrase' ? newPassphrase() : undefined;
     const output = alert();
+    const proof = ownerVerification(view, vault, method, signal, output);
+    const passphrase = action === 'vault-set-passphrase' ? newPassphrase() : undefined;
     const save = doneAction(view, title, done, async () => {
       if (!proof.valid() || passphrase && !passphrase.reportValidity()) return { state: 'cancelled' };
       if (action === 'vault-passkey-enroll') return registerAndUse({ action }, proof.run, signal);
@@ -24,10 +24,10 @@ function changeMethod(view: OwnerView, vault: VaultStatus, action: Change, title
       return pending;
     }, output, () => {
       shell.addEventListener('close', () => void view.reload(), { once: true });
-      for (const input of shell.querySelectorAll('input')) input.disabled = true;
+      for (const input of shell.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, .file-picker button')) input.disabled = true;
     });
-    return [...(passphrase ? [field(vaultCopy(view.language).newPassphrase, passphrase)] : []),
-      ...proof.controls, actions(save), output];
+    const body = [...(passphrase ? [field(vaultCopy(view.language).newPassphrase, passphrase)] : []), ...proof.controls, output];
+    return method === 'recovery' ? { body, primary: save } : [...body, actions(save)];
   }); });
 }
 

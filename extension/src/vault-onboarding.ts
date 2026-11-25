@@ -1,10 +1,11 @@
 import { actions, button, element } from './elements';
 import { alert, doneAction, field, type OwnerView } from './owner-controls';
-import { newPassphrase, ownerVerification } from './owner-proof-view';
+import { newPassphrase, ownerVerification, readKit } from './owner-proof-view';
 import { registerAndUse } from './passkey';
 import { ownerMessage } from './owner-transport';
 import { downloadFile, fileBase64, saveKit } from './vault-files';
 import { vaultCopy } from './vault-copy';
+import { filePicker } from './vault-file-picker';
 import { mark } from './card-icons';
 import { iconTile, ownerIcon, textPair } from './owner-layout';
 import { requestVaultPersistence, type vaultPersistence } from './vault-db';
@@ -13,7 +14,8 @@ export type VaultStatus = { phase: 'new' | 'recovery' | 'ready' | 'storage_lost'
   storagePersistence: Awaited<ReturnType<typeof vaultPersistence>>;
   backupAt?: number; passphrase?: boolean; viaRecovery?: boolean; passkey?: import('./vault-crypto').RegisteredPasskey };
 
-function withPhrase(title: string, body: (passphrase: HTMLInputElement) => HTMLElement[], run: (passphrase: string) => Promise<void>) {
+function withPhrase(title: string, body: (passphrase: HTMLInputElement) => HTMLElement[], run: (passphrase: string) => Promise<void>,
+  canSubmit?: () => boolean) {
   const passwordInput = newPassphrase();
   const form = element('form', '', 'stack');
   const submit = element('button', title, 'primary full-width');
@@ -21,7 +23,7 @@ function withPhrase(title: string, body: (passphrase: HTMLInputElement) => HTMLE
   form.append(...body(passwordInput), actions(submit));
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (!event.isTrusted || submit.disabled) return;
+    if (!event.isTrusted || submit.disabled || canSubmit?.() === false) return;
     submit.disabled = true;
     try { await run(passwordInput.value); }
     finally { passwordInput.value = ''; submit.disabled = false; }
@@ -31,30 +33,31 @@ function withPhrase(title: string, body: (passphrase: HTMLInputElement) => HTMLE
 
 export function restoreCard(view: OwnerView, open = false) {
   const copy = vaultCopy(view.language);
-  const selector = (accept: string) => {
-    const input = element('input');
-    input.type = 'file';
-    input.required = true;
-    input.accept = accept;
-    return input;
-  };
-  const archive = selector('.age');
-  const kit = selector('.txt');
   const output = alert();
+  output.classList.add('file-notice');
+  const clearError = () => { output.textContent = ''; };
+  const archive = filePicker(copy.chooseBackup, '.age', clearError);
+  const kit = filePicker(copy.chooseKit, '.txt', clearError);
   const panel = element('details', '', 'restore-link');
   panel.open = open;
-  panel.append(element('summary', copy.restore), element('p', copy.restoreHelp),
-    withPhrase(copy.restore, proof => [field(copy.archiveFile, archive), field(copy.kitFile, kit), field(view.copy.passphrase, proof)], async passphrase => {
-      const file = archive.files?.[0];
-      const recovery = kit.files?.[0];
-      if (!file || !recovery || file.size > 32 * 1024 ** 2 || recovery.size > 8192) {
-        view.report({ state: 'restore_failed' }, output);
-        return;
-      }
-      await requestVaultPersistence();
-      const reply = await ownerMessage({ action: 'owner-restore', backup: await fileBase64(file), kit: await recovery.text(), passphrase });
-      if (view.report(reply, output)) await view.reload();
-    }), output);
+  async function restore(passphrase: string) {
+    const file = archive.file;
+    const recovery = kit.file;
+    if (!file || !recovery || file.size > 32 * 1024 ** 2 || recovery.size > 8192) {
+      view.report({ state: 'restore_failed' }, output);
+      return;
+    }
+    await requestVaultPersistence();
+    const [backup, text] = await Promise.all([fileBase64(file).catch(() => undefined), readKit(recovery)]);
+    const reply = backup && text ? await ownerMessage({ action: 'owner-restore', backup, kit: text, passphrase }) : { state: 'restore_failed' };
+    if (view.report(reply, output)) await view.reload();
+  }
+  const form = withPhrase(copy.restore, proof => [archive.root, kit.root, output, field(view.copy.passphrase, proof)], restore, () => {
+    const missing = [archive, kit].find(picker => !picker.file);
+    missing?.choose.focus();
+    return !missing;
+  });
+  panel.append(element('summary', copy.restore), element('p', copy.restoreHelp), form);
   return panel;
 }
 
@@ -176,7 +179,7 @@ export function establishRecovery(view: OwnerView, vault: VaultStatus, kit?: str
     }
   }, true);
   const confirm = () => advance(copy.confirmBackup, copy.backupFirst, acknowledge);
-  const verification = ownerVerification(view, vault, vault.viaRecovery ? 'recovery' : undefined);
+  const verification = ownerVerification(view, vault, vault.viaRecovery ? 'recovery' : undefined, undefined, output);
   const recovery = element('div', '', 'stack');
   const save = doneAction(view, copy.saveRecovery, copy.kitSaved, async () => {
     if (!kit) {

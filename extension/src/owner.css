@@ -194,6 +194,24 @@
 .owner dialog::backdrop { background: var(--backdrop); }
 .owner dialog .card { padding: var(--space-6); border: 0; }
 .owner .dialog-dismiss { justify-content: end; }
+.owner .sheet-actions { display: grid; gap: var(--space-2); }
+.owner .sheet-actions > button { white-space: nowrap; }
+@media (min-width: 28em) {
+  .owner .sheet-actions { grid-template-columns: repeat(2, minmax(max-content, 1fr)); reading-flow: grid-rows; }
+  .owner .sheet-actions > .primary { grid-area: 1 / 2; }
+  .owner .sheet-actions > button:last-child { grid-area: 1 / 1; }
+}
+.owner .file-picker { display: grid; justify-items: start; gap: var(--space-2); min-inline-size: 0; }
+.owner .file-selection {
+  display: flex; align-items: center; gap: var(--space-2);
+  max-inline-size: 100%; overflow-wrap: anywhere; font: var(--type-subhead);
+}
+.owner .file-selection .tick {
+  inline-size: var(--target-accessory); block-size: var(--target-accessory);
+  padding: var(--space-1); border-radius: 50%; color: var(--brand-ink); background: var(--bleib);
+}
+.owner .file-selection:empty, .owner .file-notice:empty { display: block; position: absolute; }
+.owner .file-notice { color: var(--danger); }
 
 .owner details > summary { cursor: pointer; min-block-size: var(--target); padding-block: var(--space-3); font-weight: 620; }
 .owner dl { display: grid; grid-template-columns: minmax(min-content, var(--app-icon)) minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: 0; }
