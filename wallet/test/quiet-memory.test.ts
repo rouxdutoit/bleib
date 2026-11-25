@@ -275,6 +275,8 @@ it('shares increasing unlock backoff across channels and resets it after success
 });
 
 it('bounds concurrent verification before it enters the wallet queue', async () => {
+  const home = join(root, 'wallet');
+  await callOwner(home, { action: 'lock' });
   const original = Store.unlock;
   const spy = vi.spyOn(Store, 'unlock');
   let release!: () => void;
@@ -286,7 +288,6 @@ it('bounds concurrent verification before it enters the wallet queue', async () 
     await gate;
     return original.apply(Store, args);
   });
-  const home = join(root, 'wallet');
   const first = callOwner(home, { action: 'unlock', passphrase: phrase });
   await pending;
   try {

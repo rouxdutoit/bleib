@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -292,4 +292,30 @@ it('replays an interrupted deletion and removes its encrypted record at the next
   await owner({ action: 'unlock', passphrase });
   expect((await entries()).map(item => item.id)).not.toContain(entry!.id);
   await expect(stat(join(home, 'entries', entry!.file))).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+
+it('resumes file cleanup before compacting a second deletion after a restart', async () => {
+  const [first, second] = await entries();
+  await daemon.close();
+  const store = await Store.unlock(home, passphrase);
+  const firstPath = join(home, 'entries', first!.file);
+  const secondPath = join(home, 'entries', second!.file);
+  const bytes = await readFile(firstPath);
+  await rm(firstPath);
+  await mkdir(firstPath);
+  await store.commit({ deletions: [{ id: first!.id, expires: now - 1 }, { id: second!.id, expires: now + 1 }] });
+  await expect(store.purgeDeletions(now)).rejects.toMatchObject({ code: 'ERR_FS_EISDIR' });
+  store.close();
+  await rm(firstPath, { recursive: true });
+  await writeFile(firstPath, bytes);
+  const restarted = await Store.unlock(home, passphrase);
+  try {
+    await expect(stat(firstPath)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(stat(secondPath)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(restarted.entries.has(first!.id)).toBe(false);
+    expect(restarted.entries.has(second!.id)).toBe(false);
+  } finally {
+    restarted.close();
+  }
 });

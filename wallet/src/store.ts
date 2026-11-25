@@ -230,9 +230,10 @@ export class Store {
     try {
       const checkpoint = await store.replay();
       if (checkpoint?.count !== store.receipts.size) await store.writeReceiptHead();
+      // Finish any interrupted file cleanup before publishing another replacement journal.
+      await store.cleanRetiredJournal(await store.readJournalState());
       // Undo is kept only for the unlocked session that made the deletion.
       await store.purgeDeletions(Infinity);
-      await store.cleanRetiredJournal(await store.readJournalState());
       if (envelope.storage?.startsWith('data-')) await eraseOldGenerations(home, envelope.storage);
       return store;
     } catch {
