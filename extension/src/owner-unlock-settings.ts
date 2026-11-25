@@ -1,0 +1,50 @@
+import { actions, button, element } from './elements';
+import { alert, dialog, doneAction, field, type OwnerView } from './owner-controls';
+import { disclosureRow, ownerIcon, textPair } from './owner-layout';
+import { dialogSignal, newPassphrase, ownerVerification } from './owner-proof-view';
+import { canUsePasskey, registerAndUse } from './passkey';
+import { vaultCopy } from './vault-copy';
+import type { VaultStatus } from './vault-onboarding';
+
+type Change = 'vault-passkey-enroll' | 'vault-set-passphrase' | 'vault-remove-passkey' | 'vault-remove-passphrase';
+
+function changeMethod(view: OwnerView, vault: VaultStatus, action: Change, title: string, done: string) {
+  return button(title, () => { dialog(view, title, shell => {
+    const signal = dialogSignal(shell);
+    const method = action === 'vault-remove-passphrase' ? 'passkey' : vault.viaRecovery ? 'recovery' : undefined;
+    const proof = ownerVerification(view, vault, method, signal);
+    const passphrase = action === 'vault-set-passphrase' ? newPassphrase() : undefined;
+    const output = alert();
+    const save = doneAction(view, title, done, async () => {
+      if (!proof.valid() || passphrase && !passphrase.reportValidity()) return { state: 'cancelled' };
+      if (action === 'vault-passkey-enroll') return registerAndUse({ action }, proof.run, signal);
+      if (!passphrase) return proof.run({ action });
+      const pending = proof.run({ action, newPassphrase: passphrase.value });
+      passphrase.value = '';
+      return pending;
+    }, output, () => {
+      shell.addEventListener('close', () => void view.reload(), { once: true });
+      for (const input of shell.querySelectorAll('input')) input.disabled = true;
+    });
+    return [...(passphrase ? [field(vaultCopy(view.language).newPassphrase, passphrase)] : []),
+      ...proof.controls, actions(save), output];
+  }); });
+}
+
+export function unlockMethods(view: OwnerView, vault: VaultStatus) {
+  const copy = vaultCopy(view.language);
+  const label = vault.passkey ? vault.passphrase ? copy.bothMethods : copy.passkeyOnly : copy.passphraseOnly;
+  const symbol = element('span');
+  symbol.append(ownerIcon('lock'));
+  const row = disclosureRow(textPair(copy.unlockMethods, label), symbol);
+  const change = (action: Change, title: string, done: string) => changeMethod(view, vault, action, title, done);
+  const body = element('div', '', 'stack disclosure-body');
+  if (canUsePasskey) body.append(actions(change('vault-passkey-enroll', vault.passkey ? copy.replacePasskey : copy.enroll, copy.enrolled)));
+  if (!vault.passphrase) body.append(actions(change('vault-set-passphrase', copy.addPassphrase, copy.passphraseAdded)));
+  if (vault.passkey && vault.passphrase) {
+    body.append(actions(change('vault-remove-passkey', copy.removePasskey, copy.passkeyRemoved)));
+    if (canUsePasskey && vault.passkey.publicKey) body.append(actions(change('vault-remove-passphrase', copy.removePassphrase, copy.passphraseRemoved)));
+  }
+  row.append(body);
+  return row;
+}

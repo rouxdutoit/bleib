@@ -175,11 +175,9 @@
   max-inline-size: var(--proof-width); inline-size: 100%; margin: clamp(var(--space-6), 9vh, calc(2 * var(--space-12))) auto 0;
   padding: clamp(var(--space-5), 5vw, var(--tile)); gap: var(--space-3);
 }
-.owner .lock-card > .icon-tile {
-  inline-size: var(--space-12); block-size: var(--space-12); border-radius: var(--compact-glyph);
-  background: var(--bleib); color: var(--brand-ink);
-}
-.owner .lock-card > .icon-tile svg { inline-size: var(--space-6); block-size: var(--space-6); }
+.owner .lock-card > .owner-icon { inline-size: var(--space-8); block-size: var(--space-8); }
+.owner .lock-card > .restore-link:not([open]) summary { padding-block: var(--space-2); }
+.owner .lock-card > .restore-link[open] { display: grid; gap: var(--space-2); padding-block-start: var(--space-2); }
 .owner .lock-card form { margin-block-start: var(--space-2); }
 .owner .restore-link { padding-block-start: var(--space-1); border-block-start: var(--rule) solid var(--line); }
 .owner .restore-link summary { color: var(--muted); font: var(--type-footnote); }

@@ -1,17 +1,18 @@
 import { primeVault } from './vault-db';
 import { offerModelHost } from './model-host';
-import { canUsePasskey, usePasskey } from './passkey';
+import { offerPasskey } from './passkey';
+import { vaultUnlockControls } from './vault-lock-view';
 import { backupReminder, establishRecovery, welcome, type VaultStatus } from './vault-onboarding';
 import { vaultCopy, vaultError } from './vault-copy';
 import { mark, type SymbolName } from './card-icons';
 import { actions, button, element } from './elements';
 import type { Reply } from './messages';
 import { deutsch, english } from './owner-copy';
-import { alert, field, password, type Language, type OwnerView } from './owner-controls';
+import { alert, type Language, type OwnerView } from './owner-controls';
 import { memories, review } from './owner-memories';
 import { ais, approvals } from './owner-sharing';
 import { receipts, settings } from './owner-files-view';
-import { iconTile, ownerIcon } from './owner-layout';
+import { ownerIcon } from './owner-layout';
 import { desktop, endSession, ownerCall, ownerMessage } from './owner-transport';
 
 const routes = ['your', 'review', 'approvals', 'ais', 'receipts', 'settings'] as const;
@@ -93,38 +94,17 @@ function navigate(route: Route) {
   return render();
 }
 
-async function unlock(view: OwnerView, control?: HTMLInputElement) {
-  const pending = control ? ownerCall({ action: 'unlock', passphrase: control.value }) : ownerMessage({ action: 'native-unlock' });
-  if (control) control.value = '';
-  if (!view.report(await pending)) return;
-  unlocked = true;
-  await render();
-}
-
 function unlockCard(view: OwnerView, vault?: VaultStatus) {
   const { copy } = view;
   const panel = element('section', '', 'card lock-card');
   const heading = element('h1', copy.your);
-  panel.append(iconTile('lock'), heading, element('p', copy.locked), element('p', copy.encrypted, 'secondary'));
-  if (desktop) panel.append(actions(button(copy.unlock, () => unlock(view), true)));
-  else {
-    const proof = password();
-    const form = element('form', '', 'stack');
-    const submit = element('button', copy.unlock, 'primary');
-    submit.type = 'submit';
-    form.append(field(copy.passphrase, proof), actions(submit));
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      if (!event.isTrusted || submit.disabled) return;
-      submit.disabled = true;
-      try { await unlock(view, proof); }
-      finally { submit.disabled = false; }
-    });
-    panel.append(form);
-    if (canUsePasskey && vault?.passkey) panel.append(actions(button(vaultCopy(view.language).withPasskey, async () => {
-      if (view.report(await usePasskey(vault.passkey))) await view.reload();
-    })));
-  }
+  panel.append(ownerIcon('lock'), heading, element('p', copy.locked), element('p', copy.encrypted, 'secondary'));
+  if (desktop) panel.append(actions(button(copy.unlock, async () => {
+    if (!view.report(await ownerMessage({ action: 'native-unlock' }))) return;
+    unlocked = true;
+    await view.reload();
+  }, true)));
+  else panel.append(...vaultUnlockControls(view, () => navigate('settings'), vault));
   return panel;
 }
 
@@ -189,15 +169,17 @@ async function render() {
   header.append(logo);
   if (!unlocked) {
     const settingUp = vault?.phase === 'new' || vault?.phase === 'storage_lost';
+    const passkeyOffered = vault?.phase === 'new' && await offerPasskey();
+    if (revision !== version) return;
     const panel = settingUp
-      ? welcome(view, vault.phase === 'storage_lost', kit => { recoveryKit = kit; void render(); })
+      ? welcome(view, vault.phase === 'storage_lost', passkeyOffered, kit => { recoveryKit = kit; void render(); })
       : unlockCard(view, vault);
     app.replaceChildren(...(settingUp ? [] : [header]), info, flash, panel);
     if (result && result.state !== 'owner_ok') view.report(result);
     return;
   }
   if (vault?.phase === 'recovery') {
-    app.replaceChildren(info, flash, establishRecovery(view, vault.storagePersistence, recoveryKit));
+    app.replaceChildren(info, flash, establishRecovery(view, vault, recoveryKit));
     return;
   }
   recoveryKit = undefined;
@@ -236,9 +218,9 @@ async function render() {
       if (revision === version) await memories(view);
       break;
     case 'review': await review(view); break;
-    case 'approvals': await approvals(view, selected); break;
+    case 'approvals': await approvals(view, selected, vault); break;
     case 'ais': await ais(view); break;
-    case 'receipts': await receipts(view); break;
+    case 'receipts': await receipts(view, vault); break;
     case 'settings': await settings(view, localePicker(view), vault); break;
   }
 }

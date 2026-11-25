@@ -1,14 +1,26 @@
 import { UserError } from '../../wallet/src/domain';
-import type { Envelope, Passkey } from './vault-crypto';
+import type { Envelope, Passkey, Wrappers } from './vault-crypto';
 
-export type VaultRoot = {
+type Contents = {
   id: string;
   revision: number;
   recipient: string;
-  envelope: Envelope;
-  passkey?: Passkey;
   checkpoint: Uint8Array;
 };
+export type VaultRoot = Contents & { version: 2; wrappers: Wrappers };
+type StoredRoot = VaultRoot | (Contents & { version?: undefined; envelope: Envelope; passkey?: Passkey });
+
+function currentRoot(root?: StoredRoot): VaultRoot | undefined {
+  if (!root) return;
+  if (root.version === 2) {
+    if (root.wrappers?.passphrase || root.wrappers?.passkey) return root;
+  } else if (root.version === undefined && root.envelope) {
+    const { envelope, passkey, ...contents } = root;
+    return { ...contents, version: 2, wrappers: { passphrase: envelope, ...(passkey && { passkey }) } };
+  }
+  throw new UserError('storage_lost');
+}
+
 export type EncryptedFiles = ReadonlyMap<string, Uint8Array>;
 export type VaultHistory = { root?: VaultRoot; segments: Uint8Array[]; files: string[] };
 const database = 'bleib-vault';
@@ -58,7 +70,9 @@ async function transaction<T>(names: string[], mode: IDBTransactionMode, work: (
       const tx = db.transaction(names, mode, { durability: 'strict' });
       tx.onabort = () => reject(storageError(tx.error));
       const finish = work(tx);
-      tx.oncomplete = () => resolve(finish());
+      tx.oncomplete = () => {
+        try { resolve(finish()); } catch (error) { reject(error); }
+      };
     });
   } finally {
     db.close();
@@ -76,15 +90,15 @@ function read<T>(store: string, key: IDBValidKey) {
   return transaction([store], 'readonly', tx => capture<T | undefined>(tx.objectStore(store).get(key)));
 }
 
-export const readRoot = () => read<VaultRoot>('vault', 'root');
+export const readRoot = async () => currentRoot(await read<StoredRoot>('vault', 'root'));
 export const readFile = (key: string) => read<Uint8Array>('entries', key);
 
 export function readHistory() {
   return transaction(stores, 'readonly', tx => {
-    const root = capture<VaultRoot | undefined>(tx.objectStore('vault').get('root'));
+    const root = capture<StoredRoot | undefined>(tx.objectStore('vault').get('root'));
     const segments = capture<Uint8Array[]>(tx.objectStore('journal').getAll());
     const files = capture(tx.objectStore('entries').getAllKeys());
-    return () => ({ root: root(), segments: segments(), files: files() as string[] });
+    return () => ({ root: currentRoot(root()), segments: segments(), files: files() as string[] });
   });
 }
 
@@ -95,15 +109,17 @@ export function equalsRoot(left?: VaultRoot, right?: VaultRoot) {
     left.checkpoint.every((byte, index) => byte === right.checkpoint[index]);
 }
 
-type Mutation = { clear?: boolean; trim?: string[]; sequence?: number; segment?: Uint8Array; files?: EncryptedFiles };
+type Mutation = { clear?: boolean; replaceWrappers?: boolean; trim?: string[]; sequence?: number; segment?: Uint8Array; files?: EncryptedFiles };
 
 export function upgradeEnvelope(before: VaultRoot, envelope: Envelope) {
   return transaction(['vault'], 'readwrite', tx => {
     const vault = tx.objectStore('vault');
     const current = vault.get('root');
     current.onsuccess = () => {
-      if (!equalsRoot(current.result, before) || current.result.envelope.version !== undefined) return tx.abort();
-      vault.put({ ...current.result, envelope }, 'root');
+      let root: VaultRoot | undefined;
+      try { root = currentRoot(current.result); } catch { return tx.abort(); }
+      if (!root?.wrappers.passphrase || !equalsRoot(root, before) || root.wrappers.passphrase.version !== undefined) return tx.abort();
+      vault.put({ ...root, wrappers: { ...root.wrappers, passphrase: envelope } }, 'root');
     };
     return () => undefined;
   });
@@ -114,7 +130,9 @@ export function writeVault(before: VaultRoot | undefined, after: VaultRoot, chan
     const vault = tx.objectStore('vault');
     const current = vault.get('root');
     current.onsuccess = () => {
-      if (!equalsRoot(current.result, before)) return tx.abort();
+      let root: VaultRoot | undefined;
+      try { root = currentRoot(current.result); } catch { return tx.abort(); }
+      if (!equalsRoot(root, before)) return tx.abort();
       const journal = tx.objectStore('journal');
       const entries = tx.objectStore('entries');
       if (change.clear || change.trim) journal.clear();
@@ -123,8 +141,8 @@ export function writeVault(before: VaultRoot | undefined, after: VaultRoot, chan
       for (const [file, bytes] of change.files ?? []) entries.add(bytes, file);
       if (change.segment) journal.add(change.segment, change.sequence);
       // A passphrase upgrade may have committed since this journal snapshot was loaded.
-      const envelope = before && !change.clear ? current.result.envelope : after.envelope;
-      vault.put({ ...after, envelope }, 'root');
+      const wrappers = root && !change.replaceWrappers ? root.wrappers : after.wrappers;
+      vault.put({ ...after, wrappers }, 'root');
     };
     // A successful put can still roll back if another write in the transaction fails.
     return () => undefined;

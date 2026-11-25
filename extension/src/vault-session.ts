@@ -1,19 +1,23 @@
+import { identityToRecipient, recoveryText } from '../../wallet/src/age';
 import { closeModels } from './model-client';
 import { canonical, UserError } from '../../wallet/src/domain';
 import { LocalPicker } from '../../wallet/src/picker';
 import { authenticate, base64url, sha256 } from '../../wallet/src/primitives';
 import { WalletCore } from '../../wallet/src/wallet-core';
 import { openPicker } from './browser-picker';
-import { BrowserStore } from './vault-store';
-import { readRoot, vaultPersistence } from './vault-db';
-import { unwrap } from './vault-crypto';
+import { BrowserStore, passkeyAccess, type WrapAccess } from './vault-store';
+import { readRoot, vaultPersistence, type VaultRoot } from './vault-db';
+import { unwrap, type Wrappers } from './vault-crypto';
 import type { Site } from './providers';
 
-type Session = { id: string; identity: string; expires: number; generation: string };
+type Session = { id: string; identity: string; expires: number; generation: string; viaRecovery?: boolean };
 const sessionKey = 'vaultUnlock';
 const throttleKey = 'vaultProofThrottle';
 const markersKey = 'vaultRecovery';
 const life = 15 * 60_000;
+const kitKey = /^Recovery key: (AGE-SECRET-KEY-1[A-Z0-9]{58})\r?$/mu;
+export const recoveryIdentity = (kit: unknown) => typeof kit === 'string' && kit.length <= 8192 ? kitKey.exec(kit)?.[1] : undefined;
+
 type Recovery = { id: string; ready: boolean; backupAt?: number; consentScope?: string };
 type ProofThrottle = { attempts: number; retryAt: number };
 
@@ -25,7 +29,7 @@ export class BrowserVault {
   private active?: Session;
   private wallet = new WalletCore('', {
     unlock: async () => { throw new UserError('proof_failed'); },
-    verify: async passphrase => { await this.verify(() => BrowserStore.verify(passphrase)); },
+    verify: async passphrase => { await this.provePassphrase(passphrase); },
     recoveryKit: async () => { throw new UserError('unavailable'); },
   }, { idleMs: life, absoluteMs: life, picker: new LocalPicker(openPicker), onLock: () => {
     if (!this.active) return;
@@ -48,16 +52,18 @@ export class BrowserVault {
     if (!root) return { phase: marker ? 'storage_lost' : 'new', unlocked: false, storagePersistence };
     if (marker && root.id !== marker.id) return { phase: 'storage_lost', unlocked: false, storagePersistence };
     const unlocked = await this.ready();
+    const { passkey, passphrase } = root.wrappers;
     return { phase: marker?.ready ? 'ready' : 'recovery', unlocked: Boolean(unlocked),
-      storagePersistence, backupAt: marker?.backupAt, passkey: root.passkey && { id: root.passkey.id, evaluation: root.passkey.evaluation } };
+      storagePersistence, backupAt: marker?.backupAt, passphrase: Boolean(passphrase), viaRecovery: this.recovered(),
+      passkey: passkey && { id: passkey.id, evaluation: passkey.evaluation, algorithm: passkey.algorithm, publicKey: passkey.publicKey } };
   }
 
-  private async activate(id: string, identity: string, expires = Date.now() + life, generation: string = crypto.randomUUID()) {
+  private async activate(id: string, identity: string, expires = Date.now() + life, generation: string = crypto.randomUUID(), viaRecovery = false) {
     await this.lock();
     const store = await BrowserStore.resume(identity, id);
     await this.wallet.resume(store, expires);
     if (!(await this.wallet.ownerStatus()).unlocked) throw new UserError('owner_locked');
-    this.active = { id, identity, expires, generation };
+    this.active = { id, identity, expires, generation, viaRecovery };
     try {
       await trusted;
       await memoryStorage.set({ [sessionKey]: this.active });
@@ -87,7 +93,7 @@ export class BrowserVault {
       return;
     }
     try {
-      return await this.activate(saved.id, saved.identity, saved.expires, saved.generation);
+      return await this.activate(saved.id, saved.identity, saved.expires, saved.generation, saved.viaRecovery);
     } catch (error) {
       await this.lock();
       throw error;
@@ -121,36 +127,81 @@ export class BrowserVault {
     return result;
   }
 
+  provePassphrase(passphrase: string) {
+    return this.verify(() => BrowserStore.verify(passphrase));
+  }
+
   async unlock(passphrase: string) {
     const { root, identity } = await this.verify(() => BrowserStore.verify(passphrase, true));
     if (this.active?.id !== root.id || !await this.ready()) await this.activate(root.id, identity);
   }
 
-  async unlockPasskey(id: string, prf: Uint8Array<ArrayBuffer>) {
-    const root = await readRoot();
-    if (!root?.passkey || root.passkey.id !== id) throw new UserError('proof_failed');
-    const identity = await this.verify(() => unwrap(root.recipient, root.passkey!.envelope, prf, id));
+  async provePasskey(root: VaultRoot, readProof: () => Promise<Uint8Array<ArrayBuffer>>, use?: (access: WrapAccess) => Promise<void>) {
+    return this.verify(async () => {
+      const key = root.wrappers.passkey;
+      if (!key) throw new UserError('passkey_failed');
+      const prf = await readProof();
+      try {
+        const identity = await unwrap(root.recipient, key.envelope, prf.slice(), { ...key, vaultId: root.id, rp: location.origin })
+          .catch(() => { throw new UserError('passkey_failed'); });
+        if (use) await use(passkeyAccess({ id: key.id, evaluation: key.evaluation, algorithm: key.algorithm, publicKey: key.publicKey }, prf));
+        return identity;
+      } finally { prf.fill(0); }
+    });
+  }
+
+  async unlockPasskey(root: VaultRoot, readProof: () => Promise<Uint8Array<ArrayBuffer>>) {
+    const identity = await this.provePasskey(root, readProof);
     if (this.active?.id !== root.id || !await this.ready()) await this.activate(root.id, identity);
   }
 
-  async enrollPasskey(passphrase: string, id: string, evaluation: number[], prf: Uint8Array<ArrayBuffer>) {
-    if (!await this.ready()) throw new UserError('owner_locked');
-    const { root, identity } = await this.verify(() => BrowserStore.verify(passphrase));
-    await BrowserStore.setPasskey(root, identity, id, evaluation, prf);
+  recovered() {
+    return this.activeNow() && this.active?.viaRecovery === true;
+  }
+
+  async proveRecovery(root: VaultRoot | undefined, kit: unknown) {
+    return this.verify(async () => {
+      const identity = recoveryIdentity(kit);
+      if (!root || !identity || await identityToRecipient(identity).catch(() => undefined) !== root.recipient) {
+        throw new UserError('recovery_proof_failed');
+      }
+      return identity;
+    });
+  }
+
+  async unlockRecovery(kit: unknown) {
+    const root = await readRoot();
+    const identity = await this.proveRecovery(root, kit);
+    await this.activate(root!.id, identity, undefined, undefined, true);
+  }
+
+  async changeAccess(root: VaultRoot, identity: string, update: (root: VaultRoot) => Promise<Wrappers>) {
+    await BrowserStore.updateWrappers(root, identity, update);
     await this.activate(root.id, identity);
   }
 
-  async setup(passphrase: string, backup?: { identity: string; bytes: Uint8Array }) {
+  async eraseWithPasskey(root: VaultRoot, readProof: () => Promise<Uint8Array<ArrayBuffer>>) {
+    const current = this.active;
+    if (!current || current.id !== root.id) throw new UserError('owner_locked');
+    await this.provePasskey(root, readProof, async access => {
+      if (!this.activeNow()) throw new UserError('owner_locked');
+      const store = await BrowserStore.resume(current.identity, root.id);
+      try { await store.eraseWith(access); }
+      finally { store.close(); }
+    });
+    await this.resetRecovery();
+  }
+
+  async setup(access: WrapAccess, backup?: { identity: string; bytes: Uint8Array }) {
     if (!backup && (await this.recovery()) && !await readRoot()) throw new UserError('storage_lost');
-    const { id, identity, kit } = await BrowserStore.setup(passphrase, backup);
+    const { id, identity, kit } = await BrowserStore.setup(access, backup);
     await this.saveRecovery({ id, ready: Boolean(backup), backupAt: backup ? Date.now() : undefined });
     await this.activate(id, identity);
     return { kit };
   }
 
-  async recoveryKit(passphrase: string) {
-    const { identity } = await this.verify(() => BrowserStore.verify(passphrase));
-    const { recoveryText } = await import('../../wallet/src/age');
+  async recoveryKit(identity: string) {
+    if (!await this.ready()) throw new UserError('owner_locked');
     return recoveryText(identity);
   }
 

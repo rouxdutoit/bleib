@@ -5,22 +5,16 @@ import { secret } from '../../wallet/src/primitives';
 import type { WalletCore } from '../../wallet/src/wallet-core';
 import { reply, type Reply } from './messages';
 import { completedDownload, localDownloadUrl, validDownloadId } from './vault-download';
-import { memoryStorage, type BrowserVault } from './vault-session';
+import { passkeyBytes } from './passkey-proof';
+import { readRoot, type VaultRoot } from './vault-db';
+import { passkeyAccess, passphraseAccess } from './vault-store';
+import { clearPasskeyProof, PasskeyActions, registeredPasskey } from './vault-passkey-actions';
+import { memoryStorage, recoveryIdentity, type BrowserVault } from './vault-session';
 
 const phrase = (value: unknown) => {
   if (typeof value !== 'string' || value.length > 1024) throw new UserError('invalid');
   return value;
 };
-const credentialId = /^[A-Za-z0-9_-]{1,1366}$/u;
-const kitKey = /^Recovery key: (AGE-SECRET-KEY-1[A-Z0-9]{58})\r?$/mu;
-
-function proofBytes(value: unknown) {
-  if (!Array.isArray(value) || value.length !== 32 || value.some(byte => !Number.isInteger(byte) || byte < 0 || byte > 255)) {
-    throw new UserError('proof_failed');
-  }
-  return new Uint8Array(value);
-}
-
 const ok = (value?: unknown): Reply => ({ state: 'owner_ok', value });
 
 function encode(bytes: Uint8Array) {
@@ -44,7 +38,7 @@ async function exportFile(wallet: WalletCore, file: unknown, verify: ReturnType<
 }
 
 function restoreData(backup: unknown, kit: unknown) {
-  const identity = typeof kit === 'string' && kit.length <= 8192 ? kitKey.exec(kit)?.[1] : undefined;
+  const identity = recoveryIdentity(kit);
   if (!identity || typeof backup !== 'string' || backup.length > Math.ceil(backupLimit / 3) * 4) throw new UserError('restore_failed');
   try {
     return { identity, bytes: Uint8Array.from(atob(backup), character => character.charCodeAt(0)) };
@@ -54,20 +48,100 @@ function restoreData(backup: unknown, kit: unknown) {
 }
 
 const backupKey = 'vaultBackupDownload';
-type PendingBackup = { ticket: string; caller: string; expires: number; generation: string; url?: string };
+type PendingBackup = { ticket: string; caller: string; expires: number; generation: string; first: boolean; url?: string; kitUrl?: string };
 
 export class VaultOwner {
+  private readonly passkeys = new PasskeyActions();
   constructor(private readonly vault: BrowserVault) {}
+
+  private async root() {
+    const root = await readRoot();
+    if (!root) throw new UserError('storage_lost');
+    return root;
+  }
+
+  private async unlockedRoot() {
+    if (!await this.vault.ready()) throw new UserError('owner_locked');
+    return this.root();
+  }
+
+  private signedProof(root: VaultRoot, message: Record<string, unknown>, caller: string, unlock = false) {
+    const generation = unlock ? undefined : this.vault.backupGeneration();
+    return () => this.passkeys.consume(caller, root, message, generation);
+  }
+
+  private provePasskey(root: VaultRoot, message: Record<string, unknown>, caller: string) {
+    return this.vault.provePasskey(root, this.signedProof(root, message, caller));
+  }
+
+  private async verifyOwner(root: VaultRoot, message: Record<string, unknown>, caller: string, allowRecovery = false) {
+    if (allowRecovery && this.vault.recovered() && message.kit !== undefined) return this.vault.proveRecovery(root, message.kit);
+    if (root.wrappers.passphrase) return (await this.vault.provePassphrase(phrase(message.passphrase))).identity;
+    return this.provePasskey(root, message, caller);
+  }
+
+  private async changeAccess(message: Record<string, unknown>, caller: string) {
+    const root = await this.unlockedRoot();
+    const { passphrase, passkey } = root.wrappers;
+    if (message.action === 'vault-remove-passkey' && !passphrase ||
+        message.action === 'vault-remove-passphrase' && !passkey?.publicKey) return reply('last_unlock_method');
+    const identity = message.action === 'vault-remove-passphrase'
+      ? await this.provePasskey(root, message, caller) : await this.verifyOwner(root, message, caller, true);
+    if (!this.vault.activeNow()) throw new UserError('owner_locked');
+    switch (message.action) {
+      case 'vault-passkey-enroll': {
+        const { key, prf } = await registeredPasskey(message);
+        try {
+          await this.vault.changeAccess(root, identity, async current => ({
+            ...current.wrappers, ...await passkeyAccess(key, prf)(identity, current.recipient, current.id),
+          }));
+        } finally { prf.fill(0); }
+        break;
+      }
+      case 'vault-set-passphrase':
+        if (passphrase) return reply('invalid');
+        await this.vault.changeAccess(root, identity, async current => ({
+          ...current.wrappers, ...await passphraseAccess(phrase(message.newPassphrase))(identity, current.recipient, current.id),
+        }));
+        break;
+      case 'vault-remove-passkey':
+        if (!passphrase) return reply('last_unlock_method');
+        await this.vault.changeAccess(root, identity, async () => ({ passphrase }));
+        break;
+      case 'vault-remove-passphrase':
+        if (!passkey?.publicKey) return reply('last_unlock_method');
+        await this.vault.changeAccess(root, identity, async () => ({ passkey }));
+    }
+    this.passkeys.clear();
+    return ok();
+  }
+
+  private async passkeyUnlock(message: Record<string, unknown>, caller: string) {
+    const root = await this.root();
+    const passkey = root.wrappers.passkey;
+    const legacy = passkey?.envelope.version === undefined && !passkey?.publicKey && root.wrappers.passphrase;
+    await this.vault.unlockPasskey(root, legacy ? async () => {
+      const proof = message.proof as { id?: unknown; prf?: unknown } | undefined;
+      if (proof?.id !== passkey?.id) throw new UserError('passkey_failed');
+      return passkeyBytes(proof?.prf, 32);
+    } : this.signedProof(root, message, caller, true));
+    return ok();
+  }
 
   private async file(message: Record<string, unknown>, wallet: WalletCore, caller: string) {
     const onboarding = (await this.vault.status()).phase === 'recovery';
-    const verify = message.file === 'backup' && onboarding ? async () => true : wallet.fresh(phrase(message.passphrase));
+    const root = await this.root();
+    const verify = message.file === 'backup' && onboarding ? async () => true
+      : root.wrappers.passphrase ? wallet.fresh(phrase(message.passphrase)) : async () => {
+        await this.provePasskey(root, message, caller);
+        return this.vault.activeNow();
+      };
     const data = await exportFile(wallet, message.file, verify);
     if (message.file !== 'backup') return ok({ data });
     const generation = this.vault.backupGeneration();
     if (!generation) return reply('owner_locked');
     const ticket = secret();
-    await memoryStorage.set({ [backupKey]: { ticket, caller, expires: Date.now() + 15 * 60_000, generation } satisfies PendingBackup });
+    await memoryStorage.set({ [backupKey]: { ticket, caller, expires: Date.now() + 15 * 60_000, generation, first: onboarding } satisfies PendingBackup });
     return ok({ data, ticket });
   }
 
@@ -75,63 +149,99 @@ export class VaultOwner {
     const pending = (await memoryStorage.get(backupKey))[backupKey] as PendingBackup | undefined;
     if (!pending || pending.expires <= Date.now() || pending.caller !== caller || message.ticket !== pending.ticket ||
         !await this.vault.ready() || this.vault.backupGeneration() !== pending.generation) return reply('invalid');
-    if (message.action === 'vault-backup-bind') {
-      if (pending.url || !localDownloadUrl(message.url)) return reply('invalid');
-      await memoryStorage.set({ [backupKey]: { ...pending, url: message.url } satisfies PendingBackup });
+    if (message.action === 'vault-backup-bind' || message.action === 'vault-recovery-bind') {
+      const key = message.action === 'vault-backup-bind' ? 'url' : 'kitUrl';
+      if (key === 'url' && pending.url || !localDownloadUrl(message.url) || key === 'kitUrl' && (!pending.first || !pending.url || message.url === pending.url)) {
+        return reply('invalid');
+      }
+      await memoryStorage.set({ [backupKey]: { ...pending, [key]: message.url } satisfies PendingBackup });
       return ok();
     }
-    const { downloadId } = message;
-    if (!pending.url || !validDownloadId(downloadId) ||
-        !await completedDownload(downloadId, pending.url)) return reply('invalid');
+    const { downloadId, kitDownloadId } = message;
+    if (!pending.url || !validDownloadId(downloadId) || !await completedDownload(downloadId, pending.url)) return reply('invalid');
+    if (pending.first && (!pending.kitUrl || !validDownloadId(kitDownloadId) || kitDownloadId === downloadId ||
+        !await completedDownload(kitDownloadId, pending.kitUrl))) return reply('invalid');
     await this.vault.confirmBackup(pending.generation);
     await chrome.downloads.erase({ id: downloadId });
+    if (pending.first && validDownloadId(kitDownloadId)) await chrome.downloads.erase({ id: kitDownloadId });
     await memoryStorage.remove(backupKey);
     return ok();
   }
 
   async handle(message: Record<string, unknown>, caller: string): Promise<Reply> {
+    try { return await this.route(message, caller); }
+    finally {
+      clearPasskeyProof(message.proof);
+      clearPasskeyProof(message.registration);
+    }
+  }
+
+  private async route(message: Record<string, unknown>, caller: string): Promise<Reply> {
     switch (message.action) {
       case 'vault-status': return ok(await this.vault.status());
       case 'vault-create':
         await memoryStorage.remove(backupKey);
-        return ok(await this.vault.setup(phrase(message.passphrase)));
+        return ok(await this.vault.setup(passphraseAccess(phrase(message.passphrase))));
+      case 'vault-passkey-create': {
+        const { key, prf } = await registeredPasskey(message);
+        try {
+          await memoryStorage.remove(backupKey);
+          return ok(await this.vault.setup(passkeyAccess(key, prf)));
+        } finally { prf.fill(0); }
+      }
       case 'owner-restore': {
         await memoryStorage.remove(backupKey);
         try {
-          await this.vault.setup(phrase(message.passphrase), restoreData(message.backup, message.kit));
+          await this.vault.setup(passphraseAccess(phrase(message.passphrase)), restoreData(message.backup, message.kit));
         } catch (error) {
           if (error instanceof UserError && ['passphrase_length', 'storage_full', 'vault_exists'].includes(error.message)) throw error;
           throw new UserError('restore_failed');
         }
         return ok();
       }
+      case 'vault-recovery-bind':
       case 'vault-backup-bind':
       case 'vault-backup-confirm': return this.backup(message, caller);
-      case 'vault-recovery-kit': return ok({ kit: await this.vault.recoveryKit(phrase(message.passphrase)) });
-      case 'vault-passkey-unlock':
-      case 'vault-passkey-enroll': {
-        if (FIREFOX || typeof message.id !== 'string' || !credentialId.test(message.id)) return reply('invalid');
-        const bytes = proofBytes(message.prf);
-        try {
-          if (message.action === 'vault-passkey-unlock') await this.vault.unlockPasskey(message.id, bytes);
-          else {
-            const evaluation = proofBytes(message.evaluation);
-            await this.vault.enrollPasskey(phrase(message.passphrase), message.id, Array.from(evaluation), bytes);
-          }
-          return ok();
-        } finally { bytes.fill(0); }
+      case 'vault-recovery-kit': {
+        const root = await this.unlockedRoot();
+        const onboarding = (await this.vault.recovery())?.ready !== true;
+        return ok({ kit: await this.vault.recoveryKit(await this.verifyOwner(root, message, caller, onboarding)) });
+      }
+      case 'vault-recovery-unlock':
+        await this.vault.unlockRecovery(message.kit);
+        return ok();
+      case 'vault-passkey-challenge': {
+        if (FIREFOX) return reply('invalid');
+        const unlock = message.unlock === true;
+        const root = unlock ? await this.root() : await this.unlockedRoot();
+        return ok(this.passkeys.start(caller, message.digest, root, unlock ? undefined : this.vault.backupGeneration()));
+      }
+      case 'vault-passkey-unlock': return FIREFOX ? reply('invalid') : this.passkeyUnlock(message, caller);
+      case 'vault-passkey-enroll':
+      case 'vault-set-passphrase':
+      case 'vault-remove-passkey':
+      case 'vault-remove-passphrase': return this.changeAccess(message, caller);
+      case 'vault-delete-all': {
+        const root = await this.unlockedRoot();
+        if (root.wrappers.passphrase || message.confirmation !== 'DELETE EVERYTHING' && message.confirmation !== 'ALLES LÖSCHEN') {
+          return reply('invalid');
+        }
+        await this.vault.eraseWithPasskey(root, this.signedProof(root, message, caller));
+        this.passkeys.clear();
+        await memoryStorage.remove(backupKey);
+        return ok();
       }
       case 'owner-file': {
         const wallet = await this.vault.ready();
         return wallet ? this.file(message, wallet, caller) : reply('owner_locked');
       }
-      case 'owner': return this.command(message.command);
+      case 'owner': return this.command(message, caller);
       default: return reply('denied');
     }
   }
 
-  private async command(input: unknown): Promise<Reply> {
-    const parsed = ownerCommand.safeParse(input);
+  private async command(message: Record<string, unknown>, caller: string): Promise<Reply> {
+    const parsed = ownerCommand.safeParse(message.command);
     if (!parsed.success) return reply('invalid');
     const cmd = parsed.data;
     if (cmd.action === 'unlock') {
@@ -139,6 +249,7 @@ export class VaultOwner {
       return ok();
     }
     if (cmd.action === 'lock') {
+      this.passkeys.clear();
       await memoryStorage.remove(backupKey);
       await this.vault.lock();
       return ok();
@@ -146,6 +257,16 @@ export class VaultOwner {
     const wallet = await this.vault.ready();
     if (cmd.action === 'owner-status') return ok({ unlocked: Boolean(wallet) });
     if (!wallet) return reply('owner_locked');
+    if (cmd.action === 'approve' && !cmd.passphrase && cmd.choice !== 'no') {
+      const root = await this.root();
+      if (!root.wrappers.passphrase) {
+        const value = await wallet.approve(cmd.id, cmd.choice, false, undefined, async () => {
+          await this.provePasskey(root, message, caller);
+          return this.vault.activeNow();
+        });
+        return ok(value);
+      }
+    }
     const value = await runOwnerCore(wallet, cmd, { paginate: true });
     if (cmd.action === 'delete-all') {
       await memoryStorage.remove(backupKey);

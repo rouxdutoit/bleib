@@ -1,3 +1,5 @@
+import { dialogSignal, ownerVerification } from './owner-proof-view';
+import type { VaultStatus } from './vault-onboarding';
 import type { Approval, Destination, Entry, Kind } from '../../wallet/src/domain';
 import type { BrowserConnections } from '../../wallet/src/browser-connections';
 import type { Wallet } from '../../wallet/src/wallet';
@@ -18,7 +20,7 @@ export function destinationLabel(view: OwnerView, destination: Destination) {
   return destination.value === 'local' ? view.copy.onDevice : destination.provider ?? view.copy.hosted;
 }
 
-export async function approvals(view: OwnerView, selected?: string) {
+export async function approvals(view: OwnerView, selected?: string, vault?: VaultStatus) {
   const { copy, stage } = view;
   const notices = await ownerCall({ action: 'destination-alerts' });
   if (!view.report(notices)) return;
@@ -31,13 +33,13 @@ export async function approvals(view: OwnerView, selected?: string) {
   stage.append(list, more);
   await paginate<Approval>(view, more, offset => ({ action: 'approvals', offset }), items => {
     if (!items.length) list.append(element('p', copy.approvalEmpty, 'card'));
-    for (const item of items) list.append(approvalCard(view, item));
+    for (const item of items) list.append(approvalCard(view, item, vault));
   });
   if (selected) {
     const result = await ownerCall({ action: 'approvals', id: selected });
     if (view.report(result)) {
       const item = (result.value as Page<Approval>).items[0];
-      if (item) approvalDialog(view, item);
+      if (item) approvalDialog(view, item, vault);
     }
   }
 }
@@ -53,34 +55,31 @@ function approvalTitle(view: OwnerView, item: Approval) {
   return kind ? view.copy.shareKind(item.agentName, kindLabel(view, kind)) : view.copy.share(item.agentName);
 }
 
-function approvalCard(view: OwnerView, item: Approval) {
+function approvalCard(view: OwnerView, item: Approval, vault?: VaultStatus) {
   const { copy } = view;
   const card = section(approvalTitle(view, item), element('p', item.ownerTask ?? item.ask.purpose, 'request-purpose'),
     element('p', item.sensitiveKinds.length ? copy.sharingPrivacy : copy.firstShare, 'secondary'),
-    actions(button(copy.show, () => approvalDialog(view, item), true)));
+    actions(button(copy.show, () => approvalDialog(view, item, vault), true)));
   card.classList.add('request-card');
   card.prepend(approvalTile(item));
   return card;
 }
 
-function approvalDialog(view: OwnerView, item: Approval) {
+function approvalDialog(view: OwnerView, item: Approval, vault?: VaultStatus) {
   const { copy } = view;
   const isPrivate = item.sensitiveKinds.length > 0;
   const shell = dialog(view, approvalTitle(view, item), modal => {
-    const proof = isPrivate ? password() : undefined;
+    const proof = isPrivate ? ownerVerification(view, vault, undefined, dialogSignal(modal)) : undefined;
     const output = alert();
     const preview = element('pre', item.content || copy.nothingShared);
     preview.dir = 'auto';
     const run = (choice: 'once' | 'no') => {
-      if (choice !== 'no' && proof && !proof.reportValidity()) return Promise.resolve({ state: 'cancelled' });
-      const result = ownerCall({ action: 'approve', id: item.id, choice,
-        ...(choice !== 'no' && proof ? { passphrase: proof.value } : {}) });
-      if (proof) proof.value = '';
-      return result;
+      const command = { action: 'approve', id: item.id, choice } as const;
+      return choice !== 'no' && proof ? proof.run({ action: 'owner', command }) : ownerCall(command);
     };
     const finished = (winner: HTMLButtonElement) => {
       for (const control of [allow, deny]) if (winner !== control) control.hidden = true;
-      if (proof) proof.closest('label')?.remove();
+      for (const control of proof?.controls ?? []) control.remove();
       modal.classList.add('decision-complete');
       modal.addEventListener('close', () => void view.reload(), { once: true });
     };
@@ -103,7 +102,7 @@ function approvalDialog(view: OwnerView, item: Approval) {
     details.append(element('summary', copy.shareDetails), extra);
     const controls = actions(allow, deny);
     controls.classList.add('alert-actions');
-    return [reason, details, ...(proof ? [field(copy.passphrase, proof)] : []), output, controls];
+    return [reason, details, ...(proof?.controls ?? []), output, controls];
   }, copy.close);
   shell.classList.add('sharing-dialog', 'alert-panel');
   shell.querySelector('.card')?.prepend(approvalTile(item));

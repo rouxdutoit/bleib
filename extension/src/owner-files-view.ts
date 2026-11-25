@@ -1,4 +1,5 @@
-import { canUsePasskey, usePasskey } from './passkey';
+import { unlockMethods } from './owner-unlock-settings';
+import { dialogSignal, ownerVerification } from './owner-proof-view';
 import { backupReminder, type VaultStatus } from './vault-onboarding';
 import { vaultCopy } from './vault-copy';
 import { downloadFile, saveKit, type FileAction } from './vault-files';
@@ -8,7 +9,7 @@ import { mark } from './card-icons';
 import { actions, button, element } from './elements';
 import { factLabel } from './fact-labels';
 import { memoryGuide } from './memory-guide';
-import { alert, description, dialog, doneAction, field, kindLabel, kindPill, paginate, password, symbolPill, type OwnerView } from './owner-controls';
+import { alert, description, dialog, doneAction, kindLabel, kindPill, paginate, symbolPill, type OwnerView } from './owner-controls';
 import { disclosureRow, iconTile, ownerIcon, providerTile, rowList, textPair } from './owner-layout';
 import { deleteEverything } from './owner-memories';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
@@ -18,28 +19,23 @@ import { providers, sites } from './providers';
 type Summary = Awaited<ReturnType<Wallet['summary']>>;
 type Change = Awaited<ReturnType<Wallet['memoryChanges']>>[number];
 
-function exportButton(view: OwnerView, file: FileAction, title: string, done: string) {
+function exportButton(view: OwnerView, file: FileAction, title: string, done: string, vault?: VaultStatus) {
   if (desktop) return doneAction(view, title, done, () => ownerMessage({ action: 'owner-file', file, language: view.language }));
   return button(title, () => {
-    dialog(view, title, () => {
-      const proof = password();
+    dialog(view, title, shell => {
+      const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
       const output = alert();
-      const save = doneAction(view, title, done, () => {
-        if (!proof.reportValidity()) return Promise.resolve({ state: 'cancelled' });
-        const result = downloadFile(file, view.language, proof.value);
-        proof.value = '';
-        return result;
-      }, output);
-      return [field(view.copy.passphrase, proof), actions(save), output];
+      const save = doneAction(view, title, done, () => downloadFile(file, view.language, proof.run), output);
+      return [...proof.controls, actions(save), output];
     });
   }, true);
 }
 
-export async function receipts(view: OwnerView) {
+export async function receipts(view: OwnerView, vault?: VaultStatus) {
   const { stage, copy } = view;
   const result = await ownerCall({ action: 'summary' });
   if (!view.report(result)) return;
-  const toolbar = actions(exportButton(view, 'export-receipts', copy.exportReceipts, copy.exported),
+  const toolbar = actions(exportButton(view, 'export-receipts', copy.exportReceipts, copy.exported, vault),
     doneAction(view, copy.verify, copy.verified, () => ownerCall({ action: 'verify-receipts' })));
   toolbar.classList.add('receipt-tools');
   for (const control of toolbar.children) control.classList.add('quiet');
@@ -184,21 +180,16 @@ function settingsRow(label: string, icon: Parameters<typeof iconTile>[0], ...con
   return row;
 }
 
-function recoveryControl(view: OwnerView, enroll = false) {
-  const localized = vaultCopy(view.language);
-  const title = enroll ? localized.enroll : localized.kit;
-  return button(title, () => { dialog(view, title, () => {
-    const proof = password();
+function recoveryControl(view: OwnerView, vault?: VaultStatus) {
+  const copy = vaultCopy(view.language);
+  return button(copy.kit, () => { dialog(view, copy.kit, shell => {
+    const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
     const output = alert();
-    const action = doneAction(view, title, enroll ? localized.enrolled : localized.kitSaved, async () => {
-      if (!proof.reportValidity()) return { state: 'cancelled' };
-      const passphrase = proof.value;
-      proof.value = '';
-      if (enroll) return usePasskey(undefined, passphrase);
-      const response = await ownerMessage({ action: 'vault-recovery-kit', passphrase });
-      return response.state === 'owner_ok' ? saveKit((response.value as { kit: string }).kit) : response;
+    const action = doneAction(view, copy.kit, copy.kitSaved, async () => {
+      const result = await proof.run({ action: 'vault-recovery-kit' });
+      return result.state === 'owner_ok' ? saveKit((result.value as { kit: string }).kit) : result;
     }, output);
-    return [field(view.copy.passphrase, proof), actions(action), output];
+    return [...proof.controls, actions(action), output];
   }); });
 }
 
@@ -208,23 +199,27 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, vau
   const language = element('div', '', 'owner-cell setting-choice');
   language.append(iconTile('tune'), textPair(copy.language), languagePicker);
   const backup = settingsRow(copy.backupLabel, 'lock', element('p', copy.backupExplain, 'secondary recovery-explanation'),
-    actions(exportButton(view, 'backup', copy.backup, copy.backupDone),
-      ...(desktop ? [doneAction(view, copy.recovery, copy.reviewed, () => ownerMessage({ action: 'show-kit' }))] : [recoveryControl(view)])),
+    actions(exportButton(view, 'backup', copy.backup, copy.backupDone, vault),
+      ...(desktop ? [doneAction(view, copy.recovery, copy.reviewed, () => ownerMessage({ action: 'show-kit' }))] : [recoveryControl(view, vault)])),
     ...(vault ? [backupReminder(view, vault.backupAt)] : []),
     element('h3', copy.restore), element('p', desktop ? copy.restoreExplain : vaultCopy(view.language).restoreHelp, 'secondary recovery-explanation'));
   const file = settingsRow(copy.exportLabel, 'badge', element('p', copy.exportExplain, 'secondary'),
-    actions(exportButton(view, 'export-all', copy.exportAll, copy.exported)));
+    actions(exportButton(view, 'export-all', copy.exportAll, copy.exported, vault)));
   const guides = settingsRow(copy.memory, 'person', ...sites.map(site =>
     memoryGuide(site, 'unknown', false, view.language, desktop
       ? async () => { view.report(await ownerMessage({ action: 'memory-settings', site })); } : undefined)));
   const learning = settingsRow(copy.learning, 'tune', element('p', copy.learningExplain, 'secondary'),
     actions(doneAction(view, copy.resetLearning, copy.learningReset, () => ownerCall({ action: 'reset-picker' }))));
   rows.append(language, learning, backup, file, guides);
-  if (!desktop && canUsePasskey) rows.append(settingsRow(vaultCopy(view.language).withPasskey, 'lock', actions(recoveryControl(view, true))));
+  if (!desktop && vault) {
+    const method = unlockMethods(view, vault);
+    rows.append(method);
+    if (vault.viaRecovery) method.open = true;
+  }
   stage.append(rowList(copy.data, rows));
   const access = await consent(view);
   const privacy = element('div', '', 'group-rows');
-  const erase = button('', () => deleteEverything(view));
+  const erase = button('', () => deleteEverything(view, vault));
   erase.classList.add('owner-cell', 'destructive');
   erase.setAttribute('aria-haspopup', 'dialog');
   erase.append(iconTile('lock'), textPair(copy.deleteButton));

@@ -74,7 +74,9 @@ async function localWallet(locale, target) {
   } };
   const de = locale === 'de-DE';
   const create = ownerTab.getByRole('button', { name: de ? 'Dein bleib erstellen' : 'Create your bleib' });
-  await ownerTab.getByRole('button', { name: de ? 'Weiter' : 'Continue', exact: true }).click();
+  const fallback = ownerTab.getByRole('button', { name: de ? 'Passphrase verwenden' : 'Use a passphrase instead', exact: true });
+  const next = ownerTab.getByRole('button', { name: de ? 'Weiter' : 'Continue', exact: true });
+  await fallback.or(next).click();
   await ownerTab.getByLabel('Passphrase', { exact: true }).first().fill(passphrase);
   await create.click();
   await ownerTab.getByRole('button', { name: de ? 'Sicherung speichern' : 'Save Backup' }).click();
@@ -1254,7 +1256,7 @@ async function firefoxFixtures() {
   }
   await context.close();
   context = undefined;
-  console.log(`Firefox ${contextVersion} passed 5 vault workflows, 1 isolated-world session check, 28 provider surface checks and ${scans - before} axe scans.`);
+  console.log(`Firefox ${contextVersion} passed 6 vault workflows, 1 isolated-world session check, 28 provider surface checks and ${scans - before} axe scans.`);
 }
 
 try {

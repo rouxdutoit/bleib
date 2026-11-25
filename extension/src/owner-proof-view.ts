@@ -1,0 +1,60 @@
+import { element } from './elements';
+import { field, password, type OwnerView } from './owner-controls';
+import { ownerMessage } from './owner-transport';
+import { passkeyAction } from './passkey';
+import { vaultCopy } from './vault-copy';
+import type { VaultStatus } from './vault-onboarding';
+
+export function recoveryFile() {
+  const input = element('input');
+  input.type = 'file';
+  input.required = true;
+  input.accept = '.txt';
+  return input;
+}
+
+export async function readKit(input: HTMLInputElement) {
+  const file = input.files?.[0];
+  if (!file || file.size > 8192) return;
+  return file.text().catch(() => undefined);
+}
+
+export function newPassphrase() {
+  const input = password();
+  input.autocomplete = 'new-password';
+  input.minLength = 12;
+  return input;
+}
+
+export function ownerVerification(view: OwnerView, vault?: VaultStatus, method?: 'recovery' | 'passkey', signal?: AbortSignal) {
+  const copy = vaultCopy(view.language);
+  const kit = method === 'recovery' ? recoveryFile() : undefined;
+  const passkey = !kit && (method === 'passkey' || vault?.passphrase === false) ? vault?.passkey : undefined;
+  const passphrase = kit || passkey ? undefined : password();
+  const controls = kit ? [field(copy.kitFile, kit)] : passphrase ? [field(view.copy.passphrase, passphrase)]
+    : [element('p', copy.confirmPasskey, 'secondary')];
+
+  async function run(message: Record<string, unknown>) {
+    if (signal?.aborted) return { state: 'cancelled' };
+    if (kit) {
+      if (!kit.reportValidity()) return { state: 'cancelled' };
+      const text = await readKit(kit);
+      kit.value = '';
+      return text ? ownerMessage({ ...message, kit: text }) : { state: 'recovery_proof_failed' };
+    }
+    if (passkey) return passkeyAction(passkey, message, signal);
+    if (!passphrase?.reportValidity()) return { state: 'cancelled' };
+    const value = passphrase.value;
+    passphrase.value = '';
+    if (message.action === 'owner') return ownerMessage({ ...message, command: { ...message.command as object, passphrase: value } });
+    return ownerMessage({ ...message, passphrase: value });
+  }
+  const valid = () => (kit ?? passphrase)?.reportValidity() ?? true;
+  return { controls, run, valid };
+}
+
+export function dialogSignal(dialog: HTMLDialogElement) {
+  const controller = new AbortController();
+  dialog.addEventListener('close', () => controller.abort(), { once: true });
+  return controller.signal;
+}

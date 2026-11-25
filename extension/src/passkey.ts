@@ -1,66 +1,101 @@
-import { base64url, randomBytes, utf8 } from '../../wallet/src/primitives';
+import { randomBytes } from '../../wallet/src/primitives';
+import { actionDigest, checkAuthenticatorData, checkClientData, passkeyAlgorithm, type Assertion } from './passkey-proof';
 import { ownerMessage } from './owner-transport';
+import type { RegisteredPasskey } from './vault-crypto';
 
-export type RegisteredPasskey = { id: string; evaluation: number[] };
-export const canUsePasskey = !FIREFOX && typeof PublicKeyCredential !== 'undefined' && typeof navigator.credentials?.get === 'function';
+export const canUsePasskey = !FIREFOX && typeof PublicKeyCredential !== 'undefined' &&
+  typeof navigator.credentials?.get === 'function' && typeof navigator.credentials?.create === 'function';
+
+export async function offerPasskey() {
+  if (!canUsePasskey) return false;
+  const api = PublicKeyCredential as typeof PublicKeyCredential & {
+    getClientCapabilities?: () => Promise<Record<string, boolean>>;
+  };
+  try {
+    const capabilities = await api.getClientCapabilities?.();
+    if (capabilities?.['extension:prf'] === false) return false;
+    if (capabilities?.userVerifyingPlatformAuthenticator || capabilities?.hybridTransport ||
+        capabilities?.passkeyPlatformAuthenticator) return true;
+    if (await api.isUserVerifyingPlatformAuthenticatorAvailable?.()) return true;
+    // Older clients cannot report hybrid support. A USB key can also work without a platform authenticator.
+    return capabilities?.['extension:prf'] === true || capabilities?.hybridTransport !== false;
+  } catch {
+    return false;
+  }
+}
 
 function decode(id: string) {
   return Uint8Array.from(atob(id.replaceAll('-', '+').replaceAll('_', '/')), character => character.charCodeAt(0));
 }
 
-function checkClientData(credential: PublicKeyCredential, challenge: Uint8Array, type: 'get' | 'create') {
-  const data = JSON.parse(new TextDecoder().decode(credential.response.clientDataJSON));
-  if (data.type !== `webauthn.${type}` || data.crossOrigin === true ||
-      data.challenge !== base64url(challenge) || data.origin !== location.origin) throw new Error('Passkey origin changed');
-}
-
-async function assertion({ id, evaluation }: RegisteredPasskey) {
-  const challenge = randomBytes(32);
-  const credential = await navigator.credentials.get({ publicKey: { challenge, timeout: 45_000, userVerification: 'required',
+async function assertion({ id, evaluation }: RegisteredPasskey, challenge: Uint8Array<ArrayBuffer>, signal?: AbortSignal): Promise<Assertion> {
+  const credential = await navigator.credentials.get({ signal, publicKey: { challenge, timeout: 45_000, userVerification: 'required',
     allowCredentials: [{ id: decode(id), type: 'public-key' }],
     extensions: { prf: { eval: { first: new Uint8Array(evaluation) } } },
   } });
   if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAssertionResponse) ||
       credential.id !== id) throw new Error('Passkey missing');
-  checkClientData(credential, challenge, 'get');
-  const response = new Uint8Array(credential.response.authenticatorData);
-  const rp = new Uint8Array(await crypto.subtle.digest('SHA-256', utf8(location.origin)));
-  if (response.length < 37 || !rp.every((byte, index) => byte === response[index]) || (response[32]! & 5) !== 5) {
-    throw new Error('Passkey verification failed');
-  }
+  const { clientDataJSON, authenticatorData, signature } = credential.response;
   const output = credential.getClientExtensionResults().prf?.results?.first;
-  if (output?.byteLength !== 32) throw new Error('Passkey cannot unlock local data');
-  return output instanceof ArrayBuffer ? new Uint8Array(output) : new Uint8Array(output.buffer, output.byteOffset, output.byteLength);
+  const bytes = output instanceof ArrayBuffer ? new Uint8Array(output) :
+    output && new Uint8Array(output.buffer, output.byteOffset, output.byteLength);
+  try {
+    checkClientData(clientDataJSON, challenge, 'get');
+    await checkAuthenticatorData(new Uint8Array(authenticatorData));
+    if (bytes?.byteLength !== 32) throw new Error('Passkey cannot unlock local data');
+    return { id, clientData: [...new Uint8Array(clientDataJSON)], authenticatorData: [...new Uint8Array(authenticatorData)],
+      signature: [...new Uint8Array(signature)], prf: [...bytes] };
+  } finally { bytes?.fill(0); }
 }
 
-async function register() {
+async function register(signal?: AbortSignal) {
   const challenge = randomBytes(32);
   const evaluation = randomBytes(32);
-  const credential = await navigator.credentials.create({ publicKey: {
+  const credential = await navigator.credentials.create({ signal, publicKey: {
     challenge, rp: { name: 'bleib' }, user: { id: randomBytes(32), name: 'bleib', displayName: 'bleib' },
-    pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
     authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' }, timeout: 45_000,
     attestation: 'none', extensions: { prf: { eval: { first: evaluation } } },
   } });
-  if (!(credential instanceof PublicKeyCredential) || !credential.getClientExtensionResults().prf?.enabled) {
-    throw new Error('Passkey cannot unlock local data');
+  if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAttestationResponse)) {
+    throw new Error('Passkey missing');
   }
-  checkClientData(credential, challenge, 'create');
-  return { id: credential.id, evaluation: [...evaluation] };
+  const prf = credential.getClientExtensionResults().prf;
+  const output = prf?.results?.first;
+  if (output instanceof ArrayBuffer) new Uint8Array(output).fill(0);
+  else if (output) new Uint8Array(output.buffer, output.byteOffset, output.byteLength).fill(0);
+  checkClientData(credential.response.clientDataJSON, challenge, 'create');
+  const publicKey = credential.response.getPublicKey();
+  const algorithm = credential.response.getPublicKeyAlgorithm();
+  if (!prf?.enabled || !publicKey || !passkeyAlgorithm(algorithm)) throw new Error('Passkey cannot unlock local data');
+  return { id: credential.id, evaluation: [...evaluation], algorithm, publicKey: [...new Uint8Array(publicKey)] };
 }
 
-export async function usePasskey(passkey?: RegisteredPasskey, passphrase?: string) {
+export async function registerAndUse(message: Record<string, unknown>, send = ownerMessage, signal?: AbortSignal) {
   try {
-    const key = passkey ?? await register();
-    const bytes = await assertion(key);
-    const prf = Array.from(bytes);
+    const key = await register(signal);
+    const challenge = randomBytes(32);
+    const registration = await assertion(key, challenge, signal);
     try {
-      return await ownerMessage({ action: passkey ? 'vault-passkey-unlock' : 'vault-passkey-enroll', ...key, passphrase, prf });
-    } finally {
-      bytes.fill(0);
-      prf.fill(0);
+      if (signal?.aborted) return { state: 'cancelled' };
+      return await send({ ...message, key, registration, registrationChallenge: [...challenge] });
+    } finally { registration.prf.fill(0); }
+  } catch { return { state: 'passkey_failed' }; }
+}
+
+export async function passkeyAction(passkey: RegisteredPasskey, message: Record<string, unknown>, signal?: AbortSignal) {
+  try {
+    let challenge = randomBytes(32);
+    const legacy = !passkey.publicKey && message.action === 'vault-passkey-unlock';
+    if (!legacy) {
+      const start = await ownerMessage({ action: 'vault-passkey-challenge', digest: actionDigest(message), unlock: message.action === 'vault-passkey-unlock' });
+      if (start.state !== 'owner_ok') return start;
+      challenge = Uint8Array.from(start.value as number[]);
     }
-  } catch {
-    return { state: 'passkey_failed' };
-  }
+    const proof = await assertion(passkey, challenge, signal);
+    try {
+      if (signal?.aborted) return { state: 'cancelled' };
+      return await ownerMessage({ ...message, proof });
+    } finally { proof.prf.fill(0); }
+  } catch { return { state: 'passkey_failed' }; }
 }

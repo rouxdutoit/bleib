@@ -1,9 +1,11 @@
+import { dialogSignal, ownerVerification } from './owner-proof-view';
+import type { VaultStatus } from './vault-onboarding';
 import { isSlot, slotLabels } from '../../wallet/src/slots';
 import type { Entry, Kind, Proposal } from '../../wallet/src/domain';
 import { actions, button, element } from './elements';
 import { factLabel } from './fact-labels';
 import { kindLabels } from './owner-copy';
-import { alert, dialog, doneAction, field, input, kindLabel, kindPill, kindSymbol, paginate, password, section, select, symbolPill, type OwnerView } from './owner-controls';
+import { alert, dialog, doneAction, field, input, kindLabel, kindPill, kindSymbol, paginate, section, select, symbolPill, type OwnerView } from './owner-controls';
 import { chevron, iconTile, ownerIcon, providerTile, rowList, textPair } from './owner-layout';
 import { exportImportButton, pendingImportReviews } from './owner-import';
 import { endSession, ownerCall } from './owner-transport';
@@ -159,19 +161,24 @@ function entryEditor(view: OwnerView, entry: Entry & { body: string }, shell: HT
   return editor;
 }
 
-export function deleteEverything(view: OwnerView) {
+export function deleteEverything(view: OwnerView, vault?: VaultStatus) {
   const { copy } = view;
   const modal = dialog(view, copy.deleteAll, shell => {
     const typed = input();
     typed.autocomplete = 'off';
-    const passphrase = password();
+    const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
     const output = alert();
     const erase = button(copy.deleteButton, async () => {
-      if (typed.value !== copy.deleteWords || !passphrase.reportValidity()) return;
-      const code = copy.deleteWords as 'DELETE EVERYTHING' | 'ALLES LÖSCHEN';
-      const pending = ownerCall({ action: 'delete-all', confirmation: code, passphrase: passphrase.value });
-      passphrase.value = '';
-      if (!view.report(await pending, output)) return;
+      if (typed.value !== copy.deleteWords || !proof.valid()) return;
+      const confirmation = copy.deleteWords as 'DELETE EVERYTHING' | 'ALLES LÖSCHEN';
+      const message = vault?.passphrase === false ? { action: 'vault-delete-all', confirmation }
+        : { action: 'owner', command: { action: 'delete-all', confirmation } };
+      erase.disabled = true;
+      const result = await proof.run(message);
+      if (!view.report(result, output)) {
+        erase.disabled = typed.value !== copy.deleteWords;
+        return;
+      }
       endSession();
       shell.close();
       await view.locked(copy.deleted);
@@ -187,7 +194,7 @@ export function deleteEverything(view: OwnerView) {
     const message = element('p', copy.deleteExplain);
     message.id = 'delete-alert-message';
     shell.setAttribute('aria-describedby', message.id);
-    return [message, field(copy.deleteType, typed), field(copy.passphrase, passphrase), output, controls];
+    return [message, field(copy.deleteType, typed), ...proof.controls, output, controls];
   });
   modal.classList.add('alert-panel');
   modal.setAttribute('role', 'alertdialog');

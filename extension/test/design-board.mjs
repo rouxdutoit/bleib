@@ -19,6 +19,8 @@ const sections = [
     'Wide sidebar and narrow navigation; Leading large titles; Search and grouped lists'],
   ['Receipts', 'extension/owner', ['receipts'],
     'Weekly count leads the widget; Visible filter selection; Exact details remain accessible'],
+  ['Passkey setup and recovery', 'vault', ['first-passkey', 'passkey-fallback', 'passkey-lock', 'recovery-unlock'],
+    'One prominent action; Passphrase fallback in place; Recovery available on the lock screen'],
   ['Welcome and passphrase', 'vault', ['first-run', 'first-passphrase'],
     'Standalone ink mark and three feature rows; Full-width Continue; Separate credential step'],
   ['Backup and restore', 'vault', ['first-backup', 'first-recovery-kit', 'first-confirmation', 'first-ready', 'restore'],

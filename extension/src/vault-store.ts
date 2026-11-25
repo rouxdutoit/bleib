@@ -1,11 +1,19 @@
 import { generateIdentity, identityToRecipient, recoveryText, seal, unseal } from '../../wallet/src/age';
 import { canonical, equal, sha256, UserError, type Entry } from '../../wallet/src/domain';
 import { JournalStore, receiptHeadSchema, type Change, type Transaction } from '../../wallet/src/journal';
-import { phraseBytes, unwrap, wrap, type Passkey } from './vault-crypto';
+import { phraseBytes, unwrap, wrap, type RegisteredPasskey, type Wrappers } from './vault-crypto';
 import { equalsRoot, readFile, readHistory, readRoot, upgradeEnvelope, writeVault, type VaultHistory, type VaultRoot } from './vault-db';
 
 const vaultLimit = 16 * 1024 ** 2;
 const receiptReserve = 2 * 1024 ** 2;
+export type WrapAccess = (identity: string, recipient: string, vaultId: string) => Promise<Wrappers>;
+export const passphraseAccess = (passphrase: string): WrapAccess => async (identity, recipient) =>
+  ({ passphrase: await wrap(identity, recipient, phraseBytes(passphrase)) });
+export const passkeyAccess = (passkey: RegisteredPasskey, prf: Uint8Array<ArrayBuffer>): WrapAccess =>
+  async (identity, recipient, vaultId) => ({
+    passkey: { ...passkey, envelope: await wrap(identity, recipient, prf, { ...passkey, vaultId, rp: location.origin }) },
+  });
+
 const recoveryKey = /^AGE-SECRET-KEY-1[A-Z0-9]{58}$/u;
 
 export class BrowserStore extends JournalStore {
@@ -16,14 +24,14 @@ export class BrowserStore extends JournalStore {
     super(identity, root.recipient);
   }
 
-  static async setup(passphrase: string, backup?: { identity: string; bytes: Uint8Array }) {
+  static async setup(access: WrapAccess, backup?: { identity: string; bytes: Uint8Array }) {
     if (await readRoot()) throw new UserError('vault_exists');
     const identity = backup?.identity ?? await generateIdentity();
     if (!recoveryKey.test(identity)) throw new UserError('restore_failed');
     const recipient = await identityToRecipient(identity);
-    const envelope = await wrap(identity, recipient, phraseBytes(passphrase));
     const id = crypto.randomUUID();
-    const store = new BrowserStore(identity, { id, revision: 0, recipient, envelope, checkpoint: new Uint8Array() }, false);
+    const wrappers = await access(identity, recipient, id);
+    const store = new BrowserStore(identity, { version: 2, id, revision: 0, recipient, wrappers, checkpoint: new Uint8Array() }, false);
     try {
       if (backup) await store.restoreContents(backup.bytes);
       else await store.commit({});
@@ -36,11 +44,12 @@ export class BrowserStore extends JournalStore {
   static async verify(passphrase: string, upgrade = false) {
     const root = await readRoot();
     if (!root) throw new UserError('storage_lost');
-    const identity = await unwrap(root.recipient, root.envelope, phraseBytes(passphrase));
-    if (upgrade && root.envelope.version === undefined) {
+    if (!root.wrappers.passphrase) throw new UserError('proof_failed');
+    const identity = await unwrap(root.recipient, root.wrappers.passphrase, phraseBytes(passphrase));
+    if (upgrade && root.wrappers.passphrase.version === undefined) {
       const envelope = await wrap(identity, root.recipient, phraseBytes(passphrase));
       await upgradeEnvelope(root, envelope);
-      root.envelope = envelope;
+      root.wrappers.passphrase = envelope;
     }
     return { root, identity };
   }
@@ -128,7 +137,7 @@ export class BrowserStore extends JournalStore {
     }
   }
 
-  private async publish(target: BrowserStore, change: Change, files: Map<string, Uint8Array>, trim?: string[], erase = false, passkey = target.root.passkey) {
+  private async publish(target: BrowserStore, change: Change, files: Map<string, Uint8Array>, trim?: string[], erase = false, wrappers?: Wrappers) {
     const transaction = target.transaction(change);
     const mac = target.mac(transaction);
     const segment = await seal(target.recipient, JSON.stringify({ transaction, mac }));
@@ -140,8 +149,8 @@ export class BrowserStore extends JournalStore {
     const data = { id: target.root.id, revision: this.root.revision + 1, sequence: transaction.sequence,
       bytes, previous: mac, count: target.receipts.size + (change.receipts?.length ?? 0), hash: last?.hash ?? target.lastReceipt };
     const checkpoint = await seal(target.recipient, JSON.stringify({ data, mac: target.checkpointMac(data) }));
-    const next = { ...target.root, revision: data.revision, checkpoint, passkey };
-    await writeVault(this.published ? this.root : undefined, next, { sequence: transaction.sequence, segment, files, trim, clear: erase });
+    const next = { ...target.root, revision: data.revision, checkpoint, wrappers: wrappers ?? target.root.wrappers };
+    await writeVault(this.published ? this.root : undefined, next, { sequence: transaction.sequence, segment, files, trim, clear: erase, replaceWrappers: Boolean(wrappers) });
     target.accept(transaction, mac);
     this.root = next;
     target.bytes = bytes;
@@ -171,22 +180,27 @@ export class BrowserStore extends JournalStore {
   }
 
   async erase(_home: string, passphrase: string) {
+    await this.eraseWith(passphraseAccess(passphrase));
+  }
+
+  async eraseWith(access: WrapAccess) {
     const identity = await generateIdentity();
     const recipient = await identityToRecipient(identity);
-    const envelope = await wrap(identity, recipient, phraseBytes(passphrase));
-    const target = new BrowserStore(identity, { ...this.root, recipient, envelope, passkey: undefined });
+    const wrappers = await access(identity, recipient, this.root.id);
+    const target = new BrowserStore(identity, { ...this.root, recipient, wrappers });
     try {
-      await this.publish(target, {}, new Map(), undefined, true);
+      await this.publish(target, {}, new Map(), undefined, true, wrappers);
     } finally {
       target.close();
     }
   }
 
-  static async setPasskey(root: VaultRoot, identity: string, id: string, evaluation: number[], prf: Uint8Array<ArrayBuffer>) {
-    const passkey: Passkey = { id, evaluation, envelope: await wrap(identity, root.recipient, prf, id) };
+  static async updateWrappers(root: VaultRoot, identity: string, update: (root: VaultRoot) => Promise<Wrappers>) {
     const store = await BrowserStore.resume(identity, root.id);
     try {
-      await store.publish(store, {}, new Map(), undefined, false, passkey);
+      const wrappers = await update(store.root);
+      if (!wrappers.passphrase && !wrappers.passkey) throw new UserError('last_unlock_method');
+      await store.publish(store, {}, new Map(), undefined, false, wrappers);
     } finally {
       store.close();
     }

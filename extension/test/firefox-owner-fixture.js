@@ -21,6 +21,10 @@
     const before = await send({ action: 'vault-status' });
     check(before.value?.phase === 'new', 'Initial status: ' + JSON.stringify(before));
     check(before.value.storagePersistence === 'persistent', 'Persistent extension storage');
+    document.querySelector('.setup-flow > button.primary').dispatchEvent(new Event('bleib-fixture-continue'));
+    check(heading() === 'Choose a passphrase', 'Firefox setup advances directly to the passphrase');
+    check(![...document.querySelectorAll('button')].some(button => button.textContent.includes('passkey')), 'Firefox shows no passkey action');
+    await scan();
     const setup = await send({ action: 'vault-create', passphrase: phrase });
     check(setup?.state === 'owner_ok', 'Setup: ' + setup?.state + ' ' + setup?.value);
     check(setup.value.kit.includes('Recovery key:'), 'Recovery kit');
@@ -40,9 +44,19 @@
       if (item?.state === 'complete') break;
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    check((await send({ action: 'vault-backup-confirm', ticket, downloadId })).state === 'owner_ok', 'Backup confirmation');
+    check((await send({ action: 'vault-backup-confirm', ticket, downloadId })).state === 'invalid', 'Reject missing recovery kit download');
+    const kitUrl = URL.createObjectURL(new Blob([setup.value.kit], { type: 'text/plain' }));
+    check((await send({ action: 'vault-recovery-bind', ticket, url: kitUrl })).state === 'owner_ok', 'Bind recovery kit download');
+    const kitDownloadId = await chrome.downloads.download({ url: kitUrl, filename: 'fixture-kit.txt', saveAs: false });
+    for (let index = 0; index < 50; index++) {
+      const [item] = await browser.downloads.search({ id: kitDownloadId });
+      if (item?.state === 'complete') break;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    check((await send({ action: 'vault-backup-confirm', ticket, downloadId, kitDownloadId })).state === 'owner_ok', 'Backup confirmation');
     check((await browser.downloads.search({ id: downloadId })).length === 0, 'Download history erased');
     URL.revokeObjectURL(url);
+    URL.revokeObjectURL(kitUrl);
     check((await command({ action: 'lock' })).state === 'owner_ok', 'Lock');
     check(!(await command({ action: 'owner-status' })).value.unlocked, 'Locked session');
     check((await command({ action: 'unlock', passphrase: phrase })).state === 'owner_ok', 'Passphrase unlock');

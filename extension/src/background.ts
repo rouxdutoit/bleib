@@ -263,7 +263,8 @@ function interruptRelease(message: Record<string, unknown>, sender: chrome.runti
     return storage.set({ [`muted:${message.site}`]: true });
   }
   const command = message.command as { action?: string } | undefined;
-  if (owns && message.action === 'owner' && ['lock', 'delete-all'].includes(command?.action ?? '')) releaseGeneration++;
+  if (owns && (message.action === 'vault-delete-all' ||
+      message.action === 'owner' && ['lock', 'delete-all'].includes(command?.action ?? ''))) releaseGeneration++;
 }
 
 // Serialize lifecycle changes with routed wallet actions. Content messages never refresh unlock.

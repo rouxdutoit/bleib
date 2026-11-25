@@ -639,3 +639,44 @@ test('presentation colors, scales and materials come from the shared design syst
   assert.doesNotMatch(rules, /(?:#[a-f0-9]{3,8}\b|\brgba?\()/iu);
   assert.doesNotMatch(owner.replace(/@media[^\n]+/gu, ''), /(?:[1-9]\d*px|\bfont-size:\s*\d)/u);
 });
+
+test('passkey assertions verify the pinned key, challenge, origin, RP and user verification', async () => {
+  const { outputFiles } = await build({ entryPoints: [new URL('../src/passkey-proof.ts', import.meta.url).pathname],
+    bundle: true, platform: 'node', format: 'esm', write: false });
+  const { verifyAssertion } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+  const origin = 'chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const originalLocation = globalThis.location;
+  globalThis.location = { origin };
+  try {
+    const encoder = new TextEncoder();
+    const { privateKey, publicKey } = await crypto.subtle.generateKey({
+      name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]),
+    }, true, ['sign', 'verify']);
+    const key = { id: 'credential', algorithm: -257, evaluation: new Array(32).fill(0),
+      publicKey: [...new Uint8Array(await crypto.subtle.exportKey('spki', publicKey))] };
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    const rp = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(origin)));
+    const clientData = encoder.encode(JSON.stringify({ type: 'webauthn.get', origin,
+      challenge: Buffer.from(challenge).toString('base64url') }));
+    const data = new Uint8Array(37);
+    data.set(rp);
+    data[32] = 5;
+    const clientHash = new Uint8Array(await crypto.subtle.digest('SHA-256', clientData));
+    const signed = new Uint8Array([...data, ...clientHash]);
+    const signature = [...new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', privateKey, signed))];
+    const proof = { id: key.id, clientData: [...clientData], authenticatorData: [...data], signature, prf: new Array(32).fill(9) };
+    assert.deepEqual([...await verifyAssertion(key, challenge, proof)], proof.prf);
+    await assert.rejects(verifyAssertion(key, new Uint8Array(32), proof), /passkey_failed/u);
+    const otherOrigin = [...encoder.encode(JSON.stringify({ type: 'webauthn.get', origin: 'https://example.test',
+      challenge: Buffer.from(challenge).toString('base64url') }))];
+    await assert.rejects(verifyAssertion(key, challenge, { ...proof, clientData: otherOrigin }), /passkey_failed/u);
+    await assert.rejects(verifyAssertion(key, challenge, { ...proof, authenticatorData: [data[0] ^ 1, ...data.slice(1)] }), /passkey_failed/u);
+    data[32] = 1;
+    await assert.rejects(verifyAssertion(key, challenge, { ...proof, authenticatorData: [...data] }), /passkey_failed/u);
+    await assert.rejects(verifyAssertion(key, challenge, { ...proof, signature: [signature[0] ^ 1, ...signature.slice(1)] }), /passkey_failed/u);
+    await assert.rejects(verifyAssertion(key, challenge, { ...proof, prf: proof.prf.slice(1) }), /passkey_failed/u);
+  } finally {
+    if (originalLocation === undefined) delete globalThis.location;
+    else globalThis.location = originalLocation;
+  }
+});
