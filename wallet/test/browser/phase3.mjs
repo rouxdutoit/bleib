@@ -60,6 +60,54 @@ async function desktopBridge(page, home, files) {
   });
 }
 
+async function auditGerman(page, width, wallet, credential) {
+  const nav = name => page.locator('nav').getByRole('button', { name, exact: true });
+  const control = name => page.getByRole('button', { name, exact: true });
+  const dialog = () => page.locator('dialog[open]');
+  const language = async (settings, choice) => {
+    await nav(settings).click();
+    await page.locator('.language-menu .menu-trigger').press('Enter');
+    await page.getByRole('menuitemradio', { name: choice, exact: true }).click();
+  };
+  await language('Settings', 'Deutsch');
+  await nav('Einstellungen').waitFor();
+  await page.locator('.disclosure-row > summary').filter({ hasText: 'Sicherung und Wiederherstellung' }).press('Enter');
+  await control('Wiederherstellungspaket anzeigen').waitFor();
+  await audit(page, width, 'Settings and recovery');
+  await control('Alles löschen').click();
+  await audit(page, width, 'Typed deletion confirmation');
+  await page.keyboard.press('Escape');
+
+  await nav('Dein bleib').click();
+  const memory = page.locator('.memory-row button').first();
+  await memory.waitFor();
+  await audit(page, width, 'Memories');
+  await memory.press('Enter');
+  await dialog().getByRole('button', { name: 'Bearbeiten', exact: true }).press('Enter');
+  await audit(page, width, 'Memory editor');
+  await page.keyboard.press('Escape');
+  await nav('Belege').click();
+  await page.locator('.receipt-card').first().waitFor();
+  await audit(page, width, 'Receipt and summary');
+
+  assert.equal((await wallet.ask(credential, { purpose: 'Weitere Besuchszeit', kinds: ['private'], question: 'When is the dentist visit?' })).state, 'approval_required');
+  await nav('Anfragen zum Teilen').click();
+  await control('Anfrage prüfen').click();
+  await audit(page, width, 'Sensitive sharing alert');
+  await page.keyboard.press('Escape');
+
+  await nav('Überprüfen').click();
+  await control('Datenexport importieren').press('Enter');
+  await audit(page, width, 'Data import');
+  await page.keyboard.press('Escape');
+  await control('Sperren').click();
+  await control('Entsperren').waitFor();
+  await audit(page, width, 'Native unlock');
+  await control('Entsperren').press('Enter');
+  await language('Einstellungen', 'English');
+  await nav('Settings').waitFor();
+}
+
 async function check(browser, width, colorScheme) {
   const root = await mkdtemp(join(tmpdir(), 'bl-owner-pw-'));
   const home = join(root, 'wallet');
@@ -160,6 +208,8 @@ async function check(browser, width, colorScheme) {
     assert.equal(report.receipts[0].content, answer.content);
 
     await nav('Your bleib').click();
+    await page.locator('.memory-row').first().waitFor();
+    await audit(page, width, 'Memories');
     const memory = page.locator('.memory-row').getByRole('button', { name: /^Tastes/ });
     await memory.press('Enter');
     await pop('Edit').press('Enter');
@@ -197,6 +247,8 @@ async function check(browser, width, colorScheme) {
     await proposal('My dentist is nearby.').getByRole('button', { name: 'Discarded', exact: true }).waitFor();
     assert.equal((await wallet.proposals()).length, 0);
 
+    await auditGerman(page, width, wallet, credential);
+
     await nav('AIs and tools').click();
     await page.locator('.disclosure-row > summary').filter({ hasText: 'Fixture AI' }).press('Enter');
     assert.equal(await page.getByRole('checkbox', { name: 'Share everyday details automatically' }).count(), 0);
@@ -233,7 +285,7 @@ async function check(browser, width, colorScheme) {
     await audit(page, width, 'Settings and recovery');
     await nav('Dein bleib').click();
     await page.getByRole('heading', { name: 'Dein bleib', exact: true }).waitFor();
-    await audit(page, width, 'Memories');
+    await audit(page, width, 'Empty memories');
     workflows++;
     console.log(`${width}px · ${colorScheme} · passed`);
   } finally {

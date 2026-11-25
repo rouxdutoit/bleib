@@ -635,6 +635,8 @@ test('design tokens are defined and their generated reference is current', async
   const tokens = new Set(tokenEntries(design).map(([name]) => name));
   for (const [, name] of design.matchAll(/var\((--[a-z0-9-]+)/gu)) assert.ok(tokens.has(name), name);
   await checkTokenDocs();
+  const { checkStyleOwnership } = await import('./design-check.mjs');
+  await checkStyleOwnership();
 });
 
 test('passkey assertions verify the pinned key, challenge, origin, RP and user verification', async () => {
