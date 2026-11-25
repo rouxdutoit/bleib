@@ -11,7 +11,16 @@ const exec = (file: string, args: string[]) => promisify(execFile)(file, args, {
 const owner = z.strictObject({ pid: z.number().int().positive(), boot: z.string().min(1), start: z.string().min(1) });
 const ownerName = /^owner-[a-f0-9-]{36}\.json$/u;
 const code = (error: unknown) => (error as NodeJS.ErrnoException).code;
-const busy = () => new UserError('bleib is already in use by a running bleib.');
+const busy = () => new UserError('Another copy of bleib is already using this wallet.');
+const unknownOwner = () => new UserError('bleib could not verify who is using your wallet.');
+
+function processExists(pid: number) {
+  try { process.kill(pid, 0); return true; } catch (error) {
+    if (code(error) === 'ESRCH') return false;
+    if (code(error) === 'EPERM') return true;
+    throw error;
+  }
+}
 
 async function bootId() {
   if (process.platform === 'linux') return (await readFile('/proc/sys/kernel/random/boot_id', 'utf8')).trim();
@@ -23,20 +32,19 @@ async function processStart(pid: number) {
     const status = await readFile(`/proc/${pid}/stat`, 'utf8').catch(error => {
       if (code(error) !== 'ENOENT') throw error;
     });
-    if (!status) return;
+    if (!status && !processExists(pid)) return;
+    if (!status) throw unknownOwner();
     // comm may contain spaces and parentheses. Numeric fields follow its final parenthesis.
     const fields = status.slice(status.lastIndexOf(')') + 2).split(' ');
-    if (fields[0] !== 'Z' && fields[0] !== 'X') return fields[19];
-    return;
+    if (fields[0] === 'Z' || fields[0] === 'X') return;
+    if (!fields[19]) throw unknownOwner();
+    return fields[19];
   }
   try {
     return (await exec('/bin/ps', ['-p', String(pid), '-o', 'lstart='])).stdout.trim();
-  } catch (error) {
+  } catch {
     // If ps failed for a live or inaccessible process, leave the lock alone.
-    try { process.kill(pid, 0); } catch (probe) {
-      if (code(probe) === 'ESRCH') return;
-    }
-    throw error;
+    if (processExists(pid)) throw unknownOwner();
   }
 }
 
@@ -62,16 +70,20 @@ async function reclaim(home: string, path: string, boot: string) {
     return;
   }
   const name = names[0]!;
-  if (names.length !== 1 || !ownerName.test(name)) throw new UserError('bleib could not verify who is using your wallet.');
+  if (names.length !== 1 || !ownerName.test(name)) throw unknownOwner();
   const file = join(path, name);
   const raw = await readFile(file, 'utf8').catch(error => {
     if (code(error) !== 'ENOENT') throw error;
   });
   if (!raw) return;
-  const holder = owner.parse(JSON.parse(raw));
+  const holder = parseOwner(raw);
   if (holder.boot === boot && await processStart(holder.pid) === holder.start) throw busy();
   // Only remove the file we inspected. A replacement lock has a different owner file.
   await rm(file, { force: true });
+}
+
+function parseOwner(raw: string) {
+  try { return owner.parse(JSON.parse(raw)); } catch { throw unknownOwner(); }
 }
 
 async function writeOwner(directory: string, name: string, holder: z.infer<typeof owner>) {

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
 import { once } from 'node:events';
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -19,7 +20,7 @@ it('takes the private writer lock before opening transports and releases it on s
     const started = attempts.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
     try {
       expect(started).toHaveLength(1);
-      expect(attempts.find(result => result.status === 'rejected')).toMatchObject({ reason: { message: expect.stringContaining('already in use') } });
+      expect(attempts.find(result => result.status === 'rejected')).toMatchObject({ reason: { message: expect.stringContaining('already using this wallet') } });
       expect((await stat(join(home, 'writer.lock'))).mode & 0o777).toBe(0o700);
       await expect(stat(previousHandoff)).rejects.toMatchObject({ code: 'ENOENT' });
     } finally {
@@ -49,7 +50,7 @@ it('reclaims a lock after SIGKILL with only one winner, and ignores PID reuse ac
       once(child.stdout!, 'data'),
       exited.then(() => { throw new Error('Writer exited before acquiring the lock'); }),
     ]);
-    await expect(acquireWriterLock(home)).rejects.toThrow('running bleib');
+    await expect(acquireWriterLock(home)).rejects.toThrow('already using this wallet');
     child.kill('SIGKILL');
     await exited;
     const attempts = await Promise.allSettled([0, 1, 2, 3].map(() => acquireWriterLock(home)));
@@ -65,7 +66,7 @@ it('reclaims a lock after SIGKILL with only one winner, and ignores PID reuse ac
       const release = await acquireWriterLock(home);
       try {
         await releases[0]!();
-        await expect(acquireWriterLock(home)).rejects.toThrow('running bleib');
+        await expect(acquireWriterLock(home)).rejects.toThrow('already using this wallet');
       } finally {
         await release();
       }
@@ -75,6 +76,36 @@ it('reclaims a lock after SIGKILL with only one winner, and ignores PID reuse ac
   } finally {
     child.kill('SIGKILL');
     await exited;
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+
+it('reclaims an earlier same-boot PID incarnation and leaves a live legacy owner alone', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'bleib-writer-legacy-'));
+  const path = join(home, 'writer.lock');
+  const socket = createServer();
+  const { acquireWriterLock } = await import('../src/writer-lock.js');
+  try {
+    await mkdir(path, { mode: 0o700 });
+    socket.listen(join(home, 'owner.sock'));
+    await once(socket, 'listening');
+    await expect(acquireWriterLock(home)).rejects.toThrow('already using this wallet');
+    await new Promise<void>((resolve, reject) => socket.close(error => error ? reject(error) : resolve()));
+    const release = await acquireWriterLock(home);
+    const [name] = await readdir(path);
+    const file = join(path, name!);
+    const holder = JSON.parse(await readFile(file, 'utf8')) as { pid: number; boot: string; start: string };
+    await writeFile(file, JSON.stringify({ ...holder, start: 'earlier-process' }));
+    const replacement = await acquireWriterLock(home);
+    try {
+      await release();
+      await expect(acquireWriterLock(home)).rejects.toThrow('already using this wallet');
+    } finally {
+      await replacement();
+    }
+  } finally {
+    if (socket.listening) await new Promise<void>(resolve => socket.close(() => resolve()));
     await rm(home, { recursive: true, force: true });
   }
 });
