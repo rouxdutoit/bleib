@@ -2,18 +2,17 @@
 
 ## What This Is
 
-bleib is the open source wallet for your AI context: your memory, rules and permissions, kept encrypted on your side, used by any agent you choose, with a receipt every time something is shared. It's for ordinary people who use several AI assistants, for developers running agents like OpenClaw, Hermes or Claude Code, and later for organisations that have to show what their AI saw. "bleib" is German for "stay": your context stays with you when you change AI.
+bleib is an open source **AI memory wallet** for people who use more than one AI. Memories live in **your bleib**, encrypted in your browser. bleib suggests relevant details for an **About me** line that you can add to a chat. Every share has a receipt.
 
 ## Core Value
 
-You can change AI without losing who you are to it, and you can always see exactly what each AI was given, because your context lives in a wallet you hold the keys to, not with the provider.
+Use the same details with ChatGPT, Claude and Gemini, decide what to share and see what each AI received.
 
 ## Business Context
 
-- **Customer**: Individuals first (developers, then everyday AI users); organisations later via an organisation edition
-- **Revenue model**: Free and open source for everything that keeps your data yours; paid only for convenience (hosted end-to-end encrypted sync and backup with passkey recovery, later an always-on door and organisation support), Bitwarden/Obsidian style
-- **Success metric**: Weekly active wallets connected to at least one agent; early-access signups before launch
-- **Strategy notes**: `docs/BRIEF.md`; research in `docs/research/`
+- Start with people who use at least two AIs in an ordinary week. Recruit 20 across English and German and measure repeat use through voluntary interviews.
+- Keep the browser wallet, encrypted file backup and restore free and open source. Test paid end-to-end encrypted sync after the pilot demonstrates repeat use.
+- Test a single phone route with the retained cohort. Promote a connector only if real use and a viable distribution route justify it.
 
 ## Requirements
 
@@ -32,14 +31,13 @@ You can change AI without losing who you are to it, and you can always see exact
 - [ ] Accessible (WCAG 2.2 AA / BITV 2.0), responsive to phone width, respects reduced motion, works in German and English
 - [ ] Deployed to Bunny.net (EU) at bleib.dev
 
-**Milestone 2: MVP (single person, day-one value), to be sharpened with the competitor teardown**
-- [ ] An encrypted local wallet of plain-text context, compatible with OpenClaw/Hermes workspace files
-- [ ] A local MCP door any agent can connect to, answering with the smallest useful answer
-- [ ] Permission asked once per agent × kind of information × destination, remembered, with rules in plain words that agents can't raise
-- [ ] Receipts of exactly what each agent and model received, with a plain-language weekly summary
-- [ ] Agents propose memories; the person approves
-- [ ] Importers for ChatGPT/Claude memory text and OpenClaw/Hermes workspaces
-- [ ] Recovery set up before anything is stored (recovery kit, device linking)
+**Milestone 2: browser extension v1**
+- [ ] Chrome and Firefox with encrypted browser storage, extension-owned approvals, and a passphrase on both browsers.
+- [ ] Suggest first with a manual picker. Automatic stays off. Ask on the first share with each AI and every sensitive or uncertain share. Write the receipt before releasing any detail.
+- [ ] Save everyday preferences quietly with Undo. Ask in place about sensitive and unclear details.
+- [ ] Read the person's own provider exports on-device, with Review before Keep. Retain paste import.
+- [ ] Show receipts, weekly summary, open-format export and deletion. Verify encrypted backups and restore on a fresh profile.
+- [ ] Before advancing, run the 20-person pilot. Require at least 12 of 20 to prefer the result and at least 8 of 20 to use bleib unprompted in week two.
 
 ### Out of Scope
 
@@ -47,8 +45,8 @@ You can change AI without losing who you are to it, and you can always see exact
 - On-chain permission registry — leaks metadata publicly, conflicts with GDPR erasure, and puts off mainstream and public-sector buyers; signed credentials with a revocation list do the job
 - Our own model, chat interface or agent — agents exist (OpenClaw, Hermes, Claude, ChatGPT); bleib sits underneath them
 - Payments and agent mandates for purchases — later, building on AP2 / EUDI delegation
-- Mobile apps in v1 — desktop and local first
-- Hosted sync in v1 — the free tier syncs through the person's own cloud first; hosted sync is the first paid feature after the MVP
+- Desktop app, hosted sync and phone apps in v1. Keep the existing desktop wallet available as a separate add-on and migration source.
+- Keyboard, sealed server, simultaneous phone apps and public relay infrastructure.
 - Promising anonymity or legal compliance — we promise evidence only
 
 ## Context
@@ -85,6 +83,10 @@ You can change AI without losing who you are to it, and you can always see exact
 | Single-player MVP before social coordination | Day-one value without network effects | — Pending |
 | Site follows roze.ai's structure closely with bleib's own assets | Founder preference; proven clarity | — Pending |
 | Skip GSD research; use our own reports and the teardown | Research already done today | — Pending |
+| v1 ships as an extension-only browser wallet | Encrypted browser storage, extension-owned approvals, and verified backups support a browser install | Decided 25 Nov 2026 |
+| Suggest first with Automatic off | Enabling Automatic requires explicit per-AI consent and independently labelled precision evidence above the 90% lower-bound floor for each need and language | Decided 25 Nov 2026 |
+| Import user-selected exports locally | Review preserves attribution and lets the person decide what to keep | Decided 25 Nov 2026 |
+| Pilot gate before sync, phone and connector | Repeat use and real second-device demand justify investment | Decided 25 Nov 2026 |
 | Licence: app AGPL-3.0-or-later; file format, spec and SDK Apache-2.0 | Keeps the app open against closed hosted forks, as with Fazit, while any AI app can integrate freely | ✓ Decided 24 Nov 2026 |
 
 ## Evolution
@@ -105,4 +107,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 24 November 2026 after initialization*
+*Last updated 25 November 2026*

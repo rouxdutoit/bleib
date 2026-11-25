@@ -2,7 +2,7 @@
 
 ## Overview
 
-bleib ships in three vertical slices, each leaving something a person can use and verify end to end. First the website (Milestone 1): it says what bleib is, shows "Open source. Free. Your keys." in the first screen, and collects early-access signups on the existing Cloudflare Pages project. Then the wallet MVP (Milestone 2) in two steps. The thinnest full loop comes first: an encrypted wallet, an imported workspace, one agent connected over MCP, a consent prompt, and a receipt of exactly what the agent was given. The broadening follows and makes bleib the open, verifiable default: all five agent setups, plain-word rules, observed destinations, the "What your AI saw" timeline and weekly summary, export, and the proposals review queue.
+The website and the local wallet established the product and its trust boundaries. The current release path is a Chrome and Firefox extension with encrypted browser storage, user-selected export import, suggestions and verified backups. A 20-person repeat-use pilot gates investment in optional paid end-to-end encrypted sync. The retained cohort informs one phone route. A connector needs separate evidence.
 
 ## Phases
 
@@ -17,6 +17,11 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 3: Full Control and Proof** - All agent setups, plain-word rules, observed destinations, "What your AI saw" timeline, weekly summary and export, and the proposals review queue
 - [ ] **Phase 4: Browser extension: save and fill**
 - [ ] **Phase 5: Frictionless owner app and unlock**
+- [ ] **Phase 6: Extension-only wallet**
+- [ ] **Phase 7: 20-person pilot gate**
+- [ ] **Phase 8: Optional paid end-to-end encrypted sync**
+- [ ] **Phase 9: One phone route**
+- [ ] **Phase 10: Evidence-gated connector**
 
 ## Phase Details
 
@@ -75,7 +80,7 @@ Where a requirement straddles the two wallet slices, it is mapped to exactly one
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
@@ -87,16 +92,15 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 ### Phase 4: Browser extension: save and fill
 
 **Goal:** An ordinary person who chats with ChatGPT, Claude or Gemini in the browser can keep their memories in bleib. Everyday details save with Undo. Private or unclear details get a "Save to bleib?" card. In any chat, a "Use from bleib" button inserts only the memory they approve for that AI, and every insert leaves a receipt. Everything is processed locally against their encrypted wallet.
-**Import:** on each provider's own memory page (ChatGPT saved memories, Claude memory, Gemini saved info) the extension offers "Import into bleib"; every entry goes through the existing review queue (Save / Edit / Not Now), marked as provided by that provider. Fallbacks: official data exports and pasted "what do you remember about me" answers (IMPT-02 already handles pasted text).
-**Keeping up with page changes:** a daily watcher (GitHub Actions, real browser, dedicated test accounts per provider) checks message box, insert and memory page on each site; on failure it opens an issue with screenshot and DOM diff, and a coding agent drafts the fix as a pull request for human review and a normal store release. The extension fails safe (pauses on a changed site, never inserts blindly) and offers a user-sent report. No telemetry, no remotely loaded rules. If a provider blocks automated logins or shows a CAPTCHA, fall back to user reports and manual checks; never work around bot detection.
+**Import:** This phase prototyped provider Memory-page import. Phase 5 replaces it with local file and paste import into Review.
+**Keeping up with page changes:** Check chat editors and insertion in separately scheduled dedicated-account runs. An unknown layout pauses the extension. Reports are user-initiated.
 **Scope notes:** Manifest V3 for Chrome and Firefox first, Safari after; host permissions only for chatgpt.com, claude.ai and gemini.google.com; talks to the local wallet over native messaging; no remote servers. Research first: existing memory extensions (Mem0 OpenMemory, Supermemory, MemoryPlugin) and how bleib differs, MV3 limits, store review rules, minimal permissions, resilience to chat-site UI changes.
-**Founder follow-up:** Ordinary relevant context now flows automatically after an AI's first disclosure. Sensitive, owner-private and uncertain information requires fresh approval. Quiet saving, Undo, weekly review and a terminal-free desktop path replace the earlier per-fact and per-insert actions. See the Phase 4 CONTEXT for the revised policy, packaging limits and mobile-profile decision.
 **Requirements:** EXT-01 through EXT-11; revised CONS-01 through CONS-06
 **Depends on:** Phase 3
 **Success Criteria:**
 1. A person connects once, captures an ordinary preference quietly and can undo the saved fact.
-2. Each AI has a separate explicit introduction choice; Allow Once remains single-use. Introduced AIs receive only relevant ordinary context automatically after a durable receipt. Every sensitive disclosure asks again.
-3. Supported memory pages add separately reviewable, attributed entries.
+2. Each AI asks on first share, Allow Once remains single-use, and every sensitive share asks again. The launch policy keeps Automatic off.
+3. Import adds attributed entries for Review.
 4. A changed page pauses and the daily watcher reports drift or an authentication block.
 5. Offline browser and accessibility tests cover the supported flows.
 6. Desktop builds bundle the wallet runtime and native host, use OS-backed unlock, preserve recovery, and expose their native acceptance gates.
@@ -121,3 +125,32 @@ The offline build is verified. Close Phase 4 after dedicated-account acceptance 
 2. [ ] **Passkey unlock.** Add WebAuthn PRF-based unlock with a passphrase fallback. Qualify the browser, authenticator and OS combinations before enabling them.
 3. [ ] **One-touch confirmation.** Authorize each sensitive action with a fresh device confirmation bound to the exact action and target.
 4. [ ] **Recovery on two devices.** Verify that an encrypted backup and an independent recovery method work on two physical devices. Test lost-device and revoked-credential scenarios.
+
+
+### Phase 6: Extension-only wallet
+
+**Goal** Launch the v1 browser wallet with one privileged core, encrypted browser storage, extension-owned consent and verified backup and restore. See [Phase 6 context](phases/06-extension-only-wallet/06-CONTEXT.md).
+
+**Depends on** Phase 5. The desktop implementation supplies migration files and portable test vectors.
+
+1. Port policy, review, receipts, backup, and capture to Chrome and Firefox backgrounds. Qualify browser worker wake, lock, low storage, and interrupted transactions.
+2. Keep suggestions responsive and manual. Verify first-share approval, fresh sensitive approval, account and workspace changes, and durable receipts before release.
+3. Verify native provider exports through Review and show backup and recovery during setup. Restore with the old device unavailable. Qualify signed builds, separate profiles and uninstall or reinstall.
+
+### Phase 7: 20-person pilot gate
+
+Recruit 20 people across English and German who already use two AIs each week. Compare a recurring task with their usual approach. Proceed when at least 12 of 20 prefer the bleib result and at least 8 of 20 use it without a reminder in week two. Check week-four retention and actual second-provider use. Use participant interviews and voluntary local totals.
+
+### Phase 8: Optional paid end-to-end encrypted sync
+
+Advance on retained users’ second-device demand. Look for five retained users willing to pay the stated pilot price who use a second device. Verify conflicts, offline deletion, revocation and concurrent receipts. Keep verified file backups and restore free.
+
+### Phase 9: One phone route
+
+Choose one platform with the retained cohort. Verify that a foreground picker and share action help people finish real tasks in fewer steps than copy-and-paste.
+
+### Phase 10: Evidence-gated connector
+
+Test one provider with read-only ordinary details and independently measure accurate invocation, approval, cancellation, retries, and end-to-end availability. Require a viable provider distribution route and at least 95% of ordinary pilot requests to return the correct permitted result within three seconds across real attempts.
+
+The committed plan excludes a keyboard, sealed server, parallel phone apps and public relay.
