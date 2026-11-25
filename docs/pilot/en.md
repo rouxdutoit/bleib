@@ -24,7 +24,7 @@ bleib has no tracking. Your memories and receipts stay encrypted on your device.
 1. Use your normal approach for a recurring task, such as asking for a short weekly update. Try the same task with bleib and compare the answers. If you usually paste an About me line, use it in the first run.
 2. Mention a real everyday preference while drafting a message. Find the saved pill, Undo, then check your bleib.
 3. Start a new chat in your other AI. Use a detail you kept from the first one. Remove one suggestion before Add and check the receipt.
-4. Use a fictional private detail, such as “I have asthma.” Check the Save to bleib? choice and decline it. If you would like to test sharing, keep the fictional detail deliberately and check the exact approval in your bleib.
+4. Use a fictional private detail, such as “I have asthma.” Check the Save to bleib? choice and decline it. To test sharing, keep the fictional detail deliberately. Edit it in your bleib, clear “Only you can see this”, and check the exact approval before adding it.
 5. With the extension-only build, restore a sample backup into a fresh browser profile with the original profile closed. Check one memory and the last receipt fingerprint.
 
 ## Interview prompts

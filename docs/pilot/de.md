@@ -24,7 +24,7 @@ bleib hat kein Tracking. Deine Erinnerungen und Belege bleiben verschlüsselt au
 1. Löse eine Aufgabe, die öfter anfällt, zuerst wie gewohnt. Lass dir zum Beispiel eine kurze Zusammenfassung für die Woche schreiben. Wenn du sonst einen eigenen „Über mich“-Text einfügst, nutze ihn beim ersten Durchgang. Probiere dieselbe Aufgabe mit bleib und vergleiche die Antworten.
 2. Erwähne beim Schreiben eine echte Vorliebe. Schau dir die gespeicherte Angabe an, mach das Speichern rückgängig und prüfe dein bleib.
 3. Starte in deiner anderen KI einen neuen Chat. Nutze eine Angabe aus dem ersten Chat. Entferne einen Vorschlag vor dem Hinzufügen und sieh dir den Beleg an.
-4. Verwende eine erfundene sensible Angabe, etwa „Ich habe Asthma.“ Schau dir die Frage „In bleib speichern?“ an und lehne ab. Wenn du auch das Teilen testen möchtest, speichere die erfundene Angabe bewusst und prüfe in deinem bleib genau, was du freigibst.
+4. Verwende eine erfundene sensible Angabe, etwa „Ich habe Asthma.“ Schau dir die Frage „In bleib speichern?“ an und lehne ab. Wenn du auch das Teilen testen möchtest, speichere die erfundene Angabe bewusst. Bearbeite sie in deinem bleib, entferne das Häkchen bei „Nur für dich“ und prüfe vor dem Einfügen, was du freigibst.
 5. Nutze dafür die Version, die allein im Browser läuft. Schließe das bisherige Browserprofil und stelle eine Beispielsicherung in einem frischen Profil wieder her. Vergleiche eine Erinnerung und den Fingerabdruck des letzten Belegs.
 
 ## Fragen für die Gespräche
