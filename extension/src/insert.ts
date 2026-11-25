@@ -32,6 +32,7 @@ export function prependDraft(editor: HTMLElement, expected: string, prefix: stri
   if (editor instanceof HTMLTextAreaElement) {
     if (editor.readOnly || editor.disabled) return false;
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(editor, prefix + expected);
+    editor.setSelectionRange(editor.value.length, editor.value.length);
     editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: prefix }));
   } else {
     if (!editor.isContentEditable) return false;
@@ -46,6 +47,10 @@ export function prependDraft(editor: HTMLElement, expected: string, prefix: stri
       if (parts[index] && !root.execCommand('insertText', false, parts[index])) return false;
       if (index < parts.length - 1 && !root.execCommand('insertLineBreak', false)) return false;
     }
+    range.selectNodeContents(editor);
+    range.collapse(false);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
   }
   return draft(editor) === prefix + expected;
 }
@@ -73,8 +78,9 @@ export function undoPrefix(editor: HTMLElement, expected: string, prefix: string
       let length = 0;
       while ((node = walker.nextNode())) {
         if (node.nodeType === Node.TEXT_NODE) length += node.textContent?.length ?? 0;
-        if (length > prefix.length - 1) return false;
-        if (node.nodeName === 'BR' && length === prefix.length - 1) {
+        if (node.nodeName === 'BR') length++;
+        if (length > prefix.length) return false;
+        if (node.nodeName === 'BR' && length === prefix.length) {
           const range = root.createRange();
           range.selectNodeContents(editor);
           range.setEndAfter(node);

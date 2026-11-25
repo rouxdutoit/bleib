@@ -12,10 +12,12 @@ async function browser(target, folder, fixtureOrigin = '') {
   const matches = fixtureOrigin ? ['http://127.0.0.1/*'] : sites;
   const manifest = {
     manifest_version: 3, name: 'bleib', version: '0.1.0',
+    default_locale: 'en',
     description: 'Save and use approved AI memory from your local bleib wallet.',
     permissions: ['storage', 'nativeMessaging', 'scripting'], host_permissions: matches,
     incognito: 'not_allowed',
     content_security_policy: { extension_pages: csp },
+    commands: { 'add-details': { suggested_key: { default: 'Alt+Shift+U' }, description: '__MSG_addDetails__' } },
     action: { default_popup: 'popup.html', default_icon: icons },
     options_ui: { page: 'options.html', open_in_tab: true }, icons,
     ...(target === 'firefox' ? {
@@ -35,6 +37,11 @@ async function browser(target, folder, fixtureOrigin = '') {
     define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin) },
     loader: { '.css': 'text', '.woff2': 'binary' },
   });
+  for (const [locale, description] of [['en', 'Add suggested details'], ['de', 'Vorgeschlagene Angaben hinzufügen']]) {
+    const folder = `${outdir}/_locales/${locale}`;
+    await mkdir(folder, { recursive: true });
+    await writeFile(`${folder}/messages.json`, JSON.stringify({ addDetails: { message: description } }) + '\n');
+  }
   await Promise.all([
     writeFile(`${outdir}/manifest.json`, JSON.stringify(manifest, null, 2) + '\n'),
     cp('assets/fonts', `${outdir}/fonts`, { recursive: true }),

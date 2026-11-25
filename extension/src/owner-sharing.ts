@@ -1,8 +1,7 @@
-import type { Approval, Destination, Kind } from '../../wallet/src/domain';
+import type { Approval, Destination, Entry, Kind } from '../../wallet/src/domain';
 import type { BrowserConnections } from '../../wallet/src/browser-connections';
 import type { Wallet } from '../../wallet/src/wallet';
 import { actions, button, element } from './elements';
-import { browserAutomaticEnabled } from '../../wallet/src/picker-learning';
 import { kindLabels } from './owner-copy';
 import { alert, description, dialog, doneAction, field, input, kindLabel, kindPill, kindSymbol, paginate, password, section, select,
   symbolPill, type OwnerView, type Page } from './owner-controls';
@@ -48,9 +47,15 @@ function approvalTile(item: Approval) {
   return kind ? iconTile(kindSymbol(kind)) : providerTile(item.agentName, item.destination.provider);
 }
 
+function approvalTitle(view: OwnerView, item: Approval) {
+  const kinds = [...new Set(item.sensitiveKinds)];
+  const kind = kinds.length === 1 ? kinds[0] : undefined;
+  return kind ? view.copy.shareKind(item.agentName, kindLabel(view, kind)) : view.copy.share(item.agentName);
+}
+
 function approvalCard(view: OwnerView, item: Approval) {
   const { copy } = view;
-  const card = section(copy.share(item.agentName), element('p', item.ownerTask ?? item.ask.purpose, 'request-purpose'),
+  const card = section(approvalTitle(view, item), element('p', item.ownerTask ?? item.ask.purpose, 'request-purpose'),
     element('p', item.sensitiveKinds.length ? copy.sharingPrivacy : copy.firstShare, 'secondary'),
     actions(button(copy.show, () => approvalDialog(view, item), true)));
   card.classList.add('request-card');
@@ -61,12 +66,12 @@ function approvalCard(view: OwnerView, item: Approval) {
 function approvalDialog(view: OwnerView, item: Approval) {
   const { copy } = view;
   const isPrivate = item.sensitiveKinds.length > 0;
-  const shell = dialog(view, copy.share(item.agentName), modal => {
+  const shell = dialog(view, approvalTitle(view, item), modal => {
     const proof = isPrivate ? password() : undefined;
     const output = alert();
     const preview = element('pre', item.content || copy.nothingShared);
     preview.dir = 'auto';
-    const run = (choice: 'once' | 'introduce' | 'no') => {
+    const run = (choice: 'once' | 'no') => {
       if (choice !== 'no' && proof && !proof.reportValidity()) return Promise.resolve({ state: 'cancelled' });
       const result = ownerCall({ action: 'approve', id: item.id, choice,
         ...(choice !== 'no' && proof ? { passphrase: proof.value } : {}) });
@@ -74,26 +79,29 @@ function approvalDialog(view: OwnerView, item: Approval) {
       return result;
     };
     const finished = (winner: HTMLButtonElement) => {
-      for (const control of [allow, automatic, deny]) if (winner !== control) control.hidden = true;
+      for (const control of [allow, deny]) if (winner !== control) control.hidden = true;
       if (proof) proof.closest('label')?.remove();
+      modal.classList.add('decision-complete');
       modal.addEventListener('close', () => void view.reload(), { once: true });
     };
     const allow = doneAction(view, copy.allow, copy.allowed, () => run('once'), output, () => { finished(allow); });
-    const automatic = doneAction(view, copy.allowAuto, copy.allowed, () => run('introduce'), output, () => { finished(automatic); });
-    automatic.hidden = isPrivate || !browserAutomaticEnabled;
     const deny = doneAction(view, copy.notNow, copy.reviewed, () => run('no'), output, () => { finished(deny); });
-    automatic.classList.remove('primary');
     deny.classList.remove('primary');
+    deny.classList.add('quiet');
     const badge = element('div', '', 'actions');
     badge.append(...item.needed.map(kind => kindPill(view, kind)));
     const reason = element('div', '', 'request-reason');
-    const task = element('p', item.ownerTask ?? item.ask.purpose, 'request-purpose');
+    const task = element('p', item.ownerTask ? copy.sharingTask(item.ownerTask) : item.ask.purpose, 'request-purpose');
     task.dir = 'auto';
     reason.append(task, element('p', isPrivate ? copy.sharingPrivacy : copy.firstShare, 'secondary'));
-    return [reason, description([[copy.where, destinationLabel(view, item.destination)]]), badge,
-      element('h3', copy.shareDetails), preview,
-      ...(item.skipped?.length ? [element('p', copy.omitted)] : []), ...(proof ? [field(copy.passphrase, proof)] : []),
-      actions(allow, deny, automatic), output];
+    const details = element('details', '', 'sharing-details');
+    const extra = element('div', '', 'stack');
+    extra.append(description([[copy.where, destinationLabel(view, item.destination)]]), badge,
+      element('h3', copy.exactText), preview, ...(item.skipped?.length ? [element('p', copy.omitted)] : []));
+    details.append(element('summary', copy.shareDetails), extra);
+    const controls = actions(allow, deny);
+    controls.classList.add('sharing-actions');
+    return [reason, details, ...(proof ? [field(copy.passphrase, proof)] : []), controls, output];
   }, copy.close);
   shell.classList.add('sharing-dialog');
   shell.querySelector('.card')?.prepend(approvalTile(item));
@@ -123,7 +131,7 @@ function AI(view: OwnerView, ai: Grants['agents'][number], paused: boolean) {
     automatic.disabled = false;
   });
   const toggle = field(copy.automaticChoice, automatic);
-  toggle.hidden = !browserAutomaticEnabled;
+  toggle.hidden = !ai.browserSite;
   const disconnect = doneAction(view, copy.disconnect, copy.disconnected, () => ownerCall({ action: 'revoke', target: ai.id }), output, () => {
     toggle.hidden = true;
     badge.textContent = copy.disconnected;
@@ -171,8 +179,34 @@ export async function ais(view: OwnerView) {
     }
     stage.append(permission);
   }
+  await alwaysAdd(view);
   await tools(view);
   await advanced(view, agents);
+}
+
+async function alwaysAdd(view: OwnerView) {
+  const { copy } = view;
+  const rows = element('div', '', 'stack');
+  const more = element('div');
+  const group = section(copy.alwaysAdd, element('p', copy.alwaysAddExplain, 'secondary'), rows, more);
+  view.stage.append(group);
+  await paginate<Entry>(view, more, offset => ({ action: 'always-add-entries', offset }), entries => {
+    if (!entries.length) rows.append(element('p', copy.alwaysAddEmpty, 'secondary'));
+    for (const entry of entries) {
+      const control = input('', 'checkbox');
+      control.checked = Boolean(entry.alwaysAdd);
+      const output = alert();
+      control.addEventListener('change', async event => {
+        if (!event.isTrusted) return;
+        control.disabled = true;
+        const enabled = control.checked;
+        const result = await ownerCall({ action: 'always-add', id: entry.id, version: entry.version, enabled });
+        if (!view.report(result, output)) control.checked = !enabled;
+        control.disabled = false;
+      });
+      rows.append(field(entry.title, control), output);
+    }
+  });
 }
 
 type Connection = ReturnType<BrowserConnections['list']>[number];

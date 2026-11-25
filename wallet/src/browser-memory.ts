@@ -28,8 +28,9 @@ export const browserCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('undo-save'), credential, site, id: z.string().uuid() }),
   z.strictObject({ action: z.literal('quiet'), credential, site, request: z.string().trim().min(3).max(500), language: z.enum(['en', 'de']).optional(), offer: z.literal(true).optional() }),
   z.strictObject({ action: z.literal('pick'), credential, site, ticket: credential,
-    include: z.array(z.number().int().min(0).max(1)).max(2),
-    mode: z.enum(['add', 'automatic', 'remove', 'dismiss', 'cancel']) }),
+    include: z.array(z.number().int().min(0).max(5)).max(6),
+    mode: z.enum(['add', 'once', 'introduce', 'automatic', 'remove', 'dismiss', 'cancel']) }),
+  z.strictObject({ action: z.literal('undo-add'), credential, site, ticket: credential }),
   z.strictObject({ action: z.literal('review-status'), credential }),
   z.strictObject({ action: z.literal('preview'), credential, site, ask }),
   z.strictObject({ action: z.literal('release'), credential, site, ticket: credential }),
@@ -42,7 +43,8 @@ export function browserCredential(master: string, site: BrowserSite) {
 
 const regularSeatChoice = /^(?:I always (?:book|choose) (?:(?:an?|the) )?(?:aisle|window) seat|Ich (?:buche|wähle) immer einen? (?:Gang|Fenster)platz)[.!]?$/iu;
 const workStyle = /^(?:I prefer (?:brief meeting agendas|short status updates)|Ich bevorzuge (?:kurze Tagesordnungen|kurze Statusberichte))[.!]?$/iu;
-const ordinaryBrowserPreference = /^(?:I prefer (?:budget hotels|short answers)|Ich bevorzuge (?:günstige Hotels|kurze Antworten))[.!]?$/iu;
+const formatPreference = /^(?:I prefer (?:(?:metric|imperial) units|(?:English|German) (?:replies|answers))|Ich bevorzuge (?:(?:metrische|imperiale) Einheiten|(?:englische|deutsche) Antworten))[.!]?$/iu;
+const ordinaryBrowserPreference = /^(?:I prefer (?:budget hotels|short answers|long answers)|Ich bevorzuge (?:günstige Hotels|kurze Antworten|lange Antworten))[.!]?$/iu;
 const privateKinds: [Kind, RegExp][] = [
   ['credentials', /\b(?:password|passphrase|api key|access token|recovery code|passwort|kennwort|zugangsdaten)\b/iu],
   ['health', /\b(?:asthma|diabetes|health|doctor|allerg\p{L}*|therapy|medication|gesundheit|arzt|therapie|medikament\p{L}*)\b/iu],
@@ -59,7 +61,7 @@ export function assessBrowserCapture(content: string): ReturnType<typeof assessF
   if (workStyle.test(content)) return { kind: 'work' as const, automatic: true };
   if (servings.test(content)) return { kind: 'preferences' as const, automatic: true };
   if (regularSeatChoice.test(content)) return { kind: 'preferences' as const, automatic: true, slot: 'seat' };
-  if (ordinaryBrowserPreference.test(content)) return { kind: 'preferences' as const, automatic: true };
+  if (formatPreference.test(content) || ordinaryBrowserPreference.test(content)) return { kind: 'preferences' as const, automatic: true };
   const matches = privateKinds.filter(([, pattern]) => pattern.test(content));
   return { kind: matches.length === 1 ? matches[0]![0] : 'private' as const, automatic: false };
 }
@@ -70,7 +72,7 @@ const tasks: [RegExp, string, string][] = [
   [/^(?:choose tea|what tea should i buy)[.!?]?$|^welchen tee soll ich kaufen[.!?]?$/iu, 'Choosing tea', 'Tee auswählen'],
   [/^write (?:a |an )?(?:work )?email[.!?]?$|^schreib(?:e)? eine e-mail[.!?]?$/iu, 'Writing an email', 'E-Mail schreiben'],
   [/^(?:plan dinner|find a dinner recipe|what should i cook tonight)[.!?]?$|^(?:plane ein abendessen|was soll ich heute abend kochen)[.!?]?$/iu, 'Dinner planning', 'Abendessen planen'],
-  [/^plan (?:a |my )?(?:run|running plan)[.!?]?$|^erstelle einen laufplan[.!?]?$/iu, 'Running plan', 'Laufplan'],
+  [/^plan (?:a |my )?(?:run|running plan)(?: for my (?:asthma|knee))?[.!?]?$|^erstelle einen laufplan[.!?]?$/iu, 'Running plan', 'Laufplan'],
 ];
 
 export function browserReceiptPurpose(site: BrowserSite, question?: string, language?: 'en' | 'de') {
@@ -127,7 +129,7 @@ function relevantBrowserFact(line: string, question: string) {
   return true;
 }
 
-export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en', question?: string): Preview {
+export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en', question?: string, pinned = new Set<string>()): Preview {
   const label = language === 'de' ? 'Über mich: ' : 'About me: ';
   const result: Preview = { content: '', entries: [], releasedKinds: [], sensitiveKinds: [], skipped: [] };
   if (question && noPersonalDetails.test(question)) return result;
@@ -137,8 +139,9 @@ export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en
     if (!entry) return;
     const kind = projection.releasedKinds[index]!;
     const normalized = line.normalize('NFKC').trim();
-    const recognized = recognizedFact(normalized, kind, question);
-    if (recognized?.relevant === false || question !== undefined && !relevantBrowserFact(normalized, question)) return;
+    const topic = pinned.has(entry.id) ? undefined : question;
+    const recognized = recognizedFact(normalized, kind, topic);
+    if (recognized?.relevant === false || topic !== undefined && !relevantBrowserFact(normalized, topic)) return;
     const fact = shortFact(normalized, recognized);
     if (!fact || (label + [...facts, fact].join(' · ')).length > 280) {
       result.skipped!.push({ entry, reason: fact ? 'fact_limit' : 'unsafe_fact' });
@@ -194,14 +197,18 @@ export function browserFactParts(content: string) {
   return content.slice(content.indexOf(': ') + 2).split(' · ');
 }
 
-export function subsetBrowserProjection(projection: Preview, include: number[], language?: 'en' | 'de'): Preview {
+export function subsetBrowserProjection(projection: Preview, include: number[], language?: 'en' | 'de', privateEntries?: ReadonlySet<string>): Preview {
   const facts = browserFactParts(projection.content);
   const releasedKinds = include.map(index => projection.releasedKinds[index]!);
   return {
     content: include.length ? (language === 'de' ? 'Über mich: ' : 'About me: ') + include.map(index => facts[index]).join(' · ') : '',
     entries: include.map(index => projection.entries[index]!),
     releasedKinds,
-    sensitiveKinds: releasedKinds.filter(kind => projection.sensitiveKinds.includes(kind)),
+    sensitiveKinds: include.flatMap((index, included) => {
+      const kind = releasedKinds[included]!;
+      const protectedEntry = privateEntries ? privateEntries.has(projection.entries[index]!.id) : projection.sensitiveKinds.includes(kind);
+      return protectedEntry ? [kind] : [];
+    }),
     skipped: projection.skipped ?? [],
   };
 }

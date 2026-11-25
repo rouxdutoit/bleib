@@ -44,3 +44,14 @@ it('rejects authenticated malformed records of every category before creating a 
     await rm(home, { recursive: true, force: true });
   }
 });
+
+it('preserves history rooted in an active memory, and rejects missing or cyclic links', () => {
+  const olderId = randomUUID();
+  const older = { ...entry, id: olderId, file: `${olderId}.1.${randomUUID()}.md.age`, supersededBy: id };
+  const history = { ...backup, entries: [...backup.entries, { entry: older, markdown: 'I prefer black tea.' }] };
+  expect(parseBackup(JSON.stringify(history))).toEqual(history);
+  expect(() => parseBackup(JSON.stringify({ ...backup, entries: history.entries.slice(1) }))).toThrow('invalid bleib data');
+  expect(() => parseBackup(JSON.stringify({ ...history, entries: [
+    { ...backup.entries[0], entry: { ...entry, supersededBy: olderId } }, history.entries[1],
+  ] }))).toThrow('invalid bleib data');
+});

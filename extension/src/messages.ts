@@ -16,6 +16,9 @@ export type Reply = {
   kinds?: string[];
   pills?: SuggestedPill[];
   automatic?: boolean;
+  automaticIndices?: number[];
+  first?: boolean;
+  undo?: string;
   credential?: string;
   count?: number;
   ticket?: string;

@@ -12,6 +12,8 @@ const rules: [Slot, RegExp][] = [
   ['food.diet', /^(?:(?:i am|i['’]m|ich esse|ich bin) (?:a )?)?(?:vegetarian|vegan|vegetarisch|vegetarier(?:in)?|veganer(?:in)?)$/iu],
   ['food.drink', /^(?:i (?:prefer|like) (?:mint|green|black|jasmine) tea|ich (?:bevorzuge|mag) (?:grünen|schwarzen) tee)$/iu],
   ['food.servings', /^(?:(?:i|we) (?:usually )?cook for (?:one|two|three|four|[1-8])|(?:ich koche|wir kochen) (?:meistens |normalerweise )?für (?:eine person|zwei|drei|vier|[1-8]))$/iu],
+  ['format.units', /^(?:i prefer (?:metric|imperial) units|ich bevorzuge (?:metrische|imperiale) einheiten)$/iu],
+  ['format.language', /^(?:i prefer (?:english|german) (?:replies|answers)|ich bevorzuge (?:englische|deutsche) antworten)$/iu],
   ['format.length', /^(?:i prefer (?:short|long) answers|ich (?:mag|bevorzuge) (?:kurze|lange) antworten)$/iu],
   ['work.writing_style', /^(?:i prefer (?:brief meeting agendas|short status updates)|ich bevorzuge (?:kurze tagesordnungen|kurze statusberichte))$/iu],
   ['travel.hotel_budget', /^(?:i prefer (?:budget hotels|hotels under [€$£]\d{1,5})|ich bevorzuge günstige hotels)$/iu],

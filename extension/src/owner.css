@@ -284,3 +284,11 @@
 @media (forced-colors: active) {
   .owner .owner-nav button[aria-current="page"], .owner .filter-pill input:checked + span { border: 2px solid Highlight; }
 }
+
+.owner .sharing-dialog:not(.decision-complete) .dialog-dismiss { display: none; }
+.owner .sharing-actions { display: grid; justify-items: center; gap: 6px; }
+.owner .sharing-actions .primary { inline-size: 100%; }
+.owner .sharing-details { padding: 0; }
+.owner .sharing-details summary { font-size: 14px; }
+.owner .sharing-details > div { padding: 0 12px 12px; }
+.owner .sharing-details h3 { margin: 0; font-size: 14px; }

@@ -51,6 +51,7 @@ export type CaptureSlot = (typeof captureSlots)[number];
 interface EntryRef { id: string; version: number }
 export interface Entry extends EntryRef {
   ownerOnly?: boolean;
+  alwaysAdd?: true;
   file: string;
   digest: string;
   title: string;

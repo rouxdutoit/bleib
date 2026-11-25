@@ -1,13 +1,13 @@
 const en = {
   undo: 'Undo', autoSaved: 'Saved', savedTo: 'Saved to bleib', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', notNow: 'Not now',
-  add: 'Add', added: 'Added', allowed: 'Allowed', automatic: 'Automatic', aboutMe: 'About me',
-  shareTitle: (name: string) => `Share only what ${name} needs`,
+  add: 'Add', added: 'Added', allowed: 'Allowed', aboutMe: 'About me',
+  shareTitle: 'Add to your message?', alwaysAdd: (name: string) => `Always add for ${name}`, alwaysOn: 'Always on',
+  justOnce: 'Just this once', shortcut: (keys: string) => `Add with ${keys}`,
   removeSuggestion: (label: string) => `Remove ${label}`,
   asksFirst: (label: string) => `${label} · Ask first`,
   privateInBleib: 'Private details stay in your bleib.',
-  privatePreview: 'Review sensitive details in your bleib before adding them.',
   sharingRules: 'bleib asks every time before sharing sensitive details, including contact details, identity and sign-in details. “Always” permissions expire after 90 days without use.',
-  autoAdded: 'Shared when added from your bleib', reviewNeeded: 'Review sharing',
+  reviewNeeded: 'Review sharing',
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Your bleib has shared nothing this week.'
     : `${agents} ${agents === 1 ? 'AI' : 'AIs'} saw ${facts} ${facts === 1 ? 'thing' : 'things'}. ${privacy === 'ordinary' ? 'Nothing sensitive.' : 'Review your receipts for details.'}`,
   weekly: (count: number) => `${count} memories are ready to review in your bleib.`,
@@ -42,18 +42,17 @@ const en = {
   fillCopy: (name: string) => `This adds the text below to your ${name} draft. The chat site can read it as soon as you add it. You decide when to send it.`,
   cancel: 'Cancel',
   pageLabel: 'bleib controls', previewLabel: 'Exact draft text',
-  sharedWhenAdded: 'The chat site can read this as soon as you add it.',
 };
 const de: typeof en = {
   undo: 'Rückgängig', autoSaved: 'Gespeichert', savedTo: 'In bleib gespeichert', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', notNow: 'Jetzt nicht',
-  add: 'Hinzufügen', added: 'Hinzugefügt', allowed: 'Erlaubt', automatic: 'Automatisch', aboutMe: 'Über mich',
-  shareTitle: (name: string) => `Teile nur, was ${name} braucht`,
+  add: 'Hinzufügen', added: 'Hinzugefügt', allowed: 'Erlaubt', aboutMe: 'Über mich',
+  shareTitle: 'Zu deiner Nachricht hinzufügen?', alwaysAdd: (name: string) => `Für ${name} immer hinzufügen`, alwaysOn: 'Immer an',
+  justOnce: 'Nur dieses Mal', shortcut: (keys: string) => `Mit ${keys} hinzufügen`,
   removeSuggestion: (label: string) => `${label} entfernen`,
   asksFirst: (label: string) => `${label} · Erst fragen`,
   privateInBleib: 'Private Angaben bleiben in deinem bleib.',
-  privatePreview: 'Prüfe sensible Angaben in deinem bleib, bevor du sie hinzufügst.',
   sharingRules: 'Bei sensiblen Angaben fragt bleib jedes Mal nach, auch bei Kontaktdaten, Angaben zu deiner Identität und Zugangsdaten. Nach 90 Tagen ohne Nutzung läuft „Immer erlauben“ ab.',
-  autoAdded: 'Beim Einfügen aus deinem bleib geteilt', reviewNeeded: 'Freigabe prüfen',
+  reviewNeeded: 'Freigabe prüfen',
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Dein bleib hat diese Woche noch nichts geteilt.'
     : `${agents} ${agents === 1 ? 'KI hat' : 'KIs haben'} ${facts} ${facts === 1 ? 'Angabe' : 'Angaben'} gesehen. ${privacy === 'ordinary' ? 'Keine sensiblen Daten.' : 'Die Einzelheiten findest du in deinen Belegen.'}`,
   weekly: (count: number) => `In deinem bleib warten ${count} Erinnerungen auf dich.`,
@@ -88,7 +87,6 @@ const de: typeof en = {
   fillCopy: (name: string) => `bleib fügt den Text unten in deinen Entwurf in ${name} ein. Die Chatseite kann ihn lesen, sobald du ihn einfügst. Du entscheidest, wann du ihn abschickst.`,
   cancel: 'Abbrechen',
   pageLabel: 'bleib-Bedienelemente', previewLabel: 'Genauer Entwurfstext',
-  sharedWhenAdded: 'Die Chatseite kann den Text lesen, sobald du ihn einfügst.',
 };
 export const german = /^de\b/i.test(navigator.language);
 export const copy = german ? de : en;

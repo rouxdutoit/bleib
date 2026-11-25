@@ -50,6 +50,8 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('destination-alerts') }),
   z.strictObject({ action: z.literal('clear-alerts') }),
   z.strictObject({ action: z.literal('grants') }),
+  z.strictObject({ action: z.literal('always-add-entries'), offset }),
+  z.strictObject({ action: z.literal('always-add'), id, version: z.int().positive(), enabled: z.boolean() }),
   z.strictObject({ action: z.literal('automatic'), id, enabled: z.boolean() }),
   z.strictObject({ action: z.literal('revoke'), target: z.string().max(100) }),
   z.strictObject({ action: z.literal('private-kinds') }),
@@ -157,6 +159,8 @@ export async function runOwner(wallet: Wallet, connections: BrowserConnections, 
     }
     case 'approve': return wallet.approve(cmd.id, cmd.choice, false, allowed, fresh);
     case 'grants': return wallet.grants(allowed);
+    case 'always-add-entries': return page(await wallet.alwaysAddEntries(allowed), cmd.offset);
+    case 'always-add': return wallet.setAlwaysAdd(cmd.id, cmd.version, cmd.enabled, allowed);
     case 'automatic': return wallet.automatic(cmd.id, cmd.enabled, allowed);
     case 'revoke': return wallet.revoke(cmd.target, allowed);
     case 'private-kinds': return wallet.privateKinds(allowed);

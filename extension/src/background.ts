@@ -68,6 +68,20 @@ async function createBinding(tab: number, href: string, site: Site, target: stri
   return reply('opened');
 }
 
+// Serialize the count across tabs so the privacy line is offered three times per profile.
+let introductions = Promise.resolve();
+function privacyHint() {
+  const seen = introductions.then(async () => {
+    const { privacyHints } = await storage.get({ privacyHints: 0 });
+    const count = typeof privacyHints === 'number' ? privacyHints : 0;
+    if (count >= 3) return false;
+    await storage.set({ privacyHints: count + 1 });
+    return true;
+  });
+  introductions = seen.then(() => {}, () => {});
+  return seen;
+}
+
 async function chatMessage(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string) {
   const tab = sender.tab?.id;
   if (sender.frameId !== 0 || tab === undefined || typeof message.href !== 'string') return reply('denied');
@@ -84,6 +98,12 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       if (typeof message.request !== 'string' || message.request.length < 3 || message.request.length > 500) return reply('invalid');
       return walletRequest({ action: 'quiet', site, request: message.request, language: message.language === 'de' ? 'de' : 'en', offer: true }, site);
     }
+    case 'share-hint': {
+      const shortcut = (await chrome.commands.getAll()).find(command => command.name === 'add-details')?.shortcut;
+      return { state: 'ready', value: { shortcut, privacy: await privacyHint() } };
+    }
+    case 'undo-add':
+      return walletRequest({ action: 'undo-add', site, ticket: message.ticket }, site);
     case 'quiet-choice':
       return typeof message.ticket === 'string' && /^[A-Za-z0-9_-]{43}$/.test(message.ticket)
         ? walletRequest({ action: 'pick', site, ticket: message.ticket, include: message.include, mode: message.mode }, site) : reply('invalid');
@@ -231,3 +251,12 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
   void restoreProviderScripts(reason === 'install' || reason === 'update').catch(() => {});
 });
 chrome.runtime.onStartup.addListener(() => { void restoreProviderScripts().catch(() => {}); });
+
+chrome.commands.onCommand.addListener((command, tab) => {
+  if (command !== 'add-details') return;
+  void (async () => {
+    const active = tab ?? (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+    if (active?.id === undefined || !active.url || !destination(active.url)) return;
+    await chrome.tabs.sendMessage(active.id, { action: 'add-shortcut', href: active.url }, { frameId: 0 });
+  })().catch(() => {});
+});

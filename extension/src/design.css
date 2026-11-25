@@ -119,13 +119,9 @@ button:active:not(.done), .action:active { opacity: 0.8; }
   stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset var(--fade) var(--ease) 120ms;
 }
 .done .tick path { stroke-dashoffset: 0; }
-.draft-preview { color: var(--secondary); font-size: 15px; }
-.draft-preview summary { min-block-size: 44px; padding-block: 11px; cursor: pointer; }
-.draft-preview pre { margin-block-start: 6px; }
 .share-details, .save-details { gap: 6px; }
 .share-footer, .save-offer .actions { min-block-size: 28px; }
-.share-footer .secondary { font-size: 13px; }
-.chat-card:has(.complete-action.done) .share-footer .secondary { min-block-size: 28px; display: grid; align-items: center; }
+.share-footer button:not(.done) { background: transparent; padding-inline: 8px; }
 .chat-card:has(.complete-action) .pill { background: var(--cell); }
 .chat-card:has(.complete-action) .chat-title { font-size: 13px; font-weight: 600; }
 .chat-card:has(.share-details), .chat-card.save-offer {
@@ -150,4 +146,26 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 [hidden] { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+.chat-title-text { color: var(--secondary); }
+.share-completion:empty, .share-privacy:empty { display: none; }
+.share-completion { justify-self: start; }
+.share-completion button { border-radius: 999px; }
+.share-privacy { font-size: 13px; margin: 0; }
+.composer-control {
+  position: fixed;
+  inset: auto;
+  color: var(--label);
+  font: 500 13px/1.25 'bleib Inter', system-ui, sans-serif;
+}
+.composer-control .chip { position: relative; background: var(--cell); box-shadow: var(--shadow); }
+.composer-control .close {
+  position: absolute;
+  inset: 0 2px 0 auto;
+  min-inline-size: 24px;
+  min-block-size: 24px;
+  padding: 0;
+  background: transparent;
+  border: 0;
 }

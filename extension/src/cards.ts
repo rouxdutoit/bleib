@@ -59,15 +59,7 @@ export function savedCard(text: string, kind: string | undefined, undo?: () => P
   return shell;
 }
 
-function exactPreview(content: string) {
-  const preview = element('details', '', 'draft-preview');
-  const text = element('pre', content);
-  text.dir = 'auto';
-  preview.append(element('summary', copy.previewLabel), element('p', copy.sharedWhenAdded), text);
-  return preview;
-}
-
-function aboutMeChip(remove: () => void) {
+export function aboutMeChip(remove: () => void) {
   const close = button('×', remove);
   close.setAttribute('aria-label', copy.removeDraft);
   close.classList.add('close');
@@ -77,49 +69,62 @@ function aboutMeChip(remove: () => void) {
   return chip;
 }
 
-type AddedDetail = { remove: () => void; content: string };
+type Choice = 'once' | 'introduce';
+type AddedDetail = { remove: () => void };
+type ShareHint = { shortcut?: string; privacy?: boolean };
 
-export function shareCard(name: string, suggestions: SuggestedPill[],
-  add: (indices: number[]) => Promise<AddedDetail | undefined>, remove: (index: number) => void, dismiss: () => void) {
+export function shareCard(name: string, suggestions: SuggestedPill[], first: boolean,
+  add: (indices: number[], choice: Choice) => Promise<AddedDetail | undefined>, remove: (index: number) => void, dismiss: () => void) {
   const selected = new Map(suggestions.map(item => [item.index, item]));
   const pills = actions();
   pills.classList.add('share-details');
-  const status = element('p', '', 'secondary');
-  status.setAttribute('role', 'status');
-  const preview = exactPreview('');
   const skip = button(copy.notNow, dismiss);
-  const footer = actions(skip, status);
+  const justOnce = completeButton(copy.justOnce, copy.added, async () => activate('once', justOnce));
+  justOnce.classList.remove('primary');
+  const footer = actions(justOnce, skip);
   footer.classList.add('share-footer');
-  const done = ({ remove, content }: AddedDetail) => {
-    for (const row of [pills, footer]) row.style.minBlockSize = `${row.getBoundingClientRect().height}px`;
-    complete(control);
-    pills.replaceChildren(aboutMeChip(remove));
-    status.textContent = copy.autoAdded;
-    skip.remove();
-    preview.querySelector('pre')!.textContent = content;
-  };
-  const control = completeButton(copy.add, copy.added, async () => {
-    for (const button of pills.querySelectorAll('button')) button.disabled = true;
-    skip.disabled = true;
+  const privacy = element('p', '', 'share-privacy secondary');
+  const always = completeButton(copy.alwaysAdd(name), copy.alwaysOn, async () => activate('introduce', always));
+  const control = completeButton(copy.add, copy.added, async () => activate('once', control));
+  const completion = element('div', '', 'share-completion');
+  completion.setAttribute('role', 'status');
+  const shell = card(copy.shareTitle, always, control, pills, footer, privacy, completion);
+  let busy = false;
+  let finished = false;
+
+  function done({ remove }: AddedDetail, winner: HTMLButtonElement) {
+    finished = true;
+    shell.style.minBlockSize = shell.getBoundingClientRect().height + 'px';
+    shell.style.alignContent = 'start';
+    complete(winner);
+    for (const item of [always, control, footer, privacy]) if (item !== winner && !item.contains(winner)) item.hidden = true;
+    if (winner === justOnce) { footer.hidden = false; skip.hidden = true; }
+    pills.hidden = true;
+    completion.replaceChildren(button(copy.undo, remove));
+    completion.setAttribute('aria-label', winner === always ? copy.alwaysOn : copy.added);
+  }
+
+  async function activate(choice: Choice, winner: HTMLButtonElement) {
+    if (!shell.isConnected || busy || finished || !selected.size || winner.hidden || winner.disabled) return;
+    busy = true;
+    const buttons = [always, control, justOnce, skip, ...pills.querySelectorAll('button')];
+    for (const item of buttons) if (item !== winner) item.disabled = true;
     try {
-      const added = await add([...selected.keys()]);
-      if (added) done(added);
+      const result = await add([...selected.keys()], choice);
+      if (result) done(result, winner);
     } finally {
-      for (const button of pills.querySelectorAll('button')) button.disabled = false;
-      skip.disabled = false;
+      busy = false;
+      for (const item of buttons) if (item !== winner) item.disabled = false;
     }
-  });
-  const refresh = () => {
-    const items = [...selected.values()];
-    const ordinary = items.filter(item => !item.privateDetail);
-    status.textContent = copy.privateInBleib;
-    control.disabled = !items.length;
-    preview.hidden = !items.length;
-    preview.querySelector('pre')!.textContent = [
-      ordinary.length ? copy.aboutMe + ': ' + ordinary.map(item => item.detail).join(' · ') : '',
-      items.some(item => item.privateDetail) ? copy.privatePreview : '',
-    ].filter(Boolean).join('\n');
-  };
+  }
+
+  function refresh() {
+    const canAlways = first && [...selected.values()].every(item => !item.privateDetail) && selected.size > 0;
+    always.hidden = justOnce.hidden = !canAlways;
+    control.hidden = canAlways;
+    control.disabled = !selected.size;
+  }
+
   for (const item of suggestions) {
     const detail = factLabel(item.detail ?? '', item.kind, language, true);
     if (item.privateDetail) detail.text = copy.asksFirst(detail.text);
@@ -129,7 +134,7 @@ export function shareCard(name: string, suggestions: SuggestedPill[],
       selected.delete(item.index);
       node.remove();
       refresh();
-      (pills.querySelector('button') ?? (control.disabled ? skip : control)).focus();
+      (pills.querySelector('button') ?? (control.disabled ? skip : always.hidden ? control : always)).focus();
       remove(item.index);
     });
     close.classList.add('close', 'remove-pill');
@@ -138,12 +143,18 @@ export function shareCard(name: string, suggestions: SuggestedPill[],
     pills.append(node);
   }
   refresh();
-  return { card: card(copy.shareTitle(name), control, pills, footer, preview), done, control };
-}
-
-export function addedCard(remove: () => void, automatic = false) {
-  const status = element('span', copy.autoAdded, 'status');
-  status.setAttribute('role', 'status');
-  return card(copy.aboutMe, actions(aboutMeChip(remove),
-    ...(automatic ? [element('span', copy.automatic, 'pill'), button(copy.undo, remove)] : [])), status);
+  return {
+    card: shell, control,
+    done: (result: AddedDetail) => done(result, control),
+    shortcut: () => activate('once', justOnce.hidden ? control : justOnce),
+    hint({ shortcut, privacy: showPrivacy }: ShareHint) {
+      privacy.textContent = showPrivacy ? copy.privateInBleib : '';
+      if (!shortcut) return;
+      const keys = shortcut.replaceAll(' ', '').replace('⌥', 'Alt+').replace('⇧', 'Shift+').replace('⌘', 'Meta+');
+      for (const item of [control, justOnce]) {
+        item.title = copy.shortcut(shortcut);
+        item.setAttribute('aria-keyshortcuts', keys);
+      }
+    },
+  };
 }

@@ -14,6 +14,7 @@ const entry = entryRef.extend({
   kind: kindSchema,
   sensitive: z.boolean(),
   ownerOnly: z.boolean().optional(),
+  alwaysAdd: z.literal(true).optional(),
   file: z.string().min(1).max(128),
   digest,
   sourceId: digest.optional(),
@@ -45,6 +46,8 @@ const rule = z.strictObject({
   ]),
 });
 
+const grantId = z.union([id, z.templateLiteral(['automatic:', id, ':', kindSchema])]);
+
 const receipt = z.strictObject({
   receipt_id: id, time, agent: z.string().min(1).max(100), agent_id: id,
   destination: z.string().min(1).max(115), destination_basis: z.enum(['declared', 'observed']),
@@ -52,8 +55,8 @@ const receipt = z.strictObject({
   destination_host: z.string().min(1).max(260).optional(), outbound_digest: digest.optional(),
   provider: z.string().min(1).max(100).nullable(), model: z.string().min(1).max(240).nullable(),
   purpose: z.string().min(1).max(240), kinds: kindList,
-  grant_id: z.union([id, z.literal('nothing-released')]), grant_ids: z.array(id).max(32),
-  decisions: z.array(z.strictObject({ kind: kindSchema, grant_id: id,
+  grant_id: z.union([grantId, z.literal('nothing-released')]), grant_ids: z.array(grantId).max(32),
+  decisions: z.array(z.strictObject({ kind: kindSchema, grant_id: grantId,
     mode: z.enum(['once', 'always', 'automatic']), decided_at: time.optional() })).max(32).optional(),
   content: z.string().max(16_384), content_digest: digest,
   sensitive_kinds: kindList.optional(), not_shared_kinds: kindList.optional(),
@@ -74,6 +77,17 @@ function unique(ids: string[]) {
   return new Set(ids).size === ids.length;
 }
 
+function validHistory(entries: BackupContents['entries']) {
+  const rooted = new Set<string>();
+  const predecessors = new Map<string, string[]>();
+  for (const { entry: { id, supersededBy } } of entries) {
+    if (!supersededBy) rooted.add(id);
+    else predecessors.set(supersededBy, [...(predecessors.get(supersededBy) ?? []), id]);
+  }
+  for (const id of rooted) for (const previous of predecessors.get(id) ?? []) rooted.add(previous);
+  return rooted.size === entries.length;
+}
+
 function validReceiptChain(receipts: BackupContents['receipts']) {
   let previous: string | null = null;
   for (const { hash, ...body } of receipts) {
@@ -89,7 +103,7 @@ export function parseBackup(data: string): BackupContents {
     if (!unique(records.entries.map(item => item.entry.id)) ||
         !unique(records.rules.map(item => item.id)) ||
         !unique(records.proposals.map(item => item.id)) ||
-        !validReceiptChain(records.receipts)) throw new Error('Invalid backup references');
+        !validHistory(records.entries) || !validReceiptChain(records.receipts)) throw new Error('Invalid backup references');
     return records;
   } catch {
     throw new UserError('This backup contains invalid bleib data.');

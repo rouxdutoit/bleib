@@ -1,6 +1,6 @@
 import styles from './design.css';
 import font from '../assets/fonts/inter-latin-variable.woff2';
-import { addedCard, card, complete, completeButton, pill, savedCard, shareCard, waitForCompletion } from './cards';
+import { aboutMeChip, card, complete, completeButton, pill, savedCard, shareCard, waitForCompletion } from './cards';
 import { copy, language, statusText } from './copy';
 import { TypedDraft } from './typed-draft';
 import { candidateFact } from './detect';
@@ -30,7 +30,10 @@ function initialize(signal: AbortSignal) {
   const controls = element('aside', '', 'surface quiet');
   controls.lang = language;
   controls.setAttribute('aria-label', copy.pageLabel);
-  shadow.append(controls);
+  const composerControl = element('div', '', 'composer-control');
+  composerControl.lang = language;
+  composerControl.hidden = true;
+  shadow.append(controls, composerControl);
   document.documentElement.append(host);
   host.showPopover?.();
   let typed = new TypedDraft();
@@ -45,6 +48,9 @@ function initialize(signal: AbortSignal) {
   let observedMemory: ReturnType<typeof memoryState> | undefined;
   let lastCapture = '';
   let awaitingDraft = false;
+  let shortcutAdd: (() => Promise<void>) | undefined;
+  let shortcutDraft: { editor: HTMLElement; text: string; at: string } | undefined;
+  let insertion: { editor: HTMLElement; prefix: string; tickets: string[] } | undefined;
   let activeOffer: { ticket: string; at: string } | undefined;
 
   const request = (action: string, values: Record<string, unknown> = {}) =>
@@ -61,6 +67,7 @@ function initialize(signal: AbortSignal) {
     activeOffer = undefined;
     if (offer?.at === location.href) void request('quiet-choice', { ticket: offer.ticket, mode: 'cancel', include: [] });
     awaitingDraft = false;
+    shortcutAdd = undefined;
     const route = destination(href);
     if (route && isMemorySettings(route)) {
       observedMemory = memoryState(route.site);
@@ -91,6 +98,8 @@ function initialize(signal: AbortSignal) {
       href = location.href;
       page = next;
       target = undefined;
+      insertion = undefined;
+      shortcutDraft = undefined;
       filled = false;
       attempted = '';
       lastCapture = '';
@@ -98,6 +107,28 @@ function initialize(signal: AbortSignal) {
       observedMemory = undefined;
       resting();
     } else if (route && isMemorySettings(route) && memoryState(route.site) !== observedMemory) resting();
+    positionChip();
+  }
+
+  function positionChip() {
+    composerControl.hidden = !insertion || !draft(insertion.editor).startsWith(insertion.prefix);
+    if (composerControl.hidden || !insertion) return;
+    const bounds = insertion.editor.getBoundingClientRect();
+    composerControl.hidden = bounds.bottom <= 0 || bounds.top >= innerHeight;
+    composerControl.style.left = Math.min(Math.max(8, bounds.left), innerWidth - 150) + 'px';
+    composerControl.style.top = Math.max(4, bounds.top - 30) + 'px';
+  }
+
+  function brief(node: HTMLElement, editor: HTMLElement) {
+    window.setTimeout(() => {
+      if (!node.isConnected || signal.aborted) return;
+      if (node.contains(shadow.activeElement) && shadow.activeElement?.matches(':focus-visible')) {
+        node.addEventListener('focusout', () => brief(node, editor), { once: true });
+        return;
+      }
+      if (node.contains(shadow.activeElement)) editor.focus({ preventScroll: true });
+      controls.replaceChildren();
+    }, 6000);
   }
 
   function sameDraft(editor: HTMLElement, original: string, at: string) {
@@ -115,12 +146,16 @@ function initialize(signal: AbortSignal) {
     const route = destination(at);
     if (!route || await providerTextAccess(route.site) !== 'allowed' || !sameDraft(editor, original, at)) return;
     if (result.state === 'saved' && result.id) {
-      controls.replaceChildren(savedCard(note, result.kind, async () => {
+      const saved = savedCard(note, result.kind, async () => {
         const outcome = await request('undo-save', { id: result.id });
         if (location.href === at && !signal.aborted) show(statusText(outcome.state), button(copy.use, manualFill));
-      }));
+      });
+      controls.replaceChildren(saved);
+      brief(saved, editor);
     } else if (result.state === 'duplicate') {
-      controls.replaceChildren(savedCard(note, result.kind));
+      const saved = savedCard(note, result.kind);
+      controls.replaceChildren(saved);
+      brief(saved, editor);
     } else if (result.state === 'confirm_save' && result.ticket) {
       confirmSave(editor, original, note, result.ticket, result.kind, at);
     } else if (['locked', 'unpaired', 'offline', 'host_missing'].includes(result.state)) {
@@ -139,6 +174,7 @@ function initialize(signal: AbortSignal) {
       complete(save);
       skip.remove();
       title.textContent = copy.savedTo;
+      brief(offer, editor);
     });
     const skip = button(copy.notNow, () => { resting(); editor.focus(); });
     const offer = card(copy.saveTitle, save, actions(pill(note, kind), skip));
@@ -167,50 +203,78 @@ function initialize(signal: AbortSignal) {
       return;
     }
     if (result.state === 'suggested' && result.ticket && result.pills?.length) {
-      const ticket = result.ticket;
-      activeOffer = { ticket, at };
-      const choose = (mode: string, include: number[] = []) => request('quiet-choice', { ticket, include, mode });
-      const dismiss = async () => {
-        activeOffer = undefined;
-        await choose('dismiss');
-        if (sameDraft(editor, original, at)) { resting(); editor.focus(); }
-      };
-      const release = async (include: number[], automatic = false) => {
-        if (!sameDraft(editor, original, at)) { resting(); return; }
-        const outcome = await choose(automatic ? 'automatic' : 'add', include);
-        if (await providerTextAccess(route.site) !== 'allowed' || !sameDraft(editor, original, at)) return;
-        return outcome;
-      };
-      if (result.automatic) {
-        const outcome = await release(result.pills.map(item => item.index), true);
-        if (!outcome) return;
-        if (outcome.state === 'released') {
-          const remove = insertChoice(editor, original, outcome);
-          if (remove) controls.replaceChildren(addedCard(remove, true));
-          return;
-        }
-      }
-      const offer = shareCard(providers[route.site].name, result.pills, async include => {
-        const outcome = await release(include);
-        if (!outcome) return;
-        if (outcome.state === 'approval_required' && outcome.grant_request_id) {
-          showApproval(outcome.grant_request_id, () => release(include), reply => {
-            if (!sameDraft(editor, original, at)) return;
-            const remove = insertChoice(editor, original, reply);
-            if (!remove) return;
-            controls.replaceChildren(offer.card);
-            offer.done({ remove, content: reply.content! });
-            offer.control.focus();
-          }, dismiss);
-          return;
-        }
-        const remove = insertChoice(editor, original, outcome);
-        return remove && { remove, content: outcome.content! };
-      }, index => { void choose('remove', [index]); }, () => { void dismiss(); });
-      awaitingDraft = true;
-      controls.replaceChildren(offer.card);
+      await offerChoice(route.site, editor, original, at, result);
     } else if (['locked', 'unpaired', 'offline', 'host_missing'].includes(result.state)) {
       show(statusText(result.state), button(copy.wallet, async () => { await request('wallet'); }));
+    }
+    if (shortcutDraft?.editor === editor && shortcutDraft.text === original) shortcutDraft = undefined;
+  }
+
+  async function offerChoice(site: NonNullable<ReturnType<typeof newChat>>['site'], editor: HTMLElement,
+    original: string, at: string, result: Reply) {
+    const ticket = result.ticket!;
+    activeOffer = { ticket, at };
+    const choose = (mode: string, include: number[] = []) => request('quiet-choice', { ticket, include, mode });
+    let expected = original;
+    const matches = () => sameDraft(editor, expected, at);
+    const dismiss = async () => {
+      activeOffer = undefined;
+      await choose('dismiss');
+      if (matches()) { resting(); editor.focus(); }
+    };
+    const release = async (include: number[], mode: string) => {
+      if (!matches() || activeOffer?.ticket !== ticket) { resting(); return; }
+      const outcome = await choose(mode, include);
+      if (await providerTextAccess(site) !== 'allowed' || !matches() || activeOffer?.ticket !== ticket) return;
+      return outcome;
+    };
+    let pills = result.pills!;
+    if (result.automaticIndices?.length) {
+      const auto = result.automaticIndices;
+      const outcome = await release(auto, 'automatic');
+      if (!outcome) return;
+      if (outcome.state !== 'released' || !insertChoice(editor, expected, outcome)) {
+        resting();
+        return;
+      }
+      expected = draft(editor);
+      pills = pills.filter(item => !auto.includes(item.index));
+    }
+    if (!pills.length) {
+      activeOffer = undefined;
+      controls.replaceChildren();
+      return;
+    }
+    const offer = shareCard(providers[site].name, pills, Boolean(result.first), async (include, mode) => {
+      const outcome = await release(include, mode);
+      if (!outcome) return;
+      if (outcome.state === 'approval_required' && outcome.grant_request_id) {
+        shortcutAdd = undefined;
+        showApproval(outcome.grant_request_id, () => release(include, mode), reply => {
+          if (!matches()) return;
+          const remove = insertChoice(editor, expected, reply);
+          if (!remove) return;
+          controls.replaceChildren(offer.card);
+          offer.done({ remove });
+          offer.control.focus();
+          brief(offer.card, editor);
+        }, dismiss);
+        return;
+      }
+      const remove = insertChoice(editor, expected, outcome);
+      if (!remove) return;
+      brief(offer.card, editor);
+      return { remove };
+    }, index => { void choose('remove', [index]); }, () => { void dismiss(); });
+    awaitingDraft = true;
+    shortcutAdd = offer.shortcut;
+    controls.replaceChildren(offer.card);
+    void request('share-hint').then(hint => {
+      if (hint.state === 'ready' && offer.card.isConnected) offer.hint(hint.value as Parameters<typeof offer.hint>[0]);
+    });
+    if (shortcutDraft?.editor === editor && shortcutDraft.text === original && shortcutDraft.at === at) {
+      shortcutDraft = undefined;
+      await offer.shortcut();
     }
   }
 
@@ -232,7 +296,7 @@ function initialize(signal: AbortSignal) {
 
   function insertChoice(editor: HTMLElement, original: string, result: Reply) {
     awaitingDraft = false;
-    activeOffer = undefined;
+    shortcutAdd = undefined;
     if (result.state !== 'released' || !result.content) {
       show(statusText(result.state));
       return;
@@ -250,22 +314,36 @@ function initialize(signal: AbortSignal) {
     if (focusedControl instanceof HTMLElement && focusedControl.isConnected && document.activeElement === editor) {
       focusedControl.focus({ preventScroll: true });
     }
-    return draftRemoval(editor, prefix);
+    const previous = insertion?.editor === editor && original.startsWith(insertion.prefix) ? insertion : undefined;
+    const tickets = [...(previous?.tickets ?? []), ...(result.undo ? [result.undo] : [])];
+    return showChip(editor, prefix + (previous?.prefix ?? ''), tickets);
   }
 
-  function draftRemoval(editor: HTMLElement, prefix: string) {
-    return () => {
+  function showChip(editor: HTMLElement, prefix: string, tickets: string[]) {
+    const added = { editor, prefix, tickets };
+    insertion = added;
+    const remove = () => {
+      if (insertion !== added || page.state !== 'chat' || page.editor !== editor || location.href !== href) return;
       const current = draft(editor);
       editing = true;
       const restored = current.startsWith(prefix) && undoPrefix(editor, current.slice(prefix.length), prefix);
       editing = false;
+      if (restored) for (const ticket of tickets) void request('undo-add', { ticket });
+      insertion = undefined;
+      positionChip();
+      resting();
       show(restored ? copy.draftRemoved : copy.changed, button(copy.use, manualFill));
     };
+    composerControl.replaceChildren(aboutMeChip(remove));
+    positionChip();
+    return remove;
   }
 
   function onInput(event: Event) {
     if (editing || page.state !== 'chat' || event.target !== page.editor ||
         event instanceof InputEvent && event.isComposing) return;
+    shortcutDraft = undefined;
+    if (insertion) positionChip();
     if (awaitingDraft) resting();
     if (!event.isTrusted) return;
     clearTimeout(timer);
@@ -299,13 +377,31 @@ function initialize(signal: AbortSignal) {
     const ok = prefix.endsWith('\n') && content.length <= 4096 && prependDraft(editor, '', content);
     editing = false;
     filled = ok;
-    if (ok) controls.replaceChildren(addedCard(draftRemoval(editor, prefix)));
+    if (ok) {
+      showChip(editor, prefix, []);
+      controls.replaceChildren();
+    }
     return ok;
   }
 
   const onMessage: Parameters<typeof chrome.runtime.onMessage.addListener>[0] = (message, sender, respond) => {
     if (!fromExtension(sender) || sender.tab) return;
-    void providerTextAccess().then(access => respond({ ok: access === 'allowed' && checkOrInsert(message) }), () => respond({ ok: false }));
+    void providerTextAccess().then(async access => {
+      if (access !== 'allowed' || signal.aborted) return respond({ ok: false });
+      if (message?.action === 'add-shortcut' && message.href === href && href === location.href) {
+        if (shortcutAdd) await shortcutAdd();
+        else if (page.state === 'chat') {
+          const text = typed.read(draft(page.editor), Date.now());
+          if (text && !candidateFact(text) && !filled) {
+            shortcutDraft = { editor: page.editor, text, at: href };
+            clearTimeout(timer);
+            await quietFill(page.editor, text, href);
+          }
+        }
+        return respond({ ok: true });
+      }
+      return respond({ ok: checkOrInsert(message) });
+    }).catch(() => respond({ ok: false }));
     return true;
   };
   chrome.runtime.onMessage.addListener(onMessage);
@@ -318,6 +414,7 @@ function initialize(signal: AbortSignal) {
   const listening = { capture: true, signal };
   document.addEventListener('keydown', event => {
     if (!event.isTrusted || page.state !== 'chat' || event.target !== page.editor || event.isComposing) return;
+    if (['Alt', 'Control', 'Meta', 'Shift'].includes(event.key)) return;
     typed.key(event.key, draft(page.editor), Date.now(), event.ctrlKey || event.metaKey || event.altKey);
   }, listening);
   document.addEventListener('input', onInput, listening);
@@ -325,6 +422,8 @@ function initialize(signal: AbortSignal) {
   document.addEventListener('change', () => { if (isMemorySettings(destination(location.href))) paint(); }, listening);
   window.addEventListener('hashchange', paint, { signal });
   window.addEventListener('popstate', paint, { signal });
+  window.addEventListener('scroll', positionChip, { signal, capture: true });
+  window.addEventListener('resize', positionChip, { signal });
   signal.addEventListener('abort', () => {
     clearTimeout(timer);
     clearTimeout(repaint);

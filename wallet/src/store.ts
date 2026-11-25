@@ -266,8 +266,12 @@ export class Store {
 
   async backup() {
     await this.verifyReceipts();
-    const entries = await Promise.all([...this.entries.values()].filter(entry => !entry.supersededBy)
-      .map(async entry => ({ entry, markdown: await this.readEntry(entry) })));
+    const active = [...this.entries.values()].filter(entry => !entry.supersededBy).map(entry => entry.id);
+    const history = withPredecessors(this.entries.values(), active);
+    const entries = await Promise.all([...history].map(async id => {
+      const entry = this.entries.get(id)!;
+      return { entry, markdown: await this.readEntry(entry) };
+    }));
     const data: BackupContents = { entries, receipts: [...this.receipts.values()], rules: [...this.rules.values()],
       proposals: [...this.proposals.values()].filter(proposal => !proposal.status), privateKinds: [...this.privateKinds] };
     return createBackup(this.identity, this.recipient, JSON.stringify(data));
@@ -282,8 +286,8 @@ export class Store {
     const target = new Store(directory, identity, envelope.recipient);
     try {
       for (const { entry, markdown } of entries) {
-        const { sourceId, kind, title, sensitive, ownerOnly, slot, captureSlot } = entry;
-        const restored = await target.putEntry({ sourceId, kind, title, sensitive, ownerOnly, slot, captureSlot,
+        const { sourceId, kind, title, sensitive, ownerOnly, alwaysAdd, slot, captureSlot, supersededBy } = entry;
+        const restored = await target.putEntry({ sourceId, kind, title, sensitive, ownerOnly, alwaysAdd, slot, captureSlot, supersededBy,
           id: entry.id, version: entry.version }, markdown);
         await target.commit({ entries: [restored] });
       }
