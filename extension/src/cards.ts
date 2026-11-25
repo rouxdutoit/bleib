@@ -85,6 +85,7 @@ export function shareCard(name: string, suggestions: SuggestedPill[], first: boo
   footer.classList.add('share-footer');
   const privacy = element('p', '', 'share-privacy secondary');
   const always = completeButton(copy.alwaysAdd(name), copy.alwaysOn, async () => activate('introduce', always));
+  always.classList.add('first-share-action');
   const control = completeButton(copy.add, copy.added, async () => activate('once', control));
   const completion = element('div', '', 'share-completion');
   completion.setAttribute('role', 'status');

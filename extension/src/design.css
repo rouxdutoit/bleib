@@ -148,7 +148,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
-.chat-title-text { color: var(--secondary); }
+.chat-title-text { color: var(--secondary); min-inline-size: 0; overflow-wrap: anywhere; }
+.chat-card:has(> .first-share-action:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+.chat-card .first-share-action { min-inline-size: 0; padding-block: 5px; line-height: 1.25; }
 .share-completion:empty, .share-privacy:empty { display: none; }
 .share-completion { justify-self: start; }
 .share-completion button { border-radius: 999px; }

@@ -498,6 +498,12 @@ async function automaticAndShortcut(t, locale) {
   await editor.pressSequentially(draft);
   const action = first.getByRole('button', { name: mode, exact: true });
   await action.waitFor();
+  assert.equal(await action.evaluate(node => {
+    const label = node.parentElement.querySelector('.chat-title-text');
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    return [...range.getClientRects()].every(rect => rect.right <= node.getBoundingClientRect().left);
+  }), true, 'the localized question must fit beside the first-share action');
   await screenshot(first, locale, 'light', 'first-share');
   const before = await action.boundingBox();
   await action.press('Enter');
