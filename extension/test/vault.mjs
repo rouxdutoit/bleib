@@ -372,12 +372,14 @@ async function passkeyFallback(browser, locale, cancel = false) {
   cases++;
 }
 
-async function proveFileAction(page, substitute) {
-  const action = { action: 'owner-file', file: 'export-all', language: 'en' };
-  const digest = createHash('sha256').update(JSON.stringify(action)).digest('hex');
-  const { value: challenge } = await owner(page, { action: 'vault-passkey-challenge', digest });
+async function provePasskeyAction(page, action, { afterChallenge, substitute, replay = false } = {}) {
   const { value: { passkey } } = await owner(page, { action: 'vault-status' });
-  return page.evaluate(async ({ action, challenge, passkey, substitute }) => {
+  const digest = createHash('sha256').update(JSON.stringify(action)).digest('hex');
+  const { state, value: challenge } = await owner(page, { action: 'vault-passkey-challenge', digest,
+    unlock: action.action === 'vault-passkey-unlock' });
+  assert.equal(state, 'owner_ok');
+  await afterChallenge?.();
+  return page.evaluate(async ({ action, challenge, passkey, substitute, replay }) => {
     const id = Uint8Array.from(atob(passkey.id.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0));
     const credential = await navigator.credentials.get({ publicKey: {
       challenge: new Uint8Array(challenge), userVerification: 'required', allowCredentials: [{ type: 'public-key', id }],
@@ -389,14 +391,53 @@ async function proveFileAction(page, substitute) {
       const proof = { id: credential.id, clientData: [...new Uint8Array(clientDataJSON)],
         authenticatorData: [...new Uint8Array(authenticatorData)], signature: [...new Uint8Array(signature)], prf: [...prf] };
       try {
-        const first = await window.bleibFixtureOwner({ ...action, file: substitute ? 'export-receipts' : action.file, proof });
+        const first = await window.bleibFixtureOwner({ ...(substitute ?? action), proof });
+        if (!replay) return [first.state];
         const retryAt = (await chrome.storage.session.get('vaultProofThrottle')).vaultProofThrottle?.retryAt ?? 0;
         await new Promise(resolve => setTimeout(resolve, Math.max(0, retryAt - Date.now() + 25)));
-        const replay = await window.bleibFixtureOwner({ ...action, proof });
-        return [first.state, replay.state];
+        const repeated = await window.bleibFixtureOwner({ ...action, proof });
+        return [first.state, repeated.state];
       } finally { proof.prf.fill(0); }
     } finally { prf.fill(0); }
-  }, { action, challenge, passkey, substitute });
+  }, { action, challenge, passkey, substitute, replay });
+}
+
+async function passkeyChallengesAcrossWake(page, cdp) {
+  const action = { action: 'vault-passkey-unlock' };
+  const worker = await background(page.context());
+  await command(page, { action: 'lock' });
+  await cdp.send('ServiceWorker.enable');
+  const started = Date.now();
+  assert.deepEqual(await provePasskeyAction(page, action, { afterChallenge: async () => {
+    await worker.evaluate(() => { globalThis.bleibPasskeyWakeProbe = true; });
+    await cdp.send('ServiceWorker.stopAllWorkers');
+  } }), ['owner_ok']);
+  assert.equal(await worker.evaluate(() => globalThis.bleibPasskeyWakeProbe), undefined);
+  assert.equal((await owner(page, { action: 'vault-status' })).value.unlocked, true);
+  cases++;
+
+  await command(page, { action: 'lock' });
+  assert.deepEqual(await provePasskeyAction(page, action, { afterChallenge: () => page.evaluate(async started => {
+    const { vaultPasskeyChallenges } = await chrome.storage.session.get('vaultPasskeyChallenges');
+    const [ticket] = Object.values(vaultPasskeyChallenges);
+    if (ticket.expires < started + 120_000 || ticket.expires > Date.now() + 120_000) throw new Error('Unexpected challenge lifetime');
+    ticket.expires = Date.now() - 1;
+    await chrome.storage.session.set({ vaultPasskeyChallenges });
+  }, started) }), ['passkey_failed']);
+  assert.deepEqual(await page.evaluate(() => chrome.storage.session.get('vaultPasskeyChallenges')), {});
+  await waitForProofThrottle(page);
+  cases++;
+
+  assert.deepEqual(await provePasskeyAction(page, action, { afterChallenge: async () => {
+    await command(page, { action: 'lock' });
+    assert.deepEqual(await page.evaluate(() => chrome.storage.session.get('vaultPasskeyChallenges')), {});
+  } }), ['passkey_failed']);
+  assert.equal((await owner(page, { action: 'vault-status' })).value.unlocked, false);
+  await waitForProofThrottle(page);
+  await page.reload();
+  await page.getByRole('button', { name: labels['en-US'].passkeyUnlock, exact: true }).click();
+  await page.getByRole('navigation').waitFor();
+  cases++;
 }
 
 async function waitForProofThrottle(page) {
@@ -470,15 +511,21 @@ async function passkeyOwnerActions(flow) {
   await page.locator('summary').filter({ hasText: /^Export$/u }).click();
   await page.getByRole('button', { name: 'Export everything', exact: true }).click();
   assert.equal(await dialog.getByLabel('Passphrase', { exact: true }).count(), 0);
+  await passkeyChallengesAcrossWake(page, cdp);
   const markdown = await download(page, 'Export everything', join(root, 'passkey-export.md'), dialog);
   assert.match(markdown.toString(), /^# bleib\n/u);
   await dialog.getByRole('button', { name: 'Exported', exact: true }).waitFor();
   await page.keyboard.press('Escape');
   cases += 2;
 
-  assert.deepEqual(await proveFileAction(page, false), ['owner_ok', 'passkey_failed']);
+  const action = { action: 'owner-file', file: 'export-all', language: 'en' };
+  assert.deepEqual(await provePasskeyAction(page, action, {
+    afterChallenge: () => cdp.send('ServiceWorker.stopAllWorkers'), replay: true,
+  }), ['owner_ok', 'passkey_failed']);
   await waitForProofThrottle(page);
-  assert.deepEqual(await proveFileAction(page, true), ['passkey_failed', 'passkey_failed']);
+  assert.deepEqual(await provePasskeyAction(page, action, {
+    substitute: { ...action, file: 'export-receipts' }, replay: true,
+  }), ['passkey_failed', 'passkey_failed']);
   await waitForProofThrottle(page);
   await page.getByText('How your bleib opens', { exact: true }).click();
   assert.equal(await page.getByRole('button', { name: 'Remove passkey', exact: true }).count(), 0);

@@ -8,6 +8,7 @@ import { openPicker } from './browser-picker';
 import { BrowserStore, passkeyAccess, type WrapAccess } from './vault-store';
 import { readRoot, vaultPersistence, type VaultRoot } from './vault-db';
 import { unwrap, type Wrappers } from './vault-crypto';
+import { PasskeyActions } from './vault-passkey-actions';
 import type { Site } from './providers';
 
 type Session = { id: string; identity: string; expires: number; generation: string; viaRecovery?: boolean };
@@ -26,6 +27,7 @@ export const memoryStorage = chrome.storage.session;
 const trusted = FIREFOX ? Promise.resolve() : memoryStorage.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' }) ?? Promise.resolve();
 
 export class BrowserVault {
+  readonly passkeys = new PasskeyActions(trusted.then(() => memoryStorage));
   private active?: Session;
   private wallet = new WalletCore('', {
     unlock: async () => { throw new UserError('proof_failed'); },
@@ -35,7 +37,7 @@ export class BrowserVault {
     if (!this.active) return;
     closeModels();
     this.active = undefined;
-    void memoryStorage.remove(sessionKey).catch(() => {});
+    void Promise.all([memoryStorage.remove(sessionKey), this.passkeys.clear()]).catch(() => {});
   } });
 
   async recovery() {
@@ -58,12 +60,14 @@ export class BrowserVault {
       passkey: passkey && { id: passkey.id, evaluation: passkey.evaluation, algorithm: passkey.algorithm, publicKey: passkey.publicKey } };
   }
 
-  private async activate(id: string, identity: string, expires = Date.now() + life, generation: string = crypto.randomUUID(), viaRecovery = false) {
-    await this.lock();
+  private async activate(id: string, identity: string, expires = Date.now() + life, generation?: string, viaRecovery = false) {
+    // Resuming after a worker restart preserves the generation and its outstanding proof.
+    if (generation === undefined) await this.lock();
+    else await this.closeSession();
     const store = await BrowserStore.resume(identity, id);
     await this.wallet.resume(store, expires);
     if (!(await this.wallet.ownerStatus()).unlocked) throw new UserError('owner_locked');
-    this.active = { id, identity, expires, generation, viaRecovery };
+    this.active = { id, identity, expires, generation: generation ?? crypto.randomUUID(), viaRecovery };
     try {
       await trusted;
       await memoryStorage.set({ [sessionKey]: this.active });
@@ -100,11 +104,16 @@ export class BrowserVault {
     }
   }
 
-  async lock() {
+  private async closeSession() {
     this.active = undefined;
     closeModels();
     await memoryStorage.remove(sessionKey);
     await this.wallet.lock();
+  }
+
+  async lock() {
+    try { await this.closeSession(); }
+    finally { await this.passkeys.clear(); }
   }
 
   private async verify<T>(work: () => Promise<T>) {

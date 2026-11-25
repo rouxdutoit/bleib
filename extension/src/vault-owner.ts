@@ -8,7 +8,7 @@ import { completedDownload, localDownloadUrl, validDownloadId } from './vault-do
 import { passkeyBytes } from './passkey-proof';
 import { readRoot, type VaultRoot } from './vault-db';
 import { passkeyAccess, passphraseAccess } from './vault-store';
-import { clearPasskeyProof, PasskeyActions, registeredPasskey } from './vault-passkey-actions';
+import { clearPasskeyProof, registeredPasskey } from './vault-passkey-actions';
 import { memoryStorage, recoveryIdentity, type BrowserVault } from './vault-session';
 
 const phrase = (value: unknown) => {
@@ -51,7 +51,6 @@ const backupKey = 'vaultBackupDownload';
 type PendingBackup = { ticket: string; caller: string; expires: number; generation: string; first: boolean; url?: string; kitUrl?: string };
 
 export class VaultOwner {
-  private readonly passkeys = new PasskeyActions();
   constructor(private readonly vault: BrowserVault) {}
 
   private async root() {
@@ -67,7 +66,7 @@ export class VaultOwner {
 
   private signedProof(root: VaultRoot, message: Record<string, unknown>, caller: string, unlock = false) {
     const generation = unlock ? undefined : this.vault.backupGeneration();
-    return () => this.passkeys.consume(caller, root, message, generation);
+    return () => this.vault.passkeys.consume(caller, root, message, generation);
   }
 
   private provePasskey(root: VaultRoot, message: Record<string, unknown>, caller: string) {
@@ -112,7 +111,6 @@ export class VaultOwner {
         if (!passkey?.publicKey) return reply('last_unlock_method');
         await this.vault.changeAccess(root, identity, async () => ({ passkey }));
     }
-    this.passkeys.clear();
     return ok();
   }
 
@@ -214,7 +212,7 @@ export class VaultOwner {
         if (FIREFOX) return reply('invalid');
         const unlock = message.unlock === true;
         const root = unlock ? await this.root() : await this.unlockedRoot();
-        return ok(this.passkeys.start(caller, message.digest, root, unlock ? undefined : this.vault.backupGeneration()));
+        return ok(await this.vault.passkeys.start(caller, message.digest, root, unlock ? undefined : this.vault.backupGeneration()));
       }
       case 'vault-passkey-unlock': return FIREFOX ? reply('invalid') : this.passkeyUnlock(message, caller);
       case 'vault-passkey-enroll':
@@ -227,7 +225,6 @@ export class VaultOwner {
           return reply('invalid');
         }
         await this.vault.eraseWithPasskey(root, this.signedProof(root, message, caller));
-        this.passkeys.clear();
         await memoryStorage.remove(backupKey);
         return ok();
       }
@@ -249,7 +246,6 @@ export class VaultOwner {
       return ok();
     }
     if (cmd.action === 'lock') {
-      this.passkeys.clear();
       await memoryStorage.remove(backupKey);
       await this.vault.lock();
       return ok();

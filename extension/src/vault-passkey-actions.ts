@@ -1,36 +1,68 @@
 import { UserError } from '../../wallet/src/domain';
 import { randomBytes } from '../../wallet/src/primitives';
-import { actionDigest, credentialId, passkeyAlgorithm, passkeyBytes, passkeyPublicKey, verifyAssertion } from './passkey-proof';
+import { actionDigest, credentialId, passkeyAlgorithm, passkeyBytes, passkeyChallengeLifetime, passkeyPublicKey, verifyAssertion } from './passkey-proof';
 import type { RegisteredPasskey } from './vault-crypto';
 import type { VaultRoot } from './vault-db';
 
-type Challenge = { bytes: Uint8Array<ArrayBuffer>; digest: string; id: string; generation?: string; expires: number };
+type Challenge = { bytes: number[]; digest: string; id: string; generation?: string; expires: number };
+type Pending = Record<string, Challenge>;
+const challengeKey = 'vaultPasskeyChallenges';
 
 export class PasskeyActions {
-  private pending = new Map<string, Challenge>();
+  private queue = Promise.resolve();
 
-  clear() { this.pending.clear(); }
+  constructor(private readonly storage: Promise<chrome.storage.SessionStorageArea>) {}
 
-  start(caller: string, digest: unknown, root: VaultRoot, generation?: string) {
+  private serial<T>(work: (storage: chrome.storage.SessionStorageArea) => Promise<T>) {
+    // Wallet expiry can clear challenges outside the background message queue.
+    const run = this.queue.then(async () => work(await this.storage));
+    this.queue = run.then(() => {}, () => {});
+    return run;
+  }
+
+  private async read(storage: chrome.storage.SessionStorageArea): Promise<Pending> {
+    return (await storage.get<{ [challengeKey]?: Pending }>(challengeKey))[challengeKey] ?? {};
+  }
+
+  private write(storage: chrome.storage.SessionStorageArea, pending: Pending) {
+    return Object.keys(pending).length ? storage.set({ [challengeKey]: pending }) : storage.remove(challengeKey);
+  }
+
+  clear() {
+    return this.serial(storage => storage.remove(challengeKey));
+  }
+
+  async start(caller: string, digest: unknown, root: VaultRoot, generation?: string) {
     if (!root.wrappers.passkey?.publicKey || typeof digest !== 'string' || !/^[a-f0-9]{64}$/u.test(digest)) {
       throw new UserError('passkey_failed');
     }
-    const now = Date.now();
-    for (const [caller, challenge] of this.pending) if (challenge.expires <= now) this.pending.delete(caller);
-    if (this.pending.size >= 32 && !this.pending.has(caller)) throw new UserError('unavailable');
-    const bytes = randomBytes(32);
-    this.pending.set(caller, { bytes, digest, id: root.id, generation, expires: now + 60_000 });
-    return [...bytes];
+    return this.serial(async storage => {
+      const pending = await this.read(storage);
+      const now = Date.now();
+      for (const [key, challenge] of Object.entries(pending)) if (challenge.expires <= now) delete pending[key];
+      if (Object.keys(pending).length >= 32 && !pending[caller]) throw new UserError('unavailable');
+      const bytes = [...randomBytes(32)];
+      pending[caller] = { bytes, digest, id: root.id, generation, expires: now + passkeyChallengeLifetime };
+      await this.write(storage, pending);
+      return bytes;
+    });
   }
 
-  consume(caller: string, root: VaultRoot, message: Record<string, unknown>, generation?: string) {
-    const ticket = this.pending.get(caller);
-    this.pending.delete(caller);
+  async consume(caller: string, root: VaultRoot, message: Record<string, unknown>, generation?: string) {
+    const ticket = await this.serial(async storage => {
+      const pending = await this.read(storage);
+      const ticket = pending[caller];
+      if (ticket) {
+        delete pending[caller];
+        await this.write(storage, pending);
+      }
+      return ticket;
+    });
     const { proof, ...action } = message;
     const key = root.wrappers.passkey;
     if (!ticket || !key?.publicKey || ticket.expires <= Date.now() || ticket.id !== root.id ||
         ticket.generation !== generation || ticket.digest !== actionDigest(action)) throw new UserError('passkey_failed');
-    return verifyAssertion(key, ticket.bytes, proof);
+    return verifyAssertion(key, passkeyBytes(ticket.bytes, 32), proof);
   }
 }
 

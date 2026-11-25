@@ -1,5 +1,5 @@
 import { randomBytes } from '../../wallet/src/primitives';
-import { actionDigest, checkAuthenticatorData, checkClientData, passkeyAlgorithm, type Assertion } from './passkey-proof';
+import { actionDigest, checkAuthenticatorData, checkClientData, passkeyAlgorithm, passkeyChallengeLifetime, type Assertion } from './passkey-proof';
 import { ownerMessage } from './owner-transport';
 import type { RegisteredPasskey } from './vault-crypto';
 
@@ -29,7 +29,7 @@ function decode(id: string) {
 }
 
 async function assertion({ id, evaluation }: RegisteredPasskey, challenge: Uint8Array<ArrayBuffer>, signal?: AbortSignal): Promise<Assertion> {
-  const credential = await navigator.credentials.get({ signal, publicKey: { challenge, timeout: 45_000, userVerification: 'required',
+  const credential = await navigator.credentials.get({ signal, publicKey: { challenge, timeout: passkeyChallengeLifetime, userVerification: 'required',
     allowCredentials: [{ id: decode(id), type: 'public-key' }],
     extensions: { prf: { eval: { first: new Uint8Array(evaluation) } } },
   } });

@@ -2,6 +2,8 @@ import { base64url, sha256, utf8 } from '../../wallet/src/primitives';
 import { canonical, UserError } from '../../wallet/src/domain';
 import type { PasskeyAlgorithm, RegisteredPasskey } from './vault-crypto';
 
+export const passkeyChallengeLifetime = 120_000;
+
 export type Assertion = {
   id: string;
   clientData: number[];

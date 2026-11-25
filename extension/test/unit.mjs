@@ -680,3 +680,27 @@ test('passkey assertions verify the pinned key, challenge, origin, RP and user v
     else globalThis.location = originalLocation;
   }
 });
+
+test('passkey challenge capacity and caller slots survive a fresh worker instance', async () => {
+  const { outputFiles } = await build({ entryPoints: [new URL('../src/vault-passkey-actions.ts', import.meta.url).pathname],
+    bundle: true, platform: 'node', format: 'esm', write: false });
+  const { PasskeyActions } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+  const state = {};
+  const storage = Promise.resolve({
+    get: async key => ({ [key]: structuredClone(state[key]) }),
+    set: async values => Object.assign(state, structuredClone(values)),
+    remove: async key => { delete state[key]; },
+  });
+  const root = { id: 'test-vault', wrappers: { passkey: { publicKey: [1] } } };
+  const digest = 'a'.repeat(64);
+  const actions = new PasskeyActions(storage);
+  const original = await actions.start('0:document', digest, root);
+  for (let i = 1; i < 32; i++) await actions.start(`${i}:document`, digest, root);
+  const restarted = new PasskeyActions(storage);
+  await assert.rejects(restarted.start('0:other-document', digest, root), /unavailable/u);
+  assert.notDeepEqual(await restarted.start('0:document', digest, root), original);
+  state.vaultPasskeyChallenges['1:document'].expires = Date.now() - 1;
+  assert.equal((await restarted.start('0:other-document', digest, root)).length, 32);
+  assert.equal(Object.keys(state.vaultPasskeyChallenges).length, 32);
+  assert.equal(state.vaultPasskeyChallenges['1:document'], undefined);
+});
