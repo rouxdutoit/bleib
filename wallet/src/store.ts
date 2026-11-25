@@ -16,6 +16,8 @@ const rotatedData = (home: string) => join(home, 'rotated-data');
 const readEnvelope = async (home: string) => parseEnvelope(await readFile(walletFile(home), 'utf8'));
 const dataName = /^data-[0-9a-f-]{36}$/;
 const journalName = /^journal-[0-9a-f-]{36}$/u;
+const entryFileName = /^[0-9a-f-]{36}\.[1-9]\d*\.[0-9a-f-]{36}\.md\.age$/u;
+const entryFileId = (file: string) => file.replace(/^\./u, '').split('.')[0]!;
 const journalStateFile = 'journal-state.age';
 const originalData = (name: string) =>
   ['entries', 'journal', 'receipt-head.age', journalStateFile].includes(name) || journalName.test(name);
@@ -205,7 +207,8 @@ const receiptHeadSchema = z.object({
   count: z.number().int().nonnegative(), hash: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
 }).strict();
 type ReceiptHead = z.infer<typeof receiptHeadSchema>;
-const journalStateSchema = z.strictObject({ directory: z.string().regex(journalName), remove: z.array(z.uuid()) });
+const journalStateSchema = z.strictObject({ directory: z.string().regex(journalName), remove: z.array(z.uuid()),
+  removeFiles: z.array(z.string().regex(entryFileName)).optional() });
 type BeforeCommit = (change: Readonly<Change>) => void;
 
 export class Store {
@@ -527,17 +530,18 @@ export class Store {
       name !== this.#journal && (name === 'journal' || journalName.test(name)));
     for (const name of retired) await rm(join(this.home, name), { recursive: true, force: true });
     if (retired.length) await syncDirectory(this.home);
-    if (!state?.remove.length) return;
+    if (!state || (!state.remove.length && !state.removeFiles?.length)) return;
     const ids = new Set(state.remove);
+    const obsolete = new Set(state.removeFiles);
     const folder = join(this.home, 'entries');
     for (const file of await readdir(folder)) {
-      if (ids.has(file.replace(/^\./u, '').split('.')[0]!)) await rm(join(folder, file), { force: true });
+      if (ids.has(entryFileId(file)) || obsolete.has(file)) await rm(join(folder, file), { force: true });
     }
     await syncDirectory(folder);
-    await this.publishJournalState({ ...state, remove: [] });
+    await this.publishJournalState({ directory: state.directory, remove: [] });
   }
 
-  private snapshot(remove: Set<string>): Change {
+  private snapshot(remove: Set<string>) {
     const pending = [...this.#deleted].filter(([id]) => !remove.has(id));
     const proposals = [...this.proposals.values()].filter(item => {
       const source = this.#proposalEntries.get(item.id);
@@ -555,23 +559,37 @@ export class Store {
         .map(([proposalId, entryId]) => ({ proposalId, entryId })),
       memoryChanges: [...this.memoryChanges.values()].filter(event => !remove.has(event.entry.id) && !remove.has(event.previous?.id ?? '')),
       receipts: [...this.receipts.values()], reviewShownAt: this.reviewShownAt, privateKinds: [...this.privateKinds],
-    };
+    } satisfies Change;
   }
 
-  async purgeDeletions(now: number) {
+  private deletionsDue(now: number) {
     // Old compactions could leave predecessors pointing to a head that had already been purged.
     const orphaned = [...this.entries.values()].filter(({ supersededBy }) =>
       supersededBy && supersededBy !== 'undone' && !this.entries.has(supersededBy)).map(({ id }) => id);
     const remove = withPredecessors(this.entries.values(), orphaned);
     for (const { entries, expires } of this.#deleted.values()) {
-      if (expires <= now) for (const entry of entries) remove.add(entry.id);
+      if (expires > now) continue;
+      for (const entry of entries) remove.add(entry.id);
     }
-    if (!remove.size) return;
+    return remove;
+  }
+
+  private async obsoleteEntryFiles(entries: Entry[], remove: Set<string>) {
+    // Pending proposals store their own text. The snapshot holds all the file references needed to resume.
+    const keep = new Set(entries.map(entry => entry.file));
+    return (await readdir(join(this.home, 'entries'))).filter(file =>
+      entryFileName.test(file) && !keep.has(file) && !remove.has(entryFileId(file)));
+  }
+
+  async purgeDeletions(now: number) {
+    const remove = this.deletionsDue(now);
+    const change = this.snapshot(remove);
+    const removeFiles = await this.obsoleteEntryFiles(change.entries, remove);
+    if (!remove.size && !removeFiles.length) return;
     await this.verifyReceipts();
-    const state = { directory: `journal-${randomUUID()}`, remove: [...remove] };
+    const state = { directory: `journal-${randomUUID()}`, remove: [...remove], removeFiles };
     const target = new Store(this.home, this.identity, this.recipient);
     target.#journal = state.directory;
-    const change = this.snapshot(remove);
     try {
       await mkdir(join(this.home, state.directory), { mode: 0o700 });
       await target.commit(change, false);

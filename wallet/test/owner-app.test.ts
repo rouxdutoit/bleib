@@ -257,6 +257,7 @@ it.each(['expiry', 'lock', 'restart'])('purges the whole superseded chain on %s'
   const [berlin, munich, paris] = await saveResidenceChain();
   await owner({ action: 'edit', id: berlin!.id, version: berlin!.version, kind: 'location',
     title: berlin!.title, body: 'I used to live in Berlin', sensitive: true });
+  const berlinEdit = await owner({ action: 'entry', id: berlin!.id }) as Entry;
   let version = paris!.version;
   if (boundary === 'restart') {
     await daemon.close();
@@ -264,7 +265,7 @@ it.each(['expiry', 'lock', 'restart'])('purges the whole superseded chain on %s'
     // The head-only tombstone is also the format written by older wallets.
     await store.commit({ deletions: [{ id: paris!.id, expires: now + 10 * 60_000 }] });
     store.close();
-    expect(await stat(join(home, 'entries', berlin!.file))).toBeDefined();
+    expect(await stat(join(home, 'entries', berlinEdit.file))).toBeDefined();
     daemon = await startDaemon(home, { idleMs: 120 * 60_000, now: () => now });
     await owner({ action: 'unlock', passphrase });
   } else {
@@ -335,7 +336,10 @@ it('purges all versions and approval text after ten minutes while preserving rec
   expect(await versions()).toHaveLength(2);
   now += 60_000;
   const second = (await entries())[0]!;
-  const pending = await owner({ action: 'delete', id: second.id, version: second.version }) as { token: string };
+  await owner({ action: 'edit', id: second.id, version: second.version, kind: second.kind,
+    title: second.title, body: 'Updated note still within its Undo window.', sensitive: second.sensitive });
+  const secondEdit = (await entries()).find(item => item.id === second.id)!;
+  const pending = await owner({ action: 'delete', id: second.id, version: secondEdit.version }) as { token: string };
   now += 9 * 60_000;
   await expect(owner({ action: 'undo-delete', token })).rejects.toThrow('no longer');
   expect(await versions()).toEqual([]);
@@ -343,10 +347,61 @@ it('purges all versions and approval text after ten minutes while preserving rec
   expect(journal).not.toContain(title);
   expect(journal).not.toContain(secret);
   expect(journal).not.toContain(record.title);
+  await expect(stat(join(home, 'entries', second.file))).rejects.toMatchObject({ code: 'ENOENT' });
+  await expect(stat(join(home, 'entries', secondEdit.file))).resolves.toBeDefined();
   await owner({ action: 'unlock', passphrase });
   await owner({ action: 'undo-delete', token: pending.token });
+  await expect(owner({ action: 'entry', id: second.id })).resolves.toMatchObject({ body: 'Updated note still within its Undo window.' });
   expect(await owner({ action: 'receipts' })).toEqual(receipts);
   expect(await owner({ action: 'verify-receipts' })).toMatchObject({ count: 1 });
+});
+
+it('compacts older edit versions on lock and keeps pending proposals and exact receipts', async () => {
+  const tool = await connect('Edit AI', 'local');
+  await owner({ action: 'approve', id: await approvalFor(tool), choice: 'once' });
+  await daemon.wallet.ask(tool, ask);
+  const receipts = await owner({ action: 'receipts' });
+  const entry = (await entries()).find(item => item.kind === 'preferences')!;
+  const latest = 'I prefer mint tea.';
+  for (const [offset, body] of ['I prefer oolong tea.', latest].entries()) {
+    await owner({ action: 'edit', id: entry.id, version: entry.version + offset, kind: entry.kind,
+      title: body, body, sensitive: false });
+  }
+  await owner({ action: 'paste', provider: 'Gemini', body: 'I prefer cinnamon tea.' });
+  const listVersions = async () => (await readdir(join(home, 'entries'))).filter(name => name.startsWith(entry.id));
+  expect(await listVersions()).toHaveLength(3);
+  await owner({ action: 'lock' });
+  await owner({ action: 'unlock', passphrase });
+  const current = await owner({ action: 'entry', id: entry.id }) as Entry & { body: string };
+  expect(current).toMatchObject({ body: latest, version: entry.version + 2 });
+  expect(await listVersions()).toEqual([current.file]);
+  expect(await daemon.wallet.proposals()).toMatchObject([{ content: 'I prefer cinnamon tea.' }]);
+  expect(await owner({ action: 'receipts' })).toEqual(receipts);
+  expect(await owner({ action: 'verify-receipts' })).toMatchObject({ count: 1 });
+});
+
+it('retries obsolete version cleanup after an interrupted compaction', async () => {
+  const [entry] = await entries();
+  await daemon.close();
+  const store = await Store.unlock(home, passphrase);
+  const updated = await store.putEntry({ ...entry!, version: entry!.version + 1 }, 'Current note');
+  await store.commit({ entries: [updated] });
+  const stale = join(home, 'entries', entry!.file);
+  const bytes = await readFile(stale);
+  await rm(stale);
+  await mkdir(stale);
+  await expect(store.purgeDeletions(now)).rejects.toMatchObject({ code: 'ERR_FS_EISDIR' });
+  store.close();
+  await rm(stale, { recursive: true });
+  await writeFile(stale, bytes);
+  const restarted = await Store.unlock(home, passphrase);
+  try {
+    await expect(stat(stale)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(restarted.entries.get(updated.id)).toEqual(updated);
+    await expect(restarted.readEntry(updated)).resolves.toBe('Current note');
+  } finally {
+    restarted.close();
+  }
 });
 
 it('purges removals on owner lock and daemon shutdown', async () => {
