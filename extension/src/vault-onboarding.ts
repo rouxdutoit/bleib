@@ -4,7 +4,7 @@ import { ownerMessage } from './owner-transport';
 import { downloadFile, fileBase64, saveKit } from './vault-files';
 import { vaultCopy } from './vault-copy';
 import { mark, type SymbolName } from './card-icons';
-import { ownerIcon, textPair } from './owner-layout';
+import { iconTile, ownerIcon, textPair } from './owner-layout';
 import { requestVaultPersistence, type vaultPersistence } from './vault-db';
 
 export type VaultStatus = { phase: 'new' | 'recovery' | 'ready' | 'storage_lost'; unlocked: boolean;
@@ -122,7 +122,7 @@ export function welcome(view: OwnerView, lost: boolean, onCreate: (kit: string) 
   return panel;
 }
 
-export function establishRecovery(view: OwnerView, kit?: string) {
+export function establishRecovery(view: OwnerView, persistence: VaultStatus['storagePersistence'], kit?: string) {
   const copy = vaultCopy(view.language);
   const output = alert();
   const panel = setupPanel(copy.firstBackup);
@@ -162,7 +162,9 @@ export function establishRecovery(view: OwnerView, kit?: string) {
     return result;
   }, output, () => advance(copy.recoveryTitle, 'lock', copy.backupHelp, recovery));
   backup.classList.add('full-width');
-  panel.append(element('p', copy.backupHelp), backup, output);
+  const storage = element('div', '', 'owner-cell');
+  storage.append(iconTile('lock'), textPair(copy.storageTitle, copy.storage[persistence]));
+  panel.append(element('p', copy.backupHelp), storage, backup, output);
   return panel;
 }
 

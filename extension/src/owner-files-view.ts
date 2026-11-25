@@ -198,8 +198,7 @@ function recoveryControl(view: OwnerView, enroll = false) {
       proof.value = '';
       if (enroll) return usePasskey(undefined, passphrase);
       const response = await ownerMessage({ action: 'vault-recovery-kit', passphrase });
-      if (response.state === 'owner_ok') saveKit((response.value as { kit: string }).kit);
-      return response;
+      return response.state === 'owner_ok' ? saveKit((response.value as { kit: string }).kit) : response;
     }, output);
     return [field(view.copy.passphrase, proof), actions(action), output];
   }); });

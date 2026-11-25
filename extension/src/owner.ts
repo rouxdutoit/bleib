@@ -199,7 +199,7 @@ async function render() {
     return;
   }
   if (vault?.phase === 'recovery') {
-    app.replaceChildren(info, flash, establishRecovery(view, recoveryKit));
+    app.replaceChildren(info, flash, establishRecovery(view, vault.storagePersistence, recoveryKit));
     return;
   }
   recoveryKit = undefined;

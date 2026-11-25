@@ -74,12 +74,14 @@ const labels = {
   'en-US': {
     create: 'Create your bleib', recovery: 'Save your backup', kit: 'Save Recovery Kit',
     archive: 'Save Backup', ack: 'I saved both files', restore: 'Restore your bleib',
+    storage: 'Your browser protects your bleib when it frees up space.',
     archiveFile: 'Encrypted backup file', kitFile: 'Recovery kit file', lock: 'Lock', use: 'Use from bleib',
   },
   'de-DE': {
     create: 'Dein bleib erstellen', recovery: 'Sichere dein bleib',
     kit: 'Paket speichern', archive: 'Sicherung speichern',
     ack: 'Ich habe beide Dateien gespeichert', restore: 'Dein bleib wiederherstellen',
+    storage: 'Dein Browser behält dein bleib, wenn er Speicherplatz freigibt.',
     archiveFile: 'Verschlüsselte Sicherungsdatei', kitFile: 'Datei mit dem Wiederherstellungspaket',
     lock: 'Sperren', use: 'Aus bleib einfügen',
   },
@@ -129,6 +131,7 @@ async function onboard(page, locale) {
   await page.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
   await page.getByRole('button', { name: t.create, exact: true }).click();
   await page.getByRole('heading', { name: t.recovery, exact: true }).waitFor();
+  await page.getByText(t.storage, { exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: t.ack }).count(), 0);
   await picture(page, locale, 'first-backup');
   const ciphertext = await download(page, t.archive, archive);
@@ -354,6 +357,7 @@ async function browserArchive(page, identity, receipt) {
   await dialog.getByRole('button', { name: 'Backup verified', exact: true }).waitFor();
   assert.deepEqual(await page.evaluate(() => chrome.downloads.search({})), []);
   await page.keyboard.press('Escape');
+  await settingsRecoveryKit(page, identity);
   await page.getByText('Export', { exact: true }).click();
   const exportTitle = 'Export everything';
   await page.getByRole('button', { name: exportTitle, exact: true }).click();
@@ -377,6 +381,34 @@ async function browserArchive(page, identity, receipt) {
     cases++;
     return desktopArchive;
   } finally { store.close(); }
+}
+
+async function settingsRecoveryKit(page, identity) {
+  const title = 'Download recovery kit';
+  await page.getByRole('button', { name: title, exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Passphrase', { exact: true }).fill(phrase);
+  await page.evaluate(() => {
+    const original = chrome.downloads.download;
+    chrome.downloads.download = async options => {
+      chrome.downloads.download = original;
+      await new Promise(resolve => { window.allowKitDownload = resolve; });
+      return original(options);
+    };
+  });
+  await dialog.getByRole('button', { name: title, exact: true }).click();
+  await page.waitForFunction(() => typeof window.allowKitDownload === 'function');
+  const saved = dialog.getByRole('button', { name: 'Recovery kit saved', exact: true });
+  assert.equal(await saved.count(), 0);
+  const [file] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => window.allowKitDownload())]);
+  const kit = join(root, 'settings-kit.txt');
+  await file.saveAs(kit);
+  assert.ok((await readFile(kit, 'utf8')).includes('Recovery key: ' + identity));
+  await saved.locator('svg').waitFor();
+  assert.deepEqual(await page.evaluate(() => chrome.downloads.search({})), []);
+  await scan(page);
+  await page.keyboard.press('Escape');
+  cases++;
 }
 
 async function restore(page, kit, backup) {
