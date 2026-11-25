@@ -1,5 +1,7 @@
 # Phase 5, step 1 verification
 
+The later [Run U verification](05-U-VERIFICATION.md) records export import, private-category redaction, the launch Automatic policy, the website comparisons and the extension-only roadmap.
+
 ## What moved
 
 | Feature | Implementation | Regression coverage |

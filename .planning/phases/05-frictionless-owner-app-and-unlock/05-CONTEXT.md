@@ -16,9 +16,17 @@ The 25 November 2026 landing-page spec and passkey research guide this phase. Th
 
 - The wallet daemon loads the Q2 MiniLM encoder and its two int8 classifiers from bundled files on first use. The keyword picker covers startup and inference failures. The narrow weekend and dinner examples have deterministic rules.
 - A memory gets a slot from a template or from the save classifier. A statement without a clear match stays unclassified. The wider categories used for suggestions are separate from the existing replacement rules for a captured preference.
-- A new chat offers up to two details. A protected detail shows its kind and asks first. The owner app shows the exact text when asking for approval. The person can remove either pill, decline the offer, or add the selection after any required approval.
-- The encrypted wallet keeps counts of added, removed and declined suggestions. Only explicit choices at a model score can qualify that score for automatic use. An offer can be added automatically when every pill qualifies and the person has enabled Automatic for that AI. Reset clears the counts and compacts the journal. The existing Undo removes the line from the draft after a quiet addition.
+- A new chat offers up to two details. A protected detail shows a generic lock pill and asks first. The owner app shows the exact kind and text during approval. The chat footnote uses a generic privacy line. The person can remove either pill, decline the offer, or add the selection after any required approval.
+- The encrypted wallet keeps counts of added, removed and declined suggestions for ranking feedback. Automatic is off at launch. A future enabled build requires explicit per-AI opt-in and independently labelled evidence from unseen wallets. Each enabled need and language needs a one-sided 95% Wilson lower bound above 90% at the predeclared score floor of 0.90. Reset clears Add feedback and compacts the journal.
+
+## Provider imports
+
+- Review opens a bilingual guide for requesting a ChatGPT, Claude or Gemini export. The owner selects their file. bleib reads it locally. Chat records need clear human attribution and a standalone preference statement. Saved Memory entries carry their export source into Review.
+- Only a Keep action creates an entry, which remains private. Paste import stays available. The manual Memory guide follows the file review and remains available in Settings.
+- Retire the provider Memory entry adapters and import message routes. Keep the read-only recognized Memory switch guide on the existing permission set.
 
 ## Deferred
 
 Passkey enrollment and fallback are step 2. A passkey confirmation tied to the exact sensitive action is step 3. Two-device recovery qualification, lost-device recovery and credential revocation are step 4. Release acceptance also includes Developer ID signing, Keychain caller binding, native Firefox on each supported platform, sandboxed browser packages and live provider layouts. Windows packaging and Safari remain outside step 1. Browser profile names are unavailable to the shipped extension, so connection requests use the browser name and a matching code.
+
+The dedicated-account watcher lives outside this run’s file scope. Migrate it from Memory rows to recognized settings controls before the next monitored provider run. Qualify provider archive variants and the browser-only wallet on dedicated accounts in Phase 6.
