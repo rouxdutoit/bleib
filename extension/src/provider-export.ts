@@ -9,6 +9,8 @@ const object = (value: unknown): RecordValue => value && typeof value === 'objec
 const array = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 const strings = (value: unknown) => array(value).filter((item): item is string => typeof item === 'string');
 const text = (value: unknown) => typeof value === 'string' ? value : '';
+const geminiProduct = /^Gemini[ -]Apps$/u;
+const geminiPrompt = /^Prompted[ \u00a0]+(.+)$/su;
 const memoryFile = /^(?:memories|memory|saved[_ -](?:memories|info|information))\.(json|html)$/iu;
 
 function supported(site: Site, path: string, archive: boolean) {
@@ -16,7 +18,7 @@ function supported(site: Site, path: string, archive: boolean) {
   if (memoryFile.test(name)) return true;
   if (site === 'chatgpt') return /^(?:conversations(?:-\d+)?\.json|chat\.html)$/iu.test(name);
   if (site === 'claude') return /^conversations\.json$/iu.test(name);
-  return /^myactivity\.(?:json|html)$/iu.test(name) && (!archive || /(?:^|\/)Gemini Apps\/MyActivity\./iu.test(path));
+  return /^myactivity\.(?:json|html)$/iu.test(name) && (!archive || /(?:^|\/)Gemini[ -]Apps\/MyActivity\./iu.test(path));
 }
 
 const preference = /^(?:(?:i (?:prefer|like|usually (?:book|choose|cook|travel)|always (?:book|choose))|my (?:preferred|favou?rite) [^\n]{1,35} is|ich (?:bevorzuge|mag|buche immer|wähle immer|koche normalerweise)|mein(?:e)? Lieblings\p{L}+ ist) [^.!?\n]{2,130}|i (?:am|['’]m) (?:a )?(?:vegetarian|vegan)|ich (?:bin|esse) (?:vegetarier(?:in)?|vegetarisch|vegan))[.!]?$/iu;
@@ -48,9 +50,9 @@ function* savedJson(value: unknown): Generator<string> {
 
 function* chatJson(site: Site, record: RecordValue) {
   if (site === 'gemini') {
-    if (!array(record.products).includes('Gemini Apps')) return;
-    const title = text(record.title);
-    if (/^Prompted /u.test(title)) yield* chatLines(title.slice(9));
+    if (!strings(record.products).some(product => geminiProduct.test(product))) return;
+    const prompt = geminiPrompt.exec(text(record.title))?.[1];
+    if (prompt) yield* chatLines(prompt);
   } else if (site === 'claude') {
     for (const message of array(record.chat_messages).map(object)) {
       if (message.sender !== 'human') continue;
@@ -92,10 +94,11 @@ function* htmlDetails(site: Site, source: string, memory: boolean) {
     }
   } else if (site === 'gemini') {
     for (const card of root.querySelectorAll('.outer-cell')) {
-      if (!/^Gemini Apps$/u.test(card.querySelector('.header-cell')?.textContent?.trim() ?? '')) continue;
+      const header = card.querySelector('.header-cell');
+      if (!geminiProduct.test((header?.querySelector('p') ?? header)?.textContent?.trim() ?? '')) continue;
       const cell = card.querySelector('.content-cell');
-      const first = cell?.firstChild?.textContent?.trim() ?? '';
-      if (/^Prompted /u.test(first)) yield* chatLines(first.slice(9));
+      const prompt = geminiPrompt.exec(cell?.firstChild?.textContent?.trim() ?? '')?.[1];
+      if (prompt) yield* chatLines(prompt);
     }
   }
 }

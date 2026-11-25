@@ -292,7 +292,7 @@ test('provider consent serializes registration, withdrawal and re-consent', asyn
   assert.deepEqual(calls, ['register', 'unregister', 'clear bindings', 'register']);
 });
 
-test('Firefox declares data carried by draft and memory messages to the desktop wallet', async () => {
+test('Firefox declares data carried by drafts and approved details to the desktop wallet', async () => {
   const manifest = JSON.parse(await readFile(new URL('../dist/firefox/manifest.json', import.meta.url)));
   assert.deepEqual(manifest.browser_specific_settings.gecko.data_collection_permissions.required, [
     'websiteContent', 'personalCommunications', 'browsingActivity', 'personallyIdentifyingInfo',
@@ -442,7 +442,7 @@ test('imports ChatGPT text from the human side of the current conversation only'
 
 test('imports only attributable human text from Gemini and Claude chat records', async () => {
   const gemini = singleMemberZip('Takeout/My Activity/Gemini Apps/MyActivity.json', JSON.stringify([
-    { title: 'Prompted I prefer trains.', products: ['Gemini Apps'], response: 'I prefer cars.' },
+    { title: 'Prompted\u00a0I prefer trains.', products: ['Gemini Apps'], response: 'I prefer cars.' },
     { title: 'Prompted I prefer cars.', products: ['Google Search'] },
     { title: 'I prefer cars.', products: ['Gemini Apps'] },
   ]));
