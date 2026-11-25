@@ -81,6 +81,18 @@ export function equalsRoot(left?: VaultRoot, right?: VaultRoot) {
 
 type Mutation = { clear?: boolean; trim?: string[]; sequence?: number; segment?: Uint8Array; files?: EncryptedFiles };
 
+export function upgradeEnvelope(before: VaultRoot, envelope: Envelope) {
+  return transaction(['vault'], 'readwrite', tx => {
+    const vault = tx.objectStore('vault');
+    const current = vault.get('root');
+    current.onsuccess = () => {
+      if (!equalsRoot(current.result, before) || current.result.envelope.version !== undefined) return tx.abort();
+      vault.put({ ...current.result, envelope }, 'root');
+    };
+    return () => undefined;
+  });
+}
+
 export function writeVault(before: VaultRoot | undefined, after: VaultRoot, change: Mutation = {}) {
   return transaction(stores, 'readwrite', tx => {
     const vault = tx.objectStore('vault');
@@ -94,7 +106,9 @@ export function writeVault(before: VaultRoot | undefined, after: VaultRoot, chan
       for (const file of change.trim ?? []) entries.delete(file);
       for (const [file, bytes] of change.files ?? []) entries.add(bytes, file);
       if (change.segment) journal.add(change.segment, change.sequence);
-      vault.put(after, 'root');
+      // A passphrase upgrade may have committed since this journal snapshot was loaded.
+      const envelope = before && !change.clear ? current.result.envelope : after.envelope;
+      vault.put({ ...after, envelope }, 'root');
     };
     // A successful put can still roll back if another write in the transaction fails.
     return () => undefined;

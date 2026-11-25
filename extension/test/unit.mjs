@@ -234,6 +234,8 @@ test('both production manifests use only the three site grants and bundled code'
     assert.equal(manifest.externally_connectable, undefined);
     assert.equal(manifest.web_accessible_resources, undefined);
     assert.match(manifest.content_security_policy.extension_pages, /default-src 'none'/);
+    assert.match(manifest.content_security_policy.extension_pages, /script-src 'self' 'wasm-unsafe-eval'/);
+    assert.doesNotMatch(manifest.content_security_policy.extension_pages, /'unsafe-eval'/);
     const content = await readFile(new URL(`../dist/${browser}/content.js`, import.meta.url), 'utf8');
     assert.match(content, /mode: "closed"/);
     for (const file of ['background.js', 'owner.js', 'panel.js']) {
@@ -241,6 +243,16 @@ test('both production manifests use only the three site grants and bundled code'
       assert.doesNotMatch(bundle, /sendNativeMessage|connectNative|bleibOwnerReply/);
     }
   }
+});
+
+test('the packaged Argon2id agrees with an independent 48 MiB, two-pass vector', async () => {
+  const { outputFiles } = await build({ entryPoints: [new URL('../src/vault-argon2.ts', import.meta.url).pathname],
+    bundle: true, format: 'esm', target: 'es2022', loader: { '.wasm': 'binary' }, write: false });
+  const { argon2id } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+  const encode = new TextEncoder();
+  const result = await argon2id(encode.encode('bleib fixture passphrase'), encode.encode('0123456789abcdef'));
+  // Independently generated with Node's native crypto.argon2Sync.
+  assert.equal(Buffer.from(result).toString('hex'), 'b8e3f24fea4e1273e8c623be823465fd2e1e0aafa9d57904e507a351d3cd4848');
 });
 
 test('packages a dedicated owner document with only local assets for both browsers', async () => {

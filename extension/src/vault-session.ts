@@ -114,7 +114,7 @@ export class BrowserVault {
   }
 
   async unlock(passphrase: string) {
-    const { root, identity } = await this.verify(() => BrowserStore.verify(passphrase));
+    const { root, identity } = await this.verify(() => BrowserStore.verify(passphrase, true));
     if (this.active?.id !== root.id || !await this.ready()) await this.activate(root.id, identity);
   }
 

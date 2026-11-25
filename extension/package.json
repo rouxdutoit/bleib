@@ -23,6 +23,7 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
+    "argon2-browser": "1.18.0",
     "onnxruntime-web": "1.31.1"
   }
 }

@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import AxeBuilder from '@axe-core/playwright';
+import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { fixture } from './fixtures.mjs';
 
@@ -45,6 +46,29 @@ async function throttle(browser, page) {
   const cdp = await browser.newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   return cdp;
+}
+
+async function timeKdf(cdp) {
+  // Chromium's CPU throttling command supports page targets. Run the same bundled
+  // WASM in a throttled owner document and exercise real worker unlock separately.
+  const { outputFiles } = await build({ entryPoints: [resolve(dir, 'src/vault-argon2.ts')], bundle: true,
+    format: 'iife', target: 'chrome116', globalName: 'Bench', loader: { '.wasm': 'binary' }, write: false });
+  const { result, exceptionDetails } = await cdp.send('Runtime.evaluate', {
+    expression: outputFiles[0].text + `(async () => {
+      const samples = [];
+      for (let i = 0; i < 3; i++) {
+        const start = performance.now();
+        await Bench.argon2id(new Uint8Array(35), new Uint8Array(16));
+        samples.push(Math.round(performance.now() - start));
+      }
+      return samples;
+    })()`, awaitPromise: true, returnByValue: true,
+  });
+  assert.equal(exceptionDetails, undefined);
+  const median = result.value.sort((a, b) => a - b)[1];
+  assert.ok(median < 1500, `Throttled Argon2id median was ${median} ms`);
+  cases++;
+  return median;
 }
 const labels = {
   'en-US': {
@@ -217,6 +241,47 @@ async function workerLifecycle(page, cdp) {
   cases++;
 }
 
+async function upgradePassphrase(page, identity, receipt) {
+  const rootState = expected => page.evaluate(async ({ identity, phrase, expected }) => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('bleib-vault', 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = reject;
+    });
+    try {
+      const read = db.transaction('vault').objectStore('vault').get('root');
+      const root = await new Promise(resolve => { read.onsuccess = () => resolve(read.result); });
+      if (expected !== 'seed') return root.envelope.version ?? null;
+      if (root.envelope.version !== 2) throw new Error('Setup did not use Argon2id');
+      const text = new TextEncoder();
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const material = await crypto.subtle.importKey('raw', text.encode(phrase), 'PBKDF2', false, ['deriveKey']);
+      const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 600_000, hash: 'SHA-256' },
+        material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+      const additionalData = text.encode(['bleib extension identity v1', root.recipient, 'phrase', ''].join('\0'));
+      const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, text.encode(identity)));
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('vault', 'readwrite');
+        tx.oncomplete = resolve;
+        tx.onabort = reject;
+        tx.objectStore('vault').put({ ...root, envelope: { salt, iv, ciphertext } }, 'root');
+      });
+    } finally { db.close(); }
+  }, { identity, phrase, expected });
+  // Passkey has already unlocked this vault. An in-memory journal write must preserve the upgraded wrapping.
+  await rootState('seed');
+  await command(page, { action: 'unlock', passphrase: phrase });
+  assert.equal(await rootState(), 2);
+  await command(page, { action: 'mark-private', kinds: [] });
+  assert.equal(await rootState(), 2);
+  await command(page, { action: 'lock' });
+  await command(page, { action: 'unlock', passphrase: phrase });
+  assert.equal((await command(page, { action: 'verify-receipts' })).head, receipt.hash);
+  assert.ok((await owner(page, { action: 'vault-status' })).value.passkey);
+  cases++;
+}
+
 async function browserArchive(page, identity, receipt) {
   await page.locator('nav').getByRole('button', { name: 'Settings' }).click();
   await page.getByText('Backup and recovery', { exact: true }).click();
@@ -299,9 +364,11 @@ try {
   await page.getByRole('button', { name: 'Create your bleib', exact: true }).waitFor();
   const first = performance.now() - open;
   assert.ok(first < 3000, `First run took ${first} ms to become usable`);
+  versions.argon2id4xMilliseconds = await timeKdf(cdp);
   const firstRun = await onboard(page, 'en-US');
   const receipt = await lowEndCard(context, page, values => Object.assign(versions, values));
   await passkey(page, cdp);
+  await upgradePassphrase(page, firstRun.identity, receipt);
   await workerLifecycle(page, cdp);
   const desktopArchive = await browserArchive(page, firstRun.identity, receipt);
   assert.deepEqual(await page.evaluate(() => chrome.storage.sync.get()), {});
