@@ -101,3 +101,40 @@ At 4× renderer throttling, first run became usable in **601 ms**, the card appe
 Open the [Run AK board](../../../extension/test/artifacts/phase07/ak/index.html). It links to the measured Apple web references and the public Mac guidance beside each set of fixture captures. The board includes the [gallery captures](../../../extension/test/artifacts/phase07/ak/after/gallery). Run `node extension/test/design-board.mjs extension/test/artifacts/phase07/ak` to rebuild the local index. Set `BLEIB_ARTIFACTS` to the relevant `after/extension`, `after/vault` or `after/desktop` directory when running the suites. Baseline 1440 px captures came from a temporary source snapshot of `44bb6d3`, with the older Phase 7 captures available for comparable 360 and 1280 px states. The board labels absent variants. Screenshots stay under the worktree's ignored artifact directory.
 
 CSS approximates diffusion and edge definition. The browser and OS render native window chrome, password and passkey prompts, file pickers and Firefox's select fallback. Signed browser installs, native platform rendering and manual assistive technology acceptance remain release checks.
+
+## Run AL owner review
+
+[AK → AL comparison board](../../../extension/test/artifacts/phase07/al/index.html) · [AL gallery captures](../../../extension/test/artifacts/phase07/al/after/gallery) · [Symbol and layout spec](../../../docs/design/apple-spec.md#owner-window-and-symbols)
+
+- Rows, provider marks and alerts put their symbols directly on the surface. The shared semantic map gives distinct glyphs to the sidebar, toolbar and Settings commands. The health heart and delete symbol retain their semantic colours.
+- The sidebar uses a rounded tint fill and shows an outline only on keyboard focus. The language menu uses a checkmark for the saved choice. Only the hovered or keyboard-active choice gets the menu tint. The board captures pointer-open and keyboard-active menu states separately.
+- Section headings sit above the rounded groups. The shared row anatomy aligns the leading symbols and text, and inset dividers start at the text. The redundant counts are gone.
+- Suggestions and Chat access open native sheets with one primary action. The fixtures verify completion after reset and withdrawal, including the removal of provider scripts. The existing proof requirements still apply.
+- Memory rows show the stored title once. Category and privacy appear on a secondary line. Private-only entries show the privacy label once. Search still matches the previous short labels, and the detail keeps the full entry.
+- The toolbar title aligns with the pane and Lock stays at the trailing edge. Lists use 1,008 px at 1,280 px and 1,168 px at 1,440 px. Settings caps at a derived 768 px. The design gate checks these relationships against shared tokens.
+
+The expanded design gate checks for symbol backings and mismatched or repeated command glyphs, sidebar and menu selection, group headings and row anatomy, divider alignment, memory metadata, sheet action count, and toolbar and pane geometry. The gallery injects a token-coloured symbol backing and confirms the gate rejects it.
+
+### Commands and results
+
+Run from the repository root with `TMPDIR=/home/roux/.cache/bleib-codex-tmp` and `PLAYWRIGHT_BROWSERS_PATH=/tmp/bleib-playwright`. Offline production fixtures used Node 24.22.2, Chromium 159.0.8154.6 and Firefox 159.0.
+
+| Command | Result |
+| --- | --- |
+| `npm --prefix extension test` | 33 unit tests. |
+| `npm --prefix extension run typecheck` | Passed. |
+| `npm --prefix extension run test:design` | 40 desktop design checks and 60 axe and reflow checks. |
+| `npm --prefix extension run test:browser -- en-US` | 42 workflows, 192 desktop design checks and 197 axe scans. |
+| `npm --prefix extension run test:browser -- de-DE` | 41 workflows, 192 desktop design checks and 197 axe scans. |
+| `npm --prefix extension run test:browser -- owner` | 16 workflows, 176 desktop design checks and 256 axe scans. |
+| `npm --prefix extension run test:firefox` | 6 vault workflows, 1 isolated-world session check, 28 provider-surface checks, 16 desktop design checks and 34 axe scans. |
+| `npm --prefix extension run test:owner` | 51 cases, 136 desktop design checks and 206 axe scans. |
+| `npm --prefix wallet run test:browser` | 6 renderer workflows, 92 desktop design checks and 138 axe scans. |
+| `npm --prefix wallet run typecheck` and `npm --prefix wallet run lint` | Passed. |
+| `cd wallet && ./node_modules/.bin/vitest run --testTimeout=15000 --maxWorkers=4` | 171 tests in 18 files. |
+
+Across the verified suites AL passed 844 desktop design checks and 1,088 axe scans with zero violations.
+
+The 4× CPU-throttled vault run measured 380 ms for first run and 207 ms for the composer card. Added idle memory was 102.3 MiB with the worker running and 7.4 MiB after suspension. Both memory gates passed. The median throttled Argon2id measurement was 599 ms.
+
+The board reads the frozen AK captures as Before and the AL captures as After. English and German are available in light and dark at 1280 × 800 and 1440 × 900, with 360 px reflow captures. The new sheet states and keyboard menu highlight have no separate AK equivalent. Use `node extension/test/design-board.mjs extension/test/artifacts/phase07/al extension/test/artifacts/phase07/ak/after` to regenerate the local index.

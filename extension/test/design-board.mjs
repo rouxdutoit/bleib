@@ -27,7 +27,7 @@ const sections = [
   ['Memories and Settings', 'extension/owner', ['memories', 'review', 'memory-detail', 'edit', 'ais', 'settings', 'language-menu', 'language-menu-keyboard',
     'suggestions-sheet', 'suggestions-reset', 'chat-access-sheet', 'chat-access-off',
     'locked', 'passphrase-recovery', 'unlock-methods'], 'settings',
-  'Edge-aligned sidebar and uniform toolbar; Inset sections; Leading labels; Readable trailing accessories'],
+  'Filled sidebar selection and content-aligned toolbar; Bare symbols; Section headings above rounded groups; Dividers start at labels; Full-width lists and bounded forms; One action per Settings sheet'],
   ['Receipts', 'extension/owner', ['receipts'], 'settings',
   '26/32 weekly figure; Visible filter selection; Exact details and receipt fingerprint'],
   ['Alerts', 'extension/owner', ['sharing-card', 'sharing-allowed-card', 'delete-card'], 'alerts',
@@ -49,7 +49,7 @@ const sources = {
   settings: ['System Settings on macOS 27', 'https://support.apple.com/en-za/guide/mac-help/mh15217/27/mac/27',
     'Leading edge sidebar, grouped forms and trailing accessories. Body text 13/16 from HIG Typography.'],
   alerts: ['Mac alerts', hig + 'alerts', 'Cancel leads in a row. Put the default action last. Sheet and alert geometry is derived.'],
-  menus: ['macOS 27 menus', hig + 'menus', 'Short groups with separators and a checked choice. 24 px web rows and 8 px inset are derived.'],
+  menus: ['macOS 27 menus', hig + 'menus', 'Short groups with separators and a checked choice. Only the active row receives a fill. The 24 px web rows and 8 px inset are derived.'],
 };
 
 function image(folder, locale, color, state, width, phase) {

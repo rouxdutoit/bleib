@@ -9,3 +9,5 @@ Apply public macOS 27 guidance to the desktop extension and shared desktop owner
 - Verify picker options, PRF and second-device passkey behavior on signed Chrome installations during release acceptance. Qualify a dedicated web relying party separately if Firefox passkeys are added. Check signed installation and assistive technology on the target operating systems.
 
 Run AK uses one shared component library and design file. The founder excluded Apple Design Resources assets and kit extraction. Use measured public Apple web values where available and document derived values in the spec. Native window chrome, optical glass and system authentication remain separate platform acceptance checks.
+
+Run AL reviews the owner renderer against public macOS System Settings and Passwords. Use bare, distinct symbols for owner commands, text-aligned row dividers, external group headings, filled selection, single-action Settings sheets, and a full-width content pane with a separate form limit. Keep the AK screenshots as the comparison baseline.
