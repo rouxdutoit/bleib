@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join, relative } from 'node:path';
+import { checkOwnerDesign, ownerSymbols } from './owner-design-check.mjs';
 import { tokenEntries, readDesign } from './design-tokens.mjs';
 
 const source = fileURLToPath(new URL('../src', import.meta.url));
@@ -21,6 +22,8 @@ async function files(root) {
 }
 
 export async function checkStyleOwnership() {
+  const glyphs = Object.values(ownerSymbols);
+  assert.ok(glyphs.length && new Set(glyphs).size === glyphs.length, 'Each owner action needs a distinct symbol');
   for (const file of await files(source)) {
     const path = relative(source, file);
     if (path === 'ui/design.css') continue;
@@ -55,7 +58,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
           fonts.add([style.fontSize, style.lineHeight, weight, style.letterSpacing === 'normal' ? '0px' : style.letterSpacing].join('/'));
         }
       }
-      if (/^--(?:space-|action-gap|section-gap|panel-inset|group-inset|field-(?:block-)?inset|divider-inset|menu-(?:item-)?inset|setup-action-gap|web-action-inset|focus-width|rule|removable-inset)/u.test(name)) {
+      if (/^--(?:space-|action-gap|section-gap|panel-inset|group-inset|row-(?:gap|inset)|field-(?:block-)?inset|divider-inset|menu-(?:item-)?inset|setup-action-gap|web-action-inset|focus-width|rule|removable-inset)/u.test(name)) {
         probe.style.paddingTop = value;
         spacing.add(style.paddingTop);
       }
@@ -141,5 +144,6 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
   }, tokens);
   assert.equal(issues.fits, true, name + ' fits the viewport');
   assert.deepEqual(issues.issues, [], name);
+  if (selector === 'body') assert.deepEqual(await checkOwnerDesign(page.locator(selector)), [], name);
   desktopChecks++;
 }

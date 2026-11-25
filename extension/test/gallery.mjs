@@ -44,6 +44,9 @@ try {
       const mutation = await page.addStyleTag({ content: '#buttons .primary { font-size: 19px; padding-left: 7px; background: red; }' });
       await assert.rejects(checkDesktopDesign(page, 'intentional fixture drift'), /intentional fixture drift/u);
       await mutation.evaluate(node => node.remove());
+      const backing = await page.addStyleTag({ content: '.owner .row-symbol { background: var(--bleib); }' });
+      await assert.rejects(checkDesktopDesign(page, 'symbol backing fixture'), /symbol has a backing shape/u);
+      await backing.evaluate(node => node.remove());
       await page.emulateMedia({ contrast: 'more' });
       const material = page.locator('.notification');
       assert.equal(await material.evaluate(node => getComputedStyle(node).backdropFilter), 'none');

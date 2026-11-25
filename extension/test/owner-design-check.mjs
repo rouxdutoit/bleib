@@ -1,0 +1,127 @@
+import { readFile } from 'node:fs/promises';
+
+const map = await readFile(new URL('../src/ui/owner-symbols.ts', import.meta.url), 'utf8');
+export const ownerSymbols = Object.fromEntries([...map.matchAll(/^  (\w+): '(\w+)',/gmu)].map(([, meaning, glyph]) => [meaning, glyph]));
+
+export async function checkOwnerDesign(surface) {
+  return surface.evaluate((body, symbols) => {
+    if (!body.classList.contains('owner')) return [];
+    const issues = [];
+    const transparent = 'rgba(0, 0, 0, 0)';
+    const visible = node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden';
+    const find = selector => [...body.querySelectorAll(selector)].filter(visible);
+    const same = (a, b) => Math.abs(a - b) <= 1;
+    const problem = (node, reason) => issues.push((node.getAttribute('aria-label') || node.textContent.trim().slice(0, 44) ||
+      node.getAttribute('data-symbol') || node.className) + ' ' + reason);
+    const probe = document.createElement('span');
+    body.append(probe);
+    probe.style.backgroundColor = 'var(--selection-fill)';
+    probe.style.width = 'var(--form-width)';
+    const selection = getComputedStyle(probe).backgroundColor;
+    const formLimit = parseFloat(getComputedStyle(probe).width);
+    probe.remove();
+
+    for (const icon of find('.owner-icon')) {
+      const style = getComputedStyle(icon);
+      if (icon.closest('.icon-tile') || style.backgroundColor !== transparent || style.backgroundImage !== 'none' ||
+        style.boxShadow !== 'none' || style.borderTopWidth !== '0px' || style.borderTopLeftRadius !== '0px') {
+        problem(icon, 'symbol has a backing shape');
+      }
+    }
+    for (const icon of find('[data-owner-symbol]')) {
+      if (icon.dataset.symbol !== symbols[icon.dataset.ownerSymbol]) problem(icon, 'glyph does not match its meaning');
+    }
+
+    for (const item of find('.owner-nav button[aria-current="page"]')) {
+      const style = getComputedStyle(item);
+      if (style.backgroundColor !== selection || style.boxShadow !== 'none' || style.borderTopWidth !== '0px' ||
+        parseFloat(style.borderTopLeftRadius) === 0) problem(item, 'requires a filled rounded selection without an outline');
+      if (item.matches(':focus-visible') === (style.outlineStyle === 'none')) problem(item, 'focus ring must follow keyboard focus');
+    }
+    for (const menu of find('.menu-items')) {
+      const items = [...menu.querySelectorAll('button:not(:disabled)')];
+      const hovered = items.find(item => item.matches(':hover'));
+      const active = hovered ?? items.find(item => item.matches(':focus-visible'));
+      for (const item of items) {
+        const style = getComputedStyle(item);
+        const expected = item === active ? selection : transparent;
+        if (style.backgroundColor !== expected || style.outlineStyle !== 'none' || style.boxShadow !== 'none') {
+          problem(item, 'menu highlights only the active row');
+        }
+        if (item.matches('[aria-checked]') && item.querySelector('.menu-check')?.textContent.trim() !==
+          (item.getAttribute('aria-checked') === 'true' ? '✓' : '')) problem(item, 'menu selection must follow its checkmark');
+      }
+    }
+
+    for (const group of find('.grouped-list')) {
+      const heading = group.querySelector(':scope > .group-heading');
+      const rows = group.querySelector(':scope > .group-rows');
+      if (!heading || !rows || heading.nextElementSibling !== rows ||
+          heading.getBoundingClientRect().bottom > rows.getBoundingClientRect().top ||
+          getComputedStyle(group).backgroundColor !== transparent) {
+        problem(group, 'section heading must sit above the rounded rows');
+        continue;
+      }
+      if (group.querySelector('.list-count') || parseFloat(getComputedStyle(rows).borderTopLeftRadius) === 0) {
+        problem(group, 'group anatomy includes an extra count or square corners');
+      }
+      const cells = [...rows.children].filter(visible);
+      let leading;
+      for (const [index, wrapper] of cells.entries()) {
+        const cell = wrapper.matches('.owner-cell') ? wrapper : wrapper.querySelector(':scope > .owner-cell');
+        const [icon, label] = cell?.children ?? [];
+        if (!icon?.matches('.row-symbol') || !label?.matches('.cell-copy')) {
+          problem(wrapper, 'row needs a leading symbol and label');
+          continue;
+        }
+        const start = label.getBoundingClientRect().left;
+        leading ??= start;
+        if (!same(leading, start)) problem(cell, 'row label does not align with its group');
+        if (index && !wrapper.previousElementSibling?.hidden) {
+          const inset = parseFloat(getComputedStyle(wrapper, '::before').insetInlineStart);
+          if (!same(wrapper.getBoundingClientRect().left + inset, start)) problem(cell, 'separator does not start at the label');
+        }
+      }
+    }
+    for (const row of find('.memory-row')) {
+      const main = row.querySelector('.cell-copy > strong');
+      const secondary = row.querySelector('.cell-copy > .secondary');
+      const kind = row.closest('.grouped-list')?.querySelector('.group-heading')?.textContent;
+      const privacy = document.documentElement.lang === 'de' ? 'Privat' : 'Private';
+      if (!main?.textContent.trim() || ![kind, kind && kind + ' · ' + privacy].includes(secondary?.textContent) ||
+        row.querySelectorAll('.cell-copy > *').length !== 2) problem(row, 'memory row needs one label followed by kind and optional privacy');
+    }
+    for (const sheet of find('.settings-sheet[open]')) {
+      const [action] = sheet.querySelectorAll('.sheet-actions .primary');
+      if (sheet.querySelectorAll('.sheet-actions .primary').length !== 1 ||
+          sheet.querySelector('h2')?.textContent === action?.textContent) problem(sheet, 'sheet needs one distinctly labelled action');
+      if (action?.classList.contains('done') !== (action?.getAttribute('aria-disabled') === 'true')) {
+        problem(sheet, 'completion state must follow the action');
+      }
+    }
+
+    const workspace = body.querySelector('.owner-unlocked > .workspace:not(.gallery-grid)');
+    if (workspace) {
+      const app = workspace.parentElement.getBoundingClientRect();
+      const rect = workspace.getBoundingClientRect();
+      const nav = body.querySelector('.owner-nav')?.getBoundingClientRect();
+      const title = body.querySelector('.owner-toolbar > h1.toolbar-title');
+      const lock = body.querySelector('.owner-toolbar > button.toolbar-command');
+      const start = rect.left + parseFloat(getComputedStyle(workspace).paddingInlineStart);
+      const width = rect.right - parseFloat(getComputedStyle(workspace).paddingInlineEnd) - start;
+      if (!nav || !same(nav.right, rect.left) || !same(app.right, rect.right)) problem(workspace, 'workspace must fill the pane beside the sidebar');
+      if (!title || !lock || !visible(lock) || !same(title.getBoundingClientRect().left +
+          parseFloat(getComputedStyle(title).paddingInlineStart), start) ||
+          lock.getBoundingClientRect().right <= title.getBoundingClientRect().right) {
+        problem(workspace, 'toolbar title and Lock action must align with the content pane');
+      }
+      for (const list of find('.memory-groups, .receipt-list')) {
+        if (!same(list.getBoundingClientRect().width, width)) problem(list, 'list must fill the content pane');
+      }
+      for (const form of find('.grouped-form')) {
+        if (!same(form.getBoundingClientRect().width, Math.min(width, formLimit))) problem(form, 'form must use the readable limit');
+      }
+    }
+    return issues;
+  }, ownerSymbols);
+}
