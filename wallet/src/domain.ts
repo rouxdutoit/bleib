@@ -1,5 +1,5 @@
 import type { BrowserSite } from './browser-memory.js';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+export { equal, secret, sha256 } from './primitives.js';
 import { z } from 'zod';
 
 export const kinds = [
@@ -83,6 +83,7 @@ export interface Agent {
   browserSite?: BrowserSite;
   browserCredentialVersion?: 2;
   browserConsentWithdrawn?: true;
+  browserRecipientUnknown?: true;
   introduced?: { destination: string; time: string };
 }
 export interface Scope { agentId: string; kind: Kind; destination: string; purpose?: string }
@@ -164,10 +165,6 @@ export type ToolReply =
   | { state: 'proposal_pending'; proposal_id: string };
 
 export class UserError extends Error {}
-export const secret = (bytes = 32) => randomBytes(bytes).toString('base64url');
-export const sha256 = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
-export const equal = (a: string, b: string) =>
-  Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 export const credentialPattern = /^[A-Za-z0-9_-]{43}$/;
 export const normalize = (s: string) => s.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
 

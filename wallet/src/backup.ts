@@ -1,5 +1,5 @@
-import { createHmac } from 'node:crypto';
-import { seal, unseal, journalKey } from './crypto.js';
+import { seal, unseal } from './age.js';
+import { byteLength, journalKey, macHex } from './primitives.js';
 import { equal, UserError } from './domain.js';
 
 export const backupLimit = 32 * 1024 ** 2;
@@ -7,7 +7,7 @@ export const backupLimit = 32 * 1024 ** 2;
 function fingerprint(identity: string, data: string) {
   const key = journalKey(identity);
   try {
-    return createHmac('sha256', key).update('bleib backup v1\0').update(data).digest('hex');
+    return macHex(key, 'bleib backup v1\0' + data);
   } finally {
     key.fill(0);
   }
@@ -28,7 +28,7 @@ export async function openBackup(identity: string, ciphertext: Uint8Array) {
 }
 
 export async function createBackup(identity: string, recipient: string, data: string) {
-  if (Buffer.byteLength(data) > backupLimit) throw new UserError('Your bleib is too large for one backup file.');
+  if (byteLength(data) > backupLimit) throw new UserError('Your bleib is too large for one backup file.');
   const ciphertext = await seal(recipient, JSON.stringify({ format: 'bleib-backup/1', data, mac: fingerprint(identity, data) }));
   if (ciphertext.byteLength > backupLimit) throw new UserError('Your bleib is too large for one backup file.');
   if (await openBackup(identity, ciphertext) !== data) throw new UserError('The backup could not be verified.');

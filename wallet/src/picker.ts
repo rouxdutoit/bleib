@@ -57,7 +57,7 @@ export class LocalPicker {
   #loading?: Promise<Picker | undefined>;
   #ready?: Picker;
 
-  constructor(private readonly open: () => Promise<Picker> = async () => (await import('./minilm.js')).openMiniLM()) {}
+  constructor(private readonly open: () => Promise<Picker>) {}
 
   ready() {
     void this.load();

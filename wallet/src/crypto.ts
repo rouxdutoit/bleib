@@ -1,6 +1,6 @@
-import { createCipheriv, createDecipheriv, createHmac, randomBytes, scrypt } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes, scrypt } from 'node:crypto';
 import { promisify } from 'node:util';
-import { Decrypter, Encrypter, generateIdentity, identityToRecipient } from 'age-encryption';
+import { generateIdentity, identityToRecipient } from 'age-encryption';
 import { z } from 'zod';
 import { UserError } from './domain.js';
 
@@ -79,18 +79,5 @@ export async function unwrapIdentity(envelope: Envelope, passphrase: string) {
   }
 }
 
-export async function seal(recipient: string, plaintext: string) {
-  const encrypt = new Encrypter();
-  encrypt.addRecipient(recipient);
-  return encrypt.encrypt(plaintext);
-}
-
-export async function unseal(identity: string, ciphertext: Uint8Array) {
-  const decrypt = new Decrypter();
-  decrypt.addIdentity(identity);
-  return decrypt.decrypt(ciphertext, 'text');
-}
-
-export function journalKey(identity: string) {
-  return createHmac('sha256', identity).update('bleib journal authentication v1').digest();
-}
+export { seal, unseal } from './age.js';
+export { journalKey } from './primitives.js';

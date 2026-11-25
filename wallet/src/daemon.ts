@@ -1,3 +1,4 @@
+import { runBrowserCore } from './browser-route.js';
 import { chmod, lstat, readdir, realpath, rm } from 'node:fs/promises';
 import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { homedir } from 'node:os';
@@ -34,15 +35,7 @@ async function runBrowser(wallet: Wallet, connections: BrowserConnections, req: 
     case 'begin-connect': value = connections.begin(caller, cmd.request); break;
     case 'connection': value = connections.take(caller, cmd.request); break;
     case 'wallet': value = { state: (await wallet.ownerStatus()).unlocked ? 'online' : 'locked' }; break;
-    case 'review-status': value = await wallet.reviewStatus(cmd.credential); break;
-    case 'quiet': value = await wallet.quietBrowser(cmd); break;
-    case 'pick': value = await wallet.pickBrowser(cmd); break;
-    case 'undo-add': value = await wallet.undoBrowserAdd(cmd); break;
-    case 'undo-save': value = await wallet.undoCapture(cmd); break;
-    case 'status': value = await wallet.browserStatus(cmd.credential); break;
-    case 'propose': value = await wallet.proposeBrowser(cmd); break;
-    case 'preview': value = await wallet.previewBrowser(cmd); break;
-    case 'release': value = await wallet.releaseBrowser(cmd); break;
+    default: value = await runBrowserCore(wallet, cmd);
   }
   if ('credential' in cmd && 'state' in (value as { state?: unknown }) &&
       (value as { state?: unknown }).state === 'denied') {

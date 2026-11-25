@@ -1,3 +1,4 @@
+import { byteLength } from './primitives.js';
 import { UserError, type Kind } from './domain.js';
 import { maxMemoryBytes } from './memory.js';
 
@@ -22,7 +23,7 @@ const bullet = /^\s*(?:[-*+•‣▪]\s+|\d+[.)]\s+)(.+)$/u;
 const heading = /^(?:#{1,6}\s+|(?:saved memories|memories|memory|manage memories|chatgpt memory|claude memory|gemini memory|what claude remembers about you)\s*:?\s*$)/i;
 
 export function splitPastedMemory(input: string) {
-  if (Buffer.byteLength(input) > maxMemoryBytes) throw new UserError('Paste up to 128 KiB of memory at a time.');
+  if (byteLength(input) > maxMemoryBytes) throw new UserError('Paste up to 128 KiB of memory at a time.');
   const entries: string[] = [];
   let current: string[] = [];
   const flush = () => {

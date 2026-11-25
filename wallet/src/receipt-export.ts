@@ -1,3 +1,4 @@
+import { byteLength } from './primitives.js';
 import type { Kind, Receipt } from './domain.js';
 
 const dpv = 'https://w3id.org/dpv#';
@@ -51,7 +52,7 @@ export function exportReceipts(receipts: Iterable<Receipt>, chain: { count: numb
       skipped: receipt.skipped,
       evidence: {
         projection: {
-          encoding: 'utf-8', byte_length: Buffer.byteLength(receipt.content),
+          encoding: 'utf-8', byte_length: byteLength(receipt.content),
           digest: { algorithm: 'sha-256', hex: receipt.content_digest },
         },
         outbound_payload_digest: receipt.outbound_digest ? { algorithm: 'sha-256', hex: receipt.outbound_digest } : undefined,

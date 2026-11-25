@@ -1,6 +1,6 @@
 import { activeMemory } from './memory.js';
 import type { Ask, Entry, Preview } from './domain.js';
-import type { Store } from './store.js';
+import type { JournalStore as Store } from './journal.js';
 import { browserFactParts, browserFactSensitive, draftProjection, noPersonalDetails, projectBrowser } from './browser-memory.js';
 import { pickerAbstains, rankedNeeds, type SlotScore } from './picker.js';
 import { isSlot, type Slot } from './slots.js';

@@ -1,14 +1,12 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { link, mkdir, open, readFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative, isAbsolute, resolve } from 'node:path';
 import { z } from 'zod';
-import { createBackup, openBackup } from './backup.js';
-import { parseBackup, type BackupContents } from './backup-records.js';
-import { generateIdentity, identityToRecipient, journalKey, parseEnvelope, seal, unseal, unwrapIdentity, wrapIdentity } from './crypto.js';
+import { recoveryText } from './age.js';
+import { generateIdentity, identityToRecipient, parseEnvelope, seal, unseal, unwrapIdentity, wrapIdentity } from './crypto.js';
 import { canonical, equal, secret, sha256, UserError } from './domain.js';
-import type { Rule } from './policy.js';
-import type { PickerLearning } from './picker-learning.js';
-import type { Agent, Approval, Entry, Grant, Pairing, Proposal, Receipt, MemoryChange, Kind } from './domain.js';
+import type { Entry } from './domain.js';
+import { JournalStore, receiptHeadSchema, type Change, type Transaction } from './journal.js';
 
 export const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT';
 const exists = (error: unknown) => (error as NodeJS.ErrnoException).code === 'EEXIST';
@@ -90,13 +88,6 @@ async function initialized(home: string) {
   }
 }
 
-function recoveryText(identity: string, word = '') {
-  return ['bleib recovery kit', '',
-    'Keep this private and save it outside this device with a backup of your encrypted wallet.',
-    `Recovery key: ${identity}`, ...(word ? [`Confirmation word: ${word}`] : []), '',
-  ].join('\n');
-}
-
 export async function recoveryKit(home: string, passphrase: string) {
   const envelope = await readEnvelope(home);
   return recoveryText(await unwrapIdentity(envelope, passphrase));
@@ -168,81 +159,19 @@ export async function recover(home: string, identity: string, passphrase: string
   await publish(walletFile(home), JSON.stringify(envelope), true);
 }
 
-interface Change {
-  rules?: Rule[];
-  removedRules?: string[];
-  destinationBlocks?: { agentId: string; time: string }[];
-  clearedDestinationBlocks?: string[];
-  agents?: Agent[];
-  pairings?: Pairing[];
-  entries?: Entry[];
-  removedEntries?: string[];
-  deletions?: { id: string; expires: number }[];
-  grants?: Grant[];
-  approvals?: Approval[];
-  proposals?: Proposal[];
-  removedProposals?: string[];
-  proposalEntries?: { proposalId: string; entryId: string }[];
-  receipts?: Receipt[];
-  memoryChanges?: MemoryChange[];
-  reviewShownAt?: number;
-  privateKinds?: Kind[];
-  pickerLearning?: PickerLearning;
-}
-interface Transaction { sequence: number; previous: string | null; change: Change; receiptCheckpoint?: true }
-
-function withPredecessors(entries: Iterable<Entry>, ids: string[]) {
-  const predecessors = new Map<string, string[]>();
-  for (const { id, supersededBy } of entries) {
-    if (!supersededBy) continue;
-    const linked = predecessors.get(supersededBy) ?? [];
-    linked.push(id);
-    predecessors.set(supersededBy, linked);
-  }
-  const chain = new Set(ids);
-  for (const id of chain) {
-    for (const previous of predecessors.get(id) ?? []) chain.add(previous);
-  }
-  return chain;
-}
-
-const receiptHeadSchema = z.object({
-  count: z.number().int().nonnegative(), hash: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
-}).strict();
-type ReceiptHead = z.infer<typeof receiptHeadSchema>;
 const journalStateSchema = z.strictObject({ directory: z.string().regex(journalName), remove: z.array(z.uuid()),
   removeFiles: z.array(z.string().regex(entryFileName)).optional() });
 type BeforeCommit = (change: Readonly<Change>) => void;
 
-export class Store {
-  readonly rules = new Map<string, Rule>();
-  readonly destinationBlocks = new Map<string, string>();
-  readonly agents = new Map<string, Agent>();
-  readonly pairings = new Map<string, Pairing>();
-  readonly entries = new Map<string, Entry>();
-  readonly grants = new Map<string, Grant>();
-  readonly approvals = new Map<string, Approval>();
-  readonly proposals = new Map<string, Proposal>();
-  readonly receipts = new Map<string, Receipt>();
-  readonly memoryChanges = new Map<string, MemoryChange>();
-  reviewShownAt = 0;
-  privateKinds = new Set<Kind>();
-  pickerLearning: PickerLearning = {};
-  lastReceipt: string | null = null;
-  #proposalEntries = new Map<string, string>();
-  #deleted = new Map<string, { entries: Entry[]; expires: number }>();
+export class Store extends JournalStore {
   #journal = 'journal';
-  #sequence = 0;
-  #head: string | null = null;
-  #journalKey: Buffer;
-
   private constructor(
     private readonly home: string,
-    private identity: string,
-    private readonly recipient: string,
+    identity: string,
+    recipient: string,
     private readonly beforeCommit?: BeforeCommit,
   ) {
-    this.#journalKey = journalKey(identity);
+    super(identity, recipient);
   }
 
   static async unlock(home: string, passphrase: string, beforeCommit?: BeforeCommit) {
@@ -265,34 +194,14 @@ export class Store {
     }
   }
 
-  async backup() {
-    await this.verifyReceipts();
-    const active = [...this.entries.values()].filter(entry => !entry.supersededBy).map(entry => entry.id);
-    const history = withPredecessors(this.entries.values(), active);
-    const entries = await Promise.all([...history].map(async id => {
-      const entry = this.entries.get(id)!;
-      return { entry, markdown: await this.readEntry(entry) };
-    }));
-    const data: BackupContents = { entries, receipts: [...this.receipts.values()], rules: [...this.rules.values()],
-      proposals: [...this.proposals.values()].filter(proposal => !proposal.status), privateKinds: [...this.privateKinds] };
-    return createBackup(this.identity, this.recipient, JSON.stringify(data));
-  }
-
   static async restoreBackup(home: string, identity: string, passphrase: string, ciphertext: Uint8Array) {
     if (await initialized(home)) throw new UserError('Restore your backup in a new bleib.');
-    const { entries, receipts, proposals, privateKinds, rules } = parseBackup(await openBackup(identity, ciphertext));
     const storage = `data-${randomUUID()}`;
     const envelope = await wrapIdentity(identity, passphrase, storage);
     const directory = await stageData(home, storage);
     const target = new Store(directory, identity, envelope.recipient);
     try {
-      for (const { entry, markdown } of entries) {
-        const { sourceId, kind, title, sensitive, ownerOnly, alwaysAdd, slot, captureSlot, supersededBy } = entry;
-        const restored = await target.putEntry({ sourceId, kind, title, sensitive, ownerOnly, alwaysAdd, slot, captureSlot, supersededBy,
-          id: entry.id, version: entry.version }, markdown);
-        await target.commit({ entries: [restored] });
-      }
-      await target.commit({ receipts, proposals, privateKinds, rules });
+      await target.restoreContents(ciphertext);
       await target.writeReceiptHead();
       await target.verifyReceipts();
       await publish(walletFile(home), JSON.stringify(envelope));
@@ -350,25 +259,8 @@ export class Store {
     await syncDirectory(home);
   }
 
-  close() {
-    this.identity = '';
-    this.#journalKey.fill(0);
-  }
-
-  projectionProof(agentId: string, nonce: string) {
-    return createHmac('sha256', this.#journalKey).update(`bleib projection reference\0${agentId}\0${nonce}`).digest('base64url');
-  }
-
-  private mac(transaction: Transaction) {
-    return createHmac('sha256', this.#journalKey).update(canonical(transaction)).digest('hex');
-  }
-
   private get receiptHeadPath() {
     return join(this.home, 'receipt-head.age');
-  }
-
-  private headMac(head: ReceiptHead) {
-    return createHmac('sha256', this.#journalKey).update('bleib receipt checkpoint\0').update(canonical(head)).digest('hex');
   }
 
   private async readReceiptHead() {
@@ -417,13 +309,11 @@ export class Store {
     const dir = join(this.home, this.#journal);
     const files = (await readdir(dir)).filter(name => !name.startsWith('.')).sort();
     for (const file of files) {
-      if (file !== this.segment(this.#sequence + 1)) throw new Error('Journal gap');
+      if (file !== this.segment(this.sequence + 1)) throw new Error('Journal gap');
       const raw = await unseal(this.identity, await readFile(join(dir, file)));
       const { transaction, mac } = JSON.parse(raw) as { transaction: Transaction; mac: string };
-      if (transaction.sequence !== this.#sequence + 1 || transaction.previous !== this.#head ||
-          !equal(this.mac(transaction), mac)) throw new Error('Journal authentication failed');
       if (!checkpoint && transaction.receiptCheckpoint) throw new Error('Receipt checkpoint is missing');
-      this.apply(transaction, mac);
+      this.accept(transaction, mac);
       await onChange?.(transaction.change);
       if (checkpoint?.count === this.receipts.size && checkpoint.hash === this.lastReceipt) checkpointMatched = true;
     }
@@ -449,56 +339,9 @@ export class Store {
     return `${String(sequence).padStart(16, '0')}.jsonl.age`;
   }
 
-  private apply(transaction: Transaction, mac: string) {
-    const { change } = transaction;
-    for (const rule of change.rules ?? []) this.rules.set(rule.id, rule);
-    for (const id of change.removedRules ?? []) this.rules.delete(id);
-    for (const item of change.destinationBlocks ?? []) this.destinationBlocks.set(item.agentId, item.time);
-    for (const id of change.clearedDestinationBlocks ?? []) this.destinationBlocks.delete(id);
-    for (const agent of change.agents ?? []) this.agents.set(agent.id, agent);
-    for (const pairing of change.pairings ?? []) this.pairings.set(pairing.id, pairing);
-    for (const entry of change.entries ?? []) {
-      // Undo writes a new version of the head and reinstates its predecessors as they were.
-      for (const previous of this.#deleted.get(entry.id)?.entries.slice(1) ?? []) this.entries.set(previous.id, previous);
-      this.entries.set(entry.id, entry);
-      this.#deleted.delete(entry.id);
-    }
-    for (const id of change.removedEntries ?? []) this.markDeleted(id, 0);
-    for (const { id, expires } of change.deletions ?? []) this.markDeleted(id, expires);
-    for (const grant of change.grants ?? []) this.grants.set(grant.id, grant);
-    for (const approval of change.approvals ?? []) this.approvals.set(approval.id, approval);
-    for (const event of change.memoryChanges ?? []) this.memoryChanges.set(event.id, event);
-    if (change.privateKinds) this.privateKinds = new Set(change.privateKinds);
-    if (change.pickerLearning) this.pickerLearning = change.pickerLearning;
-    if (change.reviewShownAt !== undefined) this.reviewShownAt = change.reviewShownAt;
-    for (const id of change.removedProposals ?? []) {
-      this.proposals.delete(id);
-      this.#proposalEntries.delete(id);
-    }
-    for (const proposal of change.proposals ?? []) {
-      this.proposals.set(proposal.id, proposal);
-      // Older save transactions put the new entry first and any superseded entry after it.
-      if (!change.proposalEntries && proposal.status === 'saved' && change.entries?.[0]) {
-        this.#proposalEntries.set(proposal.id, change.entries[0].id);
-      }
-    }
-    for (const { proposalId, entryId } of change.proposalEntries ?? []) this.#proposalEntries.set(proposalId, entryId);
-    for (const receipt of change.receipts ?? []) {
-      const { hash, ...body } = receipt;
-      if (this.receipts.has(receipt.receipt_id) || body.prev_hash !== this.lastReceipt || sha256(canonical(body)) !== hash ||
-          sha256(body.content) !== body.content_digest) throw new Error('Receipt chain verification failed');
-      this.receipts.set(receipt.receipt_id, receipt);
-      this.lastReceipt = hash;
-    }
-    this.#sequence = transaction.sequence;
-    this.#head = mac;
-  }
-
   async commit(change: Change, updateReceiptHead = true) {
     const hasReceipts = Boolean(change.receipts?.length);
-    const transaction: Transaction = {
-      sequence: this.#sequence + 1, previous: this.#head, change, ...(hasReceipts ? { receiptCheckpoint: true } : {}),
-    };
+    const transaction = this.transaction(change);
     const mac = this.mac(transaction);
     const ciphertext = await seal(this.recipient, JSON.stringify({ transaction, mac }) + '\n');
     await publish(join(this.home, this.#journal, this.segment(transaction.sequence)), ciphertext, false,
@@ -507,18 +350,8 @@ export class Store {
     if (hasReceipts && updateReceiptHead) await this.writeReceiptHead();
   }
 
-  private markDeleted(id: string, expires: number) {
-    if (!this.entries.has(id)) return;
-    const entries = [];
-    for (const member of withPredecessors(this.entries.values(), [id])) {
-      entries.push(this.entries.get(member)!);
-      this.entries.delete(member);
-    }
-    this.#deleted.set(id, { entries, expires });
-  }
-
   private journalStateMac(state: z.infer<typeof journalStateSchema>) {
-    return createHmac('sha256', this.#journalKey).update('bleib journal state\0').update(canonical(state)).digest('hex');
+    return this.authenticate('bleib journal state\0' + canonical(state));
   }
 
   private async readJournalState() {
@@ -554,39 +387,6 @@ export class Store {
     await this.publishJournalState({ directory: state.directory, remove: [] });
   }
 
-  private snapshot(remove: Set<string>) {
-    const pending = [...this.#deleted].filter(([id]) => !remove.has(id));
-    const proposals = [...this.proposals.values()].filter(item => {
-      const source = this.#proposalEntries.get(item.id);
-      return item.status !== 'saved' || (source !== undefined && !remove.has(source));
-    });
-    return {
-      rules: [...this.rules.values()], destinationBlocks: [...this.destinationBlocks].map(([agentId, time]) => ({ agentId, time })),
-      entries: [...this.entries.values()].filter(entry => !remove.has(entry.id))
-        .concat(pending.flatMap(([, item]) => item.entries)),
-      deletions: pending.map(([id, { expires }]) => ({ id, expires })),
-      agents: [...this.agents.values()], pairings: [...this.pairings.values()], grants: [...this.grants.values()],
-      approvals: [...this.approvals.values()].filter(item =>
-        !item.entries.some(ref => remove.has(ref.id)) && !item.skipped?.some(ref => remove.has(ref.entry.id))),
-      proposals, proposalEntries: [...this.#proposalEntries].filter(([, entryId]) => !remove.has(entryId))
-        .map(([proposalId, entryId]) => ({ proposalId, entryId })),
-      memoryChanges: [...this.memoryChanges.values()].filter(event => !remove.has(event.entry.id) && !remove.has(event.previous?.id ?? '')),
-      receipts: [...this.receipts.values()], pickerLearning: this.pickerLearning, reviewShownAt: this.reviewShownAt, privateKinds: [...this.privateKinds],
-    } satisfies Change;
-  }
-
-  private deletionsDue(now: number) {
-    // Old compactions could leave predecessors pointing to a head that had already been purged.
-    const orphaned = [...this.entries.values()].filter(({ supersededBy }) =>
-      supersededBy && supersededBy !== 'undone' && !this.entries.has(supersededBy)).map(({ id }) => id);
-    const remove = withPredecessors(this.entries.values(), orphaned);
-    for (const { entries, expires } of this.#deleted.values()) {
-      if (expires > now) continue;
-      for (const entry of entries) remove.add(entry.id);
-    }
-    return remove;
-  }
-
   private async obsoleteEntryFiles(entries: Entry[], remove: Set<string>) {
     // Pending proposals store their own text. The snapshot holds all the file references needed to resume.
     const keep = new Set(entries.map(entry => entry.file));
@@ -609,19 +409,7 @@ export class Store {
       // The checkpoint still anchors the same receipts. Publish the new journal before deleting old data.
       await this.publishJournalState(state);
       this.#journal = state.directory;
-      this.#sequence = target.#sequence;
-      this.#head = target.#head;
-      for (const id of remove) {
-        this.entries.delete(id);
-        this.#deleted.delete(id);
-      }
-      for (const id of this.approvals.keys()) if (!target.approvals.has(id)) this.approvals.delete(id);
-      for (const id of this.proposals.keys()) {
-        if (target.proposals.has(id)) continue;
-        this.proposals.delete(id);
-        this.#proposalEntries.delete(id);
-      }
-      for (const id of this.memoryChanges.keys()) if (!target.memoryChanges.has(id)) this.memoryChanges.delete(id);
+      this.adoptCompaction(target, remove);
       await this.cleanRetiredJournal(state);
     } finally {
       target.close();

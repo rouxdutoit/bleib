@@ -1,6 +1,6 @@
 import { recognizedFact } from './browser-facts.js';
 import { assessFact } from './local-memory.js';
-import { createHmac } from 'node:crypto';
+import { authenticate, base64url } from './primitives.js';
 import { z } from 'zod';
 import { askSchema, kinds, type Kind, type Preview, sensitiveKind } from './domain.js';
 import { project } from './memory.js';
@@ -38,7 +38,7 @@ export const browserCommand = z.discriminatedUnion('action', [
 export type BrowserCommand = z.infer<typeof browserCommand>;
 
 export function browserCredential(master: string, site: BrowserSite) {
-  return createHmac('sha256', master).update(`bleib:browser:1:${site}`).digest('base64url');
+  return base64url(authenticate(master, `bleib:browser:1:${site}`));
 }
 
 const regularSeatChoice = /^(?:I always (?:book|choose) (?:(?:an?|the) )?(?:aisle|window) seat|Ich (?:buche|wähle) immer einen? (?:Gang|Fenster)platz)[.!]?$/iu;

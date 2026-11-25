@@ -1,11 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from './primitives.js';
 import { sensitiveKind, UserError, type Entry, type Kind, type Proposal } from './domain.js';
 import { assessBrowserCapture } from './browser-memory.js';
 import { cleanFact } from './local-memory.js';
 import { formatMemory, splitMarkdown } from './memory.js';
 import { classifyMemory, type MemoryApp } from './paste.js';
 import { templateSlot } from './picker.js';
-import type { Store } from './store.js';
+import type { JournalStore as Store } from './journal.js';
 
 export type ProviderDetail = { content: string; source: 'memory' | 'chat'; observedAt?: number };
 export type ImportSummary = { id: string; found: number; kept: number; sensitive: number; merged: number };

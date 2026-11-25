@@ -1,3 +1,4 @@
+import { byteLength } from './primitives.js';
 import { z } from 'zod';
 import { backupLimit } from './backup.js';
 import { captureSlots, canonical, kindSchema, sha256, UserError } from './domain.js';
@@ -68,7 +69,7 @@ const receipt = z.strictObject({
 });
 
 const markdown = z.string().min(1).max(backupLimit)
-  .refine(text => Buffer.byteLength(splitMarkdown(text).body) <= maxMemoryBytes);
+  .refine(text => byteLength(splitMarkdown(text).body) <= maxMemoryBytes);
 const backup = z.strictObject({
   entries: z.array(z.strictObject({ entry, markdown })),
   rules: z.array(rule), proposals: z.array(proposal), receipts: z.array(receipt), privateKinds: kindList,
