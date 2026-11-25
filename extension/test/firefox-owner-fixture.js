@@ -64,6 +64,11 @@
     check(!(await send({ action: 'vault-status' })).value.passkey, 'Firefox passphrase only');
     const nav = document.querySelector('nav');
     check(!nav, 'First-run page still contains its original setup surface');
+    if (typeof globalThis.bleibFirefoxAP === 'function') {
+      const reportTour = () => history.replaceState({}, '', '#ap-fixture=' + encodeURIComponent(JSON.stringify(result)));
+      await globalThis.bleibFirefoxAP({ send, command, check, result, report: reportTour });
+      return;
+    }
     check((await send({ action: 'provider-settings' })).state === 'opened', 'Open Settings');
     result.ready = true;
     report();

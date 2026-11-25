@@ -1,0 +1,460 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import { appendFile, cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
+import { tmpdir } from 'node:os';
+import { resolve, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import AxeBuilder from '@axe-core/playwright';
+import { fixture, fixturePaths } from './fixtures.mjs';
+import { checkDesktopDesign, desktopChecksPassed, desktopSizes } from './design-check.mjs';
+import { launchFirefox } from './firefox.mjs';
+
+const places = ['chatgpt', 'claude', 'gemini'];
+const brands = ['ChatGPT', 'Claude', 'Gemini'];
+const dir = fileURLToPath(new URL('..', import.meta.url));
+const output = process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/ap/after');
+const matrix = process.env.BLEIB_AP_QUICK !== '1';
+const reflow = process.env.BLEIB_AP_REFLOW === '1';
+const firefox = process.argv.includes('firefox');
+const primary = places.includes(process.env.BLEIB_AP_PRIMARY) ? process.env.BLEIB_AP_PRIMARY : undefined;
+const temp = await mkdtemp(join(tmpdir(), 'bleib-ap-'));
+const profile = join(temp, 'profile');
+let flows = 0;
+let scans = 0;
+let context;
+let driver;
+
+const server = createServer((request, response) => {
+  const url = new URL(request.url, 'http://127.0.0.1');
+  response.setHeader('Content-Type', 'text/html; charset=utf-8');
+  const site = url.pathname.split('/')[1];
+  if (!places.includes(site)) return response.end('Not found');
+  const label = { chatgpt: 'Enable memory', claude: 'Memory from chats', gemini: 'Past Gemini chats' }[site];
+  const body = fixture(url).replace('</main>', `<script>
+  const refresh = () => {
+    document.getElementById('ap-settings')?.remove();
+    if (!/settings|personalization-settings/i.test(location.href)) return;
+    const dialog = document.createElement(location.hash ? 'dialog' : 'section');
+    dialog.id = 'ap-settings';
+    dialog.setAttribute('aria-label', 'AI settings');
+    if (location.hash) dialog.open = true;
+    const control = document.createElement('button');
+    const exportPage = location.href.toLowerCase().includes('datacontrols') || location.pathname.endsWith('/privacy');
+    if (exportPage) {
+      control.textContent = 'Export data';
+      control.addEventListener('click', () => window.events.push({type:'export-click'}));
+    } else {
+      control.role = 'switch';
+      control.setAttribute('aria-checked', 'true');
+      control.textContent = ${JSON.stringify(label)};
+      control.setAttribute('aria-label', control.textContent);
+      control.addEventListener('click', () => control.setAttribute('aria-checked', 'false'));
+    }
+    dialog.append(control);
+    document.querySelector('main').append(dialog);
+  };
+  refresh();
+  addEventListener('hashchange', refresh);
+  const composer = document.querySelector('[contenteditable]');
+  if (composer) {
+    const submit = document.createElement('button');
+    submit.id = 'provider-send';
+    submit.textContent = 'Send';
+    submit.addEventListener('click', () => {
+      composer.replaceChildren();
+      composer.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      window.events.push({ type: 'user-send' });
+    });
+    composer.parentElement.after(submit);
+  }
+  </script></main>`);
+  response.end(body);
+});
+server.listen(0, '127.0.0.1');
+await once(server, 'listening');
+const origin = `http://127.0.0.1:${server.address().port}`;
+const buildEnv = { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: firefox ? 'firefox' : 'fixture' };
+let base;
+
+async function capture(page, locale, name, selector = 'body', folder = 'owner') {
+  if (primary && !name.startsWith('ap-try-') && !name.startsWith('ap-prompt-')) return;
+  if (primary && name.startsWith('ap-prompt-')) name = 'ap-first-' + name.slice(3);
+  const colors = matrix ? ['light', 'dark'] : ['light'];
+  const sizes = reflow ? [[360, 800]] : matrix ? desktopSizes : [desktopSizes[0]];
+  await page.locator(selector).waitFor({ state: 'visible' });
+  for (const [width, height] of sizes) for (const color of colors) {
+    await page.setViewportSize({ width, height });
+    await page.mouse.move(2, 2);
+    await page.emulateMedia({ colorScheme: color });
+    if (!firefox) {
+      if (reflow) {
+        assert.equal(await page.locator(selector).evaluate(node => node.scrollWidth <= node.clientWidth + 1), true,
+          `AP 360 px reflow for ${locale} ${name}`);
+      } else await checkDesktopDesign(page, `AP ${locale} ${name} ${color} ${width}`, selector);
+      const results = await new AxeBuilder({ page }).include(selector === 'body' ? 'main' : 'html').withTags([
+        'wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa',
+      ]).analyze();
+      assert.deepEqual(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) })), [],
+        `AP ${locale} ${name} ${color} ${width}`);
+      scans++;
+    }
+    if (!firefox) await page.screenshot({ path: join(output, folder, `${locale}-${color}-${name}-${width}.png`), animations: 'disabled' });
+  }
+}
+
+const byName = (page, name) => page.getByRole('button', { name, exact: true });
+const firstSetup = [
+  ['Create your bleib', 'Dein bleib erstellen'],
+  ['Save Backup', 'Sicherung speichern'],
+  ['Save Recovery Kit', 'Paket speichern'],
+  ['I saved both files', 'Ich habe beide Dateien gespeichert'],
+];
+
+async function openOwner(locale) {
+  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+  const url = new URL(worker.url());
+  base = url.protocol + '//' + url.host;
+  const page = await context.newPage();
+  await page.goto(base + '/owner.html');
+  const german = locale === 'de-DE';
+  const t = (en, de) => german ? de : en;
+  const passkey = byName(page, t('Continue with passkey', 'Mit Passkey fortfahren'));
+  await passkey.or(byName(page, firstSetup[0][+german])).waitFor();
+  if (await passkey.isVisible()) {
+    await byName(page, t('Other Options', 'Weitere Optionen')).click();
+    await page.getByRole('menuitem', { name: t('Use a passphrase instead', 'Passphrase verwenden') }).click();
+  }
+  await page.getByLabel('Passphrase', { exact: true }).first().fill('Synthetic import fixture passphrase');
+  for (const labels of firstSetup) await byName(page, labels[+german]).click();
+  await page.getByRole('heading', { name: t('Bring what your AIs know about you', 'Nimm mit, was deine KI über dich weiß') }).waitFor();
+  return page;
+}
+
+const command = (page, command) => page.evaluate(command => window.bleibFixtureOwner({ action: 'owner', command }), command);
+
+async function firstAdd(owner, ai, locale) {
+  const t = (en, de) => locale === 'de-DE' ? de : en;
+  await byName(ai, t('Show what bleib can add', 'Zeig, was bleib hinzufügen kann')).click();
+  const add = byName(ai, t('Add', 'Hinzufügen')).or(byName(ai, t('Just this once', 'Nur dieses Mal')));
+  await add.waitFor();
+  await capture(ai, locale, 'ap-first-add', 'aside .chat-card', 'providers');
+  assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, 0);
+  await add.click();
+  await byName(ai, t('Added', 'Hinzugefügt')).waitFor();
+  const receipts = await command(owner, { action: 'verify-receipts' });
+  assert.equal(receipts.value.count, 1);
+  assert.match(await ai.getByRole('textbox', { name: 'Message' }).textContent(), /About me|Über mich/u);
+  assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
+  await capture(ai, locale, 'ap-first-added', 'aside .chat-card', 'providers');
+  await byName(ai, t('Continue tour', 'Tour fortsetzen')).click();
+}
+
+async function provider(page, locale, site, first) {
+  const de = locale === 'de-DE';
+  const t = (en, german) => de ? german : en;
+  const provider = brands[places.indexOf(site)];
+  const picker = byName(page, t(`Import from ${provider}`, `Aus ${provider} importieren`));
+  const allow = byName(page, t('Allow chat access', 'Zugriff auf Chats erlauben'));
+  if (first) {
+    await picker.click();
+    await allow.waitFor();
+    await capture(page, locale, 'ap-chat-access');
+  }
+  const opened = context.waitForEvent('page');
+  await (first ? allow : picker).click();
+  const ai = await opened;
+  await ai.waitForURL(origin + fixturePaths[site].chat);
+  const composer = ai.getByRole('textbox', { name: 'Message' });
+  const coach = ai.getByText(first ? t('bleib wrote this for you. Press Send.', 'bleib hat das für dich geschrieben. Drücke auf Senden.') :
+    t('Send the import request.', 'Sende die Anfrage zum Import.'), { exact: true });
+  await coach.waitFor();
+  assert.match(await composer.textContent(), /bleib-import/u);
+  assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
+  const reviewAnswer = byName(ai, t('Review the answer', 'Antwort ansehen'));
+  assert.equal(await reviewAnswer.isEnabled(), false);
+  await capture(ai, locale, 'ap-prompt-' + site, 'aside .chat-card', 'providers');
+  await ai.locator('#provider-send').click();
+  await reviewAnswer.click();
+  const answer = {
+    format: 'bleib-import', version: 1, source: site, language: de ? 'de' : 'en',
+    about: [], preferences: [
+      t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.'),
+      ...(site === 'gemini' ? [t('I prefer a casual tone in answers.', 'Ich bevorzuge einen lockeren Ton in Antworten.')] : []),
+    ],
+    memories: first ? [t('I am vegetarian.', 'Ich esse vegetarisch.'), t('I have asthma.', 'Ich habe Asthma.')] :
+      site === 'gemini' ? [t('I prefer metric units.', 'Ich bevorzuge metrische Einheiten.'), t('I have asthma.', 'Ich habe Asthma.')] :
+      [t('I prefer long answers.', 'Ich bevorzuge lange Antworten.'), t('I have asthma.', 'Ich habe Asthma.')],
+  };
+  const paste = page.getByLabel(t('Paste the answer you copied', 'Füge die kopierte Antwort ein'));
+  await paste.fill(JSON.stringify(answer));
+  await byName(page, t('Review memories and preferences', 'Erinnerungen und Vorlieben prüfen')).click();
+  assert.equal(await page.getByLabel(t('I have asthma.', 'Ich habe Asthma.'), { exact: true }).isChecked(), false);
+  if (first) assert.equal(await page.getByLabel(answer.preferences[0], { exact: true }).isChecked(), true);
+  else {
+    const conflict = page.getByLabel(answer.memories[0], { exact: true });
+    if (await conflict.count()) await conflict.check();
+  }
+  await capture(page, locale, 'ap-review-' + site);
+  const save = byName(page, t('Save to bleib', 'In bleib speichern'));
+  if (await save.count()) await save.click();
+  const next = byName(page, t('Continue', 'Weiter'));
+  await next.waitFor();
+  await capture(page, locale, 'ap-saved-' + site);
+  await next.click();
+  await byName(ai, t('Turn off', 'Ausschalten')).waitFor();
+  await capture(ai, locale, 'ap-turn-off-' + site, 'aside .chat-card', 'providers');
+  await byName(ai, t('Turn off', 'Ausschalten')).click();
+  const memory = ai.getByRole('switch').last();
+  await memory.waitFor();
+  assert.equal(await memory.getAttribute('aria-checked'), 'true');
+  await ai.locator('.guide-outline:visible').waitFor();
+  await capture(ai, locale, 'ap-highlight-' + site, 'aside .chat-card', 'providers');
+  await memory.click();
+  await byName(ai, t('Off', 'Aus')).waitFor();
+  await capture(ai, locale, 'ap-off-' + site, 'aside .chat-card', 'providers');
+  await byName(ai, t('Continue', 'Weiter')).click();
+  if (first) {
+    await ai.getByText(t('Now try it: ask anything.', 'Probier es aus: Frag, was du möchtest.'), { exact: true }).waitFor();
+    assert.match(await composer.textContent(), /What should I cook tonight|Was soll ich heute Abend kochen/u);
+    await capture(ai, locale, 'ap-try-' + site, 'aside .chat-card', 'providers');
+    await firstAdd(page, ai, locale);
+  }
+  await page.getByRole('dialog').getByRole('heading', { name: t('Bring what your AIs know about you', 'Nimm mit, was deine KI über dich weiß') }).waitFor();
+  await capture(page, locale, 'ap-next-' + site);
+  await ai.close();
+  flows++;
+}
+
+async function dropFile(page, input, file, contents) {
+  const target = input.locator('..');
+  await target.scrollIntoViewIfNeeded();
+  await page.bringToFront();
+  await writeFile(file, contents);
+  const bounds = await target.boundingBox();
+  const protocol = await context.newCDPSession(page);
+  try {
+    const data = { items: [], files: [file], dragOperationsMask: 1 };
+    for (const type of ['dragEnter', 'dragOver', 'drop']) await protocol.send('Input.dispatchDragEvent', {
+      type, data, x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2,
+    });
+  } finally { await protocol.detach(); }
+}
+
+async function exportsGuide(page, locale, site) {
+  const t = (en, de) => locale === 'de-DE' ? de : en;
+  await page.getByRole('navigation').waitFor();
+  await page.evaluate(() => { history.replaceState(null, '', 'owner.html'); });
+  await page.evaluate(site => { location.hash = 'export-' + site; }, site);
+  const sheet = page.getByRole('dialog');
+  const open = byName(sheet, t('Open export settings', 'Export-Einstellungen öffnen'));
+  await open.waitFor();
+  await capture(page, locale, 'ap-export-steps-' + site);
+  const opened = context.waitForEvent('page');
+  await open.click();
+  const settings = await opened;
+  await settings.getByText(new RegExp(t('Waiting for your', 'Dein Export von'))).waitFor();
+  await capture(settings, locale, 'ap-export-waiting-' + site, 'aside .chat-card', 'providers');
+  if (site !== 'gemini') {
+    await settings.locator('.guide-outline:visible').waitFor();
+    assert.equal(await settings.evaluate(() => window.events.some(event => event.type === 'export-click')), false);
+  }
+  const actions = message => page.evaluate(message => window.bleibFixtureOwner(message), message);
+  const waiting = await actions({ action: 'tour-exports' });
+  assert.ok(waiting.value[site].requestedAt);
+  const popup = await context.newPage();
+  await popup.goto(base + '/popup.html');
+  await byName(popup, t('Add your export', 'Export hinzufügen')).waitFor();
+  await capture(popup, locale, 'ap-popup-waiting-' + site, 'body', 'popup');
+  await popup.close();
+  const input = sheet.locator('input[type=file]');
+  const contents = JSON.stringify({ format: 'bleib-import', version: 1, source: site,
+    language: locale === 'de-DE' ? 'de' : 'en', about: [], preferences: [],
+    memories: [t('I always book an aisle seat.', 'Ich buche immer einen Gangplatz.')] });
+  if (site === 'chatgpt') await dropFile(page, input, join(temp, 'bleib-import.json'), contents);
+  else await input.setInputFiles({ name: 'bleib-import.json', mimeType: 'application/json', buffer: Buffer.from(contents) });
+  await sheet.locator('bdi').filter({ hasText: 'bleib-import.json' }).waitFor();
+  await capture(page, locale, 'ap-export-file-' + site);
+  await byName(sheet, t('Import memories', 'Erinnerungen importieren')).click();
+  const save = byName(sheet, t('Save to bleib', 'In bleib speichern'));
+  const already = sheet.getByText(new RegExp(t('already in your bleib', 'schon in deinem bleib'), 'i'));
+  await save.or(already).first().waitFor();
+  if (await save.isVisible()) await save.click();
+  await byName(sheet, t('Saved', 'Gespeichert')).or(already).first().waitFor();
+  await capture(page, locale, 'ap-export-imported-' + site);
+  await byName(sheet, t('Close', 'Schließen')).click();
+  await settings.close();
+  flows++;
+}
+
+async function skipImportedQuestions(page, locale) {
+  const t = (en, de) => locale === 'de-DE' ? de : en;
+  await page.getByRole('navigation').waitFor();
+  await page.evaluate(() => { localStorage.removeItem('importQuestionsSeenV1'); location.hash = 'next-ai'; });
+  const sheet = page.getByRole('dialog');
+  await byName(sheet, t('Continue', 'Weiter')).click();
+  const notNow = byName(sheet, t('Not now', 'Nicht jetzt'));
+  const food = sheet.getByRole('heading', { name: t('Food', 'Essen'), exact: true });
+  await notNow.or(food).waitFor();
+  if (await notNow.isVisible()) {
+    await capture(page, locale, 'ap-pin');
+    await notNow.click();
+  }
+  await food.waitFor();
+  assert.equal(await sheet.getByRole('heading', { name: t('How AIs should answer', 'Wie KI antworten soll'), exact: true }).count(), 0);
+  assert.equal(await sheet.getByRole('heading', { name: t('How you eat', 'Wie du dich ernährst'), exact: true }).count(), 0);
+  await capture(page, locale, 'ap-import-prefilled');
+  await byName(sheet, t('Close', 'Schließen')).click();
+  flows++;
+}
+
+async function questions(page, locale) {
+  const de = locale === 'de-DE';
+  const t = (en, german) => de ? german : en;
+  const sheet = page.getByRole('dialog');
+  await byName(page, t('Add your preferences', 'Vorlieben hinzufügen')).click();
+  await sheet.getByRole('heading', { name: t('How AIs should answer', 'Wie KI antworten soll'), exact: true }).waitFor();
+  await capture(page, locale, 'ap-question-1');
+  await byName(sheet, t('Short', 'Kurz')).click();
+  await byName(sheet, t('Edit Short', 'Kurz bearbeiten')).click();
+  await capture(page, locale, 'ap-edit-pill');
+  await sheet.getByLabel(t('Your answer', 'Deine Antwort')).press('Escape');
+  await byName(sheet, t('Continue', 'Weiter')).click();
+  for (const [index, labels] of [[2, ['Food', 'Essen']], [3, ['Travel', 'Reisen']], [4, ['Work', 'Arbeit']], [5, ['Language', 'Sprache']]]) {
+    await sheet.getByRole('heading', { name: labels[+de], exact: true }).waitFor();
+    await capture(page, locale, 'ap-question-' + index);
+    if (index === 5) {
+      await byName(sheet, t('Something else…', 'Etwas anderes …')).click();
+      await sheet.getByLabel(t('Your answer', 'Deine Antwort')).fill(t('I write in Welsh.', 'Ich schreibe auf Walisisch.'));
+      await capture(page, locale, 'ap-custom');
+      await byName(sheet, t('Done', 'Fertig')).click();
+    }
+    await byName(sheet, t('Continue', 'Weiter')).click();
+  }
+  await capture(page, locale, 'ap-question-summary');
+  await byName(sheet, t('Save to bleib', 'In bleib speichern')).click();
+  await byName(sheet, t('Saved', 'Gespeichert')).waitFor();
+  await capture(page, locale, 'ap-question-saved');
+  await byName(sheet, t('Undo import', 'Import rückgängig machen')).click();
+  await byName(sheet, t('Close', 'Schließen')).click();
+  flows++;
+}
+
+async function firefoxStatus(match) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    for (const handle of await driver.call('WebDriver:GetWindowHandles')) {
+      await driver.call('WebDriver:SwitchToWindow', { handle });
+      const { value: href } = await driver.call('WebDriver:GetCurrentURL');
+      const url = new URL(href);
+      const text = url.protocol !== 'moz-extension:' ? null : url.hash.startsWith('#ap-fixture=')
+        ? decodeURIComponent(url.hash.slice('#ap-fixture='.length)) : url.searchParams.get('fixture');
+      if (!text) continue;
+      const result = JSON.parse(text);
+      if (result.error) throw new Error(result.error);
+      if (match(result)) return;
+    }
+    await delay(100);
+  }
+  throw new Error('Firefox did not report the import stage');
+}
+
+async function firefoxTour() {
+  const addon = join(temp, 'firefox-ap');
+  await cp(resolve(dir, 'dist/firefox-firefox'), addon, { recursive: true });
+  for (const [path, output] of [
+    [fileURLToPath(import.meta.resolve('axe-core/axe.min.js')), 'axe.js'],
+    [join(dir, 'test/firefox-ap-fixture.js'), 'ap-fixture.js'],
+    [join(dir, 'test/firefox-owner-fixture.js'), 'owner-fixture.js'],
+    [join(dir, 'test/firefox-session-fixture.js'), 'fixture-session.js'],
+  ]) await cp(path, join(addon, output));
+  await appendFile(join(addon, 'owner.html'),
+    '<script defer src="axe.js"></script><script defer src="ap-fixture.js"></script><script defer src="owner-fixture.js"></script>');
+  const loaded = await launchFirefox(profile, addon);
+  context = loaded.context;
+  driver = loaded.driver;
+  context.setDefaultTimeout(10_000);
+  await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  for (const [index, site] of places.entries()) {
+    await firefoxStatus(result => result.provider === site);
+    let ai = context.pages().find(page => page.url() === origin + fixturePaths[site].chat);
+    for (let attempt = 0; !ai && attempt < 40; attempt++) {
+      await delay(100);
+      ai = context.pages().find(page => page.url() === origin + fixturePaths[site].chat);
+    }
+    assert.ok(ai, 'Opened a normal ' + site + ' chat');
+    await ai.bringToFront();
+    const composer = ai.getByRole('textbox', { name: 'Message' });
+    const review = byName(ai, 'Review the answer');
+    await review.waitFor();
+    assert.match(await composer.textContent(), /bleib-import/u);
+    assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
+    const audit = async () => {
+      const report = await new AxeBuilder({ page: ai }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+      assert.deepEqual(report.violations.map(item => item.id), []);
+      scans++;
+    };
+    await audit();
+    await ai.locator('#provider-send').click();
+    await review.click();
+    await byName(ai, 'Turn off').click();
+    const toggle = ai.getByRole('switch').last();
+    await toggle.waitFor();
+    assert.equal(await toggle.getAttribute('aria-checked'), 'true');
+    await toggle.click();
+    await byName(ai, 'Off').waitFor();
+    await audit();
+    await byName(ai, 'Continue').click();
+    if (index === 0) {
+      await byName(ai, 'Show what bleib can add').click();
+      await byName(ai, 'Just this once').click();
+      await byName(ai, 'Added').waitFor();
+      assert.match(await composer.textContent(), /^About me:/u);
+      await byName(ai, 'Continue tour').click();
+    }
+    await firefoxStatus(result => (result.completed ?? 0) >= index + 1);
+    await ai.close();
+    flows++;
+  }
+  await firefoxStatus(result => result.tourComplete === true);
+}
+
+try {
+  execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: buildEnv, stdio: 'inherit' });
+  if (firefox) await firefoxTour();
+  else for (const locale of process.argv.includes('en-US') ? ['en-US'] : process.argv.includes('de-DE') ? ['de-DE'] : ['en-US', 'de-DE']) {
+    const ext = resolve(dir, 'dist/fixture-chrome');
+    context = await chromium.launchPersistentContext(join(profile, locale), { channel: 'chromium', headless: true, locale,
+      reducedMotion: 'reduce', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
+    context.setDefaultTimeout(10_000);
+    await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    const page = await openOwner(locale);
+    await capture(page, locale, 'ap-provider-picker');
+    const run = primary ? [primary] : places;
+    for (const [index, site] of run.entries()) await provider(page, locale, site, index === 0);
+    const result = await command(page, { action: 'memory-index' });
+    assert.equal(result.state, 'owner_ok');
+    assert.ok(result.value.items.length > 0);
+    await page.getByRole('dialog').getByRole('button', { name: locale === 'de-DE' ? 'Schließen' : 'Close', exact: true }).click();
+    // A new file fixture starts without imported preferences so every question can be visited.
+    if (!primary) {
+      await skipImportedQuestions(page, locale);
+      for (const entry of result.value.items) await command(page, { action: 'delete', id: entry.id, version: entry.version });
+      await page.reload();
+      await questions(page, locale);
+      for (const site of places) await exportsGuide(page, locale, site);
+    }
+    await context.close();
+    context = undefined;
+    driver?.close();
+  }
+  console.log(`AP passed ${flows} onboarding workflows, ${scans} axe scans and ${desktopChecksPassed()} desktop design checks`);
+} finally {
+  await context?.close();
+  driver?.close();
+  server.closeAllConnections();
+  await new Promise(done => server.close(done));
+  await rm(temp, { recursive: true, force: true });
+}

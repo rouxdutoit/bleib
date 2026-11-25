@@ -35,6 +35,11 @@ export function questionPlan(contents: string[], language: QuestionLanguage, dev
     .filter(page => page.groups.length);
   const device = deviceLanguage.toLowerCase().split(/[-_]/u)[0];
   const languageGroup = pages.find(page => page.id === 'language')?.groups[0];
-  const initial = device && languageGroup ? choice(languageGroup, device, language) : undefined;
+  let initial = device && languageGroup ? choice(languageGroup, device, language) : undefined;
+  if (!initial && languageGroup && device && /^[a-z]{2,3}$/u.test(device)) {
+    const label = new Intl.DisplayNames([language], { type: 'language', fallback: 'none' }).of(device);
+    if (label) initial = { group: languageGroup.id, id: device, label,
+      content: language === 'de' ? `Ich schreibe auf ${label} mit KI.` : `I write to AIs in ${label}.` };
+  }
   return { pages, preselected, initial };
 }

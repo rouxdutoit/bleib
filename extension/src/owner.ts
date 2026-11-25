@@ -207,6 +207,7 @@ async function render() {
   title.focus();
   if (!desktop && revision === version) {
     const route = location.hash.slice(1);
+    if (route === 'tour-skipped') history.replaceState(null, '', 'owner.html');
     const exportSite = route.startsWith('export-') && sites.includes(route.slice(7) as Site) ? route.slice(7) as Site : undefined;
     if (exportSite) {
       importDialog(view, exportSite, true);

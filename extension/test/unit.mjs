@@ -758,6 +758,7 @@ test('onboarding loads five localized questions, maps options to facts and skips
   assert.deepEqual(plan.preselected.map(option => option.id), ['short', 'casual', 'metric', 'vegetarian']);
   assert.deepEqual(plan.pages[0].groups.map(group => group.id), ['avoid']);
   assert.equal(plan.initial.label, 'Englisch');
+  assert.equal(questionPlan([], 'en', 'nl-NL').initial?.content, 'I write to AIs in Dutch.');
   const group = questions[0].groups[0];
   assert.equal(customChoice(group, '  Einfach   erklärt  ', 'custom').content, 'Einfach erklärt');
   assert.equal(customChoice(group, '<b>Text</b>', 'custom'), undefined);

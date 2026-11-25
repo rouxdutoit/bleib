@@ -20,7 +20,7 @@ const sample = {
 
 export function importTourContent(controls: HTMLElement, outline: HTMLElement, signal: AbortSignal,
   stageDraft: (editor: HTMLElement, text: string) => boolean,
-  offer: (editor: HTMLElement, text: string) => Promise<void>) {
+  offer: (editor: HTMLElement, text: string) => Promise<void>, reset: () => void) {
   let current: Tour | undefined;
   let lastRoute = '';
   let pending = false;
@@ -30,7 +30,12 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   let original: string | undefined;
 
   const t = (en: string, de: string) => current?.language === 'de' ? de : en;
-  const skip = (label = t('Skip tour', 'Tour überspringen')) => button(label, async () => { await sendTour('skip'); });
+  const skip = (label = t('Skip tour', 'Tour überspringen'), next = false) => button(label, async () => {
+    if ((await sendTour('skip', { next })).state !== 'opened') return;
+    current = undefined;
+    mark();
+    reset();
+  });
   const full = () => button(t('Get everything', 'Alles mitnehmen'), async () => { await sendTour('full'); });
   const card = (title: string, ...nodes: HTMLElement[]) => controls.replaceChildren(chatPanel(title, ...nodes));
   function mark(node?: HTMLElement) {
@@ -89,7 +94,8 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       if (page.state !== 'chat') {
         if (previousState === 'sign-in') return;
         previousState = 'sign-in';
-        card(t(`Sign in to ${name} to bring your memories.`, `Melde dich bei ${name} an, um deine Erinnerungen mitzunehmen.`), actions(skip(), full()));
+        card(t(`Sign in to ${name} to bring your memories.`, `Melde dich bei ${name} an, um deine Erinnerungen mitzunehmen.`),
+          actions(skip(t('Choose another AI', 'Andere KI wählen'), true), skip()));
         return;
       }
       if (route.path !== providers[site].chat || route.hash || new URL(location.href).search ||
@@ -125,13 +131,13 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
         element('p', t(`Saved memories stay in ${name} until you remove them in its settings.`, `Gespeicherte Erinnerungen bleiben in ${name}, bis du sie dort in den Einstellungen entfernst.`)),
         actions(button(t('Turn off', 'Ausschalten'), async () => { await sendTour('settings'); }, true),
           button(t('Not now', 'Nicht jetzt'), async () => { await sendTour('continue'); })),
-        actions(link(t(`Delete what ${name} saved…`, `Löschen, was ${name} gespeichert hat …`), memorySettingsUrl(site), true), skip()));
+        actions(link(t(`Delete what ${name} saved…`, `Löschen, was ${name} gespeichert hat …`), memorySettingsUrl(site), true, 'text'), skip()));
     } else if (current.stage === 'practice') {
       card(t('Now try it: ask anything.', 'Probier es aus: Frag, was du möchtest.'),
         element('p', t('bleib can bring the way you like answers to your other AIs, too.', 'bleib kann deine Antwortvorlieben auch zu deinen anderen KI-Diensten mitnehmen.')),
         actions(button(t('Show what bleib can add', 'Zeig, was bleib hinzufügen kann'), async () => {
           if (page.state === 'chat') await offer(page.editor, draft(page.editor));
-        }, true), skip(t('Continue', 'Weiter'))));
+        }, true), skip(t('Continue', 'Weiter'), true)));
     }
   }
 
@@ -153,7 +159,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   }
   signal.addEventListener('abort', () => mark(), { once: true });
   return {
-    paint, skip, continued: () => skip(t('Continue tour', 'Tour fortsetzen')),
+    paint, skip, continued: () => skip(t('Continue tour', 'Tour fortsetzen'), true),
     position: () => {
       placeGuideOutline(outline, marked);
       if (marked && !outline.hidden) placePopover(controls, marked);

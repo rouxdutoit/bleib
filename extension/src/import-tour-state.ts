@@ -145,7 +145,9 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
   }
   if (action === 'tour-skip' && tour.stage !== 'review') {
     await session.remove(tourKey);
-    await chrome.tabs.update(tour.owner, { url: ownerUrl(tour.stage === 'draft' || tour.stage === 'sent' ? 'bring' : 'next-ai'), active: true });
+    const pendingImport = tour.stage === 'draft' || tour.stage === 'sent';
+    const route = message.next === true ? pendingImport ? 'bring' : 'next-ai' : 'tour-skipped';
+    await chrome.tabs.update(tour.owner, { url: ownerUrl(route), active: true });
     return reply('opened');
   }
   if (action === 'tour-review' && normal && tour.stage === 'sent') {

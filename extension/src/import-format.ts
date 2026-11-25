@@ -7,6 +7,8 @@ type Group = typeof groups[number];
 type Language = 'en' | 'de';
 export const unsafeImportText = /[<>\p{Cf}\p{Cc}]|(?:https?:\/\/|javascript:|data:text\/html|www\.)/iu;
 
+// The tour hands off through the provider's Copy control and a user paste.
+// See docs/provider-import-boundaries.md for the provider terms and settings boundaries.
 const personalization = {
   chatgpt: ['custom instructions, personality, and characteristics', 'benutzerdefinierte Anweisungen, Persönlichkeit und Eigenschaften'],
   claude: ['profile instructions, preferences, and writing styles', 'Profilanweisungen, Vorlieben und Schreibstile'],

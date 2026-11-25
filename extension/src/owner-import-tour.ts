@@ -129,7 +129,6 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       await tourMessage('clear');
       leave();
       shell.close();
-      importPicker(view, undefined, undefined, true);
     });
     return [input, actions(next, retry), output, choices, actions(skip)];
   }, view.copy.close);

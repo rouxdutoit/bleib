@@ -34,8 +34,8 @@ export function actions(...children: HTMLElement[]) {
   return row;
 }
 
-export function link(title: string, href: string, external = false) {
-  const control = element('a', title, 'action');
+export function link(title: string, href: string, external = false, appearance: 'button' | 'text' = 'button') {
+  const control = element('a', title, appearance === 'button' ? 'action' : '');
   control.href = href;
   if (external) {
     control.target = '_blank';

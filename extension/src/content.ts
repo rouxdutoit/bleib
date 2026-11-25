@@ -53,7 +53,7 @@ function initialize(signal: AbortSignal) {
   const tour = importTourContent(controls, outline, signal, (editor, text) => {
     editing = true;
     try { return insertTourDraft(editor, text); } finally { editing = false; }
-  }, (editor, text) => quietFill(editor, text, location.href));
+  }, (editor, text) => quietFill(editor, text, location.href), resting);
 
   function show(message: string, ...buttons: HTMLElement[]) {
     controls.replaceChildren(status(message), ...buttons);
@@ -439,6 +439,7 @@ function initialize(signal: AbortSignal) {
   }, listening);
   document.addEventListener('input', onInput, listening);
   document.addEventListener('compositionend', onInput, listening);
+  document.addEventListener('visibilitychange', paint, { signal });
   document.addEventListener('change', () => { if (isMemorySettings(destination(location.href))) paint(); }, listening);
   window.addEventListener('hashchange', paint, { signal });
   window.addEventListener('popstate', paint, { signal });
