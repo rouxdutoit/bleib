@@ -358,7 +358,19 @@ test('removing shared context preserves embedded objects added before or during 
 
 const archiveModules = await build({ entryPoints: [new URL('../src/provider-export.ts', import.meta.url).pathname], bundle: true, format: 'esm', write: false });
 const { providerExport } = await import(`data:text/javascript;base64,${Buffer.from(archiveModules.outputFiles[0].contents).toString('base64')}`);
-const { deflateRawSync } = await import('node:zlib');
+const { createInflateRaw, deflateRawSync } = await import('node:zlib');
+try {
+  new DecompressionStream('deflate-raw');
+} catch {
+  // Early Node 20 lacks this browser API. Use its equivalent inflater for the offline fixtures.
+  const { Duplex } = await import('node:stream');
+  globalThis.DecompressionStream = class {
+    constructor(format) {
+      assert.equal(format, 'deflate-raw');
+      return Duplex.toWeb(createInflateRaw());
+    }
+  };
+}
 const { decodeText, readText } = await ts('export-archive');
 const { readExportRecords } = await ts('export-records');
 
