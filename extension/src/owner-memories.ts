@@ -165,15 +165,16 @@ export async function review(view: OwnerView) {
   const result = await ownerCall({ action: 'review-seen' });
   if (!view.report(result)) return;
   const paste = button(copy.pasteMemory, () => pasteMemory(view));
+  let pendingImports = 0;
   const keep = doneAction(view, copy.keepAll, copy.saved, () => ownerCall({ action: 'keep-all' }), undefined, () => {
-    list.replaceChildren(element('p', copy.reviewEmpty, 'card'));
+    list.replaceChildren(...(pendingImports ? [] : [element('p', copy.reviewEmpty, 'card')]));
     more.replaceChildren();
   });
   stage.append(element('p', copy.reviewIntro), actions(exportImportButton(view), paste, keep), list, more);
-  await pendingImportReviews(view);
+  pendingImports = await pendingImportReviews(view);
   await paginate<Proposal>(view, more, offset => ({ action: 'proposals', offset }), proposals => {
     if (!proposals.length) {
-      list.append(element('p', copy.reviewEmpty, 'card'));
+      if (!pendingImports) list.append(element('p', copy.reviewEmpty, 'card'));
       keep.hidden = true;
     }
     for (const proposal of proposals) list.append(proposalCard(view, proposal));

@@ -65,11 +65,19 @@ async function existingImports(store: Store) {
   return { known, slots };
 }
 
+function reviewDetail(app: MemoryApp, kind: Kind, detail: ProviderDetail, batch: string, now: number): Proposal {
+  return { id: randomUUID(), agent: app, pastedFrom: app, exportSource: detail.source,
+    content: detail.content, kind, reason: 'From your data export.', importId: batch,
+    ...(detail.observedAt ? { observedAt: detail.observedAt } : {}), time: new Date(now).toISOString() };
+}
+
 export async function importDetails(store: Store, app: MemoryApp, input: ProviderDetail[], now: number, classifySlot: Classify) {
   const { known, slots } = await existingImports(store);
   const groups = new Map<string, Group>();
   const summary: ImportSummary = { id: randomUUID(), found: 0, kept: 0, sensitive: 0, merged: 0 };
-  for (const detail of [...input].reverse().sort((a, b) => newest(b, a))) {
+  const dated = input.map(detail => detail.observedAt !== undefined && detail.observedAt > now
+    ? { ...detail, observedAt: undefined } : detail);
+  for (const detail of dated.reverse().sort((a, b) => newest(b, a))) {
     if (detail.content.endsWith('?') || chatter.test(detail.content) || detail.source === 'chat' && !durableChat.test(detail.content)) continue;
     summary.found++;
     const key = cleanFact(detail.content);
@@ -92,13 +100,17 @@ export async function importDetails(store: Store, app: MemoryApp, input: Provide
   const undo: ImportUndo = { entries: [], previous: [], expires: now + 10 * 60_000 };
   const updates = [];
   for (const group of groups.values()) {
-    summary.merged += group.details.length - 1;
     const latest = group.details.at(-1)!;
+    const earlier = group.details.at(-2);
+    if (earlier && (!latest.observedAt || latest.observedAt === earlier.observedAt)) {
+      proposals.push(...group.details.map(detail => reviewDetail(app, group.kind, detail, summary.id, now)));
+      continue;
+    }
+    summary.merged += group.details.length - 1;
     if (group.sensitive) {
-      proposals.push({ id: randomUUID(), agent: app, pastedFrom: app, exportSource: latest.source,
-        content: latest.content, kind: group.kind, reason: 'From your data export.', importId: summary.id,
-        ...(latest.observedAt ? { observedAt: latest.observedAt } : {}),
-        ...(group.details.length > 1 ? { importHistory: group.details.slice(0, -1) } : {}), time: new Date(now).toISOString() });
+      const proposal = reviewDetail(app, group.kind, latest, summary.id, now);
+      if (earlier) proposal.importHistory = group.details.slice(0, -1);
+      proposals.push(proposal);
       continue;
     }
     const entries = await writeDetails(store, app, group, now, classifySlot);

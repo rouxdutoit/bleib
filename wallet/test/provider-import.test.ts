@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { suggestBrowser } from '../src/browser-suggestions.js';
-import { kindSchema, kinds } from '../src/domain.js';
+import { kindSchema, kinds, type Ask } from '../src/domain.js';
 import { formatMemory } from '../src/memory.js';
 import { openMiniLM } from '../src/minilm.js';
 import { highConfidence } from '../src/picker-learning.js';
-import { memorySlot } from '../src/picker.js';
+import { memorySlot, type SlotScore } from '../src/picker.js';
 import { isSlot } from '../src/slots.js';
 import { importDetails, settleImport, undoImport, type ProviderDetail } from '../src/provider-import.js';
 import { prepareKit, Store } from '../src/store.js';
@@ -30,7 +30,7 @@ async function withStore(run: (store: Store) => Promise<void>) {
 const fixture = async () => (JSON.parse(await readFile(new URL('provider-export-303.json', fixtures), 'utf8')) as [string, string, number][])
   .filter(([role]) => role === 'user').map(([, content, time]): ProviderDetail => ({ content, source: 'chat', observedAt: time * 1000 }));
 
-async function tsv(name: string) {
+async function tsv(name: string): Promise<Record<string, string>[]> {
   const [head, ...lines] = (await readFile(new URL('picker/' + name + '.tsv', fixtures), 'utf8')).trimEnd().split('\n');
   return lines.map(line => Object.fromEntries(line.split('\t').map((value, index) => [head!.split('\t')[index], value])));
 }
@@ -62,6 +62,14 @@ it('merges exact and dated superseded memories, reviews sensitive ones and undoe
     expect(store.proposals.size).toBe(0);
     await undoImport(store, newer.summary.id, newer.undo, now);
     expect([...store.entries.values()]).toEqual([before]);
+    const undated = await importDetails(store, 'Claude', [
+      { content: 'I prefer short answers.', source: 'memory' },
+      { content: 'Ich bevorzuge lange Antworten.', source: 'memory', observedAt: now + 86_400_000 },
+    ], now, classify);
+    expect(undated.summary).toMatchObject({ found: 2, kept: 0, sensitive: 2, merged: 0 });
+    expect([...store.entries.values()]).toEqual([before]);
+    await settleImport(store, undated.summary.id, 'remove', now, classify);
+    expect(store.proposals.size).toBe(0);
   });
 });
 
@@ -82,7 +90,7 @@ it('measures the shipped picker on the same 152 held-out drafts before and after
           formatMemory(title, {}, { id, title, kind, sensitive, updated: time, created: time }));
         await store.commit({ entries: [entry] });
       }
-      const examples = [];
+      const examples: { ask: Ask & { language: 'en' | 'de' }; expected: string[]; scores: SlotScore[] }[] = [];
       for (const row of (await tsv('drafts')).filter(item => item.split === 'test')) {
         for (const language of ['en', 'de'] as const) {
           const question = row[language]!;

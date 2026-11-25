@@ -165,8 +165,9 @@ async function importReview(view: OwnerView, id: string, root: HTMLElement) {
 
 export async function pendingImportReviews(view: OwnerView) {
   const result = await ownerCall({ action: 'pending-imports' });
-  if (!view.report(result)) return;
-  for (const batch of result.value as PendingImport[]) {
+  if (!view.report(result)) return 0;
+  const batches = result.value as PendingImport[];
+  for (const batch of batches) {
     const label = view.copy.pendingImport(batch.provider, batch.count);
     const open = button(view.copy.review, () => { dialog(view, label, shell => {
       const root = element('div');
@@ -176,4 +177,5 @@ export async function pendingImportReviews(view: OwnerView) {
     }, view.copy.close); });
     view.stage.append(section(label, actions(open)));
   }
+  return batches.length;
 }
