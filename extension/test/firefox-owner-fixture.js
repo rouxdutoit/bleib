@@ -31,6 +31,9 @@
     check((await command({ action: 'lock' })).state === 'owner_ok', 'Lock');
     check(!(await command({ action: 'owner-status' })).value.unlocked, 'Locked session');
     check((await command({ action: 'unlock', passphrase: phrase })).state === 'owner_ok', 'Passphrase unlock');
+    check(Boolean((await browser.storage.session.get('vaultUnlock')).vaultUnlock?.identity), 'Trusted session holds the unlock');
+    await chrome.scripting.registerContentScripts([{ id: 'session-probe', matches: chrome.runtime.getManifest().host_permissions,
+      js: ['fixture-session.js'], persistAcrossSessions: false }]);
     check(!(await send({ action: 'vault-status' })).value.passkey, 'Firefox passphrase only');
     const nav = document.querySelector('nav');
     check(!nav, 'First-run page still contains its original setup surface');

@@ -11,17 +11,18 @@ import type { Site } from './providers';
 
 type Session = { id: string; identity: string; expires: number; generation: string };
 const sessionKey = 'vaultUnlock';
+const throttleKey = 'vaultProofThrottle';
 const markersKey = 'vaultRecovery';
 const life = 15 * 60_000;
 type Recovery = { id: string; ready: boolean; backupAt?: number; consentScope?: string };
+type ProofThrottle = { attempts: number; retryAt: number };
 
 export const memoryStorage = chrome.storage.session;
+// Firefox exposes storage.session to extension pages and the background only.
 const trusted = FIREFOX ? Promise.resolve() : memoryStorage.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' }) ?? Promise.resolve();
 
 export class BrowserVault {
   private active?: Session;
-  private attempts = 0;
-  private retryAt = 0;
   private wallet = new WalletCore('', {
     unlock: async () => { throw new UserError('proof_failed'); },
     verify: async passphrase => { await this.verify(() => BrowserStore.verify(passphrase)); },
@@ -101,15 +102,23 @@ export class BrowserVault {
   }
 
   private async verify<T>(work: () => Promise<T>) {
-    if (Date.now() < this.retryAt) throw new UserError('try_later');
+    await trusted;
+    const previous = (await memoryStorage.get(throttleKey))[throttleKey] as ProofThrottle | undefined;
+    if (previous && Date.now() < previous.retryAt) throw new UserError('try_later');
+    const count = Math.min(previous?.attempts ?? 0, 6);
+    const delay = Math.min(60_000, 1000 * 2 ** count);
+    const attempts = Math.min(count + 1, 6);
+    // Record an attempt before running the derivation so a stopped worker cannot drop it.
+    await memoryStorage.set({ [throttleKey]: { attempts, retryAt: Date.now() + delay } satisfies ProofThrottle });
+    let result: T;
     try {
-      const result = await work();
-      this.attempts = this.retryAt = 0;
-      return result;
+      result = await work();
     } catch (error) {
-      this.retryAt = Date.now() + Math.min(60_000, 1000 * 2 ** Math.min(6, this.attempts++));
+      await memoryStorage.set({ [throttleKey]: { attempts, retryAt: Date.now() + delay } satisfies ProofThrottle });
       throw error;
     }
+    await memoryStorage.remove(throttleKey);
+    return result;
   }
 
   async unlock(passphrase: string) {

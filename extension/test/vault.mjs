@@ -241,6 +241,27 @@ async function workerLifecycle(page, cdp) {
   cases++;
 }
 
+async function throttleAcrossWake(page, cdp) {
+  const unlock = passphrase => owner(page, { action: 'owner', command: { action: 'unlock', passphrase } });
+  const read = () => page.evaluate(async () => (await chrome.storage.session.get('vaultProofThrottle')).vaultProofThrottle);
+  await command(page, { action: 'lock' });
+  assert.equal((await unlock('synthetic wrong passphrase')).state, 'proof_failed');
+  const first = await read();
+  assert.equal(first.attempts, 1);
+  await cdp.send('ServiceWorker.stopAllWorkers');
+  assert.equal((await unlock(phrase)).state, 'try_later');
+  assert.deepEqual(await read(), first);
+  await delay(Math.max(0, first.retryAt - Date.now()));
+  assert.equal((await unlock('synthetic wrong passphrase')).state, 'proof_failed');
+  const second = await read();
+  assert.equal(second.attempts, 2);
+  assert.ok(second.retryAt - Date.now() > 1000);
+  await delay(Math.max(0, second.retryAt - Date.now()));
+  assert.equal((await unlock(phrase)).state, 'owner_ok');
+  assert.equal(await read(), undefined);
+  cases++;
+}
+
 async function upgradePassphrase(page, identity, receipt) {
   const rootState = expected => page.evaluate(async ({ identity, phrase, expected }) => {
     const db = await new Promise((resolve, reject) => {
@@ -370,6 +391,7 @@ try {
   await passkey(page, cdp);
   await upgradePassphrase(page, firstRun.identity, receipt);
   await workerLifecycle(page, cdp);
+  await throttleAcrossWake(page, cdp);
   const desktopArchive = await browserArchive(page, firstRun.identity, receipt);
   assert.deepEqual(await page.evaluate(() => chrome.storage.sync.get()), {});
   assert.equal(await page.evaluate(async () => 'vaultUnlock' in await chrome.storage.local.get()), false);
