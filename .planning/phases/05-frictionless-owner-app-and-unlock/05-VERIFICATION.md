@@ -55,6 +55,20 @@ The independent review of `7ed4459..e1d6350` found no critical or high issues. T
 | 7. About me filtering (N6) | **Fixed for the Q2 cases**, `4bbe390`. The browser admits bounded factual statements when the draft gives a reason to use them. German grouping marks are permitted only inside a validated monetary statement. The Q2 offline replay of 152 drafts kept all 25 correct keyword picks and removed all 28 irrelevant picks from the old filter. It found no additional irrelevant picks. Consent and receipt-before-release are unchanged. | `about-line.test.ts` tests all 25 original picks with their drafts, unrelated drafts, URL-like values, and the existing instruction and residence cases. The browser and wallet suites check consent, stale previews and receipt failure. |
 | 8. Receipt wording | **Fixed**, `06de226`. Shared details use the localized pill labels and symbols. Exact text has its own disclosure. New browser receipts identify the provider’s chat. Installed tool receipts distinguish observed destinations from what the tool reported. | `browser-extension.test.ts` checks the receipt provenance. Both browser suites check shared labels, symbols, exact text and destination wording. |
 
+## Run S2 review dispositions
+
+| Finding | Fix and regression coverage |
+| --- | --- |
+| Deleting a memory left its superseded predecessors | `29bcac1` applies one Undo window to the full chain. Undo creates a new version of the selected memory and restores its predecessors with their links. `owner-app.test.ts` checks expiry, lock, restart, all file versions, and removal of matching journal records. It also checks predecessors left by an older compaction. |
+| Old versions of edited memories accumulated | `ac7f046` removes unreferenced entry files after the replacement journal is durable. Recovery retries interrupted cleanup. `owner-app.test.ts` checks current files, a separate unexpired Undo, pending proposal text, and exact receipts and hashes. |
+| Decimal sizes looked like domains | `77b0603` requires a letter in the top-level domain and excludes all-numeric labels from hostname matches. Scheme, `www.` and IPv4 checks still apply. `about-line.test.ts` checks `42.5`, `2,5`, and `42.5cm` in relevant sizing facts, unrelated drafts, and links and instructions in the same context. |
+
+| Exact command | Result |
+| --- | --- |
+| `npm --prefix wallet test -- --maxWorkers=2` | 154 passed in 15 files on Node 24.22.2. |
+| `cd wallet && npm exec --offline --yes --package=node@20.0.0 -- node ./node_modules/vitest/vitest.mjs run --maxWorkers=2` | 154 passed in 15 files on Node 20.0.0. Node emitted the experimental X25519 Web Crypto warning. |
+| `npm --prefix wallet run lint` and `npm --prefix wallet run typecheck` | Both passed. |
+
 ## Owner-app release checks
 
 | Exact command | Result |
