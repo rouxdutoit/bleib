@@ -1,5 +1,42 @@
 # Phase 6 verification
 
+## Run AH passkey-first setup
+
+`b0aba4f` starts eligible Chrome setup with a passkey and a passphrase link. A new passkey root is committed only after a user-verified assertion returns 32 PRF bytes. A missing PRF result or a dismissal leads to the passphrase form before a vault exists. Chrome can ask for device verification during creation and again during the first assertion. Firefox still opens the passphrase form.
+
+### Vault and proof checks
+
+- Root v2 records which identity wrappers exist. A passkey-only root has no passphrase wrapper. New passkeys use envelope v3 with a versioned HKDF context, fresh AES-GCM nonce and authenticated vault ID, recipient, RP, credential ID, PRF input and public key metadata. Existing passphrase and dual-method roots normalize on read and write the new root shape on a subsequent commit. Both existing envelope formats still open, and PBKDF2 passphrase envelopes still upgrade to Argon2id on successful passphrase unlock.
+- New passkeys pin the signing key. The background verifies the assertion type, challenge, origin, RP hash, credential, user presence, verification flags and signature. Owner re-checks use a challenge tied to the requesting document, action and unlock generation. The challenge expires after a minute and is consumed once. Recovery kit export, backups, plaintext exports, sensitive approval and deletion use the current unlock method. Proof bytes are cleared after use. The unlock throttle also covers recovery kit submissions.
+- The first backup confirmation requires completed browser downloads for both the encrypted archive and its recovery kit, with both tied to the same ticket and unlock generation. The lock screen can open a local vault with its recovery kit. Settings permits a fresh kit proof for changing access after recovery and prevents removal of the last unlock method.
+- Legacy fixtures seed passphrase-only and dual roots in the old format and preserve the existing receipt head after migration. `4e839cc` verifies private sharing in a passkey-only vault, including rejection before verification and receipt contents matching the inserted text. The passkey-first fixture exercises real Chromium WebAuthn with virtual USB authenticator PRF, removal and replacement, action substitution and replay. The cancellation fixture injects Chromium's `NotAllowedError` because headless Chromium has no native picker to dismiss.
+
+### Commands and results
+
+Run from the repository root with `TMPDIR=/home/roux/.cache/bleib-codex-tmp` and `PLAYWRIGHT_BROWSERS_PATH=/tmp/bleib-playwright`. The browser suites use only loopback and packaged extension assets.
+
+| Exact command | Result |
+| --- | --- |
+| `npm --prefix wallet test -- --testTimeout=15000 --maxWorkers=4` | Node 24.22.2 · 171 tests across 18 files |
+| `PATH=/tmp/bleib-y-node20/node_modules/.bin:$PATH npm --prefix wallet test -- --testTimeout=15000 --maxWorkers=4` | Node 20.19.5 · 171 tests across 18 files |
+| `npm --prefix wallet run lint` and `npm --prefix wallet run typecheck` | Passed |
+| `npm --prefix extension run typecheck` | Passed |
+| `npm --prefix extension test` | 32 unit tests passed |
+| `BLEIB_ARTIFACTS="$TMPDIR/ah-en" npm --prefix extension run test:browser -- en-US` | Chromium 159.0.8154.6 · 39 flows, 109 axe scans |
+| `BLEIB_ARTIFACTS="$TMPDIR/ah-de" npm --prefix extension run test:browser -- de-DE` | Chromium 159.0.8154.6 · 38 flows, 109 axe scans |
+| `BLEIB_ARTIFACTS="$TMPDIR/ah-firefox" npm --prefix extension run test:firefox` | Firefox 159.0 · 6 vault workflows, 1 isolated-world session check, 28 provider surface checks and 34 axe scans |
+| `BLEIB_ARTIFACTS="$PWD/extension/test/artifacts/phase07/after/vault" npm --prefix extension run test:owner` | Chromium 159.0.8154.6 · 40 cases, 122 axe scans |
+| `BLEIB_ARTIFACTS="$TMPDIR/ah-desktop" npm --prefix wallet run test:browser` | 4 desktop renderer workflows, 56 axe scans |
+| `node extension/test/design-board.mjs extension/test/artifacts/phase07` | Phase 7 board with 32 new passkey and recovery screenshots |
+
+The owner run passed the low-end budget. At 4× CPU throttling, the first screen became usable in 389 ms, median Argon2id took 555 ms, and the suggestion appeared after 201 ms. Added Chromium idle memory was 114.2 MiB with the service worker running and 18.2 MiB after suspension.
+
+Open the [Phase 7 screenshot board](../../../extension/test/artifacts/phase07/index.html) and choose **Passkey setup and recovery**. The files in [after/vault](../../../extension/test/artifacts/phase07/after/vault) cover `first-passkey`, `passkey-fallback`, `passkey-lock` and `recovery-unlock` in English and German, light and dark, at 360 and 1280 pixels.
+
+### Real-device checks
+
+Qualify native Chrome pickers, the user verification prompts and provider saves on signed installs. Start with a PRF-capable USB key and then check Google Password Manager, iCloud Keychain, Windows Hello, 1Password, Bitwarden and both phone platforms. Check plain unlock after a restart and a second signed installation for any provider that claims sync. Firefox passkeys would require Firefox to support the extension-origin RP or a separately qualified HTTPS RP with a narrow host permission, signed add-on identity and verified client origin. The [provider research](../../../docs/research/passkey-first-setup.md) records the evidence and the RP decision.
+
 ## Run AD pilot integration
 
 Merge `cbb0a2c` joins Phase 7 `879a5e0` and Run AB `b0709f1`. The Phase 7 setup presents the encrypted backup, recovery kit and confirmation as separate steps. Setup requests storage protection before vault creation. The owner must finish both Save As downloads to reach confirmation. The background verifies the backup ticket, calling document, unlock generation and completed browser download before recording the backup date. The combined fixture covers file contents, stale confirmation, history cleanup and restore.
@@ -50,9 +87,9 @@ No provider accounts were used. Native Firefox Save As, signed store installs, p
 
 The Chrome MV3 worker and Firefox MV3 event page run the same TypeScript wallet core as the optional Node daemon. The core owns privacy rules, bounded factual projections, provider saving and review, approvals, one-time grants, receipt hashes, weekly summaries and portable files. The owner tab starts and locks the wallet, handles user proof, exposes exact protected previews and handles downloads and restore. Provider pages use their existing isolated content scripts and only reach the chat routes.
 
-The browser writes three private IndexedDB stores. The root holds the passphrase envelope, optional Chrome PRF envelope and encrypted authenticated checkpoint. The journal holds immutable age-encrypted transactions. Entries hold immutable age-encrypted Markdown versions. A writer compares its current revision and encrypted checkpoint, then writes the journal, entry versions and next checkpoint in one strict-durability transaction. Receipt appends and one-use grant consumption share that commit. Compaction and erase replace the journal and remove retired entries atomically. Browser erasure creates a new recovery identity.
+The browser writes three private IndexedDB stores. The root holds its enabled identity wrappers and an encrypted authenticated checkpoint. Chrome supports a passkey, a passphrase or both. Firefox setup uses a passphrase. The journal holds immutable age-encrypted transactions. Entries hold immutable age-encrypted Markdown versions. A writer compares its current revision and encrypted checkpoint, then writes the journal, entry versions and next checkpoint in one strict-durability transaction. Receipt appends and one-use grant consumption share that commit. Compaction and erase replace the journal and remove retired entries atomically. Browser erasure creates a new recovery identity.
 
-The passphrase wraps the age identity with Argon2id and AES-GCM. A successful unlock of a legacy PBKDF2-SHA-256 envelope upgrades it. Chrome can also wrap the identity with WebAuthn PRF and HKDF. The unlock expires after 15 minutes. Active contexts discard the identity on lock. A suspended context checks the expiry in trusted browser session memory on its next wake and clears an expired identity before opening the vault. A valid wake preserves the approval generation and replays the authenticated journal. A browser restart locks the wallet. Chat activity leaves the deadline alone. Explicit locks, expiry and runtime faults clear the active wallet and stale choices. No unlock key or memory is written to local or sync settings. The local recovery marker tracks the vault lineage, the confirmed backup date and the current chat-consent generation.
+The passphrase wraps the age identity with Argon2id and AES-GCM. A successful unlock of a legacy PBKDF2-SHA-256 envelope upgrades it. Chrome supports WebAuthn PRF and HKDF for passkey wrapping. The unlock expires after 15 minutes. Active contexts discard the identity on lock. A suspended context checks the expiry in trusted browser session memory on its next wake and clears an expired identity before opening the vault. A valid wake preserves the approval generation and replays the authenticated journal. A browser restart locks the wallet. Chat activity leaves the deadline alone. Explicit locks, expiry and runtime faults clear the active wallet and stale choices. No unlock key or memory is written to local or sync settings. The local recovery marker tracks the vault lineage, the confirmed backup date and the current chat-consent generation.
 
 The chat bridge verifies extension sender, top-level frame, provider origin, live tab and document, recipient, draft and exact choice. It checks consent, document and session again after committing the receipt. An approval in one manual fill tab cannot authorize a second fill tab with an identical question. Recipient markers are hashed locally. An unfamiliar account requires a one-time owner decision. Automatic requires an explicit introduction and a recognized recipient. Owner-selected everyday details can use it. The empty independent evidence table keeps model-ranked picks out of unattended sharing.
 
