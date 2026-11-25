@@ -145,7 +145,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean,
     output.textContent = '';
     if (passkeyOffered) {
       switchTo(setupHeading(copy.setupPasskey), element('p', copy.passkeyHelp),
-        element('p', copy.passkeyAvailable, 'secondary'), passkey, phrase, output, links);
+        element('p', copy.passkeyRecovery, 'secondary'), passkey, phrase, output, links);
     } else switchTo(setupHeading(copy.welcome, true), list, next, links);
   };
   open();

@@ -74,6 +74,7 @@ async function timeKdf(cdp) {
 const labels = {
   'en-US': {
     first: 'Continue', passkey: 'Continue with passkey', fallback: 'Use a passphrase instead', passkeyError: /passkey setup didn’t finish/u, passkeyUnlock: 'Unlock with a passkey', openKit: 'Open with recovery kit',
+    passkeyRecovery: 'Your passkey and your recovery kit both open your bleib.',
     create: 'Create your bleib', recovery: 'Save your backup', kit: 'Save Recovery Kit',
     archive: 'Save Backup', ack: 'I saved both files', restore: 'Restore your bleib',
     storage: 'Your browser protects your bleib when it frees up space.',
@@ -81,6 +82,7 @@ const labels = {
   },
   'de-DE': {
     first: 'Weiter', passkey: 'Mit Passkey fortfahren', fallback: 'Passphrase verwenden', passkeyError: /Einrichtung des Passkeys nicht abgeschlossen/u, passkeyUnlock: 'Mit Passkey entsperren', openKit: 'Mit Wiederherstellungspaket öffnen',
+    passkeyRecovery: 'Dein Passkey und dein Wiederherstellungspaket öffnen beide dein bleib.',
     create: 'Dein bleib erstellen', recovery: 'Sichere dein bleib',
     kit: 'Paket speichern', archive: 'Sicherung speichern',
     ack: 'Ich habe beide Dateien gespeichert', restore: 'Dein bleib wiederherstellen',
@@ -322,6 +324,7 @@ async function passkeyFirst(browser, locale) {
   const t = labels[locale];
   const create = page.getByRole('button', { name: t.passkey, exact: true });
   await create.waitFor();
+  await page.getByText(t.passkeyRecovery, { exact: true }).waitFor();
   assert.equal(await page.getByLabel('Passphrase', { exact: true }).filter({ visible: true }).count(), 0);
   await picture(page, locale, 'first-passkey');
   await page.bringToFront();
