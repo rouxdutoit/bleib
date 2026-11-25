@@ -1,5 +1,7 @@
 # Phase 6 verification
 
+**Run AI.** Chromium virtual WebAuthn verified unlock and signed export across worker restarts, refused replay, expiry and use after lock, and exercised the recovery dialog. Challenges use trusted session storage with a two-minute expiry and a 32-caller limit. Extension typecheck and 33 unit tests passed. The owner suite passed 45 cases and 122 axe scans, including the low-end gate at 381 ms to setup, 200 ms to the suggestion and 119.9 MiB added idle memory with the worker running (22.9 MiB after suspension). The [Phase 7 board](../../../extension/test/artifacts/phase07/index.html) shows the revised copy and both lock and recovery flows in English and German, light and dark.
+
 ## Run AH passkey-first setup
 
 `b0aba4f` starts eligible Chrome setup with a passkey and a passphrase link. A new passkey root is committed only after a user-verified assertion returns 32 PRF bytes. A missing PRF result or a dismissal leads to the passphrase form before a vault exists. Chrome can ask for device verification during creation and again during the first assertion. Firefox still opens the passphrase form.
