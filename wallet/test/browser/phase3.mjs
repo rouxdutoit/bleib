@@ -185,8 +185,7 @@ async function check(browser, width, colorScheme) {
 
     await nav('AIs and tools').click();
     await page.locator('.disclosure-row > summary').filter({ hasText: 'Fixture AI' }).press('Enter');
-    await page.getByRole('checkbox', { name: 'Share everyday details automatically' }).check();
-    await page.getByText('Automatic', { exact: true }).last().waitFor();
+    assert.equal(await page.getByRole('checkbox', { name: 'Share everyday details automatically' }).count(), 0);
     await control('Disconnect').click();
     await control('Disconnected').waitFor();
     assert.equal((await wallet.status(credential)).state, 'denied');

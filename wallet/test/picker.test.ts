@@ -7,7 +7,7 @@ import dgram from 'node:dgram';
 import dns from 'node:dns';
 import { expect, it, vi } from 'vitest';
 import { LocalPicker, memorySlot, pickerAbstains, rankedNeeds } from '../src/picker.js';
-import { provenNeed, learnChoices, type PickerLearning } from '../src/picker-learning.js';
+import { learnChoices, type PickerLearning } from '../src/picker-learning.js';
 import { isSlot, type Slot } from '../src/slots.js';
 
 function tsv(name: string) {
