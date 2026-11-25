@@ -547,11 +547,13 @@ async function automaticAndShortcut(t, locale) {
   await mixed.close();
   await daemon.wallet.setAlwaysAdd(id, version, false);
   await settings.bringToFront();
-  const geminiRow = settings.locator('.disclosure-row').filter({ hasText: 'Gemini' }).first();
+  const geminiRow = settings.locator('.disclosure-row').filter({ hasText: 'Gemini' })
+    .filter({ has: settings.getByText(t.automatic, { exact: true }) });
   await geminiRow.locator('summary').press('Enter');
-  const toggle = geminiRow.getByRole('checkbox', { name: locale === 'en-US' ? 'Share everyday details automatically' : 'Alltägliche Angaben automatisch teilen' });
+  const row = settings.locator('.disclosure-row[open]').filter({ hasText: 'Gemini' });
+  const toggle = row.getByRole('checkbox', { name: locale === 'en-US' ? 'Share everyday details automatically' : 'Alltägliche Angaben automatisch teilen' });
   await toggle.uncheck();
-  await geminiRow.getByText(locale === 'en-US' ? 'Asks first' : 'Fragt zuerst', { exact: true }).waitFor();
+  await row.getByText(locale === 'en-US' ? 'Asks first' : 'Fragt zuerst', { exact: true }).waitFor();
   await settings.close();
 
   const shortcut = await pageAt(url(fixturePaths.claude.chat));

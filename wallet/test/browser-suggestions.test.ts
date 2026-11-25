@@ -103,6 +103,11 @@ it('turns Automatic on only with first-share consent, writes the receipt and lea
   const released = await pick(shown.ticket, [0], 'automatic');
   if (released.state !== 'released' || !('undo' in released)) throw new Error('Expected automatic release.');
   expect((await wallet.receipts())[0]).toMatchObject({ content: released.content, decisions: [{ mode: 'automatic' }] });
+  const preview = { action: 'preview', site: 'claude', credential: credential('claude'), ask: { question: ground, language: 'en' } } as const;
+  const manual = await wallet.previewBrowser(preview);
+  if (manual.state !== 'approval_required') throw new Error('Expected manual preview approval.');
+  await wallet.approve(manual.grant_request_id, 'once', false);
+  expect(await wallet.previewBrowser(preview)).toMatchObject({ state: 'preview' });
   const undo = { action: 'undo-add', site: 'claude', credential: credential('claude'), ticket: released.undo } as const;
   await expect(wallet.undoBrowserAdd({ ...undo, site: 'gemini', credential: credential('gemini') })).resolves.toMatchObject({ state: 'stale' });
   await expect(wallet.undoBrowserAdd(undo)).resolves.toMatchObject({ state: 'removed' });

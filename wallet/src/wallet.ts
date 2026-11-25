@@ -1145,7 +1145,8 @@ export class Wallet {
         const scope = scopeFor(agent, kind, approval.ask.purpose);
         const sensitive = approval.sensitiveKinds.includes(kind);
         const existing = currentGrant(store, scope, now, sensitive, approval.request, approval.fingerprint);
-        if (existing && (existing.duration !== 'automatic' || this.isAutomatic(store, agent, now))) {
+        // Browser previews and explicit picks use one-time decisions even when Automatic is available.
+        if (existing && (existing.duration !== 'automatic' || !agent.browserSite && this.isAutomatic(store, agent, now))) {
           throw new UserError('A decision already covers this request. Ask the agent to try again.');
         }
         if (choice === 'always') {
