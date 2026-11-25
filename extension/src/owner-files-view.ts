@@ -210,11 +210,11 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, vau
   const rows = element('div', '', 'group-rows');
   const language = element('div', '', 'owner-cell setting-choice');
   language.append(iconTile('tune'), textPair(copy.language), languagePicker);
-  const backup = settingsRow(copy.backupLabel, 'lock', element('p', copy.backupExplain, 'secondary'),
+  const backup = settingsRow(copy.backupLabel, 'lock', element('p', copy.backupExplain, 'secondary recovery-explanation'),
     actions(exportButton(view, 'backup', copy.backup, copy.backupDone),
       ...(desktop ? [doneAction(view, copy.recovery, copy.reviewed, () => ownerMessage({ action: 'show-kit' }))] : [recoveryControl(view)])),
     ...(vault ? [backupReminder(view, vault.backupAt)] : []),
-    element('h3', copy.restore), element('p', desktop ? copy.restoreExplain : vaultCopy(view.language).restoreHelp, 'secondary'));
+    element('h3', copy.restore), element('p', desktop ? copy.restoreExplain : vaultCopy(view.language).restoreHelp, 'secondary recovery-explanation'));
   const file = settingsRow(copy.exportLabel, 'badge', element('p', copy.exportExplain, 'secondary'),
     actions(exportButton(view, 'export-all', copy.exportAll, copy.exported)));
   const guides = settingsRow(copy.memory, 'person', ...sites.map(site =>

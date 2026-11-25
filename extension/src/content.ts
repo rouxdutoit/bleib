@@ -10,7 +10,7 @@ import { draft, emptyDraft, prependDraft, undoPrefix } from './insert';
 import { fromExtension, reply, reportUrl, send, type Reply } from './messages';
 import { isMemorySettings, memoryGuide, memoryState } from './memory-guide';
 import { onConsentWithdrawn, providerTextAccess } from './provider-consent';
-import { destination, providers, surface } from './providers';
+import { destination, surface } from './providers';
 
 type Target = { id: string; href: string; editor: HTMLElement };
 
@@ -266,7 +266,7 @@ function initialize(signal: AbortSignal) {
       controls.replaceChildren();
       return;
     }
-    const offer = shareCard(providers[site].name, pills, Boolean(result.first), async (include, mode) => {
+    const offer = shareCard(pills, Boolean(result.first), async (include, mode) => {
       const outcome = await release(include, mode);
       if (!outcome) return;
       if (outcome.state === 'approval_required' && outcome.grant_request_id) {

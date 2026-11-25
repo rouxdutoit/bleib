@@ -52,7 +52,12 @@ export function card(title: string, ...children: HTMLElement[]) {
 }
 
 export function savedCard(text: string, kind: string | undefined, undo?: () => Promise<void>) {
-  const row = actions(pill(text, kind), ...(undo ? [button(copy.undo, undo)] : []));
+  const row = actions(pill(text, kind));
+  if (undo) {
+    const control = button(copy.undo, undo);
+    control.classList.add('plain');
+    row.append(control);
+  }
   row.classList.add('save-details');
   const shell = card(undo ? copy.savedTo : copy.alreadySaved, row);
   shell.querySelector('h2')?.setAttribute('aria-live', 'polite');
@@ -73,7 +78,7 @@ type Choice = 'once' | 'introduce';
 type AddedDetail = { remove: () => void };
 type ShareHint = { shortcut?: string; privacy?: boolean };
 
-export function shareCard(name: string, suggestions: SuggestedPill[], first: boolean,
+export function shareCard(suggestions: SuggestedPill[], first: boolean,
   add: (indices: number[], choice: Choice) => Promise<AddedDetail | undefined>, remove: (index: number) => void, dismiss: () => void) {
   const selected = new Map(suggestions.map(item => [item.index, item]));
   const pills = actions();
@@ -81,17 +86,16 @@ export function shareCard(name: string, suggestions: SuggestedPill[], first: boo
   const skip = button(copy.notNow, dismiss);
   skip.classList.add('plain');
   const justOnce = completeButton(copy.justOnce, copy.added, async () => activate('once', justOnce));
-  justOnce.classList.remove('primary');
+  justOnce.classList.replace('primary', 'plain');
   const footer = actions(justOnce, skip);
   footer.classList.add('share-footer');
-  const privacy = element('p', '', 'share-privacy secondary');
   const always = completeButton(copy.alwaysAdd, copy.alwaysOn, async () => activate('introduce', always));
   always.classList.add('first-share-action');
   const control = completeButton(copy.add, copy.added, async () => activate('once', control));
   const completion = element('div', '', 'share-completion');
   completion.setAttribute('role', 'status');
-  const destination = element('p', copy.shareDestination(name), 'secondary share-privacy');
-  const shell = card(copy.shareTitle, always, control, pills, destination, footer, privacy, completion);
+  const shell = card(copy.shareTitle, always, control, pills, footer, completion);
+  const title = shell.querySelector('h2')!;
   let busy = false;
   let finished = false;
 
@@ -100,7 +104,9 @@ export function shareCard(name: string, suggestions: SuggestedPill[], first: boo
     shell.style.minBlockSize = shell.getBoundingClientRect().height + 'px';
     shell.style.alignContent = 'start';
     complete(winner);
-    for (const item of [always, control, destination, footer, privacy]) if (item !== winner && !item.contains(winner)) item.hidden = true;
+    for (const item of [always, control, footer]) if (item !== winner && !item.contains(winner)) item.hidden = true;
+    title.removeAttribute('aria-description');
+    title.removeAttribute('title');
     if (winner === justOnce) { footer.hidden = false; skip.hidden = true; }
     pills.hidden = true;
     completion.replaceChildren(button(copy.undo, remove));
@@ -151,7 +157,10 @@ export function shareCard(name: string, suggestions: SuggestedPill[], first: boo
     done: (result: AddedDetail) => done(result, control),
     shortcut: () => activate('once', justOnce.hidden ? control : justOnce),
     hint({ shortcut, privacy: showPrivacy }: ShareHint) {
-      privacy.textContent = showPrivacy ? copy.privateInBleib : '';
+      if (showPrivacy && !finished) {
+        title.setAttribute('aria-description', copy.privateInBleib);
+        title.title = copy.privateInBleib;
+      }
       if (!shortcut) return;
       const keys = shortcut.replaceAll(' ', '').replace('⌥', 'Alt+').replace('⇧', 'Shift+').replace('⌘', 'Meta+');
       for (const item of [control, justOnce]) {

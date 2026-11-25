@@ -154,8 +154,10 @@ async function actionLayout(control, color, done = false) {
   return control.evaluate((node, { color, done }) => {
     const labels = [...node.children].map(label => [getComputedStyle(label).gridArea, getComputedStyle(label).opacity]);
     const style = getComputedStyle(node);
-    const background = done ? 'rgb(246, 231, 154)' : color === 'light' ? 'rgb(0, 98, 200)' : 'rgb(141, 196, 255)';
-    return { labels, colorMatches: style.backgroundColor === background,
+    const background = done || color === 'dark' ? 'rgb(246, 231, 154)' : 'rgb(10, 10, 10)';
+    const ink = done || color === 'dark' ? 'rgb(10, 10, 10)' : 'rgb(255, 255, 255)';
+    const focus = color === 'dark' ? 'rgb(246, 231, 154)' : 'rgb(10, 10, 10)';
+    return { labels, colorMatches: style.backgroundColor === background && style.color === ink && style.outlineColor === focus,
       focused: node.getRootNode().activeElement === node };
   }, { color, done });
 }
@@ -437,7 +439,7 @@ async function saveCards(t, locale, color) {
     const style = getComputedStyle(card);
     return { fill: style.backgroundColor, edge: style.borderTopColor, filter: style.backdropFilter };
   });
-  assert.match(material.fill, /rgba/);
+  assert.equal(material.fill, color === 'light' ? 'rgb(255, 255, 255)' : 'rgb(24, 24, 24)');
   assert.match(material.edge, /rgba/);
   assert.match(material.filter, /blur/);
   assert.equal((await daemon.wallet.entries()).length, before);
@@ -473,7 +475,14 @@ async function shareOffer(t, locale, color) {
   const before = (await daemon.wallet.receipts()).length;
   await editor.pressSequentially(task);
   await expectPillsAfterRender(chat, t, locale);
-  if (color === 'light') await chat.getByText(t.private, { exact: true }).waitFor();
+  const card = chat.locator('aside .card');
+  if (color === 'light') {
+    await card.locator('h2[aria-description]').waitFor();
+    assert.equal(await card.locator('h2').getAttribute('aria-description'), t.private);
+  }
+  assert.equal(await card.locator('p').count(), 0);
+  assert.equal(await card.evaluate(node => getComputedStyle(node).backgroundColor),
+    color === 'light' ? 'rgb(255, 255, 255)' : 'rgb(24, 24, 24)');
   assert.equal(await editor.innerText(), task);
   assert.equal((await daemon.wallet.receipts()).length, before);
   await axe(chat, 'share offer', 360, color, 'aside');
@@ -969,7 +978,10 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   assert.equal(await approval.locator('.icon-tile').getAttribute('data-tone'), 'favorite');
   assert.equal(await approval.getByRole('button', { name: t.owner.auto, exact: true }).count(), 0);
   await photo('sharing');
+  const heart = approval.locator('.icon-tile[data-tone="favorite"]');
+  assert.equal(await heart.evaluate(node => getComputedStyle(node).color), 'rgb(255, 55, 95)');
   await axe(page, 'owner sharing alert', 360, 'light');
+  assert.equal(await heart.evaluate(node => getComputedStyle(node).color), 'rgb(255, 45, 85)');
   await approval.getByLabel(t.owner.pass, { exact: true }).fill(passphrase);
   await approval.getByRole('button', { name: t.owner.allow, exact: true }).press('Enter');
   await approval.getByRole('button', { name: t.allowed, exact: true }).waitFor();
@@ -989,6 +1001,11 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   assert.equal(await gemini.first().locator('img').evaluate(image => image.complete && image.naturalWidth > 0), true);
   await photo('ais');
   await browserSwitch.check();
+  for (const color of ['light', 'dark']) {
+    await sized(options, 360, color);
+    assert.equal(await browserSwitch.evaluate(node => getComputedStyle(node).backgroundColor),
+      color === 'light' ? 'rgb(10, 10, 10)' : 'rgb(246, 231, 154)');
+  }
   await aiRow.locator('summary').press('Enter');
   await aiRow.getByRole('button', { name: t.owner.disconnect }).waitFor();
   assert.equal(await aiRow.getByRole('checkbox').count(), 1);
@@ -1040,6 +1057,12 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   assert.equal(await erase.locator('.destructive-fill').isDisabled(), true);
   await photo('delete');
   await erase.getByRole('button', { name: t.owner.cancel, exact: true }).click();
+  const recovery = page.locator('.disclosure-row').filter({ has: page.locator('.recovery-explanation') });
+  await recovery.locator('summary').first().press('Enter');
+  const instructions = recovery.locator('.recovery-explanation');
+  assert.equal(await instructions.count(), 2);
+  assert.deepEqual(await instructions.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fontSize)), ['17px', '17px']);
+  await recovery.locator('summary').first().press('Enter');
   await page.locator('.disclosure-row > summary').filter({ hasText: de ? 'Vorschläge' : 'Suggestions' }).press('Enter');
   await page.getByText(de ? 'bleib lernt auf diesem Gerät aus deinen Entscheidungen.' : 'bleib learns from your choices on this device.').waitFor();
   await control(de ? 'Gelerntes zurücksetzen' : 'Reset what bleib learned').press('Enter');
@@ -1272,7 +1295,9 @@ try {
       await shareOffer(t, locale, color);
       await memoryGuideFlow(t, 'chatgpt', 360, color, locale);
       await sized(popup, 360, color);
-      await screenshot(popup, locale, color, 'popup', 'main .card');
+      assert.equal(await popup.locator('body').evaluate(node => getComputedStyle(node).backgroundColor),
+        color === 'light' ? 'rgb(246, 231, 154)' : 'rgb(10, 10, 10)');
+      await screenshot(popup, locale, color, 'popup', 'body');
     }
     console.log(`Chromium ${locale} first-share Automatic and shortcut`);
     await automaticAndShortcut(t, locale);

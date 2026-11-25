@@ -8,16 +8,20 @@ assert.ok(siteDirectory && artifactDirectory, 'Pass the local site dist and exte
 const comparisons = resolve(artifactDirectory, 'compare');
 await mkdir(comparisons, { recursive: true });
 const site = resolve(siteDirectory);
+const design = await readFile(new URL('../src/design.css', import.meta.url), 'utf8');
 const base = 'https://bleib-screenshot.invalid';
-const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.woff2': 'font/woff2' };
+const mime = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp',
+};
 const browser = await chromium.launch();
 
 const rows = [
-  ['Share offer', 'share-offer', '.hero .fill', 2],
+  ['Share offer', 'share-offer'],
   ['Added', 'added', '.hero .fill', 3],
-  ['Quiet save', 'quiet-save', '.fill:has(.b.quiet), .note:has(.save-detail)', 3],
-  ['Save offer', 'save-offer', '.fill', 3],
-  ['Saved', 'saved', '.fill', 4],
+  ['Quiet save', 'quiet-save', '.sv .fill:has(.b.quiet)', 3],
+  ['Save offer', 'save-offer'],
+  ['Saved', 'saved'],
   ['Allow once', 'owner/sharing-card', '.card.alert', 1],
   ['Allowed', 'owner/sharing-allowed-card', '.card.alert', 2],
 ];
@@ -36,7 +40,8 @@ try {
     await page.goto(base + (locale === 'de-DE' ? '/de/' : '/'));
     await page.evaluate(({ rows, color }) => {
       document.documentElement.dataset.theme = color;
-      const cards = rows.map(([, , selector, step], index) => {
+      const cards = rows.flatMap(([, , selector, step], index) => {
+        if (!selector) return [];
         const matches = Array.from(document.querySelectorAll(selector));
         const source = selector === '.hero .fill' ? matches[0] : matches.at(-1);
         if (!source) throw new Error('Missing website reference ' + selector);
@@ -55,12 +60,12 @@ try {
           const attachment = source.closest('[role=tabpanel]')?.querySelector('.attach');
           if (attachment) state.append(attachment.cloneNode(true));
         }
-        return state;
+        return [state];
       });
       document.body.replaceChildren(...cards);
     }, { rows, color });
     await page.evaluate(() => document.fonts.ready);
-    const rendered = await page.locator('[data-reference="0"] .b').evaluate(node => {
+    const rendered = await page.locator('[data-reference="1"] .b').evaluate(node => {
       const css = getComputedStyle(node);
       return [node.getBoundingClientRect().height, css.paddingInlineStart, css.fontSize, css.fontWeight, css.borderRadius];
     });
@@ -71,22 +76,24 @@ try {
       return join(folder, locale + '-' + color + '-' + name + suffix);
     };
     const images = [];
-    for (const [index, [title, artifact]] of rows.entries()) {
-      const reference = await page.locator('[data-reference="' + index + '"]').screenshot({ animations: 'disabled' });
-      const firstShare = index === 0 && color === 'light';
-      const fixture = await readFile(fileName(firstShare ? 'first-share' : artifact));
-      images.push({ title: firstShare ? 'First share' : title, reference: reference.toString('base64'), fixture: fixture.toString('base64') });
+    for (const [index, [title, artifact, selector]] of rows.entries()) {
+      const reference = selector && await page.locator('[data-reference="' + index + '"]').screenshot({ animations: 'disabled' });
+      const fixture = await readFile(fileName(artifact));
+      images.push({ title, reference: reference?.toString('base64'), fixture: fixture.toString('base64') });
     }
     await page.setViewportSize({ width: 770, height: 900 });
     await page.goto('about:blank');
-    await page.setContent(`<style>
-      body{font:15px/1.5 system-ui;background:${color === 'dark' ? '#1c1c1e;color:white' : '#fff;color:#171717'};margin:18px}
+    await page.setContent(`<!doctype html><html lang="${locale}"><style>${design}
+      body{font:15px/1.5 system-ui;margin:18px}
       h1{margin:0 0 12px;font-size:20px} table{width:100%;table-layout:fixed;border-spacing:10px}
       th{text-align:left} td{vertical-align:top} img{display:block;max-width:100%;border-radius:8px}
-      tbody tr + tr td{border-top:1px solid #80808040;padding-top:8px}
+      tbody tr + tr td{border-top:1px solid var(--line);padding-top:8px}
       h2{margin:0 0 6px;font-size:14px}
+      p{color:var(--muted)}
     </style><h1>${locale} · ${color}</h1><table><thead><tr><th>bleib.dev</th><th>Browser extension</th></tr></thead><tbody>
-    ${images.map(({ title, reference, fixture }) => `<tr><td><h2>${title}</h2><img src="data:image/png;base64,${reference}"></td><td>
+    ${images.map(({ title, reference, fixture }) => `<tr><td><h2>${title}</h2>${reference
+      ? `<img src="data:image/png;base64,${reference}">`
+      : `<p>${locale === 'de-DE' ? 'Auf der Startseite gibt es dafür kein Beispiel.' : 'The homepage has no demo for this step.'}</p>`}</td><td>
       <h2>${title}</h2><img src="data:image/png;base64,${fixture}"></td></tr>`).join('')}</tbody></table>`);
     await page.screenshot({ fullPage: true, path: join(comparisons, locale + '-' + color + '.png') });
     await context.close();
@@ -94,4 +101,4 @@ try {
 } finally {
   await browser.close();
 }
-console.log('Wrote four bilingual light/dark comparisons with seven website and extension pairs each.');
+console.log('Wrote four light/dark boards in English and German, each covering seven extension states and their available website references.');

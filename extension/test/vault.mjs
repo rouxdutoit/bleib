@@ -73,6 +73,13 @@ async function picture(page, locale, name) {
     for (const colorScheme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme });
       await scan(page);
+      if (name.startsWith('first-') || name === 'restore') {
+        const copy = page.locator('.setup-flow :is(p, .feature-list .secondary):visible');
+        assert.ok(await copy.count(), name);
+        assert.deepEqual(await copy.evaluateAll(nodes => [...new Set(nodes.map(node => getComputedStyle(node).fontSize))]), ['17px'], name);
+        assert.equal(await page.locator('body').evaluate(node => getComputedStyle(node).backgroundColor),
+          colorScheme === 'light' ? 'rgb(246, 231, 154)' : 'rgb(10, 10, 10)');
+      }
       await page.screenshot({ animations: 'disabled', path: join(artifacts, `${locale}-${colorScheme}-${name}-${width}.png`) });
     }
   }

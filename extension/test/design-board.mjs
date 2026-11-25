@@ -1,11 +1,12 @@
 import { existsSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 const root = resolve(process.argv[2] ?? 'test/artifacts/phase07');
+const design = await readFile(new URL('../src/design.css', import.meta.url), 'utf8');
 const sections = [
   ['Composer suggestions', 'extension', ['first-share', 'share-offer', 'added', 'always-on'],
-    'Floating material near the draft; One prominent action; Privacy explanation and Undo'],
+    'Floating card near the draft; One prominent action; Undo after adding'],
   ['About me', 'extension', ['automatic-chip'],
     'Single-line attachment label; Trailing remove control; Composer stays editable'],
   ['Saving in chat', 'extension', ['quiet-save', 'save-offer', 'saved'],
@@ -66,15 +67,16 @@ const content = sections.map(([title, folder, states, checks], index) => {
 }).join('');
 const index = sections.map(([title], part) => '<li><a href="#surface-' + part + '">' + title + '</a></li>').join('');
 const css = [
-  'body{font:16px/1.5 system-ui,sans-serif;max-width:76rem;margin:auto;padding:2rem;color:#1c1c1e;background:#f2f2f7}',
-  'section{margin:2rem 0;padding:1.5rem;border-radius:1rem;background:white}',
-  'a{color:#005ab8} details{padding:.5rem} summary{cursor:pointer}',
+  'body{font:16px/1.5 system-ui,sans-serif;max-width:76rem;margin:auto;padding:2rem}',
+  'main{inline-size:100%;padding:0}',
+  'section{margin:2rem 0;padding:1.5rem;border-radius:1rem;background:var(--card)}',
+  'details{padding:.5rem} summary{cursor:pointer}',
   '.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}',
   'figure{margin:0} figcaption{font-weight:600;margin:.5rem 0} img{display:block;max-width:100%;max-height:44rem;object-fit:contain;object-position:top left}',
   '@media(max-width:40rem){body{padding:1rem}.pair{grid-template-columns:1fr}}',
 ].join('\n');
 await writeFile(join(root, 'index.html'), '<!doctype html><html lang="en"><meta charset="utf-8">' +
   '<meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib before and after</title>' +
-  '<style>' + css + '</style><main><h1>bleib before and after</h1><p>Open a row to inspect the offline fixture captures.</p>' +
+  '<style>' + design + '\n' + css + '</style><main><h1>bleib before and after</h1><p>Open a row to inspect the offline fixture captures.</p>' +
   '<nav aria-label="Surfaces"><ul>' + index + '</ul></nav>' + content + '</main></html>');
 console.log('Wrote ' + join(root, 'index.html'));

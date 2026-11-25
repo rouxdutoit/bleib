@@ -6,14 +6,24 @@ Use the iOS 27 and macOS 27 Human Interface Guidelines for the interaction patte
 
 | Role | CSS | Use |
 | --- | --- | --- |
-| Surfaces | --bg, --card, --cell | Grouped canvas, cards and elevated rows. |
-| Labels | --label, --secondary, --tertiary | Primary content, supporting text and accessory symbols. Readable foregrounds are defined for each appearance. |
-| Controls and feedback | --accent, --prominent, --on-prominent, --control, --line, --danger, --bleib | Blue for action, red for destruction and bleib yellow with a drawn tick for completion. |
 | Typography | --font-ui, --type-* | Use iOS default styles in CSS rem. Large Title is 34/41, Title 1 is 28/34, Title 2 is 22/28, Headline and Body are 17/22, Callout is 16/21, Subhead is 15/20 and Footnote is 13/18. Use emphasis on headings. macOS defaults to 13 pt with a 10 pt minimum. Shared compact labels use 13 px at default browser text size. |
 | Layout | --space-*, --target, --target-large, --readable, --sheet-width | Use a 4 px rhythm, 12–24 px page insets, safe-area insets for floating material, regular 44 px and large 52 px actions, and a bounded reading column. |
 | Shape | --radius-control, --radius-group, --radius-panel, --capsule | Use the smaller radius within the larger one and continuous corners where CSS supports them. |
 | Materials | --glass, --glass-edge, --glass-filter, --shadow | Blur and tint floating controls with a defined edge. Use opaque grouped material under sustained reading. |
 | Interaction | --ease, --fade, --press, --focus | Use brief visual completion and pressure feedback with an explicit keyboard focus ring. |
+
+## Colour
+
+Apple’s guidelines set the interaction patterns. The palette comes from the bleib.dev stylesheet. All product renderers use [design.css](../../extension/src/design.css) as their single source for colour tokens.
+
+| Role | Tokens | Use |
+| --- | --- | --- |
+| Surfaces | `--page`, `--tray`, `--card`, `--cell` | Yellow or near-black page, inset groups and distinct cards and cells. Cards inside a chat use the opaque card surface. |
+| Labels and symbols | `--ink`, `--muted`, `--label`, `--label-2`, `--on-card-muted` | Ink for links, plain actions and feature symbols. Use muted ink for supporting text on the yellow page. Use the website’s HIG label tokens for pills and accessory symbols. Underline links and plain actions on hover. |
+| Controls | `--btn`, `--btn-ink`, `--focus`, `--fill`, `--hairline` | Primary actions and enabled switches use near-black in light mode and yellow in dark mode. Use the website focus colour and distinguish selection with an outline. |
+| Feedback | `--bleib`, `--brand-ink`, `--health`, `--danger` | The pressed action turns yellow with dark text and a drawn tick. Health keeps the site’s pink heart in each appearance. Destructive actions stay red. |
+
+Use the 17 px body style for instructions in setup, backup and recovery. Keep form labels and secondary controls on their existing type scale.
 
 The font stack uses Apple’s installed system font, then packaged Inter and system-ui. SF Pro and SF Symbols assets are subject to Apple platform licensing. bleib ships Material Symbols Rounded under Apache 2.0 and draws them on text-sized optical frames. [Apple Fonts and license](https://developer.apple.com/fonts/), [SF Symbols](https://developer.apple.com/design/human-interface-guidelines/sf-symbols), [Google Material Symbols](https://developers.google.com/fonts/docs/material_symbols).
 
