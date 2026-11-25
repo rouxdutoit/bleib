@@ -73,8 +73,9 @@ try {
     const images = [];
     for (const [index, [title, artifact]] of rows.entries()) {
       const reference = await page.locator('[data-reference="' + index + '"]').screenshot({ animations: 'disabled' });
-      const fixture = await readFile(fileName(artifact));
-      images.push({ title, reference: reference.toString('base64'), fixture: fixture.toString('base64') });
+      const firstShare = index === 0 && color === 'light';
+      const fixture = await readFile(fileName(firstShare ? 'first-share' : artifact));
+      images.push({ title: firstShare ? 'First share' : title, reference: reference.toString('base64'), fixture: fixture.toString('base64') });
     }
     await page.setViewportSize({ width: 770, height: 900 });
     await page.goto('about:blank');
