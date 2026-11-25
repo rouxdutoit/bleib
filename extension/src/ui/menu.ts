@@ -1,5 +1,5 @@
-import { button, element } from './elements';
-import { chevron } from './layout';
+import { button, buttonIconLabel, element } from './elements';
+import { downChevron } from './icons';
 import { duration } from './position';
 import { anchoredPopover } from './popover';
 
@@ -13,6 +13,7 @@ function menuItem(entry: Entry, dismiss: () => void) {
     return divider;
   }
   const control = button('', async () => { dismiss(); await entry.run(); });
+  control.classList.add('menu-item');
   control.tabIndex = -1;
   control.disabled = entry.disabled ?? false;
   control.classList.toggle('destructive', entry.destructive ?? false);
@@ -30,7 +31,7 @@ export function menuButton(label: string, entries: Entry[], accessibleName = lab
   const { panel } = popover;
   const trigger = button(label, () => popover.isOpen() ? close(true) : open());
   trigger.classList.add('menu-trigger');
-  trigger.append(chevron());
+  buttonIconLabel(trigger, downChevron(), true);
   trigger.setAttribute('aria-label', accessibleName);
   trigger.setAttribute('aria-haspopup', 'menu');
   trigger.setAttribute('aria-expanded', 'false');

@@ -1,9 +1,9 @@
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { field, input } from './ui/forms';
 import { mark } from './ui/icons';
-import { chevron, ownerIcon, panel as card, status } from './ui/layout';
+import { ownerIcon, panel as card, status } from './ui/layout';
 import { copy, language, statusText } from './copy';
-import { actions, button, element } from './ui/elements';
+import { actions, button, buttonIconLabel, element } from './ui/elements';
 import { send } from './messages';
 import { memoryGuide } from './memory-guide';
 import { providers, sites, type Site } from './providers';
@@ -29,8 +29,7 @@ async function popup() {
     [button(copy.setup, async () => { await chrome.runtime.openOptionsPage(); }), 'tune'],
   ] as const;
   for (const [control, icon] of shortcuts) {
-    control.prepend(ownerIcon(icon));
-    control.append(chevron());
+    buttonIconLabel(control, ownerIcon(icon));
     list.append(control);
   }
   const module = card(title, output, list);

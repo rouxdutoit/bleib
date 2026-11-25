@@ -1,6 +1,7 @@
+import { closeGlyph } from './ui/icons';
 import type { ImportSummary } from '../../wallet/src/provider-import';
 import type { Kind } from '../../wallet/src/domain';
-import { actions, button, element, link } from './ui/elements';
+import { actions, button, element, iconButton, link } from './ui/elements';
 import { memoryGuide } from './memory-guide';
 import { dialog, doneAction, kindPill, paginate, type OwnerView } from './owner-controls';
 import { alert, field, section, select } from './ui/forms';
@@ -143,7 +144,7 @@ async function importReview(view: OwnerView, id: string, root: HTMLElement) {
       const row = element('li');
       const detail = element('p', entry.content);
       detail.dir = 'auto';
-      const close = button('×', async () => {
+      const close = iconButton(copy.removeImportDetail(entry.content.slice(0, 100)), closeGlyph(), async () => {
         if (!view.report(await ownerCall({ action: 'decide-import', id, item: entry.id, choice: 'remove' }), output)) return;
         const next = row.nextElementSibling?.querySelector('button') ?? row.previousElementSibling?.querySelector('button');
         row.remove();
@@ -152,7 +153,6 @@ async function importReview(view: OwnerView, id: string, root: HTMLElement) {
         if (!list.childElementCount && !more.childElementCount) controls.hidden = true;
       });
       close.classList.add('import-remove');
-      close.setAttribute('aria-label', copy.removeImportDetail(entry.content.slice(0, 100)));
       row.append(kindPill(view, entry.kind), detail, close);
       if (entry.exportSource) row.append(element('span', copy.exportSource(entry.exportSource), 'secondary'));
       list.append(row);

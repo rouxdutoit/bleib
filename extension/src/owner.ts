@@ -5,7 +5,7 @@ import { vaultUnlockControls } from './vault-lock-view';
 import { backupReminder, establishRecovery, welcome, type VaultStatus } from './vault-onboarding';
 import { vaultCopy, vaultError } from './vault-copy';
 import { mark } from './ui/icons';
-import { actions, button, element } from './ui/elements';
+import { actions, button, buttonIconLabel, element } from './ui/elements';
 import type { Reply } from './messages';
 import { deutsch, english } from './owner-copy';
 import { type Language, type OwnerView } from './owner-controls';
@@ -167,7 +167,7 @@ async function render() {
   const lock = button(copy.lock, async () => {
     if (view.report(await ownerCall({ action: 'lock' }))) await hideMemories();
   });
-  lock.prepend(ownerSymbol('lock'));
+  buttonIconLabel(lock, ownerSymbol('lock'));
   const nav = element('nav', '', 'owner-nav');
   nav.setAttribute('aria-label', copy.navigation);
   const short = view.language === 'de'
@@ -177,6 +177,7 @@ async function render() {
     const text = route === 'approvals' || route === 'ais' ? short[route] : copy[route];
     const link = button(text, () => navigate(route));
     link.setAttribute('aria-label', copy[route]);
+    link.classList.add('nav-item');
     link.prepend(ownerSymbol(route));
     if (route === current) link.setAttribute('aria-current', 'page');
     nav.append(link);

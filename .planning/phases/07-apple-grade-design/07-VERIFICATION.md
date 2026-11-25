@@ -160,3 +160,32 @@ The [owner captures](../../../extension/test/artifacts/phase07/am/after/extensio
 | `npm --prefix wallet run test:browser` | 6 desktop renderer workflows, 92 desktop design checks and 138 axe scans. |
 
 Across these suites, 860 desktop design checks passed and 1,112 axe scans reported zero violations. The vault run measured 466 ms for first run and 207 ms for the composer card. Added idle memory was 113.7 MiB while the worker was running and 15.1 MiB after suspension.
+
+## Run AN button parity
+
+The shared push button uses the approved site capsule, 44 px minimum, 10 × 20 px padding, 8 px gap and 15 px medium label. The secondary uses the site’s 12 px blur and the accessibility fallback. Hover changes colour, and pressing dims to 0.8 without moving the geometry. Navigation, inset lists and menu rows follow their documented patterns. Recovery buttons can wrap in order at narrow widths.
+
+The design check verifies the button tokens and measures 14 px icons against the midpoint of the label’s cap-height and x-height centres, within 0.5 CSS px. It also measures the glyph gap and centres icon-only remove buttons in their target. The gallery rejects a shifted chevron and checks hover and pressed geometry. The site comparison used the checked-out `site/src/styles/global.css` from `8182907` and matched 24 pairs across 12 computed properties. It renders the same Add, Always add and Undo labels in both sets of styles. The production fixtures show the actual provider cards and toasts.
+
+The [AN board](../../../extension/test/artifacts/phase07/an/index.html#button-comparison) pairs the site and product button crops and compares the AM and AN screens. It includes setup, the open Other Options menu, sheets, alerts, Settings, popup and all three provider cards and toasts at 1280 × 800 and 1440 × 900, in both appearances and languages. The 360 px captures document reflow. Rebuild the crops and index after `test:design` with the following commands.
+
+```sh
+node extension/test/button-reference.mjs /home/roux/Documents/bleib/site extension/test/artifacts/phase07/an/after/buttons
+node extension/test/design-board.mjs extension/test/artifacts/phase07/an extension/test/artifacts/phase07/am/after
+```
+
+| Command | Result |
+| --- | --- |
+| `npm --prefix extension test` | 33 unit tests. |
+| `npm --prefix extension run typecheck`, `npm --prefix wallet run typecheck` and `npm --prefix wallet run lint` | Passed. |
+| `cd wallet && ./node_modules/.bin/vitest run --testTimeout=15000 --maxWorkers=4` | 171 tests in 18 files. |
+| `npm --prefix extension run test:design` | 40 desktop design checks and 60 axe and reflow checks. |
+| `npm --prefix extension run test:browser -- en-US` | 42 workflows, 196 desktop design checks and 203 axe scans. |
+| `npm --prefix extension run test:browser -- de-DE` | 41 workflows, 196 desktop design checks and 203 axe scans. |
+| `npm --prefix extension run test:browser -- owner` | 16 workflows, 184 desktop design checks and 268 axe scans. |
+| `npm --prefix extension run test:firefox` | 6 vault workflows, 1 isolated-world session check, 28 provider-surface checks, 16 desktop design checks and 34 axe scans. |
+| `npm --prefix wallet run test:browser` | 6 desktop renderer workflows, 92 desktop design checks and 138 axe scans. |
+| `npm --prefix extension run test:owner` | 51 cases, 144 desktop design checks and 218 axe scans. |
+| `npm --prefix extension run test:model` | 1 owner setup workflow and 51 score categories. The repeat warmed in 1.87 s, within the 2.5 s optional model budget. |
+
+Across these suites, 868 desktop design checks passed and 1,124 axe scans reported zero violations. The low-end run measured 402 ms for first run and 201 ms for the composer card. Added idle memory was 139.5 MiB with the worker running and 21.3 MiB after suspension. All three production budgets passed.

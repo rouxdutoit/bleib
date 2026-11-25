@@ -55,6 +55,25 @@ try {
       });
       await assert.rejects(checkDesktopDesign(page, 'repeated group heading fixture'), /secondary text must not repeat the section heading/u);
       await subtitle.evaluate((node, original) => { node.textContent = original; }, subtitleText);
+      const misaligned = await page.addStyleTag({ content: '.menu-trigger .button-icon { transform: translateY(1px); }' });
+      await assert.rejects(checkDesktopDesign(page, 'misaligned button icon'), /button icon optical centre differs by over 0.5 px/u);
+      await misaligned.evaluate(node => node.remove());
+      const primary = page.locator('#buttons .primary').first();
+      const before = await primary.boundingBox();
+      const checkHover = () => primary.evaluate(node => {
+        const original = node.style.backgroundColor;
+        node.style.backgroundColor = 'var(--button-primary-hover)';
+        const expected = getComputedStyle(node).backgroundColor;
+        node.style.backgroundColor = original;
+        return getComputedStyle(node).backgroundColor === expected;
+      });
+      assert.equal(await checkHover(), false);
+      await primary.hover();
+      assert.equal(await checkHover(), true);
+      await page.mouse.down();
+      assert.equal(await primary.evaluate(node => getComputedStyle(node).opacity), '0.8');
+      assert.deepEqual(await primary.boundingBox(), before);
+      await page.mouse.up();
       await page.emulateMedia({ contrast: 'more' });
       const material = page.locator('.notification');
       assert.equal(await material.evaluate(node => getComputedStyle(node).backdropFilter), 'none');

@@ -1,20 +1,21 @@
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join, relative, resolve } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
 import { readDesign } from './design-tokens.mjs';
 
 const root = resolve(process.argv[2] ?? 'test/artifacts/phase07/ak');
 const historical = resolve(root, '..', 'after');
 const comparison = process.argv[3] ? resolve(process.argv[3]) : undefined;
-const baselineLabel = comparison ? 'Before · Run AK' : 'Before';
-const currentLabel = comparison ? 'After · Run AL' : 'After';
+const run = path => basename(path).toUpperCase();
+const baselineLabel = comparison ? `Before · Run ${run(resolve(comparison, '..'))}` : 'Before';
+const currentLabel = comparison ? `After · Run ${run(root)}` : 'After';
 const hig = 'https://developer.apple.com/design/human-interface-guidelines/';
 const sections = [
-  ['From first run to your bleib', 'vault', ['first-run', 'first-passkey', 'first-passphrase', 'passkey-fallback', 'first-backup',
+  ['From first run to your bleib', 'vault', ['first-run', 'first-passkey', 'other-options', 'first-passphrase', 'passkey-fallback', 'first-backup',
     'first-recovery-kit', 'first-confirmation'], 'setup',
   '22/26 Bold heading; 15/20 instructions; One primary and one Other Options trigger; 8 px action gap; Separate backup and kit'],
   ['Lock and recovery', 'vault', ['passkey-lock', 'recovery-unlock', 'recovery-unlock-error', 'recovery-unlock-selected', 'settings-recovery-kit', 'restore', 'restore-selected'], 'sheets',
-  'Constrained dialog; 24 px inset; 32 px action targets; Native file chooser and selected name; Cancel leads'],
+  'Constrained dialog; 24 px inset; Capsule push buttons; Native file chooser and selected name; Cancel leads'],
   ['Composer and About me', 'extension', ['first-share', 'share-offer', 'added', 'always-on', 'automatic-chip',
     'chatgpt-offer', 'claude-offer', 'gemini-offer'], 'popovers',
   'Anchored to the draft; 13/16 title; 12/15 pills; 24 px remove target; Yellow completion tick'],
@@ -36,7 +37,7 @@ const sections = [
     'sensitive-sharing-alert', 'receipt-and-summary', 'memories', 'memory-editor', 'data-import', 'empty-memories'], 'settings',
   'Same library and desktop type ramp; Native bridge and system dialogs'],
   ['Component gallery', 'gallery', ['gallery', 'gallery-menu', 'gallery-popover', 'gallery-sheet', 'gallery-alert'], 'menus',
-  'Regular and large actions; Bilingual fields; Menu type-ahead and Escape; Both appearances'],
+  'Primary, secondary and plain capsule buttons; Bilingual fields; Menu type-ahead and Escape; Both appearances'],
 ];
 
 const sources = {
@@ -90,8 +91,9 @@ function variants(folder, state) {
 const content = sections.map(([title, folder, states, source, checks], index) => {
   const [label, url, measurement, sourceImage] = sources[source];
   const referenceRoot = comparison ? resolve(comparison, '..', 'references') : join(root, 'references');
-  const referencePath = sourceImage && join(referenceRoot, sourceImage);
-  const file = referencePath && existsSync(referencePath) && relative(root, referencePath);
+  const referencePath = sourceImage && [referenceRoot, resolve(root, '..', 'ak', 'references')]
+    .map(directory => join(directory, sourceImage)).find(existsSync);
+  const file = referencePath && relative(root, referencePath);
   return `<section id="surface-${index}"><h2>${title}</h2>
     <p>${measurement} <a href="${url}">${label}</a></p>
     ${file ? preview(file, label, '') : ''}
@@ -100,6 +102,22 @@ const content = sections.map(([title, folder, states, source, checks], index) =>
     </section>`;
 }).join('\n');
 const index = sections.map(([title], index) => `<li><a href="#surface-${index}">${title}</a></li>`).join('');
+const buttonCrops = ['add', 'always-add', 'undo'].map(action => {
+  const pairs = [];
+  for (const width of [1280, 1440]) for (const locale of ['en', 'de']) for (const mode of ['light', 'dark']) {
+    const suffix = `${locale}-${mode}-${action}-${width}.png`;
+    const figures = ['site', 'product'].map(kind => {
+      const file = join('after', 'buttons', kind, suffix);
+      const label = kind === 'site' ? 'Site stylesheet reference' : 'Product component';
+      return `<figure><figcaption>${label}</figcaption>${preview(existsSync(join(root, file)) && file, label, 'Capture unavailable.')}</figure>`;
+    });
+    pairs.push(`<details><summary>${locale} · ${mode} · ${width} px</summary><div class="board-pair">${figures.join('')}</div></details>`);
+  }
+  return `<h3>${action.replaceAll('-', ' ')}</h3>${pairs.join('')}`;
+}).join('');
+const showButtons = existsSync(join(root, 'after', 'buttons'));
+const buttonSection = showButtons ? `<section id="button-comparison"><h2>Site and product buttons</h2>
+<p>The reference applies the checked-out site’s approved button classes to the same localized labels as the product gallery. Each pair has the same computed capsule, typography, padding, gap and material.</p>${buttonCrops}</section>` : '';
 const css = [
   'body{max-width:var(--window-width);margin:auto;padding:var(--space-6)}',
   'main{inline-size:100%;padding:0}',
@@ -113,6 +131,6 @@ await mkdir(root, { recursive: true });
 await writeFile(join(root, 'index.html'), `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib desktop design board</title>
 <style>${(await readDesign()).replace(/@font-face\s*\{[^}]*\}/u, '')}\n${css}</style>
-<main><h1>bleib desktop design board</h1><p>Desktop measurements at 1280 × 800 and 1440 × 900. 360 px captures document reflow. ${comparison ? 'Before shows the Run AK fixtures. After shows the Run AL fixtures.' : 'Baseline uses the frozen Phase 7 and Run AK fixture captures.'}</p>
-<nav aria-label="Surfaces"><ul>${index}</ul></nav>${content}</main></html>`);
+<main><h1>bleib desktop design board</h1><p>Desktop measurements at 1280 × 800 and 1440 × 900. 360 px captures document reflow. ${comparison ? `${baselineLabel}. ${currentLabel}.` : 'Baseline uses the frozen Phase 7 and Run AK fixture captures.'}</p>
+<nav aria-label="Surfaces"><ul>${showButtons ? '<li><a href="#button-comparison">Site and product buttons</a></li>' : ''}${index}</ul></nav>${buttonSection}${content}</main></html>`);
 console.log('Wrote ' + join(root, 'index.html'));

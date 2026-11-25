@@ -249,7 +249,6 @@ function proposalCard(view: OwnerView, item: Proposal) {
   title.dir = 'auto';
   header.append(providerIcon(item.agent), title, kindPill(view, item.kind));
   const card = element('section', '', 'card review-card');
-  edit.classList.add('quiet');
   card.append(header, ...(item.exportSource ? [element('p', copy.exportSource(item.exportSource), 'secondary')]
     : item.pastedFrom ? [] : [element('p', item.reason, 'secondary')]),
     preview, actions(save, discard, edit), output);

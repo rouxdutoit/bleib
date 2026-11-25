@@ -37,8 +37,6 @@ function buttonStates() {
   const bordered = button(text('Options', 'Optionen'), () => bordered.focus());
   const plain = button(text('Cancel', 'Abbrechen'), () => plain.focus());
   plain.classList.add('plain');
-  const large = button(text('Continue with passkey', 'Mit Passkey fortfahren'), () => large.focus(), true);
-  large.classList.add('large');
   const disabled = button(text('Unavailable', 'Nicht verfügbar'), () => {});
   disabled.disabled = true;
   const loading = button(text('Saving…', 'Wird gespeichert …'), () => {});
@@ -46,7 +44,13 @@ function buttonStates() {
   const save = completeButton(text('Save', 'Speichern'), text('Saved', 'Gespeichert'), async () => complete(save));
   const done = completeButton(text('Add', 'Einfügen'), text('Added', 'Eingefügt'), async () => {});
   complete(done);
-  return [actions(bordered, prominent), actions(plain, disabled, loading), actions(large), actions(save, done)];
+  const reference = actions(
+    button(text('Add', 'Hinzufügen'), () => {}, true),
+    button(text('Always add', 'Immer hinzufügen'), () => {}, true),
+    button(text('Undo', 'Rückgängig'), () => {}),
+  );
+  reference.id = 'button-reference';
+  return [actions(bordered, prominent), actions(plain, disabled, loading), actions(save, done), reference];
 }
 
 function formStates() {

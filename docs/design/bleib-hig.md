@@ -7,7 +7,7 @@ Use the [macOS 27 desktop spec](apple-spec.md) and [dated research](macos-resear
 | Role | CSS | Use |
 | --- | --- | --- |
 | Typography | --font-ui, --type-* | Use macOS styles in CSS rem. Large Title is 26/32, Title 1 is 22/26, Title 2 is 17/22 and Body is 13/16. Emphasize headings, and use 12/15 for secondary copy in the browser. |
-| Layout | --space-*, --target, --target-large, --readable, --sheet-width | Use a 4 px rhythm, 12–24 px page insets, safe-area insets for floating material, 32 px regular and 44 px standalone web actions, and a bounded reading column. |
+| Layout | --space-*, --target, --target-large, --readable, --sheet-width | Use a 4 px rhythm, 12–24 px page insets, safe-area insets for floating material, 32 px input controls and 44 px push buttons, and a bounded reading column. |
 | Shape | --radius-control, --radius-group, --radius-panel, --capsule | Use the smaller radius within the larger one and continuous corners where CSS supports them. |
 | Materials | --glass, --glass-edge, --glass-filter, --shadow | Blur and tint floating controls with a defined edge. Use opaque grouped material under sustained reading. |
 | Interaction | --ease, --fade, --press, --focus | Use brief visual completion and pressure feedback with an explicit keyboard focus ring. |
@@ -19,11 +19,11 @@ Apple’s guidelines set the interaction patterns. The palette comes from the bl
 | Role | Tokens | Use |
 | --- | --- | --- |
 | Surfaces | `--page`, `--tray`, `--card`, `--cell` | Yellow or near-black page, inset groups and distinct cards and cells. Cards inside a chat use the opaque card surface. |
-| Labels and symbols | `--ink`, `--muted`, `--label`, `--label-2`, `--on-card-muted` | Ink for links, plain actions and feature symbols. Use muted ink for supporting text on the yellow page. Use the website’s HIG label tokens for pills and accessory symbols. Underline links and plain actions on hover. |
+| Labels and symbols | `--ink`, `--muted`, `--label`, `--label-2`, `--on-card-muted` | Ink for links, plain actions and feature symbols. Use muted ink for supporting text on the yellow page. Use the website’s HIG label tokens for pills and accessory symbols. Use underlines for prose links and a subtle colour change for plain buttons on hover. |
 | Controls | `--btn`, `--btn-ink`, `--focus`, `--fill`, `--hairline` | Primary actions and enabled switches use near-black in light mode and yellow in dark mode. Use a rounded tint fill for the selected sidebar row and reserve the focus ring for keyboard focus. In menus, a checkmark identifies the saved choice and the active row alone receives a fill. |
 | Feedback | `--bleib`, `--brand-ink`, `--health`, `--danger` | The pressed action turns yellow with dark text and a drawn tick. Health keeps the site’s pink heart in each appearance. Destructive actions stay red. |
 
-Use the 15/20 instruction role in setup, backup and recovery. Keep form labels and secondary controls on their existing type scale.
+Use the 15/20 instruction role in setup, backup and recovery. Use the shared 15 px, 500-weight button label for setup and recovery actions.
 
 The font stack uses Apple’s installed system font, then packaged Inter and system-ui. SF Pro and SF Symbols assets are subject to Apple platform licensing. bleib ships Material Symbols Rounded under Apache 2.0 and draws them on text-sized optical frames. [Apple Fonts and license](https://developer.apple.com/fonts/), [SF Symbols](https://developer.apple.com/design/human-interface-guidelines/sf-symbols), [Google Material Symbols](https://developers.google.com/fonts/docs/material_symbols).
 
@@ -38,11 +38,11 @@ Use the standalone bleib mark from the bleib.dev closer throughout the product. 
 | Apple pattern | Prefer | Avoid |
 | --- | --- | --- |
 | QuickType suggestions, AutoFill and attachments | Put the composer suggestion near the draft when it fits. Show only suggested details, one prominent action, and a removable, single-line About me chip. Keep Undo after completion. | Covering the composer when there’s usable space above it. |
-| Control Center and menu-bar extras | Place status and labeled shortcuts in one material, with a leading symbol and trailing disclosure. | Multiple competing prominent pills. |
+| Control Center and menu-bar extras | Place status and labeled shortcuts in one material, as capsule buttons with leading symbols. | Multiple competing prominent pills. |
 | Sidebar and compact navigation | Use a leading sidebar at desktop widths, visible selection and leading window titles. Reflow the same destinations at narrow widths. | Using the same heading size for page titles and content labels. |
 | Inset grouped lists | Place section headings above rounded groups. Align leading symbols and row text across the group. Start separators at the text, and place values or disclosures at the trailing edge. | Putting a disclosure symbol on an immediate destructive action. |
 | Segmented controls, search and menus | Keep filter choices as accessible radios. Use local search for the displayed memories and a checkmarked menu for language choices in Settings. | Hiding the selected value or requiring the pointer. |
-| Prominent, glass, bordered and plain buttons | Use one tinted primary action, bordered or filled secondary choices and plain dismiss actions. Setup uses a compact trailing action row. | Using larger size alone to establish priority among competing choices. |
+| Primary, secondary and plain buttons | Reuse the site’s 44 px capsule, medium label and 8 px gap. The secondary uses site glass. Setup places the primary last. | Moving a button on hover or press. |
 | Sheets and action sheets | Use named dialogs for focused editing and explicit confirmations. Keep Escape and a visible dismissal. Show a focused sheet when a Settings row leads to a single action. Use disclosures for secondary information people can inspect in place. | Nesting dialogs for incidental choices. |
 | Alerts | Use a short, descriptive title, purpose, preferred action, hairlines and a red destructive label. Place the preferred action last in a row or first in a stack. Keep the exact share preview and delete confirmation. | Assigning a destructive default or removing a required proof. |
 | Widgets, progress and empty states | Lead with the weekly count. Give the current step a clear heading and use a finished label and tick. Explain an empty list in one sentence. | Guessing a percentage or using an icon as the only status. |

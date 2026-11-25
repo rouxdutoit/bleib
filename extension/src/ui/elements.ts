@@ -49,3 +49,23 @@ export function submitButton(title: string) {
   control.type = 'submit';
   return control;
 }
+
+export function buttonLabel(title: string) {
+  return element('span', title, 'button-label');
+}
+
+export function buttonIconLabel(control: HTMLElement, icon: SVGSVGElement, trailing = false) {
+  const label = buttonLabel(control.textContent ?? '');
+  const line = element('span', '', 'button-line');
+  icon.classList.add('button-icon');
+  line.append(...(trailing ? [label, icon] : [icon, label]));
+  control.replaceChildren(line);
+}
+
+export function iconButton(title: string, icon: SVGSVGElement, action: () => void | Promise<void>) {
+  const control = button('', action);
+  control.setAttribute('aria-label', title);
+  icon.classList.add('button-icon');
+  control.append(icon);
+  return control;
+}

@@ -150,7 +150,7 @@ async function assertCompactControls(page) {
 
 async function expectPills(page, texts, symbols) {
   assert.deepEqual(await page.locator('aside .pill > span').allTextContents(), texts);
-  assert.deepEqual(await page.locator('aside .pill svg').evaluateAll(images => images.map(image => [
+  assert.deepEqual(await page.locator('aside .pill svg[data-symbol]').evaluateAll(images => images.map(image => [
     image.dataset.symbol, image.getAttribute('aria-hidden'), image.getAttribute('focusable'),
     image.getAttribute('viewBox'), image.querySelectorAll('path').length,
   ])), symbols.map(symbol => [symbol, 'true', 'false', '0 -960 960 960', 1]));
@@ -525,7 +525,7 @@ async function shareOffer(t, locale, color) {
   await editor.press('Control+End');
   await editor.pressSequentially(' please');
   const remove = chat.getByRole('button', { name: t.remove });
-  assert.equal(await remove.textContent(), '×');
+  assert.equal(await remove.locator('svg.button-icon').getAttribute('aria-hidden'), 'true');
   await remove.press('Enter');
   assert.equal(await editor.innerText(), task + ' please');
   assert.equal(await chat.evaluate(() => window.events.some(event => event.type === 'submit')), false);
@@ -961,7 +961,10 @@ async function ownerScreens(t, locale, options) {
   await page.keyboard.press('Tab');
   assert.equal(await current.evaluate(item => item.matches(':focus-visible') && getComputedStyle(item).outlineStyle === 'solid'), true);
   await current.click();
-  assert.equal(await current.evaluate(item => getComputedStyle(item).outlineStyle), 'none');
+  await page.waitForFunction(() => {
+    const selected = document.querySelector('.owner-nav [aria-current="page"]');
+    return selected && getComputedStyle(selected).outlineStyle === 'none';
+  });
   const healthRow = page.locator('.memory-row').filter({ hasText: original }).getByRole('button');
   await healthRow.waitFor();
   assert.equal(await healthRow.locator('.row-symbol').getAttribute('data-symbol'), 'favorite');

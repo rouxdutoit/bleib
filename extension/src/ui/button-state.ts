@@ -1,12 +1,13 @@
 import { drawTick } from './icons';
-import { button, element } from './elements';
+import { button, buttonIconLabel, element } from './elements';
 
 export function completeButton(title: string, completed: string, action: () => Promise<void>) {
   const control = button(title, action, true);
   const initial = element('span', title, 'action-label');
   const success = element('span', '', 'done-label');
   success.setAttribute('aria-hidden', 'true');
-  success.append(drawTick(), document.createTextNode(completed));
+  success.textContent = completed;
+  buttonIconLabel(success, drawTick());
   control.classList.add('complete-action');
   control.replaceChildren(initial, success);
   return control;

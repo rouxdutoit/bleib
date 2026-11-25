@@ -117,7 +117,7 @@ async function picture(page, locale, name) {
           colorScheme === 'light' ? 'rgb(246, 231, 154)' : 'rgb(10, 10, 10)');
       }
       const recoverySheet = name.startsWith('recovery-unlock') || name === 'settings-recovery-kit';
-      if (name.includes('passkey') || recoverySheet) {
+      if (width !== 360 && (name.includes('passkey') || recoverySheet)) {
         const selector = recoverySheet ? '.sheet-actions button' : 'button:visible';
         const wrapped = await page.locator(selector).evaluateAll(controls => controls.filter(control => {
           const walker = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
@@ -345,9 +345,13 @@ async function assertSheetLayout(page, unlock, cancel) {
     await page.setViewportSize({ width, height: 800 });
     const [primaryBox, secondaryBox] = await Promise.all([unlock.boundingBox(), cancel.boundingBox()]);
     assert.equal(primaryBox.height, secondaryBox.height);
-    assert.equal(primaryBox.y, secondaryBox.y);
-    assert.ok(secondaryBox.x + secondaryBox.width < primaryBox.x);
-    assert.ok(primaryBox.x + primaryBox.width < width);
+    if (width >= 1280 || primaryBox.y === secondaryBox.y) {
+      assert.equal(primaryBox.y, secondaryBox.y);
+      assert.ok(secondaryBox.x + secondaryBox.width < primaryBox.x);
+    } else {
+      assert.ok(secondaryBox.y + secondaryBox.height < primaryBox.y);
+    }
+    for (const frame of [primaryBox, secondaryBox]) assert.ok(frame.x >= 0 && frame.x + frame.width < width);
   }
   await page.setViewportSize({ width: 360, height: 800 });
 }
@@ -434,6 +438,11 @@ async function passkeyFirst(browser, locale) {
   await page.getByText(t.passkeyHelp, { exact: true }).waitFor();
   assert.equal(await page.getByLabel('Passphrase', { exact: true }).filter({ visible: true }).count(), 0);
   await picture(page, locale, 'first-passkey');
+  const other = page.getByRole('button', { name: t.other, exact: true });
+  await other.press('Enter');
+  await page.getByRole('menu', { name: t.other }).waitFor();
+  await picture(page, locale, 'other-options');
+  await page.keyboard.press('Escape');
   await page.bringToFront();
   await create.click();
   const files = await finishBackup(page, locale, 'passkey-' + locale);

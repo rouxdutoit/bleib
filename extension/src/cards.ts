@@ -1,10 +1,10 @@
 import { preserveHeight } from './ui/position';
 import { complete, completeButton } from './ui/button-state';
-import { mark } from './ui/icons';
+import { closeGlyph, mark } from './ui/icons';
 import { symbolPill } from './ui/forms';
 import { chatPanel as card, notification } from './ui/layout';
 import { copy, language } from './copy';
-import { actions, button, element } from './ui/elements';
+import { actions, button, element, iconButton } from './ui/elements';
 import { isSlot, slotLabels } from '../../wallet/src/slots';
 import type { SuggestedPill } from './messages';
 import { factLabel } from './fact-labels';
@@ -16,18 +16,13 @@ export function pill(fact: string, kind?: string, explicit?: { text: string; sym
 
 export function savedCard(text: string, kind: string | undefined, undo?: () => Promise<void>) {
   const row = actions(pill(text, kind));
-  if (undo) {
-    const control = button(copy.undo, undo);
-    control.classList.add('plain');
-    row.append(control);
-  }
+  if (undo) row.append(button(copy.undo, undo));
   row.classList.add('save-details');
   return notification(undo ? copy.savedTo : copy.alreadySaved, row);
 }
 
 export function aboutMeChip(remove: () => void) {
-  const close = button('×', remove);
-  close.setAttribute('aria-label', copy.removeDraft);
+  const close = iconButton(copy.removeDraft, closeGlyph(), remove);
   close.classList.add('close');
   const chip = element('span', '', 'chip');
   chip.append(mark(), element('span', copy.aboutMe), close);
@@ -98,7 +93,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean,
     if (item.privateDetail) detail.text = copy.asksFirst(detail.text);
     const node = pill('', item.kind, detail);
     if (item.slot && isSlot(item.slot)) node.title = slotLabels[item.slot][language];
-    const close = button('×', () => {
+    const close = iconButton(copy.removeSuggestion(detail.text), closeGlyph(), () => {
       selected.delete(item.index);
       node.remove();
       refresh();
@@ -106,7 +101,6 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean,
       remove(item.index);
     });
     close.classList.add('close', 'remove-pill');
-    close.setAttribute('aria-label', copy.removeSuggestion(detail.text));
     node.append(close);
     pills.append(node);
   }

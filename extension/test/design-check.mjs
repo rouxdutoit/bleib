@@ -54,15 +54,15 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         probe.style.font = value;
         const tracking = properties.getPropertyValue(name.replace('--type-', '--track-')).trim();
         probe.style.letterSpacing = tracking === '0' ? '0px' : tracking;
-        for (const weight of ['400', '600', '700']) {
+        for (const weight of ['400', '500', '600', '700']) {
           fonts.add([style.fontSize, style.lineHeight, weight, style.letterSpacing === 'normal' ? '0px' : style.letterSpacing].join('/'));
         }
       }
-      if (/^--(?:space-|action-gap|section-gap|panel-inset|group-inset|row-(?:gap|inset)|field-(?:block-)?inset|divider-inset|menu-(?:item-)?inset|setup-action-gap|web-action-inset|focus-width|rule|removable-inset)/u.test(name)) {
+      if (/^--(?:space-|action-gap|section-gap|panel-inset|group-inset|row-(?:gap|inset)|field-(?:block-)?inset|divider-inset|menu-(?:item-)?inset|setup-action-gap|button-(?:block-inset|inline-inset|gap)|focus-width|rule|removable-inset)/u.test(name)) {
         probe.style.paddingTop = value;
         spacing.add(style.paddingTop);
       }
-      if (/^--(?:target|row-height|menu-item-height)/u.test(name)) {
+      if (/^--(?:target|row-height|menu-item-height|button-height)/u.test(name)) {
         probe.style.width = value;
         measures.add(parseFloat(style.width));
       }
@@ -84,6 +84,55 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       issue.push(node.tagName.toLowerCase() + (node.className ? '.' + node.className : '') + ' “' + label + '” ' + reason);
     };
     const visible = node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden';
+    const expected = Object.fromEntries(variables.map(([token, value]) => [token.slice(2), value]));
+    const buttonStyle = document.createElement('span');
+    buttonStyle.hidden = true;
+    buttonStyle.style.cssText = 'font:var(--type-button);letter-spacing:var(--track-button);' +
+      'border-radius:var(--button-radius);min-block-size:var(--button-height);' +
+      'padding:var(--button-block-inset) var(--button-inline-inset);gap:var(--button-gap);width:var(--button-icon-size)';
+    surface.append(buttonStyle);
+    const reference = getComputedStyle(buttonStyle);
+    const buttonMetrics = ['fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'borderTopLeftRadius',
+      'minBlockSize', 'paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight', 'columnGap'];
+    const checkButton = (control, style) => {
+      if (style.fontWeight !== expected['weight-medium']) found(control, 'button label weight ' + style.fontWeight);
+      if (control.matches('.owner-cell, .nav-item, .menu-item')) return;
+      const iconOnly = control.matches('.close, .import-remove');
+      if (!iconOnly) {
+        for (const name of buttonMetrics) {
+          if (style[name] !== reference[name]) found(control, `button ${name} ${style[name]} expected ${reference[name]}`);
+        }
+      }
+      for (const icon of [...control.querySelectorAll('svg')].filter(visible)) {
+        const box = icon.getBoundingClientRect();
+        const size = parseFloat(reference.width);
+        if (!icon.matches('.button-icon') || Math.abs(box.height - size) > 0.01 || Math.abs(box.width - size) > 0.01) {
+          found(control, `button icon must use its ${size} px square`);
+        }
+        if (iconOnly) {
+          const buttonBox = control.getBoundingClientRect();
+          if (Math.abs(box.top + box.height / 2 - buttonBox.top - buttonBox.height / 2) > 0.5) {
+            found(control, 'button icon differs from the target centre by over 0.5 px');
+          }
+          continue;
+        }
+        const label = icon.parentElement.querySelector(':scope > .button-label');
+        if (!label) { found(control, 'button icon needs a label to align with'); continue; }
+        const labelBox = label.getBoundingClientRect();
+        const gap = Math.max(labelBox.left - box.right, box.left - labelBox.right);
+        if (Math.abs(gap - parseFloat(reference.columnGap)) > 0.5) found(control, `button icon gap ${gap} px`);
+        const baseline = document.createElement('span');
+        baseline.style.cssText = 'display:inline-block;vertical-align:baseline;inline-size:0;block-size:0;' +
+          'padding:0;border:0;margin:0';
+        if (icon.previousElementSibling === label) label.append(baseline);
+        else label.prepend(baseline);
+        const baselineY = baseline.getBoundingClientRect().top;
+        baseline.style.inlineSize = 'calc((1cap + 1ex) / 4)';
+        const opticalCentre = baselineY - baseline.getBoundingClientRect().width;
+        baseline.remove();
+        if (Math.abs(box.top + box.height / 2 - opticalCentre) > 0.5) found(control, 'button icon optical centre differs by over 0.5 px');
+      }
+    };
     const interactive = 'button, a[href], input, textarea, select, summary, [role=button], [role=menuitem], [role=menuitemradio]';
     const nodes = [surface, ...surface.querySelectorAll('*')].filter(node => node instanceof HTMLElement && visible(node));
     for (const node of nodes) {
@@ -104,6 +153,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         const wrapper = node.matches('input:is([type=checkbox], [type=radio])') && node.closest('label');
         const hit = wrapper ? wrapper.getBoundingClientRect() : target;
         const proseLink = node.matches('a:not(.action)');
+        if (node.matches('button, .action')) checkButton(node, computed);
         if (!proseLink && (Math.floor(hit.width + 0.1) < Math.min(...measures) || Math.floor(hit.height + 0.1) < Math.min(...measures))) {
           found(node, 'hit target ' + Math.round(hit.width) + ' × ' + Math.round(hit.height));
         }
@@ -140,6 +190,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         if (alignments.size > 1) found(node, 'mixed text alignment');
       }
     }
+    buttonStyle.remove();
     return { issues: [...new Set(issue)], fits: root instanceof ShadowRoot || document.documentElement.scrollWidth <= innerWidth };
   }, tokens);
   assert.equal(issues.fits, true, name + ' fits the viewport');

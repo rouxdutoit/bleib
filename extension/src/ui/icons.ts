@@ -271,8 +271,20 @@ export function mark() {
 }
 
 export function drawTick() {
-  const { image, path } = svg('0 0 24 24', 'M5.5 12.5 10 17 18.5 7.5');
+  const { image, path } = svg('0 0 24 24', 'M5.5 12.25 10 16.75 18.5 7.25');
   image.classList.add('tick');
   path.setAttribute('pathLength', '1');
+  return image;
+}
+
+export function downChevron() {
+  const { image } = svg('0 0 24 24', 'M6 9 12 15 18 9');
+  image.classList.add('button-stroke');
+  return image;
+}
+
+export function closeGlyph() {
+  const { image } = svg('0 0 24 24', 'M6 6 18 18 M6 18 18 6');
+  image.classList.add('button-stroke');
   return image;
 }

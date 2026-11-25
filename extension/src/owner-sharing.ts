@@ -138,7 +138,6 @@ function AI(view: OwnerView, ai: Grants['agents'][number], paused: boolean) {
     toggle.hidden = true;
     badge.textContent = copy.disconnected;
   });
-  disconnect.classList.add('quiet');
   const details = disclosureRow(textPair(ai.name), providerIcon(ai.name, ai.destination.provider), badge);
   const body = element('div', '', 'disclosure-body stack');
   body.append(description([[copy.where, destinationLabel(view, ai.destination)]]),

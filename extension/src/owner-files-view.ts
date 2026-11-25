@@ -40,7 +40,6 @@ export async function receipts(view: OwnerView, vault?: VaultStatus) {
   const toolbar = actions(exportButton(view, 'export-receipts', copy.exportReceipts, copy.exported, vault),
     doneAction(view, copy.verify, copy.verified, () => ownerCall({ action: 'verify-receipts' })));
   toolbar.classList.add('receipt-tools');
-  for (const control of toolbar.children) control.classList.add('quiet');
   stage.append(weeklyWidget(view, result.value as Summary), toolbar);
   await receiptList(view);
   await changeHistory(view);

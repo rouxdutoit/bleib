@@ -8,6 +8,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--font-ui` | `-apple-system, BlinkMacSystemFont, "bleib Inter", system-ui, sans-serif` |
 | `--font-mono` | `ui-monospace, monospace` |
 | `--weight-regular` | `400` |
+| `--weight-medium` | `500` |
 | `--weight-semibold` | `600` |
 | `--weight-bold` | `700` |
 | `--type-large-title` | `var(--weight-bold) 1.625rem/1.230769 var(--font-ui)` |
@@ -20,7 +21,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--type-subhead` | `var(--type-body)` |
 | `--type-display-number` | `var(--type-large-title)` |
 | `--type-footnote` | `var(--weight-regular) .75rem/1.25 var(--font-ui)` |
-| `--type-web-action` | `var(--weight-semibold) 1.0625rem/1.176471 var(--font-ui)` |
+| `--type-button` | `var(--weight-medium) .9375rem/1.5 var(--font-ui)` |
 | `--track-large-title` | `.008em` |
 | `--track-title` | `-.012em` |
 | `--track-title-2` | `-.026em` |
@@ -31,7 +32,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--track-subhead` | `var(--track-body)` |
 | `--track-display-number` | `var(--track-large-title)` |
 | `--track-footnote` | `0` |
-| `--track-web-action` | `-.022em` |
+| `--track-button` | `-.01em` |
 | `--space-1` | `.25rem` |
 | `--space-2` | `.5rem` |
 | `--space-3` | `.75rem` |
@@ -79,7 +80,6 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--symbol-size` | `1em` |
 | `--disclosure-open-angle` | `135deg` |
 | `--disclosure-angle` | `45deg` |
-| `--pull-down-angle` | `135deg` |
 | `--reading-length` | `67ch` |
 | `--dialog-max-height` | `90dvh` |
 | `--lock-top-responsive` | `9vh` |
@@ -93,7 +93,6 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--menu-item-inset` | `var(--space-2)` |
 | `--menu-item-height` | `var(--target-accessory)` |
 | `--setup-action-gap` | `var(--space-6)` |
-| `--web-action-inset` | `1.3125rem` |
 | `--switch-width` | `2.25rem` |
 | `--switch-height` | `1rem` |
 | `--switch-pad` | `2px` |
@@ -107,9 +106,23 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--anchor-inline` | `auto` |
 | `--preserved-height` | `0` |
 | `--chevron-size` | `.45rem` |
-| `--hover-tint` | `8%` |
-| `--dimmed-opacity` | `var(--dimmed-opacity)` |
-| `--pressed-opacity` | `var(--pressed-opacity)` |
+| `--dimmed-opacity` | `.64` |
+| `--button-radius` | `var(--capsule)` |
+| `--button-height` | `var(--target-large)` |
+| `--button-block-inset` | `var(--divider-inset)` |
+| `--button-inline-inset` | `var(--space-5)` |
+| `--button-gap` | `var(--space-2)` |
+| `--button-icon-size` | `var(--compact-glyph)` |
+| `--button-icon-stroke` | `2px` |
+| `--button-font-features` | `"ss01", "cv11"` |
+| `--button-icon-align` | `calc(.5ex + .04em - var(--button-icon-size) / 2)`, `calc((1cap + 1ex) / 4 - var(--button-icon-size) / 2)` |
+| `--button-plain-hover` | `color-mix(in srgb, var(--ink) 7%, transparent)` |
+| `--button-primary-hover` | `color-mix(in srgb, var(--btn) 84%, white)` |
+| `--button-secondary-hover` | `color-mix(in srgb, var(--btn2), var(--btn2-ink) 7%)` |
+| `--button-colour-time` | `200ms` |
+| `--button-opacity-time` | `100ms` |
+| `--button-pressed-opacity` | `.8` |
+| `--button-material` | `blur(12px)`, `none` |
 | `--z-menu` | `1` |
 | `--z-provider` | `2147483647` |
 | `--ease` | `cubic-bezier(.2, .8, .2, 1)` |
@@ -130,6 +143,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--fill` | `rgb(118 118 128 / 0.12)`, `rgb(118 118 128 / 0.24)` |
 | `--btn` | `#0a0a0a`, `#f6e79a` |
 | `--btn-ink` | `#ffffff`, `#0a0a0a` |
+| `--btn2` | `rgb(255 255 255 / .72)`, `rgb(255 255 255 / .12)`, `var(--cell)` |
+| `--btn2-ink` | `#0a0a0a`, `#f5f1e6` |
 | `--selection-fill` | `color-mix(in srgb, var(--bleib) 78%, var(--ink))`, `var(--bleib)` |
 | `--selection-ink` | `var(--brand-ink)` |
 | `--focus` | `#0a0a0a`, `#f6e79a` |
