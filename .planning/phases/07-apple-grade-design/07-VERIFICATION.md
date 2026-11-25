@@ -214,3 +214,7 @@ New memories use the bundled capture classifier to pre-fill category and privacy
 772 desktop design checks passed. The 956 axe scans found zero violations. The low-end run measured 453 ms for first run, 203 ms for the composer card, and 118.9 MiB added idle memory while the worker was active, falling to 16.0 MiB after suspension.
 
 Generate the local index with `node extension/test/design-board.mjs extension/test/artifacts/phase07/ao extension/test/artifacts/phase07/an/after`.
+
+## Run AP · Import tour
+
+The local board is at [phase07/ap/index.html](../../../extension/test/artifacts/phase07/ap/index.html). The [AP run notes](../../../docs/design/ap-onboarding.md) list the action counts, fixture coverage, design and accessibility results, and low-end measurements.

@@ -64,7 +64,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
         if (/\.json$/iu.test(chosen.name) && chosen.size <= importLimit) {
           const text = await chosen.text();
           if (/["]format["]\s*:\s*["]bleib-import["]/u.test(text)) {
-            const parsed = parseImportFile(text, site());
+            const parsed = parseImportFile(text);
             if (!parsed.facts.length) {
               output.textContent = copy.emptyExport;
               return { state: 'cancelled' };
@@ -72,9 +72,9 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
             if (!shell.open || !shell.isConnected) return { state: 'cancelled' };
             form.hidden = true;
             file.clear();
-            await showGuidedReview(view, finish, providers[site()].name, parsed.facts.map(item => item.content), {
+            await showGuidedReview(view, finish, providers[parsed.site].name, parsed.facts.map(item => item.content), {
               groups: parsed.facts.map(item => item.group),
-              saved() { if (guided) void ownerMessage({ action: 'tour-export-dismiss', site: site() }); },
+              saved() { if (guided) void ownerMessage({ action: 'tour-export-dismiss', site: parsed.site }); },
             });
             return { state: 'cancelled' };
           }

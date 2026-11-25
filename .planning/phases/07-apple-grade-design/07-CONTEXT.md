@@ -13,3 +13,5 @@ Run AK uses one shared component library and design file. The founder excluded A
 Run AL reviews the owner renderer against public macOS System Settings and Passwords. Use bare, distinct symbols for owner commands, text-aligned row dividers, external group headings, filled selection, single-action Settings sheets, and a full-width content pane with a separate form limit. Keep the AK screenshots as the comparison baseline.
 
 Run AN uses the approved bleib.dev capsule for push buttons across the extension, desktop owner and chat surfaces. Keep the site’s medium label, colour and press behaviour. Align 14 px button glyphs to the label’s optical centre. Use the shared macOS patterns for navigation, list rows and menus.
+
+Run AP keeps setup through backup and recovery, then opens with a provider import. The tour teaches drafting, reviewing and using imported memories. Provider replies enter review through the person's Copy and Paste or a file choice. Remaining preferences are offered once after the tour. [Run notes](../../../docs/design/ap-onboarding.md).

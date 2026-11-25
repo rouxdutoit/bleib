@@ -60,6 +60,7 @@ function initialize(signal: AbortSignal) {
   }
 
   function resting() {
+    controls.lang = language;
     const offer = activeOffer;
     activeOffer = undefined;
     if (offer?.at === location.href) void request('quiet-choice', { ticket: offer.ticket, mode: 'cancel', include: [] });
@@ -67,7 +68,7 @@ function initialize(signal: AbortSignal) {
     shortcutAdd = undefined;
     const route = destination(href);
     if (route && isMemorySettings(route)) {
-      observedMemory = memoryState(route.site);
+      observedMemory = document.hidden ? undefined : memoryState(route.site);
       controls.replaceChildren(memoryGuide(route.site, observedMemory));
     } else if (page.state === 'chat') controls.replaceChildren(button(copy.use, manualFill));
     else {
@@ -99,7 +100,7 @@ function initialize(signal: AbortSignal) {
       typed = new TypedDraft();
       observedMemory = undefined;
       resting();
-    } else if (route && isMemorySettings(route) && memoryState(route.site) !== observedMemory) resting();
+    } else if (route && isMemorySettings(route) && !document.hidden && memoryState(route.site) !== observedMemory) resting();
     positionControls();
     void tour.paint().then(positionControls);
   }

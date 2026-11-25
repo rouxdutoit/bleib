@@ -19,7 +19,7 @@ const groups = [
   ['First experience', ['provider-picker', 'chat-access']],
   ...['chatgpt', 'claude', 'gemini'].map(site => [site, ['first-prompt', 'prompt', 'review', 'saved', 'turn-off', 'highlight', 'off', 'try', 'next'].map(state => state + '-' + site)]),
   ['Adding your first memory to a message', ['first-add', 'first-added']],
-  ...['chatgpt', 'claude', 'gemini'].map(site => [site + ' full export', ['export-steps', 'export-waiting', 'popup-waiting', 'export-file', 'export-imported'].map(state => state + '-' + site)]),
+  ...['chatgpt', 'claude', 'gemini'].map(site => [site + ' full export', ['export-steps', 'export-waiting', 'popup-waiting', 'popup-arrived', 'export-file', 'export-imported'].map(state => state + '-' + site)]),
   ['Preferences', ['pin', 'import-prefilled', 'question-1', 'edit-pill', 'question-2', 'question-3', 'question-4', 'question-5', 'custom', 'question-summary', 'question-saved']],
 ];
 const label = value => value.replaceAll('-', ' ');

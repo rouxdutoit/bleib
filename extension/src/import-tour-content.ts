@@ -36,7 +36,12 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     mark();
     reset();
   });
-  const full = () => button(t('Get everything', 'Alles mitnehmen'), async () => { await sendTour('full'); });
+  const full = () => button(t('Get everything', 'Alles mitnehmen'), async () => {
+    if ((await sendTour('full')).state === 'opened' && current && destination(location.href)?.site === 'gemini') {
+      current.stage = 'export';
+      await paintStage('gemini');
+    }
+  });
   const card = (title: string, ...nodes: HTMLElement[]) => controls.replaceChildren(chatPanel(title, ...nodes));
   function mark(node?: HTMLElement) {
     marked = node;
@@ -81,7 +86,8 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
 
   async function paintStage(site: Site) {
     const route = destination(location.href);
-    if (!route || !current || signal.aborted) return;
+    if (!route || !current || signal.aborted || document.hidden) return;
+    controls.lang = current.language;
     if (current.stage === 'export') { renderExport(site); return; }
     if (current.stage === 'settings') { renderSettings(site); return; }
     const page = surface(route);

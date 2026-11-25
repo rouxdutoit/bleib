@@ -19,6 +19,7 @@ const dir = fileURLToPath(new URL('..', import.meta.url));
 const output = process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/ap/after');
 const matrix = process.env.BLEIB_AP_QUICK !== '1';
 const reflow = process.env.BLEIB_AP_REFLOW === '1';
+const capturePrefixes = (process.env.BLEIB_AP_CAPTURE ?? '').split(',').filter(Boolean);
 const firefox = process.argv.includes('firefox');
 const primary = places.includes(process.env.BLEIB_AP_PRIMARY) ? process.env.BLEIB_AP_PRIMARY : undefined;
 const temp = await mkdtemp(join(tmpdir(), 'bleib-ap-'));
@@ -81,6 +82,7 @@ const buildEnv = { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_S
 let base;
 
 async function capture(page, locale, name, selector = 'body', folder = 'owner') {
+  if (capturePrefixes.length && !capturePrefixes.some(prefix => name.startsWith(prefix))) return;
   if (primary && !name.startsWith('ap-try-') && !name.startsWith('ap-prompt-')) return;
   if (primary && name.startsWith('ap-prompt-')) name = 'ap-first-' + name.slice(3);
   const colors = matrix ? ['light', 'dark'] : ['light'];
@@ -128,6 +130,8 @@ async function openOwner(locale) {
     await byName(page, t('Other Options', 'Weitere Optionen')).click();
     await page.getByRole('menuitem', { name: t('Use a passphrase instead', 'Passphrase verwenden') }).click();
   }
+  const early = await page.evaluate(() => window.bleibFixtureOwner({ action: 'tour-start', site: 'chatgpt', allow: true }));
+  assert.equal(early.state, 'owner_locked');
   await page.getByLabel('Passphrase', { exact: true }).first().fill('Synthetic import fixture passphrase');
   for (const labels of firstSetup) await byName(page, labels[+german]).click();
   await page.getByRole('heading', { name: t('Bring what your AIs know about you', 'Nimm mit, was deine KI über dich weiß') }).waitFor();
@@ -269,6 +273,15 @@ async function exportsGuide(page, locale, site) {
   await popup.goto(base + '/popup.html');
   await byName(popup, t('Add your export', 'Export hinzufügen')).waitFor();
   await capture(popup, locale, 'ap-popup-waiting-' + site, 'body', 'popup');
+  // Simulate the arrival flag alone. URL and filename filtering are tested separately.
+  await page.evaluate(async site => {
+    const { waitingExportsV1 } = await chrome.storage.local.get('waitingExportsV1');
+    waitingExportsV1[site].arrived = true;
+    await chrome.storage.local.set({ waitingExportsV1 });
+  }, site);
+  await popup.reload();
+  await popup.getByText(new RegExp(t('export is here', 'ist da'))).waitFor();
+  await capture(popup, locale, 'ap-popup-arrived-' + site, 'body', 'popup');
   await popup.close();
   const input = sheet.locator('input[type=file]');
   const contents = JSON.stringify({ format: 'bleib-import', version: 1, source: site,
