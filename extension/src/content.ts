@@ -1,5 +1,5 @@
 import styles from './design.css';
-import { addedCard, card, done, pill, savedCard, shareCard } from './cards';
+import { addedCard, card, complete, completeButton, pill, savedCard, shareCard, waitForCompletion } from './cards';
 import { copy, language, statusText } from './copy';
 import { TypedDraft } from './typed-draft';
 import { candidateFact } from './detect';
@@ -151,22 +151,23 @@ function initialize(signal: AbortSignal) {
   }
 
   function confirmSave(editor: HTMLElement, original: string, note: string, ticket: string, kind: string | undefined, at: string) {
-    const save = button(copy.save, async () => {
+    const save = completeButton(copy.save, copy.autoSaved, async () => {
       if (!sameDraft(editor, original, at)) return resting();
       skip.disabled = true;
       const result = await request('capture', { note, ticket });
       if (!save.isConnected || !sameDraft(editor, original, at)) return;
       if (result.state !== 'saved' && result.state !== 'duplicate') return show(statusText(result.state));
       awaitingDraft = false;
-      done(copy.autoSaved, save);
+      complete(save);
       skip.remove();
-      status.textContent = copy.savedTo;
-    }, true);
+      title.textContent = copy.savedTo;
+    });
     const skip = button(copy.notNow, () => { resting(); editor.focus(); });
-    const status = element('p', '', 'status');
-    status.setAttribute('role', 'status');
+    const offer = card(copy.saveTitle, actions(pill(note, kind)), actions(save, skip));
+    const title = offer.querySelector('.chat-title-text')!;
+    offer.querySelector('h2')?.setAttribute('aria-live', 'polite');
     awaitingDraft = true;
-    controls.replaceChildren(card(copy.saveTitle, actions(pill(note, kind)), actions(save, skip), status));
+    controls.replaceChildren(offer);
   }
 
   const newChat = () => {
@@ -174,7 +175,7 @@ function initialize(signal: AbortSignal) {
     return route && ['/', '/new', '/new/', '/app', '/app/'].includes(route.path) ? route : undefined;
   };
 
-  async function quietFill(editor: HTMLElement, original: string, at: string, checked = false) {
+  async function quietFill(editor: HTMLElement, original: string, at: string, check?: HTMLButtonElement) {
     const route = newChat();
     if (filled || !route || original === attempted || original.length < 3 || original.length > 500) return;
     attempted = original;
@@ -186,49 +187,77 @@ function initialize(signal: AbortSignal) {
     if (!sameDraft(editor, original, at)) return;
     if (result.state === 'approval_required' && result.approve_url) {
       awaitingDraft = true;
-      show(copy.reviewNeeded, button(copy.request, async () => { await request('approval', { url: result.approve_url }); }),
-        button(copy.check, async () => {
-          if (!sameDraft(editor, original, at)) return resting();
-          attempted = '';
-          await quietFill(editor, original, at, true);
-        }));
+      if (check?.dataset.approval === result.approve_url) return;
+      const recheck = completeButton(copy.check, copy.allowed, async () => {
+        if (!sameDraft(editor, original, at)) return resting();
+        attempted = '';
+        await quietFill(editor, original, at, recheck);
+      });
+      recheck.dataset.approval = result.approve_url;
+      controls.replaceChildren(card(copy.reviewNeeded, actions(
+        button(copy.request, async () => { await request('approval', { url: result.approve_url }); }), recheck)));
+      if (check) recheck.focus();
     } else if (result.state === 'preview' && result.ticket && result.content && result.kinds) {
       const ticket = result.ticket;
-      const add = () => addToDraft(editor, original, at, ticket, result.automatic === true);
-      if (result.automatic) await add();
-      else {
-        awaitingDraft = true;
-        controls.replaceChildren(shareCard(providers[route.site].name, result.content, result.kinds, add, checked));
+      const add = () => addToDraft(editor, original, at, ticket);
+      if (result.automatic) {
+        const remove = await add();
+        if (remove) controls.replaceChildren(addedCard(remove, true));
+        return;
       }
+      if (check) {
+        complete(check);
+        await waitForCompletion(check);
+        if (!check.isConnected || !sameDraft(editor, original, at)) return;
+      }
+      awaitingDraft = true;
+      const offer = shareCard(providers[route.site].name, result.content, result.kinds, add);
+      controls.replaceChildren(offer);
+      if (check) offer.querySelector('button')?.focus();
     } else if (['locked', 'unpaired', 'offline', 'host_missing'].includes(result.state)) {
       show(statusText(result.state), button(copy.wallet, async () => { await request('wallet'); }));
+    } else if (check) {
+      show(statusText(result.state), button(copy.use, manualFill));
     }
   }
 
-  async function addToDraft(editor: HTMLElement, original: string, at: string, ticket: string, automatic: boolean) {
-    if (!sameDraft(editor, original, at)) return resting();
+  async function addToDraft(editor: HTMLElement, original: string, at: string, ticket: string) {
+    if (!sameDraft(editor, original, at)) {
+      resting();
+      return;
+    }
     const result = await request('quiet-release', { ticket });
     const route = destination(at);
     if (!route || await providerTextAccess(route.site) !== 'allowed' || !sameDraft(editor, original, at)) return;
     awaitingDraft = false;
-    if (result.state !== 'released' || !result.content) return show(statusText(result.state));
+    if (result.state !== 'released' || !result.content) {
+      show(statusText(result.state));
+      return;
+    }
     const prefix = result.content + '\n';
+    const focusedControl = shadow.activeElement;
     editing = true;
     const inserted = prependDraft(editor, original, prefix);
     editing = false;
     filled = true;
-    if (!inserted) return show(copy.released_but_changed);
-    showAdded(editor, prefix, automatic);
+    if (!inserted) {
+      show(copy.released_but_changed);
+      return;
+    }
+    if (focusedControl instanceof HTMLElement && focusedControl.isConnected && document.activeElement === editor) {
+      focusedControl.focus({ preventScroll: true });
+    }
+    return draftRemoval(editor, prefix);
   }
 
-  function showAdded(editor: HTMLElement, prefix: string, automatic = false) {
-    controls.replaceChildren(addedCard(() => {
+  function draftRemoval(editor: HTMLElement, prefix: string) {
+    return () => {
       const current = draft(editor);
       editing = true;
       const restored = current.startsWith(prefix) && undoPrefix(editor, current.slice(prefix.length), prefix);
       editing = false;
       show(restored ? copy.draftRemoved : copy.changed, button(copy.use, manualFill));
-    }, automatic));
+    };
   }
 
   function onInput(event: Event) {
@@ -267,7 +296,7 @@ function initialize(signal: AbortSignal) {
     const ok = prefix.endsWith('\n') && content.length <= 4096 && prependDraft(editor, '', content);
     editing = false;
     filled = ok;
-    if (ok) showAdded(editor, prefix);
+    if (ok) controls.replaceChildren(addedCard(draftRemoval(editor, prefix)));
     return ok;
   }
 

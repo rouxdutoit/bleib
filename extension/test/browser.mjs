@@ -79,9 +79,73 @@ async function sized(page, width, color) {
   await page.emulateMedia({ colorScheme: color, reducedMotion: 'reduce' });
 }
 
-async function screenshot(page, locale, color, name) {
+async function screenshot(page, locale, color, name, selector = 'aside .card') {
   await mkdir(artifacts, { recursive: true });
-  await page.locator('aside .card').screenshot({ path: join(artifacts, `${locale}-${color}-${name}.png`) });
+  await page.locator(selector).screenshot({ path: join(artifacts, `${locale}-${color}-${name}.png`) });
+}
+
+async function expectPills(page, texts, symbols) {
+  assert.deepEqual(await page.locator('aside .pill').allTextContents(), texts);
+  assert.deepEqual(await page.locator('aside .pill svg').evaluateAll(images => images.map(image => [
+    image.dataset.symbol, image.getAttribute('aria-hidden'), image.getAttribute('focusable'),
+    image.getAttribute('viewBox'), image.querySelectorAll('path').length,
+  ])), symbols.map(symbol => [symbol, 'true', 'false', '0 -960 960 960', 1]));
+}
+
+async function actionLayout(control, color, done = false) {
+  return control.evaluate((node, { color, done }) => {
+    const labels = [...node.children].map(label => [getComputedStyle(label).gridArea, getComputedStyle(label).opacity]);
+    const style = getComputedStyle(node);
+    const background = done ? 'rgb(246, 231, 154)' : color === 'light' ? 'rgb(10, 10, 10)' : 'rgb(255, 255, 255)';
+    return { labels, colorMatches: style.backgroundColor === background,
+      focused: node.getRootNode().activeElement === node };
+  }, { color, done });
+}
+
+async function expectCompletion(page, control, previous, completed, color, before) {
+  const done = page.getByRole('button', { name: completed, exact: true });
+  await done.waitFor();
+  assert.equal(await page.getByRole('button', { name: previous, exact: true }).count(), 0);
+  assert.equal(await control.evaluate((node, original) => node === original, before.node), true);
+  assert.deepEqual(await done.boundingBox(), before.box);
+  assert.equal(await done.getAttribute('aria-disabled'), 'true');
+  assert.equal(await done.locator('.tick path').getAttribute('pathLength'), '1');
+  assert.deepEqual(await actionLayout(done, color, true), {
+    labels: [['1 / 1', '0'], ['1 / 1', '1']], colorMatches: true, focused: true,
+  });
+}
+
+async function pressAction(control, color) {
+  await control.focus();
+  assert.deepEqual(await actionLayout(control, color), {
+    labels: [['1 / 1', '1'], ['1 / 1', '0']], colorMatches: true, focused: true,
+  });
+  const before = { node: await control.elementHandle(), box: await control.boundingBox() };
+  await control.press('Enter');
+  return before;
+}
+
+async function checkApproval(page, t, color) {
+  await page.emulateMedia({ colorScheme: color, reducedMotion: 'no-preference' });
+  const check = page.getByRole('button', { name: t.check, exact: true });
+  await check.evaluate(node => {
+    const observer = new MutationObserver(() => {
+      if (!node.classList.contains('done')) return;
+      observer.disconnect();
+      window.approvalCompletion = {
+        label: node.querySelector('.done-label').textContent,
+        labels: [...node.children].map(label => label.getAttribute('aria-hidden')),
+        motion: node.getAnimations({ subtree: true }).map(animation => animation.animationName ?? animation.transitionProperty),
+      };
+    });
+    observer.observe(node, { attributes: true, attributeFilter: ['class'] });
+  });
+  await check.press('Enter');
+  await page.getByRole('heading', { name: t.share('Claude') }).waitFor();
+  const completion = await page.evaluate(() => window.approvalCompletion);
+  assert.equal(completion.label, t.allowed);
+  assert.deepEqual(completion.labels, ['true', null]);
+  assert.ok(completion.motion.includes('opacity') && completion.motion.includes('draw-tick'));
 }
 
 async function axe(page, name, width, color, selector) {
@@ -200,13 +264,13 @@ async function pair(t) {
   return options;
 }
 
-async function capture(t, note, save = true, width = 360, color = 'light', suffix = '') {
+async function capture(t, note, label, save = true, width = 360, color = 'light', suffix = '') {
   const page = await pageAt(url(fixturePaths.chatgpt.chat + suffix));
   await sized(page, width, color);
   await page.getByRole('button', { name: t.use }).waitFor();
   await page.getByRole('textbox', { name: 'Message' }).pressSequentially(note);
   await page.getByText(t.savedTo, { exact: true }).or(page.getByText(t.alreadySaved, { exact: true })).waitFor();
-  await page.locator('.pill').getByText(note, { exact: true }).waitFor();
+  await page.locator('.pill').getByText(label, { exact: true }).waitFor();
   await axe(page, 'quiet saved note', width, color, 'aside');
   if (save) {
     assert.ok((await daemon.wallet.entries()).some(entry => entry.automaticCapture));
@@ -287,9 +351,11 @@ async function quietFill(t, site, width, color) {
 }
 
 async function saveCards(t, locale, color) {
-  const noteForQuietSave = locale === 'en-US' ? (color === 'light' ? 'I always book an aisle seat' : 'I prefer budget hotels')
-    : (color === 'light' ? 'Ich buche immer einen Gangplatz' : 'Ich bevorzuge kurze Antworten');
-  const quiet = await capture(t, noteForQuietSave, true, 360, color, '?memoryOff=1');
+  const [noteForQuietSave, label, symbol] = locale === 'en-US'
+    ? (color === 'light' ? ['I always book an aisle seat', 'Aisle seat', 'flight'] : ['I prefer budget hotels', 'Budget hotels', 'flight'])
+    : (color === 'light' ? ['Ich buche immer einen Gangplatz', 'Gangplatz', 'flight'] : ['Ich bevorzuge kurze Antworten', 'Kurze Antworten', 'work']);
+  const quiet = await capture(t, noteForQuietSave, label, true, 360, color, '?memoryOff=1');
+  await expectPills(quiet, [label], [symbol]);
   await quiet.getByRole('button', { name: t.undo }).waitFor();
   await screenshot(quiet, locale, color, 'quiet-save');
   await quiet.close();
@@ -303,26 +369,28 @@ async function saveCards(t, locale, color) {
   const queued = (await daemon.wallet.proposals()).length;
   await editor.pressSequentially(note);
   await page.getByRole('heading', { name: t.saveTitle }).waitFor();
-  await page.locator('.pill').getByText(note, { exact: true }).waitFor();
-  assert.equal(await page.locator('.pill .symbol').textContent(), color === 'light' ? '♥' : '◆');
+  const detail = color === 'light' ? 'Asthma' : locale === 'en-US' ? 'Private detail' : 'Private Angabe';
+  await expectPills(page, [detail], [color === 'light' ? 'favorite' : 'lock']);
+  if (color === 'light') assert.equal(await page.locator('.pill svg').evaluate(icon => getComputedStyle(icon).color), 'rgb(255, 45, 85)');
   assert.equal((await daemon.wallet.entries()).length, before);
   assert.equal((await daemon.wallet.proposals()).length, queued);
   await axe(page, 'explicit save card', 360, color, 'aside');
   await screenshot(page, locale, color, 'save-offer');
-  await page.getByRole('button', { name: t.skip, exact: true }).click();
+  await page.getByRole('button', { name: t.skip, exact: true }).press('Enter');
   assert.equal((await daemon.wallet.entries()).length, before);
   assert.equal((await daemon.wallet.proposals()).length, queued);
   await page.reload();
   await page.getByRole('button', { name: t.use }).waitFor();
   await editor.pressSequentially(note);
-  await page.getByRole('button', { name: t.save, exact: true }).click();
-  await page.getByRole('button', { name: t.autoSaved, exact: true }).waitFor();
-  assert.equal(await page.locator('button.done .tick').count(), 1);
+  const action = page.locator('button.complete-action');
+  const pressed = await pressAction(page.getByRole('button', { name: t.save, exact: true }), color);
+  await expectCompletion(page, action, t.save, t.autoSaved, color, pressed);
   const stored = (await daemon.wallet.entries()).find(entry => entry.title === note);
   assert.ok(stored?.ownerOnly && stored.sensitive);
   assert.equal(stored.kind, color === 'light' ? 'health' : 'private');
   assert.equal((await daemon.wallet.proposals()).length, queued);
   await axe(page, 'explicit saved card', 360, color, 'aside');
+  await action.blur();
   await screenshot(page, locale, color, 'saved');
   await page.close();
   flows += 2;
@@ -340,28 +408,35 @@ async function shareOffer(t, locale, color) {
   await approval.getByRole('button', { name: 'Allow Once', exact: true }).click();
   await approval.close();
   await chat.bringToFront();
-  await chat.getByRole('button', { name: t.check }).click();
-  await chat.getByRole('heading', { name: t.share('Claude') }).waitFor();
-  assert.deepEqual(await chat.locator('.pill .symbol').allTextContents(), ['✈', '♨']);
+  await checkApproval(chat, t, color);
+  await expectPills(chat, locale === 'en-US' ? ['Aisle seat', 'Vegetarian'] : ['Gangplatz', 'Vegetarisch'], ['flight', 'eco']);
   assert.equal(await chat.getByText(t.private, { exact: true }).count(), 1);
-  assert.equal(await chat.getByText(t.allowed, { exact: true }).count(), 1);
+  assert.equal(await chat.getByRole('button', { name: t.allowed, exact: true }).count(), 0);
   assert.equal(await editor.innerText(), task);
   assert.equal((await daemon.wallet.receipts()).length, before);
   await axe(chat, 'share offer', 360, color, 'aside');
   await screenshot(chat, locale, color, 'share-offer');
-  await chat.getByRole('button', { name: t.add, exact: true }).click();
-  await chat.getByText(t.added, { exact: true }).waitFor();
+  const preview = chat.locator('aside summary');
+  await preview.press('Enter');
+  const exact = await chat.locator('aside pre').innerText();
+  await axe(chat, 'exact draft text', 360, color, 'aside');
+  await preview.press('Enter');
+  const action = chat.locator('button.complete-action');
+  const pressed = await pressAction(chat.getByRole('button', { name: t.add, exact: true }), color);
+  await expectCompletion(chat, action, t.add, t.added, color, pressed);
   assert.equal((await daemon.wallet.receipts()).length, before + 1);
   const [receipt] = await daemon.wallet.receipts();
+  assert.equal(receipt.content, exact);
   assert.equal(receipt.purpose, locale === 'en-US' ? 'Lisbon weekend' : 'Wochenende in Lissabon');
   assert.equal(await editor.innerText(), receipt.content + '\n' + task);
   await axe(chat, 'share added card', 360, color, 'aside');
+  await action.blur();
   await screenshot(chat, locale, color, 'added');
   await editor.press('Control+End');
   await editor.pressSequentially(' please');
   const remove = chat.getByRole('button', { name: t.remove });
   assert.equal(await remove.textContent(), '×');
-  await remove.click();
+  await remove.press('Enter');
   assert.equal(await editor.innerText(), task + ' please');
   assert.equal(await chat.evaluate(() => window.events.some(event => event.type === 'submit')), false);
   await chat.close();
@@ -672,19 +747,21 @@ try {
     await Promise.all(importedPages.map(page => page.getByRole('button', { name: t.approval }).waitFor()));
     if (locale === 'en-US') assert.equal((await daemon.wallet.proposals()).length, countBefore + 6);
     for (const page of importedPages) await page.close();
-    const food = await capture(t, locale === 'en-US' ? 'I am vegetarian' : 'Ich esse vegan', true);
+    const food = await capture(t, locale === 'en-US' ? 'I am vegetarian' : 'Ich esse vegan', locale === 'en-US' ? 'Vegetarian' : 'Vegan');
     await food.close();
     for (const color of ['light', 'dark']) {
       await saveCards(t, locale, color);
       await shareOffer(t, locale, color);
       await memoryGuideFlow(t, 'chatgpt', 360, color, locale);
+      await sized(popup, 360, color);
+      await screenshot(popup, locale, color, 'popup', 'main .card');
     }
     for (const [width, color] of [[360, 'light'], [360, 'dark'], [1280, 'light'], [1280, 'dark']]) {
       console.log(`Chromium ${locale} ${width}px ${color}`);
       await axe(options, 'options', width, color);
       await axe(popup, 'popup', width, color);
       const note = locale === 'en-US' ? 'I prefer aisle seats' : 'Ich bevorzuge einen Gangplatz';
-      const capturePage = await capture(t, note, width === 360 && color === 'light', width, color);
+      const capturePage = await capture(t, note, locale === 'en-US' ? 'Aisle seat' : 'Gangplatz', width === 360 && color === 'light', width, color);
       await capturePage.close();
       const index = (width === 1280 ? 2 : 0) + (color === 'dark' ? 1 : 0);
       const fillSite = ['claude', 'gemini', 'chatgpt', 'claude'][index];
@@ -693,9 +770,10 @@ try {
       for (const site of Object.keys(fixturePaths)) await importMemory(t, site, width, color, locale === 'en-US' && index === 0);
       await paused(t, width, color);
     }
-    const saved = await capture(t, locale === 'en-US' ? 'I prefer cold tea' : 'Ich mag eiskalten Tee', false);
+    const saved = await capture(t, locale === 'en-US' ? 'I prefer cold tea' : 'Ich mag eiskalten Tee',
+      locale === 'en-US' ? 'Cold tea' : 'Kalter Tee', false);
     const beforeUndo = (await daemon.wallet.entries()).length;
-    await saved.getByRole('button', { name: t.undo, exact: true }).click();
+    await saved.getByRole('button', { name: t.undo, exact: true }).press('Enter');
     await saved.getByText(locale === 'en-US' ? 'Undone.' : 'Rückgängig gemacht.', { exact: true }).waitFor();
     assert.equal((await daemon.wallet.entries()).length, beforeUndo - 1);
     flows++;

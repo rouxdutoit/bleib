@@ -1,3 +1,4 @@
+import { complete, completeButton, waitForCompletion } from './cards';
 import { copy, language, statusText } from './copy';
 import { actions, button, element } from './elements';
 import { send } from './messages';
@@ -98,18 +99,24 @@ function fillForm() {
   return { question, fields: [field(copy.topic, question)] };
 }
 
-function exactDraft(content: string, name: string, ticket: string, output: HTMLElement, handleInsert: (result: string) => void) {
+function exactDraft(content: string, name: string, ticket: string, output: HTMLElement, clearPreview: () => void) {
   const label = element('h2', copy.previewLabel);
   label.id = 'draft-label';
   label.tabIndex = -1;
   const draft = element('pre', content);
   draft.dir = 'auto';
   draft.setAttribute('aria-labelledby', label.id);
-  const insert = button(copy.insert, async () => {
+  const insert = completeButton(copy.add, copy.added, async () => {
     const result = await send({ action: 'insert', ticket });
-    handleInsert(result.state);
-    output.textContent = statusText(result.state);
-  }, true);
+    if (result.state === 'inserted') {
+      complete(insert);
+      await waitForCompletion(insert);
+      window.close();
+    } else if (insert.isConnected) {
+      clearPreview();
+      output.textContent = statusText(result.state);
+    }
+  });
   return { label, content: [label, element('p', copy.fillCopy(name)), draft, actions(insert)] };
 }
 
@@ -139,10 +146,8 @@ async function fill() {
       resultPanel.append(actions(action('approve', copy.request, output, { url: result.approve_url }, true),
         button(copy.check, showPreview)));
     } else if (result.state === 'preview' && result.content && result.ticket) {
-      const preview = exactDraft(result.content + '\n' + question.value.trim(), name, result.ticket, output, state => {
-        resultPanel.replaceChildren();
-        if (state === 'inserted') window.close();
-      });
+      const preview = exactDraft(result.content + '\n' + question.value.trim(), name, result.ticket, output,
+        () => resultPanel.replaceChildren());
       resultPanel.append(...preview.content);
       preview.label.focus();
     } else {

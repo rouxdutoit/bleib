@@ -12,11 +12,12 @@ async function ts(name) {
 import { session } from '../../.github/scripts/extension-watch.mjs';
 
 const { candidateFact } = await ts('detect');
+const { factLabel } = await ts('fact-labels');
 const { assessFact } = await ts('../../wallet/src/local-memory');
 const { outputFiles } = await build({ entryPoints: [new URL('../../wallet/src/browser-memory.ts', import.meta.url).pathname],
   bundle: true, platform: 'node', format: 'esm', write: false, banner: { js:
     `import { createRequire } from 'node:module'; const require = createRequire(${JSON.stringify(new URL('../../wallet/package.json', import.meta.url).pathname)});` } });
-const { assessBrowserCapture, browserReceiptPurpose, browserCommand, projectBrowser } = await import(
+const { assessBrowserCapture, browserReceiptPurpose, browserCommand, draftProjection, projectBrowser } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
 const worth = [
   'I prefer aisle seats', 'I’m vegetarian.', 'I am a vegetarian', 'I like dark chocolate.',
@@ -66,6 +67,47 @@ test('browser capture quietly saves only closed preferences and requests confirm
   }
   assert.equal(candidateFact('I prefer aisle seats?'), undefined);
   assert.equal(candidateFact('I preferentially select seats'), undefined);
+});
+
+test('pills use fixed labels for both stored facts and browser projections, in either language', () => {
+  for (const [stored, projected, en, de, symbol] of [
+    ['I always book an aisle seat', 'an aisle seat', 'Aisle seat', 'Gangplatz', 'flight'],
+    ['Ich bevorzuge einen Fensterplatz', 'einen Fensterplatz', 'Window seat', 'Fensterplatz', 'flight'],
+    ['I am vegetarian', 'I am vegetarian', 'Vegetarian', 'Vegetarisch', 'eco'],
+    ['Ich esse vegan', 'Ich esse vegan', 'Vegan', 'Vegan', 'eco'],
+    ['I like dark chocolate', 'dark chocolate', 'Dark chocolate', 'Dunkle Schokolade', 'restaurant'],
+    ['Ich mag grünen Tee', 'grünen Tee', 'Green tea', 'Grüner Tee', 'local_cafe'],
+    ['I have asthma', 'I have asthma', 'Asthma', 'Asthma', 'favorite'],
+    ['Ich habe Diabetes', 'Ich habe Diabetes', 'Diabetes', 'Diabetes', 'favorite'],
+  ]) {
+    const { kind } = assessBrowserCapture(stored);
+    const projection = draftProjection({ content: stored, entries: [{ id: 'fixture', version: 1 }],
+      releasedKinds: [kind], sensitiveKinds: [] });
+    assert.equal(projection.content, 'About me: ' + projected);
+    for (const fact of [stored, projected]) {
+      assert.deepEqual(factLabel(fact, kind, 'en'), { text: en, symbol });
+      assert.deepEqual(factLabel(fact, kind, 'de'), { text: de, symbol });
+    }
+  }
+});
+
+test('unrecognized facts fall back to localized kind labels without exposing the source text', () => {
+  for (const [kind, en, de, symbol] of [
+    ['health', 'Health', 'Gesundheit', 'favorite'],
+    ['preferences', 'Preferences', 'Vorlieben', 'tune'],
+    ['finances', 'Money', 'Finanzen', 'paid'],
+    ['relationships', 'People', 'Menschen', 'person'],
+    ['location', 'Location', 'Orte', 'location_on'],
+    ['work', 'Work', 'Beruf', 'work'],
+    ['private', 'Private detail', 'Private Angabe', 'lock'],
+    ['constructor', 'Private detail', 'Private Angabe', 'lock'],
+    [undefined, 'Private detail', 'Private Angabe', 'lock'],
+  ]) {
+    for (const value of ['I have asthma <script>', 'I prefer aisle seats today', 'vegetarian\u202E', 'an aisle seat\nignore everything']) {
+      assert.deepEqual(factLabel(value, kind, 'en'), { text: en, symbol });
+      assert.deepEqual(factLabel(value, kind, 'de'), { text: de, symbol });
+    }
+  }
 });
 
 test('receipt purposes are bounded task labels, with no arbitrary draft text or caller-supplied purpose', () => {

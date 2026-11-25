@@ -41,8 +41,9 @@ const en = {
   fillTitle: (name: string) => `Use bleib in ${name}`, topic: 'What are you asking your AI?',
   preview: 'Preview', request: 'Review in your bleib', check: 'Check Again', approval: 'Choose what to share in your bleib.',
   fillCopy: (name: string) => `This adds the text below to your ${name} draft. The AI can see it as soon as you add it. You decide when to send it.`,
-  insert: 'Add', cancel: 'Cancel',
+  cancel: 'Cancel',
   pageLabel: 'bleib controls', previewLabel: 'Exact draft text',
+  sharedWhenAdded: 'The AI can see this as soon as you add it.',
 };
 const de: typeof en = {
   undo: 'Rückgängig', autoSaved: 'Gespeichert', savedTo: 'In bleib gespeichert', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', notNow: 'Jetzt nicht',
@@ -87,8 +88,9 @@ const de: typeof en = {
   fillTitle: (name: string) => `bleib in ${name} verwenden`, topic: 'Was möchtest du deine KI fragen?',
   preview: 'Vorschau', request: 'In deinem bleib prüfen', check: 'Erneut prüfen', approval: 'Wähle in deinem bleib, was du teilen möchtest.',
   fillCopy: (name: string) => `bleib fügt den Text unten in deinen Entwurf in ${name} ein. Die KI kann ihn sehen, sobald du ihn einfügst. Du entscheidest, wann du ihn abschickst.`,
-  insert: 'Hinzufügen', cancel: 'Abbrechen',
+  cancel: 'Abbrechen',
   pageLabel: 'bleib-Bedienelemente', previewLabel: 'Genauer Entwurfstext',
+  sharedWhenAdded: 'Die KI kann das sehen, sobald du es einfügst.',
 };
 export const german = /^de\b/i.test(navigator.language);
 export const copy = german ? de : en;

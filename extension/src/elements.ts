@@ -11,12 +11,12 @@ export function button(title: string, action: () => void | Promise<void>, primar
   const control = element('button', title, primary ? 'primary' : '');
   control.type = 'button';
   control.addEventListener('click', async event => {
-    if (!useClick(event) || control.disabled || control.getAttribute('aria-disabled') === 'true') return;
-    control.disabled = true;
+    if (!useClick(event) || control.disabled || control.hasAttribute('aria-disabled') || control.hasAttribute('aria-busy')) return;
+    control.setAttribute('aria-busy', 'true');
     try {
       await action();
     } finally {
-      control.disabled = false;
+      control.removeAttribute('aria-busy');
     }
   });
   return control;
