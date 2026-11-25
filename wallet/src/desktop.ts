@@ -1,8 +1,8 @@
 import { readFile, writeFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { callOwner, startDaemon } from './daemon.js';
-import { hasRotatedIdentity, prepareRecovery, recoveryKit, replacementRecovery } from './store.js';
-import { UserError } from './domain.js';
+import { hasLocalKeyOrigin, hasRotatedIdentity, prepareRecovery, recoveryKit, replacementRecovery } from './store.js';
+import { credentialPattern, UserError } from './domain.js';
 import { desktopDialog, desktopPassphrase, showRecovery, Keyring } from './keyring.js';
 import { installBrowserHost } from './native-host.js';
 import { installStartup } from './desktop-startup.js';
@@ -46,15 +46,35 @@ async function integrations(home: string, cli: string) {
   if (process.platform === 'linux') await installStartup(home, cli);
 }
 
+async function legacyBrowserInstall(home: string) {
+  // The keyring-storing desktop prototype installed this Firefox wrapper before opening the wallet.
+  const path = join(home, 'browser-connection', 'firefox');
+  const wrapper = await readFile(path, 'utf8').catch(error => {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return '';
+  });
+  return wrapper.startsWith('#!/bin/sh\nexec ') && wrapper.includes("'browser-host' 'bleib@bleib.dev'");
+}
+
 async function legacyMigration(home: string, keyring: Keyring) {
   if (await hasRotatedIdentity(home)) return { rotate: false, cleanup: true };
+  if (await hasLocalKeyOrigin(home)) return { rotate: false, cleanup: false };
   const legacy = await keyring.legacyUnlock();
-  if (!legacy && !await keyring.legacyRecoveryExists()) return { rotate: false, cleanup: false };
+  const remembered = legacy ? await recoveryKit(home, legacy).then(() => legacy, () => undefined) : undefined;
+  const recoveryExposed = !remembered && await keyring.legacyRecoveryExists();
+  let entered: string | undefined;
+  let rotate = Boolean(remembered || recoveryExposed);
+  if (!rotate && await legacyBrowserInstall(home)) {
+    entered = await desktopPassphrase();
+    // Both the CLI and the prototype used a v1 envelope and could install the wrapper.
+    // Only the prototype generated the 32-byte passphrase for the owner.
+    rotate = credentialPattern.test(entered);
+  }
+  if (!rotate) return { rotate, cleanup: false, entered };
   await desktopDialog(['--question', '--title', 'bleib', '--text', /^de/i.test(process.env.LANG || '')
     ? 'Dein bisheriges Wiederherstellungspaket funktioniert nach der Umstellung nicht mehr. Wähle eine neue Passphrase und sichere das neue Paket, das bleib dir einmal zeigt, außerhalb dieses Geräts.'
     : 'Your old recovery kit will stop working after this upgrade. Choose a new passphrase and save the new kit bleib shows you once outside this device.']);
-  const remembered = legacy ? await recoveryKit(home, legacy).then(() => legacy, () => undefined) : undefined;
-  return { rotate: true, cleanup: true, remembered };
+  return { rotate, cleanup: true, remembered, entered };
 }
 
 async function unlockDetails(home: string, keyring: Keyring, exists: boolean, background: boolean) {
@@ -62,7 +82,7 @@ async function unlockDetails(home: string, keyring: Keyring, exists: boolean, ba
   const secured = await stat(join(home, 'desktop-security-v2')).then(() => true, () => false);
   const migration = exists && !secured ? await legacyMigration(home, keyring) : { rotate: false, cleanup: false };
   const remembered = secured && exists && process.platform === 'darwin' ? await keyring.read('unlock') : migration.remembered;
-  const passphrase = remembered || await (exists ? desktopPassphrase() : initialize(home));
+  const passphrase = remembered || migration.entered || await (exists ? desktopPassphrase() : initialize(home));
   if (!passphrase) throw new UserError('Enter your passphrase to unlock the wallet.');
   return { passphrase, rotate: migration.rotate, cleanup: migration.cleanup, saveSystemUnlock: !remembered || migration.rotate };
 }

@@ -105,6 +105,7 @@ export async function replacementRecovery() {
 }
 
 export const hasRotatedIdentity = async (home: string) => (await readEnvelope(home)).storage === 'rotated';
+export const hasLocalKeyOrigin = async (home: string) => (await readEnvelope(home)).keyOrigin === 'local';
 export const hasWallet = initialized;
 
 export async function prepareRecovery(home: string) {
@@ -115,7 +116,7 @@ export async function prepareRecovery(home: string) {
   return { contents,
     async confirm(response: string, passphrase: string) {
       if (!equal(word, response.trim())) throw new UserError('The confirmation word did not match. Wallet setup stopped.');
-      const envelope = await wrapIdentity(identity, passphrase);
+      const envelope = await wrapIdentity(identity, passphrase, undefined, 'local');
       await mkdir(home, { mode: 0o700, recursive: true });
       await requirePrivateHome(home);
       await syncDirectory(dirname(home));
@@ -160,7 +161,7 @@ export async function recover(home: string, identity: string, passphrase: string
       await identityToRecipient(identity).catch(() => '') !== previous.recipient) {
     throw new UserError('This recovery kit does not belong to the wallet.');
   }
-  const envelope = await wrapIdentity(identity, passphrase, previous.storage);
+  const envelope = await wrapIdentity(identity, passphrase, previous.storage, previous.keyOrigin);
   await publish(walletFile(home), JSON.stringify(envelope), true);
 }
 
@@ -276,7 +277,7 @@ export class Store {
 
   async erase(home: string, passphrase: string) {
     const storage = `data-${randomUUID()}`;
-    const envelope = await wrapIdentity(this.identity, passphrase, storage);
+    const envelope = await wrapIdentity(this.identity, passphrase, storage, (await readEnvelope(home)).keyOrigin);
     const directory = await stageData(home, storage);
     const target = new Store(directory, this.identity, this.recipient);
     try {

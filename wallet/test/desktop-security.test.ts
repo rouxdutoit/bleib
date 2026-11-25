@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile, readdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { prepareKit, prepareRecovery, Store } from '../src/store.js';
 import { callOwner, startDaemon } from '../src/daemon.js';
 import { desktop } from '../src/desktop.js';
-import { unseal } from '../src/crypto.js';
+import { unseal, wrapIdentity } from '../src/crypto.js';
 
 const mocks = vi.hoisted(() => ({ dialog: vi.fn(), phrase: vi.fn(), recovery: vi.fn(), view: vi.fn(), clear: vi.fn(), legacy: vi.fn(), legacyRecovery: vi.fn(), host: vi.fn(), startup: vi.fn(), spawn: vi.fn() }));
 vi.mock('../src/keyring.js', () => ({ desktopDialog: mocks.dialog, desktopPassphrase: mocks.phrase, showRecovery: mocks.recovery, desktopFile: vi.fn(),
@@ -20,6 +20,21 @@ let home: string;
 let daemon: Awaited<ReturnType<typeof startDaemon>>;
 const oldPhrase = 'synthetic prototype generated secret';
 const newPhrase = 'synthetic chosen migration passphrase';
+const oldGeneratedPhrase = 'dy7fM1wkU5rRRGxoNv_qcS6tss3ZEFi1lDyCCcrJzis';
+
+async function walletIdentity() {
+  return /Recovery key: (\S+)/u.exec(await readFile(join(root, 'kit'), 'utf8'))![1]!;
+}
+
+async function reproducePrototypeEnvelope(passphrase: string) {
+  await writeFile(join(home, 'identity.json'), JSON.stringify(await wrapIdentity(await walletIdentity(), passphrase)));
+}
+
+async function legacyWrapper() {
+  await mkdir(join(home, 'browser-connection'), { mode: 0o700 });
+  await writeFile(join(home, 'browser-connection', 'firefox'),
+    "#!/bin/sh\nexec '/synthetic/node' '/synthetic/cli.js' '--home' '/synthetic/wallet' 'browser-host' 'bleib@bleib.dev' \"$@\"\n");
+}
 beforeEach(async () => {
   vi.resetAllMocks();
   mocks.dialog.mockResolvedValue('');
@@ -28,6 +43,7 @@ beforeEach(async () => {
     home = join(root, 'wallet');
     const setup = await prepareKit(home, join(root, 'kit'));
     await setup.confirm(/Confirmation word: (\S+)/.exec(setup.contents)![1]!, oldPhrase);
+    await reproducePrototypeEnvelope(oldPhrase);
     try { daemon = await startDaemon(home, { idleMs: 3600_000 }); break; }
     catch (error) {
       await rm(root, { recursive: true, force: true });
@@ -211,4 +227,31 @@ it('cleans up an orphaned prototype recovery item only after verified off-device
   });
   await desktop(home, '/synthetic/cli.js');
   expect(mocks.clear).toHaveBeenCalledOnce();
+});
+
+
+it('rotates a prototype wallet with its original launcher after its keyring items have been removed', async () => {
+  await reproducePrototypeEnvelope(oldGeneratedPhrase);
+  await legacyWrapper();
+  mocks.legacy.mockResolvedValue(undefined);
+  mocks.legacyRecovery.mockResolvedValue(false);
+  mocks.phrase.mockResolvedValueOnce(oldGeneratedPhrase).mockResolvedValue(newPhrase);
+  const identity = await walletIdentity();
+  await desktop(home, '/synthetic/cli.js');
+  expect(mocks.recovery).toHaveBeenCalledOnce();
+  expect(mocks.clear).toHaveBeenCalledOnce();
+  await expect(callOwner(home, { action: 'recover', identity, passphrase: oldGeneratedPhrase })).rejects.toThrow('does not belong');
+});
+
+it('keeps a marked CLI wallet with a generated passphrase and a Firefox launcher', async () => {
+  const identity = await walletIdentity();
+  const envelope = await wrapIdentity(identity, oldGeneratedPhrase, undefined, 'local');
+  await writeFile(join(home, 'identity.json'), JSON.stringify(envelope));
+  await legacyWrapper();
+  mocks.phrase.mockResolvedValue(oldGeneratedPhrase);
+  await desktop(home, '/synthetic/cli.js');
+  expect(mocks.legacy).not.toHaveBeenCalled();
+  expect(mocks.recovery).not.toHaveBeenCalled();
+  expect(JSON.parse(await readFile(join(home, 'identity.json'), 'utf8'))).toEqual(JSON.parse(JSON.stringify(envelope)));
+  await expect(callOwner(home, { action: 'recover', identity, passphrase: oldGeneratedPhrase })).resolves.toBeNull();
 });
