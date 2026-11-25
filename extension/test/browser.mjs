@@ -193,7 +193,7 @@ const labels = {
       memory: 'Memory', cancel: 'Cancel', save: 'Save', saved: 'Saved', settings: 'Settings', receipts: 'Receipts',
       requests: 'Sharing requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
       withdraw: 'Withdraw access', language: 'Language' },
-    guide: name => `Turn off Memory in ${name}?`, imported: 'Your memories are in your bleib.', memoryOn: 'Memory is on.', memoryOff: 'Memory is off.',
+    guide: name => `Turn off Memory in ${name}?`, imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => `Memory looks ${state} in ${name}.`, checkMemory: name => `Check in ${name}`,
     share: name => `Share only what ${name} needs`, private: 'Health and work stay private.',
     undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open your bleib', codeLink: 'Connect to bleib', paired: 'Your browser is connected.',
     consent: 'Allow bleib to read drafts and memories', local: 'bleib processes the text it reads on this device.',
@@ -211,7 +211,7 @@ const labels = {
       memory: 'Erinnerung', cancel: 'Abbrechen', save: 'Speichern', saved: 'Gespeichert', settings: 'Einstellungen', receipts: 'Belege',
       requests: 'Anfragen zum Teilen', disconnect: 'Trennen', lock: 'Sperren', delete: 'Löschen', restored: 'Wiederhergestellt',
       withdraw: 'Zugriff entziehen', language: 'Sprache' },
-    guide: name => `Memory in ${name} ausschalten?`, imported: 'Deine Erinnerungen sind in deinem bleib.', memoryOn: 'Memory ist eingeschaltet.', memoryOff: 'Memory ist ausgeschaltet.',
+    guide: name => `Memory in ${name} ausschalten?`, imported: 'Deine Erinnerungen sind in deinem bleib.', memoryStatus: (name, state) => `Memory sieht in ${name} ${state === 'on' ? 'eingeschaltet' : 'ausgeschaltet'} aus.`, checkMemory: name => `In ${name} prüfen`,
     share: name => `Teile nur, was ${name} braucht`, private: 'Gesundheit und Beruf bleiben privat.',
     undo: 'Rückgängig', remove: '„Über mich“ aus Entwurf entfernen', question: 'Was möchtest du deine KI fragen?', open: 'Dein bleib öffnen', codeLink: 'Mit bleib verbinden',
     consent: 'Lesen von Entwürfen und Erinnerungen erlauben', local: 'bleib verarbeitet den gelesenen Text auf diesem Gerät.',
@@ -506,11 +506,13 @@ async function memoryGuideFlow(t, site, width, color, locale) {
   address.searchParams.set('memorySwitch', 'on');
   const page = await pageAt(address.href);
   await page.getByRole('heading', { name: t.guide(providerNames[site]) }).waitFor();
-  await page.getByText(t.memoryOn, { exact: true }).waitFor();
+  const name = providerNames[site];
+  await page.getByRole('link', { name: t.checkMemory(name), exact: true }).waitFor();
+  await page.getByText(t.memoryStatus(name, 'on'), { exact: true }).waitFor();
   const toggle = page.getByRole('switch');
   assert.equal(await toggle.getAttribute('aria-checked'), 'true');
   await toggle.evaluate(node => node.setAttribute('aria-checked', 'false'));
-  await page.getByText(t.memoryOff, { exact: true }).waitFor();
+  await page.getByText(t.memoryStatus(name, 'off'), { exact: true }).waitFor();
   await axe(page, 'read-only Memory guide', width, color, 'aside');
   if (locale) await screenshot(page, locale, color, 'memory-guide');
   await page.close();

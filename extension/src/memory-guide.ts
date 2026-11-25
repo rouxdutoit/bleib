@@ -73,11 +73,12 @@ export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImp
   const intro = element('p', de ? 'Deine Erinnerungen sind in deinem bleib.' : 'Your memories are in your bleib.');
   const steps = element('ol', '', 'memory-steps');
   steps.append(...settings[site].steps.map(step => element('li', step[de ? 1 : 0])));
-  const status = element('p', state === 'on' ? (de ? 'Memory ist eingeschaltet.' : 'Memory is on.')
-    : state === 'off' ? (de ? 'Memory ist ausgeschaltet.' : 'Memory is off.')
-    : (de ? 'Schau in den Einstellungen von ' + name + ' nach, ob Memory noch an ist.' : `Check ${name}’s settings to see if Memory is on.`), 'secondary');
+  const status = element('p', state === 'unknown'
+    ? (de ? `Prüfe in ${name}, ob Memory eingeschaltet ist.` : `Check in ${name} to see if Memory is on.`)
+    : (de ? `Memory sieht in ${name} ${state === 'on' ? 'eingeschaltet' : 'ausgeschaltet'} aus.`
+      : `Memory looks ${state} in ${name}.`), 'secondary');
   status.setAttribute('role', 'status');
-  const link = element('a', de ? `${name}-Einstellungen öffnen` : `Open ${name} settings`, 'action');
+  const link = element('a', de ? `In ${name} prüfen` : `Check in ${name}`, 'action');
   link.href = FIXTURE_ORIGIN ? `${FIXTURE_ORIGIN}/${site}${settings[site].path}` : providers[site].origin + settings[site].path;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
