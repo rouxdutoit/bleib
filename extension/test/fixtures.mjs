@@ -29,12 +29,17 @@ export function fixture(url) {
   else if (url.searchParams.has('textarea')) content = '<textarea id="prompt-textarea" aria-label="Message"></textarea>';
   else if (url.searchParams.has('ambiguous')) content += content;
   else if (url.searchParams.has('memory') || /settings|saved-info/.test(url.pathname)) content = memories[site];
+  if (url.searchParams.has('memorySwitch')) {
+    const label = { chatgpt: 'Enable memory', claude: 'Memory from chats', gemini: 'Past Gemini chats' }[site];
+    const control = `<button type="button" role="switch" aria-label="${label}" aria-checked="${url.searchParams.get('memorySwitch') === 'on'}">${label}</button>`;
+    content = site === 'chatgpt' ? content.replace('</dialog>', `${control}</dialog>`) : content + control;
+  }
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Local fixture</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>body{margin:24px;font:16px system-ui;color:#222;background:white}
 [contenteditable],textarea{display:block;min-height:80px;border:1px solid #666;padding:12px;max-width:420px;}
 @media(prefers-color-scheme:dark){body{background:#111;color:white}}</style></head>
-<body><main><h1>Local fixture</h1>${content}
+<body><main data-provider-memory="${url.searchParams.has('memoryOff') ? 'off' : 'on'}"><h1>Local fixture</h1>${content}
 <script>
 window.events = [];
 document.addEventListener('input', event => {

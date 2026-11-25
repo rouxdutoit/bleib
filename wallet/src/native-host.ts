@@ -67,7 +67,9 @@ export async function serveBrowserHost(home: string, caller: string | undefined,
   let response: unknown = { state: 'invalid' };
   if (request.success) {
     try {
-      response = await callBrowser(home, request.data);
+      const command = request.data;
+      // Older extension builds must also stop at the explicit-save offer.
+      response = await callBrowser(home, command.action === 'propose' ? { ...command, capture: 'offer' } : command);
     } catch (error) {
       response = { state: error instanceof UserError && /^(Start bleib serve|Create a wallet)/.test(error.message)
         ? 'offline' : 'unavailable' };

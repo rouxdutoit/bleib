@@ -9,6 +9,9 @@ export type Reply = {
   summary?: string;
   week?: { agents: number; facts: number; privacy: string };
   content?: string;
+  kind?: string;
+  kinds?: string[];
+  automatic?: boolean;
   credential?: string;
   count?: number;
   ticket?: string;

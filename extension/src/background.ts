@@ -78,12 +78,16 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
   if (!route || !actual || route.site !== actual.site || current !== message.href) return reply('changed');
   const { site } = actual;
   switch (message.action) {
-    case 'capture': return walletRequest({ action: 'propose', site, note: message.note }, site);
+    case 'capture': return walletRequest({ action: 'propose', site, note: message.note, capture: 'offer',
+      ...(typeof message.ticket === 'string' ? { ticket: message.ticket } : {}) }, site);
     case 'undo-save': return walletRequest({ action: 'undo-save', site, id: message.id });
     case 'quiet-fill': {
       if (typeof message.request !== 'string' || message.request.length < 3 || message.request.length > 500) return reply('invalid');
-      return walletRequest({ action: 'quiet', site, request: message.request, language: message.language === 'de' ? 'de' : 'en' }, site);
+      return walletRequest({ action: 'quiet', site, request: message.request, language: message.language === 'de' ? 'de' : 'en', offer: true }, site);
     }
+    case 'quiet-release':
+      return typeof message.ticket === 'string' && /^[A-Za-z0-9_-]{43}$/.test(message.ticket)
+        ? walletRequest({ action: 'release', site, ticket: message.ticket }, site) : reply('invalid');
     case 'approval':
       return typeof message.url === 'string' ? openWallet('/approvals', message.url) : reply('invalid');
     case 'import-plan': {

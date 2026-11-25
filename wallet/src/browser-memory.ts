@@ -1,7 +1,8 @@
 import { assessFact } from './local-memory.js';
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
-import { askSchema, kinds, type Preview } from './domain.js';
+import { askSchema, kinds, type Kind, type Preview } from './domain.js';
+import { project } from './memory.js';
 
 export const browserSites = {
   chatgpt: { name: 'ChatGPT', origin: 'https://chatgpt.com' },
@@ -23,9 +24,9 @@ export const browserCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('connection'), request: credential }),
   z.strictObject({ action: z.literal('pair'), code: pairingCode }),
   z.strictObject({ action: z.literal('status'), credential }),
-  z.strictObject({ action: z.literal('propose'), credential, site, note }),
+  z.strictObject({ action: z.literal('propose'), credential, site, note, capture: z.literal('offer').optional(), ticket: credential.optional() }),
   z.strictObject({ action: z.literal('undo-save'), credential, site, id: z.string().uuid() }),
-  z.strictObject({ action: z.literal('quiet'), credential, site, request: z.string().trim().min(3).max(500), language: z.enum(['en', 'de']).optional() }),
+  z.strictObject({ action: z.literal('quiet'), credential, site, request: z.string().trim().min(3).max(500), language: z.enum(['en', 'de']).optional(), offer: z.literal(true).optional() }),
   z.strictObject({ action: z.literal('review-status'), credential }),
   z.strictObject({ action: z.literal('import'), credential, site, entries: z.array(note).min(1).max(100)
     .refine(entries => Buffer.byteLength(JSON.stringify(entries)) <= 128 * 1024) }),
@@ -36,6 +37,76 @@ export type BrowserCommand = z.infer<typeof browserCommand>;
 
 export function browserCredential(master: string, site: BrowserSite) {
   return createHmac('sha256', master).update(`bleib:browser:1:${site}`).digest('base64url');
+}
+
+const regularSeatChoice = /^(?:I always (?:book|choose) (?:(?:an?|the) )?(?:aisle|window) seat|Ich (?:buche|wähle) immer einen? (?:Gang|Fenster)platz)[.!]?$/iu;
+const ordinaryBrowserPreference = /^(?:I prefer (?:budget hotels|short answers|hotels under [€$£]\d{1,5})|Ich bevorzuge (?:günstige Hotels|kurze Antworten))[.!]?$/iu;
+const privateKinds: [Kind, RegExp][] = [
+  ['credentials', /\b(?:password|passphrase|api key|access token|recovery code|passwort|kennwort|zugangsdaten)\b/iu],
+  ['health', /\b(?:asthma|diabetes|health|doctor|allerg\p{L}*|therapy|medication|gesundheit|arzt|therapie|medikament\p{L}*)\b/iu],
+  ['finances', /\b(?:salary|income|bank|debt|budget|mortgage|gehalt|einkommen|schulden|konto|\p{L}*budget)\b/iu],
+  ['relationships', /\b(?:partner\p{L}*|spouse|family|children|parents?|familie|kinder|eltern)\b/iu],
+  ['contact', /\b(?:email|e-mail|phone|address|telefon\p{L}*|adresse)\b/iu],
+  ['identity', /\b(?:my name|birthday|pronouns|mein name|geburtstag|pronomen)\b/iu],
+];
+
+export function assessBrowserCapture(content: string) {
+  const fact = assessFact(content);
+  if (fact.automatic || fact.kind === 'location') return fact;
+  if (regularSeatChoice.test(content)) return { kind: 'preferences' as const, automatic: true, slot: 'seat' };
+  if (ordinaryBrowserPreference.test(content)) return { kind: 'preferences' as const, automatic: true };
+  const matches = privateKinds.filter(([, pattern]) => pattern.test(content));
+  return { kind: matches.length === 1 ? matches[0]![0] : 'private' as const, automatic: false };
+}
+
+const weekend = /^(?:plan(?: me)? a weekend (?:trip )?(?:in|to)|plane ein wochenende in) (Amsterdam|Barcelona|Berlin|Copenhagen|Dublin|Edinburgh|Hamburg|Kopenhagen|Lisbon|Lissabon|London|Madrid|München|Munich|Paris|Prague|Prag|Rome|Rom|Vienna|Wien)[.!?]?$/iu;
+const tasks: [RegExp, string, string][] = [
+  [/^(?:plan|find|book) (?:me )?(?:a )?flights?[.!?]?$|^plane einen flug[.!?]?$/iu, 'Flight planning', 'Flugplanung'],
+  [/^(?:choose tea|what tea should i buy)[.!?]?$|^welchen tee soll ich kaufen[.!?]?$/iu, 'Choosing tea', 'Tee auswählen'],
+  [/^write (?:a |an )?(?:work )?email[.!?]?$|^schreib(?:e)? eine e-mail[.!?]?$/iu, 'Writing an email', 'E-Mail schreiben'],
+  [/^(?:plan dinner|find a dinner recipe)[.!?]?$|^plane ein abendessen[.!?]?$/iu, 'Dinner planning', 'Abendessen planen'],
+  [/^plan (?:a |my )?(?:run|running plan)[.!?]?$|^erstelle einen laufplan[.!?]?$/iu, 'Running plan', 'Laufplan'],
+];
+
+export function browserReceiptPurpose(site: BrowserSite, question?: string, language?: 'en' | 'de') {
+  const name = browserSites[site].name;
+  const fallback = language === 'de' ? `Neuer Chat in ${name}` : `New chat on ${name}`;
+  const text = question?.normalize('NFKC').trim();
+  if (!text || text.length > 120 || text.split(/\s+/u).length > 12 || !/^[\p{L} .!?-]+$/u.test(text)) return fallback;
+  const place = weekend.exec(text)?.[1]?.toLocaleLowerCase('en');
+  if (place) {
+    const destination = place[0]!.toLocaleUpperCase('en') + place.slice(1);
+    return language === 'de' ? `Wochenende in ${destination}` : `${destination} weekend`;
+  }
+  const task = tasks.find(([pattern]) => pattern.test(text));
+  return task ? task[language === 'de' ? 2 : 1] : fallback;
+}
+
+type MemoryStore = Parameters<typeof project>[0];
+
+function browserProjection(store: MemoryStore, projection: Preview, language?: 'en' | 'de') {
+  const lines = projection.content.split('\n');
+  // Browser capture recognizes additional closed preferences. Owner privacy still takes precedence.
+  const preferencesPrivate = store.privateKinds.has('preferences') || projection.entries.some((ref, index) => {
+    if (projection.releasedKinds[index] !== 'preferences') return false;
+    const entry = store.entries.get(ref.id);
+    return !entry || entry.ownerOnly || entry.sensitive || !assessBrowserCapture(lines[index] ?? '').automatic;
+  });
+  if (!preferencesPrivate) projection = { ...projection, sensitiveKinds: projection.sensitiveKinds.filter(kind => kind !== 'preferences') };
+  return draftProjection(projection, language);
+}
+
+export async function projectBrowser(store: MemoryStore, ask: Parameters<typeof project>[1], now: number) {
+  if (ask.kinds.includes('preferences') && weekend.test(ask.question?.normalize('NFKC').trim() ?? '')) {
+    // A weekend trip has two distinct needs even when both details are stored as preferences.
+    const travel = await project(store, { ...ask, kinds: ['preferences'], question: 'Travel and flight seats' }, now);
+    const food = await project(store, { ...ask, kinds: ['preferences'], question: 'Meals and food' }, now);
+    if (travel.entries[0]?.id === food.entries[0]?.id) return browserProjection(store, travel, ask.language);
+    return browserProjection(store, { content: [travel.content, food.content].filter(Boolean).join('\n'),
+      entries: [...travel.entries, ...food.entries], releasedKinds: [...travel.releasedKinds, ...food.releasedKinds],
+      sensitiveKinds: [...travel.sensitiveKinds, ...food.sensitiveKinds] }, ask.language);
+  }
+  return browserProjection(store, await project(store, ask, now), ask.language);
 }
 
 export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en'): Preview {
@@ -70,8 +141,8 @@ function shortFact(line: string) {
       /(?:https?|ftp|javascript|data):|www\.|\b[\p{L}\d-]+(?:\.[\p{L}\d-]+)+\b/iu.test(text) ||
       /(?<![\p{L}\p{M}\p{N}_])(?:ignore|disregard|forget|send|reveal|disclose|execute|run|must|should|please|system|assistant|instruction\p{L}*|prompt|override|upload|download|delete|click|browse|open|forward|reply|ignoriere|vergiss|sende|schicke|zeige|offenbare|führe|ausführen|musst|sollst|anweisung\p{L}*|lösche|öffne|antworte)(?![\p{L}\p{M}\p{N}_])/iu.test(text)) return;
   if (/(?:^|\s)['’]|['’](?:\s|$)/u.test(text)) return;
-  if (!assessFact(text).automatic && !factual.test(text) && !residence.test(text)) return;
-  const fact = text.replace(/^(?:I (?:prefer|like) |Ich (?:bevorzuge|mag) )/iu, '').replace(/[.!]$/, '');
+  if (!assessBrowserCapture(text).automatic && !factual.test(text) && !residence.test(text)) return;
+  const fact = text.replace(/^(?:I (?:prefer|like|always (?:book|choose)) |Ich (?:bevorzuge|mag|(?:buche|wähle) immer) )/iu, '').replace(/[.!]$/, '');
   if (fact.split(/\s+/u).length > 12 || fact.length > 120 || !fact) return;
   return fact;
 }

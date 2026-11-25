@@ -13,7 +13,7 @@ import { blocked, constraints, parseRule } from './policy.js';
 import { exportReceipts } from './receipt-export.js';
 import { summarize } from './summary.js';
 import { assessFact, cleanFact } from './local-memory.js';
-import { browserCredential, browserSites, draftProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
+import { assessBrowserCapture, browserCredential, browserReceiptPurpose, browserSites, projectBrowser, type BrowserCommand, type BrowserSite } from './browser-memory.js';
 
 const tenMinutes = 10 * 60 * 1000;
 const grantLifetime = 90 * 24 * 60 * 60 * 1000;
@@ -78,6 +78,7 @@ export class Wallet {
   #state?: Store;
   #references = new Map<string, Reference>();
   #browserPreviews = new Map<string, BrowserPreview>();
+  #captureOffers = new Map<string, { agentId: string; digest: string; expires: number }>();
   #queue = Promise.resolve();
   #deadline = 0;
   #timer?: NodeJS.Timeout;
@@ -122,6 +123,7 @@ export class Wallet {
     this.#state = undefined;
     this.#references.clear();
     this.#browserPreviews.clear();
+    this.#captureOffers.clear();
     this.options.onLock?.();
   }
 
@@ -343,7 +345,7 @@ export class Wallet {
     const request = requestKey(ask);
     const fingerprint = previewKey(projection);
     const introduced = agent.introduced?.destination === agent.destination.value;
-    for (const kind of projection.releasedKinds) {
+    for (const kind of new Set(projection.releasedKinds)) {
       let grant = currentGrant(store, scopeFor(agent, kind, ask.purpose), now,
         projection.sensitiveKinds.includes(kind), request, fingerprint);
       if (grant?.duration === 'automatic' && !introduced) grant = undefined;
@@ -395,7 +397,7 @@ export class Wallet {
     return this.withAgent(credential, async (store, agent) => {
       const ask = { purpose: browserPurpose, kinds: input.ask.kind ? [input.ask.kind] : [...kinds], question: input.ask.question, language: input.ask.language };
       const now = this.now();
-      const projection = draftProjection(await project(store, ask, now), ask.language);
+      const projection = await projectBrowser(store, ask, now);
       if (!projection.content && projection.skipped?.length) {
         const receipt = this.makeReceipt(agent, ask, projection, new Map(), now, store.lastReceipt);
         await store.commit({ receipts: [receipt] });
@@ -419,7 +421,8 @@ export class Wallet {
       if (this.#browserPreviews.size >= 256) return { state: 'unavailable' } as const;
       const ticket = secret();
       this.#browserPreviews.set(ticket, { agentId: agent.id, ask, fingerprint, expires: now + tenMinutes });
-      return { state: 'preview', content: projection.content, ticket } as const;
+      return { state: 'preview', content: projection.content, kinds: projection.releasedKinds, ticket,
+        automatic: [...consent.grants.values()].every(grant => grant.duration === 'automatic') } as const;
     }, site);
   }
 
@@ -432,7 +435,7 @@ export class Wallet {
       this.#browserPreviews.delete(ticket);
       const { ask } = preview;
       if (preview.expires <= now) return { state: 'stale' } as const;
-      const projection = draftProjection(await project(store, ask, now), ask.language);
+      const projection = await projectBrowser(store, ask, now);
       const consent = this.consent(store, agent, ask, projection, now);
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds }) ||
           !projection.content || previewKey(projection) !== preview.fingerprint || !consent || consent.needed.length) {
@@ -448,7 +451,7 @@ export class Wallet {
   async quietBrowser(input: Extract<BrowserCommand, { action: 'quiet' }>) {
     const shown = await this.previewBrowser({ action: 'preview', credential: input.credential,
       site: input.site, ask: { question: input.request, language: input.language } });
-    if (shown.state !== 'preview') return shown;
+    if (shown.state !== 'preview' || input.offer) return shown;
     return this.releaseBrowser({ action: 'release', credential: input.credential, site: input.site, ticket: shown.ticket });
   }
 
@@ -484,26 +487,49 @@ export class Wallet {
       previousTitle: event.previous && store.entries.get(event.previous.id)?.title })), authorize);
   }
 
-  private async saveCaptured(store: Store, agent: Agent, content: string) {
-    const assessment = assessFact(content);
+  private async saveCaptured(store: Store, agent: Agent, content: string, assessment = assessFact(content), ownerOnly = false) {
     const time = new Date(this.now()).toISOString();
     for (const entry of store.entries.values()) {
       if (!entry.supersededBy && cleanFact(splitMarkdown(await store.readEntry(entry)).body) === cleanFact(content)) {
-        return { state: 'duplicate' as const };
+        return { state: 'duplicate' as const, kind: assessment.kind };
       }
     }
     const id = randomUUID();
-    const previous = assessment.slot && [...store.entries.values()].find(entry =>
+    const previous = !ownerOnly && assessment.slot && [...store.entries.values()].find(entry =>
       entry.slot === assessment.slot && !entry.supersededBy && entry.automaticCapture && entry.captureAgentId === agent.id && entry.version === 1 && !entry.sensitive && !entry.ownerOnly);
     const markdown = formatMemory(content, { source: { origin: 'chat', basis: 'provided', at: time } },
       { id, title: proposalTitle({ content } as Proposal), kind: assessment.kind,
-        sensitive: false, updated: time, created: time });
+        sensitive: ownerOnly, updated: time, created: time });
     const entry = await store.putEntry({ id, title: content.slice(0, 80), kind: assessment.kind,
-      sensitive: false, version: 1, automaticCapture: true, captureAgentId: agent.id, slot: assessment.slot }, markdown);
+      sensitive: ownerOnly, version: 1, ...(ownerOnly ? { ownerOnly } : { automaticCapture: true, captureAgentId: agent.id }), slot: assessment.slot }, markdown);
     await store.commit({ entries: [entry, ...(previous ? [{ ...previous, supersededBy: id }] : [])],
       memoryChanges: [{ id: randomUUID(), time, action: previous ? 'superseded' : 'saved', entry: { id, version: 1 },
         ...(previous ? { previous: { id: previous.id, version: previous.version } } : {}) }] });
-    return { state: 'saved' as const, id };
+    return { state: 'saved' as const, id, kind: assessment.kind };
+  }
+
+  private captureBrowser(store: Store, agent: Agent, input: Extract<BrowserCommand, { action: 'propose' }>) {
+    const now = this.now();
+    const { note, ticket } = input;
+    if (note.length > 240 || /[\p{Cc}\p{Cf}]/u.test(note)) return { state: 'invalid' } as const;
+    const assessment = assessBrowserCapture(note);
+    const digest = sha256(note);
+    if (ticket) {
+      const offer = this.#captureOffers.get(ticket);
+      if (!offer || offer.agentId !== agent.id || offer.expires <= now || offer.digest !== digest) return { state: 'stale' } as const;
+      this.#captureOffers.delete(ticket);
+      return this.saveCaptured(store, agent, note, assessment, true);
+    }
+    const protectedSlot = assessment.slot && [...store.entries.values()].some(entry => entry.slot === assessment.slot &&
+      !entry.supersededBy && (entry.sensitive || entry.ownerOnly || entry.version !== 1 || !entry.automaticCapture));
+    if (assessment.automatic && !store.privateKinds.has(assessment.kind) && !protectedSlot) {
+      return this.saveCaptured(store, agent, note, assessment);
+    }
+    for (const [key, offer] of this.#captureOffers) if (offer.expires <= now) this.#captureOffers.delete(key);
+    if (this.#captureOffers.size >= 256) return { state: 'unavailable' } as const;
+    const key = secret();
+    this.#captureOffers.set(key, { agentId: agent.id, digest, expires: now + tenMinutes });
+    return { state: 'confirm_save', ticket: key, kind: assessment.kind } as const;
   }
 
   undoCapture(input: Extract<BrowserCommand, { action: 'undo-save' }>) {
@@ -530,6 +556,8 @@ export class Wallet {
     return this.withAgent(credential, async (store, agent) => {
       const app = browserSites[site].name;
       if (input.action === 'propose') {
+        if (input.capture) return this.captureBrowser(store, agent, input);
+        if (input.ticket) return { state: 'invalid' } as const;
         const assessment = assessFact(input.note);
         const protectedSlot = assessment.slot && [...store.entries.values()].some(entry => entry.slot === assessment.slot &&
           !entry.supersededBy && (entry.sensitive || entry.ownerOnly || entry.version !== 1 || !entry.automaticCapture));
@@ -577,7 +605,8 @@ export class Wallet {
       destination: agent.destination.value, destination_basis: observed ? 'observed' : 'declared',
       provider: observed?.provider ?? agent.destination.provider, model: observed?.model ?? agent.destination.model,
       ...(observed ? { destination_host: new URL(observed.origin).host, outbound_digest: outboundDigest } : {}),
-      purpose: ask.purpose, kinds: projection.releasedKinds, grant_id: grantIds[0] ?? 'nothing-released',
+      purpose: agent.browserSite ? browserReceiptPurpose(agent.browserSite, ask.question, ask.language) : ask.purpose,
+      kinds: projection.releasedKinds, grant_id: grantIds[0] ?? 'nothing-released',
       grant_ids: grantIds, content: projection.content, content_digest: sha256(projection.content),
       decisions: projection.releasedKinds.map(kind => {
         const { id, duration, decidedAt } = grants.get(kind)!;
@@ -736,8 +765,7 @@ export class Wallet {
         throw new UserError('This request is no longer active.');
       }
       if (blocked(store.rules.values(), agent, { ...approval.ask, kinds: approval.releasedKinds })) throw new UserError('A wallet rule blocks this request.');
-      const base = await project(store, approval.ask, now);
-      const projection = agent.browserSite ? draftProjection(base, approval.ask.language) : base;
+      const projection = await (agent.browserSite ? projectBrowser(store, approval.ask, now) : project(store, approval.ask, now));
       if (previewKey(projection) !== approval.fingerprint) {
         throw new UserError('The notes changed. Ask the agent to send a new request.');
       }

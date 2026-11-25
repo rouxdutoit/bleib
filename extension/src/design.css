@@ -44,6 +44,7 @@ main { inline-size: min(100%, 38rem); margin-inline: auto; padding: 24px; }
   border: 1px solid var(--line); border-radius: 24px; min-inline-size: 0;
 }
 .surface .card { box-shadow: var(--shadow); }
+.surface:has(.card) { inline-size: min(22rem, calc(100vw - 32px)); }
 .stack { display: grid; gap: 16px; }
 h1, h2, p, pre { margin: 0; }
 h1 { font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -0.025em; }
@@ -59,6 +60,21 @@ button, .action {
 }
 button:disabled { cursor: wait; opacity: .65; }
 .primary { background: var(--bleib); color: #0a0a0a; }
+.pill, .chip, .done {
+  display: inline-flex; gap: 8px; align-items: center; min-inline-size: 0;
+  border-radius: 999px; padding: 8px 12px; background: var(--control); color: var(--label);
+  font-size: 15px; font-weight: 650; overflow-wrap: anywhere;
+}
+.symbol { flex: none; inline-size: 1rem; text-align: center; }
+.health { color: #b52e66; }
+@media (prefers-color-scheme: dark) { .health { color: #ff9fc0; } }
+.chip { padding: 0 0 0 12px; }
+.chip .close { font-size: 23px; box-shadow: none; border-color: transparent; padding: 0; }
+.done { background: var(--bleib); color: #0a0a0a; cursor: default; }
+.tick-icon { display: grid; place-items: center; flex: none; inline-size: 20px; block-size: 20px; border-radius: 50%; background: #302a18; }
+.tick { inline-size: 6px; block-size: 10px; border: solid var(--bleib); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+.memory-steps { margin: 0; padding-inline-start: 1.4rem; }
+.memory-steps li + li { margin-block-start: 4px; }
 .surface.quiet button { border-color: var(--line); box-shadow: var(--shadow); }
 label { font-size: 15px; font-weight: 600; }
 label > span { display: block; margin-block-end: 8px; }

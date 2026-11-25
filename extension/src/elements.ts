@@ -11,7 +11,7 @@ export function button(title: string, action: () => void | Promise<void>, primar
   const control = element('button', title, primary ? 'primary' : '');
   control.type = 'button';
   control.addEventListener('click', async event => {
-    if (!useClick(event) || control.disabled) return;
+    if (!useClick(event) || control.disabled || control.getAttribute('aria-disabled') === 'true') return;
     control.disabled = true;
     try {
       await action();

@@ -1,6 +1,7 @@
 import { copy, language, statusText } from './copy';
 import { actions, button, element } from './elements';
 import { send } from './messages';
+import { memoryGuide } from './memory-guide';
 import { providers, sites, type Site } from './providers';
 
 document.documentElement.lang = language;
@@ -84,7 +85,8 @@ async function options() {
   app.append(element('h1', 'bleib'), element('p', copy.optionsDesc),
     card(element('h2', copy.pairTitle), element('p', copy.pairCopy, 'secondary'),
       actions(connect), output),
-    prefs, actions(action('import-start', copy.bring, output), action('access', copy.access, output), withdraw));
+    prefs, actions(action('import-start', copy.bring, output), action('access', copy.access, output), withdraw),
+    element('p', copy.sharingRules, 'secondary'), ...sites.map(site => memoryGuide(site)));
   const result = await send({ action: 'status' });
   output.textContent = statusText(result.state);
 }
@@ -178,6 +180,10 @@ async function openPanel() {
   }, true);
   app.append(card(element('h1', copy.consentTitle), element('p', copy.consentRead), element('p', copy.consentLocal), element('p', copy.consentFill),
     actions(allow), output));
+  if (!document.body.classList.contains('popup')) {
+    app.classList.add('stack');
+    app.append(...sites.map(site => memoryGuide(site)));
+  }
 }
 
 void openPanel();

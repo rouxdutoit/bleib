@@ -22,7 +22,7 @@ export function destination(href: string): { site: Site; path: string; hash: str
   if (site) return { site, path: url.pathname, hash: url.hash };
 }
 
-function visible(node: HTMLElement) {
+export function visible(node: HTMLElement) {
   return node.isConnected && node.getClientRects().length > 0 &&
     !node.closest('[inert], [aria-hidden="true"], [hidden]') &&
     getComputedStyle(node).visibility === 'visible';

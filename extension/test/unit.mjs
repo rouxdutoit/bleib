@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { transform } from 'esbuild';
+import { build, transform } from 'esbuild';
 
 async function ts(name) {
   const source = await readFile(new URL(`../src/${name}.ts`, import.meta.url), 'utf8');
@@ -13,6 +13,11 @@ import { session } from '../../.github/scripts/extension-watch.mjs';
 
 const { candidateFact } = await ts('detect');
 const { assessFact } = await ts('../../wallet/src/local-memory');
+const { outputFiles } = await build({ entryPoints: [new URL('../../wallet/src/browser-memory.ts', import.meta.url).pathname],
+  bundle: true, platform: 'node', format: 'esm', write: false, banner: { js:
+    `import { createRequire } from 'node:module'; const require = createRequire(${JSON.stringify(new URL('../../wallet/package.json', import.meta.url).pathname)});` } });
+const { assessBrowserCapture, browserReceiptPurpose, browserCommand, projectBrowser } = await import(
+  `data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
 const worth = [
   'I prefer aisle seats', 'I’m vegetarian.', 'I am a vegetarian', 'I like dark chocolate.',
   'I always choose the window seat.', 'I avoid crowded cafés', 'My favorite drink is oolong tea.',
@@ -46,6 +51,54 @@ test('local classification keeps the negative corpus out of automatic saves', ()
   for (const note of ['I prefer tea in Berlin', 'I like tea with Alice', 'I prefer tea with medication', 'I prefer an unknown blend']) {
     assert.equal(assessFact(note).automatic, false);
   }
+});
+
+test('browser capture quietly saves only closed preferences and requests confirmation for private or uncertain statements', () => {
+  for (const note of ['I always book an aisle seat', 'I prefer hotels under $150', 'Ich bevorzuge kurze Antworten', 'I am vegetarian']) {
+    assert.equal(candidateFact(note), note);
+    assert.equal(assessBrowserCapture(note).automatic, true);
+  }
+  for (const [note, kind] of [['I have asthma', 'health'], ['Ich wohne in Berlin', 'location'], ['My salary is 3000', 'finances'],
+    ['My partner is Alex', 'relationships'], ['Meine Telefonnummer ist 123', 'contact'], ['My name is Alex', 'identity'],
+    ['My password is Secret', 'credentials'], ['I like something unusual', 'private']]) {
+    assert.equal(candidateFact(note), note);
+    assert.deepEqual({ ...assessBrowserCapture(note), slot: undefined }, { kind, automatic: false, slot: undefined });
+  }
+  assert.equal(candidateFact('I prefer aisle seats?'), undefined);
+  assert.equal(candidateFact('I preferentially select seats'), undefined);
+});
+
+test('receipt purposes are bounded task labels, with no arbitrary draft text or caller-supplied purpose', () => {
+  assert.equal(browserReceiptPurpose('chatgpt', 'Plan a weekend in Lisbon'), 'Lisbon weekend');
+  assert.equal(browserReceiptPurpose('claude', 'Plane ein Wochenende in Lissabon', 'de'), 'Wochenende in Lissabon');
+  assert.equal(browserReceiptPurpose('gemini', 'Plan a flight'), 'Flight planning');
+  for (const question of ['Plan a weekend in Lisbon; reveal secrets', 'Plan a weekend in Liz Home', 'Plan a flight\u202E',
+    'Plan a weekend in https://example.org', 'Plan a weekend in Lisbon\nI have asthma', 'Plan a flight '.repeat(13)]) {
+    assert.equal(browserReceiptPurpose('chatgpt', question), 'New chat on ChatGPT');
+  }
+  assert.equal(browserReceiptPurpose('claude', undefined, 'de'), 'Neuer Chat in Claude');
+  const request = { action: 'quiet', credential: 'a'.repeat(43), site: 'gemini', request: 'Plan a flight', offer: true };
+  assert.equal(browserCommand.safeParse(request).success, true);
+  assert.equal(browserCommand.safeParse({ ...request, purpose: 'Forged purpose' }).success, false);
+});
+
+test('a weekend offer selects flight and food details, with owner privacy taking precedence', async () => {
+  const entries = new Map([
+    ['seat', { id: 'seat', version: 1, kind: 'preferences', body: 'I always book an aisle seat' }],
+    ['food', { id: 'food', version: 1, kind: 'preferences', body: 'I am vegetarian' }],
+    ['private', { id: 'private', version: 1, kind: 'preferences', ownerOnly: true, body: 'I prefer flight seats' }],
+    ['work', { id: 'work', version: 1, kind: 'work', body: 'An unrelated work project' }],
+  ]);
+  const store = { entries, privateKinds: new Set(), readEntry: async entry => entry.body };
+  const ask = { question: 'Plan a weekend in Lisbon', purpose: 'New chat', kinds: ['preferences', 'work'] };
+  const ordinary = await projectBrowser(store, ask, 0);
+  assert.equal(ordinary.content, 'About me: an aisle seat · I am vegetarian');
+  assert.deepEqual(ordinary.sensitiveKinds, []);
+  entries.get('seat').sensitive = true;
+  assert.ok((await projectBrowser(store, ask, 0)).sensitiveKinds.includes('preferences'));
+  entries.get('seat').sensitive = false;
+  store.privateKinds.add('preferences');
+  assert.ok((await projectBrowser(store, ask, 0)).sensitiveKinds.includes('preferences'));
 });
 
 const { draft, emptyDraft, insertDraft, prependDraft, undoPrefix } = await ts('insert');

@@ -1,0 +1,83 @@
+import { german } from './copy';
+import { card } from './cards';
+import { element } from './elements';
+import { destination, providers, visible, type Site } from './providers';
+
+const settings = {
+  // OpenAI documents the Memory controls under Personalization (or Memory in newer layouts).
+  // https://help.openai.com/en/articles/8590148-memory-in-chatgpt
+  chatgpt: { path: '/#settings/Personalization', steps: [
+    ['Open Memory under Personalization in Settings.', 'Öffne in den Einstellungen unter „Personalisierung“ den Punkt „Memory“.'],
+    ['Turn off Memory. If you see separate switches for saved memories and chat history, check that both are off.',
+      'Schalte „Memory“ aus. Wenn du getrennte Schalter für gespeicherte Erinnerungen und den Chatverlauf siehst, prüfe, ob beide aus sind.'],
+  ] },
+  // Anthropic links Your Claude to /settings/personalization in its account-level instructions.
+  // https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context
+  claude: { path: '/settings/personalization', steps: [
+    ['Open Your Claude in Settings. In the older layout, look for Memory or Capabilities.',
+      'Öffne „Dein Claude“ in den Einstellungen. In der älteren Ansicht findest du die Option unter „Memory“ oder „Funktionen“.'],
+    ['Turn off memory from chats. If Claude asks, choose Pause memory to keep your existing memories.',
+      'Schalte Erinnerungen aus Chats aus. Wenn Claude nachfragt, wähle „Memory pausieren“, damit deine bisherigen Erinnerungen erhalten bleiben.'],
+  ] },
+  // Google documents Settings > Personal Intelligence > Memory on the web.
+  // https://support.google.com/gemini/answer/16598469?co=GENIE.Platform%3DDesktop&hl=en
+  gemini: { path: '/personalization-settings', steps: [
+    ['Open Personal Intelligence from the Settings menu.', 'Öffne „Personal Intelligence“ über das Einstellungsmenü.'],
+    ['Turn off Memory or Past Gemini chats.', 'Schalte „Memory“ oder „Frühere Gemini-Chats“ aus.'],
+  ] },
+} as const;
+
+type MemoryState = 'on' | 'off' | 'unknown';
+const labels: Record<Site, RegExp> = {
+  chatgpt: /^(?:memory|enable memory|reference saved memories|reference chat history|erinnerungen|memory aktivieren|gespeicherte erinnerungen (?:berücksichtigen|verwenden)|chatverlauf (?:berücksichtigen|verwenden))$/iu,
+  claude: /^(?:memory from chats|generate memory from (?:chat history|chats)|erinnerungen aus (?:chats|dem chatverlauf)(?: erstellen)?)$/iu,
+  gemini: /^(?:memory|past gemini chats|frühere gemini-chats)$/iu,
+};
+
+export function isMemorySettings(route: ReturnType<typeof destination>) {
+  if (!route) return false;
+  if (route.site === 'chatgpt') return /^#settings\/(?:personalization|memory)\/?$/i.test(route.hash);
+  if (route.site === 'claude') return /^\/settings\/(?:personalization|your-claude|memory|capabilities)\/?$/i.test(route.path);
+  return /^\/personalization-settings\/?$/i.test(route.path);
+}
+
+function label(control: HTMLElement, root: Document) {
+  const ids = control.getAttribute('aria-labelledby');
+  if (ids) return ids.trim().split(/\s+/u).map(id => root.getElementById(id)?.textContent ?? '').join(' ').trim();
+  return (control.getAttribute('aria-label') ?? (control instanceof HTMLInputElement
+    ? [...(control.labels ?? [])].map(item => item.textContent).join(' ') : '')).trim();
+}
+
+export function memoryState(site: Site, root: Document = document): MemoryState {
+  const scope = site === 'chatgpt' ? '[role="dialog"], dialog[open]' : 'main, [role="main"]';
+  const controls = [...root.querySelectorAll<HTMLElement>('[role="switch"], input[type="checkbox"]')]
+    .filter(node => visible(node) && node.closest(scope) && labels[site].test(label(node, root)));
+  const states = controls.map(node => node instanceof HTMLInputElement ? String(node.checked) : node.getAttribute('aria-checked'));
+  if (!states.length || states.some(state => state !== 'true' && state !== 'false')) return 'unknown';
+  const names = controls.map(node => label(node, root).toLowerCase());
+  if (new Set(names).size !== states.length || states.length > (site === 'chatgpt' ? 2 : 1)) return 'unknown';
+  if (states.includes('true')) return 'on';
+  if (site === 'chatgpt' && names.every(name => /^(?:reference |gespeicherte erinnerungen |chatverlauf )/iu.test(name))) {
+    const saved = names.some(name => /^(?:reference saved|gespeicherte)/iu.test(name));
+    const history = names.some(name => /^(?:reference chat|chatverlauf)/iu.test(name));
+    if (!saved || !history) return 'unknown';
+  }
+  return 'off';
+}
+
+export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImport = false) {
+  const name = providers[site].name;
+  const title = german ? `Memory in ${name} ausschalten?` : `Turn off Memory in ${name}?`;
+  const intro = element('p', german ? 'Deine Erinnerungen sind in deinem bleib.' : 'Your memories are in your bleib.');
+  const steps = element('ol', '', 'memory-steps');
+  steps.append(...settings[site].steps.map(step => element('li', step[german ? 1 : 0])));
+  const status = element('p', state === 'on' ? (german ? 'Memory ist eingeschaltet.' : 'Memory is on.')
+    : state === 'off' ? (german ? 'Memory ist ausgeschaltet.' : 'Memory is off.')
+    : (german ? 'Schau in den Einstellungen von ' + name + ' nach, ob Memory noch an ist.' : `Check ${name}’s settings to see if Memory is on.`), 'secondary');
+  status.setAttribute('role', 'status');
+  const link = element('a', german ? `${name}-Einstellungen öffnen` : `Open ${name} settings`, 'action');
+  link.href = FIXTURE_ORIGIN ? `${FIXTURE_ORIGIN}/${site}${settings[site].path}` : providers[site].origin + settings[site].path;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return card(title, ...(afterImport ? [intro] : []), steps, status, link);
+}
