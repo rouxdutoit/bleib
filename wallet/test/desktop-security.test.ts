@@ -8,12 +8,13 @@ import { callOwner, startDaemon } from '../src/daemon.js';
 import { desktop } from '../src/desktop.js';
 import { unseal } from '../src/crypto.js';
 
-const mocks = vi.hoisted(() => ({ dialog: vi.fn(), phrase: vi.fn(), recovery: vi.fn(), browserCode: vi.fn(), clear: vi.fn(), legacy: vi.fn(), legacyRecovery: vi.fn(), host: vi.fn(), startup: vi.fn(), spawn: vi.fn() }));
-vi.mock('../src/keyring.js', () => ({ desktopDialog: mocks.dialog, desktopPassphrase: mocks.phrase, showRecovery: mocks.recovery, showBrowserCode: mocks.browserCode,
+const mocks = vi.hoisted(() => ({ dialog: vi.fn(), phrase: vi.fn(), recovery: vi.fn(), view: vi.fn(), clear: vi.fn(), legacy: vi.fn(), legacyRecovery: vi.fn(), host: vi.fn(), startup: vi.fn(), spawn: vi.fn() }));
+vi.mock('../src/keyring.js', () => ({ desktopDialog: mocks.dialog, desktopPassphrase: mocks.phrase, showRecovery: mocks.recovery, desktopFile: vi.fn(),
   Keyring: class { clearLegacy = mocks.clear; legacyUnlock = mocks.legacy; legacyRecoveryExists = mocks.legacyRecovery; read = mocks.legacy; store = vi.fn(); } }));
 vi.mock('../src/native-host.js', () => ({ installBrowserHost: mocks.host }));
 vi.mock('../src/desktop-startup.js', () => ({ installStartup: mocks.startup }));
 vi.mock('node:child_process', () => ({ spawn: mocks.spawn }));
+vi.mock('../src/desktop-view.js', () => ({ desktopView: mocks.view }));
 let root: string;
 let home: string;
 let daemon: Awaited<ReturnType<typeof startDaemon>>;
@@ -21,6 +22,7 @@ const oldPhrase = 'synthetic prototype generated secret';
 const newPhrase = 'synthetic chosen migration passphrase';
 beforeEach(async () => {
   vi.resetAllMocks();
+  mocks.dialog.mockResolvedValue('');
   for (let attempt = 0; ; attempt++) {
     root = await mkdtemp(join(tmpdir(), 'bleib-desktop-security-'));
     home = join(root, 'wallet');
@@ -144,9 +146,10 @@ it('does not install browser hosts or login startup without desktop consent', as
   await writeFile(join(home, 'desktop-security-v2'), '2\n');
   mocks.phrase.mockResolvedValue(oldPhrase);
   mocks.dialog.mockRejectedValue(new Error('Declined integration'));
-  await expect(desktop(home, '/synthetic/cli.js')).rejects.toThrow('Declined integration');
+  await desktop(home, '/synthetic/cli.js');
   expect(mocks.host).not.toHaveBeenCalled();
   expect(mocks.startup).not.toHaveBeenCalled();
+  expect(mocks.view).toHaveBeenCalledWith(home);
 });
 
 it('starts in the background without reading secrets or installing integrations', async () => {
@@ -184,19 +187,18 @@ it('does not require Secret Service for an already migrated Linux wallet', async
   expect(mocks.host).toHaveBeenCalledOnce();
 });
 
-it.each([['linux', '/usr/bin/xdg-open'], ['darwin', '/usr/bin/open']])(
-  'passes only a loopback URL to the %s browser opener and displays the code privately', async (platform, command) => {
-    vi.stubGlobal('process', new Proxy(process, { get(target, key) { return key === 'platform' ? platform : Reflect.get(target, key); } }));
-    await writeFile(join(home, 'desktop-security-v2'), '2\n');
-    mocks.phrase.mockResolvedValue(oldPhrase);
-    await desktop(home, '/synthetic/cli.js');
-    const url = daemon.origin + '/open';
-    expect(mocks.spawn).toHaveBeenCalledExactlyOnceWith(command, [url], { stdio: 'ignore', detached: true });
-    expect(mocks.browserCode.mock.calls[0]![0]).toMatch(/\n[0-9A-F]{4}(?:-[0-9A-F]{4}){3}\n$/);
-    expect(mocks.browserCode.mock.calls[0]![0]).toContain(url);
-    expect((await readdir(home)).some(name => name.startsWith('.owner-open-'))).toBe(false);
+it.each(['linux', 'darwin'])('opens the %s owner view after native unlock without a browser window', async platform => {
+  vi.stubGlobal('process', { ...process, platform });
+  await writeFile(join(home, 'desktop-security-v2'), '2\n');
+  mocks.phrase.mockResolvedValue(oldPhrase);
+  mocks.legacy.mockResolvedValue(oldPhrase);
+  mocks.view.mockImplementation(async () => {
+    expect(await callOwner(home, { action: 'owner-status' })).toEqual({ unlocked: true });
   });
-
+  await desktop(home, '/synthetic/cli.js');
+  expect(mocks.view).toHaveBeenCalledExactlyOnceWith(home);
+  expect(mocks.spawn).not.toHaveBeenCalled();
+});
 
 it('cleans up an orphaned prototype recovery item only after verified off-device migration', async () => {
   mocks.legacy.mockResolvedValue('');

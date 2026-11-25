@@ -20,9 +20,8 @@ const ask = askSchema.pick({ question: true, language: true }).extend({
 
 export const browserCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('wallet') }),
-  z.strictObject({ action: z.literal('begin-connect') }),
+  z.strictObject({ action: z.literal('begin-connect'), request: credential.optional() }),
   z.strictObject({ action: z.literal('connection'), request: credential }),
-  z.strictObject({ action: z.literal('pair'), code: pairingCode }),
   z.strictObject({ action: z.literal('status'), credential }),
   z.strictObject({ action: z.literal('propose'), credential, site, note, capture: z.literal('offer').optional(), ticket: credential.optional() }),
   z.strictObject({ action: z.literal('undo-save'), credential, site, id: z.string().uuid() }),

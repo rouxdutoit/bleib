@@ -17,7 +17,7 @@ const walletDir = resolve(dir, '../wallet');
 const cli = resolve(walletDir, 'dist/cli.js');
 const passphrase = 'synthetic wallet test passphrase';
 const temp = await mkdtemp(join(tmpdir(), 'bl-ext-'));
-const home = join(temp, 'wallet');
+let home;
 const config = join(temp, 'config');
 const env = { ...process.env, XDG_CONFIG_HOME: config };
 const server = createServer((req, res) => {
@@ -31,6 +31,8 @@ const url = path => origin + path;
 const run = (args, options) => execFileSync(process.execPath, [cli, '--home', home, ...args], { env, ...options });
 
 let daemon;
+let owner;
+let firefoxOwner;
 let failReceipt = false;
 let scans = 0;
 let flows = 0;
@@ -41,9 +43,17 @@ const artifacts = resolve(dir, 'test/artifacts');
 
 async function start() {
   execFileSync('npm', ['run', 'build'], { cwd: walletDir, stdio: 'inherit' });
+  execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin } });
+}
+
+async function newWallet(locale) {
+  await daemon?.close();
+  home = join(temp, `wallet-${locale}`);
   const { prepareKit } = await import('../../wallet/dist/store.js');
-  const { startDaemon } = await import('../..' + '/wallet/dist/daemon.js');
-  const kit = join(temp, 'recover');
+  const { callOwner, callBrowserOwner, startDaemon } = await import('../../wallet/dist/daemon.js');
+  owner = command => callOwner(home, command);
+  firefoxOwner = (command, session) => callBrowserOwner(home, 'bleib@bleib.dev', command, session);
+  const kit = join(temp, `recover-${locale}`);
   const setup = await prepareKit(home, kit);
   const code = /Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))[1];
   await setup.confirm(code, passphrase);
@@ -51,7 +61,6 @@ async function start() {
     if (failReceipt && change.receipts?.length) throw new Error('Simulated receipt storage failure');
   } });
   await daemon.wallet.unlock(passphrase);
-  execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin } });
 }
 
 async function launch(locale) {
@@ -62,7 +71,7 @@ async function launch(locale) {
     args: [`--disable-extensions-except=${unpacked}`, `--load-extension=${unpacked}`],
   });
   context.setDefaultTimeout(8000);
-  await context.route(/^https?:\/\//, route => [origin, daemon.origin].includes(new URL(route.request().url()).origin)
+  await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin
     ? route.continue() : route.abort('blockedbyclient'));
   worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker', { timeout: 10_000 });
   const source = new URL(worker.url());
@@ -158,7 +167,7 @@ async function axe(page, name, width, color, selector) {
     const root = selector ? document.querySelector('html > div')?.shadowRoot : document;
     const controls = Array.from(root?.querySelectorAll('button, a.action') ?? []);
     return { fits: document.documentElement.scrollWidth <= innerWidth,
-      small: controls.filter(control => control.getBoundingClientRect().height < 44).length };
+      small: controls.filter(control => control.getClientRects().length && control.getBoundingClientRect().height < 44).length };
   }, selector);
   assert.deepEqual(layout, { fits: true, small: 0 }, name);
   scans++;
@@ -179,6 +188,11 @@ const clickNew = async (page, action) => {
 const labels = {
   'en-US': { autoSaved: 'Saved', savedTo: 'Saved to bleib', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', skip: 'Not now',
     add: 'Add', added: 'Added', allowed: 'Allowed', manual: 'Shared when added from your bleib', automatic: 'Automatic',
+    owner: { unlock: 'Unlock', pass: 'Passphrase', your: 'Your bleib', review: 'Review', allow: 'Allow Once',
+      auto: 'Allow and turn on Automatic', keepAll: 'Keep all', edit: 'Edit', discard: 'Discard',
+      memory: 'Memory', cancel: 'Cancel', save: 'Save', saved: 'Saved', settings: 'Settings', receipts: 'Receipts',
+      requests: 'Sharing requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
+      withdraw: 'Withdraw access', language: 'Language' },
     guide: name => `Turn off Memory in ${name}?`, imported: 'Your memories are in your bleib.', memoryOn: 'Memory is on.', memoryOff: 'Memory is off.',
     share: name => `Share only what ${name} needs`, private: 'Health and work stay private.',
     undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open your bleib', codeLink: 'Connect to bleib', paired: 'Your browser is connected.',
@@ -192,6 +206,11 @@ const labels = {
   },
   'de-DE': { autoSaved: 'Gespeichert', savedTo: 'In bleib gespeichert', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', skip: 'Jetzt nicht',
     add: 'Hinzufügen', added: 'Hinzugefügt', allowed: 'Erlaubt', manual: 'Beim Einfügen aus deinem bleib geteilt', automatic: 'Automatisch',
+    owner: { unlock: 'Entsperren', pass: 'Passphrase', your: 'Dein bleib', review: 'Überprüfen', allow: 'Einmal erlauben',
+      auto: 'Erlauben und automatisch teilen', keepAll: 'Alle behalten', edit: 'Bearbeiten', discard: 'Verwerfen',
+      memory: 'Erinnerung', cancel: 'Abbrechen', save: 'Speichern', saved: 'Gespeichert', settings: 'Einstellungen', receipts: 'Belege',
+      requests: 'Anfragen zum Teilen', disconnect: 'Trennen', lock: 'Sperren', delete: 'Löschen', restored: 'Wiederhergestellt',
+      withdraw: 'Zugriff entziehen', language: 'Sprache' },
     guide: name => `Memory in ${name} ausschalten?`, imported: 'Deine Erinnerungen sind in deinem bleib.', memoryOn: 'Memory ist eingeschaltet.', memoryOff: 'Memory ist ausgeschaltet.',
     share: name => `Teile nur, was ${name} braucht`, private: 'Gesundheit und Beruf bleiben privat.',
     undo: 'Rückgängig', remove: '„Über mich“ aus Entwurf entfernen', question: 'Was möchtest du deine KI fragen?', open: 'Dein bleib öffnen', codeLink: 'Mit bleib verbinden',
@@ -247,19 +266,25 @@ async function providerConsent(t) {
   for (const page of [chat, memory, settings]) await page.close();
 }
 
+async function unlockOwner(page, t) {
+  assert.ok(/^(chrome|moz)-extension:\/\/[^/]+\/owner\.html/.test(page.url()), page.url());
+  const lock = page.getByRole('button', { name: t.owner.lock, exact: true });
+  if (!await lock.isVisible()) {
+    await page.getByLabel(t.owner.pass, { exact: true }).fill(passphrase);
+    await page.getByRole('button', { name: t.owner.unlock, exact: true }).press('Enter');
+  }
+  await lock.waitFor();
+}
+
 async function pair(t) {
   const options = await pageAt(base + '/options.html');
-  const wallet = await clickNew(options, () => options.getByRole('button', { name: t.codeLink }).click());
-  await wallet.getByRole('button', { name: 'Unlock', exact: true }).or(wallet.getByRole('button', { name: 'Connect Browser', exact: true })).first().waitFor();
-  if (await wallet.getByRole('button', { name: 'Unlock', exact: true }).isVisible()) {
-    await wallet.getByLabel('Passphrase').fill(passphrase);
-    await wallet.getByRole('button', { name: 'Unlock', exact: true }).click();
-  }
-  await wallet.getByRole('button', { name: 'Connect Browser' }).click();
-  await axe(wallet, 'wallet pairing code', 360, 'light');
-  await options.bringToFront();
+  await options.getByRole('button', { name: t.codeLink }).click();
+  await options.getByText(/approve this browser|bestätige diesen Browser/).waitFor();
+  const [pending] = await owner({ action: 'connections' });
+  assert.equal(pending.browser, 'Chrome');
+  assert.equal(Object.hasOwn(pending, 'request'), false);
+  await owner({ action: 'approve-browser', id: pending.id });
   await options.getByText(t.paired, { exact: true }).waitFor();
-  await wallet.close();
   flows++;
   return options;
 }
@@ -287,13 +312,17 @@ async function fill(t, site, width, color, textarea = false, abandon = false) {
   await panel.getByRole('button', { name: t.preview, exact: true }).click();
   const review = panel.getByRole('button', { name: t.approval });
   const insert = panel.getByRole('button', { name: t.insert, exact: true });
-  await review.or(insert).first().waitFor();
+  await review.or(insert).first().waitFor().catch(async error => {
+    throw new Error(`Fill preview for ${site}: ${await panel.locator('main').innerText()}`, { cause: error });
+  });
   if (await review.isVisible()) {
     await axe(panel, 'fill permission handoff', width, color);
     const approval = await clickNew(panel, () => review.click());
-    await approval.getByRole('button', { name: /Share everyday preferences/ }).waitFor();
+    await unlockOwner(approval, t);
+    await approval.getByRole('button', { name: t.owner.auto, exact: true }).waitFor();
     await axe(approval, 'wallet browser permission', width, color);
-    await approval.getByRole('button', { name: /Share everyday preferences/ }).click();
+    await approval.getByRole('button', { name: t.owner.auto, exact: true }).click();
+    await approval.getByRole('button', { name: t.allowed, exact: true }).waitFor();
     await approval.close();
     await panel.bringToFront();
     await panel.getByRole('button', { name: t.check }).click();
@@ -405,11 +434,13 @@ async function shareOffer(t, locale, color) {
   const before = (await daemon.wallet.receipts()).length;
   await editor.pressSequentially(task);
   const approval = await clickNew(chat, () => chat.getByRole('button', { name: t.approval }).click());
-  await approval.getByRole('button', { name: 'Allow Once', exact: true }).click();
+  await unlockOwner(approval, t);
+  await approval.getByRole('button', { name: t.owner.allow, exact: true }).click();
+  await approval.getByRole('button', { name: t.allowed, exact: true }).waitFor();
   await approval.close();
   await chat.bringToFront();
   await checkApproval(chat, t, color);
-  await expectPills(chat, locale === 'en-US' ? ['Aisle seat', 'Vegetarian'] : ['Gangplatz', 'Vegetarisch'], ['flight', 'eco']);
+  await expectPills(chat, locale === 'en-US' ? ['Aisle seat', 'Vegetarian'] : ['Gangplatz', 'Vegan'], ['flight', 'eco']);
   assert.equal(await chat.getByText(t.private, { exact: true }).count(), 1);
   assert.equal(await chat.getByRole('button', { name: t.allowed, exact: true }).count(), 0);
   assert.equal(await editor.innerText(), task);
@@ -576,16 +607,21 @@ async function importMemory(t, site, width, color, queue = false, unpaired = fal
   await axe(page, `${site} import review`, width, color, 'aside');
   if (queue) {
     const review = await clickNew(page, () => page.getByRole('button', { name: t.approval }).click());
-    await axe(review, 'wallet provider review queue', width, color);
+    await unlockOwner(review, t);
+    await review.getByRole('heading', { name: t.owner.review, exact: true }).waitFor();
     const provider = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' }[site];
-    assert.equal(await review.getByText(`Provided by ${provider} memory.`, { exact: true }).count(), 2);
-    const item = review.locator('li').filter({ hasText: `Provided by ${provider} memory.` }).first();
+    const cards = review.locator('section').filter({ has: review.getByRole('heading', { name: provider, exact: true }) });
+    await cards.nth(1).waitFor();
+    await axe(review, 'wallet provider review queue', width, color);
+    const item = cards.first();
     const text = await item.locator('pre').textContent();
-    await item.getByRole('link', { name: 'Edit' }).click();
-    await review.getByLabel('Note').fill(text + ' Edited.');
-    await review.getByRole('button', { name: 'Save', exact: true }).click();
-    await review.locator('li').filter({ hasText: `Provided by ${provider} memory.` })
-      .getByRole('button', { name: 'Not Now' }).click();
+    await item.getByRole('button', { name: t.owner.edit, exact: true }).click();
+    await review.getByLabel(t.owner.memory, { exact: true }).fill(text + ' Edited.');
+    const dialog = review.getByRole('dialog');
+    await dialog.getByRole('button', { name: t.owner.keepAll.startsWith('Keep') ? 'Keep' : 'Behalten', exact: true }).click();
+    await dialog.getByRole('button', { name: t.owner.saved, exact: true }).waitFor();
+    await dialog.getByRole('button', { name: t.owner.cancel, exact: true }).click();
+    await cards.first().getByRole('button', { name: t.owner.discard, exact: true }).click();
     await review.close();
     flows++;
   }
@@ -599,13 +635,61 @@ async function reviewBatch(t) {
   if (!(await daemon.wallet.proposals()).length) await daemon.wallet.pasteMemory('Claude', 'I prefer narrative summaries.');
   const popup = await pageAt(base + '/popup.html');
   const wallet = await clickNew(popup, () => popup.getByRole('button', { name: t.open }).click());
-  await wallet.getByRole('link', { name: 'Suggestions', exact: true }).click();
-  await wallet.getByRole('button', { name: 'Keep All', exact: true }).waitFor();
+  await unlockOwner(wallet, t);
+  await wallet.getByRole('button', { name: t.owner.review, exact: true }).click();
+  await wallet.getByRole('button', { name: t.owner.keepAll, exact: true }).waitFor();
   await axe(wallet, 'weekly batch review', 360, 'dark');
-  await wallet.getByRole('button', { name: 'Keep All', exact: true }).click();
+  await wallet.getByRole('button', { name: t.owner.keepAll, exact: true }).click();
+  await wallet.getByRole('button', { name: t.owner.saved, exact: true }).first().waitFor();
   assert.equal((await daemon.wallet.proposals()).length, 0);
   await wallet.close();
   await popup.close();
+  flows++;
+}
+
+async function ownerScreens(t, locale) {
+  const ownerDir = join(artifacts, 'owner');
+  await mkdir(ownerDir, { recursive: true });
+  const page = await pageAt(base + '/owner.html');
+  const photo = async (color, name) => {
+    await axe(page, `owner ${name} ${locale}`, 1100, color);
+    await page.locator('h1').evaluate(heading => heading.blur());
+    await page.screenshot({ path: join(ownerDir, `${locale}-${color}-${name}.png`) });
+  };
+  await page.getByLabel(t.owner.pass, { exact: true }).waitFor();
+  for (const color of ['light', 'dark']) await photo(color, 'locked');
+  await unlockOwner(page, t);
+  await page.locator('.memory-row').first().waitFor();
+  for (const color of ['light', 'dark']) await photo(color, 'memories');
+  const nav = name => page.locator('nav').getByRole('button', { name, exact: true });
+  await nav(t.owner.receipts).click();
+  await page.getByRole('button', { name: /^(Check receipts|Belege prüfen)$/u }).waitFor();
+  await page.getByRole('combobox', { name: /^(Kind|Kategorie)$/u }).selectOption('preferences');
+  await page.getByRole('button', { name: /^(Filter|Filtern)$/u }).click();
+  await page.locator('pre').filter({ hasText: /^(About me|Über mich):/u }).first().waitFor();
+  for (const color of ['light', 'dark']) await photo(color, 'receipts');
+
+  await nav(t.owner.your).click();
+  const edit = page.locator('.memory-row').getByRole('button').first();
+  await edit.click();
+  // Provider-origin text must remain literal when rendered in the browser-owned tab.
+  await page.getByLabel(t.owner.memory, { exact: true }).fill('literal <script>window.untrustedExecuted = true</script>');
+  await page.getByRole('dialog').getByRole('button', { name: t.owner.save, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: t.owner.saved, exact: true }).waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: t.owner.cancel, exact: true }).click();
+  assert.equal(await page.evaluate(() => window.untrustedExecuted), undefined);
+  await nav(t.owner.settings).click();
+  await page.getByRole('combobox', { name: t.owner.language }).waitFor();
+  await axe(page, 'owner settings', 360, 'dark');
+  const alternate = locale === 'en-US' ? 'de' : 'en';
+  await page.getByRole('combobox', { name: t.owner.language }).press(alternate === 'de' ? 'End' : 'ArrowDown');
+  await page.getByRole('combobox', { name: alternate === 'de' ? 'Sprache' : 'Language' }).press('Home');
+  await page.getByRole('combobox', { name: t.owner.language }).waitFor();
+  await page.getByRole('button', { name: t.owner.lock, exact: true }).click();
+  await page.getByLabel(t.owner.pass, { exact: true }).waitFor();
+  assert.equal(await page.locator('.memory-row').count(), 0);
+  await unlockOwner(page, t);
+  await page.close();
   flows++;
 }
 
@@ -622,6 +706,10 @@ async function securityFixtures(t, locale) {
   assert.equal(new Set(Object.values(saved.scoped)).size, 3);
   const chat = await pageAt(url(fixturePaths.chatgpt.chat));
   await chat.getByRole('button', { name: t.use }).waitFor();
+  const [activeTab] = await worker.evaluate(() => chrome.tabs.query({ active: true, currentWindow: true }));
+  const attempt = await worker.evaluate(tabId => chrome.scripting.executeScript({ target: { tabId }, func: () =>
+    chrome.runtime.sendMessage({ action: 'owner', command: { action: 'entries' } }) }), activeTab.id);
+  assert.equal(attempt[0].result.state, 'denied');
   const editor = chat.getByRole('textbox', { name: 'Message' });
   assert.equal(await chat.evaluate(async () => (await indexedDB.databases()).some(db => db.name === 'bleib-extension-connection')), false);
   const entries = (await daemon.wallet.entries()).map(entry => entry.id).sort();
@@ -701,6 +789,24 @@ async function firefoxFixtures() {
   }
   await control.waitFor();
   await ready.close();
+  // The Firefox fixture addon exercises provider scripts. Run its packaged owner renderer in
+  // Firefox with a socket bridge because Playwright cannot drive Firefox extension-owned URLs.
+  const ownerTab = await context.newPage();
+  await ownerTab.exposeFunction('firefoxOwnerFixture', async message => {
+    try { return { state: 'owner_ok', value: await firefoxOwner(message.command, message.session) }; }
+    catch { return { state: 'owner_locked' }; }
+  });
+  await ownerTab.addInitScript(() => {
+    window.chrome = { runtime: { sendMessage: (message, reply) => void window.firefoxOwnerFixture(message).then(reply) } };
+  });
+  await ownerTab.goto(new URL('../dist/fixture-firefox/owner.html', import.meta.url).href);
+  await ownerTab.getByLabel(t.owner.pass, { exact: true }).waitFor();
+  await axe(ownerTab, 'Firefox owner renderer unlock', 360, 'light');
+  await ownerTab.getByLabel(t.owner.pass, { exact: true }).fill(passphrase);
+  await ownerTab.getByRole('button', { name: t.owner.unlock, exact: true }).press('Enter');
+  await ownerTab.getByRole('button', { name: t.owner.lock, exact: true }).waitFor();
+  await axe(ownerTab, 'Firefox owner renderer memories', 1280, 'dark');
+  await ownerTab.close();
   for (const [width, color] of [[360, 'light'], [360, 'dark'], [1280, 'light'], [1280, 'dark']]) {
     for (const site of Object.keys(fixturePaths)) {
       const chat = await pageAt(url(fixturePaths[site].chat));
@@ -719,7 +825,10 @@ async function firefoxFixtures() {
 
 try {
   await start();
-  if (process.argv[2] !== 'firefox') for (const [locale, t] of Object.entries(labels)) {
+  const selected = process.argv[2];
+  if (selected !== 'firefox') for (const [locale, t] of Object.entries(labels)) {
+    if (selected && selected !== locale) continue;
+    await newWallet(locale);
     await launch(locale);
     await providerConsent(t);
     flows++;
@@ -745,7 +854,7 @@ try {
     const importedPages = memoryPages();
     assert.equal(importedPages.length, 3);
     await Promise.all(importedPages.map(page => page.getByRole('button', { name: t.approval }).waitFor()));
-    if (locale === 'en-US') assert.equal((await daemon.wallet.proposals()).length, countBefore + 6);
+    assert.equal((await daemon.wallet.proposals()).length, countBefore + 6);
     for (const page of importedPages) await page.close();
     const food = await capture(t, locale === 'en-US' ? 'I am vegetarian' : 'Ich esse vegan', locale === 'en-US' ? 'Vegetarian' : 'Vegan');
     await food.close();
@@ -781,11 +890,15 @@ try {
     await reviewBatch(t);
     await securityFixtures(t, locale);
     if (locale === 'en-US') await failedReceipt(t);
+    await ownerScreens(t, locale);
     await context.close();
     context = undefined;
   }
   if (flows) console.log(`Chromium passed ${flows} end-to-end flows and ${scans} axe scans.`);
-  await firefoxFixtures();
+  if (!selected || selected === 'firefox') {
+    await newWallet('firefox');
+    await firefoxFixtures();
+  }
 } finally {
   await context?.close();
   await daemon?.close();

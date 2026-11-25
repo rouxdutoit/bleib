@@ -14,8 +14,7 @@ import { serveStdio } from './mcp.js';
 import { clientName, setupSnippet } from './setup.js';
 import { prepareKit } from './store.js';
 import { installBrowserHost, serveBrowserHost } from './native-host.js';
-import { browserCodeInstructions, openBrowser } from './open-browser.js';
-import type { BrowserCode } from './owner-handoff.js';
+import { restoreBackupFile } from './owner-files.js';
 
 const help = `bleib — a local wallet for what you share with your AI
 
@@ -31,8 +30,8 @@ Usage: bleib [--home <directory>] <command>
                                         Create a one-time pairing code
   connect                               Redeem a pairing code for an agent credential
   setup <client> [--paired]             Print a client config. Enter a credential with --paired
-  ui                                    Open the local wallet page
-  ui --browser-code                     Open the wallet with a one-time code
+  ui                                    Open the desktop app
+  restore <backup-file> <kit-file>       Restore an encrypted backup in a new bleib
   browser-install chrome|firefox <id> [--browser-profile <directory>]
                                         Register the local browser connection
   revoke <agent-or-permission-id>        Revoke access
@@ -82,7 +81,7 @@ async function main(argv: string[]) {
     args: argv, allowPositionals: true, options: {
       home: { type: 'string' }, background: { type: 'boolean' }, 'recovery-kit': { type: 'string' }, 'idle-minutes': { type: 'string' },
       destination: { type: 'string' }, 'browser-profile': { type: 'string' }, 'via-proxy': { type: 'string' }, paired: { type: 'boolean' },
-      model: { type: 'string' }, 'browser-code': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      model: { type: 'string' }, help: { type: 'boolean', short: 'h' },
     },
   });
   const [command, first, second] = positionals;
@@ -138,9 +137,9 @@ async function main(argv: string[]) {
       if (!first || !values.destination) throw new UserError('Usage: bleib pair <agent> --destination <place> [--model <name>] [--via-proxy openai|anthropic]');
       const proxy = values['via-proxy'];
       if (proxy !== undefined && proxy !== 'openai' && proxy !== 'anthropic') throw new UserError('Choose openai or anthropic for the proxy.');
-      const result = await callOwner(home, {
-        action: 'pair', name: first, destination: values.destination, model: values.model, proxy,
-      }) as { code: string; expiresInMinutes: number };
+      const result = await prompt(async ask => callOwner(home, {
+        action: 'pair', name: first, destination: values.destination!, model: values.model, proxy, passphrase: await ask('Passphrase: '),
+      })) as { code: string; expiresInMinutes: number };
       console.log(`Pairing code (one use, ${result.expiresInMinutes} minutes): ${result.code}\nRun bleib connect with the same wallet home to redeem it.`);
       console.log(JSON.stringify(settings(home, walletOrigin(home), '<credential from bleib connect>', proxy), null, 2));
       break;
@@ -162,20 +161,12 @@ async function main(argv: string[]) {
       console.log(snippet);
       break;
     }
-    case 'ui': {
-      if (values['browser-code']) {
-        if (!process.stderr.isTTY) throw new UserError('Open bleib from a terminal to display the browser code.');
-        const handoff = await callOwner(home, { action: 'ui', browserCode: true }) as BrowserCode;
-        process.stderr.write(browserCodeInstructions(handoff));
-        openBrowser(handoff.url);
-        break;
-      }
-      const origin = walletOrigin(home);
-      const address = await callOwner(home, { action: 'ui' }) as string;
-      console.log(origin);
-      openBrowser(address);
+    case 'restore':
+      if (!first || !second) throw new UserError('Usage: bleib restore <backup-file> <kit-file>');
+      await prompt(async ask => restoreBackupFile(home, resolve(first), resolve(second), await newPassphrase(ask)));
+      console.log('Your bleib was restored.');
       break;
-    }
+    case 'ui':
     case 'desktop':
       try {
         await desktop(home, await realpath(process.argv[1]!), values.background);
@@ -211,7 +202,7 @@ async function main(argv: string[]) {
       break;
     }
     case 'export-receipts':
-      console.log(JSON.stringify(await callOwner(home, { action: 'export-receipts', id: first }), null, 2));
+      console.log(JSON.stringify(await prompt(async ask => callOwner(home, { action: 'export-receipts', id: first, passphrase: await ask('Passphrase: ') })), null, 2));
       break;
     case 'receipts': {
       const receipts = await callOwner(home, { action: 'receipts', id: first }) as Receipt[];

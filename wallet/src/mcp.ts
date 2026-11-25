@@ -48,7 +48,7 @@ async function safe(action: () => Promise<ToolReply>): Promise<ToolReply> {
 
 function createMcp(ops: AgentOperations) {
   const server = new McpServer({ name: 'bleib', version: '0.2.0' }, {
-    instructions: 'Call bleib_status first. If asked for approval, show the person the approval link and retry after they decide.',
+    instructions: 'Call bleib_status first. If asked for approval, ask the person to open Sharing requests in bleib and retry after they decide.',
   });
   server.registerTool('bleib_status', {
     description: 'Call first to check wallet availability and your connection.',
@@ -60,22 +60,17 @@ function createMcp(ops: AgentOperations) {
     const result = await safe(() => ops.ask(input));
     if (result.state !== 'approval_required' || !result.fresh) return format(result);
     const capability = server.server.getClientCapabilities()?.elicitation;
-    if (!capability || extra.signal.aborted) return format(result);
+    if (!capability || (!capability.form && capability.url) || extra.signal.aborted) return format(result);
     const options = { relatedRequestId: extra.requestId, signal: extra.signal, timeout: 45_000 };
     try {
-      const reply = capability.url
-        ? await server.server.elicitInput({
-          mode: 'url', elicitationId: result.grant_request_id, url: result.approve_url,
-          message: 'Open your bleib wallet to review a sharing request.',
-        }, options)
-        : await server.server.elicitInput({
+      const reply = await server.server.elicitInput({
           mode: 'form', requestedSchema: { type: 'object', properties: {} },
-          message: `Review the sharing request in your bleib wallet: ${result.approve_url}`,
+          message: 'Open Sharing requests in bleib, decide, then return here.',
         }, options);
-      // Elicitation only surfaces the link. The wallet checks the independent owner decision.
+      // The client's answer cannot approve the request.
       if (reply.action === 'accept' && !extra.signal.aborted) return format(await safe(() => ops.ask(input)));
     } catch {
-      // The same link remains actionable if the client dismisses or cannot render the prompt.
+      // The request can still be decided in either owner app.
     }
     return format(result);
   });

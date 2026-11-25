@@ -65,8 +65,7 @@ export class Keyring {
   async read(kind: 'unlock' | 'recovery') { return this.invoke('lookup', kind); }
 }
 
-export async function desktopPassphrase() {
-  const message = /(^|[_-])de/i.test(process.env.LANG || '') ? 'Gib deine bleib-Passphrase ein.' : 'Enter your bleib passphrase.';
+export async function desktopPassphrase(message = /^de/i.test(process.env.LANG || '') ? 'Gib deine bleib-Passphrase ein.' : 'Enter your bleib passphrase.') {
   const value = await desktopDialog(['--entry', '--hide-text', '--title', 'bleib', '--text', message]);
   return value.replace(/\r?\n$/, '');
 }
@@ -80,12 +79,13 @@ export async function showRecovery(contents: string) {
 }
 
 
-export async function showBrowserCode(contents: string) {
-  if (process.platform === 'linux') return command('/usr/bin/zenity',
-    ['--text-info', '--title', 'bleib', '--width', '460', '--height', '220'], contents);
-  const resources = process.env.BLEIB_DESKTOP_RESOURCES;
-  if (!resources || !isAbsolute(resources)) throw new UserError('Open the signed bleib desktop application.');
-  return command(join(resources, 'bleib-keychain'), ['show-browser-code'], contents);
+export async function desktopFile(title: string, filename?: string) {
+  const result = process.platform === 'linux'
+    ? await command('/usr/bin/zenity', ['--file-selection', '--title', title, ...(filename ? ['--save', '--filename', filename] : [])])
+    : await command('/usr/bin/osascript', ['-e', filename
+      ? 'on run argv\nPOSIX path of (choose file name with prompt (item 1 of argv) default name (item 2 of argv))\nend run'
+      : 'on run argv\nPOSIX path of (choose file with prompt (item 1 of argv))\nend run', title, ...(filename ? [filename] : [])]);
+  return result.replace(/\r?\n$/, '');
 }
 
 export async function desktopDialog(args: string[]) {
@@ -95,8 +95,11 @@ export async function desktopDialog(args: string[]) {
   if (args.includes('--entry')) return command('/usr/bin/osascript', ['-e',
     'on run argv\ndisplay dialog (item 1 of argv) with title "bleib" default answer "" with hidden answer\ntext returned of result\nend run', text]);
   if (args.includes('--question')) {
+    const choice = (flag: string, fallback: string) => args.includes(flag) ? args[args.indexOf(flag) + 1]! : fallback;
+    const german = /^de/i.test(process.env.LANG || '');
     return command('/usr/bin/osascript', ['-e',
-      'on run argv\ndisplay dialog (item 1 of argv) with title "bleib" buttons {"Cancel", "Continue"} default button "Continue"\nend run', text]);
+      'on run argv\nset closeLabel to item 2 of argv\nset confirmLabel to item 3 of argv\ndisplay dialog (item 1 of argv) with title "bleib" buttons {closeLabel, confirmLabel} default button confirmLabel cancel button closeLabel\nend run',
+      text, choice('--cancel-label', german ? 'Abbrechen' : 'Cancel'), choice('--ok-label', german ? 'Weiter' : 'Continue')]);
   }
   return command('/usr/bin/osascript', ['-e',
     'on run argv\ndisplay dialog (item 1 of argv) with title "bleib" buttons {"OK"} default button "OK"\nend run', text]);

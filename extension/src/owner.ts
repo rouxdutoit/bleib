@@ -1,0 +1,225 @@
+import { mark } from './card-icons';
+import { actions, button, element } from './elements';
+import type { Reply } from './messages';
+import { deutsch, english } from './owner-copy';
+import { alert, field, password, select, type Language, type OwnerView } from './owner-controls';
+import { memories, review } from './owner-memories';
+import { ais, approvals } from './owner-sharing';
+import { receipts, settings } from './owner-files-view';
+import { desktop, endSession, keepSession, ownerCall, ownerMessage } from './owner-transport';
+
+const routes = ['your', 'review', 'approvals', 'ais', 'receipts', 'settings'] as const;
+type Route = typeof routes[number];
+const app = document.querySelector<HTMLElement>('#app')!;
+let current: Route = 'your';
+let selected: string | undefined;
+let unlocked = false;
+let revision = 0;
+let info: HTMLElement;
+let flash: HTMLElement;
+let locale = '';
+const languageKey = 'bleib-owner-language';
+
+function language(): Language {
+  return (locale || navigator.language).toLowerCase().startsWith('de') ? 'de' : 'en';
+}
+
+function readRoute() {
+  if (desktop) return;
+  const [page, target] = location.hash.slice(1).split('/');
+  current = routes.includes(page as Route) ? page as Route : 'your';
+  selected = current === 'approvals' && target && /^[a-f0-9-]{36}$/.test(target) ? target : undefined;
+}
+
+function brand() {
+  const logo = element('div', '', 'owner-logo');
+  const badge = element('span', '', 'brand-mark');
+  badge.append(mark());
+  logo.append(badge, element('span', 'bleib'));
+  return logo;
+}
+
+function localePicker(view: OwnerView) {
+  const picker = select([['', view.copy.system], ['en', 'English'], ['de', 'Deutsch']], locale);
+  picker.setAttribute('aria-label', view.copy.language);
+  picker.addEventListener('change', async event => {
+    if (!event.isTrusted) return;
+    const next = picker.value;
+    if (desktop) {
+      if (!view.report(await ownerCall({ action: 'set-language', language: next === '' ? null : next as Language }))) return;
+    } else if (next) localStorage.setItem(languageKey, next);
+    else localStorage.removeItem(languageKey);
+    locale = next;
+    await view.reload();
+  });
+  return picker;
+}
+
+function navigate(route: Route) {
+  if (!desktop) history.replaceState(null, '', route === 'your' ? 'owner.html' : `#${route}`);
+  current = route;
+  selected = undefined;
+  return render();
+}
+
+async function unlock(view: OwnerView, control?: HTMLInputElement, device = false) {
+  const pending = control ? ownerCall({ action: 'unlock', passphrase: control.value })
+    : ownerMessage({ action: desktop ? 'native-unlock' : 'owner-device-unlock' });
+  if (control) control.value = '';
+  const result = await pending;
+  if (!view.report(result)) return;
+  if (device) keepSession(result);
+  unlocked = true;
+  await render();
+}
+
+function unlockCard(view: OwnerView) {
+  const { copy } = view;
+  const panel = element('section', '', 'card lock-card');
+  const heading = element('h1', copy.your);
+  panel.append(heading, element('p', copy.locked), element('p', copy.encrypted, 'secondary'));
+  if (desktop) panel.append(actions(button(copy.unlock, () => unlock(view), true)));
+  else {
+    const proof = password();
+    const form = element('form', '', 'stack');
+    const submit = element('button', copy.unlock, 'primary');
+    submit.type = 'submit';
+    form.append(field(copy.passphrase, proof), actions(submit));
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!event.isTrusted || submit.disabled) return;
+      submit.disabled = true;
+      try { await unlock(view, proof); }
+      finally { submit.disabled = false; }
+    });
+    panel.append(form);
+    if (/Mac/i.test(navigator.platform)) panel.append(actions(button(copy.touch, () => unlock(view, undefined, true))));
+  }
+  if (!desktop) {
+    const restore = element('details');
+    const start = button(copy.restore, async () => {
+      const result = await ownerMessage({ action: 'owner-restore', language: view.language });
+      if (view.report(result)) view.banner(copy.restoreDone);
+    });
+    restore.append(element('summary', copy.restore), element('p', copy.restoreExplain), actions(start));
+    panel.append(restore);
+  }
+  return panel;
+}
+
+function setupView(stage: HTMLElement, version: number): OwnerView {
+  const lang = language();
+  const copy = lang === 'de' ? deutsch : english;
+  return {
+    copy, language: lang, stage,
+    async reload() { if (revision === version) await render(); },
+    async locked(message) {
+      await hideMemories();
+      if (message) showBanner(message);
+    },
+    report(reply, output) {
+      if (reply.state === 'owner_ok') return true;
+      if (revision !== version || reply.state === 'cancelled') return false;
+      if (reply.state === 'owner_locked' && unlocked) {
+        void hideMemories(reply);
+        return false;
+      }
+      const text = copy[reply.state as keyof typeof copy];
+      (output ?? info).textContent = typeof text === 'string' ? text : copy.unavailable;
+      return false;
+    },
+    banner(message, extra) { if (revision === version) showBanner(message, extra); },
+  };
+}
+
+function showBanner(message: string, extra?: HTMLElement) {
+  const status = element('p', message);
+  status.setAttribute('role', 'status');
+  flash.replaceChildren(status, ...(extra ? [extra] : []));
+  flash.classList.add('card');
+}
+
+async function hideMemories(reply?: Reply) {
+  endSession();
+  unlocked = false;
+  await render();
+  if (reply) {
+    const copy = language() === 'de' ? deutsch : english;
+    info.textContent = reply.state === 'offline' ? copy.offline : copy.owner_locked;
+  }
+}
+
+async function render() {
+  const version = ++revision;
+  const stage = element('div', '', 'workspace');
+  const view = setupView(stage, version);
+  const { copy } = view;
+  document.documentElement.lang = view.language;
+  app.classList.add('stack');
+  const header = element('header');
+  flash = element('div', '', 'status-banner');
+  info = alert();
+  const logo = brand();
+  header.append(logo);
+  if (!unlocked) {
+    header.append(actions(localePicker(view)));
+    app.replaceChildren(header, info, flash, unlockCard(view));
+    return;
+  }
+  header.append(button(copy.lock, async () => {
+    if (view.report(await ownerCall({ action: 'lock' }))) await hideMemories();
+  }));
+  const nav = element('nav');
+  nav.setAttribute('aria-label', copy.your);
+  for (const route of routes) {
+    const link = button(copy[route], () => navigate(route));
+    if (route === current) link.setAttribute('aria-current', 'page');
+    nav.append(link);
+  }
+  const title = element('h1', copy[current]);
+  title.tabIndex = -1;
+  stage.append(title);
+  app.replaceChildren(header, nav, info, flash, stage);
+  title.focus();
+  switch (current) {
+    case 'your': await memories(view); break;
+    case 'review': await review(view); break;
+    case 'approvals': await approvals(view, selected); break;
+    case 'ais': await ais(view); break;
+    case 'receipts': await receipts(view); break;
+    case 'settings': await settings(view, localePicker(view)); break;
+  }
+}
+
+async function checkLock() {
+  if (!unlocked) return;
+  const version = revision;
+  const status = await ownerCall({ action: 'owner-status' });
+  if (version === revision && (status.state !== 'owner_ok' || (status.value as { unlocked: boolean }).unlocked !== true)) {
+    await hideMemories(status);
+  }
+}
+
+async function start() {
+  if (desktop) {
+    const reply = await ownerCall({ action: 'owner-language' });
+    if (typeof reply.value === 'string') locale = reply.value;
+  } else {
+    locale = localStorage.getItem(languageKey) ?? '';
+  }
+  readRoute();
+  const status = await ownerCall({ action: 'owner-status' });
+  unlocked = status.state === 'owner_ok' && (status.value as { unlocked: boolean })?.unlocked === true;
+  await render();
+  if (status.state === 'offline' || status.state === 'host_missing') info.textContent = language() === 'de' ? deutsch.offline : english.offline;
+  window.setInterval(() => { void checkLock(); }, 3000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkLock(); });
+  window.addEventListener('pagehide', () => { endSession(); unlocked = false; app.replaceChildren(); closeDialogs(); });
+  window.addEventListener('pageshow', event => { if (event.persisted) void render(); });
+}
+
+function closeDialogs() {
+  for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) dialog.close();
+}
+
+void start();

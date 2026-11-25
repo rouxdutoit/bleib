@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { Keyring, showBrowserCode } from '../src/keyring.js';
+import { Keyring } from '../src/keyring.js';
 
 const control = vi.hoisted(() => ({ code: 0, output: '', error: '', inputs: [] as string[], args: [] as string[][] }));
 vi.mock('node:child_process', async () => {
@@ -21,16 +21,6 @@ vi.mock('node:child_process', async () => {
 });
 beforeEach(() => { Object.assign(control, { code: 0, output: '', error: '', inputs: [], args: [] }); vi.stubEnv('BLEIB_DESKTOP_RESOURCES', '/Applications/bleib.app/Contents/Resources'); });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
-
-it.each(['linux', 'darwin'])('sends the browser handoff code only through %s dialog stdin', async platform => {
-  vi.stubGlobal('process', new Proxy(process, { get(target, key) { return key === 'platform' ? platform : Reflect.get(target, key); } }));
-  const content = 'Synthetic browser code A1AA-B22B-C3CC-DD4D\n';
-  await showBrowserCode(content);
-  expect(control.inputs).toEqual([content]);
-  const args = control.args[0]!;
-  expect(args[0]).toBe(platform === 'linux' ? '--text-info' : 'show-browser-code');
-  expect(args.join(' ')).not.toContain('A1AA-B22B-C3CC-DD4D');
-});
 
 it('preserves exact unlock bytes through stdin and stdout without argument exposure', async () => {
   control.output = 'synthetic secret with trailing space ';

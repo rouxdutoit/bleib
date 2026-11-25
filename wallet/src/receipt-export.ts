@@ -18,7 +18,7 @@ const categories: Record<Kind, string> = {
   private: dpv + 'PersonalData',
 };
 
-export function exportReceipts(receipts: Iterable<Receipt>, chain: { count: number; head: string | null }) {
+export function exportReceipts(receipts: Iterable<Receipt>, chain: { count: number; head: string | null }, includeContent = false) {
   return {
     format: 'bleib-consent-disclosure/1',
     references: {
@@ -47,6 +47,7 @@ export function exportReceipts(receipts: Iterable<Receipt>, chain: { count: numb
         grant_ids: receipt.grant_ids, decisions: receipt.decisions,
       },
       disclosed_at: receipt.content ? receipt.time : undefined,
+      ...(includeContent ? { content: receipt.content, not_shared_kinds: receipt.not_shared_kinds } : {}),
       skipped: receipt.skipped,
       evidence: {
         projection: {

@@ -83,7 +83,7 @@ it.each(clients)('prints usable %s config and connects from the generated entry'
 
 it('verifies and exports receipts through the packaged CLI entry point', async () => {
   expect(await cli(['verify-receipts'])).toContain('Verified 5 receipts.');
-  const raw = await cli(['export-receipts']);
+  const raw = await cli(['export-receipts'], passphrase + '\n');
   expect(raw).not.toContain('My preferred tea');
   const report = JSON.parse(raw);
   expect(report.chain.count).toBe(5);

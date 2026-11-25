@@ -7,7 +7,6 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { callOwner, startDaemon } from '../src/daemon.js';
-import { handoff } from './owner-handoff.js';
 import { sha256, type Ask, type ToolReply } from '../src/domain.js';
 import { proxyRoutes } from '../src/proxy.js';
 import { prepareKit } from '../src/store.js';
@@ -91,21 +90,7 @@ function proxy(token: string, model: string, content: string, protocol: 'openai'
   });
 }
 
-async function ownerCookie() {
-  const { redeem } = await handoff(home, origin);
-  const response = await redeem();
-  return response.headers.get('set-cookie')!.split(';')[0]!;
-}
-
 it('traces owner rule confirmation, MCP reference, exact observed release and timeline', async () => {
-  const cookie = await ownerCookie();
-  const get = (path: string) => fetch(origin + path, { headers: { Cookie: cookie } }).then(response => response.text());
-  const put = (fields: Record<string, string>) => fetch(`${origin}/rules`, {
-    method: 'POST', redirect: 'manual', headers: {
-      Cookie: cookie, Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded',
-    }, body: new URLSearchParams(fields),
-  });
-  const field = (html: string, name: string) => new RegExp(`name="${name}" value="([^"]+)"`).exec(html)![1]!;
   const token = await pair('Tracer agent', 'openai', 'actual-model');
   const sdk = new Client({ name: 'phase3-tracer', version: '1' });
   await sdk.connect(new StreamableHTTPClientTransport(new URL(`${origin}/mcp`), {
@@ -115,16 +100,16 @@ it('traces owner rule confirmation, MCP reference, exact observed release and ti
     const context = (arguments_: Ask) => sdk.callTool({ name: 'bleib_context_request', arguments: arguments_ });
     const health: Ask = { kinds: ['health'], purpose: 'Plan visit' };
     const rule = 'Never share health';
-    const preview = await (await put({ action: 'preview-rule', rule, csrf: field(await get('/rules'), 'csrf') })).text();
-    expect(preview).toContain('Block health for all agents.');
+    const preview = await callOwner(home, { action: 'preview-rule', text: rule }) as { policy: unknown; fingerprint: string };
+    expect(preview.policy).toMatchObject({ type: 'block', kind: 'health' });
     expect(await daemon.wallet.rules()).toEqual([]);
-    expect((await put({ action: 'save-rule', rule, csrf: field(preview, 'csrf'), fingerprint: field(preview, 'fingerprint') })).status).toBe(303);
+    await callOwner(home, { action: 'save-rule', text: rule, fingerprint: preview.fingerprint });
     expect((await context(health)).structuredContent).toEqual({ state: 'no_match' });
     expect((await sdk.listTools()).tools.map(tool => tool.name)).toEqual([
       'bleib_status', 'bleib_context_request', 'bleib_propose_memory',
     ]);
     const request = (await context(preference)).structuredContent as ToolReply;
-    await daemon.wallet.approve(pending(request), 'once', false);
+    await callOwner(home, { action: 'approve', id: pending(request), choice: 'once' });
     const ready = await context(preference);
     expect(ready.structuredContent).toEqual({ state: 'proxy_ready' });
     const marker = (ready.content as { text: string }[])[0]!.text;
@@ -132,7 +117,7 @@ it('traces owner rule confirmation, MCP reference, exact observed release and ti
     expect(await daemon.wallet.receipts()).toEqual([]);
     expect((await proxy(token, 'other-model', marker)).status).toBe(409);
     expect(upstreamRequests).toEqual([]);
-    expect(await get('/approvals')).toContain('bleib blocked Tracer agent');
+    expect(await callOwner(home, { action: 'destination-alerts' })).toMatchObject([{ name: 'Tracer agent' }]);
     expect((await proxy(token, 'actual-model', marker)).status).toBe(200);
     const [outbound] = upstreamRequests;
     expect(outbound).toMatchObject({ auth: 'Bearer upstream-openai-key', path: '/v1/chat/completions', persisted: true });
@@ -143,9 +128,9 @@ it('traces owner rule confirmation, MCP reference, exact observed release and ti
       destination_basis: 'observed', provider: 'OpenAI', model: 'actual-model', destination_host: host,
       purpose: 'Pick tea', content_digest: sha256('My preferred tea is jasmine.'), outbound_digest: sha256(outbound!.raw),
     });
-    expect(await get(`/receipts?agent=${receipt!.agent_id}&kind=preferences`)).toContain('Tracer agent');
-    expect(await get('/receipts?kind=health')).not.toContain(`/receipts/${receipt!.receipt_id}`);
-    expect(await get(`/receipts/${receipt!.receipt_id}`)).toContain('(observed)');
+    expect(await callOwner(home, { action: 'receipts', agent: receipt!.agent_id, kind: 'preferences' })).toEqual([receipt]);
+    expect(await callOwner(home, { action: 'receipts', kind: 'health' })).toEqual([]);
+    expect(await callOwner(home, { action: 'receipts', id: receipt!.receipt_id })).toMatchObject([{ destination_basis: 'observed' }]);
     expect(await callOwner(home, { action: 'summary' })).toMatchObject({ facts: 1, agents: 1 });
     expect((await proxy(token, 'actual-model', marker)).status).toBe(200);
     expect(upstreamRequests).toHaveLength(2);

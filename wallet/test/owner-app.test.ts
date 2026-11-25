@@ -1,0 +1,232 @@
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { callBrowser, callBrowserOwner, callOwner, startDaemon } from '../src/daemon.js';
+import { browserCredential } from '../src/browser-memory.js';
+import type { Approval, Entry, Receipt } from '../src/domain.js';
+import { restoreBackupFile } from '../src/owner-files.js';
+import type { OwnerCommand } from '../src/owner-commands.js';
+import { prepareKit } from '../src/store.js';
+
+const passphrase = 'synthetic restore and export passphrase';
+const secondPhrase = 'new synthetic device passphrase';
+const fixture = fileURLToPath(new URL('fixtures/openclaw', import.meta.url));
+const caller = 'bleib@bleib.dev';
+let root: string;
+let home: string;
+let kit: string;
+let daemon: Awaited<ReturnType<typeof startDaemon>>;
+let now: number;
+
+const owner = (cmd: OwnerCommand) => callOwner(home, cmd);
+const open = (cmd: OwnerCommand, session?: string) => callBrowserOwner(home, caller, cmd, session);
+const entries = async () => (await owner({ action: 'entries' }) as { items: Entry[] }).items;
+const ask = { purpose: 'Choose tea', question: 'Which tea?', kinds: ['preferences' as const] };
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'bleib-owner-test-'));
+  home = join(root, 'wallet');
+  kit = join(root, 'my-kit.txt');
+  const setup = await prepareKit(home, kit);
+  await setup.confirm(/Confirmation word: (\S+)/.exec(setup.contents)![1]!, passphrase);
+  now = Date.now();
+  daemon = await startDaemon(home, { idleMs: 120 * 60_000, now: () => now });
+  await owner({ action: 'unlock', passphrase });
+  await owner({ action: 'import', dialect: 'openclaw', path: fixture });
+});
+afterEach(async () => { await daemon?.close(); await rm(root, { recursive: true, force: true }); });
+
+async function connect(name: string, destination: string) {
+  const { code } = await owner({ action: 'pair', name, destination, passphrase }) as { code: string };
+  return (await owner({ action: 'redeem', code }) as { credential: string }).credential;
+}
+
+async function approvalFor(credential: string, request = ask) {
+  const pending = await daemon.wallet.ask(credential, request);
+  expect(pending.state).toBe('approval_required');
+  if (pending.state !== 'approval_required') throw new Error('Expected a pending approval');
+  return pending.grant_request_id;
+}
+
+it('hides owner data until this tab unlocks and expires its session independently of the desktop', async () => {
+  await expect(open({ action: 'owner-status' })).resolves.toEqual({ unlocked: false });
+  const { session } = await open({ action: 'unlock', passphrase }) as { session: string };
+  await expect(open({ action: 'entries' }, session)).resolves.toMatchObject({ items: expect.any(Array) });
+  await expect(open({ action: 'entries' })).rejects.toThrow('Unlock');
+  now += 30 * 60_000 + 1;
+  await expect(open({ action: 'entries' }, session)).rejects.toThrow('Unlock');
+  await expect(owner({ action: 'owner-status' })).resolves.toEqual({ unlocked: true });
+});
+
+it('requires fresh proof for every sensitive approval and releases only with a receipt', async () => {
+  const record = (await entries()).find(item => item.kind === 'preferences')!;
+  await owner({ action: 'edit', ...{ id: record.id, version: record.version, kind: 'preferences', title: record.title,
+    body: 'My preferred tea is jasmine.', sensitive: true } });
+  const tool = await connect('Example', 'provider:Example');
+  const id = await approvalFor(tool);
+  const { session } = await open({ action: 'unlock', passphrase }) as { session: string };
+  const { items: [pending] } = await open({ action: 'approvals', id }, session) as { items: Approval[] };
+  expect(pending).toMatchObject({ sensitiveKinds: ['preferences'], content: 'My preferred tea is jasmine.' });
+  await expect(open({ action: 'approve', id, choice: 'once' }, session)).rejects.toThrow('passphrase');
+  await expect(open({ action: 'approve', id, choice: 'introduce', passphrase }, session)).rejects.toThrow('once');
+  await expect(owner({ action: 'approve', id, choice: 'once', passphrase: 'synthetic wrong passphrase' })).rejects.toThrow('could not unlock');
+  expect(await owner({ action: 'receipts' })).toEqual([]);
+  now += 1001;
+  await open({ action: 'approve', id, choice: 'once', passphrase }, session);
+  expect(await owner({ action: 'receipts' })).toEqual([]);
+  const answer = await daemon.wallet.ask(tool, ask);
+  expect(answer).toMatchObject({ state: 'released', content: pending!.content });
+  expect(await owner({ action: 'receipts' })).toMatchObject([{ content: pending!.content, not_shared_kinds: expect.any(Array) }]);
+  const again = await approvalFor(tool);
+  await expect(owner({ action: 'approve', id: again, choice: 'once' })).rejects.toThrow('passphrase');
+  await owner({ action: 'approve', id: again, choice: 'no' });
+  expect(await daemon.wallet.ask(tool, ask)).toMatchObject({ state: 'denied' });
+});
+
+it('requires one actual share before enabling Automatic, revokes it immediately, and expires it after inactivity', async () => {
+  const tool = await connect('Everyday AI', 'local');
+  const { agents: [ai] } = await owner({ action: 'grants' }) as { agents: { id: string }[] };
+  await expect(owner({ action: 'automatic', id: ai!.id, enabled: true })).rejects.toThrow('once');
+  const id = await approvalFor(tool);
+  await owner({ action: 'approve', id, choice: 'once' });
+  expect(await daemon.wallet.ask(tool, ask)).toMatchObject({ state: 'released' });
+  await owner({ action: 'automatic', id: ai!.id, enabled: true });
+  expect(await daemon.wallet.ask(tool, ask)).toMatchObject({ state: 'released' });
+  await owner({ action: 'automatic', id: ai!.id, enabled: false });
+  await approvalFor(tool);
+  await owner({ action: 'automatic', id: ai!.id, enabled: true });
+  expect(await daemon.wallet.ask(tool, ask)).toMatchObject({ state: 'released' });
+  now += 90 * 24 * 60 * 60_000;
+  await owner({ action: 'unlock', passphrase });
+  await approvalFor(tool);
+  await owner({ action: 'revoke', target: ai!.id });
+  expect(await daemon.wallet.ask(tool, ask)).toMatchObject({ state: 'denied' });
+});
+
+it('shows a legacy everyday grant as Automatic and lets the owner turn it off', async () => {
+  const tool = await connect('Legacy AI', 'local');
+  await daemon.wallet.approve(await approvalFor(tool), 'always', false);
+  const { agents: [ai] } = await owner({ action: 'grants' }) as { agents: { id: string; automatic: boolean }[] };
+  expect(ai?.automatic).toBe(true);
+  await owner({ action: 'automatic', id: ai!.id, enabled: false });
+  await approvalFor(tool);
+});
+
+it('deletes by version, lets Undo restore once as a new version, and rejects stale previews', async () => {
+  const tool = await connect('Undo AI', 'local');
+  const pending = await approvalFor(tool);
+  const record = (await entries()).find(item => item.kind === 'preferences')!;
+  await expect(owner({ action: 'delete', id: record.id, version: record.version + 1 })).rejects.toThrow('changed');
+  const { token } = await owner({ action: 'delete', id: record.id, version: record.version }) as { token: string };
+  expect((await entries()).some(entry => entry.id === record.id)).toBe(false);
+  expect(await daemon.wallet.ask(tool, ask)).toMatchObject({ state: 'no_match' });
+  await owner({ action: 'undo-delete', token });
+  await expect(owner({ action: 'undo-delete', token })).rejects.toThrow('no longer');
+  await expect(owner({ action: 'approve', id: pending, choice: 'once' })).rejects.toThrow('changed');
+  expect((await entries()).find(entry => entry.id === record.id)?.version).toBe(record.version + 1);
+});
+
+it('exports exact receipts with fingerprints and verifies an age backup before restoring on a second wallet', async () => {
+  const tool = await connect('Backup AI', 'provider:Example');
+  await owner({ action: 'approve', id: await approvalFor(tool), choice: 'once' });
+  await daemon.wallet.ask(tool, ask);
+  await owner({ action: 'paste', provider: 'Gemini', body: 'I prefer cinnamon tea.' });
+  await owner({ action: 'mark-private', kinds: ['health'] });
+  const original = await owner({ action: 'receipts' }) as Receipt[];
+  const plaintext = join(root, 'bleib.md');
+  const receipts = join(root, 'receipts.json');
+  const backup = join(root, 'bleib.age');
+  await expect(owner({ action: 'export-all', path: plaintext, passphrase: 'synthetic wrong passphrase' })).rejects.toThrow('could not unlock');
+  now += 1001;
+  await owner({ action: 'export-all', path: plaintext, passphrase });
+  await owner({ action: 'export-receipts', path: receipts, passphrase });
+  await owner({ action: 'backup', path: backup, passphrase });
+  expect(await readFile(plaintext, 'utf8')).toContain(original[0]!.hash);
+  expect(JSON.parse(await readFile(receipts, 'utf8'))).toMatchObject({ receipts: [{ content: original[0]!.content,
+    evidence: { receipt_hash: original[0]!.hash }, not_shared_kinds: original[0]!.not_shared_kinds }] });
+  expect((await stat(plaintext)).mode & 0o777).toBe(0o600);
+  await expect(owner({ action: 'export-all', path: plaintext, passphrase })).rejects.toThrow('new file');
+  const ciphertext = await readFile(backup);
+  expect(ciphertext.toString()).toMatch(/^age-encryption.org\/v1\n/);
+  expect(ciphertext.includes('jasmine')).toBe(false);
+  const tampered = join(root, 'tampered.age');
+  ciphertext[ciphertext.length - 1] = ciphertext[ciphertext.length - 1]! ^ 1;
+  await writeFile(tampered, ciphertext);
+  const second = join(root, 'second');
+  await expect(restoreBackupFile(second, tampered, kit, secondPhrase)).rejects.toThrow('could not be opened');
+  await expect(stat(join(second, 'identity.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+  const other = await prepareKit(join(root, 'unrelated'), join(root, 'wrong-kit'));
+  await other.confirm(/Confirmation word: (\S+)/.exec(other.contents)![1]!, secondPhrase);
+  await expect(restoreBackupFile(second, backup, join(root, 'wrong-kit'), secondPhrase)).rejects.toThrow('could not be opened');
+  await restoreBackupFile(second, backup, kit, secondPhrase);
+  const destination = await startDaemon(second, { idleMs: 10_000 });
+  try {
+    await callOwner(second, { action: 'unlock', passphrase: secondPhrase });
+    expect(await callOwner(second, { action: 'receipts' })).toEqual(original);
+    expect(await callOwner(second, { action: 'private-kinds' })).toEqual(['health']);
+    expect(await callOwner(second, { action: 'proposals' })).toMatchObject({ items: [{ content: 'I prefer cinnamon tea.' }] });
+    expect(await destination.wallet.status(tool)).toEqual({ state: 'denied' });
+    expect((await readdir(second)).some(name => /kit/i.test(name))).toBe(false);
+    await expect(restoreBackupFile(second, backup, kit, secondPhrase)).rejects.toThrow('new bleib');
+  } finally {
+    await destination.close();
+  }
+}, 20_000);
+
+it('requires explicit typed confirmation and fresh proof before replacing all wallet data', async () => {
+  const tool = await connect('Disconnect on erase', 'local');
+  await owner({ action: 'approve', id: await approvalFor(tool), choice: 'once' });
+  await daemon.wallet.ask(tool, ask);
+  const { session } = await open({ action: 'unlock', passphrase }) as { session: string };
+  await expect(open({ action: 'delete-all', confirmation: 'delete' as never, passphrase }, session)).rejects.toThrow('not understood');
+  await expect(owner({ action: 'delete-all', confirmation: 'DELETE EVERYTHING', passphrase: 'synthetic wrong passphrase' })).rejects.toThrow('could not unlock');
+  expect(await owner({ action: 'receipts' })).toHaveLength(1);
+  now += 1001;
+  await open({ action: 'delete-all', confirmation: 'ALLES LÖSCHEN', passphrase }, session);
+  await owner({ action: 'unlock', passphrase });
+  await expect(open({ action: 'entries' }, session)).rejects.toThrow('Unlock');
+  expect(await entries()).toEqual([]);
+  expect(await owner({ action: 'receipts' })).toEqual([]);
+  expect(await owner({ action: 'verify-receipts' })).toEqual({ count: 0, head: null });
+  expect(await daemon.wallet.status(tool)).toEqual({ state: 'denied' });
+  expect(await readdir(home)).not.toContain('journal');
+  expect(await readdir(home)).not.toContain('entries');
+  expect(await readFile(kit, 'utf8')).toContain('Recovery key:');
+});
+
+it('stores only the explicit desktop language override and resets it to the device language', async () => {
+  await owner({ action: 'lock' });
+  await owner({ action: 'set-language', language: 'de' });
+  expect(await owner({ action: 'owner-language' })).toBe('de');
+  await owner({ action: 'set-language', language: null });
+  expect(await owner({ action: 'owner-language' })).toBeNull();
+  await expect(open({ action: 'set-language', language: 'en' })).rejects.toThrow('desktop');
+});
+
+it('withdraws desktop browser access before any pending fill can release text', async () => {
+  const credential = await daemon.wallet.connectBrowser(() => true);
+  const args = { credential: browserCredential(credential, 'claude'), site: 'claude' } as const;
+  const preview = { action: 'preview', ask: { question: 'Which tea?' }, ...args } as const;
+  const pending = await callBrowser(home, preview) as { grant_request_id: string };
+  expect(pending).toMatchObject({ state: 'approval_required' });
+  await owner({ action: 'approve', id: pending.grant_request_id, choice: 'once' });
+  const allowed = await callBrowser(home, preview) as { ticket: string };
+  expect(allowed).toMatchObject({ state: 'preview', ticket: expect.any(String) });
+  const { session } = await open({ action: 'unlock', passphrase }) as { session: string };
+  await expect(open({ action: 'disconnect-browsers' }, session)).rejects.toThrow('desktop');
+  await owner({ action: 'disconnect-browsers' });
+  expect(await callBrowser(home, { action: 'status', credential: args.credential })).toEqual({ state: 'consent_withdrawn' });
+  expect(await callBrowser(home, { action: 'release', ticket: allowed.ticket, ...args })).toEqual({ state: 'consent_withdrawn' });
+  expect(await owner({ action: 'approvals' })).toMatchObject({ items: [] });
+  expect(await owner({ action: 'receipts' })).toEqual([]);
+});
+
+it('rejects unverified tool connection attempts before it looks up or writes a configuration', async () => {
+  const draft = { action: 'connect-tool', client: 'unknown-fixture-tool', digest: 'a'.repeat(64), destination: 'local' } as const;
+  await expect(owner(draft as never)).rejects.toThrow('not understood');
+  await expect(owner({ ...draft, passphrase: 'synthetic wrong passphrase' })).rejects.toThrow('could not unlock');
+  now += 1001;
+  await expect(owner({ ...draft, passphrase })).rejects.toThrow('Choose a client');
+});

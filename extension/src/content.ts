@@ -185,17 +185,17 @@ function initialize(signal: AbortSignal) {
       return;
     }
     if (!sameDraft(editor, original, at)) return;
-    if (result.state === 'approval_required' && result.approve_url) {
+    if (result.state === 'approval_required' && result.grant_request_id) {
       awaitingDraft = true;
-      if (check?.dataset.approval === result.approve_url) return;
+      if (check?.dataset.approval === result.grant_request_id) return;
       const recheck = completeButton(copy.check, copy.allowed, async () => {
         if (!sameDraft(editor, original, at)) return resting();
         attempted = '';
         await quietFill(editor, original, at, recheck);
       });
-      recheck.dataset.approval = result.approve_url;
+      recheck.dataset.approval = result.grant_request_id;
       controls.replaceChildren(card(copy.reviewNeeded, actions(
-        button(copy.request, async () => { await request('approval', { url: result.approve_url }); }), recheck)));
+        button(copy.request, async () => { await request('approval', { id: result.grant_request_id }); }), recheck)));
       if (check) recheck.focus();
     } else if (result.state === 'preview' && result.ticket && result.content && result.kinds) {
       const ticket = result.ticket;

@@ -13,7 +13,7 @@ const envelopeSchema = z.object({
   nonce: z.string().regex(/^[0-9a-f]{24}$/),
   tag: z.string().regex(/^[0-9a-f]{32}$/),
   identity: z.string().regex(/^[0-9a-f]{148}$/),
-  storage: z.literal('rotated').optional(),
+  storage: z.union([z.literal('rotated'), z.string().regex(/^data-[0-9a-f-]{36}$/)]).optional(),
 });
 
 type Envelope = z.infer<typeof envelopeSchema>;

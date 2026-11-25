@@ -2,6 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { link, mkdir, open, readFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative, isAbsolute, resolve } from 'node:path';
 import { z } from 'zod';
+import { createBackup, openBackup } from './backup.js';
 import { generateIdentity, identityToRecipient, journalKey, parseEnvelope, seal, unseal, unwrapIdentity, wrapIdentity } from './crypto.js';
 import { canonical, equal, secret, sha256, UserError } from './domain.js';
 import type { Rule } from './policy.js';
@@ -12,6 +13,33 @@ const exists = (error: unknown) => (error as NodeJS.ErrnoException).code === 'EE
 const walletFile = (home: string) => join(home, 'identity.json');
 const rotatedData = (home: string) => join(home, 'rotated-data');
 const readEnvelope = async (home: string) => parseEnvelope(await readFile(walletFile(home), 'utf8'));
+const dataName = /^data-[0-9a-f-]{36}$/;
+const originalData = ['entries', 'journal', 'receipt-head.age'];
+
+function storagePath(home: string, storage?: string) {
+  return storage === 'rotated' ? rotatedData(home) : storage ? join(home, storage) : home;
+}
+
+async function stageData(home: string, storage: string) {
+  const path = storagePath(home, storage);
+  await mkdir(path, { mode: 0o700 });
+  await mkdir(join(path, 'entries'), { mode: 0o700 });
+  await mkdir(join(path, 'journal'), { mode: 0o700 });
+  await syncDirectory(path);
+  await syncDirectory(home);
+  return path;
+}
+
+async function eraseOldGenerations(home: string, storage: string) {
+  const names = (await readdir(home)).filter(name =>
+    name !== storage && (dataName.test(name) || name === 'rotated-data' || originalData.includes(name)));
+  for (const name of names) await rm(join(home, name), { recursive: true, force: true });
+  if (names.length) await syncDirectory(home);
+}
+
+export async function verifyPassphrase(home: string, passphrase: string) {
+  await unwrapIdentity(await readEnvelope(home), passphrase);
+}
 
 async function syncDirectory(directory: string) {
   const handle = await open(directory, 'r');
@@ -32,7 +60,7 @@ async function writeNew(path: string, bytes: Uint8Array | string) {
   }
 }
 
-async function publish(path: string, bytes: Uint8Array | string, replace = false, beforePublish?: () => void) {
+export async function publish(path: string, bytes: Uint8Array | string, replace = false, beforePublish?: () => void) {
   const temp = join(dirname(path), `.${basename(path)}.${randomUUID()}.tmp`);
   try {
     await writeNew(temp, bytes);
@@ -73,6 +101,7 @@ export async function replacementRecovery() {
 }
 
 export const hasRotatedIdentity = async (home: string) => (await readEnvelope(home)).storage === 'rotated';
+export const hasWallet = initialized;
 
 export async function prepareRecovery(home: string) {
   if (await initialized(home)) throw new UserError('A wallet already exists here.');
@@ -114,7 +143,7 @@ export async function verifyHome(home: string) {
   await requirePrivateHome(home);
 }
 
-async function requirePrivateHome(home: string) {
+export async function requirePrivateHome(home: string) {
   const details = await stat(home);
   if (process.getuid && (details.uid !== process.getuid() || (details.mode & 0o077) !== 0)) {
     throw new UserError('The wallet directory must be owned by your account and accessible only to you.');
@@ -139,6 +168,7 @@ interface Change {
   agents?: Agent[];
   pairings?: Pairing[];
   entries?: Entry[];
+  removedEntries?: string[];
   grants?: Grant[];
   approvals?: Approval[];
   proposals?: Proposal[];
@@ -153,6 +183,9 @@ const receiptHeadSchema = z.object({
 }).strict();
 type ReceiptHead = z.infer<typeof receiptHeadSchema>;
 type BeforeCommit = (change: Readonly<Change>) => void;
+type BackupContents = Pick<Change, 'rules' | 'proposals' | 'receipts' | 'privateKinds'> & {
+  entries: { entry: Entry; markdown: string }[];
+};
 
 export class Store {
   readonly rules = new Map<string, Rule>();
@@ -184,15 +217,64 @@ export class Store {
   static async unlock(home: string, passphrase: string, beforeCommit?: BeforeCommit) {
     const envelope = await readEnvelope(home);
     const identity = await unwrapIdentity(envelope, passphrase);
-    const data = envelope.storage === 'rotated' ? rotatedData(home) : home;
+    const data = storagePath(home, envelope.storage);
     const store = new Store(data, identity, envelope.recipient, beforeCommit);
     try {
       const checkpoint = await store.replay();
       if (checkpoint?.count !== store.receipts.size) await store.writeReceiptHead();
+      if (envelope.storage?.startsWith('data-')) await eraseOldGenerations(home, envelope.storage);
       return store;
     } catch {
       store.close();
       throw new UserError('The wallet history could not be verified.');
+    }
+  }
+
+  async backup() {
+    await this.verifyReceipts();
+    const entries = await Promise.all([...this.entries.values()].filter(entry => !entry.supersededBy)
+      .map(async entry => ({ entry, markdown: await this.readEntry(entry) })));
+    const data: BackupContents = { entries, receipts: [...this.receipts.values()], rules: [...this.rules.values()],
+      proposals: [...this.proposals.values()].filter(proposal => !proposal.status), privateKinds: [...this.privateKinds] };
+    return createBackup(this.identity, this.recipient, JSON.stringify(data));
+  }
+
+  static async restoreBackup(home: string, identity: string, passphrase: string, ciphertext: Uint8Array) {
+    if (await initialized(home)) throw new UserError('Restore your backup in a new bleib.');
+    const storage = `data-${randomUUID()}`;
+    const envelope = await wrapIdentity(identity, passphrase, storage);
+    const { entries, receipts, proposals, privateKinds, rules } = JSON.parse(await openBackup(identity, ciphertext)) as BackupContents;
+    const directory = await stageData(home, storage);
+    const target = new Store(directory, identity, envelope.recipient);
+    try {
+      for (const { entry, markdown } of entries) {
+        const { sourceId, kind, title, sensitive, ownerOnly, slot } = entry;
+        const restored = await target.putEntry({ sourceId, kind, title, sensitive, ownerOnly, slot,
+          id: entry.id, version: entry.version }, markdown);
+        await target.commit({ entries: [restored] });
+      }
+      await target.commit({ receipts, proposals, privateKinds, rules });
+      await target.writeReceiptHead();
+      await target.verifyReceipts();
+      await publish(walletFile(home), JSON.stringify(envelope));
+    } finally {
+      target.close();
+      // Publishing the envelope activates the staged generation, even if the final sync fails.
+      if (!await initialized(home)) await rm(directory, { recursive: true, force: true });
+    }
+  }
+
+  async erase(home: string, passphrase: string) {
+    const storage = `data-${randomUUID()}`;
+    const envelope = await wrapIdentity(this.identity, passphrase, storage);
+    const directory = await stageData(home, storage);
+    const target = new Store(directory, this.identity, this.recipient);
+    try {
+      await target.writeReceiptHead();
+      await publish(walletFile(home), JSON.stringify(envelope), true);
+      await eraseOldGenerations(home, storage);
+    } finally {
+      target.close();
     }
   }
 
@@ -336,6 +418,7 @@ export class Store {
     for (const agent of change.agents ?? []) this.agents.set(agent.id, agent);
     for (const pairing of change.pairings ?? []) this.pairings.set(pairing.id, pairing);
     for (const entry of change.entries ?? []) this.entries.set(entry.id, entry);
+    for (const id of change.removedEntries ?? []) this.entries.delete(id);
     for (const grant of change.grants ?? []) this.grants.set(grant.id, grant);
     for (const approval of change.approvals ?? []) this.approvals.set(approval.id, approval);
     for (const event of change.memoryChanges ?? []) this.memoryChanges.set(event.id, event);

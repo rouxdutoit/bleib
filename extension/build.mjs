@@ -30,7 +30,7 @@ async function browser(target, folder, fixtureOrigin = '') {
     } : { background: { service_worker: 'background.js' }, minimum_chrome_version: '116' }),
   };
   await build({
-    entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts'],
+    entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts'],
     bundle: true, minifySyntax: true, format: 'iife', target: ['chrome116', 'firefox140'], outdir,
     define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin) },
     loader: { '.css': 'text' },
@@ -38,6 +38,9 @@ async function browser(target, folder, fixtureOrigin = '') {
   await Promise.all([
     writeFile(`${outdir}/manifest.json`, JSON.stringify(manifest, null, 2) + '\n'),
     cp('src/design.css', `${outdir}/design.css`),
+    cp('src/owner.css', `${outdir}/owner.css`),
+    writeFile(`${outdir}/owner.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="design.css"><link rel="stylesheet" href="owner.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>
+`),
     cp('assets', `${outdir}/icons`, { recursive: true }),
     ...['popup', 'options', 'fill'].map(surface => writeFile(`${outdir}/${surface}.html`,
       `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="design.css"><script defer src="panel.js"></script></head><body class="${surface}"><main id="app"></main></body></html>\n`)),

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,13 +10,13 @@ import { callOwner, startDaemon } from '../../dist/daemon.js';
 import { prepareKit } from '../../dist/store.js';
 import { installedClients } from '../../dist/client-connect.js';
 
+const extension = new URL('../../../extension/', import.meta.url);
+const ownerPage = new URL('dist/chrome/owner.html', extension).href;
 const fixture = fileURLToPath(new URL('../fixtures/openclaw', import.meta.url));
 const phrase = 'browser accessibility test passphrase';
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const output = process.env.BLEIB_BROWSER_SCREENSHOTS;
 let audits = 0;
-let handoffs = 0;
-let codeHandoffs = 0;
+let workflows = 0;
 
 async function audit(page, width, name) {
   const result = await new AxeBuilder({ page }).withTags(tags).analyze();
@@ -24,10 +25,36 @@ async function audit(page, width, name) {
   audits += 1;
 }
 
+async function desktopBridge(page, home, files) {
+  await page.exposeFunction('sendOwnerFixture', async data => {
+    const { id, data: request } = JSON.parse(data);
+    const { action } = request;
+    try {
+      let value;
+      if (action === 'owner') value = await callOwner(home, request.command);
+      else if (action === 'native-unlock') await callOwner(home, { action: 'unlock', passphrase: phrase });
+      else if (action === 'show-kit') value = await callOwner(home, { action: 'recovery-kit', passphrase: phrase });
+      else if (action === 'owner-file') await callOwner(home, {
+        action: request.file, passphrase: phrase, path: files[request.file],
+      });
+      else throw new Error('Unexpected bridge action');
+      return Buffer.from(JSON.stringify({ id, state: 'owner_ok', value })).toString('base64');
+    } catch {
+      return Buffer.from(JSON.stringify({ id, state: 'unavailable' })).toString('base64');
+    }
+  });
+  await page.addInitScript(() => {
+    window.webkit = { messageHandlers: { bleibOwner: { postMessage: async message => {
+      window.bleibOwnerReply(await window.sendOwnerFixture(message));
+    } } } };
+  });
+}
+
 async function check(browser, width, colorScheme) {
-  const root = await mkdtemp(join(tmpdir(), 'bl-playwright-'));
+  const root = await mkdtemp(join(tmpdir(), 'bl-owner-pw-'));
   const home = join(root, 'wallet');
   const kit = join(root, 'kit.txt');
+  const files = { 'export-receipts': join(root, 'receipts.json'), 'export-all': join(root, 'bleib.md'), backup: join(root, 'bleib.age') };
   const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme, reducedMotion: 'reduce' });
   let daemon;
   try {
@@ -37,128 +64,141 @@ async function check(browser, width, colorScheme) {
     const { origin, wallet } = daemon;
     await writeFile(join(root, '.claude.json'), '{}');
     wallet.installedClients = () => installedClients(root, []);
+    await context.route(/^https?:\/\//, route => route.abort('blockedbyclient'));
     const page = await context.newPage();
-    await page.goto(origin);
-    await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Skip to content');
-    await page.keyboard.press('Enter');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'main');
-    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
-      colorScheme === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(242, 242, 247)');
+    await desktopBridge(page, home, files);
+    await page.goto(ownerPage);
+    const nav = name => page.locator('nav').getByRole('button', { name, exact: true });
+    const control = name => page.getByRole('button', { name, exact: true });
+    const dialog = () => page.locator('dialog[open]');
+    const pop = name => dialog().getByRole('button', { name, exact: true });
+    await control('Unlock').waitFor();
+    await audit(page, width, 'Native unlock');
+    await control('Unlock').press('Enter');
+    await nav('Your bleib').waitFor();
+    assert.equal(page.url(), ownerPage);
+    assert.equal((await fetch(origin + '/')).status, 404);
     assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true);
-    await audit(page, width, 'Unlock');
-    await page.getByLabel('Passphrase').fill(phrase);
-    await page.getByRole('button', { name: 'Unlock', exact: true }).click();
-    await page.getByRole('heading', { name: 'Your notes' }).waitFor();
-    const handoffContext = await browser.newContext();
-    try {
-      const opener = await handoffContext.newPage();
-      await opener.goto(await callOwner(home, { action: 'ui' }));
-      await opener.getByRole('heading', { name: 'Your notes' }).waitFor();
-      assert.equal(opener.url(), origin + '/');
-      handoffs++;
-    } finally {
-      await handoffContext.close();
-    }
-    const codeContext = await browser.newContext({ viewport: { width, height: 900 }, colorScheme });
-    try {
-      const opener = await codeContext.newPage();
-      const { url, code } = await callOwner(home, { action: 'ui', browserCode: true });
-      await opener.goto(url);
-      await audit(opener, width, 'One-time browser code');
-      await opener.getByLabel('One-time browser code').fill(code);
-      await opener.getByRole('button', { name: 'Open Wallet' }).click();
-      await opener.getByRole('heading', { name: 'Your notes' }).waitFor();
-      assert.equal(opener.url(), origin + '/');
-      codeHandoffs++;
-    } finally {
-      await codeContext.close();
-    }
+
     await wallet.importWorkspace(fixture, 'openclaw');
+    await nav('AIs and tools').click();
+    await page.getByRole('heading', { name: 'Claude Code' }).waitFor();
+    await audit(page, width, 'Detected tools');
+    const tool = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Claude Code', exact: true }) }).last();
+    await tool.getByRole('button', { name: 'Connect', exact: true }).click();
+    await dialog().getByRole('combobox', { name: 'Where' }).selectOption('provider');
+    await dialog().getByLabel('Provider name').waitFor();
+    await audit(page, width, 'Tool destination confirmation');
+    await pop('Cancel').click();
 
-    await page.getByRole('link', { name: 'Connect Tools' }).click();
-    await page.getByRole('button', { name: 'Connect Claude Code' }).waitFor();
-    await audit(page, width, 'Detected tools and destination confirmation');
-    await page.getByRole('link', { name: 'Recovery', exact: true }).click();
-    await page.getByRole('button', { name: 'Export Recovery Kit' }).waitFor();
-    await audit(page, width, 'System recovery export');
-
-    await page.getByRole('link', { name: 'Rules' }).click();
-    await page.getByLabel('Write a rule in your own words').fill('Never share health with hosted models');
-    await page.getByRole('button', { name: 'Review Rule' }).click();
-    await page.getByText('Block health for hosted models.').waitFor();
+    await page.getByText('More sharing settings', { exact: true }).click();
+    await page.getByLabel('Sharing rule').selectOption('hosted');
+    await control('Review rule').click();
+    await page.getByText('Share health only on this device.', { exact: true }).waitFor();
     assert.equal((await wallet.rules()).length, 0);
     await audit(page, width, 'Rule preview');
-    await page.getByRole('button', { name: 'Save Rule' }).click();
+    await pop('Save').click();
+    await pop('Saved').waitFor();
+    await pop('Cancel').click();
 
-    const { code } = await wallet.pair('Browser agent', 'provider:Example', 'Example model');
+    const { code } = await wallet.pair('Fixture AI', 'provider:Example', 'Example model');
     const { credential } = await wallet.redeem(code);
     assert.equal((await wallet.ask(credential, { purpose: 'Plan a visit', kinds: ['health'] })).state, 'no_match');
     const request = { purpose: 'Find a visit date', kinds: ['private'], question: 'When is the dentist visit?' };
-    const pending = await wallet.ask(credential, request);
-    await page.getByRole('link', { name: 'Requests' }).click();
-    await page.getByRole('link', { name: /Browser agent/ }).click();
-    assert.equal(page.url(), pending.approve_url);
-    const approval = page.getByRole('region', { name: 'Share with Browser agent?' });
-    assert.equal(await approval.getByText('My dentist visit moved to Friday.').isVisible(), true);
-    const buttons = approval.getByRole('button');
-    assert.deepEqual(await buttons.allTextContents(), ['Allow Once', "Don't Allow"]);
-    for (const button of await buttons.all()) {
-      const { width: w, height: h } = await button.boundingBox();
-      assert.ok(w >= 44 && h >= 44, 'Approval buttons must have 44 px targets');
-      assert.equal(await button.evaluate(node => getComputedStyle(node).borderRadius), '999px');
-    }
-    await audit(page, width, 'Approval alert');
-    if (output) await page.screenshot({ path: join(output, `approval-${width}-${colorScheme}.png`), fullPage: true });
-    await buttons.first().press('Enter');
+    assert.equal((await wallet.ask(credential, request)).state, 'approval_required');
+    await nav('Sharing requests').click();
+    await control('Show').click();
+    const approval = page.getByRole('alertdialog', { name: 'Share with Fixture AI?' });
+    await approval.getByText('My dentist visit moved to Friday.', { exact: true }).waitFor();
+    await audit(page, width, 'Sensitive sharing alert');
+    await pop('Allow Once').click();
+    assert.equal((await wallet.ask(credential, request)).state, 'approval_required');
+    await dialog().getByLabel('Passphrase', { exact: true }).fill(phrase);
+    await pop('Allow Once').press('Enter');
+    const done = pop('Allowed');
+    await done.waitFor();
+    assert.equal(await done.locator('.tick path').getAttribute('pathLength'), '1');
+    assert.equal(await done.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(246, 231, 154)');
+    await pop('Cancel').click();
     const answer = await wallet.ask(credential, request);
     assert.equal(answer.content, 'My dentist visit moved to Friday.');
 
-    await page.getByRole('link', { name: 'Receipts' }).click();
-    await page.getByText(/This week 1 AI saw 1 fact/).waitFor();
-    await page.getByLabel('Agent', { exact: true }).selectOption({ label: 'Browser agent' });
+    await nav('Receipts').click();
+    await page.getByText('1 fact shared with 1 AI this week.', { exact: true }).waitFor();
+    await page.getByLabel('Who', { exact: true }).selectOption({ label: 'Fixture AI' });
     await page.getByLabel('Kind', { exact: true }).selectOption('private');
-    await page.getByRole('button', { name: 'Filter' }).click();
-    await audit(page, width, 'Filtered timeline and weekly widget');
-    if (output) await page.screenshot({ path: join(output, `timeline-${width}-${colorScheme}.png`), fullPage: true });
-    await page.getByRole('link', { name: /Browser agent/ }).click();
-    assert.equal(await page.getByText(answer.content).isVisible(), true);
-    await audit(page, width, 'Receipt detail');
-    const response = await context.request.get(`${origin}/receipts/export`);
-    assert.match(response.headers()['content-disposition'], /attachment/);
-    assert.deepEqual((await response.json()).receipts.map(item => item.receipt_id), [answer.receipt_id]);
+    await control('Filter').click();
+    await page.getByText(answer.content, { exact: true }).waitFor();
+    await page.getByText('What wasn’t shared', { exact: true }).waitFor();
+    await audit(page, width, 'Receipt and summary');
+    await control('Export receipts').click();
+    await control('Exported').waitFor();
+    const report = JSON.parse(await readFile(files['export-receipts'], 'utf8'));
+    assert.equal(report.receipts[0].receipt_id, answer.receipt_id);
+    assert.equal(report.receipts[0].content, answer.content);
 
-    await page.getByRole('link', { name: 'Notes', exact: true }).click();
-    await page.getByRole('link', { name: /Tastes/ }).click();
-    await page.getByLabel('Note', { exact: true }).fill('The new tea is mint.');
-    await page.getByRole('button', { name: 'Save Note', exact: true }).click();
-    assert.equal(await page.getByLabel('Note', { exact: true }).inputValue(), 'The new tea is mint.');
-    await audit(page, width, 'Note editor');
+    await nav('Your bleib').click();
+    await page.getByRole('button', { name: 'Edit · Tastes' }).click();
+    await dialog().getByLabel('Memory', { exact: true }).fill('The new tea is mint. <script>not markup</script>');
+    await audit(page, width, 'Memory editor');
+    await pop('Save').click();
+    await pop('Saved').waitFor();
+    await pop('Cancel').click();
+    await page.getByRole('button', { name: 'Edit · Tastes' }).click();
+    assert.match(await dialog().getByLabel('Memory', { exact: true }).inputValue(), /<script>not markup<\/script>/);
+    await pop('Delete').click();
+    await control('Undo').click();
+    await page.getByRole('button', { name: 'Edit · Tastes' }).waitFor();
 
     await wallet.propose(credential, { kind: 'preferences', content: 'I prefer mint tea.', reason: 'Use it for the next menu.' });
-    await page.getByRole('link', { name: 'Suggestions' }).click();
-    await page.getByLabel('Copied from').selectOption('Claude');
-    await page.getByLabel('Memory text').fill('- I prefer chamomile tea.\n- My dentist is nearby.');
-    await page.getByRole('button', { name: 'Add to Review' }).click();
-    const queue = page.getByRole('listitem').filter({ hasText: 'Use it for the next menu.' });
-    const pasted = page.getByRole('listitem').filter({ hasText: 'I prefer chamomile tea.' });
-    await pasted.getByRole('button', { name: 'Save', exact: true }).click();
+    await nav('Review').click();
+    await control('Paste memories').click();
+    await dialog().getByLabel('From').selectOption('Claude');
+    await dialog().getByLabel('Paste memories').fill('- I prefer chamomile tea.\n- My dentist is nearby.');
+    await pop('Save').click();
+    await pop('Saved').waitFor();
+    await pop('Cancel').click();
+    const proposal = text => page.locator('section').filter({ hasText: text });
+    await proposal('I prefer chamomile tea.').getByRole('button', { name: 'Keep', exact: true }).click();
     await audit(page, width, 'Review queue');
-    await queue.getByRole('link', { name: 'Edit', exact: true }).click();
-    await page.getByLabel('Title', { exact: true }).fill('Tea for the next menu');
+    await proposal('Use it for the next menu.').getByRole('button', { name: 'Edit', exact: true }).click();
+    await dialog().getByLabel('Title', { exact: true }).fill('Tea for the next menu');
     await audit(page, width, 'Proposal editor');
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await page.getByRole('listitem').filter({ hasText: 'My dentist is nearby.' }).getByRole('button', { name: 'Not Now' }).click();
-    assert.equal((await wallet.entries()).filter(note => note.ownerOnly).length, 2);
+    await pop('Keep').click();
+    await pop('Saved').waitFor();
+    await pop('Cancel').click();
+    await proposal('My dentist is nearby.').getByRole('button', { name: 'Discard', exact: true }).click();
+    await proposal('My dentist is nearby.').getByRole('button', { name: 'Discarded', exact: true }).waitFor();
     assert.equal((await wallet.proposals()).length, 0);
 
-    await page.getByRole('link', { name: 'Access' }).click();
-    await page.getByRole('checkbox', { name: 'Preferences', exact: true }).check();
-    await page.getByRole('button', { name: 'Save Privacy Choices' }).click();
-    assert.deepEqual(await wallet.privateKinds(), ['preferences']);
-    await audit(page, width, 'Agent access');
-    await page.getByRole('button', { name: 'Revoke Agent' }).click();
+    await nav('AIs and tools').click();
+    await page.getByRole('checkbox', { name: 'Automatic', exact: true }).check();
+    await page.getByText('Automatic', { exact: true }).last().waitFor();
+    await control('Disconnect').click();
+    await control('Disconnected').waitFor();
     assert.equal((await wallet.status(credential)).state, 'denied');
+    await audit(page, width, 'AI access');
+
+    await nav('Settings').click();
+    await control('Show recovery kit').waitFor();
+    await audit(page, width, 'Settings and recovery');
+    await control('Export everything').click();
+    await control('Exported').waitFor();
+    assert.match(await readFile(files['export-all'], 'utf8'), /Tastes|The new tea is mint/);
+    await control('Create encrypted backup').click();
+    await control('Backup verified').waitFor();
+    assert.match((await readFile(files.backup)).toString(), /^age-encryption.org\/v1/);
+    await control('Delete everything').click();
+    await audit(page, width, 'Typed deletion confirmation');
+    assert.ok(await pop('Delete everything').isDisabled());
+    await dialog().getByLabel('Type DELETE EVERYTHING').fill('DELETE EVERYTHING');
+    await dialog().getByLabel('Passphrase').fill(phrase);
+    await pop('Delete everything').click();
+    await control('Unlock').waitFor();
+    await control('Unlock').press('Enter');
+    await nav('Your bleib').click();
+    await page.getByText('Your memories will appear here.', { exact: true }).waitFor();
+    workflows++;
     console.log(`${width}px · ${colorScheme} · passed`);
   } finally {
     await context.close();
@@ -167,6 +207,7 @@ async function check(browser, width, colorScheme) {
   }
 }
 
+execFileSync('npm', ['run', 'build'], { cwd: fileURLToPath(extension), stdio: 'inherit' });
 const executablePath = process.env.BLEIB_BROWSER_EXECUTABLE || undefined;
 const browser = await chromium.launch({
   executablePath, headless: true, args: executablePath ? ['--no-sandbox', '--disable-dev-shm-usage'] : [],
@@ -175,7 +216,7 @@ try {
   for (const width of [360, 1280]) {
     for (const colorScheme of ['light', 'dark']) await check(browser, width, colorScheme);
   }
-  console.log(`Chromium ${browser.version()} · ${audits} axe audits · ${handoffs} private-file handoffs · ${codeHandoffs} one-time code handoffs · 0 violations`);
+  console.log(`Chromium ${browser.version()} · ${audits} axe audits · ${workflows} desktop renderer workflows · 0 violations`);
 } finally {
   await browser.close();
 }

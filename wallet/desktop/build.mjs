@@ -15,6 +15,13 @@ const app = platform === 'darwin' ? join(root, 'bleib.app/Contents') : join(root
 const resources = platform === 'darwin' ? join(app, 'Resources') : join(app, 'resources');
 await mkdir(resources, { recursive: true });
 await cp(join(wallet, 'dist'), join(resources, 'dist'), { recursive: true });
+const extension = resolve(wallet, '../extension');
+execFileSync('npm', ['run', 'build'], { cwd: extension, stdio: 'inherit' });
+const ownerAssets = join(resources, 'owner');
+await mkdir(ownerAssets, { recursive: true });
+for (const name of ['owner.html', 'owner.js', 'design.css', 'owner.css']) {
+  await cp(join(extension, 'dist/chrome', name), join(ownerAssets, name));
+}
 await cp(join(wallet, 'package.json'), join(resources, 'package.json'));
 await cp(join(wallet, 'package-lock.json'), join(resources, 'package-lock.json'));
 execFileSync('npm', ['ci', '--omit=dev', '--ignore-scripts'], { cwd: resources, stdio: 'inherit' });
@@ -25,8 +32,10 @@ if (platform === 'darwin') {
   await mkdir(join(app, 'MacOS'));
   await writeFile(join(app, 'MacOS/bleib'), launcher, { mode: 0o755 });
   execFileSync('swiftc', [join(wallet, 'desktop/keychain.swift'), '-o', join(resources, 'bleib-keychain')]);
+  execFileSync('swiftc', [join(wallet, 'desktop/owner.swift'), '-o', join(resources, 'bleib-owner')]);
   await writeFile(join(app, 'Info.plist'), `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.bleib.wallet</string><key>CFBundleName</key><string>bleib</string><key>CFBundleExecutable</key><string>bleib</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>0.1.0</string></dict></plist>`);
 } else {
+  await cp(join(wallet, 'desktop/owner.py'), join(resources, 'owner.py'));
   await writeFile(join(app, 'bleib'), launcher, { mode: 0o755 });
   await writeFile(join(root, 'bleib.desktop'), `[Desktop Entry]\nType=Application\nName=bleib\nExec="${join(app, 'bleib')}"\nTerminal=false\nCategories=Utility;Security;\n`, { mode: 0o755 });
   const staging = join(root, 'package');
@@ -41,7 +50,7 @@ if (platform === 'darwin') {
 Version: 0.1.0
 Architecture: ${architecture}
 Maintainer: bleib <hello@rouxdutoit.com>
-Depends: libc6, libgcc-s1, libstdc++6, zenity, libsecret-tools, xdg-utils
+Depends: libc6, libgcc-s1, libstdc++6, zenity, libsecret-tools, xdg-utils, python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1
 Description: Encrypted local AI memory wallet
 `);
   execFileSync('dpkg-deb', ['--root-owner-group', '--build', staging, join(root, 'bleib-wallet.deb')], { stdio: 'inherit' });

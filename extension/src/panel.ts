@@ -51,6 +51,7 @@ async function options() {
   const connect = button(copy.connect, async () => {
     const result = await send({ action: 'connect' });
     if (result.state !== 'opened') { output.textContent = statusText(result.state); return; }
+    output.textContent = copy.connectPending;
     clearInterval(polling);
     polling = setInterval(() => {
       void send({ action: 'connection' }).then(result => {
@@ -141,9 +142,9 @@ async function fill() {
     resultPanel.replaceChildren();
     const result = await send({ action: 'preview', language, question: question.value.trim() });
     if (version !== revision) return;
-    if (result.state === 'approval_required' && result.approve_url) {
+    if (result.state === 'approval_required' && result.grant_request_id) {
       output.textContent = copy.approval;
-      resultPanel.append(actions(action('approve', copy.request, output, { url: result.approve_url }, true),
+      resultPanel.append(actions(action('approve', copy.request, output, { id: result.grant_request_id }, true),
         button(copy.check, showPreview)));
     } else if (result.state === 'preview' && result.content && result.ticket) {
       const preview = exactDraft(result.content + '\n' + question.value.trim(), name, result.ticket, output,
@@ -184,7 +185,7 @@ async function openPanel() {
     app.querySelector('h1')?.focus();
   }, true);
   app.append(card(element('h1', copy.consentTitle), element('p', copy.consentRead), element('p', copy.consentLocal), element('p', copy.consentFill),
-    actions(allow), output));
+    actions(allow, action('wallet', copy.wallet, output)), output));
   if (!document.body.classList.contains('popup')) {
     app.classList.add('stack');
     app.append(...sites.map(site => memoryGuide(site)));

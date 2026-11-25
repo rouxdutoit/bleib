@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,8 +7,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { browserCredential, type BrowserCommand } from '../src/browser-memory.js';
 import { callBrowser, callOwner, startDaemon } from '../src/daemon.js';
 import { prepareKit } from '../src/store.js';
-import { handoff } from './owner-handoff.js';
-import type { BrowserCode } from '../src/owner-handoff.js';
 
 const pass = 'offline browser fixture passphrase';
 const caller = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/';
@@ -42,7 +40,7 @@ afterEach(async () => {
 type Result = { state: string; credential: string; content: string; ticket: string; grant_request_id: string };
 const ipc = (input: BrowserCommand) => callBrowser(home, 'credential' in input
   ? { ...input, credential: browserCredential(input.credential, 'site' in input ? input.site : 'chatgpt') } : input) as Promise<Result>;
-const pair = async () => (await ipc({ action: 'pair', code: await daemon.wallet.pairBrowser() })).credential;
+const pair = () => daemon.wallet.connectBrowser(() => true);
 const preview = (credential: string, site: 'claude' | 'gemini' = 'claude') =>
   ipc({ action: 'preview', site, credential, ask: { question: 'Plan a flight and find a window seat' } });
 const release = (credential: string, ticket: string, site: 'claude' | 'gemini' = 'claude') =>
@@ -87,7 +85,7 @@ describe('local extension boundary', () => {
     const real = await runHost(command);
     expect(real.code).toBe(0);
     expect(real.stdout.readUInt32LE()).toBe(real.stdout.length - 4);
-    expect(framed(real.stdout)).toMatchObject({ state: 'online', origin: daemon.origin });
+    expect(framed(real.stdout)).toMatchObject({ state: 'online' });
     expect((await runHost(command, [caller, 'chrome-extension://pppppppppppppppppppppppppppppppp/'])).stdout).toHaveLength(0);
     expect(framed((await runHost(command, [caller, caller], 0xffffffff)).stdout)).toMatchObject({ state: 'invalid' });
     const firefox = ['bleib@bleib.dev', '/example/dev.bleib.wallet.json', 'bleib@bleib.dev'];
@@ -100,16 +98,11 @@ describe('local extension boundary', () => {
     expect(response.status).toBe(404);
   });
 
-  it('separates typed pairing codes, consumes them once and expires abandoned codes', async () => {
-    const code = await daemon.wallet.pairBrowser();
-    await expect(callOwner(home, { action: 'redeem', code })).rejects.toThrow('invalid');
-    const attempts = await Promise.all([ipc({ action: 'pair', code }), ipc({ action: 'pair', code })]);
-    expect(attempts.map(item => item.state).sort()).toEqual(['invalid_code', 'paired']);
-    const ordinary = await daemon.wallet.pair('Agent', 'local');
-    expect(await ipc({ action: 'pair', code: ordinary.code })).toMatchObject({ state: 'invalid_code' });
-    const stale = await daemon.wallet.pairBrowser();
-    now += 11 * 60_000;
-    expect(await ipc({ action: 'pair', code: stale })).toMatchObject({ state: 'invalid_code' });
+  it('rejects retired browser codes while preserving one-use tool credentials', async () => {
+    const tool = await daemon.wallet.pair('Tool', 'local');
+    expect(framed((await runHost({ action: 'pair', code: tool.code })).stdout)).toMatchObject({ state: 'invalid' });
+    expect(await callOwner(home, { action: 'redeem', code: tool.code })).toMatchObject({ credential: expect.any(String) });
+    await expect(callOwner(home, { action: 'redeem', code: tool.code })).rejects.toThrow('invalid');
   });
 
   it('requires owner consent for each destination, receipts exact text and consumes a preview once', async () => {
@@ -123,7 +116,7 @@ describe('local extension boundary', () => {
     expect(await release(credential, shown.ticket)).toMatchObject({ state: 'released', content: shown.content });
     expect(await release(credential, shown.ticket)).toMatchObject({ state: 'stale' });
     const [receipt] = await daemon.wallet.receipts();
-    expect(receipt).toMatchObject({ content: shown.content, destination: 'provider:Claude', agent: 'Claude (browser)' });
+    expect(receipt).toMatchObject({ content: shown.content, destination: 'provider:Claude', agent: 'Claude' });
     expect(await daemon.wallet.verifyReceipts()).toMatchObject({ count: 1 });
     expect((await preview(credential, 'gemini')).state).toBe('approval_required');
   });
@@ -149,7 +142,7 @@ describe('local extension boundary', () => {
     await expect(release(credential, failing.ticket)).rejects.toThrow('could not complete');
     await daemon.wallet.unlock(pass);
     expect(await daemon.wallet.receipts()).toHaveLength(0);
-    await daemon.wallet.revoke('Claude (browser)');
+    await daemon.wallet.revoke('Claude');
     expect(await preview(credential)).toMatchObject({ state: 'denied' });
     expect(await preview(credential, 'gemini')).toMatchObject({ state: 'approval_required' });
   });
@@ -165,55 +158,22 @@ describe('local extension boundary', () => {
     expect(await preview(credential)).toMatchObject({ state: 'no_match' });
   });
 
-  it('puts the browser ticket in a private one-use file and rejects cross-site redemption', async () => {
-    const { file, token, redeem } = await handoff(home, daemon.origin);
-    expect(file.protocol).toBe('file:');
-    expect(file.href).not.toContain(token);
-    expect((await stat(file)).mode & 0o777).toBe(0o600);
-    const blocked = await redeem({ 'Sec-Fetch-Site': 'cross-site' });
-    expect(blocked.status).toBe(403);
-    expect((await fetch(daemon.origin + '/open/' + token)).status).toBe(404);
-    const direct = await redeem();
-    expect(direct.status).toBe(303);
-    expect(direct.headers.get('set-cookie')).toContain('HttpOnly');
-    expect(direct.headers.get('referrer-policy')).toBe('no-referrer');
-    await expect(stat(file)).rejects.toMatchObject({ code: 'ENOENT' });
-    expect((await redeem()).headers.get('set-cookie')).toBeNull();
-  });
-
-  it('expires pending browser handoffs and clears them on wallet lock', async () => {
-    const expired = await handoff(home, daemon.origin);
-    now += 60_001;
-    expect((await expired.redeem()).headers.get('set-cookie')).toBeNull();
-    const locked = await handoff(home, daemon.origin);
-    await daemon.wallet.lock();
-    await daemon.wallet.unlock(pass);
-    expect((await locked.redeem()).headers.get('set-cookie')).toBeNull();
-  });
-
-  it('redeems a private browser code only once by same-origin POST and expires unused codes', async () => {
-    const issue = () => callOwner(home, { action: 'ui', browserCode: true }) as Promise<BrowserCode>;
-    const handoff = await issue();
-    expect(handoff.url).toBe(daemon.origin + '/open');
-    const page = await fetch(handoff.url);
-    expect(page.headers.get('set-cookie')).toBeNull();
-    expect(await page.text()).not.toContain(handoff.code);
-
-    const redeem = ({ url, code }: BrowserCode, headers: Record<string, string> = {}) => fetch(url, {
-      method: 'POST', redirect: 'manual',
-      headers: { Origin: daemon.origin, 'Content-Type': 'application/x-www-form-urlencoded', ...headers },
-      body: new URLSearchParams({ code: code.toLowerCase().replaceAll('-', ' ') }),
-    });
-    expect((await redeem(handoff, { 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403);
-    const opened = await redeem(handoff);
-    expect(opened.status).toBe(303);
-    expect(opened.headers.get('set-cookie')).toContain('HttpOnly');
-    expect((await redeem(handoff)).status).toBe(400);
-    const expiring = await issue();
-    now += 60_001;
-    expect((await redeem(expiring)).status).toBe(400);
-    const locked = await issue();
-    await daemon.wallet.lock();
-    expect((await redeem(locked)).headers.get('set-cookie')).toBeNull();
+  it('issues owner sessions via native framing and never accepts provider credentials as owner proof', async () => {
+    const credential = await pair();
+    const owner = (command: unknown, session?: string, browsers?: string[]) =>
+      runHost({ action: 'owner', command, session }, browsers).then(result => framed(result.stdout));
+    expect(await owner({ action: 'entries' })).toMatchObject({ state: 'owner_locked' });
+    expect(await owner({ action: 'entries' }, browserCredential(credential, 'claude'))).toMatchObject({ state: 'owner_locked' });
+    const opened = await owner({ action: 'unlock', passphrase: pass });
+    expect(opened).toMatchObject({ state: 'owner_ok', value: { session: expect.any(String) } });
+    const { session } = (opened as unknown as { value: { session: string } }).value;
+    expect(await owner({ action: 'entries' }, session)).toMatchObject({ state: 'owner_ok', value: { items: [] } });
+    expect(await owner({ action: 'entries' }, session,
+      ['bleib@bleib.dev', '/tmp/example.json', 'bleib@bleib.dev'])).toMatchObject({ state: 'owner_locked' });
+    expect(await owner({ action: 'backup', path: '/tmp/untrusted-file.age', passphrase: pass }, session)).toMatchObject({ state: 'denied' });
+    expect(framed((await runHost({ action: 'owner-restore', language: 'en' })).stdout)).toMatchObject({ state: 'restore_new' });
+    await callOwner(home, { action: 'lock' });
+    await callOwner(home, { action: 'unlock', passphrase: pass });
+    expect(await owner({ action: 'entries' }, session)).toMatchObject({ state: 'owner_locked' });
   });
 });

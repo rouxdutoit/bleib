@@ -1,6 +1,6 @@
 import { german } from './copy';
 import { card } from './cards';
-import { element } from './elements';
+import { button, element } from './elements';
 import { destination, providers, visible, type Site } from './providers';
 
 const settings = {
@@ -65,19 +65,22 @@ export function memoryState(site: Site, root: Document = document): MemoryState 
   return 'off';
 }
 
-export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImport = false) {
+export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImport = false,
+  language = german ? 'de' : 'en', openInDesktop?: () => Promise<void>) {
+  const de = language === 'de';
   const name = providers[site].name;
-  const title = german ? `Memory in ${name} ausschalten?` : `Turn off Memory in ${name}?`;
-  const intro = element('p', german ? 'Deine Erinnerungen sind in deinem bleib.' : 'Your memories are in your bleib.');
+  const title = de ? `Memory in ${name} ausschalten?` : `Turn off Memory in ${name}?`;
+  const intro = element('p', de ? 'Deine Erinnerungen sind in deinem bleib.' : 'Your memories are in your bleib.');
   const steps = element('ol', '', 'memory-steps');
-  steps.append(...settings[site].steps.map(step => element('li', step[german ? 1 : 0])));
-  const status = element('p', state === 'on' ? (german ? 'Memory ist eingeschaltet.' : 'Memory is on.')
-    : state === 'off' ? (german ? 'Memory ist ausgeschaltet.' : 'Memory is off.')
-    : (german ? 'Schau in den Einstellungen von ' + name + ' nach, ob Memory noch an ist.' : `Check ${name}’s settings to see if Memory is on.`), 'secondary');
+  steps.append(...settings[site].steps.map(step => element('li', step[de ? 1 : 0])));
+  const status = element('p', state === 'on' ? (de ? 'Memory ist eingeschaltet.' : 'Memory is on.')
+    : state === 'off' ? (de ? 'Memory ist ausgeschaltet.' : 'Memory is off.')
+    : (de ? 'Schau in den Einstellungen von ' + name + ' nach, ob Memory noch an ist.' : `Check ${name}’s settings to see if Memory is on.`), 'secondary');
   status.setAttribute('role', 'status');
-  const link = element('a', german ? `${name}-Einstellungen öffnen` : `Open ${name} settings`, 'action');
+  const link = element('a', de ? `${name}-Einstellungen öffnen` : `Open ${name} settings`, 'action');
   link.href = FIXTURE_ORIGIN ? `${FIXTURE_ORIGIN}/${site}${settings[site].path}` : providers[site].origin + settings[site].path;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
-  return card(title, ...(afterImport ? [intro] : []), steps, status, link);
+  return card(title, ...(afterImport ? [intro] : []), steps, status,
+    openInDesktop ? button(link.textContent!, openInDesktop) : link);
 }

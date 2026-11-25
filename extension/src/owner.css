@@ -1,0 +1,39 @@
+.owner { min-block-size: 100vh; }
+.owner main { inline-size: min(100%, 62rem); padding: clamp(16px, 4vw, 48px); }
+.owner header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.owner-logo { gap: 10px; display: flex; align-items: center; font-weight: 700; font-size: 23px; letter-spacing: -.03em; }
+.owner-logo .brand-mark { inline-size: 34px; block-size: 34px; border-radius: 10px; }
+.owner-logo svg { inline-size: 18px; block-size: 19px; }
+.owner nav { display: flex; flex-wrap: wrap; gap: 6px; padding-block: 8px; border-block: 1px solid var(--line); }
+.owner nav button { background: transparent; }
+.owner nav button[aria-current="page"] { background: var(--label); color: var(--action-text); }
+.owner .workspace { display: grid; gap: 16px; margin-block-start: 8px; }
+.owner .workspace > p { max-inline-size: 65ch; }
+.owner h1 { font-size: clamp(28px, 5vw, 42px); }
+.owner h3 { margin: 0; font-size: 17px; }
+.owner .card { padding: clamp(16px, 3vw, 24px); gap: 12px; }
+.owner .memory-group { display: grid; gap: 6px; }
+.owner .memory-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; }
+.owner .memory-row + .memory-row { border-block-start: 1px solid var(--line); padding-block-start: 6px; }
+.owner .memory-name { flex: 1 1 14rem; overflow-wrap: anywhere; }
+.owner .lock-card { max-inline-size: 30rem; inline-size: 100%; margin: clamp(16px, 8vh, 84px) auto; }
+.owner .unlock-locale { justify-content: end; }
+.owner .unlock-locale select { inline-size: auto; }
+.owner .notice { margin-block: 4px; }
+.owner .receipt-filters { align-items: end; }
+.owner [role="alert"]:empty, .owner [role="status"]:empty { display: none; }
+.owner dialog { padding: 0; border: 1px solid var(--line); inline-size: min(calc(100vw - 24px), 36rem); max-block-size: 90vh;
+  border-radius: 24px; background: var(--card); color: var(--label); box-shadow: var(--shadow); }
+.owner dialog::backdrop { background: #0008; }
+.owner dialog .card { border: 0; }
+.owner textarea { color: var(--label); background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+  font: inherit; padding: 8px 12px; inline-size: 100%; resize: vertical; }
+.owner details > summary { cursor: pointer; min-block-size: 44px; padding-block: 10px; font-weight: 650; }
+.owner details > .stack { padding-block-end: 12px; }
+.owner dl { display: grid; grid-template-columns: minmax(min-content, 6rem) minmax(0, 1fr); gap: 6px 12px; margin: 0; }
+.owner dt { font-weight: 650; }
+.owner dd { min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
+.owner .status-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.owner .status-banner:empty { display: none; }
+.owner .dish { min-inline-size: 0; overflow-wrap: anywhere; }
+.owner a:focus-visible, .owner button:focus-visible { outline-offset: 3px; }

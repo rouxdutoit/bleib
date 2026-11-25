@@ -233,6 +233,20 @@ test('both production manifests use only the three site grants and bundled code'
   }
 });
 
+test('packages a dedicated owner document with only local assets for both browsers', async () => {
+  for (const browser of ['chrome', 'firefox']) {
+    const root = new URL(`../dist/${browser}/`, import.meta.url);
+    const page = await readFile(new URL('owner.html', root), 'utf8');
+    assert.match(page, /script-src 'self'/);
+    assert.match(page, /<script defer src="owner\.js"><\/script>/);
+    assert.match(page, /href="owner\.css"/);
+    assert.doesNotMatch(page, /(?:src|href)="https?:/);
+    const manifest = JSON.parse(await readFile(new URL('manifest.json', root), 'utf8'));
+    assert.match(manifest.content_security_policy.extension_pages, /frame-ancestors 'none'/);
+    assert.notEqual(manifest.action.default_popup, 'owner.html');
+  }
+});
+
 test('provider consent serializes registration, withdrawal and re-consent', async t => {
   const settings = { 'muted:claude': true };
   const calls = [];

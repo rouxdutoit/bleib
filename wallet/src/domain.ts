@@ -7,13 +7,6 @@ export const kinds = [
   'activities', 'health', 'finances', 'relationships', 'credentials', 'private',
 ] as const;
 export type Kind = (typeof kinds)[number];
-export const labels: Record<Kind, string> = {
-  identity: 'About you', contact: 'Contact details', preferences: 'Preferences',
-  work: 'Work and projects', education: 'Education and skills', location: 'Places',
-  schedule: 'Plans and appointments', activities: 'Activities and interests',
-  health: 'Health', finances: 'Finances', relationships: "Other people’s private details",
-  credentials: 'Credentials', private: 'Unsorted private notes',
-};
 export const sensitiveKind = (kind: Kind) =>
   ['health', 'finances', 'relationships', 'location', 'contact', 'identity', 'credentials', 'private'].includes(kind);
 
@@ -84,6 +77,7 @@ export interface Agent {
   revoked: boolean;
   browserSite?: BrowserSite;
   browserCredentialVersion?: 2;
+  browserConsentWithdrawn?: true;
   introduced?: { destination: string; time: string };
 }
 export interface Scope { agentId: string; kind: Kind; destination: string; purpose?: string }
@@ -111,6 +105,7 @@ export interface Approval extends Preview {
   agentName: string;
   destination: Destination;
   ask: Ask;
+  ownerTask?: string;
   needed: Kind[];
   request: string;
   fingerprint: string;
@@ -140,6 +135,7 @@ export interface Receipt {
   content: string;
   content_digest: string;
   sensitive_kinds?: Kind[];
+  not_shared_kinds?: Kind[];
   skipped?: SkippedFact[];
   entries: EntryRef[];
   prev_hash: string | null;
@@ -149,7 +145,7 @@ export type ToolReply =
   | { state: 'locked' | 'denied' | 'unavailable' }
   | { state: 'no_match'; constraints?: string[] }
   | { state: 'ready'; agent: string; destination: string; kinds: readonly Kind[] }
-  | { state: 'approval_required'; grant_request_id: string; approve_url: string; fresh?: boolean }
+  | { state: 'approval_required'; grant_request_id: string; fresh?: boolean }
   | { state: 'released'; receipt_id: string; content: string; constraints?: string[] }
   | { state: 'proxy_ready'; reference: string; constraints?: string[] }
   | { state: 'proposal_pending'; proposal_id: string };

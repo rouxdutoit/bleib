@@ -5,9 +5,9 @@ import {
   askSchema, canonical, credentialPattern, destination, equal, kinds, kindSchema, normalize,
   proposeSchema, secret, sensitiveKind, sha256, UserError,
 } from './domain.js';
-import type { Agent, Approval, Ask, Destination, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, Scope, ToolReply } from './domain.js';
+import type { Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, Scope, ToolReply } from './domain.js';
 import { formatMemory, maxMemoryBytes, project, readWorkspace, splitMarkdown, type ImportDialect } from './memory.js';
-import { recover, recoveryKit, Store } from './store.js';
+import { recover, recoveryKit, Store, verifyPassphrase } from './store.js';
 import { classifyMemory, splitPastedMemory, type MemoryApp } from './paste.js';
 import { blocked, constraints, parseRule } from './policy.js';
 import { exportReceipts } from './receipt-export.js';
@@ -70,7 +70,7 @@ export function proposalTitle(item: Proposal) {
     .slice(0, 80) || 'Suggested note';
 }
 
-type OwnerGuard = () => boolean;
+type OwnerGuard = () => boolean | Promise<boolean>;
 
 type CommitHook = NonNullable<Parameters<typeof Store.unlock>[2]>;
 
@@ -79,9 +79,13 @@ export class Wallet {
   #references = new Map<string, Reference>();
   #browserPreviews = new Map<string, BrowserPreview>();
   #captureOffers = new Map<string, { agentId: string; digest: string; expires: number }>();
+  #deletionUndo = new Map<string, { entry: Entry; expires: number }>();
   #queue = Promise.resolve();
   #deadline = 0;
   #timer?: NodeJS.Timeout;
+  #verificationPending = false;
+  #verificationFailures = 0;
+  #verifyAfter = 0;
 
   constructor(readonly home: string, private readonly origin: string, private readonly options: {
     idleMs: number;
@@ -124,16 +128,47 @@ export class Wallet {
     this.#references.clear();
     this.#browserPreviews.clear();
     this.#captureOffers.clear();
+    this.#deletionUndo.clear();
     this.options.onLock?.();
   }
 
-  unlock(passphrase: string) {
-    return this.serial(async () => {
-      const state = await Store.unlock(this.home, passphrase, this.options.beforeCommit);
-      if (this.#state) { state.close(); this.touch(); return; }
-      this.#state = state;
-      this.touch();
-    });
+  private async verify<T>(work: () => Promise<T>) {
+    if (this.#verifyAfter > this.now()) throw new UserError('Wait a moment before trying again.');
+    try {
+      const result = await work();
+      this.#verificationFailures = 0;
+      this.#verifyAfter = 0;
+      return result;
+    } catch (error) {
+      this.#verificationFailures++;
+      this.#verifyAfter = this.now() + Math.min(60_000, 1000 * 2 ** Math.min(this.#verificationFailures - 1, 6));
+      throw error;
+    }
+  }
+
+  async unlock<T = undefined>(passphrase: string, activated?: () => T) {
+    if (this.#verificationPending) throw new UserError('Wait for your current unlock attempt to finish.');
+    this.#verificationPending = true;
+    try {
+      return await this.serial(async () => {
+        const state = await this.verify(() => Store.unlock(this.home, passphrase, this.options.beforeCommit));
+        if (this.#state) state.close();
+        else this.#state = state;
+        this.touch();
+        return activated?.();
+      });
+    } finally {
+      this.#verificationPending = false;
+    }
+  }
+
+  fresh(passphrase: string | undefined, authorize?: OwnerGuard): OwnerGuard {
+    return async () => {
+      if (!passphrase) throw new UserError('Confirm this action with your passphrase.');
+      if (authorize && !await authorize()) return false;
+      await this.verify(() => verifyPassphrase(this.home, passphrase));
+      return Boolean(this.#state && this.#deadline > this.now() && (!authorize || await authorize()));
+    };
   }
 
   exportRecovery(passphrase: string, authorize?: OwnerGuard) {
@@ -141,8 +176,8 @@ export class Wallet {
   }
 
   lock(authorize?: OwnerGuard) {
-    return this.serial(() => {
-      if (authorize && !authorize()) throw new UserError('Unlock the wallet first.');
+    return this.serial(async () => {
+      if (authorize && !await authorize()) throw new UserError('Unlock the wallet first.');
       this.close();
     });
   }
@@ -166,8 +201,8 @@ export class Wallet {
   }
 
   private owner<T>(action: (state: Store, now: number) => Promise<T> | T, authorize?: OwnerGuard) {
-    return this.serial(() => {
-      if (!this.#state || (authorize && !authorize())) throw new UserError('Unlock the wallet first.');
+    return this.serial(async () => {
+      if (!this.#state || (authorize && !await authorize())) throw new UserError('Unlock the wallet first.');
       this.touch();
       return action(this.#state, this.now());
     });
@@ -222,7 +257,7 @@ export class Wallet {
     }, authorize);
   }
 
-  pair(name: string, place: string, model?: string, protocol?: ProxyProtocol) {
+  pair(name: string, place: string, model?: string, protocol?: ProxyProtocol, authorize?: OwnerGuard) {
     return this.owner(async (state, now) => {
       const cleanName = name.trim();
       if (!cleanName || cleanName.length > 100 || /[\p{Cc}\p{Cf}]/u.test(cleanName)) {
@@ -240,47 +275,38 @@ export class Wallet {
         expires: now + tenMinutes, used: false,
       }] });
       return { code, name: cleanName, expiresInMinutes: 10 };
-    });
-  }
-
-  pairBrowser(authorize?: OwnerGuard) {
-    return this.owner(async (store, now) => {
-      const code = secret(18);
-      await store.commit({ pairings: [{
-        id: randomUUID(), name: 'Browser extension', destination: destination('local'), codeHash: sha256(code),
-        expires: now + tenMinutes, used: false, browser: true,
-      }] });
-      return code;
     }, authorize);
   }
 
-  redeemBrowser(code: string) {
-    return this.serial(async () => {
-      const { store, pairing } = this.activePairing(code, true);
+  connectBrowser(authorize: OwnerGuard) {
+    return this.owner(async store => {
       const credential = secret();
-      const agents = (Object.keys(browserSites) as BrowserSite[]).map(site => ({
-        id: randomUUID(), name: `${browserSites[site].name} (browser)`, browserSite: site, browserCredentialVersion: 2 as const,
-        destination: destination(`provider:${browserSites[site].name}`),
-        credentialHash: sha256(browserCredential(credential, site)), revoked: false,
-      }));
-      await store.commit({ pairings: [{ ...pairing, used: true }], agents });
-      return { state: 'paired' as const, credential };
-    });
+      await store.commit({ agents: this.browserAgents(credential) });
+      return credential;
+    }, authorize);
   }
 
-  private activePairing(code: string, browser: boolean) {
+  private browserAgents(credential: string): Agent[] {
+    return (Object.keys(browserSites) as BrowserSite[]).map(site => ({
+      id: randomUUID(), name: browserSites[site].name, browserSite: site, browserCredentialVersion: 2,
+      destination: destination(`provider:${browserSites[site].name}`),
+      credentialHash: sha256(browserCredential(credential, site)), revoked: false,
+    }));
+  }
+
+  private activePairing(code: string) {
     if (!this.#state) throw new UserError('Unlock the wallet first.');
     const digest = sha256(code.trim());
     const store = this.#state;
     const pairing = [...store.pairings.values()].find(item =>
-      Boolean(item.browser) === browser && item.expires > this.now() && !item.used && equal(item.codeHash, digest));
+      !item.browser && item.expires > this.now() && !item.used && equal(item.codeHash, digest));
     if (!pairing) throw new UserError('That pairing code is invalid, expired or already used.');
     return { store, pairing };
   }
 
   redeem(code: string) {
     return this.serial(async () => {
-      const { store, pairing } = this.activePairing(code, false);
+      const { store, pairing } = this.activePairing(code);
       const credential = secret();
       const agent: Agent = {
         id: pairing.id, name: pairing.name, destination: pairing.destination,
@@ -332,7 +358,7 @@ export class Wallet {
       if (agent.destination.proxy) {
         return this.prepareReference(store, agent, ask, fingerprint, grants, now, limits);
       }
-      const receipt = this.makeReceipt(agent, ask, projection, grants, now, store.lastReceipt);
+      const receipt = this.makeReceipt(store, agent, ask, projection, grants, now, store.lastReceipt);
       await store.commit({ receipts: [receipt], grants: this.usedGrants(grants, projection, now) });
       return { state: 'released', receipt_id: receipt.receipt_id, content: receipt.content,
         ...(limits.length ? { constraints: limits } : {}) };
@@ -344,7 +370,7 @@ export class Wallet {
     const needed: Kind[] = [];
     const request = requestKey(ask);
     const fingerprint = previewKey(projection);
-    const introduced = agent.introduced?.destination === agent.destination.value;
+    const introduced = this.isAutomatic(store, agent, now);
     for (const kind of new Set(projection.releasedKinds)) {
       let grant = currentGrant(store, scopeFor(agent, kind, ask.purpose), now,
         projection.sensitiveKinds.includes(kind), request, fingerprint);
@@ -363,6 +389,32 @@ export class Wallet {
     return { grants, needed };
   }
 
+  private isAutomatic(store: Store, agent: Agent, now: number) {
+    if (agent.introduced?.destination !== agent.destination.value) return false;
+    let lastUse = Date.parse(agent.introduced.time);
+    for (const grant of store.grants.values()) {
+      if (!grant.revoked && grant.agentId === agent.id && grant.destination === agent.destination.value &&
+          grant.duration === 'automatic') lastUse = Math.max(lastUse, grant.lastUsed);
+    }
+    return now - lastUse < grantLifetime;
+  }
+
+  automatic(id: string, enabled: boolean, authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const agent = store.agents.get(id);
+      if (!agent || agent.revoked) throw new UserError('This AI is disconnected.');
+      if (enabled && ![...store.receipts.values()].some(receipt => receipt.agent_id === id && receipt.content)) {
+        throw new UserError('Share something with this AI once before turning on automatic sharing.');
+      }
+      const grants = [...store.grants.values()].filter(grant => grant.agentId === id &&
+        (enabled ? grant.duration === 'automatic' && !grant.withdrawn : !grant.revoked &&
+          (grant.duration === 'automatic' || grant.duration === 'always')));
+      await store.commit({ agents: [{ ...agent, introduced: enabled
+        ? { destination: agent.destination.value, time: new Date(now).toISOString() } : undefined }],
+      grants: grants.map(grant => ({ ...grant, revoked: !enabled, lastUsed: enabled ? now : grant.lastUsed })) });
+    }, authorize);
+  }
+
   private async requestApproval(store: Store, agent: Agent, ask: Ask, projection: Preview,
     needed: Kind[], request: string, fingerprint: string, now: number): Promise<ToolReply> {
     const pending = [...store.approvals.values()].filter(item =>
@@ -373,7 +425,8 @@ export class Wallet {
     if (pending.length >= maxPendingPerAgent) return { state: 'unavailable' };
     const approval: Approval = {
       ...projection, id: randomUUID(), agentId: agent.id, agentName: agent.name, destination: agent.destination,
-      ask, needed, request, fingerprint, expires: now + tenMinutes, decided: false,
+      ask, ...(agent.browserSite ? { ownerTask: browserReceiptPurpose(agent.browserSite, ask.question, ask.language) } : {}),
+      needed, request, fingerprint, expires: now + tenMinutes, decided: false,
     };
     await store.commit({ approvals: [approval] });
     return this.approvalReply(approval.id, true);
@@ -383,12 +436,28 @@ export class Wallet {
     return this.serial(() => {
       const store = this.#state;
       if (!store) return { state: 'locked' };
+      const hash = sha256(credential);
+      if ([...store.agents.values()].some(agent => agent.browserConsentWithdrawn && equal(agent.credentialHash, hash))) {
+        return { state: 'consent_withdrawn' };
+      }
       const sites = (Object.keys(browserSites) as BrowserSite[]).filter(site => {
-        const hash = sha256(credential);
         return [...store.agents.values()].some(agent => agent.browserSite === site && agent.browserCredentialVersion === 2 && !agent.revoked &&
           equal(agent.credentialHash, hash));
       });
       return sites.length ? { state: 'ready', sites } : { state: 'denied' };
+    });
+  }
+
+  withdrawBrowserConsent(after: () => void) {
+    return this.owner(async store => {
+      const agents = [...store.agents.values()].filter(agent => agent.browserSite && !agent.browserConsentWithdrawn);
+      const ids = new Set(agents.map(agent => agent.id));
+      await store.commit({
+        agents: agents.map(agent => ({ ...agent, revoked: true, browserConsentWithdrawn: true })),
+        approvals: [...store.approvals.values()].filter(item => ids.has(item.agentId) && !item.decided)
+          .map(item => ({ ...item, decided: true })),
+      });
+      after();
     });
   }
 
@@ -399,7 +468,7 @@ export class Wallet {
       const now = this.now();
       const projection = await projectBrowser(store, ask, now);
       if (!projection.content && projection.skipped?.length) {
-        const receipt = this.makeReceipt(agent, ask, projection, new Map(), now, store.lastReceipt);
+        const receipt = this.makeReceipt(store, agent, ask, projection, new Map(), now, store.lastReceipt);
         await store.commit({ receipts: [receipt] });
         return { state: 'no_match' } as const;
       }
@@ -442,7 +511,7 @@ export class Wallet {
         return { state: 'stale' } as const;
       }
       const { grants } = consent;
-      const receipt = this.makeReceipt(agent, ask, projection, grants, now, store.lastReceipt);
+      const receipt = this.makeReceipt(store, agent, ask, projection, grants, now, store.lastReceipt);
       await store.commit({ receipts: [receipt], grants: this.usedGrants(grants, projection, now) });
       return { state: 'released', receipt_id: receipt.receipt_id, content: receipt.content } as const;
     }, site);
@@ -585,7 +654,7 @@ export class Wallet {
   }
 
   private approvalReply(id: string, fresh = false): ToolReply {
-    return { state: 'approval_required', grant_request_id: id, approve_url: `${this.origin}/approvals/${id}`, fresh };
+    return { state: 'approval_required', grant_request_id: id, fresh };
   }
 
   private usedGrant(grant: Grant, now: number, disclosed = true): Grant {
@@ -597,7 +666,7 @@ export class Wallet {
       .map(grant => this.usedGrant(grant, now, projection.releasedKinds.includes(grant.kind)));
   }
 
-  private makeReceipt(agent: Agent, ask: Ask, projection: Preview, grants: Map<Kind, Grant>, now: number,
+  private makeReceipt(store: Store, agent: Agent, ask: Ask, projection: Preview, grants: Map<Kind, Grant>, now: number,
     previous: string | null, observed?: ObservedDestination, outboundDigest?: string): Receipt {
     const grantIds = projection.releasedKinds.map(kind => grants.get(kind)!.id);
     const body: Omit<Receipt, 'hash'> = {
@@ -607,6 +676,8 @@ export class Wallet {
       ...(observed ? { destination_host: new URL(observed.origin).host, outbound_digest: outboundDigest } : {}),
       purpose: agent.browserSite ? browserReceiptPurpose(agent.browserSite, ask.question, ask.language) : ask.purpose,
       kinds: projection.releasedKinds, grant_id: grantIds[0] ?? 'nothing-released',
+      not_shared_kinds: kinds.filter(kind => !projection.releasedKinds.includes(kind) &&
+        [...store.entries.values()].some(entry => !entry.supersededBy && entry.kind === kind)),
       grant_ids: grantIds, content: projection.content, content_digest: sha256(projection.content),
       decisions: projection.releasedKinds.map(kind => {
         const { id, duration, decidedAt } = grants.get(kind)!;
@@ -692,7 +763,7 @@ export class Wallet {
         const grants = new Map<string, Grant>();
         let previous = store.lastReceipt;
         for (const item of releases) {
-          const receipt = this.makeReceipt(agent, item.ask, item.projection, item.grants, now, previous, observed, digest);
+          const receipt = this.makeReceipt(store, agent, item.ask, item.projection, item.grants, now, previous, observed, digest);
           receipts.push(receipt);
           previous = receipt.hash;
           for (const grant of this.usedGrants(item.grants, item.projection, now)) {
@@ -757,7 +828,7 @@ export class Wallet {
     return this.owner((store, now) => summarize(store.receipts.values(), now), authorize);
   }
 
-  approve(id: string, choice: 'once' | 'always' | 'introduce' | 'no', _confirmed: boolean, authorize?: OwnerGuard) {
+  approve(id: string, choice: 'once' | 'always' | 'introduce' | 'no', _confirmed: boolean, authorize?: OwnerGuard, fresh?: OwnerGuard) {
     return this.owner(async (store, now) => {
       const approval = store.approvals.get(id);
       const agent = approval && store.agents.get(approval.agentId);
@@ -772,12 +843,16 @@ export class Wallet {
       if ((choice === 'always' || choice === 'introduce') && approval.sensitiveKinds.length) {
         throw new UserError('Allow sensitive information once for this request.');
       }
+      if (choice !== 'no' && approval.sensitiveKinds.length && fresh) {
+        if (!await fresh()) throw new UserError('Unlock the wallet first.');
+        if (approval.expires <= this.now()) throw new UserError('This request is no longer active.');
+      }
       const grants = [];
       for (const kind of approval.needed) {
         const scope = scopeFor(agent, kind, approval.ask.purpose);
         const sensitive = approval.sensitiveKinds.includes(kind);
         const existing = currentGrant(store, scope, now, sensitive, approval.request, approval.fingerprint);
-        if (existing && (existing.duration !== 'automatic' || agent.introduced?.destination === agent.destination.value)) {
+        if (existing && (existing.duration !== 'automatic' || this.isAutomatic(store, agent, now))) {
           throw new UserError('A decision already covers this request. Ask the agent to try again.');
         }
         if (choice === 'always') {
@@ -897,6 +972,47 @@ export class Wallet {
     return this.owner(store => Array.from(store.entries.values()).filter(entry => !entry.supersededBy), authorize);
   }
 
+  deleteEntry(id: string, version: number, authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const entry = store.entries.get(id);
+      if (!entry || entry.supersededBy || entry.version !== version) {
+        throw new UserError('This memory changed. Open it again before deleting.');
+      }
+      for (const [key, record] of this.#deletionUndo) {
+        if (record.expires <= now) this.#deletionUndo.delete(key);
+      }
+      const token = secret();
+      await store.commit({ removedEntries: [id] });
+      this.#deletionUndo.set(token, { entry, expires: now + tenMinutes });
+      return { token };
+    }, authorize);
+  }
+
+  undoDeletion(token: string, authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const record = this.#deletionUndo.get(token);
+      if (!record || record.expires <= now) throw new UserError('This memory can no longer be restored with Undo.');
+      const { entry } = record;
+      if (store.entries.has(entry.id) || (entry.slot && [...store.entries.values()].some(current =>
+        current.slot === entry.slot && !current.supersededBy))) {
+        throw new UserError('A newer memory already fills this place.');
+      }
+      const restored = await store.putEntry({ ...entry, version: entry.version + 1 }, await store.readEntry(entry));
+      await store.commit({ entries: [restored] });
+      this.#deletionUndo.delete(token);
+    }, authorize);
+  }
+
+  deleteEverything(passphrase: string, authorize: OwnerGuard) {
+    return this.owner(async store => {
+      try {
+        await store.erase(this.home, passphrase);
+      } finally {
+        this.close();
+      }
+    }, authorize);
+  }
+
   entry(id: string, authorize?: OwnerGuard) {
     return this.owner(async store => {
       const entry = store.entries.get(id);
@@ -932,13 +1048,19 @@ export class Wallet {
   }
 
   grants(authorize?: OwnerGuard) {
-    return this.owner((store, now) => ({
-      agents: [...store.agents.values()].filter(agent => !agent.revoked).map(({ id, name, destination }) =>
-        ({ id, name, destination })),
-      grants: [...store.grants.values()].filter(grant => !grant.revoked && !store.agents.get(grant.agentId)?.revoked &&
+    return this.owner((store, now) => {
+      const grants = [...store.grants.values()].filter(grant => !grant.revoked && !store.agents.get(grant.agentId)?.revoked &&
         (grant.duration !== 'always' || now - grant.lastUsed < grantLifetime) &&
-        (grant.duration !== 'once' || (grant.consumePreview?.expires ?? 0) > now)),
-    }), authorize);
+        (grant.duration !== 'once' || (grant.consumePreview?.expires ?? 0) > now));
+      const agents = [...store.agents.values()].filter(agent => !agent.revoked).map(agent => ({
+        id: agent.id, name: agent.name, destination: agent.destination, browserSite: agent.browserSite,
+        automatic: this.isAutomatic(store, agent, now) || grants.some(grant =>
+          grant.agentId === agent.id && grant.destination === agent.destination.value && grant.duration === 'always' &&
+          !grant.sensitive && !sensitiveKind(grant.kind) && !store.privateKinds.has(grant.kind)),
+        introduced: [...store.receipts.values()].some(receipt => receipt.agent_id === agent.id && receipt.content),
+      }));
+      return { agents, grants };
+    }, authorize);
   }
 
   proposals(authorize?: OwnerGuard) {
@@ -949,13 +1071,31 @@ export class Wallet {
     return this.owner(store => this.verified(store), authorize);
   }
 
-  exportReceipts(id?: string, authorize?: OwnerGuard) {
+  exportReceipts(id?: string, authorize?: OwnerGuard, save?: (value: ReturnType<typeof exportReceipts>) => Promise<void>) {
     return this.owner(async store => {
       const proof = await this.verified(store);
       const receipt = id ? store.receipts.get(id) : undefined;
       if (id && !receipt) throw new UserError('That receipt was not found.');
-      return exportReceipts(receipt ? [receipt] : store.receipts.values(), proof);
+      const report = exportReceipts(receipt ? [receipt] : store.receipts.values(), proof, Boolean(save));
+      return save ? save(report) : report;
     }, authorize);
+  }
+
+  exportEverything(authorize: OwnerGuard, save: (value: string) => Promise<void>) {
+    return this.owner(async store => {
+      const chain = await this.verified(store);
+      const memories = await Promise.all([...store.entries.values()].filter(entry => !entry.supersededBy)
+        .map(entry => store.readEntry(entry)));
+      const receipts = exportReceipts(store.receipts.values(), chain, true);
+      return save([
+        '# bleib', '## Memories', ...memories, '## Receipts (JSON)',
+        `\`\`\`json\n${JSON.stringify(receipts, null, 2)}\n\`\`\``,
+      ].join('\n\n'));
+    }, authorize);
+  }
+
+  backup(authorize: OwnerGuard, save: (value: Uint8Array) => Promise<void>) {
+    return this.owner(async store => save(await store.backup()), authorize);
   }
 
   private async verified(store: Store) {

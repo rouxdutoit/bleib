@@ -1,4 +1,4 @@
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -11,12 +11,15 @@ it('takes the private writer lock before opening transports and releases it on s
   try {
     const setup = await prepareRecovery(home);
     await setup.confirm(/Confirmation word: (\S+)/.exec(setup.contents)![1]!, 'synthetic wallet passphrase');
+    const previousHandoff = join(home, '.owner-open-44d019c7-ca8b-4ef3-a0a1-312931730fa0.html');
+    await writeFile(previousHandoff, 'retired browser handoff');
     const attempts = await Promise.allSettled([0, 1].map(() => startDaemon(home, { idleMs: 30_000 })));
     const started = attempts.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
     try {
       expect(started).toHaveLength(1);
       expect(attempts.find(result => result.status === 'rejected')).toMatchObject({ reason: { message: expect.stringContaining('already in use') } });
       expect((await stat(join(home, 'writer.lock'))).mode & 0o777).toBe(0o700);
+      await expect(stat(previousHandoff)).rejects.toMatchObject({ code: 'ENOENT' });
     } finally {
       await Promise.all(started.map(daemon => daemon.close()));
     }

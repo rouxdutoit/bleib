@@ -1,90 +1,39 @@
-import { chmod, lstat, realpath, rm } from 'node:fs/promises';
+import { chmod, lstat, readdir, realpath, rm } from 'node:fs/promises';
 import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { sha256, UserError } from './domain.js';
+import { credentialPattern, sha256, UserError } from './domain.js';
 import { json, jsonBody, text } from './http.js';
 import { handleBridge, McpHttp } from './mcp.js';
-import { clearAbandonedHandoffs } from './owner-handoff.js';
 import { verifyHome } from './store.js';
 import { handleProxy, isProxyPath, type ProxyRoutes } from './proxy.js';
-import { Browser } from './ui.js';
+import { BrowserConnections } from './browser-connections.js';
+import { ownerCommand, OwnerSessions, runOwner, type OwnerCommand } from './owner-commands.js';
 import { Wallet } from './wallet.js';
 import { acquireWriterLock } from './writer-lock.js';
 import { browserCommand, pairingCode, type BrowserCommand } from './browser-memory.js';
 
+const browserCaller = z.string().regex(/^(?:bleib@bleib\.dev|chrome-extension:\/\/[a-p]{32}\/)$/);
 const socketPath = (home: string) => join(home, 'owner.sock');
+const retiredHandoff = /^\.owner-open-[0-9a-f-]{36}\.html$/;
 
 export function walletOrigin(home: string) {
   const port = home === join(homedir(), '.bleib') ? 8847 : 20000 + parseInt(sha256(home).slice(0, 8), 16) % 25000;
   return `http://127.0.0.1:${port}`;
 }
 
-const command = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('unlock'), passphrase: z.string().max(1024) }),
-  z.object({ action: z.literal('lock') }),
-  z.object({ action: z.literal('recover'), identity: z.string().max(100), passphrase: z.string().max(1024) }),
-  z.strictObject({ action: z.literal('migrate'), identity: z.string().regex(/^AGE-SECRET-KEY-1[A-Z0-9]{58}$/),
-    oldPassphrase: z.string().max(1024), newPassphrase: z.string().max(1024) }),
-  z.strictObject({ action: z.literal('finish-migration') }),
-  z.object({ action: z.literal('import'), path: z.string().max(4096), dialect: z.enum(['openclaw', 'hermes']) }),
-  z.object({ action: z.literal('pair'), name: z.string().max(100), destination: z.string().max(115), model: z.string().max(100).optional(), proxy: z.enum(['openai', 'anthropic']).optional() }),
-  z.object({ action: z.literal('redeem'), code: pairingCode }).strict(),
-  z.object({ action: z.literal('revoke'), target: z.string().max(100) }),
-  z.object({ action: z.literal('ui'), browserCode: z.boolean().optional() }),
-  z.object({ action: z.literal('summary') }),
-  z.object({ action: z.literal('verify-receipts') }),
-  z.object({ action: z.literal('export-receipts'), id: z.string().max(100).optional() }),
-  z.object({ action: z.literal('receipts'), id: z.string().max(100).optional() }),
-]);
-
-type OwnerCommand = z.infer<typeof command>;
 const redeemSchema = z.object({ code: pairingCode }).strict();
 
-async function runOwner(wallet: Wallet, browser: Browser, req: IncomingMessage, res: ServerResponse) {
-  if (req.method !== 'POST' || req.url !== '/owner') return text(res, 404, 'Page not found.');
-  const parsed = command.safeParse(await jsonBody(req));
-  if (!parsed.success) throw new UserError('The wallet command was not understood.');
-  const cmd = parsed.data;
-  let value: unknown;
-  switch (cmd.action) {
-    case 'unlock': value = await wallet.unlock(cmd.passphrase); break;
-    case 'lock': value = await wallet.lock(); break;
-    case 'recover': value = await wallet.recover(cmd.identity, cmd.passphrase); break;
-    case 'migrate': value = await wallet.migrate(cmd.oldPassphrase, cmd.identity, cmd.newPassphrase); break;
-    case 'finish-migration': value = await wallet.finishMigration(); break;
-    case 'import': value = await wallet.importWorkspace(cmd.path, cmd.dialect); break;
-    case 'pair': value = await wallet.pair(cmd.name, cmd.destination, cmd.model, cmd.proxy); break;
-    case 'redeem': value = await wallet.redeem(cmd.code); break;
-    case 'revoke': value = await wallet.revoke(cmd.target); break;
-    case 'ui': value = await browser.openFromCli(cmd.browserCode); break;
-    case 'verify-receipts': value = await wallet.verifyReceipts(); break;
-    case 'export-receipts': value = await wallet.exportReceipts(cmd.id); break;
-    case 'summary': value = await wallet.summary(); break;
-    case 'receipts': value = await wallet.receipts(cmd.id); break;
-  }
-  json(res, 200, { value: value ?? null });
-}
-
-async function runBrowser(wallet: Wallet, browser: Browser, origin: string, req: IncomingMessage, res: ServerResponse) {
-  const parsed = browserCommand.safeParse(await jsonBody(req, 144 * 1024));
+async function runBrowser(wallet: Wallet, connections: BrowserConnections, req: IncomingMessage, res: ServerResponse) {
+  const parsed = z.strictObject({ caller: browserCaller, command: browserCommand }).safeParse(await jsonBody(req, 145 * 1024));
   if (!parsed.success) return json(res, 400, { value: { state: 'invalid' } });
-  const cmd = parsed.data;
+  const { caller, command: cmd } = parsed.data;
   let value: unknown;
   switch (cmd.action) {
-    case 'begin-connect': value = browser.beginConnection(); break;
-    case 'connection': value = browser.takeConnection(cmd.request); break;
-    case 'wallet': value = { state: (await wallet.ownerStatus()).unlocked ? 'online' : 'locked', origin }; break;
-    case 'pair': {
-      try {
-        value = await wallet.redeemBrowser(cmd.code);
-      } catch (error) {
-        if (!(error instanceof UserError)) throw error;
-        value = { state: (await wallet.ownerStatus()).unlocked ? 'invalid_code' : 'locked' };
-      }
-      break;
-    }
+    case 'begin-connect': value = connections.begin(caller, cmd.request); break;
+    case 'connection': value = connections.take(caller, cmd.request); break;
+    case 'wallet': value = { state: (await wallet.ownerStatus()).unlocked ? 'online' : 'locked' }; break;
     case 'review-status': value = await wallet.reviewStatus(cmd.credential); break;
     case 'quiet': value = await wallet.quietBrowser(cmd); break;
     case 'undo-save': value = await wallet.undoCapture(cmd); break;
@@ -93,6 +42,11 @@ async function runBrowser(wallet: Wallet, browser: Browser, origin: string, req:
     case 'import': value = await wallet.proposeBrowser(cmd); break;
     case 'preview': value = await wallet.previewBrowser(cmd); break;
     case 'release': value = await wallet.releaseBrowser(cmd); break;
+  }
+  if ('credential' in cmd && 'state' in (value as { state?: unknown }) &&
+      (value as { state?: unknown }).state === 'denied') {
+    const status = await wallet.browserStatus(cmd.credential);
+    if (status.state === 'consent_withdrawn') value = status;
   }
   return json(res, 200, { value });
 }
@@ -130,11 +84,12 @@ export async function startDaemon(directory: string, options: Omit<ConstructorPa
   const home = await realpath(directory);
   const origin = walletOrigin(home);
   const address = new URL(origin);
-  const wallet = new Wallet(home, origin, { ...options, onLock: () => browser.clear() });
-  const browser = new Browser(wallet, origin, options.now);
+  const connections = new BrowserConnections(options.now);
+  const sessions = new OwnerSessions(options.now);
+  const wallet = new Wallet(home, origin, { ...options, onLock: () => { connections.clear(); sessions.clear(); } });
   const mcp = new McpHttp(wallet);
   let stopping = false;
-  const ui = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, handle(async (req, res) => {
+  const agent = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, handle(async (req, res) => {
     if (stopping) return text(res, 503, 'The wallet is stopping.');
     if (req.headers.host !== address.host || (req.headers.origin && req.headers.origin !== origin)) {
       return text(res, 403, 'This address is blocked.');
@@ -150,25 +105,39 @@ export async function startDaemon(directory: string, options: Omit<ConstructorPa
       if (!parsed.success) throw new UserError('The pairing code is invalid.');
       return json(res, 200, await wallet.redeem(parsed.data.code));
     }
-    return browser.handle(req, res, pathname);
+    return text(res, 404, 'Page not found.');
   }));
 
   const owner = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 },
     handle(async (req, res) => {
       if (stopping) return text(res, 503, 'The wallet is stopping.');
-      if (req.method === 'POST' && req.url === '/extension') return runBrowser(wallet, browser, origin, req, res);
-      return runOwner(wallet, browser, req, res);
+      if (req.method !== 'POST') return text(res, 404, 'Page not found.');
+      if (req.url === '/extension') return runBrowser(wallet, connections, req, res);
+      if (req.url !== '/owner' && req.url !== '/browser-owner') return text(res, 404, 'Page not found.');
+      const body = await jsonBody(req, 768 * 1024);
+      if (req.url === '/owner') {
+        const parsed = ownerCommand.safeParse(body);
+        if (!parsed.success) throw new UserError('The wallet command was not understood.');
+        return json(res, 200, { value: await runOwner(wallet, connections, parsed.data) ?? null });
+      }
+      const parsed = z.strictObject({ caller: browserCaller, session: z.string().regex(credentialPattern).optional(),
+        command: ownerCommand }).safeParse(body);
+      if (!parsed.success) throw new UserError('The wallet command was not understood.');
+      const { caller, session, command } = parsed.data;
+      return json(res, 200, { value: await runOwner(wallet, connections, command, { caller, session, sessions }) ?? null });
     }));
   const releaseWriter = await acquireWriterLock(home);
   try {
-    await listen(ui, { host: '127.0.0.1', port: Number(address.port) });
-    await clearAbandonedHandoffs(home);
+    await listen(agent, { host: '127.0.0.1', port: Number(address.port) });
+    for (const name of await readdir(home)) {
+      if (retiredHandoff.test(name)) await rm(join(home, name), { force: true });
+    }
     await rm(socketPath(home), { force: true });
     await listen(owner, { path: socketPath(home) });
     await chmod(socketPath(home), 0o600);
   } catch (error) {
     if (owner.listening) await close(owner);
-    if (ui.listening) await close(ui);
+    if (agent.listening) await close(agent);
     await releaseWriter();
     if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
       throw new UserError('The wallet transport address is busy.');
@@ -185,7 +154,7 @@ export async function startDaemon(directory: string, options: Omit<ConstructorPa
         await close(owner);
         await mcp.close();
         await wallet.lock();
-        await close(ui);
+        await close(agent);
         await releaseWriter();
       })();
     },
@@ -196,11 +165,15 @@ export function callOwner(home: string, input: OwnerCommand) {
   return callSocket(home, '/owner', input);
 }
 
-export function callBrowser(home: string, input: BrowserCommand) {
-  return callSocket(home, '/extension', input);
+export function callBrowser(home: string, input: BrowserCommand, caller = 'bleib@bleib.dev') {
+  return callSocket(home, '/extension', { caller, command: input });
 }
 
-async function callSocket(home: string, path: '/owner' | '/extension', input: OwnerCommand | BrowserCommand): Promise<unknown> {
+export function callBrowserOwner(home: string, caller: string, command: OwnerCommand, session?: string) {
+  return callSocket(home, '/browser-owner', { caller, command, session });
+}
+
+async function callSocket(home: string, path: string, input: OwnerCommand | { caller: string; command: BrowserCommand | OwnerCommand; session?: string }): Promise<unknown> {
   await verifyHome(home);
   const socket = socketPath(home);
   const info = await lstat(socket).catch(() => undefined);
@@ -226,7 +199,8 @@ async function callSocket(home: string, path: '/owner' | '/extension', input: Ow
         }
       });
     });
-    if (input.action !== 'migrate' && input.action !== 'finish-migration') req.setTimeout(15_000, () => req.destroy());
+    const action = 'action' in input ? input.action : input.command.action;
+    if (!['migrate', 'finish-migration', 'backup', 'export-all', 'delete-all'].includes(action)) req.setTimeout(15_000, () => req.destroy());
     req.on('error', () => reject(new UserError('Start bleib serve in another terminal, then try again.')));
     req.end(packet);
   });

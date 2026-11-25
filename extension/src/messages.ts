@@ -3,9 +3,9 @@ import type { Site } from './providers';
 export type Binding = { tab: number; href: string; site: Site; target: string; expires: number; question?: string; ticket?: string };
 export type Reply = {
   state: string;
+  value?: unknown;
   id?: string;
   request?: string;
-  url?: string;
   summary?: string;
   week?: { agents: number; facts: number; privacy: string };
   content?: string;
@@ -15,8 +15,7 @@ export type Reply = {
   credential?: string;
   count?: number;
   ticket?: string;
-  origin?: string;
-  approve_url?: string;
+  grant_request_id?: string;
   sites?: Site[];
   site?: Site;
   muted?: boolean;

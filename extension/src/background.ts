@@ -28,6 +28,13 @@ async function walletRequest(request: Record<string, unknown>, automaticSite?: S
     const credential = tokens[site];
     if (!credential) continue;
     result = await native({ ...request, credential });
+    if (result.state === 'consent_withdrawn') {
+      if ((await credentials())[site] === credential) {
+        await credentials({});
+        await syncProviderScripts(false);
+      }
+      return reply('consent_required');
+    }
     if (requested || !['denied', 'unpaired'].includes(result.state)) return result;
   }
   return result;
@@ -43,18 +50,10 @@ async function keepCredentials(master: string) {
   await credentials(providerCredentials);
 }
 
-async function openWallet(path: string, approval?: string) {
-  const status = await native({ action: 'wallet' });
-  if (!status.origin) return status;
-  const origin = new URL(status.origin);
-  if (origin.origin !== status.origin || origin.protocol !== 'http:' || origin.hostname !== '127.0.0.1' || !origin.port) {
-    return reply('unavailable');
-  }
-  const url = approval ? new URL(approval, origin) : new URL(path, origin);
-  if (url.origin !== origin.origin || (approval && !/^\/approvals\/[0-9a-f-]{36}$/.test(url.pathname))) {
-    return reply('unavailable');
-  }
-  await chrome.tabs.create({ url: url.href });
+async function openWallet(section = '', approval?: string) {
+  if (approval && !identifier.test(approval)) return reply('invalid');
+  await chrome.tabs.create({ url: chrome.runtime.getURL('owner.html' +
+    (approval ? `#approvals/${approval}` : section ? `#${section}` : '')) });
   return reply('opened');
 }
 
@@ -89,7 +88,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       return typeof message.ticket === 'string' && /^[A-Za-z0-9_-]{43}$/.test(message.ticket)
         ? walletRequest({ action: 'release', site, ticket: message.ticket }, site) : reply('invalid');
     case 'approval':
-      return typeof message.url === 'string' ? openWallet('/approvals', message.url) : reply('invalid');
+      return typeof message.id === 'string' ? openWallet('approvals', message.id) : reply('invalid');
     case 'import-plan': {
       const key = `import:${tab}`;
       const plan = (await bindings.get(key))[key] as { href?: string; expires?: number } | undefined;
@@ -105,8 +104,8 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       return result;
     }
     case 'import': return walletRequest({ action: 'import', site, entries: message.entries });
-    case 'wallet': return openWallet('/');
-    case 'suggestions': return openWallet('/proposals');
+    case 'wallet': return openWallet();
+    case 'suggestions': return openWallet('review');
     case 'fill':
       return typeof message.target === 'string' && identifier.test(message.target)
         ? createBinding(tab, current, site, message.target) : reply('denied');
@@ -142,7 +141,7 @@ async function fillMessage(message: Record<string, unknown>, senderUrl: URL) {
       return result;
     }
     case 'approve':
-      return typeof message.url === 'string' ? openWallet('/approvals', message.url) : reply('invalid');
+      return typeof message.id === 'string' ? openWallet('approvals', message.id) : reply('invalid');
     case 'insert': return release(binding, key, message.ticket);
     default: return reply('denied');
   }
@@ -172,14 +171,12 @@ async function settings(message: Record<string, unknown>, path: string): Promise
       return reply('import_started');
     }
     case 'status': return walletRequest({ action: 'status' });
-    case 'wallet': return openWallet('/');
+    case 'wallet': return openWallet();
     case 'connect': {
-      const result = await native({ action: 'begin-connect' });
-      if (result.state !== 'connect' || !result.request || !result.url) return result;
+      const { pendingConnection } = await bindings.get('pendingConnection');
+      const result = await native({ action: 'begin-connect', request: pendingConnection });
+      if (result.state !== 'connect' || !result.request) return result;
       await bindings.set({ pendingConnection: result.request });
-      const origin = (await native({ action: 'wallet' })).origin;
-      if (!origin || new URL(result.url).origin !== origin || new URL(origin).hostname !== '127.0.0.1') return reply('invalid');
-      await chrome.tabs.create({ url: result.url });
       return reply('opened');
     }
     case 'connection': {
@@ -193,7 +190,7 @@ async function settings(message: Record<string, unknown>, path: string): Promise
       }
       return reply(result.state);
     }
-    case 'access': return openWallet('/grants');
+    case 'access': return openWallet('ais');
     case 'enable':
       if (path !== '/options.html' || !['chatgpt', 'claude', 'gemini'].includes(String(message.site))) return reply('invalid');
       await storage.set({ [`muted:${message.site}`]: message.enabled !== true });
@@ -210,17 +207,32 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   const owned = url.protocol === base.protocol && url.host === base.host && (sender.frameId ?? 0) === 0;
   const options = owned && url.pathname === '/options.html';
   const panel = options || owned && url.pathname === '/popup.html';
+  const owner = owned && url.pathname === '/owner.html';
+  if (owner) {
+    switch (message.action) {
+      case 'owner':
+      case 'owner-file':
+      case 'owner-restore':
+      case 'owner-device-unlock': return native(message);
+      case 'provider-settings':
+        await chrome.runtime.openOptionsPage();
+        return reply('opened');
+      default:
+        break;
+    }
+  }
   if (panel && message.action === 'consent-accept') {
     await syncProviderScripts(true);
     return reply('consent_granted');
   }
-  if (options && message.action === 'consent-withdraw') {
+  if ((options || owner) && message.action === 'consent-withdraw') {
     await syncProviderScripts(false);
     return reply('consent_required');
   }
-  if (panel && message.action === 'consent-status') {
+  if ((panel || owner) && message.action === 'consent-status') {
     return reply(await syncProviderScripts() ? 'consent_granted' : 'consent_required');
   }
+  if (panel && (message.action === 'wallet' || message.action === 'access')) return settings(message, url.pathname);
   if (await providerTextAccess() !== 'allowed') return reply('consent_required');
   if (!owned) return chatMessage(message, sender, url.href);
   if (url.pathname === '/fill.html') return fillMessage(message, url);
