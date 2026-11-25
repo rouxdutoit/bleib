@@ -3,7 +3,7 @@ import { alert, doneAction, field, password, type OwnerView } from './owner-cont
 import { ownerMessage } from './owner-transport';
 import { downloadFile, fileBase64, saveKit } from './vault-files';
 import { vaultCopy } from './vault-copy';
-import { mark, type SymbolName } from './card-icons';
+import { mark } from './card-icons';
 import { iconTile, ownerIcon, textPair } from './owner-layout';
 import { requestVaultPersistence, type vaultPersistence } from './vault-db';
 
@@ -71,19 +71,18 @@ function sample(view: OwnerView) {
   return details;
 }
 
-function setupHeading(title: string, symbol?: SymbolName) {
+function setupHeading(title: string, large = false) {
   const header = element('div', '', 'setup-title');
-  const logo = element('span', '', 'brand-mark');
-  logo.append(symbol ? ownerIcon(symbol) : mark());
+  if (large) header.classList.add('setup-title-large');
   const heading = element('h1', title);
   heading.tabIndex = -1;
-  header.append(logo, heading);
+  header.append(mark(), heading);
   return header;
 }
 
 function setupPanel(title: string, ...items: HTMLElement[]) {
   const panel = element('section', '', 'card setup-flow');
-  panel.append(setupHeading(title), ...items);
+  panel.append(setupHeading(title, true), ...items);
   return panel;
 }
 
@@ -105,12 +104,12 @@ export function welcome(view: OwnerView, lost: boolean, onCreate: (kit: string) 
     panel.replaceChildren(...items);
     panel.querySelector<HTMLElement>('h1')?.focus();
   };
-  const next = button(copy.continue, () => switchTo(setupHeading(copy.proofTitle, 'lock'),
+  const next = button(copy.continue, () => switchTo(setupHeading(copy.proofTitle),
     element('p', copy.firstProof, 'secondary'), form, output, back), true);
   next.classList.add('full-width');
   const links = element('div', '', 'setup-secondary');
   links.append(sample(view), restoreCard(view));
-  const open = () => switchTo(setupHeading(copy.welcome), list, next, links);
+  const open = () => switchTo(setupHeading(copy.welcome, true), list, next, links);
   const back = button(copy.back, open);
   back.classList.add('plain');
   const form = withPhrase(copy.create, proof => [field(view.copy.passphrase, proof)], async passphrase => {
@@ -127,9 +126,9 @@ export function establishRecovery(view: OwnerView, persistence: VaultStatus['sto
   const output = alert();
   const panel = setupPanel(copy.firstBackup);
   let savedBackup: { ticket: string; downloadId: number } | undefined;
-  const advance = (title: string, symbol: SymbolName, text: string, control: HTMLElement) => {
+  const advance = (title: string, text: string, control: HTMLElement) => {
     control.classList.add('full-width');
-    panel.replaceChildren(setupHeading(title, symbol), element('p', text), control, output);
+    panel.replaceChildren(setupHeading(title), element('p', text), control, output);
     panel.querySelector<HTMLElement>('h1')?.focus();
   };
   const start = button(copy.start, () => view.reload(), true);
@@ -139,12 +138,12 @@ export function establishRecovery(view: OwnerView, persistence: VaultStatus['sto
     const response = await ownerMessage({ action: 'vault-backup-confirm', ...savedBackup });
     if (response.state === 'invalid') {
       await chrome.downloads.erase({ id: savedBackup.downloadId }).catch(() => {});
-      advance(copy.firstBackup, 'lock', copy.backupExpired, retry);
+      advance(copy.firstBackup, copy.backupExpired, retry);
     } else if (view.report(response, output)) {
-      advance(copy.ready, 'badge', copy.readyHelp, start);
+      advance(copy.ready, copy.readyHelp, start);
     }
   }, true);
-  const confirm = () => advance(copy.confirmBackup, 'lock', copy.backupFirst, acknowledge);
+  const confirm = () => advance(copy.confirmBackup, copy.backupFirst, acknowledge);
   const saveRecovery = () => {
     if (!kit) return Promise.resolve({ state: 'owner_locked' });
     return saveKit(kit);
@@ -160,7 +159,7 @@ export function establishRecovery(view: OwnerView, persistence: VaultStatus['sto
     const result = await downloadFile('backup', view.language, undefined, false);
     if (result.state === 'owner_ok') savedBackup = result.value as NonNullable<typeof savedBackup>;
     return result;
-  }, output, () => advance(copy.recoveryTitle, 'lock', copy.backupHelp, recovery));
+  }, output, () => advance(copy.recoveryTitle, copy.backupHelp, recovery));
   backup.classList.add('full-width');
   const storage = element('div', '', 'owner-cell');
   storage.append(iconTile('lock'), textPair(copy.storageTitle, copy.storage[persistence]));

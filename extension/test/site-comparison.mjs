@@ -19,7 +19,7 @@ const browser = await chromium.launch();
 const rows = [
   ['Share offer', 'share-offer'],
   ['Added', 'added', '.hero .fill', 3],
-  ['Quiet save', 'quiet-save', '.sv .fill:has(.b.quiet)', 3],
+  ['Quiet save', 'quiet-save', '.sv .chat .fill', 3],
   ['Save offer', 'save-offer'],
   ['Saved', 'saved'],
   ['Allow once', 'owner/sharing-card', '.card.alert', 1],
@@ -58,18 +58,14 @@ try {
         state.append(card);
         if (index === 1) {
           const attachment = source.closest('[role=tabpanel]')?.querySelector('.attach');
-          if (attachment) state.append(attachment.cloneNode(true));
+          if (!attachment) throw new Error('Missing website attachment reference');
+          state.append(attachment.cloneNode(true));
         }
         return [state];
       });
       document.body.replaceChildren(...cards);
     }, { rows, color });
     await page.evaluate(() => document.fonts.ready);
-    const rendered = await page.locator('[data-reference="1"] .b').evaluate(node => {
-      const css = getComputedStyle(node);
-      return [node.getBoundingClientRect().height, css.paddingInlineStart, css.fontSize, css.fontWeight, css.borderRadius];
-    });
-    assert.deepEqual(rendered, [28, '12px', '13px', '600', '999px']);
     const fileName = (artifact, suffix = '.png') => {
       const name = artifact.split('/').at(-1);
       const folder = artifact.includes('/') ? join(artifactDirectory, 'owner') : artifactDirectory;

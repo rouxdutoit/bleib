@@ -29,6 +29,10 @@ The font stack uses Apple’s installed system font, then packaged Inter and sys
 
 Test both appearances with translated strings. Relative type and spacing support browser zoom and font preferences. Let prose reflow while actions retain short labels. Reduced motion removes transitions. Reduced transparency and increased contrast use an opaque control surface. Forced colors use the browser’s focus and selection cues. Native buttons, radios, fields, disclosures and dialogs provide keyboard operation. [Typography](https://developer.apple.com/design/human-interface-guidelines/typography), [Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility), [Layout](https://developer.apple.com/design/human-interface-guidelines/layout), [System accessibility settings](https://developer.apple.com/documentation/accessibility/testing-system-accessibility-features-in-your-app).
 
+## Mark
+
+Use the standalone bleib mark from the bleib.dev closer throughout the product. Draw it in `--ink`, black in light mode and light ink in dark mode, on the surrounding surface without a tile, square or circle. Scale its width to the adjacent text and preserve its proportions. Keep the solid shape for the browser action and store icons (16–128 px).
+
 ## Components
 
 | Apple pattern | Prefer | Avoid |

@@ -8,8 +8,6 @@
   min-block-size: var(--app-icon); border-block-end: var(--rule) solid var(--line);
 }
 .owner-logo { gap: var(--space-2); display: flex; align-items: center; font: var(--type-title-2); letter-spacing: -.055em; }
-.owner-logo .brand-mark { inline-size: var(--tile); block-size: var(--tile); border-radius: var(--radius-control); }
-.owner-logo svg { inline-size: var(--tile-icon); block-size: var(--space-5); }
 .owner .lock-control { gap: var(--space-2); background: transparent; }
 
 .owner-nav {
@@ -125,7 +123,6 @@
   background: var(--tray); color: var(--ink);
 }
 .owner .widget-heading { display: flex; align-items: center; gap: var(--space-2); font: var(--type-footnote); }
-.owner .widget-heading .brand-mark { inline-size: var(--space-5); block-size: var(--space-5); }
 .owner .weekly-total { line-height: 1.25; }
 .owner .weekly-total strong {
   font: var(--type-display-number); letter-spacing: -.055em;
@@ -249,14 +246,11 @@
   gap: var(--space-6);
   background: transparent;
 }
-.setup-title { display: grid; align-items: start; justify-items: start; gap: var(--space-4); }
-.setup-title .brand-mark {
-  inline-size: var(--app-icon);
-  block-size: var(--app-icon);
-  border-radius: var(--radius-group);
+.setup-title {
+  display: grid; align-items: start; justify-items: start; gap: var(--space-4); font: var(--type-title);
 }
-.setup-title h1 { font: var(--type-title); }
-.setup-title:has(.brand-mark svg:not([data-symbol])) h1 { font: var(--type-large-title); }
+.setup-title-large { font: var(--type-large-title); }
+.setup-title h1 { font: inherit; }
 .feature-list { display: grid; gap: var(--space-5); margin: 0; padding: 0; list-style: none; }
 .feature-list li { display: flex; align-items: start; gap: var(--space-4); }
 .owner .feature-list .cell-copy strong { font: var(--type-headline); }

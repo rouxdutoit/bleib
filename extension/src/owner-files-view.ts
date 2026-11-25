@@ -51,9 +51,7 @@ export async function receipts(view: OwnerView) {
 function weeklyWidget({ copy }: OwnerView, summary: Summary) {
   const card = element('section', '', 'card weekly-widget');
   const heading = element('h2', '', 'widget-heading');
-  const logo = element('span', '', 'brand-mark');
-  logo.append(mark());
-  heading.append(logo, document.createTextNode(copy.weekly));
+  heading.append(mark(), document.createTextNode(copy.weekly));
   const total = element('p', '', 'weekly-total');
   total.append(element('strong', String(summary.facts)), document.createTextNode(' ' + copy.facts(summary.facts, summary.agents)));
   const privacy = element('p', '', 'widget-privacy secondary');

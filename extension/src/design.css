@@ -142,7 +142,7 @@ h3 { font: var(--type-headline); }
   backdrop-filter: var(--glass-filter);
 }
 @supports (corner-shape: squircle) {
-  :is(.card, .brand-mark, .icon-tile, dialog) { corner-shape: squircle; }
+  :is(.card, .icon-tile, dialog) { corner-shape: squircle; }
 }
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
@@ -228,15 +228,11 @@ button:disabled, button[aria-busy="true"]:not(.done) { opacity: .65; }
 .chat-title-text { min-inline-size: 0; }
 .brand-mark {
   flex: none;
-  display: inline-grid;
-  place-items: center;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
-  border-radius: var(--space-2);
-  background: var(--brand-ink);
-  color: var(--bleib);
+  display: block;
+  inline-size: 1em;
+  block-size: auto;
+  color: var(--ink);
 }
-.brand-mark svg { inline-size: 55%; block-size: 65%; }
 .chat-card :is(button, .action) {
   min-block-size: var(--space-8);
   padding: var(--space-1) var(--space-3);

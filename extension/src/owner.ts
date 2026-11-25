@@ -43,9 +43,7 @@ function readRoute() {
 
 function brand() {
   const logo = element('div', '', 'owner-logo');
-  const badge = element('span', '', 'brand-mark');
-  badge.append(mark());
-  logo.append(badge, element('span', 'bleib'));
+  logo.append(mark(), element('span', 'bleib'));
   return logo;
 }
 

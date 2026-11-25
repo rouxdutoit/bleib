@@ -38,10 +38,8 @@ function action(type: string, title: string, output: HTMLElement, values?: Recor
 
 async function popup() {
   const output = status();
-  const logo = element('span', '', 'brand-mark');
-  logo.append(mark());
   const title = element('h1', '', 'module-title');
-  title.append(logo, document.createTextNode('bleib'));
+  title.append(mark(), document.createTextNode('bleib'));
   const list = element('div', '', 'module-list');
   const shortcuts = [
     [action('wallet', copy.wallet, output), 'lock'],

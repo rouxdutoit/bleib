@@ -1083,6 +1083,7 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await control(t.owner.lock).click();
   await page.getByLabel(t.owner.pass, { exact: true }).waitFor();
   assert.equal(await page.locator('.memory-row').count(), 0);
+  await photo('locked');
   await unlockOwner(page, t);
 }
 

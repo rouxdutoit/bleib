@@ -39,9 +39,7 @@ export async function waitForCompletion(control: HTMLButtonElement) {
 
 function cardTitle(title: string) {
   const heading = element('h2', '', 'chat-title');
-  const badge = element('span', '', 'brand-mark');
-  badge.append(mark());
-  heading.append(badge, element('span', title, 'chat-title-text'));
+  heading.append(mark(), element('span', title, 'chat-title-text'));
   return heading;
 }
 
@@ -68,9 +66,8 @@ export function aboutMeChip(remove: () => void) {
   const close = button('×', remove);
   close.setAttribute('aria-label', copy.removeDraft);
   close.classList.add('close');
-  const chip = pill(copy.aboutMe, undefined, { text: copy.aboutMe, symbol: 'person' });
-  chip.className = 'chip';
-  chip.append(close);
+  const chip = element('span', '', 'chip');
+  chip.append(mark(), element('span', copy.aboutMe), close);
   return chip;
 }
 
