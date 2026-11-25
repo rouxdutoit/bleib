@@ -5,6 +5,7 @@ import { filePicker } from './file-picker';
 import { alert, field, input, password, progress, radioGroup, searchField, select, symbolPill } from './forms';
 import { mark } from './icons';
 import { disclosureRow, emptyState, iconTile, panel, rowList, status, textPair, windowLayout } from './layout';
+import { popoverButton } from './popover';
 import { contextMenu, menuButton } from './menu';
 
 const german = new URLSearchParams(location.search).get('language') === 'de';
@@ -77,7 +78,10 @@ function menuStates() {
   ]);
   contextMenu(options.trigger, options);
   const hint = element('p', text('Right-click Other options to open its context menu.', 'Öffne das Kontextmenü mit einem Rechtsklick auf Weitere Optionen.'));
-  return [options.root, hint, output];
+  const popover = popoverButton(text('About receipts', 'Über Belege'), [
+    element('p', text('A receipt shows what an AI received.', 'Im Beleg steht, was eine KI erhalten hat.')),
+  ]);
+  return [options.root, hint, output, popover];
 }
 
 function sheetStates() {

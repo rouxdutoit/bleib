@@ -31,7 +31,7 @@ const sections = [
   ['Shared desktop renderer', 'desktop', ['native-unlock', 'settings-and-recovery', 'typed-deletion-confirmation',
     'sensitive-sharing-alert', 'receipt-and-summary', 'memories'], 'settings',
   'Same library and desktop type ramp; Native bridge and system dialogs'],
-  ['Component gallery', 'gallery', ['gallery', 'gallery-menu', 'gallery-sheet', 'gallery-alert'], 'menus',
+  ['Component gallery', 'gallery', ['gallery', 'gallery-menu', 'gallery-popover', 'gallery-sheet', 'gallery-alert'], 'menus',
   'Regular and large actions; Bilingual fields; Menu type-ahead and Escape; Both appearances'],
 ];
 

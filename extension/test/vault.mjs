@@ -371,12 +371,14 @@ async function recoverySheet(page, locale, kit) {
   assert.equal(await unlock.isEnabled(), true);
   await assertSheetLayout(page, unlock, cancel);
   await page.keyboard.press('Tab');
-  assert.equal(await unlock.evaluate(button => document.activeElement === button), true);
+  assert.equal(await cancel.evaluate(button => document.activeElement === button), true);
   await page.keyboard.press('Tab');
-  assert.equal(await cancel.evaluate(button => document.activeElement === button), true);
+  assert.equal(await unlock.evaluate(button => document.activeElement === button), true);
   await page.locator('.lock-card button[aria-haspopup="dialog"]').evaluate(button => button.focus());
-  assert.equal(await cancel.evaluate(button => document.activeElement === button), true);
+  assert.equal(await unlock.evaluate(button => document.activeElement === button), true);
   await page.keyboard.press('Shift+Tab');
+  assert.equal(await cancel.evaluate(button => document.activeElement === button), true);
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await sheet.getByRole('alert').filter({ hasText: t.wrongKit }).waitFor();
   assert.equal(await unlock.isDisabled(), true);

@@ -754,23 +754,26 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .menu-trigger { white-space: nowrap; }
 .menu-trigger > .chevron { transform: rotate(var(--pull-down-angle)); }
 .menu-items {
-  position: absolute;
-  z-index: var(--z-menu);
-  inset: calc(100% + var(--menu-inset)) 0 auto auto;
   inline-size: max-content;
   min-inline-size: var(--menu-width);
-  max-inline-size: calc(100vw - 2 * var(--space-3));
   padding: var(--menu-inset);
   border-radius: var(--radius-control);
 }
-.menu-items[popover] {
+.anchored-popover {
+  position: absolute;
+  z-index: var(--z-menu);
+  inset: calc(100% + var(--menu-inset)) 0 auto auto;
+  max-inline-size: calc(100vw - 2 * var(--space-3));
+}
+.popover-panel { inline-size: var(--floating-width); }
+.anchored-popover[popover] {
   position: fixed;
   margin: 0;
   inset: var(--anchor-block) auto auto var(--anchor-inline);
   scroll-margin: var(--menu-inset);
 }
 @supports (position-area: block-end) {
-  .menu-items[popover] {
+  .anchored-popover[popover] {
     position-area: block-end span-inline-start;
     position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
   }
@@ -855,3 +858,5 @@ progress:indeterminate {
 progress:indeterminate::-webkit-progress-bar { background: transparent; }
 progress:indeterminate::-moz-progress-bar { background: transparent; }
 @keyframes spin { to { transform: rotate(var(--full-turn)); } }
+
+.popover-panel[popover]:not(:popover-open) { display: none; }

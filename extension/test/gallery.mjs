@@ -66,6 +66,15 @@ try {
     await menu.press('Shift+F10');
     await page.getByRole('menu').waitFor();
     await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: language === 'en' ? 'About receipts' : 'Über Belege' }).press('Enter');
+    await page.getByRole('dialog').waitFor();
+    await axe(page);
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'gallery popover');
+      checks++;
+    }
+    await page.screenshot({ path: file.replace(/\.png$/u, '-popover.png'), fullPage: true });
+    await page.keyboard.press('Escape');
     await page.locator('#dialogs button').first().press('Enter');
     await page.getByRole('dialog').waitFor();
     if (width !== 360) {
