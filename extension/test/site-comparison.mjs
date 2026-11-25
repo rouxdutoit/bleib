@@ -50,6 +50,10 @@ try {
         const card = source.cloneNode(true);
         card.style.margin = '0';
         state.append(card);
+        if (index === 1) {
+          const attachment = source.closest('[role=tabpanel]')?.querySelector('.attach');
+          if (attachment) state.append(attachment.cloneNode(true));
+        }
         return state;
       });
       document.body.replaceChildren(...cards);
