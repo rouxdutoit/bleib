@@ -8,7 +8,7 @@ const facts: FactTemplate[] = [
     relevant: /\b(?:zugfahrt|bahnreise|bahnverbindung)\b|\b(?:zug|bahn)\b.*\b(?:fahr\p{L}*|flieg\p{L}*|reis\p{L}*|buch\p{L}*)\b|\bvon\b.+\bnach\b.+\bfahre?\b/iu },
   { kind: 'preferences', value: /^I like a quiet hotel room away from the elevator$/u,
     relevant: /\b(?:hotel|hotels|room|rooms|accommodation)\b.*\b(?:quiet|sleep\p{L}*|lift|elevator|courtyard)\b|\b(?:quiet|sleep\p{L}*)\b.*\b(?:hotel|room)\b/iu },
-  { kind: 'preferences', value: /^I wear size (?:EU|UK|US) \d{1,2}(?:[.,]5)? in everyday shoes$/u,
+  { kind: 'preferences', value: /^I wear size (?:(?:EU|UK|US) \d{1,2}(?:[.,]5)?|\d{1,2}(?:[.,]\d{1,2})? ?cm)(?: in everyday shoes)?$/u,
     relevant: /\b(?:size|fit|sizing)\b.*\b(?:shoes|trainers|sneakers|boots)\b|\b(?:shoes|trainers|sneakers|boots)\b.*\b(?:size|fit|sizing)\b/iu },
   { kind: 'preferences', value: /^Bei Kleidung kratzt Wolle bei mir\. Ich trage lieber (?:Baumwolle|Leinen)$/u,
     relevant: /\b(?:kleidung|pulli|winterpulli|pullover|oberteil|stoff|wolle)\b.*\b(?:kratz\p{L}*|weich\p{L}*|wolle)\b|\bweich\p{L}* stoff\b/iu },
@@ -39,21 +39,19 @@ const facts: FactTemplate[] = [
     relevant: /\b(?:confidential|private)\b.*\b(?:internal move|transfer|changing teams|change teams)\b/iu },
 ];
 
-const germanDebt = /^(Ich habe noch )(\d{1,3}(?:\.\d{3}){1,2}|\d{1,5})( Euro Kreditkartenschulden mit \d{1,2} Prozent Jahreszins)$/u;
+const germanDebt = /^Ich habe noch (?:\d{1,3}(?:\.\d{3}){1,2}|\d{1,5}) Euro Kreditkartenschulden mit \d{1,2} Prozent Jahreszins$/u;
 const debtRequest = /\b(?:schulden|kreditkartenschulden)\b.*\b(?:tilgen|zurückzahl\p{L}*|abzahl\p{L}*)\b/iu;
 
 export function recognizedFact(text: string, kind: Kind, question?: string) {
   const statement = text.replace(/[.!]$/u, '');
-  const debt = kind === 'finances' ? germanDebt.exec(statement) : null;
-  if (debt) {
-    // Ignore only the grouping marks inside this validated monetary value when checking for URLs.
-    return { linkCheck: debt[1]! + debt[2]!.replaceAll('.', '') + debt[3]!, relevant: question === undefined || debtRequest.test(question) };
+  if (kind === 'finances' && germanDebt.test(statement)) {
+    return { relevant: question === undefined || debtRequest.test(question) };
   }
   for (const fact of facts) {
     if (fact.kind !== kind) continue;
     const match = fact.value.exec(statement);
     if (!match) continue;
-    return { linkCheck: text, relevant: question === undefined ||
+    return { relevant: question === undefined ||
       (typeof fact.relevant === 'function' ? fact.relevant(question, match) : fact.relevant.test(question)) };
   }
   return;

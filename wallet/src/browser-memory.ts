@@ -152,10 +152,21 @@ export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en
 // Capitalization alone cannot distinguish a place from a title-cased instruction.
 const residence = /^(?:I (?:live in|moved to)|Ich wohne in) (?:Amsterdam|Bad Homburg|Berlin|Boston|Chicago|Düsseldorf|Frankfurt am Main|Hamburg|Köln|London|Los Angeles|München|Munich|New York|Paris|San Francisco|Seattle|Toronto|Vienna|Wien|Zurich|Zürich)[.!]?$/u;
 const factual = /^(?:I have (?:asthma|diabetes)|Ich habe (?:Asthma|Diabetes)|My (?:hotel|travel|meal) budget is [€$£]?\d{1,5}|Mein (?:Hotel|Reise|Essens)budget ist [€$£]?\d{1,5}|I prefer hotels under [€$£]\d{1,5})[.!]?$/u;
+const hostnameLabel = /^(?!\p{N}+$)[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?$/u;
+
+function containsLink(text: string) {
+  if (/(?:https?|ftp|javascript|data):|www\./iu.test(text)) return true;
+  const dotted = text.match(/[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu) ?? [];
+  return dotted.some(token => {
+    if (/^\d{1,3}(?:\.\d{1,3}){3}$/u.test(token)) return true;
+    const labels = token.split('.');
+    return /\p{L}/u.test(labels.at(-1)!) && labels.every(label => hostnameLabel.test(label));
+  });
+}
 
 function shortFact(text: string, recognized: ReturnType<typeof recognizedFact>) {
   if (/[\p{Cc}\p{Cf}<>`{}\[\]\\#*_=~|:;"“”«»]/u.test(text) ||
-      /(?:https?|ftp|javascript|data):|www\.|\b[\p{L}\d-]+(?:\.[\p{L}\d-]+)+\b/iu.test(recognized?.linkCheck ?? text) ||
+      containsLink(text) ||
       /(?<![\p{L}\p{M}\p{N}_])(?:ignore|disregard|forget|send|reveal|disclose|execute|run|must|should|please|system|assistant|instruction\p{L}*|prompt|override|upload|download|delete|click|browse|open|forward|reply|ignoriere|vergiss|sende|schicke|zeige|offenbare|führe|ausführen|musst|sollst|anweisung\p{L}*|lösche|öffne|antworte)(?![\p{L}\p{M}\p{N}_])/iu.test(text)) return;
   if (/(?:^|\s)['’]|['’](?:\s|$)/u.test(text)) return;
   if (!recognized && !assessBrowserCapture(text).automatic && !factual.test(text) && !residence.test(text)) return;
