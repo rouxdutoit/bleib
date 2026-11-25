@@ -1,5 +1,7 @@
 # Phase 5 · Run U verification
 
+The founder changed the launch Automatic and import decisions in [Run W](05-W-VERIFICATION.md).
+
 The work is on `refs/heads/extension`. The linked worktree’s index and HEAD locks were read-only, so commits used a temporary index and updated the branch ref through the shared Git directory.
 
 | Item | Implementation | Verification |

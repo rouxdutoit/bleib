@@ -1,6 +1,6 @@
 # Phase 5, step 1 verification
 
-The later [Run U verification](05-U-VERIFICATION.md) records export import, private-category redaction, the launch Automatic policy, the website comparisons and the extension-only roadmap.
+The [Run W verification](05-W-VERIFICATION.md) records the updated first-share Automatic policy, chat cards, provider import and picker measurements. The [Run U verification](05-U-VERIFICATION.md) records the previous implementation and comparison baseline.
 
 ## What moved
 
