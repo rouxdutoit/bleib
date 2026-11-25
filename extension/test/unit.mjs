@@ -223,6 +223,12 @@ test('both production manifests use only the three site grants and bundled code'
     assert.deepEqual(manifest.host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
     assert.deepEqual(manifest.permissions, ['storage', 'nativeMessaging', 'scripting']);
     assert.equal(manifest.content_scripts, undefined);
+    assert.equal(manifest.commands['add-details'].suggested_key.default, 'Alt+Shift+U');
+    assert.equal(manifest.commands['add-details'].description, '__MSG_addDetails__');
+    for (const locale of ['de', 'en']) {
+      const messages = JSON.parse(await readFile(new URL(`../dist/${browser}/_locales/${locale}/messages.json`, import.meta.url)));
+      assert.ok(messages.addDetails.message);
+    }
     assert.equal(manifest.manifest_version, 3);
     if (browser === 'firefox') assert.equal(manifest.browser_specific_settings.gecko.id, 'bleib@bleib.dev');
     assert.equal(manifest.externally_connectable, undefined);
@@ -480,4 +486,19 @@ test('streams conversation records across chunk boundaries and rejects incomplet
   for (const invalid of ['[{"text": "unfinished"}', '[{},]', '[{}{}]', '[{}] extra']) {
     await assert.rejects(async () => { for await (const item of readExportRecords(chunks(invalid))) assert.ok(item); });
   }
+});
+
+test('reads a 303-message bilingual export with dates, duplicates and only lasting human statements', async () => {
+  const source = JSON.parse(await readFile(new URL('../../wallet/test/fixtures/provider-export-303.json', import.meta.url), 'utf8'));
+  const records = source.map(([role, text, create_time]) => ({ current_node: 'message', mapping: { message: { message: {
+    author: { role }, create_time, content: { content_type: 'text', parts: [text] },
+  } } } }));
+  const details = await providerExport('chatgpt', exportFile(JSON.stringify(records), 'conversations.json'));
+  assert.equal(source.length, 303);
+  assert.equal(details.length, 290);
+  assert.ok(details.every(item => item.source === 'chat' && item.observedAt >= 1700000000000));
+  assert.ok(details.some(item => item.content === 'Ich wohne in Hamburg.'));
+  assert.ok(details.some(item => item.content === 'I prefer metric units.'));
+  assert.equal(details.filter(item => item.content === 'I prefer an aisle seat.').length, 2);
+  assert.ok(details.every(item => !/private jets|today|right now|heute|Can you/u.test(item.content)));
 });

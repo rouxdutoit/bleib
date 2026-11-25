@@ -2,7 +2,7 @@ import { readExportRecords } from './export-records';
 import type { Site } from './providers';
 import { decodeText, maxDocument, readArchive, readText } from './export-archive';
 
-export type ExportDetail = { content: string; source: 'memory' | 'chat' };
+export type ExportDetail = { content: string; source: 'memory' | 'chat'; observedAt?: number };
 
 type RecordValue = Record<string, unknown>;
 const object = (value: unknown): RecordValue => value && typeof value === 'object' && !Array.isArray(value) ? value as RecordValue : {};
@@ -10,7 +10,7 @@ const array = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 const strings = (value: unknown) => array(value).filter((item): item is string => typeof item === 'string');
 const text = (value: unknown) => typeof value === 'string' ? value : '';
 const geminiProduct = /^Gemini[ -]Apps$/u;
-const geminiPrompt = /^Prompted[ \u00a0]+(.+)$/su;
+const geminiPrompt = /^(?:Prompted|Eingabe:)[ \u00a0]+(.+)$/su;
 const memoryFile = /^(?:memories|memory|saved[_ -](?:memories|info|information))\.(json|html)$/iu;
 
 function supported(site: Site, path: string, archive: boolean) {
@@ -22,11 +22,21 @@ function supported(site: Site, path: string, archive: boolean) {
 }
 
 const preference = /^(?:(?:i (?:prefer|like|usually (?:book|choose|cook|travel)|always (?:book|choose))|my (?:preferred|favou?rite) [^\n]{1,35} is|ich (?:bevorzuge|mag|buche immer|wähle immer|koche normalerweise)|mein(?:e)? Lieblings\p{L}+ ist) [^.!?\n]{2,130}|i (?:am|['’]m) (?:a )?(?:vegetarian|vegan)|ich (?:bin|esse) (?:vegetarier(?:in)?|vegetarisch|vegan))[.!]?$/iu;
-const unclear = /[:;<>\p{Cf}\p{Cc}]|\b(?:if|unless|would|pretend|imagine|quoted|hypothetical|roleplay|wenn|falls|stell dir|angenommen)\b/iu;
+const unclear = /[:;<>\p{Cf}\p{Cc}]|\b(?:if|unless|would|pretend|imagine|quoted|hypothetical|roleplay|today|tonight|right now|heute|gerade|wenn|falls|stell dir|angenommen)\b/iu;
+const lastingFact = /^(?:I (?:live in|moved to|have (?:asthma|diabetes|an allergy|an intolerance)|work as)|My (?:hotel budget|salary|partner|daughter|son) (?:is|has)|Ich (?:wohne in|habe (?:Asthma|Diabetes|eine Allergie|eine Unverträglichkeit)|arbeite als)|Mein(?:e)? (?:Hotelbudget|Gehalt|Partner(?:in)?|Tochter|Sohn) (?:ist|hat))\b[^.!?\n]{0,130}[.!]?$/iu;
+const observedAt = (...values: unknown[]) => {
+  for (const value of values) {
+    const time = typeof value === 'number' ? (value < 1e11 ? value * 1000 : value)
+      : typeof value === 'string' && /^\d{4}-\d\d-\d\dT/u.test(value) ? Date.parse(value) : NaN;
+    if (Number.isSafeInteger(time) && time > 0 && time < 8.64e15) return time;
+  }
+};
 
-function* chatLines(input: string) {
+function* chatLines(input: string, time?: number): Generator<ExportDetail> {
   const clean = input.trim();
-  if (!unclear.test(clean) && preference.test(clean)) yield clean;
+  if (!unclear.test(clean) && (preference.test(clean) || lastingFact.test(clean))) {
+    yield { content: clean, source: 'chat', ...(time === undefined ? {} : { observedAt: time }) };
+  }
 }
 
 function* savedLines(input: string) {
@@ -36,15 +46,18 @@ function* savedLines(input: string) {
   }
 }
 
-function* savedJson(value: unknown): Generator<string> {
+function* savedJson(value: unknown): Generator<ExportDetail> {
   const root = object(value);
   const entries = Array.isArray(value) ? value : root.memories ?? root.saved_memories ?? root.saved_info ?? [value];
   for (const item of array(entries)) {
     const record = object(item);
     if (record.deleted === true || record.is_deleted === true || record.status === 'deleted') continue;
     const source = typeof item === 'string' ? item : text(record.conversations_memory ?? record.memory ?? record.content ?? record.text);
-    yield* savedLines(source);
-    for (const project of Object.values(object(record.project_memories))) yield* savedLines(text(project));
+    const time = observedAt(record.updated_at, record.update_time, record.created_at, record.create_time);
+    const bodies = [source, ...Object.values(object(record.project_memories)).map(text)];
+    for (const body of bodies) for (const content of savedLines(body)) {
+      yield { content, source: 'memory', ...(time === undefined ? {} : { observedAt: time }) };
+    }
   }
 }
 
@@ -52,13 +65,13 @@ function* chatJson(site: Site, record: RecordValue) {
   if (site === 'gemini') {
     if (!strings(record.products).some(product => geminiProduct.test(product))) return;
     const prompt = geminiPrompt.exec(text(record.title))?.[1];
-    if (prompt) yield* chatLines(prompt);
+    if (prompt) yield* chatLines(prompt, observedAt(record.time));
   } else if (site === 'claude') {
     for (const message of array(record.chat_messages).map(object)) {
       if (message.sender !== 'human') continue;
       const blocks = array(message.content).map(object);
       const body = blocks.length ? blocks.filter(block => block.type === 'text').map(block => text(block.text)) : [text(message.text)];
-      yield* chatLines(body.join('\n'));
+      yield* chatLines(body.join('\n'), observedAt(message.created_at, message.updated_at));
     }
   } else {
     const mapping = object(record.mapping);
@@ -70,7 +83,7 @@ function* chatJson(site: Site, record: RecordValue) {
       const message = object(node.message);
       const content = object(message.content);
       if (object(message.author).role === 'user' && content.content_type === 'text') {
-        yield* chatLines(strings(content.parts).join('\n'));
+        yield* chatLines(strings(content.parts).join('\n'), observedAt(message.create_time, message.update_time));
       }
       cursor = text(node.parent);
     }
@@ -84,7 +97,9 @@ function* htmlDetails(site: Site, source: string, memory: boolean) {
   const root = template.content;
   for (const node of root.querySelectorAll('script, style, template, iframe, object, embed')) node.remove();
   if (memory) {
-    for (const node of root.querySelectorAll('[data-memory], .saved-memory, .saved-info')) yield* savedLines(node.textContent ?? '');
+    for (const node of root.querySelectorAll('[data-memory], .saved-memory, .saved-info')) {
+      for (const content of savedLines(node.textContent ?? '')) yield { content, source: 'memory' as const };
+    }
   } else if (site === 'chatgpt') {
     for (const node of root.querySelectorAll('.message')) {
       if (!node.parentElement?.closest('.message') && node.querySelector(':scope > .author')?.textContent?.trim() === 'user') {
@@ -111,13 +126,12 @@ async function* details(site: Site, part: DocumentPart) {
   const chunks = part.read();
   if (!memory && !/\.html$/iu.test(part.name)) {
     for await (const record of readExportRecords(chunks)) {
-      for (const content of chatJson(site, object(record))) yield { content, source: 'chat' as const };
+      yield* chatJson(site, object(record));
     }
     return;
   }
   const source = await readText(chunks);
-  const values = /\.html$/iu.test(part.name) ? htmlDetails(site, source, memory) : savedJson(JSON.parse(source) as unknown);
-  for (const content of values) yield { content, source: memory ? 'memory' as const : 'chat' as const };
+  yield* /\.html$/iu.test(part.name) ? htmlDetails(site, source, memory) : savedJson(JSON.parse(source) as unknown);
 }
 
 export async function providerExport(site: Site, file: File) {
@@ -126,18 +140,16 @@ export async function providerExport(site: Site, file: File) {
     : supported(site, file.name, false) && file.size <= maxDocument
       ? [{ name: file.name, read: () => decodeText(file.stream()) }] : [];
   if (!documents.length) throw new Error('No supported export documents');
-  const entries = new Map<string, ExportDetail>();
+  const entries: ExportDetail[] = [];
   const encoder = new TextEncoder();
   let size = 0;
   for (const item of documents.sort((a, b) => Number(isMemory(b.name)) - Number(isMemory(a.name)))) {
     for await (const detail of details(site, item)) {
       if (detail.content.length > 8000 || /[\p{Cc}\p{Cf}]/u.test(detail.content)) continue;
-      const key = detail.content.normalize('NFKC').trim().toLowerCase().replace(/[.!]$/u, '');
-      if (entries.has(key)) continue;
       size += encoder.encode(JSON.stringify(detail)).length + 1;
-      if (size > 120 * 1024 || entries.size >= 100) throw new Error('Too many details in this export');
-      entries.set(key, detail);
+      if (size > 320 * 1024 || entries.length >= 600) throw new Error('Too many details in this export');
+      entries.push(detail);
     }
   }
-  return [...entries.values()];
+  return entries;
 }

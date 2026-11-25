@@ -181,6 +181,7 @@ interface Change {
   grants?: Grant[];
   approvals?: Approval[];
   proposals?: Proposal[];
+  removedProposals?: string[];
   proposalEntries?: { proposalId: string; entryId: string }[];
   receipts?: Receipt[];
   memoryChanges?: MemoryChange[];
@@ -470,6 +471,10 @@ export class Store {
     if (change.privateKinds) this.privateKinds = new Set(change.privateKinds);
     if (change.pickerLearning) this.pickerLearning = change.pickerLearning;
     if (change.reviewShownAt !== undefined) this.reviewShownAt = change.reviewShownAt;
+    for (const id of change.removedProposals ?? []) {
+      this.proposals.delete(id);
+      this.#proposalEntries.delete(id);
+    }
     for (const proposal of change.proposals ?? []) {
       this.proposals.set(proposal.id, proposal);
       // Older save transactions put the new entry first and any superseded entry after it.

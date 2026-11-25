@@ -8,7 +8,7 @@ import {
 import type { Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, Scope, ToolReply } from './domain.js';
 import { formatMemory, maxMemoryBytes, project, readWorkspace, splitMarkdown, type ImportDialect } from './memory.js';
 import { recover, recoveryKit, Store, verifyPassphrase } from './store.js';
-import { classifyMemory, splitPastedMemory, type MemoryApp } from './paste.js';
+import { splitPastedMemory, type MemoryApp } from './paste.js';
 import { blocked, constraints, parseRule } from './policy.js';
 import { exportReceipts } from './receipt-export.js';
 import { summarize } from './summary.js';
@@ -19,6 +19,8 @@ import { alwaysAddCandidate, alwaysAddLimit, suggestBrowser, revalidateSuggestio
 import { LocalPicker, memorySlot, pickerAbstains, templateSlot } from './picker.js';
 import { isSlot } from './slots.js';
 import { highConfidence, learnChoices, type Observation } from './picker-learning.js';
+
+import { importDetails, settleImport, undoImport, type ImportUndo, type ProviderDetail } from './provider-import.js';
 
 const tenMinutes = 10 * 60 * 1000;
 const grantLifetime = 90 * 24 * 60 * 60 * 1000;
@@ -95,6 +97,7 @@ export class Wallet {
   #browserOffers = new Map<string, BrowserOffer>();
   #browserPreviews = new Map<string, BrowserPreview>();
   #captureOffers = new Map<string, { agentId: string; digest: string; expires: number }>();
+  #importUndo = new Map<string, ImportUndo>();
   #deletionUndo = new Map<string, { entry: Entry; expires: number }>();
   #queue = Promise.resolve();
   #deadline = 0;
@@ -179,6 +182,7 @@ export class Wallet {
     this.#addUndo.clear();
     this.#captureOffers.clear();
     this.#deletionUndo.clear();
+    this.#importUndo.clear();
     this.options.onLock?.();
   }
 
@@ -819,7 +823,7 @@ export class Wallet {
         [...store.agents.values()].some(agent => agent.browserSite === site && agent.browserCredentialVersion === 2 && !agent.revoked &&
           equal(agent.credentialHash, sha256(credential))));
       if (!permitted) return { state: 'denied' };
-      const count = [...store.proposals.values()].filter(item => !item.status).length;
+      const count = [...store.proposals.values()].filter(item => !item.status && !item.importId).length;
       const due = this.now() - store.reviewShownAt >= 7 * 24 * 60 * 60_000 ? count : 0;
       const summary = summarize(store.receipts.values(), this.now());
       return { state: 'ready', count: due, summary: summary.summary + ' ' + summary.reassurance, week: { agents: summary.agents, facts: summary.facts, privacy: summary.privacy } };
@@ -922,7 +926,7 @@ export class Wallet {
       if (proposals.some(item => item.agentId === agent.id && item.browserCapture && normalize(item.content) === normalize(note))) {
         return { state: 'queued', count: 0 } as const;
       }
-      if (proposals.filter(item => !item.status).length >= maxPendingProposals) return { state: 'unavailable' } as const;
+      if (proposals.filter(item => !item.status && !item.importId).length >= maxPendingProposals) return { state: 'unavailable' } as const;
       const app = browserSites[site].name;
       await store.commit({ proposals: [{ id: randomUUID(), content: note, kind: assessment.kind,
         reason: `Saved from your ${app} draft.`, browserCapture: true, agent: app, agentId: agent.id,
@@ -1168,7 +1172,7 @@ export class Wallet {
   propose(credential: string, input: unknown) {
     return this.withAgent<ToolReply>(credential, async (store, agent) => {
       const proposal = proposeSchema.parse(input);
-      const pending = [...store.proposals.values()].filter(item => !item.status);
+      const pending = [...store.proposals.values()].filter(item => !item.status && !item.importId);
       if (pending.length >= maxPendingProposals ||
           pending.filter(item => item.agentId === agent.id || (!item.agentId && item.agent === agent.name)).length >= maxPendingPerAgent) {
         return { state: 'unavailable' };
@@ -1184,7 +1188,7 @@ export class Wallet {
   pasteMemory(app: MemoryApp, text: string, authorize?: OwnerGuard) {
     return this.owner(async (store, now) => {
       const entries = splitPastedMemory(text);
-      const count = [...store.proposals.values()].filter(item => !item.status).length;
+      const count = [...store.proposals.values()].filter(item => !item.status && !item.importId).length;
       if (count + entries.length > maxPendingProposals) throw new UserError('Review some pending suggestions before pasting more.');
       const time = new Date(now).toISOString();
       await store.commit({ proposals: entries.map(entry => ({
@@ -1193,25 +1197,47 @@ export class Wallet {
     }, authorize);
   }
 
-  importProviderExport(app: MemoryApp, entries: { content: string; source: 'memory' | 'chat' }[], authorize?: OwnerGuard) {
+  importProviderExport(app: MemoryApp, entries: ProviderDetail[], authorize?: OwnerGuard) {
     return this.owner(async (store, now) => {
-      const existing = [...store.proposals.values()];
-      const known = new Set(existing.filter(item => item.pastedFrom === app).map(item => normalize(item.content)));
-      const time = new Date(now).toISOString();
-      const proposals: Proposal[] = [];
-      for (const { content, source } of entries) {
-        const key = normalize(content);
-        if (known.has(key)) continue;
-        known.add(key);
-        const kind = source === 'chat' ? assessBrowserCapture(content).kind : classifyMemory(content).kind;
-        proposals.push({ id: randomUUID(), agent: app, pastedFrom: app, exportSource: source,
-          content, kind, reason: `From your ${app} export.`, time });
+      const { summary, undo } = await importDetails(store, app, entries, now, content => this.classifySlot(content));
+      for (const [id, record] of this.#importUndo) if (record.expires <= now) this.#importUndo.delete(id);
+      if (this.#importUndo.size >= 32) this.#importUndo.delete(this.#importUndo.keys().next().value!);
+      if (undo.entries.length || summary.sensitive) this.#importUndo.set(summary.id, undo);
+      return { ...summary, canUndo: this.#importUndo.has(summary.id) };
+    }, authorize);
+  }
+
+  pendingImports(authorize?: OwnerGuard) {
+    return this.owner(store => {
+      const batches = new Map<string, { id: string; provider: string; count: number }>();
+      for (const row of store.proposals.values()) {
+        if (!row.importId) continue;
+        const batch = batches.get(row.importId) ?? { id: row.importId, provider: row.agent, count: 0 };
+        batch.count++;
+        batches.set(row.importId, batch);
       }
-      if (existing.filter(item => !item.status).length + proposals.length > maxPendingProposals) {
-        throw new UserError('Review some details before importing more.');
-      }
-      if (proposals.length) await store.commit({ proposals });
-      return { count: proposals.length };
+      return [...batches.values()].reverse();
+    }, authorize);
+  }
+
+  importReview(id: string, authorize?: OwnerGuard) {
+    return this.owner(store => [...store.proposals.values()].filter(row => row.importId === id)
+      .map(({ id, kind, content, exportSource }) => ({ id, kind, content, exportSource })), authorize);
+  }
+
+  decideImport(id: string, choice: 'keep' | 'remove', item?: string, authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const kept = await settleImport(store, id, choice, now, content => this.classifySlot(content), item);
+      this.#importUndo.get(id)?.entries.push(...kept);
+    }, authorize);
+  }
+
+  undoProviderImport(id: string, authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const undo = this.#importUndo.get(id);
+      if (!undo) throw new UserError('This import can no longer be undone.');
+      await undoImport(store, id, undo, now);
+      this.#importUndo.delete(id);
     }, authorize);
   }
 
@@ -1219,7 +1245,7 @@ export class Wallet {
     edit?: { title: string; content: string; kind: Kind }, authorize?: OwnerGuard, share = false) {
     return this.owner(async (store, now) => {
       const item = store.proposals.get(id);
-      if (!item || item.status) throw new UserError('This suggestion has already been reviewed.');
+      if (!item || item.status || item.importId) throw new UserError('This suggestion has already been reviewed.');
       if (decision === 'dismiss') {
         await store.commit({ proposals: [{ ...item, status: 'dismissed' }] });
         return;
@@ -1384,7 +1410,7 @@ export class Wallet {
   }
 
   proposals(authorize?: OwnerGuard) {
-    return this.owner(store => Array.from(store.proposals.values()).filter(item => !item.status).reverse(), authorize);
+    return this.owner(store => Array.from(store.proposals.values()).filter(item => !item.status && !item.importId).reverse(), authorize);
   }
 
   verifyReceipts(authorize?: OwnerGuard) {

@@ -120,7 +120,13 @@ export interface Approval extends Preview {
 }
 export interface Proposal extends Proposed {
   id: string; agent: string; agentId?: string; time: string;
-  pastedFrom?: 'ChatGPT' | 'Claude' | 'Gemini'; exportSource?: 'memory' | 'chat'; browserCapture?: true; status?: 'saved' | 'dismissed';
+  pastedFrom?: 'ChatGPT' | 'Claude' | 'Gemini';
+  exportSource?: 'memory' | 'chat';
+  importId?: string;
+  observedAt?: number;
+  importHistory?: { content: string; source: 'memory' | 'chat'; observedAt?: number }[];
+  browserCapture?: true;
+  status?: 'saved' | 'dismissed';
 }
 export interface Receipt {
   receipt_id: string;

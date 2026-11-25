@@ -292,3 +292,12 @@
 .owner .sharing-details summary { font-size: 14px; }
 .owner .sharing-details > div { padding: 0 12px 12px; }
 .owner .sharing-details h3 { margin: 0; font-size: 14px; }
+
+.owner .import-sensitive > div { padding: 0 12px 12px; }
+.owner .import-private { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.owner .import-private li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px;
+  padding-block: 8px; border-block-end: 1px solid var(--owner-border); }
+.owner .import-private .pill { justify-self: start; }
+.owner .import-private li p { grid-column: 1; overflow-wrap: anywhere; }
+.owner .import-remove { grid-area: 1 / 2 / 3; padding: 0; inline-size: 36px; }
+.owner .import-summary:focus { outline: none; }

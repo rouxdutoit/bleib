@@ -1,6 +1,8 @@
+import type { ImportSummary } from '../../wallet/src/provider-import';
+import type { Kind } from '../../wallet/src/domain';
 import { actions, button, element } from './elements';
 import { memoryGuide } from './memory-guide';
-import { alert, dialog, doneAction, field, input, select, type OwnerView } from './owner-controls';
+import { alert, dialog, doneAction, field, input, kindPill, paginate, section, select, type OwnerView } from './owner-controls';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { providerExport } from './provider-export';
 import { providers, sites, type Site } from './providers';
@@ -77,15 +79,101 @@ function importDialog(view: OwnerView) {
       } finally {
         provider.disabled = file.disabled = false;
       }
-    }, output, reply => {
-      provider.disabled = file.disabled = true;
+    }, output, async reply => {
       file.value = '';
-      finish.append(element('p', copy.exportReady((reply.value as { count: number }).count)),
+      const summary = reply.value as ImportSummary & { canUndo: boolean };
+      const status = element('p', copy.exportSummary(providers[site()].name, summary), 'import-summary');
+      status.tabIndex = -1;
+      status.setAttribute('role', 'status');
+      const review = element('div', '', 'stack');
+      const undo = doneAction(view, copy.undoImport, copy.importUndone, () => ownerCall({ action: 'undo-import', id: summary.id }), output, () => {
+        review.replaceChildren();
+        status.textContent = copy.importUndone;
+      });
+      undo.classList.remove('primary');
+      form.hidden = true;
+      finish.append(status, ...(summary.canUndo ? [actions(undo)] : []), review,
         memoryGuide(site(), 'unknown', true, view.language, desktop
-          ? async () => { view.report(await ownerMessage({ action: 'memory-settings', site: site() })); } : undefined), actions(button(copy.review, () => shell.close(), true)));
+          ? async () => { view.report(await ownerMessage({ action: 'memory-settings', site: site() })); } : undefined));
+      status.focus();
+      if (summary.sensitive) await importReview(view, summary.id, review);
       shell.addEventListener('close', () => void view.reload(), { once: true });
     });
-    return [field(copy.from, provider), instructions, element('p', copy.exportLocal), field(copy.exportFile, file),
-      actions(importFile), output, finish];
+    const form = element('div', '', 'stack');
+    form.append(field(copy.from, provider), instructions, element('p', copy.exportLocal), field(copy.exportFile, file), actions(importFile));
+    return [form, output, finish];
   });
+}
+
+type ReviewDetail = { id: string; content: string; kind: Kind; exportSource?: 'memory' | 'chat' };
+type PendingImport = { id: string; provider: string; count: number };
+
+async function importReview(view: OwnerView, id: string, root: HTMLElement) {
+  const { copy } = view;
+  const list = element('ul', '', 'import-private');
+  list.setAttribute('role', 'list');
+  const more = element('div');
+  const output = alert();
+  const status = element('p', '', 'secondary');
+  status.setAttribute('role', 'status');
+  const decide = async (choice: 'keep' | 'remove') => {
+    const result = await ownerCall({ action: 'decide-import', id, choice });
+    if (view.report(result, output)) {
+      list.replaceChildren();
+      more.replaceChildren();
+      if (choice === 'keep') discard.hidden = true;
+      else controls.hidden = true;
+      status.textContent = choice === 'keep' ? copy.saved : copy.discarded;
+    }
+    return result;
+  };
+  const keep = doneAction(view, copy.keepAll, copy.saved, () => decide('keep'), output);
+  const discard = button(copy.removeAll, async () => { await decide('remove'); });
+  const controls = actions(keep, discard);
+  const intro = element('details', '', 'import-sensitive');
+  const title = element('summary', copy.sensitiveImport);
+  const body = element('div', '', 'stack');
+  body.append(controls, list, more, output, status);
+  intro.append(title, body);
+  root.append(intro);
+  let removed = 0;
+  await paginate<ReviewDetail>(view, more, offset => {
+    const next = Math.max(0, offset - removed);
+    removed = 0;
+    return { action: 'import-review', id, offset: next };
+  }, entries => {
+    for (const entry of entries) {
+      const row = element('li');
+      const detail = element('p', entry.content);
+      detail.dir = 'auto';
+      const close = button('×', async () => {
+        if (!view.report(await ownerCall({ action: 'decide-import', id, item: entry.id, choice: 'remove' }), output)) return;
+        const next = row.nextElementSibling?.querySelector('button') ?? row.previousElementSibling?.querySelector('button');
+        row.remove();
+        removed++;
+        (next ?? title).focus();
+        if (!list.childElementCount && !more.childElementCount) controls.hidden = true;
+      });
+      close.classList.add('import-remove');
+      close.setAttribute('aria-label', copy.removeImportDetail(entry.content.slice(0, 100)));
+      row.append(kindPill(view, entry.kind), detail, close);
+      if (entry.exportSource) row.append(element('span', copy.exportSource(entry.exportSource), 'secondary'));
+      list.append(row);
+    }
+  });
+}
+
+export async function pendingImportReviews(view: OwnerView) {
+  const result = await ownerCall({ action: 'pending-imports' });
+  if (!view.report(result)) return;
+  for (const batch of result.value as PendingImport[]) {
+    const label = view.copy.pendingImport(batch.provider, batch.count);
+    const open = button(view.copy.review, () => { dialog(view, label, shell => {
+      const root = element('div');
+      void importReview(view, batch.id, root);
+      shell.addEventListener('close', () => void view.reload(), { once: true });
+      return [root];
+    }, view.copy.close); });
+    view.stage.append(section(label, actions(open)));
+  }
 }

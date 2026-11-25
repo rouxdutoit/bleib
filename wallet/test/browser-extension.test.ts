@@ -147,18 +147,25 @@ describe('local extension boundary', () => {
     expect(await preview(credential, 'gemini')).toMatchObject({ state: 'approval_required' });
   });
 
-  it('accepts export details only through the owner route and keeps imports in Review', async () => {
+  it('accepts imports only through the owner route and keeps sensitive memories for explicit review', async () => {
     const credential = await pair();
     const oldRoute = { action: 'import', credential, site: 'gemini', entries: ['I prefer aisle seats.'] };
     expect(await runHost(oldRoute).then(result => framed(result.stdout))).toMatchObject({ state: 'invalid' });
     const entry = { content: 'I prefer aisle seats.', source: 'chat' } as const;
-    const upload = { action: 'import-provider-export' as const, provider: 'Gemini' as const, entries: [entry, entry] };;
-    expect(await callOwner(daemon.wallet.home, upload)).toEqual({ count: 1 });
-    expect(await callOwner(daemon.wallet.home, upload)).toEqual({ count: 0 });
-    const [item] = await daemon.wallet.proposals();
-    expect(item).toMatchObject({ pastedFrom: 'Gemini', exportSource: 'chat' });
+    const sensitive = { content: 'I have asthma.', source: 'chat' } as const;
+    const upload = { action: 'import-provider-export' as const, provider: 'Gemini' as const, entries: [entry, entry, sensitive] };
+    const summary = await callOwner(daemon.wallet.home, upload) as { id: string };
+    expect(summary).toMatchObject({ found: 3, kept: 1, merged: 1, sensitive: 1, canUndo: true });
+    expect(await callOwner(daemon.wallet.home, upload)).toMatchObject({ found: 3, kept: 0, merged: 3, sensitive: 0, canUndo: false });
+    expect(await callOwner(daemon.wallet.home, { action: 'import-review', id: summary.id })).toMatchObject({
+      items: [{ content: sensitive.content, kind: 'health', exportSource: 'chat' }],
+    });
+    expect(await daemon.wallet.proposals()).toEqual([]);
+    expect(await daemon.wallet.entries()).toHaveLength(1);
+    await callOwner(daemon.wallet.home, { action: 'decide-import', id: summary.id, choice: 'keep' });
+    expect(await daemon.wallet.entries()).toContainEqual(expect.objectContaining({ kind: 'health', ownerOnly: true }));
+    await callOwner(daemon.wallet.home, { action: 'undo-import', id: summary.id });
     expect(await daemon.wallet.entries()).toHaveLength(0);
-    await daemon.wallet.decideProposal(item!.id, 'save');
     expect(await preview(credential)).toMatchObject({ state: 'no_match' });
   });
 

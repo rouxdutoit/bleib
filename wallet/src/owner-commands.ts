@@ -42,8 +42,12 @@ export const ownerCommand = z.discriminatedUnion('action', [
     share: z.boolean().optional(), edit: z.strictObject({ title, content: body, kind: kindSchema }).optional() }),
   z.strictObject({ action: z.literal('import-provider-export'), provider: z.enum(['ChatGPT', 'Claude', 'Gemini']),
     entries: z.array(z.strictObject({ content: z.string().trim().min(2).max(8000).regex(/^[^\p{Cc}\p{Cf}]+$/u),
-      source: z.enum(['memory', 'chat']) })).min(1).max(100)
-      .refine(entries => Buffer.byteLength(JSON.stringify(entries)) <= 128 * 1024) }),
+      source: z.enum(['memory', 'chat']), observedAt: z.number().int().positive().max(8.64e15).optional() })).min(1).max(600)
+      .refine(entries => Buffer.byteLength(JSON.stringify(entries)) <= 340 * 1024) }),
+  z.strictObject({ action: z.literal('pending-imports') }),
+  z.strictObject({ action: z.literal('import-review'), id, offset }),
+  z.strictObject({ action: z.literal('decide-import'), id, item: id.optional(), choice: z.enum(['keep', 'remove']) }),
+  z.strictObject({ action: z.literal('undo-import'), id }),
   z.strictObject({ action: z.literal('paste'), provider: z.enum(['ChatGPT', 'Claude', 'Gemini']), body: z.string().max(640 * 1024) }),
   z.strictObject({ action: z.literal('approvals'), id: id.optional(), offset }),
   z.strictObject({ action: z.literal('approve'), id, choice: z.enum(['once', 'introduce', 'no']), passphrase: proof }),
@@ -152,6 +156,10 @@ export async function runOwner(wallet: Wallet, connections: BrowserConnections, 
     case 'keep-all': return wallet.keepAllProposals(allowed);
     case 'decide-proposal': return wallet.decideProposal(cmd.id, cmd.choice, cmd.edit, allowed, cmd.share);
     case 'import-provider-export': return wallet.importProviderExport(cmd.provider, cmd.entries, allowed);
+    case 'pending-imports': return wallet.pendingImports(allowed);
+    case 'import-review': return page(await wallet.importReview(cmd.id, allowed), cmd.offset);
+    case 'decide-import': return wallet.decideImport(cmd.id, cmd.choice, cmd.item, allowed);
+    case 'undo-import': return wallet.undoProviderImport(cmd.id, allowed);
     case 'paste': return wallet.pasteMemory(cmd.provider, cmd.body, allowed);
     case 'approvals': {
       const items = await wallet.approvals(allowed);

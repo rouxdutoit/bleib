@@ -33,6 +33,9 @@ const proposal = z.strictObject({
   content: z.string().min(1).max(8000), kind: kindSchema, reason: z.string().min(1).max(500),
   pastedFrom: z.enum(['ChatGPT', 'Claude', 'Gemini']).optional(),
   exportSource: z.enum(['memory', 'chat']).optional(),
+  importId: id.optional(), observedAt: z.number().int().positive().max(8.64e15).optional(),
+  importHistory: z.array(z.strictObject({ content: z.string().min(2).max(8000),
+    source: z.enum(['memory', 'chat']), observedAt: z.number().int().positive().max(8.64e15).optional() })).max(600).optional(),
   browserCapture: z.literal(true).optional(),
   status: z.enum(['saved', 'dismissed']).optional(),
 });

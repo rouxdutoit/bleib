@@ -1,10 +1,14 @@
 export const english = {
   importExport: 'Import a data export', openExport: (name: string) => `Open ${name} export settings`,
-  exportLocal: 'bleib reads the file on this device. Choose what to keep in Review.',
-  exportFile: 'Downloaded file', reviewFile: 'Find details to review', fileReviewed: 'File reviewed',
-  chooseExport: 'Choose the file you downloaded.', emptyExport: 'This file has no saved memories or clear preferences to review.',
+  exportLocal: 'bleib reads this file on your device and keeps everyday memories for you.',
+  exportFile: 'Downloaded file', reviewFile: 'Import memories', fileReviewed: 'Imported',
+  chooseExport: 'Choose the file you downloaded.', emptyExport: 'This file has no saved memories or clear preferences.',
   invalidExport: 'Choose a supported, smaller export file or paste your memories.',
-  exportReady: (count: number) => count === 0 ? 'These details are already in your review history.' : `${count} ${count === 1 ? 'detail is' : 'details are'} ready to review.`,
+  exportSummary: (name: string, counts: { found: number; kept: number; sensitive: number; merged: number }) =>
+    `Found ${counts.found} ${counts.found === 1 ? 'memory' : 'memories'} from ${name}: ${counts.kept} everyday kept · ${counts.sensitive} sensitive to check · ${counts.merged} duplicates or older memories merged`,
+  undoImport: 'Undo import', importUndone: 'Import undone', sensitiveImport: 'Review sensitive memories',
+  removeAll: 'Remove all', removeImportDetail: (title: string) => `Remove ${title}`,
+  pendingImport: (name: string, count: number) => `${name} · ${count} sensitive ${count === 1 ? 'memory' : 'memories'} to check`,
   exportSource: (source: 'memory' | 'chat'): string => source === 'memory' ? 'Saved memory in your export' : 'Your words in an exported chat',
   your: 'Your bleib', review: 'Review', approvals: 'Sharing requests', ais: 'AIs and tools',
   receipts: 'Receipts', settings: 'Settings', unlock: 'Unlock', lock: 'Lock',
@@ -81,11 +85,15 @@ export const english = {
 
 export const deutsch: typeof english = {
   importExport: 'Datenexport importieren', openExport: (name: string) => `Export in ${name} öffnen`,
-  exportLocal: 'bleib liest die Datei auf diesem Gerät. Unter „Überprüfen“ wählst du aus, was du behalten möchtest.',
-  exportFile: 'Heruntergeladene Datei', reviewFile: 'Angaben zum Prüfen suchen', fileReviewed: 'Datei geprüft',
+  exportLocal: 'bleib liest die Datei auf deinem Gerät und übernimmt alltägliche Erinnerungen für dich.',
+  exportFile: 'Heruntergeladene Datei', reviewFile: 'Erinnerungen importieren', fileReviewed: 'Importiert',
   chooseExport: 'Wähle die heruntergeladene Datei aus.', emptyExport: 'In dieser Datei sind keine gespeicherten Erinnerungen oder eindeutigen Vorlieben.',
   invalidExport: 'Wähle eine kleinere, unterstützte Exportdatei oder füge deine Erinnerungen als Text ein.',
-  exportReady: (count: number) => count === 0 ? 'Diese Angaben sind schon in deiner Prüfliste erfasst.' : count === 1 ? 'Eine Angabe wartet auf deine Prüfung.' : `${count} Angaben warten auf deine Prüfung.`,
+  exportSummary: (name, counts) =>
+    `${counts.found} ${counts.found === 1 ? 'Erinnerung' : 'Erinnerungen'} aus ${name} gefunden: ${counts.kept} alltägliche übernommen · ${counts.sensitive} sensible zur Prüfung · ${counts.merged} doppelte oder ältere zusammengeführt`,
+  undoImport: 'Import rückgängig machen', importUndone: 'Import rückgängig gemacht', sensitiveImport: 'Sensible Erinnerungen prüfen',
+  removeAll: 'Alle entfernen', removeImportDetail: title => `${title} entfernen`,
+  pendingImport: (name, count) => `${name} · ${count} sensible ${count === 1 ? 'Erinnerung' : 'Erinnerungen'} zur Prüfung`,
   exportSource: (source: 'memory' | 'chat'): string => source === 'memory' ? 'Gespeicherte Erinnerung aus deinem Export' : 'Deine eigenen Worte aus einem exportierten Chat',
   your: 'Dein bleib', review: 'Überprüfen', approvals: 'Anfragen zum Teilen', ais: 'KI und Programme',
   receipts: 'Belege', settings: 'Einstellungen', unlock: 'Entsperren', lock: 'Sperren',

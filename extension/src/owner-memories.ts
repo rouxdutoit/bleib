@@ -5,7 +5,7 @@ import { factLabel } from './fact-labels';
 import { kindLabels } from './owner-copy';
 import { alert, dialog, doneAction, field, input, kindLabel, kindPill, kindSymbol, paginate, password, section, select, symbolPill, type OwnerView } from './owner-controls';
 import { chevron, iconTile, ownerIcon, providerTile, rowList, textPair } from './owner-layout';
-import { exportImportButton } from './owner-import';
+import { exportImportButton, pendingImportReviews } from './owner-import';
 import { endSession, ownerCall } from './owner-transport';
 
 const alwaysPrivate = new Set(['identity', 'contact', 'location', 'health', 'finances', 'relationships', 'credentials', 'private']);
@@ -170,6 +170,7 @@ export async function review(view: OwnerView) {
     more.replaceChildren();
   });
   stage.append(element('p', copy.reviewIntro), actions(exportImportButton(view), paste, keep), list, more);
+  await pendingImportReviews(view);
   await paginate<Proposal>(view, more, offset => ({ action: 'proposals', offset }), proposals => {
     if (!proposals.length) {
       list.append(element('p', copy.reviewEmpty, 'card'));
