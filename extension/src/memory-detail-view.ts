@@ -3,7 +3,7 @@ import { memoryCategory, memoryDefaults, type MemoryCategory, type SharingChoice
 import { actions, button, element } from './ui/elements';
 import { alert, description, field, input } from './ui/forms';
 import { menuButton } from './ui/menu';
-import { dialog, doneAction, kindLabel, kindPill, type OwnerView } from './owner-controls';
+import { dialog, doneAction, kindLabel, type OwnerView } from './owner-controls';
 import { kindLabels } from './owner-copy';
 import { ownerCall } from './owner-transport';
 import { formatDate, storedCategory, words, type MemoryDetail } from './memory-library-copy';

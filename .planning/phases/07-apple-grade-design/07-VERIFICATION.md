@@ -189,3 +189,28 @@ node extension/test/design-board.mjs extension/test/artifacts/phase07/an extensi
 | `npm --prefix extension run test:model` | 1 owner setup workflow and 51 score categories. The repeat warmed in 1.87 s, within the 2.5 s optional model budget. |
 
 Across these suites, 868 desktop design checks passed and 1,124 axe scans reported zero violations. The low-end run measured 402 ms for first run and 201 ms for the composer card. Added idle memory was 139.5 MiB with the worker running and 21.3 MiB after suspension. All three production budgets passed.
+
+## Run AO · Your bleib
+
+The [design spec](../../../docs/design/apple-spec.md#run-ao--your-bleib) records the Apple Passwords and Bitwarden research. The [AO board](../../../extension/test/artifacts/phase07/ao/index.html) compares the frozen AN captures, AO and Apple's public support image. The Bitwarden desktop and web references are also included. The reference images and 124 verified AO frames are local artifacts. The board uses the AN full list as its labeled comparison where the AO state is new.
+
+The shared list uses a 352 px desktop column beside the detail pane. The design check rejects wider columns, desktop disclosure chevrons, repeated category metadata and controls that bypass the shared pill or menu. The gallery deliberately breaks the column width to exercise that rule. The narrow capture shows the list-to-detail transition. The shared menu gives the context sharing submenu an in-place second level with Right and Left keyboard navigation.
+
+New memories use the bundled capture classifier to pre-fill category and privacy, and the search uses the local picker plus immediate lexical and topic matches. The review engine preserves the existing chat-save and dated-import history and Undo behaviour. It offers decisions for coexisting active entries and limits safe batch merge to matching, everyday details without manual sharing choices. The sharing tests verify that a pending automatic offer stops after Ask, without a release or receipt. A separate test verifies stale review plans and restores both entries with Undo.
+
+| Command | Result |
+| --- | --- |
+| `npm --prefix extension test` | 33 unit tests. |
+| Extension and wallet `typecheck`, wallet `lint` | Passed. |
+| `cd wallet && ./node_modules/.bin/vitest run --testTimeout=15000 --maxWorkers=4` | 176 tests in 19 files. |
+| `npm --prefix extension run test:design` | 40 desktop checks and 60 axe and reflow checks. |
+| `npm --prefix extension run test:browser -- en-US` | 42 flows, 240 desktop design checks and 253 axe scans. |
+| `npm --prefix extension run test:browser -- de-DE` | 41 flows, 240 desktop design checks and 253 axe scans. |
+| `npm --prefix extension run test:firefox` | 6 vault workflows, 1 isolated-world session check, 28 provider checks, 16 desktop design checks and 34 axe scans. |
+| `npm --prefix extension run test:owner` | 51 cases, 144 desktop design checks and 218 axe scans. |
+| `npm --prefix wallet run test:browser` | 6 renderer workflows, 92 desktop design checks and 138 axe scans. |
+| `npm --prefix extension run test:model` | 1 setup workflow, 51 score categories, 1.86 s warm-up within the optional 2.5 s budget. |
+
+772 desktop design checks passed. The 956 axe scans found zero violations. The low-end run measured 453 ms for first run, 203 ms for the composer card, and 118.9 MiB added idle memory while the worker was active, falling to 16.0 MiB after suspension.
+
+Generate the local index with `node extension/test/design-board.mjs extension/test/artifacts/phase07/ao extension/test/artifacts/phase07/an/after`.

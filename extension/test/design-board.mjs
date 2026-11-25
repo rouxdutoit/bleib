@@ -145,8 +145,9 @@ const css = [
   'section{margin-block:var(--space-8);padding:var(--panel-inset);border-radius:var(--radius-group);background:var(--card)}',
   'details{padding:var(--space-2)} summary{cursor:pointer}',
   '.board-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--section-gap)}',
+  '.board-pair:has(> :nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}',
   'figure{margin:0} figcaption{font-weight:var(--weight-semibold);margin-block:var(--space-2)} img{display:block;max-width:100%;max-height:var(--dialog-max-height);object-fit:contain;object-position:top left}',
-  '@media(max-width:40rem){body{padding:var(--space-4)}.board-pair{grid-template-columns:1fr}}',
+  '@media(max-width:40rem){body{padding:var(--space-4)}.board-pair,.board-pair:has(> :nth-child(3)){grid-template-columns:1fr}}',
 ].join('\n');
 await mkdir(root, { recursive: true });
 await writeFile(join(root, 'index.html'), `<!doctype html><html lang="en"><meta charset="utf-8">
