@@ -10,7 +10,7 @@ const waitingKey = 'waitingExportsV1';
 const choicesKey = 'importTourChoicesV1';
 const duration = 40 * 60_000;
 type Stage = 'draft' | 'sent' | 'review' | 'memory' | 'settings' | 'example' | 'practice' | 'export';
-type Tour = { site: Site; stage: Stage; tab: number; owner: number; language: 'en' | 'de'; expires: number; example?: string; returning?: boolean };
+type Tour = { site: Site; stage: Stage; tab: number; owner: number; language: 'en' | 'de'; expires: number; example?: string; returning?: boolean; retried?: boolean };
 type Waiting = Partial<Record<Site, { requestedAt: number; arrived?: true }>>;
 
 const store = chrome.storage.local;
@@ -114,7 +114,8 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
         await store.remove(`muted:${site}`);
       }
       if (await providerTextAccess(site) !== 'allowed') return reply('consent_required');
-      const tab = (await chrome.tabs.create({ url: 'about:blank' })).id;
+      const tab = (await chrome.tabs.create({ url: 'about:blank', active: true, openerTabId: here,
+        windowId: sender.tab?.windowId, index: sender.tab ? sender.tab.index + 1 : undefined })).id;
       if (tab === undefined) return reply('unavailable');
       const returning = (await store.get('importCoachSeenV1')).importCoachSeenV1 === true;
       return tourMove({ site, stage: 'draft', tab, owner: here, language, expires: 0, returning }, 'draft', chat(site));
@@ -137,7 +138,7 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
   const current = (await chrome.tabs.get(here)).url;
   const route = destination(sender.url);
   const at = current ? destination(current) : undefined;
-  if (!route || !at || route.site !== tour.site || at.site !== tour.site) return reply('denied');
+  if ((sender.frameId ?? 0) !== 0 || !route || !at || route.site !== tour.site || at.site !== tour.site) return reply('denied');
   const normal = !at.hash && providers[tour.site].route.test(at.path);
   const signIn = /^(?:\/login|\/sign-in|\/auth\/login)\/?$/u.test(at.path);
   if (action === 'tour-status' && (normal || signIn && tour.stage === 'draft' || tour.stage === 'settings' && isMemorySettings(at) || tour.stage === 'export')) {
@@ -154,6 +155,12 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
     await writeTour(tour, 'review');
     await chrome.tabs.update(tour.owner, { url: ownerUrl('import-reply'), active: true });
     return reply('opened');
+  }
+  if (action === 'tour-fresh-chat' && normal && tour.stage === 'draft' && !tour.retried && sender.tab) {
+    const tab = (await chrome.tabs.create({ url: 'about:blank', active: true, openerTabId: here,
+      windowId: sender.tab.windowId, index: sender.tab.index + 1 })).id;
+    if (tab === undefined) return reply('unavailable');
+    return tourMove({ ...tour, tab, retried: true }, 'draft', chat(tour.site));
   }
   if (action === 'tour-drafted' && normal && at.path === providers[tour.site].chat && !new URL(current!).search) {
     if (tour.stage === 'draft') await writeTour(tour, 'sent');

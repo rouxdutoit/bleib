@@ -28,6 +28,9 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   let previousState: string | undefined;
   let review: HTMLButtonElement | undefined;
   let original: string | undefined;
+  let draftDeadline = 0;
+  let draftTimer: ReturnType<typeof setTimeout> | undefined;
+  let newTabRequested = false;
 
   const t = (en: string, de: string) => current?.language === 'de' ? de : en;
   const skip = (label = t('Skip tour', 'Tour überspringen'), next = false) => button(label, async () => {
@@ -78,7 +81,10 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     });
     if (state === 'off') {
       complete(done);
-      card(t('Memory is off', 'Memory ist aus'), actions(
+      const name = providers[site].name;
+      card(t('Memory is off', 'Memory ist aus'),
+        element('p', t(`${name} doesn't keep new memories anymore. Your bleib does, so do you.`,
+          `${name} merkt sich nichts Neues mehr. Dein bleib behält es, und du auch.`)), actions(
         done, button(t('Continue', 'Weiter'), async () => { await sendTour('continue', { off: true }); })));
     } else controls.replaceChildren(memoryGuide(site, state, true, current?.language,
       undefined, actions(...(state === 'unknown' ? [done] : []), skip()), true));
@@ -98,10 +104,18 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     const name = providers[site].name;
     if (current.stage === 'draft' || current.stage === 'example') {
       if (page.state !== 'chat') {
-        if (previousState === 'sign-in') return;
-        previousState = 'sign-in';
-        card(t(`Sign in to ${name} to bring your memories.`, `Melde dich bei ${name} an, um deine Erinnerungen mitzunehmen.`),
+        const signIn = /login|sign-in|auth/iu.test(route.path) || [...document.querySelectorAll<HTMLElement>('main a, main button, header a, header button')]
+          .some(control => visible(control) && /^(?:sign in|log in|anmelden|einloggen)$/iu.test(control.textContent?.trim() ?? ''));
+        const expired = performance.now() >= draftDeadline;
+        if (!expired && !draftTimer) draftTimer = setTimeout(() => { draftTimer = undefined; void paint(); }, 200);
+        const next = signIn ? 'sign-in' : expired ? 'slow' : 'loading';
+        if (previousState === next) return;
+        previousState = next;
+        if (signIn) card(t('Sign in, and bleib will pick up from here.', 'Melde dich an. Danach macht bleib hier weiter.'),
           actions(skip(t('Choose another AI', 'Andere KI wählen'), true), skip()));
+        else if (expired) card(t('The message box didn’t open.', 'Das Nachrichtenfeld hat sich nicht geöffnet.'),
+          actions(button(t('Try again', 'Erneut versuchen'), () => location.reload(), true), skip()));
+        else card(t(`Opening a chat in ${name}…`, `bleib öffnet einen Chat in ${name} …`));
         return;
       }
       if (route.path !== providers[site].chat || route.hash || new URL(location.href).search ||
@@ -115,9 +129,13 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       const key = current.example && Object.hasOwn(sample, current.example) ? current.example as keyof typeof sample : 'weekend';
       const text = example ? t(sample[key][0], sample[key][1]) : importPrompt(site, current.language);
       if (draft(page.editor) !== text && (!emptyDraft(page.editor) || !stageDraft(page.editor, text))) {
+        if (!example && !emptyDraft(page.editor) && !newTabRequested) {
+          newTabRequested = true;
+          if ((await sendTour('fresh-chat')).state === 'opened') { current = undefined; reset(); return; }
+        }
         if (previousState === 'occupied') return;
         previousState = 'occupied';
-        card(t('Clear the message box to continue.', 'Leere das Nachrichtenfeld, um fortzufahren.'), actions(skip()));
+        card(t('Your draft is still here.', 'Dein Entwurf ist noch da.'), actions(skip(t('Choose another AI', 'Andere KI wählen'), true), skip()));
         return;
       }
       if ((await sendTour('drafted')).state !== 'owner_ok' || signal.aborted) return;
@@ -155,6 +173,8 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     try {
       if (lastRoute !== location.href) {
         lastRoute = location.href;
+        draftDeadline = performance.now() + 15_000;
+        newTabRequested = false;
         previousState = undefined;
         mark();
         const result = await sendTour('status');
@@ -163,7 +183,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       await paintStage(route.site);
     } finally { pending = false; }
   }
-  signal.addEventListener('abort', () => mark(), { once: true });
+  signal.addEventListener('abort', () => { clearTimeout(draftTimer); mark(); }, { once: true });
   return {
     paint, skip, continued: () => skip(t('Continue tour', 'Tour fortsetzen'), true),
     position: () => {

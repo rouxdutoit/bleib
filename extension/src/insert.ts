@@ -20,6 +20,8 @@ export function insertDraft(editor: HTMLElement, content: string, root: Document
     editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: content }));
   } else {
     if (!editor.isContentEditable || !root.execCommand('insertText', false, content)) return false;
+    const selection = root.getSelection?.();
+    if (selection?.focusNode && editor.contains(selection.focusNode)) selection.collapseToEnd();
   }
   return draft(editor) === content;
 }
@@ -36,7 +38,7 @@ export function prependDraft(editor: HTMLElement, expected: string, prefix: stri
     editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: prefix }));
   } else {
     if (!editor.isContentEditable) return false;
-    const selection = root.getSelection();
+    const selection = root.getSelection?.();
     const range = root.createRange();
     range.selectNodeContents(editor);
     if (expected) {
@@ -74,7 +76,7 @@ export function undoPrefix(editor: HTMLElement, expected: string, prefix: string
     if (!expected) {
       const range = root.createRange();
       range.selectNodeContents(editor);
-      const selection = root.getSelection();
+      const selection = root.getSelection?.();
       selection?.removeAllRanges(); selection?.addRange(range);
       return root.execCommand('delete') && draft(editor) === '';
     }
@@ -90,7 +92,7 @@ export function undoPrefix(editor: HTMLElement, expected: string, prefix: string
           const range = root.createRange();
           range.selectNodeContents(editor);
           range.setEndAfter(node);
-          const selection = root.getSelection();
+          const selection = root.getSelection?.();
           selection?.removeAllRanges(); selection?.addRange(range);
           return root.execCommand('delete') && draft(editor) === expected;
         }
@@ -110,7 +112,7 @@ export function undoPrefix(editor: HTMLElement, expected: string, prefix: string
     const range = root.createRange();
     range.setStart(first, 0);
     range.setEnd(end, remaining);
-    const selection = root.getSelection();
+    const selection = root.getSelection?.();
     selection?.removeAllRanges();
     selection?.addRange(range);
     if (!root.execCommand('delete')) return false;

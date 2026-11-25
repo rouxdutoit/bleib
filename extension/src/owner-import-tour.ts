@@ -10,7 +10,7 @@ import { providers, sites, type Site } from './providers';
 import { setupPanel } from './vault-onboarding';
 import { actions, button, element } from './ui/elements';
 import { alert, field } from './ui/forms';
-import { ownerIcon, providerIcon, rowContent, textPair, listRows } from './ui/layout';
+import { completionNotice, ownerIcon, providerIcon, rowContent, textPair, listRows } from './ui/layout';
 import { complete, completeButton } from './ui/button-state';
 
 
@@ -66,7 +66,9 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
     return [intro, rows, output, actions(after)];
   };
   if (mount) {
-    mount.replaceChildren(setupPanel(title, ...body(() => {})));
+    const success = completionNotice(t('Your bleib is ready', 'Dein bleib ist bereit'),
+      t('It’s here on this device, and only you can open it.', 'Es ist hier auf diesem Gerät, und nur du kannst es öffnen.'));
+    mount.replaceChildren(setupPanel(title, ...(!next ? [success] : []), ...body(() => {})));
     mount.querySelector<HTMLElement>('h1')?.focus();
   } else dialog(view, title, shell => body(() => shell.close()), view.copy.close);
 }

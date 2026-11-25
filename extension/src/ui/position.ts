@@ -16,13 +16,30 @@ export function placePopover(popover: HTMLElement, anchor: HTMLElement) {
 export function placeComposerBanner(banner: HTMLElement, editor?: HTMLElement) {
   banner.style.removeProperty('--anchor-block');
   banner.style.removeProperty('--anchor-inline');
+  banner.removeAttribute('data-no-room');
   if (!editor) return;
   const composer = editor.getBoundingClientRect();
   const bounds = banner.getBoundingClientRect();
-  const gap = parseFloat(getComputedStyle(banner).right);
-  const top = composer.top - bounds.height - gap;
-  if (top < gap || composer.top >= innerHeight || composer.right <= 0) return;
-  setPoint(banner, top, Math.max(gap, Math.min(composer.left, innerWidth - bounds.width - gap)));
+  const gap = parseFloat(getComputedStyle(banner).right) || 0;
+  if (!bounds.width || !bounds.height || composer.top >= innerHeight || composer.bottom <= 0) return;
+  const sendButton = editor.closest('form')?.querySelector('button[type="submit"]') ??
+    document.querySelector('main [data-testid="send-button"], main button[aria-label="Send message"], main #provider-send');
+  const obstacles = [composer, ...(sendButton?.getClientRects().length ? [sendButton.getBoundingClientRect()] : [])];
+  const edge = Math.max(gap, Math.min(composer.left, innerWidth - bounds.width - gap));
+  const center = Math.max(gap, Math.min(composer.top, innerHeight - bounds.height - gap));
+  const options = [
+    [composer.top - bounds.height - gap, edge],
+    [composer.bottom + gap, edge],
+    [center, Math.max(...obstacles.map(rect => rect.right)) + gap],
+    [center, Math.min(...obstacles.map(rect => rect.left)) - bounds.width - gap],
+    [gap, innerWidth - bounds.width - gap],
+  ] as const;
+  const position = options.find(([top, left]) =>
+    top >= gap && left >= gap && top + bounds.height <= innerHeight - gap && left + bounds.width <= innerWidth - gap &&
+    obstacles.every(rect => top >= rect.bottom || top + bounds.height <= rect.top ||
+      left >= rect.right || left + bounds.width <= rect.left));
+  if (position) setPoint(banner, ...position);
+  else banner.setAttribute('data-no-room', '');
 }
 
 export function placeComposerChip(chip: HTMLElement, editor: HTMLElement) {

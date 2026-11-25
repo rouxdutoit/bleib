@@ -30,7 +30,7 @@ export function aboutMeChip(remove: () => void) {
 }
 
 type Choice = 'once' | 'introduce';
-type AddedDetail = { remove: () => void };
+type AddedDetail = { remove: () => void; firstMessage?: string };
 type ShareHint = { shortcut?: string; privacy?: boolean };
 
 export function shareCard(suggestions: SuggestedPill[], first: boolean,
@@ -54,7 +54,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean,
   let busy = false;
   let finished = false;
 
-  function done({ remove }: AddedDetail, winner: HTMLButtonElement) {
+  function done({ remove, firstMessage }: AddedDetail, winner: HTMLButtonElement) {
     finished = true;
     preserveHeight(shell);
     winner.hidden = false;
@@ -64,7 +64,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean,
     title.removeAttribute('title');
     if (winner === justOnce) { footer.hidden = false; skip.hidden = true; }
     pills.hidden = true;
-    completion.replaceChildren(button(copy.undo, remove));
+    completion.replaceChildren(...(firstMessage ? [element('p', firstMessage, 'secondary')] : []), button(copy.undo, remove));
     completion.setAttribute('aria-label', winner === always ? copy.alwaysOn : copy.added);
   }
 

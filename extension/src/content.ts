@@ -13,7 +13,7 @@ import { fromExtension, reply, reportUrl, send, type Reply } from './messages';
 import { isMemorySettings, memoryGuide, memoryState } from './memory-guide';
 import { onConsentWithdrawn, providerTextAccess } from './provider-consent';
 import { importTourContent, insertTourDraft } from './import-tour-content';
-import { destination, surface } from './providers';
+import { destination, providers, surface } from './providers';
 
 type Target = { id: string; href: string; editor: HTMLElement };
 
@@ -45,6 +45,12 @@ function initialize(signal: AbortSignal) {
   let shortcutDraft: { editor: HTMLElement; text: string; at: string } | undefined;
   let insertion: { editor: HTMLElement; prefix: string; tickets: string[] } | undefined;
   let activeOffer: { ticket: string; at: string } | undefined;
+  let dismissOffer: (() => Promise<void>) | undefined;
+  const dismissed = new Map<string, Set<string>>();
+  const scopeOf = (at: string) => {
+    const { origin, pathname } = new URL(at);
+    return origin + pathname + (currentRecipient() ?? '');
+  };
 
   const documentKey = crypto.randomUUID();
   const request = (action: string, values: Record<string, unknown> = {}) =>
@@ -66,6 +72,7 @@ function initialize(signal: AbortSignal) {
     if (offer?.at === location.href) void request('quiet-choice', { ticket: offer.ticket, mode: 'cancel', include: [] });
     awaitingDraft = false;
     shortcutAdd = undefined;
+    dismissOffer = undefined;
     const route = destination(href);
     if (route && isMemorySettings(route)) {
       observedMemory = document.hidden ? undefined : memoryState(route.site);
@@ -186,6 +193,7 @@ function initialize(signal: AbortSignal) {
     offer.querySelector('h2')?.setAttribute('aria-live', 'polite');
     awaitingDraft = true;
     controls.replaceChildren(offer);
+    positionBanner();
   }
 
   const newChat = () => {
@@ -225,7 +233,17 @@ function initialize(signal: AbortSignal) {
     const choose = (mode: string, include: number[] = []) => request('quiet-choice', { ticket, include, mode, draft: expected });
     let expected = original;
     const matches = () => sameDraft(editor, expected, at);
+    const scope = scopeOf(at);
+    const keyOf = (item: NonNullable<Reply['pills']>[number]) => item.privateDetail ? 'private' : item.kind;
+    const rememberDismissal = (keys: string[]) => {
+      if (!matches()) return;
+      const known = dismissed.get(scope) ?? new Set<string>();
+      for (const key of keys) known.add(key);
+      if (dismissed.size >= 32 && !dismissed.has(scope)) dismissed.delete(dismissed.keys().next().value!);
+      dismissed.set(scope, known);
+    };
     const dismiss = async () => {
+      rememberDismissal(pills.map(keyOf));
       activeOffer = undefined;
       await choose('dismiss');
       if (matches()) { resting(); editor.focus(); }
@@ -236,8 +254,8 @@ function initialize(signal: AbortSignal) {
       if (await providerTextAccess(site) !== 'allowed' || !matches() || activeOffer?.ticket !== ticket) return;
       return outcome;
     };
-    let pills = result.pills!;
-    if (result.automaticIndices?.length) {
+    let pills = result.pills!.filter(item => !dismissed.get(scope)?.has(keyOf(item)));
+    if (result.automaticIndices?.length && result.automaticIndices.every(index => pills.some(item => item.index === index))) {
       const auto = result.automaticIndices;
       const outcome = await release(auto, 'automatic');
       if (!outcome) return;
@@ -249,10 +267,13 @@ function initialize(signal: AbortSignal) {
       pills = pills.filter(item => !auto.includes(item.index));
     }
     if (!pills.length) {
-      activeOffer = undefined;
-      controls.replaceChildren();
+      resting();
+      if (filled) controls.replaceChildren();
       return;
     }
+    const firstMessage = result.first ? language === 'de'
+      ? `${providers[site].name} hat genau die Angaben für diese Nachricht.`
+      : `${providers[site].name} got just enough for this message.` : undefined;
     const offer = shareCard(pills, Boolean(result.first), async (include, mode) => {
       const outcome = await release(include, mode);
       if (!outcome) return;
@@ -263,7 +284,7 @@ function initialize(signal: AbortSignal) {
           const remove = insertChoice(editor, expected, reply);
           if (!remove) return;
           controls.replaceChildren(offer.card);
-          offer.done({ remove });
+          offer.done({ remove, firstMessage });
           offer.control.focus();
           if (tour.practice()) offer.card.append(actions(tour.continued()));
           else brief(offer.card, editor);
@@ -274,11 +295,17 @@ function initialize(signal: AbortSignal) {
       if (!remove) return;
       if (tour.practice()) offer.card.append(actions(tour.continued()));
       else brief(offer.card, editor);
-      return { remove };
-    }, index => { void choose('remove', [index]); }, () => { void dismiss(); });
+      return { remove, firstMessage };
+    }, index => {
+      const removed = pills.find(item => item.index === index);
+      if (removed) rememberDismissal([keyOf(removed)]);
+      void choose('remove', [index]);
+    }, () => { void dismiss(); });
     awaitingDraft = true;
+    dismissOffer = dismiss;
     shortcutAdd = offer.shortcut;
     controls.replaceChildren(offer.card);
+    positionBanner();
     void request('share-hint').then(hint => {
       if (hint.state === 'ready' && offer.card.isConnected) offer.hint(hint.value as Parameters<typeof offer.hint>[0]);
     });
@@ -307,6 +334,7 @@ function initialize(signal: AbortSignal) {
   function insertChoice(editor: HTMLElement, original: string, result: Reply) {
     awaitingDraft = false;
     shortcutAdd = undefined;
+    dismissOffer = undefined;
     if (result.state !== 'released' || !result.content) {
       show(statusText(result.state));
       return;
@@ -375,7 +403,7 @@ function initialize(signal: AbortSignal) {
       const fact = candidateFact(text);
       if (fact) void saveFact(editor, fact, at);
       else void quietFill(editor, text, at);
-    }, 170);
+    }, 115);
   }
 
   function checkOrInsert(message: Record<string, unknown>) {
@@ -435,9 +463,26 @@ function initialize(signal: AbortSignal) {
   const listening = { capture: true, signal };
   document.addEventListener('keydown', event => {
     if (!event.isTrusted || page.state !== 'chat' || event.target !== page.editor || event.isComposing) return;
+    if (event.key === 'Escape' && dismissOffer) { void dismissOffer(); return; }
+    if (event.altKey && event.shiftKey && event.key === 'ArrowDown' && dismissOffer && !controls.hasAttribute('data-no-room')) {
+      event.preventDefault();
+      controls.querySelector<HTMLButtonElement>('button:not([hidden]):not(:disabled)')?.focus({ preventScroll: true });
+      return;
+    }
     if (['Alt', 'Control', 'Meta', 'Shift'].includes(event.key)) return;
     typed.key(event.key, draft(page.editor), Date.now(), event.ctrlKey || event.metaKey || event.altKey);
   }, listening);
+  controls.addEventListener('keydown', event => {
+    if (!event.isTrusted || !dismissOffer) return;
+    if (event.key === 'Escape') { event.preventDefault(); void dismissOffer(); return; }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const choices = [...controls.querySelectorAll<HTMLButtonElement>('button')].filter(item => !item.disabled && item.getClientRects().length);
+    if (!choices.length) return;
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    const current = choices.indexOf(event.target as HTMLButtonElement);
+    event.preventDefault();
+    choices[(current + step + choices.length) % choices.length]?.focus();
+  }, { signal });
   document.addEventListener('input', onInput, listening);
   document.addEventListener('compositionend', onInput, listening);
   document.addEventListener('visibilitychange', paint, { signal });

@@ -168,6 +168,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--control` | `var(--fill)` |
 | `--line` | `var(--hairline)`, `var(--owner-border)` |
 | `--owner-border` | `var(--on-card-muted)` |
+| `--owner-sidebar` | `color-mix(in srgb, var(--cell) 94%, var(--ink))` |
+| `--owner-group` | `color-mix(in srgb, var(--cell) 95%, var(--ink))` |
 | `--danger` | `#b21b28`, `#ff9b9e` |
 | `--glass` | `color-mix(in srgb, var(--cell) 96%, transparent)`, `var(--cell)` |
 | `--glass-edge` | `var(--hairline)`, `var(--owner-border)` |

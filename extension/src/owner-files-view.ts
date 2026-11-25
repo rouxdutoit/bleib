@@ -8,7 +8,6 @@ import { vaultCopy } from './vault-copy';
 import { downloadFile, saveKit, type FileAction } from './vault-files';
 import type { Kind, Receipt } from '../../wallet/src/domain';
 import type { Wallet } from '../../wallet/src/wallet';
-import { mark } from './ui/icons';
 import { actions, button, element } from './ui/elements';
 import { factLabel } from './fact-labels';
 import { memoryGuide } from './memory-guide';
@@ -49,8 +48,7 @@ export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: st
 
 function weeklyWidget({ copy }: OwnerView, summary: Summary) {
   const card = element('section', '', 'card weekly-widget');
-  const heading = element('h2', '', 'widget-heading');
-  heading.append(mark(), document.createTextNode(copy.weekly));
+  const heading = element('h2', copy.weekly, 'widget-heading');
   const total = element('p', '', 'weekly-total');
   total.append(element('strong', String(summary.facts)), document.createTextNode(' ' + copy.facts(summary.facts, summary.agents)));
   const privacy = element('p', '', 'widget-privacy secondary');

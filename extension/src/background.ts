@@ -1,6 +1,7 @@
 import { browserCommand } from '../../wallet/src/browser-memory';
 import { runBrowserCore } from '../../wallet/src/browser-route';
 import { UserError } from '../../wallet/src/domain';
+import { relevance } from '../../wallet/src/local-memory';
 import { sha256 } from '../../wallet/src/primitives';
 import type { ChatScope } from './chat-scope';
 import { fromExtension, reply, type Binding, type Reply } from './messages';
@@ -200,9 +201,30 @@ async function release(binding: Binding, key: string, ticket: unknown) {
   return reply('inserted');
 }
 
+async function popupMemory(message: Record<string, unknown>): Promise<Reply> {
+  const wallet = await vault.ready();
+  if (!wallet || !(await vault.recovery())?.ready) return reply('locked');
+  const allowed = () => vault.activeNow();
+  if (message.action === 'popup-memory' && typeof message.id === 'string' && identifier.test(message.id)) {
+    const { body } = await wallet.memoryDetail(message.id, allowed);
+    return { state: 'owner_ok', value: body };
+  }
+  if (message.action !== 'popup-search' || typeof message.query !== 'string' || message.query.length > 120) return reply('invalid');
+  const query = message.query.trim().toLocaleLowerCase();
+  const lang = message.language === 'de' ? 'de' : 'en';
+  const [entries, found] = await Promise.all([wallet.memoryIndex(allowed), query ? wallet.memorySearch(query, lang, allowed) : []]);
+  const byMeaning = new Set(found);
+  const matches = entries.filter(entry => !query || entry.title.toLocaleLowerCase(lang).includes(query) ||
+    byMeaning.has(entry.id) || relevance(query, entry.title, entry.kind));
+  return { state: 'owner_ok', value: matches.slice(0, 5).map(({ id, title }) => ({ id, title })) };
+}
+
 async function settings(message: Record<string, unknown>, options: boolean): Promise<Reply> {
   switch (message.action) {
-    case 'setup-status': return reply((await vault.recovery())?.ready ? 'ready' : 'setup_required');
+    case 'setup-status': {
+      if (!(await vault.recovery())?.ready) return reply('setup_required');
+      return { state: 'ready', value: { unlocked: Boolean(await vault.ready()) } };
+    }
     case 'review-status': return (await vault.ready())?.browserOverview() ?? reply('locked');
     case 'import-start': return openWallet('review');
     case 'status': return reply((await vault.ready()) ? 'ready' : 'locked');
@@ -257,6 +279,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   }
   if (ownerTab) return withProofDerivation(FIREFOX ? deriveInWorker : derive,
     () => owner.handle(message, `${sender.tab!.id}:${sender.documentId ?? ''}`));
+  if (panel && !options && ['popup-search', 'popup-memory'].includes(String(message.action))) return popupMemory(message);
   if (panel && await providerTextAccess() === 'allowed') return settings(message, options);
   if (panel && ['wallet', 'access', 'import-start', 'setup-status'].includes(String(message.action))) return settings(message, options);
   if (await providerTextAccess() !== 'allowed') return reply('consent_required');
@@ -326,8 +349,22 @@ async function restoreProviderScripts() {
   await syncProviderScripts();
 }
 
+async function openFirstSetup(reason: string) {
+  if (reason !== 'install' && reason !== 'update') return;
+  const { firstSetupOpened } = await storage.get('firstSetupOpened');
+  if (firstSetupOpened || (await vault.recovery())?.ready) return;
+  const url = chrome.runtime.getURL('owner.html');
+  try {
+    await openWallet();
+  } catch (error) {
+    console.warn('bleib could not open setup in the current window', error);
+    await chrome.windows.create({ url, type: 'normal' });
+  }
+  await storage.set({ firstSetupOpened: true });
+}
+
 chrome.runtime.onInstalled.addListener(({ reason }) => {
-  if (reason === 'install') void openWallet().catch(error => console.error('bleib could not open setup', error));
+  void openFirstSetup(reason).catch(error => console.error('bleib could not open setup', error));
   void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
 });
 chrome.runtime.onStartup.addListener(() => {

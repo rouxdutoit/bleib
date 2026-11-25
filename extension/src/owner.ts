@@ -6,7 +6,7 @@ import { vaultUnlockControls } from './vault-lock-view';
 import { establishRecovery, welcome, type VaultStatus } from './vault-onboarding';
 import { vaultCopy, vaultError } from './vault-copy';
 import { mark } from './ui/icons';
-import { actions, button, buttonIconLabel, element } from './ui/elements';
+import { actions, button, element } from './ui/elements';
 import type { Reply } from './messages';
 import { deutsch, english } from './owner-copy';
 import { type Language, type OwnerView } from './owner-controls';
@@ -188,7 +188,7 @@ async function render() {
   const lock = button(copy.lock, async () => {
     if (view.report(await ownerCall({ action: 'lock' }))) await hideMemories();
   });
-  buttonIconLabel(lock, ownerSymbol('lock'));
+  lock.prepend(ownerSymbol('lock'));
   const nav = element('nav', '', 'owner-nav');
   nav.setAttribute('aria-label', copy.navigation);
   const names = { your: copy.your, review: copy.review,

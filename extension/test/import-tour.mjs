@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { appendFile, cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
@@ -11,12 +11,14 @@ import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { checkDesktopDesign, desktopChecksPassed, desktopSizes } from './design-check.mjs';
+import { brandedChrome } from './chrome-session.mjs';
 import { launchFirefox } from './firefox.mjs';
 
 const places = ['chatgpt', 'claude', 'gemini'];
 const brands = ['ChatGPT', 'Claude', 'Gemini'];
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const output = process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/ap/after');
+const stable = process.env.BLEIB_REAL_CHROME === '1';
 const matrix = process.env.BLEIB_AP_QUICK !== '1';
 const reflow = process.env.BLEIB_AP_REFLOW === '1';
 const capturePrefixes = (process.env.BLEIB_AP_CAPTURE ?? '').split(',').filter(Boolean);
@@ -28,6 +30,9 @@ let flows = 0;
 let scans = 0;
 let context;
 let driver;
+let branded;
+const timings = [];
+const moments = [];
 
 const server = createServer((request, response) => {
   const url = new URL(request.url, 'http://127.0.0.1');
@@ -78,7 +83,7 @@ const server = createServer((request, response) => {
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;
-const suite = firefox ? 'firefox' : reflow ? 'vault' : process.argv.find(value => value === 'en-US' || value === 'de-DE') ?? 'fixture';
+const suite = stable ? 'chrome-stable' : firefox ? 'firefox' : reflow ? 'vault' : process.argv.find(value => value === 'en-US' || value === 'de-DE') ?? 'fixture';
 const buildEnv = { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: suite };
 let base;
 
@@ -121,8 +126,8 @@ async function openOwner(locale) {
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
   const url = new URL(worker.url());
   base = url.protocol + '//' + url.host;
-  const page = await context.newPage();
-  await page.goto(base + '/owner.html');
+  const page = context.pages().find(page => page.url() === base + '/owner.html') ?? await context.newPage();
+  if (page.url() !== base + '/owner.html') await page.goto(base + '/owner.html');
   const german = locale === 'de-DE';
   const t = (en, de) => german ? de : en;
   const passkey = byName(page, t('Continue with passkey', 'Mit Passkey fortfahren'));
@@ -170,6 +175,7 @@ async function provider(page, locale, site, first) {
     await capture(page, locale, 'ap-chat-access');
   }
   const opened = context.waitForEvent('page');
+  const started = performance.now();
   await (first ? allow : picker).click();
   const ai = await opened;
   await ai.waitForURL(origin + fixturePaths[site].chat);
@@ -177,6 +183,25 @@ async function provider(page, locale, site, first) {
   const coach = ai.getByText(first ? t('bleib wrote this for you. Press Send.', 'bleib hat das für dich geschrieben. Drücke auf Senden.') :
     t('Send the import request.', 'Sende die Anfrage zum Import.'), { exact: true });
   await coach.waitFor();
+  const readyMs = Math.round(performance.now() - started);
+  const caret = await composer.evaluate(editor => {
+    const selection = getSelection();
+    if (!selection?.isCollapsed || !editor.contains(selection.anchorNode)) return false;
+    const trailing = document.createRange();
+    trailing.setStart(selection.anchorNode, selection.anchorOffset);
+    trailing.setEndAfter(editor.lastChild);
+    return document.activeElement === editor && trailing.toString() === '';
+  });
+  assert.equal(caret, true, site + ' focuses the editor with the caret at the end');
+  const worker = context.serviceWorkers()[0];
+  const tabPosition = await worker.evaluate(async ({ ownerUrl, aiUrl }) => {
+    const tabs = await chrome.tabs.query({});
+    const first = tabs.find(tab => tab.url === ownerUrl);
+    const next = tabs.find(tab => tab.url === aiUrl);
+    return Boolean(first && next && next.active && first.windowId === next.windowId && next.index === first.index + 1);
+  }, { ownerUrl: page.url(), aiUrl: ai.url() });
+  assert.equal(tabPosition, true, site + ' opens in an adjacent front tab');
+  timings.push({ locale, site, readyMs, actionsBeforeSend: first ? 2 : 1 });
   assert.match(await composer.textContent(), /bleib-import/u);
   assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
   const reviewAnswer = byName(ai, t('Review the answer', 'Antwort ansehen'));
@@ -435,12 +460,106 @@ async function firefoxTour() {
   await firefoxStatus(result => result.tourComplete === true);
 }
 
+async function dailyMoments(owner, locale) {
+  const de = locale === 'de-DE';
+  const t = (en, german) => de ? german : en;
+  await mkdir(join(output, 'moments'), { recursive: true });
+  const seating = await command(owner, { action: 'new-memory', body: t('I prefer aisle seats', 'Ich bevorzuge einen Gangplatz'), sensitive: false });
+  assert.equal(seating.state, 'owner_ok');
+  for (const site of places) for (const color of ['light', 'dark']) for (const [width, height] of desktopSizes) {
+    const ai = await context.newPage();
+    await ai.emulateMedia({ colorScheme: color });
+    await ai.setViewportSize({ width, height });
+    await ai.goto(origin + fixturePaths[site].chat + '?memoryOff=1');
+    const editor = ai.getByRole('textbox', { name: 'Message' });
+    const before = (await command(owner, { action: 'verify-receipts' })).value.count;
+    await ai.bringToFront();
+    await ai.locator('aside > button').waitFor();
+    const question = t('Plan a weekend in Lisbon', 'Plane ein Wochenende in Lissabon');
+    await ai.evaluate(() => {
+      const host = document.querySelector('[contenteditable]');
+      const stats = window.aq = { last: 0, visible: 0, accept: 0, inserted: 0, shifts: [] };
+      document.addEventListener('input', event => {
+        if (event.target !== host) return;
+        if (/^(About me|Über mich):/u.test(host.innerText)) stats.inserted = performance.now();
+        else if (event.isTrusted) stats.last = performance.now();
+      }, true);
+      document.addEventListener('click', event => {
+        if (event.composedPath().some(node => node instanceof Element && node.matches('button.complete-action'))) stats.accept = performance.now();
+      }, true);
+      new PerformanceObserver(entries => {
+        for (const entry of entries.getEntries()) if (entry.sources.some(source =>
+          source.node === host || host.contains(source.node))) stats.shifts.push([entry.startTime, entry.value]);
+      }).observe({ type: 'layout-shift' });
+      function look() {
+        for (const el of document.querySelectorAll('body > *, html > *')) {
+          const banner = el.shadowRoot?.querySelector('aside .chat-card');
+          if (banner?.getClientRects().length && getComputedStyle(banner).visibility === 'visible') {
+            stats.visible = performance.now();
+            return;
+          }
+        }
+        requestAnimationFrame(look);
+      }
+      requestAnimationFrame(look);
+    });
+    await editor.pressSequentially(question);
+    const add = byName(ai, t('Add', 'Hinzufügen')).or(byName(ai, t('Just this once', 'Nur dieses Mal')));
+    await add.waitFor().catch(async error => {
+      throw new Error(`No add control in ${locale} ${color} ${site} ${width}. ${await ai.locator('aside').innerText()}`, { cause: error });
+    });
+    const card = ai.locator('aside .chat-card');
+    const composition = await editor.boundingBox();
+    const overlay = await card.boundingBox();
+    const send = await ai.locator('#provider-send').boundingBox();
+    const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    assert.ok(!overlap(composition, overlay) && !overlap(send, overlay));
+    assert.equal(await editor.evaluate(node => document.activeElement === node), true);
+    assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, before);
+    const id = `${locale}-${color}-${site}-${width}`;
+    await ai.screenshot({ path: join(output, 'moments', id + '-offer.png') });
+    await add.click();
+    await byName(ai, t('Added', 'Hinzugefügt')).waitFor();
+    assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, before + 1);
+    const stat = await ai.evaluate(() => window.aq);
+    const cardMs = stat.visible - stat.last;
+    const insertMs = stat.inserted - stat.accept;
+    assert.ok(stat.visible && stat.last && cardMs > 0 && cardMs <= 300, `${id} card ${cardMs} ms`);
+    assert.ok(stat.inserted && stat.accept && insertMs >= 0 && insertMs < 100, `${id} insert ${insertMs} ms`);
+    const shift = stat.shifts.filter(([when]) => when > stat.last && when < stat.accept).reduce((sum, [, value]) => sum + value, 0);
+    assert.equal(shift, 0, id + ' composer layout shift before Add');
+    const audit = await new AxeBuilder({ page: ai }).include('html').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+    assert.deepEqual(audit.violations.map(item => item.id), []);
+    scans++;
+    await ai.screenshot({ path: join(output, 'moments', id + '-added.png') });
+    const undo = byName(ai, t('Undo', 'Rückgängig'));
+    await undo.click();
+    assert.equal(await editor.innerText(), question);
+    const saved = t('I prefer cold tea', 'Ich mag eiskalten Tee');
+    await editor.press('ControlOrMeta+a');
+    await editor.press('Backspace');
+    await editor.pressSequentially(saved);
+    await ai.getByRole('heading', { name: t('Saved to bleib', 'In bleib gespeichert'), exact: true }).waitFor();
+    await ai.screenshot({ path: join(output, 'moments', id + '-saved.png') });
+    await undo.click();
+    assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
+    moments.push({ site, locale, color, width, cardMs: Math.round(cardMs * 10) / 10,
+      insertMs: Math.round(insertMs * 10) / 10, composerShift: shift });
+    console.log(JSON.stringify(moments.at(-1)));
+    await ai.close();
+  }
+}
+
 try {
   execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: buildEnv, stdio: 'inherit' });
   if (firefox) await firefoxTour();
   else for (const locale of process.argv.includes('en-US') ? ['en-US'] : process.argv.includes('de-DE') ? ['de-DE'] : ['en-US', 'de-DE']) {
     const ext = resolve(dir, `dist/${suite}-chrome`);
-    context = await chromium.launchPersistentContext(join(profile, locale), { channel: 'chromium', headless: true, locale,
+    if (stable) {
+      branded = await brandedChrome(locale);
+      context = branded.context;
+      await branded.install(ext);
+    } else context = await chromium.launchPersistentContext(join(profile, locale), { channel: 'chromium', headless: true, locale,
       reducedMotion: 'reduce', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
     context.setDefaultTimeout(10_000);
     await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -452,6 +571,7 @@ try {
     assert.equal(result.state, 'owner_ok');
     assert.ok(result.value.items.length > 0);
     await page.getByRole('dialog').getByRole('button', { name: locale === 'de-DE' ? 'Schließen' : 'Close', exact: true }).click();
+    if (stable) await dailyMoments(page, locale);
     // A new file fixture starts without imported preferences so every question can be visited.
     if (!primary) {
       await skipImportedQuestions(page, locale);
@@ -460,13 +580,20 @@ try {
       await questions(page, locale);
       for (const site of places) await exportsGuide(page, locale, site);
     }
-    await context.close();
+    if (branded) { await branded.close(); branded = undefined; }
+    else await context.close();
     context = undefined;
     driver?.close();
   }
+  if (moments.length) await writeFile(join(output, 'moment-timings.json'), JSON.stringify(moments, null, 2) + '\n');
+  if (timings.length) {
+    console.log(JSON.stringify({ browser: stable ? 'Chrome Stable' : 'Chromium', imports: timings }));
+    await writeFile(join(output, 'import-timings.json'), JSON.stringify(timings, null, 2) + '\n');
+  }
   console.log(`AP passed ${flows} onboarding workflows, ${scans} axe scans and ${desktopChecksPassed()} desktop design checks`);
 } finally {
-  await context?.close();
+  if (branded) await branded.close();
+  else await context?.close();
   driver?.close();
   server.closeAllConnections();
   await new Promise(done => server.close(done));

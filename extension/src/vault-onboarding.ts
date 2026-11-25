@@ -9,7 +9,7 @@ import { downloadFile, fileBase64, saveKit } from './vault-files';
 import { vaultCopy } from './vault-copy';
 import { filePicker } from './ui/file-picker';
 import { mark } from './ui/icons';
-import { ownerIcon, rowContent, textPair } from './ui/layout';
+import { completionNotice, ownerIcon, rowContent, textPair } from './ui/layout';
 import { requestVaultPersistence, type vaultPersistence } from './vault-db';
 
 export type VaultStatus = { phase: 'new' | 'recovery' | 'ready' | 'storage_lost'; unlocked: boolean;
@@ -148,8 +148,9 @@ export function establishRecovery(view: OwnerView, vault: VaultStatus, kit?: str
   const panel = setupPanel(copy.firstBackup);
   let savedBackup: { ticket: string; downloadId: number } | undefined;
   let kitDownloadId: number | undefined;
-  const advance = (title: string, text: string, control: HTMLElement) => {
-    panel.replaceChildren(setupHeading(title), element('p', text), output, control);
+  const de = view.language === 'de';
+  const advance = (title: string, text: string, control: HTMLElement, success?: HTMLElement) => {
+    panel.replaceChildren(setupHeading(title), element('p', text), ...(success ? [success] : []), output, control);
     panel.querySelector<HTMLElement>('h1')?.focus();
   };
   const retry = button(copy.retryBackup, () => view.reload(), true);
@@ -183,8 +184,12 @@ export function establishRecovery(view: OwnerView, vault: VaultStatus, kit?: str
     const result = await downloadFile('backup', view.language, undefined, false);
     if (result.state === 'owner_ok') savedBackup = result.value as NonNullable<typeof savedBackup>;
     return result;
-  }, output, () => advance(copy.recoveryTitle, copy.kitHelp, recovery));
+  }, output, () => advance(copy.recoveryTitle, copy.kitHelp, recovery, completionNotice(
+    de ? 'Sicherung gespeichert' : 'Backed up',
+    de ? 'Auch wenn dein Computer weg ist, bleiben deine Erinnerungen.' : 'If your computer is lost, your memories can come with you.')));
   const storage = rowContent(element('div'), ownerIcon('lock'), textPair(copy.storageTitle, copy.storage[vault.storagePersistence]));
+  if (vault.passkey && kit) panel.append(completionNotice(de ? 'Passkey eingerichtet' : 'Passkey created',
+    de ? 'Dein bleib öffnet sich mit Gesicht, Fingerabdruck oder PIN.' : 'Open your bleib with your face, fingerprint or PIN.'));
   panel.append(element('p', copy.backupHelp), storage, output, setupActions(backup));
   return panel;
 }

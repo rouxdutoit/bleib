@@ -176,6 +176,8 @@
   --control: var(--fill);
   --line: var(--hairline);
   --owner-border: var(--on-card-muted);
+  --owner-sidebar: color-mix(in srgb, var(--cell) 94%, var(--ink));
+  --owner-group: color-mix(in srgb, var(--cell) 95%, var(--ink));
   --danger: #b21b28;
   --glass: color-mix(in srgb, var(--cell) 96%, transparent);
   --glass-edge: var(--hairline);
@@ -1076,6 +1078,9 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 
 /* The browser owns the window title. The wallet owns its sidebar and pane tools. */
 .owner #app.owner-window > .workspace:focus { outline: none; }
+.owner-window > .workspace { background: var(--card); }
+.owner-window > .owner-nav { background: var(--owner-sidebar); }
+.owner .owner-window .grouped-list .group-rows { background: var(--owner-group); }
 .owner .pane-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
 @media (min-width: 45em) {
   .owner #app.owner-window { grid-template-rows: minmax(0, 1fr); block-size: 100dvh; }
@@ -1116,7 +1121,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .memory-detail-heading { display: flex; align-items: center; gap: var(--row-gap); }
 .memory-detail-content .grouped-list .check { flex-direction: row; }
 .memory-detail-content .category-pill { min-block-size: var(--target); }
-.memory-detail-content .group-rows .owner-cell { min-block-size: var(--row-height); }
+.memory-detail-content .group-rows .owner-cell { min-block-size: var(--row-height); padding-block: 0; }
 .memory-detail-content .group-rows .owner-cell > .secondary { text-align: end; }
 @media (min-width: 60em) {
   .owner-window .split-view { block-size: 100dvh; }
@@ -1125,7 +1130,8 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .memory-composer { display: grid; gap: var(--space-2); }
 .memory-composer textarea { inline-size: 100%; }
 .popup-search-results:empty { display: none; }
-.popup-search-results button { text-align: start; }
+.popup-search-results button { text-align: start; min-inline-size: 0; }
+.popup-search-results .button-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .surface[data-no-room] { visibility: hidden; }
 .completion-notice {
   display: flex;

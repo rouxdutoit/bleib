@@ -31,12 +31,14 @@ async function nativePopup(browser, worker, base, name) {
   await waitFor(() => read('Boolean(document.querySelector("h1"))'), 'Popup heading');
   const metrics = await waitFor(async () => {
     const box = await read('(' + popupMetrics.toString() + ')()');
-    return box?.viewport === box?.width && box;
+    return box?.expected && box.viewport === box.width && box;
   }, 'Native popup did not settle');
   checkPopup(metrics, true);
+  const interactive = await read('performance.getEntriesByName("bleib-popup-interactive")[0]?.startTime');
+  assert.ok(interactive > 0 && interactive < 150, `Native popup interactive at ${interactive} ms`);
   const screenshot = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
   await writeFile(resolve(output, name + '.png'), Buffer.from(screenshot.data, 'base64'));
-  return { metrics, read };
+  return { metrics, interactive, read };
 }
 
 execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
@@ -48,6 +50,13 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     assert.match(version.product, /^Chrome\//u);
     const id = await browser.install(resolve(dir, 'dist/chrome'));
     const base = 'chrome-extension://' + id;
+    if (i === 0) {
+      const extensions = await browser.context.newPage();
+      await extensions.goto('chrome://extensions/?id=' + id);
+      await extensions.getByRole('heading', { name: 'bleib', exact: true, level: 1 }).waitFor();
+      await extensions.screenshot({ path: resolve(output, color + '-chrome-extensions.png') });
+      await extensions.close();
+    }
     const owner = await waitFor(() => browser.context.pages().find(page => page.url() === base + '/owner.html'), 'Setup tab did not open after installation');
     const worker = browser.context.serviceWorkers()[0] ?? await browser.context.waitForEvent('serviceworker');
     await owner.waitForLoadState();
@@ -67,6 +76,35 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await create.click({ timeout: 10000 });
     await owner.getByRole('button', { name: backup[i], exact: true }).waitFor({ timeout: 12000 });
     await owner.screenshot({ path: resolve(output, prefix + '-passkey.png') });
+    await owner.getByRole('button', { name: backup[i], exact: true }).click();
+    await owner.getByRole('button', { name: i ? 'Paket speichern' : 'Save Recovery Kit', exact: true }).click();
+    await owner.getByRole('button', { name: i ? 'Ich habe beide Dateien gespeichert' : 'I saved both files', exact: true }).click();
+    const skip = owner.getByRole('button', { name: i ? 'Überspringen' : 'Skip', exact: true });
+    await skip.click();
+    await owner.locator('.owner-window .owner-nav').waitFor();
+    await owner.screenshot({ path: resolve(output, prefix + '-owner.png') });
+    const panel = await browser.context.newPage();
+    await panel.goto(base + '/popup.html');
+    const consent = panel.getByRole('button', { name: i ? 'Lesen von Entwürfen erlauben' : 'Allow bleib to read drafts', exact: true }).first();
+    await consent.or(panel.getByRole('searchbox')).waitFor();
+    if (await consent.isVisible()) {
+      await consent.click();
+      await panel.getByRole('searchbox').waitFor();
+    }
+    await panel.close();
+    await owner.bringToFront();
+    const active = await nativePopup(browser, worker, base, prefix + '-popup-ready');
+    assert.ok(await active.read('document.querySelector("input[type=search]") === document.activeElement'));
+    await active.read('window.close()');
+    await owner.locator('.sidebar-lock').click();
+    await owner.locator('.owner-window').waitFor({ state: 'detached' });
+    const locked = await nativePopup(browser, worker, base, prefix + '-popup-locked');
+    assert.ok(await locked.read('!document.querySelector("input[type=search]")'));
+    await locked.read('window.close()');
+    console.log(JSON.stringify({ locale, color, popupInteractiveMs: active.interactive, lockedPopupInteractiveMs: locked.interactive }));
     console.log(JSON.stringify({ browser: version.product, locale, color, popup: opened.metrics, install: true, passkey: true }));
   } finally { await browser.close(); }
 }
+
+execFileSync(process.execPath, ['test/import-tour.mjs'], { cwd: dir, stdio: 'inherit',
+  env: { ...process.env, BLEIB_REAL_CHROME: '1', BLEIB_ARTIFACTS: output } });

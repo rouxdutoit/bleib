@@ -43,6 +43,8 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     status.setAttribute('role', 'status');
     const contents = [...selection.keys()].map(index => facts[index]!);
     saved.append(status);
+    if (provider !== 'bleib' && count) saved.append(element('p',
+      t('These memories are with you now, in your bleib.', 'Diese Erinnerungen bleiben jetzt bei dir, in deinem bleib.'), 'secondary'));
     if (value.canUndo) {
       saved.append(actions(button(view.copy.undoImport, async () => {
         if (!view.report(await ownerCall({ action: 'undo-import', id: value.id }), output)) return;
