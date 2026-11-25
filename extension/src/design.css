@@ -128,7 +128,9 @@ button:active:not(.done), .action:active { opacity: 0.8; }
 .chat-card:has(.complete-action.done) .share-footer .secondary { min-block-size: 28px; display: grid; align-items: center; }
 .chat-card:has(.complete-action) .pill { background: var(--cell); }
 .chat-card:has(.complete-action) .chat-title { font-size: 13px; font-weight: 600; }
-.chat-card:has(.share-details) { background: color-mix(in srgb, var(--fill), var(--card) 70%); }
+.chat-card:has(.share-details), .chat-card.save-offer {
+  background: linear-gradient(var(--fill), var(--fill)), var(--cell);
+}
 .save-details { justify-content: space-between; }
 .memory-steps { margin: 0; padding-inline-start: 1.4rem; }
 .memory-steps li + li { margin-block-start: 4px; }

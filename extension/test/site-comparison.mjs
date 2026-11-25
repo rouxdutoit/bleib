@@ -41,6 +41,7 @@ try {
         const source = selector === '.hero .fill' ? matches[0] : matches.at(-1);
         if (!source) throw new Error('Missing website reference ' + selector);
         const state = source.closest('.sv')?.cloneNode(false) ?? document.createElement('div');
+        state.removeAttribute('style');
         state.className = 'sv ' + Array.from({ length: step }, (_, index) => 's' + (index + 1)).join(' ');
         state.dataset.reference = String(index);
         state.style.width = '320px';

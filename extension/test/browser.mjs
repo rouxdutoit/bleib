@@ -415,6 +415,12 @@ async function saveCards(t, locale, color) {
   await page.getByRole('heading', { name: t.saveTitle }).waitFor();
   const detail = color === 'light' ? 'Asthma' : locale === 'en-US' ? 'Private detail' : 'Private Angabe';
   await expectPills(page, [detail], [color === 'light' ? 'favorite' : 'lock']);
+  const fill = await page.locator('aside .save-offer').evaluate(card => {
+    const pill = card.querySelector('.pill');
+    return { base: getComputedStyle(pill).backgroundColor, backdrop: getComputedStyle(card).backgroundImage };
+  });
+  assert.equal(fill.base, color === 'light' ? 'rgb(255, 255, 255)' : 'rgb(28, 28, 30)');
+  assert.match(fill.backdrop, /linear-gradient/);
   assert.equal(await page.locator('.pill svg').evaluate(icon => getComputedStyle(icon).color),
     color === 'light' ? 'rgba(60, 60, 67, 0.6)' : 'rgba(235, 235, 245, 0.6)');
   assert.equal((await daemon.wallet.entries()).length, before);
