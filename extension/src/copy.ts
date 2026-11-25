@@ -18,7 +18,8 @@ const en = {
     number === 0 ? 'These memories are already in your bleib.'
       : number === 1 ? 'Added 1 memory for review.' : `Added ${number} memories for review.`,
   paused: 'bleib paused here: the page changed.', report: 'Report a Page Change',
-  setup: 'Settings', wallet: 'Open your bleib', connectPending: 'Open the bleib desktop app and approve this browser in AIs and tools.', pairTitle: 'Connect your browser',
+  setup: 'Settings', wallet: 'Open your bleib', connectPending: (code: string) => `In the bleib desktop app, open AIs and tools and approve this browser only if the code matches ${code}.`,
+  connectExpired: 'This request expired. Start the browser connection again.', pairTitle: 'Connect your browser',
   pairCopy: 'Connect your browser to save preferences and share details when you choose.',
   connect: 'Connect to bleib', ready: 'Connected to your bleib.',
   consentTitle: 'Allow bleib to read your drafts?',
@@ -65,7 +66,8 @@ const de: typeof en = {
     number === 0 ? 'Diese Erinnerungen wurden dir schon zur Prüfung vorgelegt.'
       : number === 1 ? 'Eine Erinnerung wartet auf deine Prüfung.' : `${number} Erinnerungen warten auf deine Prüfung.`,
   paused: 'bleib pausiert hier, weil sich die Seite geändert hat.', report: 'Seitenänderung melden',
-  setup: 'Einstellungen', wallet: 'Dein bleib öffnen', connectPending: 'Öffne die bleib-App und bestätige diesen Browser unter KI und Programme.', pairTitle: 'Browser verbinden',
+  setup: 'Einstellungen', wallet: 'Dein bleib öffnen', connectPending: (code: string) => `Öffne in der bleib-App „KI und Programme“ und bestätige diesen Browser nur, wenn der Code ${code} übereinstimmt.`,
+  connectExpired: 'Diese Anfrage ist abgelaufen. Starte die Verbindung noch einmal.', pairTitle: 'Browser verbinden',
   pairCopy: 'Verbinde deinen Browser, damit du Vorlieben speichern und passende Angaben teilen kannst.',
   connect: 'Mit bleib verbinden', ready: 'Mit deinem bleib verbunden.',
   consentTitle: 'Darf bleib deine Entwürfe lesen?',

@@ -6,6 +6,7 @@ export type Reply = {
   value?: unknown;
   id?: string;
   request?: string;
+  code?: string;
   summary?: string;
   week?: { agents: number; facts: number; privacy: string };
   content?: string;

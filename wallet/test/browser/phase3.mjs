@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AxeBuilder } from '@axe-core/playwright';
 import { chromium } from 'playwright';
-import { callOwner, startDaemon } from '../../dist/daemon.js';
+import { callBrowser, callOwner, startDaemon } from '../../dist/daemon.js';
 import { prepareKit } from '../../dist/store.js';
 import { installedClients } from '../../dist/client-connect.js';
 
@@ -81,7 +81,10 @@ async function check(browser, width, colorScheme) {
     assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true);
 
     await wallet.importWorkspace(fixture, 'openclaw');
+    const browserRequest = await callBrowser(home, { action: 'begin-connect' });
     await nav('AIs and tools').click();
+    await page.getByRole('heading', { name: 'Firefox', exact: true }).waitFor();
+    await page.getByText(`Code ${browserRequest.code}`, { exact: true }).waitFor();
     await page.getByRole('heading', { name: 'Claude Code' }).waitFor();
     await audit(page, width, 'Detected tools');
     const tool = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Claude Code', exact: true }) }).last();

@@ -279,9 +279,12 @@ async function unlockOwner(page, t) {
 async function pair(t) {
   const options = await pageAt(base + '/options.html');
   await options.getByRole('button', { name: t.codeLink }).click();
-  await options.getByText(/approve this browser|bestätige diesen Browser/).waitFor();
+  const status = options.getByRole('status').filter({ hasText: /approve this browser|bestätige diesen Browser/ });
+  await status.waitFor();
   const [pending] = await owner({ action: 'connections' });
   assert.equal(pending.browser, 'Chrome');
+  assert.match(pending.code, /^\d{6}$/u);
+  assert.ok((await status.textContent()).includes(pending.code));
   assert.equal(Object.hasOwn(pending, 'request'), false);
   await owner({ action: 'approve-browser', id: pending.id });
   await options.getByText(t.paired, { exact: true }).waitFor();

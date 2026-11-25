@@ -1,4 +1,5 @@
 import type { Approval, Destination, Kind } from '../../wallet/src/domain';
+import type { BrowserConnections } from '../../wallet/src/browser-connections';
 import type { Wallet } from '../../wallet/src/wallet';
 import { actions, button, element } from './elements';
 import { kindLabels } from './owner-copy';
@@ -172,22 +173,31 @@ export async function ais(view: OwnerView) {
   await advanced(view, agents);
 }
 
+type Connection = ReturnType<BrowserConnections['list']>[number];
+
+function connectionCard(view: OwnerView, item: Connection, dates: Intl.DateTimeFormat) {
+  const { copy } = view;
+  const output = alert();
+  const request = section(item.browser, element('p', copy.matchingCode(item.code)),
+    element('p', dates.format(item.requestedAt)),
+    actions(doneAction(view, copy.connect, copy.connected, () => ownerCall({ action: 'approve-browser', id: item.id }), output),
+      button(copy.notNow, async () => {
+        if (view.report(await ownerCall({ action: 'decline-browser', id: item.id }), output)) await view.reload();
+      })), output);
+  window.setTimeout(() => { if (request.isConnected) void view.reload(); }, Math.max(0, item.expiresAt - Date.now()));
+  return request;
+}
+
 async function tools(view: OwnerView) {
   const { copy, stage } = view;
   if (desktop) {
     const pending = await ownerCall({ action: 'connections' });
     if (!view.report(pending)) return;
-    const items = pending.value as { id: string; browser: string; requestedAt: number }[];
+    const items = pending.value as Connection[];
     const dates = new Intl.DateTimeFormat(view.language, { dateStyle: 'short', timeStyle: 'short' });
     stage.append(section(copy.connections, element('p', copy.connectExplain),
-      ...(!items.length ? [element('p', copy.connectEmpty)] : items.map(item => {
-        const output = alert();
-        return section(item.browser, element('p', dates.format(item.requestedAt)),
-          actions(doneAction(view, copy.connect, copy.connected, () => ownerCall({ action: 'approve-browser', id: item.id }), output),
-            button(copy.notNow, async () => {
-              if (view.report(await ownerCall({ action: 'decline-browser', id: item.id }), output)) await view.reload();
-            })), output);
-      })), actions(button(copy.refresh, () => view.reload()))));
+      ...(!items.length ? [element('p', copy.connectEmpty)] : items.map(item => connectionCard(view, item, dates))),
+      actions(button(copy.refresh, () => view.reload()))));
   } else {
     stage.append(section(copy.connections, element('p', copy.openDesktop)));
   }

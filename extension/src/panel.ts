@@ -50,14 +50,14 @@ async function options() {
   let polling: ReturnType<typeof setInterval> | undefined;
   const connect = button(copy.connect, async () => {
     const result = await send({ action: 'connect' });
-    if (result.state !== 'opened') { output.textContent = statusText(result.state); return; }
-    output.textContent = copy.connectPending;
+    if (result.state !== 'opened' || !result.code) { output.textContent = statusText(result.state); return; }
+    output.textContent = copy.connectPending(result.code);
     clearInterval(polling);
     polling = setInterval(() => {
       void send({ action: 'connection' }).then(result => {
         if (result.state === 'paired' || result.state === 'expired') {
           clearInterval(polling);
-          output.textContent = statusText(result.state);
+          output.textContent = result.state === 'expired' ? copy.connectExpired : statusText(result.state);
         }
       });
     }, 1000);

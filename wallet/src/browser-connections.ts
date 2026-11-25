@@ -1,14 +1,17 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { secret, sha256, UserError } from './domain.js';
 import type { Wallet } from './wallet.js';
 
 interface Connection {
   caller: string;
   digest: string;
+  code: string;
   expires: number;
   credential?: string;
   approving?: boolean;
 }
+
+const lifetime = 10 * 60_000;
 
 export class BrowserConnections {
   private pending = new Map<string, Connection>();
@@ -21,11 +24,15 @@ export class BrowserConnections {
 
   begin(caller: string, previous?: string) {
     this.prune();
-    if (previous && this.find(caller, previous)) return { state: 'connect', request: previous };
+    const found = previous && this.find(caller, previous);
+    if (found) return { state: 'connect', request: previous, code: found[1].code };
     if (this.pending.size >= 16) throw new UserError('Finish an open browser connection first.');
+    const codes = new Set([...this.pending.values()].map(item => item.code));
+    let code: string;
+    do { code = String(randomInt(1_000_000)).padStart(6, '0'); } while (codes.has(code));
     const request = secret();
-    this.pending.set(randomUUID(), { caller, digest: sha256(request), expires: this.now() + 10 * 60_000 });
-    return { state: 'connect', request };
+    this.pending.set(randomUUID(), { caller, digest: sha256(request), code, expires: this.now() + lifetime });
+    return { state: 'connect', request, code };
   }
 
   private find(caller: string, request: string) {
@@ -45,7 +52,8 @@ export class BrowserConnections {
   list() {
     this.prune();
     return [...this.pending].filter(([, item]) => !item.credential).map(([id, item]) => ({
-      id, browser: item.caller === 'bleib@bleib.dev' ? 'Firefox' : 'Chrome', requestedAt: item.expires - 10 * 60_000,
+      id, browser: item.caller === 'bleib@bleib.dev' ? 'Firefox' : 'Chrome', code: item.code,
+      requestedAt: item.expires - lifetime, expiresAt: item.expires,
     }));
   }
 

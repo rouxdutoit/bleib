@@ -175,9 +175,10 @@ async function settings(message: Record<string, unknown>, path: string): Promise
     case 'connect': {
       const { pendingConnection } = await bindings.get('pendingConnection');
       const result = await native({ action: 'begin-connect', request: pendingConnection });
-      if (result.state !== 'connect' || !result.request) return result;
+      if (result.state !== 'connect') return reply(result.state);
+      if (!result.request || !result.code || !/^\d{6}$/u.test(result.code)) return reply('unavailable');
       await bindings.set({ pendingConnection: result.request });
-      return reply('opened');
+      return { state: 'opened', code: result.code };
     }
     case 'connection': {
       const { pendingConnection } = await bindings.get('pendingConnection');
@@ -188,6 +189,7 @@ async function settings(message: Record<string, unknown>, path: string): Promise
         await bindings.remove('pendingConnection');
         return reply('paired');
       }
+      if (result.state === 'expired') await bindings.remove('pendingConnection');
       return reply(result.state);
     }
     case 'access': return openWallet('ais');

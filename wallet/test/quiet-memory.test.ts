@@ -15,7 +15,7 @@ let root: string;
 let daemon: Awaited<ReturnType<typeof startDaemon>>;
 let credential: string;
 let now: number;
-type Reply = { state: string; id: string; count: number; content: string; grant_request_id: string; request: string; url: string };
+type Reply = { state: string; id: string; count: number; content: string; grant_request_id: string; request: string; code: string; url: string };
 const ipc = (value: unknown) => {
   const input = value as Record<string, unknown>;
   return callBrowser(join(root, 'wallet'), { ...input, ...(typeof input.credential === 'string'
@@ -124,11 +124,12 @@ it('keeps sensitive captures private and limits review reminders to once a week'
 it('connects a browser once after independent owner approval and binds it to its caller', async () => {
   const home = join(root, 'wallet');
   const started = await ipc({ action: 'begin-connect' });
-  expect(started).toMatchObject({ state: 'connect', request: expect.any(String) });
+  expect(started).toMatchObject({ state: 'connect', request: expect.any(String), code: expect.stringMatching(/^\d{6}$/u) });
   expect(started).not.toHaveProperty('url');
   expect(await ipc({ action: 'connection', request: started.request })).toMatchObject({ state: 'waiting' });
   const [pending] = await callOwner(home, { action: 'connections' }) as { id: string; browser: string }[];
-  expect(pending).toMatchObject({ browser: 'Firefox' });
+  expect(pending).toMatchObject({ browser: 'Firefox', code: started.code });
+  expect(await ipc({ action: 'begin-connect', request: started.request })).toEqual(started);
   expect(pending).not.toHaveProperty('request');
   const caller = 'bleib@bleib.dev';
   const { session } = await callBrowserOwner(home, caller, { action: 'unlock', passphrase: phrase }) as { session: string };
@@ -302,13 +303,16 @@ it('expires pending browser connections and clears them on lock', async () => {
   const first = await ipc({ action: 'begin-connect' });
   const second = await ipc({ action: 'begin-connect' });
   expect(second.request).not.toBe(first.request);
+  expect(second.code).not.toBe(first.code);
   const [a, b] = await callOwner(home, { action: 'connections' }) as { id: string }[];
   await callOwner(home, { action: 'approve-browser', id: b!.id });
   expect(await ipc({ action: 'connection', request: first.request })).toMatchObject({ state: 'waiting' });
   expect(await ipc({ action: 'connection', request: second.request })).toMatchObject({ state: 'paired' });
   now += 10 * 60_000 + 1;
   await expect(callOwner(home, { action: 'approve-browser', id: a!.id })).rejects.toThrow('again');
-  const next = await ipc({ action: 'begin-connect' });
+  expect(await callOwner(home, { action: 'connections' })).toEqual([]);
+  const next = await ipc({ action: 'begin-connect', request: first.request });
+  expect(next.request).not.toBe(first.request);
   await callOwner(home, { action: 'lock' });
   expect(await ipc({ action: 'connection', request: next.request })).toMatchObject({ state: 'expired' });
 });
