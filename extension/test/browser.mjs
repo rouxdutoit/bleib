@@ -966,19 +966,25 @@ async function ownerScreens(t, locale, options) {
   await healthRow.waitFor();
   assert.equal(await healthRow.locator('.row-symbol').getAttribute('data-symbol'), 'favorite');
   assert.equal(await healthRow.locator('.cell-copy strong').textContent(), original);
-  assert.equal(await healthRow.locator('.cell-copy .secondary').textContent(), de ? 'Gesundheit · Privat' : 'Health · Private');
+  assert.equal(await healthRow.locator('.cell-copy .secondary').textContent(), de ? 'Privat' : 'Private');
   const tea = page.locator('.memory-row').filter({ hasText: 'I like tea.' });
   assert.equal(await tea.locator('.cell-copy strong').textContent(), 'I like tea.');
-  assert.equal(await tea.locator('.cell-copy .secondary').textContent(), de ? 'Essen' : 'Food');
+  assert.equal(await tea.locator('.cell-copy .secondary').count(), 0);
   assert.equal(await control(t.owner.edit).count(), 0);
   assert.equal(await control(de ? 'Alles löschen' : 'Delete everything').count(), 0);
   await photo('memories');
   const search = page.getByRole('searchbox');
   await search.fill('Asthma');
   assert.equal(await page.locator('.memory-row:visible').count(), 1);
+  assert.equal(await page.locator('.memory-groups .group-heading').count(), 0);
+  assert.equal(await healthRow.locator('.cell-copy .secondary').textContent(), de ? 'Gesundheit · Privat' : 'Health · Private');
+  await photo('memory-search');
+  await search.fill(de ? 'Essen' : 'Food');
+  assert.equal(await tea.locator('.cell-copy .secondary').textContent(), de ? 'Essen' : 'Food');
   await search.fill('no result 177');
   assert.equal(await page.locator('.memory-row:visible').count(), 0);
   await search.fill('');
+  assert.equal(await tea.locator('.cell-copy .secondary').count(), 0);
 
   await ownerReceipts(page, t, photo, nav, de);
   await ownerSharing(page, t, photo, nav, control, options, original, de);

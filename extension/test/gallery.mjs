@@ -47,6 +47,14 @@ try {
       const backing = await page.addStyleTag({ content: '.owner .row-symbol { background: var(--bleib); }' });
       await assert.rejects(checkDesktopDesign(page, 'symbol backing fixture'), /symbol has a backing shape/u);
       await backing.evaluate(node => node.remove());
+      const subtitle = page.locator('.grouped-list .cell-copy .secondary');
+      const subtitleText = await subtitle.textContent();
+      await subtitle.evaluate(node => {
+        const heading = node.closest('.grouped-list').querySelector('.group-heading');
+        node.textContent = `${heading.textContent} · ${node.textContent}`;
+      });
+      await assert.rejects(checkDesktopDesign(page, 'repeated group heading fixture'), /secondary text must not repeat the section heading/u);
+      await subtitle.evaluate((node, original) => { node.textContent = original; }, subtitleText);
       await page.emulateMedia({ contrast: 'more' });
       const material = page.locator('.notification');
       assert.equal(await material.evaluate(node => getComputedStyle(node).backdropFilter), 'none');

@@ -8,7 +8,7 @@ import { factLabel } from './fact-labels';
 import { kindLabels } from './owner-copy';
 import { dialog, doneAction, kindLabel, kindPill, kindSymbol, paginate, type OwnerView } from './owner-controls';
 import { searchField, alert, field, input, section, select, symbolPill } from './ui/forms';
-import { emptyState, panel, chevron, ownerIcon, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { emptyState, panel, chevron, listRows, listRowText, ownerIcon, providerIcon, rowContent, rowList } from './ui/layout';
 import { exportImportButton, pendingImportReviews } from './owner-import';
 import { endSession, ownerCall } from './owner-transport';
 
@@ -32,11 +32,39 @@ function entryLine(view: OwnerView, entry: Entry, label: ReturnType<typeof memor
   const open = button('', () => entryDetails(view, entry.id, label.text, () => remove(row)));
   open.setAttribute('aria-haspopup', 'dialog');
   const kind = kindLabel(view, label.kind);
-  const metadata = privateEntry && kind !== view.copy.private ? [kind, view.copy.private].join(' · ') : kind;
-  rowContent(open, ownerIcon(label.symbol), textPair(entry.title, metadata), chevron());
-  row.dataset.searchLabel = label.text;
+  const metadata = privateEntry ? [kind, view.copy.private] : [kind];
+  const text = listRowText(entry.title, metadata);
+  rowContent(open, ownerIcon(label.symbol), text.label, chevron());
   row.append(open);
-  return row;
+  return { row, kind, showInSection: text.showInSection,
+    searchText: [entry.title, label.text, ...metadata].join('\n').toLocaleLowerCase(view.language) };
+}
+
+type MemoryRow = ReturnType<typeof entryLine>;
+
+function groupedMemories(entries: Iterable<MemoryRow>) {
+  const groups = new Map<string, { group: HTMLElement; rows: HTMLUListElement }>();
+  for (const { row, kind, showInSection } of entries) {
+    let group = groups.get(kind);
+    if (!group) {
+      const rows = listRows();
+      group = { group: rowList(kind, rows), rows };
+      groups.set(kind, group);
+    }
+    showInSection(kind);
+    group.rows.append(row);
+  }
+  return [...groups.values()].map(({ group }) => group);
+}
+
+function matchingMemories(entries: Iterable<MemoryRow>, query: string) {
+  const rows = listRows();
+  for (const { row, showInSection, searchText } of entries) {
+    if (!searchText.includes(query)) continue;
+    showInSection();
+    rows.append(row);
+  }
+  return rows;
 }
 
 export async function memories(view: OwnerView) {
@@ -55,46 +83,27 @@ export async function memories(view: OwnerView) {
   const reply = await ownerCall({ action: 'private-kinds' });
   if (!view.report(reply)) return;
   const privateKinds = new Set(reply.value as Kind[]);
-  const groups = new Map<keyof typeof kindLabels, HTMLUListElement>();
+  const items = new Map<HTMLLIElement, MemoryRow>();
   const filter = () => {
     const query = search.value.trim().toLocaleLowerCase(view.language);
-    let matches = 0;
-    for (const rows of groups.values()) {
-      let visible = 0;
-      for (const row of rows.querySelectorAll<HTMLElement>('.memory-row')) {
-        row.hidden = ![row.textContent, row.dataset.searchLabel].some(value => value?.toLocaleLowerCase(view.language).includes(query));
-        if (!row.hidden) visible++;
-      }
-      rows.closest('section')!.hidden = visible === 0;
-      matches += visible;
+    searchBox.hidden = items.size === 0;
+    noMatches.hidden = true;
+    if (!items.size) list.replaceChildren(empty);
+    else if (!query) list.replaceChildren(...groupedMemories(items.values()));
+    else {
+      const matches = matchingMemories(items.values(), query);
+      noMatches.hidden = matches.childElementCount > 0;
+      list.replaceChildren(...(noMatches.hidden ? [matches] : []));
     }
-    searchBox.hidden = groups.size === 0;
-    noMatches.hidden = !query || matches > 0 || !groups.size;
   };
   search.addEventListener('input', filter);
   await paginate<Entry>(view, more, offset => ({ action: 'entries', offset }), entries => {
-    if (!groups.size && !entries.length) list.append(empty);
     for (const entry of entries) {
-      empty.remove();
-      const label = memoryLabel(view, entry);
-      const { kind } = label;
-      let rows = groups.get(kind);
-      if (!rows) {
-        rows = element('ul', '', 'group-rows');
-        rows.setAttribute('role', 'list');
-        groups.set(kind, rows);
-        list.append(rowList(kindLabel(view, kind), rows));
-      }
-      const group = rows;
-      group.append(entryLine(view, entry, label, privateKinds, row => {
-        row.remove();
-        if (!group.childElementCount) {
-          group.closest('section')?.remove();
-          groups.delete(kind);
-          if (!groups.size) list.append(empty);
-        }
+      const item = entryLine(view, entry, memoryLabel(view, entry), privateKinds, row => {
+        items.delete(row);
         filter();
-      }));
+      });
+      items.set(item.row, item);
     }
     filter();
   });

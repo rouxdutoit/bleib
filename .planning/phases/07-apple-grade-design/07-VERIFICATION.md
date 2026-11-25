@@ -138,3 +138,25 @@ Across the verified suites AL passed 844 desktop design checks and 1,088 axe sca
 The 4× CPU-throttled vault run measured 380 ms for first run and 207 ms for the composer card. Added idle memory was 102.3 MiB with the worker running and 7.4 MiB after suspension. Both memory gates passed. The median throttled Argon2id measurement was 599 ms.
 
 The board reads the frozen AK captures as Before and the AL captures as After. English and German are available in light and dark at 1280 × 800 and 1440 × 900, with 360 px reflow captures. The new sheet states and keyboard menu highlight have no separate AK equivalent. Use `node extension/test/design-board.mjs extension/test/artifacts/phase07/al extension/test/artifacts/phase07/ak/after` to regenerate the local index.
+
+## Run AM memory rows
+
+The shared list removes matching group metadata from the secondary line. Grouped memories show only additional details, and ungrouped search results show the kind. The gallery injects a repeated heading beside existing metadata and verifies that the design check rejects it. Chromium owner fixtures verify the grouped, search and clear-search states in English and German.
+
+[AL baseline](../../../extension/test/artifacts/phase07/al/after/extension/owner/en-US-light-memories-1280.png) · [AM grouped list](../../../extension/test/artifacts/phase07/am/after/extension/owner/en-US-light-memories-1280.png) · [AM search results](../../../extension/test/artifacts/phase07/am/after/extension/owner/en-US-light-memory-search-1280.png)
+
+The [owner captures](../../../extension/test/artifacts/phase07/am/after/extension/owner) include English and German in light and dark at 1280 × 800 and 1440 × 900, with 360 px reflow captures. The [desktop renderer captures](../../../extension/test/artifacts/phase07/am/after/desktop) use the same row component.
+
+| Command | Result |
+| --- | --- |
+| `npm --prefix extension test` | 33 unit tests. |
+| `npm --prefix extension run typecheck` | Passed. |
+| `npm --prefix extension run test:design` | 40 desktop design checks and 60 axe and reflow checks. |
+| `npm --prefix extension run test:owner` | 51 cases, 136 desktop design checks and 206 axe scans. |
+| `npm --prefix extension run test:browser -- en-US` | 42 workflows, 196 desktop design checks and 203 axe scans. |
+| `npm --prefix extension run test:browser -- de-DE` | 41 workflows, 196 desktop design checks and 203 axe scans. |
+| `npm --prefix extension run test:browser -- owner` | 16 workflows, 184 desktop design checks and 268 axe scans on the isolated rerun after a provider-fixture timeout. |
+| `npm --prefix extension run test:firefox` | 6 vault workflows, 1 isolated-world session check, 28 provider-surface checks, 16 desktop design checks and 34 axe scans. |
+| `npm --prefix wallet run test:browser` | 6 desktop renderer workflows, 92 desktop design checks and 138 axe scans. |
+
+Across these suites, 860 desktop design checks passed and 1,112 axe scans reported zero violations. The vault run measured 466 ms for first run and 207 ms for the composer card. Added idle memory was 113.7 MiB while the worker was running and 15.1 MiB after suspension.

@@ -74,6 +74,11 @@ export async function checkOwnerDesign(surface) {
           problem(wrapper, 'row needs a leading symbol and label');
           continue;
         }
+        const normalize = text => text.trim().toLocaleLowerCase(document.documentElement.lang);
+        const secondary = label.querySelector(':scope > .secondary');
+        if (secondary && secondary.textContent.split('·').some(text => normalize(text) === normalize(heading.textContent))) {
+          problem(cell, 'secondary text must not repeat the section heading');
+        }
         const start = label.getBoundingClientRect().left;
         leading ??= start;
         if (!same(leading, start)) problem(cell, 'row label does not align with its group');
@@ -84,13 +89,10 @@ export async function checkOwnerDesign(surface) {
       }
     }
     for (const row of find('.memory-row')) {
-      const main = row.querySelector('.cell-copy > strong');
-      const secondary = row.querySelector('.cell-copy > .secondary');
-      const kind = row.closest('.grouped-list')?.querySelector('.group-heading')?.textContent;
-      const privacy = document.documentElement.lang === 'de' ? 'Privat' : 'Private';
-      const metadata = kind === privacy ? [kind] : [kind, kind && kind + ' · ' + privacy];
-      if (!main?.textContent.trim() || !metadata.includes(secondary?.textContent) ||
-        row.querySelectorAll('.cell-copy > *').length !== 2) problem(row, 'memory row needs one label followed by kind and optional privacy');
+      const [main, secondary, extra] = row.querySelectorAll('.cell-copy > *');
+      if (!main?.matches('strong') || !main.textContent.trim() || extra ||
+          (secondary && (!secondary.matches('.secondary') || !secondary.textContent.trim())) ||
+          (!secondary && !row.closest('.grouped-list'))) problem(row, 'memory row needs one label and additional details where applicable');
     }
     for (const sheet of find('.settings-sheet[open]')) {
       const [action] = sheet.querySelectorAll('.sheet-actions .primary');

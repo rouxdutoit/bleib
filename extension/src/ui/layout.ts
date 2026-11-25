@@ -28,12 +28,28 @@ export function textPair(title: string, subtitle?: string) {
   const name = element('strong', title);
   name.dir = 'auto';
   pair.append(name);
-  if (subtitle) {
-    const detail = element('span', subtitle, 'secondary');
-    detail.dir = 'auto';
-    pair.append(detail);
-  }
+  if (subtitle) pair.append(secondaryText(subtitle));
   return pair;
+}
+
+function secondaryText(text: string) {
+  const detail = element('span', text, 'secondary');
+  detail.dir = 'auto';
+  return detail;
+}
+
+export function listRowText(title: string, metadata: string[]) {
+  const label = textPair(title);
+  const detail = secondaryText('');
+  const unique = [...new Set(metadata)];
+  return { label, showInSection(heading?: string) {
+    const subtitle = unique.filter(value => value !== heading).join(' · ');
+    if (!subtitle) detail.remove();
+    else {
+      detail.textContent = subtitle;
+      if (!detail.parentNode) label.append(detail);
+    }
+  } };
 }
 
 export function chevron() {
@@ -46,6 +62,12 @@ export function rowList(title: string, rows: HTMLElement) {
   const group = element('section', '', 'grouped-list');
   group.append(element('h2', title, 'group-heading'), rows);
   return group;
+}
+
+export function listRows() {
+  const rows = element('ul', '', 'group-rows');
+  rows.setAttribute('role', 'list');
+  return rows;
 }
 
 export function rowContent<T extends HTMLElement>(cell: T, icon: HTMLElement | SVGSVGElement, label: HTMLElement, trailing?: HTMLElement) {
