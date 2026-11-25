@@ -49,7 +49,7 @@ export function menuButton(label: string, entries: Entry[], accessibleName = lab
   const root = element('div', '', 'menu-anchor');
   const popover = anchoredPopover('menu-items', 'menu', accessibleName);
   const { panel } = popover;
-  const trigger = button(label, () => popover.isOpen() ? close(true) : open());
+  const trigger = button(label, event => popover.isOpen() ? close(true) : open(false, trigger, event.detail > 0));
   trigger.classList.add('menu-trigger');
   buttonIconLabel(trigger, downChevron(), true);
   trigger.setAttribute('aria-label', accessibleName);
@@ -78,7 +78,7 @@ export function menuButton(label: string, entries: Entry[], accessibleName = lab
     if (restoreFocus) anchor.focus({ preventScroll: true });
   }
 
-  function open(last = false, source: HTMLElement = trigger) {
+  function open(last = false, source: HTMLElement = trigger, pointer = false) {
     parentLabel = undefined;
     render(entries);
     if (!enabled.length) return;
@@ -86,8 +86,10 @@ export function menuButton(label: string, entries: Entry[], accessibleName = lab
     resetTypeahead();
     popover.show(source);
     trigger.setAttribute('aria-expanded', 'true');
-    const checked = enabled.find(control => control.getAttribute('aria-checked') === 'true');
-    (last ? enabled.at(-1) : checked ?? enabled[0])?.focus({ preventScroll: true });
+    if (pointer) {
+      panel.tabIndex = -1;
+      panel.focus({ preventScroll: true });
+    } else (last ? enabled.at(-1) : enabled[0])?.focus({ preventScroll: true });
   }
 
   panel.addEventListener('keydown', event => {
@@ -149,11 +151,11 @@ function menuKeys(panel: HTMLElement, items: () => HTMLElement[], close: (restor
   return () => { previous = ''; };
 }
 
-export function contextMenu(source: HTMLElement, open: (source: HTMLElement) => void) {
+export function contextMenu(source: HTMLElement, open: (source: HTMLElement, pointer: boolean) => void) {
   function show(event: MouseEvent | KeyboardEvent) {
     if (!event.isTrusted) return;
     event.preventDefault();
-    open(source);
+    open(source, event instanceof MouseEvent && event.button === 2);
   }
   source.addEventListener('contextmenu', show);
   source.addEventListener('keydown', event => {

@@ -59,6 +59,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--search-width` | `30rem` |
 | `--sheet-width` | `32rem` |
 | `--floating-width` | `23rem` |
+| `--popup-width` | `21.5rem` |
+| `--popup-max-height` | `35rem` |
 | `--window-width` | `78rem` |
 | `--nav-width` | `13rem` |
 | `--alert-width` | `25rem` |
@@ -157,7 +159,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--btn-ink` | `#ffffff`, `#0a0a0a` |
 | `--btn2` | `rgb(255 255 255 / .72)`, `rgb(255 255 255 / .12)`, `var(--cell)` |
 | `--btn2-ink` | `#0a0a0a`, `#f5f1e6` |
-| `--selection-fill` | `color-mix(in srgb, var(--bleib) 78%, var(--ink))`, `var(--bleib)` |
+| `--selection-fill` | `var(--bleib)` |
 | `--selection-ink` | `var(--brand-ink)` |
 | `--focus` | `#0a0a0a`, `#f6e79a` |
 | `--health` | `#ff2d55`, `#ff375f` |

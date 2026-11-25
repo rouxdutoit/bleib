@@ -49,9 +49,13 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   newButton.setAttribute('aria-keyshortcuts', 'Meta+N Control+N');
   search.control.setAttribute('aria-keyshortcuts', 'Meta+F Control+F');
   const order = element('div');
-  filters.append(pills, order);
+  const pillRegion = element('div', '', 'category-pill-region');
+  pillRegion.append(pills);
+  filters.append(pillRegion, order);
   const nudge = localNudge(view, options.nudge);
-  header.append(actions(search.root, newButton), filters, nudge);
+  const tools = actions(search.root, newButton);
+  tools.classList.add('memory-column-toolbar');
+  header.append(tools, filters, nudge);
   listBody.append(list);
   split.list.append(header, listBody);
   const context = element('div', '', 'memory-context');
@@ -83,7 +87,6 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       if (key !== 'private') counts.set(key, (counts.get(key) ?? 0) + 1);
       if (entry.privateEntry) counts.set('private', (counts.get('private') ?? 0) + 1);
     }
-    if (!counts.has('private')) counts.set('private', 0);
     if (!counts.has(category)) category = 'all';
     const activeIndex = [...pills.children].findIndex(item => item === document.activeElement);
     const items = [...counts].sort(([a], [b]) => a === 'all' ? -1 : b === 'all' ? 1 :
@@ -93,8 +96,15 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
         category = value;
         rerender();
       }, value === 'all' ? undefined : kindSymbol(value))));
+    queueMicrotask(fadePills);
     if (activeIndex >= 0) (pills.children[activeIndex] as HTMLElement | undefined)?.focus();
   }
+
+  function fadePills() {
+    pillRegion.classList.toggle('has-more-pills', pills.scrollLeft + pills.clientWidth < pills.scrollWidth - 1);
+  }
+  pills.addEventListener('scroll', fadePills, { passive: true });
+  new ResizeObserver(fadePills).observe(pills);
 
   function filtered() {
     const found = entries.filter(entry => {
@@ -128,7 +138,8 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       if (entry.automaticFor?.length) metadata.push(entry.automaticFor.join(', '));
       else if (entry.lastUsed) metadata.push(t('Used', 'Verwendet') + ' ' + formatDate(entry.lastUsed, language));
       row.append(rowContent(trigger, ownerIcon(kindSymbol(memoryCategory(entry))), textPair(entry.title, metadata.join(' · '))));
-      contextMenu(trigger, source => openContext(entry, source));
+      trigger.dataset.kind = memoryCategory(entry);
+      contextMenu(trigger, (source, pointer) => openContext(entry, source, pointer));
       return row;
     }));
     listBody.replaceChildren(list);
@@ -186,7 +197,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     const value = await readDetail(id);
     if (!value || version !== detailVersion) return;
     detail = memoryDetailView(view, value, refresh, back, options.receipts);
-    split.detail.replaceChildren(detail.root);
+    split.detail.replaceChildren(detail.tools, detail.root);
     if (focusDetail && split.isCompact()) detail.focus();
   }
 
@@ -198,7 +209,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     }
   }
 
-  async function openContext(entry: MemoryIndex, source: HTMLElement) {
+  async function openContext(entry: MemoryIndex, source: HTMLElement, pointer: boolean) {
     const version = ++detailVersion;
     const value = await readDetail(entry.id);
     if (!value || !source.isConnected || version !== detailVersion) return;
@@ -208,7 +219,8 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
         try { await navigator.clipboard.writeText(value.body.trim()); }
         catch { view.banner(t('Could not copy this memory.', 'Die Erinnerung konnte nicht kopiert werden.')); }
       } },
-      { label: value.privateEntry ? t('Mark as Not Private', 'Als nicht privat markieren') : t('Mark as Private', 'Als privat markieren'),
+      { label: value.fixedPrivacy ? t('Always private', 'Immer privat') :
+        value.privateEntry ? t('Mark as Not Private', 'Als nicht privat markieren') : t('Mark as Private', 'Als privat markieren'),
         disabled: value.fixedPrivacy, run: () => changeMemory(view, value,
           { sensitive: !value.privateEntry, ownerOnly: false }, refresh) },
       { label: t('Always add for…', 'Immer hinzufügen für …'), submenu: value.choices.map(ai => ({
@@ -219,7 +231,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     ] satisfies MenuEntry[]);
     menu.trigger.hidden = true;
     context.replaceChildren(menu.root);
-    menu.open(false, source);
+    menu.open(false, source, pointer);
   }
 
   async function refresh(id?: string) {

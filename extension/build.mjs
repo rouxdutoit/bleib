@@ -3,7 +3,10 @@ import { build } from 'esbuild';
 import { resolve } from 'node:path';
 
 const sites = ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*'];
-const icons = Object.fromEntries([16, 32, 48, 128].map(size => [size, `icons/${size}.png`]));
+const sizes = [16, 19, 32, 38, 48, 96, 128];
+const icons = Object.fromEntries(sizes.map(size => [size, `icons/${size}.png`]));
+const themeIcons = sizes.map(size => ({ size, light: `icons/${size}-light.png`, dark: icons[size] }));
+const favicon = '<link rel="icon" href="icons/32.png" sizes="32x32"><link rel="icon" href="icons/32-light.png" sizes="32x32" media="(prefers-color-scheme: dark)">';
 const csp = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 async function browser(target, folder, fixtureOrigin = '') {
@@ -23,7 +26,7 @@ async function browser(target, folder, fixtureOrigin = '') {
     incognito: 'not_allowed',
     content_security_policy: { extension_pages: policy },
     commands: { 'add-details': { suggested_key: { default: 'Alt+Shift+U' }, description: '__MSG_addDetails__' } },
-    action: { default_popup: 'popup.html', default_icon: icons },
+    action: { default_popup: 'popup.html', default_icon: icons, ...(target === 'firefox' ? { theme_icons: themeIcons } : {}) },
     options_ui: { page: 'options.html', open_in_tab: true }, icons,
     ...(target === 'firefox' ? {
       background: { scripts: ['background.js'] },
@@ -66,19 +69,19 @@ async function browser(target, folder, fixtureOrigin = '') {
     cp('assets/fonts', `${outdir}/fonts`, { recursive: true }),
     cp('src/ui/design.css', `${outdir}/design.css`),
     cp('src/owner-icons', `${outdir}/owner-icons`, { recursive: true }),
-    writeFile(`${outdir}/owner.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="design.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>
+    writeFile(`${outdir}/owner.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>
 `),
-    ...(gallery ? [writeFile(`${outdir}/ui-gallery.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="design.css"><script defer src="ui/gallery.js"></script></head><body class="owner"><main id="app"></main></body></html>\n`)] : []),
-    ...Object.values(icons).map(path => cp(`assets/${path.split('/').at(-1)}`, `${outdir}/${path}`)),
+    ...(gallery ? [writeFile(`${outdir}/ui-gallery.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="ui/gallery.js"></script></head><body class="owner"><main id="app"></main></body></html>\n`)] : []),
+    ...sizes.flatMap(size => ['', '-light'].map(theme => cp(`assets/${size}${theme}.png`, `${outdir}/icons/${size}${theme}.png`))),
     ...['popup', 'options', 'fill'].map(surface => writeFile(`${outdir}/${surface}.html`,
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="design.css"><script defer src="panel.js"></script></head><body class="${surface}"><main id="app"></main></body></html>\n`)),
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="panel.js"></script></head><body class="${surface}"><main id="app"></main></body></html>\n`)),
   ]);
 }
 
 if (process.env.BLEIB_DESKTOP_OWNER) {
   const owner = 'dist/desktop-owner';
   await mkdir(owner, { recursive: true });
-  await Promise.all(['owner.html', 'design.css', 'fonts', 'owner-icons'].map(name =>
+  await Promise.all(['owner.html', 'design.css', 'fonts', 'owner-icons', 'icons'].map(name =>
     cp(`dist/chrome/${name}`, `${owner}/${name}`, { recursive: true })));
   await build({
     entryPoints: ['src/owner.ts'], bundle: true, minifySyntax: true, format: 'iife', target: 'es2022',
@@ -87,6 +90,10 @@ if (process.env.BLEIB_DESKTOP_OWNER) {
       plugin.onResolve({ filter: /^\.\/owner-transport$/ }, () => ({ path: resolve('src/desktop-transport.ts') }));
     } }],
   });
+} else if (process.env.BLEIB_PREVIEW === '1') {
+  await browser('firefox', 'preview', 'http://localhost:4400');
+  await build({ entryPoints: ['preview/shim.mjs', 'preview/switcher.mjs'], bundle: true, format: 'iife',
+    outdir: 'dist/preview/_preview' });
 } else if (process.env.BLEIB_UI_GALLERY === '1') {
   await browser('chrome', 'ui-dev');
 } else if (process.env.BLEIB_FIXTURE_ORIGIN) {

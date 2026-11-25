@@ -456,6 +456,20 @@ function initialize(signal: AbortSignal) {
     chrome.runtime.onMessage.removeListener(onMessage);
     host.remove();
   }, { once: true });
+  if (FIXTURE_ORIGIN === 'http://localhost:4400') {
+    Object.assign(globalThis, { bleibPreviewComposer(mode: string) {
+      if (page.state !== 'chat') return;
+      const text = mode === 'private'
+        ? (language === 'de' ? 'Ich habe Asthma.' : 'I have asthma.')
+        : mode === 'save'
+          ? (language === 'de' ? 'Ich esse vegetarisch.' : 'I am vegetarian.')
+          : (language === 'de' ? 'Plane ein Abendessen.' : 'Plan dinner.');
+      const editor = page.editor;
+      if (!insertTourDraft(editor, text)) return;
+      if (mode === 'suggestion') void quietFill(editor, text, href);
+      else void saveFact(editor, text, href);
+    } });
+  }
   paint();
 }
 

@@ -105,7 +105,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean,
   const back = button(copy.back, () => open());
   const restore = () => display(copy.restore, copy.restoreHelp, restoreForm(view, back));
   const alternatives = menuButton(copy.otherOptions, [
-    ...(passkeyOffered ? [{ label: copy.usePassphrase, run: () => choosePhrase() }, 'separator' as const] : []),
+    ...(passkeyOffered ? [{ label: copy.usePassphrase, run: () => choosePhrase() }] : []),
     { label: copy.restore, run: restore },
   ]);
   function choosePhrase(failed = false) {

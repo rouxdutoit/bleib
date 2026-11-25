@@ -8,13 +8,16 @@
   },
   "scripts": {
     "build": "node build.mjs",
+    "preview": "node preview/server.mjs",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test test/unit.mjs",
     "test:browser": "node test/browser.mjs",
     "test:firefox": "node test/browser.mjs firefox",
     "test:tour": "node test/import-tour.mjs",
+    "test:chrome": "node test/chrome.mjs",
     "test:owner": "node test/vault.mjs",
     "test:model": "BLEIB_MINILM=1 npm run build && node test/model.mjs",
+    "design:icons": "node preview/generate-icons.mjs",
     "design:tokens": "node test/design-tokens.mjs",
     "test:design": "node test/gallery.mjs"
   },

@@ -1,3 +1,4 @@
+import { watchToolbarAppearance } from './toolbar-appearance';
 import { primeVault } from './vault-db';
 import { offerModelHost } from './model-host';
 import { offerPasskey } from './passkey';
@@ -16,14 +17,16 @@ import { ais, approvals } from './owner-sharing';
 import { receipts, settings } from './owner-files-view';
 import { menuButton } from './ui/menu';
 import { ownerSymbol } from './ui/owner-symbols';
-import { ownerIcon, toolbarTitle, windowLayout } from './ui/layout';
+import { ownerFrame, ownerIcon } from './ui/layout';
 import { importDialog } from './owner-import';
 import { sites, type Site } from './providers';
 import { importAnswer, importPicker } from './owner-import-tour';
 import { desktop, endSession, ownerCall, ownerMessage } from './owner-transport';
 
 const routes = ['your', 'review', 'approvals', 'ais', 'receipts', 'settings'] as const;
+const sections = ['your', 'review', 'receipts', 'settings'] as const;
 type Route = typeof routes[number];
+watchToolbarAppearance();
 const app = document.querySelector<HTMLElement>('#app')!;
 let current: Route = 'your';
 let selected: string | undefined;
@@ -46,7 +49,7 @@ function readRoute() {
   if (location.hash) showImport = false;
   if (desktop) return;
   const [page, target] = location.hash.slice(1).split('/');
-  current = routes.includes(page as Route) ? page as Route : 'your';
+  current = page === 'activity' ? 'receipts' : routes.includes(page as Route) ? page as Route : 'your';
   selected = current === 'approvals' && target && /^[a-f0-9-]{36}$/.test(target) ? target : undefined;
 }
 
@@ -152,6 +155,7 @@ async function render() {
   if (!desktop) unlocked = vault?.unlocked === true;
   document.documentElement.lang = view.language;
   app.classList.toggle('owner-unlocked', unlocked && vault?.phase !== 'recovery');
+  app.classList.remove('owner-window');
   const header = element('header', '', 'app-header');
   flash = element('div', '', 'status-banner');
   info = alert();
@@ -187,24 +191,25 @@ async function render() {
   buttonIconLabel(lock, ownerSymbol('lock'));
   const nav = element('nav', '', 'owner-nav');
   nav.setAttribute('aria-label', copy.navigation);
-  const short = view.language === 'de'
-    ? { approvals: 'Anfragen', ais: 'KI' }
-    : { approvals: 'Requests', ais: 'AIs' };
-  for (const route of routes) {
-    const text = route === 'approvals' || route === 'ais' ? short[route] : copy[route];
-    const link = button(text, () => navigate(route));
-    link.setAttribute('aria-label', copy[route]);
-    link.classList.add('nav-item');
-    link.prepend(ownerSymbol(route));
-    if (route === current) link.setAttribute('aria-current', 'page');
-    nav.append(link);
+  const names = { your: copy.your, review: copy.review,
+    receipts: view.language === 'de' ? 'Aktivität' : 'Activity', settings: copy.settings };
+  const section = current === 'approvals' ? 'review' : current === 'ais' ? 'settings' : current;
+  for (const route of sections) {
+    const navItem = button(names[route], () => navigate(route));
+    if (route === 'receipts') navItem.setAttribute('aria-label', names.receipts);
+    navItem.classList.add('nav-item');
+    navItem.prepend(ownerSymbol(route));
+    if (route === section) navItem.setAttribute('aria-current', 'page');
+    nav.append(navItem);
   }
-  const title = element('h1', copy[current]);
-  title.tabIndex = -1;
-  toolbarTitle(title, lock, header);
+  lock.classList.add('nav-item', 'sidebar-lock');
+  nav.append(lock);
+  stage.tabIndex = -1;
+  stage.setAttribute('role', 'region');
+  stage.setAttribute('aria-label', names[section]);
   stage.append(info, flash);
-  windowLayout(app, header, nav, stage);
-  title.focus();
+  ownerFrame(app, nav, stage);
+  stage.focus({ preventScroll: true });
   if (!desktop && revision === version) {
     const route = location.hash.slice(1);
     if (route === 'tour-skipped') history.replaceState(null, '', 'owner.html');
@@ -235,11 +240,11 @@ async function render() {
       if (revision === version) await memories(view, { receipts: () => navigate('receipts'), nudge, shortcuts: handler => { libraryShortcuts = handler; } });
       break;
     }
-    case 'review': await review(view); break;
-    case 'approvals': await approvals(view, selected, vault); break;
-    case 'ais': await ais(view); break;
+    case 'review': stage.append(actions(button(copy.approvals, () => navigate('approvals')))); await review(view); break;
+    case 'approvals': stage.append(element('h1', copy.approvals, 'pane-title')); await approvals(view, selected, vault); break;
+    case 'ais': stage.append(element('h1', copy.ais, 'pane-title')); await ais(view); break;
     case 'receipts': await receipts(view, vault); break;
-    case 'settings': await settings(view, localePicker(view), vault); break;
+    case 'settings': stage.append(actions(button(copy.ais, () => navigate('ais')))); await settings(view, localePicker(view), vault); break;
   }
 }
 

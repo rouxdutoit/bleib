@@ -1,3 +1,4 @@
+import { watchToolbarAppearance } from './toolbar-appearance';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { field, input } from './ui/forms';
 import { mark } from './ui/icons';
@@ -9,6 +10,7 @@ import { memoryGuide } from './memory-guide';
 import { providers, sites, type Site } from './providers';
 
 document.documentElement.lang = language;
+watchToolbarAppearance();
 const app = document.querySelector<HTMLElement>('#app')!;
 
 function action(type: string, title: string, output: HTMLElement, values?: Record<string, unknown>, primary = false) {
@@ -18,13 +20,16 @@ function action(type: string, title: string, output: HTMLElement, values?: Recor
   }, primary);
 }
 
+const setupTitle = language === 'de' ? 'bleib einrichten' : 'Set up bleib';
+
 async function popup() {
   const output = status();
   const title = element('h1', '', 'module-title');
   title.append(mark(), document.createTextNode('bleib'));
   const list = element('div', '', 'module-list');
+  const initialized = (await send({ action: 'setup-status' })).state === 'ready';
   const shortcuts = [
-    [action('wallet', copy.wallet, output), 'lock'],
+    [action('wallet', initialized ? copy.wallet : setupTitle, output), 'lock'],
     [action('import-start', copy.bring, output), 'badge'],
     [button(copy.setup, async () => { await chrome.runtime.openOptionsPage(); }), 'tune'],
   ] as const;
@@ -162,6 +167,8 @@ async function openPanel() {
   const current = await send({ action: 'consent-status' });
   if (current.state === 'consent_granted') return showPanel();
   const output = status();
+  const needsSetup = document.body.classList.contains('popup') &&
+    (await send({ action: 'setup-status' })).state !== 'ready';
   if (current.state !== 'consent_required') output.textContent = copy.unavailable;
   const allow = button(copy.consentAllow, async () => {
     const result = await send({ action: 'consent-accept' });
@@ -175,7 +182,7 @@ async function openPanel() {
     app.querySelector('h1')?.focus();
   }, true);
   app.append(card(element('h1', copy.consentTitle), element('p', copy.consentRead), element('p', copy.consentLocal), element('p', copy.consentFill),
-    actions(allow, action('wallet', copy.wallet, output)), output));
+    actions(allow, action('wallet', needsSetup ? setupTitle : copy.wallet, output)), output));
   if (!document.body.classList.contains('popup')) {
     app.classList.add('stack');
     app.append(...sites.map(site => memoryGuide(site)));

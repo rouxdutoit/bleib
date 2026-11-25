@@ -785,3 +785,16 @@ test('download matching requires completed provider-specific names, verified ori
     assert.equal(matchesExport(site, download, after + 2), false);
   }
 });
+
+test('store builds exclude the browser preview and its shim', async () => {
+  const { readdir } = await import('node:fs/promises');
+  for (const build of ['chrome', 'firefox']) {
+    const root = new URL(`../dist/${build}/`, import.meta.url);
+    const files = await readdir(root, { recursive: true });
+    assert.ok(files.every(file => !/(?:^|\/)(?:_preview|shim\.js|switcher\.js)(?:$|\/)/u.test(file)));
+    for (const file of files.filter(file => /\.(?:html|js)$/u.test(file))) {
+      const text = await readFile(new URL(file, root), 'utf8');
+      assert.doesNotMatch(text, /bleibPreviewComposer|bleibPreviewState|localhost:4400/u);
+    }
+  }
+});

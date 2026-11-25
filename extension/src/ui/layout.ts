@@ -50,6 +50,17 @@ export function rowList(title: string, rows: HTMLElement) {
   return group;
 }
 
+export function formGroup(title: string, contents: readonly (readonly [HTMLElement, HTMLElement])[]) {
+  const rows = listRows();
+  rows.classList.add('text-rows');
+  for (const [label, accessory] of contents) {
+    const item = element('li');
+    item.append(rowContent(element('div'), null, label, accessory));
+    rows.append(item);
+  }
+  return rowList(title, rows);
+}
+
 export function listRows() {
   const rows = element('ul', '', 'group-rows');
   rows.setAttribute('role', 'list');
@@ -101,6 +112,11 @@ export function emptyState(message: string) {
 export function windowLayout(app: HTMLElement, toolbar: HTMLElement, navigation: HTMLElement, content: HTMLElement) {
   app.classList.add('owner-unlocked');
   app.replaceChildren(toolbar, navigation, content);
+}
+
+export function ownerFrame(app: HTMLElement, navigation: HTMLElement, content: HTMLElement) {
+  app.classList.add('owner-unlocked', 'owner-window');
+  app.replaceChildren(navigation, content);
 }
 
 export function chatPanel(title: string, ...children: HTMLElement[]) {

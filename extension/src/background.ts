@@ -202,6 +202,7 @@ async function release(binding: Binding, key: string, ticket: unknown) {
 
 async function settings(message: Record<string, unknown>, options: boolean): Promise<Reply> {
   switch (message.action) {
+    case 'setup-status': return reply((await vault.recovery())?.ready ? 'ready' : 'setup_required');
     case 'review-status': return (await vault.ready())?.browserOverview() ?? reply('locked');
     case 'import-start': return openWallet('review');
     case 'status': return reply((await vault.ready()) ? 'ready' : 'locked');
@@ -223,6 +224,14 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   const options = owned && url.pathname === '/options.html';
   const panel = options || owned && url.pathname === '/popup.html';
   const ownerTab = owned && url.pathname === '/owner.html' && sender.tab?.id !== undefined;
+  if (message.action === 'toolbar-appearance' && (ownerTab || panel) && !FIREFOX && typeof message.dark === 'boolean') {
+    const { toolbarDark } = await storage.get('toolbarDark');
+    if (toolbarDark !== message.dark) {
+      await applyToolbarAppearance(message.dark);
+      await storage.set({ toolbarDark: message.dark });
+    }
+    return reply('updated');
+  }
   if (typeof message.action === 'string' && message.action.startsWith('tour-')) {
     if (!['tour-exports', 'tour-export-dismiss', 'tour-clear', 'tour-open-export'].includes(message.action) &&
         (!await vault.ready() || !(await vault.recovery())?.ready)) return reply('owner_locked');
@@ -249,7 +258,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if (ownerTab) return withProofDerivation(FIREFOX ? deriveInWorker : derive,
     () => owner.handle(message, `${sender.tab!.id}:${sender.documentId ?? ''}`));
   if (panel && await providerTextAccess() === 'allowed') return settings(message, options);
-  if (panel && ['wallet', 'access', 'import-start'].includes(String(message.action))) return settings(message, options);
+  if (panel && ['wallet', 'access', 'import-start', 'setup-status'].includes(String(message.action))) return settings(message, options);
   if (await providerTextAccess() !== 'allowed') return reply('consent_required');
   if (!owned) return chatMessage(message, sender, url.href);
   if (url.pathname === '/fill.html') return fillMessage(message, url);
@@ -302,15 +311,29 @@ if (!FIREFOX) chrome.runtime.onConnect.addListener(port => {
   serveProof(port, (message, derive) => dispatch(message, sender, derive));
 });
 
+async function applyToolbarAppearance(dark: boolean) {
+  const path = Object.fromEntries([16, 19, 32, 38].map(size => [size, `icons/${size}${dark ? '-light' : ''}.png`]));
+  await chrome.action.setIcon({ path });
+}
+
+async function restoreToolbarAppearance() {
+  if (FIREFOX) return;
+  const { toolbarDark } = await storage.get('toolbarDark');
+  if (typeof toolbarDark === 'boolean') await applyToolbarAppearance(toolbarDark);
+}
+
 async function restoreProviderScripts() {
   await syncProviderScripts();
 }
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
-  if (reason === 'install') void openWallet().catch(() => {});
-  void restoreProviderScripts().catch(() => {});
+  if (reason === 'install') void openWallet().catch(error => console.error('bleib could not open setup', error));
+  void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
 });
-chrome.runtime.onStartup.addListener(() => { void restoreProviderScripts().catch(() => {}); });
+chrome.runtime.onStartup.addListener(() => {
+  void restoreToolbarAppearance().catch(error => console.error('bleib could not restore its toolbar mark', error));
+  void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
+});
 
 chrome.commands.onCommand.addListener((command, tab) => {
   if (command !== 'add-details') return;

@@ -13,14 +13,14 @@ export function element<K extends keyof HTMLElementTagNameMap>(tag: K, content =
   return node;
 }
 
-export function button(title: string, action: () => void | Promise<void>, primary = false) {
+export function button(title: string, action: (event: MouseEvent) => void | Promise<void>, primary = false) {
   const control = element('button', title, primary ? 'primary' : '');
   control.type = 'button';
   control.addEventListener('click', async event => {
     if (!useClick(event) || control.disabled || control.hasAttribute('aria-disabled') || control.hasAttribute('aria-busy')) return;
     control.setAttribute('aria-busy', 'true');
     try {
-      await action();
+      await action(event);
     } finally {
       control.removeAttribute('aria-busy');
     }

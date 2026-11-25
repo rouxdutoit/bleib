@@ -11,6 +11,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { chromium } from 'playwright';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from './design-check.mjs';
+import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { launchFirefox } from './firefox.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
@@ -287,6 +288,7 @@ async function providerConsent(t) {
   const allow = settings.getByRole('button', { name: t.consent, exact: true });
   await allow.waitFor();
   await popup.getByRole('button', { name: t.consent, exact: true }).waitFor();
+  checkPopup(await popup.evaluate(popupMetrics));
   for (const surface of [settings, popup]) await surface.getByText(t.consentFill, { exact: true }).waitFor();
   assert.match(await settings.locator('main').innerText(), /chatgpt\.com, claude\.ai.*gemini\.google\.com/);
   assert.ok((await settings.locator('main').innerText()).includes(t.local));

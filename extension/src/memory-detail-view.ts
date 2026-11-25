@@ -1,9 +1,10 @@
 import { sensitiveKind, type Entry } from '../../wallet/src/domain';
 import { memoryCategory, memoryDefaults, type MemoryCategory, type SharingChoice } from '../../wallet/src/memory-assistance';
 import { actions, button, element } from './ui/elements';
-import { alert, description, field, input } from './ui/forms';
+import { alert, field, input } from './ui/forms';
+import { formGroup, ownerIcon, textPair } from './ui/layout';
 import { menuButton } from './ui/menu';
-import { dialog, doneAction, kindLabel, type OwnerView } from './owner-controls';
+import { dialog, doneAction, kindLabel, kindPill, kindSymbol, type OwnerView } from './owner-controls';
 import { kindLabels } from './owner-copy';
 import { ownerCall } from './owner-transport';
 import { formatDate, storedCategory, words, type MemoryDetail } from './memory-library-copy';
@@ -15,7 +16,8 @@ export function categoryMenu(view: OwnerView, current: MemoryCategory, change: (
   const menu = menuButton(kindLabel(view, current), (Object.keys(kindLabels) as MemoryCategory[]).map(category => ({
     label: kindLabel(view, category), checked: category === current, run: () => change(category),
   })), view.copy.kind + ', ' + kindLabel(view, current));
-  menu.trigger.classList.add('pill-menu-trigger');
+  menu.trigger.classList.add('category-pill');
+  menu.trigger.replaceChildren(kindPill(view, current));
   return menu.root;
 }
 
@@ -64,27 +66,23 @@ export function changeSharing(view: OwnerView, entry: MemoryDetail, agent: strin
 function sharingPanel(view: OwnerView, entry: MemoryDetail, update: Updated) {
   const { language } = view;
   const title = words(language, 'Shared with', 'Geteilt mit');
-  const group = element('section', '', 'memory-detail-section');
-  group.append(element('h3', title));
-  if (!entry.choices.length) group.append(element('p', words(language, 'No AIs connected.', 'Du hast noch keine KI verbunden.'), 'secondary'));
+  if (!entry.choices.length) return formGroup(title, [[
+    textPair(words(language, 'No AIs connected.', 'Du hast noch keine KI verbunden.')), element('span'),
+  ]]);
   const label = (choice: SharingChoice) => choice === 'always' ? words(language, 'Always add', 'Immer hinzufügen') :
     words(language, 'Ask each time', 'Jedes Mal fragen');
-  for (const ai of entry.choices) {
-    const row = element('div', '', 'memory-sharing-row');
+  return formGroup(title, entry.choices.map(ai => {
     const options = (['always', 'ask'] as const).map(choice => ({
       label: label(choice), checked: ai.choice === choice, disabled: choice === 'always' && !ai.allowed,
       run: () => changeSharing(view, entry, ai.id, choice, update),
     }));
     const picker = menuButton(label(ai.choice), options, ai.name + ', ' + label(ai.choice));
-    row.append(element('p', ai.name), picker.root);
-    group.append(row);
-  }
-  return group;
+    return [textPair(ai.name), picker.root];
+  }));
 }
 
 function historyPanel(view: OwnerView, entry: MemoryDetail, receipts: () => Promise<void>) {
   const { language } = view;
-  const group = element('section', '', 'memory-detail-section');
   const labels: Record<string, string> = {
     user: words(language, 'Added by you', 'Von dir hinzugefügt'),
     chat: words(language, 'Saved from a chat', 'Aus einem Chat gespeichert'),
@@ -96,13 +94,11 @@ function historyPanel(view: OwnerView, entry: MemoryDetail, receipts: () => Prom
   if (entry.origin && labels[entry.origin]) {
     values.push([words(language, 'Source', 'Herkunft'), [labels[entry.origin], entry.source].filter(Boolean).join(' · ')]);
   }
-  group.append(element('h3', words(language, 'History', 'Verlauf')));
-  if (values.length) group.append(description(values));
-  for (const receipt of entry.history) {
-    group.append(element('p', [receipt.agent, formatDate(receipt.time, language)].join(' · '), 'secondary'));
-  }
-  if (entry.history.length) group.append(actions(button(view.copy.receipts, receipts)));
-  return group;
+  const rows: [HTMLElement, HTMLElement][] = values.map(([label, value]) => [textPair(label), element('span', value, 'secondary')]);
+  for (const receipt of entry.history) rows.push([textPair(receipt.agent), element('span', formatDate(receipt.time, language), 'secondary')]);
+  if (entry.history.length) rows.push([textPair(view.copy.receipts), button(words(language, 'View', 'Ansehen'), receipts)]);
+  if (!rows.length) rows.push([textPair(words(language, 'No activity yet.', 'Noch keine Aktivität.')), element('span')]);
+  return formGroup(words(language, 'History', 'Verlauf'), rows);
 }
 
 export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: Updated, back: () => void, receipts: () => Promise<void>) {
@@ -120,20 +116,25 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
   privacy.addEventListener('change', event => {
     if (event.isTrusted) void changeMemory(view, entry, { sensitive: privacy.checked, ownerOnly: privacy.checked && entry.ownerOnly }, update, output);
   });
-  const tools = actions(backButton, button(copy.edit, () => edit()), button(copy.delete, () => removeMemory(view, entry, update)));
-  tools.lastElementChild?.classList.add('destructive');
-  tools.classList.add('memory-detail-toolbar');
-  const preview = element('div', '', 'memory-detail-section');
-  preview.append(categoryMenu(view, memoryCategory(entry), category => changeMemory(view, entry, { category }, update, output)),
-    field(copy.private, privacy));
-  if (entry.body !== entry.title) {
-    const body = element('p', entry.body, 'memory-original');
-    body.dir = 'auto';
-    preview.prepend(body);
-  }
-  const read = () => root.replaceChildren(tools, title, preview, sharingPanel(view, entry, update),
-    historyPanel(view, entry, receipts), output);
+  const tools = actions(backButton, button(copy.edit, () => edit()));
+  tools.classList.add('memory-column-toolbar', 'memory-detail-toolbar');
+  const discard = button(copy.delete, () => removeMemory(view, entry, update));
+  discard.classList.add('destructive');
+  const titleRow = element('div', '', 'memory-detail-heading');
+  titleRow.append(ownerIcon(kindSymbol(memoryCategory(entry))), title);
+  const privacySwitch = field(copy.private, privacy);
+  privacySwitch.lastElementChild?.remove();
+  privacy.setAttribute('role', 'switch');
+  const info = formGroup(words(language, 'Details', 'Details'), [
+    [textPair(copy.kind), categoryMenu(view, memoryCategory(entry), category => changeMemory(view, entry, { category }, update, output))],
+    [textPair(copy.private, entry.fixedPrivacy ? words(language, 'Always private', 'Immer privat') : undefined), privacySwitch],
+  ]);
+  const original = element('p', entry.body, 'memory-original');
+  original.dir = 'auto';
+  const read = () => root.replaceChildren(titleRow, ...(entry.body !== entry.title ? [original] : []), info,
+    sharingPanel(view, entry, update), historyPanel(view, entry, receipts), actions(discard), output);
   const edit = () => {
+    tools.hidden = true;
     const values = valuesOf(entry);
     const name = input(entry.title, 'text', 120);
     const body = element('textarea', entry.body);
@@ -150,7 +151,7 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
       category.querySelector('button')?.focus();
     }));
     renderCategory();
-    const cancel = button(copy.cancel, () => { read(); tools.querySelectorAll('button')[1]?.focus(); });
+    const cancel = button(copy.cancel, () => { read(); tools.hidden = false; tools.querySelectorAll('button')[1]?.focus(); });
     const save = doneAction(view, words(language, 'Done', 'Fertig'), copy.saved, () =>
       editMemory(entry, { ...values, title: name.value, body: body.value, sensitive: sensitive.checked, ownerOnly: onlyYou.checked }), output,
     () => update(entry.id));
@@ -161,7 +162,7 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
     name.focus();
   };
   read();
-  return { root, edit, focus: () => title.focus() };
+  return { root, tools, edit, focus: () => title.focus() };
 }
 
 export function addMemory(view: OwnerView, added: Updated) {

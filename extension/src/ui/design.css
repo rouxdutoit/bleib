@@ -64,6 +64,8 @@
   --search-width: 30rem;
   --sheet-width: 32rem;
   --floating-width: 23rem;
+  --popup-width: 21.5rem;
+  --popup-max-height: 35rem;
   --window-width: 78rem;
   --nav-width: 13rem;
   --alert-width: 25rem;
@@ -165,7 +167,7 @@
   --btn-ink: #ffffff;
   --btn2: rgb(255 255 255 / .72);
   --btn2-ink: #0a0a0a;
-  --selection-fill: color-mix(in srgb, var(--bleib) 78%, var(--ink));
+  --selection-fill: var(--bleib);
   --selection-ink: var(--brand-ink);
   --focus: #0a0a0a;
   --health: #ff2d55;
@@ -324,8 +326,10 @@ button:disabled, button[aria-busy="true"]:not(.done) { opacity: var(--dimmed-opa
   stroke-linejoin: round;
 }
 
-.popup { inline-size: min(100vw, var(--floating-width)); }
-.popup main { padding: var(--space-2); }
+html:has(> body.popup), body.popup { inline-size: var(--popup-width); }
+.popup main { padding: var(--space-2); max-block-size: var(--popup-max-height); overflow: auto; }
+.popup .card { overflow-wrap: normal; word-break: normal; }
+.popup h1 { font: var(--type-headline); letter-spacing: var(--track-headline); }
 .popup .glass { border-radius: var(--radius-panel); }
 .module-title { display: flex; align-items: center; gap: var(--space-3); font: var(--type-title-2); letter-spacing: var(--track-title-2); }
 .module-list { display: grid; gap: var(--button-gap); }
@@ -1069,3 +1073,51 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 
 :host .guide-outline[hidden] { display: none; }
+
+/* The browser owns the window title. The wallet owns its sidebar and pane tools. */
+.owner #app.owner-window > .workspace:focus { outline: none; }
+.owner .pane-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
+@media (min-width: 45em) {
+  .owner #app.owner-window { grid-template-rows: minmax(0, 1fr); block-size: 100dvh; }
+  .owner-window > .owner-nav {
+    grid-row: 1;
+    position: sticky;
+    inset-block-start: 0;
+    block-size: 100dvh;
+    grid-template-rows: repeat(4, auto) 1fr auto;
+  }
+  .owner-window > .owner-nav .sidebar-lock { grid-row: -2; align-self: end; }
+  .owner-window > .workspace { grid-row: 1; overflow: auto; }
+}
+
+.owner-window > .memory-workspace { padding: 0; }
+.owner-window .split-view { min-block-size: 100dvh; }
+.memory-list-header { padding: 0 0 var(--space-2); }
+.memory-column-toolbar {
+  display: flex;
+  align-items: center;
+  block-size: var(--toolbar-height);
+  padding-inline: var(--space-3);
+  margin: 0;
+}
+.memory-list-header > .memory-filters, .memory-list-header > .memory-nudge { padding-inline: var(--space-3); }
+.category-pill-region { position: relative; flex: 1; min-inline-size: 0; }
+.category-pill-region.has-more-pills:not(:focus-within)::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  inline-size: var(--space-4);
+  background: linear-gradient(to right, transparent, var(--cell));
+  pointer-events: none;
+}
+.split-detail { padding: 0; }
+.memory-detail-content { padding: var(--panel-inset) var(--window-gutter); margin-inline: auto; }
+.memory-detail-toolbar { padding-inline: var(--window-gutter); }
+.memory-detail-heading { display: flex; align-items: center; gap: var(--row-gap); }
+.memory-detail-content .grouped-list .check { flex-direction: row; }
+.memory-detail-content .category-pill { min-block-size: var(--target); }
+.memory-detail-content .group-rows .owner-cell { min-block-size: var(--row-height); }
+.memory-detail-content .group-rows .owner-cell > .secondary { text-align: end; }
+@media (min-width: 60em) {
+  .owner-window .split-view { block-size: 100dvh; }
+}

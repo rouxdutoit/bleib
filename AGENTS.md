@@ -4,6 +4,10 @@ Read [the project scope](.planning/PROJECT.md) and the current phase's CONTEXT b
 
 ## UI rules
 
+Every view starts from the Apple app it corresponds to. Only colours, our buttons and pills, and words change.
+
+> How do we help the user to the maximum, while staying out of their way to make their experience more private, safer and better.
+
 > Anything we want to do, if the answer is 'we can do it for the user' we should basically be doing it.
 >
 > Least friction to get going, maximum output immediately after having some experience of it.
