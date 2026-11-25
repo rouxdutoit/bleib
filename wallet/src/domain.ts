@@ -1,3 +1,4 @@
+import type { ChoiceHistory, MemoryCategory, SharingChoice } from './memory-assistance.js';
 import type { BrowserSite } from './browser-memory.js';
 export { equal, secret, sha256 } from './primitives.js';
 import { z } from 'zod';
@@ -51,6 +52,10 @@ export type CaptureSlot = (typeof captureSlots)[number];
 interface EntryRef { id: string; version: number }
 export interface Entry extends EntryRef {
   ownerOnly?: boolean;
+  sharing?: Record<string, SharingChoice>;
+  category?: 'food' | 'travel';
+  reviewedAt?: number;
+  addedAt?: number;
   alwaysAdd?: true;
   file: string;
   digest: string;
@@ -84,6 +89,8 @@ export interface Agent {
   browserCredentialVersion?: 2;
   browserConsentWithdrawn?: true;
   browserRecipientUnknown?: true;
+  memoryChoices?: Partial<Record<MemoryCategory, ChoiceHistory>>;
+  memoryDefaults?: Partial<Record<MemoryCategory, SharingChoice>>;
   introduced?: { destination: string; time: string };
 }
 export interface Scope { agentId: string; kind: Kind; destination: string; purpose?: string }

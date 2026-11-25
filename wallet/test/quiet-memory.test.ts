@@ -364,3 +364,44 @@ it('binds manual approval to its exact browser tab scope and drops pending decis
   await expect(daemon.wallet.approve(second.grant_request_id, 'once', false)).rejects.toThrow('no longer active');
   expect((await daemon.wallet.verifyReceipts()).count).toBe(1);
 });
+
+it('keeps per-memory automatic choices behind the first share and rechecks a pending offer after Ask', async () => {
+  const wallet = daemon.wallet;
+  const { id } = await wallet.newMemory('I prefer aisle seats', undefined, false, undefined);
+  const { id: privateId } = await wallet.newMemory('I have asthma', 'preferences', false, undefined);
+  expect(await wallet.entry(privateId)).toMatchObject({ sensitive: true });
+  const request = 'Plan a weekend in Lisbon';
+  const first = await ipc({ action: 'quiet', credential, site: 'claude', request, language: 'en' });
+  expect(first).toMatchObject({ state: 'suggested', first: true });
+  const ai = (await wallet.grants()).agents.find(item => item.browserSite === 'claude')!;
+  await expect(wallet.memorySharing(id, 1, ai.id, 'always')).rejects.toThrow('first share');
+  expect(await ipc({ action: 'pick', credential, site: 'claude', ticket: first.ticket, include: [0], mode: 'introduce' }))
+    .toMatchObject({ state: 'released' });
+  await expect(wallet.memorySharing(privateId, 1, ai.id, 'always')).rejects.toThrow();
+  await wallet.memorySharing(id, 1, ai.id, 'always');
+  const offer = await ipc({ action: 'quiet', credential, site: 'claude', request: 'Plan a weekend in Lisbon', language: 'en' });
+  expect(offer).toMatchObject({ state: 'suggested', automatic: true, automaticIndices: [0] });
+  expect(await wallet.entry(id)).toMatchObject({ sharing: { [ai.id]: 'always' } });
+  await wallet.memorySharing(id, 1, ai.id, 'ask');
+  const receipts = await wallet.verifyReceipts();
+  expect(await ipc({ action: 'pick', credential, site: 'claude', ticket: offer.ticket, include: [0], mode: 'automatic' }))
+    .toMatchObject({ state: 'stale' });
+  expect(await wallet.verifyReceipts()).toEqual(receipts);
+  expect(await ipc({ action: 'quiet', credential, site: 'claude', request: 'Plan a weekend in Lisbon', language: 'en' }))
+    .toMatchObject({ state: 'suggested', automatic: false });
+});
+
+it('binds a merge to the displayed proposal and restores both memories with Undo', async () => {
+  const wallet = daemon.wallet;
+  const { id } = await wallet.newMemory('I like dark chocolate.', undefined, false, undefined);
+  await wallet.newMemory('I like dark chocolate', undefined, false, undefined);
+  const [preview] = await wallet.tidyMemories();
+  expect(preview).toMatchObject({ type: 'duplicate', safe: true });
+  await wallet.edit(id, 1, { title: 'Chocolate', body: 'I like dark chocolate.', sensitive: false, kind: 'preferences' });
+  await expect(wallet.tidyMemory([preview!.key], true, 'merge')).rejects.toThrow('changed');
+  const [fresh] = await wallet.tidyMemories();
+  const { token } = await wallet.tidyMemory([fresh!.key], true, 'merge');
+  expect(await wallet.entries()).toHaveLength(1);
+  await wallet.undoTidy(token);
+  expect(await wallet.entries()).toHaveLength(2);
+});

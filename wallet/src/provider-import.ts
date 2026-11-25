@@ -38,7 +38,7 @@ async function writeDetails(store: Store, app: MemoryApp, group: Group, now: num
       x_import: { format: app, source: detail.source, observed_at: detail.observedAt } };
     const markdown = formatMemory(detail.content, metadata, { id, title, kind: group.kind,
       sensitive: group.sensitive, updated: time, created: time });
-    next = await store.putEntry({ id, title, kind: group.kind, sensitive: group.sensitive, version: 1,
+    next = await store.putEntry({ id, title, kind: group.kind, sensitive: group.sensitive, addedAt: now, version: 1,
       ...(group.sensitive ? { ownerOnly: true } : {}), ...(next ? { supersededBy: next.id } : {}),
       slot: await classifySlot(detail.content) }, markdown);
     entries.push(next);

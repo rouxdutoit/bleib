@@ -25,10 +25,10 @@ export async function alwaysAddCandidate(store: Store, entry: Entry, now: number
   if (preview.content) return { entry, body };
 }
 
-export async function suggestBrowser(store: Store, ask: Ask, now: number, scores?: SlotScore[], usePins = false) {
+export async function suggestBrowser(store: Store, ask: Ask, now: number, scores?: SlotScore[], usePins = false, pinFor = (entry: Entry): boolean | undefined => entry.alwaysAdd) {
   const question = ask.question ?? '';
   if (pickerAbstains(question) || noPersonalDetails.test(question) || sendPrivate.test(question)) {
-    return { projection: draftProjection({ content: '', entries: [], releasedKinds: [], sensitiveKinds: [] }), privateEntries: new Set<string>(), scored: [] };
+    return { projection: draftProjection({ content: '', entries: [], releasedKinds: [], sensitiveKinds: [] }), privateEntries: new Set<string>(), scored: [], pinned: new Set<string>() };
   }
   const established = weekend.test(question) ? ['travel.seat', 'food.diet'] as const
     : dinner.test(question) ? ['food.diet', 'food.servings'] as const : [];
@@ -37,7 +37,7 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, scores
   const available = new Map<Slot, Candidate | null>();
   for (const entry of store.entries.values()) {
     if (entry.ownerOnly || entry.supersededBy || !ask.kinds.includes(entry.kind)) continue;
-    if (usePins && entry.alwaysAdd) {
+    if (usePins && pins.length < alwaysAddLimit && pinFor(entry)) {
       const candidate = await alwaysAddCandidate(store, entry, now);
       if (candidate) { pins.push(candidate); continue; }
     }
@@ -49,7 +49,7 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, scores
   const pinned = new Set(pins.map(({ entry }) => entry.id));
   if (!scores && !established.length) {
     const fallback = await projectBrowser(store, ask, now);
-    if (!pins.length) return { projection: fallback, privateEntries: privacyFromProjection(fallback), scored: [] };
+    if (!pins.length) return { projection: fallback, privateEntries: privacyFromProjection(fallback), scored: [], pinned };
     const others = browserFactParts(fallback.content);
     for (const [index, ref] of fallback.entries.entries()) {
       if (pinned.has(ref.id)) continue;
@@ -59,14 +59,14 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, scores
       if (body) pins.push({ entry, body });
       if (pins.length === pinned.size + 2) break;
     }
-    return { ...renderSuggestions(pins, store, ask, pinned), scored: [] };
+    return { ...renderSuggestions(pins, store, ask, pinned), scored: [], pinned };
   }
   const eligible = new Set([...available].flatMap(([slot, item]) => item ? [slot] : []));
   const picks = established.length ? established.filter(slot => eligible.has(slot)).map(slot => ({ slot, score: 0 }))
     : rankedNeeds(scores ?? [], eligible);
   const candidates = [...pins, ...picks.map(({ slot }) => available.get(slot)!)];
   const result = renderSuggestions(candidates, store, ask, pinned);
-  return { ...result, scored: picks.filter(({ score, slot }) =>
+  return { ...result, pinned, scored: picks.filter(({ score, slot }) =>
     score > 0 && result.projection.entries.some(ref => ref.id === available.get(slot)?.entry.id)) };
 }
 

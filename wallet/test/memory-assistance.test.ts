@@ -1,0 +1,41 @@
+import { expect, it } from 'vitest';
+import type { Entry } from '../src/domain.js';
+import { learnedChoice, memoryCategory, memoryDefaults, observeChoice, privateMemory, tidySuggestions } from '../src/memory-assistance.js';
+
+it('prefills bilingual categories and protects sensitive or unknown details', () => {
+  expect(memoryDefaults('I am vegetarian')).toEqual({ kind: 'preferences', sensitive: false });
+  expect(memoryDefaults('Ich bevorzuge einen Gangplatz')).toEqual({ kind: 'preferences', sensitive: false });
+  expect(memoryCategory({ kind: 'preferences', title: 'Ich bevorzuge einen Gangplatz' })).toBe('travel');
+  expect(memoryCategory({ kind: 'preferences', title: 'I am vegetarian' })).toBe('food');
+  expect(memoryDefaults('I have asthma')).toEqual({ kind: 'health', sensitive: true });
+  expect(memoryDefaults('Mein Gehalt steigt')).toEqual({ kind: 'finances', sensitive: true });
+  expect(memoryDefaults('Some unfamiliar detail').sensitive).toBe(true);
+  expect(privateMemory({ kind: 'work', sensitive: false }, new Set(['work']))).toBe(true);
+  expect(privateMemory({ kind: 'health', sensitive: false }, new Set())).toBe(true);
+});
+
+const now = Date.UTC(2026, 10, 25);
+const row = (id: string, body: string, activityAt = now, patch: Partial<Entry> = {}) =>
+  ({ entry: { id, title: body, kind: 'preferences', sensitive: false, ...patch } as Entry, body, activityAt });
+
+it('finds exact duplicates, bounded contradictions and stale memories without suggesting a private batch', () => {
+  const result = tidySuggestions([
+    row('1', 'I prefer green tea.'), row('2', 'I prefer green tea'), row('3', 'I am vegetarian'),
+    row('4', 'I eat fish now', now, { kind: 'private', sensitive: true }),
+    row('5', 'I like quiet hotels', Date.UTC(2024, 1, 1)),
+    row('6', 'I have asthma', now, { kind: 'health' }), row('7', 'I have asthma.', now, { kind: 'health' }),
+  ], new Set(), now);
+  expect(result.map(({ type, safe }) => [type, safe])).toEqual([
+    ['duplicate', true], ['duplicate', false], ['conflict', false], ['stale', false],
+  ]);
+  expect(tidySuggestions([row('1', 'I do not eat fish'), row('2', 'I am vegetarian')], new Set(), now)).toEqual([]);
+});
+
+it('learns after three distinct choices for the same direction and resets on change', () => {
+  const first = observeChoice(undefined, 'ask', 'one');
+  expect(learnedChoice(observeChoice(first, 'ask', 'one'))).toBeUndefined();
+  const second = observeChoice(first, 'ask', 'two');
+  const third = observeChoice(second, 'ask', 'three');
+  expect(learnedChoice(third)).toBe('ask');
+  expect(learnedChoice(observeChoice(third, 'always', 'four'))).toBeUndefined();
+});

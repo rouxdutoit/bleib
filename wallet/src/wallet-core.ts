@@ -10,6 +10,7 @@ import { splitPastedMemory, type MemoryApp } from './paste.js';
 import { blocked, constraints, parseRule } from './policy.js';
 import { exportReceipts } from './receipt-export.js';
 import { summarize } from './summary.js';
+import { effectiveChoice, learnedChoice, memoryCategory, memoryDefaults, observeChoice, privateMemory, tidySuggestions, type MemoryCategory, type SharingChoice } from './memory-assistance.js';
 import { assessFact, cleanFact } from './local-memory.js';
 import { assessBrowserCapture, browserCredential, browserFactParts, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
 
@@ -122,6 +123,7 @@ export class WalletCore {
   #scopedApprovals = new Set<string>();
   #captureOffers = new Map<string, { agentId: string; digest: string; expires: number }>();
   #importUndo = new Map<string, ImportUndo>();
+  #tidyUndo = new Map<string, { rows: Entry[]; deleted: Set<string>; reviewedAt: number; expires: number }>();
   #deletionUndo = new Map<string, { entry: Entry; expires: number }>();
   #queue = Promise.resolve();
   #deadline = 0;
@@ -172,9 +174,11 @@ export class WalletCore {
 
   private scheduleDeletion() {
     clearTimeout(this.#deletionTimer);
-    if (!this.#deletionUndo.size) return;
+    if (!this.#deletionUndo.size && !this.#tidyUndo.size) return;
     let expiry = Infinity;
-    for (const item of this.#deletionUndo.values()) expiry = Math.min(expiry, item.expires);
+    for (const records of [this.#deletionUndo, this.#tidyUndo]) {
+      for (const item of records.values()) expiry = Math.min(expiry, item.expires);
+    }
     this.#deletionTimer = schedule(() => {
       void this.serial(() => {}).catch(() => {});
     }, Math.max(1, expiry - this.now()));
@@ -183,9 +187,11 @@ export class WalletCore {
   private async expireDeletions() {
     const now = this.now();
     const expired = [...this.#deletionUndo].filter(([, item]) => item.expires <= now);
-    if (!expired.length) return;
+    const expiredTidy = [...this.#tidyUndo].filter(([, item]) => item.expires <= now);
+    if (!expired.length && !expiredTidy.length) return;
     await this.#state?.purgeDeletions(now);
     for (const [token] of expired) this.#deletionUndo.delete(token);
+    for (const [token] of expiredTidy) this.#tidyUndo.delete(token);
     this.scheduleDeletion();
   }
 
@@ -203,6 +209,7 @@ export class WalletCore {
     this.#addUndo.clear();
     this.#captureOffers.clear();
     this.#deletionUndo.clear();
+    this.#tidyUndo.clear();
     this.#importUndo.clear();
     this.options.onLock?.();
   }
@@ -708,7 +715,8 @@ export class WalletCore {
       this.startSlotMigration(store);
       const first = Boolean(agent.browserRecipientUnknown) || !this.hasReleasedTo(store, agent.id);
       const automaticEnabled = !first && this.isAutomatic(store, agent, now);
-      const { projection, privateEntries, scored } = await suggestBrowser(store, ask, now, scores, first || automaticEnabled);
+      const { projection, privateEntries, scored, pinned } = await suggestBrowser(store, ask, now, scores,
+        first || automaticEnabled, entry => this.pinFor(entry, agent));
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' } as const;
       const consent = this.consent(store, agent, ask, projection, now, undefined, true);
       if (!consent) return { state: 'denied' } as const;
@@ -726,9 +734,8 @@ export class WalletCore {
         const slot = value && isSlot(value) ? value : 'unclassified';
         return { slot, score: scored.find(item => item.slot === slot)?.score ?? 0 };
       });
-      const pinned = new Set(projection.entries.filter(ref => store.entries.get(ref.id)?.alwaysAdd).map(ref => ref.id));
       const candidates = automaticEnabled ? projection.entries.flatMap((ref, index) =>
-        !privateEntries.has(ref.id) && this.autoCandidate(store, ref.id, observations[index]!, ask.language) ? [index] : []) : [];
+        !privateEntries.has(ref.id) && this.autoCandidate(store, agent, ref.id, observations[index]!, ask.language) ? [index] : []) : [];
       const autoSelection = subsetBrowserProjection(projection, candidates, ask.language, privateEntries);
       const automatic = candidates.length && this.hasAutomaticGrants(store, agent, ask, autoSelection, now) ? candidates : [];
       const offer: BrowserOffer = { agentId: agent.id, ask, projection, observations, expires: now + tenMinutes,
@@ -750,9 +757,15 @@ export class WalletCore {
     return consent && !consent.needed.length && [...consent.grants.values()].every(grant => grant.duration === 'automatic');
   }
 
-  private autoCandidate(store: Store, id: string, { slot, score }: Observation, language: Ask['language']) {
-    return store.entries.get(id)?.alwaysAdd === true ||
-      (language !== undefined && isSlot(slot) && highConfidence(store.pickerLearning, { slot, score }, language));
+  private pinFor(entry: Entry, agent: Agent) {
+    return effectiveChoice(entry, agent) !== 'ask' && (entry.alwaysAdd || entry.sharing?.[agent.id] === 'always');
+  }
+
+  private autoCandidate(store: Store, agent: Agent, id: string, { slot, score }: Observation, language: Ask['language']) {
+    const entry = store.entries.get(id);
+    return !!entry && effectiveChoice(entry, agent) !== 'ask' && (this.pinFor(entry, agent) ||
+      effectiveChoice(entry, agent) === 'always' ||
+      language !== undefined && isSlot(slot) && highConfidence(store.pickerLearning, { slot, score }, language));
   }
 
   alwaysAddEntries(authorize?: OwnerGuard) {
@@ -832,8 +845,11 @@ export class WalletCore {
       if (!consent) return { state: 'denied' } as const;
       if (automatic && (include.join() !== offer.automatic.join() || projection.sensitiveKinds.length || consent.needed.length ||
           ![...consent.grants.values()].every(grant => grant.duration === 'automatic') ||
-          !include.every(index => this.autoCandidate(store, offer.projection.entries[index]!.id, offer.observations[index]!, ask.language)) ||
-          projection.entries.some(ref => offer.pinned.has(ref.id) && !store.entries.get(ref.id)?.alwaysAdd))) {
+          !include.every(index => this.autoCandidate(store, agent, offer.projection.entries[index]!.id, offer.observations[index]!, ask.language)) ||
+          projection.entries.some(ref => {
+            const entry = store.entries.get(ref.id);
+            return offer.pinned.has(ref.id) && (!entry || !this.pinFor(entry, agent));
+          }))) {
         return { state: 'stale' } as const;
       }
       if ((introduce || mode === 'once') && !agent.browserRecipientUnknown && !projection.sensitiveKinds.length) {
@@ -936,7 +952,7 @@ export class WalletCore {
       { id, title: proposalTitle({ content } as Proposal), kind: assessment.kind,
         sensitive: ownerOnly, updated: time, created: time });
     const entry = await store.putEntry({ id, title: content.slice(0, 80), kind: assessment.kind,
-      sensitive: ownerOnly, version: 1, ...(ownerOnly ? { ownerOnly } : { automaticCapture: true, captureAgentId: agent.id }), slot, captureSlot }, markdown);
+      sensitive: ownerOnly, addedAt: Date.parse(time), version: 1, ...(ownerOnly ? { ownerOnly } : { automaticCapture: true, captureAgentId: agent.id }), slot, captureSlot }, markdown);
     await store.commit({ entries: [entry, ...(previous ? [{ ...previous, supersededBy: id }] : [])],
       memoryChanges: [{ id: randomUUID(), time, action: previous ? 'superseded' : 'saved', entry: { id, version: 1 },
         ...(previous ? { previous: { id: previous.id, version: previous.version } } : {}) }] });
@@ -1353,7 +1369,7 @@ export class WalletCore {
         ...(item.pastedFrom ? { x_import: { format: item.pastedFrom, ...(item.exportSource ? { source: item.exportSource } : {}) } } : {}),
       };
       const markdown = formatMemory(content, metadata, { id: entryId, title, kind, sensitive, updated: time, created: time });
-      const entry = await store.putEntry({ id: entryId, title, kind, sensitive, version: 1,
+      const entry = await store.putEntry({ id: entryId, title, kind, sensitive, addedAt: now, version: 1,
         ownerOnly: Boolean(previous && previous.ownerOnly) || !(share && assessment.automatic && !sensitive), slot: await this.classifySlot(content), captureSlot }, markdown);
       await store.commit({ entries: [entry, ...(previous ? [{ ...previous, supersededBy: entryId }] : [])],
         ...(previous ? { memoryChanges: [{ id: randomUUID(), time, action: 'superseded' as const,
@@ -1379,6 +1395,213 @@ export class WalletCore {
         ...(grant ? { grants: [{ ...grant, revoked: true, withdrawn: true }] } : agent ? { agents: [{ ...agent, revoked: true }] } : {}),
         approvals: approvals.map(item => ({ ...item, decided: true })),
       });
+    }, authorize);
+  }
+
+  memoryIndex(authorize?: OwnerGuard) {
+    return this.owner(async store => {
+      await this.migrateSlots(store, 32);
+      this.startSlotMigration(store);
+      const activity = this.memoryActivity(store);
+      const agents = [...store.agents.values()].filter(agent => agent.browserSite && !agent.revoked &&
+        this.isAutomatic(store, agent, this.now()) && this.hasReleasedTo(store, agent.id));
+      return [...store.entries.values()].filter(entry => !entry.supersededBy).map(entry => {
+        const privateEntry = privateMemory(entry, store.privateKinds);
+        const automaticFor = privateEntry || !entry.slot || !isSlot(entry.slot) ? [] : agents.filter(agent =>
+          this.pinFor(entry, agent) || effectiveChoice(entry, agent) === 'always').map(agent => agent.name);
+        return { ...entry, privateEntry, automaticFor, lastUsed: activity.get(entry.id) };
+      }).reverse();
+    }, authorize);
+  }
+
+  memorySearch(query: string, language: 'en' | 'de', authorize?: OwnerGuard) {
+    return this.owner(async store => {
+      let matches: Awaited<ReturnType<import('./picker.js').Picker['needs']>> = [];
+      try {
+        const picker = this.picker.ready();
+        if (picker && !pickerAbstains(query)) matches = await picker.needs(query, language);
+      } catch { this.picker.failed(); }
+      const wanted = new Set(matches.filter(({ score }) => score >= 0.44).slice(0, 2).map(({ slot }) => slot));
+      return [...store.entries.values()].filter(entry => !entry.supersededBy && entry.slot &&
+        isSlot(entry.slot) && wanted.has(entry.slot)).map(({ id }) => id);
+    }, authorize);
+  }
+
+  private memoryActivity(store: Store) {
+    const activity = new Map<string, string>();
+    for (const receipt of store.receipts.values()) for (const { id } of receipt.entries) {
+      if (receipt.time > (activity.get(id) ?? '')) activity.set(id, receipt.time);
+    }
+    return activity;
+  }
+
+  memoryDetail(id: string, authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const entry = store.entries.get(id);
+      if (!entry || entry.supersededBy) throw new UserError('This memory is unavailable.');
+      const { metadata, body } = splitMarkdown(await store.readEntry(entry));
+      const origin = (metadata.source as { origin?: string } | undefined)?.origin;
+      const source = (metadata.x_import as { format?: string } | undefined)?.format ??
+        (entry.captureAgentId && store.agents.get(entry.captureAgentId)?.name);
+      const history = [...store.receipts.values()].filter(receipt => receipt.entries.some(ref => ref.id === id))
+        .slice(-3).reverse().map(({ time, agent, receipt_id }) => ({ time, agent, id: receipt_id }));
+      const always = !!await alwaysAddCandidate(store, entry, now);
+      const choices = [...store.agents.values()].filter(agent => agent.browserSite && !agent.revoked).map(agent => ({
+        id: agent.id, name: agent.name,
+        allowed: always && !agent.browserRecipientUnknown && this.isAutomatic(store, agent, now) && this.hasReleasedTo(store, agent.id),
+        override: entry.sharing?.[agent.id],
+        choice: always && !agent.browserRecipientUnknown && this.isAutomatic(store, agent, now) &&
+          (effectiveChoice(entry, agent) === 'always' || effectiveChoice(entry, agent) !== 'ask' && entry.alwaysAdd) ? 'always' : 'ask',
+      }));
+      return { ...entry, body, created: String(metadata.recorded_at ?? metadata.x_created ?? ''), origin, source, history, choices,
+        privateEntry: privateMemory(entry, store.privateKinds), fixedPrivacy: sensitiveKind(entry.kind) ||
+          store.privateKinds.has(entry.kind) || memoryDefaults(body).sensitive };
+    }, authorize);
+  }
+
+  newMemory(body: string, requestedKind: Kind | undefined, requestedPrivacy: boolean, category: Entry['category'], authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      if (!body.trim() || /[\p{Cf}\u0000-\u0008\u000B-\u001F\u007F]/u.test(body)) throw new UserError('Enter a memory as plain text.');
+      const defaults = memoryDefaults(body);
+      const kind = requestedKind ?? defaults.kind;
+      const sensitive = requestedPrivacy || defaults.sensitive || sensitiveKind(kind) || store.privateKinds.has(kind);
+      const id = randomUUID();
+      const title = body.split(/\r?\n/u).find(line => line.trim())!.trim().slice(0, 120);
+      const time = new Date(now).toISOString();
+      const markdown = formatMemory(body, { source: { origin: 'user', basis: 'provided', at: time } },
+        { id, title, kind, sensitive, updated: time, created: time });
+      const entry = await store.putEntry({ id, title, kind, sensitive, category: kind === 'preferences' ? category : undefined, version: 1, addedAt: now,
+        slot: await this.classifySlot(body) }, markdown);
+      await store.commit({ entries: [entry] });
+      return { id };
+    }, authorize);
+  }
+
+  memorySharing(id: string, version: number, agentId: string, choice: SharingChoice | null, authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const entry = store.entries.get(id);
+      const agent = store.agents.get(agentId);
+      if (!entry || entry.supersededBy || entry.version !== version || !agent?.browserSite || agent.revoked) {
+        throw new UserError('Open the current memory and try again.');
+      }
+      if (choice === 'always' && (agent.browserRecipientUnknown || !this.isAutomatic(store, agent, now) ||
+          !this.hasReleasedTo(store, agentId) || !await alwaysAddCandidate(store, entry, now))) {
+        throw new UserError('Turn on Automatic for this AI after the first share.');
+      }
+      if (choice === 'always' && !this.pinFor(entry, agent) && [...store.entries.values()].filter(item =>
+        !item.supersededBy && this.pinFor(item, agent)).length >= alwaysAddLimit) {
+        throw new UserError('Choose up to four memories to always add.');
+      }
+      const sharing = { ...entry.sharing };
+      if (choice) sharing[agentId] = choice;
+      else delete sharing[agentId];
+      const histories = { ...agent.memoryChoices };
+      if (choice && entry.sharing?.[agentId] !== choice && !privateMemory(entry, store.privateKinds) &&
+          await alwaysAddCandidate(store, entry, now)) histories[memoryCategory(entry)] = observeChoice(histories[memoryCategory(entry)], choice, id);
+      await store.commit({ entries: [{ ...entry, sharing }], agents: [{ ...agent, memoryChoices: histories }] });
+      return { prior: entry.sharing?.[agentId] ?? null };
+    }, authorize);
+  }
+
+  sharingDefaults(authorize?: OwnerGuard) {
+    return this.owner(store => [...store.agents.values()].filter(agent => agent.browserSite && !agent.revoked)
+      .flatMap(agent => ([...kinds, 'food', 'travel'] as const).flatMap(kind => {
+        const policyKind = kind === 'food' || kind === 'travel' ? 'preferences' : kind;
+        if (sensitiveKind(policyKind) || store.privateKinds.has(policyKind)) return [];
+        const active = agent.memoryDefaults?.[kind];
+        const proposed = learnedChoice(agent.memoryChoices?.[kind]);
+        return active || proposed ? [{ kind, id: agent.id, name: agent.name, active, proposed }] : [];
+      })), authorize);
+  }
+
+  dismissSharingDefault(agentId: string, kind: MemoryCategory, authorize?: OwnerGuard) {
+    return this.owner(async store => {
+      const agent = store.agents.get(agentId);
+      if (!agent?.browserSite || agent.revoked) return;
+      const memoryChoices = { ...agent.memoryChoices };
+      delete memoryChoices[kind];
+      await store.commit({ agents: [{ ...agent, memoryChoices }] });
+    }, authorize);
+  }
+
+  sharingDefault(agentId: string, kind: MemoryCategory, choice: SharingChoice | null, authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const agent = store.agents.get(agentId);
+      const policyKind = kind === 'food' || kind === 'travel' ? 'preferences' : kind;
+      if (!agent?.browserSite || agent.revoked || (choice && (sensitiveKind(policyKind) || store.privateKinds.has(policyKind) ||
+          learnedChoice(agent.memoryChoices?.[kind]) !== choice ||
+          choice === 'always' && (!this.isAutomatic(store, agent, now) || !this.hasReleasedTo(store, agentId))))) {
+        throw new UserError('This sharing suggestion is no longer available.');
+      }
+      const memoryDefaults = { ...agent.memoryDefaults };
+      const memoryChoices = { ...agent.memoryChoices };
+      if (choice) memoryDefaults[kind] = choice;
+      else { delete memoryDefaults[kind]; delete memoryChoices[kind]; }
+      await store.commit({ agents: [{ ...agent, memoryDefaults, memoryChoices }] });
+    }, authorize);
+  }
+
+  private async findTidyMemories(store: Store, now: number) {
+    const activity = this.memoryActivity(store);
+    const rows = [];
+    for (const entry of [...store.entries.values()].reverse().filter(item => !item.supersededBy).slice(0, 200)) {
+      const { body, metadata } = splitMarkdown(await store.readEntry(entry));
+      if (body.length > 480) continue;
+      const updatedAt = Math.max(0, Date.parse(String(metadata.updated ?? '')) || 0, entry.addedAt ?? 0);
+      rows.push({ entry, body, reviewedAt: entry.reviewedAt, updatedAt,
+        activityAt: Math.max(updatedAt, Date.parse(activity.get(entry.id) ?? '') || 0) });
+    }
+    return tidySuggestions(rows, store.privateKinds, now).slice(0, 12).map(({ entries, ...item }) => {
+      const shown = entries.slice(0, 6);
+      return { ...item, key: sha256(canonical(shown.map(({ entry, activityAt }) => ({ entry, activityAt })))),
+        entries: shown };
+    });
+  }
+
+  tidyMemories(authorize?: OwnerGuard) {
+    return this.owner((store, now) => this.findTidyMemories(store, now), authorize);
+  }
+
+  tidyMemory(keys: string[], batch: boolean, choice: 'keep' | 'merge' | 'newest' | 'discard', authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const suggestions = (await this.findTidyMemories(store, now)).filter(item => keys.includes(item.key) && (!batch || item.safe));
+      if (suggestions.length !== keys.length || !batch && keys.length !== 1 || batch && choice !== 'merge' || suggestions.some(item =>
+        choice === 'merge' && !item.safe || choice === 'newest' && item.type === 'stale' ||
+        choice === 'discard' && item.type !== 'stale')) throw new UserError('These memories changed. Review them again.');
+      if (this.#tidyUndo.size >= 32) throw new UserError('Wait for earlier review changes to finish before making more.');
+      const rows: Entry[] = [];
+      const deleted = new Set<string>();
+      for (const item of suggestions) {
+        for (const [index, { entry }] of item.entries.entries()) {
+          rows.push(entry);
+          if (choice === 'discard' || index && choice !== 'keep') deleted.add(entry.id);
+        }
+      }
+      const expires = now + tenMinutes;
+      await store.commit({ entries: rows.filter(row => !deleted.has(row.id)).map(entry => ({ ...entry, reviewedAt: now })),
+        deletions: [...deleted].map(id => ({ id, expires })) });
+      const token = secret();
+      this.#tidyUndo.set(token, { rows, deleted, reviewedAt: now, expires });
+      this.scheduleDeletion();
+      return { token };
+    }, authorize);
+  }
+
+  undoTidy(token: string, authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const record = this.#tidyUndo.get(token);
+      if (!record || record.expires <= now || record.rows.some(entry => {
+        const current = store.entries.get(entry.id);
+        return record.deleted.has(entry.id) ? current : !current || current.reviewedAt !== record.reviewedAt || current.version !== entry.version;
+      })) throw new UserError('These changes can no longer be undone.');
+      const restored = [];
+      for (const entry of record.rows) {
+        if (record.deleted.has(entry.id)) restored.push(await store.putEntry({ ...entry, version: entry.version + 1 }, await store.readEntry(entry)));
+        else restored.push({ ...store.entries.get(entry.id)!, reviewedAt: entry.reviewedAt });
+      }
+      await store.commit({ entries: restored });
+      this.#tidyUndo.delete(token);
+      this.scheduleDeletion();
     }, authorize);
   }
 
@@ -1441,7 +1664,7 @@ export class WalletCore {
     }, authorize);
   }
 
-  edit(id: string, version: number, input: { title: string; body: string; kind: Kind; sensitive: boolean; ownerOnly?: boolean }, authorize?: OwnerGuard) {
+  edit(id: string, version: number, input: { title: string; body: string; kind: Kind; sensitive: boolean; ownerOnly?: boolean; category?: Entry['category'] | null }, authorize?: OwnerGuard) {
     return this.owner(async (store, now) => {
       const entry = store.entries.get(id);
       if (!entry || entry.version !== version) throw new UserError('This note changed. Open it again before saving.');
@@ -1452,12 +1675,13 @@ export class WalletCore {
       const kind = kindSchema.parse(input.kind);
       const { metadata } = splitMarkdown(await store.readEntry(entry));
       const updated = new Date(now).toISOString();
-      const sensitive = input.sensitive || sensitiveKind(kind);
+      const sensitive = input.sensitive || sensitiveKind(kind) || store.privateKinds.has(kind) || memoryDefaults(input.body).sensitive;
       const markdown = formatMemory(input.body, metadata, {
         id, title, kind, sensitive, updated, created: String(metadata.recorded_at ?? updated),
       });
       const saved = await store.putEntry({ ...entry, title, kind, sensitive, version: version + 1,
-        ownerOnly: input.ownerOnly ?? entry.ownerOnly, alwaysAdd: undefined, slot: await this.classifySlot(input.body) }, markdown);
+        ownerOnly: input.ownerOnly ?? entry.ownerOnly, category: kind === 'preferences'
+          ? input.category === null ? undefined : input.category ?? entry.category : undefined, alwaysAdd: undefined, sharing: undefined, reviewedAt: undefined, slot: await this.classifySlot(input.body) }, markdown);
       await store.commit({ entries: [saved] });
     }, authorize);
   }

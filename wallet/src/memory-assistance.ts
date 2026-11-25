@@ -1,0 +1,90 @@
+import { assessBrowserCapture } from './browser-memory.js';
+import { sensitiveKind, type Agent, type Entry, type Kind } from './domain.js';
+import { templateSlot } from './picker.js';
+import { cleanFact } from './local-memory.js';
+
+export type MemoryCategory = Kind | 'food' | 'travel';
+
+export function memoryCategory(entry: Pick<Entry, 'kind' | 'title' | 'slot' | 'category'>): MemoryCategory {
+  if (entry.kind !== 'preferences') return entry.kind;
+  if (entry.category) return entry.category;
+  const slot = entry.slot !== 'unclassified' && entry.slot || templateSlot(entry.title);
+  if (slot === 'seat' || slot?.startsWith('travel.')) return 'travel';
+  if (slot === 'tea' || slot?.startsWith('food.') || /\b(?:tea|tee|coffee|kaffee)\b/iu.test(entry.title)) return 'food';
+  return entry.kind;
+}
+
+export function memoryDefaults(text: string) {
+  const result = assessBrowserCapture(text.trim());
+  return { kind: result.kind, sensitive: !result.automatic || sensitiveKind(result.kind) };
+}
+
+export function privateMemory(entry: Pick<Entry, 'sensitive' | 'ownerOnly' | 'kind'>, kinds: ReadonlySet<Kind>) {
+  return entry.sensitive || entry.ownerOnly === true || sensitiveKind(entry.kind) || kinds.has(entry.kind);
+}
+
+export type SharingChoice = 'always' | 'ask';
+export type ChoiceHistory = { choice: SharingChoice; ids: string[] };
+
+export function observeChoice(previous: ChoiceHistory | undefined, choice: SharingChoice, id: string): ChoiceHistory {
+  const ids = previous?.choice === choice ? previous.ids : [];
+  return { choice, ids: [...new Set([...ids, id])].slice(-3) };
+}
+
+export function learnedChoice(history?: ChoiceHistory) {
+  return history && history.ids.length === 3 ? history.choice : undefined;
+}
+
+type ReviewMemory = { entry: Entry; body: string; reviewedAt?: number; activityAt: number; updatedAt?: number };
+export type TidySuggestion = { type: 'duplicate' | 'conflict' | 'stale'; entries: ReviewMemory[]; safe: boolean };
+const year = 365 * 24 * 60 * 60 * 1000;
+
+function conflictValue(value: string, slot?: string) {
+  if (slot === 'travel.seat' || slot === 'seat') {
+    if (/\b(?:aisle|gangplatz)\b/u.test(value)) return 'aisle';
+    if (/\b(?:window|fensterplatz)\b/u.test(value)) return 'window';
+  }
+  if (/^(?:i (?:am|eat)|ich (?:bin|esse))\b/u.test(value)) {
+    if (/\b(?:vegetarian|vegan|vegetarisch|vegetarier\p{L}*)\b/u.test(value)) return 'vegetarian';
+    if (/\b(?:fish|fisch)\b/u.test(value) && !/\b(?:not|never|no|nicht|kein\p{L}*)\b/u.test(value)) return 'fish';
+  }
+}
+
+export function tidySuggestions(rows: ReviewMemory[], kinds: ReadonlySet<Kind>, now: number): TidySuggestion[] {
+  const groups = new Map<string, ReviewMemory[]>();
+  const conflicts = new Map<string, ReviewMemory[]>();
+  const used = new Set<string>();
+  for (const row of rows) {
+    const fact = cleanFact(row.body);
+    if (!fact) continue;
+    const identical = groups.get(fact) ?? [];
+    identical.push(row);
+    groups.set(fact, identical);
+    const value = conflictValue(fact, row.entry.slot);
+    if (!value) continue;
+    const key = value === 'fish' || value === 'vegetarian' ? 'diet' : 'seat';
+    const candidates = conflicts.get(key) ?? [];
+    candidates.push(row);
+    conflicts.set(key, candidates);
+  }
+  const suggestions: TidySuggestion[] = [];
+  function offer(type: TidySuggestion['type'], entries: ReviewMemory[]) {
+    if (entries.some(row => used.has(row.entry.id)) ||
+      entries.every(row => (row.reviewedAt ?? -1) >= Math.max(...entries.map(other => other.activityAt)))) return;
+    for (const row of entries) used.add(row.entry.id);
+    const safe = type === 'duplicate' && entries.every(({ entry }) =>
+      !privateMemory(entry, kinds) && !entry.alwaysAdd && !Object.keys(entry.sharing ?? {}).length && entry.kind === entries[0]?.entry.kind);
+    suggestions.push({ type, entries: [...entries].sort((a, b) => (b.updatedAt ?? b.activityAt) - (a.updatedAt ?? a.activityAt)), safe });
+  }
+  for (const entries of groups.values()) if (entries.length > 1) offer('duplicate', entries);
+  for (const entries of conflicts.values()) {
+    if (new Set(entries.map(({ entry, body }) => conflictValue(cleanFact(body), entry.slot))).size > 1) offer('conflict', entries);
+  }
+  for (const row of rows) if (row.activityAt > 0 && now - row.activityAt >= year) offer('stale', [row]);
+  return suggestions;
+}
+
+
+export function effectiveChoice(entry: Entry, agent: Agent) {
+  return entry.sharing?.[agent.id] ?? agent.memoryDefaults?.[memoryCategory(entry)];
+}

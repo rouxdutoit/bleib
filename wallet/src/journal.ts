@@ -102,9 +102,9 @@ export abstract class JournalStore {
     const { entries, receipts, proposals, privateKinds, rules } = parseBackup(await openBackup(this.identity, ciphertext));
     const restored = [];
     for (const { entry, markdown } of entries) {
-      const { sourceId, kind, title, sensitive, ownerOnly, alwaysAdd, slot, captureSlot, supersededBy } = entry;
+      const { sourceId, kind, title, sensitive, ownerOnly, alwaysAdd, slot, captureSlot, supersededBy, category, addedAt, reviewedAt } = entry;
       restored.push(await this.putEntry({ sourceId, kind, title, sensitive, ownerOnly, alwaysAdd, slot, captureSlot, supersededBy,
-        id: entry.id, version: entry.version }, markdown));
+        id: entry.id, version: entry.version, category, addedAt, reviewedAt }, markdown));
     }
     await this.commit({ entries: restored, receipts, proposals, privateKinds, rules });
   }

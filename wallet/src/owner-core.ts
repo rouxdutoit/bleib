@@ -12,6 +12,7 @@ const token = z.string().regex(credentialPattern);
 const path = z.string().min(1).max(4096);
 const place = z.string().min(1).max(115);
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
+const projectedCategory = z.enum(['food', 'travel']);
 const title = z.string().max(120);
 const version = z.number().int().positive();
 const body = z.string().max(128 * 1024);
@@ -28,7 +29,18 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('lock') }),
   z.strictObject({ action: z.literal('entries'), offset }),
   z.strictObject({ action: z.literal('entry'), id }),
-  z.strictObject({ action: z.literal('edit'), id, version, title, body, kind: kindSchema, sensitive: z.boolean(), ownerOnly: z.boolean().optional() }),
+  z.strictObject({ action: z.literal('memory-index'), offset }),
+  z.strictObject({ action: z.literal('memory-search'), query: z.string().trim().min(1).max(120), language }),
+  z.strictObject({ action: z.literal('memory-detail'), id }),
+  z.strictObject({ action: z.literal('new-memory'), body: z.string().trim().min(2).max(8000), kind: kindSchema.optional(), category: projectedCategory.optional(), sensitive: z.boolean() }),
+  z.strictObject({ action: z.literal('memory-sharing'), id, version, agent: id, choice: z.enum(['always', 'ask']).nullable() }),
+  z.strictObject({ action: z.literal('sharing-defaults') }),
+  z.strictObject({ action: z.literal('dismiss-sharing-default'), agent: id, kind: z.union([kindSchema, projectedCategory]) }),
+  z.strictObject({ action: z.literal('sharing-default'), agent: id, kind: z.union([kindSchema, projectedCategory]), choice: z.enum(['always', 'ask']).nullable() }),
+  z.strictObject({ action: z.literal('tidy-memories') }),
+  z.strictObject({ action: z.literal('tidy-memory'), keys: z.array(digest).min(1).max(100), batch: z.boolean().optional(), choice: z.enum(['keep', 'merge', 'newest', 'discard']) }),
+  z.strictObject({ action: z.literal('undo-tidy'), token }),
+  z.strictObject({ action: z.literal('edit'), id, version, title, body, kind: kindSchema, sensitive: z.boolean(), ownerOnly: z.boolean().optional(), category: projectedCategory.nullish() }),
   z.strictObject({ action: z.literal('delete'), id, version }),
   z.strictObject({ action: z.literal('undo-delete'), token }),
   z.strictObject({ action: z.literal('delete-all'), confirmation, passphrase }),
@@ -88,8 +100,8 @@ export const ownerCommand = z.discriminatedUnion('action', [
 export type OwnerCommand = z.infer<typeof ownerCommand>;
 
 const perPage = 12;
-function page<T>(items: T[], offset = 0) {
-  return { items: items.slice(offset, offset + perPage), next: offset + perPage < items.length ? offset + perPage : null };
+function page<T>(items: T[], offset = 0, size = perPage) {
+  return { items: items.slice(offset, offset + size), next: offset + size < items.length ? offset + size : null };
 }
 
 export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, options: {
@@ -109,6 +121,17 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
     case 'reset-picker': return wallet.resetPicker(allowed);
     case 'entries': return page(await wallet.entries(allowed), cmd.offset);
     case 'entry': return wallet.entry(cmd.id, allowed);
+    case 'memory-index': return page(await wallet.memoryIndex(allowed), cmd.offset, 100);
+    case 'memory-search': return wallet.memorySearch(cmd.query, cmd.language, allowed);
+    case 'memory-detail': return wallet.memoryDetail(cmd.id, allowed);
+    case 'new-memory': return wallet.newMemory(cmd.body, cmd.kind, cmd.sensitive, cmd.category, allowed);
+    case 'memory-sharing': return wallet.memorySharing(cmd.id, cmd.version, cmd.agent, cmd.choice, allowed);
+    case 'sharing-defaults': return wallet.sharingDefaults(allowed);
+    case 'dismiss-sharing-default': return wallet.dismissSharingDefault(cmd.agent, cmd.kind, allowed);
+    case 'sharing-default': return wallet.sharingDefault(cmd.agent, cmd.kind, cmd.choice, allowed);
+    case 'tidy-memories': return wallet.tidyMemories(allowed);
+    case 'tidy-memory': return wallet.tidyMemory(cmd.keys, cmd.batch === true, cmd.choice, allowed);
+    case 'undo-tidy': return wallet.undoTidy(cmd.token, allowed);
     case 'edit': return wallet.edit(cmd.id, cmd.version, cmd, allowed);
     case 'delete': return wallet.deleteEntry(cmd.id, cmd.version, allowed);
     case 'undo-delete': return wallet.undoDeletion(cmd.token, allowed);
