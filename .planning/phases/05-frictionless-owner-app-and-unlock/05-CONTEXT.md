@@ -12,17 +12,17 @@ The 25 November 2026 landing-page spec and passkey research guide this phase. Th
 - An age backup uses the same identity and verifies decryption before success. Archives are capped at 32 MiB. Restore uses the recovery kit and backup on a fresh wallet. It preserves active memories, receipts, privacy choices, rules and pending review. Tool and browser credentials are issued anew.
 - EN and DE follow the browser or desktop locale with an override. Use clear labels, visible focus, text-only handling for provider data, responsive cards and reduced motion.
 
-## Suggest first
+## Suggestions and Automatic
 
 - The wallet daemon loads the Q2 MiniLM encoder and its two int8 classifiers from bundled files on first use. The keyword picker covers startup and inference failures. The narrow weekend and dinner examples have deterministic rules.
 - A memory gets a slot from a template or from the save classifier. A statement without a clear match stays unclassified. The wider categories used for suggestions are separate from the existing replacement rules for a captured preference.
-- A new chat offers up to two details. A protected detail shows a generic lock pill and asks first. The owner app shows the exact kind and text during approval. The chat footnote uses a generic privacy line. The person can remove either pill, decline the offer, or add the selection after any required approval.
-- The encrypted wallet keeps counts of added, removed and declined suggestions for ranking feedback. Automatic is off at launch. A future enabled build requires explicit per-AI opt-in and independently labelled evidence from unseen wallets. Each enabled need and language needs a one-sided 95% Wilson lower bound above 90% at the predeclared score floor of 0.90. Reset clears Add feedback and compacts the journal.
+- A new chat can suggest up to two relevant details alongside up to four owner-selected everyday details. A protected detail shows a generic lock pill. The owner app shows the kind and exact wording in the approval disclosure. The generic privacy line appears for the first three cards in a browser profile. The person can remove each suggestion or the About me chip.
+- On 26 November the founder reversed Automatic off at launch because people would not use bleib without it. First share with each AI still requires a choice. Automatic adds owner-selected everyday details and relevant everyday details scoring at least 0.98. Lower-confidence matches need an Add action. Widening requires independently labelled evidence from unseen wallets with a one-sided 95% Wilson lower bound above 90% at the predeclared score floor of 0.90 for each need and language. Counts of Adds, removals and declines stay in the encrypted wallet. Reset clears feedback and compacts the journal.
 
 ## Provider imports
 
 - Review opens a bilingual guide for requesting a ChatGPT, Claude or Gemini export. The owner selects their file. bleib reads it locally. Chat records need clear human attribution and a standalone preference statement. Saved Memory entries carry their export source into Review.
-- Only a Keep action creates an entry, which remains private. Paste import stays available. The manual Memory guide follows the file review and remains available in Settings.
+- Import keeps everyday memories immediately in one batch with Undo import. Sensitive and uncertain details wait in one review list. Keeping them makes them owner-only. Exact duplicates merge. For recognized single-value preferences, the newest known fact is active and superseded text stays encrypted as history. Paste import and the Memory guide stay available.
 - Retire the provider Memory entry adapters and import message routes. Keep the read-only recognized Memory switch guide on the existing permission set.
 
 ## Deferred

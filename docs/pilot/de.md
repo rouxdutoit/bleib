@@ -16,8 +16,8 @@ bleib hat kein Tracking. Deine Erinnerungen und Belege bleiben verschlüsselt au
 
 1. Öffne die Testversion in Chrome oder Firefox. Wähle eine Passphrase, bewahre dein Wiederherstellungsset sicher auf und erstelle eine verschlüsselte Sicherung. Wenn wir noch die Version aus Phase 5 testen, verbinde zuerst deinen Browser mit der bleib-App auf deinem Gerät.
 2. Öffne dein bleib und probiere das Beispiel aus. Wenn wir die Version aus Phase 5 testen, verwende eine erfundene Vorliebe. Erlaube den Zugriff auf Entwürfe für die unterstützten KIs, die du nutzt.
-3. Öffne „Überprüfen“. Wähle einen heruntergeladenen Datenexport oder füge ein paar Erinnerungen als Text ein. Prüfe, woher die Angaben kommen, und wähle „Behalten“ für die, die du übernehmen möchtest. Die Anleitung zeigt dir, wie du Memory bei der KI ausschaltest, wenn du möchtest.
-4. Starte einen neuen Chat. Schau dir die Vorschläge an, entferne, was du weglassen willst, und wähle „Hinzufügen“. Bestätige in deinem bleib. Schau dir die Zeile im Chat und den Beleg an.
+3. Öffne „Überprüfen“. Wähle einen heruntergeladenen Datenexport oder füge ein paar Erinnerungen als Text ein. Beim Import übernimmt bleib alltägliche Erinnerungen sofort. Probiere „Import rückgängig machen“ aus oder prüfe sensible Erinnerungen einzeln. Wenn du Text einfügst, wähle „Behalten“ für die Erinnerungen, die du übernehmen möchtest. Die Anleitung zeigt dir, wie du Memory bei der KI ausschaltest, wenn du möchtest.
+4. Starte einen neuen Chat. Schau dir die Vorschläge an und entferne, was du weglassen willst. Wähle „Für diese KI immer hinzufügen“ oder „Nur dieses Mal“. Starte einen weiteren Chat und schau dir „Über mich“ und den Beleg an. Unter „KI und Programme“ kannst du Automatisch ausschalten.
 
 ## Fünf Aufgaben
 

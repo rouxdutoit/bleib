@@ -2,7 +2,7 @@
 
 ## What This Is
 
-bleib is an open source **AI memory wallet** for people who use more than one AI. Memories live in **your bleib**, encrypted in your browser. bleib suggests relevant details for an **About me** line that you can add to a chat. Every share has a receipt.
+bleib is an open source **AI memory wallet** for people who use more than one AI. Memories live in **your bleib**, encrypted in your browser. bleib adds chosen everyday details as an **About me** line once you enable Automatic for an AI. It suggests other relevant details and asks before sharing private ones. Every share has a receipt.
 
 ## Core Value
 
@@ -33,9 +33,9 @@ Use the same details with ChatGPT, Claude and Gemini, decide what to share and s
 
 **Milestone 2: browser extension v1**
 - [ ] Chrome and Firefox with encrypted browser storage, extension-owned approvals, and a passphrase on both browsers.
-- [ ] Suggest first with a manual picker. Automatic stays off. Ask on the first share with each AI and every sensitive or uncertain share. Write the receipt before releasing any detail.
+- [ ] Ask on the first share with each AI. Offer Automatic as the primary choice. Add owner-selected everyday details and high-confidence everyday matches in new chats. Offer lower-confidence matches for one tap and ask every time for sensitive details. Write the receipt before releasing any detail.
 - [ ] Save everyday preferences quietly with Undo. Ask in place about sensitive and unclear details.
-- [ ] Read the person's own provider exports on-device, with Review before Keep. Retain paste import.
+- [ ] Read the person’s own provider exports on-device, keep everyday details with one Undo import, and ask before keeping sensitive or uncertain details. Retain paste import.
 - [ ] Show receipts, weekly summary, open-format export and deletion. Verify encrypted backups and restore on a fresh profile.
 - [ ] Before advancing, run the 20-person pilot. Require at least 12 of 20 to prefer the result and at least 8 of 20 to use bleib unprompted in week two.
 
@@ -84,8 +84,8 @@ Use the same details with ChatGPT, Claude and Gemini, decide what to share and s
 | Site follows roze.ai's structure closely with bleib's own assets | Founder preference; proven clarity | — Pending |
 | Skip GSD research; use our own reports and the teardown | Research already done today | — Pending |
 | v1 ships as an extension-only browser wallet | Encrypted browser storage, extension-owned approvals, and verified backups support a browser install | Decided 25 Nov 2026 |
-| Suggest first with Automatic off | Enabling Automatic requires explicit per-AI consent and independently labelled precision evidence above the 90% lower-bound floor for each need and language | Decided 25 Nov 2026 |
-| Import user-selected exports locally | Review preserves attribution and lets the person decide what to keep | Decided 25 Nov 2026 |
+| Automatic is the primary first-share choice | The founder reversed “Automatic off at launch” on 26 Nov 2026 because people would not use bleib without automatic adding. Each AI still needs consent. Automatic starts with owner-selected everyday details and high-confidence everyday picks. Widening requires independently labelled precision evidence above the 90% lower-bound floor for each need and language. | Decided 26 Nov 2026 |
+| Import user-selected exports locally | Keep everyday memories with one Undo import. Review sensitive and uncertain memories as a batch. | Updated 26 Nov 2026 |
 | Pilot gate before sync, phone and connector | Repeat use and real second-device demand justify investment | Decided 25 Nov 2026 |
 | Licence: app AGPL-3.0-or-later; file format, spec and SDK Apache-2.0 | Keeps the app open against closed hosted forks, as with Fazit, while any AI app can integrate freely | ✓ Decided 24 Nov 2026 |
 
@@ -107,4 +107,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated 25 November 2026*
+*Last updated 26 November 2026*

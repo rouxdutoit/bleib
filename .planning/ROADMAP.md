@@ -99,7 +99,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 **Depends on:** Phase 3
 **Success Criteria:**
 1. A person connects once, captures an ordinary preference quietly and can undo the saved fact.
-2. Each AI asks on first share, Allow Once remains single-use, and every sensitive share asks again. The launch policy keeps Automatic off.
+2. Each AI asks on first share, Allow Once remains single-use, and every sensitive share asks again. The launch policy offers Automatic as the primary first-share choice and limits it to owner-selected or high-confidence everyday details.
 3. Import adds attributed entries for Review.
 4. A changed page pauses and the daily watcher reports drift or an authentication block.
 5. Offline browser and accessibility tests cover the supported flows.

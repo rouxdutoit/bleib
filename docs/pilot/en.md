@@ -16,8 +16,8 @@ bleib has no tracking. Your memories and receipts stay encrypted on your device.
 
 1. Open the pilot build in Chrome or Firefox. Create a passphrase, keep your recovery kit somewhere private, and make an encrypted backup. For a supervised session on the Phase 5 build, connect your browser to the local bleib app first.
 2. Open your bleib and try the sample, or use a fictional preference if we’re testing the Phase 5 build. Allow draft access for the supported AIs you use.
-3. In Review, choose a provider export you downloaded or paste a few memories. Check the source and use Keep for the ones you want. Follow the guide if you want to turn that AI’s Memory off.
-4. Open a new chat. Check the pills, remove anything you want to leave out, and choose Add. Follow the approval in your bleib. Look for the line and its receipt.
+3. In Review, choose a provider export you downloaded or paste a few memories. Everyday memories are kept when you import a file. Try Undo import or review the sensitive memories separately. When pasting, use Keep for the memories you want. Follow the guide if you want to turn that AI’s Memory off.
+4. Open a new chat. Check the pills and remove anything you want to leave out. Choose Always add for this AI or Just this once. Start another chat and look for About me and its receipt. You can turn Automatic off under AIs and tools.
 
 ## Five things to try
 
