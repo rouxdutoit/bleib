@@ -4,7 +4,7 @@ import { ownerCommand, runOwnerCore } from '../../wallet/src/owner-core';
 import { secret } from '../../wallet/src/primitives';
 import type { WalletCore } from '../../wallet/src/wallet-core';
 import { reply, type Reply } from './messages';
-import { completedDownload, localDownloadUrl } from './vault-download';
+import { completedDownload, localDownloadUrl, validDownloadId } from './vault-download';
 import { memoryStorage, type BrowserVault } from './vault-session';
 
 const phrase = (value: unknown) => {
@@ -81,7 +81,7 @@ export class VaultOwner {
       return ok();
     }
     const { downloadId } = message;
-    if (!pending.url || typeof downloadId !== 'number' || !Number.isSafeInteger(downloadId) ||
+    if (!pending.url || !validDownloadId(downloadId) ||
         !await completedDownload(downloadId, pending.url)) return reply('invalid');
     await this.vault.confirmBackup(pending.generation);
     await chrome.downloads.erase({ id: downloadId });

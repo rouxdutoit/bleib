@@ -9,7 +9,11 @@ export async function completedDownload(id: number, url: string) {
   return item?.url === url && item.state === 'complete' && item.exists;
 }
 
+export const validDownloadId = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
 export function waitForDownload(id: number): Promise<'complete' | 'cancelled' | 'request_failed'> {
+  if (!validDownloadId(id)) return Promise.resolve('request_failed');
   return new Promise(resolve => {
     const finish = (result: 'complete' | 'cancelled' | 'request_failed') => {
       chrome.downloads.onChanged.removeListener(changed);

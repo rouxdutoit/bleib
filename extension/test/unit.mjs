@@ -272,6 +272,7 @@ test('downloads require a complete matching file and handle cancellation and ear
     assert.equal(localDownloadUrl(url), true);
     assert.equal(localDownloadUrl(url + '?other'), false);
     assert.equal(localDownloadUrl('https://fixture/' + url), false);
+    assert.equal(await waitForDownload(undefined), 'request_failed');
     assert.equal(await completedDownload(1, url), false);
     const cancelled = waitForDownload(1);
     for (const listener of onChanged.live) listener({ id: 1, state: { current: 'interrupted' }, error: { current: 'USER_CANCELED' } });
