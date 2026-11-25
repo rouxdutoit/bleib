@@ -31,7 +31,7 @@ execFileSync('npm', ['run', 'build'], { cwd: extension, stdio: 'inherit' });
 execFileSync('npm', ['run', 'build'], { cwd: extension, stdio: 'inherit', env: { ...process.env, BLEIB_DESKTOP_OWNER: '1' } });
 const ownerAssets = join(resources, 'owner');
 await mkdir(ownerAssets, { recursive: true });
-for (const name of ['owner.html', 'owner.js', 'font.css', 'design.css', 'owner.css']) {
+for (const name of ['owner.html', 'owner.js', 'design.css']) {
   await cp(join(extension, name === 'owner.js' ? 'dist/desktop-owner' : 'dist/chrome', name), join(ownerAssets, name));
 }
 for (const name of ['owner-icons', 'fonts']) {

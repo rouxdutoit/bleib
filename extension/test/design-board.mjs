@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 const root = resolve(process.argv[2] ?? 'test/artifacts/phase07');
-const design = await readFile(new URL('../src/design.css', import.meta.url), 'utf8');
+const design = await readFile(new URL('../src/ui/design.css', import.meta.url), 'utf8');
 const sections = [
   ['Composer suggestions', 'extension', ['first-share', 'share-offer', 'added', 'always-on'],
     'Floating card near the draft; One prominent action; Undo after adding'],

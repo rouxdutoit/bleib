@@ -1,5 +1,5 @@
 import { currentRecipient, matchesChat } from './chat-scope';
-import styles from './design.css';
+import styles from './ui/design.css';
 import font from '../assets/fonts/inter-latin-variable.woff2';
 import { aboutMeChip, card, complete, completeButton, pill, savedCard, shareCard, waitForCompletion } from './cards';
 import { copy, language, statusText } from './copy';
@@ -16,7 +16,7 @@ type Target = { id: string; href: string; editor: HTMLElement };
 
 function initialize(signal: AbortSignal) {
   // A bundled face gives the isolated card the same type without fetching from the chat page.
-  const face = new FontFace('bleib Inter', font, { weight: '100 900' });
+  const face = new FontFace('bleib Inter', font, { weight: '400 700' });
   document.fonts.add(face);
   signal.addEventListener('abort', () => document.fonts.delete(face), { once: true });
   const host = element('div');
@@ -26,7 +26,7 @@ function initialize(signal: AbortSignal) {
   host.setAttribute('popover', 'manual');
   const shadow = host.attachShadow({ mode: FIXTURE_ORIGIN ? 'open' : 'closed' });
   const sheet = new CSSStyleSheet();
-  sheet.replaceSync(styles);
+  sheet.replaceSync(styles.replace(/@font-face\s*\{[^}]*\}/u, ''));
   shadow.adoptedStyleSheets = [sheet];
   const controls = element('aside', '', 'surface quiet');
   controls.lang = language;

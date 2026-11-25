@@ -8,7 +8,7 @@ assert.ok(siteDirectory && artifactDirectory, 'Pass the local site dist and exte
 const comparisons = resolve(artifactDirectory, 'compare');
 await mkdir(comparisons, { recursive: true });
 const site = resolve(siteDirectory);
-const design = await readFile(new URL('../src/design.css', import.meta.url), 'utf8');
+const design = await readFile(new URL('../src/ui/design.css', import.meta.url), 'utf8');
 const base = 'https://bleib-screenshot.invalid';
 const mime = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.woff2': 'font/woff2',

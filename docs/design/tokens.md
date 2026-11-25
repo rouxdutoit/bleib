@@ -1,0 +1,118 @@
+# bleib design tokens
+
+Generated from [design.css](../../extension/src/ui/design.css). Run `npm --prefix extension run design:tokens` after changing it.
+Additional values are appearance and accessibility overrides in stylesheet order.
+
+| Token | Values |
+| --- | --- |
+| `--font-ui` | `-apple-system, BlinkMacSystemFont, "bleib Inter", system-ui, sans-serif` |
+| `--font-mono` | `ui-monospace, monospace` |
+| `--weight-regular` | `400` |
+| `--weight-semibold` | `600` |
+| `--weight-bold` | `700` |
+| `--type-large-title` | `var(--weight-bold) 1.625rem/1.230769 var(--font-ui)` |
+| `--type-title` | `var(--weight-bold) 1.375rem/1.181818 var(--font-ui)` |
+| `--type-title-2` | `var(--weight-bold) 1.0625rem/1.294118 var(--font-ui)` |
+| `--type-instructions` | `var(--weight-regular) .9375rem/1.333333 var(--font-ui)` |
+| `--type-body` | `var(--weight-regular) .8125rem/1.230769 var(--font-ui)` |
+| `--type-headline` | `var(--weight-semibold) .8125rem/1.230769 var(--font-ui)` |
+| `--type-callout` | `var(--type-body)` |
+| `--type-subhead` | `var(--type-body)` |
+| `--type-display-number` | `var(--type-large-title)` |
+| `--type-footnote` | `var(--weight-regular) .75rem/1.25 var(--font-ui)` |
+| `--type-web-action` | `var(--weight-semibold) 1.0625rem/1.176471 var(--font-ui)` |
+| `--track-large-title` | `.008em` |
+| `--track-title` | `-.012em` |
+| `--track-title-2` | `-.026em` |
+| `--track-instructions` | `-.016em` |
+| `--track-body` | `-.006em` |
+| `--track-headline` | `var(--track-body)` |
+| `--track-callout` | `var(--track-body)` |
+| `--track-subhead` | `var(--track-body)` |
+| `--track-display-number` | `var(--track-large-title)` |
+| `--track-footnote` | `0` |
+| `--track-web-action` | `-.022em` |
+| `--space-1` | `.25rem` |
+| `--space-2` | `.5rem` |
+| `--space-3` | `.75rem` |
+| `--space-4` | `1rem` |
+| `--space-5` | `1.25rem` |
+| `--space-6` | `1.5rem` |
+| `--space-8` | `2rem` |
+| `--space-10` | `2.5rem` |
+| `--space-12` | `3rem` |
+| `--target` | `2rem` |
+| `--target-large` | `2.75rem` |
+| `--target-accessory` | `1.5rem` |
+| `--radius-control` | `.5rem` |
+| `--radius-group` | `.75rem` |
+| `--radius-panel` | `1rem` |
+| `--capsule` | `999px` |
+| `--rule` | `1px` |
+| `--focus-width` | `2px` |
+| `--readable` | `43rem` |
+| `--sheet-width` | `32rem` |
+| `--floating-width` | `23rem` |
+| `--window-width` | `78rem` |
+| `--nav-width` | `13rem` |
+| `--alert-width` | `25rem` |
+| `--proof-width` | `28rem` |
+| `--menu-width` | `9rem` |
+| `--app-icon` | `4.5rem` |
+| `--row-height` | `3rem` |
+| `--tile` | `2rem` |
+| `--tile-icon` | `1.125rem` |
+| `--compact-glyph` | `.875rem` |
+| `--field-inset` | `var(--space-3)` |
+| `--group-inset` | `var(--space-5)` |
+| `--divider-inset` | `.625rem` |
+| `--action-gap` | `var(--space-2)` |
+| `--section-gap` | `var(--space-4)` |
+| `--panel-inset` | `var(--space-6)` |
+| `--menu-inset` | `var(--space-1)` |
+| `--menu-item-inset` | `var(--space-2)` |
+| `--menu-item-height` | `var(--target-accessory)` |
+| `--setup-action-gap` | `var(--space-6)` |
+| `--web-action-inset` | `1.3125rem` |
+| `--switch-width` | `2.25rem` |
+| `--switch-height` | `1rem` |
+| `--switch-pad` | `2px` |
+| `--switch-on-inset` | `var(--space-5)` |
+| `--chevron-size` | `.45rem` |
+| `--hover-tint` | `8%` |
+| `--dimmed-opacity` | `var(--dimmed-opacity)` |
+| `--pressed-opacity` | `var(--pressed-opacity)` |
+| `--z-menu` | `1` |
+| `--z-provider` | `2147483647` |
+| `--ease` | `cubic-bezier(.2, .8, .2, 1)` |
+| `--fade` | `220ms` |
+| `--press` | `120ms` |
+| `--glass-filter` | `blur(22px) saturate(1.25)`, `none` |
+| `--page` | `#f6e79a`, `#0a0a0a` |
+| `--tray` | `#efdc7e`, `#121212` |
+| `--card` | `#ffffff`, `#181818` |
+| `--cell` | `#ffffff`, `#1c1c1e` |
+| `--ink` | `#0a0a0a`, `#f5f1e6` |
+| `--ink-rgb` | `10 10 10`, `245 241 230` |
+| `--muted` | `rgb(var(--ink-rgb) / 0.68)` |
+| `--on-card-muted` | `rgb(10 10 10 / 0.6)`, `rgb(245 241 230 / 0.66)` |
+| `--label` | `#000000`, `#ffffff` |
+| `--label-2` | `rgb(60 60 67 / 0.6)`, `rgb(235 235 245 / 0.6)` |
+| `--hairline` | `rgb(60 60 67 / 0.16)`, `rgb(84 84 88 / 0.45)` |
+| `--fill` | `rgb(118 118 128 / 0.12)`, `rgb(118 118 128 / 0.24)` |
+| `--btn` | `#0a0a0a`, `#f6e79a` |
+| `--btn-ink` | `#ffffff`, `#0a0a0a` |
+| `--focus` | `#0a0a0a`, `#f6e79a` |
+| `--health` | `#ff2d55`, `#ff375f` |
+| `--health-tile` | `color-mix(in srgb, var(--health) 8%, var(--cell))` |
+| `--bleib` | `#f6e79a` |
+| `--brand-ink` | `#0a0a0a` |
+| `--control` | `var(--fill)` |
+| `--line` | `var(--hairline)`, `var(--owner-border)` |
+| `--owner-border` | `var(--on-card-muted)` |
+| `--danger` | `#b21b28`, `#ff9b9e` |
+| `--danger-bg` | `#ffebee`, `#462629` |
+| `--glass` | `color-mix(in srgb, var(--cell) 96%, transparent)`, `var(--cell)` |
+| `--glass-edge` | `var(--hairline)`, `var(--owner-border)` |
+| `--backdrop` | `rgb(0 0 0 / .38)`, `rgb(0 0 0 / .57)` |
+| `--shadow` | `0 8px 32px rgb(10 10 10 / .15)`, `0 8px 32px rgb(0 0 0 / .4)` |

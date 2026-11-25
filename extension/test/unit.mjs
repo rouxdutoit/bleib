@@ -629,15 +629,12 @@ test('bundled local heads rank bilingual details and reject unsafe requests', as
   assert.throws(() => staticHead(new ArrayBuffer(80)), /Invalid classifier table/);
 });
 
-test('presentation colors, scales and materials come from the shared design system', async () => {
-  const [design, owner] = await Promise.all(['design', 'owner'].map(name =>
-    readFile(new URL(`../src/${name}.css`, import.meta.url), 'utf8')));
-  const tokens = new Set([...design.matchAll(/(--[a-z0-9-]+):/gu)].map(match => match[1]));
-  assert.doesNotMatch(owner, /^\s*--[a-z0-9-]+:/mu);
-  const rules = (design + owner).replace(/^\s*--[a-z0-9-]+:[^;]+;/gmu, '');
-  for (const [, variable] of rules.matchAll(/var\((--[a-z0-9-]+)/gu)) assert.ok(tokens.has(variable), variable);
-  assert.doesNotMatch(rules, /(?:#[a-f0-9]{3,8}\b|\brgba?\()/iu);
-  assert.doesNotMatch(owner.replace(/@media[^\n]+/gu, ''), /(?:[1-9]\d*px|\bfont-size:\s*\d)/u);
+test('design tokens are defined and their generated reference is current', async () => {
+  const { readDesign, tokenEntries, checkTokenDocs } = await import('./design-tokens.mjs');
+  const design = await readDesign();
+  const tokens = new Set(tokenEntries(design).map(([name]) => name));
+  for (const [, name] of design.matchAll(/var\((--[a-z0-9-]+)/gu)) assert.ok(tokens.has(name), name);
+  await checkTokenDocs();
 });
 
 test('passkey assertions verify the pinned key, challenge, origin, RP and user verification', async () => {

@@ -63,22 +63,20 @@ async function browser(target, folder, fixtureOrigin = '') {
     cp('assets/LICENSE-argon2-reference', `${outdir}/LICENSE-argon2-reference`),
     cp('picker', `${outdir}/picker`, { recursive: true }),
     cp('assets/fonts', `${outdir}/fonts`, { recursive: true }),
-    cp('src/font.css', `${outdir}/font.css`),
-    cp('src/design.css', `${outdir}/design.css`),
-    cp('src/owner.css', `${outdir}/owner.css`),
+    cp('src/ui/design.css', `${outdir}/design.css`),
     cp('src/owner-icons', `${outdir}/owner-icons`, { recursive: true }),
-    writeFile(`${outdir}/owner.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="font.css"><link rel="stylesheet" href="design.css"><link rel="stylesheet" href="owner.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>
+    writeFile(`${outdir}/owner.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="design.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>
 `),
     ...Object.values(icons).map(path => cp(`assets/${path.split('/').at(-1)}`, `${outdir}/${path}`)),
     ...['popup', 'options', 'fill'].map(surface => writeFile(`${outdir}/${surface}.html`,
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="font.css"><link rel="stylesheet" href="design.css"><script defer src="panel.js"></script></head><body class="${surface}"><main id="app"></main></body></html>\n`)),
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="design.css"><script defer src="panel.js"></script></head><body class="${surface}"><main id="app"></main></body></html>\n`)),
   ]);
 }
 
 if (process.env.BLEIB_DESKTOP_OWNER) {
   const owner = 'dist/desktop-owner';
   await mkdir(owner, { recursive: true });
-  await Promise.all(['owner.html', 'font.css', 'design.css', 'owner.css', 'fonts', 'owner-icons'].map(name =>
+  await Promise.all(['owner.html', 'design.css', 'fonts', 'owner-icons'].map(name =>
     cp(`dist/chrome/${name}`, `${owner}/${name}`, { recursive: true })));
   await build({
     entryPoints: ['src/owner.ts'], bundle: true, minifySyntax: true, format: 'iife', target: 'es2022',
