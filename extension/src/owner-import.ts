@@ -102,7 +102,7 @@ function importDialog(view: OwnerView) {
     const form = element('div', '', 'stack');
     form.append(field(copy.from, provider), instructions, element('p', copy.exportLocal), field(copy.exportFile, file), actions(importFile));
     return [form, output, finish];
-  });
+  }, copy.close);
 }
 
 type ReviewDetail = { id: string; content: string; kind: Kind; exportSource?: 'memory' | 'chat' };

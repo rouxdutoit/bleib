@@ -167,14 +167,14 @@ const clickNew = async (page, action) => {
 
 const labels = {
   'en-US': { autoSaved: 'Saved', savedTo: 'Saved to bleib', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', skip: 'Not now',
-    add: 'Add', added: 'Added', allowed: 'Allowed', manual: 'Shared when added from your bleib', automatic: 'Automatic',
+    add: 'Add', added: 'Added', allowed: 'Allowed', automatic: 'Automatic',
     owner: { unlock: 'Unlock', pass: 'Passphrase', your: 'Your bleib', review: 'Review', allow: 'Allow Once',
       auto: 'Allow and turn on Automatic', keepAll: 'Keep all', edit: 'Edit', discard: 'Discard', discarded: 'Discarded',
       memory: 'Memory', cancel: 'Cancel', save: 'Save', saved: 'Saved', settings: 'Settings', receipts: 'Receipts',
       requests: 'Sharing requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
       withdraw: 'Withdraw access', language: 'Language' },
     guide: name => `Turn off Memory in ${name}?`, imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => `Memory looks ${state} in ${name}.`, checkMemory: name => `Check in ${name}`,
-    share: 'Add to your message?', once: 'Just this once', always: 'Always add for Claude', alwaysOn: 'Always on', private: 'Private details stay in your bleib.',
+    share: 'Add to your message?', once: 'Just this once', alwaysOn: 'Always on', private: 'Private details stay in your bleib.',
     undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open your bleib', codeLink: 'Connect to bleib', paired: 'Your browser is connected.',
     consent: 'Allow bleib to read drafts', local: 'bleib processes the text it reads on this device.',
     consentFill: 'When you allow it, bleib can add short facts about you to your draft before you send it.',
@@ -185,14 +185,14 @@ const labels = {
     changed: /Return to an empty chat draft/, status: /Added to your review queue/,
   },
   'de-DE': { autoSaved: 'Gespeichert', savedTo: 'In bleib gespeichert', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', skip: 'Jetzt nicht',
-    add: 'Hinzufügen', added: 'Hinzugefügt', allowed: 'Erlaubt', manual: 'Beim Einfügen aus deinem bleib geteilt', automatic: 'Automatisch',
+    add: 'Hinzufügen', added: 'Hinzugefügt', allowed: 'Erlaubt', automatic: 'Automatisch',
     owner: { unlock: 'Entsperren', pass: 'Passphrase', your: 'Dein bleib', review: 'Überprüfen', allow: 'Einmal erlauben',
       auto: 'Erlauben und automatisch teilen', keepAll: 'Alle behalten', edit: 'Bearbeiten', discard: 'Verwerfen', discarded: 'Verworfen',
       memory: 'Erinnerung', cancel: 'Abbrechen', save: 'Speichern', saved: 'Gespeichert', settings: 'Einstellungen', receipts: 'Belege',
       requests: 'Anfragen zum Teilen', disconnect: 'Trennen', lock: 'Sperren', delete: 'Löschen', restored: 'Wiederhergestellt',
       withdraw: 'Zugriff entziehen', language: 'Sprache' },
     guide: name => `Memory in ${name} ausschalten?`, imported: 'Deine Erinnerungen sind in deinem bleib.', memoryStatus: (name, state) => `Memory sieht in ${name} ${state === 'on' ? 'eingeschaltet' : 'ausgeschaltet'} aus.`, checkMemory: name => `In ${name} prüfen`,
-    share: 'Zu deiner Nachricht hinzufügen?', once: 'Nur dieses Mal', always: 'Für Claude immer hinzufügen', alwaysOn: 'Immer an', private: 'Private Angaben bleiben in deinem bleib.',
+    share: 'Zu deiner Nachricht hinzufügen?', once: 'Nur dieses Mal', alwaysOn: 'Immer an', private: 'Private Angaben bleiben in deinem bleib.',
     undo: 'Rückgängig', remove: '„Über mich“ aus Entwurf entfernen', question: 'Was möchtest du deine KI fragen?', open: 'Dein bleib öffnen', codeLink: 'Mit bleib verbinden',
     consent: 'Lesen von Entwürfen erlauben', local: 'bleib verarbeitet den gelesenen Text auf diesem Gerät.',
     consentFill: 'Wenn du es erlaubst, kann bleib kurze Angaben über dich in deinen Entwurf einfügen, bevor du ihn abschickst.',
@@ -745,6 +745,7 @@ async function importExport(t, locale, site, width, color, opener) {
   await modal.getByRole('button', { name: strings.find, exact: true }).click();
   await modal.getByRole('heading', { name: t.guide(providerNames[site]) }).waitFor();
   assert.equal(await modal.locator('.import-summary').count(), 1);
+  await modal.getByRole('button', { name: de ? 'Schließen' : 'Close', exact: true }).waitFor();
   if (site === 'chatgpt') {
     await sized(page, width, color);
     await screenshot(page, locale, color, 'import-summary', 'dialog > .card');
@@ -801,12 +802,13 @@ async function ownerScreenData(locale) {
   }
   assert.ok(entry);
   await wallet.edit(entry.id, entry.version, { title: original, body: original, kind: 'health', sensitive: true, ownerOnly: false });
-  const tea = (await wallet.entries()).find(item => item.title === 'I like tea.');
+  const imported = 'I like tea.';
+  await wallet.importProviderExport('ChatGPT', [{ content: imported, source: 'memory' }]);
+  const tea = (await wallet.entries()).find(item => item.title === imported);
   assert.equal(tea?.kind, 'preferences');
-  const teaDetail = await wallet.entry(tea.id);
-  assert.equal(teaDetail.body.trim(), de ? 'I like tea.' : 'I like tea. Edited.');
-  assert.equal(tea.sensitive, !de);
-  assert.equal(tea.ownerOnly, true);
+  assert.equal((await wallet.entry(tea.id)).body.trim(), imported);
+  assert.equal(tea.sensitive, false);
+  assert.equal(Boolean(tea.ownerOnly), false);
 
   const { code } = await wallet.pair('Claude Code', 'local');
   const { credential } = await wallet.redeem(code);
@@ -845,7 +847,7 @@ async function ownerScreens(t, locale, options) {
   assert.equal(await healthRow.locator('.pill').textContent(), de ? 'Privat' : 'Private');
   const tea = page.locator('.memory-row').filter({ hasText: 'I like tea.' });
   assert.equal(await tea.locator('.cell-copy strong').textContent(), de ? 'Tee' : 'Tea');
-  assert.deepEqual(await tea.locator('.pill').allTextContents(), [de ? 'Privat' : 'Private']);
+  assert.deepEqual(await tea.locator('.pill').allTextContents(), []);
   assert.equal(await control(t.owner.edit).count(), 0);
   assert.equal(await control(de ? 'Alles löschen' : 'Delete everything').count(), 0);
   await photo('memories');
