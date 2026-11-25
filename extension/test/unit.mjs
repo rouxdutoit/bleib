@@ -71,8 +71,8 @@ test('browser capture quietly saves only closed preferences and requests confirm
 
 test('pills use fixed labels for both stored facts and browser projections, in either language', () => {
   for (const [stored, projected, en, de, symbol] of [
-    ['I always book an aisle seat', 'an aisle seat', 'Aisle seat', 'Gangplatz', 'flight'],
-    ['Ich bevorzuge einen Fensterplatz', 'einen Fensterplatz', 'Window seat', 'Fensterplatz', 'flight'],
+    ['I always book an aisle seat', 'an aisle seat', 'Aisle seat', 'Gangplatz', 'airline_seat'],
+    ['Ich bevorzuge einen Fensterplatz', 'einen Fensterplatz', 'Window seat', 'Fensterplatz', 'airline_seat'],
     ['I am vegetarian', 'I am vegetarian', 'Vegetarian', 'Vegetarisch', 'eco'],
     ['Ich esse vegan', 'Ich esse vegan', 'Vegan', 'Vegan', 'eco'],
     ['I like dark chocolate', 'dark chocolate', 'Dark chocolate', 'Dunkle Schokolade', 'restaurant'],

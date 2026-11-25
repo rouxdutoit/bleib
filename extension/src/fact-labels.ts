@@ -24,9 +24,9 @@ const diets = [
 ] satisfies [RegExp, Detail][];
 
 const preferences = [
-  [/^(?:i|we) (?:usually )?cook for (?:two|2)$|^(?:ich koche|wir kochen) (?:meistens |normalerweise )?für (?:zwei|2)$/u, ['Cooks for two', 'Kocht für zwei', 'restaurant']],
-  [/^(?:(?:an? |the )?aisle seats?|(?:einen? )?gangplatz)$/u, ['Aisle seat', 'Gangplatz', 'flight']],
-  [/^(?:(?:an? |the )?window seats?|(?:einen? )?fensterplatz)$/u, ['Window seat', 'Fensterplatz', 'flight']],
+  [/^(?:i|we) (?:usually )?cook for (?:two|2)$|^(?:ich koche|wir kochen) (?:meistens |normalerweise )?für (?:zwei|2)$/u, ['Cooks for two', 'Kocht für zwei', 'group']],
+  [/^(?:(?:an? |the )?aisle seats?|(?:einen? )?gangplatz)$/u, ['Aisle seat', 'Gangplatz', 'airline_seat']],
+  [/^(?:(?:an? |the )?window seats?|(?:einen? )?fensterplatz)$/u, ['Window seat', 'Fensterplatz', 'airline_seat']],
   [/^(?:rail|train) travel$/u, ['Train travel', 'Bahnreisen', 'flight']],
   [/^(?:budget hotels|günstige hotels|hotels under [€$£]\d{1,5})$/u, ['Budget hotels', 'Günstige Hotels', 'flight']],
   [/^quiet hotels$/u, ['Quiet hotels', 'Ruhige Hotels', 'flight']],

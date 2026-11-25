@@ -17,8 +17,8 @@ function memoryLabel(view: OwnerView, entry: Entry) {
   const fact = factLabel(entry.title, entry.kind, view.language);
   const fallback = factLabel('', entry.kind, view.language);
   const kind: keyof typeof kindLabels = entry.kind !== 'preferences' ? entry.kind
-    : fact.symbol === 'flight' || entry.slot === 'seat' || entry.slot?.startsWith('travel.') ? 'travel'
-      : ['eco', 'restaurant', 'local_cafe'].includes(fact.symbol) || (entry.slot === 'tea' || entry.slot?.startsWith('food.')) ? 'food' : entry.kind;
+    : ['flight', 'airline_seat'].includes(fact.symbol) || entry.slot === 'seat' || entry.slot?.startsWith('travel.') ? 'travel'
+      : ['eco', 'restaurant', 'local_cafe', 'group'].includes(fact.symbol) || (entry.slot === 'tea' || entry.slot?.startsWith('food.')) ? 'food' : entry.kind;
   return { kind, text: fact.text === fallback.text ? entry.title : fact.text,
     symbol: fact.text === fallback.text ? kindSymbol(kind) : fact.symbol };
 }
