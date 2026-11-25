@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -239,6 +240,84 @@ async function storedTransactions(folder: string, identity: string) {
   const files = await readdir(join(folder, journal!));
   return (await Promise.all(files.map(async file => unseal(identity, await readFile(join(folder, journal!, file)))))).join('\n');
 }
+
+async function saveResidenceChain() {
+  const master = await daemon.wallet.connectBrowser(() => true);
+  const credential = browserCredential(master, 'claude');
+  const chain = [];
+  for (const note of ['I live in Berlin', 'I live in Munich', 'I live in Paris']) {
+    expect(await callBrowser(home, { action: 'propose', credential, site: 'claude', note })).toMatchObject({ state: 'queued' });
+    await daemon.wallet.keepAllProposals();
+    chain.push((await entries()).find(item => item.title === note)!);
+  }
+  return chain;
+}
+
+it.each(['expiry', 'lock', 'restart'])('purges the whole superseded chain on %s', async boundary => {
+  const [berlin, munich, paris] = await saveResidenceChain();
+  await owner({ action: 'edit', id: berlin!.id, version: berlin!.version, kind: 'location',
+    title: berlin!.title, body: 'I used to live in Berlin', sensitive: true });
+  let version = paris!.version;
+  if (boundary === 'restart') {
+    await daemon.close();
+    const store = await Store.unlock(home, passphrase);
+    // The head-only tombstone is also the format written by older wallets.
+    await store.commit({ deletions: [{ id: paris!.id, expires: now + 10 * 60_000 }] });
+    store.close();
+    expect(await stat(join(home, 'entries', berlin!.file))).toBeDefined();
+    daemon = await startDaemon(home, { idleMs: 120 * 60_000, now: () => now });
+    await owner({ action: 'unlock', passphrase });
+  } else {
+    if (boundary === 'expiry') {
+      const { token } = await owner({ action: 'delete', id: paris!.id, version }) as { token: string };
+      await expect(owner({ action: 'entry', id: berlin!.id })).rejects.toThrow('not found');
+      expect(await stat(join(home, 'entries', berlin!.file))).toBeDefined();
+      await owner({ action: 'undo-delete', token });
+      await expect(owner({ action: 'entry', id: berlin!.id })).resolves.toMatchObject({ body: 'I used to live in Berlin', supersededBy: munich!.id });
+      await expect(owner({ action: 'entry', id: munich!.id })).resolves.toMatchObject({ supersededBy: paris!.id });
+      version++;
+    }
+    await owner({ action: 'delete', id: paris!.id, version });
+    if (boundary === 'lock') await owner({ action: 'lock' });
+    else {
+      now += 10 * 60_000;
+      await entries();
+    }
+  }
+  const files = await readdir(join(home, 'entries'));
+  const identity = /Recovery key: (\S+)/u.exec(await readFile(kit, 'utf8'))![1]!;
+  const journal = await storedTransactions(home, identity);
+  for (const entry of [berlin!, munich!, paris!]) {
+    expect(files.some(file => file.startsWith(entry.id))).toBe(false);
+    expect(journal).not.toContain(entry.id);
+    expect(journal).not.toContain(entry.title);
+  }
+});
+
+it('cleans up predecessors left by an older compaction', async () => {
+  await daemon.close();
+  const store = await Store.unlock(home, passphrase);
+  const rootId = randomUUID();
+  const middle = await store.putEntry({ id: randomUUID(), version: 1, kind: 'location', sensitive: true,
+    title: 'Munich', supersededBy: rootId }, 'I live in Munich');
+  const oldest = await store.putEntry({ ...middle, id: randomUUID(), title: 'Berlin', supersededBy: middle.id }, 'I live in Berlin');
+  // The previous snapshot format could contain these two entries after removing the head.
+  await store.commit({ entries: [oldest, middle] });
+  store.close();
+  const restarted = await Store.unlock(home, passphrase);
+  try {
+    const files = await readdir(join(home, 'entries'));
+    const identity = /Recovery key: (\S+)/u.exec(await readFile(kit, 'utf8'))![1]!;
+    const journal = await storedTransactions(home, identity);
+    for (const entry of [oldest, middle]) {
+      expect(restarted.entries.has(entry.id)).toBe(false);
+      expect(files).not.toContain(entry.file);
+      expect(journal).not.toContain(entry.id);
+    }
+  } finally {
+    restarted.close();
+  }
+});
 
 it('purges all versions and approval text after ten minutes while preserving receipt evidence and a later Undo', async () => {
   const tool = await connect('Purge AI', 'local');

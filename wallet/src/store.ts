@@ -185,6 +185,22 @@ interface Change {
   privateKinds?: Kind[];
 }
 interface Transaction { sequence: number; previous: string | null; change: Change; receiptCheckpoint?: true }
+
+function withPredecessors(entries: Iterable<Entry>, ids: string[]) {
+  const predecessors = new Map<string, string[]>();
+  for (const { id, supersededBy } of entries) {
+    if (!supersededBy) continue;
+    const linked = predecessors.get(supersededBy) ?? [];
+    linked.push(id);
+    predecessors.set(supersededBy, linked);
+  }
+  const chain = new Set(ids);
+  for (const id of chain) {
+    for (const previous of predecessors.get(id) ?? []) chain.add(previous);
+  }
+  return chain;
+}
+
 const receiptHeadSchema = z.object({
   count: z.number().int().nonnegative(), hash: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
 }).strict();
@@ -207,7 +223,7 @@ export class Store {
   privateKinds = new Set<Kind>();
   lastReceipt: string | null = null;
   #proposalEntries = new Map<string, string>();
-  #deleted = new Map<string, { entry: Entry; expires: number }>();
+  #deleted = new Map<string, { entries: Entry[]; expires: number }>();
   #journal = 'journal';
   #sequence = 0;
   #head: string | null = null;
@@ -431,6 +447,8 @@ export class Store {
     for (const agent of change.agents ?? []) this.agents.set(agent.id, agent);
     for (const pairing of change.pairings ?? []) this.pairings.set(pairing.id, pairing);
     for (const entry of change.entries ?? []) {
+      // Undo writes a new version of the head and reinstates its predecessors as they were.
+      for (const previous of this.#deleted.get(entry.id)?.entries.slice(1) ?? []) this.entries.set(previous.id, previous);
       this.entries.set(entry.id, entry);
       this.#deleted.delete(entry.id);
     }
@@ -474,10 +492,13 @@ export class Store {
   }
 
   private markDeleted(id: string, expires: number) {
-    const entry = this.entries.get(id);
-    if (!entry) return;
-    this.#deleted.set(id, { entry, expires });
-    this.entries.delete(id);
+    if (!this.entries.has(id)) return;
+    const entries = [];
+    for (const member of withPredecessors(this.entries.values(), [id])) {
+      entries.push(this.entries.get(member)!);
+      this.entries.delete(member);
+    }
+    this.#deleted.set(id, { entries, expires });
   }
 
   private journalStateMac(state: z.infer<typeof journalStateSchema>) {
@@ -517,15 +538,16 @@ export class Store {
   }
 
   private snapshot(remove: Set<string>): Change {
-    const pending = [...this.#deleted.values()].filter(({ entry }) => !remove.has(entry.id));
+    const pending = [...this.#deleted].filter(([id]) => !remove.has(id));
     const proposals = [...this.proposals.values()].filter(item => {
       const source = this.#proposalEntries.get(item.id);
       return item.status !== 'saved' || (source !== undefined && !remove.has(source));
     });
     return {
       rules: [...this.rules.values()], destinationBlocks: [...this.destinationBlocks].map(([agentId, time]) => ({ agentId, time })),
-      entries: [...this.entries.values(), ...pending.map(({ entry }) => entry)],
-      deletions: pending.map(({ entry, expires }) => ({ id: entry.id, expires })),
+      entries: [...this.entries.values()].filter(entry => !remove.has(entry.id))
+        .concat(pending.flatMap(([, item]) => item.entries)),
+      deletions: pending.map(([id, { expires }]) => ({ id, expires })),
       agents: [...this.agents.values()], pairings: [...this.pairings.values()], grants: [...this.grants.values()],
       approvals: [...this.approvals.values()].filter(item =>
         !item.entries.some(ref => remove.has(ref.id)) && !item.skipped?.some(ref => remove.has(ref.entry.id))),
@@ -537,7 +559,13 @@ export class Store {
   }
 
   async purgeDeletions(now: number) {
-    const remove = new Set([...this.#deleted].filter(([, item]) => item.expires <= now).map(([id]) => id));
+    // Old compactions could leave predecessors pointing to a head that had already been purged.
+    const orphaned = [...this.entries.values()].filter(({ supersededBy }) =>
+      supersededBy && supersededBy !== 'undone' && !this.entries.has(supersededBy)).map(({ id }) => id);
+    const remove = withPredecessors(this.entries.values(), orphaned);
+    for (const { entries, expires } of this.#deleted.values()) {
+      if (expires <= now) for (const entry of entries) remove.add(entry.id);
+    }
     if (!remove.size) return;
     await this.verifyReceipts();
     const state = { directory: `journal-${randomUUID()}`, remove: [...remove] };
@@ -552,7 +580,10 @@ export class Store {
       this.#journal = state.directory;
       this.#sequence = target.#sequence;
       this.#head = target.#head;
-      for (const id of remove) this.#deleted.delete(id);
+      for (const id of remove) {
+        this.entries.delete(id);
+        this.#deleted.delete(id);
+      }
       for (const id of this.approvals.keys()) if (!target.approvals.has(id)) this.approvals.delete(id);
       for (const id of this.proposals.keys()) {
         if (target.proposals.has(id)) continue;
