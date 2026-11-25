@@ -13,13 +13,21 @@ import { blocked, constraints, parseRule } from './policy.js';
 import { exportReceipts } from './receipt-export.js';
 import { summarize } from './summary.js';
 import { assessFact, cleanFact } from './local-memory.js';
-import { assessBrowserCapture, browserCredential, browserReceiptPurpose, browserSites, projectBrowser, type BrowserCommand, type BrowserSite } from './browser-memory.js';
+import { assessBrowserCapture, browserCredential, browserFactParts, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
+
+import { suggestBrowser, revalidateSuggestion } from './browser-suggestions.js';
+import { LocalPicker, memorySlot, pickerAbstains, templateSlot } from './picker.js';
+import { isSlot } from './slots.js';
+import { learnChoices, provenNeed, type Observation } from './picker-learning.js';
 
 const tenMinutes = 10 * 60 * 1000;
 const grantLifetime = 90 * 24 * 60 * 60 * 1000;
 const maxPendingPerAgent = 20;
 const maxPendingProposals = 256;
 const browserPurpose = 'Insert context into a chat draft';
+const bundledPicker = new LocalPicker();
+type BrowserOffer = { agentId: string; ask: Ask; projection: Preview; observations: Observation[]; expires: number;
+  approval?: { include: string; id: string }; removed: Set<number>; automatic: boolean };
 type BrowserPreview = { agentId: string; ask: Ask; fingerprint: string; expires: number };
 type ProposedNote = Omit<Proposal, 'id' | 'time' | 'agent'>;
 type Consent = { grants: Map<Kind, Grant>; needed: Kind[] };
@@ -34,6 +42,11 @@ const sameScope = (grant: Grant, scope: Scope) =>
 const requestKey = (ask: Ask) => sha256(canonical({
   purpose: normalize(ask.purpose), kinds: ask.kinds, question: normalize(ask.question ?? ''),
 }));
+// Only the original explicit capture templates participate in replacement and Undo.
+function replacementSlot(entry: Entry) {
+  return entry.captureSlot ?? (entry.slot === 'seat' || entry.slot === 'tea' || entry.slot === 'residence' ? entry.slot : undefined);
+}
+
 const previewKey = (preview: Preview) => sha256(canonical({
   content: preview.content, entries: preview.entries, sensitiveKinds: preview.sensitiveKinds,
   releasedKinds: preview.releasedKinds, skipped: preview.skipped,
@@ -77,6 +90,8 @@ type CommitHook = NonNullable<Parameters<typeof Store.unlock>[2]>;
 export class Wallet {
   #state?: Store;
   #references = new Map<string, Reference>();
+  #slotMigration?: Store;
+  #browserOffers = new Map<string, BrowserOffer>();
   #browserPreviews = new Map<string, BrowserPreview>();
   #captureOffers = new Map<string, { agentId: string; digest: string; expires: number }>();
   #deletionUndo = new Map<string, { entry: Entry; expires: number }>();
@@ -93,6 +108,7 @@ export class Wallet {
     now?: () => number;
     beforeCommit?: CommitHook;
     onLock?: () => void;
+    picker?: LocalPicker;
     routes?: Partial<Record<ProxyProtocol, Omit<ObservedDestination, 'model'>>>;
   }) {}
 
@@ -155,8 +171,10 @@ export class Wallet {
     clearTimeout(this.#deletionTimer);
     this.#state?.close();
     this.#state = undefined;
+    this.#slotMigration = undefined;
     this.#references.clear();
     this.#browserPreviews.clear();
+    this.#browserOffers.clear();
     this.#captureOffers.clear();
     this.#deletionUndo.clear();
     this.options.onLock?.();
@@ -259,7 +277,7 @@ export class Wallet {
           id, title: entry.title, kind: entry.kind, sensitive: entry.sensitive,
           updated, created: updated, importedFrom: { format: dialect, file: name, digest: sourceDigest },
         });
-        entries.push(await state.putEntry({ ...entry, id, version: 1 }, markdown));
+        entries.push(await state.putEntry({ ...entry, id, version: 1, slot: await this.classifySlot(body) }, markdown));
       }
       if (entries.length) await state.commit({ entries });
       return { imported: entries.length, skipped: files.length - entries.length };
@@ -398,12 +416,12 @@ export class Wallet {
     });
   }
 
-  private consent(store: Store, agent: Agent, ask: Ask, projection: Preview, now: number): Consent | undefined {
+  private consent(store: Store, agent: Agent, ask: Ask, projection: Preview, now: number, request = requestKey(ask)): Consent | undefined {
     const grants = new Map<Kind, Grant>();
     const needed: Kind[] = [];
-    const request = requestKey(ask);
     const fingerprint = previewKey(projection);
-    const introduced = this.isAutomatic(store, agent, now);
+    const firstBrowserShare = agent.browserSite && !this.hasReleasedTo(store, agent.id);
+    const introduced = !firstBrowserShare && this.isAutomatic(store, agent, now);
     for (const kind of new Set(projection.releasedKinds)) {
       let grant = currentGrant(store, scopeFor(agent, kind, ask.purpose), now,
         projection.sensitiveKinds.includes(kind), request, fingerprint);
@@ -432,11 +450,15 @@ export class Wallet {
     return now - lastUse < grantLifetime;
   }
 
+  private hasReleasedTo(store: Store, agentId: string) {
+    return [...store.receipts.values()].some(receipt => receipt.agent_id === agentId && receipt.content);
+  }
+
   automatic(id: string, enabled: boolean, authorize?: OwnerGuard) {
     return this.owner(async (store, now) => {
       const agent = store.agents.get(id);
       if (!agent || agent.revoked) throw new UserError('This AI is disconnected.');
-      if (enabled && ![...store.receipts.values()].some(receipt => receipt.agent_id === id && receipt.content)) {
+      if (enabled && !this.hasReleasedTo(store, id)) {
         throw new UserError('Share something with this AI once before turning on automatic sharing.');
       }
       const grants = [...store.grants.values()].filter(grant => grant.agentId === id &&
@@ -449,7 +471,7 @@ export class Wallet {
   }
 
   private async requestApproval(store: Store, agent: Agent, ask: Ask, projection: Preview,
-    needed: Kind[], request: string, fingerprint: string, now: number): Promise<ToolReply> {
+    needed: Kind[], request: string, fingerprint: string, now: number, browserSuggestion?: true): Promise<ToolReply> {
     const pending = [...store.approvals.values()].filter(item =>
       item.agentId === agent.id && !item.decided && item.expires > now);
     const prior = pending.find(item => item.request === request && item.fingerprint === fingerprint &&
@@ -459,7 +481,7 @@ export class Wallet {
     const approval: Approval = {
       ...projection, id: randomUUID(), agentId: agent.id, agentName: agent.name, destination: agent.destination,
       ask, ...(agent.browserSite ? { ownerTask: browserReceiptPurpose(agent.browserSite, ask.question, ask.language) } : {}),
-      needed, request, fingerprint, expires: now + tenMinutes, decided: false,
+      ...(browserSuggestion ? { browserSuggestion } : {}), needed, request, fingerprint, expires: now + tenMinutes, decided: false,
     };
     await store.commit({ approvals: [approval] });
     return this.approvalReply(approval.id, true);
@@ -550,11 +572,167 @@ export class Wallet {
     }, site);
   }
 
-  async quietBrowser(input: Extract<BrowserCommand, { action: 'quiet' }>) {
-    const shown = await this.previewBrowser({ action: 'preview', credential: input.credential,
-      site: input.site, ask: { question: input.request, language: input.language } });
-    if (shown.state !== 'preview' || input.offer) return shown;
-    return this.releaseBrowser({ action: 'release', credential: input.credential, site: input.site, ticket: shown.ticket });
+  private get picker() { return this.options.picker ?? bundledPicker; }
+
+  private async classifySlot(statement: string) {
+    if (statement.length > 240 || pickerAbstains(statement.trim())) return 'unclassified';
+    const template = templateSlot(statement);
+    if (template) return template;
+    const picker = await this.picker.load();
+    try {
+      return await memorySlot(statement.trim(), picker);
+    } catch {
+      this.picker.failed();
+      return 'unclassified';
+    }
+  }
+
+  private startSlotMigration(store: Store) {
+    if (this.#slotMigration === store) return;
+    this.#slotMigration = store;
+    const batch = () => {
+      if (this.#state !== store) return;
+      void this.serial(async () => this.#state === store && (await this.migrateSlots(store, 32)) === 32)
+        .then(more => { if (more) setImmediate(batch).unref(); }, () => {});
+    };
+    void this.picker.load().then(picker => { if (picker) batch(); });
+  }
+
+  private async migrateSlots(store: Store, limit: number) {
+    const entries = [];
+    const picker = this.picker.ready();
+    for (const entry of store.entries.values()) {
+      if (entry.supersededBy || entry.slot === 'unclassified' || entry.slot && isSlot(entry.slot)) continue;
+      const body = splitMarkdown(await store.readEntry(entry)).body.trim();
+      const slot = templateSlot(body) ?? (picker ? await this.classifySlot(body) : undefined);
+      if (slot) entries.push({ ...entry, slot, captureSlot: replacementSlot(entry) });
+      if (entries.length >= limit) break;
+    }
+    if (entries.length) await store.commit({ entries });
+    return entries.length;
+  }
+
+  quietBrowser(input: Extract<BrowserCommand, { action: 'quiet' }>) {
+    return this.withAgent(input.credential, async (store, agent) => {
+      const ask = { purpose: browserPurpose, kinds: [...kinds], question: input.request, language: input.language };
+      const now = this.now();
+      const picker = this.picker.ready();
+      let scores;
+      if (picker && !pickerAbstains(input.request)) {
+        try { scores = await picker.needs(input.request, input.language ?? 'en'); }
+        catch { this.picker.failed(); }
+      }
+      await this.migrateSlots(store, 32);
+      this.startSlotMigration(store);
+      const { projection, scored } = await suggestBrowser(store, ask, now, scores);
+      if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' } as const;
+      const consent = this.consent(store, agent, ask, projection, now);
+      if (!consent) return { state: 'denied' } as const;
+      if (!projection.content) {
+        if (projection.skipped?.length) {
+          await store.commit({ receipts: [this.makeReceipt(store, agent, ask, projection, new Map(), now, store.lastReceipt)] });
+        }
+        return { state: 'no_match' } as const;
+      }
+      for (const [ticket, offer] of this.#browserOffers) if (offer.expires <= now) this.#browserOffers.delete(ticket);
+      if (this.#browserOffers.size >= 256) return { state: 'unavailable' } as const;
+      const ticket = secret();
+      const observations: Observation[] = projection.entries.map(ref => {
+        const value = store.entries.get(ref.id)?.slot;
+        const slot = value && isSlot(value) ? value : 'unclassified';
+        return { slot, score: scored.find(item => item.slot === slot)?.score ?? 0 };
+      });
+      const offer = { agentId: agent.id, ask, projection, observations, expires: now + tenMinutes, removed: new Set<number>(),
+        automatic: this.canAutoPick(store, projection, consent, observations) };
+      this.#browserOffers.set(ticket, offer);
+      const facts = browserFactParts(projection.content);
+      const pills = projection.entries.map((ref, index) => {
+        const kind = projection.releasedKinds[index]!;
+        const privateDetail = projection.sensitiveKinds.includes(kind);
+        return { index, kind, ...(privateDetail ? { privateDetail } : { detail: facts[index], slot: store.entries.get(ref.id)?.slot }) };
+      });
+      const privateKinds = [...new Set([...store.entries.values()].filter(entry =>
+        !entry.supersededBy && (entry.ownerOnly || entry.sensitive || store.privateKinds.has(entry.kind) || sensitiveKind(entry.kind)))
+        .map(entry => entry.kind))];
+      return { state: 'suggested', ticket, pills, privateKinds, automatic: offer.automatic } as const;
+    }, input.site);
+  }
+
+  private canAutoPick(store: Store, projection: Preview, consent: Consent, observations: Observation[]) {
+    return !projection.sensitiveKinds.length && !consent.needed.length &&
+      [...consent.grants.values()].every(grant => grant.duration === 'automatic') &&
+      observations.length === projection.entries.length && observations.every(({ slot, score }) =>
+        isSlot(slot) && provenNeed(store.pickerLearning, { slot, score }));
+  }
+
+  private feedback(store: Store, offer: BrowserOffer, include: number[], mode: 'add' | 'remove' | 'dismiss') {
+    return learnChoices(store.pickerLearning, offer.observations.flatMap((observation, index) => {
+      const kept = include.includes(index);
+      if (offer.removed.has(index) || mode === 'remove' && !kept) return [];
+      return [{ ...observation, choice: mode === 'dismiss' ? 'dismissed' : mode === 'add' && kept ? 'added' : 'removed' }];
+    }));
+  }
+
+  pickBrowser(input: Extract<BrowserCommand, { action: 'pick' }>) {
+    return this.withAgent(input.credential, async (store, agent) => {
+      const { ticket, include, mode } = input;
+      const offer = this.#browserOffers.get(ticket);
+      const now = this.now();
+      if (!offer || offer.agentId !== agent.id || offer.expires <= now) return { state: 'stale' } as const;
+      if (mode === 'remove') {
+        const index = include[0];
+        if (index === undefined || include.length !== 1 || !offer.projection.entries[index] ||
+            offer.removed.has(index) || offer.approval) return { state: 'invalid' } as const;
+        await store.commit({ pickerLearning: this.feedback(store, offer, include, 'remove') });
+        offer.removed.add(index);
+        return { state: 'removed' } as const;
+      }
+      if (mode === 'dismiss' || mode === 'cancel') {
+        this.#browserOffers.delete(ticket);
+        const approval = offer.approval && store.approvals.get(offer.approval.id);
+        const learns = mode === 'dismiss';
+        if (learns || approval && !approval.decided) await store.commit({
+          ...(approval && !approval.decided ? { approvals: [{ ...approval, decided: true }] } : {}),
+          ...(learns ? { pickerLearning: this.feedback(store, offer, [], 'dismiss') } : {}),
+        });
+        return { state: 'dismissed' } as const;
+      }
+      if (!include.length || include.some((index, i) => !offer.projection.entries[index] || offer.removed.has(index) ||
+          i > 0 && index <= include[i - 1]!) || offer.approval && offer.approval.include !== include.join()) {
+        return { state: 'invalid' } as const;
+      }
+      const expected = subsetBrowserProjection(offer.projection, include, offer.ask.language);
+      const projection = await revalidateSuggestion(store, offer.ask, expected, now);
+      if (!projection?.content || previewKey(projection) !== previewKey(expected)) return { state: 'stale' } as const;
+      const ask = offer.ask;
+      if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' } as const;
+      const request = sha256(requestKey(ask) + ticket);
+      const consent = this.consent(store, agent, ask, projection, now, request);
+      if (!consent) return { state: 'denied' } as const;
+      if (mode === 'automatic' && (!offer.automatic || include.length !== offer.projection.entries.length ||
+          !this.canAutoPick(store, projection, consent, offer.observations))) return { state: 'stale' } as const;
+      if (consent.needed.length) {
+        if (offer.approval) return this.approvalReply(offer.approval.id);
+        const result = await this.requestApproval(store, agent, ask, projection, consent.needed, request, previewKey(projection), now, true);
+        if (result.state === 'approval_required') offer.approval = { include: include.join(), id: result.grant_request_id };
+        return result;
+      }
+      this.#browserOffers.delete(ticket);
+      const receipt = this.makeReceipt(store, agent, ask, projection, consent.grants, now, store.lastReceipt);
+      await store.commit({ receipts: [receipt], grants: this.usedGrants(consent.grants, projection, now),
+        ...(mode === 'add' ? { pickerLearning: this.feedback(store, offer, include, 'add') } : {}) });
+      return { state: 'released', receipt_id: receipt.receipt_id, content: receipt.content } as const;
+    }, input.site);
+  }
+
+  resetPicker(authorize?: OwnerGuard) {
+    return this.owner(async store => {
+      const approvals = [...store.approvals.values()].filter(item => item.browserSuggestion && !item.decided)
+        .map(item => ({ ...item, decided: true }));
+      await store.commit({ pickerLearning: {}, approvals });
+      this.#browserOffers.clear();
+      await store.purgeDeletions(this.now(), true);
+    }, authorize);
   }
 
   reviewStatus(credential: string) {
@@ -597,13 +775,15 @@ export class Wallet {
       }
     }
     const id = randomUUID();
-    const previous = !ownerOnly && assessment.slot && [...store.entries.values()].find(entry =>
-      entry.slot === assessment.slot && !entry.supersededBy && entry.automaticCapture && entry.captureAgentId === agent.id && entry.version === 1 && !entry.sensitive && !entry.ownerOnly);
+    const slot = await this.classifySlot(content);
+    const captureSlot = assessment.slot;
+    const previous = !ownerOnly && captureSlot && [...store.entries.values()].find(entry =>
+      replacementSlot(entry) === captureSlot && !entry.supersededBy && entry.automaticCapture && entry.captureAgentId === agent.id && entry.version === 1 && !entry.sensitive && !entry.ownerOnly);
     const markdown = formatMemory(content, { source: { origin: 'chat', basis: 'provided', at: time } },
       { id, title: proposalTitle({ content } as Proposal), kind: assessment.kind,
         sensitive: ownerOnly, updated: time, created: time });
     const entry = await store.putEntry({ id, title: content.slice(0, 80), kind: assessment.kind,
-      sensitive: ownerOnly, version: 1, ...(ownerOnly ? { ownerOnly } : { automaticCapture: true, captureAgentId: agent.id }), slot: assessment.slot }, markdown);
+      sensitive: ownerOnly, version: 1, ...(ownerOnly ? { ownerOnly } : { automaticCapture: true, captureAgentId: agent.id }), slot, captureSlot }, markdown);
     await store.commit({ entries: [entry, ...(previous ? [{ ...previous, supersededBy: id }] : [])],
       memoryChanges: [{ id: randomUUID(), time, action: previous ? 'superseded' : 'saved', entry: { id, version: 1 },
         ...(previous ? { previous: { id: previous.id, version: previous.version } } : {}) }] });
@@ -622,7 +802,7 @@ export class Wallet {
       this.#captureOffers.delete(ticket);
       return this.saveCaptured(store, agent, note, assessment, true);
     }
-    const protectedSlot = assessment.slot && [...store.entries.values()].some(entry => entry.slot === assessment.slot &&
+    const protectedSlot = assessment.slot && [...store.entries.values()].some(entry => replacementSlot(entry) === assessment.slot &&
       !entry.supersededBy && (entry.sensitive || entry.ownerOnly || entry.version !== 1 || !entry.automaticCapture));
     if (assessment.automatic && !store.privateKinds.has(assessment.kind) && !protectedSlot) {
       return this.saveCaptured(store, agent, note, assessment);
@@ -661,7 +841,7 @@ export class Wallet {
         if (input.capture) return this.captureBrowser(store, agent, input);
         if (input.ticket) return { state: 'invalid' } as const;
         const assessment = assessFact(input.note);
-        const protectedSlot = assessment.slot && [...store.entries.values()].some(entry => entry.slot === assessment.slot &&
+        const protectedSlot = assessment.slot && [...store.entries.values()].some(entry => replacementSlot(entry) === assessment.slot &&
           !entry.supersededBy && (entry.sensitive || entry.ownerOnly || entry.version !== 1 || !entry.automaticCapture));
         if (assessment.automatic && !store.privateKinds.has('preferences') && !protectedSlot) return this.saveCaptured(store, agent, input.note);
       }
@@ -869,9 +1049,12 @@ export class Wallet {
       if (!approval || approval.decided || approval.expires <= now || !agent || agent.revoked) {
         throw new UserError('This request is no longer active.');
       }
+      if (approval.browserSuggestion && ![...this.#browserOffers.values()].some(offer =>
+        offer.approval?.id === id && offer.expires > now)) throw new UserError('This request is no longer active.');
       if (blocked(store.rules.values(), agent, { ...approval.ask, kinds: approval.releasedKinds })) throw new UserError('A wallet rule blocks this request.');
-      const projection = await (agent.browserSite ? projectBrowser(store, approval.ask, now) : project(store, approval.ask, now));
-      if (previewKey(projection) !== approval.fingerprint) {
+      const projection = approval.browserSuggestion ? await revalidateSuggestion(store, approval.ask, approval, now)
+        : await (agent.browserSite ? projectBrowser(store, approval.ask, now) : project(store, approval.ask, now));
+      if (!projection || previewKey(projection) !== approval.fingerprint) {
         throw new UserError('The notes changed. Ask the agent to send a new request.');
       }
       if ((choice === 'always' || choice === 'introduce') && approval.sensitiveKinds.length) {
@@ -956,8 +1139,9 @@ export class Wallet {
       }
 
       const assessment = assessFact(content);
-      const previous = item.browserCapture && assessment.slot && [...store.entries.values()].find(entry =>
-        entry.slot === assessment.slot && !entry.supersededBy);
+      const captureSlot = item.browserCapture ? assessment.slot : undefined;
+      const previous = captureSlot && [...store.entries.values()].find(entry =>
+        replacementSlot(entry) === captureSlot && !entry.supersededBy);
       const sensitive = store.privateKinds.has(kind) || sensitiveKind(kind) || !assessment.automatic || Boolean(previous && previous.sensitive);
       for (const current of store.entries.values()) {
         if (!current.supersededBy && current.kind === kind &&
@@ -975,7 +1159,7 @@ export class Wallet {
       };
       const markdown = formatMemory(content, metadata, { id: entryId, title, kind, sensitive, updated: time, created: time });
       const entry = await store.putEntry({ id: entryId, title, kind, sensitive, version: 1,
-        ownerOnly: Boolean(previous && previous.ownerOnly) || !(share && assessment.automatic && !sensitive), slot: item.browserCapture ? assessment.slot : undefined }, markdown);
+        ownerOnly: Boolean(previous && previous.ownerOnly) || !(share && assessment.automatic && !sensitive), slot: await this.classifySlot(content), captureSlot }, markdown);
       await store.commit({ entries: [entry, ...(previous ? [{ ...previous, supersededBy: entryId }] : [])],
         ...(previous ? { memoryChanges: [{ id: randomUUID(), time, action: 'superseded' as const,
           entry: { id: entryId, version: 1 }, previous: { id: previous.id, version: previous.version } }] } : {}),
@@ -1004,7 +1188,11 @@ export class Wallet {
   }
 
   entries(authorize?: OwnerGuard) {
-    return this.owner(store => Array.from(store.entries.values()).filter(entry => !entry.supersededBy), authorize);
+    return this.owner(async store => {
+      await this.migrateSlots(store, 64);
+      this.startSlotMigration(store);
+      return Array.from(store.entries.values()).filter(entry => !entry.supersededBy);
+    }, authorize);
   }
 
   deleteEntry(id: string, version: number, authorize?: OwnerGuard) {
@@ -1027,11 +1215,13 @@ export class Wallet {
       const record = this.#deletionUndo.get(token);
       if (!record || record.expires <= now) throw new UserError('This memory can no longer be restored with Undo.');
       const { entry } = record;
-      if (store.entries.has(entry.id) || (entry.slot && [...store.entries.values()].some(current =>
-        current.slot === entry.slot && !current.supersededBy))) {
+      const original = await store.readEntry(entry);
+      const slot = replacementSlot(entry);
+      if (store.entries.has(entry.id) || (slot && [...store.entries.values()].some(current =>
+        replacementSlot(current) === slot && !current.supersededBy))) {
         throw new UserError('A newer memory already fills this place.');
       }
-      const restored = await store.putEntry({ ...entry, version: entry.version + 1 }, await store.readEntry(entry));
+      const restored = await store.putEntry({ ...entry, version: entry.version + 1 }, original);
       await store.commit({ entries: [restored] });
       this.#deletionUndo.delete(token);
       this.scheduleDeletion();
@@ -1072,14 +1262,15 @@ export class Wallet {
         id, title, kind, sensitive, updated, created: String(metadata.recorded_at ?? updated),
       });
       const saved = await store.putEntry({ ...entry, title, kind, sensitive, version: version + 1,
-        ownerOnly: input.ownerOnly ?? entry.ownerOnly }, markdown);
+        ownerOnly: input.ownerOnly ?? entry.ownerOnly, slot: await this.classifySlot(input.body) }, markdown);
       await store.commit({ entries: [saved] });
     }, authorize);
   }
 
   approvals(authorize?: OwnerGuard) {
     return this.owner((store, now) => Array.from(store.approvals.values()).filter(item =>
-      !item.decided && item.expires > now && !store.agents.get(item.agentId)?.revoked), authorize);
+      !item.decided && item.expires > now && !store.agents.get(item.agentId)?.revoked &&
+      (!item.browserSuggestion || [...this.#browserOffers.values()].some(offer => offer.approval?.id === item.id))), authorize);
   }
 
   grants(authorize?: OwnerGuard) {

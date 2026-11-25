@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { backupLimit } from './backup.js';
-import { canonical, kindSchema, sha256, UserError } from './domain.js';
+import { captureSlots, canonical, kindSchema, sha256, UserError } from './domain.js';
 import { maxMemoryBytes, splitMarkdown } from './memory.js';
 
 const id = z.uuid();
@@ -18,6 +18,7 @@ const entry = entryRef.extend({
   digest,
   sourceId: digest.optional(),
   slot: z.string().min(1).max(80).optional(),
+  captureSlot: z.enum(captureSlots).optional(),
   supersededBy: id.optional(),
   automaticCapture: z.literal(true).optional(),
   captureAgentId: id.optional(),

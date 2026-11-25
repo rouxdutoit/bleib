@@ -1,6 +1,7 @@
 import type { Site } from './providers';
 
 export type Binding = { tab: number; href: string; site: Site; target: string; expires: number; question?: string; ticket?: string };
+export type SuggestedPill = { index: number; kind: string; detail?: string; slot?: string; privateDetail?: true };
 export type Reply = {
   state: string;
   value?: unknown;
@@ -12,6 +13,8 @@ export type Reply = {
   content?: string;
   kind?: string;
   kinds?: string[];
+  pills?: SuggestedPill[];
+  privateKinds?: string[];
   automatic?: boolean;
   credential?: string;
   count?: number;

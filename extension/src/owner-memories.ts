@@ -1,3 +1,4 @@
+import { isSlot, slotLabels } from '../../wallet/src/slots';
 import type { Entry, Kind, Proposal } from '../../wallet/src/domain';
 import { actions, button, element } from './elements';
 import { factLabel } from './fact-labels';
@@ -15,8 +16,8 @@ function memoryLabel(view: OwnerView, entry: Entry) {
   const fact = factLabel(entry.title, entry.kind, view.language);
   const fallback = factLabel('', entry.kind, view.language);
   const kind: keyof typeof kindLabels = entry.kind !== 'preferences' ? entry.kind
-    : fact.symbol === 'flight' || entry.slot === 'seat' ? 'travel'
-      : ['eco', 'restaurant', 'local_cafe'].includes(fact.symbol) || entry.slot === 'tea' ? 'food' : entry.kind;
+    : fact.symbol === 'flight' || entry.slot === 'seat' || entry.slot?.startsWith('travel.') ? 'travel'
+      : ['eco', 'restaurant', 'local_cafe'].includes(fact.symbol) || (entry.slot === 'tea' || entry.slot?.startsWith('food.')) ? 'food' : entry.kind;
   return { kind, text: fact.text === fallback.text ? entry.title : fact.text,
     symbol: fact.text === fallback.text ? kindSymbol(kind) : fact.symbol };
 }
@@ -105,7 +106,8 @@ async function entryDetails(view: OwnerView, id: string, label: string, remove: 
       editor.hidden = false;
       editor.querySelector('input')?.focus();
     }, true);
-    detail.append(original, actions(edit, erase));
+    const slot = entry.slot && isSlot(entry.slot) ? slotLabels[entry.slot][view.language] : copy.unclassified;
+    detail.append(element('p', slot, 'secondary'), original, actions(edit, erase));
     return [detail, editor, output];
   }, copy.close);
 }

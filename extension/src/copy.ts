@@ -4,6 +4,10 @@ const en = {
   shareTitle: (name: string) => `Share only what ${name} needs`,
   privateForTask: (health: boolean, work: boolean): string => health && work ? 'Health and work stay private.'
     : health ? 'Health stays private.' : work ? 'Work stays private.' : 'Other details stay in your bleib.',
+  removeSuggestion: (label: string) => `Remove ${label}`,
+  asksFirst: (label: string) => `${label} · Ask first`,
+  staysPrivate: (labels: string) => `These stay private too: ${labels}.`,
+  privatePreview: 'Review sensitive details in your bleib before adding them.',
   sharingRules: 'bleib asks every time before sharing sensitive details, including contact details, identity and sign-in details. “Always” permissions expire after 90 days without use.',
   autoAdded: 'Shared when added from your bleib', reviewNeeded: 'Review sharing',
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Your bleib has shared nothing this week.'
@@ -52,6 +56,10 @@ const de: typeof en = {
   shareTitle: (name: string) => `Teile nur, was ${name} braucht`,
   privateForTask: (health: boolean, work: boolean): string => health && work ? 'Gesundheit und Beruf bleiben privat.'
     : health ? 'Gesundheit bleibt privat.' : work ? 'Berufliche Angaben bleiben privat.' : 'Weitere Angaben bleiben in deinem bleib.',
+  removeSuggestion: (label: string) => `${label} entfernen`,
+  asksFirst: (label: string) => `${label} · Erst fragen`,
+  staysPrivate: (labels: string) => `Auch das bleibt privat: ${labels}.`,
+  privatePreview: 'Prüfe sensible Angaben in deinem bleib, bevor du sie hinzufügst.',
   sharingRules: 'Bei sensiblen Angaben fragt bleib jedes Mal nach, auch bei Kontaktdaten, Angaben zu deiner Identität und Zugangsdaten. Nach 90 Tagen ohne Nutzung läuft „Immer erlauben“ ab.',
   autoAdded: 'Beim Einfügen aus deinem bleib geteilt', reviewNeeded: 'Freigabe prüfen',
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Dein bleib hat diese Woche noch nichts geteilt.'

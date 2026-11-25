@@ -24,6 +24,7 @@ const diets = [
 ] satisfies [RegExp, Detail][];
 
 const preferences = [
+  [/^(?:i|we) (?:usually )?cook for (?:two|2)$|^(?:ich koche|wir kochen) (?:meistens |normalerweise )?für (?:zwei|2)$/u, ['Cooks for two', 'Kocht für zwei', 'restaurant']],
   [/^(?:(?:an? |the )?aisle seats?|(?:einen? )?gangplatz)$/u, ['Aisle seat', 'Gangplatz', 'flight']],
   [/^(?:(?:an? |the )?window seats?|(?:einen? )?fensterplatz)$/u, ['Window seat', 'Fensterplatz', 'flight']],
   [/^(?:rail|train) travel$/u, ['Train travel', 'Bahnreisen', 'flight']],
@@ -51,9 +52,11 @@ function knownDetail(fact: string, kind: string | undefined): Detail | undefined
 }
 
 // Accept the wallet's closed facts or their projected forms. Only fixed, translated labels reach the pill.
-export function factLabel(fact: string, kind: string | undefined, language: 'en' | 'de') {
+export function factLabel(fact: string, kind: string | undefined, language: 'en' | 'de', exactFallback = false) {
   const normalized = fact.normalize('NFKC').trim().replace(/[.!]$/u, '').toLowerCase();
   const fallback = kind && Object.hasOwn(kindLabels, kind) ? kindLabels[kind as keyof typeof kindLabels] : kindLabels.private;
-  const detail = knownDetail(normalized, kind) ?? fallback;
+  const known = knownDetail(normalized, kind);
+  if (!known && exactFallback && fact) return { text: fact, symbol: fallback[2] };
+  const detail = known ?? fallback;
   return { text: detail[language === 'de' ? 1 : 0], symbol: detail[2] };
 }

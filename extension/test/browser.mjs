@@ -39,7 +39,7 @@ let flows = 0;
 let context;
 let worker;
 let base;
-const artifacts = resolve(dir, 'test/artifacts');
+const artifacts = process.env.BLEIB_ARTIFACTS || resolve(dir, 'test/artifacts');
 
 async function start() {
   execFileSync('npm', ['run', 'build'], { cwd: walletDir, stdio: 'inherit' });
@@ -94,7 +94,7 @@ async function screenshot(page, locale, color, name, selector = 'aside .card') {
 }
 
 async function expectPills(page, texts, symbols) {
-  assert.deepEqual(await page.locator('aside .pill').allTextContents(), texts);
+  assert.deepEqual(await page.locator('aside .pill > span').allTextContents(), texts);
   assert.deepEqual(await page.locator('aside .pill svg').evaluateAll(images => images.map(image => [
     image.dataset.symbol, image.getAttribute('aria-hidden'), image.getAttribute('focusable'),
     image.getAttribute('viewBox'), image.querySelectorAll('path').length,
@@ -150,7 +150,7 @@ async function checkApproval(page, t, color) {
     observer.observe(node, { attributes: true, attributeFilter: ['class'] });
   });
   await check.press('Enter');
-  await page.getByRole('heading', { name: t.share('Claude') }).waitFor();
+  await page.getByRole('button', { name: t.added, exact: true }).waitFor();
   const completion = await page.evaluate(() => window.approvalCompletion);
   assert.equal(completion.label, t.allowed);
   assert.deepEqual(completion.labels, ['true', null]);
@@ -357,6 +357,23 @@ async function fill(t, site, width, color, textarea = false, abandon = false) {
   flows++;
 }
 
+async function seedSeatLearning() {
+  const site = 'claude';
+  const { scoped } = await browserCredentials();
+  const credential = scoped[site];
+  for (let i = 0; i < 17; i++) {
+    const offer = await daemon.wallet.quietBrowser({ action: 'quiet', site, credential, request: 'Plan a flight', language: 'en' });
+    assert.equal(offer.state, 'suggested');
+    const input = { action: 'pick', site, credential, ticket: offer.ticket, include: [0], mode: 'add' };
+    let result = await daemon.wallet.pickBrowser(input);
+    if (result.state === 'approval_required') {
+      await daemon.wallet.approve(result.grant_request_id, 'once', false);
+      result = await daemon.wallet.pickBrowser(input);
+    }
+    assert.equal(result.state, 'released');
+  }
+}
+
 async function quietFill(t, site, width, color) {
   const chat = await pageAt(url(fixturePaths[site].chat + (site === 'chatgpt' ? '?memoryOff=1&textarea=1' : '?memoryOff=1')));
   await sized(chat, width, color);
@@ -375,7 +392,8 @@ async function quietFill(t, site, width, color) {
   assert.ok(combined.startsWith(receipt.content));
   assert.equal(receipt.purpose, t.save === 'Save' ? 'Flight planning' : 'Flugplanung');
   await axe(chat, 'automatic fill and Undo', width, color, 'aside');
-  await chat.getByRole('button', { name: t.remove, exact: true }).click();
+  await chat.getByRole('button', { name: t.remove, exact: true }).waitFor();
+  await chat.getByRole('button', { name: t.undo, exact: true }).press('Enter');
   assert.equal(await editor.evaluate(el => el.value ?? el.innerText), original);
   assert.equal(await chat.evaluate(() => window.events.some(event => event.type === 'submit')), false);
   await chat.close();
@@ -436,6 +454,31 @@ async function shareOffer(t, locale, color) {
   const editor = chat.getByRole('textbox', { name: 'Message' });
   const before = (await daemon.wallet.receipts()).length;
   await editor.pressSequentially(task);
+  await expectPillsAfterRender(chat, t, locale);
+  assert.equal(await chat.getByText(t.private, { exact: true }).count(), 1);
+  assert.equal(await editor.innerText(), task);
+  assert.equal((await daemon.wallet.receipts()).length, before);
+  await axe(chat, 'share offer', 360, color, 'aside');
+  await screenshot(chat, locale, color, 'share-offer');
+  const skip = chat.getByRole('button', { name: t.skip, exact: true });
+  await skip.press('Enter');
+  await chat.getByRole('button', { name: t.use }).waitFor();
+  assert.equal(await editor.innerText(), task);
+  assert.equal((await daemon.wallet.receipts()).length, before);
+  await chat.reload();
+  await chat.getByRole('button', { name: t.use }).waitFor();
+  await editor.pressSequentially(task);
+  await expectPillsAfterRender(chat, t, locale);
+  const vegan = locale === 'en-US' ? 'Remove Vegetarian' : 'Vegan entfernen';
+  await chat.getByRole('button', { name: vegan, exact: true }).press('Enter');
+  await expectPills(chat, [locale === 'en-US' ? 'Aisle seat' : 'Gangplatz'], ['flight']);
+  const preview = chat.locator('aside summary');
+  await preview.press('Enter');
+  const exact = await chat.locator('aside pre').innerText();
+  await axe(chat, 'exact draft text after removing a pill', 360, color, 'aside');
+  await preview.press('Enter');
+  const add = chat.getByRole('button', { name: t.add, exact: true });
+  await add.press('Enter');
   const approval = await clickNew(chat, () => chat.getByRole('button', { name: t.approval }).click());
   await unlockOwner(approval, t);
   await approval.getByRole('button', { name: t.owner.allow, exact: true }).click();
@@ -443,28 +486,15 @@ async function shareOffer(t, locale, color) {
   await approval.close();
   await chat.bringToFront();
   await checkApproval(chat, t, color);
-  await expectPills(chat, locale === 'en-US' ? ['Aisle seat', 'Vegetarian'] : ['Gangplatz', 'Vegan'], ['flight', 'eco']);
-  assert.equal(await chat.getByText(t.private, { exact: true }).count(), 1);
-  assert.equal(await chat.getByRole('button', { name: t.allowed, exact: true }).count(), 0);
-  assert.equal(await editor.innerText(), task);
-  assert.equal((await daemon.wallet.receipts()).length, before);
-  await axe(chat, 'share offer', 360, color, 'aside');
-  await screenshot(chat, locale, color, 'share-offer');
-  const preview = chat.locator('aside summary');
-  await preview.press('Enter');
-  const exact = await chat.locator('aside pre').innerText();
-  await axe(chat, 'exact draft text', 360, color, 'aside');
-  await preview.press('Enter');
-  const action = chat.locator('button.complete-action');
-  const pressed = await pressAction(chat.getByRole('button', { name: t.add, exact: true }), color);
-  await expectCompletion(chat, action, t.add, t.added, color, pressed);
+  const completed = chat.getByRole('button', { name: t.added, exact: true });
+  assert.equal(await completed.locator('.tick path').getAttribute('pathLength'), '1');
   assert.equal((await daemon.wallet.receipts()).length, before + 1);
   const [receipt] = await daemon.wallet.receipts();
   assert.equal(receipt.content, exact);
   assert.equal(receipt.purpose, locale === 'en-US' ? 'Lisbon weekend' : 'Wochenende in Lissabon');
   assert.equal(await editor.innerText(), receipt.content + '\n' + task);
   await axe(chat, 'share added card', 360, color, 'aside');
-  await action.blur();
+  await completed.blur();
   await screenshot(chat, locale, color, 'added');
   await editor.press('Control+End');
   await editor.pressSequentially(' please');
@@ -477,6 +507,11 @@ async function shareOffer(t, locale, color) {
   flows++;
 }
 
+async function expectPillsAfterRender(page, t, locale) {
+  await page.getByRole('heading', { name: t.share('Claude') }).waitFor();
+  await expectPills(page, locale === 'en-US' ? ['Aisle seat', 'Vegetarian'] : ['Gangplatz', 'Vegan'], ['flight', 'eco']);
+}
+
 async function failedReceipt(t) {
   const chat = await pageAt(url(fixturePaths.claude.chat));
   await chat.getByRole('button', { name: t.use }).waitFor();
@@ -484,9 +519,10 @@ async function failedReceipt(t) {
   const before = await daemon.wallet.verifyReceipts();
   failReceipt = true;
   try {
-    await editor.pressSequentially('Plan a flight');
+    await editor.pressSequentially('Plan a weekend in Lisbon');
+    await chat.getByRole('button', { name: t.add, exact: true }).click();
     await chat.getByText('bleib couldn’t finish this step.', { exact: true }).waitFor();
-    assert.equal(await editor.innerText(), 'Plan a flight');
+    assert.equal(await editor.innerText(), 'Plan a weekend in Lisbon');
     assert.equal((await daemon.wallet.ownerStatus()).unlocked, false);
   } finally {
     failReceipt = false;
@@ -539,8 +575,8 @@ async function withdrawDuringFill(t, options) {
   let resume;
   const observed = new Promise(resolve => { observe = resolve; });
   const wait = new Promise(resolve => { resume = resolve; });
-  const release = daemon.wallet.releaseBrowser;
-  daemon.wallet.releaseBrowser = async input => {
+  const release = daemon.wallet.pickBrowser;
+  daemon.wallet.pickBrowser = async input => {
     const result = await release.call(daemon.wallet, input);
     observe(result.state);
     await wait;
@@ -556,7 +592,7 @@ async function withdrawDuringFill(t, options) {
   } finally {
     timeout.abort();
     resume();
-    daemon.wallet.releaseBrowser = release;
+    daemon.wallet.pickBrowser = release;
   }
   return chat;
 }
@@ -815,6 +851,10 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await picker.waitFor();
   await control(de ? 'Alles löschen' : 'Delete everything').waitFor();
   await photo('settings');
+  await page.locator('.disclosure-row > summary').filter({ hasText: de ? 'Vorschläge' : 'Suggestions' }).press('Enter');
+  await page.getByText(de ? 'bleib lernt auf diesem Gerät aus deinen Entscheidungen.' : 'bleib learns from your choices on this device.').waitFor();
+  await control(de ? 'Gelerntes zurücksetzen' : 'Reset what bleib learned').press('Enter');
+  await control(de ? 'Zurückgesetzt' : 'Reset').waitFor();
   await page.locator('.disclosure-row > summary').filter({ hasText: t.withdraw }).press('Enter');
   await page.locator('.disclosure-body').getByRole('button', { name: t.withdraw, exact: true }).waitFor();
   await axe(page, 'owner settings', 360, 'dark');
@@ -844,13 +884,17 @@ async function ownerOnlyScreens(t, locale, options) {
   await ownerScreens(t, locale, options);
 }
 
-async function securityFixtures(t, locale) {
-  const saved = await worker.evaluate(async () => {
+async function browserCredentials() {
+  return worker.evaluate(async () => {
     const db = await new Promise((resolve, reject) => { const open = indexedDB.open('bleib-extension-connection', 1); open.onsuccess = () => resolve(open.result); open.onerror = () => reject(open.error); });
     const scoped = await new Promise(resolve => { const request = db.transaction('providers').objectStore('providers').get('current'); request.onsuccess = () => resolve(request.result); });
     db.close();
     return { local: await chrome.storage.local.get(), session: await chrome.storage.session.get('providerCredentials'), scoped };
   });
+}
+
+async function securityFixtures(t, locale) {
+  const saved = await browserCredentials();
   assert.equal(saved.local.credential, undefined);
   assert.equal(saved.session.providerCredentials, undefined);
   assert.deepEqual(Object.keys(saved.scoped).sort(), ['chatgpt', 'claude', 'gemini']);
@@ -891,12 +935,16 @@ async function securityFixtures(t, locale) {
   await daemon.wallet.edit(entry.id, entry.version, { title: 'Reviewed provider import', body: injection, kind: 'preferences', sensitive: true, ownerOnly: false });
   const target = await pageAt(url(fixturePaths.claude.chat));
   await target.getByRole('button', { name: t.use }).waitFor();
-  await target.getByRole('textbox', { name: 'Message' }).pressSequentially('Plan a flight');
+  const chooser = await clickNew(target, () => target.getByRole('button', { name: t.use }).click());
+  await chooser.getByRole('textbox').fill('Plan a flight');
+  const manualPreview = chooser.getByRole('button', { name: t.preview, exact: true });
+  await manualPreview.click();
   for (let attempt = 0; attempt < 30 && !(await daemon.wallet.receipts())[0]?.skipped?.length; attempt++) await setTimeout(200);
+  await chooser.close();
   const [withheld] = await daemon.wallet.receipts();
   assert.equal(withheld.content, '');
   assert.equal(withheld.skipped[0].reason, 'unsafe_fact');
-  assert.equal(await target.getByRole('textbox', { name: 'Message' }).innerText(), 'Plan a flight');
+  assert.equal((await target.getByRole('textbox', { name: 'Message' }).innerText()).trim(), '');
   const current = await daemon.wallet.entry(entry.id);
   await daemon.wallet.edit(entry.id, current.version, { title: current.title, body: injection, kind: 'preferences', sensitive: true, ownerOnly: true });
   await target.close();
@@ -1032,6 +1080,7 @@ try {
       const index = (width === 1280 ? 2 : 0) + (color === 'dark' ? 1 : 0);
       const fillSite = ['claude', 'gemini', 'chatgpt', 'claude'][index];
       await fill(t, fillSite, width, color, index === 2, index === 3);
+      if (index === 0) await seedSeatLearning();
       await quietFill(t, fillSite, width, color);
       for (const site of Object.keys(fixturePaths)) await importMemory(t, site, width, color, locale === 'en-US' && index === 0);
       await paused(t, width, color);

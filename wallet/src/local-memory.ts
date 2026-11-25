@@ -1,4 +1,4 @@
-import type { Kind } from './domain.js';
+import type { CaptureSlot, Kind } from './domain.js';
 
 export const cleanFact = (text: string) => text.normalize('NFKC').trim().replace(/\s+/gu, ' ').replace(/[.!]$/, '').toLowerCase();
 
@@ -47,7 +47,7 @@ function ordinaryPreference(content: string) {
   return ordinaryValues.test(value) || /^(?:my (?:preferred|favorite|favourite) tea is (?:jasmine|mint|oolong|saffron|cardamom)|i(?: am|['’]m) (?:a )?(?:vegetarian|vegan)|ich (?:bin|esse) (?:vegetarier(?:in)?|veganer(?:in)?|vegetarisch|vegan))[.!]?$/iu.test(content);
 }
 
-export function assessFact(content: string): { kind: Kind; automatic: boolean; slot?: string } {
+export function assessFact(content: string): { kind: Kind; automatic: boolean; slot?: CaptureSlot } {
   if (content.length > 240 || /[\p{Cc}\p{Cf}]/u.test(content)) return { kind: 'private', automatic: false };
   if (residence.test(content)) return { kind: 'location', automatic: false, slot: 'residence' };
   const automatic = !sensitive.test(content) && !transient.test(content) &&

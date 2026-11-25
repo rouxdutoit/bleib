@@ -36,6 +36,7 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('delete-all'), confirmation, passphrase }),
   z.strictObject({ action: z.literal('proposals'), offset }),
   z.strictObject({ action: z.literal('review-seen') }),
+  z.strictObject({ action: z.literal('reset-picker') }),
   z.strictObject({ action: z.literal('keep-all') }),
   z.strictObject({ action: z.literal('decide-proposal'), id, choice: z.enum(['save', 'dismiss']),
     share: z.boolean().optional(), edit: z.strictObject({ title, content: body, kind: kindSchema }).optional() }),
@@ -133,6 +134,7 @@ export async function runOwner(wallet: Wallet, connections: BrowserConnections, 
 
   switch (cmd.action) {
     case 'lock': return wallet.lock(allowed);
+    case 'reset-picker': return wallet.resetPicker(allowed);
     case 'entries': return page(await wallet.entries(allowed), cmd.offset);
     case 'entry': return wallet.entry(cmd.id, allowed);
     case 'edit': return wallet.edit(cmd.id, cmd.version, cmd, allowed);

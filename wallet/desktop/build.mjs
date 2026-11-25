@@ -1,4 +1,7 @@
-import { cp, mkdir, writeFile, chmod, rm } from 'node:fs/promises';
+import { cp, mkdir, writeFile, chmod, rm, readdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +18,14 @@ const app = platform === 'darwin' ? join(root, 'bleib.app/Contents') : join(root
 const resources = platform === 'darwin' ? join(app, 'Resources') : join(app, 'resources');
 await mkdir(resources, { recursive: true });
 await cp(join(wallet, 'dist'), join(resources, 'dist'), { recursive: true });
+const pickAssets = join(wallet, 'picker');
+for (const line of (await readFile(join(pickAssets, 'SHA256SUMS'), 'utf8')).trim().split('\n')) {
+  const [expected, name] = line.split(/\s+/u);
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(join(pickAssets, name))) hash.update(chunk);
+  if (hash.digest('hex') !== expected) throw new Error(`Picker checksum did not match for ${name}.`);
+}
+await cp(join(wallet, 'picker'), join(resources, 'picker'), { recursive: true });
 const extension = resolve(wallet, '../extension');
 execFileSync('npm', ['run', 'build'], { cwd: extension, stdio: 'inherit' });
 const ownerAssets = join(resources, 'owner');
@@ -26,6 +37,13 @@ await cp(join(extension, 'dist/chrome/owner-icons'), join(ownerAssets, 'owner-ic
 await cp(join(wallet, 'package.json'), join(resources, 'package.json'));
 await cp(join(wallet, 'package-lock.json'), join(resources, 'package-lock.json'));
 execFileSync('npm', ['ci', '--omit=dev', '--ignore-scripts'], { cwd: resources, stdio: 'inherit' });
+const binaries = join(resources, 'node_modules/onnxruntime-node/bin/napi-v6');
+for (const target of await readdir(binaries)) {
+  if (target !== platform) await rm(join(binaries, target), { recursive: true });
+}
+for (const architecture of await readdir(join(binaries, platform))) {
+  if (architecture !== process.arch) await rm(join(binaries, platform, architecture), { recursive: true });
+}
 await cp(process.execPath, join(resources, 'node'));
 await chmod(join(resources, 'node'), 0o755);
 const launcher = `#!/bin/sh\nBLEIB_DESKTOP_RESOURCES="$(CDPATH= cd -- "$(dirname -- "$0")/${platform === 'darwin' ? '../Resources' : 'resources'}" && pwd)"\nexport BLEIB_DESKTOP_RESOURCES\n${chrome ? `BLEIB_CHROME_EXTENSION_ID='${chrome}'\nexport BLEIB_CHROME_EXTENSION_ID\n` : ''}exec "$BLEIB_DESKTOP_RESOURCES/node" "$BLEIB_DESKTOP_RESOURCES/dist/cli.js" desktop\n`;

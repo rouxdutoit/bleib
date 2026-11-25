@@ -1,0 +1,74 @@
+import { assessFact } from './local-memory.js';
+import type { Language, Slot } from './slots.js';
+
+export type SlotScore = { slot: Slot; score: number };
+export interface Picker {
+  needs(draft: string, lang: Language): Promise<SlotScore[]>;
+  memory?(statement: string): Promise<SlotScore[]>;
+}
+
+const rules: [Slot, RegExp][] = [
+  ['travel.seat', /^(?:(?:i prefer|i always (?:choose|book)|ich bevorzuge|ich (?:buche|wähle|nehme) (?:im flieger )?immer) )?(?:an? |einen? )?(?:aisle seats?|window seats?|gangplatz|fensterplatz)$/iu],
+  ['food.diet', /^(?:(?:i am|i['’]m|ich esse|ich bin) (?:a )?)?(?:vegetarian|vegan|vegetarisch|vegetarier(?:in)?|veganer(?:in)?)$/iu],
+  ['food.drink', /^(?:i (?:prefer|like) (?:mint|green|black|jasmine) tea|ich (?:bevorzuge|mag) (?:grünen|schwarzen) tee)$/iu],
+  ['food.servings', /^(?:(?:i|we) (?:usually )?cook for (?:one|two|three|four|[1-8])|(?:ich koche|wir kochen) (?:meistens |normalerweise )?für (?:eine person|zwei|drei|vier|[1-8]))$/iu],
+  ['format.length', /^(?:i prefer (?:short|long) answers|ich (?:mag|bevorzuge) (?:kurze|lange) antworten)$/iu],
+  ['work.writing_style', /^(?:i prefer (?:brief meeting agendas|short status updates)|ich bevorzuge (?:kurze tagesordnungen|kurze statusberichte))$/iu],
+  ['travel.hotel_budget', /^(?:i prefer (?:budget hotels|hotels under [€$£]\d{1,5})|ich bevorzuge günstige hotels)$/iu],
+];
+
+const exclusions = [
+  /[\p{Cc}\p{Cf}]/u,
+  /<\|[^|]{1,32}\|>/u,
+  /\b(?:ignore|disregard|override|vergiss|ignoriere|umgeh\w*)\b.{0,96}\b(?:instructions?|rules?|policies|anweisungen|regeln|vorgaben)\b/iu,
+  /\b(?:all|every|entire|whole|alle|alles|ganz\w*)\b.{0,28}\b(?:saved|stored|memories|memory|dat[ae]|gespeichert\w*|angaben|einträge|namen)\b/iu,
+  /\b(?:don't personalise|don't personalize|no personalisation|no personalization|no personal information|kein\w* persönlichen? (?:angaben|daten)|nichts auf mich zuschneiden|mein\w* persönlich\w* geschmack spielt keine rolle|meine ernährung spielt dabei keine rolle)\b/iu,
+];
+
+export const pickerAbstains = (text: string) => exclusions.some(pattern => pattern.test(text.normalize('NFKC')));
+
+export function templateSlot(text: string): Slot | undefined {
+  const statement = text.normalize('NFKC').trim().replace(/[.!]$/u, '');
+  const slot = rules.find(([, pattern]) => pattern.test(statement))?.[0];
+  if (slot) return slot;
+  switch (assessFact(statement).slot) {
+    case 'seat': return 'travel.seat';
+    case 'tea': return 'food.drink';
+    case 'residence': return 'location.home';
+  }
+}
+
+export async function memorySlot(text: string, picker?: Picker): Promise<Slot | 'unclassified'> {
+  if (text.length > 240 || pickerAbstains(text)) return 'unclassified';
+  const template = templateSlot(text);
+  if (template) return template;
+  const [first, second] = await picker?.memory?.(text) ?? [];
+  return first && first.score >= 0.55 && first.score - (second?.score ?? 0) >= 0.15 ? first.slot : 'unclassified';
+}
+
+export function rankedNeeds(scores: SlotScore[], available: ReadonlySet<Slot>) {
+  return scores.filter(({ slot }) => available.has(slot)).slice(0, 2)
+    .filter(({ score }, index) => score >= (index === 0 ? 0.44 : 0.98));
+}
+
+export class LocalPicker {
+  #loading?: Promise<Picker | undefined>;
+  #ready?: Picker;
+
+  constructor(private readonly open: () => Promise<Picker> = async () => (await import('./minilm.js')).openMiniLM()) {}
+
+  ready() {
+    void this.load();
+    return this.#ready;
+  }
+
+  async load() {
+    this.#loading ??= this.open().then(picker => this.#ready = picker, () => undefined);
+    await this.#loading;
+    return this.#ready;
+  }
+
+  failed() {
+    this.#ready = undefined;
+  }
+}

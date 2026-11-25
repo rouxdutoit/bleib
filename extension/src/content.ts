@@ -5,7 +5,7 @@ import { TypedDraft } from './typed-draft';
 import { candidateFact } from './detect';
 import { actions, button, element } from './elements';
 import { draft, emptyDraft, prependDraft, undoPrefix } from './insert';
-import { fromExtension, reply, reportUrl, send } from './messages';
+import { fromExtension, reply, reportUrl, send, type Reply } from './messages';
 import { isMemorySettings, memoryGuide, memoryState } from './memory-guide';
 import { onConsentWithdrawn, providerTextAccess } from './provider-consent';
 import { destination, memories, providers, surface } from './providers';
@@ -42,6 +42,7 @@ function initialize(signal: AbortSignal) {
   let observedMemory: ReturnType<typeof memoryState> | undefined;
   let lastCapture = '';
   let awaitingDraft = false;
+  let activeOffer: { ticket: string; at: string } | undefined;
 
   const request = (action: string, values: Record<string, unknown> = {}) =>
     signal.aborted ? Promise.resolve(reply('consent_required')) : send({ action, href: location.href, ...values });
@@ -53,6 +54,9 @@ function initialize(signal: AbortSignal) {
   }
 
   function resting() {
+    const offer = activeOffer;
+    activeOffer = undefined;
+    if (offer?.at === location.href) void request('quiet-choice', { ticket: offer.ticket, mode: 'cancel', include: [] });
     awaitingDraft = false;
     const route = destination(href);
     if (route && (importCount !== undefined || isMemorySettings(route))) {
@@ -175,61 +179,84 @@ function initialize(signal: AbortSignal) {
     return route && ['/', '/new', '/new/', '/app', '/app/'].includes(route.path) ? route : undefined;
   };
 
-  async function quietFill(editor: HTMLElement, original: string, at: string, check?: HTMLButtonElement) {
+  async function quietFill(editor: HTMLElement, original: string, at: string) {
     const route = newChat();
     if (filled || !route || original === attempted || original.length < 3 || original.length > 500) return;
     attempted = original;
     const result = await request('quiet-fill', { request: original, language });
-    if (await providerTextAccess(route.site) !== 'allowed') {
+    if (await providerTextAccess(route.site) !== 'allowed' || !sameDraft(editor, original, at)) {
       if (attempted === original) attempted = '';
+      if (result.ticket && location.href === at && !signal.aborted) {
+        void request('quiet-choice', { ticket: result.ticket, mode: 'cancel', include: [] });
+      }
       return;
     }
-    if (!sameDraft(editor, original, at)) return;
-    if (result.state === 'approval_required' && result.grant_request_id) {
-      awaitingDraft = true;
-      if (check?.dataset.approval === result.grant_request_id) return;
-      const recheck = completeButton(copy.check, copy.allowed, async () => {
-        if (!sameDraft(editor, original, at)) return resting();
-        attempted = '';
-        await quietFill(editor, original, at, recheck);
-      });
-      recheck.dataset.approval = result.grant_request_id;
-      controls.replaceChildren(card(copy.reviewNeeded, actions(
-        button(copy.request, async () => { await request('approval', { id: result.grant_request_id }); }), recheck)));
-      if (check) recheck.focus();
-    } else if (result.state === 'preview' && result.ticket && result.content && result.kinds) {
+    if (result.state === 'suggested' && result.ticket && result.pills?.length) {
       const ticket = result.ticket;
-      const add = () => addToDraft(editor, original, at, ticket);
+      activeOffer = { ticket, at };
+      const choose = (mode: string, include: number[] = []) => request('quiet-choice', { ticket, include, mode });
+      const dismiss = async () => {
+        activeOffer = undefined;
+        await choose('dismiss');
+        if (sameDraft(editor, original, at)) { resting(); editor.focus(); }
+      };
+      const release = async (include: number[], automatic = false) => {
+        if (!sameDraft(editor, original, at)) { resting(); return; }
+        const outcome = await choose(automatic ? 'automatic' : 'add', include);
+        if (await providerTextAccess(route.site) !== 'allowed' || !sameDraft(editor, original, at)) return;
+        return outcome;
+      };
       if (result.automatic) {
-        const remove = await add();
-        if (remove) controls.replaceChildren(addedCard(remove, true));
-        return;
+        const outcome = await release(result.pills.map(item => item.index), true);
+        if (!outcome) return;
+        if (outcome.state === 'released') {
+          const remove = insertChoice(editor, original, outcome);
+          if (remove) controls.replaceChildren(addedCard(remove, true));
+          return;
+        }
       }
-      if (check) {
-        complete(check);
-        await waitForCompletion(check);
-        if (!check.isConnected || !sameDraft(editor, original, at)) return;
-      }
+      const offer = shareCard(providers[route.site].name, result.pills, result.privateKinds ?? [], async include => {
+        const outcome = await release(include);
+        if (!outcome) return;
+        if (outcome.state === 'approval_required' && outcome.grant_request_id) {
+          showApproval(outcome.grant_request_id, () => release(include), reply => {
+            if (!sameDraft(editor, original, at)) return;
+            const remove = insertChoice(editor, original, reply);
+            if (!remove) return;
+            controls.replaceChildren(offer.card);
+            offer.done(remove);
+            offer.control.focus();
+          }, dismiss);
+          return;
+        }
+        return insertChoice(editor, original, outcome);
+      }, index => { void choose('remove', [index]); }, () => { void dismiss(); });
       awaitingDraft = true;
-      const offer = shareCard(providers[route.site].name, result.content, result.kinds, add);
-      controls.replaceChildren(offer);
-      if (check) offer.querySelector('button')?.focus();
+      controls.replaceChildren(offer.card);
     } else if (['locked', 'unpaired', 'offline', 'host_missing'].includes(result.state)) {
       show(statusText(result.state), button(copy.wallet, async () => { await request('wallet'); }));
-    } else if (check) {
-      show(statusText(result.state), button(copy.use, manualFill));
     }
   }
 
-  async function addToDraft(editor: HTMLElement, original: string, at: string, ticket: string) {
-    if (!sameDraft(editor, original, at)) {
-      resting();
-      return;
-    }
-    const result = await request('quiet-release', { ticket });
-    const route = destination(at);
-    if (!route || await providerTextAccess(route.site) !== 'allowed' || !sameDraft(editor, original, at)) return;
+  function showApproval(id: string, recheck: () => Promise<Reply | undefined>,
+    insert: (result: Reply) => void, dismiss: () => Promise<void>) {
+    const check = completeButton(copy.check, copy.allowed, async () => {
+      const result = await recheck();
+      if (!result || !check.isConnected || result.state === 'approval_required') return;
+      if (result.state !== 'released') { show(statusText(result.state)); return; }
+      complete(check);
+      await waitForCompletion(check);
+      if (!check.isConnected) return;
+      insert(result);
+    });
+    controls.replaceChildren(card(copy.reviewNeeded, actions(
+      button(copy.request, async () => { await request('approval', { id }); }), check, button(copy.notNow, dismiss))));
+    controls.querySelector<HTMLButtonElement>('button')?.focus();
+  }
+
+  function insertChoice(editor: HTMLElement, original: string, result: Reply) {
     awaitingDraft = false;
+    activeOffer = undefined;
     if (result.state !== 'released' || !result.content) {
       show(statusText(result.state));
       return;

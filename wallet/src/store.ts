@@ -7,6 +7,7 @@ import { parseBackup, type BackupContents } from './backup-records.js';
 import { generateIdentity, identityToRecipient, journalKey, parseEnvelope, seal, unseal, unwrapIdentity, wrapIdentity } from './crypto.js';
 import { canonical, equal, secret, sha256, UserError } from './domain.js';
 import type { Rule } from './policy.js';
+import type { PickerLearning } from './picker-learning.js';
 import type { Agent, Approval, Entry, Grant, Pairing, Proposal, Receipt, MemoryChange, Kind } from './domain.js';
 
 export const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT';
@@ -185,6 +186,7 @@ interface Change {
   memoryChanges?: MemoryChange[];
   reviewShownAt?: number;
   privateKinds?: Kind[];
+  pickerLearning?: PickerLearning;
 }
 interface Transaction { sequence: number; previous: string | null; change: Change; receiptCheckpoint?: true }
 
@@ -224,6 +226,7 @@ export class Store {
   readonly memoryChanges = new Map<string, MemoryChange>();
   reviewShownAt = 0;
   privateKinds = new Set<Kind>();
+  pickerLearning: PickerLearning = {};
   lastReceipt: string | null = null;
   #proposalEntries = new Map<string, string>();
   #deleted = new Map<string, { entries: Entry[]; expires: number }>();
@@ -279,8 +282,8 @@ export class Store {
     const target = new Store(directory, identity, envelope.recipient);
     try {
       for (const { entry, markdown } of entries) {
-        const { sourceId, kind, title, sensitive, ownerOnly, slot } = entry;
-        const restored = await target.putEntry({ sourceId, kind, title, sensitive, ownerOnly, slot,
+        const { sourceId, kind, title, sensitive, ownerOnly, slot, captureSlot } = entry;
+        const restored = await target.putEntry({ sourceId, kind, title, sensitive, ownerOnly, slot, captureSlot,
           id: entry.id, version: entry.version }, markdown);
         await target.commit({ entries: [restored] });
       }
@@ -461,6 +464,7 @@ export class Store {
     for (const approval of change.approvals ?? []) this.approvals.set(approval.id, approval);
     for (const event of change.memoryChanges ?? []) this.memoryChanges.set(event.id, event);
     if (change.privateKinds) this.privateKinds = new Set(change.privateKinds);
+    if (change.pickerLearning) this.pickerLearning = change.pickerLearning;
     if (change.reviewShownAt !== undefined) this.reviewShownAt = change.reviewShownAt;
     for (const proposal of change.proposals ?? []) {
       this.proposals.set(proposal.id, proposal);
@@ -558,7 +562,7 @@ export class Store {
       proposals, proposalEntries: [...this.#proposalEntries].filter(([, entryId]) => !remove.has(entryId))
         .map(([proposalId, entryId]) => ({ proposalId, entryId })),
       memoryChanges: [...this.memoryChanges.values()].filter(event => !remove.has(event.entry.id) && !remove.has(event.previous?.id ?? '')),
-      receipts: [...this.receipts.values()], reviewShownAt: this.reviewShownAt, privateKinds: [...this.privateKinds],
+      receipts: [...this.receipts.values()], pickerLearning: this.pickerLearning, reviewShownAt: this.reviewShownAt, privateKinds: [...this.privateKinds],
     } satisfies Change;
   }
 
@@ -581,11 +585,11 @@ export class Store {
       entryFileName.test(file) && !keep.has(file) && !remove.has(entryFileId(file)));
   }
 
-  async purgeDeletions(now: number) {
+  async purgeDeletions(now: number, compact = false) {
     const remove = this.deletionsDue(now);
     const change = this.snapshot(remove);
     const removeFiles = await this.obsoleteEntryFiles(change.entries, remove);
-    if (!remove.size && !removeFiles.length) return;
+    if (!compact && !remove.size && !removeFiles.length) return;
     await this.verifyReceipts();
     const state = { directory: `journal-${randomUUID()}`, remove: [...remove], removeFiles };
     const target = new Store(this.home, this.identity, this.recipient);

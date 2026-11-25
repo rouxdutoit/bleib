@@ -99,6 +99,16 @@ button:disabled, button[aria-busy="true"]:not(.done) { cursor: wait; opacity: .6
 .draft-preview summary { min-block-size: 44px; padding-block: 11px; cursor: pointer; }
 .draft-preview pre { margin-block-start: 6px; }
 .share-details { min-block-size: 44px; }
+.pill .remove-pill {
+  flex: none;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  margin-inline-end: -5px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.pill .remove-pill:hover { background: var(--line); }
 .save-details { justify-content: space-between; }
 .memory-steps { margin: 0; padding-inline-start: 1.4rem; }
 .memory-steps li + li { margin-block-start: 4px; }

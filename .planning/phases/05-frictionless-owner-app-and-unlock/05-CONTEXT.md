@@ -12,6 +12,13 @@ The 25 November 2026 landing-page spec and passkey research guide this phase. Th
 - An age backup uses the same identity and verifies decryption before success. Archives are capped at 32 MiB. Restore uses the recovery kit and backup on a fresh wallet. It preserves active memories, receipts, privacy choices, rules and pending review. Tool and browser credentials are issued anew.
 - EN and DE follow the browser or desktop locale with an override. Use clear labels, visible focus, text-only handling for provider data, responsive cards and reduced motion.
 
+## Suggest first
+
+- The wallet daemon loads the Q2 MiniLM encoder and its two int8 classifiers from bundled files on first use. The keyword picker covers startup and inference failures. The narrow weekend and dinner examples have deterministic rules.
+- A memory gets a slot from a template or from the save classifier. A statement without a clear match stays unclassified. The wider categories used for suggestions are separate from the existing replacement rules for a captured preference.
+- A new chat offers up to two details. A protected detail shows its kind and asks first. The owner app shows the exact text when asking for approval. The person can remove either pill, decline the offer, or add the selection after any required approval.
+- The encrypted wallet keeps counts of added, removed and declined suggestions. Only explicit choices at a model score can qualify that score for automatic use. An offer can be added automatically when every pill qualifies and the person has enabled Automatic for that AI. Reset clears the counts and compacts the journal. The existing Undo removes the line from the draft after a quiet addition.
+
 ## Deferred
 
-Passkey enrollment and fallback are step 2. A passkey confirmation tied to the exact sensitive action is step 3. Two-device recovery qualification, lost-device recovery and credential revocation are step 4. Release acceptance also includes Developer ID signing, Keychain caller binding, native Firefox on each supported platform, sandboxed browser packages and live provider layouts. Windows packaging and Safari remain outside step 1. The Q2 model and broader keyword-selection changes are deferred. Browser profile names are unavailable to the shipped extension, so connection requests use the browser name and a matching code.
+Passkey enrollment and fallback are step 2. A passkey confirmation tied to the exact sensitive action is step 3. Two-device recovery qualification, lost-device recovery and credential revocation are step 4. Release acceptance also includes Developer ID signing, Keychain caller binding, native Firefox on each supported platform, sandboxed browser packages and live provider layouts. Windows packaging and Safari remain outside step 1. Browser profile names are unavailable to the shipped extension, so connection requests use the browser name and a matching code.

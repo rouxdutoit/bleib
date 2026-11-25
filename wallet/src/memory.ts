@@ -171,17 +171,24 @@ const dateExpired = (input: unknown, now: number, endOfDay = false) => {
   return !Number.isFinite(parsed) || parsed < now;
 };
 
+export async function activeMemory(store: Store, entry: Entry, now: number) {
+  if (entry.ownerOnly || entry.supersededBy) return;
+  const { body, metadata } = splitMarkdown(await store.readEntry(entry));
+  if (metadata.lifecycle === 'archived' || metadata.lifecycle === 'stale' ||
+      dateExpired(metadata.valid_until, now, true) || dateExpired(metadata.expires, now) ||
+      (metadata.valid_from !== undefined &&
+       (!Number.isFinite(Date.parse(String(metadata.valid_from))) || Date.parse(String(metadata.valid_from)) > now))) return;
+  return body;
+}
+
 export async function project(store: Store, ask: Ask, now: number): Promise<Preview> {
   const query = words(ask.question || ask.purpose);
   const terms = [...new Set(query.filter(word => word.length > 1 && !stopWords.has(word)))];
   const matching = new Map<Kind, { entry: Entry; line: string; score: number }>();
   for (const entry of store.entries.values()) {
     if (entry.ownerOnly || entry.supersededBy || !ask.kinds.includes(entry.kind)) continue;
-    const { body, metadata } = splitMarkdown(await store.readEntry(entry));
-    if (metadata.lifecycle === 'archived' || metadata.lifecycle === 'stale' ||
-        dateExpired(metadata.valid_until, now, true) || dateExpired(metadata.expires, now) ||
-        (metadata.valid_from !== undefined &&
-         (!Number.isFinite(Date.parse(String(metadata.valid_from))) || Date.parse(String(metadata.valid_from)) > now))) continue;
+    const body = await activeMemory(store, entry, now);
+    if (body === undefined) continue;
     let fence = '';
     for (const raw of body.split(/\r?\n/)) {
       const trimmed = raw.trim();

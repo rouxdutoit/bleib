@@ -1,10 +1,12 @@
 import { drawTick, mark, materialSymbol } from './card-icons';
 import { copy, language } from './copy';
 import { actions, button, element } from './elements';
+import { isSlot, slotLabels } from '../../wallet/src/slots';
+import type { SuggestedPill } from './messages';
 import { factLabel } from './fact-labels';
 
-export function pill(fact: string, kind?: string) {
-  const detail = factLabel(fact, kind, language);
+export function pill(fact: string, kind?: string, explicit?: { text: string; symbol: ReturnType<typeof factLabel>['symbol'] }) {
+  const detail = explicit ?? factLabel(fact, kind, language);
   const node = element('span', '', 'pill');
   const icon = materialSymbol(detail.symbol);
   icon.classList.add('symbol');
@@ -74,25 +76,74 @@ function aboutMeChip(remove: () => void) {
   return chip;
 }
 
-export function shareCard(name: string, content: string, kinds: string[], add: () => Promise<(() => void) | undefined>) {
-  const details = content.slice(content.indexOf(': ') + 2).split(' · ');
-  const pills = actions(...details.map((detail, index) => pill(detail, kinds[index])));
+export function shareCard(name: string, suggestions: SuggestedPill[], privateKinds: string[],
+  add: (indices: number[]) => Promise<(() => void) | undefined>, remove: (index: number) => void, dismiss: () => void) {
+  const selected = new Map(suggestions.map(item => [item.index, item]));
+  const pills = actions();
   pills.classList.add('share-details');
-  const status = element('p', copy.privateForTask(!kinds.includes('health'), !kinds.includes('work')), 'secondary');
+  const status = element('p', '', 'secondary');
   status.setAttribute('role', 'status');
-  const control = completeButton(copy.add, copy.added, async () => {
-    const remove = await add();
-    if (!remove) return;
+  const preview = exactPreview('');
+  const skip = button(copy.notNow, dismiss);
+  const done = (remove: () => void) => {
     complete(control);
     pills.replaceChildren(aboutMeChip(remove));
     status.textContent = copy.autoAdded;
+    skip.remove();
+    preview.remove();
+  };
+  const control = completeButton(copy.add, copy.added, async () => {
+    for (const button of pills.querySelectorAll('button')) button.disabled = true;
+    skip.disabled = true;
+    try {
+      const remove = await add([...selected.keys()]);
+      if (remove) done(remove);
+    } finally {
+      for (const button of pills.querySelectorAll('button')) button.disabled = false;
+      skip.disabled = false;
+    }
   });
-  return card(copy.shareTitle(name), control, pills, status, exactPreview(content));
+  const refresh = () => {
+    const items = [...selected.values()];
+    const ordinary = items.filter(item => !item.privateDetail);
+    const visibleKinds = ordinary.map(item => item.kind);
+    const protectedKinds = [...new Set([...privateKinds, ...suggestions.filter(item => !selected.has(item.index)).map(item => item.kind)])]
+      .filter(kind => !visibleKinds.includes(kind) && !['health', 'work'].includes(kind));
+    const base = copy.privateForTask(!visibleKinds.includes('health'), !visibleKinds.includes('work'));
+    const names = new Intl.ListFormat(language).format(protectedKinds.map(kind => factLabel('', kind, language).text));
+    status.replaceChildren(element('span', base));
+    if (names) status.append(document.createTextNode(' '), element('span', copy.staysPrivate(names)));
+    control.disabled = !items.length;
+    preview.hidden = !items.length;
+    preview.querySelector('pre')!.textContent = [
+      ordinary.length ? copy.aboutMe + ': ' + ordinary.map(item => item.detail).join(' · ') : '',
+      items.some(item => item.privateDetail) ? copy.privatePreview : '',
+    ].filter(Boolean).join('\n');
+  };
+  for (const item of suggestions) {
+    const detail = factLabel(item.detail ?? '', item.kind, language, true);
+    if (item.privateDetail) detail.text = copy.asksFirst(detail.text);
+    const node = pill('', item.kind, detail);
+    if (item.slot && isSlot(item.slot)) node.title = slotLabels[item.slot][language];
+    const close = button('×', () => {
+      selected.delete(item.index);
+      node.remove();
+      refresh();
+      (pills.querySelector('button') ?? (control.disabled ? skip : control)).focus();
+      remove(item.index);
+    });
+    close.classList.add('close', 'remove-pill');
+    close.setAttribute('aria-label', copy.removeSuggestion(detail.text));
+    node.append(close);
+    pills.append(node);
+  }
+  refresh();
+  return { card: card(copy.shareTitle(name), pills, actions(control, skip), status, preview), done, control };
 }
 
 export function addedCard(remove: () => void, automatic = false) {
   const status = element('span', copy.autoAdded, 'status');
   status.setAttribute('role', 'status');
   return card(copy.aboutMe, actions(aboutMeChip(remove),
-    ...(automatic ? [element('span', copy.automatic, 'pill')] : [])), status);
+    ...(automatic ? [element('span', copy.automatic, 'pill'), button(copy.undo, remove)] : [])), status);
 }

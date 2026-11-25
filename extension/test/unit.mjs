@@ -55,11 +55,11 @@ test('local classification keeps the negative corpus out of automatic saves', ()
 });
 
 test('browser capture quietly saves only closed preferences and requests confirmation for private or uncertain statements', () => {
-  for (const note of ['I always book an aisle seat', 'I prefer hotels under $150', 'Ich bevorzuge kurze Antworten', 'I am vegetarian']) {
+  for (const note of ['I always book an aisle seat', 'I prefer budget hotels', 'Ich bevorzuge kurze Antworten', 'I cook for two', 'I am vegetarian']) {
     assert.equal(candidateFact(note), note);
     assert.equal(assessBrowserCapture(note).automatic, true);
   }
-  for (const [note, kind] of [['I have asthma', 'health'], ['Ich wohne in Berlin', 'location'], ['My salary is 3000', 'finances'],
+  for (const [note, kind] of [['I have asthma', 'health'], ['Ich wohne in Berlin', 'location'], ['My salary is 3000', 'finances'], ['I prefer hotels under $150', 'finances'],
     ['My partner is Alex', 'relationships'], ['Meine Telefonnummer ist 123', 'contact'], ['My name is Alex', 'identity'],
     ['My password is Secret', 'credentials'], ['I like something unusual', 'private']]) {
     assert.equal(candidateFact(note), note);

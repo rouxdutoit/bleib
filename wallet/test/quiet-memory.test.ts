@@ -15,14 +15,17 @@ let root: string;
 let daemon: Awaited<ReturnType<typeof startDaemon>>;
 let credential: string;
 let now: number;
-type Reply = { state: string; id: string; count: number; content: string; grant_request_id: string; request: string; code: string; url: string };
+type Reply = { state: string; id: string; count: number; content: string; grant_request_id: string; request: string; code: string; url: string; ticket: string };
 const ipc = (value: unknown) => {
   const input = value as Record<string, unknown>;
   return callBrowser(join(root, 'wallet'), { ...input, ...(typeof input.credential === 'string'
     ? { credential: browserCredential(input.credential, (input.site ?? 'chatgpt') as 'chatgpt' | 'claude' | 'gemini') } : {}) } as Parameters<typeof callBrowser>[1]) as Promise<Reply>;
 };
 const capture = (note: string) => ipc({ action: 'propose', credential, site: 'chatgpt', note });
-const quiet = (request: string, site = 'claude') => ipc({ action: 'quiet', credential, site, request });
+const quiet = async (request: string, site = 'claude') => {
+  const preview = await ipc({ action: 'preview', credential, site, ask: { question: request } });
+  return preview.state === 'preview' ? ipc({ action: 'release', credential, site, ticket: preview.ticket }) : preview;
+};
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'bleib-quiet-'));

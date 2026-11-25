@@ -36,6 +36,7 @@ async function runBrowser(wallet: Wallet, connections: BrowserConnections, req: 
     case 'wallet': value = { state: (await wallet.ownerStatus()).unlocked ? 'online' : 'locked' }; break;
     case 'review-status': value = await wallet.reviewStatus(cmd.credential); break;
     case 'quiet': value = await wallet.quietBrowser(cmd); break;
+    case 'pick': value = await wallet.pickBrowser(cmd); break;
     case 'undo-save': value = await wallet.undoCapture(cmd); break;
     case 'status': value = await wallet.browserStatus(cmd.credential); break;
     case 'propose':

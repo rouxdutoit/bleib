@@ -196,7 +196,9 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement) {
   const guides = settingsRow(copy.memory, 'person', ...sites.map(site =>
     memoryGuide(site, 'unknown', false, view.language, desktop
       ? async () => { view.report(await ownerMessage({ action: 'memory-settings', site })); } : undefined)));
-  rows.append(language, backup, file, guides);
+  const learning = settingsRow(copy.learning, 'tune', element('p', copy.learningExplain, 'secondary'),
+    actions(doneAction(view, copy.resetLearning, copy.learningReset, () => ownerCall({ action: 'reset-picker' }))));
+  rows.append(language, learning, backup, file, guides);
   stage.append(rowList(copy.data, rows));
   const access = await consent(view);
   const privacy = element('div', '', 'group-rows');

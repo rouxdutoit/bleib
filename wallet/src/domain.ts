@@ -45,6 +45,9 @@ export function destination(value: string, model?: string): Destination {
   return { value: `${match?.[1]}:${provider}`, provider, model: model?.trim() ?? null };
 }
 
+export const captureSlots = ['seat', 'tea', 'residence'] as const;
+export type CaptureSlot = (typeof captureSlots)[number];
+
 interface EntryRef { id: string; version: number }
 export interface Entry extends EntryRef {
   ownerOnly?: boolean;
@@ -55,6 +58,7 @@ export interface Entry extends EntryRef {
   sensitive: boolean;
   sourceId?: string;
   slot?: string;
+  captureSlot?: CaptureSlot;
   supersededBy?: string;
   automaticCapture?: true;
   captureAgentId?: string;
@@ -106,6 +110,7 @@ export interface Approval extends Preview {
   destination: Destination;
   ask: Ask;
   ownerTask?: string;
+  browserSuggestion?: true;
   needed: Kind[];
   request: string;
   fingerprint: string;
