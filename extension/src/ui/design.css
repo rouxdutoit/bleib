@@ -592,6 +592,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   border-block-start: var(--rule) solid var(--line);
   pointer-events: none;
 }
+.owner .text-rows > * + *::before { inset-inline-start: var(--row-inset); }
 .owner .owner-cell {
   display: flex; align-items: center; gap: var(--row-gap); width: 100%; min-block-size: var(--row-height); min-inline-size: 0;
   padding: var(--space-2) var(--row-inset); color: inherit; background: transparent; border: 0;

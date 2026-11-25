@@ -45,6 +45,7 @@ The board contains 576 captures across 59 states. It is generated locally at [ph
 | `BLEIB_AP_PRIMARY=claude npm --prefix extension run test:tour` and the Gemini equivalent | 4 first-use workflows, 32 desktop checks and 32 axe scans |
 | `BLEIB_AP_REFLOW=1 BLEIB_AP_QUICK=1 npm --prefix extension run test:tour` | 16 workflows and 104 reflow and axe checks at 360 px |
 | `BLEIB_AP_CAPTURE=ap-turn-off,ap-popup-arrived npm --prefix extension run test:tour` | 48 desktop checks and 48 axe scans on Memory and export arrival |
+| `BLEIB_AP_CAPTURE=ap-question,ap-custom,ap-edit-pill,ap-import-prefilled npm --prefix extension run test:tour` | Compact summary refresh covered 80 desktop checks and 80 axe scans, plus 20 at 360 px |
 | `npm --prefix extension run test:tour -- firefox` | 3 provider workflows and 6 axe scans |
 | `npm --prefix extension run test:browser -- en-US` | 42 workflows, 240 desktop checks and 253 axe scans |
 | `npm --prefix extension run test:browser -- de-DE` | 41 workflows, 240 desktop checks and 253 axe scans |

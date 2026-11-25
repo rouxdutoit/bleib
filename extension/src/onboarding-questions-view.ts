@@ -1,8 +1,10 @@
-import { actions, button, element, submitButton } from './ui/elements';
+import { actions, button, element, iconButton, submitButton } from './ui/elements';
 import { categoryPill, field, input, section, symbolPill } from './ui/forms';
 import { choice, customChoice, questionPlan, questions, type Answer, type AnswerGroup } from './onboarding-answers';
 import { dialog, type OwnerView, type Page } from './owner-controls';
 import { ownerCall } from './owner-transport';
+import { closeGlyph, materialSymbol } from './ui/icons';
+import { listRows, rowContent, rowList, textPair } from './ui/layout';
 import { showGuidedReview } from './guided-import-view';
 
 async function priorAnswers() {
@@ -80,10 +82,13 @@ export async function askQuestions(view: OwnerView, onlyGaps = false) {
     }
 
     function editActions(group: AnswerGroup, answer: Answer) {
-      const edit = t(`Edit ${answer.label}`, `${answer.label} bearbeiten`);
-      const remove = t(`Remove ${answer.label}`, `${answer.label} entfernen`);
-      return actions(button(edit, () => { editing = { group, answer }; render(); }),
-        button(remove, () => { selected.delete(key(answer)); editing = undefined; move(index); }));
+      const edit = iconButton(t(`Edit ${answer.label}`, `${answer.label} bearbeiten`), materialSymbol('edit'),
+        () => { editing = { group, answer }; render(); });
+      const remove = iconButton(t(`Remove ${answer.label}`, `${answer.label} entfernen`), closeGlyph(),
+        () => { selected.delete(key(answer)); editing = undefined; move(index); });
+      edit.classList.add('plain');
+      remove.classList.add('plain');
+      return [edit, remove];
     }
 
     function groupView(group: AnswerGroup) {
@@ -115,7 +120,8 @@ export async function askQuestions(view: OwnerView, onlyGaps = false) {
         const offset = event.key === 'ArrowRight' ? at + 1 : at - 1;
         controls[event.key === 'Home' ? 0 : event.key === 'End' ? controls.length - 1 : (offset + controls.length) % controls.length]?.focus();
       });
-      return section(group.title[language], pills, ...selectedFor(group).map(answer => editActions(group, answer)),
+      return section(group.title[language], pills,
+        ...selectedFor(group).map(answer => actions(symbolPill(answer.label), ...editActions(group, answer))),
         ...(editing?.group === group ? [editor(group, editing.answer, custom)] : []));
     }
 
@@ -135,11 +141,17 @@ export async function askQuestions(view: OwnerView, onlyGaps = false) {
       }
       const summary = heading(t('Your answers', 'Deine Antworten'));
       const parts = questions.flatMap(question => {
-        const rows = question.groups.flatMap(group => selectedFor(group).map(answer => {
-          const edit = editing?.answer === answer ? [editor(group, answer)] : [];
-          return section(answer.content, editActions(group, answer), ...edit);
-        }));
-        return rows.length ? [section(question.title[language], ...rows)] : [];
+        const rows = listRows();
+        rows.classList.add('text-rows');
+        for (const group of question.groups) for (const answer of selectedFor(group)) {
+          const row = element('li');
+          const commands = element('span', '', 'row-accessory');
+          commands.append(...editActions(group, answer));
+          row.append(rowContent(element('div'), null, textPair(answer.content), commands));
+          if (editing?.answer === answer) row.append(editor(group, answer));
+          rows.append(row);
+        }
+        return rows.childElementCount ? [rowList(question.title[language], rows)] : [];
       });
       const review = element('div', '', 'stack');
       const chosen = [...selected.values()];
@@ -155,7 +167,6 @@ export async function askQuestions(view: OwnerView, onlyGaps = false) {
           node.append(actions(done));
         },
       });
-
     }
     render();
     return [stage];

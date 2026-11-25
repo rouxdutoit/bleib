@@ -61,6 +61,10 @@ try {
       const oversize = await page.addStyleTag({ content: '#split-example .split-view { --memory-list-width: 400px; }' });
       await assert.rejects(checkDesktopDesign(page, 'oversize memory pane'), /requires a 320–380 px list/u);
       await oversize.evaluate(node => node.remove());
+      const icon = page.getByRole('button', { name: 'Edit answer', exact: true });
+      await icon.evaluate(control => control.removeAttribute('aria-label'));
+      await assert.rejects(checkDesktopDesign(page, 'unnamed icon fixture'), /icon button needs an accessible name/u);
+      await page.locator('#display [data-ui=icon-button]').first().evaluate(control => control.setAttribute('aria-label', 'Edit answer'));
       const primary = page.locator('#buttons .primary').first();
       const before = await primary.boundingBox();
       const checkHover = () => primary.evaluate(node => {

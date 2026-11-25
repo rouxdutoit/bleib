@@ -64,6 +64,7 @@ export function buttonIconLabel(control: HTMLElement, icon: SVGSVGElement, trail
 
 export function iconButton(title: string, icon: SVGSVGElement, action: () => void | Promise<void>) {
   const control = button('', action);
+  control.dataset.ui = 'icon-button';
   control.setAttribute('aria-label', title);
   icon.classList.add('button-icon');
   control.append(icon);

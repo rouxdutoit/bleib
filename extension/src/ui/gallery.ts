@@ -1,12 +1,12 @@
 import { selectionList, splitView } from './split-view';
-import { actions, button, element, link } from './elements';
+import { actions, button, element, iconButton, link } from './elements';
 import { complete, completeButton } from './button-state';
 import { showDialog } from './dialog';
 import { filePicker } from './file-picker';
 import { alert, field, input, password, progress, radioGroup, searchField, categoryPill, select, symbolPill } from './forms';
 import { ownerSymbol } from './owner-symbols';
-import { mark } from './icons';
-import { disclosureRow, emptyState, ownerIcon, panel, rowContent, rowList, status, textPair, windowLayout } from './layout';
+import { closeGlyph, mark, materialSymbol } from './icons';
+import { disclosureRow, emptyState, listRows, ownerIcon, panel, rowContent, rowList, status, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
 import { guideOutline, placeGuideOutline } from './position';
 import { contextMenu, menuButton } from './menu';
@@ -117,10 +117,18 @@ function displayStates() {
   rows.append(rowContent(element('div'), ownerSymbol('language'), textPair(text('Language', 'Sprache'))));
   row.append(element('p', text('Change in Settings.', 'Ändere das in den Einstellungen.'), 'disclosure-body'));
   rows.append(row);
+  const summary = listRows();
+  summary.classList.add('text-rows');
+  const summaryRow = element('li');
+  const commands = element('span', '', 'row-accessory');
+  commands.append(iconButton(text('Edit answer', 'Antwort bearbeiten'), materialSymbol('edit'), () => {}),
+    iconButton(text('Remove answer', 'Antwort entfernen'), closeGlyph(), () => {}));
+  summaryRow.append(rowContent(element('div'), null, textPair(text('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')), commands));
+  summary.append(summaryRow);
   const banner = panel(status(text('Saved to bleib', 'In bleib gespeichert')), actions(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')));
   banner.classList.add('glass', 'notification');
   return [
-    rowList(text('Settings', 'Einstellungen'), rows), banner,
+    rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), banner,
     emptyState(text('No matching memories.', 'Keine passenden Erinnerungen.')),
     progress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
   ];

@@ -56,10 +56,10 @@ export function listRows() {
   return rows;
 }
 
-export function rowContent<T extends HTMLElement>(cell: T, icon: HTMLElement | SVGSVGElement, label: HTMLElement, trailing?: HTMLElement) {
+export function rowContent<T extends HTMLElement>(cell: T, icon: HTMLElement | SVGSVGElement | null, label: HTMLElement, trailing?: HTMLElement) {
   cell.classList.add('owner-cell');
-  icon.classList.add('row-symbol');
-  cell.append(icon, label);
+  if (icon) { icon.classList.add('row-symbol'); cell.append(icon); }
+  cell.append(label);
   if (trailing) cell.append(trailing);
   return cell;
 }

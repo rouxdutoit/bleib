@@ -69,9 +69,11 @@ export async function checkOwnerDesign(surface) {
       let leading;
       for (const [index, wrapper] of cells.entries()) {
         const cell = wrapper.matches('.owner-cell') ? wrapper : wrapper.querySelector(':scope > .owner-cell');
-        const [icon, label] = cell?.children ?? [];
-        if (!icon?.matches('svg.row-symbol, img.row-symbol') || !label?.matches('.cell-copy')) {
-          problem(wrapper, 'row needs a leading symbol and label');
+        const textOnly = rows.classList.contains('text-rows');
+        const [first, second] = cell?.children ?? [];
+        const label = textOnly ? first : second;
+        if (!label?.matches('.cell-copy') || !textOnly && !first?.matches('svg.row-symbol, img.row-symbol')) {
+          problem(wrapper, textOnly ? 'text-only row needs a leading label' : 'row needs a leading symbol and label');
           continue;
         }
         const normalize = text => text.trim().toLocaleLowerCase(document.documentElement.lang);

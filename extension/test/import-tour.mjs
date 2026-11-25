@@ -78,7 +78,8 @@ const server = createServer((request, response) => {
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;
-const buildEnv = { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: firefox ? 'firefox' : 'fixture' };
+const suite = firefox ? 'firefox' : reflow ? 'vault' : process.argv.find(value => value === 'en-US' || value === 'de-DE') ?? 'fixture';
+const buildEnv = { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: suite };
 let base;
 
 async function capture(page, locale, name, selector = 'body', folder = 'owner') {
@@ -438,7 +439,7 @@ try {
   execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: buildEnv, stdio: 'inherit' });
   if (firefox) await firefoxTour();
   else for (const locale of process.argv.includes('en-US') ? ['en-US'] : process.argv.includes('de-DE') ? ['de-DE'] : ['en-US', 'de-DE']) {
-    const ext = resolve(dir, 'dist/fixture-chrome');
+    const ext = resolve(dir, `dist/${suite}-chrome`);
     context = await chromium.launchPersistentContext(join(profile, locale), { channel: 'chromium', headless: true, locale,
       reducedMotion: 'reduce', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
     context.setDefaultTimeout(10_000);

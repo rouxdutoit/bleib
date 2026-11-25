@@ -105,8 +105,10 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
     const checkButton = (control, style) => {
       if (style.fontWeight !== expected['weight-medium']) found(control, 'button label weight ' + style.fontWeight);
       if (control.matches('.owner-cell, .nav-item, .menu-item, .category-pill')) return;
-      const iconOnly = control.matches('.close, .import-remove, .search-clear, .memory-add');
-      if (!iconOnly) {
+      const compact = control.matches('.close, .import-remove, .search-clear, .memory-add');
+      const iconOnly = compact || control.dataset.ui === 'icon-button';
+      if (iconOnly && !control.getAttribute('aria-label')?.trim()) found(control, 'icon button needs an accessible name');
+      if (!compact) {
         for (const name of buttonMetrics) {
           if (style[name] !== reference[name]) found(control, `button ${name} ${style[name]} expected ${reference[name]}`);
         }
