@@ -34,7 +34,7 @@
     check((await send({ action: 'vault-backup-confirm', ticket, downloadId: 0 })).state === 'invalid', 'Reject missing download');
     check(!(await send({ action: 'vault-status' })).value.backupAt, 'No backup date before download');
     // Skip the native chooser in the headless fixture and use the real downloads API.
-    const downloadId = await browser.downloads.download({ url, filename: 'fixture-backup.age', saveAs: false });
+    const downloadId = await chrome.downloads.download({ url, filename: 'fixture-backup.age', saveAs: false });
     for (let index = 0; index < 50; index++) {
       const [item] = await browser.downloads.search({ id: downloadId });
       if (item?.state === 'complete') break;

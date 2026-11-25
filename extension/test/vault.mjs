@@ -375,9 +375,16 @@ async function pss(browser) {
   } finally { await session.detach(); }
 }
 
-async function idleMemory(browser) {
+async function idleMemory(browser, suspendWorker = false) {
   const blank = await browser.newPage();
   for (const tab of browser.pages()) if (tab !== blank) await tab.close();
+  if (suspendWorker) {
+    // Measure settled MV3 idle even when Playwright's DevTools attachment keeps the worker alive.
+    const cdp = await browser.newCDPSession(blank);
+    await cdp.send('ServiceWorker.enable');
+    await cdp.send('ServiceWorker.stopAllWorkers');
+    await cdp.detach();
+  }
   await delay(2500);
   const samples = [];
   for (let count = 0; count < 3; count++) {
@@ -412,7 +419,8 @@ try {
   const desktopArchive = await browserArchive(page, firstRun.identity, receipt);
   assert.deepEqual(await page.evaluate(() => chrome.storage.sync.get()), {});
   assert.equal(await page.evaluate(async () => 'vaultUnlock' in await chrome.storage.local.get()), false);
-  const enabled = await idleMemory(context);
+  const beforeSuspension = await idleMemory(context);
+  const enabled = await idleMemory(context, true);
   await context.close();
 
   const baseline = join(root, 'baseline');
@@ -466,7 +474,8 @@ try {
   await onboard(german, 'de-DE');
 
   console.log(JSON.stringify({ chromium: context.browser().version(), cases, scans, firstRunMilliseconds: first,
-    ...versions, idleExtensionMiB: memory, idleBrowserMiB: enabled, idleBaselineMiB: plain }, null, 2));
+    ...versions, idleExtensionMiB: memory, beforeSuspensionMiB: beforeSuspension - plain,
+    idleBrowserMiB: enabled, idleBaselineMiB: plain }, null, 2));
 } finally {
   await context?.close();
   host.closeAllConnections();

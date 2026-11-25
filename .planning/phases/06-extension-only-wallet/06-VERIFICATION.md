@@ -1,5 +1,41 @@
 # Phase 6 verification
 
+## Run AB pilot hardening
+
+| Item | Commit and evidence |
+| --- | --- |
+| Passphrase wrapping | `47e2ffe` uses Argon2id v1.3 with 48 MiB, two passes, one lane and a 256-bit key. Envelope v2 authenticates its version and recipient. On the next successful passphrase unlock, bleib commits the replacement envelope atomically. The migration fixture starts with a PBKDF2 envelope, checks that a later journal write retains v2, and reopens the vault with its existing receipt head and passkey. The bundled SIMD binary is pinned to `argon2-browser@1.18.0`. Least Authority verified use of the package in Taho's vault remediation. The bleib adapter is covered by an independent known-answer test. [Taho review](https://leastauthority.com/wp-content/uploads/2023/07/Thesis_Taho_Wallet_Extension_Final_Audit_Report_Least-Authority.pdf), [extension CSP](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Content_Security_Policy) |
+| Storage | `13b8faf` requests `unlimitedStorage` for extension-origin IndexedDB eviction protection. A fresh Chromium 159 profile without it returned false from both `navigator.storage.persist()` and `persisted()`. Firefox's permission enables persistent IndexedDB without a separate prompt. The `vault-status` reply exposes `storagePersistence` for the backup screen. The 16 MiB application budget still reserves 2 MiB for receipts. Deleting IndexedDB in the fixture leaves the recovery marker intact, clears unlock and blocks creating an empty replacement. [Chrome eviction behavior](https://developer.chrome.com/docs/extensions/develop/concepts/storage-and-cookies), [Firefox permission behavior](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/permissions#unlimited_storage) |
+| Firefox session privacy | `d4b8895` verifies that the Playwright Firefox 159 owner can access the session and an isolated content script cannot read the session area. Firefox keeps its trusted default. Chrome explicitly sets `TRUSTED_CONTEXTS`. [Firefox session storage](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/storage/session), [Chrome storage](https://developer.chrome.com/docs/extensions/reference/api/storage/) |
+| Files and backup confirmation | `622f588` uses browser Save As for recovery kits, encrypted backups and plaintext exports. Backup confirmation requires a completed file whose browser download record matches the URL bound to the owner's ticket and unlock generation. Confirmed saves erase the corresponding history record. Chromium verifies real file bytes and history cleanup. Firefox uses the real downloads API with the native chooser bypassed for the headless fixture. `91d653b` guards searches and deletion against a missing download ID. Unit tests cover interruption, a mismatched record and completion before the listener starts. [Chrome downloads](https://developer.chrome.com/docs/extensions/reference/api/downloads), [Firefox Save As](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/downloads/download) |
+| Recipient signals | `e359af4` recognizes additional profile controls and accepts bounded workspace or explicit personal signals. `ffdcd2b` requires the active account control to corroborate a numbered Google slot and an explicit marker for a personal workspace. Missing, contradictory and duplicate signals continue to require per-share approval. Tests cover workspace changes, profile and team links, reused Google account slots and contradictory hints. [Redacted provider checks and research](../../../extension/tools/scope-check.md) |
+| Unlock backoff | `d4b8895` records each proof attempt in session storage before deriving a key. Chromium stops the worker after a failed phrase, checks the retained delay and attempt count, and verifies that a successful proof resets both. |
+
+### Run AB tests
+
+Run the commands from the repository root with `TMPDIR=/home/roux/.cache/bleib-codex-tmp` and `PLAYWRIGHT_BROWSERS_PATH=/tmp/bleib-playwright`. Browser fixtures use loopback or extension assets. The run used Node 24.22.2, Chromium 159.0.8154.6 and Firefox 159.0.
+
+| Exact command | Result |
+| --- | --- |
+| `npm --prefix extension run typecheck` | Passed |
+| `npm --prefix extension test` | 30 unit tests passed |
+| `npm --prefix extension run test:owner` | 17 cases and 4 axe scans passed |
+| `npm --prefix extension run test:browser -- en-US` | 39 flows and 87 axe scans passed |
+| `npm --prefix extension run test:browser -- de-DE` | 38 flows and 87 axe scans passed |
+| `npm --prefix extension run test:firefox` | 5 vault workflows, 1 isolated-world session check, 28 provider-surface checks and 33 axe scans passed |
+| `npm --prefix wallet run lint`, `npm --prefix wallet run typecheck` | Both passed |
+| `npm --prefix wallet test -- --testTimeout=15000 --maxWorkers=4` | 171 tests passed across 18 files |
+| `npm --prefix wallet run test:browser` | 4 desktop renderer workflows and 48 axe scans passed |
+| `npm --prefix extension audit`, `npm --prefix wallet audit` | Both reported zero known vulnerabilities |
+| `npm --prefix extension run test:model` | Optional MiniLM worker returned 51 bounded scores with 3,686 ms warm-up, outside its 2,500 ms warm-up budget |
+| `node --check extension/tools/scope-check.js` | Passed |
+
+In two passing owner runs, the median Argon2id derivation was 841–874 ms across three samples per run at 4× Chrome DevTools CPU throttling. Chromium's throttling command applies to pages, so the timed code ran in an extension page. Separate Chromium and Firefox cases exercised the production background unlock. The owner suite measured 640–1,145 ms to first-run readiness and 219–269 ms from the last trusted keystroke to the suggestion card.
+
+Chromium used 165.6–168.7 MiB of additional proportional memory with the worker still running, above the earlier 150 MB short-idle limit. After explicitly suspending the service worker to simulate MV3 idle, the additional memory was 12.0–23.7 MiB. Natural suspension and short-idle memory on a pilot machine remain open.
+
+No provider accounts were used. Native Firefox Save As, signed store installs, physical storage failure and signed-in layout validation remain pilot or release checks. The owner-view integration can display `storagePersistence` and have the Settings recovery-kit action return the `saveKit` promise so its tick follows completion. The file save and cleanup use the same completion path as onboarding.
+
 ## Architecture as built
 
 The Chrome MV3 worker and Firefox MV3 event page run the same TypeScript wallet core as the optional Node daemon. The core owns privacy rules, bounded factual projections, provider saving and review, approvals, one-time grants, receipt hashes, weekly summaries and portable files. The owner tab starts and locks the wallet, handles user proof, exposes exact protected previews and handles downloads and restore. Provider pages use their existing isolated content scripts and only reach the chat routes.
@@ -74,7 +110,7 @@ The browser suites used Playwright Chromium 159.0.8154.6 and Firefox 159.0 with 
 
 The automated accessibility scans passed in the tested states. Desktop ONNX Runtime logged an in-memory telemetry-device-ID warning when its local settings path was read-only. This was the optional Node runtime in the offline fixture.
 
-The default manifests contain `storage`, `scripting` and the three provider hosts. The app-level cap and the separate receipt budget use regular IndexedDB quota. The fixtures cover a rejected receipt transaction and loss of the underlying vault. Physical disk exhaustion remains a release check.
+At Run Y, the manifests contained `storage`, `scripting` and the three provider hosts. The app-level cap and the separate receipt budget used regular IndexedDB quota. The fixtures covered a rejected receipt transaction and loss of the underlying vault. Physical disk exhaustion remains a release check.
 
 ## Low-end Chromium gate
 
