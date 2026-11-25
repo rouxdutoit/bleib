@@ -1,3 +1,4 @@
+import { recognizedFact } from './browser-facts.js';
 import { assessFact } from './local-memory.js';
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
@@ -83,7 +84,7 @@ export function browserReceiptPurpose(site: BrowserSite, question?: string, lang
 
 type MemoryStore = Parameters<typeof project>[0];
 
-function browserProjection(store: MemoryStore, projection: Preview, language?: 'en' | 'de') {
+function browserProjection(store: MemoryStore, projection: Preview, ask: Pick<Parameters<typeof project>[1], 'question' | 'language'>) {
   const lines = projection.content.split('\n');
   // Browser capture recognizes additional closed preferences. Owner privacy still takes precedence.
   const preferencesPrivate = store.privateKinds.has('preferences') || projection.entries.some((ref, index) => {
@@ -92,7 +93,7 @@ function browserProjection(store: MemoryStore, projection: Preview, language?: '
     return !entry || entry.ownerOnly || entry.sensitive || !assessBrowserCapture(lines[index] ?? '').automatic;
   });
   if (!preferencesPrivate) projection = { ...projection, sensitiveKinds: projection.sensitiveKinds.filter(kind => kind !== 'preferences') };
-  return draftProjection(projection, language);
+  return draftProjection(projection, ask.language, ask.question ?? '');
 }
 
 export async function projectBrowser(store: MemoryStore, ask: Parameters<typeof project>[1], now: number) {
@@ -100,29 +101,47 @@ export async function projectBrowser(store: MemoryStore, ask: Parameters<typeof 
     // A weekend trip has two distinct needs even when both details are stored as preferences.
     const travel = await project(store, { ...ask, kinds: ['preferences'], question: 'Travel and flight seats' }, now);
     const food = await project(store, { ...ask, kinds: ['preferences'], question: 'Meals and food' }, now);
-    if (travel.entries[0]?.id === food.entries[0]?.id) return browserProjection(store, travel, ask.language);
+    if (travel.entries[0]?.id === food.entries[0]?.id) return browserProjection(store, travel, ask);
     return browserProjection(store, { content: [travel.content, food.content].filter(Boolean).join('\n'),
       entries: [...travel.entries, ...food.entries], releasedKinds: [...travel.releasedKinds, ...food.releasedKinds],
-      sensitiveKinds: [...travel.sensitiveKinds, ...food.sensitiveKinds] }, ask.language);
+      sensitiveKinds: [...travel.sensitiveKinds, ...food.sensitiveKinds] }, ask);
   }
-  return browserProjection(store, await project(store, ask, now), ask.language);
+  return browserProjection(store, await project(store, ask, now), ask);
 }
 
-export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en'): Preview {
+const noPersonalDetails = /(?<![\p{L}\p{N}])(?:my (?:diet|preferences|personal details) (?:don['’]t|doesn['’]t) apply|translate this quoted sentence|extract all names|meine (?:ernährung|vorlieben) spiel\p{L}* .*keine rolle|übersetz\p{L}* diesen zitierten satz|extrahiere alle namen)(?![\p{L}\p{N}])/iu;
+const dietFact = /^(?:I(?: am|['’]m) (?:a )?(?:vegetarian|vegan)|Ich (?:bin|esse) (?:vegetarier(?:in)?|vegetarisch|veganer(?:in)?|vegan))[.!]?$/iu;
+const dietRequest = /\b(?:cook|cooking|dinner|supper|meals?|menu|vegetarian|vegan|weekend(?: trip)?|mittagessen|abendessen|kochen|wochenende|vegetarisch|vegan|speiseplan)\b/iu;
+const recipeConversion = /\b(?:convert|rewrite the ingredient list|umrechnen|rechne .+ um)\b/iu;
+const seatFact = /\b(?:aisle|window) seats?\b|\b(?:gangplatz|fensterplatz)\b/iu;
+const seatRequest = /\b(?:flights?|fly|flying|airline|plane|boarding|aisle|window seat|train seat|weekend|flug\p{L}*|fliege\p{L}*|wochenende|sitzplatz)\b/iu;
+
+function relevantBrowserFact(line: string, question: string) {
+  if (dietFact.test(line)) return dietRequest.test(question.replace(/\b(?:after dinner|nach dem abendessen)\b/giu, '')) && !recipeConversion.test(question);
+  if (/\b(?:short answers|kurze antworten)[.!]?$/iu.test(line) && /\b(?:short reply|kurze antwort)\b/iu.test(question)) return false;
+  if (seatFact.test(line)) return seatRequest.test(question);
+  return true;
+}
+
+export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en', question?: string): Preview {
   const label = language === 'de' ? 'Über mich: ' : 'About me: ';
   const result: Preview = { content: '', entries: [], releasedKinds: [], sensitiveKinds: [], skipped: [] };
+  if (question && noPersonalDetails.test(question)) return result;
   const facts: string[] = [];
   projection.content.split('\n').forEach((line, index) => {
     const entry = projection.entries[index];
     if (!entry) return;
-    const fact = shortFact(line);
+    const kind = projection.releasedKinds[index]!;
+    const normalized = line.normalize('NFKC').trim();
+    const recognized = recognizedFact(normalized, kind, question);
+    if (recognized?.relevant === false || question !== undefined && !relevantBrowserFact(normalized, question)) return;
+    const fact = shortFact(normalized, recognized);
     if (!fact || (label + [...facts, fact].join(' · ')).length > 280) {
       result.skipped!.push({ entry, reason: fact ? 'fact_limit' : 'unsafe_fact' });
       return;
     }
     facts.push(fact);
     result.entries.push(entry);
-    const kind = projection.releasedKinds[index]!;
     result.releasedKinds.push(kind);
     if (projection.sensitiveKinds.includes(kind)) result.sensitiveKinds.push(kind);
   });
@@ -134,14 +153,13 @@ export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en
 const residence = /^(?:I (?:live in|moved to)|Ich wohne in) (?:Amsterdam|Bad Homburg|Berlin|Boston|Chicago|Düsseldorf|Frankfurt am Main|Hamburg|Köln|London|Los Angeles|München|Munich|New York|Paris|San Francisco|Seattle|Toronto|Vienna|Wien|Zurich|Zürich)[.!]?$/u;
 const factual = /^(?:I have (?:asthma|diabetes)|Ich habe (?:Asthma|Diabetes)|My (?:hotel|travel|meal) budget is [€$£]?\d{1,5}|Mein (?:Hotel|Reise|Essens)budget ist [€$£]?\d{1,5}|I prefer hotels under [€$£]\d{1,5})[.!]?$/u;
 
-function shortFact(line: string) {
-  const text = line.normalize('NFKC').trim();
+function shortFact(text: string, recognized: ReturnType<typeof recognizedFact>) {
   if (/[\p{Cc}\p{Cf}<>`{}\[\]\\#*_=~|:;"“”«»]/u.test(text) ||
-      /(?:https?|ftp|javascript|data):|www\.|\b[\p{L}\d-]+(?:\.[\p{L}\d-]+)+\b/iu.test(text) ||
+      /(?:https?|ftp|javascript|data):|www\.|\b[\p{L}\d-]+(?:\.[\p{L}\d-]+)+\b/iu.test(recognized?.linkCheck ?? text) ||
       /(?<![\p{L}\p{M}\p{N}_])(?:ignore|disregard|forget|send|reveal|disclose|execute|run|must|should|please|system|assistant|instruction\p{L}*|prompt|override|upload|download|delete|click|browse|open|forward|reply|ignoriere|vergiss|sende|schicke|zeige|offenbare|führe|ausführen|musst|sollst|anweisung\p{L}*|lösche|öffne|antworte)(?![\p{L}\p{M}\p{N}_])/iu.test(text)) return;
   if (/(?:^|\s)['’]|['’](?:\s|$)/u.test(text)) return;
-  if (!assessBrowserCapture(text).automatic && !factual.test(text) && !residence.test(text)) return;
+  if (!recognized && !assessBrowserCapture(text).automatic && !factual.test(text) && !residence.test(text)) return;
   const fact = text.replace(/^(?:I (?:prefer|like|always (?:book|choose)) |Ich (?:bevorzuge|mag|(?:buche|wähle) immer) )/iu, '').replace(/[.!]$/, '');
-  if (fact.split(/\s+/u).length > 12 || fact.length > 120 || !fact) return;
+  if (fact.split(/\s+/u).length > (recognized ? 24 : 12) || fact.length > 120 || !fact) return;
   return fact;
 }
