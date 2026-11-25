@@ -12,6 +12,7 @@ async function browser(target, folder, fixtureOrigin = '') {
   await mkdir(`${outdir}/icons`, { recursive: true });
   const matches = fixtureOrigin ? ['http://127.0.0.1/*'] : sites;
   const miniLM = target === 'chrome' && process.env.BLEIB_MINILM === '1';
+  const gallery = folder === 'ui-dev';
   const nano = target === 'chrome' && process.env.BLEIB_NANO === '1';
   const policy = csp.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self';");
   const manifest = {
@@ -36,7 +37,7 @@ async function browser(target, folder, fixtureOrigin = '') {
     } : { background: { service_worker: 'background.js' }, minimum_chrome_version: '116' }),
   };
   await build({
-    entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts', 'src/vault-proof-worker.ts'],
+    entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts', 'src/vault-proof-worker.ts', ...(gallery ? ['src/ui/gallery.ts'] : [])],
     bundle: true, minifySyntax: true, format: 'iife', target: ['chrome116', 'firefox140'], outdir,
     define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin), FIREFOX: JSON.stringify(target === 'firefox'), MINILM_ENABLED: JSON.stringify(miniLM), NANO_ENABLED: JSON.stringify(nano) },
     loader: { '.css': 'text', '.woff2': 'binary', '.wasm': 'binary' },
@@ -67,6 +68,7 @@ async function browser(target, folder, fixtureOrigin = '') {
     cp('src/owner-icons', `${outdir}/owner-icons`, { recursive: true }),
     writeFile(`${outdir}/owner.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="design.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>
 `),
+    ...(gallery ? [writeFile(`${outdir}/ui-gallery.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="design.css"><script defer src="ui/gallery.js"></script></head><body class="owner"><main id="app"></main></body></html>\n`)] : []),
     ...Object.values(icons).map(path => cp(`assets/${path.split('/').at(-1)}`, `${outdir}/${path}`)),
     ...['popup', 'options', 'fill'].map(surface => writeFile(`${outdir}/${surface}.html`,
       `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title><link rel="stylesheet" href="design.css"><script defer src="panel.js"></script></head><body class="${surface}"><main id="app"></main></body></html>\n`)),
@@ -85,6 +87,8 @@ if (process.env.BLEIB_DESKTOP_OWNER) {
       plugin.onResolve({ filter: /^\.\/owner-transport$/ }, () => ({ path: resolve('src/desktop-transport.ts') }));
     } }],
   });
+} else if (process.env.BLEIB_UI_GALLERY === '1') {
+  await browser('chrome', 'ui-dev');
 } else if (process.env.BLEIB_FIXTURE_ORIGIN) {
   const fixtureOrigin = new URL(process.env.BLEIB_FIXTURE_ORIGIN);
   if (fixtureOrigin.origin !== process.env.BLEIB_FIXTURE_ORIGIN ||

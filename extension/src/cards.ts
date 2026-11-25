@@ -1,52 +1,17 @@
-import { drawTick, mark, materialSymbol } from './card-icons';
+import { preserveHeight } from './ui/position';
+import { complete, completeButton } from './ui/button-state';
+import { mark } from './ui/icons';
+import { symbolPill } from './ui/forms';
+import { chatPanel as card, notification } from './ui/layout';
 import { copy, language } from './copy';
-import { actions, button, element } from './elements';
+import { actions, button, element } from './ui/elements';
 import { isSlot, slotLabels } from '../../wallet/src/slots';
 import type { SuggestedPill } from './messages';
 import { factLabel } from './fact-labels';
 
 export function pill(fact: string, kind?: string, explicit?: { text: string; symbol: ReturnType<typeof factLabel>['symbol'] }) {
   const detail = explicit ?? factLabel(fact, kind, language);
-  const node = element('span', '', 'pill');
-  const icon = materialSymbol(detail.symbol);
-  icon.classList.add('symbol');
-  node.append(icon, element('span', detail.text));
-  return node;
-}
-
-export function completeButton(title: string, completed: string, action: () => Promise<void>) {
-  const control = button(title, action, true);
-  const initial = element('span', title, 'action-label');
-  const success = element('span', '', 'done-label');
-  success.setAttribute('aria-hidden', 'true');
-  success.append(drawTick(), document.createTextNode(completed));
-  control.classList.add('complete-action');
-  control.replaceChildren(initial, success);
-  return control;
-}
-
-export function complete(control: HTMLButtonElement) {
-  control.setAttribute('aria-disabled', 'true');
-  control.removeAttribute('aria-busy');
-  control.classList.add('done');
-  control.querySelector('.action-label')?.setAttribute('aria-hidden', 'true');
-  control.querySelector('.done-label')?.removeAttribute('aria-hidden');
-}
-
-export async function waitForCompletion(control: HTMLButtonElement) {
-  await Promise.allSettled(control.getAnimations({ subtree: true }).map(animation => animation.finished));
-}
-
-function cardTitle(title: string) {
-  const heading = element('h2', '', 'chat-title');
-  heading.append(mark(), element('span', title, 'chat-title-text'));
-  return heading;
-}
-
-export function card(title: string, ...children: HTMLElement[]) {
-  const shell = element('section', '', 'card chat-card');
-  shell.append(cardTitle(title), ...children);
-  return shell;
+  return symbolPill(detail.text, detail.symbol);
 }
 
 export function savedCard(text: string, kind: string | undefined, undo?: () => Promise<void>) {
@@ -57,9 +22,7 @@ export function savedCard(text: string, kind: string | undefined, undo?: () => P
     row.append(control);
   }
   row.classList.add('save-details');
-  const shell = card(undo ? copy.savedTo : copy.alreadySaved, row);
-  shell.querySelector('h2')?.setAttribute('aria-live', 'polite');
-  return shell;
+  return notification(undo ? copy.savedTo : copy.alreadySaved, row);
 }
 
 export function aboutMeChip(remove: () => void) {
@@ -98,8 +61,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean,
 
   function done({ remove }: AddedDetail, winner: HTMLButtonElement) {
     finished = true;
-    shell.style.minBlockSize = shell.getBoundingClientRect().height + 'px';
-    shell.style.alignContent = 'start';
+    preserveHeight(shell);
     complete(winner);
     for (const item of [always, control, footer]) if (item !== winner && !item.contains(winner)) item.hidden = true;
     title.removeAttribute('aria-description');

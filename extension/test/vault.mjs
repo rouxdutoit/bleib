@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
+import { checkDesktopDesign, reviewSizes } from './design-check.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
@@ -73,8 +74,8 @@ async function timeKdf(cdp) {
 }
 const labels = {
   'en-US': {
-    first: 'Continue', passkey: 'Continue with passkey', fallback: 'Use a passphrase instead', passkeyError: /passkey setup didn’t finish/u, passkeyUnlock: 'Unlock with a passkey', openKit: 'Open with recovery kit',
-    passkeyRecovery: 'Your passkey and your recovery kit both open your bleib.', cancel: 'Cancel',
+    other: 'Other Options', back: 'Back', passkey: 'Continue with passkey', fallback: 'Use a passphrase instead', passkeyError: /passkey setup didn’t finish/u, passkeyUnlock: 'Unlock with a passkey', openKit: 'Open with recovery kit',
+    passkeyHelp: 'Confirm it’s you, for example with your device PIN.', cancel: 'Cancel',
     create: 'Create your bleib', recovery: 'Save your backup', kit: 'Save Recovery Kit',
     archive: 'Save Backup', ack: 'I saved both files', restore: 'Restore your bleib',
     storage: 'Your browser protects your bleib when it frees up space.',
@@ -83,8 +84,8 @@ const labels = {
     settings: 'Settings', replacePasskey: 'Replace passkey',
   },
   'de-DE': {
-    first: 'Weiter', passkey: 'Mit Passkey fortfahren', fallback: 'Passphrase verwenden', passkeyError: /Einrichtung des Passkeys nicht abgeschlossen/u, passkeyUnlock: 'Mit Passkey entsperren', openKit: 'Mit Wiederherstellungspaket öffnen',
-    passkeyRecovery: 'Dein Passkey und dein Wiederherstellungspaket öffnen beide dein bleib.', cancel: 'Abbrechen',
+    other: 'Weitere Optionen', back: 'Zurück', passkey: 'Mit Passkey fortfahren', fallback: 'Passphrase verwenden', passkeyError: /Einrichtung des Passkeys nicht abgeschlossen/u, passkeyUnlock: 'Mit Passkey entsperren', openKit: 'Mit Wiederherstellungspaket öffnen',
+    passkeyHelp: 'Bestätige, dass du es bist, zum Beispiel mit deiner Geräte-PIN.', cancel: 'Abbrechen',
     create: 'Dein bleib erstellen', recovery: 'Sichere dein bleib',
     kit: 'Paket speichern', archive: 'Sicherung speichern',
     ack: 'Ich habe beide Dateien gespeichert', restore: 'Dein bleib wiederherstellen',
@@ -102,15 +103,16 @@ async function scan(page) {
   scans++;
 }
 async function picture(page, locale, name) {
-  for (const width of [360, 1280]) {
-    await page.setViewportSize({ width, height: 800 });
+  for (const [width, height] of reviewSizes) {
+    await page.setViewportSize({ width, height });
     for (const colorScheme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme });
       await scan(page);
+      if (width !== 360) await checkDesktopDesign(page, `${name} ${locale} ${colorScheme} ${width}`);
       if (name.startsWith('first-') || name === 'restore') {
-        const copy = page.locator('.setup-flow :is(p, .feature-list .secondary):visible');
+        const copy = page.locator('.setup-flow p:visible');
         assert.ok(await copy.count(), name);
-        assert.deepEqual(await copy.evaluateAll(nodes => [...new Set(nodes.map(node => getComputedStyle(node).fontSize))]), ['17px'], name);
+        assert.deepEqual(await copy.evaluateAll(nodes => [...new Set(nodes.map(node => getComputedStyle(node).fontSize))]), ['15px'], name);
         assert.equal(await page.locator('body').evaluate(node => getComputedStyle(node).backgroundColor),
           colorScheme === 'light' ? 'rgb(246, 231, 154)' : 'rgb(10, 10, 10)');
       }
@@ -147,13 +149,17 @@ async function chooseFile(control, file) {
   await chooser.setFiles(file);
 }
 
+async function openSetupOption(page, labels, option) {
+  await page.getByRole('button', { name: labels.other, exact: true }).press('Enter');
+  await page.getByRole('menuitem', { name: option, exact: true }).press('Enter');
+}
+
 async function onboard(page, locale) {
   const t = labels[locale];
   await picture(page, locale, 'first-run');
-  const restore = page.locator('summary').filter({ hasText: t.restore });
-  await restore.press('Enter');
+  await openSetupOption(page, t, t.restore);
   await picture(page, locale, 'restore');
-  const pickers = page.locator('.restore-link .file-picker');
+  const pickers = page.locator('.restore-form .file-picker');
   assert.equal(await pickers.locator('input[type=file]:visible').count(), 0);
   await chooseFile(page.getByRole('button', { name: t.chooseBackup, exact: true }), {
     name: 'bleib-backup.age', mimeType: 'application/octet-stream', buffer: Buffer.from('fixture'),
@@ -163,9 +169,8 @@ async function onboard(page, locale) {
   });
   assert.deepEqual(await pickers.getByRole('status').allTextContents(), ['bleib-backup.age', 'bleib-recovery-kit.txt']);
   await picture(page, locale, 'restore-selected');
-  await restore.press('Enter');
-  const fallback = page.getByRole('button', { name: t.fallback, exact: true });
-  await fallback.or(page.getByRole('button', { name: t.first, exact: true })).click();
+  await page.getByRole('button', { name: t.back, exact: true }).press('Enter');
+  if (await page.getByRole('button', { name: t.passkey, exact: true }).isVisible()) await openSetupOption(page, t, t.fallback);
   await picture(page, locale, 'first-passphrase');
   await page.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
   await page.getByRole('button', { name: t.create, exact: true }).click();
@@ -199,8 +204,6 @@ async function finishBackup(page, locale, name, invalidate = false) {
   assert.equal((await owner(page, { action: 'vault-status' })).value.backupAt, undefined);
   assert.deepEqual(await page.evaluate(async () => (await chrome.downloads.search({})).map(item => item.state)), ['complete', 'complete']);
   await page.getByRole('button', { name: t.ack, exact: true }).click();
-  await picture(page, locale, 'first-ready');
-  await page.getByRole('button', { name: locale === 'de-DE' ? 'bleib jetzt nutzen' : 'Start using bleib', exact: true }).click();
   await page.getByRole('navigation').waitFor();
   assert.ok((await owner(page, { action: 'vault-status' })).value.backupAt);
   assert.deepEqual(await page.evaluate(() => chrome.downloads.search({})), []);
@@ -338,18 +341,13 @@ async function rawRoot(page) {
 }
 
 async function assertSheetLayout(page, unlock, cancel) {
-  for (const width of [320, 360, 447, 448, 1280]) {
+  for (const width of [320, 360, 1280, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     const [primaryBox, secondaryBox] = await Promise.all([unlock.boundingBox(), cancel.boundingBox()]);
     assert.equal(primaryBox.height, secondaryBox.height);
-    if (width < 448) {
-      assert.equal(primaryBox.x, secondaryBox.x);
-      assert.equal(primaryBox.width, secondaryBox.width);
-      assert.ok(primaryBox.y < secondaryBox.y);
-    } else {
-      assert.equal(primaryBox.y, secondaryBox.y);
-      assert.ok(secondaryBox.x < primaryBox.x);
-    }
+    assert.equal(primaryBox.y, secondaryBox.y);
+    assert.ok(secondaryBox.x + secondaryBox.width < primaryBox.x);
+    assert.ok(primaryBox.x + primaryBox.width < width);
   }
   await page.setViewportSize({ width: 360, height: 800 });
 }
@@ -431,7 +429,7 @@ async function passkeyFirst(browser, locale) {
   const t = labels[locale];
   const create = page.getByRole('button', { name: t.passkey, exact: true });
   await create.waitFor();
-  await page.getByText(t.passkeyRecovery, { exact: true }).waitFor();
+  await page.getByText(t.passkeyHelp, { exact: true }).waitFor();
   assert.equal(await page.getByLabel('Passphrase', { exact: true }).filter({ visible: true }).count(), 0);
   await picture(page, locale, 'first-passkey');
   await page.bringToFront();
@@ -446,7 +444,7 @@ async function passkeyFirst(browser, locale) {
   await passkeyUnlock.waitFor();
   assert.equal(await page.getByLabel('Passphrase', { exact: true }).filter({ visible: true }).count(), 0);
   assert.deepEqual(await page.locator('.lock-card > p').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fontSize)),
-    ['17px', '15.9375px']);
+    ['15px']);
   await picture(page, locale, 'passkey-lock');
   await recoverySheet(page, locale, files.kit);
   await recoverySettings(page, locale, files.kit);
@@ -889,10 +887,10 @@ async function settingsRecoveryKit(page, identity) {
 
 async function restore(page, kit, backup) {
   const t = labels['de-DE'];
-  await page.locator('summary').filter({ hasText: t.restore }).click();
+  await openSetupOption(page, t, t.restore);
   await chooseFile(page.getByRole('button', { name: t.chooseBackup, exact: true }), backup);
   await chooseFile(page.getByRole('button', { name: t.chooseKit, exact: true }), kit);
-  await page.locator('details').getByLabel('Passphrase', { exact: true }).fill(phrase);
+  await page.locator('.restore-form').getByLabel('Passphrase', { exact: true }).fill(phrase);
   await page.getByRole('button', { name: t.restore, exact: true }).click();
   await page.getByRole('navigation').waitFor();
   assert.equal((await command(page, { action: 'entries' })).items.length, 2);
@@ -948,7 +946,7 @@ try {
   const cdp = await throttle(context, page);
   const open = performance.now();
   await page.goto(new URL('owner.html', worker.url()).href);
-  await page.getByRole('button', { name: /^(Continue|Continue with passkey)$/u }).waitFor();
+  await page.getByRole('button', { name: /^(Create your bleib|Continue with passkey)$/u }).waitFor();
   const first = performance.now() - open;
   assert.ok(first < 3000, `First run took ${first} ms to become usable`);
   versions.argon2id4xMilliseconds = await timeKdf(cdp);

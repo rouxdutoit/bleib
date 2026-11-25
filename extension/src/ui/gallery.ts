@@ -1,0 +1,122 @@
+import { actions, button, element, link } from './elements';
+import { complete, completeButton } from './button-state';
+import { showDialog } from './dialog';
+import { filePicker } from './file-picker';
+import { alert, field, input, password, progress, radioGroup, searchField, select, symbolPill } from './forms';
+import { mark } from './icons';
+import { disclosureRow, emptyState, iconTile, panel, rowList, status, textPair, windowLayout } from './layout';
+import { contextMenu, menuButton } from './menu';
+
+const german = new URLSearchParams(location.search).get('language') === 'de';
+const text = (en: string, de: string) => german ? de : en;
+document.documentElement.lang = german ? 'de' : 'en';
+const app = document.querySelector<HTMLElement>('#app')!;
+const toolbar = element('header', '', 'app-header');
+const brand = element('div', '', 'owner-logo');
+brand.append(mark(), element('span', 'bleib'));
+toolbar.append(brand, link(german ? 'English' : 'Deutsch', german ? '?' : '?language=de'));
+const content = element('div', '', 'workspace gallery-grid');
+const nav = element('nav', '', 'owner-nav');
+nav.setAttribute('aria-label', text('Component groups', 'Komponenten'));
+const title = element('h1', text('Component gallery', 'Komponentenübersicht'));
+title.classList.add('gallery-title');
+content.append(title);
+
+function group(id: string, name: string, ...children: HTMLElement[]) {
+  const headings = element('h2', name);
+  const section = panel(headings, ...children);
+  section.id = id;
+  content.append(section);
+  nav.append(link(name, '#' + id));
+}
+
+function buttonStates() {
+  const prominent = button(text('Continue', 'Fortfahren'), () => prominent.focus(), true);
+  const bordered = button(text('Options', 'Optionen'), () => bordered.focus());
+  const plain = button(text('Cancel', 'Abbrechen'), () => plain.focus());
+  plain.classList.add('plain');
+  const large = button(text('Continue with passkey', 'Mit Passkey fortfahren'), () => large.focus(), true);
+  large.classList.add('large');
+  const disabled = button(text('Unavailable', 'Nicht verfügbar'), () => {});
+  disabled.disabled = true;
+  const loading = button(text('Saving…', 'Wird gespeichert …'), () => {});
+  loading.setAttribute('aria-busy', 'true');
+  const save = completeButton(text('Save', 'Speichern'), text('Saved', 'Gespeichert'), async () => complete(save));
+  const done = completeButton(text('Add', 'Einfügen'), text('Added', 'Eingefügt'), async () => {});
+  complete(done);
+  return [actions(bordered, prominent), actions(plain, disabled, loading), actions(large), actions(save, done)];
+}
+
+function formStates() {
+  const toggle = input('', 'checkbox');
+  toggle.checked = true;
+  const selectField = select([['system', text('System language', 'Systemsprache')], ['en', 'English'], ['de', 'Deutsch']], 'system');
+  const invalid = input(text('Example', 'Beispiel'));
+  invalid.setAttribute('aria-invalid', 'true');
+  const message = alert();
+  message.textContent = text('Enter a longer name.', 'Gib einen längeren Namen ein.');
+  return [
+    field(text('Name', 'Name'), input()), field(text('Passphrase', 'Passphrase'), password()),
+    searchField(text('Search memories', 'Erinnerungen suchen')).root,
+    field(text('Automatic', 'Automatisch'), toggle), field(text('Language', 'Sprache'), selectField),
+    field(text('Show receipts', 'Belege anzeigen'), input('', 'checkbox'), 'checkbox'),
+    radioGroup(text('Show', 'Anzeigen'), 'show', [['all', text('All', 'Alle')], ['private', text('Private', 'Privat')]]),
+    radioGroup(text('When', 'Zeitraum'), 'when', [['week', text('This week', 'Diese Woche')], ['all', text('All time', 'Gesamt')]], true),
+    field(text('Long name', 'Langer Name'), invalid), message,
+  ];
+}
+
+function menuStates() {
+  const output = status();
+  const options = menuButton(text('Other options', 'Weitere Optionen'), [
+    { label: text('Selected group', 'Ausgewählte Gruppe'), checked: true, run: () => { output.textContent = text('Selected.', 'Ausgewählt.'); } },
+    { label: text('Travel', 'Reisen'), checked: false, run: () => { output.textContent = text('Travel selected.', 'Reisen ausgewählt.'); } },
+    'separator',
+    { label: text('Unavailable', 'Nicht verfügbar'), disabled: true, run: () => {} },
+    { label: text('Delete…', 'Löschen …'), destructive: true, run: () => { output.textContent = text('Delete selected.', 'Löschen gewählt.'); } },
+  ]);
+  contextMenu(options.trigger, options);
+  const hint = element('p', text('Right-click Other options to open its context menu.', 'Öffne das Kontextmenü mit einem Rechtsklick auf Weitere Optionen.'));
+  return [options.root, hint, output];
+}
+
+function sheetStates() {
+  const cancel = text('Cancel', 'Abbrechen');
+  const chooser = filePicker(text('Choose Recovery Kit…', 'Wiederherstellungspaket auswählen …'), '.txt');
+  const sheet = button(text('Open sheet', 'Dialog öffnen'), () => {
+    showDialog(content, text('Open your bleib', 'Dein bleib öffnen'), dialog => ({
+      body: [element('p', text('Choose your recovery kit.', 'Wähle dein Wiederherstellungspaket.')), chooser.root],
+      primary: button(text('Done', 'Fertig'), () => dialog.close(), true),
+    }), cancel);
+  });
+  const destructive = button(text('Show alert', 'Warnung anzeigen'), () => {
+    const dialog = showDialog(content, text('Delete this memory?', 'Diese Erinnerung löschen?'), shell => {
+      const remove = button(text('Delete', 'Löschen'), () => shell.close());
+      remove.classList.add('destructive');
+      return { body: [element('p', text('This removes one memory.', 'Damit löschst du eine Erinnerung.'))], primary: remove };
+    }, cancel);
+    dialog.classList.add('alert-panel');
+  });
+  return [actions(sheet, destructive)];
+}
+
+function displayStates() {
+  const rows = element('div', '', 'group-rows');
+  const row = disclosureRow(textPair(text('Opening your bleib', 'So öffnest du dein bleib'), text('Passphrase', 'Passphrase')), iconTile('lock'));
+  row.append(element('p', text('Change in Settings.', 'Ändere das in den Einstellungen.'), 'disclosure-body'));
+  rows.append(row);
+  const banner = panel(status(text('Saved to bleib', 'In bleib gespeichert')), actions(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')));
+  banner.classList.add('glass', 'notification');
+  return [
+    rowList(text('Settings', 'Einstellungen'), rows), banner,
+    emptyState(text('No matching memories.', 'Keine passenden Erinnerungen.')),
+    progress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
+  ];
+}
+
+group('buttons', text('Buttons', 'Tasten'), ...buttonStates());
+group('fields', text('Fields and selection', 'Felder und Auswahl'), ...formStates());
+group('menus', text('Menus and popovers', 'Menüs und Einblendungen'), ...menuStates());
+group('dialogs', text('Sheets, alerts and files', 'Dialoge, Warnungen und Dateien'), ...sheetStates());
+group('display', text('Lists and status', 'Listen und Status'), ...displayStates());
+windowLayout(app, toolbar, nav, content);

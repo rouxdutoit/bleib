@@ -8,6 +8,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { chromium } from 'playwright';
 import { callBrowser, callOwner, startDaemon } from '../../dist/daemon.js';
 import { prepareKit } from '../../dist/store.js';
+import { checkDesktopDesign, reviewSizes } from '../../../extension/test/design-check.mjs';
 import { installedClients } from '../../dist/client-connect.js';
 
 const extension = new URL('../../../extension/', import.meta.url);
@@ -24,6 +25,7 @@ async function audit(page, width, name) {
   assert.deepEqual(result.violations.map(({ id, nodes }) => [id, nodes.map(node => node.target)]), [], name);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, name);
   audits += 1;
+  if (width >= 1280) await checkDesktopDesign(page, name);
   if (artifacts) {
     const [language, appearance] = await page.evaluate(() =>
       [document.documentElement.lang, matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light']);
@@ -63,7 +65,7 @@ async function check(browser, width, colorScheme) {
   const home = join(root, 'wallet');
   const kit = join(root, 'kit.txt');
   const files = { 'export-receipts': join(root, 'receipts.json'), 'export-all': join(root, 'bleib.md'), backup: join(root, 'bleib.age') };
-  const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ viewport: { width, height: width === 1440 ? 900 : 800 }, colorScheme, reducedMotion: 'reduce' });
   let daemon;
   try {
     const setup = await prepareKit(home, kit);
@@ -225,8 +227,8 @@ async function check(browser, width, colorScheme) {
     await nav('Your bleib').click();
     await page.getByText('Your memories will appear here.', { exact: true }).waitFor();
     await nav('Settings').click();
-    await page.locator('.language-menu summary').press('Enter');
-    await control('Deutsch').click();
+    await page.locator('.language-menu .menu-trigger').press('Enter');
+    await page.getByRole('menuitemradio', { name: 'Deutsch' }).click();
     await nav('Einstellungen').waitFor();
     await audit(page, width, 'Settings and recovery');
     await nav('Dein bleib').click();
@@ -248,7 +250,7 @@ const browser = await chromium.launch({
   executablePath, headless: true, args: executablePath ? ['--no-sandbox', '--disable-dev-shm-usage'] : [],
 });
 try {
-  for (const width of [360, 1280]) {
+  for (const [width] of reviewSizes) {
     for (const colorScheme of ['light', 'dark']) await check(browser, width, colorScheme);
   }
   console.log(`Chromium ${browser.version()} · ${audits} axe audits · ${workflows} desktop renderer workflows · 0 violations`);

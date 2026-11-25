@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 
 const design = new URL('../src/ui/design.css', import.meta.url);
 const destination = new URL('../../docs/design/tokens.md', import.meta.url);
@@ -28,7 +29,7 @@ export async function checkTokenDocs() {
   assert.equal(await readFile(destination, 'utf8'), await tokenMarkdown(), 'Regenerate docs/design/tokens.md');
 }
 
-if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (process.argv.includes('--check')) await checkTokenDocs();
   else await writeFile(destination, await tokenMarkdown());
 }

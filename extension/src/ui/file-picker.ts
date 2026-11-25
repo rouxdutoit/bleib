@@ -1,4 +1,4 @@
-import { drawTick } from './card-icons';
+import { drawTick } from './icons';
 import { button, element } from './elements';
 
 export function filePicker(label: string, accept: string, changed?: () => void) {

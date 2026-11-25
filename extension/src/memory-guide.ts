@@ -1,6 +1,6 @@
 import { german } from './copy';
-import { card } from './cards';
-import { button, element } from './elements';
+import { chatPanel as card } from './ui/layout';
+import { button, element, link } from './ui/elements';
 import { destination, providers, visible, type Site } from './providers';
 
 const settings = {
@@ -79,10 +79,8 @@ export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImp
     : (de ? `Memory sieht in ${name} ${state === 'on' ? 'eingeschaltet' : 'ausgeschaltet'} aus.`
       : `Memory looks ${state} in ${name}.`), 'secondary');
   status.setAttribute('role', 'status');
-  const link = element('a', de ? `In ${name} prüfen` : `Check in ${name}`, 'action');
-  link.href = FIXTURE_ORIGIN ? `${FIXTURE_ORIGIN}/${site}${settings[site].path}` : providers[site].origin + settings[site].path;
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
+  const buttonLabel = de ? `In ${name} prüfen` : `Check in ${name}`;
+  const href = (FIXTURE_ORIGIN ? `${FIXTURE_ORIGIN}/${site}` : providers[site].origin) + settings[site].path;
   return card(title, ...(afterImport ? [intro] : []), steps, status,
-    openInDesktop ? button(link.textContent!, openInDesktop) : link);
+    openInDesktop ? button(buttonLabel, openInDesktop) : link(buttonLabel, href, true));
 }

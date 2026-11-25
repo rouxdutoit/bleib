@@ -1,33 +1,15 @@
-import { complete, completeButton, waitForCompletion } from './cards';
-import { mark } from './card-icons';
-import { chevron, ownerIcon } from './owner-layout';
+import { complete, completeButton, waitForCompletion } from './ui/button-state';
+import { field, input } from './ui/forms';
+import { mark } from './ui/icons';
+import { chevron, ownerIcon, panel as card, status } from './ui/layout';
 import { copy, language, statusText } from './copy';
-import { actions, button, element } from './elements';
+import { actions, button, element } from './ui/elements';
 import { send } from './messages';
 import { memoryGuide } from './memory-guide';
 import { providers, sites, type Site } from './providers';
 
 document.documentElement.lang = language;
 const app = document.querySelector<HTMLElement>('#app')!;
-
-function status() {
-  const node = element('p', '', 'status');
-  node.setAttribute('role', 'status');
-  return node;
-}
-
-function field(text: string, input: HTMLElement, checkbox = false) {
-  const label = element('label', '', checkbox ? 'check' : '');
-  if (checkbox) label.append(input, element('span', text));
-  else label.append(element('span', text), input);
-  return label;
-}
-
-function card(...content: HTMLElement[]) {
-  const panel = element('section', '', 'card');
-  panel.append(...content);
-  return panel;
-}
 
 function action(type: string, title: string, output: HTMLElement, values?: Record<string, unknown>, primary = false) {
   return button(title, async () => {
@@ -63,17 +45,16 @@ async function options() {
   const prefs = element('section', '', 'card');
   prefs.append(element('h2', copy.siteSettings));
   for (const site of sites) {
-    const input = element('input');
-    input.type = 'checkbox';
-    input.checked = !(await chrome.storage.local.get(`muted:${site}`))[`muted:${site}`];
-    input.addEventListener('change', async event => {
+    const toggle = input('', 'checkbox');
+    toggle.checked = !(await chrome.storage.local.get(`muted:${site}`))[`muted:${site}`];
+    toggle.addEventListener('change', async event => {
       if (!event.isTrusted) return;
-      if ((await send({ action: 'enable', site, enabled: input.checked })).state !== 'updated') {
-        input.checked = !input.checked;
+      if ((await send({ action: 'enable', site, enabled: toggle.checked })).state !== 'updated') {
+        toggle.checked = !toggle.checked;
         output.textContent = copy.unavailable;
       }
     });
-    prefs.append(field(providers[site].name, input, true));
+    prefs.append(field(providers[site].name, toggle));
   }
   const withdraw = button(copy.consentWithdraw, async () => {
     const result = await send({ action: 'consent-withdraw' });
@@ -90,8 +71,7 @@ async function options() {
 }
 
 function fillForm() {
-  const question = element('input');
-  question.maxLength = 500;
+  const question = input('', 'text', 500);
   question.required = true;
   return { question, fields: [field(copy.topic, question)] };
 }

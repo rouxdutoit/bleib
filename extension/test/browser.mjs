@@ -10,6 +10,7 @@ import { setTimeout } from 'node:timers/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { chromium } from 'playwright';
 import { fixture, fixturePaths } from './fixtures.mjs';
+import { checkDesktopDesign, reviewSizes } from './design-check.mjs';
 import { launchFirefox } from './firefox.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
@@ -74,15 +75,17 @@ async function localWallet(locale, target) {
   } };
   const de = locale === 'de-DE';
   const create = ownerTab.getByRole('button', { name: de ? 'Dein bleib erstellen' : 'Create your bleib' });
-  const fallback = ownerTab.getByRole('button', { name: de ? 'Passphrase verwenden' : 'Use a passphrase instead', exact: true });
-  const next = ownerTab.getByRole('button', { name: de ? 'Weiter' : 'Continue', exact: true });
-  await fallback.or(next).click();
+  const passkey = ownerTab.getByRole('button', { name: de ? 'Mit Passkey fortfahren' : 'Continue with passkey', exact: true });
+  await create.or(passkey).waitFor();
+  if (await passkey.isVisible()) {
+    await ownerTab.getByRole('button', { name: de ? 'Weitere Optionen' : 'Other Options' }).click();
+    await ownerTab.getByRole('menuitem', { name: de ? 'Passphrase verwenden' : 'Use a passphrase instead' }).click();
+  }
   await ownerTab.getByLabel('Passphrase', { exact: true }).first().fill(passphrase);
   await create.click();
   await ownerTab.getByRole('button', { name: de ? 'Sicherung speichern' : 'Save Backup' }).click();
   await ownerTab.getByRole('button', { name: de ? 'Paket speichern' : 'Save Recovery Kit' }).click();
   await ownerTab.getByRole('button', { name: de ? 'Ich habe beide Dateien gespeichert' : 'I saved both files' }).click();
-  await ownerTab.getByRole('button', { name: de ? 'bleib jetzt nutzen' : 'Start using bleib', exact: true }).click();
   await ownerTab.getByRole('navigation').waitFor();
 }
 
@@ -103,16 +106,17 @@ async function launch(locale) {
 }
 
 async function sized(page, width, color) {
-  await page.setViewportSize({ width, height: 800 });
+  await page.setViewportSize({ width, height: width === 1440 ? 900 : 800 });
   await page.emulateMedia({ colorScheme: color, reducedMotion: 'reduce' });
 }
 
-async function screenshot(page, locale, color, name, selector = 'aside .card') {
+async function screenshot(page, locale, color, name, selector = 'aside .card', designScope = selector) {
   await mkdir(artifacts, { recursive: true });
   const original = page.viewportSize();
   try {
-    for (const width of [360, 1280]) {
+    for (const [width] of reviewSizes) {
       await sized(page, width, color);
+      if (width !== 360) await checkDesktopDesign(page, `${name} ${locale} ${color} ${width}`, designScope);
       const frame = await page.locator(selector).screenshot({
         animations: 'disabled', path: join(artifacts, `${locale}-${color}-${name}-${width}.png`),
       });
@@ -195,6 +199,7 @@ async function axe(page, name, width, color, selector) {
   const builder = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']);
   if (selector) builder.include(['html > div', selector]);
   const result = await builder.analyze();
+  if (width >= 1280) await checkDesktopDesign(page, name, selector ?? 'body');
   assert.deepEqual(result.violations.map(({ id, nodes }) => [id, nodes.map(node => node.target)]), [], name);
   const layout = await page.evaluate(selector => {
     const root = selector ? document.querySelector('html > div')?.shadowRoot : document;
@@ -318,8 +323,8 @@ async function readyOptions(t) {
   return options;
 }
 
-async function capture(t, note, label, save = true, width = 360, color = 'light', suffix = '') {
-  const page = await pageAt(url(fixturePaths.chatgpt.chat + suffix));
+async function capture(t, note, label, save = true, width = 360, color = 'light', suffix = '', site = 'chatgpt') {
+  const page = await pageAt(url(fixturePaths[site].chat + suffix));
   await sized(page, width, color);
   await page.getByRole('button', { name: t.use }).waitFor();
   await page.getByRole('textbox', { name: 'Message' }).pressSequentially(note);
@@ -528,6 +533,41 @@ async function shareOffer(t, locale, color) {
   flows++;
 }
 
+async function providerDesignMatrix(t, locale) {
+  const de = locale === 'de-DE';
+  const task = de ? 'Plane ein Wochenende in Lissabon' : 'Plan a weekend in Lisbon';
+  for (const site of Object.keys(fixturePaths)) {
+    const chat = await pageAt(url(fixturePaths[site].chat + '?memoryOff=1'));
+    const editor = chat.getByRole('textbox', { name: 'Message' });
+    await editor.pressSequentially(task);
+    await chat.getByRole('heading', { name: t.share }).waitFor();
+    for (const color of ['light', 'dark']) {
+      await axe(chat, site + ' composer card', 360, color, 'aside');
+      await screenshot(chat, locale, color, site + '-offer');
+    }
+    await chat.getByRole('button', { name: t.skip, exact: true }).press('Enter');
+    await chat.close();
+
+    const quiet = await capture(t, de ? 'Ich mag eiskalten Tee' : 'I prefer cold tea',
+      de ? 'Kalter Tee' : 'Cold tea', false, 360, 'light', '?memoryOff=1', site);
+    for (const color of ['light', 'dark']) await screenshot(quiet, locale, color, site + '-quiet-save');
+    await quiet.getByRole('button', { name: t.undo, exact: true }).press('Enter');
+    await quiet.getByText(de ? 'Rückgängig gemacht.' : 'Undone.', { exact: true }).waitFor();
+    await quiet.close();
+
+    const sensitive = await pageAt(url(fixturePaths[site].chat + '?memoryOff=1'));
+    await sensitive.getByRole('textbox', { name: 'Message' }).pressSequentially(de ? 'Ich habe Diabetes' : 'I have diabetes');
+    await sensitive.getByRole('heading', { name: t.saveTitle }).waitFor();
+    for (const color of ['light', 'dark']) {
+      await axe(sensitive, site + ' sensitive save card', 360, color, 'aside');
+      await screenshot(sensitive, locale, color, site + '-save-offer');
+    }
+    await sensitive.getByRole('button', { name: t.skip, exact: true }).press('Enter');
+    await sensitive.close();
+    flows++;
+  }
+}
+
 async function expectPillsAfterRender(page, t, locale) {
   await page.getByRole('heading', { name: t.share }).waitFor();
   const pills = page.locator('aside .share-details .pill');
@@ -581,7 +621,7 @@ async function automaticAndShortcut(t, locale) {
   assert.equal((await daemon.wallet.receipts())[0].decisions[0].mode, 'automatic');
   assert.equal(await addAction(next, t).count(), 0);
   await axe(next, 'automatic composer chip', 360, 'light', '.composer-control');
-  for (const color of ['light', 'dark']) await screenshot(next, locale, color, 'automatic-chip', 'body');
+  for (const color of ['light', 'dark']) await screenshot(next, locale, color, 'automatic-chip', 'body', '.composer-control');
   await chip.press('Enter');
   assert.equal(await box.innerText(), 'Explain the tides');
   await next.close();
@@ -804,14 +844,15 @@ async function importExport(t, locale, site, width, color, opener) {
   const requests = [];
   page.on('request', request => { if (/^https?:/u.test(request.url())) requests.push(request.url()); });
   const entries = (await daemon.wallet.entries()).map(entry => entry.id);
-  await modal.getByLabel(strings.file, { exact: true }).setInputFiles({ ...exportFixtures[site], mimeType: 'application/octet-stream' });
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), modal.getByRole('button', { name: strings.file, exact: true }).press('Enter')]);
+  await chooser.setFiles({ ...exportFixtures[site], mimeType: 'application/octet-stream' });
   await modal.getByRole('button', { name: strings.find, exact: true }).click();
   await modal.getByRole('heading', { name: t.guide(providerNames[site]) }).waitFor();
   assert.equal(await modal.locator('.import-summary').count(), 1);
   await modal.getByRole('button', { name: de ? 'Schließen' : 'Close', exact: true }).waitFor();
-  if (site === 'chatgpt') {
-    await sized(page, width, color);
-    await screenshot(page, locale, color, 'import-summary', 'dialog > .card');
+  for (const appearance of ['light', 'dark']) {
+    await screenshot(page, locale, appearance, 'import-' + site, 'dialog > .card');
+    if (site === 'chatgpt') await screenshot(page, locale, appearance, 'import-summary', 'dialog > .card');
   }
   assert.equal((await daemon.wallet.entries()).length, entries.length + (site === 'chatgpt' ? 1 : 0));
   const review = modal.getByText(strings.review, { exact: true });
@@ -895,7 +936,7 @@ async function ownerScreens(t, locale, options) {
   const page = await pageAt(base + '/owner.html');
   const de = locale === 'de-DE';
   const photo = async name => {
-    for (const width of [360, 1280]) for (const color of ['light', 'dark']) {
+    for (const [width] of reviewSizes) for (const color of ['light', 'dark']) {
       await axe(page, `owner ${name} ${locale}`, width, color);
       await page.locator('h1').evaluate(heading => heading.blur());
       await page.mouse.move(0, 0);
@@ -1043,7 +1084,7 @@ async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, origi
 async function ownerSettings(page, t, photo, nav, control, locale) {
   const de = locale === 'de-DE';
   await nav(t.owner.settings).click();
-  const picker = page.locator('.language-menu summary');
+  const picker = page.locator('.language-menu .menu-trigger');
   await picker.waitFor();
   await sized(page, 320, 'light');
   const languageLabel = page.locator('.setting-choice strong');
@@ -1063,7 +1104,7 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await recovery.locator('summary').first().press('Enter');
   const instructions = recovery.locator('.recovery-explanation');
   assert.equal(await instructions.count(), 2);
-  assert.deepEqual(await instructions.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fontSize)), ['17px', '17px']);
+  assert.deepEqual(await instructions.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fontSize)), ['15px', '15px']);
   await recovery.locator('summary').first().press('Enter');
   await page.locator('.disclosure-row > summary').filter({ hasText: de ? 'Vorschläge' : 'Suggestions' }).press('Enter');
   await page.getByText(de ? 'bleib lernt auf diesem Gerät aus deinen Entscheidungen.' : 'bleib learns from your choices on this device.').waitFor();
@@ -1074,11 +1115,12 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await axe(page, 'owner settings', 360, 'dark');
   const alternate = locale === 'en-US' ? 'de' : 'en';
   await picker.press('Enter');
-  await page.getByRole('button', { name: alternate === 'de' ? 'Deutsch' : 'English', exact: true }).click();
+  await photo('language-menu');
+  await page.getByRole('menuitemradio', { name: alternate === 'de' ? 'Deutsch' : 'English', exact: true }).click();
   await page.waitForFunction(language => document.documentElement.lang === language, alternate);
   await picker.press('Enter');
-  await picker.press('Escape');
-  assert.equal(await page.locator('.language-menu').getAttribute('open'), null);
+  await page.keyboard.press('Escape');
+  assert.equal(await picker.getAttribute('aria-expanded'), 'false');
   await picker.press('Enter');
   await page.locator('.menu-items button').first().click();
   await nav(t.owner.settings).waitFor();
@@ -1311,7 +1353,9 @@ try {
       assert.equal(await popup.locator('body').evaluate(node => getComputedStyle(node).backgroundColor),
         color === 'light' ? 'rgb(246, 231, 154)' : 'rgb(10, 10, 10)');
       await screenshot(popup, locale, color, 'popup', 'body');
+      await screenshot(options, locale, color, 'options', 'body');
     }
+    await providerDesignMatrix(t, locale);
     console.log(`Chromium ${locale} first-share Automatic and shortcut`);
     await automaticAndShortcut(t, locale);
     for (const [width, color] of [[360, 'light'], [360, 'dark'], [1280, 'light'], [1280, 'dark']]) {

@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { join, relative } from 'node:path';
+import { tokenEntries, readDesign } from './design-tokens.mjs';
+
+const source = fileURLToPath(new URL('../src', import.meta.url));
+const css = await readDesign();
+const tokens = [...new Set(tokenEntries(css).map(([name]) => name))];
+export const desktopSizes = [[1280, 800], [1440, 900]];
+export const reviewSizes = [...desktopSizes, [360, 800]];
+
+async function files(root) {
+  const entries = await readdir(root, { withFileTypes: true });
+  return (await Promise.all(entries.map(entry => {
+    const path = join(root, entry.name);
+    return entry.isDirectory() ? files(path) : path;
+  }))).flat();
+}
+
+export async function checkStyleOwnership() {
+  for (const file of await files(source)) {
+    const path = relative(source, file);
+    if (path === 'ui/design.css') continue;
+    assert.doesNotMatch(path, /\.css$/u, 'Use the shared design file');
+    if (!path.endsWith('.ts') || path.startsWith('ui/')) continue;
+    const content = await readFile(file, 'utf8');
+    assert.doesNotMatch(content, /\.style\b|insertRule\s*\(|style\s*=|setAttribute\(\s*['"]style|\.createElement\(\s*['"](?:button|a|input|textarea|select|summary|dialog|progress)['"]/u, path);
+  }
+}
+
+export async function checkDesktopDesign(page, name, selector = 'body') {
+  const issues = await page.locator(selector).evaluate((surface, tokens) => {
+    const root = surface.getRootNode();
+    const properties = getComputedStyle(surface);
+    const variables = tokens.map(token => [token, properties.getPropertyValue(token).trim()]);
+    const probe = document.createElement('span');
+    probe.hidden = true;
+    surface.append(probe);
+    const style = getComputedStyle(probe);
+    const fonts = new Set();
+    const spacing = new Set(['0px', 'normal', 'auto']);
+    const colours = new Set(['rgba(0, 0, 0, 0)', 'transparent']);
+    const measures = new Set();
+    for (const [name, value] of variables) {
+      if (name.startsWith('--type-')) {
+        probe.style.font = value;
+        const tracking = properties.getPropertyValue(name.replace('--type-', '--track-')).trim();
+        probe.style.letterSpacing = tracking === '0' ? '0px' : tracking;
+        for (const weight of ['400', '600', '700']) {
+          fonts.add([style.fontSize, style.lineHeight, weight, style.letterSpacing === 'normal' ? '0px' : style.letterSpacing].join('/'));
+        }
+      }
+      if (/^--(?:space-|action-gap|section-gap|panel-inset|group-inset|field-(?:block-)?inset|divider-inset|menu-(?:item-)?inset|setup-action-gap|web-action-inset|focus-width|rule|removable-inset)/u.test(name)) {
+        probe.style.paddingTop = value;
+        spacing.add(style.paddingTop);
+      }
+      if (/^--(?:target|row-height|menu-item-height)/u.test(name)) {
+        probe.style.width = value;
+        measures.add(parseFloat(style.width));
+      }
+      if (CSS.supports('color', value) && !value.startsWith('var(')) {
+        probe.style.color = value;
+        colours.add(style.color);
+        probe.style.backgroundColor = value;
+        colours.add(style.backgroundColor);
+      }
+      if (/^--(?:radius|capsule)/u.test(name)) {
+        probe.style.borderTopLeftRadius = value;
+        spacing.add(style.borderTopLeftRadius);
+      }
+    }
+    probe.remove();
+    const issue = [];
+    const found = (node, reason) => {
+      const label = node.getAttribute('aria-label') ?? node.textContent.trim().replace(/\s+/gu, ' ').slice(0, 55);
+      issue.push(node.tagName.toLowerCase() + (node.className ? '.' + node.className : '') + ' “' + label + '” ' + reason);
+    };
+    const visible = node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden';
+    const interactive = 'button, a[href], input, textarea, select, summary, [role=button], [role=menuitem], [role=menuitemradio]';
+    const nodes = [surface, ...surface.querySelectorAll('*')].filter(node => node instanceof HTMLElement && visible(node));
+    for (const node of nodes) {
+      const computed = getComputedStyle(node);
+      const colourSurface = node.matches('body, .card, .glass, .chip, .pill, .owner-nav, dialog, button, .action, input, select, textarea');
+      if (colourSurface) for (const property of ['color', 'backgroundColor']) {
+        if (!colours.has(computed[property])) found(node, property + ' ' + computed[property]);
+      }
+      const hasText = [...node.childNodes].some(child => child.nodeType === Node.TEXT_NODE && child.textContent.trim());
+      if (hasText || node.matches('input:not([type=file], [type=radio], [type=checkbox]), textarea, select')) {
+        const tracking = computed.letterSpacing === 'normal' ? '0px' : computed.letterSpacing;
+        const type = [computed.fontSize, computed.lineHeight, computed.fontWeight, tracking].join('/');
+        if (!fonts.has(type)) found(node, 'type ' + type);
+      }
+      if (node.matches(interactive)) {
+        if (!node.dataset.ui) found(node, 'bypasses the component library');
+        const target = node.getBoundingClientRect();
+        const wrapper = node.matches('input:is([type=checkbox], [type=radio])') && node.closest('label');
+        const hit = wrapper ? wrapper.getBoundingClientRect() : target;
+        const proseLink = node.matches('a:not(.action)');
+        if (!proseLink && (Math.floor(hit.width + 0.1) < Math.min(...measures) || Math.floor(hit.height + 0.1) < Math.min(...measures))) {
+          found(node, 'hit target ' + Math.round(hit.width) + ' × ' + Math.round(hit.height));
+        }
+        if (node.matches('button, .action, input:not([type=checkbox], [type=radio]), select')) {
+          const minimum = parseFloat(computed.minBlockSize);
+          if (!measures.has(minimum)) found(node, 'control minimum ' + computed.minBlockSize);
+          if (target.height + 0.1 < minimum) found(node, 'control clips below its minimum');
+        }
+      }
+      if (node.matches('.card, .glass, .chip, .pill, dialog, button, .action, input:not([type=radio], [type=checkbox]), select, textarea')) {
+        if (!spacing.has(computed.borderTopLeftRadius)) found(node, 'radius ' + computed.borderTopLeftRadius);
+      }
+      if (node.matches('.actions, .sheet-actions, .setup-actions, .alert-actions, .card, .stack, .menu-items, .pill, .chip, .owner-cell')) {
+        for (const property of ['columnGap', 'rowGap', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']) {
+          if (!spacing.has(computed[property])) found(node, property + ' ' + computed[property]);
+        }
+      }
+      if (node.matches('.setup-actions, .sheet-actions, .alert-actions')) {
+        const controls = [...node.querySelectorAll(':scope > button:not([hidden])')].filter(visible);
+        const primary = controls.findIndex(control => control.classList.contains('primary'));
+        if (primary >= 0) {
+          const after = controls.slice(primary + 1).filter(control => control.offsetTop > controls[primary].offsetTop);
+          if (after.length > 1) found(node, 'more than one secondary stacked below the primary');
+        }
+        const rows = [...new Set(controls.map(control => control.offsetTop))];
+        if (rows.length > 2) {
+          const gaps = rows.slice(1).map((top, index) => top - controls.findLast(control => control.offsetTop === rows[index]).offsetHeight - rows[index]);
+          if (Math.max(...gaps) - Math.min(...gaps) > 1) found(node, 'uneven action gaps');
+        }
+      }
+      if (node.matches('.setup-flow, .lock-card, .chat-card, .alert-panel')) {
+        const copy = [...node.querySelectorAll('h1, h2, p')].filter(child => visible(child) && child.textContent.trim());
+        const alignments = new Set(copy.map(child => getComputedStyle(child).textAlign.replace(/^(left|start)$/u, 'start')));
+        if (alignments.size > 1) found(node, 'mixed text alignment');
+      }
+    }
+    return { issues: [...new Set(issue)], fits: root instanceof ShadowRoot || document.documentElement.scrollWidth <= innerWidth };
+  }, tokens);
+  assert.equal(issues.fits, true, name + ' fits the viewport');
+  assert.deepEqual(issues.issues, [], name);
+}

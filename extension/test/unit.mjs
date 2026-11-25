@@ -350,7 +350,7 @@ test('packages a dedicated owner document with only local assets for both browse
     const page = await readFile(new URL('owner.html', root), 'utf8');
     assert.match(page, /script-src 'self'/);
     assert.match(page, /<script defer src="owner\.js"><\/script>/);
-    assert.match(page, /href="owner\.css"/);
+    assert.match(page, /href="design\.css"/);
     assert.doesNotMatch(page, /(?:src|href)="https?:/);
     const manifest = JSON.parse(await readFile(new URL('manifest.json', root), 'utf8'));
     assert.match(manifest.content_security_policy.extension_pages, /frame-ancestors 'none'/);

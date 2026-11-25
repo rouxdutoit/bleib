@@ -3,11 +3,12 @@ import type { VaultStatus } from './vault-onboarding';
 import type { Approval, Destination, Entry, Kind } from '../../wallet/src/domain';
 import type { BrowserConnections } from '../../wallet/src/browser-connections';
 import type { Wallet } from '../../wallet/src/wallet';
-import { actions, button, element } from './elements';
+import { actions, button, element } from './ui/elements';
 import { kindLabels } from './owner-copy';
-import { alert, description, dialog, doneAction, field, input, kindLabel, kindPill, kindSymbol, paginate, password, section, select,
-  symbolPill, type OwnerView, type Page } from './owner-controls';
-import { disclosureRow, iconTile, providerTile, rowList, textPair } from './owner-layout';
+import { dialog, doneAction, kindLabel, kindPill, kindSymbol, paginate,
+  type OwnerView, type Page } from './owner-controls';
+import { alert, description, field, input, password, section, select, symbolPill } from './ui/forms';
+import { disclosureRow, iconTile, providerTile, rowList, textPair } from './ui/layout';
 import { desktop, ownerCall } from './owner-transport';
 import { providerTextAccess } from './provider-consent';
 import { sites, type Site } from './providers';
@@ -100,7 +101,7 @@ function approvalDialog(view: OwnerView, item: Approval, vault?: VaultStatus) {
     extra.append(description([[copy.where, destinationLabel(view, item.destination)]]), badge,
       element('h3', copy.exactText), preview, ...(item.skipped?.length ? [element('p', copy.omitted)] : []));
     details.append(element('summary', copy.shareDetails), extra);
-    const controls = actions(allow, deny);
+    const controls = actions(deny, allow);
     controls.classList.add('alert-actions');
     return [reason, details, ...(proof?.controls ?? []), output, controls];
   }, copy.close);

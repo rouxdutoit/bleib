@@ -1,0 +1,40 @@
+function setPoint(control: HTMLElement, block: number, inline: number) {
+  control.style.setProperty('--anchor-block', block + 'px');
+  control.style.setProperty('--anchor-inline', inline + 'px');
+}
+
+export function placePopover(popover: HTMLElement, anchor: HTMLElement) {
+  const target = anchor.getBoundingClientRect();
+  const bounds = popover.getBoundingClientRect();
+  const gutter = parseFloat(getComputedStyle(popover).scrollMargin) || 0;
+  const top = target.bottom + bounds.height + gutter <= innerHeight ? target.bottom + gutter : target.top - bounds.height - gutter;
+  setPoint(popover, Math.max(gutter, top), Math.max(gutter, Math.min(target.right - bounds.width, innerWidth - bounds.width - gutter)));
+}
+
+export function placeComposerBanner(banner: HTMLElement, editor?: HTMLElement) {
+  banner.style.removeProperty('--anchor-block');
+  banner.style.removeProperty('--anchor-inline');
+  if (!editor) return;
+  const composer = editor.getBoundingClientRect();
+  const bounds = banner.getBoundingClientRect();
+  const gap = parseFloat(getComputedStyle(banner).right);
+  const top = composer.top - bounds.height - gap;
+  if (top < gap || composer.top >= innerHeight || composer.right <= 0) return;
+  setPoint(banner, top, Math.max(gap, Math.min(composer.left, innerWidth - bounds.width - gap)));
+}
+
+export function placeComposerChip(chip: HTMLElement, editor: HTMLElement) {
+  const bounds = editor.getBoundingClientRect();
+  chip.hidden = bounds.bottom <= 0 || bounds.top >= innerHeight;
+  const frame = chip.getBoundingClientRect();
+  setPoint(chip, Math.max(0, bounds.top - frame.height), Math.max(0, Math.min(bounds.left, innerWidth - frame.width)));
+}
+
+export function preserveHeight(node: HTMLElement) {
+  node.style.setProperty('--preserved-height', node.getBoundingClientRect().height + 'px');
+}
+
+export function duration(node: HTMLElement, token: '--notification-time' | '--typeahead-time') {
+  const value = getComputedStyle(node).getPropertyValue(token).trim();
+  return parseFloat(value) * (value.endsWith('ms') ? 1 : 1000);
+}

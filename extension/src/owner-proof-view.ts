@@ -1,9 +1,10 @@
-import { element } from './elements';
-import { field, password, type OwnerView } from './owner-controls';
+import { element } from './ui/elements';
+import { type OwnerView } from './owner-controls';
+import { field, password } from './ui/forms';
 import { ownerMessage } from './owner-transport';
 import { passkeyAction } from './passkey';
 import { vaultCopy } from './vault-copy';
-import { filePicker } from './vault-file-picker';
+import { filePicker } from './ui/file-picker';
 import type { VaultStatus } from './vault-onboarding';
 
 export async function readKit(file?: File) {

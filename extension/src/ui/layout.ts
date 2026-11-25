@@ -1,4 +1,4 @@
-import { materialSymbol, type SymbolName } from './card-icons';
+import { mark, materialSymbol, type SymbolName } from './icons';
 import { element } from './elements';
 
 const providerIcons: Record<string, string> = {
@@ -65,4 +65,42 @@ export function disclosureRow(label: HTMLElement, icon: HTMLElement, trailing?: 
   trigger.append(icon, label, ...(trailing ? [trailing] : []), chevron());
   details.append(trigger);
   return details;
+}
+
+export function panel(...children: HTMLElement[]) {
+  const root = element('section', '', 'card');
+  root.append(...children);
+  return root;
+}
+
+export function status(message = '') {
+  const output = element('p', message, 'status');
+  output.setAttribute('role', 'status');
+  return output;
+}
+
+export function emptyState(message: string) {
+  const output = status(message);
+  output.classList.add('card', 'empty-state');
+  return output;
+}
+
+export function windowLayout(app: HTMLElement, toolbar: HTMLElement, navigation: HTMLElement, content: HTMLElement) {
+  app.classList.add('owner-unlocked');
+  app.replaceChildren(toolbar, navigation, content);
+}
+
+export function chatPanel(title: string, ...children: HTMLElement[]) {
+  const heading = element('h2', '', 'chat-title');
+  heading.append(mark(), element('span', title, 'chat-title-text'));
+  const shell = panel(heading, ...children);
+  shell.classList.add('chat-card');
+  return shell;
+}
+
+export function notification(title: string, ...children: HTMLElement[]) {
+  const shell = chatPanel(title, ...children);
+  shell.classList.add('notification');
+  shell.querySelector('h2')?.setAttribute('aria-live', 'polite');
+  return shell;
 }

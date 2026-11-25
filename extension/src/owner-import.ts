@@ -1,9 +1,11 @@
 import type { ImportSummary } from '../../wallet/src/provider-import';
 import type { Kind } from '../../wallet/src/domain';
-import { actions, button, element } from './elements';
+import { actions, button, element, link } from './ui/elements';
 import { memoryGuide } from './memory-guide';
-import { alert, dialog, doneAction, field, input, kindPill, paginate, section, select, type OwnerView } from './owner-controls';
+import { dialog, doneAction, kindPill, paginate, type OwnerView } from './owner-controls';
+import { alert, field, section, select } from './ui/forms';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
+import { filePicker } from './ui/file-picker';
 import { providerExport } from './provider-export';
 import { providers, sites, type Site } from './providers';
 
@@ -34,11 +36,7 @@ function exportSteps(site: Site, view: OwnerView) {
   const steps = element('ol', '', 'memory-steps');
   steps.append(...instructions.map(step => element('li', step[view.language === 'de' ? 1 : 0])));
   const title = view.copy.openExport(providers[site].name);
-  const link = element('a', title, 'action');
-  link.href = url;
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  return [steps, desktop ? button(title, async () => { await ownerMessage({ action: 'export-settings', site }); }) : link];
+  return [steps, desktop ? button(title, async () => { await ownerMessage({ action: 'export-settings', site }); }) : link(title, url, true)];
 }
 
 function importDialog(view: OwnerView) {
@@ -47,24 +45,23 @@ function importDialog(view: OwnerView) {
     const provider = select(sites.map(site => [site, providers[site].name]), 'chatgpt');
     const instructions = element('div', '', 'stack');
     const site = () => provider.value as Site;
-    const file = input('', 'file');
-    file.accept = '.zip,.json,.html';
     const output = alert();
+    const file = filePicker(copy.exportFile, '.zip,.json,.html', () => { output.textContent = ''; });
     const finish = element('div', '', 'stack');
     const refresh = () => {
       instructions.replaceChildren(...exportSteps(site(), view));
-      file.value = '';
+      file.clear();
       output.textContent = '';
     };
     provider.addEventListener('change', refresh);
     refresh();
     const importFile = doneAction(view, copy.reviewFile, copy.fileReviewed, async () => {
-      const chosen = file.files?.[0];
+      const chosen = file.file;
       if (!chosen) {
         output.textContent = copy.chooseExport;
         return { state: 'cancelled' };
       }
-      provider.disabled = file.disabled = true;
+      provider.disabled = file.choose.disabled = true;
       try {
         const entries = await providerExport(site(), chosen);
         if (!shell.open || !shell.isConnected) return { state: 'cancelled' };
@@ -77,10 +74,10 @@ function importDialog(view: OwnerView) {
         output.textContent = copy.invalidExport;
         return { state: 'cancelled' };
       } finally {
-        provider.disabled = file.disabled = false;
+        provider.disabled = file.choose.disabled = false;
       }
     }, output, async reply => {
-      file.value = '';
+      file.clear();
       const summary = reply.value as ImportSummary & { canUndo: boolean };
       const status = element('p', copy.exportSummary(providers[site()].name, summary), 'import-summary');
       status.tabIndex = -1;
@@ -100,7 +97,7 @@ function importDialog(view: OwnerView) {
       shell.addEventListener('close', () => void view.reload(), { once: true });
     });
     const form = element('div', '', 'stack');
-    form.append(field(copy.from, provider), instructions, element('p', copy.exportLocal), field(copy.exportFile, file), actions(importFile));
+    form.append(field(copy.from, provider), instructions, element('p', copy.exportLocal), file.root, actions(importFile));
     return [form, output, finish];
   }, copy.close);
 }

@@ -1,18 +1,18 @@
-import { actions, button, element } from './elements';
-import { alert, dialog, doneAction, field, password, type OwnerView } from './owner-controls';
+import { actions, button, element, submitButton } from './ui/elements';
+import { dialog, doneAction, type OwnerView } from './owner-controls';
+import { alert, field, password } from './ui/forms';
 import { readKit } from './owner-proof-view';
 import { ownerCall, ownerMessage } from './owner-transport';
 import { canUsePasskey, passkeyAction } from './passkey';
 import { vaultCopy } from './vault-copy';
-import { filePicker } from './vault-file-picker';
+import { filePicker } from './ui/file-picker';
 import type { VaultStatus } from './vault-onboarding';
 
 function phraseUnlock(view: OwnerView) {
   const { copy } = view;
   const proof = password();
   const form = element('form', '', 'stack');
-  const submit = element('button', copy.unlock, 'primary');
-  submit.type = 'submit';
+  const submit = submitButton(copy.unlock);
   form.append(field(copy.passphrase, proof), actions(submit));
   form.addEventListener('submit', async event => {
     event.preventDefault();

@@ -1,11 +1,13 @@
 import { currentRecipient, matchesChat } from './chat-scope';
-import styles from './ui/design.css';
-import font from '../assets/fonts/inter-latin-variable.woff2';
-import { aboutMeChip, card, complete, completeButton, pill, savedCard, shareCard, waitForCompletion } from './cards';
+import { chatShadow } from './ui/shadow';
+import { placeComposerBanner, placeComposerChip, duration } from './ui/position';
+import { aboutMeChip, pill, savedCard, shareCard } from './cards';
+import { complete, completeButton, waitForCompletion } from './ui/button-state';
+import { chatPanel as card, status } from './ui/layout';
 import { copy, language, statusText } from './copy';
 import { TypedDraft } from './typed-draft';
 import { candidateFact } from './detect';
-import { actions, button, element } from './elements';
+import { actions, button, element, link } from './ui/elements';
 import { draft, emptyDraft, prependDraft, undoPrefix } from './insert';
 import { fromExtension, reply, reportUrl, send, type Reply } from './messages';
 import { isMemorySettings, memoryGuide, memoryState } from './memory-guide';
@@ -15,19 +17,7 @@ import { destination, surface } from './providers';
 type Target = { id: string; href: string; editor: HTMLElement };
 
 function initialize(signal: AbortSignal) {
-  // A bundled face gives the isolated card the same type without fetching from the chat page.
-  const face = new FontFace('bleib Inter', font, { weight: '400 700' });
-  document.fonts.add(face);
-  signal.addEventListener('abort', () => document.fonts.delete(face), { once: true });
-  const host = element('div');
-  for (const [name, value] of Object.entries({ all: 'initial', position: 'fixed', inset: 'auto 16px 16px auto', margin: '0', padding: '0', border: '0', background: 'transparent', isolation: 'isolate', zIndex: '2147483647' })) {
-    host.style.setProperty(name.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()), value, 'important');
-  }
-  host.setAttribute('popover', 'manual');
-  const shadow = host.attachShadow({ mode: FIXTURE_ORIGIN ? 'open' : 'closed' });
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(styles.replace(/@font-face\s*\{[^}]*\}/u, ''));
-  shadow.adoptedStyleSheets = [sheet];
+  const { host, shadow } = chatShadow(signal);
   const controls = element('aside', '', 'surface quiet');
   controls.lang = language;
   controls.setAttribute('aria-label', copy.pageLabel);
@@ -59,9 +49,7 @@ function initialize(signal: AbortSignal) {
     signal.aborted ? Promise.resolve(reply('consent_required')) : send({ action, href: location.href, document: documentKey, recipient: currentRecipient(), ...values });
 
   function show(message: string, ...buttons: HTMLElement[]) {
-    const label = element('p', message, 'status');
-    label.setAttribute('role', 'status');
-    controls.replaceChildren(label, ...buttons);
+    controls.replaceChildren(status(message), ...buttons);
   }
 
   function resting() {
@@ -76,11 +64,7 @@ function initialize(signal: AbortSignal) {
       controls.replaceChildren(memoryGuide(route.site, observedMemory));
     } else if (page.state === 'chat') controls.replaceChildren(button(copy.use, manualFill));
     else {
-      const link = element('a', copy.report, 'action');
-      link.href = reportUrl;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      show(copy.paused, link);
+      show(copy.paused, link(copy.report, reportUrl, true));
     }
   }
 
@@ -118,25 +102,13 @@ function initialize(signal: AbortSignal) {
   }
 
   function positionBanner() {
-    controls.style.removeProperty('inset');
-    if (page.state !== 'chat' || !controls.querySelector('.chat-card')) return;
-    const composer = page.editor.getBoundingClientRect();
-    const banner = controls.getBoundingClientRect();
-    const gap = parseFloat(getComputedStyle(controls).right) || 12;
-    const top = composer.top - banner.height - gap;
-    if (top < gap || composer.top >= innerHeight || composer.right <= 0) return;
-    const left = Math.max(gap, Math.min(composer.left, innerWidth - banner.width - gap));
-    controls.style.inset = top + 'px auto auto ' + left + 'px';
+    const editor = page.state === 'chat' && controls.querySelector('.chat-card') ? page.editor : undefined;
+    placeComposerBanner(controls, editor);
   }
 
   function positionChip() {
     composerControl.hidden = !insertion || !draft(insertion.editor).startsWith(insertion.prefix);
-    if (composerControl.hidden || !insertion) return;
-    const bounds = insertion.editor.getBoundingClientRect();
-    composerControl.hidden = bounds.bottom <= 0 || bounds.top >= innerHeight;
-    const chip = composerControl.getBoundingClientRect();
-    composerControl.style.left = Math.max(0, Math.min(bounds.left, innerWidth - chip.width)) + 'px';
-    composerControl.style.top = Math.max(0, bounds.top - chip.height) + 'px';
+    if (!composerControl.hidden && insertion) placeComposerChip(composerControl, insertion.editor);
   }
 
   function brief(node: HTMLElement, editor: HTMLElement) {
@@ -149,7 +121,7 @@ function initialize(signal: AbortSignal) {
       if (node.contains(shadow.activeElement)) editor.focus({ preventScroll: true });
       if (insertion?.editor === editor) controls.replaceChildren();
       else resting();
-    }, 6000);
+    }, duration(controls, '--notification-time'));
   }
 
   function sameDraft(editor: HTMLElement, original: string, at: string) {

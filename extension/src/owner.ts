@@ -4,15 +4,17 @@ import { offerPasskey } from './passkey';
 import { vaultUnlockControls } from './vault-lock-view';
 import { backupReminder, establishRecovery, welcome, type VaultStatus } from './vault-onboarding';
 import { vaultCopy, vaultError } from './vault-copy';
-import { mark, type SymbolName } from './card-icons';
-import { actions, button, element } from './elements';
+import { mark, type SymbolName } from './ui/icons';
+import { actions, button, element } from './ui/elements';
 import type { Reply } from './messages';
 import { deutsch, english } from './owner-copy';
-import { alert, type Language, type OwnerView } from './owner-controls';
+import { type Language, type OwnerView } from './owner-controls';
+import { alert, progress } from './ui/forms';
 import { memories, review } from './owner-memories';
 import { ais, approvals } from './owner-sharing';
 import { receipts, settings } from './owner-files-view';
-import { ownerIcon } from './owner-layout';
+import { menuButton } from './ui/menu';
+import { ownerIcon, windowLayout } from './ui/layout';
 import { desktop, endSession, ownerCall, ownerMessage } from './owner-transport';
 
 const routes = ['your', 'review', 'approvals', 'ais', 'receipts', 'settings'] as const;
@@ -50,41 +52,22 @@ function brand() {
 
 function localePicker(view: OwnerView) {
   const choices = [['', view.copy.system], ['en', 'English'], ['de', 'Deutsch']] as const;
-  const picker = element('details', '', 'language-menu');
-  const summary = element('summary', choices.find(([value]) => value === locale)?.[1] ?? view.copy.system);
-  summary.setAttribute('aria-label', view.copy.language + ', ' + summary.textContent);
-  summary.append(ownerIcon('tune'));
-  const menu = element('div', '', 'menu-items glass');
-  for (const [next, label] of choices) {
-    const option = button(label, async () => {
+  const currentLabel = choices.find(([value]) => value === locale)?.[1] ?? view.copy.system;
+  const picker = menuButton(currentLabel, choices.map(([next, label]) => ({
+    label,
+    checked: next === locale,
+    run: async () => {
       if (desktop) {
         if (!view.report(await ownerCall({ action: 'set-language', language: next || null }))) return;
       } else if (next) localStorage.setItem(languageKey, next);
       else localStorage.removeItem(languageKey);
       locale = next;
       await view.reload();
-      app.querySelector<HTMLElement>('.language-menu summary')?.focus();
-    });
-    option.setAttribute('aria-pressed', String(next === locale));
-    if (next === locale) {
-      const check = element('span', '✓');
-      check.setAttribute('aria-hidden', 'true');
-      option.append(check);
-    }
-    menu.append(option);
-  }
-  picker.append(summary, menu);
-  picker.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && picker.open) {
-      event.preventDefault();
-      picker.open = false;
-      summary.focus();
-    }
-  });
-  picker.addEventListener('focusout', event => {
-    if (!picker.contains(event.relatedTarget as Node | null)) picker.open = false;
-  });
-  return picker;
+      app.querySelector<HTMLElement>('.language-menu .menu-trigger')?.focus();
+    },
+  })), view.copy.language + ', ' + currentLabel);
+  picker.root.classList.add('language-menu');
+  return picker.root;
 }
 
 function navigate(route: Route) {
@@ -98,7 +81,7 @@ function unlockCard(view: OwnerView, vault?: VaultStatus) {
   const { copy } = view;
   const panel = element('section', '', 'card lock-card');
   const heading = element('h1', copy.your);
-  panel.append(ownerIcon('lock'), heading, element('p', copy.locked), element('p', copy.encrypted, 'secondary'));
+  panel.append(ownerIcon('lock'), heading, element('p', copy.locked));
   if (desktop) panel.append(actions(button(copy.unlock, async () => {
     if (!view.report(await ownerMessage({ action: 'native-unlock' }))) return;
     unlocked = true;
@@ -205,7 +188,7 @@ async function render() {
   const title = element('h1', copy[current]);
   title.tabIndex = -1;
   stage.append(title, info, flash);
-  app.replaceChildren(header, nav, stage);
+  windowLayout(app, header, nav, stage);
   title.focus();
   switch (current) {
     case 'your':
@@ -235,6 +218,8 @@ async function checkLock() {
 }
 
 async function start() {
+  const waiting = language() === 'de' ? 'bleib wird geöffnet …' : 'Opening bleib…';
+  app.append(progress(waiting));
   offerModelHost();
   if (!desktop && FIREFOX) await primeVault().catch(() => {});
   if (desktop) {

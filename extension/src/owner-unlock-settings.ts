@@ -1,6 +1,7 @@
-import { actions, button, element } from './elements';
-import { alert, dialog, doneAction, field, type OwnerView } from './owner-controls';
-import { disclosureRow, ownerIcon, textPair } from './owner-layout';
+import { actions, button, element } from './ui/elements';
+import { dialog, doneAction, type OwnerView } from './owner-controls';
+import { alert, field } from './ui/forms';
+import { disclosureRow, ownerIcon, textPair } from './ui/layout';
 import { dialogSignal, newPassphrase, ownerVerification } from './owner-proof-view';
 import { canUsePasskey, registerAndUse } from './passkey';
 import { vaultCopy } from './vault-copy';

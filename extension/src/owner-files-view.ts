@@ -5,12 +5,13 @@ import { vaultCopy } from './vault-copy';
 import { downloadFile, saveKit, type FileAction } from './vault-files';
 import type { Kind, Receipt } from '../../wallet/src/domain';
 import type { Wallet } from '../../wallet/src/wallet';
-import { mark } from './card-icons';
-import { actions, button, element } from './elements';
+import { mark } from './ui/icons';
+import { actions, button, element } from './ui/elements';
 import { factLabel } from './fact-labels';
 import { memoryGuide } from './memory-guide';
-import { alert, description, dialog, doneAction, kindLabel, kindPill, paginate, symbolPill, type OwnerView } from './owner-controls';
-import { disclosureRow, iconTile, ownerIcon, providerTile, rowList, textPair } from './owner-layout';
+import { dialog, doneAction, kindLabel, kindPill, paginate, type OwnerView } from './owner-controls';
+import { radioGroup, alert, description, symbolPill } from './ui/forms';
+import { disclosureRow, iconTile, ownerIcon, providerTile, rowList, textPair } from './ui/layout';
 import { deleteEverything } from './owner-memories';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { kindLabels } from './owner-copy';
@@ -72,30 +73,13 @@ async function changeHistory(view: OwnerView) {
   });
 }
 
-function filterPills(label: string, name: string, choices: [string, string][]) {
-  const group = element('fieldset', '', 'filter-pills');
-  group.append(element('legend', label));
-  for (const [index, [value, text]] of choices.entries()) {
-    const option = element('label', '', 'filter-pill');
-    const radio = element('input');
-    radio.type = 'radio';
-    radio.name = name;
-    radio.value = value;
-    radio.checked = index === 0;
-    option.append(radio, element('span', text));
-    group.append(option);
-  }
-  return group;
-}
-
 async function receiptList(view: OwnerView) {
   const { stage, copy } = view;
   const sources = await ownerCall({ action: 'receipt-sources' });
   if (!view.report(sources)) return;
-  const ai = filterPills(copy.who, 'receipt-ai', [['', copy.anyAI], ...(sources.value as [string, string][])]);
-  ai.classList.add('segmented');
+  const ai = radioGroup(copy.who, 'receipt-ai', [['', copy.anyAI], ...(sources.value as [string, string][])], true);
   const kinds = (Object.keys(kindLabels) as (keyof typeof kindLabels)[]).filter(kind => kind !== 'travel' && kind !== 'food');
-  const category = filterPills(copy.kind, 'receipt-kind', [['', copy.anyKind], ...kinds.map(kind => [kind, kindLabel(view, kind)] as [string, string])]);
+  const category = radioGroup(copy.kind, 'receipt-kind', [['', copy.anyKind], ...kinds.map(kind => [kind, kindLabel(view, kind)] as [string, string])]);
   const details = element('details', '', 'filter-categories');
   const summary = element('summary', copy.anyKind);
   details.append(summary, category);

@@ -15,14 +15,12 @@
   try {
     const heading = () => document.querySelector('h1')?.textContent;
     for (let index = 0; index < 25 && !heading(); index++) await new Promise(resolve => setTimeout(resolve, 100));
-    check(heading() === 'Welcome to bleib', 'First-run owner document');
+    check(heading() === 'Choose a passphrase', 'First-run owner opens directly at passphrase setup');
     await scan();
     check(!(await chrome.scripting.getRegisteredContentScripts()).length, 'Chat scripts need prior consent');
     const before = await send({ action: 'vault-status' });
     check(before.value?.phase === 'new', 'Initial status: ' + JSON.stringify(before));
     check(before.value.storagePersistence === 'persistent', 'Persistent extension storage');
-    document.querySelector('.setup-flow > button.primary').dispatchEvent(new Event('bleib-fixture-continue'));
-    check(heading() === 'Choose a passphrase', 'Firefox setup advances directly to the passphrase');
     check(![...document.querySelectorAll('button')].some(button => button.textContent.includes('passkey')), 'Firefox shows no passkey action');
     await scan();
     const setup = await send({ action: 'vault-create', passphrase: phrase });

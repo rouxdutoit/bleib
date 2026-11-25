@@ -1,4 +1,4 @@
-import type { SymbolName } from './card-icons';
+import type { SymbolName } from './ui/icons';
 
 type Detail = readonly [en: string, de: string, symbol: SymbolName];
 

@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { access, mkdir } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+import { chromium } from 'playwright';
+import AxeBuilder from '@axe-core/playwright';
+import { checkDesktopDesign, checkStyleOwnership, reviewSizes } from './design-check.mjs';
+import { checkTokenDocs } from './design-tokens.mjs';
+
+const extension = fileURLToPath(new URL('..', import.meta.url));
+const artifacts = process.env.BLEIB_ARTIFACTS ?? resolve(extension, 'test/artifacts/phase07/ak/after/gallery');
+await checkStyleOwnership();
+await checkTokenDocs();
+execFileSync(process.execPath, ['build.mjs'], { cwd: extension, env: { ...process.env, BLEIB_UI_GALLERY: '1' } });
+for (const target of ['chrome', 'firefox']) {
+  await assert.rejects(access(resolve(extension, 'dist', target, 'ui-gallery.html')), { code: 'ENOENT' });
+}
+await mkdir(artifacts, { recursive: true });
+const browser = await chromium.launch();
+let audits = 0;
+let checks = 0;
+const axe = async page => {
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  assert.deepEqual(violations.map(({ id, nodes }) => [id, nodes.map(node => node.target)]), []);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  audits++;
+};
+try {
+  for (const language of ['en', 'de']) for (const colorScheme of ['light', 'dark']) for (const [width, height] of reviewSizes) {
+    const context = await browser.newContext({ colorScheme, viewport: { width, height }, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    await page.goto(pathToFileURL(resolve(extension, 'dist/ui-dev/ui-gallery.html')) + '?language=' + language);
+    await page.locator('.gallery-title').waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const file = resolve(artifacts, `${language}-${colorScheme}-gallery-${width}.png`);
+    await page.screenshot({ path: file, fullPage: true });
+    await axe(page);
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'gallery ' + language + ' ' + width);
+      checks++;
+    }
+    if (language === 'en' && colorScheme === 'light' && width === 1280) {
+      const mutation = await page.addStyleTag({ content: '#buttons .primary { font-size: 19px; padding-left: 7px; background: red; }' });
+      await assert.rejects(checkDesktopDesign(page, 'intentional fixture drift'), /intentional fixture drift/u);
+      await mutation.evaluate(node => node.remove());
+      await page.emulateMedia({ contrast: 'more' });
+      const material = page.locator('.notification');
+      assert.equal(await material.evaluate(node => getComputedStyle(node).backdropFilter), 'none');
+      await page.emulateMedia({ contrast: 'no-preference' });
+    }
+    const menu = page.locator('.menu-trigger');
+    await menu.press('ArrowDown');
+    await page.getByRole('menu').waitFor();
+    assert.equal(await page.locator('[aria-checked=true]').evaluate(item => item === document.activeElement), true);
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'open gallery menu');
+      checks++;
+    }
+    await axe(page);
+    await page.screenshot({ path: file.replace(/\.png$/u, '-menu.png'), fullPage: true });
+    await page.keyboard.press(language === 'en' ? 'T' : 'R');
+    assert.equal(await page.locator('[role=menuitemradio]:focus').innerText(), language === 'en' ? 'Travel' : 'Reisen');
+    await page.keyboard.press('Escape');
+    assert.equal(await menu.evaluate(item => item === document.activeElement), true);
+    await menu.press('Shift+F10');
+    await page.getByRole('menu').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('#dialogs button').first().press('Enter');
+    await page.getByRole('dialog').waitFor();
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'gallery sheet');
+      checks++;
+    }
+    await axe(page);
+    await page.screenshot({ path: file.replace(/\.png$/u, '-sheet.png'), fullPage: true });
+    await page.keyboard.press('Escape');
+    await page.locator('#dialogs button').last().press('Enter');
+    await page.getByRole('dialog').waitFor();
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'gallery destructive alert');
+      checks++;
+    }
+    await axe(page);
+    await page.screenshot({ path: file.replace(/\.png$/u, '-alert.png'), fullPage: true });
+    await page.keyboard.press('Escape');
+    const save = page.getByRole('button', { name: language === 'en' ? 'Save' : 'Speichern', exact: true });
+    await save.press('Enter');
+    await page.getByRole('button', { name: language === 'en' ? 'Saved' : 'Gespeichert', exact: true }).waitFor();
+    await context.close();
+  }
+} finally {
+  await browser.close();
+}
+console.log(`Gallery passed ${checks} desktop design checks and ${audits} axe and reflow checks.`);
