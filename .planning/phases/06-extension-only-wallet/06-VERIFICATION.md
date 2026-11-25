@@ -1,5 +1,15 @@
 # Phase 6 verification
 
+## Run AD pilot integration
+
+Merge `cbb0a2c` joins Phase 7 `879a5e0` and Run AB `b0709f1`. The Phase 7 setup presents the encrypted backup, recovery kit and confirmation as separate steps. Setup requests storage protection before vault creation. The owner must finish both Save As downloads to reach confirmation. The background verifies the backup ticket, calling document, unlock generation and completed browser download before recording the backup date. The combined fixture covers file contents, stale confirmation, history cleanup and restore.
+
+`cf25e23` adds the browser’s storage protection status to the backup screen in English and German. The Settings recovery-kit action shows its yellow tick after the browser completes the download. Its regression holds the save open, checks the button, then checks the downloaded recovery key and the completed action.
+
+`f9b8150` moves Argon2id into a packaged worker that closes after each derivation. Chromium relays the proof over a port restricted to the requesting top-level owner tab. Firefox starts the worker from the extension background page. The background owns proof backoff, envelope validation and vault writes. The known-answer test verifies the 48 MiB, two-pass parameters. The browser suites verify rejection from other pages, migration, receipt continuity, backoff across wake and Firefox session isolation. Manifest tests verify the three provider hosts and four extension permissions recorded below.
+
+Two isolated low-end runs measured 127.88–134.05 MiB of additional idle Chromium memory with the service worker running. Both passed the 150,000,000-byte gate. The [Phase 7 verification](../07-apple-grade-design/07-VERIFICATION.md) records the exact commands, test counts, timings and opt-in MiniLM measurements.
+
 ## Run AB pilot hardening
 
 | Item | Commit and evidence |
@@ -34,7 +44,7 @@ In two passing owner runs, the median Argon2id derivation was 841–874 ms acros
 
 Chromium used 165.6–168.7 MiB of additional proportional memory with the worker still running, above the earlier 150 MB short-idle limit. After explicitly suspending the service worker to simulate MV3 idle, the additional memory was 12.0–23.7 MiB. Natural suspension and short-idle memory on a pilot machine remain open.
 
-No provider accounts were used. Native Firefox Save As, signed store installs, physical storage failure and signed-in layout validation remain pilot or release checks. The owner-view integration can display `storagePersistence` and have the Settings recovery-kit action return the `saveKit` promise so its tick follows completion. The file save and cleanup use the same completion path as onboarding.
+No provider accounts were used. Native Firefox Save As, signed store installs, physical storage failure and signed-in layout validation remain pilot or release checks.
 
 ## Architecture as built
 
@@ -42,7 +52,7 @@ The Chrome MV3 worker and Firefox MV3 event page run the same TypeScript wallet 
 
 The browser writes three private IndexedDB stores. The root holds the passphrase envelope, optional Chrome PRF envelope and encrypted authenticated checkpoint. The journal holds immutable age-encrypted transactions. Entries hold immutable age-encrypted Markdown versions. A writer compares its current revision and encrypted checkpoint, then writes the journal, entry versions and next checkpoint in one strict-durability transaction. Receipt appends and one-use grant consumption share that commit. Compaction and erase replace the journal and remove retired entries atomically. Browser erasure creates a new recovery identity.
 
-The passphrase wraps the age identity with PBKDF2-SHA-256 and AES-GCM. Chrome can also wrap it with WebAuthn PRF and HKDF. The unlock expires after 15 minutes. Active contexts discard the identity on lock. A suspended context checks the expiry in trusted browser session memory on its next wake and clears an expired identity before opening the vault. A valid wake preserves the approval generation and replays the authenticated journal. A browser restart locks the wallet. Chat activity leaves the deadline alone. Explicit locks, expiry and runtime faults clear the active wallet and stale choices. No unlock key or memory is written to local or sync settings. The local recovery marker tracks the vault lineage, the confirmed backup date and the current chat-consent generation.
+The passphrase wraps the age identity with Argon2id and AES-GCM. A successful unlock of a legacy PBKDF2-SHA-256 envelope upgrades it. Chrome can also wrap the identity with WebAuthn PRF and HKDF. The unlock expires after 15 minutes. Active contexts discard the identity on lock. A suspended context checks the expiry in trusted browser session memory on its next wake and clears an expired identity before opening the vault. A valid wake preserves the approval generation and replays the authenticated journal. A browser restart locks the wallet. Chat activity leaves the deadline alone. Explicit locks, expiry and runtime faults clear the active wallet and stale choices. No unlock key or memory is written to local or sync settings. The local recovery marker tracks the vault lineage, the confirmed backup date and the current chat-consent generation.
 
 The chat bridge verifies extension sender, top-level frame, provider origin, live tab and document, recipient, draft and exact choice. It checks consent, document and session again after committing the receipt. An approval in one manual fill tab cannot authorize a second fill tab with an identical question. Recipient markers are hashed locally. An unfamiliar account requires a one-time owner decision. Automatic requires an explicit introduction and a recognized recipient. Owner-selected everyday details can use it. The empty independent evidence table keeps model-ranked picks out of unattended sharing.
 
@@ -87,7 +97,7 @@ Counts are source lines against `00ad3d9`. The original entry points now hold th
 | M1, N6, L3 | Trusted typing, closed factual rendering, unsafe-text exclusions and page-change pause carry forward. Sensitive offers stay generic in the chat, with exact wording in the extension-owned preview. Page code retains control of its own styling and renderer. |
 | M2, L2 | One transaction records the receipt before any insertion. Undo removes the line and keeps the person’s draft. A draft can change after the commit, so a receipt can record an approved release attempt without a successful edit. A site can read a detail as soon as it appears in the draft. |
 | L8 | Public status reads leave reminders alone. Review acknowledgement, grant changes and recovery are restricted to the owner. Chat access withdrawal and site mute interrupt pending release. |
-| L6 | The manifest pins the Firefox ID, forbids private browsing and requests storage, scripting and the three site hosts. Signed store identity and install/update/uninstall behavior remain release gates. |
+| L6 | The manifest pins the Firefox ID, forbids private browsing and requests storage, scripting, unlimitedStorage, downloads and the three site hosts. Signed store identity and install/update/uninstall behavior remain release gates. |
 
 The browser profile, extension renderer, packaged dependencies and signed updates form the new trust boundary. A compromised bleib renderer can access unlocked data. A provider renderer or another extension with access to that chat can see the approved line after insertion. IndexedDB eviction, profile reset and uninstallation can remove the vault. An independently retained backup or receipt fingerprint is necessary to distinguish a complete rollback to a previously valid history. A simultaneous loss of the vault and recovery marker appears as a fresh installation.
 
