@@ -294,7 +294,7 @@ export class Store {
     const previous = await readEnvelope(home);
     if (previous.storage) throw new UserError('The wallet already has a replacement recovery key.');
     const oldIdentity = await unwrapIdentity(previous, oldPassphrase);
-    const envelope = await wrapIdentity(identity, newPassphrase, 'rotated');
+    const envelope = await wrapIdentity(identity, newPassphrase, 'rotated', 'local');
     if (previous.recipient === envelope.recipient) throw new UserError('Choose a new recovery key for this wallet.');
     const data = rotatedData(home);
     // Only the envelope selects live data, so an interrupted staging directory can be rebuilt.

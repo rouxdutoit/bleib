@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { Keyring } from '../src/keyring.js';
+import { desktopChoice, Keyring } from '../src/keyring.js';
 
 const control = vi.hoisted(() => ({ code: 0, output: '', error: '', inputs: [] as string[], args: [] as string[][] }));
 vi.mock('node:child_process', async () => {
@@ -76,4 +76,15 @@ it('can resume legacy cleanup when an item has already been removed', async () =
   expect(control.args.map(args => args.at(-1))).toEqual(['recovery', 'unlock']);
   control.error = 'Secret Service is unavailable';
   await expect(ring.clearLegacy()).rejects.toThrow('could not finish');
+});
+
+
+it.each(['linux', 'darwin'])('uses a native choice with a distinct terminal setup and cancel path on %s', async platform => {
+  vi.stubGlobal('process', new Proxy(process, { get(target, key) { return key === 'platform' ? platform : Reflect.get(target, key); } }));
+  const choices = ['In the old app', 'Another way'];
+  control.output = choices[1] + '\n';
+  expect(await desktopChoice('How did you set up your bleib?', choices)).toBe(choices[1]);
+  expect(control.args[0]?.slice(-2)).toEqual(choices);
+  control.output = '';
+  expect(await desktopChoice('How did you set up your bleib?', choices)).toBe('');
 });

@@ -8,8 +8,8 @@ import { callOwner, startDaemon } from '../src/daemon.js';
 import { desktop } from '../src/desktop.js';
 import { unseal, wrapIdentity } from '../src/crypto.js';
 
-const mocks = vi.hoisted(() => ({ dialog: vi.fn(), phrase: vi.fn(), recovery: vi.fn(), view: vi.fn(), clear: vi.fn(), legacy: vi.fn(), legacyRecovery: vi.fn(), host: vi.fn(), startup: vi.fn(), spawn: vi.fn() }));
-vi.mock('../src/keyring.js', () => ({ desktopDialog: mocks.dialog, desktopPassphrase: mocks.phrase, showRecovery: mocks.recovery, desktopFile: vi.fn(),
+const mocks = vi.hoisted(() => ({ choice: vi.fn(), dialog: vi.fn(), phrase: vi.fn(), recovery: vi.fn(), view: vi.fn(), clear: vi.fn(), legacy: vi.fn(), legacyRecovery: vi.fn(), host: vi.fn(), startup: vi.fn(), spawn: vi.fn() }));
+vi.mock('../src/keyring.js', () => ({ desktopChoice: mocks.choice, desktopDialog: mocks.dialog, desktopPassphrase: mocks.phrase, showRecovery: mocks.recovery, desktopFile: vi.fn(),
   Keyring: class { clearLegacy = mocks.clear; legacyUnlock = mocks.legacy; legacyRecoveryExists = mocks.legacyRecovery; read = mocks.legacy; store = vi.fn(); } }));
 vi.mock('../src/native-host.js', () => ({ installBrowserHost: mocks.host }));
 vi.mock('../src/desktop-startup.js', () => ({ installStartup: mocks.startup }));
@@ -38,6 +38,7 @@ async function legacyWrapper() {
 beforeEach(async () => {
   vi.resetAllMocks();
   mocks.dialog.mockResolvedValue('');
+  mocks.choice.mockImplementation(async (_text, choices: string[]) => choices[0]);
   for (let attempt = 0; ; attempt++) {
     root = await mkdtemp(join(tmpdir(), 'bleib-desktop-security-'));
     home = join(root, 'wallet');
@@ -238,6 +239,7 @@ it('rotates a prototype wallet with its original launcher after its keyring item
   mocks.phrase.mockResolvedValueOnce(oldGeneratedPhrase).mockResolvedValue(newPhrase);
   const identity = await walletIdentity();
   await desktop(home, '/synthetic/cli.js');
+  expect(mocks.choice).toHaveBeenCalledOnce();
   expect(mocks.recovery).toHaveBeenCalledOnce();
   expect(mocks.clear).toHaveBeenCalledOnce();
   await expect(callOwner(home, { action: 'recover', identity, passphrase: oldGeneratedPhrase })).rejects.toThrow('does not belong');
@@ -254,4 +256,19 @@ it('keeps a marked CLI wallet with a generated passphrase and a Firefox launcher
   expect(mocks.recovery).not.toHaveBeenCalled();
   expect(JSON.parse(await readFile(join(home, 'identity.json'), 'utf8'))).toEqual(JSON.parse(JSON.stringify(envelope)));
   await expect(callOwner(home, { action: 'recover', identity, passphrase: oldGeneratedPhrase })).resolves.toBeNull();
+});
+
+
+it('keeps the kit for an unmarked CLI wallet whose passphrase and launcher match the prototype clues', async () => {
+  await reproducePrototypeEnvelope(oldGeneratedPhrase);
+  await legacyWrapper();
+  mocks.legacy.mockResolvedValue(undefined);
+  mocks.legacyRecovery.mockResolvedValue(false);
+  mocks.phrase.mockResolvedValue(oldGeneratedPhrase);
+  mocks.choice.mockImplementation(async (_text, choices: string[]) => choices[1]);
+  const before = await readFile(join(home, 'identity.json'), 'utf8');
+  await desktop(home, '/synthetic/cli.js');
+  expect(mocks.recovery).not.toHaveBeenCalled();
+  expect(mocks.clear).not.toHaveBeenCalled();
+  expect(await readFile(join(home, 'identity.json'), 'utf8')).toBe(before);
 });

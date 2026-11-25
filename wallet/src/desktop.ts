@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { callOwner, startDaemon } from './daemon.js';
 import { hasLocalKeyOrigin, hasRotatedIdentity, prepareRecovery, recoveryKit, replacementRecovery } from './store.js';
 import { credentialPattern, UserError } from './domain.js';
-import { desktopDialog, desktopPassphrase, showRecovery, Keyring } from './keyring.js';
+import { desktopChoice, desktopDialog, desktopPassphrase, showRecovery, Keyring } from './keyring.js';
 import { installBrowserHost } from './native-host.js';
 import { installStartup } from './desktop-startup.js';
 import { desktopView } from './desktop-view.js';
@@ -56,6 +56,16 @@ async function legacyBrowserInstall(home: string) {
   return wrapper.startsWith('#!/bin/sh\nexec ') && wrapper.includes("'browser-host' 'bleib@bleib.dev'");
 }
 
+async function ownerConfirmsPrototype() {
+  const de = /^de/i.test(process.env.LANG || '');
+  const choices = de ? ['In der alten App', 'Auf einem anderen Weg'] : ['In the old app', 'Another way'];
+  const selected = await desktopChoice(de
+    ? 'Hast du dein bleib mit der alten App eingerichtet, die den Wiederherstellungsschlüssel im System-Schlüsselbund gespeichert hat?'
+    : 'Did you set up your bleib with the old app that saved the recovery key in your system keyring?', choices).catch(() => '');
+  if (!choices.includes(selected)) throw new UserError(de ? 'Du hast die Einrichtung abgebrochen.' : 'You cancelled setup.');
+  return selected === choices[0];
+}
+
 async function legacyMigration(home: string, keyring: Keyring) {
   if (await hasRotatedIdentity(home)) return { rotate: false, cleanup: true };
   if (await hasLocalKeyOrigin(home)) return { rotate: false, cleanup: false };
@@ -64,11 +74,10 @@ async function legacyMigration(home: string, keyring: Keyring) {
   const recoveryExposed = !remembered && await keyring.legacyRecoveryExists();
   let entered: string | undefined;
   let rotate = Boolean(remembered || recoveryExposed);
-  if (!rotate && await legacyBrowserInstall(home)) {
+  if (!rotate) {
     entered = await desktopPassphrase();
-    // Both the CLI and the prototype used a v1 envelope and could install the wrapper.
-    // Only the prototype generated the 32-byte passphrase for the owner.
-    rotate = credentialPattern.test(entered);
+    // The CLI and prototype shared the v1 format. Either clue warrants asking how it was set up.
+    if (credentialPattern.test(entered) || await legacyBrowserInstall(home)) rotate = await ownerConfirmsPrototype();
   }
   if (!rotate) return { rotate, cleanup: false, entered };
   await desktopDialog(['--question', '--title', 'bleib', '--text', /^de/i.test(process.env.LANG || '')

@@ -88,6 +88,15 @@ export async function desktopFile(title: string, filename?: string) {
   return result.replace(/\r?\n$/, '');
 }
 
+export async function desktopChoice(text: string, choices: readonly string[]) {
+  const output = process.platform === 'linux'
+    ? await command('/usr/bin/zenity', ['--list', '--title', 'bleib', '--text', text, '--hide-header', '--column', 'bleib', ...choices])
+    : await command('/usr/bin/osascript', ['-e',
+      'on run argv\nset selected to choose from list (items 2 thru -1 of argv) with title "bleib" with prompt (item 1 of argv)\nif selected is false then return ""\nreturn item 1 of selected\nend run',
+      text, ...choices]);
+  return output.replace(/\r?\n$/, '');
+}
+
 export async function desktopDialog(args: string[]) {
   if (process.platform === 'linux') return command('/usr/bin/zenity', args);
   const title = 'bleib';
