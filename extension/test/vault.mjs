@@ -11,7 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
-import { fixture } from './fixtures.mjs';
+import { fixture, fixturePaths } from './fixtures.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const root = await mkdtemp(join(tmpdir(), 'bleib-vault-test-'));
@@ -404,8 +404,59 @@ async function waitForProofThrottle(page) {
   await delay(Math.max(0, retryAt - Date.now() + 25));
 }
 
+async function sensitivePasskeyApproval(page) {
+  const browser = page.context();
+  const original = 'I have asthma.';
+  await command(page, { action: 'paste', provider: 'Claude', body: original });
+  const proposal = (await command(page, { action: 'proposals', offset: 0 })).items.find(item => item.content === original);
+  await command(page, { action: 'decide-proposal', id: proposal.id, choice: 'save', edit: {
+    title: original, content: original, kind: 'health',
+  } });
+  const entry = (await command(page, { action: 'entries', offset: 0 })).items.find(item => item.title === original);
+  await command(page, { action: 'edit', id: entry.id, version: entry.version, title: original, body: original,
+    kind: 'health', sensitive: true, ownerOnly: false });
+  const options = await browser.newPage();
+  await options.goto(new URL('options.html', page.url()).href);
+  await consent(options);
+  const chat = await browser.newPage();
+  await chat.goto(origin + fixturePaths.claude.chat);
+  await chat.bringToFront();
+  const [panel] = await Promise.all([browser.waitForEvent('page'), chat.getByRole('button', { name: 'Use from bleib' }).click()]);
+  await panel.getByLabel('What are you asking your AI?').fill('Asthma');
+  await panel.getByRole('button', { name: 'Preview', exact: true }).click();
+  await panel.getByRole('button', { name: 'Review in your bleib', exact: true }).waitFor();
+  const approval = (await command(page, { action: 'approvals', offset: 0 })).items.find(item => item.sensitiveKinds.includes('health'));
+  const commandWithoutProof = { action: 'approve', id: approval.id, choice: 'once' };
+  assert.equal((await owner(page, { action: 'owner', command: commandWithoutProof })).state, 'passkey_failed');
+  assert.equal((await command(page, { action: 'verify-receipts' })).count, 0);
+  await waitForProofThrottle(page);
+
+  await page.bringToFront();
+  await page.locator('nav').getByRole('button', { name: 'Sharing requests', exact: true }).click();
+  await page.getByRole('button', { name: 'Review request', exact: true }).click();
+  const prompt = page.getByRole('alertdialog');
+  assert.equal(await prompt.getByLabel('Passphrase', { exact: true }).count(), 0);
+  await scan(page);
+  await prompt.getByRole('button', { name: 'Allow Once', exact: true }).click();
+  await prompt.getByRole('button', { name: 'Allowed', exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await panel.bringToFront();
+  await panel.getByRole('button', { name: 'Check Again', exact: true }).click();
+  const exact = await panel.locator('pre').textContent();
+  assert.match(exact, /^About me: I have asthma/u);
+  await panel.getByRole('button', { name: 'Add', exact: true }).click();
+  await chat.waitForFunction(text => window.events.some(event => event.value === text), exact);
+  const [receipt] = (await command(page, { action: 'receipts', offset: 0 })).items;
+  assert.equal(receipt.content, exact.split('\n')[0]);
+  assert.equal((await command(page, { action: 'verify-receipts' })).count, 1);
+  for (const tab of [panel, chat, options]) await tab.close();
+  await page.bringToFront();
+  cases++;
+}
+
 async function passkeyOwnerActions(flow) {
   const { page, cdp, device, files } = flow;
+  await sensitivePasskeyApproval(page);
   await page.locator('nav').getByRole('button', { name: 'Settings' }).click();
   await page.getByText('Backup and recovery', { exact: true }).click();
   const dialog = page.getByRole('dialog');
