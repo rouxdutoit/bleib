@@ -5,6 +5,9 @@ import { readDesign } from './design-tokens.mjs';
 
 const root = resolve(process.argv[2] ?? 'test/artifacts/phase07/ak');
 const historical = resolve(root, '..', 'after');
+const comparison = process.argv[3] ? resolve(process.argv[3]) : undefined;
+const baselineLabel = comparison ? 'Before · Run AK' : 'Before';
+const currentLabel = comparison ? 'After · Run AL' : 'After';
 const hig = 'https://developer.apple.com/design/human-interface-guidelines/';
 const sections = [
   ['From first run to your bleib', 'vault', ['first-run', 'first-passkey', 'first-passphrase', 'passkey-fallback', 'first-backup',
@@ -21,7 +24,8 @@ const sections = [
   '368 px maximum popup; One status region; Leading symbols and labelled shortcuts'],
   ['Import and Memory', 'extension', ['import-summary', 'import-chatgpt', 'import-claude', 'import-gemini', 'memory-guide'], 'settings',
   'Native file picker; Direct preview; Separate sensitive review; Readable provider instructions'],
-  ['Memories and Settings', 'extension/owner', ['memories', 'review', 'memory-detail', 'edit', 'ais', 'settings', 'language-menu',
+  ['Memories and Settings', 'extension/owner', ['memories', 'review', 'memory-detail', 'edit', 'ais', 'settings', 'language-menu', 'language-menu-keyboard',
+    'suggestions-sheet', 'suggestions-reset', 'chat-access-sheet', 'chat-access-off',
     'locked', 'passphrase-recovery', 'unlock-methods'], 'settings',
   'Edge-aligned sidebar and uniform toolbar; Inset sections; Leading labels; Readable trailing accessories'],
   ['Receipts', 'extension/owner', ['receipts'], 'settings',
@@ -52,9 +56,9 @@ function image(folder, locale, color, state, width, phase) {
   const tag = ['desktop', 'gallery'].includes(folder) ? locale.slice(0, 2) : locale;
   const names = [`${tag}-${color}-${state}-${width}`];
   if (folder === 'gallery' && state !== 'gallery') names.unshift(`${tag}-${color}-gallery-${width}-${state.slice(8)}`);
-  const exact = join(root, phase, folder);
+  const exact = phase === 'before' && comparison ? join(comparison, folder) : join(root, phase, folder);
   const paths = names.map(name => join(exact, name + '.png'));
-  if (phase === 'before' && width !== 1440) {
+  if (phase === 'before' && !comparison && width !== 1440) {
     const baseline = join(historical, folder);
     paths.push(...names.map(name => join(baseline, name + '.png')));
     // Phase 7's legacy extension filenames omit width for the canonical capture.
@@ -75,17 +79,19 @@ function variants(folder, state) {
   for (const width of [1280, 1440, 360]) for (const locale of ['en-US', 'de-DE']) for (const color of ['light', 'dark']) {
     const after = image(folder, locale, color, state, width, 'after');
     const before = image(folder, locale, color, state, width, 'before');
-    const baseline = folder !== 'gallery' ? `<figure><figcaption>Before</figcaption>${preview(before, 'Before', 'Baseline capture unavailable for this variant.')}</figure>` : '';
+    const baseline = folder !== 'gallery' ? `<figure><figcaption>${baselineLabel}</figcaption>${preview(before, 'Before', 'Baseline capture unavailable for this variant.')}</figure>` : '';
     previews.push(`<details><summary>${locale} · ${color} · ${width} px</summary><div class="board-pair">
       ${baseline}
-      <figure><figcaption>After</figcaption>${preview(after, 'After', 'Capture unavailable for this variant.')}</figure></div></details>`);
+      <figure><figcaption>${currentLabel}</figcaption>${preview(after, 'After', 'Capture unavailable for this variant.')}</figure></div></details>`);
   }
   return previews.join('\n');
 }
 
 const content = sections.map(([title, folder, states, source, checks], index) => {
   const [label, url, measurement, sourceImage] = sources[source];
-  const file = sourceImage && existsSync(join(root, 'references', sourceImage)) && 'references/' + sourceImage;
+  const referenceRoot = comparison ? resolve(comparison, '..', 'references') : join(root, 'references');
+  const referencePath = sourceImage && join(referenceRoot, sourceImage);
+  const file = referencePath && existsSync(referencePath) && relative(root, referencePath);
   return `<section id="surface-${index}"><h2>${title}</h2>
     <p>${measurement} <a href="${url}">${label}</a></p>
     ${file ? preview(file, label, '') : ''}
@@ -107,6 +113,6 @@ await mkdir(root, { recursive: true });
 await writeFile(join(root, 'index.html'), `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib desktop design board</title>
 <style>${(await readDesign()).replace(/@font-face\s*\{[^}]*\}/u, '')}\n${css}</style>
-<main><h1>bleib desktop design board</h1><p>Desktop measurements at 1280 × 800 and 1440 × 900. 360 px captures document reflow. Baseline uses the frozen Phase 7 and Run AK fixture captures.</p>
+<main><h1>bleib desktop design board</h1><p>Desktop measurements at 1280 × 800 and 1440 × 900. 360 px captures document reflow. ${comparison ? 'Before shows the Run AK fixtures. After shows the Run AL fixtures.' : 'Baseline uses the frozen Phase 7 and Run AK fixture captures.'}</p>
 <nav aria-label="Surfaces"><ul>${index}</ul></nav>${content}</main></html>`);
 console.log('Wrote ' + join(root, 'index.html'));
