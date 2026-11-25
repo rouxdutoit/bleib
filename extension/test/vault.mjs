@@ -48,13 +48,13 @@ async function throttle(browser, page) {
 }
 const labels = {
   'en-US': {
-    create: 'Create your bleib', recovery: 'Save a backup and recovery kit', kit: 'Download recovery kit',
-    archive: 'Download encrypted backup', ack: 'I saved both files', restore: 'Restore your bleib',
+    create: 'Create your bleib', recovery: 'Save your backup', kit: 'Save Recovery Kit',
+    archive: 'Save Backup', ack: 'I saved both files', restore: 'Restore your bleib',
     archiveFile: 'Encrypted backup file', kitFile: 'Recovery kit file', lock: 'Lock', use: 'Use from bleib',
   },
   'de-DE': {
-    create: 'Dein bleib erstellen', recovery: 'Sicherung und Wiederherstellungspaket speichern',
-    kit: 'Wiederherstellungspaket herunterladen', archive: 'Verschlüsselte Sicherung herunterladen',
+    create: 'Dein bleib erstellen', recovery: 'Sichere dein bleib',
+    kit: 'Paket speichern', archive: 'Sicherung speichern',
     ack: 'Ich habe beide Dateien gespeichert', restore: 'Dein bleib wiederherstellen',
     archiveFile: 'Verschlüsselte Sicherungsdatei', kitFile: 'Datei mit dem Wiederherstellungspaket',
     lock: 'Sperren', use: 'Aus bleib einfügen',
@@ -68,9 +68,14 @@ async function scan(page) {
   scans++;
 }
 async function picture(page, locale, name) {
-  await page.setViewportSize({ width: 720, height: 690 });
-  await scan(page);
-  await page.screenshot({ path: join(artifacts, `${locale}-${name}.png`) });
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme });
+      await scan(page);
+      await page.screenshot({ animations: 'disabled', path: join(artifacts, `${locale}-${colorScheme}-${name}-${width}.png`) });
+    }
+  }
 }
 
 async function download(page, name, path) {
@@ -84,16 +89,36 @@ async function onboard(page, locale) {
   const kit = join(root, locale + '.txt');
   const archive = join(root, locale + '.age');
   await picture(page, locale, 'first-run');
+  const restore = page.locator('summary').filter({ hasText: t.restore });
+  await restore.press('Enter');
+  await picture(page, locale, 'restore');
+  await restore.press('Enter');
+  await page.getByRole('button', { name: locale === 'de-DE' ? 'Weiter' : 'Continue', exact: true }).click();
+  await picture(page, locale, 'first-passphrase');
   await page.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
   await page.getByRole('button', { name: t.create, exact: true }).click();
   await page.getByRole('heading', { name: t.recovery, exact: true }).waitFor();
-  assert.equal(await page.getByRole('button', { name: t.ack }).isEnabled(), false);
+  assert.equal(await page.getByRole('button', { name: t.ack }).count(), 0);
   await picture(page, locale, 'first-backup');
-  const contents = await download(page, t.kit, kit);
   const ciphertext = await download(page, t.archive, archive);
+  await picture(page, locale, 'first-recovery-kit');
+  const contents = await download(page, t.kit, kit);
+  await picture(page, locale, 'first-confirmation');
   assert.match(contents.toString(), /^bleib recovery kit[\s\S]+Recovery key: AGE-SECRET-KEY-1/u);
   assert.match(ciphertext.subarray(0, 23).toString(), /^age-encryption\.org\/v1/u);
+  if (locale === 'en-US') {
+    // Issuing another archive invalidates the first tab's confirmation ticket.
+    assert.equal((await owner(page, { action: 'owner-file', file: 'backup' })).state, 'owner_ok');
+    await page.getByRole('button', { name: t.ack, exact: true }).click();
+    assert.equal((await owner(page, { action: 'vault-status' })).value.phase, 'recovery');
+    await page.getByRole('button', { name: 'Save a fresh backup', exact: true }).click();
+    await download(page, t.archive, archive);
+    await download(page, t.kit, kit);
+    cases++;
+  }
   await page.getByRole('button', { name: t.ack, exact: true }).click();
+  await picture(page, locale, 'first-ready');
+  await page.getByRole('button', { name: locale === 'de-DE' ? 'bleib jetzt nutzen' : 'Start using bleib', exact: true }).click();
   await page.getByRole('navigation').waitFor();
   cases++;
   return { kit, archive, identity: /Recovery key: (\S+)/u.exec(contents.toString())[1] };
@@ -129,7 +154,7 @@ async function lowEndCard(browser, page, end) {
   await chat.getByRole('button', { name: 'Use from bleib' }).waitFor();
   const adb = chat.getByRole('textbox', { name: 'Message' });
   await adb.pressSequentially('Plan a weekend in Lisbon');
-  await chat.getByRole('heading', { name: 'Share only what Claude needs' }).waitFor();
+  await chat.getByRole('heading', { name: 'Add to your message?' }).waitFor();
   const latency = await chat.evaluate(() => window.cardLatency);
   assert.ok(Number.isFinite(latency) && latency < 300, `Card took ${latency} ms`);
   const draft = await adb.innerText();
@@ -145,7 +170,7 @@ async function lowEndCard(browser, page, end) {
 
   await chat.goto(origin + '/claude/new');
   await adb.pressSequentially('Plan a weekend in Lisbon');
-  await chat.getByRole('heading', { name: 'Share only what Claude needs' }).waitFor();
+  await chat.getByRole('heading', { name: 'Add to your message?' }).waitFor();
   await chat.locator('[data-fixture-recipient]').evaluate(el => { el.dataset.fixtureRecipient = 'account-b'; });
   await chat.getByRole('button', { name: 'Add', exact: true }).click();
   assert.equal(await adb.innerText(), draft);
@@ -296,7 +321,7 @@ try {
   const cdp = await throttle(context, page);
   const open = performance.now();
   await page.goto(new URL('owner.html', worker.url()).href);
-  await page.getByRole('button', { name: 'Create your bleib', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
   const first = performance.now() - open;
   assert.ok(first < 3000, `First run took ${first} ms to become usable`);
   const firstRun = await onboard(page, 'en-US');

@@ -43,12 +43,38 @@ export async function memories(view: OwnerView) {
   const empty = element('p', copy.empty, 'card');
   const reassurance = element('p', '', 'encryption-note secondary');
   reassurance.append(ownerIcon('lock'), document.createTextNode(copy.encrypted));
-  stage.append(reassurance, list, more);
+  const searchLabel = view.language === 'de' ? 'Erinnerungen suchen' : 'Search memories';
+  const search = input('', 'search', 120);
+  search.placeholder = searchLabel;
+  search.setAttribute('aria-label', searchLabel);
+  const searchBox = element('div', '', 'search-field');
+  searchBox.append(ownerIcon('search'), search);
+  searchBox.hidden = true;
+  const noMatches = element('p', view.language === 'de' ? 'Keine passenden Erinnerungen.' : 'No matching memories.', 'card');
+  noMatches.setAttribute('role', 'status');
+  noMatches.hidden = true;
+  stage.append(searchBox, reassurance, list, noMatches, more);
   const reply = await ownerCall({ action: 'private-kinds' });
   if (!view.report(reply)) return;
   const privateKinds = new Set(reply.value as Kind[]);
   const groups = new Map<keyof typeof kindLabels, MemoryGroup>();
-  const updateCount = (group: MemoryGroup) => { group.count.textContent = String(group.rows.childElementCount); };
+  const filter = () => {
+    const query = search.value.trim().toLocaleLowerCase(view.language);
+    let matches = 0;
+    for (const { rows, count } of groups.values()) {
+      let visible = 0;
+      for (const row of rows.querySelectorAll<HTMLElement>('.memory-row')) {
+        row.hidden = !(row.textContent ?? '').toLocaleLowerCase(view.language).includes(query);
+        if (!row.hidden) visible++;
+      }
+      count.textContent = String(visible);
+      rows.closest('section')!.hidden = visible === 0;
+      matches += visible;
+    }
+    searchBox.hidden = groups.size === 0;
+    noMatches.hidden = !query || matches > 0 || !groups.size;
+  };
+  search.addEventListener('input', filter);
   await paginate<Entry>(view, more, offset => ({ action: 'entries', offset }), entries => {
     if (!groups.size && !entries.length) list.append(empty);
     for (const entry of entries) {
@@ -63,18 +89,17 @@ export async function memories(view: OwnerView) {
         list.append(rowList(kindLabel(view, kind), group.rows, group.count));
       }
       const { rows } = group;
-      const current = group;
       rows.append(entryLine(view, entry, label, privateKinds, row => {
         row.remove();
-        updateCount(current);
         if (!rows.childElementCount) {
           rows.closest('section')?.remove();
           groups.delete(kind);
           if (!groups.size) list.append(empty);
         }
+        filter();
       }));
-      updateCount(group);
     }
+    filter();
   });
 }
 
@@ -136,7 +161,7 @@ function entryEditor(view: OwnerView, entry: Entry & { body: string }, shell: HT
 
 export function deleteEverything(view: OwnerView) {
   const { copy } = view;
-  dialog(view, copy.deleteAll, shell => {
+  const modal = dialog(view, copy.deleteAll, shell => {
     const typed = input();
     typed.autocomplete = 'off';
     const passphrase = password();
@@ -154,8 +179,18 @@ export function deleteEverything(view: OwnerView) {
     erase.classList.add('destructive-fill');
     erase.disabled = true;
     typed.addEventListener('input', () => { erase.disabled = typed.value !== copy.deleteWords; });
-    return [element('p', copy.deleteExplain), field(copy.deleteType, typed), field(copy.passphrase, passphrase), actions(erase), output];
+    const cancel = button(copy.cancel, () => shell.close());
+    cancel.classList.add('plain');
+    cancel.autofocus = true;
+    const controls = actions(erase, cancel);
+    controls.classList.add('alert-actions');
+    const message = element('p', copy.deleteExplain);
+    message.id = 'delete-alert-message';
+    shell.setAttribute('aria-describedby', message.id);
+    return [message, field(copy.deleteType, typed), field(copy.passphrase, passphrase), output, controls];
   });
+  modal.classList.add('alert-panel');
+  modal.setAttribute('role', 'alertdialog');
 }
 
 export async function review(view: OwnerView) {

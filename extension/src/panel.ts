@@ -1,4 +1,6 @@
 import { complete, completeButton, waitForCompletion } from './cards';
+import { mark } from './card-icons';
+import { chevron, ownerIcon } from './owner-layout';
 import { copy, language, statusText } from './copy';
 import { actions, button, element } from './elements';
 import { send } from './messages';
@@ -36,11 +38,24 @@ function action(type: string, title: string, output: HTMLElement, values?: Recor
 
 async function popup() {
   const output = status();
-  app.append(card(element('h1', 'bleib'), output, actions(
-    action('wallet', copy.wallet, output, undefined, true),
-    action('import-start', copy.bring, output),
-    button(copy.setup, async () => { await chrome.runtime.openOptionsPage(); }),
-  )));
+  const logo = element('span', '', 'brand-mark');
+  logo.append(mark());
+  const title = element('h1', '', 'module-title');
+  title.append(logo, document.createTextNode('bleib'));
+  const list = element('div', '', 'module-list');
+  const shortcuts = [
+    [action('wallet', copy.wallet, output), 'lock'],
+    [action('import-start', copy.bring, output), 'badge'],
+    [button(copy.setup, async () => { await chrome.runtime.openOptionsPage(); }), 'tune'],
+  ] as const;
+  for (const [control, icon] of shortcuts) {
+    control.prepend(ownerIcon(icon));
+    control.append(chevron());
+    list.append(control);
+  }
+  const module = card(title, output, list);
+  module.classList.add('glass');
+  app.append(module);
   const result = await send({ action: 'review-status' });
   output.textContent = result.count ? copy.weekly(result.count) : result.week ? copy.week(result.week.agents, result.week.facts, result.week.privacy) : statusText(result.state);
 }

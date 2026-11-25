@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFile, cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { appendFile, cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
@@ -74,11 +74,13 @@ async function localWallet(locale, target) {
   } };
   const de = locale === 'de-DE';
   const create = ownerTab.getByRole('button', { name: de ? 'Dein bleib erstellen' : 'Create your bleib' });
+  await ownerTab.getByRole('button', { name: de ? 'Weiter' : 'Continue', exact: true }).click();
   await ownerTab.getByLabel('Passphrase', { exact: true }).first().fill(passphrase);
   await create.click();
-  await ownerTab.getByRole('button', { name: de ? 'Wiederherstellungspaket herunterladen' : 'Download recovery kit' }).click();
-  await ownerTab.getByRole('button', { name: de ? 'Verschlüsselte Sicherung herunterladen' : 'Download encrypted backup' }).click();
+  await ownerTab.getByRole('button', { name: de ? 'Sicherung speichern' : 'Save Backup' }).click();
+  await ownerTab.getByRole('button', { name: de ? 'Paket speichern' : 'Save Recovery Kit' }).click();
   await ownerTab.getByRole('button', { name: de ? 'Ich habe beide Dateien gespeichert' : 'I saved both files' }).click();
+  await ownerTab.getByRole('button', { name: de ? 'bleib jetzt nutzen' : 'Start using bleib', exact: true }).click();
   await ownerTab.getByRole('navigation').waitFor();
 }
 
@@ -105,7 +107,39 @@ async function sized(page, width, color) {
 
 async function screenshot(page, locale, color, name, selector = 'aside .card') {
   await mkdir(artifacts, { recursive: true });
-  await page.locator(selector).screenshot({ path: join(artifacts, `${locale}-${color}-${name}.png`) });
+  const original = page.viewportSize();
+  try {
+    for (const width of [360, 1280]) {
+      await sized(page, width, color);
+      const frame = await page.locator(selector).screenshot({
+        animations: 'disabled', path: join(artifacts, `${locale}-${color}-${name}-${width}.png`),
+      });
+      if (width === 360) await writeFile(join(artifacts, `${locale}-${color}-${name}.png`), frame);
+    }
+  } finally {
+    await page.setViewportSize(original);
+  }
+}
+
+async function assertCompactControls(page) {
+  await sized(page, 320, 'light');
+  const button = page.locator('aside button:visible').first();
+  await button.press('Tab');
+  const layout = await page.locator('aside').evaluate(aside => {
+    const controls = [...aside.querySelectorAll('button, .chip')].filter(node => node.getClientRects().length);
+    const active = aside.getRootNode().activeElement;
+    return {
+      fits: controls.every(node => node.scrollWidth <= node.clientWidth &&
+        getComputedStyle(node).whiteSpace === 'nowrap'),
+      focus: active && getComputedStyle(active).outlineStyle !== 'none',
+      motion: controls.every(node => getComputedStyle(node).transitionDuration === '0s'),
+    };
+  });
+  assert.deepEqual(layout, { fits: true, focus: true, motion: true });
+  await page.emulateMedia({ contrast: 'more' });
+  assert.equal(await page.locator('aside .card').evaluate(node => getComputedStyle(node).backdropFilter), 'none');
+  await page.emulateMedia({ contrast: 'no-preference' });
+  await sized(page, 360, 'light');
 }
 
 async function expectPills(page, texts, symbols) {
@@ -120,7 +154,7 @@ async function actionLayout(control, color, done = false) {
   return control.evaluate((node, { color, done }) => {
     const labels = [...node.children].map(label => [getComputedStyle(label).gridArea, getComputedStyle(label).opacity]);
     const style = getComputedStyle(node);
-    const background = done ? 'rgb(246, 231, 154)' : color === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)';
+    const background = done ? 'rgb(246, 231, 154)' : color === 'light' ? 'rgb(0, 98, 200)' : 'rgb(141, 196, 255)';
     return { labels, colorMatches: style.backgroundColor === background,
       focused: node.getRootNode().activeElement === node };
   }, { color, done });
@@ -189,7 +223,7 @@ const labels = {
       requests: 'Sharing requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
       withdraw: 'Withdraw access', language: 'Language' },
     guide: name => `Turn off Memory in ${name}?`, imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => `Memory looks ${state} in ${name}.`, checkMemory: name => `Check in ${name}`,
-    share: /Share only what .* needs/, once: 'Just this once', alwaysOn: 'Always on', private: 'Private details stay in your bleib.',
+    share: 'Add to your message?', once: 'Just this once', alwaysOn: 'Always on', private: 'Private details stay in your bleib.',
     undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open your bleib', ready: 'Your bleib is ready.',
     consent: 'Allow bleib to read drafts', local: 'bleib processes the text it reads on this device.',
     consentFill: 'When you allow it, bleib can add short facts about you to your draft before you send it.',
@@ -207,7 +241,7 @@ const labels = {
       requests: 'Anfragen zum Teilen', disconnect: 'Trennen', lock: 'Sperren', delete: 'Löschen', restored: 'Wiederhergestellt',
       withdraw: 'Zugriff entziehen', language: 'Sprache' },
     guide: name => `Memory in ${name} ausschalten?`, imported: 'Deine Erinnerungen sind in deinem bleib.', memoryStatus: (name, state) => `Memory sieht in ${name} ${state === 'on' ? 'eingeschaltet' : 'ausgeschaltet'} aus.`, checkMemory: name => `In ${name} prüfen`,
-    share: /Teile nur, was .* braucht/, once: 'Nur dieses Mal', alwaysOn: 'Immer an', private: 'Private Angaben bleiben in deinem bleib.',
+    share: 'Zum Entwurf hinzufügen?', once: 'Nur dieses Mal', alwaysOn: 'Immer an', private: 'Private Angaben bleiben in deinem bleib.',
     undo: 'Rückgängig', remove: '„Über mich“ aus Entwurf entfernen', question: 'Was möchtest du deine KI fragen?', open: 'Dein bleib öffnen', ready: 'Dein bleib ist bereit.',
     consent: 'Lesen von Entwürfen erlauben', local: 'bleib verarbeitet den gelesenen Text auf diesem Gerät.',
     consentFill: 'Wenn du es erlaubst, kann bleib kurze Angaben über dich in deinen Entwurf einfügen, bevor du ihn abschickst.',
@@ -399,14 +433,13 @@ async function saveCards(t, locale, color) {
   await page.getByRole('heading', { name: t.saveTitle }).waitFor();
   const detail = color === 'light' ? 'Asthma' : locale === 'en-US' ? 'Private detail' : 'Private Angabe';
   await expectPills(page, [detail], [color === 'light' ? 'favorite' : 'lock']);
-  const fill = await page.locator('aside .save-offer').evaluate(card => {
-    const pill = card.querySelector('.pill');
-    return { base: getComputedStyle(pill).backgroundColor, backdrop: getComputedStyle(card).backgroundImage };
+  const material = await page.locator('aside .save-offer').evaluate(card => {
+    const style = getComputedStyle(card);
+    return { fill: style.backgroundColor, edge: style.borderTopColor, filter: style.backdropFilter };
   });
-  assert.equal(fill.base, color === 'light' ? 'rgb(255, 255, 255)' : 'rgb(28, 28, 30)');
-  assert.match(fill.backdrop, /linear-gradient/);
-  assert.equal(await page.locator('.pill svg').evaluate(icon => getComputedStyle(icon).color),
-    color === 'light' ? 'rgba(60, 60, 67, 0.6)' : 'rgba(235, 235, 245, 0.6)');
+  assert.match(material.fill, /rgba/);
+  assert.match(material.edge, /rgba/);
+  assert.match(material.filter, /blur/);
   assert.equal((await daemon.wallet.entries()).length, before);
   assert.equal((await daemon.wallet.proposals()).length, queued);
   await axe(page, 'explicit save card', 360, color, 'aside');
@@ -486,22 +519,19 @@ async function shareOffer(t, locale, color) {
 
 async function expectPillsAfterRender(page, t, locale) {
   await page.getByRole('heading', { name: t.share }).waitFor();
-  assert.deepEqual(await page.locator('aside .share-details .pill').evaluateAll(nodes => nodes.map(node => {
-    const css = getComputedStyle(node);
-    const box = node.getBoundingClientRect();
-    return [box.top === nodes[0].getBoundingClientRect().top, box.height, css.fontSize, css.fontWeight, css.columnGap];
-  })), [[true, 26, '13px', '500', '5px'], [true, 26, '13px', '500', '5px']]);
+  const pills = page.locator('aside .share-details .pill');
+  assert.equal(await pills.evaluateAll(nodes => nodes.every(node =>
+    node.offsetTop === nodes[0].offsetTop && node.scrollWidth <= node.clientWidth)), true);
   await expectPills(page, locale === 'en-US' ? ['Aisle seat', 'Vegetarian'] : ['Gangplatz', 'Vegan'], ['airline_seat', 'eco']);
 }
 
 async function automaticAndShortcut(t, locale) {
   // Use Gemini, which has no receipts yet, for the first-share action.
-  const name = 'Gemini';
   const first = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
   await sized(first, 360, 'light');
   const editor = first.getByRole('textbox', { name: 'Message' });
   const draft = 'Plan a weekend in Lisbon';
-  const mode = locale === 'en-US' ? `Always add for ${name}` : `Für ${name} immer hinzufügen`;
+  const mode = locale === 'en-US' ? 'Always add' : 'Immer hinzufügen';
   await editor.pressSequentially(draft);
   const action = first.getByRole('button', { name: mode, exact: true });
   await action.waitFor();
@@ -511,14 +541,16 @@ async function automaticAndShortcut(t, locale) {
     range.selectNodeContents(label);
     return [...range.getClientRects()].every(rect => rect.right <= node.getBoundingClientRect().left);
   }), true, 'the localized question must fit beside the first-share action');
-  await screenshot(first, locale, 'light', 'first-share');
+  await assertCompactControls(first);
+  for (const color of ['light', 'dark']) await screenshot(first, locale, color, 'first-share');
+  await sized(first, 360, 'light');
   const before = await action.boundingBox();
   await action.press('Enter');
   const done = first.getByRole('button', { name: t.alwaysOn, exact: true });
   await done.waitFor();
   assert.deepEqual(await done.boundingBox(), before);
   assert.equal(await done.locator('.tick path').getAttribute('pathLength'), '1');
-  await screenshot(first, locale, 'light', 'always-on');
+  for (const color of ['light', 'dark']) await screenshot(first, locale, color, 'always-on');
   await first.close();
   const { id, version } = (await daemon.wallet.entries()).find(entry => entry.slot === 'food.diet');
   const settings = await pageAt(base + '/owner.html#ais');
@@ -538,7 +570,7 @@ async function automaticAndShortcut(t, locale) {
   assert.equal((await daemon.wallet.receipts())[0].decisions[0].mode, 'automatic');
   assert.equal(await addAction(next, t).count(), 0);
   await axe(next, 'automatic composer chip', 360, 'light', '.composer-control');
-  await screenshot(next, locale, 'light', 'automatic-chip', 'body');
+  for (const color of ['light', 'dark']) await screenshot(next, locale, color, 'automatic-chip', 'body');
   await chip.press('Enter');
   assert.equal(await box.innerText(), 'Explain the tides');
   await next.close();
@@ -851,14 +883,17 @@ async function ownerScreens(t, locale, options) {
   const original = await ownerScreenData(locale);
   const page = await pageAt(base + '/owner.html');
   const de = locale === 'de-DE';
-  const photo = async (name, width = 1100) => {
-    for (const color of ['light', 'dark']) {
+  const photo = async name => {
+    for (const width of [360, 1280]) for (const color of ['light', 'dark']) {
       await axe(page, `owner ${name} ${locale}`, width, color);
       await page.locator('h1').evaluate(heading => heading.blur());
       await page.mouse.move(0, 0);
-      await page.screenshot({ path: join(ownerDir, `${locale}-${color}-${name}.png`) });
-      if (name === 'sharing' || name === 'sharing-allowed') {
-        await page.getByRole('alertdialog').screenshot({ path: join(ownerDir, `${locale}-${color}-${name}-card.png`) });
+      await page.screenshot({ path: join(ownerDir, `${locale}-${color}-${name}-${width}.png`) });
+      if (name === 'sharing' || name === 'sharing-allowed' || name === 'delete') {
+        const card = await page.getByRole('alertdialog').screenshot({
+          path: join(ownerDir, `${locale}-${color}-${name}-card-${width}.png`),
+        });
+        if (width === 1280) await writeFile(join(ownerDir, `${locale}-${color}-${name}-card.png`), card);
       }
     }
   };
@@ -876,7 +911,12 @@ async function ownerScreens(t, locale, options) {
   assert.equal(await control(t.owner.edit).count(), 0);
   assert.equal(await control(de ? 'Alles löschen' : 'Delete everything').count(), 0);
   await photo('memories');
-  await photo('memories-mobile', 360);
+  const search = page.getByRole('searchbox');
+  await search.fill('Asthma');
+  assert.equal(await page.locator('.memory-row:visible').count(), 1);
+  await search.fill('no result 177');
+  assert.equal(await page.locator('.memory-row:visible').count(), 0);
+  await search.fill('');
 
   await ownerReceipts(page, t, photo, nav, de);
   await ownerSharing(page, t, photo, nav, control, options, original, de);
@@ -984,10 +1024,22 @@ async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, origi
 async function ownerSettings(page, t, photo, nav, control, locale) {
   const de = locale === 'de-DE';
   await nav(t.owner.settings).click();
-  const picker = page.getByRole('combobox', { name: t.owner.language });
+  const picker = page.locator('.language-menu summary');
   await picker.waitFor();
+  await sized(page, 320, 'light');
+  const languageLabel = page.locator('.setting-choice strong');
+  assert.equal(await languageLabel.evaluate(node => {
+    const text = document.createRange();
+    text.selectNodeContents(node);
+    return text.getClientRects().length;
+  }), 1);
   await control(de ? 'Alles löschen' : 'Delete everything').waitFor();
   await photo('settings');
+  await control(de ? 'Alles löschen' : 'Delete everything').click();
+  const erase = page.getByRole('alertdialog');
+  assert.equal(await erase.locator('.destructive-fill').isDisabled(), true);
+  await photo('delete');
+  await erase.getByRole('button', { name: t.owner.cancel, exact: true }).click();
   await page.locator('.disclosure-row > summary').filter({ hasText: de ? 'Vorschläge' : 'Suggestions' }).press('Enter');
   await page.getByText(de ? 'bleib lernt auf diesem Gerät aus deinen Entscheidungen.' : 'bleib learns from your choices on this device.').waitFor();
   await control(de ? 'Gelerntes zurücksetzen' : 'Reset what bleib learned').press('Enter');
@@ -996,9 +1048,15 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await page.locator('.disclosure-body').getByRole('button', { name: t.withdraw, exact: true }).waitFor();
   await axe(page, 'owner settings', 360, 'dark');
   const alternate = locale === 'en-US' ? 'de' : 'en';
-  await picker.press(alternate === 'de' ? 'End' : 'ArrowDown');
-  await page.getByRole('combobox', { name: alternate === 'de' ? 'Sprache' : 'Language' }).press('Home');
-  await picker.waitFor();
+  await picker.press('Enter');
+  await page.getByRole('button', { name: alternate === 'de' ? 'Deutsch' : 'English', exact: true }).click();
+  await page.waitForFunction(language => document.documentElement.lang === language, alternate);
+  await picker.press('Enter');
+  await picker.press('Escape');
+  assert.equal(await page.locator('.language-menu').getAttribute('open'), null);
+  await picker.press('Enter');
+  await page.locator('.menu-items button').first().click();
+  await nav(t.owner.settings).waitFor();
   await control(t.owner.lock).click();
   await page.getByLabel(t.owner.pass, { exact: true }).waitFor();
   assert.equal(await page.locator('.memory-row').count(), 0);

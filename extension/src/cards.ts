@@ -79,17 +79,19 @@ export function shareCard(name: string, suggestions: SuggestedPill[], first: boo
   const pills = actions();
   pills.classList.add('share-details');
   const skip = button(copy.notNow, dismiss);
+  skip.classList.add('plain');
   const justOnce = completeButton(copy.justOnce, copy.added, async () => activate('once', justOnce));
   justOnce.classList.remove('primary');
   const footer = actions(justOnce, skip);
   footer.classList.add('share-footer');
   const privacy = element('p', '', 'share-privacy secondary');
-  const always = completeButton(copy.alwaysAdd(name), copy.alwaysOn, async () => activate('introduce', always));
+  const always = completeButton(copy.alwaysAdd, copy.alwaysOn, async () => activate('introduce', always));
   always.classList.add('first-share-action');
   const control = completeButton(copy.add, copy.added, async () => activate('once', control));
   const completion = element('div', '', 'share-completion');
   completion.setAttribute('role', 'status');
-  const shell = card(copy.shareTitle(name), always, control, pills, footer, privacy, completion);
+  const destination = element('p', copy.shareDestination(name), 'secondary share-privacy');
+  const shell = card(copy.shareTitle, always, control, pills, destination, footer, privacy, completion);
   let busy = false;
   let finished = false;
 
@@ -98,7 +100,7 @@ export function shareCard(name: string, suggestions: SuggestedPill[], first: boo
     shell.style.minBlockSize = shell.getBoundingClientRect().height + 'px';
     shell.style.alignContent = 'start';
     complete(winner);
-    for (const item of [always, control, footer, privacy]) if (item !== winner && !item.contains(winner)) item.hidden = true;
+    for (const item of [always, control, destination, footer, privacy]) if (item !== winner && !item.contains(winner)) item.hidden = true;
     if (winner === justOnce) { footer.hidden = false; skip.hidden = true; }
     pills.hidden = true;
     completion.replaceChildren(button(copy.undo, remove));

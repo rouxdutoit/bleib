@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,7 @@ const extension = new URL('../../../extension/', import.meta.url);
 const ownerPage = new URL('dist/desktop-owner/owner.html', extension).href;
 const fixture = fileURLToPath(new URL('../fixtures/openclaw', import.meta.url));
 const phrase = 'browser accessibility test passphrase';
+const artifacts = process.env.BLEIB_ARTIFACTS;
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 let audits = 0;
 let workflows = 0;
@@ -23,6 +24,13 @@ async function audit(page, width, name) {
   assert.deepEqual(result.violations.map(({ id, nodes }) => [id, nodes.map(node => node.target)]), [], name);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, name);
   audits += 1;
+  if (artifacts) {
+    const [language, appearance] = await page.evaluate(() =>
+      [document.documentElement.lang, matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light']);
+    await mkdir(artifacts, { recursive: true });
+    const state = name.toLowerCase().replaceAll(/[^a-z]+/gu, '-');
+    await page.screenshot({ path: join(artifacts, `${language}-${appearance}-${state}-${width}.png`) });
+  }
 }
 
 async function desktopBridge(page, home, files) {
@@ -216,6 +224,14 @@ async function check(browser, width, colorScheme) {
     await control('Unlock').press('Enter');
     await nav('Your bleib').click();
     await page.getByText('Your memories will appear here.', { exact: true }).waitFor();
+    await nav('Settings').click();
+    await page.locator('.language-menu summary').press('Enter');
+    await control('Deutsch').click();
+    await nav('Einstellungen').waitFor();
+    await audit(page, width, 'Settings and recovery');
+    await nav('Dein bleib').click();
+    await page.getByRole('heading', { name: 'Dein bleib', exact: true }).waitFor();
+    await audit(page, width, 'Memories');
     workflows++;
     console.log(`${width}px · ${colorScheme} · passed`);
   } finally {

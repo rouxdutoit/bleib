@@ -7,7 +7,7 @@ import { mark, type SymbolName } from './card-icons';
 import { actions, button, element } from './elements';
 import type { Reply } from './messages';
 import { deutsch, english } from './owner-copy';
-import { alert, field, password, select, type Language, type OwnerView } from './owner-controls';
+import { alert, field, password, type Language, type OwnerView } from './owner-controls';
 import { memories, review } from './owner-memories';
 import { ais, approvals } from './owner-sharing';
 import { receipts, settings } from './owner-files-view';
@@ -50,17 +50,40 @@ function brand() {
 }
 
 function localePicker(view: OwnerView) {
-  const picker = select([['', view.copy.system], ['en', 'English'], ['de', 'Deutsch']], locale);
-  picker.setAttribute('aria-label', view.copy.language);
-  picker.addEventListener('change', async event => {
-    if (!event.isTrusted) return;
-    const next = picker.value;
-    if (desktop) {
-      if (!view.report(await ownerCall({ action: 'set-language', language: next === '' ? null : next as Language }))) return;
-    } else if (next) localStorage.setItem(languageKey, next);
-    else localStorage.removeItem(languageKey);
-    locale = next;
-    await view.reload();
+  const choices = [['', view.copy.system], ['en', 'English'], ['de', 'Deutsch']] as const;
+  const picker = element('details', '', 'language-menu');
+  const summary = element('summary', choices.find(([value]) => value === locale)?.[1] ?? view.copy.system);
+  summary.setAttribute('aria-label', view.copy.language + ', ' + summary.textContent);
+  summary.append(ownerIcon('tune'));
+  const menu = element('div', '', 'menu-items glass');
+  for (const [next, label] of choices) {
+    const option = button(label, async () => {
+      if (desktop) {
+        if (!view.report(await ownerCall({ action: 'set-language', language: next || null }))) return;
+      } else if (next) localStorage.setItem(languageKey, next);
+      else localStorage.removeItem(languageKey);
+      locale = next;
+      await view.reload();
+      app.querySelector<HTMLElement>('.language-menu summary')?.focus();
+    });
+    option.setAttribute('aria-pressed', String(next === locale));
+    if (next === locale) {
+      const check = element('span', '✓');
+      check.setAttribute('aria-hidden', 'true');
+      option.append(check);
+    }
+    menu.append(option);
+  }
+  picker.append(summary, menu);
+  picker.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && picker.open) {
+      event.preventDefault();
+      picker.open = false;
+      summary.focus();
+    }
+  });
+  picker.addEventListener('focusout', event => {
+    if (!picker.contains(event.relatedTarget as Node | null)) picker.open = false;
   });
   return picker;
 }
@@ -167,17 +190,16 @@ async function render() {
   const logo = brand();
   header.append(logo);
   if (!unlocked) {
-    header.append(localePicker(view));
-    const panel = vault?.phase === 'new' || vault?.phase === 'storage_lost'
+    const settingUp = vault?.phase === 'new' || vault?.phase === 'storage_lost';
+    const panel = settingUp
       ? welcome(view, vault.phase === 'storage_lost', kit => { recoveryKit = kit; void render(); })
       : unlockCard(view, vault);
-    app.replaceChildren(header, info, flash, panel);
+    app.replaceChildren(...(settingUp ? [] : [header]), info, flash, panel);
     if (result && result.state !== 'owner_ok') view.report(result);
     return;
   }
   if (vault?.phase === 'recovery') {
-    header.append(localePicker(view));
-    app.replaceChildren(header, info, flash, establishRecovery(view, recoveryKit));
+    app.replaceChildren(info, flash, establishRecovery(view, recoveryKit));
     return;
   }
   recoveryKit = undefined;
@@ -189,8 +211,13 @@ async function render() {
   header.append(lock);
   const nav = element('nav', '', 'owner-nav');
   nav.setAttribute('aria-label', copy.navigation);
+  const short = view.language === 'de'
+    ? { approvals: 'Anfragen', ais: 'KI' }
+    : { approvals: 'Requests', ais: 'AIs' };
   for (const route of routes) {
-    const link = button(copy[route], () => navigate(route));
+    const text = route === 'approvals' || route === 'ais' ? short[route] : copy[route];
+    const link = button(text, () => navigate(route));
+    link.setAttribute('aria-label', copy[route]);
     link.prepend(ownerIcon(routeIcons[route]));
     if (route === current) link.setAttribute('aria-current', 'page');
     nav.append(link);

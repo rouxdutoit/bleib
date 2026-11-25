@@ -99,6 +99,7 @@ async function receiptList(view: OwnerView) {
   const sources = await ownerCall({ action: 'receipt-sources' });
   if (!view.report(sources)) return;
   const ai = filterPills(copy.who, 'receipt-ai', [['', copy.anyAI], ...(sources.value as [string, string][])]);
+  ai.classList.add('segmented');
   const kinds = (Object.keys(kindLabels) as (keyof typeof kindLabels)[]).filter(kind => kind !== 'travel' && kind !== 'food');
   const category = filterPills(copy.kind, 'receipt-kind', [['', copy.anyKind], ...kinds.map(kind => [kind, kindLabel(view, kind)] as [string, string])]);
   const details = element('details', '', 'filter-categories');
@@ -207,7 +208,7 @@ function recoveryControl(view: OwnerView, enroll = false) {
 export async function settings(view: OwnerView, languagePicker: HTMLElement, vault?: VaultStatus) {
   const { stage, copy } = view;
   const rows = element('div', '', 'group-rows');
-  const language = element('div', '', 'owner-cell');
+  const language = element('div', '', 'owner-cell setting-choice');
   language.append(iconTile('tune'), textPair(copy.language), languagePicker);
   const backup = settingsRow(copy.backupLabel, 'lock', element('p', copy.backupExplain, 'secondary'),
     actions(exportButton(view, 'backup', copy.backup, copy.backupDone),

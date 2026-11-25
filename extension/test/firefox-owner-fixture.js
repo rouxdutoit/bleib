@@ -15,7 +15,7 @@
   try {
     const heading = () => document.querySelector('h1')?.textContent;
     for (let index = 0; index < 25 && !heading(); index++) await new Promise(resolve => setTimeout(resolve, 100));
-    check(heading() === 'Your bleib', 'First-run owner document');
+    check(heading() === 'Welcome to bleib', 'First-run owner document');
     await scan();
     check(!(await chrome.scripting.getRegisteredContentScripts()).length, 'Chat scripts need prior consent');
     const before = await send({ action: 'vault-status' });

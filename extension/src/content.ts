@@ -109,7 +109,24 @@ function initialize(signal: AbortSignal) {
       observedMemory = undefined;
       resting();
     } else if (route && isMemorySettings(route) && memoryState(route.site) !== observedMemory) resting();
+    positionControls();
+  }
+
+  function positionControls() {
     positionChip();
+    positionBanner();
+  }
+
+  function positionBanner() {
+    controls.style.removeProperty('inset');
+    if (page.state !== 'chat' || !controls.querySelector('.chat-card')) return;
+    const composer = page.editor.getBoundingClientRect();
+    const banner = controls.getBoundingClientRect();
+    const gap = parseFloat(getComputedStyle(controls).right) || 12;
+    const top = composer.top - banner.height - gap;
+    if (top < gap || composer.top >= innerHeight || composer.right <= 0) return;
+    const left = Math.max(gap, Math.min(composer.left, innerWidth - banner.width - gap));
+    controls.style.inset = top + 'px auto auto ' + left + 'px';
   }
 
   function positionChip() {
@@ -117,8 +134,9 @@ function initialize(signal: AbortSignal) {
     if (composerControl.hidden || !insertion) return;
     const bounds = insertion.editor.getBoundingClientRect();
     composerControl.hidden = bounds.bottom <= 0 || bounds.top >= innerHeight;
-    composerControl.style.left = Math.min(Math.max(8, bounds.left), innerWidth - 150) + 'px';
-    composerControl.style.top = Math.max(4, bounds.top - 30) + 'px';
+    const chip = composerControl.getBoundingClientRect();
+    composerControl.style.left = Math.max(0, Math.min(bounds.left, innerWidth - chip.width)) + 'px';
+    composerControl.style.top = Math.max(0, bounds.top - chip.height) + 'px';
   }
 
   function brief(node: HTMLElement, editor: HTMLElement) {
@@ -435,12 +453,15 @@ function initialize(signal: AbortSignal) {
   document.addEventListener('change', () => { if (isMemorySettings(destination(location.href))) paint(); }, listening);
   window.addEventListener('hashchange', paint, { signal });
   window.addEventListener('popstate', paint, { signal });
-  window.addEventListener('scroll', positionChip, { signal, capture: true });
-  window.addEventListener('resize', positionChip, { signal });
+  const bannerSize = new ResizeObserver(positionBanner);
+  bannerSize.observe(controls);
+  window.addEventListener('scroll', positionControls, { signal, capture: true });
+  window.addEventListener('resize', positionControls, { signal });
   signal.addEventListener('abort', () => {
     clearTimeout(timer);
     clearTimeout(repaint);
     observer.disconnect();
+    bannerSize.disconnect();
     chrome.runtime.onMessage.removeListener(onMessage);
     host.remove();
   }, { once: true });

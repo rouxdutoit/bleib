@@ -3,6 +3,8 @@ import { alert, doneAction, field, password, type OwnerView } from './owner-cont
 import { ownerMessage } from './owner-transport';
 import { downloadFile, fileBase64, saveKit } from './vault-files';
 import { vaultCopy } from './vault-copy';
+import { mark, type SymbolName } from './card-icons';
+import { ownerIcon, textPair } from './owner-layout';
 
 export type VaultStatus = { phase: 'new' | 'recovery' | 'ready' | 'storage_lost'; unlocked: boolean;
   backupAt?: number; passkey?: import('./passkey').RegisteredPasskey };
@@ -12,7 +14,7 @@ function withPhrase(title: string, body: (passphrase: HTMLInputElement) => HTMLE
   passwordInput.autocomplete = 'new-password';
   passwordInput.minLength = 12;
   const form = element('form', '', 'stack');
-  const submit = element('button', title, 'primary');
+  const submit = element('button', title, 'primary full-width');
   submit.type = 'submit';
   form.append(...body(passwordInput), actions(submit));
   form.addEventListener('submit', async event => {
@@ -66,58 +68,98 @@ function sample(view: OwnerView) {
   return details;
 }
 
+function setupHeading(title: string, symbol?: SymbolName) {
+  const header = element('div', '', 'setup-title');
+  const logo = element('span', '', 'brand-mark');
+  logo.append(symbol ? ownerIcon(symbol) : mark());
+  const heading = element('h1', title);
+  heading.tabIndex = -1;
+  header.append(logo, heading);
+  return header;
+}
+
 function setupPanel(title: string, ...items: HTMLElement[]) {
-  const panel = element('section', '', 'card vault-setup');
-  panel.append(element('h1', title), ...items);
+  const panel = element('section', '', 'card setup-flow');
+  panel.append(setupHeading(title), ...items);
   return panel;
 }
 
 export function welcome(view: OwnerView, lost: boolean, onCreate: (kit: string) => void) {
-  const copy = vaultCopy(view.language);
-  const output = alert();
+  const { language } = view;
+  const copy = vaultCopy(language);
   if (lost) return setupPanel(view.copy.your, element('p', copy.lost), restoreCard(view, true));
-  return setupPanel(view.copy.your, element('p', copy.welcome), element('p', copy.firstProof, 'secondary'),
-    withPhrase(copy.create, proof => [field(view.copy.passphrase, proof)], async passphrase => {
-      const reply = await ownerMessage({ action: 'vault-create', passphrase });
-      if (view.report(reply, output)) onCreate((reply.value as { kit: string }).kit);
-    }), output, sample(view), restoreCard(view));
+  const output = alert();
+  const list = element('ul', '', 'feature-list');
+  list.setAttribute('role', 'list');
+  const symbols = ['lock', 'person', 'schedule'] as const;
+  for (const [index, [title, detail]] of copy.features.entries()) {
+    const item = element('li');
+    item.append(ownerIcon(symbols[index]!), textPair(title!, detail));
+    list.append(item);
+  }
+  const panel = setupPanel(copy.welcome);
+  const switchTo = (...items: HTMLElement[]) => {
+    panel.replaceChildren(...items);
+    panel.querySelector<HTMLElement>('h1')?.focus();
+  };
+  const next = button(copy.continue, () => switchTo(setupHeading(copy.proofTitle, 'lock'),
+    element('p', copy.firstProof, 'secondary'), form, output, back), true);
+  next.classList.add('full-width');
+  const links = element('div', '', 'setup-secondary');
+  links.append(sample(view), restoreCard(view));
+  const open = () => switchTo(setupHeading(copy.welcome), list, next, links);
+  const back = button(copy.back, open);
+  back.classList.add('plain');
+  const form = withPhrase(copy.create, proof => [field(view.copy.passphrase, proof)], async passphrase => {
+    const reply = await ownerMessage({ action: 'vault-create', passphrase });
+    if (view.report(reply, output)) onCreate((reply.value as { kit: string }).kit);
+  });
+  panel.append(list, next, links);
+  return panel;
 }
 
 export function establishRecovery(view: OwnerView, kit?: string) {
   const copy = vaultCopy(view.language);
   const output = alert();
-  let savedKit = false;
+  const panel = setupPanel(copy.firstBackup);
   let ticket: string | undefined;
-  const acknowledge = button(copy.finish, async () => {
-    const response = await ownerMessage({ action: 'vault-backup-confirm', ticket });
-    if (view.report(response, output)) await view.reload();
-  }, true);
-  acknowledge.disabled = true;
-  const saveRecovery = () => {
-    if (kit) {
-      saveKit(kit);
-      savedKit = true;
-      acknowledge.disabled = !ticket;
-      return Promise.resolve({ state: 'owner_ok' });
-    }
-    return Promise.resolve({ state: 'owner_locked' });
+  const advance = (title: string, symbol: SymbolName, text: string, control: HTMLElement) => {
+    control.classList.add('full-width');
+    panel.replaceChildren(setupHeading(title, symbol), element('p', text), control, output);
+    panel.querySelector<HTMLElement>('h1')?.focus();
   };
-  const panel = setupPanel(copy.firstBackup, element('p', copy.backupHelp), element('p', copy.backupFirst, 'secondary'));
-  if (!kit) panel.append(withPhrase(copy.kit, proof => [field(view.copy.passphrase, proof)], async passphrase => {
-    const result = await ownerMessage({ action: 'vault-recovery-kit', passphrase });
-    if (!view.report(result, output)) return;
-    kit = (result.value as { kit: string }).kit;
-    await saveRecovery();
-  }));
-  panel.append(actions(...(kit ? [doneAction(view, copy.kit, copy.kitSaved, saveRecovery, output)] : []),
-    doneAction(view, copy.archive, copy.archiveSaved, async () => {
-      const result = await downloadFile('backup', view.language, undefined, false);
-      if (result.state === 'owner_ok') {
-        ticket = (result.value as { ticket: string }).ticket;
-        acknowledge.disabled = !savedKit;
-      }
-      return result;
-    }, output)), actions(acknowledge), output);
+  const start = button(copy.start, () => view.reload(), true);
+  const retry = button(copy.retryBackup, () => view.reload(), true);
+  const acknowledge = button(copy.finish, async () => {
+    if (!ticket) return;
+    const response = await ownerMessage({ action: 'vault-backup-confirm', ticket });
+    if (response.state === 'invalid') {
+      advance(copy.firstBackup, 'lock', copy.backupExpired, retry);
+    } else if (view.report(response, output)) {
+      advance(copy.ready, 'badge', copy.readyHelp, start);
+    }
+  }, true);
+  const confirm = () => advance(copy.confirmBackup, 'lock', copy.backupFirst, acknowledge);
+  const saveRecovery = () => {
+    if (!kit) return Promise.resolve({ state: 'owner_locked' });
+    saveKit(kit);
+    return Promise.resolve({ state: 'owner_ok' });
+  };
+  const recovery = kit ? doneAction(view, copy.saveRecovery, copy.kitSaved, saveRecovery, output, confirm)
+    : withPhrase(copy.saveRecovery, proof => [field(view.copy.passphrase, proof)], async passphrase => {
+      const result = await ownerMessage({ action: 'vault-recovery-kit', passphrase });
+      if (!view.report(result, output)) return;
+      kit = (result.value as { kit: string }).kit;
+      await saveRecovery();
+      confirm();
+    });
+  const backup = doneAction(view, copy.saveBackup, copy.archiveSaved, async () => {
+    const result = await downloadFile('backup', view.language, undefined, false);
+    if (result.state === 'owner_ok') ticket = (result.value as { ticket: string }).ticket;
+    return result;
+  }, output, () => advance(copy.recoveryTitle, 'lock', copy.backupHelp, recovery));
+  backup.classList.add('full-width');
+  panel.append(element('p', copy.backupHelp), backup, output);
   return panel;
 }
 

@@ -87,10 +87,12 @@ function approvalDialog(view: OwnerView, item: Approval) {
     const allow = doneAction(view, copy.allow, copy.allowed, () => run('once'), output, () => { finished(allow); });
     const deny = doneAction(view, copy.notNow, copy.reviewed, () => run('no'), output, () => { finished(deny); });
     deny.classList.remove('primary');
-    deny.classList.add('quiet');
+    deny.classList.add('plain');
     const badge = element('div', '', 'actions');
     badge.append(...item.needed.map(kind => kindPill(view, kind)));
     const reason = element('div', '', 'request-reason');
+    reason.id = 'share-alert-reason';
+    modal.setAttribute('aria-describedby', reason.id);
     const task = element('p', item.ownerTask ? copy.sharingTask(item.ownerTask) : item.ask.purpose, 'request-purpose');
     task.dir = 'auto';
     reason.append(task, element('p', isPrivate ? copy.sharingPrivacy : copy.firstShare, 'secondary'));
@@ -100,10 +102,10 @@ function approvalDialog(view: OwnerView, item: Approval) {
       element('h3', copy.exactText), preview, ...(item.skipped?.length ? [element('p', copy.omitted)] : []));
     details.append(element('summary', copy.shareDetails), extra);
     const controls = actions(allow, deny);
-    controls.classList.add('sharing-actions');
-    return [reason, details, ...(proof ? [field(copy.passphrase, proof)] : []), controls, output];
+    controls.classList.add('alert-actions');
+    return [reason, details, ...(proof ? [field(copy.passphrase, proof)] : []), output, controls];
   }, copy.close);
-  shell.classList.add('sharing-dialog');
+  shell.classList.add('sharing-dialog', 'alert-panel');
   shell.querySelector('.card')?.prepend(approvalTile(item));
   shell.setAttribute('role', 'alertdialog');
   const title = shell.querySelector('h2');

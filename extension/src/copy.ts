@@ -1,7 +1,7 @@
 const en = {
   undo: 'Undo', autoSaved: 'Saved', savedTo: 'Saved to bleib', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', notNow: 'Not now',
   add: 'Add', added: 'Added', allowed: 'Allowed', aboutMe: 'About me',
-  shareTitle: (name: string) => `Share only what ${name} needs`, alwaysAdd: (name: string) => `Always add for ${name}`, alwaysOn: 'Always on',
+  shareTitle: 'Add to your message?', alwaysAdd: 'Always add', shareDestination: (name: string) => `Share only what ${name} needs.`, alwaysOn: 'Always on',
   justOnce: 'Just this once', shortcut: (keys: string) => `Add with ${keys}`,
   removeSuggestion: (label: string) => `Remove ${label}`,
   asksFirst: (label: string) => `${label} · Ask first`,
@@ -46,7 +46,7 @@ const en = {
 const de: typeof en = {
   undo: 'Rückgängig', autoSaved: 'Gespeichert', savedTo: 'In bleib gespeichert', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', notNow: 'Jetzt nicht',
   add: 'Hinzufügen', added: 'Hinzugefügt', allowed: 'Erlaubt', aboutMe: 'Über mich',
-  shareTitle: (name: string) => `Teile nur, was ${name} braucht`, alwaysAdd: (name: string) => `Für ${name} immer hinzufügen`, alwaysOn: 'Immer an',
+  shareTitle: 'Zum Entwurf hinzufügen?', alwaysAdd: 'Immer hinzufügen', shareDestination: (name: string) => `Teile nur, was ${name} braucht.`, alwaysOn: 'Immer an',
   justOnce: 'Nur dieses Mal', shortcut: (keys: string) => `Mit ${keys} hinzufügen`,
   removeSuggestion: (label: string) => `${label} entfernen`,
   asksFirst: (label: string) => `${label} · Erst fragen`,
