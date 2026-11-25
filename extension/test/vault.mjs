@@ -26,7 +26,7 @@ let cases = 0;
 let scans = 0;
 let context;
 
-const owner = (page, message) => page.evaluate(message => chrome.runtime.sendMessage(message), message);
+const owner = (page, message) => page.evaluate(message => window.bleibFixtureOwner(message), message);
 async function command(page, cmd) {
   const response = await owner(page, { action: 'owner', command: cmd });
   assert.equal(response.state, 'owner_ok', cmd.action);
@@ -165,6 +165,18 @@ async function onboard(page, locale) {
 async function consent(options) {
   await options.getByRole('button', { name: 'Allow bleib to read drafts' }).click();
   await options.getByText('Your bleib is ready.').waitFor();
+  assert.equal(await options.evaluate(() => new Promise(resolve => {
+    const port = chrome.runtime.connect({ name: 'vault-passphrase' });
+    const timer = setTimeout(() => resolve('timeout'), 3000);
+    port.onDisconnect.addListener(() => {
+      clearTimeout(timer);
+      void chrome.runtime.lastError;
+      resolve('disconnected');
+    });
+    port.onMessage.addListener(() => { clearTimeout(timer); resolve('reply'); });
+    port.postMessage({ request: { action: 'vault-status' } });
+  })), 'disconnected');
+  cases++;
 }
 
 async function lowEndCard(browser, page, end) {
@@ -495,6 +507,8 @@ try {
   const plain = await idleMemory(context);
   await context.close();
   const memory = enabled - plain;
+  assert.ok((beforeSuspension - plain) * 1024 ** 2 < 150_000_000,
+    `Idle memory with the service worker running increased by ${beforeSuspension - plain} MiB`);
   assert.ok(memory * 1024 ** 2 < 150_000_000, `Idle memory increased by ${memory} MiB`);
 
   context = await launch(profile);

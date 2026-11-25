@@ -235,13 +235,17 @@ test('both production manifests use only the three site grants and bundled code'
     assert.equal(manifest.web_accessible_resources, undefined);
     assert.match(manifest.content_security_policy.extension_pages, /default-src 'none'/);
     assert.match(manifest.content_security_policy.extension_pages, /script-src 'self' 'wasm-unsafe-eval'/);
+    assert.match(manifest.content_security_policy.extension_pages, /worker-src 'self'/);
     assert.doesNotMatch(manifest.content_security_policy.extension_pages, /'unsafe-eval'/);
     const content = await readFile(new URL(`../dist/${browser}/content.js`, import.meta.url), 'utf8');
     assert.match(content, /mode: "closed"/);
     for (const file of ['background.js', 'owner.js', 'panel.js']) {
       const bundle = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url), 'utf8');
       assert.doesNotMatch(bundle, /sendNativeMessage|connectNative|bleibOwnerReply/);
+      assert.doesNotMatch(bundle, /argon2-simd\.wasm|bleibFixtureOwner/);
     }
+    const proof = await readFile(new URL(`../dist/${browser}/vault-proof-worker.js`, import.meta.url), 'utf8');
+    assert.match(proof, /argon2-simd\.wasm/);
   }
 });
 

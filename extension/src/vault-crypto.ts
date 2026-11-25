@@ -1,16 +1,26 @@
 import { identityToRecipient } from '../../wallet/src/age';
 import { UserError } from '../../wallet/src/domain';
 import { randomBytes, utf8 } from '../../wallet/src/primitives';
-import { argon2id } from './vault-argon2';
+import type { DeriveKey } from './vault-proof';
 
 export type Envelope = { version?: 2; salt: Uint8Array<ArrayBuffer>; iv: Uint8Array<ArrayBuffer>; ciphertext: Uint8Array<ArrayBuffer> };
 export type Passkey = { id: string; evaluation: number[]; envelope: Envelope };
+
+let deriveKey: DeriveKey | undefined;
+
+// The background serializes owner commands, including any proof requested by the wallet core.
+export async function withProofDerivation<T>(derive: DeriveKey | undefined, run: () => Promise<T>) {
+  deriveKey = derive;
+  try { return await run(); }
+  finally { deriveKey = undefined; }
+}
 
 async function wrappingKey(proof: Uint8Array<ArrayBuffer>, salt: Uint8Array<ArrayBuffer>, credential: string, version?: 2) {
   try {
     if (version === 2) {
       if (credential) throw new Error('Invalid passkey envelope');
-      const key = await argon2id(proof, salt);
+      if (!deriveKey) throw new UserError('unavailable');
+      const key = await deriveKey(proof, salt);
       try {
         return await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt', 'decrypt']);
       } finally {

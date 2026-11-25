@@ -13,7 +13,7 @@ async function browser(target, folder, fixtureOrigin = '') {
   const matches = fixtureOrigin ? ['http://127.0.0.1/*'] : sites;
   const miniLM = target === 'chrome' && process.env.BLEIB_MINILM === '1';
   const nano = target === 'chrome' && process.env.BLEIB_NANO === '1';
-  const policy = csp.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval';" + (miniLM ? " worker-src 'self';" : ''));
+  const policy = csp.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self';");
   const manifest = {
     manifest_version: 3, name: 'bleib', version: '0.1.0',
     default_locale: 'en',
@@ -36,7 +36,7 @@ async function browser(target, folder, fixtureOrigin = '') {
     } : { background: { service_worker: 'background.js' }, minimum_chrome_version: '116' }),
   };
   await build({
-    entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts'],
+    entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts', 'src/vault-proof-worker.ts'],
     bundle: true, minifySyntax: true, format: 'iife', target: ['chrome116', 'firefox140'], outdir,
     define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin), FIREFOX: JSON.stringify(target === 'firefox'), MINILM_ENABLED: JSON.stringify(miniLM), NANO_ENABLED: JSON.stringify(nano) },
     loader: { '.css': 'text', '.woff2': 'binary', '.wasm': 'binary' },

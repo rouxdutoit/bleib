@@ -41,7 +41,7 @@ function start() {
 
 async function localWallet(locale, target) {
   ownerTab = target ?? await pageAt(base + '/owner.html');
-  const request = message => ownerTab.evaluate(message => new Promise(resolve => chrome.runtime.sendMessage(message, resolve)), message);
+  const request = message => ownerTab.evaluate(message => window.bleibFixtureOwner(message), message);
   owner = async command => {
     const response = await request({ action: 'owner', command });
     assert.equal(response.state, 'owner_ok', JSON.stringify({ action: command.action, state: response.state }));

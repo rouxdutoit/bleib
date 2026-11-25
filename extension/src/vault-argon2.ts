@@ -10,13 +10,11 @@ type Argon2Exports = {
     encodedLength: number, type: number, version: number) => number;
   f: (size: number) => number;
 };
-let compiled: Promise<WebAssembly.Module> | undefined;
-
 export async function argon2id(proof: Uint8Array<ArrayBuffer>, salt: Uint8Array<ArrayBuffer>) {
   // These imports and exports are the ABI of the pinned reference-C build.
   // A fresh instance keeps the passphrase and Argon2 working memory out of a cached heap.
   let wasm: Argon2Exports;
-  const instance = await WebAssembly.instantiate(await (compiled ??= WebAssembly.compile(binary)), { a: {
+  const { instance } = await WebAssembly.instantiate(binary, { a: {
     a: (target: number, source: number, size: number) => {
       new Uint8Array(wasm.c.buffer).copyWithin(target, source, source + size);
     },

@@ -6,7 +6,10 @@ import type { ChatScope } from './chat-scope';
 import { fromExtension, reply, type Binding, type Reply } from './messages';
 import { providerTextAccess, syncProviderScripts } from './provider-consent';
 import { destination, providers, sites, type Site } from './providers';
+import { withProofDerivation } from './vault-crypto';
 import { VaultOwner } from './vault-owner';
+import { deriveInWorker, proofChannel, type DeriveKey } from './vault-proof';
+import { serveProof } from './vault-proof-port';
 import { BrowserVault, memoryStorage } from './vault-session';
 
 const life = 10 * 60_000;
@@ -211,7 +214,7 @@ async function settings(message: Record<string, unknown>, options: boolean): Pro
   }
 }
 
-async function routeMessage(message: Record<string, unknown>, sender: chrome.runtime.MessageSender): Promise<Reply> {
+async function routeMessage(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, derive?: DeriveKey): Promise<Reply> {
   if (!message || typeof message !== 'object' || !sender.url || !fromExtension(sender) || sender.tab?.incognito) return reply('denied');
   const url = new URL(sender.url);
   const base = new URL(chrome.runtime.getURL('/'));
@@ -236,7 +239,8 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if ((panel || ownerTab) && message.action === 'consent-status') {
     return reply(await syncProviderScripts() ? 'consent_granted' : 'consent_required');
   }
-  if (ownerTab) return owner.handle(message, `${sender.tab!.id}:${sender.documentId ?? ''}`);
+  if (ownerTab) return withProofDerivation(FIREFOX ? deriveInWorker : derive,
+    () => owner.handle(message, `${sender.tab!.id}:${sender.documentId ?? ''}`));
   if (panel && await providerTextAccess() === 'allowed') return settings(message, options);
   if (panel && ['wallet', 'access', 'import-start'].includes(String(message.action))) return settings(message, options);
   if (await providerTextAccess() !== 'allowed') return reply('consent_required');
@@ -264,15 +268,30 @@ function interruptRelease(message: Record<string, unknown>, sender: chrome.runti
 
 // Serialize lifecycle changes with routed wallet actions. Content messages never refresh unlock.
 let queue = Promise.resolve();
-chrome.runtime.onMessage.addListener((message, sender, respond) => {
+function dispatch(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, derive?: DeriveKey) {
   const interrupted = interruptRelease(message, sender);
-  const run = queue.then(async () => { await interrupted; return routeMessage(message, sender); });
+  const run = queue.then(async () => { await interrupted; return routeMessage(message, sender, derive); });
   queue = run.then(() => {}, () => {});
-  void run.then(respond, error => {
+  return run.catch(error => {
     const known = error instanceof UserError && /^[a-z_]+$/.test(error.message);
-    respond(reply(known ? error.message : error instanceof UserError ? 'request_failed' : 'unavailable'));
+    return reply(known ? error.message : error instanceof UserError ? 'request_failed' : 'unavailable');
   });
+}
+
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  void dispatch(message, sender).then(respond);
   return true;
+});
+
+if (!FIREFOX) chrome.runtime.onConnect.addListener(port => {
+  if (port.name !== proofChannel) return;
+  const sender = port.sender;
+  if (!sender || !fromExtension(sender) || sender.tab?.id === undefined || sender.tab.incognito ||
+      sender.frameId !== 0 || sender.url?.split(/[?#]/u, 1)[0] !== chrome.runtime.getURL('owner.html')) {
+    port.disconnect();
+    return;
+  }
+  serveProof(port, (message, derive) => dispatch(message, sender, derive));
 });
 
 async function restoreProviderScripts() {

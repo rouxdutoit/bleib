@@ -9,8 +9,9 @@ let request = 0;
 let pending: { id: number; resolve: (value?: SlotScore[]) => void } | undefined;
 
 if (MINILM_ENABLED || NANO_ENABLED) chrome.runtime.onConnect.addListener(port => {
+  if (port.name !== modelChannel) return;
   const sender = port.sender;
-  if (port.name !== modelChannel || !sender || !fromExtension(sender) || sender.tab?.id === undefined ||
+  if (!sender || !fromExtension(sender) || sender.tab?.id === undefined ||
       sender.frameId !== 0 || sender.tab.incognito || sender.url?.split(/[?#]/u, 1)[0] !== chrome.runtime.getURL('owner.html')) {
     port.disconnect();
     return;

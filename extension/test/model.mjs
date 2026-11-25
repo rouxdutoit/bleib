@@ -35,6 +35,10 @@ try {
   }));
   assert.equal(result.scores.length, 51);
   assert.ok(result.scores.every(({ score }) => score >= 0 && score <= 1));
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByLabel('Passphrase', { exact: true }).first().fill('synthetic model test passphrase');
+  await page.getByRole('button', { name: 'Create your bleib', exact: true }).click();
+  await page.getByRole('heading', { name: 'Save your backup', exact: true }).waitFor();
   console.log(JSON.stringify({ browser: browser.browser().version(), warmMilliseconds: result.warmMilliseconds,
-    categories: result.scores.length, qualifiesForWarmBudget: result.warmMilliseconds <= 2500 }));
+    categories: result.scores.length, ownerSetupWorkflows: 1, qualifiesForWarmBudget: result.warmMilliseconds <= 2500 }));
 } finally { await browser.close(); }
