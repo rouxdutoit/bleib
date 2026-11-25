@@ -29,6 +29,8 @@ it('rejects authenticated malformed records of every category before creating a 
   try {
     for (const invalid of [
       { entries: [...backup.entries, ...backup.entries] },
+      { entries: [{ entry, markdown: 'a'.repeat(128 * 1024 + 1) }] },
+      { entries: [{ entry, markdown: '---\ninvalid: [\n---\nMemory' }] },
       { rules: [{ id, text: 'unknown', policy: { type: 'unrecognized' } }] },
       { proposals: [{ id, content: [] }] },
       { receipts: [{ receipt_id: id, content: 'missing integrity evidence' }] },

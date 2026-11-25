@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { backupLimit } from './backup.js';
 import { canonical, kindSchema, sha256, UserError } from './domain.js';
+import { maxMemoryBytes, splitMarkdown } from './memory.js';
 
 const id = z.uuid();
 const digest = z.string().regex(/^[a-f0-9]{64}$/u);
@@ -20,6 +21,9 @@ const entry = entryRef.extend({
   supersededBy: id.optional(),
   automaticCapture: z.literal(true).optional(),
   captureAgentId: id.optional(),
+}).refine(({ id: entryId, version, file }) => {
+  const prefix = `${entryId}.${version}.`;
+  return file.startsWith(prefix) && file.endsWith('.md.age') && id.safeParse(file.slice(prefix.length, -7)).success;
 });
 
 const proposal = z.strictObject({
@@ -55,8 +59,10 @@ const receipt = z.strictObject({
   entries: z.array(entryRef).max(32), prev_hash: digest.nullable(), hash: digest,
 });
 
+const markdown = z.string().min(1).max(backupLimit)
+  .refine(text => Buffer.byteLength(splitMarkdown(text).body) <= maxMemoryBytes);
 const backup = z.strictObject({
-  entries: z.array(z.strictObject({ entry, markdown: z.string().min(1).max(backupLimit) })),
+  entries: z.array(z.strictObject({ entry, markdown })),
   rules: z.array(rule), proposals: z.array(proposal), receipts: z.array(receipt), privateKinds: kindList,
 });
 
