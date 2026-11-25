@@ -151,11 +151,14 @@ export async function startDaemon(directory: string, options: Omit<ConstructorPa
     close() {
       stopping = true;
       return shutdown ??= (async () => {
-        await close(owner);
-        await mcp.close();
-        await wallet.lock();
-        await close(agent);
-        await releaseWriter();
+        try {
+          await close(owner);
+          await mcp.close();
+          await wallet.lock();
+        } finally {
+          await close(agent);
+          await releaseWriter();
+        }
       })();
     },
   };

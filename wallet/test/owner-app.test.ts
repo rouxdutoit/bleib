@@ -5,10 +5,11 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { callBrowser, callBrowserOwner, callOwner, startDaemon } from '../src/daemon.js';
 import { browserCredential } from '../src/browser-memory.js';
+import { unseal } from '../src/crypto.js';
 import type { Approval, Entry, Receipt } from '../src/domain.js';
 import { restoreBackupFile } from '../src/owner-files.js';
 import type { OwnerCommand } from '../src/owner-commands.js';
-import { prepareKit } from '../src/store.js';
+import { prepareKit, Store } from '../src/store.js';
 
 const passphrase = 'synthetic restore and export passphrase';
 const secondPhrase = 'new synthetic device passphrase';
@@ -229,4 +230,66 @@ it('rejects unverified tool connection attempts before it looks up or writes a c
   await expect(owner({ ...draft, passphrase: 'synthetic wrong passphrase' })).rejects.toThrow('could not unlock');
   now += 1001;
   await expect(owner({ ...draft, passphrase })).rejects.toThrow('Choose a client');
+});
+
+async function storedTransactions(folder: string, identity: string) {
+  const names = await readdir(folder);
+  const [journal] = names.filter(name => name === 'journal' || name.startsWith('journal-') && !name.endsWith('.age'));
+  expect(journal).toBeDefined();
+  const files = await readdir(join(folder, journal!));
+  return (await Promise.all(files.map(async file => unseal(identity, await readFile(join(folder, journal!, file)))))).join('\n');
+}
+
+it('purges all versions and approval text after ten minutes while preserving receipt evidence and a later Undo', async () => {
+  const tool = await connect('Purge AI', 'local');
+  await owner({ action: 'approve', id: await approvalFor(tool), choice: 'once' });
+  await daemon.wallet.ask(tool, ask);
+  const receipts = await owner({ action: 'receipts' });
+  const identity = /Recovery key: (\S+)/u.exec(await readFile(kit, 'utf8'))![1]!;
+  const record = (await entries()).find(item => item.kind === 'preferences')!;
+  const title = 'Title to purge from journal';
+  const secret = 'I prefer peppermint tea.';
+  await owner({ action: 'edit', id: record.id, version: record.version, kind: 'preferences', title, body: secret, sensitive: false });
+  await approvalFor(tool);
+  const { token } = await owner({ action: 'delete', id: record.id, version: record.version + 1 }) as { token: string };
+  const versions = () => readdir(join(home, 'entries')).then(names => names.filter(name => name.startsWith(record.id)));
+  expect(await versions()).toHaveLength(2);
+  now += 60_000;
+  const second = (await entries())[0]!;
+  const pending = await owner({ action: 'delete', id: second.id, version: second.version }) as { token: string };
+  now += 9 * 60_000;
+  await expect(owner({ action: 'undo-delete', token })).rejects.toThrow('no longer');
+  expect(await versions()).toEqual([]);
+  const journal = await storedTransactions(home, identity);
+  expect(journal).not.toContain(title);
+  expect(journal).not.toContain(secret);
+  expect(journal).not.toContain(record.title);
+  await owner({ action: 'unlock', passphrase });
+  await owner({ action: 'undo-delete', token: pending.token });
+  expect(await owner({ action: 'receipts' })).toEqual(receipts);
+  expect(await owner({ action: 'verify-receipts' })).toMatchObject({ count: 1 });
+});
+
+it('purges removals on owner lock and daemon shutdown', async () => {
+  const [first, second] = await entries();
+  await owner({ action: 'delete', id: first!.id, version: first!.version });
+  await owner({ action: 'lock' });
+  await expect(stat(join(home, 'entries', first!.file))).rejects.toMatchObject({ code: 'ENOENT' });
+  await owner({ action: 'unlock', passphrase });
+  await owner({ action: 'delete', id: second!.id, version: second!.version });
+  await daemon.close();
+  await expect(stat(join(home, 'entries', second!.file))).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('replays an interrupted deletion and removes its encrypted record at the next unlock', async () => {
+  const [entry] = await entries();
+  await daemon.close();
+  const store = await Store.unlock(home, passphrase);
+  await store.commit({ deletions: [{ id: entry!.id, expires: now - 1 }] });
+  store.close();
+  expect(await stat(join(home, 'entries', entry!.file))).toBeDefined();
+  daemon = await startDaemon(home, { idleMs: 120 * 60_000, now: () => now });
+  await owner({ action: 'unlock', passphrase });
+  expect((await entries()).map(item => item.id)).not.toContain(entry!.id);
+  await expect(stat(join(home, 'entries', entry!.file))).rejects.toMatchObject({ code: 'ENOENT' });
 });

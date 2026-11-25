@@ -15,7 +15,10 @@ const walletFile = (home: string) => join(home, 'identity.json');
 const rotatedData = (home: string) => join(home, 'rotated-data');
 const readEnvelope = async (home: string) => parseEnvelope(await readFile(walletFile(home), 'utf8'));
 const dataName = /^data-[0-9a-f-]{36}$/;
-const originalData = ['entries', 'journal', 'receipt-head.age'];
+const journalName = /^journal-[0-9a-f-]{36}$/u;
+const journalStateFile = 'journal-state.age';
+const originalData = (name: string) =>
+  ['entries', 'journal', 'receipt-head.age', journalStateFile].includes(name) || journalName.test(name);
 
 function storagePath(home: string, storage?: string) {
   return storage === 'rotated' ? rotatedData(home) : storage ? join(home, storage) : home;
@@ -33,7 +36,7 @@ async function stageData(home: string, storage: string) {
 
 async function eraseOldGenerations(home: string, storage: string) {
   const names = (await readdir(home)).filter(name =>
-    name !== storage && (dataName.test(name) || name === 'rotated-data' || originalData.includes(name)));
+    name !== storage && (dataName.test(name) || name === 'rotated-data' || originalData(name)));
   for (const name of names) await rm(join(home, name), { recursive: true, force: true });
   if (names.length) await syncDirectory(home);
 }
@@ -170,9 +173,11 @@ interface Change {
   pairings?: Pairing[];
   entries?: Entry[];
   removedEntries?: string[];
+  deletions?: { id: string; expires: number }[];
   grants?: Grant[];
   approvals?: Approval[];
   proposals?: Proposal[];
+  proposalEntries?: { proposalId: string; entryId: string }[];
   receipts?: Receipt[];
   memoryChanges?: MemoryChange[];
   reviewShownAt?: number;
@@ -183,6 +188,7 @@ const receiptHeadSchema = z.object({
   count: z.number().int().nonnegative(), hash: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
 }).strict();
 type ReceiptHead = z.infer<typeof receiptHeadSchema>;
+const journalStateSchema = z.strictObject({ directory: z.string().regex(journalName), remove: z.array(z.uuid()) });
 type BeforeCommit = (change: Readonly<Change>) => void;
 
 export class Store {
@@ -199,6 +205,9 @@ export class Store {
   reviewShownAt = 0;
   privateKinds = new Set<Kind>();
   lastReceipt: string | null = null;
+  #proposalEntries = new Map<string, string>();
+  #deleted = new Map<string, { entry: Entry; expires: number }>();
+  #journal = 'journal';
   #sequence = 0;
   #head: string | null = null;
   #journalKey: Buffer;
@@ -220,6 +229,9 @@ export class Store {
     try {
       const checkpoint = await store.replay();
       if (checkpoint?.count !== store.receipts.size) await store.writeReceiptHead();
+      // Undo is kept only for the unlocked session that made the deletion.
+      await store.purgeDeletions(Infinity);
+      await store.cleanRetiredJournal(await store.readJournalState());
       if (envelope.storage?.startsWith('data-')) await eraseOldGenerations(home, envelope.storage);
       return store;
     } catch {
@@ -303,7 +315,7 @@ export class Store {
 
   static async eraseSupersededData(home: string) {
     if (!await hasRotatedIdentity(home)) throw new UserError('Finish replacing the recovery key first.');
-    for (const name of ['entries', 'journal', 'receipt-head.age']) {
+    for (const name of (await readdir(home)).filter(originalData)) {
       await rm(join(home, name), { recursive: true, force: true });
     }
     await syncDirectory(home);
@@ -370,9 +382,10 @@ export class Store {
   }
 
   private async replay(onChange?: (change: Change) => Promise<void>) {
+    this.#journal = (await this.readJournalState())?.directory ?? 'journal';
     const checkpoint = await this.readReceiptHead();
     let checkpointMatched = !checkpoint || checkpoint.count === 0;
-    const dir = join(this.home, 'journal');
+    const dir = join(this.home, this.#journal);
     const files = (await readdir(dir)).filter(name => !name.startsWith('.')).sort();
     for (const file of files) {
       if (file !== this.segment(this.#sequence + 1)) throw new Error('Journal gap');
@@ -415,14 +428,25 @@ export class Store {
     for (const id of change.clearedDestinationBlocks ?? []) this.destinationBlocks.delete(id);
     for (const agent of change.agents ?? []) this.agents.set(agent.id, agent);
     for (const pairing of change.pairings ?? []) this.pairings.set(pairing.id, pairing);
-    for (const entry of change.entries ?? []) this.entries.set(entry.id, entry);
-    for (const id of change.removedEntries ?? []) this.entries.delete(id);
+    for (const entry of change.entries ?? []) {
+      this.entries.set(entry.id, entry);
+      this.#deleted.delete(entry.id);
+    }
+    for (const id of change.removedEntries ?? []) this.markDeleted(id, 0);
+    for (const { id, expires } of change.deletions ?? []) this.markDeleted(id, expires);
     for (const grant of change.grants ?? []) this.grants.set(grant.id, grant);
     for (const approval of change.approvals ?? []) this.approvals.set(approval.id, approval);
     for (const event of change.memoryChanges ?? []) this.memoryChanges.set(event.id, event);
     if (change.privateKinds) this.privateKinds = new Set(change.privateKinds);
     if (change.reviewShownAt !== undefined) this.reviewShownAt = change.reviewShownAt;
-    for (const proposal of change.proposals ?? []) this.proposals.set(proposal.id, proposal);
+    for (const proposal of change.proposals ?? []) {
+      this.proposals.set(proposal.id, proposal);
+      // Older save transactions put the new entry first and any superseded entry after it.
+      if (!change.proposalEntries && proposal.status === 'saved' && change.entries?.[0]) {
+        this.#proposalEntries.set(proposal.id, change.entries[0].id);
+      }
+    }
+    for (const { proposalId, entryId } of change.proposalEntries ?? []) this.#proposalEntries.set(proposalId, entryId);
     for (const receipt of change.receipts ?? []) {
       const { hash, ...body } = receipt;
       if (this.receipts.has(receipt.receipt_id) || body.prev_hash !== this.lastReceipt || sha256(canonical(body)) !== hash ||
@@ -434,17 +458,110 @@ export class Store {
     this.#head = mac;
   }
 
-  async commit(change: Change) {
+  async commit(change: Change, updateReceiptHead = true) {
     const hasReceipts = Boolean(change.receipts?.length);
     const transaction: Transaction = {
       sequence: this.#sequence + 1, previous: this.#head, change, ...(hasReceipts ? { receiptCheckpoint: true } : {}),
     };
     const mac = this.mac(transaction);
     const ciphertext = await seal(this.recipient, JSON.stringify({ transaction, mac }) + '\n');
-    await publish(join(this.home, 'journal', this.segment(transaction.sequence)), ciphertext, false,
+    await publish(join(this.home, this.#journal, this.segment(transaction.sequence)), ciphertext, false,
       () => this.beforeCommit?.(change));
     this.apply(transaction, mac);
-    if (hasReceipts) await this.writeReceiptHead();
+    if (hasReceipts && updateReceiptHead) await this.writeReceiptHead();
+  }
+
+  private markDeleted(id: string, expires: number) {
+    const entry = this.entries.get(id);
+    if (!entry) return;
+    this.#deleted.set(id, { entry, expires });
+    this.entries.delete(id);
+  }
+
+  private journalStateMac(state: z.infer<typeof journalStateSchema>) {
+    return createHmac('sha256', this.#journalKey).update('bleib journal state\0').update(canonical(state)).digest('hex');
+  }
+
+  private async readJournalState() {
+    const path = join(this.home, journalStateFile);
+    const data = await readFile(path).catch(error => {
+      if (!missing(error)) throw error;
+    });
+    if (!data) return;
+    const { state, mac } = JSON.parse(await unseal(this.identity, data)) as { state: unknown; mac: string };
+    const parsed = journalStateSchema.parse(state);
+    if (!equal(this.journalStateMac(parsed), mac)) throw new Error('Journal state authentication failed');
+    return parsed;
+  }
+
+  private async publishJournalState(state: z.infer<typeof journalStateSchema>) {
+    const bytes = await seal(this.recipient, JSON.stringify({ state, mac: this.journalStateMac(state) }));
+    await publish(join(this.home, journalStateFile), bytes, true);
+  }
+
+  private async cleanRetiredJournal(state: Awaited<ReturnType<Store['readJournalState']>>) {
+    const retired = (await readdir(this.home)).filter(name =>
+      name !== this.#journal && (name === 'journal' || journalName.test(name)));
+    for (const name of retired) await rm(join(this.home, name), { recursive: true, force: true });
+    if (retired.length) await syncDirectory(this.home);
+    if (!state?.remove.length) return;
+    const ids = new Set(state.remove);
+    const folder = join(this.home, 'entries');
+    for (const file of await readdir(folder)) {
+      if (ids.has(file.replace(/^\./u, '').split('.')[0]!)) await rm(join(folder, file), { force: true });
+    }
+    await syncDirectory(folder);
+    await this.publishJournalState({ ...state, remove: [] });
+  }
+
+  private snapshot(remove: Set<string>): Change {
+    const pending = [...this.#deleted.values()].filter(({ entry }) => !remove.has(entry.id));
+    const proposals = [...this.proposals.values()].filter(item => {
+      const source = this.#proposalEntries.get(item.id);
+      return item.status !== 'saved' || (source !== undefined && !remove.has(source));
+    });
+    return {
+      rules: [...this.rules.values()], destinationBlocks: [...this.destinationBlocks].map(([agentId, time]) => ({ agentId, time })),
+      entries: [...this.entries.values(), ...pending.map(({ entry }) => entry)],
+      deletions: pending.map(({ entry, expires }) => ({ id: entry.id, expires })),
+      agents: [...this.agents.values()], pairings: [...this.pairings.values()], grants: [...this.grants.values()],
+      approvals: [...this.approvals.values()].filter(item =>
+        !item.entries.some(ref => remove.has(ref.id)) && !item.skipped?.some(ref => remove.has(ref.entry.id))),
+      proposals, proposalEntries: [...this.#proposalEntries].filter(([, entryId]) => !remove.has(entryId))
+        .map(([proposalId, entryId]) => ({ proposalId, entryId })),
+      memoryChanges: [...this.memoryChanges.values()].filter(event => !remove.has(event.entry.id) && !remove.has(event.previous?.id ?? '')),
+      receipts: [...this.receipts.values()], reviewShownAt: this.reviewShownAt, privateKinds: [...this.privateKinds],
+    };
+  }
+
+  async purgeDeletions(now: number) {
+    const remove = new Set([...this.#deleted].filter(([, item]) => item.expires <= now).map(([id]) => id));
+    if (!remove.size) return;
+    await this.verifyReceipts();
+    const state = { directory: `journal-${randomUUID()}`, remove: [...remove] };
+    const target = new Store(this.home, this.identity, this.recipient);
+    target.#journal = state.directory;
+    const change = this.snapshot(remove);
+    try {
+      await mkdir(join(this.home, state.directory), { mode: 0o700 });
+      await target.commit(change, false);
+      // The checkpoint still anchors the same receipts. Publish the new journal before deleting old data.
+      await this.publishJournalState(state);
+      this.#journal = state.directory;
+      this.#sequence = target.#sequence;
+      this.#head = target.#head;
+      for (const id of remove) this.#deleted.delete(id);
+      for (const id of this.approvals.keys()) if (!target.approvals.has(id)) this.approvals.delete(id);
+      for (const id of this.proposals.keys()) {
+        if (target.proposals.has(id)) continue;
+        this.proposals.delete(id);
+        this.#proposalEntries.delete(id);
+      }
+      for (const id of this.memoryChanges.keys()) if (!target.memoryChanges.has(id)) this.memoryChanges.delete(id);
+      await this.cleanRetiredJournal(state);
+    } finally {
+      target.close();
+    }
   }
 
   async putEntry(entry: Omit<Entry, 'file' | 'digest'>, markdown: string): Promise<Entry> {

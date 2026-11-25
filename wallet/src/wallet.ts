@@ -83,6 +83,7 @@ export class Wallet {
   #queue = Promise.resolve();
   #deadline = 0;
   #timer?: NodeJS.Timeout;
+  #deletionTimer?: NodeJS.Timeout;
   #verificationPending = false;
   #verificationFailures = 0;
   #verifyAfter = 0;
@@ -101,8 +102,9 @@ export class Wallet {
 
   private serial<T>(action: () => Promise<T> | T): Promise<T> {
     const work = this.#queue.then(async () => {
-      if (this.#state && this.#deadline <= this.now()) this.close();
       try {
+        if (this.#state && this.#deadline <= this.now()) await this.lockState();
+        else await this.expireDeletions();
         return await action();
       } catch (error) {
         if (!(error instanceof UserError)) this.close();
@@ -117,12 +119,40 @@ export class Wallet {
     clearTimeout(this.#timer);
     this.#deadline = this.now() + this.options.idleMs;
     this.#timer = setTimeout(() => {
-      void this.serial(() => {});
+      void this.serial(() => {}).catch(() => {});
     }, this.options.idleMs).unref();
+  }
+
+  private async lockState() {
+    try {
+      await this.#state?.purgeDeletions(Infinity);
+    } finally {
+      this.close();
+    }
+  }
+
+  private scheduleDeletion() {
+    clearTimeout(this.#deletionTimer);
+    if (!this.#deletionUndo.size) return;
+    let expiry = Infinity;
+    for (const item of this.#deletionUndo.values()) expiry = Math.min(expiry, item.expires);
+    this.#deletionTimer = setTimeout(() => {
+      void this.serial(() => {}).catch(() => {});
+    }, Math.max(1, expiry - this.now())).unref();
+  }
+
+  private async expireDeletions() {
+    const now = this.now();
+    const expired = [...this.#deletionUndo].filter(([, item]) => item.expires <= now);
+    if (!expired.length) return;
+    await this.#state?.purgeDeletions(now);
+    for (const [token] of expired) this.#deletionUndo.delete(token);
+    this.scheduleDeletion();
   }
 
   private close() {
     clearTimeout(this.#timer);
+    clearTimeout(this.#deletionTimer);
     this.#state?.close();
     this.#state = undefined;
     this.#references.clear();
@@ -151,9 +181,12 @@ export class Wallet {
     this.#verificationPending = true;
     try {
       return await this.serial(async () => {
-        const state = await this.verify(() => Store.unlock(this.home, passphrase, this.options.beforeCommit));
-        if (this.#state) state.close();
-        else this.#state = state;
+        if (this.#state) {
+          await this.verify(() => verifyPassphrase(this.home, passphrase));
+          await this.verified(this.#state);
+        } else {
+          this.#state = await this.verify(() => Store.unlock(this.home, passphrase, this.options.beforeCommit));
+        }
         this.touch();
         return activated?.();
       });
@@ -178,14 +211,14 @@ export class Wallet {
   lock(authorize?: OwnerGuard) {
     return this.serial(async () => {
       if (authorize && !await authorize()) throw new UserError('Unlock the wallet first.');
-      this.close();
+      await this.lockState();
     });
   }
 
   recover(identity: string, passphrase: string) {
     return this.serial(async () => {
       await recover(this.home, identity, passphrase);
-      this.close();
+      await this.lockState();
     });
   }
 
@@ -928,7 +961,8 @@ export class Wallet {
       for (const current of store.entries.values()) {
         if (!current.supersededBy && current.kind === kind &&
             cleanFact(splitMarkdown(await store.readEntry(current)).body) === cleanFact(content)) {
-          await store.commit({ proposals: [{ ...item, status: 'saved' }] });
+          await store.commit({ proposals: [{ ...item, status: 'saved' }],
+            proposalEntries: [{ proposalId: id, entryId: current.id }] });
           return;
         }
       }
@@ -978,12 +1012,11 @@ export class Wallet {
       if (!entry || entry.supersededBy || entry.version !== version) {
         throw new UserError('This memory changed. Open it again before deleting.');
       }
-      for (const [key, record] of this.#deletionUndo) {
-        if (record.expires <= now) this.#deletionUndo.delete(key);
-      }
       const token = secret();
-      await store.commit({ removedEntries: [id] });
-      this.#deletionUndo.set(token, { entry, expires: now + tenMinutes });
+      const expires = now + tenMinutes;
+      await store.commit({ deletions: [{ id, expires }] });
+      this.#deletionUndo.set(token, { entry, expires });
+      this.scheduleDeletion();
       return { token };
     }, authorize);
   }
@@ -1000,6 +1033,7 @@ export class Wallet {
       const restored = await store.putEntry({ ...entry, version: entry.version + 1 }, await store.readEntry(entry));
       await store.commit({ entries: [restored] });
       this.#deletionUndo.delete(token);
+      this.scheduleDeletion();
     }, authorize);
   }
 
