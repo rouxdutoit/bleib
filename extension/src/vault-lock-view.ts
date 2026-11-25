@@ -1,5 +1,5 @@
 import { actions, button, element } from './elements';
-import { alert, field, password, type OwnerView } from './owner-controls';
+import { alert, dialog, field, password, type OwnerView } from './owner-controls';
 import { readKit, recoveryFile } from './owner-proof-view';
 import { ownerCall, ownerMessage } from './owner-transport';
 import { canUsePasskey, passkeyAction } from './passkey';
@@ -28,21 +28,27 @@ function phraseUnlock(view: OwnerView) {
 
 function recoveryUnlock(view: OwnerView, recovered: () => Promise<void>) {
   const copy = vaultCopy(view.language);
-  const details = element('details', '', 'restore-link');
-  const kit = recoveryFile();
-  const output = alert();
-  const open = button(view.copy.unlock, async () => {
-    if (!kit.reportValidity()) return;
-    open.disabled = true;
-    try {
-      const text = await readKit(kit);
-      kit.value = '';
-      const result = text ? await ownerMessage({ action: 'vault-recovery-unlock', kit: text }) : { state: 'recovery_proof_failed' };
-      if (view.report(result, output)) await recovered();
-    } finally { open.disabled = false; }
-  }, true);
-  details.append(element('summary', copy.withRecovery), element('p', copy.recoveryUnlockHelp), field(copy.kitFile, kit), actions(open), output);
-  return details;
+  const recovery = button(copy.withRecovery, () => {
+    dialog(view, copy.withRecovery, shell => {
+      const kit = recoveryFile();
+      const output = alert();
+      const open = button(view.copy.unlock, async () => {
+        if (!kit.reportValidity()) return;
+        const text = await readKit(kit);
+        kit.value = '';
+        if (!shell.open) return;
+        const result = text ? await ownerMessage({ action: 'vault-recovery-unlock', kit: text }) : { state: 'recovery_proof_failed' };
+        if (view.report(result, output)) {
+          shell.close();
+          await recovered();
+        }
+      }, true);
+      return [element('p', copy.recoveryUnlockHelp, 'recovery-explanation'), field(copy.kitFile, kit), actions(open), output];
+    });
+  });
+  recovery.classList.add('plain');
+  recovery.setAttribute('aria-haspopup', 'dialog');
+  return actions(recovery);
 }
 
 export function vaultUnlockControls(view: OwnerView, recovered: () => Promise<void>, vault?: VaultStatus) {

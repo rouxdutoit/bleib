@@ -104,7 +104,7 @@ function unlockCard(view: OwnerView, vault?: VaultStatus) {
     unlocked = true;
     await view.reload();
   }, true)));
-  else panel.append(...vaultUnlockControls(view, () => navigate('settings'), vault));
+  else panel.append(...vaultUnlockControls({ ...view, stage: panel }, () => navigate('settings'), vault));
   return panel;
 }
 

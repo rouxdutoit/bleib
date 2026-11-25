@@ -176,8 +176,8 @@
   padding: clamp(var(--space-5), 5vw, var(--tile)); gap: var(--space-3);
 }
 .owner .lock-card > .owner-icon { inline-size: var(--space-8); block-size: var(--space-8); }
-.owner .lock-card > .restore-link:not([open]) summary { padding-block: var(--space-2); }
-.owner .lock-card > .restore-link[open] { display: grid; gap: var(--space-2); padding-block-start: var(--space-2); }
+.owner .lock-card > p:not(.secondary) { font: var(--type-instructions); }
+.owner .lock-card > .actions > .plain { padding-inline: 0; }
 .owner .lock-card form { margin-block-start: var(--space-2); }
 .owner .restore-link { padding-block-start: var(--space-1); border-block-start: var(--rule) solid var(--line); }
 .owner .restore-link summary { color: var(--muted); font: var(--type-footnote); }

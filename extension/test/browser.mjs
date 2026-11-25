@@ -225,7 +225,7 @@ const labels = {
       auto: 'Allow and turn on Automatic', keepAll: 'Keep all', edit: 'Edit', discard: 'Discard', discarded: 'Discarded',
       memory: 'Memory', cancel: 'Cancel', save: 'Save', saved: 'Saved', settings: 'Settings', receipts: 'Receipts',
       requests: 'Sharing requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
-      withdraw: 'Withdraw access', language: 'Language' },
+      withdraw: 'Withdraw access', language: 'Language', recovery: 'Open with recovery kit' },
     guide: name => `Turn off Memory in ${name}?`, imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => `Memory looks ${state} in ${name}.`, checkMemory: name => `Check in ${name}`,
     share: 'Add to your message?', once: 'Just this once', alwaysOn: 'Always on', private: 'Private details stay in your bleib.',
     undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open your bleib', ready: 'Your bleib is ready.',
@@ -243,7 +243,7 @@ const labels = {
       auto: 'Erlauben und automatisch teilen', keepAll: 'Alle behalten', edit: 'Bearbeiten', discard: 'Verwerfen', discarded: 'Verworfen',
       memory: 'Erinnerung', cancel: 'Abbrechen', save: 'Speichern', saved: 'Gespeichert', settings: 'Einstellungen', receipts: 'Belege',
       requests: 'Anfragen zum Teilen', disconnect: 'Trennen', lock: 'Sperren', delete: 'Löschen', restored: 'Wiederhergestellt',
-      withdraw: 'Zugriff entziehen', language: 'Sprache' },
+      withdraw: 'Zugriff entziehen', language: 'Sprache', recovery: 'Mit Wiederherstellungspaket öffnen' },
     guide: name => `Memory in ${name} ausschalten?`, imported: 'Deine Erinnerungen sind in deinem bleib.', memoryStatus: (name, state) => `Memory sieht in ${name} ${state === 'on' ? 'eingeschaltet' : 'ausgeschaltet'} aus.`, checkMemory: name => `In ${name} prüfen`,
     share: 'Zum Entwurf hinzufügen?', once: 'Nur dieses Mal', alwaysOn: 'Immer an', private: 'Private Angaben bleiben in deinem bleib.',
     undo: 'Rückgängig', remove: '„Über mich“ aus Entwurf entfernen', question: 'Was möchtest du deine KI fragen?', open: 'Dein bleib öffnen', ready: 'Dein bleib ist bereit.',
@@ -1086,6 +1086,12 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await page.getByLabel(t.owner.pass, { exact: true }).waitFor();
   assert.equal(await page.locator('.memory-row').count(), 0);
   await photo('locked');
+  await control(t.owner.recovery).press('Enter');
+  const recoverySheet = page.getByRole('dialog', { name: t.owner.recovery });
+  await recoverySheet.waitFor();
+  await photo('passphrase-recovery');
+  await recoverySheet.getByRole('button', { name: t.owner.cancel, exact: true }).click();
+  await recoverySheet.waitFor({ state: 'hidden' });
   await unlockOwner(page, t);
 }
 

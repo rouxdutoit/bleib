@@ -74,7 +74,7 @@ async function timeKdf(cdp) {
 const labels = {
   'en-US': {
     first: 'Continue', passkey: 'Continue with passkey', fallback: 'Use a passphrase instead', passkeyError: /passkey setup didn’t finish/u, passkeyUnlock: 'Unlock with a passkey', openKit: 'Open with recovery kit',
-    passkeyRecovery: 'Your passkey and your recovery kit both open your bleib.',
+    passkeyRecovery: 'Your passkey and your recovery kit both open your bleib.', cancel: 'Cancel',
     create: 'Create your bleib', recovery: 'Save your backup', kit: 'Save Recovery Kit',
     archive: 'Save Backup', ack: 'I saved both files', restore: 'Restore your bleib',
     storage: 'Your browser protects your bleib when it frees up space.',
@@ -82,7 +82,7 @@ const labels = {
   },
   'de-DE': {
     first: 'Weiter', passkey: 'Mit Passkey fortfahren', fallback: 'Passphrase verwenden', passkeyError: /Einrichtung des Passkeys nicht abgeschlossen/u, passkeyUnlock: 'Mit Passkey entsperren', openKit: 'Mit Wiederherstellungspaket öffnen',
-    passkeyRecovery: 'Dein Passkey und dein Wiederherstellungspaket öffnen beide dein bleib.',
+    passkeyRecovery: 'Dein Passkey und dein Wiederherstellungspaket öffnen beide dein bleib.', cancel: 'Abbrechen',
     create: 'Dein bleib erstellen', recovery: 'Sichere dein bleib',
     kit: 'Paket speichern', archive: 'Sicherung speichern',
     ack: 'Ich habe beide Dateien gespeichert', restore: 'Dein bleib wiederherstellen',
@@ -338,11 +338,22 @@ async function passkeyFirst(browser, locale) {
   const passkeyUnlock = page.getByRole('button', { name: t.passkeyUnlock, exact: true });
   await passkeyUnlock.waitFor();
   assert.equal(await page.getByLabel('Passphrase', { exact: true }).filter({ visible: true }).count(), 0);
+  assert.deepEqual(await page.locator('.lock-card > p').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fontSize)),
+    ['17px', '15.9375px']);
   await picture(page, locale, 'passkey-lock');
-  const recovery = page.locator('details').filter({ has: page.getByText(t.openKit, { exact: true }) });
-  await recovery.locator('summary').press('Enter');
+  const openKit = page.getByRole('button', { name: t.openKit, exact: true });
+  const recovery = page.getByRole('dialog', { name: t.openKit });
+  await openKit.press('Enter');
+  await recovery.getByLabel(t.kitFile, { exact: true }).waitFor();
   await picture(page, locale, 'recovery-unlock');
-  await recovery.locator('summary').press('Enter');
+  await recovery.getByLabel(t.kitFile, { exact: true }).setInputFiles(files.kit);
+  await recovery.getByRole('button', { name: t.cancel, exact: true }).click();
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-haspopup') === 'dialog');
+  await openKit.press('Enter');
+  assert.equal(await recovery.getByLabel(t.kitFile, { exact: true }).inputValue(), '');
+  await page.keyboard.press('Escape');
+  await recovery.waitFor({ state: 'hidden' });
+  cases++;
   await page.bringToFront();
   await passkeyUnlock.click();
   await page.getByRole('navigation').waitFor();
@@ -500,6 +511,7 @@ async function sensitivePasskeyApproval(page) {
 
 async function passkeyOwnerActions(flow) {
   const { page, cdp, device, files } = flow;
+  await passkeyChallengesAcrossWake(page, cdp);
   await sensitivePasskeyApproval(page);
   await page.locator('nav').getByRole('button', { name: 'Settings' }).click();
   await page.getByText('Backup and recovery', { exact: true }).click();
@@ -514,7 +526,6 @@ async function passkeyOwnerActions(flow) {
   await page.locator('summary').filter({ hasText: /^Export$/u }).click();
   await page.getByRole('button', { name: 'Export everything', exact: true }).click();
   assert.equal(await dialog.getByLabel('Passphrase', { exact: true }).count(), 0);
-  await passkeyChallengesAcrossWake(page, cdp);
   const markdown = await download(page, 'Export everything', join(root, 'passkey-export.md'), dialog);
   assert.match(markdown.toString(), /^# bleib\n/u);
   await dialog.getByRole('button', { name: 'Exported', exact: true }).waitFor();
@@ -557,8 +568,9 @@ async function passkeyOwnerActions(flow) {
   assert.equal((await owner(page, { action: 'vault-recovery-unlock', kit: await readFile(files.kit, 'utf8') })).state, 'try_later');
   await waitForProofThrottle(page);
   cases++;
-  const recovery = page.locator('details').filter({ has: page.getByText(labels['en-US'].openKit, { exact: true }) });
-  await recovery.locator('summary').click();
+  const { openKit } = labels['en-US'];
+  const recovery = page.getByRole('dialog', { name: openKit });
+  await page.getByRole('button', { name: openKit, exact: true }).click();
   await recovery.getByLabel('Recovery kit file').setInputFiles(files.kit);
   await recovery.getByRole('button', { name: 'Unlock', exact: true }).click();
   await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
