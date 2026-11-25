@@ -215,7 +215,7 @@ function initialize(signal: AbortSignal) {
           return;
         }
       }
-      const offer = shareCard(providers[route.site].name, result.pills, result.privateKinds ?? [], async include => {
+      const offer = shareCard(providers[route.site].name, result.pills, async include => {
         const outcome = await release(include);
         if (!outcome) return;
         if (outcome.state === 'approval_required' && outcome.grant_request_id) {

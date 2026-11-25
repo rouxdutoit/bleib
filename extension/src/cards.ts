@@ -76,7 +76,7 @@ function aboutMeChip(remove: () => void) {
   return chip;
 }
 
-export function shareCard(name: string, suggestions: SuggestedPill[], privateKinds: string[],
+export function shareCard(name: string, suggestions: SuggestedPill[],
   add: (indices: number[]) => Promise<(() => void) | undefined>, remove: (index: number) => void, dismiss: () => void) {
   const selected = new Map(suggestions.map(item => [item.index, item]));
   const pills = actions();
@@ -106,13 +106,7 @@ export function shareCard(name: string, suggestions: SuggestedPill[], privateKin
   const refresh = () => {
     const items = [...selected.values()];
     const ordinary = items.filter(item => !item.privateDetail);
-    const visibleKinds = ordinary.map(item => item.kind);
-    const protectedKinds = [...new Set([...privateKinds, ...suggestions.filter(item => !selected.has(item.index)).map(item => item.kind)])]
-      .filter(kind => !visibleKinds.includes(kind) && !['health', 'work'].includes(kind));
-    const base = copy.privateForTask(!visibleKinds.includes('health'), !visibleKinds.includes('work'));
-    const names = new Intl.ListFormat(language).format(protectedKinds.map(kind => factLabel('', kind, language).text));
-    status.replaceChildren(element('span', base));
-    if (names) status.append(document.createTextNode(' '), element('span', copy.staysPrivate(names)));
+    status.textContent = copy.privateInBleib;
     control.disabled = !items.length;
     preview.hidden = !items.length;
     preview.querySelector('pre')!.textContent = [

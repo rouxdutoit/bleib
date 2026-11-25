@@ -107,7 +107,7 @@ it('requires at least 90 percent evidence plus an automatic grant and always ask
 
   await wallet.markPrivateKinds(['preferences']);
   const hidden = await offer(request);
-  expect(hidden).toMatchObject({ automatic: false, pills: [{ privateDetail: true, kind: 'preferences' }] });
+  expect(hidden).toMatchObject({ automatic: false, pills: [{ privateDetail: true }] });
   expect(JSON.stringify(hidden)).not.toContain('aisle');
   if (hidden.state !== 'suggested') throw new Error('Expected a private suggestion.');
   await expect(pick(hidden.ticket, [0], 'automatic')).resolves.toEqual({ state: 'stale' });
@@ -129,7 +129,10 @@ it('rejects a changed entry, suppresses exact private content and fails closed o
   await wallet.edit(health.id, health.version, { kind: 'health', title: en.health, body: en.health, sensitive: true, ownerOnly: false });
   scores = [{ slot: 'health.condition', score: 1 }];
   const shown = await offer('Plan a run for my asthma');
-  expect(shown).toMatchObject({ automatic: false, pills: [{ privateDetail: true, kind: 'health' }] });
+  expect(shown).toMatchObject({ automatic: false });
+  expect(shown).not.toHaveProperty('privateKinds');
+  expect(shown).toHaveProperty('pills', [{ index: 0, privateDetail: true }]);
+  expect(JSON.stringify(shown)).not.toMatch(/health|asthma/iu);
   expect(JSON.stringify(shown)).not.toContain('asthma');
   if (shown.state !== 'suggested') throw new Error('Expected an ask-first pill.');
   const pending = await pick(shown.ticket, [0]);

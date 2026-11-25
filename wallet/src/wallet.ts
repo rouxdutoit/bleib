@@ -649,12 +649,10 @@ export class Wallet {
       const pills = projection.entries.map((ref, index) => {
         const kind = projection.releasedKinds[index]!;
         const privateDetail = projection.sensitiveKinds.includes(kind);
-        return { index, kind, ...(privateDetail ? { privateDetail } : { detail: facts[index], slot: store.entries.get(ref.id)?.slot }) };
+        return privateDetail ? { index, privateDetail: true as const }
+          : { index, kind, detail: facts[index], slot: store.entries.get(ref.id)?.slot };
       });
-      const privateKinds = [...new Set([...store.entries.values()].filter(entry =>
-        !entry.supersededBy && (entry.ownerOnly || entry.sensitive || store.privateKinds.has(entry.kind) || sensitiveKind(entry.kind)))
-        .map(entry => entry.kind))];
-      return { state: 'suggested', ticket, pills, privateKinds, automatic: offer.automatic } as const;
+      return { state: 'suggested', ticket, pills, automatic: offer.automatic } as const;
     }, input.site);
   }
 
