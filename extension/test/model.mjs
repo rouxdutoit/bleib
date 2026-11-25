@@ -35,9 +35,15 @@ try {
   }));
   assert.equal(result.scores.length, 51);
   assert.ok(result.scores.every(({ score }) => score >= 0 && score <= 1));
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  const options = page.getByRole('button', { name: 'Other Options', exact: true });
+  const create = page.getByRole('button', { name: 'Create your bleib', exact: true });
+  await create.or(page.getByRole('button', { name: 'Continue with passkey', exact: true })).waitFor();
+  if (!await create.isVisible()) {
+    await options.click();
+    await page.getByRole('menuitem', { name: 'Use a passphrase instead', exact: true }).click();
+  }
   await page.getByLabel('Passphrase', { exact: true }).first().fill('synthetic model test passphrase');
-  await page.getByRole('button', { name: 'Create your bleib', exact: true }).click();
+  await create.click();
   await page.getByRole('heading', { name: 'Save your backup', exact: true }).waitFor();
   console.log(JSON.stringify({ browser: browser.browser().version(), warmMilliseconds: result.warmMilliseconds,
     categories: result.scores.length, ownerSetupWorkflows: 1, qualifiesForWarmBudget: result.warmMilliseconds <= 2500 }));
