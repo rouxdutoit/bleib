@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { browserCredential, type BrowserSite } from '../src/browser-memory.js';
 import { LocalPicker, type Picker, type SlotScore } from '../src/picker.js';
+import { provenNeed } from '../src/picker-learning.js';
 import { formatMemory } from '../src/memory.js';
 import { randomUUID } from 'node:crypto';
 import { prepareKit, Store } from '../src/store.js';
@@ -87,23 +88,30 @@ it('suggests before asking and binds approval and the receipt to the kept pill',
   state.close();
 });
 
-it('requires at least 90 percent evidence plus an automatic grant and always asks for private details', async () => {
-  scores = [{ slot: 'travel.seat', score: 0.65 }];
+it('keeps Automatic off at launch despite explicit legacy approval and Add feedback', async () => {
+  scores = [{ slot: 'travel.seat', score: 0.99 }];
   const request = 'Plan a flight';
   const first = await ticket(request);
   const pending = await pick(first, [0]);
   if (pending.state !== 'approval_required') throw new Error('Expected first-use consent.');
   await wallet.approve(pending.grant_request_id, 'introduce', false);
-  await pick(first, [0]);
-  for (let i = 0; i < 16; i++) {
-    expect(await offer(request)).toMatchObject({ automatic: false });
-    await expect(pick(await ticket(request), [0])).resolves.toMatchObject({ state: 'released' });
-  }
-  const proven = await offer(request);
-  expect(proven).toMatchObject({ automatic: true });
+  await expect(pick(first, [0])).resolves.toMatchObject({ state: 'released' });
+  const ai = (await wallet.grants()).agents.find(agent => agent.browserSite === 'claude')!;
+  expect(ai.automatic).toBe(false);
+  await expect(wallet.automatic(ai.id, true)).rejects.toThrow('unavailable');
+  await wallet.lock();
+  const store = await Store.unlock(home, passphrase);
+  await store.commit({ agents: [{ ...store.agents.get(ai.id)!, introduced: {
+    destination: ai.destination.value, time: new Date().toISOString(),
+  } }], pickerLearning: { 'travel.seat': { 0.98: { added: 1000, dismissed: 0, removed: 0 } } } });
+  store.close();
+  await wallet.unlock(passphrase);
+  const shown = await offer(request);
+  expect(shown).toMatchObject({ automatic: false });
+  if (shown.state !== 'suggested') throw new Error('Expected a manual offer.');
+  await expect(pick(shown.ticket, [0], 'automatic')).resolves.toEqual({ state: 'stale' });
+  await expect(pick(shown.ticket, [0])).resolves.toMatchObject({ state: 'approval_required' });
   expect(await offer(request, 'gemini')).toMatchObject({ automatic: false });
-  if (proven.state !== 'suggested') throw new Error('Expected a proven need.');
-  await expect(pick(proven.ticket, [0], 'automatic')).resolves.toMatchObject({ state: 'released' });
 
   await wallet.markPrivateKinds(['preferences']);
   const hidden = await offer(request);
@@ -115,6 +123,17 @@ it('requires at least 90 percent evidence plus an automatic grant and always ask
   await wallet.resetPicker();
   await wallet.markPrivateKinds([]);
   expect(await offer(request)).toMatchObject({ automatic: false });
+});
+
+it('requires a predeclared confidence bound above 90% for the exact need and language', () => {
+  const need = { slot: 'travel.seat', score: 0.99 } as const;
+  const evidence = { 'travel.seat': { en: { correct: 25, total: 25 } } };
+  expect(provenNeed(evidence, need, 'en')).toBe(true);
+  expect(provenNeed({ 'travel.seat': { en: { correct: 24, total: 24 } } }, need, 'en')).toBe(false);
+  expect(provenNeed({ 'travel.seat': { en: { correct: 90, total: 100 } } }, need, 'en')).toBe(false);
+  expect(provenNeed(evidence, need, 'de')).toBe(false);
+  expect(provenNeed(evidence, { ...need, slot: 'food.diet' }, 'en')).toBe(false);
+  expect(provenNeed(evidence, { ...need, score: 0.89 }, 'en')).toBe(false);
 });
 
 it('rejects a changed entry, suppresses exact private content and fails closed on receipt failure', async () => {
@@ -133,7 +152,6 @@ it('rejects a changed entry, suppresses exact private content and fails closed o
   expect(shown).not.toHaveProperty('privateKinds');
   expect(shown).toHaveProperty('pills', [{ index: 0, privateDetail: true }]);
   expect(JSON.stringify(shown)).not.toMatch(/health|asthma/iu);
-  expect(JSON.stringify(shown)).not.toContain('asthma');
   if (shown.state !== 'suggested') throw new Error('Expected an ask-first pill.');
   const pending = await pick(shown.ticket, [0]);
   if (pending.state !== 'approval_required') throw new Error('Expected a private approval.');

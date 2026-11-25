@@ -88,28 +88,18 @@ it('falls back while loading and after loading or scoring fails', async () => {
   expect(failed.ready()).toBeUndefined();
 });
 
-it('requires evidence for each need and raises the minimum score after removals or dismissals', () => {
+it('tracks Add, removals and dismissals separately by model score and need', () => {
   const high = { slot: 'travel.seat', score: 0.96 } as const;
   const low = { ...high, score: 0.65 };
-  const added = (observation: typeof high | typeof low) => [{ ...observation, choice: 'added' as const }];
-  let learning: PickerLearning = {};
-  for (let count = 0; count < 16; count++) learning = learnChoices(learning, added(high));
-  expect(provenNeed(learning, high)).toBe(false);
-  learning = learnChoices(learning, added(high));
-  expect(provenNeed(learning, high)).toBe(true);
-  expect(provenNeed(learning, low)).toBe(false);
-  learning = learnChoices(learning, added(low));
-  expect(provenNeed(learning, low)).toBe(true);
-  learning = learnChoices(learning, [{ ...low, choice: 'removed' }]);
-  expect(provenNeed(learning, low)).toBe(false);
-  expect(provenNeed(learning, { ...high, slot: 'food.diet' })).toBe(false);
+  let learning: PickerLearning = learnChoices({}, [{ ...high, choice: 'added' }, { ...low, choice: 'removed' }]);
   learning = learnChoices(learning, [{ ...high, choice: 'dismissed' }]);
-  expect(provenNeed(learning, high)).toBe(false);
+  expect(learning).toEqual({ 'travel.seat': {
+    0.9: { added: 1, removed: 0, dismissed: 1 }, 0.64: { added: 0, removed: 1, dismissed: 0 },
+  } });
 });
 
-it('keeps choices from rules out of model precision', () => {
+it('keeps feedback from rules in its own bin', () => {
   const detail = { slot: 'travel.seat', score: 0, choice: 'added' } as const;
   const learning = learnChoices({}, Array(20).fill(detail));
   expect(learning['travel.seat']?.[0]?.added).toBe(20);
-  expect(provenNeed(learning, { ...detail, score: 0.99 })).toBe(false);
 });

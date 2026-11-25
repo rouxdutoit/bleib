@@ -10,7 +10,7 @@ export type PickerLearning = Partial<Record<Observation['slot'], Record<number, 
 export function learnChoices(current: PickerLearning, choices: (Observation & { choice: Choice })[]): PickerLearning {
   const next = { ...current };
   for (const { slot, score, choice } of choices) {
-    // Keep rule and fallback choices in their own bin so they cannot qualify model scores.
+    // Track rule and fallback choices separately from model scores.
     const floor = floors.find(value => score >= value) ?? 0;
     const bins = next[slot] ?? {};
     const counts = { ...(bins[floor] ?? { added: 0, removed: 0, dismissed: 0 }) };
@@ -20,19 +20,20 @@ export function learnChoices(current: PickerLearning, choices: (Observation & { 
   return next;
 }
 
-export function provenNeed(learning: PickerLearning, { slot, score }: SlotScore) {
-  const bins = learning[slot];
-  if (!bins) return false;
-  let accepted = 0;
-  let declined = 0;
-  let threshold: number | undefined;
-  for (const floor of floors) {
-    const counts = bins[floor];
-    if (!counts) continue;
-    accepted += counts.added;
-    declined += counts.removed + counts.dismissed;
-    // A Beta(1, 2) prior starts at one third and needs 17 perfect choices to reach 90%.
-    if ((accepted + 1) / (accepted + declined + 3) >= 0.9) threshold = floor;
-  }
-  return threshold !== undefined && score >= threshold;
+// Fixed before collecting evidence from independently labelled, unseen wallets.
+const scoreFloor = 0.9;
+const z = 1.6448536269514722; // One-sided 95% Wilson lower confidence bound.
+export type NeedEvidence = Partial<Record<Slot, Partial<Record<'en' | 'de', { correct: number; total: number }>>>>;
+export const launchEvidence: NeedEvidence = {};
+export const browserAutomaticEnabled = false;
+
+export function provenNeed(evidence: NeedEvidence, { slot, score }: SlotScore, language: 'en' | 'de') {
+  const result = evidence[slot]?.[language];
+  if (!result || !Number.isFinite(score) || score < scoreFloor) return false;
+  const { correct, total } = result;
+  if (!Number.isSafeInteger(total) || !Number.isSafeInteger(correct) || total <= 0 || correct < 0 || correct > total) return false;
+  const rate = correct / total;
+  const adjustment = z * z / total;
+  const lower = (rate + adjustment / 2 - z * Math.sqrt((rate * (1 - rate) + adjustment / 4) / total)) / (1 + adjustment);
+  return lower > 0.9;
 }

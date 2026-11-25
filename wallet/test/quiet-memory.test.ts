@@ -40,7 +40,7 @@ beforeEach(async () => {
 });
 afterEach(async () => { await daemon?.close(); await rm(root, { recursive: true, force: true }); });
 
-it('introduces each AI once, then shares only locally relevant ordinary facts', async () => {
+it('requires approval for each AI and releases only locally relevant ordinary facts', async () => {
   expect(await capture('I prefer aisle seats')).toMatchObject({ state: 'saved' });
   expect(await capture('I prefer mint tea')).toMatchObject({ state: 'saved' });
   const pending = await quiet('Plan a flight');
@@ -48,13 +48,16 @@ it('introduces each AI once, then shares only locally relevant ordinary facts', 
   expect(pending.content).toBeUndefined();
   await daemon.wallet.approve(pending.grant_request_id, 'introduce', false);
   expect(await quiet('Plan a flight')).toMatchObject({ state: 'released' });
+  const tea = await quiet('What tea should I buy?');
+  expect(tea.state).toBe('approval_required');
+  await daemon.wallet.approve(tea.grant_request_id, 'once', false);
   const next = await quiet('What tea should I buy?');
   expect(next).toMatchObject({ state: 'released' });
   expect(next.content).toContain('mint tea');
   expect(next.content).not.toContain('aisle');
   expect((await quiet('Plan a flight', 'gemini')).state).toBe('approval_required');
   const receipts = await daemon.wallet.receipts();
-  expect(receipts[0]!.decisions![0]!.mode).toBe('automatic');
+  expect(receipts[0]!.decisions![0]!.mode).toBe('once');
   expect((await daemon.wallet.summary()).reassurance).toBe('Nothing sensitive.');
 });
 
@@ -226,7 +229,7 @@ it('keeps Allow Once separate from introduction and ignores old receipts and aut
   const again = await quiet('Plan a flight');
   await daemon.wallet.approve(again.grant_request_id, 'introduce', false);
   expect((await quiet('Plan a flight')).state).toBe('released');
-  expect((await quiet('Choose tea')).state).toBe('released');
+  expect((await quiet('Choose tea')).state).toBe('approval_required');
   await daemon.wallet.lock();
   const store = await Store.unlock(join(root, 'wallet'), phrase);
   await store.commit({ agents: [...store.agents.values()].map(agent => ({ ...agent, introduced: undefined })) });

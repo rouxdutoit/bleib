@@ -18,7 +18,7 @@ import { assessBrowserCapture, browserCredential, browserFactParts, browserRecei
 import { suggestBrowser, revalidateSuggestion } from './browser-suggestions.js';
 import { LocalPicker, memorySlot, pickerAbstains, templateSlot } from './picker.js';
 import { isSlot } from './slots.js';
-import { learnChoices, provenNeed, type Observation } from './picker-learning.js';
+import { browserAutomaticEnabled, launchEvidence, learnChoices, provenNeed, type Observation } from './picker-learning.js';
 
 const tenMinutes = 10 * 60 * 1000;
 const grantLifetime = 90 * 24 * 60 * 60 * 1000;
@@ -416,12 +416,12 @@ export class Wallet {
     });
   }
 
-  private consent(store: Store, agent: Agent, ask: Ask, projection: Preview, now: number, request = requestKey(ask)): Consent | undefined {
+  private consent(store: Store, agent: Agent, ask: Ask, projection: Preview, now: number, request = requestKey(ask), allowBrowserAutomatic = false): Consent | undefined {
     const grants = new Map<Kind, Grant>();
     const needed: Kind[] = [];
     const fingerprint = previewKey(projection);
     const firstBrowserShare = agent.browserSite && !this.hasReleasedTo(store, agent.id);
-    const introduced = !firstBrowserShare && this.isAutomatic(store, agent, now);
+    const introduced = !firstBrowserShare && (!agent.browserSite || allowBrowserAutomatic) && this.isAutomatic(store, agent, now);
     for (const kind of new Set(projection.releasedKinds)) {
       let grant = currentGrant(store, scopeFor(agent, kind, ask.purpose), now,
         projection.sensitiveKinds.includes(kind), request, fingerprint);
@@ -441,6 +441,7 @@ export class Wallet {
   }
 
   private isAutomatic(store: Store, agent: Agent, now: number) {
+    if (agent.browserSite && !browserAutomaticEnabled) return false;
     if (agent.introduced?.destination !== agent.destination.value) return false;
     let lastUse = Date.parse(agent.introduced.time);
     for (const grant of store.grants.values()) {
@@ -458,6 +459,7 @@ export class Wallet {
     return this.owner(async (store, now) => {
       const agent = store.agents.get(id);
       if (!agent || agent.revoked) throw new UserError('This AI is disconnected.');
+      if (enabled && agent.browserSite && !browserAutomaticEnabled) throw new UserError('Automatic sharing is unavailable.');
       if (enabled && !this.hasReleasedTo(store, id)) {
         throw new UserError('Share something with this AI once before turning on automatic sharing.');
       }
@@ -546,7 +548,7 @@ export class Wallet {
       const ticket = secret();
       this.#browserPreviews.set(ticket, { agentId: agent.id, ask, fingerprint, expires: now + tenMinutes });
       return { state: 'preview', content: projection.content, kinds: projection.releasedKinds, ticket,
-        automatic: [...consent.grants.values()].every(grant => grant.duration === 'automatic') } as const;
+        automatic: false } as const;
     }, site);
   }
 
@@ -626,7 +628,7 @@ export class Wallet {
       this.startSlotMigration(store);
       const { projection, scored } = await suggestBrowser(store, ask, now, scores);
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' } as const;
-      const consent = this.consent(store, agent, ask, projection, now);
+      const consent = this.consent(store, agent, ask, projection, now, undefined, true);
       if (!consent) return { state: 'denied' } as const;
       if (!projection.content) {
         if (projection.skipped?.length) {
@@ -643,7 +645,7 @@ export class Wallet {
         return { slot, score: scored.find(item => item.slot === slot)?.score ?? 0 };
       });
       const offer = { agentId: agent.id, ask, projection, observations, expires: now + tenMinutes, removed: new Set<number>(),
-        automatic: this.canAutoPick(store, projection, consent, observations) };
+        automatic: this.canAutoPick(agent, store, projection, consent, observations, ask.language, now) };
       this.#browserOffers.set(ticket, offer);
       const facts = browserFactParts(projection.content);
       const pills = projection.entries.map((ref, index) => {
@@ -656,11 +658,12 @@ export class Wallet {
     }, input.site);
   }
 
-  private canAutoPick(store: Store, projection: Preview, consent: Consent, observations: Observation[]) {
-    return !projection.sensitiveKinds.length && !consent.needed.length &&
+  private canAutoPick(agent: Agent, store: Store, projection: Preview, consent: Consent, observations: Observation[],
+    language: Ask['language'], now: number) {
+    return browserAutomaticEnabled && language !== undefined && this.isAutomatic(store, agent, now) && !projection.sensitiveKinds.length && !consent.needed.length &&
       [...consent.grants.values()].every(grant => grant.duration === 'automatic') &&
       observations.length === projection.entries.length && observations.every(({ slot, score }) =>
-        isSlot(slot) && provenNeed(store.pickerLearning, { slot, score }));
+        isSlot(slot) && provenNeed(launchEvidence, { slot, score }, language));
   }
 
   private feedback(store: Store, offer: BrowserOffer, include: number[], mode: 'add' | 'remove' | 'dismiss') {
@@ -705,10 +708,10 @@ export class Wallet {
       const ask = offer.ask;
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' } as const;
       const request = sha256(requestKey(ask) + ticket);
-      const consent = this.consent(store, agent, ask, projection, now, request);
+      const consent = this.consent(store, agent, ask, projection, now, request, true);
       if (!consent) return { state: 'denied' } as const;
       if (mode === 'automatic' && (!offer.automatic || include.length !== offer.projection.entries.length ||
-          !this.canAutoPick(store, projection, consent, offer.observations))) return { state: 'stale' } as const;
+          !this.canAutoPick(agent, store, projection, consent, offer.observations, ask.language, now))) return { state: 'stale' } as const;
       if (consent.needed.length) {
         if (offer.approval) return this.approvalReply(offer.approval.id);
         const result = await this.requestApproval(store, agent, ask, projection, consent.needed, request, previewKey(projection), now, true);
@@ -1087,7 +1090,7 @@ export class Wallet {
         } satisfies Grant);
       }
       await store.commit({ grants, approvals: [{ ...approval, decided: true }],
-        ...(choice === 'introduce' ? { agents: [{ ...agent, introduced: { destination: agent.destination.value, time: new Date(now).toISOString() } }] } : {}) });
+        ...(choice === 'introduce' && (!agent.browserSite || browserAutomaticEnabled) ? { agents: [{ ...agent, introduced: { destination: agent.destination.value, time: new Date(now).toISOString() } }] } : {}) });
     }, authorize);
   }
 
@@ -1279,7 +1282,7 @@ export class Wallet {
       const agents = [...store.agents.values()].filter(agent => !agent.revoked).map(agent => ({
         id: agent.id, name: agent.name, destination: agent.destination, browserSite: agent.browserSite,
         automatic: this.isAutomatic(store, agent, now) || grants.some(grant =>
-          grant.agentId === agent.id && grant.destination === agent.destination.value && grant.duration === 'always' &&
+          !agent.browserSite && grant.agentId === agent.id && grant.destination === agent.destination.value && grant.duration === 'always' &&
           !grant.sensitive && !sensitiveKind(grant.kind) && !store.privateKinds.has(grant.kind)),
         introduced: [...store.receipts.values()].some(receipt => receipt.agent_id === agent.id && receipt.content),
       }));

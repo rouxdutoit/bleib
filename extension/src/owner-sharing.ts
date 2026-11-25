@@ -2,6 +2,7 @@ import type { Approval, Destination, Kind } from '../../wallet/src/domain';
 import type { BrowserConnections } from '../../wallet/src/browser-connections';
 import type { Wallet } from '../../wallet/src/wallet';
 import { actions, button, element } from './elements';
+import { browserAutomaticEnabled } from '../../wallet/src/picker-learning';
 import { kindLabels } from './owner-copy';
 import { alert, description, dialog, doneAction, field, input, kindLabel, kindPill, kindSymbol, paginate, password, section, select,
   symbolPill, type OwnerView, type Page } from './owner-controls';
@@ -79,7 +80,7 @@ function approvalDialog(view: OwnerView, item: Approval) {
     };
     const allow = doneAction(view, copy.allow, copy.allowed, () => run('once'), output, () => { finished(allow); });
     const automatic = doneAction(view, copy.allowAuto, copy.allowed, () => run('introduce'), output, () => { finished(automatic); });
-    automatic.hidden = isPrivate;
+    automatic.hidden = isPrivate || !browserAutomaticEnabled;
     const deny = doneAction(view, copy.notNow, copy.reviewed, () => run('no'), output, () => { finished(deny); });
     automatic.classList.remove('primary');
     deny.classList.remove('primary');
@@ -122,6 +123,7 @@ function AI(view: OwnerView, ai: Grants['agents'][number], paused: boolean) {
     automatic.disabled = false;
   });
   const toggle = field(copy.automaticChoice, automatic);
+  toggle.hidden = !browserAutomaticEnabled;
   const disconnect = doneAction(view, copy.disconnect, copy.disconnected, () => ownerCall({ action: 'revoke', target: ai.id }), output, () => {
     toggle.hidden = true;
     badge.textContent = copy.disconnected;
