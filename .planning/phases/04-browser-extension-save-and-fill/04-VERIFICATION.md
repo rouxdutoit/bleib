@@ -1,5 +1,9 @@
 # Phase 4 security review and About me verification
 
+## Phase 5 follow-up
+
+The owner app replaces the loopback controls. The N2 handoff surface and the N5 guest unlock path were removed. Native unlock now uses a daemon-wide backoff. The [Phase 5 verification](../05-frictionless-owner-app-and-unlock/05-VERIFICATION.md) records the replacement checks and the still-open native and signed release gates.
+
 ## 25 November 2026 · Extension landing-page dispositions
 
 Implementation commit `b8291fe`.

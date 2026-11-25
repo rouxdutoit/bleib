@@ -16,6 +16,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 2: Wallet Core Loop** - Encrypted wallet with workspace import, one agent connected over MCP, consent asked once, and a receipt of exactly what was shared
 - [ ] **Phase 3: Full Control and Proof** - All agent setups, plain-word rules, observed destinations, "What your AI saw" timeline, weekly summary and export, and the proposals review queue
 - [ ] **Phase 4: Browser extension: save and fill**
+- [ ] **Phase 5: Frictionless owner app and unlock**
 
 ## Phase Details
 
@@ -74,20 +75,21 @@ Where a requirement straddles the two wallet slices, it is mapped to exactly one
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Website | 0/TBD | Not started | - |
 | 2. Wallet Core Loop | 0/TBD | Not started | - |
 | 3. Full Control and Proof | 0/TBD | Not started | - |
+| 5. Frictionless owner app and unlock | 1/4 | In progress | - |
 
 ### Phase 4: Browser extension: save and fill
 
-**Goal:** An ordinary person who chats with ChatGPT, Claude or Gemini in the browser uses bleib like a password manager: when they tell an AI something worth remembering, bleib offers "Save this to bleib?"; in any chat, a "Use from bleib" button inserts only the memory they approve for that AI, and every insert leaves a receipt. Everything is processed locally against their encrypted wallet.
+**Goal:** An ordinary person who chats with ChatGPT, Claude or Gemini in the browser can keep their memories in bleib. Everyday details save with Undo. Private or unclear details get a "Save to bleib?" card. In any chat, a "Use from bleib" button inserts only the memory they approve for that AI, and every insert leaves a receipt. Everything is processed locally against their encrypted wallet.
 **Import:** on each provider's own memory page (ChatGPT saved memories, Claude memory, Gemini saved info) the extension offers "Import into bleib"; every entry goes through the existing review queue (Save / Edit / Not Now), marked as provided by that provider. Fallbacks: official data exports and pasted "what do you remember about me" answers (IMPT-02 already handles pasted text).
 **Keeping up with page changes:** a daily watcher (GitHub Actions, real browser, dedicated test accounts per provider) checks message box, insert and memory page on each site; on failure it opens an issue with screenshot and DOM diff, and a coding agent drafts the fix as a pull request for human review and a normal store release. The extension fails safe (pauses on a changed site, never inserts blindly) and offers a user-sent report. No telemetry, no remotely loaded rules. If a provider blocks automated logins or shows a CAPTCHA, fall back to user reports and manual checks; never work around bot detection.
-**Scope notes:** Manifest V3 for Chrome and Firefox first, Safari after; host permissions only for chatgpt.com, claude.ai and gemini.google.com; talks to the local wallet (native messaging or the 127.0.0.1 door); no remote servers. Research first: existing memory extensions (Mem0 OpenMemory, Supermemory, MemoryPlugin) and how bleib differs, MV3 limits, store review rules, minimal permissions, resilience to chat-site UI changes.
+**Scope notes:** Manifest V3 for Chrome and Firefox first, Safari after; host permissions only for chatgpt.com, claude.ai and gemini.google.com; talks to the local wallet over native messaging; no remote servers. Research first: existing memory extensions (Mem0 OpenMemory, Supermemory, MemoryPlugin) and how bleib differs, MV3 limits, store review rules, minimal permissions, resilience to chat-site UI changes.
 **Founder follow-up:** Ordinary relevant context now flows automatically after an AI's first disclosure. Sensitive, owner-private and uncertain information requires fresh approval. Quiet saving, Undo, weekly review and a terminal-free desktop path replace the earlier per-fact and per-insert actions. See the Phase 4 CONTEXT for the revised policy, packaging limits and mobile-profile decision.
 **Requirements:** EXT-01 through EXT-11; revised CONS-01 through CONS-06
 **Depends on:** Phase 3
@@ -107,3 +109,15 @@ Phases execute in numeric order: 1 → 2 → 3
 - [ ] 04-03 Daily watcher, security review and founder live verification
 
 The offline build is verified. Close Phase 4 after dedicated-account acceptance on all three providers, stock Firefox native pairing, native desktop/keyring acceptance, signed distribution and a populated watcher run.
+
+
+### Phase 5: Frictionless owner app and unlock
+
+**Goal:** Open your bleib from a full Chrome or Firefox tab or from the desktop app. Keep permissions, sensitive actions and recovery under the person's control.
+
+**Depends on:** Phase 4.
+
+1. [x] **Owner app.** Use the browser-owned tab and native desktop app for unlock, review, sharing and data management. Route owner commands over native messaging or the private socket and retire the HTTP owner page and browser codes.
+2. [ ] **Passkey unlock.** Add WebAuthn PRF-based unlock with a passphrase fallback. Qualify the browser, authenticator and OS combinations before enabling them.
+3. [ ] **One-touch confirmation.** Authorize each sensitive action with a fresh device confirmation bound to the exact action and target.
+4. [ ] **Recovery on two devices.** Verify that an encrypted backup and an independent recovery method work on two physical devices. Test lost-device and revoked-credential scenarios.

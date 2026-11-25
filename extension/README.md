@@ -13,11 +13,11 @@ npm --prefix extension run build
 npm --prefix wallet run build:desktop
 ```
 
-On Linux, this produces `extension/dist/desktop/bleib-wallet.deb`. The package includes Node, production wallet dependencies and a launcher. Its declared system dependencies include the C/C++ runtime, Zenity, Secret Service tools and xdg-utils. Install the package using your distribution's graphical installer and open bleib from the application menu.
+On Linux, this produces `extension/dist/desktop/bleib-wallet.deb`. The package includes Node, production wallet dependencies and a launcher. Its declared system dependencies include the C/C++ runtime, Zenity, Secret Service tools, xdg-utils, Python GObject, GTK 3 and WebKitGTK 4.1. Install the package using your distribution's graphical installer and open bleib from the application menu.
 
-A new wallet shows recovery material in a system dialog and asks you to save it outside this device, then asks you to choose a passphrase. No recovery kit is automatically stored in a file or keyring. Linux asks for that passphrase in a system dialog when you open bleib. The desktop asks separately before connecting browser hosts or installing login startup. Startup runs the daemon locked. When the desktop opens your wallet in the browser, enter the one-time code shown in the desktop dialog within a minute.
+A new wallet shows recovery material in a system dialog and asks you to save it outside this device, then asks you to choose a passphrase. No recovery kit is automatically stored in a file or keyring. Linux asks for that passphrase in a system dialog when you open bleib. The desktop asks separately before connecting browser hosts or installing login startup. Startup runs the daemon locked. The system unlock dialog opens the native desktop window directly.
 
-**Recovery → Export Recovery Kit** requires your passphrase for every export. Save the exported copy outside this device together with an encrypted wallet backup. The HTTP wallet has no system-unlock action, and owner sessions expire after 30 minutes. Existing sessions survive another successful unlock.
+**Settings → Show recovery kit** in the desktop app requires fresh confirmation. Keep the kit and a verified encrypted backup outside this device. For restoration on a new device, open the bleib desktop app and choose **Restore**. [Backup and restore guide](../wallet/docs/setup.md#encrypted-backup-and-restore)
 
 Old desktop prototypes stored a random unlock secret and recovery key in the login keyring. If bleib finds legacy entries, it asks before replacing your recovery key and explains that the old kit will stop working for the upgraded wallet. It verifies the old wallet, asks you to choose a passphrase and shows the new recovery key once for you to save outside this device. It re-encrypts your notes and history, verifies the new wallet, then removes the superseded files and old keyring items. Cancellation before the switch preserves access with the old key. If cleanup is interrupted after the switch, open bleib with the new passphrase to resume. CLI wallets without legacy entries keep their recovery kits. Copies of the old wallet still open with the old key.
 
@@ -38,9 +38,9 @@ For a custom Chromium `--user-data-dir`, pass the same directory as `--browser-p
 
 On first use, read the disclosure in bleib's popup or Settings and choose **Allow bleib to read drafts and memories**. That enables provider scripts for the browser profile. Reload any provider tab that was already open. bleib uses draft text on ChatGPT, Claude and Gemini to match and save preferences. The visible memory entries go to the wallet only when you import them. bleib processes what it reads on this device and can add relevant facts to an AI draft under your wallet sharing choices. [Chrome Web Store disclosure guidance](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq#10-how-do-i-satisfy-the-prominent-disclosure-requirement)
 
-In Settings, clear a site's checkbox under **Save and add details automatically** to pause both automatic actions on that site. Choose **Stop reading my chats** to withdraw browser access across all three sites, including in tabs that are already open. You can allow access again and reload the provider tabs to resume.
+In Settings, clear a site's checkbox under **Save and add details automatically** to pause both automatic actions on that site. Choose **Stop reading my chats** in extension Settings or **Withdraw access** in your bleib to withdraw browser access across all three sites, including in tabs that are already open. You can allow access again and reload the provider tabs to resume. In desktop Settings, **Disconnect all browsers** revokes every browser connection immediately. Each profile clears browser access when it next contacts bleib.
 
-Open bleib's **Settings → Connect to bleib**, approve **Connect Browser** in the owner wallet and return to Settings. Pairing finishes automatically. Each browser profile pairs independently. An upgrade from the prototype requires reconnecting once; old browser credentials are rejected. **Manage sharing** lets you change access for each AI.
+Choose **Settings → Connect to bleib**, approve Chrome or Firefox under **AIs and tools → Browser connections** in the desktop app, then return to the browser to finish. Each browser profile connects independently. Existing browser connections using current credentials remain valid. **Open your bleib** opens a full extension tab for memories, review, sharing requests, receipts and settings. Unlock it with your passphrase, or use Touch ID where available on macOS.
 
 ## First minute
 
@@ -51,7 +51,7 @@ Open bleib's **Settings → Connect to bleib**, approve **Connect Browser** in t
 
 **Use from bleib** opens a preview on a bleib page from an empty draft. It shows the exact **About me** line and the question before you choose **Add**.
 
-bleib asks every time before sharing sensitive details, including health, money, people, location, contact details, identity and sign-in details. **Always** permissions expire after 90 days without use. You can make any kind of detail private from **Manage sharing**. The popup shows your weekly summary and reminds you to review imported memories when they are ready.
+bleib asks every time before sharing sensitive details, including health, money, people, location, contact details, identity and sign-in details. **Automatic** sharing expires after 90 days without use. You can make any kind of detail private from **AIs and tools**. The popup shows your weekly summary and reminds you to review imported memories when they are ready.
 
 ### Turn off Memory in each AI
 
@@ -75,7 +75,7 @@ Firefox declares visible memory entries as website content and chat drafts as pe
 
 Provider pages can read About me as soon as it reaches their composer. A receipt records that release and does not establish whether you pressed Send or which model eventually processed it. Removing a draft addition cannot recall a provider's earlier observation. Each detail is limited to 12 words and 120 characters, and the line is limited to 280 characters. Closed ordinary fact values and a small set of factual templates are allowed. URLs, markup, code and instruction-like or unclassifiable facts are omitted, with the reason recorded in the receipt. The receipt includes a short, local task description when bleib recognizes one, or a general new-chat label. That description stays in your bleib.
 
-A plain MCP client supplies its own question and destination declaration. Local filtering restricts the result but cannot establish that those words came from the person's original prompt. The browser path uses the actual draft. Real signed-in page variants and stock OS/keyring behavior remain release acceptance checks. The loopback wallet requires the passphrase to unlock and for each recovery export. Notes and receipts stay encrypted at rest, and Linux keeps new unlock and recovery secrets out of the login keyring. The private owner socket trusts programs running under your OS account. When the wallet is unlocked, they can open an owner session, read receipts, approve sharing, pair or revoke agents, and import notes. Run agents with arbitrary local command access under a separate account or in a sandbox that blocks the wallet and its socket. Credentialed MCP and browser callers lack these owner permissions.
+A plain MCP client supplies its own question and destination declaration. Local filtering restricts the result but cannot establish that those words came from the person's original prompt. The browser path uses the actual draft. Real signed-in page variants and stock OS/keyring behavior remain release acceptance checks. Control your bleib in its full extension tab or desktop window. The daemon requires fresh confirmation for sensitive approvals, file exports, backups, connecting installed tools and deleting everything. The extension tab keeps its owner session only in memory for up to 30 minutes. A lock clears those sessions. The private socket trusts software in your OS account. Run tools with unrestricted local command access under a separate account or sandbox that blocks the wallet directory. Provider scripts and MCP credentials cannot call owner commands.
 
 Provider-profile mirroring for phone apps is deferred. Account-wide custom instructions could reach those apps, but reliable writes, account binding and verified removal across all three providers are not established. A mirrored profile would reside with each provider.
 
@@ -104,7 +104,7 @@ npx playwright install chromium firefox
 PLAYWRIGHT_BROWSERS_PATH=/tmp/bleib-playwright npm run test:browser
 ```
 
-Tests use local fixtures. Production bundles have three provider host grants. The fixture builds use a separate loopback origin and are excluded from store packages. The Chromium suite writes English and German screenshots in light and dark to the ignored `test/artifacts/` directory.
+Tests use local fixtures. Production bundles have three provider host grants. The fixture builds use a separate loopback origin and are excluded from store packages. The Chromium suite writes English and German screenshots in light and dark to `test/artifacts/`. Owner screenshots are in `test/artifacts/owner/`.
 
 ## Security release checklist
 
@@ -113,5 +113,5 @@ Tests use local fixtures. Production bundles have three provider host grants. Th
 - Match the Chrome listing and privacy policy to the in-product disclosure. Verify the first-run prompt in a clean store profile.
 - Before distributing macOS, bind Keychain operations to the signed bleib app through a dedicated caller with a verified designated code requirement and Team ID. The bundled Node interpreter can run arbitrary scripts, so its signature alone cannot establish the caller. A same-account process can invoke the current lookup helper and receive the passphrase if you approve its genuine OS prompt. On a Developer ID-signed build, verify that direct calls from another same-account process fail before a prompt, and that legitimate lookup, store and delete enforce user presence and handle cancellation. Sign and notarize the helper, runtime and app.
 - Test Linux passphrase setup, memory-only recovery, prototype migration, cancellation, locked startup and graphical upgrades.
-- Pair each browser profile again after the credential migration and choose automatic sharing explicitly for each AI.
+- Verify browser connection, tab unlock and owner actions on stock Chrome and Firefox, including sandboxed browser packages.
 - Treat the page as untrusted presentation: the popover resists hostile CSS but page JavaScript can still hide/remove/restyle it. Pairing, permission decisions and manual Insert confirmations stay in owner/extension pages. In-page removal is not proof that sharing was recalled.

@@ -48,9 +48,9 @@ Run these from the repository root on Linux or macOS with Node 20 or newer.
 
 ## Browser extension
 
-Use the wallet from this checkout with the [Chrome and Firefox extension](../extension/README.md). Its browser-owned connection flow asks for one owner confirmation and completes without copying a pairing code. The native companion connects over the owner socket. Browser providers have separate consent in **Access**. A browser receipt records the draft text released to the named site.
+Use the wallet from this checkout with the [Chrome and Firefox extension](../extension/README.md). Its browser-owned connection flow asks for one owner confirmation and completes without copying a pairing code. The native companion connects over the owner socket. Browser providers have separate sharing choices in **AIs and tools**. A browser receipt records the draft text released to the named site.
 
-The Linux desktop package is built with `npm run build:desktop`. It bundles Node, shows recovery in a system dialog for off-device backup, and uses a passphrase dialog on Linux. It never automatically persists the recovery kit. The desktop launcher shows a one-time code for opening the local wallet in your browser. If `bleib ui` cannot open the private handoff file, run `bleib ui --browser-code` in a terminal and enter the displayed code in the browser within one minute. The macOS app build uses a Keychain helper with user-presence controls and still needs native acceptance and signing. See the [desktop install and first-run guide](../extension/README.md).
+The Linux desktop package is built with `npm run build:desktop`. It bundles Node and a native GTK window using packaged owner assets. Enter your passphrase in the system dialog to open your bleib. The macOS app uses an AppKit window and a Keychain helper with user-presence controls. Signing and native acceptance are release gates. [Desktop install and first-run guide](../extension/README.md)
 
 **Connect Tools** detects supported configurations and writes setup entries after confirmation. **Access** can mark any kind private. **Suggestions → Keep All** keeps sensitive or uncertain notes private. **What your AI saw** includes the weekly reassurance and memory-change history.
 
@@ -74,6 +74,6 @@ npm run test:browser
 
 ## Security boundary
 
-The loopback HTTP interface requires the wallet passphrase to unlock and asks for it again on every recovery export. Owner sessions expire after 30 minutes. When locked, the wallet keeps notes and receipts encrypted at rest. Linux keeps new unlock and recovery secrets out of the login keyring. The macOS helper uses Keychain user presence for unlock. Native acceptance remains a release gate.
+The private socket serves the desktop app and CLI. The extension opens its owner tab through its allowlisted native host and keeps its authorized session in memory. The daemon requires fresh confirmation for sensitive approvals, exports, backups, installed-tool connections and deleting everything. Linux keeps unlock and recovery secrets out of the login keyring. The HTTP listener supports MCP and proxy clients.
 
 The private Unix owner socket trusts all programs running under your OS account. While your wallet is unlocked, those programs can open an owner session, read receipts, approve sharing, pair or revoke agents, and import notes. The socket requires the passphrase for unlock and the recovery identity for passphrase reset. Run agents that can execute arbitrary local commands under a separate OS account or in a sandbox that blocks the wallet and its socket.
