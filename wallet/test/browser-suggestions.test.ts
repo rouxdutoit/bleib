@@ -101,7 +101,7 @@ it('turns Automatic on only with first-share consent, writes the receipt and lea
   if (shown.state !== 'suggested') throw new Error('Expected automatic release.');
   expect(shown).toMatchObject({ first: false, automaticIndices: [0] });
   const released = await pick(shown.ticket, [0], 'automatic');
-  if (released.state !== 'released') throw new Error('Expected automatic release.');
+  if (released.state !== 'released' || !('undo' in released)) throw new Error('Expected automatic release.');
   expect((await wallet.receipts())[0]).toMatchObject({ content: released.content, decisions: [{ mode: 'automatic' }] });
   const undo = { action: 'undo-add', site: 'claude', credential: credential('claude'), ticket: released.undo } as const;
   await expect(wallet.undoBrowserAdd({ ...undo, site: 'gemini', credential: credential('gemini') })).resolves.toMatchObject({ state: 'stale' });

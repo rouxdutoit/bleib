@@ -127,7 +127,8 @@ function initialize(signal: AbortSignal) {
         return;
       }
       if (node.contains(shadow.activeElement)) editor.focus({ preventScroll: true });
-      controls.replaceChildren();
+      if (insertion?.editor === editor) controls.replaceChildren();
+      else resting();
     }, 6000);
   }
 
@@ -301,10 +302,16 @@ function initialize(signal: AbortSignal) {
       show(statusText(result.state));
       return;
     }
-    const prefix = result.content + '\n';
+    const previous = insertion?.editor === editor && original.startsWith(insertion.prefix) ? insertion : undefined;
+    const userDraft = previous ? original.slice(previous.prefix.length) : original;
+    // The second receipt covers the new details. Keep the already shared details in the same line.
+    const prefix = previous
+      ? previous.prefix.trimEnd() + ' · ' + result.content.slice(copy.aboutMe.length + 2) + '\n'
+      : result.content + '\n';
     const focusedControl = shadow.activeElement;
     editing = true;
-    const inserted = prependDraft(editor, original, prefix);
+    const ready = !previous || undoPrefix(editor, userDraft, previous.prefix);
+    const inserted = ready && prependDraft(editor, userDraft, prefix);
     editing = false;
     filled = true;
     if (!inserted) {
@@ -314,9 +321,8 @@ function initialize(signal: AbortSignal) {
     if (focusedControl instanceof HTMLElement && focusedControl.isConnected && document.activeElement === editor) {
       focusedControl.focus({ preventScroll: true });
     }
-    const previous = insertion?.editor === editor && original.startsWith(insertion.prefix) ? insertion : undefined;
     const tickets = [...(previous?.tickets ?? []), ...(result.undo ? [result.undo] : [])];
-    return showChip(editor, prefix + (previous?.prefix ?? ''), tickets);
+    return showChip(editor, prefix, tickets);
   }
 
   function showChip(editor: HTMLElement, prefix: string, tickets: string[]) {
