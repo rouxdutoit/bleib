@@ -9,7 +9,7 @@ import { downloadFile, fileBase64, saveKit } from './vault-files';
 import { vaultCopy } from './vault-copy';
 import { filePicker } from './ui/file-picker';
 import { mark } from './ui/icons';
-import { completionNotice, formGroup, ownerIcon, rowContent, textPair } from './ui/layout';
+import { completionNotice, notification, formGroup, ownerIcon, rowContent, textPair } from './ui/layout';
 import { requestVaultPersistence, type vaultPersistence } from './vault-db';
 
 export type VaultStatus = { phase: 'new' | 'recovery' | 'ready' | 'storage_lost'; unlocked: boolean;
@@ -66,10 +66,9 @@ export function setupExample(view: OwnerView) {
   const copy = vaultCopy(view.language);
   const details = element('details', '', 'restore-link');
   const draft = element('p', copy.sampleDraft);
-  const result = element('p');
-  result.setAttribute('role', 'status');
+  const result = element('div');
   const add = doneAction(view, copy.sampleAdd, copy.sampleAdded, async () => ({ state: 'owner_ok' }), undefined, () => {
-    result.textContent = copy.sampleDetail;
+    result.replaceChildren(notification(copy.sampleDetail));
   });
   details.append(element('summary', copy.sample), draft, actions(add), result);
   return details;

@@ -4,7 +4,8 @@ import type { Kind } from '../../wallet/src/domain';
 import { actions, button, element, iconButton, link } from './ui/elements';
 import { memoryGuide } from './memory-guide';
 import { dialog, doneAction, kindPill, paginate, type OwnerView } from './owner-controls';
-import { alert, field, section, select } from './ui/forms';
+import { alert, field, section, select, symbolPill } from './ui/forms';
+import { cardPills, pillRemove } from './ui/bleib-card';
 import { notification } from './ui/layout';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { filePicker } from './ui/file-picker';
@@ -97,20 +98,28 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
       if (guided) await ownerMessage({ action: 'tour-export-dismiss', site: site() });
       file.clear();
       const summary = reply.value as ImportSummary & { canUndo: boolean };
-      const status = element('p', copy.exportSummary(providers[site()].name, summary), 'import-summary');
-      status.tabIndex = -1;
-      status.setAttribute('role', 'status');
       const review = element('div', '', 'stack');
-      const undo = doneAction(view, copy.undoImport, copy.importUndone, () => ownerCall({ action: 'undo-import', id: summary.id }), output, () => {
+      const confirmation = element('div');
+      const de = view.language === 'de';
+      const count = summary.kept;
+      const label = de ? `${count} ${count === 1 ? 'Erinnerung' : 'Erinnerungen'}` : `${count} ${count === 1 ? 'memory' : 'memories'}`;
+      const detail = symbolPill(label);
+      const notice = notification(copy.exportSummary(providers[site()].name, summary), ...(summary.canUndo ? [cardPills(detail)] : []));
+      notice.classList.add('import-summary');
+      notice.tabIndex = -1;
+      if (summary.canUndo) pillRemove(detail, copy.undoImport, async () => {
+        if (!view.report(await ownerCall({ action: 'undo-import', id: summary.id }), output)) return;
         review.replaceChildren();
-        status.textContent = copy.importUndone;
+        const undone = notification(copy.importUndone);
+        undone.tabIndex = -1;
+        confirmation.replaceChildren(undone);
+        undone.focus();
       });
-      undo.classList.remove('primary');
+      confirmation.append(notice);
       form.hidden = true;
-      finish.append(status, ...(summary.canUndo ? [actions(undo)] : []), review,
-        memoryGuide(site(), 'unknown', true, view.language, desktop
-          ? async () => { view.report(await ownerMessage({ action: 'memory-settings', site: site() })); } : undefined));
-      status.focus();
+      finish.append(confirmation, review, memoryGuide(site(), 'unknown', true, view.language, desktop
+        ? async () => { view.report(await ownerMessage({ action: 'memory-settings', site: site() })); } : undefined));
+      notice.focus();
       if (summary.sensitive) await importReview(view, summary.id, review);
       shell.addEventListener('close', () => void view.reload(), { once: true });
     });
