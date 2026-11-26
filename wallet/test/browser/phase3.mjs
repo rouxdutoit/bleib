@@ -60,8 +60,25 @@ async function desktopBridge(page, home, files) {
   });
 }
 
+function ownerNavigation(page) {
+  return name => {
+    const sidebar = page.locator('nav').locator('button').filter({ hasText: new RegExp(`^${name}$`, 'u') });
+    return {
+      waitFor: () => sidebar.waitFor({ state: 'attached' }),
+      async click() {
+        await sidebar.waitFor({ state: 'attached' });
+        if (await sidebar.isVisible()) { await sidebar.click(); return; }
+        await page.locator('.owner-toolbar .compact-owner-menu .menu-trigger').press('Enter');
+        const options = page.getByRole('menu');
+        await options.getByRole('menuitemradio', { name, exact: true })
+          .or(options.getByRole('menuitem', { name, exact: true })).click();
+      },
+    };
+  };
+}
+
 async function auditGerman(page, width, wallet, credential) {
-  const nav = name => page.locator('nav').getByRole('button', { name, exact: true });
+  const nav = ownerNavigation(page);
   const control = name => page.getByRole('button', { name, exact: true });
   const language = async (settings, choice) => {
     await nav(settings).click();
@@ -87,6 +104,7 @@ async function auditGerman(page, width, wallet, credential) {
   await audit(page, width, 'Memory editor');
   await page.keyboard.press('Escape');
   await nav('Aktivität').click();
+  await page.locator('.activity-inspector .split-list .memory-choice').first().click();
   await page.locator('.receipt-card').first().waitFor();
   await audit(page, width, 'Receipt and summary');
 
@@ -102,7 +120,7 @@ async function auditGerman(page, width, wallet, credential) {
   await page.getByRole('menuitem', { name: 'Datenexport importieren', exact: true }).click();
   await audit(page, width, 'Data import');
   await page.keyboard.press('Escape');
-  await control('Sperren').click();
+  await nav('Sperren').click();
   await control('Entsperren').waitFor();
   await audit(page, width, 'Native unlock');
   await control('Entsperren').press('Enter');
@@ -128,7 +146,7 @@ async function check(browser, width, colorScheme) {
     const page = await context.newPage();
     await desktopBridge(page, home, files);
     await page.goto(ownerPage);
-    const nav = name => page.locator('nav').getByRole('button', { name, exact: true });
+    const nav = ownerNavigation(page);
     const control = name => page.getByRole('button', { name, exact: true });
     const dialog = () => page.locator('dialog[open]').last();
     const pop = name => dialog().getByRole('button', { name, exact: true });

@@ -1236,8 +1236,8 @@ try {
     await page.getByRole('dialog').waitFor();
     await page.keyboard.press('Escape');
     if (process.env.BLEIB_AX_FIRST_SHARE === '1') await protectedConsent(page, locale, run[0]);
-    else if (stable) { await compactSharing(page, locale); await dailyMoments(page, locale); }
-    if (stable && locale === 'en-US' && process.env.BLEIB_AX_FIRST_SHARE !== '1') await importEdges(page);
+    else if (stable && !axOwner) { await compactSharing(page, locale); await dailyMoments(page, locale); }
+    if (stable && !axOwner && locale === 'en-US' && process.env.BLEIB_AX_FIRST_SHARE !== '1') await importEdges(page);
     // A new file fixture starts without imported preferences so every question can be visited.
     if (!primary) {
       await skipImportedQuestions(page, locale);

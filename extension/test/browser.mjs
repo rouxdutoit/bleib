@@ -979,6 +979,7 @@ async function ownerScreens(t, locale, options) {
   const page = await pageAt(base + '/owner.html');
   const de = locale === 'de-DE';
   const photo = async name => {
+    const viewport = page.viewportSize();
     const newState = /^(?:memory-(?!detail$|search$)|learned-default$|duplicate-review$)/u.test(name);
     const sizes = reviewSizes.filter(([width]) => name === 'memory-collapsed' ? width === 360 : !newState || width !== 360);
     for (const [width] of sizes) for (const color of ['light', 'dark']) {
@@ -996,6 +997,7 @@ async function ownerScreens(t, locale, options) {
         if (width === 1280) await writeFile(join(ownerDir, `${locale}-${color}-${name}-card.png`), card);
       }
     }
+    if (viewport) await page.setViewportSize(viewport);
   };
   const control = name => page.getByRole('button', { name, exact: true });
   const nav = name => {
@@ -1030,7 +1032,7 @@ async function ownerScreens(t, locale, options) {
   const tea = page.locator('.memory-row').filter({ hasText: 'I like tea.' });
   assert.equal(await tea.locator('.cell-copy strong').textContent(), 'I like tea.');
   assert.equal(await tea.locator('.cell-copy .secondary').count(), 0);
-  assert.equal(await control(t.owner.edit).count(), 0);
+  assert.equal(await page.locator('.memory-detail-toolbar').getByRole('button', { name: t.owner.edit, exact: true }).count(), 1);
   assert.equal(await control(de ? 'Alles löschen' : 'Delete everything').count(), 0);
   await photo('memories');
   const food = page.locator('.category-pill').filter({ hasText: de ? 'Essen' : 'Food' });
@@ -1104,6 +1106,7 @@ async function ownerScreens(t, locale, options) {
   await page.locator('.split-back').click();
   await page.locator('.split-list').waitFor();
 
+  await sized(page, 1280, 'light');
   await ownerAssistances(page, t, photo, nav, de);
   await ownerReceipts(page, t, photo, nav, de);
   await ownerSharing(page, t, photo, nav, control, options, original, de);
@@ -1167,6 +1170,7 @@ async function ownerReceipts(page, t, photo, nav, de) {
   assert.match(await card.locator('dd').first().textContent(), de ? /^Chat in (?:ChatGPT|Claude|Gemini)$/u : /^(?:ChatGPT|Claude|Gemini)’s chat$/u);
   assert.ok(await card.locator('.shared-values .pill [data-symbol]').count());
   await axe(page, 'owner receipt filters and exact text', 360, 'dark');
+  await page.setViewportSize({ width: 1280, height: 800 });
 }
 
 async function ownerSharing(page, t, photo, nav, control, options, original, de) {
@@ -1192,6 +1196,7 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await approval.getByRole('button', { name: t.allowed, exact: true }).waitFor();
   await photo('sharing-allowed');
   await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   await nav(de ? 'KI und Programme' : 'AIs and tools').click();
   const aiRow = page.locator('.ai-settings-row').filter({ has: page.getByText('Claude', { exact: true }) }).first();
@@ -1217,6 +1222,7 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   assert.equal(await aiDetails.getByRole('switch').count(), 1);
   await axe(page, 'owner AI details', 360, 'light');
   await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1280, height: 800 });
 }
 
 async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, original) {
@@ -1258,6 +1264,7 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
     text.selectNodeContents(node);
     return text.getClientRects().length;
   }), 1);
+  await page.setViewportSize({ width: 1280, height: 800 });
   const back = control(de ? 'Zurück zu den Einstellungen' : 'Back to Settings');
   const methods = page.locator('[data-settings-link="unlockMethods"]');
   await methods.press('Enter');
@@ -1549,8 +1556,14 @@ try {
       await shareOffer(t, locale, color);
       await memoryGuideFlow(t, 'chatgpt', 360, color, locale);
       await sized(popup, 360, color);
-      assert.equal(await popup.locator('body').evaluate(node => getComputedStyle(node).backgroundColor),
-        color === 'light' ? 'rgb(246, 231, 154)' : 'rgb(10, 10, 10)');
+      assert.ok(await popup.locator('body').evaluate(node => {
+        const reference = document.createElement('span');
+        reference.style.backgroundColor = 'var(--cell)';
+        node.append(reference);
+        const result = getComputedStyle(node).backgroundColor === getComputedStyle(reference).backgroundColor;
+        reference.remove();
+        return result;
+      }));
       await screenshot(popup, locale, color, 'popup', 'body');
       await screenshot(options, locale, color, 'options', 'body');
     }

@@ -179,7 +179,7 @@ async function importReview(view: OwnerView, id: string, root: HTMLElement) {
       const save = button(de ? 'Privat speichern' : 'Save privately', () => decide('keep'), true);
       const menu = menuButton(de ? 'Mehr' : 'More', [
         { label: copy.removeImportDetail(entry.content.slice(0, 100)), run: () => decide('remove') },
-      ], de ? 'Weitere Optionen' : 'More options', 'form');
+      ], de ? 'Mehr Optionen' : 'More options', 'form');
       const commands = actions(menu.root, save);
       commands.classList.add('import-review-commands');
       row.append(kindPill(view, entry.kind), detail, commands);
