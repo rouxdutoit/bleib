@@ -660,7 +660,8 @@ async function automaticAndShortcut(t, locale) {
   await mixedDraft.pressSequentially(draft);
   await mixed.locator('.chat-tells .pill-remove').waitFor();
   await addAction(mixed, t).press('Enter');
-  await mixed.locator('.chat-tells .pill-remove').first().waitFor();
+  const insertedSeat = locale === 'en-US' ? 'Undo: Aisle seat' : 'Rückgängig: Gangplatz';
+  await mixed.getByRole('button', { name: insertedSeat, exact: true }).waitFor();
   const lines = (await mixedDraft.innerText()).split('\n');
   assert.equal(lines.length, 2);
   assert.match(lines[0], /^(?:About me|Über mich): .+ · .+/u);
