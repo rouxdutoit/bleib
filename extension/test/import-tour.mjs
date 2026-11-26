@@ -594,6 +594,7 @@ async function draftGuard(ai, editor, prefix) {
   const disjoint = (a, b) => a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height;
   assert.ok(disjoint(card, frame) && disjoint(card, send));
   assert.ok(!(await notice.innerText()).includes(token));
+  await checkDesktopDesign(ai, prefix + ' draft warning', 'aside .chat-card');
   await ai.screenshot({ path: join(output, 'guard', prefix + '-warning.png') });
   const audit = await new AxeBuilder({ page: ai }).include('html').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   assert.deepEqual(audit.violations.map(item => item.id), []);
