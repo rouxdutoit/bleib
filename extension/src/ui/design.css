@@ -1014,7 +1014,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .grant-row { margin-block: var(--space-1); }
 
 @media (hover: hover) {
-  .owner :is(button.owner-cell, summary.owner-cell):hover { background: var(--control); }
+  .owner :is(button.owner-cell, summary.owner-cell):not([aria-pressed=true]):hover { background: var(--control); }
   .owner .owner-nav button:not([aria-current]):hover { background: var(--card); }
 }
 @media (max-width: 400px) {

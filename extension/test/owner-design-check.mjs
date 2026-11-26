@@ -70,6 +70,9 @@ export async function checkOwnerDesign(surface) {
         parseFloat(style.borderTopLeftRadius) === 0) problem(item, 'requires a filled rounded selection without an outline');
       if (item.matches(':focus-visible') === (style.outlineStyle === 'none')) problem(item, 'focus ring must follow keyboard focus');
     }
+    for (const row of find('.memory-choice[aria-pressed="true"]')) {
+      if (getComputedStyle(row).backgroundColor !== selection) problem(row, 'selected row must retain its fill under the pointer');
+    }
     for (const menu of find('.menu-items')) {
       const items = [...menu.querySelectorAll('button:not(:disabled)')];
       const hovered = menu.hasAttribute('data-pointer-open') ? undefined : items.find(item => item.matches(':hover'));

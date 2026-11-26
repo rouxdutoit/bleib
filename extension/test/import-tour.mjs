@@ -1092,6 +1092,11 @@ async function activityFixture(page, locale) {
   const inspector = page.locator('.activity-inspector');
   await inspector.locator('.receipt-card').waitFor();
   assert.equal(await inspector.locator('.split-list .memory-choice').count(), 2);
+  const active = inspector.locator('.split-list .memory-choice[aria-pressed="true"]');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await active.hover();
+  await active.evaluate(row => Promise.allSettled(row.getAnimations().map(animation => animation.finished)));
+  await checkDesktopDesign(page, 'Activity keeps its selected fill on hover');
   await capture(page, locale, 'activity-by-ai');
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole('radio', { name: t('By memory', 'Nach Erinnerung'), exact: true }).check();

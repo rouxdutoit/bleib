@@ -922,6 +922,7 @@ async function reviewBatch(t) {
   const decision = wallet.locator('.review-split .split-detail');
   await wallet.locator('.review-split .memory-choice').first().waitFor();
   await axe(wallet, 'weekly review', 360, 'dark');
+  await wallet.setViewportSize({ width: 1280, height: 800 });
   const proposals = await daemon.wallet.proposals();
   for (const proposal of proposals) {
     const row = wallet.locator('.review-split .memory-choice').filter({ hasText: proposal.agent }).first();
