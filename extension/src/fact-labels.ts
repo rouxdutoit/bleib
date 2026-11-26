@@ -42,13 +42,16 @@ const preferences = [
   [/^(?:coffee|kaffee)$/u, ['Coffee', 'Kaffee', 'local_cafe']],
 ] satisfies [RegExp, Detail][];
 
-function knownDetail(fact: string, kind: string | undefined): Detail | undefined {
+function knownDetail(fact: string, kind: string | undefined, exact: boolean): Detail | undefined {
   if (kind === 'health') {
     if (/^(?:i have|ich habe) asthma$/u.test(fact)) return ['Asthma', 'Asthma', 'favorite'];
     if (/^(?:i have|ich habe) diabetes$/u.test(fact)) return ['Diabetes', 'Diabetes', 'favorite'];
   }
   if (kind !== 'preferences') return;
   const value = fact.replace(/^(?:i (?:prefer|like|love|always (?:book|choose))|ich (?:bevorzuge|mag|(?:buche|wähle) immer)) /u, '');
+  // The sharing preview must retain, for example, the exact budget or variety of tea.
+  if (exact && (/^hotels under /u.test(value) || /tea$/u.test(value) && !/^(?:green|cold|iced) tea$|^tea$/u.test(value) ||
+      /^my (?:preferred|favorite|favourite) tea /u.test(value))) return;
   return diets.find(([pattern]) => pattern.test(fact))?.[1] ?? preferences.find(([pattern]) => pattern.test(value))?.[1];
 }
 
@@ -56,7 +59,7 @@ function knownDetail(fact: string, kind: string | undefined): Detail | undefined
 export function factLabel(fact: string, kind: string | undefined, language: 'en' | 'de', exactFallback = false) {
   const normalized = fact.normalize('NFKC').trim().replace(/[.!]$/u, '').toLowerCase();
   const fallback = kind && Object.hasOwn(kindLabels, kind) ? kindLabels[kind as keyof typeof kindLabels] : kindLabels.private;
-  const known = knownDetail(normalized, kind);
+  const known = knownDetail(normalized, kind, exactFallback);
   if (!known && exactFallback && fact) return { text: fact, symbol: fallback[2] };
   const detail = known ?? fallback;
   return { text: detail[language === 'de' ? 1 : 0], symbol: detail[2] };

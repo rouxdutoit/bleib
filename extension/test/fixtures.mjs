@@ -77,6 +77,8 @@ dialog[open]{position:fixed;inset:56px auto auto 24px;max-height:80vh;overflow:a
 }
 .composer-dock :is(form,fieldset,rich-textarea){min-width:0;margin:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--composer-radius,20px);background:var(--panel)}
 .composer-dock :is([contenteditable],textarea){display:block;position:relative;min-height:40px;max-height:35vh;overflow:auto;overflow-wrap:anywhere;padding:6px;outline-offset:2px;font:inherit}
+.composer-dock :is(form,fieldset,rich-textarea):has(:is([contenteditable],textarea):focus-visible){border-color:color-mix(in srgb,var(--ink) 46%,var(--line))}
+.composer-dock :is([contenteditable],textarea):focus{outline:none}
 .composer-dock [contenteditable] p{margin:0}
 .composer-dock [contenteditable][data-empty]::before{content:attr(data-placeholder);color:var(--ink);opacity:.65;position:absolute;pointer-events:none}
 .composer-dock textarea{field-sizing:content}

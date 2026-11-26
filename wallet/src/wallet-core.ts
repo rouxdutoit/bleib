@@ -756,7 +756,7 @@ export class WalletCore {
       if (receipt.agent_id !== agent.id || receipt.destination !== agent.destination.value || !receipt.content ||
           receipt.browser_write && !store.insertedBrowserReceipts.has(receipt.receipt_id)) continue;
       for (const kind of new Set(receipt.decisions?.filter(decision => decision.mode === 'once').map(decision => decision.kind))) {
-        if (!needed.has(kind)) continue;
+        if (!needed.has(kind) || receipt.sensitive_kinds.includes(kind)) continue;
         if (seen.has(kind)) {
           repeated.add(kind);
           needed.delete(kind);

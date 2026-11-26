@@ -808,7 +808,9 @@ async function dailyMoments(owner, locale) {
     }
     await ai.screenshot({ path: join(output, 'moments', id + '-offer.png') });
     if (width === 360) {
-      await editor.press('Alt+Shift+ArrowDown');
+      for (let step = 0; step < 8 && !await add.evaluate(node => node.getRootNode().activeElement === node); step++)
+        await ai.keyboard.press('Tab');
+      assert.ok(await add.evaluate(node => node.getRootNode().activeElement === node), 'Tab reaches Add from the provider editor');
       await ai.keyboard.press('Enter');
     } else await add.click();
     await ai.getByRole('heading', { name: t('Added', 'Hinzugefügt'), exact: true }).waitFor();

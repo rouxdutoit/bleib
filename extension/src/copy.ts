@@ -7,7 +7,7 @@ const en = {
   shortcut: (keys: string) => `Add with ${keys}`,
   removeSuggestion: (label: string) => `Remove ${label}`,
   asksFirst: (label: string) => `${label} · Ask first`,
-  privateInBleib: 'Private details stay in your bleib.',
+  privateInBleib: 'Private details need your approval.',
   sharingRules: 'bleib asks every time before sharing sensitive details, including contact details, identity and sign-in details. “Always” permissions expire after 90 days without use.',
   reviewNeeded: 'Review sharing',
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Your bleib has shared nothing this week.'
@@ -54,7 +54,7 @@ const de: typeof en = {
   shortcut: (keys: string) => `Mit ${keys} hinzufügen`,
   removeSuggestion: (label: string) => `${label} entfernen`,
   asksFirst: (label: string) => `${label} · Erst fragen`,
-  privateInBleib: 'Private Angaben bleiben in deinem bleib.',
+  privateInBleib: 'Bei privaten Angaben fragt bleib jedes Mal.',
   sharingRules: 'Bei sensiblen Angaben fragt bleib jedes Mal nach, auch bei Kontaktdaten, Angaben zu deiner Identität und Zugangsdaten. Nach 90 Tagen ohne Nutzung läuft „Immer erlauben“ ab.',
   reviewNeeded: 'Freigabe prüfen',
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Dein bleib hat diese Woche noch nichts geteilt.'
