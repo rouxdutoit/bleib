@@ -2,7 +2,7 @@ import { byteLength, randomUUID } from './primitives.js';
 import { connectionCode, mcpClients, recipientId } from './mcp-protocol.js';
 import { askSchema, kindSchema, proposeSchema } from './request-schema.js';
 import { canonical, credentialPattern, destination, equal, kinds, normalize, secret, sensitiveKind, sha256, UserError } from './domain.js';
-import type { Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, Scope, ToolReply } from './domain.js';
+import type { ActivityReceipt, Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, Scope, ToolReply } from './domain.js';
 import { availableToProvider, formatMemory, maxMemoryBytes, project, splitMarkdown, type ImportDialect } from './memory.js';
 import type { JournalStore as Store } from './journal.js';
 import { splitPastedMemory, type MemoryApp } from './paste.js';
@@ -106,6 +106,7 @@ export type WalletOptions = {
   onLock?: () => void;
   picker: LocalPicker;
   absoluteMs?: number;
+  acknowledgeBrowserWrites?: boolean;
   routes?: Partial<Record<ProxyProtocol, Omit<ObservedDestination, 'model'>>>;
 };
 
@@ -1133,6 +1134,7 @@ export class WalletCore {
       receipt_id: randomUUID(), time: new Date(now).toISOString(), agent: agent.name, agent_id: agent.id,
       destination: agent.destination.value, destination_basis: observed ? 'observed' : 'declared',
       ...(agent.browserSite ? { browser_site: agent.browserSite } : {}),
+      ...(agent.browserSite && projection.content && this.options.acknowledgeBrowserWrites ? { browser_write: 'acknowledge' } : {}),
       provider: observed?.provider ?? agent.destination.provider, model: observed?.model ?? agent.destination.model,
       ...(observed ? { destination_host: new URL(observed.origin).host, outbound_digest: outboundDigest } : {}),
       purpose: agent.browserSite ? browserWhy || browserReceiptPurpose(agent.browserSite, ask.question, ask.language) : ask.purpose,
@@ -1282,12 +1284,12 @@ export class WalletCore {
 
   timeline(authorize?: OwnerGuard) {
     return this.owner((store, now) => ({
-      receipts: [...store.receipts.values()].reverse(), report: summarize(store.receipts.values(), now),
+      receipts: [...store.receipts.values()].reverse(), report: summarize(this.confirmedReceipts(store), now),
     }), authorize);
   }
 
   summary(authorize?: OwnerGuard) {
-    return this.owner((store, now) => summarize(store.receipts.values(), now), authorize);
+    return this.owner((store, now) => summarize(this.confirmedReceipts(store), now), authorize);
   }
 
   approve(id: string, choice: 'once' | 'always' | 'introduce' | 'no', _confirmed: boolean, authorize?: OwnerGuard, fresh?: OwnerGuard) {
@@ -1869,12 +1871,35 @@ export class WalletCore {
     }
   }
 
+  acknowledgeBrowserWrite(id: string, current: () => boolean) {
+    return this.serial(async () => {
+      const store = this.#state;
+      if (store?.receipts.get(id)?.browser_write && !store.insertedBrowserReceipts.has(id) && this.live() && current()) {
+        await store.commit({ insertedBrowserReceipts: [id] });
+      }
+    });
+  }
+
+  private confirmedReceipts(store: Store) {
+    return [...store.receipts.values()].filter(receipt => !receipt.browser_write || store.insertedBrowserReceipts.has(receipt.receipt_id));
+  }
+
+  activityReceipts(id: string | undefined, authorize?: OwnerGuard) {
+    return this.readReceipts(id, authorize, (receipt, store): ActivityReceipt => receipt.browser_write ? {
+      ...receipt, insertion: store.insertedBrowserReceipts.has(receipt.receipt_id) ? 'confirmed' : 'unconfirmed',
+    } : receipt);
+  }
+
   receipts(id?: string, authorize?: OwnerGuard) {
+    return this.readReceipts(id, authorize, receipt => receipt);
+  }
+
+  private readReceipts<T>(id: string | undefined, authorize: OwnerGuard | undefined, project: (receipt: Receipt, store: Store) => T) {
     return this.owner(store => {
-      if (!id) return Array.from(store.receipts.values()).reverse();
+      if (!id) return Array.from(store.receipts.values()).reverse().map(receipt => project(receipt, store));
       const receipt = store.receipts.get(id);
       if (!receipt) throw new UserError('That receipt was not found.');
-      return [receipt];
+      return [project(receipt, store)];
     }, authorize);
   }
 

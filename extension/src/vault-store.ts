@@ -143,7 +143,7 @@ export class BrowserStore extends JournalStore {
     const segment = await seal(target.recipient, JSON.stringify({ transaction, mac }));
     const bytes = target.bytes + segment.byteLength + [...files.values()].reduce((size, file) => size + file.byteLength, 0);
     // Receipt writes have separate application headroom. The browser can still reject a full disk.
-    const limit = change.receipts?.length || trim ? vaultLimit : vaultLimit - receiptReserve;
+    const limit = change.receipts?.length || change.insertedBrowserReceipts?.length || trim ? vaultLimit : vaultLimit - receiptReserve;
     if (bytes > limit || transaction.sequence > 32768) throw new UserError('storage_full');
     const last = change.receipts?.at(-1);
     const data = { id: target.root.id, revision: this.root.revision + 1, sequence: transaction.sequence,

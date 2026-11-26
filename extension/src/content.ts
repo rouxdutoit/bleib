@@ -447,6 +447,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
     if (focusedControl instanceof HTMLElement && focusedControl.isConnected && document.activeElement === editor) {
       focusedControl.focus({ preventScroll: true });
     }
+    void request('composer-inserted', { writeTicket: result.writeTicket });
     if (!previous) privacy.shiftPrefix(original, prefix);
     const tickets = [...(previous?.tickets ?? []), ...(result.undo ? [result.undo] : [])];
     const parts = result.content.startsWith(copy.aboutMe + ': ') ? result.content.slice(copy.aboutMe.length + 2).split(' · ') : [];
@@ -575,6 +576,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
     editing = false;
     filled = ok;
     if (ok) {
+      void request('composer-inserted', { writeTicket: message.writeTicket });
       showChip(editor, prefix, [], write.receipt_id);
       controls.replaceChildren();
     }

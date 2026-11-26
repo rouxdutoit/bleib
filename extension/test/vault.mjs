@@ -299,7 +299,21 @@ async function lowEndCard(browser, page, end) {
   assert.equal((await command(page, { action: 'verify-receipts' })).count, 2);
   assert.equal((await command(page, { action: 'summary' })).agents, 1);
   const latest = (await command(page, { action: 'receipts', offset: 0 })).items[0];
-  cases += 4;
+  await chat.goto(origin + '/claude/new');
+  await adb.pressSequentially('Plan a weekend in Lisbon');
+  await chat.getByRole('heading', { name: 'Add to your message?' }).waitFor();
+  await adb.evaluate(editor => editor.addEventListener('focus', () => {
+    document.querySelector('[data-fixture-recipient]').dataset.fixtureRecipient = 'account-after-authorization';
+  }, { once: true }));
+  await chat.getByRole('button', { name: 'Add', exact: true }).click();
+  await chat.getByText('The draft changed after your receipt was written, so bleib stopped.', { exact: true }).waitFor();
+  assert.equal(await adb.innerText(), draft);
+  const interrupted = (await command(page, { action: 'receipts', offset: 0 })).items[0];
+  assert.equal(interrupted.insertion, 'unconfirmed');
+  assert.equal((await command(page, { action: 'verify-receipts' })).count, 3);
+  assert.equal((await command(page, { action: 'receipts', id: latest.receipt_id, offset: 0 })).items[0].insertion, 'confirmed');
+
+  cases += 5;
   end({ cardMilliseconds: latency });
   await chat.close();
   await options.close();

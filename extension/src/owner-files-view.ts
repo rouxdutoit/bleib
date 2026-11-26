@@ -1,7 +1,7 @@
 import { dialogSignal, ownerVerification } from './owner-proof-view';
 import { type VaultStatus } from './vault-onboarding';
 import { downloadFile, type FileAction } from './vault-files';
-import type { Kind, Receipt } from '../../wallet/src/domain';
+import type { ActivityReceipt, Kind, Receipt } from '../../wallet/src/domain';
 import type { Wallet } from '../../wallet/src/wallet';
 import { actions, button, element } from './ui/elements';
 import { factLabel } from './fact-labels';
@@ -36,7 +36,7 @@ export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: st
   if (id) {
     const result = await ownerCall({ action: 'receipts', id, offset: 0 });
     if (!stage.isConnected || !view.report(result)) return;
-    const receipt = (result.value as Page<Receipt>).items[0];
+    const receipt = (result.value as Page<ActivityReceipt>).items[0];
     if (back) stage.append(actions(button(view.language === 'de' ? 'Alle Aktivitäten' : 'All activity', back)));
     if (receipt) stage.append(receiptCard(view, receipt));
     return;
@@ -127,7 +127,7 @@ async function receiptList(view: OwnerView, initialMemory?: string) {
   let memorySources: MemorySource[] | undefined;
   let revision = 0;
   let next: number | null = null;
-  let receipts: Receipt[] = [];
+  let receipts: ActivityReceipt[] = [];
   const onMemory = () => scope.querySelector<HTMLInputElement>('input:checked')?.value === 'memory';
 
   function currentFilters() {
@@ -184,7 +184,7 @@ async function receiptList(view: OwnerView, initialMemory?: string) {
     const result = await ownerCall({ action: 'receipts', offset: continuation ? next ?? 0 : 0,
       ...(onMemory() ? { memory } : { agent, kind }) });
     if (!stage.isConnected || version !== revision || !view.report(result)) return;
-    const page = result.value as Page<Receipt>;
+    const page = result.value as Page<ActivityReceipt>;
     receipts = continuation ? [...receipts, ...page.items] : page.items;
     next = page.next;
     more.hidden = next === null;
@@ -239,7 +239,7 @@ function receiptDestination({ copy }: OwnerView, entry: Receipt) {
   return [entry.provider ?? entry.destination, entry.model, entry.destination_host, evidence].filter(Boolean).join(' · ');
 }
 
-function receiptCard(view: OwnerView, entry: Receipt) {
+function receiptCard(view: OwnerView, entry: ActivityReceipt) {
   const { copy, language } = view;
   const card = element('section', '', 'card receipt-card');
   const head = element('div', '', 'card-identity');
@@ -259,7 +259,8 @@ function receiptCard(view: OwnerView, entry: Receipt) {
   withheld.append(label, stayed);
   const fields = formGroup(copy.receipts, ([[copy.where, where], [copy.when, date], [copy.why, entry.purpose]] as const)
     .map(([label, value]) => [textPair(label), element('span', value, 'secondary')]));
-  const disclosed = entry.browser_site ? language === 'de' ? 'In deinen Entwurf eingefügt' : 'Added to your draft' : copy.shared;
+  const disclosed = entry.insertion === 'unconfirmed' ?
+    (language === 'de' ? 'Einfügen nicht bestätigt' : 'Insertion not confirmed') : entry.browser_site ? language === 'de' ? 'In deinen Entwurf eingefügt' : 'Added to your draft' : copy.shared;
   card.append(head, fields,
     ...(entry.content ? [element('h3', disclosed)] : []), ...sharedDetails(view, entry), withheld,
     ...(entry.skipped?.length ? [element('p', copy.omitted, 'secondary')] : []), fingerprint);

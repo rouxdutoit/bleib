@@ -205,6 +205,15 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'undo-add':
       return scopedTicket(message.ticket, target) ? walletRequest({ action: 'undo-add', ticket: message.ticket }, target) : reply('stale');
     case 'quiet-choice': return choice(message, target);
+    case 'composer-inserted': {
+      if (typeof message.writeTicket !== 'string' || !identifier.test(message.writeTicket)) return reply('denied');
+      const generation = releaseGeneration;
+      const id = composerReleases.inserted(message.writeTicket, { key: targetKey(target), generation }, Date.now());
+      const wallet = id && await vault.ready();
+      if (!id || !wallet) return reply('changed');
+      await wallet.acknowledgeBrowserWrite(id, () => generation === releaseGeneration && vault.activeNow());
+      return reply('ready');
+    }
     case 'receipt-meta':
     case 'receipt-open':
     case 'receipt-exact': return chatReceipt(target, message.id, message.action);

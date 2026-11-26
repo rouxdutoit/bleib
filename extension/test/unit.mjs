@@ -918,6 +918,12 @@ test('composer release is one use and cannot cross recipient, unlock generation 
   assert.equal(releases.claim(issued, { ...target, key: 'changed scope' }, 100), undefined);
   assert.equal(releases.claim(issued, target, 100).receipt_id, fixture.receipt_id);
   assert.equal(releases.claim(issued, target, 100), undefined);
+  assert.equal(releases.inserted(issued, { ...target, key: 'changed scope' }, 110), undefined);
+  assert.equal(releases.inserted(issued, target, 110), fixture.receipt_id);
+  assert.equal(releases.inserted(issued, target, 110), undefined);
+  const neverClaimed = releases.issue(target, fixture, 500, 200);
+  assert.equal(releases.inserted(neverClaimed, target, 200), undefined);
+
   assert.equal(releases.claim(releases.issue(target, fixture, 500, 0), { ...target, generation: 2 }, 100), undefined);
   assert.equal(releases.claim(releases.issue(target, fixture, 500, 0), target, 500), undefined);
   assert.equal(writeInScope('original', 'changed', 500, 499), false);

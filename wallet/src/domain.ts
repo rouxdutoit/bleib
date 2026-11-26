@@ -134,6 +134,7 @@ export interface Receipt {
   destination: string;
   destination_basis: 'declared' | 'observed';
   browser_site?: BrowserSite;
+  browser_write?: 'acknowledge';
   destination_host?: string;
   outbound_digest?: string;
   decisions?: { kind: Kind; grant_id: string; mode: 'once' | 'always' | 'automatic'; decided_at?: string }[];
@@ -152,6 +153,7 @@ export interface Receipt {
   prev_hash: string | null;
   hash: string;
 }
+export type ActivityReceipt = Receipt & { insertion?: 'confirmed' | 'unconfirmed' };
 export type ToolReply =
   | { state: 'locked' | 'denied' | 'unavailable' }
   | { state: 'no_match'; constraints?: string[] }

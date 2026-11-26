@@ -62,6 +62,7 @@ const receipt = z.strictObject({
   receipt_id: id, time, agent: z.string().min(1).max(100), agent_id: id,
   destination: z.string().min(1).max(115), destination_basis: z.enum(['declared', 'observed']),
   browser_site: z.enum(['chatgpt', 'claude', 'gemini']).optional(),
+  browser_write: z.literal('acknowledge').optional(),
   destination_host: z.string().min(1).max(260).optional(), outbound_digest: digest.optional(),
   provider: z.string().min(1).max(100).nullable(), model: z.string().min(1).max(240).nullable(),
   purpose: z.string().min(1).max(240), kinds: kindList,
@@ -79,6 +80,7 @@ const markdown = z.string().min(1).max(backupLimit)
 const backup = z.strictObject({
   entries: z.array(z.strictObject({ entry, markdown })),
   rules: z.array(rule), proposals: z.array(proposal), receipts: z.array(receipt), privateKinds: kindList,
+  insertedBrowserReceipts: z.array(id).optional(),
 });
 
 export type BackupContents = z.infer<typeof backup>;
@@ -110,7 +112,10 @@ function validReceiptChain(receipts: BackupContents['receipts']) {
 export function parseBackup(data: string): BackupContents {
   try {
     const records = backup.parse(JSON.parse(data));
-    if (!unique(records.entries.map(item => item.entry.id)) ||
+    const prepared = new Set(records.receipts.filter(receipt => receipt.browser_write).map(receipt => receipt.receipt_id));
+    const inserted = records.insertedBrowserReceipts ?? [];
+    if (!unique(inserted) || inserted.some(id => !prepared.has(id)) ||
+        !unique(records.entries.map(item => item.entry.id)) ||
         !unique(records.rules.map(item => item.id)) ||
         !unique(records.proposals.map(item => item.id)) ||
         !validHistory(records.entries) || !validReceiptChain(records.receipts)) throw new Error('Invalid backup references');

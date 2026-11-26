@@ -7,6 +7,7 @@ type Write = Released & Target & { expires: number };
 
 export class ComposerReleases {
   private writes = new Map<string, Write>();
+  private claimed = new Map<string, Omit<Write, 'content'>>();
 
   issue(target: Target, draft: Released, unlockUntil: number, now: number) {
     for (const [id, write] of this.writes) {
@@ -25,7 +26,18 @@ export class ComposerReleases {
     if (!write || write.key !== target.key) return;
     this.writes.delete(id);
     if (write.expires <= now || write.generation !== target.generation) return;
-    return { state: 'released', content: write.content, receipt_id: write.receipt_id, writeUntil: write.expires };
+    const { content, ...evidence } = write;
+    for (const [claimedId, claim] of this.claimed) if (claim.expires <= now) this.claimed.delete(claimedId);
+    if (this.claimed.size >= 32) this.claimed.delete(this.claimed.keys().next().value!);
+    this.claimed.set(id, { ...evidence, expires: now + lifetime });
+    return { state: 'released', content, receipt_id: write.receipt_id, writeUntil: write.expires };
+  }
+
+  inserted(id: string, target: Target, now: number) {
+    const claim = this.claimed.get(id);
+    if (!claim || claim.key !== target.key) return;
+    this.claimed.delete(id);
+    if (claim.generation === target.generation && claim.expires > now) return claim.receipt_id;
   }
 }
 

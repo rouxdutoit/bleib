@@ -23,6 +23,7 @@ export interface Change {
   removedProposals?: string[];
   proposalEntries?: { proposalId: string; entryId: string }[];
   receipts?: Receipt[];
+  insertedBrowserReceipts?: string[];
   memoryChanges?: MemoryChange[];
   reviewShownAt?: number;
   privateKinds?: Kind[];
@@ -60,6 +61,7 @@ export abstract class JournalStore {
   readonly approvals = new Map<string, Approval>();
   readonly proposals = new Map<string, Proposal>();
   readonly receipts = new Map<string, Receipt>();
+  readonly insertedBrowserReceipts = new Set<string>();
   readonly memoryChanges = new Map<string, MemoryChange>();
   reviewShownAt = 0;
   privateKinds = new Set<Kind>();
@@ -99,14 +101,14 @@ export abstract class JournalStore {
   }
 
   protected async restoreContents(ciphertext: Uint8Array) {
-    const { entries, receipts, proposals, privateKinds, rules } = parseBackup(await openBackup(this.identity, ciphertext));
+    const { entries, receipts, proposals, privateKinds, rules, insertedBrowserReceipts } = parseBackup(await openBackup(this.identity, ciphertext));
     const restored = [];
     for (const { entry, markdown } of entries) {
       const { sourceId, kind, title, sensitive, ownerOnly, alwaysAdd, slot, captureSlot, supersededBy, category, addedAt, reviewedAt } = entry;
       restored.push(await this.putEntry({ sourceId, kind, title, sensitive, ownerOnly, alwaysAdd, slot, captureSlot, supersededBy,
         id: entry.id, version: entry.version, category, addedAt, reviewedAt }, markdown));
     }
-    await this.commit({ entries: restored, receipts, proposals, privateKinds, rules });
+    await this.commit({ entries: restored, receipts, proposals, privateKinds, rules, insertedBrowserReceipts });
   }
 
   async backup() {
@@ -119,6 +121,7 @@ export abstract class JournalStore {
     }));
     const data: BackupContents = { entries, receipts: [...this.receipts.values()], rules: [...this.rules.values()],
       proposals: [...this.proposals.values()].filter(proposal => !proposal.status), privateKinds: [...this.privateKinds] };
+    if (this.insertedBrowserReceipts.size) data.insertedBrowserReceipts = [...this.insertedBrowserReceipts];
     return createBackup(this.identity, this.recipient, JSON.stringify(data));
   }
 
@@ -180,6 +183,10 @@ export abstract class JournalStore {
       this.receipts.set(receipt.receipt_id, receipt);
       this.lastReceipt = hash;
     }
+    for (const id of change.insertedBrowserReceipts ?? []) {
+      if (!this.receipts.get(id)?.browser_write) throw new Error('Unknown composer receipt');
+      this.insertedBrowserReceipts.add(id);
+    }
     this.sequence = transaction.sequence;
     this.head = mac;
   }
@@ -211,7 +218,7 @@ export abstract class JournalStore {
       proposals, proposalEntries: [...this.#proposalEntries].filter(([, entryId]) => !remove.has(entryId))
         .map(([proposalId, entryId]) => ({ proposalId, entryId })),
       memoryChanges: [...this.memoryChanges.values()].filter(event => !remove.has(event.entry.id) && !remove.has(event.previous?.id ?? '')),
-      receipts: [...this.receipts.values()], pickerLearning: this.pickerLearning, reviewShownAt: this.reviewShownAt, privateKinds: [...this.privateKinds],
+      receipts: [...this.receipts.values()], insertedBrowserReceipts: [...this.insertedBrowserReceipts], pickerLearning: this.pickerLearning, reviewShownAt: this.reviewShownAt, privateKinds: [...this.privateKinds],
     } satisfies Change;
   }
 

@@ -182,7 +182,7 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
     case 'destination-alerts': return wallet.destinationAlerts(allowed);
     case 'clear-alerts': return wallet.clearDestinationAlerts(allowed);
     case 'receipts': {
-      const receipts = (await wallet.receipts(cmd.id, allowed)).filter(item =>
+      const receipts = (await wallet.activityReceipts(cmd.id, allowed)).filter(item =>
         (!cmd.agent || item.agent_id === cmd.agent) && (!cmd.kind || item.kinds.includes(cmd.kind)) &&
         (!cmd.memory || item.entries.some(entry => entry.id === cmd.memory)));
       return cmd.offset === undefined && !paginate ? receipts : page(receipts, cmd.offset);
