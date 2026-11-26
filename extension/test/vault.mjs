@@ -365,12 +365,13 @@ async function assertSheetLayout(page, unlock, cancel) {
 
 async function recoverySheet(page, locale, kit) {
   const t = labels[locale];
-  const trigger = page.getByRole('button', { name: t.openKit, exact: true });
+  const trigger = page.locator('.lock-card .menu-trigger');
+  const openRecovery = async () => { await trigger.press('Enter'); await page.getByRole('menuitem', { name: t.openKit, exact: true }).click(); };
   const sheet = page.getByRole('dialog', { name: t.openKit });
   const choose = sheet.getByRole('button', { name: t.chooseKit, exact: true });
   const unlock = sheet.getByRole('button', { name: t.unlock, exact: true });
   const cancel = sheet.getByRole('button', { name: t.cancel, exact: true });
-  await trigger.press('Enter');
+  await openRecovery();
   assert.equal(await choose.evaluate(button => document.activeElement === button), true);
   assert.equal(await unlock.isDisabled(), true);
   assert.equal(await sheet.locator('input[type=file]:visible').count(), 0);
@@ -385,7 +386,7 @@ async function recoverySheet(page, locale, kit) {
   assert.equal(await cancel.evaluate(button => document.activeElement === button), true);
   await page.keyboard.press('Tab');
   assert.equal(await unlock.evaluate(button => document.activeElement === button), true);
-  await page.locator('.lock-card button[aria-haspopup="dialog"]').evaluate(button => button.focus());
+  await page.locator('.lock-card .menu-trigger').evaluate(button => button.focus());
   assert.equal(await unlock.evaluate(button => document.activeElement === button), true);
   await page.keyboard.press('Shift+Tab');
   assert.equal(await cancel.evaluate(button => document.activeElement === button), true);
@@ -403,7 +404,7 @@ async function recoverySheet(page, locale, kit) {
   await picture(page, locale, 'recovery-unlock-selected');
   await cancel.click();
   assert.equal(await trigger.evaluate(button => document.activeElement === button), true);
-  await trigger.press('Enter');
+  await openRecovery();
   assert.equal(await unlock.isDisabled(), true);
   await page.keyboard.press('Escape');
   await sheet.waitFor({ state: 'hidden' });
@@ -414,7 +415,8 @@ async function recoverySheet(page, locale, kit) {
 
 async function recoverySettings(page, locale, kit) {
   const t = labels[locale];
-  await page.getByRole('button', { name: t.openKit, exact: true }).click();
+  await page.locator('.lock-card .menu-trigger').click();
+  await page.getByRole('menuitem', { name: t.openKit, exact: true }).click();
   const sheet = page.getByRole('dialog', { name: t.openKit });
   await chooseFile(sheet.getByRole('button', { name: t.chooseKit, exact: true }), kit);
   await sheet.getByRole('button', { name: t.unlock, exact: true }).click();
@@ -687,7 +689,8 @@ async function passkeyOwnerActions(flow) {
   cases++;
   const { openKit, chooseKit } = labels['en-US'];
   const recovery = page.getByRole('dialog', { name: openKit });
-  await page.getByRole('button', { name: openKit, exact: true }).click();
+  await page.locator('.lock-card .menu-trigger').click();
+  await page.getByRole('menuitem', { name: openKit, exact: true }).click();
   await chooseFile(recovery.getByRole('button', { name: chooseKit, exact: true }), files.kit);
   await recovery.getByRole('button', { name: 'Unlock', exact: true }).click();
   await page.locator('nav').getByRole('link', { name: 'Settings', exact: true }).and(page.locator('[aria-current=page]')).waitFor();

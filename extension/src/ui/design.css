@@ -832,10 +832,19 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .receipt-disclosure code { overflow-wrap: anywhere; }
 .owner .history-disclosure { gap: var(--focus-width); padding-block: 0; }
 
-.owner .lock-card {
-  max-inline-size: var(--proof-width); inline-size: 100%; margin: clamp(var(--space-6), var(--lock-top-responsive), calc(2 * var(--space-12))) auto 0;
-  padding: var(--panel-inset); gap: var(--space-3);
+.owner #app.lock-screen {
+  display: grid; grid-template-columns: minmax(0, var(--proof-width)); justify-content: center; align-content: safe center;
+  block-size: 100dvh; inline-size: 100%; padding: var(--panel-inset) var(--space-4); gap: var(--space-2);
 }
+.owner .lock-card { padding: var(--panel-inset); gap: var(--space-3); border: var(--rule) solid var(--line); border-radius: var(--radius-panel); }
+.lock-screen > .status-banner:empty { display: none; }
+.lock-card .unlock-methods { display: grid; gap: var(--space-2); }
+.lock-card .unlock-methods .actions, .lock-card > .unlock-methods.actions { justify-content: end; }
+.lock-card .unlock-methods > .menu-anchor { justify-self: start; }
+.lock-card .unlock-methods form { margin: 0; gap: var(--space-2); }
+.owner dialog.recovery-unlock-sheet { max-inline-size: min(var(--proof-width), calc(100vw - 2 * var(--space-4))); }
+.owner dialog.recovery-unlock-sheet h2 { font: var(--type-title); letter-spacing: var(--track-title); }
+.owner dialog.recovery-unlock-sheet .recovery-explanation { font: var(--type-body); letter-spacing: var(--track-body); }
 .owner .lock-card > .owner-icon { inline-size: var(--space-8); block-size: var(--space-8); }
 .owner .lock-card > p:not(.secondary) { font: var(--type-instructions); letter-spacing: var(--track-instructions); }
 .owner .lock-card form { margin-block-start: var(--space-2); }

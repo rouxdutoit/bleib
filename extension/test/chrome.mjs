@@ -223,6 +223,17 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await active.read('window.close()');
     await owner.locator('.sidebar-lock').click();
     await owner.locator('.owner-window').waitFor({ state: 'detached' });
+    await ownerPictures(owner, prefix, 'lock-passkey');
+    await checkDesktopDesign(owner, prefix + ' passkey lock');
+    const alternative = owner.locator('.lock-card .menu-trigger');
+    await alternative.press('Enter');
+    const kit = owner.getByRole('menuitem', { name: i ? 'Mit Wiederherstellungspaket öffnen' : 'Open with recovery kit', exact: true });
+    await kit.press('Enter');
+    const recovery = owner.locator('.recovery-unlock-sheet');
+    await recovery.waitFor();
+    await ownerPictures(owner, prefix, 'lock-recovery');
+    await owner.keyboard.press('Escape');
+    await recovery.waitFor({ state: 'detached' });
     const locked = await nativePopup(browser, worker, base, prefix + '-popup-locked');
     assert.ok(await locked.read('!document.querySelector("input[type=search]")'));
     await locked.read('window.close()');

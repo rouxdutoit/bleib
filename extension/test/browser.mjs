@@ -1198,7 +1198,7 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
 async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, original) {
   await nav(t.owner.your).click();
   await sized(page, 1280, 'light');
-  await healthRow.press('Enter');
+  await healthRow.click();
   const detail = page.locator('.split-detail');
   await detail.getByRole('heading', { name: original, exact: true }).waitFor();
   await photo('memory-detail');
@@ -1210,6 +1210,7 @@ async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, origi
   await detail.getByRole('button', { name: (await page.locator('html').getAttribute('lang')) === 'de' ? 'Fertig' : 'Done', exact: true }).click();
   await detail.getByText(literal, { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => window.untrustedExecuted), undefined);
+  await detail.getByRole('button', { name: t.owner.edit, exact: true }).click();
   await detail.getByRole('button', { name: t.owner.delete, exact: true }).click();
   const confirmation = page.locator('dialog.memory-delete');
   await confirmation.waitFor();
@@ -1217,7 +1218,7 @@ async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, origi
   await sized(page, 1280, 'light');
   await confirmation.getByRole('button', { name: t.owner.delete, exact: true }).click();
   await healthRow.waitFor({ state: 'detached' });
-  await control(t.undo).press('Enter');
+  await page.locator('.status-banner .pill-remove').press('Enter');
   await healthRow.waitFor();
 }
 
@@ -1291,7 +1292,8 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await page.getByLabel(t.owner.pass, { exact: true }).waitFor();
   assert.equal(await page.locator('.memory-row').count(), 0);
   await photo('locked');
-  await control(t.owner.recovery).press('Enter');
+  await page.locator('.lock-card .menu-trigger').press('Enter');
+  await page.getByRole('menuitem', { name: t.owner.recovery, exact: true }).press('Enter');
   const recoverySheet = page.getByRole('dialog', { name: t.owner.recovery });
   await recoverySheet.waitFor();
   await photo('passphrase-recovery');

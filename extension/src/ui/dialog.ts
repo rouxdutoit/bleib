@@ -28,6 +28,7 @@ export function showDialog(stage: HTMLElement, title: string, build: (shell: HTM
     body.append(heading, ...content, dismiss);
   } else {
     const footer = element('div', '', 'sheet-actions');
+    close.classList.add('plain');
     footer.append(content.cancel ?? close, ...(content.alternatives ?? []), content.primary);
     body.append(heading);
     if (content.subtitle) {

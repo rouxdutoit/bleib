@@ -977,6 +977,29 @@ async function libraryFixture(page, locale) {
   flows++;
 }
 
+async function lockFixture(page, locale) {
+  const t = (en, german) => locale === 'de-DE' ? german : en;
+  await byName(page, t('Skip', 'Überspringen')).click();
+  await page.locator('.sidebar-lock').click();
+  const lock = page.locator('.lock-card');
+  const passphrase = lock.locator('input[type=password]');
+  await passphrase.waitFor();
+  assert.ok(await passphrase.evaluate(node => node === document.activeElement));
+  assert.equal(await page.locator('.owner-nav, .app-header, .memory-row').count(), 0);
+  await capture(page, locale, 'lock-passphrase');
+  const menu = lock.locator('.menu-trigger');
+  await menu.press('Enter');
+  await page.getByRole('menuitem', { name: t('Open with recovery kit', 'Mit Wiederherstellungspaket öffnen'), exact: true }).press('Enter');
+  const recovery = page.locator('.recovery-unlock-sheet');
+  await recovery.waitFor();
+  assert.equal(await recovery.locator('button.primary').isDisabled(), true);
+  await capture(page, locale, 'lock-recovery');
+  await page.keyboard.press('Escape');
+  await recovery.waitFor({ state: 'detached' });
+  assert.ok(await menu.evaluate(node => node === document.activeElement));
+  flows++;
+}
+
 async function importEdges(owner) {
   for (const [site, mode] of [['chatgpt', 'slow'], ['claude', 'occupied'], ['gemini', 'signed-out']]) {
     await owner.goto(base + '/owner.html?fixture-edge=' + mode + '#bring');
@@ -1025,8 +1048,8 @@ try {
     context.setDefaultTimeout(10_000);
     await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     const page = await openOwner(locale);
-    if (axOwner === '1' || axOwner === '2') {
-      await (axOwner === '1' ? ownerFrameFixture : libraryFixture)(page, locale);
+    if (axOwner === '1' || axOwner === '2' || axOwner === '6') {
+      await ({ 1: ownerFrameFixture, 2: libraryFixture, 6: lockFixture }[axOwner])(page, locale);
       await branded.close();
       branded = context = undefined;
       continue;

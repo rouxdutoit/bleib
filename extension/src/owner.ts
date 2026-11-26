@@ -5,7 +5,6 @@ import { offerPasskey } from './passkey';
 import { vaultUnlockControls } from './vault-lock-view';
 import { establishRecovery, welcome, type VaultStatus } from './vault-onboarding';
 import { vaultCopy, vaultError } from './vault-copy';
-import { mark } from './ui/icons';
 import { actions, button, element, routeLink } from './ui/elements';
 import type { Reply } from './messages';
 import { deutsch, english } from './owner-copy';
@@ -58,12 +57,6 @@ function readRoute() {
   const id = target && /^[a-f0-9-]{36}$/.test(target) ? target : undefined;
   receiptLink = page === 'receipt' ? id : undefined;
   selected = (page === 'approvals' || page === 'receipts') ? id : undefined;
-}
-
-function brand() {
-  const logo = element('div', '', 'owner-logo');
-  logo.append(mark(), element('span', 'bleib'));
-  return logo;
 }
 
 function localePicker(view: OwnerView) {
@@ -125,11 +118,17 @@ function unlockCard(view: OwnerView, vault?: VaultStatus) {
   const panel = element('section', '', 'card lock-card');
   const heading = element('h1', copy.your);
   panel.append(ownerIcon('lock'), heading, element('p', copy.locked));
-  if (desktop) panel.append(actions(button(copy.unlock, async () => {
-    if (!view.report(await ownerMessage({ action: 'native-unlock' }))) return;
-    unlocked = true;
-    await view.reload();
-  }, true)));
+  if (desktop) {
+    const buttonControl = button(copy.unlock, async () => {
+      if (!view.report(await ownerMessage({ action: 'native-unlock' }))) return;
+      unlocked = true;
+      await view.reload();
+    }, true);
+    buttonControl.autofocus = true;
+    const controls = actions(buttonControl);
+    controls.classList.add('unlock-methods');
+    panel.append(controls);
+  }
   else panel.append(...vaultUnlockControls({ ...view, stage: panel }, () => openSettings('unlockMethods', false), vault));
   return panel;
 }
@@ -189,12 +188,9 @@ async function render() {
   document.documentElement.lang = view.language;
   document.title = unlocked && current === 'settings' ? `${copy.settings} — bleib` : 'bleib';
   app.classList.toggle('owner-unlocked', unlocked && vault?.phase !== 'recovery');
-  app.classList.remove('owner-window');
-  const header = element('header', '', 'app-header');
+  app.classList.remove('owner-window', 'lock-screen');
   flash = element('div', '', 'status-banner');
   info = alert();
-  const logo = brand();
-  header.append(logo);
   if (!unlocked) {
     const settingUp = vault?.phase === 'new' || vault?.phase === 'storage_lost';
     const passkeyOffered = vault?.phase === 'new' && await offerPasskey();
@@ -202,7 +198,9 @@ async function render() {
     const panel = settingUp
       ? welcome(view, vault.phase === 'storage_lost', passkeyOffered, kit => { recoveryKit = kit; void render(); })
       : unlockCard(view, vault);
-    app.replaceChildren(...(settingUp ? [] : [header]), info, flash, panel);
+    app.classList.toggle('lock-screen', !settingUp);
+    app.replaceChildren(info, flash, panel);
+    if (!settingUp) panel.querySelector<HTMLElement>('[autofocus]')?.focus({ preventScroll: true });
     if (result && result.state !== 'owner_ok') view.report(result);
     return;
   }
