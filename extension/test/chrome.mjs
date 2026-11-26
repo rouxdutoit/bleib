@@ -238,7 +238,14 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     const sitePanel = await browser.context.newPage();
     await sitePanel.goto(base + '/popup.html');
     await sitePanel.setViewportSize({ width: 344, height: 600 });
-    await sitePanel.locator('summary').filter({ hasText: i ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI' }).click();
+    const sites = sitePanel.getByRole('button', { name: i ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI', exact: true });
+    assert.equal(await sitePanel.locator('details, summary').count(), 0);
+    assert.equal(await sites.getAttribute('aria-expanded'), 'false');
+    await sites.press('Enter');
+    assert.equal(await sites.getAttribute('aria-expanded'), 'true');
+    await sites.press('Space');
+    assert.equal(await sites.getAttribute('aria-expanded'), 'false');
+    await sites.click();
     await sitePanel.getByRole('button', { name: 'ChatGPT', exact: true }).click();
     await sitePanel.getByRole('button', { name: i ? 'Zugriff erlauben' : 'Allow access', exact: true }).waitFor();
     checkPopup(await sitePanel.evaluate(popupMetrics));

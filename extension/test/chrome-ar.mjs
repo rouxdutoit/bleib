@@ -212,7 +212,7 @@ export async function checkNativeSitePrompts(dist, output, waitFor, driver) {
     await state.locator('.owner-nav').waitFor();
     const panel = await browser.context.newPage();
     await panel.goto(base + '/popup.html');
-    await panel.locator('summary').filter({ hasText: 'Use bleib with an AI' }).click();
+    await panel.getByRole('button', { name: 'Use bleib with an AI', exact: true }).click();
     let grants = [];
     const act = async (provider, decision) => {
       await panel.bringToFront();

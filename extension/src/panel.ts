@@ -1,4 +1,4 @@
-import { siteAccessView } from './site-access-view';
+import { siteAccessPopup, siteAccessView } from './site-access-view';
 import { watchToolbarAppearance } from './toolbar-appearance';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { field, input, searchField } from './ui/forms';
@@ -95,7 +95,7 @@ async function popup(initialized: boolean, unlocked: boolean) {
   const search = unlocked ? memorySearch(output) : undefined;
   const module = card(title, ...(search ? [search.root] : []), output, list);
   module.classList.add('glass');
-  if (!FIXTURE_ORIGIN && initialized) module.append(siteAccessView(language, true));
+  if (!FIXTURE_ORIGIN && initialized) list.append(...siteAccessPopup(language));
   app.append(module);
   search?.control.focus();
   performance.mark('bleib-popup-interactive');
