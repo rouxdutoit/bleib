@@ -1,0 +1,7 @@
+# bleib extension changelog
+
+## 0.9.0 · 26 November 2026
+
+First browser pilot build for Chrome and Firefox. Set up an encrypted wallet, bring in memories from ChatGPT, Claude or Gemini, save everyday details, review suggestions in drafts and see a receipt for each share. The before-you-send check can flag likely secrets in a draft. Save an encrypted backup and recovery kit to restore in another browser profile.
+
+The project uses `0.9.x` for pilot builds. Bump the patch version in `extension/package.json` and its lockfile on each distributed update, and add an entry here. Both manifests and archive names take the version from `extension/package.json`. Use `1.0.0` for the first public release after acceptance, and keep store versions increasing.

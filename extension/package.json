@@ -1,6 +1,6 @@
 {
   "name": "bleib-browser-extension",
-  "version": "0.1.0",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -19,14 +19,17 @@
     "test:model": "BLEIB_MINILM=1 npm run build && node test/model.mjs",
     "design:icons": "node preview/generate-icons.mjs",
     "design:tokens": "node test/design-tokens.mjs",
-    "test:design": "node test/gallery.mjs"
+    "test:design": "node test/gallery.mjs",
+    "package": "node package.mjs",
+    "test:package": "python3 tools/store-archives.py --check"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
     "@types/chrome": "0.3.7",
     "esbuild": "0.28.2",
     "playwright": "1.65.1",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "web-ext": "10.8.0"
   },
   "dependencies": {
     "argon2-browser": "1.18.0",

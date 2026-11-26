@@ -1,9 +1,12 @@
-import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import { resolve } from 'node:path';
 
 const sites = ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*'];
 const sizes = [16, 19, 32, 38, 48, 96, 128];
+const { version } = JSON.parse(await readFile('package.json', 'utf8'));
+const pilotKey = (await readFile('assets/chrome-pilot-key.txt', 'utf8')).trim();
+const release = process.argv.includes('--release');
 const icons = Object.fromEntries(sizes.map(size => [size, `icons/${size}.png`]));
 const themeIcons = sizes.map(size => ({ size, light: `icons/${size}-light.png`, dark: icons[size] }));
 const favicon = '<link rel="icon" href="icons/32.png" sizes="32x32"><link rel="icon" href="icons/32-light.png" sizes="32x32" media="(prefers-color-scheme: dark)">';
@@ -14,12 +17,12 @@ async function browser(target, folder, fixtureOrigin = '') {
   await rm(outdir, { recursive: true, force: true });
   await mkdir(`${outdir}/icons`, { recursive: true });
   const matches = fixtureOrigin ? ['http://127.0.0.1/*'] : sites;
-  const miniLM = target === 'chrome' && process.env.BLEIB_MINILM === '1';
+  const miniLM = !release && target === 'chrome' && process.env.BLEIB_MINILM === '1';
   const gallery = folder === 'ui-dev';
-  const nano = target === 'chrome' && process.env.BLEIB_NANO === '1';
+  const nano = !release && target === 'chrome' && process.env.BLEIB_NANO === '1';
   const policy = csp.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self';");
   const manifest = {
-    manifest_version: 3, name: 'bleib', version: '0.1.0',
+    manifest_version: 3, name: 'bleib', version,
     default_locale: 'en',
     description: '__MSG_extensionDescription__',
     permissions: ['storage', 'scripting', 'unlimitedStorage', 'downloads', ...(target === 'chrome' ? ['alarms'] : [])], ...(fixtureOrigin ? { host_permissions: matches } : { optional_host_permissions: matches }),
@@ -38,7 +41,7 @@ async function browser(target, folder, fixtureOrigin = '') {
           'locationInfo', 'healthInfo', 'financialAndPaymentInfo', 'authenticationInfo',
         ] },
       } },
-    } : { background: { service_worker: 'background.js' }, minimum_chrome_version: '116' }),
+    } : { background: { service_worker: 'background.js' }, minimum_chrome_version: '116', ...(!fixtureOrigin ? { key: pilotKey } : {}) }),
   };
   await build({
     entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts', 'src/vault-proof-worker.ts', ...(gallery ? ['src/ui/gallery.ts'] : [])],
@@ -69,7 +72,7 @@ async function browser(target, folder, fixtureOrigin = '') {
     writeFile(`${outdir}/manifest.json`, JSON.stringify(manifest, null, 2) + '\n'),
     cp('node_modules/argon2-browser/LICENSE', `${outdir}/LICENSE-argon2-browser`),
     cp('assets/LICENSE-argon2-reference', `${outdir}/LICENSE-argon2-reference`),
-    cp('picker', `${outdir}/picker`, { recursive: true }),
+    cp('picker', `${outdir}/picker`, { recursive: true, filter: path => !release || !path.endsWith('/README.md') }),
     cp('assets/fonts', `${outdir}/fonts`, { recursive: true }),
     cp('src/ui/design.css', `${outdir}/design.css`),
     cp('src/owner-icons', `${outdir}/owner-icons`, { recursive: true }),
@@ -82,7 +85,9 @@ async function browser(target, folder, fixtureOrigin = '') {
   ]);
 }
 
-if (process.env.BLEIB_DESKTOP_OWNER) {
+if (release) {
+  await Promise.all([browser('chrome', 'chrome'), browser('firefox', 'firefox')]);
+} else if (process.env.BLEIB_DESKTOP_OWNER) {
   const owner = 'dist/desktop-owner';
   await mkdir(owner, { recursive: true });
   await Promise.all(['owner.html', 'design.css', 'fonts', 'owner-icons', 'icons'].map(name =>
