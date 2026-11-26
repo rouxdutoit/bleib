@@ -308,7 +308,6 @@ async function authenticator(page, cdp, prf = true) {
 
 async function passkey(page, cdp) {
   await authenticator(page, cdp);
-  await page.locator('nav').getByRole('button', { name: 'Settings' }).click();
   await page.locator('nav').getByRole('button', { name: 'Settings', exact: true }).click();
   await page.locator('[data-settings-link="unlockMethods"]').click();
   await page.getByRole('button', { name: 'Set up a passkey', exact: true }).click();
@@ -670,7 +669,8 @@ async function passkeyOwnerActions(flow) {
   await dialog.getByRole('button', { name: 'Remove passphrase', exact: true }).click();
   await dialog.getByRole('button', { name: 'Passphrase removed', exact: true }).waitFor();
   await page.keyboard.press('Escape');
-  await page.getByText('Passkey', { exact: true }).waitFor();
+  await page.locator('[data-settings-pane="unlockMethods"] .group-rows li').first()
+    .getByText('Passkey', { exact: true }).waitFor();
   cases += 2;
 
   await page.getByRole('button', { name: 'Lock', exact: true }).click();
