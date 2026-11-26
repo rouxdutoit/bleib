@@ -25,3 +25,14 @@ Claude reviewed every blueprint against its Apple original. The Apple models are
    - **Consent:** the first share with each AI asks, and sensitive kinds always ask.
    - **Permissions:** each AI's site access is requested when it's needed.
    - **Firefox:** passphrase first.
+
+## Added 26 Nov, after the founder saw run AV (verbatim, angry)
+
+6. **Every bleib notification is the website's bleib card, exactly.** "This is not how we show the notifications in the browser??? We have the notifications as we have on the website???" The card is `site/src/components/BleibCard.astro` in `/home/roux/Documents/bleib`:
+   - **container:** fill background, radius 14, padding 10 / 10 / 10 / 12, gap 8;
+   - **header:** the bleib mark in its 22 px app tile, then the title in the footnote style and secondary colour ("Saved to bleib" / "In bleib gespeichert", "Added from bleib", …);
+   - **pills:** one per detail, with its 14 px symbol, weight 500, on the cell colour, fully rounded;
+   - **undo:** removable pills end in the small ×. Tapping × takes that detail out again, and that **is** the undo. No separate big Undo button.
+
+   Use this one component for every notification and card bleib shows: in ChatGPT, Claude and Gemini (Added, Saved, Save to bleib?, receipts), as the reply in "Tell bleib", and in the owner window wherever a save or add is confirmed. Where a card needs a decision ("Save to bleib?"), add only our site buttons below the pills, never another layout. The human-voice success line (decision 4) may replace the title text, but the card stays the same. Add a design check that every notification is this component at the site's computed geometry.
+7. **Switches in the desktop window are too big.** "The toggle is so much bigger than the rest??? Is this how apple has it?" No. 51 × 31 is the iPhone size, which goes with iOS's 17 pt text. On the Mac, System Settings uses a smaller switch scaled to its 13 pt rows. Keep the site's switch look exactly (white knob, shadow, green, motion) but size it to the macOS control size for 13/16 rows. Derive the size from the macOS System Settings switch relative to its row text in Apple's public macOS 27 screenshots, and document the measurement. Keep the 51 × 31 iOS size only where the surface uses iOS-sized type (e.g. a 360 px layout, if Apple would). Add the size to the design file and a check that switch height matches the row's control size.
