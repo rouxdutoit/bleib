@@ -29,7 +29,11 @@ function menuItem(entry: Entry, dismiss: () => void, sub: (items: Entry[]) => vo
   control.setAttribute('role', entry.checked === undefined ? 'menuitem' : 'menuitemradio');
   if (entry.checked !== undefined) control.setAttribute('aria-checked', String(entry.checked));
   const image = element('span', '', 'menu-icon');
-  if (entry.symbol) image.append(materialSymbol(entry.symbol));
+  if (entry.symbol) {
+    const glyph = materialSymbol(entry.symbol);
+    glyph.classList.add('symbol');
+    image.append(glyph);
+  }
   const check = element('span', entry.checked ? '✓' : '', 'menu-check');
   check.setAttribute('aria-hidden', 'true');
   control.append(check, image, element('span', entry.label, 'menu-label'));

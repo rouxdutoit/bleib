@@ -99,10 +99,18 @@ async function setupMenu(owner, prefix, german) {
   await menu.waitFor();
   const anchor = await trigger.boundingBox();
   const bounds = await menu.boundingBox();
+  const primary = await owner.locator('.setup-actions > .primary').boundingBox();
+  assert.ok(Math.abs(anchor.y + anchor.height / 2 - primary.y - primary.height / 2) <= 0.5,
+    'Both Setup Assistant actions share the same centre line');
   assert.ok(bounds.width >= anchor.width && Math.abs(bounds.x - anchor.x) < 1 && bounds.y >= anchor.y + anchor.height,
     JSON.stringify({ bounds, anchor }));
   assert.equal(await menu.evaluate(node => getComputedStyle(node).outlineStyle), 'none');
-  assert.equal(await menu.locator('button svg').count(), 2);
+  for (const symbol of ['key', 'settings_backup_restore']) {
+    const glyph = menu.locator(`svg[data-symbol="${symbol}"]`);
+    assert.equal(await glyph.isVisible(), true);
+    const size = await glyph.boundingBox();
+    assert.deepEqual([size.width, size.height], [14, 14]);
+  }
   await ownerPictures(owner, prefix, 'other-options');
   await owner.keyboard.press('Escape');
 }

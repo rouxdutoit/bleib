@@ -78,7 +78,7 @@
   --alert-width: 25rem;
   --proof-width: 28rem;
   --setup-height: 25rem;
-  --setup-footer-primary: 13.5rem;
+  --setup-footer-primary: 13rem;
   --setup-content-gap: var(--section-gap);
   --menu-width: 9rem;
   --app-icon: 4.5rem;
@@ -1200,6 +1200,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .setup-title h1 { font: inherit; letter-spacing: inherit; }
 .setup-actions { display: flex; justify-content: space-between; flex-wrap: wrap; }
 .setup-actions > .primary:last-child { margin-inline-start: auto; }
+@media (min-width: 45em) {
+  .setup-flow .setup-actions { flex-wrap: nowrap; }
+}
 .owner :is(.setup-flow p, .recovery-explanation) { font: var(--type-instructions); letter-spacing: var(--track-instructions); }
 
 .owner dialog.alert-panel { max-inline-size: var(--alert-width); }

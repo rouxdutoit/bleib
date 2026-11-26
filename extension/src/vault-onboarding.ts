@@ -94,7 +94,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean,
   const restore = () => display(copy.restore, copy.restoreHelp, restoreForm(view, back));
   const alternatives = menuButton(copy.otherOptions, [
     ...(passkeyOffered ? [{ label: copy.usePassphrase, symbol: 'key' as const, run: () => choosePhrase() }] : []),
-    { label: copy.restore, symbol: 'history_toggle_off', run: restore },
+    { label: copy.restore, symbol: 'settings_backup_restore', run: restore },
   ]);
   function choosePhrase(failed = false) {
     const form = withPhrase(copy.create, proof => [field(view.copy.passphrase, proof)], async passphrase => {

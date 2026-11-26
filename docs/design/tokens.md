@@ -73,7 +73,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--alert-width` | `25rem` |
 | `--proof-width` | `28rem` |
 | `--setup-height` | `25rem` |
-| `--setup-footer-primary` | `13.5rem` |
+| `--setup-footer-primary` | `13rem` |
 | `--setup-content-gap` | `var(--section-gap)` |
 | `--menu-width` | `9rem` |
 | `--app-icon` | `4.5rem` |
