@@ -1,6 +1,7 @@
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import { resolve } from 'node:path';
+import { graniteBundle, packageGranite } from './granite-build.mjs';
 
 const sites = ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*'];
 const sizes = [16, 19, 32, 38, 48, 96, 128];
@@ -8,15 +9,20 @@ const icons = Object.fromEntries(sizes.map(size => [size, `icons/${size}.png`]))
 const themeIcons = sizes.map(size => ({ size, light: `icons/${size}-light.png`, dark: icons[size] }));
 const favicon = '<link rel="icon" href="icons/32.png" sizes="32x32"><link rel="icon" href="icons/32-light.png" sizes="32x32" media="(prefers-color-scheme: dark)">';
 const csp = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const granite = process.env.BLEIB_DESKTOP_OWNER || process.env.BLEIB_PREVIEW === '1' ||
+  process.env.BLEIB_FIXTURE_SUITE === 'firefox' ? undefined : await graniteBundle();
+const modelDefines = model => ({
+  GRANITE_ENABLED: JSON.stringify(Boolean(model)),
+  GRANITE_FLOORS: JSON.stringify(model?.floors ?? []),
+});
 
 async function browser(target, folder, fixtureOrigin = '') {
   const outdir = `dist/${folder}`;
   await rm(outdir, { recursive: true, force: true });
   await mkdir(`${outdir}/icons`, { recursive: true });
   const matches = fixtureOrigin ? ['http://127.0.0.1/*'] : sites;
-  const miniLM = target === 'chrome' && process.env.BLEIB_MINILM === '1';
+  const model = target === 'chrome' ? granite : undefined;
   const gallery = folder === 'ui-dev';
-  const nano = target === 'chrome' && process.env.BLEIB_NANO === '1';
   const policy = csp.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self';");
   const manifest = {
     manifest_version: 3, name: 'bleib', version: '0.1.0',
@@ -43,20 +49,10 @@ async function browser(target, folder, fixtureOrigin = '') {
   await build({
     entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts', 'src/vault-proof-worker.ts', ...(gallery ? ['src/ui/gallery.ts'] : [])],
     bundle: true, minify: true, keepNames: true, format: 'iife', target: ['chrome116', 'firefox140'], outdir,
-    define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin), FIREFOX: JSON.stringify(target === 'firefox'), MINILM_ENABLED: JSON.stringify(miniLM), NANO_ENABLED: JSON.stringify(nano) },
+    define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin), FIREFOX: JSON.stringify(target === 'firefox'), ...modelDefines(model) },
     loader: { '.css': 'text', '.svg': 'text', '.woff2': 'binary', '.wasm': 'binary' },
   });
-  if (miniLM) {
-    await build({ entryPoints: ['src/picker-worker.ts'], bundle: true, format: 'esm', target: 'chrome116', outdir });
-    const assets = `${outdir}/picker/minilm`;
-    await mkdir(assets, { recursive: true });
-    await Promise.all([
-      ...['encoder.onnx.gz', 'save-int8.onnx', 'request-int8.onnx', 'tokenizer.json', 'tokenizer_config.json',
-        'LICENSE-APACHE', 'LICENSE-ONNXRUNTIME', 'NOTICE', 'SHA256SUMS'].map(name => cp(`../wallet/picker/${name}`, `${assets}/${name}`)),
-      ...['ort-wasm-simd-threaded.wasm', 'ort-wasm-simd-threaded.mjs'].map(name =>
-        cp(`node_modules/onnxruntime-web/dist/${name}`, `${assets}/${name}`)),
-    ]);
-  }
+  if (model) await packageGranite(outdir, model);
   for (const [locale, shortcut, description] of [
     ['en', 'Add suggested details', 'Your memory for ChatGPT, Claude and Gemini. Private, on your device, shared with your OK.'],
     ['de', 'Vorgeschlagene Angaben hinzufügen', 'Dein Gedächtnis für ChatGPT, Claude und Gemini. Privat auf deinem Gerät. Du entscheidest, was du teilst.'],
@@ -90,7 +86,7 @@ if (process.env.BLEIB_DESKTOP_OWNER) {
   await build({
     entryPoints: ['src/owner.ts'], bundle: true, minifySyntax: true, format: 'iife', target: 'es2022',
     loader: { '.svg': 'text' },
-    outfile: 'dist/desktop-owner/owner.js', define: { FIXTURE_ORIGIN: '""', FIREFOX: 'true', MINILM_ENABLED: 'false', NANO_ENABLED: 'false' },
+    outfile: 'dist/desktop-owner/owner.js', define: { FIXTURE_ORIGIN: '""', FIREFOX: 'true', ...modelDefines() },
     plugins: [{ name: 'desktop-owner-bridge', setup(plugin) {
       plugin.onResolve({ filter: /^\.\/owner-transport$/ }, () => ({ path: resolve('src/desktop-transport.ts') }));
     } }],

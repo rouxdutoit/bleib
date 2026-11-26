@@ -1,29 +1,19 @@
-import { env, InferenceSession, Tensor } from 'onnxruntime-web/wasm';
-import { openMiniLMEngine } from '../../wallet/src/minilm-engine';
-import type { Language } from '../../wallet/src/slots';
+import { openGranite } from './granite-engine';
+import { modelScores, type ModelReply, type ModelRequest } from './model-messages';
 
-const model = (name: string) => new URL(`picker/minilm/${name}`, location.href).href;
-env.wasm.numThreads = 1;
-env.wasm.proxy = false;
-env.wasm.wasmPaths = { wasm: model('ort-wasm-simd-threaded.wasm'), mjs: model('ort-wasm-simd-threaded.mjs') };
-env.logLevel = 'error';
+const send = (message: ModelReply) => postMessage(message);
 
-async function asset(name: string) {
-  const compressed = name === 'encoder.onnx';
-  const response = await fetch(model(compressed ? name + '.gz' : name));
-  if (!response.ok) throw new Error('Bundled model asset unavailable');
-  if (!compressed) return new Uint8Array(await response.arrayBuffer());
-  return new Uint8Array(await new Response(response.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+async function start() {
+  try {
+    const picker = await openGranite(new URL('picker/granite/', location.href));
+    await picker.warm();
+    globalThis.addEventListener('message', async ({ data }: MessageEvent<Extract<ModelRequest, { task: 'score' }>>) => {
+      const { id, text, mode } = data;
+      try { send({ id, scores: modelScores(await picker.score(mode, text)) }); }
+      catch { send({ id }); }
+    });
+    send({ ready: true });
+  } catch { send({ ready: false }); }
 }
 
-const ready = openMiniLMEngine({ InferenceSession, Tensor }, asset, { executionProviders: ['wasm'] }).then(async picker => {
-  await picker.needs('Plan a weekend in Lisbon', 'en');
-  return picker;
-});
-void ready.then(() => postMessage({ ready: true }), () => postMessage({ ready: false }));
-
-globalThis.addEventListener('message', async (event: MessageEvent<{ id: number; draft: string; language: Language }>) => {
-  const { id, draft, language } = event.data;
-  try { postMessage({ id, scores: await (await ready).needs(draft, language) }); }
-  catch { postMessage({ id }); }
-});
+void start();

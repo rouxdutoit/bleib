@@ -11,13 +11,14 @@ import { saveKit } from './vault-files';
 import { button, element, link } from './ui/elements';
 import { memorySettingsUrl, memorySteps } from './memory-guide';
 import { dialog, doneAction, kindLabel, type OwnerView } from './owner-controls';
-import { alert } from './ui/forms';
+import { alert, input, switchField } from './ui/forms';
 import { chevron, disclosureRow, formGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { deleteEverything } from './owner-memories';
 import { ais } from './owner-sharing';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { providers, sites } from './providers';
 import { siteAccessView } from './site-access-view';
+import { setSmarterSuggestions, smarterSuggestions } from './model-host';
 
 const panes = ['suggestions', 'backup', 'export', 'providerMemory', 'unlockMethods', 'chatAccess', 'defaults', 'ais'] as const;
 export type SettingsPane = typeof panes[number];
@@ -145,6 +146,25 @@ function defaultsForm(view: OwnerView, defaults: Defaults, title: string) {
   }));
 }
 
+function smarterSuggestionsRow(view: OwnerView) {
+  const { language } = view;
+  const label = words(language, 'Smarter suggestions', 'Passendere Vorschläge');
+  const explanation = words(language,
+    'Uses Granite on your device with 8 GB of RAM or more and switches to the built-in picker if startup takes over 4 seconds.',
+    'Granite läuft auf deinem Gerät ab 8 GB RAM. Dauert der Start länger als 4 Sekunden, übernimmt die eingebaute Auswahl.');
+  const toggle = input('', 'checkbox');
+  const description = textPair(label, explanation);
+  const detail = description.querySelector('.secondary')!;
+  detail.id = 'smarter-suggestions-explanation';
+  toggle.setAttribute('aria-describedby', detail.id);
+  toggle.checked = smarterSuggestions();
+  toggle.addEventListener('change', () => {
+    try { setSmarterSuggestions(toggle.checked); }
+    catch { toggle.checked = !toggle.checked; view.report({ state: 'unavailable' }); }
+  });
+  return [description, switchField(label, toggle, false)] as const;
+}
+
 async function contents(view: OwnerView, pane: SettingsPane, vault?: VaultStatus): Promise<HTMLElement[]> {
   const { copy, language } = view;
   switch (pane) {
@@ -160,7 +180,10 @@ async function contents(view: OwnerView, pane: SettingsPane, vault?: VaultStatus
           return { body: [output], subtitle: copy.learningExplain, primary: confirm };
         });
       });
-      return [formGroup(copy.learning, [[textPair(copy.learningExplain), reset]])];
+      const learning = formGroup(copy.learning, [[textPair(copy.learningExplain), reset]]);
+      return GRANITE_ENABLED
+        ? [formGroup(words(language, 'On-device model', 'Modell auf deinem Gerät'), [smarterSuggestionsRow(view)]), learning]
+        : [learning];
     }
     case 'backup': return backupForm(view, vault);
     case 'export': return [formGroup(copy.exportLabel, [[textPair(copy.exportExplain),

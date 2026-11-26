@@ -2,7 +2,7 @@ import { activeMemory, availableToProvider } from './memory.js';
 import type { Ask, Entry, Preview } from './domain.js';
 import type { JournalStore as Store } from './journal.js';
 import { browserFactParts, browserFactSensitive, draftProjection, noPersonalDetails, projectBrowser, type BrowserSite } from './browser-memory.js';
-import { pickerAbstains, rankedNeeds, type SlotScore } from './picker.js';
+import { pickerAbstains, rankedNeeds, type SlotScore, type SuggestionScores } from './picker.js';
 import { isSlot, type Slot } from './slots.js';
 
 function privacyFromProjection(projection: Preview) {
@@ -25,14 +25,17 @@ export async function alwaysAddCandidate(store: Store, entry: Entry, now: number
   if (preview.content) return { entry, body };
 }
 
-export async function suggestBrowser(store: Store, ask: Ask, now: number, scores?: SlotScore[], usePins = false, pinFor = (entry: Entry): boolean | undefined => entry.alwaysAdd, site?: BrowserSite) {
+export async function suggestBrowser(store: Store, ask: Ask, now: number, prediction?: SlotScore[] | SuggestionScores, usePins = false, pinFor = (entry: Entry): boolean | undefined => entry.alwaysAdd, site?: BrowserSite) {
   const question = ask.question ?? '';
   if (pickerAbstains(question) || noPersonalDetails.test(question) || sendPrivate.test(question)) {
     return { projection: draftProjection({ content: '', entries: [], releasedKinds: [], sensitiveKinds: [] }), privateEntries: new Set<string>(), scored: [], pinned: new Set<string>() };
   }
   const established = weekend.test(question) ? ['travel.seat', 'food.diet'] as const
     : dinner.test(question) ? ['food.diet', 'food.servings'] as const : [];
-  const slots = new Set(established.length ? established : scores?.filter(({ score }) => score >= 0.44).map(({ slot }) => slot));
+  const model = Array.isArray(prediction) ? undefined : prediction;
+  const scores = Array.isArray(prediction) ? prediction : model?.scores;
+  const floor = model ? Math.min(...model.floors) : 0.44;
+  const slots = new Set(established.length ? established : scores?.filter(({ score }) => score >= floor).map(({ slot }) => slot));
   const pins: Candidate[] = [];
   const available = new Map<Slot, Candidate | null>();
   for (const entry of store.entries.values()) {
@@ -63,10 +66,11 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, scores
   }
   const eligible = new Set([...available].flatMap(([slot, item]) => item ? [slot] : []));
   const picks = established.length ? established.filter(slot => eligible.has(slot)).map(slot => ({ slot, score: 0 }))
-    : rankedNeeds(scores ?? [], eligible);
+    : rankedNeeds(scores ?? [], eligible, model?.floors);
   const candidates = [...pins, ...picks.map(({ slot }) => available.get(slot)!)];
   const result = renderSuggestions(candidates, store, ask, pinned);
-  return { ...result, pinned, scored: picks.filter(({ score, slot }) =>
+  // The optional profile is qualified for suggestions only. Keep its scores out of automatic decisions and learning.
+  return { ...result, pinned, scored: model ? [] : picks.filter(({ score, slot }) =>
     score > 0 && result.projection.entries.some(ref => ref.id === available.get(slot)?.entry.id)) };
 }
 

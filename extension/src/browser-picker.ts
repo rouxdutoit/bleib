@@ -1,7 +1,7 @@
 import { pickerAbstains, type Picker } from '../../wallet/src/picker';
 import { slots } from '../../wallet/src/slots';
 import { sha256 } from '../../wallet/src/primitives';
-import { deviceNeeds } from './model-client';
+import { deviceScores } from './model-client';
 
 const dimensions = 8192;
 const checksums = {
@@ -72,14 +72,18 @@ export async function openPicker(): Promise<Picker> {
   const needs = await load('request');
   let save: ReturnType<typeof load> | undefined;
   return {
-    async needs(text, language) {
-      if ((MINILM_ENABLED || NANO_ENABLED) && text.trim() && !pickerAbstains(text)) {
-        const matches = await deviceNeeds(text, language);
-        if (matches) return matches;
-      }
-      return needs(text);
-    },
+    async needs(text) { return needs(text); },
+    ...(GRANITE_ENABLED ? {
+      async suggestions(text: string) {
+        const scores = await deviceScores(text, 'request');
+        if (scores) return { scores, floors: GRANITE_FLOORS };
+      },
+    } : {}),
     async memory(text) {
+      if (GRANITE_ENABLED) {
+        const scores = await deviceScores(text, 'save');
+        if (scores) return scores;
+      }
       save ??= load('save');
       return (await save)(text);
     },

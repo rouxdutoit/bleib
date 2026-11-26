@@ -2,8 +2,11 @@ import { assessFact } from './local-memory.js';
 import type { Language, Slot } from './slots.js';
 
 export type SlotScore = { slot: Slot; score: number };
+export type RankFloors = readonly [number, number];
+export type SuggestionScores = { scores: SlotScore[]; floors: RankFloors };
 export interface Picker {
   needs(draft: string, lang: Language): Promise<SlotScore[]>;
+  suggestions?(draft: string, lang: Language): Promise<SuggestionScores | undefined>;
   memory?(statement: string): Promise<SlotScore[]>;
 }
 
@@ -48,9 +51,9 @@ export async function memorySlot(text: string, picker?: Picker): Promise<Slot | 
   return first && first.score >= 0.55 && first.score - (second?.score ?? 0) >= 0.15 ? first.slot : 'unclassified';
 }
 
-export function rankedNeeds(scores: SlotScore[], available: ReadonlySet<Slot>) {
+export function rankedNeeds(scores: SlotScore[], available: ReadonlySet<Slot>, floors: RankFloors = [0.44, 0.98]) {
   return scores.filter(({ slot }) => available.has(slot)).slice(0, 2)
-    .filter(({ score }, index) => score >= (index === 0 ? 0.44 : 0.98));
+    .filter(({ score }, index) => score >= floors[index === 0 ? 0 : 1]);
 }
 
 export class LocalPicker {
