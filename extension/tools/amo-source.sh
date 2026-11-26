@@ -9,9 +9,9 @@ mkdir -p "$(dirname "$out")"
 
 git archive --format=zip --output="$out" \
   --add-virtual-file="README.md:Firefox build and review instructions are in extension/store/AMO-SOURCE.md. Source commit: $candidate" \
-  "$candidate" LICENSE LICENSE-APACHE \
+  "$candidate" LICENSE LICENSE-APACHE brand/bleib-lockup-current.svg \
   extension/README.md extension/CHANGELOG.md extension/assets extension/picker extension/src \
-  extension/build.mjs extension/package.mjs extension/package.json extension/package-lock.json \
+  extension/build.mjs extension/granite-build.mjs extension/package.mjs extension/package.json extension/package-lock.json \
   extension/tools/store-archives.py extension/store/AMO-SOURCE.md extension/store/AMO-EN.md extension/store/AMO-DE.md \
   wallet/LICENSE wallet/src wallet/package.json wallet/package-lock.json
 

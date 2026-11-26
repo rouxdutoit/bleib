@@ -298,7 +298,7 @@ test('Edge listings and artwork meet Partner Center upload limits', async () => 
     assert.ok(keywords.join(' ').split(/\s+/u).length <= 21);
   }
   const images = [
-    ['edge/logo-300.png', 300, 300], ['art/promo-small.png', 440, 280], ['art/promo-marquee.png', 1400, 560],
+    ['edge/logo-300.png', 300, 300], ['art/promo-small-440x280.png', 440, 280], ['art/promo-large-1400x560.png', 1400, 560],
   ];
   for (const locale of ['en', 'de']) {
     for (const screenshot of ['01-wallet', '02-import', '03-add', '04-before-you-send', '05-backup']) {

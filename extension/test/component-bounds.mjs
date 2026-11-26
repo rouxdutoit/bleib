@@ -16,7 +16,8 @@ export function componentBounds(surface = document.body) {
   };
   for (const icon of [...surface.querySelectorAll('svg, img.provider-icon')].filter(live)) {
     const box = icon.getBoundingClientRect();
-    const token = icon.matches('.pill-remove .button-icon') ? '--bleib-card-remove-symbol' :
+    const token = icon.matches('.brand-lockup') ? '--brand-lockup-width' :
+      icon.matches('.pill-remove .button-icon') ? '--bleib-card-remove-symbol' :
       icon.matches('.button-icon') ? '--button-icon-size' :
       icon.matches('.composer-send svg') ? '--composer-icon' :
       icon.matches('.search-field .owner-icon') ? '--search-glyph' :
@@ -29,7 +30,7 @@ export function componentBounds(surface = document.body) {
       icon.matches('.pill .symbol') ? '--memory-pill-icon' :
       icon.matches('.owner-icon') ? '--owner-glyph' : '--symbol-size';
     const size = cap(icon, token);
-    const maxHeight = icon.matches('.brand-mark') ? size * 90 / 80 : size;
+    const maxHeight = icon.matches('.brand-lockup') ? cap(icon, '--brand-lockup-height') : icon.matches('.brand-mark') ? size * 90 / 80 : size;
     if (icon.matches('.search-field .owner-icon') && (Math.abs(box.width - size) > 0.5 || Math.abs(box.height - size) > 0.5)) {
       issues.push(`${label(icon)} must fill its search glyph token`);
     }
@@ -53,6 +54,13 @@ export function componentBounds(surface = document.body) {
     }
     for (const row of [...surface.querySelectorAll('.module-list > button')].filter(live)) {
       if (getComputedStyle(row).backdropFilter !== 'none') issues.push(`${label(row)} blurs the action popup`);
+    }
+  }
+  for (const heading of surface.querySelectorAll('h1, .owner-logo')) {
+    if (heading.textContent.trim() === 'bleib') issues.push('Use the outlined bleib lockup for brand headings');
+    const lockup = heading.querySelector('.brand-lockup');
+    if (lockup && (lockup.getAttribute('aria-label') !== 'bleib' || lockup.querySelector('text') || lockup.querySelectorAll('path').length !== 6)) {
+      issues.push('The bleib lockup must use the accessible outlined brand asset');
     }
   }
   return issues;

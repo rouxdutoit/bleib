@@ -239,6 +239,9 @@
   --health: #ff2d55;
   --bleib: #f6e79a;
   --brand-ink: #0a0a0a;
+  --brand-color: var(--brand-ink);
+  --brand-lockup-height: var(--space-6);
+  --brand-lockup-width: calc(var(--space-16) + var(--space-3));
   --control: var(--fill);
   --line: var(--hairline);
   --owner-border: var(--on-card-muted);
@@ -265,6 +268,7 @@
     --tray: #121212;
     --card: #181818;
     --ink: #f5f1e6;
+    --brand-color: var(--bleib);
     --ink-rgb: 245 241 230;
     --on-card-muted: rgb(245 241 230 / 0.66);
     --cell: #1c1c1e;
@@ -528,6 +532,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
   block-size: auto;
   color: var(--ink);
 }
+.brand-lockup { display: block; inline-size: var(--brand-lockup-width); block-size: var(--brand-lockup-height); color: var(--brand-color); }
 .pill, .chip {
   position: relative;
   display: inline-flex;
@@ -591,7 +596,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .memory-steps { margin: 0; padding-inline-start: var(--space-6); }
 .memory-steps li + li { margin-block-start: var(--space-1); }
 .composer-control { position: fixed; inset: var(--anchor-block) auto auto var(--anchor-inline); color: var(--ink); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
-.chat-card > .composer-control { position: static; grid-row: 1; justify-self: start; max-inline-size: 100%; }
+.chat-card > .composer-control { position: static; justify-self: start; max-inline-size: 100%; }
 .chat-tells[data-ask-has-priority] { visibility: hidden; }
 .composer-control .chip { min-block-size: calc(var(--target-accessory) + var(--space-1)); }
 .composer-control .chip:has(.receipt-popover) { padding-block: 0; }
@@ -1161,7 +1166,11 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   inset: max(var(--chat-tell-inset), env(safe-area-inset-top)) max(var(--chat-tell-inset), env(safe-area-inset-right)) auto auto;
   visibility: visible;
 }
-.chat-tells:has(.chat-receipt-tell:popover-open), .composer-control:has(.chat-receipt-tell:popover-open) ~ .chat-tells { visibility: hidden; }
+.chat-tells:has(.chat-receipt-tell:popover-open),
+.composer-control:has(.chat-receipt-tell:popover-open),
+.composer-control:has(.chat-receipt-tell:popover-open) ~ .chat-tells,
+.surface:has(> .chat-card > .composer-control .chat-receipt-tell:popover-open),
+.surface:has(> .chat-card > .composer-control .chat-receipt-tell:popover-open) ~ .chat-tells { visibility: hidden; }
 .receipt-peek { display: grid; gap: var(--bleib-card-gap); }
 .receipt-peek summary { min-block-size: var(--target-accessory); cursor: pointer; }
 .receipt-popover .bleib-card > .quiet-action { justify-self: start; }

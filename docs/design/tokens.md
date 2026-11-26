@@ -227,6 +227,9 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--health` | `#ff2d55`, `#ff375f` |
 | `--bleib` | `#f6e79a` |
 | `--brand-ink` | `#0a0a0a` |
+| `--brand-color` | `var(--brand-ink)`, `var(--bleib)` |
+| `--brand-lockup-height` | `var(--space-6)` |
+| `--brand-lockup-width` | `calc(var(--space-16) + var(--space-3))` |
 | `--control` | `var(--fill)` |
 | `--line` | `var(--hairline)`, `var(--owner-border)` |
 | `--owner-border` | `var(--on-card-muted)` |

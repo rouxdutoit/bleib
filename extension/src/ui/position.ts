@@ -54,7 +54,10 @@ export function placeComposerChip(chip: HTMLElement, home: ShadowRoot, editor?: 
   const bounds = editor && composerFrame(editor).getBoundingClientRect();
   const visible = Boolean(bounds && bounds.bottom > 0 && bounds.top < innerHeight);
   const parent = visible && ask ? ask : home;
-  if (chip.parentNode !== parent) parent.append(chip);
+  if (chip.parentNode !== parent) {
+    if (parent === ask) ask.querySelector(':scope > .chat-title')?.after(chip);
+    else parent.append(chip);
+  }
   chip.hidden = !visible;
   if (!visible || !bounds || ask) return;
   const frame = chip.getBoundingClientRect();

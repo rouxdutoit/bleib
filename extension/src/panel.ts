@@ -5,7 +5,7 @@ import { siteAccessPopup, siteAccessView } from './site-access-view';
 import { watchToolbarAppearance } from './toolbar-appearance';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { field, inlineProgress, input, searchField } from './ui/forms';
-import { mark } from './ui/icons';
+import { brandLockup } from './ui/brand';
 import { notification, ownerIcon, panel as card, rowContent, status, textPair } from './ui/layout';
 import { duration } from './ui/position';
 import { copy, language, statusText } from './copy';
@@ -110,7 +110,7 @@ async function popup(initialized: boolean, unlocked: boolean) {
   const output = element('div', '', 'popup-feedback');
   output.setAttribute('aria-live', 'polite');
   const title = element('h1', '', 'module-title');
-  title.append(mark(), document.createTextNode('bleib'));
+  title.append(brandLockup());
   const list = element('div', '', 'module-list');
   const module = card(title);
   module.classList.add('popup-module');
@@ -186,7 +186,9 @@ async function options() {
     else output.textContent = copy.unavailable;
   });
   app.classList.add('stack');
-  app.append(element('h1', 'bleib'), element('p', copy.optionsDesc),
+  const title = element('h1');
+  title.append(brandLockup());
+  app.append(title, element('p', copy.optionsDesc),
     actions(action('wallet', copy.wallet, output, undefined, true)), output,
     prefs, actions(action('import-start', copy.bring, output), action('access', copy.access, output), withdraw),
     element('p', copy.sharingRules, 'secondary'), ...sites.map(site => memoryGuide(site)));
@@ -228,7 +230,9 @@ async function fill() {
   app.classList.add('stack');
   if (!info.site || !sites.includes(info.site)) {
     output.textContent = statusText(info.state);
-    app.append(card(element('h1', 'bleib'), output, actions(cancel)));
+    const title = element('h1');
+    title.append(brandLockup());
+    app.append(card(title, output, actions(cancel)));
     return;
   }
   const name = providers[info.site as Site].name;
