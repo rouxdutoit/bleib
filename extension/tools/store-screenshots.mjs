@@ -311,7 +311,7 @@ async function warningMoment(context, t, capture) {
     const draft = t('Here’s my test API key: ', 'Hier ist mein Test-API-Schlüssel: ') + key;
     await editor.focus();
     await page.keyboard.insertText(draft);
-    await controls.wait('.draft-warning h2', t('Possible API key', 'Möglicher API-Schlüssel'));
+    await controls.wait('.draft-warning .chat-ask-full-label', t('Possible API key', 'Möglicher API-Schlüssel'));
     assert.equal(await editor.innerText(), draft);
     await expectComposerAsk(page, controls);
     await capture(page, 4, 'ChatGPT');

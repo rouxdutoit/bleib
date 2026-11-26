@@ -653,10 +653,14 @@ async function draftGuard(ai, editor, prefix) {
   const notice = ai.locator('aside:not(.chat-tells) > .chat-card');
   assert.equal(await notice.locator('.primary').count(), 1);
   const keep = byName(ai, t('Send anyway', 'Trotzdem senden'));
-  assert.ok((await keep.boundingBox()).x <= (await replace.boundingBox()).x ||
-    (await keep.boundingBox()).y < (await replace.boundingBox()).y);
   assert.equal(await notice.locator(':scope > .brand-mark').count(), 1);
   const card = await notice.boundingBox();
+  for (const action of [keep, replace]) {
+    const bounds = await action.boundingBox();
+    assert.ok(bounds && bounds.x >= card.x && bounds.x + bounds.width <= card.x + card.width);
+    assert.ok(await action.evaluate(control => control.parentElement.matches('.chat-ask')),
+      'Decision buttons stay outside the scroll area');
+  }
   const send = await ai.locator('#provider-send').boundingBox();
   const disjoint = (a, b) => a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height;
   assert.ok(disjoint(card, frame) && disjoint(card, send));

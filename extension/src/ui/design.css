@@ -526,7 +526,11 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
   display: flex; align-items: center; min-inline-size: 0; gap: var(--chat-ask-gap);
   overflow-x: auto; scrollbar-width: thin; padding: var(--space-1); scroll-padding-inline: var(--space-1);
 }
-.chat-ask-info:empty { display: none; }
+.chat-ask-info:empty, .chat-ask-short-label { display: none; }
+@media (max-width: 400px) {
+  .chat-ask-full-label { display: none; }
+  .chat-ask-short-label { display: inline; }
+}
 .chat-ask-info .bleib-card-pills { flex: none; flex-wrap: nowrap; }
 .chat-ask-info .pill { background: var(--fill); white-space: nowrap; }
 .chat-ask .chat-ask-button, .chat-ask .chat-ask-dismiss {

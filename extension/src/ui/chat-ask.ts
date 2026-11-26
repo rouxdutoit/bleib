@@ -16,11 +16,19 @@ export function chatAsk(label: string, dismissLabel: string, dismiss: Action, vi
   close.classList.add('plain', 'chat-ask-dismiss');
   if (visibleLabel) info.append(heading);
   row.append(mark(), ...(!visibleLabel ? [heading] : []), info, close);
-  return { row, info, close, addAction(control: HTMLButtonElement) { close.before(control); } };
+  return { row, heading, info, close, addAction(control: HTMLButtonElement) { close.before(control); } };
 }
 
 export function askButton(label: string, action: Action, prominent = false) {
   const control = prominent ? button(label, action, true) : quietButton(label, action);
   control.classList.add('chat-ask-button');
   return control;
+}
+
+export function shortAskLabel(node: HTMLElement, short: string) {
+  const full = node.textContent ?? '';
+  const narrow = element('span', short, 'chat-ask-short-label');
+  narrow.setAttribute('aria-hidden', 'true');
+  node.setAttribute('aria-label', full);
+  node.replaceChildren(element('span', full, 'chat-ask-full-label'), narrow);
 }
