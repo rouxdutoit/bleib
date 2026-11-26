@@ -33,7 +33,7 @@ export function componentBounds(surface = document.body) {
     const component = icon.closest('.search-field, button, .pill, .chat-title, .owner-cell');
     if (component && outside(box, component.getBoundingClientRect())) issues.push(`${label(icon)} overflows its component`);
   }
-  for (const box of [...surface.querySelectorAll('.search-field, .form-popup, .import-review-row, .category-pill:not([data-partial])')].filter(live)) {
+  for (const box of [...surface.querySelectorAll('.search-field, .form-popup, .import-review-row, .category-pill')].filter(live)) {
     const frame = box.getBoundingClientRect();
     for (const child of [...box.children].filter(live)) {
       if (outside(child.getBoundingClientRect(), frame)) issues.push(`${label(child)} overflows ${label(box)}`);

@@ -1007,17 +1007,15 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   backdrop-filter: none;
 }
 .memory-add { inline-size: var(--memory-toolbar-icon-target); padding: 0; }
-.memory-filters { display: flex; align-items: center; min-inline-size: 0; gap: var(--space-2); }
 .category-pills {
   display: flex;
   align-items: center;
   gap: var(--space-1);
   overflow-x: auto;
   scrollbar-width: none;
-  scroll-padding-inline: var(--space-1);
+  scroll-padding-inline: var(--space-3);
   padding: var(--space-1);
 }
-.category-pill[data-partial]:not(:focus) { opacity: 0; pointer-events: none; }
 .category-pill {
   padding: 0;
   min-block-size: var(--target);
@@ -1136,23 +1134,23 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   padding-inline: var(--space-3);
   margin: 0;
 }
-.memory-list-header > :is(.memory-filters, .memory-nudge, .duplicate-nudge) { padding-inline: var(--space-3); }
-.category-rail { display: flex; align-items: center; flex: 1; min-inline-size: 0; }
-.category-rail:not([data-overflow]) .category-scroll { visibility: hidden; }
-.category-scroll {
-  inline-size: var(--target-accessory); min-block-size: var(--target-accessory);
-  padding: 0; flex: none;
-}
-.category-previous .button-icon { rotate: calc(var(--full-turn) / 4); }
-.category-next .button-icon { rotate: calc(-1 * var(--full-turn) / 4); }
-.category-pill-region { position: relative; flex: 1; min-inline-size: 0; }
+.memory-list-header > :is(.memory-nudge, .duplicate-nudge) { padding-inline: var(--space-3); }
+.category-pill-region { position: relative; margin-inline: var(--space-3); }
+.category-pill-region.has-previous-pills::before,
 .category-pill-region.has-more-pills::after {
   content: "";
   position: absolute;
-  inset: 0 0 0 auto;
-  inline-size: var(--space-2);
-  background: linear-gradient(to right, transparent, var(--cell));
+  inset-block: 0;
+  inline-size: var(--space-3);
   pointer-events: none;
+}
+.category-pill-region.has-previous-pills::before {
+  inset-inline-start: 0;
+  background: linear-gradient(to right, var(--cell), transparent);
+}
+.category-pill-region.has-more-pills::after {
+  inset-inline-end: 0;
+  background: linear-gradient(to left, var(--cell), transparent);
 }
 .split-detail { padding: 0; }
 .memory-detail-content { padding: var(--panel-inset) var(--window-gutter); margin-inline: auto; }

@@ -121,22 +121,20 @@ async function libraryRepairs(owner, locale, prefix) {
   assert.deepEqual(actual, ['all', 'private', ...rows].sort());
   assert.ok(rows.includes('travel') && rows.includes('food') && rows.includes('work'));
   assert.ok(await rail.evaluate(item => item.scrollWidth > item.clientWidth));
-  await ownerPictures(owner, prefix, 'as-pills-start');
-  const next = owner.getByRole('button', { name: de ? 'Weitere Kategorien' : 'More categories', exact: true });
-  await next.click();
-  assert.ok(await rail.evaluate(area => area.scrollLeft > 0));
+  assert.equal(await owner.locator('.category-pill-region button:not(.category-pill), .category-scroll').count(), 0);
+  await owner.locator('.category-pill-region.has-more-pills').waitFor();
+  await ownerPictures(owner, prefix, 'au-pills-start');
+  await rail.hover();
+  await owner.mouse.wheel(140, 0);
+  await owner.locator('.category-pill-region.has-previous-pills').waitFor();
   await all.press('End');
   assert.equal(await rail.locator('[data-category]').last().evaluate(pill => {
     const box = pill.getBoundingClientRect();
     const frame = pill.parentElement.getBoundingClientRect();
     return document.activeElement === pill && box.left >= frame.left - 1 && box.right <= frame.right + 1;
   }), true);
-  await ownerPictures(owner, prefix, 'as-pills-end');
-  assert.ok(await rail.evaluate(area => [...area.children].every(pill => {
-    const rect = pill.getBoundingClientRect();
-    const frame = area.getBoundingClientRect();
-    return rect.left >= frame.left - 1 && rect.right <= frame.right + 1 || getComputedStyle(pill).opacity === '0';
-  })));
+  await owner.waitForFunction(() => !document.querySelector('.category-pill-region.has-more-pills'));
+  await ownerPictures(owner, prefix, 'au-pills-end');
   const suggestion = owner.getByRole('button', { name: de ? 'Doppelte Erinnerungen prüfen' : 'Review duplicate memories', exact: true });
   await suggestion.waitFor();
   await suggestion.click();
