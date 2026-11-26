@@ -103,6 +103,8 @@ The connector returns up to 16 matching rules in a 1,800-byte rule body. The ser
 
 These are the tools' default locations. Editor settings, custom homes and closer project files can affect which rules a tool reads. A new Cursor file gets the front matter required for an always-applied rule. Removing the block leaves that front matter and any existing text in place. [Claude Code memory](https://code.claude.com/docs/en/memory) · [Codex instructions](https://learn.chatgpt.com/docs/agent-configuration/agents-md) · [Cursor rules](https://prod.cursor.com/help/customization/rules) · [Gemini CLI instructions](https://geminicli.com/docs/cli/gemini-md/)
 
+Cursor also has account-wide User Rules in its settings. bleib writes the documented local file. Cursor may find that file only while working in a folder under the home directory. Use `--project` for a workspace elsewhere. [Cursor local rules discovery](https://forum.cursor.com/t/why-can-t-i-see-my-rules-i-have-to-go-into-the-settings-to-find-them-previously-restarting-cursor-would-make-them-load-but-now-they-simply-dont-show-up-at-all/168811/9)
+
 ## Later
 
 Central distribution, admin policy and organization-wide audit are planned paid capabilities. In chat, company voice rules currently behave like other offered preferences. Automatic work and personal separation and work-account-only pack delivery are reserved for later.
