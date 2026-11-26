@@ -62,6 +62,29 @@ async function workerDescription(context, id) {
   return worker.evaluate(() => chrome.i18n.getMessage('extensionDescription'));
 }
 
+async function setupMetrics(owner, primary) {
+  const bounds = await owner.locator('.setup-flow').boundingBox();
+  const action = await primary.boundingBox();
+  return { width: bounds.width, height: bounds.height, actionWidth: action.width,
+    trailing: bounds.x + bounds.width - action.x - action.width,
+    bottom: bounds.y + bounds.height - action.y - action.height };
+}
+
+async function setupMenu(owner, prefix, german) {
+  const trigger = owner.getByRole('button', { name: german ? 'Weitere Optionen' : 'Other Options', exact: true });
+  await trigger.click();
+  const menu = owner.getByRole('menu', { name: german ? 'Weitere Optionen' : 'Other Options', exact: true });
+  await menu.waitFor();
+  const anchor = await trigger.boundingBox();
+  const bounds = await menu.boundingBox();
+  assert.ok(bounds.width >= anchor.width && Math.abs(bounds.x - anchor.x) < 1 && bounds.y >= anchor.y + anchor.height,
+    JSON.stringify({ bounds, anchor }));
+  assert.equal(await menu.evaluate(node => getComputedStyle(node).outlineStyle), 'none');
+  assert.equal(await menu.locator('button svg').count(), 2);
+  await ownerPictures(owner, prefix, 'other-options');
+  await owner.keyboard.press('Escape');
+}
+
 async function ownerPictures(page, prefix, state) {
   for (const [width, height] of [[1280, 800], [1440, 900]]) {
     await page.setViewportSize({ width, height });
@@ -260,8 +283,11 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
       hasHmacSecret: true, automaticPresenceSimulation: true } });
     const create = owner.getByRole('button', { name: passkey[i], exact: true });
     if (!await create.isVisible()) await owner.reload();
+    await setupMenu(owner, prefix, i === 1);
+    const expected = await setupMetrics(owner, create);
     await create.click({ timeout: 10000 });
     await owner.getByRole('button', { name: recoveryKit[i], exact: true }).waitFor({ timeout: 12000 });
+    assert.deepEqual(await setupMetrics(owner, owner.getByRole('button', { name: recoveryKit[i], exact: true })), expected);
     await checkPasskeyMetrics(owner, cdp, authenticatorId, id, i === 1);
     await checkStoredPasskey(browser, output, prefix);
     await owner.bringToFront();
