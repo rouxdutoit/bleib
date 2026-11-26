@@ -7,7 +7,7 @@ const transient = /\b(today|tonight|this time|right now|for now|if|unless|heute|
 const topics = {
   travel: /\b(trip|travel|flight|flights|fly|seat|seats|aisle|window|train|rail|hotel|hotels|holiday|vacation|reise\w*|flug\w*|gangplatz|fensterplatz|zug|bahn|urlaub)\b/iu,
   drink: /\b(tea|coffee|drink|drinks|jasmine|mint|oolong|chamomile|tee|kaffee|trink\w*)\b/iu,
-  food: /\b(food|meal|meals|menu|recipe|recipes|dinner|vegetarian|vegan|eat|spicy|chocolate|essen|rezept\w*|vegetar\w*|vegan\w*|scharf\w*)\b/iu,
+  food: /\b(food|meal|meals|menu|recipe|recipes|dinner|vegetarian|vegan|eat|spicy|chocolate|schokolade|essen|rezept\w*|vegetar\w*|vegan\w*|scharf\w*)\b/iu,
   health: /\b(health|doctor|dentist|allerg\w*|medication|therapy|gesund\w*|arzt|zahnarzt|allergie\w*)\b/iu,
   money: /\b(finance\w*|salary|income|bank|budget|mortgage|tax|debt|gehalt|konto|steuer\w*)\b/iu,
   location: /\b(live|lives|moved|based|hometown|location|wohn\w*|umgezogen|ort)\b/iu,

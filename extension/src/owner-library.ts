@@ -1,5 +1,5 @@
 import { memoryCategory, type MemoryCategory } from '../../wallet/src/memory-assistance';
-import { relevance } from '../../wallet/src/local-memory';
+import { cleanFact, relevance } from '../../wallet/src/local-memory';
 import { actions, button, element, iconButton } from './ui/elements';
 import { categoryPill, searchField } from './ui/forms';
 import { plusGlyph } from './ui/icons';
@@ -17,7 +17,7 @@ import { formatDate, words, type MemoryDetail, type MemoryIndex } from './memory
 type Sort = 'recent' | 'name' | 'category';
 type Filter = 'all' | 'private' | 'always';
 type Category = 'all' | MemoryCategory;
-export type LibraryOptions = { receipts(id?: string): Promise<void>; shortcuts(handle: (event: KeyboardEvent) => void): void; nudge?: { key: string; text: string; action?: () => void } };
+export type LibraryOptions = { review(): void; receipts(id?: string): Promise<void>; shortcuts(handle: (event: KeyboardEvent) => void): void; nudge?: { key: string; text: string; action?: () => void } };
 
 export async function memories(view: OwnerView, options: LibraryOptions) {
   const { copy, language, stage } = view;
@@ -54,10 +54,13 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   pillRegion.append(pills);
   filters.append(pillRegion, order);
   const nudge = localNudge(view, options.nudge);
+  const duplicates = button(t('Review duplicate memories', 'Doppelte Erinnerungen prüfen'), options.review);
+  duplicates.classList.add('plain', 'memory-nudge');
+  duplicates.hidden = true;
   const tools = actions(search.root, newButton);
   tools.classList.add('memory-column-toolbar');
   const entry = element('div', '', 'memory-composer-host');
-  header.append(tools, entry, filters, nudge);
+  header.append(tools, entry, filters, duplicates, nudge);
   listBody.append(list);
   split.list.append(header, listBody);
   const context = element('div', '', 'memory-context');
@@ -106,8 +109,29 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   }
 
   function fadePills() {
+    const frame = pills.getBoundingClientRect();
     pillRegion.classList.toggle('has-more-pills', pills.scrollLeft + pills.clientWidth < pills.scrollWidth - 1);
+    for (const item of pills.children) {
+      const box = item.getBoundingClientRect();
+      item.toggleAttribute('data-partial', box.left < frame.left - 0.5 || box.right > frame.right + 0.5);
+    }
   }
+  pills.addEventListener('focusin', event => {
+    if (!(event.target instanceof HTMLButtonElement)) return;
+    event.target.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    fadePills();
+  });
+  pills.addEventListener('keydown', event => {
+    if (!(event.target instanceof HTMLButtonElement)) return;
+    const all = [...pills.querySelectorAll('button')];
+    const index = all.indexOf(event.target);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? all.length - 1 :
+      event.key === 'ArrowRight' ? index + 1 : event.key === 'ArrowLeft' ? index - 1 : undefined;
+    if (next !== undefined) {
+      event.preventDefault();
+      all[next]?.focus();
+    }
+  });
   pills.addEventListener('scroll', fadePills, { passive: true });
   const pillSize = new ResizeObserver(() => {
     if (pills.isConnected) fadePills();
@@ -259,6 +283,12 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     if (!id) clearDetail();
     rerender();
     if (id) await select(id, entry.childElementCount === 0);
+    const titles = entries.map(item => cleanFact(item.title));
+    if (new Set(titles).size === titles.length) { duplicates.hidden = true; nudge.hidden = false; return; }
+    const tidy = await ownerCall({ action: 'tidy-memories' });
+    if (ticket !== indexVersion || !stage.isConnected) return;
+    duplicates.hidden = tidy.state !== 'owner_ok' || !(tidy.value as { type: string }[]).some(item => item.type === 'duplicate');
+    nudge.hidden = !duplicates.hidden;
   }
 
   function compose() {

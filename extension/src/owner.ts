@@ -237,7 +237,7 @@ async function render() {
             'Deine letzte Sicherung ist über 30 Tage alt.' : 'Your last backup is over 30 days old.' };
         }
       }
-      if (revision === version) await memories(view, { receipts: id => navigate('receipts', id), nudge, shortcuts: handler => { libraryShortcuts = handler; } });
+      if (revision === version) await memories(view, { review: () => navigate('review'), receipts: id => navigate('receipts', id), nudge, shortcuts: handler => { libraryShortcuts = handler; } });
       break;
     }
     case 'review': stage.append(actions(button(copy.approvals, () => navigate('approvals')))); await review(view); break;

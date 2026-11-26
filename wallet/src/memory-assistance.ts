@@ -1,7 +1,7 @@
 import { assessBrowserCapture } from './browser-memory.js';
 import { sensitiveKind, type Agent, type Entry, type Kind } from './domain.js';
 import { templateSlot } from './picker.js';
-import { cleanFact } from './local-memory.js';
+import { cleanFact, relevance } from './local-memory.js';
 
 export type MemoryCategory = Kind | 'food' | 'travel';
 
@@ -10,7 +10,7 @@ export function memoryCategory(entry: Pick<Entry, 'kind' | 'title' | 'slot' | 'c
   if (entry.category) return entry.category;
   const slot = entry.slot !== 'unclassified' && entry.slot || templateSlot(entry.title);
   if (slot === 'seat' || slot?.startsWith('travel.')) return 'travel';
-  if (slot === 'tea' || slot?.startsWith('food.') || /\b(?:tea|tee|coffee|kaffee)\b/iu.test(entry.title)) return 'food';
+  if (slot === 'tea' || slot?.startsWith('food.') || relevance('food tea', entry.title, entry.kind)) return 'food';
   return entry.kind;
 }
 

@@ -1,3 +1,5 @@
+import { tidySuggestions } from '../../wallet/src/memory-assistance.ts';
+
 const ok = value => ({ state: 'owner_ok', value });
 const page = items => ({ items, next: null });
 const id = () => crypto.randomUUID();
@@ -11,6 +13,10 @@ export function makeDemo(state, navigate) {
     [t('I am vegetarian.', 'Ich esse vegetarisch.'), 'preferences', 'food'],
     [t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.'), 'preferences'],
     [t('I have asthma.', 'Ich habe Asthma.'), 'health'],
+    [t('I like dark chocolate.', 'Ich mag dunkle Schokolade.'), 'preferences', 'food'],
+    [t('I like dark chocolate', 'Ich mag dunkle Schokolade'), 'preferences', 'food'],
+    [t('I prefer green tea.', 'Ich bevorzuge grünen Tee.'), 'preferences', 'food'],
+    [t('I prefer green tea.', 'Ich bevorzuge grünen Tee.'), 'preferences', 'food'],
   ];
   let entries = state.phase === 'empty' || state.phase === 'new' || state.phase === 'recovery' ? [] : known.map(make);
   let previous = [];
@@ -25,6 +31,9 @@ export function makeDemo(state, navigate) {
       fixedPrivacy: privateEntry, addedAt: Date.now(), created: time, origin: 'import', source: 'ChatGPT',
       history: [], choices: [] };
   }
+  const suggestions = () => tidySuggestions(entries.map(entry => ({ entry, body: entry.body,
+    reviewedAt: entry.reviewedAt, activityAt: entry.addedAt })), new Set(), Date.now()).map(item =>
+    ({ ...item, key: item.entries.map(({ entry }) => entry.id).join(',') }));
   function owner(command) {
     switch (command.action) {
       case 'owner-status': return ok(props());
@@ -45,6 +54,7 @@ export function makeDemo(state, navigate) {
       case 'edit': Object.assign(entries.find(entry => entry.id === command.id) ?? {}, command); return ok();
       case 'delete': previous = entries; entries = entries.filter(entry => entry.id !== command.id); return ok({ token: id() });
       case 'undo-delete':
+      case 'undo-tidy':
       case 'undo-import': entries = previous; return ok();
       case 'guided-import-preview': return ok({ revision: 'preview',
         rows: command.facts.map((content, index) => ({ index, content, kind: 'preferences', sensitive: false,
@@ -52,8 +62,19 @@ export function makeDemo(state, navigate) {
       case 'guided-import-save': previous = entries; entries = [...command.selection.map(row => make([command.facts[row.index]])), ...entries];
         return ok({ id: id(), found: command.facts.length, kept: command.selection.length, sensitive: 0, merged: 0, canUndo: true });
       case 'summary': return ok({ agents: 0, facts: entries.length });
+      case 'tidy-memories': return ok(suggestions());
+      case 'tidy-memory': {
+        const found = suggestions().filter(item => command.keys.includes(item.key));
+        previous = structuredClone(entries);
+        for (const item of found) {
+          const retain = command.choice === 'keep' ? item.entries : item.entries.slice(0, 1);
+          const remove = item.entries.filter(row => !retain.includes(row)).map(({ entry }) => entry.id);
+          entries = entries.filter(entry => !remove.includes(entry.id));
+          for (const { entry } of retain) entry.reviewedAt = Date.now();
+        }
+        return ok({ token: id() });
+      }
       case 'pending-imports':
-      case 'tidy-memories':
       case 'sharing-defaults':
       case 'agents':
       case 'grants':

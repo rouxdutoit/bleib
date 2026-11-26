@@ -14,6 +14,20 @@ it('prefills bilingual categories and protects sensitive or unknown details', ()
   expect(privateMemory({ kind: 'health', sensitive: false }, new Set())).toBe(true);
 });
 
+it('uses the same categories for imported and saved memories', () => {
+  const preferences = [
+    ['I am vegetarian.', 'food'], ['Ich esse vegetarisch.', 'food'],
+    ['I like dark chocolate.', 'food'], ['Ich mag dunkle Schokolade.', 'food'],
+    ['I prefer an aisle seat.', 'travel'], ['Ich bevorzuge einen Gangplatz.', 'travel'],
+    ['I prefer metric units.', 'preferences'],
+  ] as const;
+  for (const [title, category] of preferences) expect(memoryCategory({ kind: 'preferences', title })).toBe(category);
+  for (const kind of ['health', 'identity', 'contact', 'credentials', 'work', 'education', 'location',
+    'schedule', 'activities', 'finances', 'relationships', 'private'] as const) {
+    expect(memoryCategory({ kind, title: 'I am vegetarian.' })).toBe(kind);
+  }
+});
+
 const now = Date.UTC(2026, 10, 25);
 const row = (id: string, body: string, activityAt = now, patch: Partial<Entry> = {}) =>
   ({ entry: { id, title: body, kind: 'preferences', sensitive: false, ...patch } as Entry, body, activityAt });
