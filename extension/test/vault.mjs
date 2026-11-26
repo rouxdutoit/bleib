@@ -106,6 +106,7 @@ async function scan(page) {
 }
 async function picture(page, locale, name) {
   if (!auditLayout) return;
+  const previous = page.viewportSize();
   for (const [width, height] of reviewSizes) {
     await page.setViewportSize({ width, height });
     for (const colorScheme of ['light', 'dark']) {
@@ -113,7 +114,7 @@ async function picture(page, locale, name) {
       await scan(page);
       if (width !== 360) await checkDesktopDesign(page, `${name} ${locale} ${colorScheme} ${width}`);
       if (name.startsWith('first-') || name === 'restore') {
-        const copy = page.locator('.setup-flow p:visible');
+        const copy = page.locator('.setup-flow p:visible:not(.notification p)');
         assert.ok(await copy.count(), name);
         assert.deepEqual(await copy.evaluateAll(nodes => [...new Set(nodes.map(node => getComputedStyle(node).fontSize))]), ['15px'], name);
         assert.equal(await page.locator('body').evaluate(node => getComputedStyle(node).backgroundColor),
@@ -139,6 +140,7 @@ async function picture(page, locale, name) {
         path: join(artifacts, `${locale}-${colorScheme}-${name}-${width}.png`) });
     }
   }
+  if (previous) await page.setViewportSize(previous);
 }
 
 async function download(page, name, path, controls = page) {
@@ -360,7 +362,7 @@ async function assertSheetLayout(page, unlock, cancel) {
     }
     for (const frame of [primaryBox, secondaryBox]) assert.ok(frame.x >= 0 && frame.x + frame.width < width);
   }
-  await page.setViewportSize({ width: 360, height: 800 });
+  await page.setViewportSize({ width: 1280, height: 800 });
 }
 
 async function recoverySheet(page, locale, kit) {
@@ -602,7 +604,7 @@ async function sensitivePasskeyApproval(page) {
 
   await page.bringToFront();
   await page.locator('nav').getByRole('link', { name: 'Review', exact: true }).click();
-  await page.getByRole('button', { name: 'Sharing requests', exact: true }).click();
+  await page.locator('.review-split .split-list .memory-choice').first().click();
   await page.getByRole('button', { name: 'Review request', exact: true }).click();
   const prompt = page.getByRole('alertdialog');
   assert.equal(await prompt.getByLabel('Passphrase', { exact: true }).count(), 0);

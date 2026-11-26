@@ -80,8 +80,11 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
   const requested = (approvals.value as Page<Approval>).items.map(item =>
     describe(copy.approvals, approvalCard(view, item, vault)));
   const imported = [...pending.children].map(card => describe(t('Sensitive imports', 'Private Importe'), card as HTMLElement));
-  const suggested = (proposals.value as Page<Proposal>).items.map(item =>
-    describe(t('Other suggestions', 'Weitere Vorschläge'), proposalCard(view, item)));
+  const proposalRow = (item: Proposal): QueueItem => ({
+    group: t('Other suggestions', 'Weitere Vorschläge'), title: item.content, detail: item.agent, view: proposalCard(view, item),
+    icon: () => providerIcon(item.agent),
+  });
+  const suggested = (proposals.value as Page<Proposal>).items.map(proposalRow);
   let nextApproval = (approvals.value as Page<Approval>).next;
   let nextProposal = (proposals.value as Page<Proposal>).next;
   const more = button(copy.more, async () => {
@@ -97,7 +100,7 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
       if (!stage.isConnected || !view.report(result)) return;
       const page = result.value as Page<Proposal>;
       nextProposal = page.next;
-      suggested.push(...page.items.map(item => describe(t('Other suggestions', 'Weitere Vorschläge'), proposalCard(view, item))));
+      suggested.push(...page.items.map(proposalRow));
     }
     append();
   });

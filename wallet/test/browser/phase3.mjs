@@ -229,7 +229,7 @@ async function check(browser, width, colorScheme) {
     await dialog().getByRole('button', { name: 'Delete', exact: true }).click();
     await page.locator('.status-banner .pill-remove').click();
     if (width === 360) await page.locator('.split-back').click();
-    await memory.waitFor();
+    await page.locator('.memory-row').getByRole('button', { name: /^The new tea is mint/ }).waitFor();
 
     await wallet.propose(credential, { kind: 'preferences', content: 'I prefer mint tea.', reason: 'Use it for the next menu.' });
     await nav('Review').click();
@@ -240,17 +240,21 @@ async function check(browser, width, colorScheme) {
     await pop('Save').click();
     await pop('Saved').waitFor();
     await pop('Cancel').click();
-    const proposal = text => page.locator('section').filter({ hasText: text });
-    await proposal('I prefer chamomile tea.').getByRole('button', { name: 'Keep', exact: true }).click();
+    const proposal = async text => {
+      await page.locator('.review-split .split-list .memory-choice').filter({ hasText: text }).first().click();
+      return page.locator('.review-split .split-detail .review-card');
+    };
+    await (await proposal('I prefer chamomile tea.')).getByRole('button', { name: 'Keep', exact: true }).click();
     await audit(page, width, 'Review queue');
-    await proposal('Use it for the next menu.').getByRole('button', { name: 'Edit', exact: true }).click();
+    await (await proposal('I prefer mint tea.')).getByRole('button', { name: 'Edit', exact: true }).click();
     await dialog().getByLabel('Title', { exact: true }).fill('Tea for the next menu');
     await audit(page, width, 'Proposal editor');
     await pop('Keep').click();
     await pop('Saved').waitFor();
     await pop('Cancel').click();
-    await proposal('My dentist is nearby.').getByRole('button', { name: 'Discard', exact: true }).click();
-    await proposal('My dentist is nearby.').getByRole('button', { name: 'Discarded', exact: true }).waitFor();
+    const sensitive = await proposal('My dentist is nearby.');
+    await sensitive.getByRole('button', { name: 'Discard', exact: true }).click();
+    await sensitive.getByRole('button', { name: 'Discarded', exact: true }).waitFor();
     assert.equal((await wallet.proposals()).length, 0);
 
     await auditGerman(page, width, wallet, credential);
