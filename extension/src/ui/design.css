@@ -1058,14 +1058,19 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   padding: var(--panel-inset);
   gap: var(--setup-content-gap);
   text-align: start;
+  border-radius: var(--radius-window);
+  background: var(--cell);
+  box-shadow: var(--chat-window-shadow);
 }
+.setup-file-confirmation { display: grid; gap: var(--setup-action-gap); }
 .setup-title {
+  --symbol-size: calc(var(--space-8) * 80 / 90);
   display: grid;
   align-items: start;
   justify-items: start;
   gap: var(--space-3);
-  font: var(--type-title);
-  letter-spacing: var(--track-title);
+  font: var(--type-large-title);
+  letter-spacing: var(--track-large-title);
 }
 .setup-title h1 { font: inherit; letter-spacing: inherit; }
 .setup-actions { justify-content: end; }

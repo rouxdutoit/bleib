@@ -83,7 +83,10 @@ export async function registerAndUse(message: Record<string, unknown>, send = ow
       if (signal?.aborted) return { state: 'cancelled' };
       return await send({ ...message, key, registration, registrationChallenge: [...challenge] });
     } finally { registration.prf.fill(0); }
-  } catch { return { state: 'passkey_failed' }; }
+  } catch (error) {
+    if (signal?.aborted || error instanceof DOMException && error.name === 'NotAllowedError') return { state: 'cancelled' };
+    return { state: 'passkey_failed' };
+  }
 }
 
 export async function passkeyAction(passkey: RegisteredPasskey, message: Record<string, unknown>, signal?: AbortSignal) {

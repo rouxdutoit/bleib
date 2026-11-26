@@ -151,6 +151,15 @@ async function openOwner(locale) {
   const t = (en, de) => german ? de : en;
   const passkey = byName(page, t('Continue with passkey', 'Mit Passkey fortfahren'));
   await passkey.or(byName(page, firstSetup[0][+german])).waitFor();
+  if (axOwner === '7') {
+    if (await passkey.isVisible()) await capture(page, locale, 'setup-passkey');
+    const other = byName(page, t('Other Options', 'Weitere Optionen'));
+    await other.click();
+    await page.getByRole('menuitem', { name: t('Restore your bleib', 'Dein bleib wiederherstellen'), exact: true }).click();
+    assert.equal(await byName(page, t('Restore your bleib', 'Dein bleib wiederherstellen')).isDisabled(), true);
+    await capture(page, locale, 'setup-restore');
+    await byName(page, t('Back', 'Zurück')).click();
+  }
   if (await passkey.isVisible()) {
     await byName(page, t('Other Options', 'Weitere Optionen')).click();
     await page.getByRole('menuitem', { name: t('Use a passphrase instead', 'Passphrase verwenden') }).click();
@@ -158,8 +167,16 @@ async function openOwner(locale) {
   const early = await page.evaluate(() => window.bleibFixtureOwner({ action: 'tour-start', site: 'chatgpt', allow: true }));
   assert.equal(early.state, 'owner_locked');
   await page.getByLabel('Passphrase', { exact: true }).first().fill('Synthetic import fixture passphrase');
-  for (const labels of firstSetup) await byName(page, labels[+german]).click();
+  for (const [index, labels] of firstSetup.entries()) {
+    if (axOwner === '7') {
+      await byName(page, labels[+german]).waitFor();
+      if (index === 3) assert.equal(await page.locator('.setup-file-confirmation .owner-cell').count(), 2);
+      await capture(page, locale, ['setup-passphrase', 'setup-backup', 'setup-recovery-kit', 'setup-confirm-files'][index]);
+    }
+    await byName(page, labels[+german]).click();
+  }
   await page.getByRole('heading', { name: t('Bring what your AIs know about you', 'Nimm mit, was deine KI über dich weiß') }).waitFor();
+  if (axOwner === '7') await capture(page, locale, 'setup-ready');
   return page;
 }
 
@@ -1136,6 +1153,12 @@ try {
     context.setDefaultTimeout(10_000);
     await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     const page = await openOwner(locale);
+    if (axOwner === '7') {
+      flows++;
+      await branded.close();
+      branded = context = undefined;
+      continue;
+    }
     if (axOwner && ['1', '2', '3', '4', '5', '6'].includes(axOwner)) {
       await ({ 1: ownerFrameFixture, 2: libraryFixture, 3: reviewFixture, 4: activityFixture, 5: settingsFixture, 6: lockFixture }[axOwner])(page, locale);
       await branded.close();

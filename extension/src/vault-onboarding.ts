@@ -9,7 +9,7 @@ import { downloadFile, fileBase64, saveKit } from './vault-files';
 import { vaultCopy } from './vault-copy';
 import { filePicker } from './ui/file-picker';
 import { mark } from './ui/icons';
-import { completionNotice, ownerIcon, rowContent, textPair } from './ui/layout';
+import { completionNotice, formGroup, ownerIcon, rowContent, textPair } from './ui/layout';
 import { requestVaultPersistence, type vaultPersistence } from './vault-db';
 
 export type VaultStatus = { phase: 'new' | 'recovery' | 'ready' | 'storage_lost'; unlocked: boolean;
@@ -27,7 +27,7 @@ function withPhrase(title: string, body: (passphrase: HTMLInputElement) => HTMLE
     if (!event.isTrusted || submit.disabled || canSubmit?.() === false) return;
     submit.disabled = true;
     try { await run(passwordInput.value); }
-    finally { passwordInput.value = ''; submit.disabled = false; }
+    finally { passwordInput.value = ''; submit.disabled = Boolean(canSubmit); }
   });
   return form;
 }
@@ -36,7 +36,7 @@ function restoreForm(view: OwnerView, back?: HTMLElement) {
   const copy = vaultCopy(view.language);
   const output = alert();
   output.classList.add('file-notice');
-  const clearError = () => { output.textContent = ''; };
+  const clearError = () => { output.textContent = ''; refresh(); };
   const archive = filePicker(copy.chooseBackup, '.age', clearError);
   const kit = filePicker(copy.chooseKit, '.txt', clearError);
   async function restore(passphrase: string) {
@@ -51,11 +51,13 @@ function restoreForm(view: OwnerView, back?: HTMLElement) {
     const reply = backup && text ? await ownerMessage({ action: 'owner-restore', backup, kit: text, passphrase }) : { state: 'restore_failed' };
     if (view.report(reply, output)) await view.reload();
   }
-  const form = withPhrase(copy.restore, proof => [archive.root, kit.root, output, field(view.copy.passphrase, proof)], restore, () => {
-    const missing = [archive, kit].find(picker => !picker.file);
-    missing?.choose.focus();
-    return !missing;
-  }, back);
+  const filesChosen = () => Boolean(archive.file && kit.file);
+  const form = withPhrase(copy.restore, proof => [archive.root, kit.root, field(view.copy.passphrase, proof), output], restore, filesChosen, back);
+  const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  const proof = form.querySelector<HTMLInputElement>('input[type=password]')!;
+  function refresh() { submit.disabled = !filesChosen() || proof.value.length < proof.minLength; }
+  proof.addEventListener('input', refresh);
+  refresh();
   form.classList.add('restore-form');
   return form;
 }
@@ -103,6 +105,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean,
     panel.querySelector<HTMLElement>('h1')?.focus();
   };
   const back = button(copy.back, () => open());
+  back.classList.add('plain');
   const restore = () => display(copy.restore, copy.restoreHelp, restoreForm(view, back));
   const alternatives = menuButton(copy.otherOptions, [
     ...(passkeyOffered ? [{ label: copy.usePassphrase, run: () => choosePhrase() }] : []),
@@ -129,7 +132,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean,
       // A lost reply can follow a committed setup. Resume it before offering the passphrase.
       const status = await ownerMessage({ action: 'vault-status' });
       if ((status.value as VaultStatus | undefined)?.phase === 'recovery') await view.reload();
-      else choosePhrase(true);
+      else if (result.state !== 'cancelled') choosePhrase(true);
       return { state: 'cancelled' };
     } finally { alternatives.trigger.disabled = false; }
   }, output, result => { onCreate((result.value as { kit: string }).kit); });
@@ -164,7 +167,29 @@ export function establishRecovery(view: OwnerView, vault: VaultStatus, kit?: str
     }
     return response;
   }, output, ready);
-  const confirm = () => advance(copy.confirmBackup, copy.backupFirst, setupActions(acknowledge));
+  async function confirm() {
+    const name = async (id: number | undefined, fallback: string) => {
+      if (id === undefined) return fallback;
+      const [file] = await chrome.downloads.search({ id }).catch(() => []);
+      return file?.filename.split(/[\\/]/u).at(-1) || fallback;
+    };
+    const [backupName, kitName] = await Promise.all([
+      name(savedBackup?.downloadId, copy.archiveSaved), name(kitDownloadId, copy.kitSaved),
+    ]);
+    if (!panel.isConnected) return;
+    const verified = () => {
+      const icon = element('span');
+      icon.append(ownerIcon('checklist'));
+      return icon;
+    };
+    const files = formGroup(de ? 'Deine Dateien' : 'Your files', [
+      [textPair(backupName, copy.archiveSaved), verified()],
+      [textPair(kitName, copy.kitSaved), verified()],
+    ]);
+    const inner = element('div', '', 'setup-file-confirmation');
+    inner.append(files, setupActions(acknowledge));
+    advance(copy.confirmBackup, copy.backupFirst, inner);
+  }
   const verification = ownerVerification(view, vault, vault.viaRecovery ? 'recovery' : undefined, undefined, output);
   const recovery = element('div', '', 'stack');
   const save = doneAction(view, copy.saveRecovery, copy.kitSaved, async () => {
