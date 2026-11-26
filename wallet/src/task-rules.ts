@@ -23,12 +23,12 @@ const families = [
   {
     label: { en: 'Trip planning', de: 'Reiseplanung' },
     intent: {
-      en: /\b(?:plan(?:ning)?|find|book|organise|organize|recommend)\b.{0,55}\b(?:trip|holiday|vacation|flight[s]?|fligth[s]?|hotel[s]?|itinerary|weekend (?:in|to|away|trip))\b|^(?:flights?|hotels?) (?:to|from|in)\b/u,
-      de: /(?:plan\p{L}*|buch\p{L}*|such\p{L}*|find\p{L}*|empfiehl\p{L}*).{0,55}(?:\breise\p{L}*|\bfl[uü]g\p{L}*|\bhotel\p{L}*|wochenende (?:in|nach)|kurztrip)|^fl[uü]g\p{L}* (?:nach|ab|von)\b/u,
+      en: /\b(?:plan(?:ning)?|find|book|organise|organize|recommend)\b.{0,55}\b(?:trip|holiday|vacation|flights?|fligths?|fly|flying|hotels?|itinerary|weekend (?:in|to|away|trip))\b|^(?:flights?|hotels?) (?:to|from|in)\b/u,
+      de: /(?:plan\p{L}*|buch\p{L}*|such\p{L}*|find\p{L}*|empfiehl\p{L}*).{0,55}(?:\breise\p{L}*|\bfl[uü]g\p{L}*|\bhotel\p{L}*|wochenende (?:in|nach)|kurztrip)|^fl[uü]g\p{L}* (?:nach|ab|von)\b|\bflieg\p{L}*\b.{0,100}\b(?:was sollte|wo kann|wie buch)\p{L}*/u,
     },
     slots: [],
     when: [
-      [{ en: /\b(?:flights?|fligths?|flying|plane|trip|vacation|holiday|weekend (?:in|to|away|trip))\b/u, de: /\b(?:fl[uü]g\p{L}*|flugzeug|reise\p{L}*|kurztrip|wochenende (?:in|nach))\b/u }, 'travel.seat'],
+      [{ en: /\b(?:flights?|fligths?|flying|plane|trip|vacation|holiday|weekend (?:in|to|away|trip))\b/u, de: /\b(?:fl[uü]g\p{L}*|flieg\p{L}*|flugzeug|reise\p{L}*|kurztrip|wochenende (?:in|nach))\b/u }, 'travel.seat'],
       [{ en: /\b(?:trip|vacation|holiday|weekend|meal|food|eat|restaurant)\b/u, de: /\b(?:reise\p{L}*|kurztrip|wochenende|essen|restaurant)\b/u }, 'food.diet'],
       [{ en: /\b(?:hotels?|accommodation|where to stay|overnight)\b/u, de: /\b(?:hotels?|unterkunft|übernacht\p{L}*)\b/u }, 'travel.hotel_budget'],
       [{ en: /\b(?:from home|near me|my (?:home )?airport|closest airport)\b/u, de: /\b(?:von zu hause|ab zuhause|in meiner nähe|mein\p{L}* (?:heim)?flughafen|nächsten flughafen)\b/u }, 'location.home'],
@@ -36,8 +36,8 @@ const families = [
   }, {
     label: { en: 'Meal planning', de: 'Essensplanung' },
     intent: {
-      en: /\b(?:plan|find|suggest|recommend|give me|make|looking for)\b.{0,55}\b(?:dinner|supper|meals?|recipes?|menu|lunch)\b|\bwhat (?:should|can) (?:i|we) cook\b|^(?:dinner|meal|recipe) (?:ideas?|for)\b/u,
-      de: /\b(?:plan\p{L}*|such\p{L}*|find\p{L}*|empfiehl\p{L}*|mach\p{L}*|gib mir)\b.{0,55}\b(?:abendessen|mittagessen|rezept\p{L}*|menü|speiseplan)\b|\bwas (?:soll|kann|können) (?:ich|wir)\b.{0,35}\bkoch\p{L}*|^(?:abendessen|essen|rezepte?) (?:für|ideen)\b/u,
+      en: /\b(?:plan|find|suggest|recommend|give me|make|choose|looking for)\b.{0,55}\b(?:dinner|supper|meals?|recipes?|menu|lunch|takeout|takeaway)\b|\bwhat (?:should|can) (?:i|we) cook\b|^(?:dinner|meal|recipe) (?:ideas?|for)\b/u,
+      de: /\b(?:plan\p{L}*|such\p{L}*|find\p{L}*|empfiehl\p{L}*|mach\p{L}*|gib mir)\b.{0,55}\b(?:abendessen|mittagessen|rezept\p{L}*|menü|speiseplan)\b|\bwas (?:soll|kann|können) (?:ich|wir)\b.{0,35}\bkoch\p{L}*|\bwas (?:soll|kann) ich heute abend aus .{1,70} machen\b|^(?:abendessen|essen|rezepte?) (?:für|ideen)\b/u,
     },
     slots: ['food.diet', 'food.allergy', 'food.cuisine', 'food.servings'],
   }, {
@@ -54,7 +54,7 @@ const families = [
     label: { en: 'Work messages', de: 'Nachrichten für die Arbeit' },
     intent: {
       en: /\b(?:write|draft|compose|reply|help|send)\b.{0,65}\b(?:work e-?mail|e-?mail|client|colleague|customer|boss|coworker|slack message|status update)\b/u,
-      de: /\b(?:schreib\p{L}*|formulier\p{L}*|verfass\p{L}*|antwort\p{L}*)\b.{0,65}\b(?:arbeitsmail|mail|e-mail|kund\p{L}*|kolleg\p{L}*|chef\p{L}*|statusbericht)\b/u,
+      de: /\b(?:schreib\p{L}*|formulier\p{L}*|verfass\p{L}*|antwort\p{L}*|wie sag\p{L}* ich)\b.{0,65}\b(?:arbeitsmail|mail|e-mail|kund\p{L}*|kolleg\p{L}*|chef\p{L}*|statusbericht)\b/u,
     },
     slots: ['work.writing_style'],
     when: [
@@ -63,8 +63,8 @@ const families = [
   }, {
     label: { en: 'Gift ideas', de: 'Geschenkideen' },
     intent: {
-      en: /\b(?:suggest|recommend|find|buy|pick|choose|ideas? for)\b.{0,55}\b(?:gifts?|presents?)\b|\bgifts? (?:ideas?|for)\b/u,
-      de: /\b(?:such\p{L}*|find\p{L}*|kauf\p{L}*|empfiehl\p{L}*)\b.{0,55}\bgeschenk\p{L}*|\bgeschenkideen?|\bgeschenke? für\b/u,
+      en: /\b(?:suggest|recommend|find|buy|pick|choose|ideas? for)\b.{0,55}\b(?:gifts?|presents?)\b|\bgifts? (?:ideas?|for)\b|\bwhat (?:should|can|could) i bring\b.{0,65}\b(?:hosts?|thank|invited)\b/u,
+      de: /\b(?:such\p{L}*|find\p{L}*|kauf\p{L}*|empfiehl\p{L}*)\b.{0,55}\bgeschenk\p{L}*|\bgeschenkideen?|\bgeschenke? für\b|\bwas (?:soll|kann|könnte) ich\b.{0,65}\b(?:schenken|mitbringen)\b/u,
     },
     slots: ['money.budget'],
     when: [
@@ -72,27 +72,27 @@ const families = [
       [{ en: /\bmy (?:brother|sister|sibling)\b/u, de: /\bmein\p{L}* (?:bruder|schwester)\b/u }, 'people.sibling'],
       [{ en: /\bmy (?:parents?|mum|mom|dad|mother|father)\b/u, de: /\bmein\p{L}* (?:mama|papa|mutter|vater|eltern)\b/u }, 'people.parent'],
       [{ en: /\bmy (?:partner|wife|husband|girlfriend|boyfriend)\b/u, de: /\bmein\p{L}* (?:partner\p{L}*|freund\p{L}*|ehefrau|ehemann)\b/u }, 'people.partner'],
-      [{ en: /\b(?:host gift|hosts?)\b/u, de: /\b(?:mitbringsel|gastgeschenk|gastgeber\p{L}*)\b/u }, 'shopping.host_gift'],
+      [{ en: /\b(?:host gift|hosts?|having me over|invited over)\b/u, de: /\b(?:mitbringsel|mitbringen|gastgeschenk|gastgeber\p{L}*)\b/u }, 'shopping.host_gift'],
     ],
   }, {
     label: { en: 'Training plan', de: 'Trainingsplanung' },
     intent: {
-      en: /\b(?:plan|build|make|give me|suggest|start)\b.{0,55}\b(?:work[ -]?outs?|running|a run|strength training|fitness|marathon|5k)\b|\b(?:workout|running|fitness|training) plan\b/u,
+      en: /\b(?:plan|build|make|put together|give me|suggest|start)\b.{0,55}\b(?:work[ -]?outs?|running|a run|strength (?:training|session)|fitness|marathon|5k)\b|\b(?:workout|running|fitness|training) plan\b/u,
       de: /\b(?:trainingsplan|laufplan|krafttraining|fitnessplan)\b|\b(?:plan\p{L}*|erstell\p{L}*|beginn\p{L}*|anfangen)\b.{0,55}\b(?:training|marathon|joggen|laufen|workout)\b/u,
     },
     slots: ['activities.sport', 'health.injury'],
     when: [
-      [{ en: /\b(?:at home|for home|home workout)\b/u, de: /\b(?:zu hause|daheim|heimtraining)\b/u }, 'activities.home_equipment'],
+      [{ en: /\b(?:at home|for home|home workout|(?:my|our) living room)\b/u, de: /\b(?:zu hause|daheim|heimtraining|wohnzimmer)\b/u }, 'activities.home_equipment'],
     ],
   }, {
     label: { en: 'Shopping', de: 'Einkauf' },
     intent: {
-      en: /\b(?:buy|shop for|compare|recommend|pick|choose|looking for)\b.{0,50}\b(?:laptop[s]?|headphones|earbuds|shoes|trainers|sneakers|boots|clothes|clothing|products?)\b|^(?:laptops?|headphones|shoes) to buy\b/u,
-      de: /\b(?:kauf\p{L}*|vergleich\p{L}*|such\p{L}*|empfiehl\p{L}*)\b.{0,50}\b(?:laptop\p{L}*|kopfhörer\p{L}*|schuhe\p{L}*|sneaker\p{L}*|stiefel\p{L}*|kleidung|produkte?)\b/u,
+      en: /\b(?:buy|find|shop for|compare|recommend|pick|choose|looking for)\b.{0,50}\b(?:laptop[s]?|headphones|earbuds|shoes|trainers|sneakers|boots|clothes|clothing|products?)\b|^(?:laptops?|headphones|shoes) to buy\b|^which\b.{0,45}\b(?:laptops?|headphones|earbuds|shoes)\b/u,
+      de: /\b(?:kauf\p{L}*|vergleich\p{L}*|such\p{L}*|empfiehl\p{L}*|ich brauch\p{L}*|welche)\b.{0,50}\b(?:laptop\p{L}*|notebook\p{L}*|kopfhörer\p{L}*|schuhe\p{L}*|sneaker\p{L}*|stiefel\p{L}*|kleidung|produkte?)\b/u,
     },
     slots: ['money.budget'],
     when: [
-      [{ en: /\blaptops?\b/u, de: /\blaptop\p{L}*/u }, 'shopping.laptop'],
+      [{ en: /\blaptops?\b/u, de: /\b(?:laptop|notebook)\p{L}*/u }, 'shopping.laptop'],
       [{ en: /\b(?:headphones|earbuds)\b/u, de: /\bkopfhörer\p{L}*/u }, 'shopping.headphones'],
       [{ en: /\b(?:shoes|trainers|sneakers|boots)\b/u, de: /\b(?:schuhe\p{L}*|sneaker\p{L}*|stiefel\p{L}*)/u }, 'shopping.shoe_size'],
       [{ en: /\b(?:clothes|clothing|fabric)\b/u, de: /\b(?:kleidung|stoff\p{L}*)/u }, 'shopping.fabric'],
