@@ -1,5 +1,11 @@
 # bleib extension changelog
 
+## 0.9.2 · 26 November 2026
+
+Add suggestions, first-share consent and before-you-send warnings now sit in a single compact row above the message box. About me stays plain text in the draft. The receipt and Undo appear in the top-right notification.
+
+Choose Always add after adding the same kind twice in the same account and workspace. Private details still require approval. The store screenshots show the new layout.
+
 ## 0.9.1 · 26 November 2026
 
 Keep working rules in your bleib and share them with approved apps. Bring in your existing instructions, review a team rule pack, or choose to write approved rules to a local tool file.
