@@ -1,6 +1,6 @@
 # bleib on the Chrome Web Store
 
-Updated 26 November 2026 for pilot version `0.9.3`. The package supplies the name and both localized short descriptions. Copy the detailed descriptions and single-purpose statements from the [English listing](store/CHROME-EN.md) and [German listing](store/CHROME-DE.md). Choose **Productivity → Workflow & Planning**. Set English as the default locale and add German. [Chrome Web Store category guidance](https://developer.chrome.com/docs/webstore/best-practices).
+Updated 26 November 2026 for pilot version `0.9.4`. The package supplies the name and both localized short descriptions. Copy the detailed descriptions and single-purpose statements from the [English listing](store/CHROME-EN.md) and [German listing](store/CHROME-DE.md). Choose **Productivity → Workflow & Planning**. Set English as the default locale and add German. [Chrome Web Store category guidance](https://developer.chrome.com/docs/webstore/best-practices).
 
 ## Permission justifications
 
@@ -17,6 +17,7 @@ Updated 26 November 2026 for pilot version `0.9.3`. The package supplies the nam
 | `https://chatgpt.com/*` (optional) | Checks drafts on recognised ChatGPT chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the ChatGPT draft and helps the person navigate ChatGPT’s Memory and export controls. |
 | `https://claude.ai/*` (optional) | Checks drafts on recognised Claude chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the Claude draft and helps the person navigate Claude’s Memory and export controls. |
 | `https://gemini.google.com/*` (optional) | Checks drafts on recognised Gemini chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the Gemini draft and helps the person navigate Gemini’s Memory and export controls. |
+| `https://bleib.dev/*` (optional) | Requested when a person chooses a passkey so the browser can save and use it under bleib.dev. Passkey setup runs in the extension and sends no wallet contents to the site. |
 
 **Remote code** Select **No**. The package contains its executable code, WebAssembly for local vault proof and the default on-device picker. Chrome opens provider pages for chat and user-requested import or provider settings.
 
@@ -48,7 +49,7 @@ With existing draft access, the extension can offer to save a repeated everyday 
 
 ## Files to upload
 
-- **Package** Use `dist/store/bleib-0.9.3-chrome-web-store.zip`. The separate `chrome-pilot` archive is for unpacked installs.
+- **Package** Use `dist/store/bleib-0.9.4-chrome-web-store.zip`. The separate `chrome-pilot` archive is for unpacked installs.
 - **Store icon** Use the [128 × 128 PNG](assets/128.png). The centred ink mark sits on bleib yellow with rounded corners.
 - **Screenshots and promo artwork** Use the [artwork directory](store/art/). Upload the five numbered PNGs for each matching locale. Upload `promo-small-440x280.png` and `promo-large-1400x560.png` where the dashboard offers those fields. [Image requirements](https://developer.chrome.com/docs/webstore/images).
 - **Support** `support@bleib.dev`. **Homepage** [bleib.dev](https://bleib.dev/).

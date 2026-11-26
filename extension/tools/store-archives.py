@@ -84,7 +84,7 @@ def check_archives():
                 assert 0 < len(description) <= 132
                 assert 'chrome' not in description.casefold(), locale
             assert manifest['optional_host_permissions'] == [
-                'https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*',
+                'https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://bleib.dev/*',
             ]
             assert 'host_permissions' not in manifest
             assert ('key' in manifest) == (label == 'chrome-pilot')

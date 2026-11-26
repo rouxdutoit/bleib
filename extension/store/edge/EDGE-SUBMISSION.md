@@ -1,6 +1,6 @@
 # Microsoft Edge Add-ons submission
 
-Upload [bleib-0.9.3-chrome-web-store.zip](../../dist/store/bleib-0.9.3-chrome-web-store.zip). This is the shared MV3 store archive. Its manifest omits `update_url` and the unpacked pilot key. The manifest name and both short descriptions are browser-neutral. Microsoft Edge Add-ons assigns its own extension ID. [Microsoft publishing guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) · [Microsoft porting guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/port-chrome-extension)
+Upload [bleib-0.9.4-chrome-web-store.zip](../../dist/store/bleib-0.9.4-chrome-web-store.zip). This is the shared MV3 store archive. Its manifest omits `update_url` and the unpacked pilot key. The manifest name and both short descriptions are browser-neutral. Microsoft Edge Add-ons assigns its own extension ID. [Microsoft publishing guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension) · [Microsoft porting guide](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/port-chrome-extension)
 
 ## 1. Availability
 
@@ -34,6 +34,7 @@ Keep a local memory wallet and let people add relevant details they approve to d
 | `https://chatgpt.com/*` (optional) | Checks user drafts on recognised ChatGPT pages on-device for suggestions, preferences and likely secrets. Inserts approved text and guides user-initiated import and Memory controls. |
 | `https://claude.ai/*` (optional) | Checks user drafts on recognised Claude pages on-device for suggestions, preferences and likely secrets. Inserts approved text and guides user-initiated import and Memory controls. |
 | `https://gemini.google.com/*` (optional) | Checks user drafts on recognised Gemini pages on-device for suggestions, preferences and likely secrets. Inserts approved text and guides user-initiated import and Memory controls. |
+| `https://bleib.dev/*` (optional) | Requested when a person chooses a passkey so the browser can save and use it under bleib.dev. Passkey setup runs in the extension and sends no wallet contents to the site. |
 
 The `externally_connectable` entry limits the installation and version check to the top-level page on `https://bleib.dev`. It exposes no wallet information or actions.
 

@@ -1,5 +1,11 @@
 # bleib extension changelog
 
+## 0.9.4 · 26 November 2026
+
+Create your bleib in one step. New passkeys are saved under bleib.dev. If you set up a pilot passkey, you can move it after unlocking. You can still choose a passphrase.
+
+Save your recovery kit and turn on encrypted backup together in Protect your bleib. bleib offers it as you start keeping memories. You can open it any time from Settings → Backup and recovery.
+
 ## 0.9.3 · 26 November 2026
 
 Create your bleib, then save your recovery kit. After your first memory, bleib points you to encrypted backups. Bring memories from several AIs in one checklist. The empty wallet has one primary action, and chat notifications are yellow at the top centre.

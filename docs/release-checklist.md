@@ -1,6 +1,6 @@
 # Browser extension release checklist
 
-The release run prepares unsigned packages and copy for 0.9.3. Track acceptance against the exact candidate commit and store package hashes. Keep provider credentials and recovery files outside the repository.
+The release run prepares unsigned packages and copy for 0.9.4. Track acceptance against the exact candidate commit and store package hashes. Keep provider credentials and recovery files outside the repository.
 
 ## Before distributing the pilot
 
@@ -26,8 +26,8 @@ The release run prepares unsigned packages and copy for 0.9.3. Track acceptance 
 - [ ] **Founder** Obtain signed test packages before public release. Use Chrome’s **Private** visibility for trusted testers on the intended store item and wait for store review. On AMO, choose **On your own** for the signed Firefox test archive and attach its source ZIP. Keep the first public version above any version already uploaded. [Chrome distribution](https://developer.chrome.com/docs/webstore/cws-dashboard-distribution) · [Firefox submission flow](https://extensionworkshop.com/documentation/publish/submitting-an-add-on/).
 - [ ] **Build** Verify signed Chrome and Firefox installation and update on supported desktop systems. Check the actual Chrome item ID and migrate a backed-up pilot wallet into the signed profile with both files.
 - [ ] **Build** Install the certified Edge pilot, record its assigned extension ID, and verify **Connect an app** and its native host on the target systems with that ID.
-- [ ] **Founder** Test Chrome with a real passkey manager or security key on a supported desktop, with the signed extension. Create, lock, unlock and restart. Confirm PRF support, a working passphrase or recovery fallback, and expected behavior on a second device. Record the OS, browser, authenticator and extension ID.
-- [ ] **Founder** In signed Firefox, enable **Always ask you where to save files**. Complete the native **Save As** dialogs for backup and kit separately. Confirm cancellation leaves setup recoverable and that both verified files restore in a fresh profile.
+- [ ] **Founder** Test signed Chrome and Firefox with a real passkey manager or security key. Check the saved site name bleib.dev, permission denial, create, lock, unlock, restart, pilot migration, and passphrase fallback. Record the OS, browser, authenticator, PRF support and extension ID.
+- [ ] **Founder** In signed Firefox, enable **Always ask you where to save files**. Complete both native **Save As** dialogs from Protect your bleib. Confirm cancellation leaves the wallet usable and both verified files restore in a fresh profile.
 - [ ] **Founder** Test keyboard-only use and assistive technology on target systems (VoiceOver with macOS and NVDA with Windows or Orca with Linux). Check setup and dialogs, focus return, chat cards and Send clearance, live feedback, backup and restore. Check English and German, light and dark, both desktop sizes and 360 px, zoom, reduced motion and forced colours.
 - [ ] **Build** Record the signed acceptance and security evidence. Confirm that the uploaded archives, version and hashes correspond to the accepted commit.
 
