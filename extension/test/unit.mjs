@@ -906,3 +906,19 @@ test('store builds use the transparent bleib mark at every declared icon size', 
     }
   }
 });
+
+test('composer release is one use and cannot cross recipient, unlock generation or expiry', async () => {
+  const { ComposerReleases, writeInScope } = await ts('composer-release');
+  const releases = new ComposerReleases();
+  const target = { key: 'original tab, document and scope', generation: 1 };
+  const fixture = { receipt_id: 'durable receipt', content: 'approved fixture text' };
+  const issued = releases.issue(target, fixture, 500, 0);
+  assert.equal(releases.claim(issued, { ...target, key: 'changed scope' }, 100), undefined);
+  assert.equal(releases.claim(issued, target, 100).receipt_id, fixture.receipt_id);
+  assert.equal(releases.claim(issued, target, 100), undefined);
+  assert.equal(releases.claim(releases.issue(target, fixture, 500, 0), { ...target, generation: 2 }, 100), undefined);
+  assert.equal(releases.claim(releases.issue(target, fixture, 500, 0), target, 500), undefined);
+  assert.equal(writeInScope('original', 'changed', 500, 499), false);
+  assert.equal(writeInScope('original', 'original', 500, 500), false);
+  assert.equal(writeInScope('original', 'original', 500, 499), true);
+});

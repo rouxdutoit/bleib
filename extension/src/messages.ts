@@ -10,6 +10,8 @@ export type Reply = {
   summary?: string;
   week?: { agents: number; facts: number; privacy: string };
   content?: string;
+  writeTicket?: string;
+  writeUntil?: number;
   kind?: string;
   kinds?: readonly string[];
   pills?: SuggestedPill[];

@@ -26,11 +26,11 @@ export function insertDraft(editor: HTMLElement, content: string, root: Document
   return draft(editor) === content;
 }
 
-export function prependDraft(editor: HTMLElement, expected: string, prefix: string, root: Document = document) {
+export function prependDraft(editor: HTMLElement, expected: string, prefix: string, root: Document = document, authorized = () => true) {
   if (!editor.isConnected || draft(editor) !== expected || /\r/u.test(prefix) ||
       editor.querySelector('img, [contenteditable="false"], [data-mention]')) return false;
   editor.focus();
-  if (root.activeElement !== editor || draft(editor) !== expected || editor.querySelector('img, [contenteditable="false"], [data-mention]')) return false;
+  if (!authorized() || root.activeElement !== editor || draft(editor) !== expected || editor.querySelector('img, [contenteditable="false"], [data-mention]')) return false;
   if (editor instanceof HTMLTextAreaElement) {
     if (editor.readOnly || editor.disabled) return false;
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(editor, prefix + expected);
@@ -52,7 +52,7 @@ export function prependDraft(editor: HTMLElement, expected: string, prefix: stri
     selection?.addRange(range);
     const parts = prefix.split('\n');
     for (let index = 0; index < parts.length; index++) {
-      if (parts[index] && !root.execCommand('insertText', false, parts[index])) return false;
+      if (parts[index] && (!authorized() || !root.execCommand('insertText', false, parts[index]))) return false;
       if (index < parts.length - 1 && !root.execCommand('insertLineBreak', false)) return false;
     }
     range.selectNodeContents(editor);

@@ -1,13 +1,14 @@
 import { draftCheck, isSendControl } from './draft-check-view';
 import { inspectDraft } from './draft-secrets';
-import { currentRecipient, matchesChat } from './chat-scope';
+import { writeInScope } from './composer-release';
+import { currentRecipient, matchesChat, type ChatScope } from './chat-scope';
 import { chatShadow } from './ui/shadow';
 import { composerAnchor, composerFrame, placeComposerChip, guideOutline } from './ui/position';
 import { chatTells } from './ui/chat-tells';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { receiptPopover } from './ui/receipt-popover';
 import { aboutMeChip, pill, savedCard, shareCard } from './cards';
-import { complete, completeButton, waitForCompletion } from './ui/button-state';
+import { complete, completeButton } from './ui/button-state';
 import { chatPanel as card, notification, status } from './ui/layout';
 import { copy, language, statusText } from './copy';
 import { TypedDraft } from './typed-draft';
@@ -271,8 +272,9 @@ function initialize(signal: AbortSignal, muted: boolean) {
     const route = newChat();
     if (filled || !route || original === attempted || original.length < 3 || original.length > 500) return;
     attempted = original;
+    const recipient = currentRecipient();
     const result = await request('quiet-fill', { request: original, language });
-    if ((await send({ action: 'chat-access-status' })).state !== 'allowed' || !sameDraft(editor, original, at)) {
+    if ((await send({ action: 'chat-access-status' })).state !== 'allowed' || !sameDraft(editor, original, at) || recipient !== currentRecipient()) {
       if (attempted === original) attempted = '';
       if (result.ticket && location.href === at && !signal.aborted) {
         void request('quiet-choice', { ticket: result.ticket, mode: 'cancel', include: [] });
@@ -280,7 +282,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
       return;
     }
     if (result.state === 'suggested' && result.ticket && result.pills?.length) {
-      await offerChoice(route.site, editor, original, at, result);
+      await offerChoice(route.site, editor, original, at, recipient, result);
       if (tour.practice()) {
         controls.querySelector('.chat-card')?.append(element('p', language === 'de'
           ? '„Hinzufügen“ gilt einmal. Mit „Immer hinzufügen“ merkst du dir die Auswahl für diese KI.'
@@ -293,12 +295,12 @@ function initialize(signal: AbortSignal, muted: boolean) {
   }
 
   async function offerChoice(site: NonNullable<ReturnType<typeof newChat>>['site'], editor: HTMLElement,
-    original: string, at: string, result: Reply) {
+    original: string, at: string, recipient: string | undefined, result: Reply) {
     const ticket = result.ticket!;
     activeOffer = { ticket, at };
     const choose = (mode: string, include: number[] = []) => request('quiet-choice', { ticket, include, mode, draft: expected });
     let expected = original;
-    const matches = () => sameDraft(editor, expected, at);
+    const matches = () => !signal.aborted && !muted && sameDraft(editor, expected, at) && recipient === currentRecipient();
     const scope = scopeOf(at);
     const keyOf = (item: NonNullable<Reply['pills']>[number]) => item.privateDetail ? 'private' : item.kind;
     const rememberDismissal = (keys: string[]) => {
@@ -317,15 +319,18 @@ function initialize(signal: AbortSignal, muted: boolean) {
     const release = async (include: number[], mode: string) => {
       if (!matches() || activeOffer?.ticket !== ticket) { resting(); return; }
       const outcome = await choose(mode, include);
-      if ((await send({ action: 'chat-access-status' })).state !== 'allowed' || !matches() || activeOffer?.ticket !== ticket) return;
-      return outcome;
+      if (!matches() || activeOffer?.ticket !== ticket) return;
+      if (outcome.state !== 'released') return outcome;
+      const write = await request('claim-composer-release', { writeTicket: outcome.writeTicket });
+      if (!matches() || activeOffer?.ticket !== ticket) return;
+      return { ...outcome, ...write };
     };
     let pills = result.pills!.filter(item => !dismissed.get(scope)?.has(keyOf(item)));
     if (result.automaticIndices?.length && result.automaticIndices.every(index => pills.some(item => item.index === index))) {
       const auto = result.automaticIndices;
       const outcome = await release(auto, 'automatic');
       if (!outcome) return;
-      const drop = outcome.state === 'released' && insertChoice(editor, expected, outcome, auto);
+      const drop = outcome.state === 'released' && insertChoice(editor, expected, outcome, auto, recipient);
       if (!drop) {
         resting();
         return;
@@ -356,7 +361,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
         shortcutAdd = undefined;
         showApproval(outcome.grant_request_id, () => release(include, mode), reply => {
           if (!matches()) return;
-          const remove = insertChoice(editor, expected, reply, include);
+          const remove = insertChoice(editor, expected, reply, include, recipient);
           if (!remove) return;
           controls.replaceChildren(offer.card);
           offer.done({ remove, firstMessage, receipt: reply.receipt_id ? receiptAction(reply.receipt_id, site) : undefined });
@@ -365,7 +370,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
         }, dismiss);
         return;
       }
-      const remove = insertChoice(editor, expected, outcome, include);
+      const remove = insertChoice(editor, expected, outcome, include, recipient);
       if (!remove) return;
       if (tour.practice()) offer.card.append(actions(tour.continued()));
       return { remove, firstMessage, receipt: outcome.receipt_id ? receiptAction(outcome.receipt_id, site) : undefined };
@@ -402,8 +407,6 @@ function initialize(signal: AbortSignal, muted: boolean) {
       if (!result || !check.isConnected || result.state === 'approval_required') return;
       if (result.state !== 'released') { show(statusText(result.state)); return; }
       complete(check);
-      await waitForCompletion(check);
-      if (!check.isConnected) return;
       insert(result);
     });
     controls.replaceChildren(card(copy.reviewNeeded, actions(
@@ -411,12 +414,18 @@ function initialize(signal: AbortSignal, muted: boolean) {
     controls.querySelector<HTMLButtonElement>('button')?.focus();
   }
 
-  function insertChoice(editor: HTMLElement, original: string, result: Reply, indices: number[]) {
+  function insertChoice(editor: HTMLElement, original: string, result: Reply, indices: number[], recipient: string | undefined) {
     awaitingDraft = false;
     shortcutAdd = undefined;
     dismissOffer = undefined;
     if (result.state !== 'released' || !result.content) {
       show(statusText(result.state));
+      return;
+    }
+    const authorized = () => !signal.aborted && !muted && href === location.href &&
+      writeInScope(recipient, currentRecipient(), result.writeUntil);
+    if (!authorized() || !sameDraft(editor, original, href)) {
+      show(copy.released_but_changed);
       return;
     }
     const previous = insertion?.editor === editor && original.startsWith(insertion.prefix) ? insertion : undefined;
@@ -428,7 +437,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
     const focusedControl = shadow.activeElement;
     editing = true;
     const ready = !previous || undoPrefix(editor, userDraft, previous.prefix);
-    const inserted = ready && prependDraft(editor, userDraft, prefix);
+    const inserted = ready && prependDraft(editor, userDraft, prefix, document, authorized);
     editing = false;
     filled = true;
     if (!inserted) {
@@ -543,23 +552,30 @@ function initialize(signal: AbortSignal, muted: boolean) {
     }, 115);
   }
 
-  function checkOrInsert(message: Record<string, unknown>) {
+  async function checkOrInsert(message: ChatScope & Record<string, unknown>) {
     if (signal.aborted || !target || message?.target !== target.id || message.href !== target.href ||
         target.href !== location.href || !['check', 'insert'].includes(String(message.action))) return false;
     const current = surface(destination(location.href));
     if (current.state !== 'chat' || current.editor !== target.editor || !emptyDraft(target.editor)) return false;
     if (message.action === 'check') return true;
-    const editor = target.editor;
+    const bound = target;
+    const write = await request('claim-composer-release', { writeTicket: message.writeTicket });
+    const authorized = () => !signal.aborted && !muted && matchesChat(message, documentKey) &&
+      writeInScope(message.recipient, currentRecipient(), write.writeUntil);
+    if (target !== bound || !authorized()) return false;
+    const latest = surface(destination(location.href));
+    if (latest.state !== 'chat' || latest.editor !== bound.editor || !emptyDraft(bound.editor)) return false;
+    const editor = bound.editor;
     target = undefined;
     editing = true;
-    const content = typeof message.content === 'string' ? message.content : '';
+    const content = write.content ?? '';
     const original = typeof message.original === 'string' ? message.original : '';
     const prefix = original && content.endsWith(original) ? content.slice(0, -original.length) : '';
-    const ok = prefix.endsWith('\n') && content.length <= 4096 && prependDraft(editor, '', content);
+    const ok = prefix.endsWith('\n') && content.length <= 4096 && prependDraft(editor, '', content, document, authorized);
     editing = false;
     filled = ok;
     if (ok) {
-      showChip(editor, prefix, [], typeof message.receipt === 'string' ? message.receipt : undefined);
+      showChip(editor, prefix, [], write.receipt_id);
       controls.replaceChildren();
     }
     return ok;
@@ -586,7 +602,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
         return respond({ ok: matchesChat(message, documentKey) && current.state === 'chat' &&
           (message.draft === undefined || draft(current.editor) === message.draft) });
       }
-      return respond({ ok: matchesChat(message, documentKey) && checkOrInsert(message) });
+      return respond({ ok: matchesChat(message, documentKey) && await checkOrInsert(message) });
     }).catch(() => respond({ ok: false }));
     return true;
   };

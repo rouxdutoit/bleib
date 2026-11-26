@@ -82,7 +82,11 @@ export class BrowserVault {
   }
 
   activeNow() {
-    return (this.active?.expires ?? 0) > Date.now();
+    return this.unlockDeadline() > Date.now();
+  }
+
+  unlockDeadline() {
+    return this.active?.expires ?? 0;
   }
 
   async ready() {

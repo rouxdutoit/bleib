@@ -1,3 +1,4 @@
+import { ComposerReleases } from './composer-release';
 import { McpBridge } from './mcp-bridge';
 import { draftExceptions, draftExceptionsKey } from './draft-exceptions';
 import { isBackupAlarm, scheduledBackup, startBackupAlarm } from './folder-backup';
@@ -27,6 +28,7 @@ type Target = ChatScope & { tab: number; site: Site; container?: string; documen
 type Ticket = { key: string; expires: number; draft?: string; afterAutomatic?: string; approval?: string; receipt?: true };
 const tickets = new Map<string, Ticket>();
 let releaseGeneration = 0;
+const composerReleases = new ComposerReleases();
 const mcp = new McpBridge(vault, serialize, () => releaseGeneration);
 
 const targetKey = ({ tab, href, document, recipient, documentId, container }: Target) =>
@@ -144,7 +146,23 @@ async function choice(message: Record<string, unknown>, target: Target) {
   rememberReceipt(result.receipt_id, target);
   if (mode === 'automatic') item.afterAutomatic = sha256(result.content + '\n' + draft);
   else tickets.delete(message.ticket as string);
-  return result;
+  const { content, receipt_id, ...metadata } = result;
+  if (!content || !receipt_id) return reply('released_but_changed');
+  const writeTicket = composerRelease(target, generation, content, receipt_id);
+  return writeTicket ? { ...metadata, receipt_id, writeTicket } : reply('released_but_changed');
+}
+
+function composerRelease(target: Target, generation: number, content: string, receipt_id: string) {
+  return composerReleases.issue({ key: targetKey(target), generation }, { content, receipt_id }, vault.unlockDeadline(), Date.now());
+}
+
+async function claimComposerRelease(message: Record<string, unknown>, sender: chrome.runtime.MessageSender) {
+  if (typeof message.writeTicket !== 'string' || !identifier.test(message.writeTicket) || !sender.url ||
+      (await chatAccessStatus(sender)).state !== 'allowed') return reply('released_but_changed');
+  const target = scope(message, sender, sender.url);
+  if (!target || !vault.activeNow()) return reply('released_but_changed');
+  return composerReleases.claim(message.writeTicket, { key: targetKey(target), generation: releaseGeneration }, Date.now()) ??
+    reply('released_but_changed');
 }
 
 async function chatMessage(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string) {
@@ -229,8 +247,13 @@ async function release(binding: Binding, key: string, ticket: unknown) {
   const result = await walletRequest({ action: 'release', ticket }, binding);
   if (result.state !== 'released' || typeof result.content !== 'string') return result;
   await memoryStorage.remove(key);
-  if (generation !== releaseGeneration || !await vault.ready() || generation !== releaseGeneration || !await activeChat(binding, 'insert', { target: binding.target,
-    content: result.content + '\n' + binding.question, original: binding.question, receipt: result.receipt_id }, generation)) return reply('released_but_changed');
+  if (!result.receipt_id || generation !== releaseGeneration || !await vault.ready() || generation !== releaseGeneration) {
+    return reply('released_but_changed');
+  }
+  const writeTicket = composerRelease(binding, generation, result.content + '\n' + binding.question, result.receipt_id);
+  if (!writeTicket || !await activeChat(binding, 'insert', { target: binding.target, writeTicket, original: binding.question }, generation)) {
+    return reply('released_but_changed');
+  }
   rememberReceipt(result.receipt_id, binding);
   await chrome.tabs.update(binding.tab, { active: true }).catch(() => undefined);
   return reply('inserted');
@@ -444,6 +467,8 @@ async function tellBadge(sender: chrome.runtime.MessageSender) {
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   // This read-only check also serves content while the worker awaits an exact-draft response.
   if (message?.action === 'chat-access-status') void chatAccessStatus(sender).then(respond, () => respond(reply('denied')));
+  else if (message?.action === 'claim-composer-release') void claimComposerRelease(message, sender)
+    .then(respond, () => respond(reply('released_but_changed')));
   else if (message?.action === 'chat-tell-badge') void tellBadge(sender).then(respond, () => respond(reply('denied')));
   else void dispatch(message, sender).then(respond);
   return true;
