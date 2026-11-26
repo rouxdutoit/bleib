@@ -711,7 +711,10 @@ export class WalletCore {
       const picker = this.picker.ready();
       let scores;
       if (picker && !pickerAbstains(input.request) && !taskAbstains(input.request)) {
-        try { scores = await picker.needs(input.request, input.language ?? 'en'); }
+        try {
+          const language = input.language ?? 'en';
+          scores = await picker.suggestions?.(input.request, language) ?? await picker.needs(input.request, language);
+        }
         catch { this.picker.failed(); }
       }
       await this.migrateSlots(store, 32);

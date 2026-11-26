@@ -16,7 +16,7 @@
     "test:tour": "node test/import-tour.mjs",
     "test:chrome": "node test/chrome.mjs",
     "test:owner": "node test/vault.mjs",
-    "test:model": "BLEIB_MINILM=1 npm run build && node test/model.mjs",
+    "test:model": "BLEIB_MODEL=granite node --test test/model.mjs",
     "design:icons": "node preview/generate-icons.mjs",
     "design:tokens": "node test/design-tokens.mjs",
     "test:design": "node test/gallery.mjs"
@@ -29,6 +29,7 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
+    "@huggingface/tokenizers": "0.2.0",
     "argon2-browser": "1.18.0",
     "onnxruntime-web": "1.31.1"
   }

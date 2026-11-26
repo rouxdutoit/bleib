@@ -1,14 +1,18 @@
-import { isSlot, type Language } from '../../wallet/src/slots';
-import type { SlotScore } from '../../wallet/src/picker';
+import { isSlot } from '../../wallet/src/slots';
+import type { RankFloors, SlotScore } from '../../wallet/src/picker';
 
-declare global { const NANO_ENABLED: boolean; const MINILM_ENABLED: boolean; }
+declare global {
+  const GRANITE_ENABLED: boolean;
+  const GRANITE_FLOORS: RankFloors;
+}
 
 export const modelChannel = 'bleib-local-picker';
-export type ModelRequest = { task: 'warm' | 'close' } | { task: 'needs'; id: number; draft: string; language: Language };
+export type ModelMode = 'request' | 'save';
+export type ModelRequest = { task: 'warm' } | { task: 'close' } | { task: 'score'; id: number; text: string; mode: ModelMode };
 export type ModelReply = { ready: boolean } | { id: number; scores?: SlotScore[] };
 
 export function modelScores(input: unknown) {
-  if (!Array.isArray(input) || input.length > 51) return;
+  if (!Array.isArray(input) || input.length !== 51) return;
   const scores: SlotScore[] = [];
   const seen = new Set<string>();
   for (const point of input) {

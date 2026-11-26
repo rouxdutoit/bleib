@@ -2,7 +2,7 @@ import { activeMemory, availableToProvider } from './memory.js';
 import type { Ask, Entry, Preview } from './domain.js';
 import type { JournalStore as Store } from './journal.js';
 import { browserFactParts, browserFactSensitive, draftProjection, noPersonalDetails, projectBrowser, type BrowserSite } from './browser-memory.js';
-import { pickerAbstains, rankedNeeds, type SlotScore } from './picker.js';
+import { pickerAbstains, rankedNeeds, type SlotScore, type SuggestionScores } from './picker.js';
 import { isSlot, type Slot } from './slots.js';
 import { taskAbstains, taskNeeds, type TaskPick } from './task-rules.js';
 
@@ -23,12 +23,15 @@ export async function alwaysAddCandidate(store: Store, entry: Entry, now: number
   if (preview.content) return { entry, body };
 }
 
-export async function suggestBrowser(store: Store, ask: Ask, now: number, scores?: SlotScore[], usePins = false, pinFor = (entry: Entry): boolean | undefined => entry.alwaysAdd, site?: BrowserSite, rules = taskNeeds(ask.question ?? '', ask.language ?? 'en')) {
+export async function suggestBrowser(store: Store, ask: Ask, now: number, prediction?: SlotScore[] | SuggestionScores, usePins = false, pinFor = (entry: Entry): boolean | undefined => entry.alwaysAdd, site?: BrowserSite, rules = taskNeeds(ask.question ?? '', ask.language ?? 'en')) {
   const question = ask.question ?? '';
   if (pickerAbstains(question) || noPersonalDetails.test(question) || sendPrivate.test(question) || taskAbstains(question)) {
     return { projection: draftProjection({ content: '', entries: [], releasedKinds: [], sensitiveKinds: [] }), privateEntries: new Set<string>(), scored: [], pinned: new Set<string>(), tasks: new Map<string, TaskPick>() };
   }
-  const slots = new Set([...rules.map(({ slot }) => slot), ...(scores ?? []).filter(({ score }) => score >= 0.44).map(({ slot }) => slot)]);
+  const model = Array.isArray(prediction) ? undefined : prediction;
+  const scores = Array.isArray(prediction) ? prediction : model?.scores;
+  const floor = model ? Math.min(...model.floors) : 0.44;
+  const slots = new Set([...rules.map(({ slot }) => slot), ...(scores ?? []).filter(({ score }) => score >= floor).map(({ slot }) => slot)]);
   const pins: Candidate[] = [];
   const available = new Map<Slot, Candidate | null>();
   for (const entry of store.entries.values()) {
@@ -59,15 +62,15 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, scores
     return { ...renderSuggestions(pins, store, ask, pinned), scored: [], pinned, tasks };
   }
   const eligible = new Set([...available].flatMap(([slot, item]) => item ? [slot] : []));
-  const model = rankedNeeds(scores ?? [], eligible);
+  const modelPicks = rankedNeeds(scores ?? [], eligible, model?.floors);
   const matchedRules = rules.filter(({ slot }) => eligible.has(slot));
-  const picks = new Set([...matchedRules, ...model].map(({ slot }) => slot));
+  const picks = new Set([...matchedRules, ...modelPicks].map(({ slot }) => slot));
   const candidates = [...pins, ...[...picks].map(slot => available.get(slot)!)];
   const tasks = new Map(matchedRules.map(rule => [available.get(rule.slot)!.entry.id, rule]));
   const result = renderSuggestions(candidates, store, ask, pinned, tasks);
   const released = new Set(result.projection.entries.map(ref => ref.id));
   for (const id of tasks.keys()) if (!released.has(id)) tasks.delete(id);
-  return { ...result, pinned, tasks, scored: model.filter(({ slot }) => released.has(available.get(slot)!.entry.id)) };
+  return { ...result, pinned, tasks, scored: model ? [] : modelPicks.filter(({ slot }) => released.has(available.get(slot)!.entry.id)) };
 }
 
 function renderSuggestions(candidates: Candidate[], store: Store, ask: Ask, pinned: Set<string>, tasks?: ReadonlyMap<string, TaskPick>) {

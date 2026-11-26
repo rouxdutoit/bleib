@@ -1,6 +1,6 @@
 import { watchToolbarAppearance } from './toolbar-appearance';
 import { primeVault } from './vault-db';
-import { offerModelHost } from './model-host';
+import { setModelHostUnlocked } from './model-host';
 import { offerPasskey } from './passkey';
 import { vaultUnlockControls } from './vault-lock-view';
 import { establishRecovery, welcome, type VaultStatus } from './vault-onboarding';
@@ -172,6 +172,7 @@ function showBanner(message: string, extra?: HTMLElement) {
 }
 
 async function hideMemories(reply?: Reply) {
+  if (GRANITE_ENABLED) setModelHostUnlocked(false);
   endSession();
   sessionStorage.removeItem('bleib-selected-memory');
   recoveryKit = undefined;
@@ -194,6 +195,7 @@ async function render() {
   if (revision !== version) return;
   const vault = result?.value as VaultStatus | undefined;
   if (!desktop) unlocked = vault?.unlocked === true;
+  if (GRANITE_ENABLED) setModelHostUnlocked(unlocked && vault?.phase === 'ready');
   document.documentElement.lang = view.language;
   document.title = unlocked && current === 'settings' ? `${copy.settings} — bleib` : 'bleib';
   app.classList.toggle('owner-unlocked', unlocked && vault?.phase !== 'recovery');
@@ -318,7 +320,6 @@ async function checkLock() {
 async function start() {
   const waiting = language() === 'de' ? 'bleib wird geöffnet …' : 'Opening bleib…';
   app.append(progress(waiting));
-  offerModelHost();
   if (!desktop && FIREFOX) await primeVault().catch(() => {});
   if (desktop) {
     const reply = await ownerCall({ action: 'owner-language' });
@@ -338,7 +339,11 @@ async function start() {
   await render();
   if (status.state === 'offline' || status.state === 'host_missing') info.textContent = language() === 'de' ? deutsch.offline : english.offline;
   window.setInterval(() => { void checkLock(); }, 3000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkLock(); });
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden) return;
+    await checkLock();
+    if (GRANITE_ENABLED && unlocked && app.classList.contains('owner-unlocked')) setModelHostUnlocked(true);
+  });
   window.addEventListener('pagehide', () => { libraryShortcuts = undefined; endSession(); recoveryKit = undefined; unlocked = false; app.replaceChildren(); closeDialogs(); });
   window.addEventListener('pageshow', event => { if (event.persisted) void render(); });
 }

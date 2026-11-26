@@ -664,7 +664,7 @@ test('reads a 303-message bilingual export with dates, duplicates and only lasti
 test('bundled local heads rank bilingual details and reject unsafe requests', async context => {
   const { outputFiles } = await build({ entryPoints: [new URL('../src/browser-picker.ts', import.meta.url).pathname],
     bundle: true, platform: 'browser', format: 'esm', write: false,
-    define: { MINILM_ENABLED: 'false', NANO_ENABLED: 'false' } });
+    define: { GRANITE_ENABLED: 'false' } });
   const { openPicker, staticHead } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
   const head = await readFile(new URL('../picker/request-static.bin', import.meta.url));
   const score = staticHead(new Uint8Array(head).buffer);
