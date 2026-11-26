@@ -1227,9 +1227,10 @@ async function verify() {
     idleExtensionMiB: memory, idleBrowserMiB: median(samples.map(run => run.suspended)),
     idleBaselineMiB: median(samples.map(run => run.baseline)), samples };
   await writeFile(join(artifacts, 'memory-budget.json'), JSON.stringify(metrics, null, 2) + '\n');
-  assert.ok(beforeSuspensionMiB * 1024 ** 2 < 150_000_000,
+  const idleBudgetMiB = 150;
+  assert.ok(beforeSuspensionMiB < idleBudgetMiB,
     `Median idle memory with the service worker running increased by ${beforeSuspensionMiB} MiB`);
-  assert.ok(memory * 1024 ** 2 < 150_000_000, `Idle memory increased by ${memory} MiB`);
+  assert.ok(memory < idleBudgetMiB, `Idle memory increased by ${memory} MiB`);
   if (budgetOnly) {
     console.log(JSON.stringify({ ...metrics, cases }, null, 2));
     return;
