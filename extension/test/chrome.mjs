@@ -17,6 +17,12 @@ const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifac
 const passkey = ['Continue with passkey', 'Mit Passkey fortfahren'];
 const backup = ['Save Backup', 'Sicherung speichern'];
 
+if (process.argv.includes('--store')) {
+  const { generateStoreAssets } = await import('./store-assets.mjs');
+  await generateStoreAssets(dir);
+  process.exit(0);
+}
+
 async function waitFor(read, message, timeout = 6000) {
   const expires = performance.now() + timeout;
   do {
@@ -164,7 +170,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
       const field = await extensions.locator('extensions-detail-view #description').innerText();
       const expected = await workerDescription(browser.context, id);
       assert.equal(field, expected);
-      assert.match(field, i ? /^Dein Gedächtnis/u : /^Your memory/u);
+      assert.match(field, i ? /^Dein KI-Gedächtnis/u : /^An AI memory wallet/u);
       await extensions.screenshot({ path: resolve(output, locale + '-' + color + '-chrome-extensions.png') });
       await extensions.close();
     }
@@ -227,8 +233,8 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await checkDesktopDesign(owner, prefix + ' passkey lock');
     const alternative = owner.locator('.lock-card .menu-trigger');
     await alternative.press('Enter');
-    const kit = owner.getByRole('menuitem', { name: i ? 'Mit Wiederherstellungspaket öffnen' : 'Open with recovery kit', exact: true });
-    await kit.press('Enter');
+    const recoveryOption = owner.getByRole('menuitem', { name: i ? 'Mit Wiederherstellungspaket öffnen' : 'Open with recovery kit', exact: true });
+    await recoveryOption.press('Enter');
     const recovery = owner.locator('.recovery-unlock-sheet');
     await recovery.waitFor();
     await ownerPictures(owner, prefix, 'lock-recovery');

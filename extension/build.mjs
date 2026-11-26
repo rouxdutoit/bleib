@@ -61,8 +61,8 @@ async function browser(target, folder, fixtureOrigin = '') {
     ]);
   }
   for (const [locale, shortcut, description] of [
-    ['en', 'Add suggested details', 'Your memory for ChatGPT, Claude and Gemini. Private, on your device, shared with your OK.'],
-    ['de', 'Vorgeschlagene Angaben hinzufügen', 'Dein Gedächtnis für ChatGPT, Claude und Gemini. Privat auf deinem Gerät. Du entscheidest, was du teilst.'],
+    ['en', 'Add suggested details', 'An AI memory wallet for ChatGPT, Claude and Gemini. Keep your memories on your device and choose what each AI gets.'],
+    ['de', 'Vorgeschlagene Angaben hinzufügen', 'Dein KI-Gedächtnis für ChatGPT, Claude und Gemini. Deine Erinnerungen bleiben auf deinem Gerät. Du entscheidest, was du teilst.'],
   ]) {
     const folder = `${outdir}/_locales/${locale}`;
     await mkdir(folder, { recursive: true });
@@ -70,6 +70,7 @@ async function browser(target, folder, fixtureOrigin = '') {
   }
   await Promise.all([
     writeFile(`${outdir}/manifest.json`, JSON.stringify(manifest, null, 2) + '\n'),
+    ...(release ? [cp('../LICENSE', `${outdir}/LICENSE`)] : []),
     cp('node_modules/argon2-browser/LICENSE', `${outdir}/LICENSE-argon2-browser`),
     cp('assets/LICENSE-argon2-reference', `${outdir}/LICENSE-argon2-reference`),
     cp('picker', `${outdir}/picker`, { recursive: true, filter: path => !release || !path.endsWith('/README.md') }),

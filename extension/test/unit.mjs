@@ -253,7 +253,7 @@ test('both production manifests use only the three site grants and bundled code'
       assert.ok(messages.addDetails.message);
       const description = messages.extensionDescription.message;
       assert.ok(description.length <= 132);
-      assert.match(description, locale === 'de' ? /^Dein Gedächtnis/u : /^Your memory/u);
+      assert.match(description, locale === 'de' ? /^Dein KI-Gedächtnis/u : /^An AI memory wallet/u);
     }
     assert.equal(manifest.manifest_version, 3);
     if (browser === 'firefox') assert.equal(manifest.browser_specific_settings.gecko.id, 'bleib@bleib.dev');

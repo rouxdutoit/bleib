@@ -11,7 +11,7 @@ VERSION = json.loads(Path('package.json').read_text())['version']
 FILES = {
     'manifest.json', 'background.js', 'content.js', 'panel.js', 'owner.js',
     'vault-proof-worker.js', 'design.css', 'popup.html', 'options.html',
-    'fill.html', 'owner.html', 'LICENSE-argon2-browser', 'LICENSE-argon2-reference',
+    'fill.html', 'owner.html', 'LICENSE', 'LICENSE-argon2-browser', 'LICENSE-argon2-reference',
     '_locales/en/messages.json', '_locales/de/messages.json',
     'picker/save-static.bin', 'picker/request-static.bin',
     'fonts/OFL.txt', 'fonts/inter-latin-variable.woff2',
@@ -69,6 +69,9 @@ def check_archives():
                     assert not re.search(rb'bleibFixtureOwner|bleibPreviewOwner|http://127\.0\.0\.1|http://localhost:4400', archive.read(name)), name
             manifest = json.loads(archive.read('manifest.json'))
             assert manifest['version'] == VERSION
+            for locale in ('en', 'de'):
+                messages = json.loads(archive.read(f'_locales/{locale}/messages.json'))
+                assert 0 < len(messages['extensionDescription']['message']) <= 132
             assert manifest['optional_host_permissions'] == [
                 'https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*',
             ]

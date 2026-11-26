@@ -20,6 +20,7 @@ const brands = ['ChatGPT', 'Claude', 'Gemini'];
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const output = process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/ap/after');
 const stable = process.env.BLEIB_REAL_CHROME === '1';
+const storeCapture = process.env.BLEIB_STORE_CAPTURE === '1' ? await import('./store-assets.mjs') : undefined;
 const nativeClipboard = process.env.BLEIB_NATIVE_CLIPBOARD_DRIVER;
 const axDaily = process.env.BLEIB_AX_DAILY;
 const axOwner = process.env.BLEIB_AX_OWNER;
@@ -54,6 +55,8 @@ const server = createServer((request, response) => {
   }
   const normal = fixture(url);
   let view = normal;
+  const sendLabel = storeCapture && url.searchParams.get('lang') === 'de' ? 'Senden' : 'Send';
+  if (storeCapture && url.pathname === fixturePaths.chatgpt.chat) view = storeCapture.storeChat(view, url.searchParams.get('lang'));
   if (signedOut) view = normal.replace(/<main[^>]*>[\s\S]*?<\/main>/u,
     `<main><h1>Sign in</h1><a href="${fixturePaths[site].chat}">Sign in</a></main>`);
   if (mode === 'occupied') view = normal.replace('<p><br></p>', '<p>My unrelated draft</p>');
@@ -88,7 +91,7 @@ const server = createServer((request, response) => {
   if (composer) {
     const submit = document.createElement('button');
     submit.id = 'provider-send';
-    submit.textContent = 'Send';
+    submit.textContent = ${JSON.stringify(sendLabel)};
     submit.addEventListener('click', () => {
       composer.replaceChildren();
       composer.dispatchEvent(new InputEvent('input', { bubbles: true }));
@@ -99,7 +102,7 @@ const server = createServer((request, response) => {
   </script></main>`);
   response.end(body);
 });
-server.listen(0, '127.0.0.1');
+server.listen(Number(process.env.BLEIB_PORT_BASE ?? 0), '127.0.0.1');
 await once(server, 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;
 const suite = axDaily || axOwner || process.env.BLEIB_AX_FIRST_SHARE === '1' ? 'ax' : nativeClipboard ? 'fixture' : stable ? 'chrome-stable' : firefox ? 'firefox' : reflow ? 'vault' : process.argv.find(value => value === 'en-US' || value === 'de-DE') ?? 'fixture';
@@ -1155,6 +1158,13 @@ try {
     context.setDefaultTimeout(10_000);
     await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     const page = await openOwner(locale);
+    if (storeCapture) {
+      await prepareDailyFixture(page, locale);
+      await storeCapture.captureStoreScreens(page, locale, { context, origin, output, command });
+      await branded.close();
+      branded = context = undefined;
+      continue;
+    }
     if (axOwner === '7') {
       flows++;
       await branded.close();
@@ -1203,7 +1213,7 @@ try {
     console.log(JSON.stringify({ browser: stable ? 'Chrome Stable' : 'Chromium', imports: timings }));
     await writeFile(join(output, 'import-timings.json'), JSON.stringify(timings, null, 2) + '\n');
   }
-  console.log(`AP passed ${flows} onboarding workflows, ${scans} axe scans and ${desktopChecksPassed()} desktop design checks`);
+  if (!storeCapture) console.log(`AP passed ${flows} onboarding workflows, ${scans} axe scans and ${desktopChecksPassed()} desktop design checks`);
 } finally {
   if (branded) await branded.close();
   else await context?.close();
