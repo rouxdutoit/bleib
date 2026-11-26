@@ -101,7 +101,7 @@ The connector returns up to 16 matching rules in a 1,800-byte rule body. The ser
 | Cursor | `~/.cursor/rules/bleib.mdc` | `.cursor/rules/bleib.mdc` |
 | Gemini CLI | `~/.gemini/GEMINI.md` | `GEMINI.md` |
 
-These are the tools' default locations. Editor settings, custom homes and closer project files can affect which rules a tool reads. Cursor's local file is an always-applied rule. [Claude Code memory](https://code.claude.com/docs/en/memory) · [Codex instructions](https://learn.chatgpt.com/docs/agent-configuration/agents-md) · [Cursor rules](https://prod.cursor.com/help/customization/rules) · [Gemini CLI instructions](https://geminicli.com/docs/cli/gemini-md/)
+These are the tools' default locations. Editor settings, custom homes and closer project files can affect which rules a tool reads. A new Cursor file gets the front matter required for an always-applied rule. Removing the block leaves that front matter and any existing text in place. [Claude Code memory](https://code.claude.com/docs/en/memory) · [Codex instructions](https://learn.chatgpt.com/docs/agent-configuration/agents-md) · [Cursor rules](https://prod.cursor.com/help/customization/rules) · [Gemini CLI instructions](https://geminicli.com/docs/cli/gemini-md/)
 
 ## Later
 

@@ -32,7 +32,8 @@ export async function checkClaudeInstructions(binary, cwd, root, entry, expected
     const model = 'claude-sonnet-4-6';
     if (!request.url?.startsWith('/v1/messages')) { response.writeHead(404); response.end(); return; }
     const body = JSON.parse(Buffer.concat(parts));
-    const instructions = JSON.stringify(body.system ?? '');
+    // Claude Code can include connector instructions in a system reminder within messages.
+    const instructions = JSON.stringify([body.system, body.messages]);
     sawRules ||= instructions.includes('- ' + expected);
     sawConnector ||= instructions.includes('Call bleib_status first');
     sawPending ||= instructions.includes('Working rules are waiting for approval');

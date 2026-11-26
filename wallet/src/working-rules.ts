@@ -26,7 +26,7 @@ export type RuleFields = z.infer<typeof ruleFields>;
 export type RuleRow = { text: string; meta: RuleMeta; flag?: 'secret' | 'reference' | 'project' };
 export type WorkingRule<T> = { text: string; meta: RuleMeta; item: T };
 const canonicalText = (text: string) => text.normalize('NFKC').trim().toLowerCase().replace(/\s+/gu, ' ');
-const reference = /(?:https?:\/\/|ssh:\/\/|git@|\b(?:localhost|[\w-]+\.(?:local|internal|com|dev|org|net|io))\b|(?:^|[\s(\x60])(?:[A-Za-z]:[\\/]|[~.]?\/|[\w.-]+\/[\w.-]+))/iu;
+const reference = /(?:https?:\/\/|ssh:\/\/|git@|\b(?:localhost|[\w-]{1,63}\.[a-z]{2,24}|(?:\d{1,3}\.){3}\d{1,3})\b|(?:^|[\s(\x60])(?:[A-Za-z]:[\\/]|[~.]?\/|[\w.-]+\/[\w.-]+))/iu;
 const command = /(?:^|[\s\x60])(?:npm|pnpm|yarn|bun|make|cargo|gradle|mvn|just|git|docker|pytest|uv|go|dotnet)\s+(?:--?\S+\s+)*(?:run|test|build|check|lint|typecheck|status|compose|verify|package|read-tree)\b|\b(?:pytest|cargo test|make test)\b/iu;
 const markers = /<!--\s*bleib:(?:start|end)\b/iu;
 const secretBlock = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/giu;

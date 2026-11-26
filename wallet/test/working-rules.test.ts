@@ -22,6 +22,8 @@ it('reviews working rules from the founder files without preserving secret value
   const key = '-----BEGIN PRIVATE KEY-----\nUntrustedKeyPayload1234/example\n-----END PRIVATE KEY-----';
   const redacted = await importRuleRows('AGENTS.md', key + '\n- Use local fixtures.');
   expect(redacted.map(item => item.text)).toEqual(['', 'Use local fixtures.']);
+  const hosts = await importRuleRows('AGENTS.md', '- Use build.example.eu.\n- The test gateway is 192.0.2.4.');
+  expect(hosts.map(item => item.flag)).toEqual(['reference', 'reference']);
 });
 
 it('selects exact project and audience, deduplicates and reports personal overrides within the byte cap', async () => {

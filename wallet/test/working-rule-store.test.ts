@@ -60,10 +60,11 @@ it('merges packs read-only, honours personal topics, and asks for a newly added 
   if (first.state !== 'approval_required') throw new Error(first.state);
   await wallet.approve(first.grant_request_id, 'always', false);
   expect(await read()).toMatchObject({ state: 'released' });
-  const plan = await wallet.prepareWorkingImport('bleib-rules.json', JSON.stringify({
+  const file = {
     format: 'bleib-rules', version: 1, name: 'Product style', publisher: 'Example', revision: 1, project,
     rules: [{ text: 'Design: Follow the team style.' }, { text: 'Copy: Use simple words.' }],
-  }), undefined);
+  };
+  const plan = await wallet.prepareWorkingImport('bleib-rules.json', JSON.stringify(file), undefined);
   await wallet.saveWorkingImport(plan.token, [0, 1]);
   const memories = await wallet.memoryIndex();
   const pack = memories.find(row => row.title === 'Design: Follow the team style.')!;
@@ -76,6 +77,12 @@ it('merges packs read-only, honours personal topics, and asks for a newly added 
   expect(await read()).toMatchObject({ state: 'released', content: '- Design: Follow the personal style.\n- Copy: Use simple words.' });
   await wallet.enableWorkingRule(pack.id, pack.version, false);
   expect(await wallet.memoryDetail(pack.id)).toMatchObject({ workingRule: { disabled: true } });
+  const amended = await wallet.prepareWorkingImport('bleib-rules.json', JSON.stringify({ ...file, rules: [{ text: 'Copy: Use vivid words.' }] }), undefined);
+  await wallet.saveWorkingImport(amended.token, [0]);
+  const next = await read();
+  if (next.state !== 'approval_required') throw new Error('Changed pack content reused an old approval.');
+  await wallet.approve(next.grant_request_id, 'always', false);
+  expect(await read()).toMatchObject({ state: 'released', content: '- Design: Follow the personal style.\n- Copy: Use vivid words.' });
   for (let index = 0; index < 20; index++) {
     await wallet.saveWorkingRule(`Item ${index}: ${'Ordinary text. '.repeat(21)}`, { target: 'coding', project });
   }
