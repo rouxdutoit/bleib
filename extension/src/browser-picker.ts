@@ -69,7 +69,8 @@ async function load(mode: keyof typeof checksums) {
 }
 
 export async function openPicker(): Promise<Picker> {
-  const [needs, memory] = await Promise.all([load('request'), load('save')]);
+  const needs = await load('request');
+  let save: ReturnType<typeof load> | undefined;
   return {
     async needs(text, language) {
       if ((MINILM_ENABLED || NANO_ENABLED) && text.trim() && !pickerAbstains(text)) {
@@ -78,6 +79,9 @@ export async function openPicker(): Promise<Picker> {
       }
       return needs(text);
     },
-    async memory(text) { return memory(text); },
+    async memory(text) {
+      save ??= load('save');
+      return (await save)(text);
+    },
   };
 }

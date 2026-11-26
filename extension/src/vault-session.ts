@@ -29,13 +29,15 @@ const trusted = FIREFOX ? Promise.resolve() : memoryStorage.setAccessLevel?.({ a
 export class BrowserVault {
   readonly passkeys = new PasskeyActions(trusted.then(() => memoryStorage));
   private active?: Session;
+  private readonly picker = new LocalPicker(openPicker);
   private wallet = new WalletCore('', {
     unlock: async () => { throw new UserError('proof_failed'); },
     verify: async passphrase => { await this.provePassphrase(passphrase); },
     recoveryKit: async () => { throw new UserError('unavailable'); },
-  }, { idleMs: life, absoluteMs: life, picker: new LocalPicker(openPicker), onLock: () => {
+  }, { idleMs: life, absoluteMs: life, picker: this.picker, onLock: () => {
     if (!this.active) return;
     closeModels();
+    this.picker.release();
     this.active = undefined;
     void Promise.all([memoryStorage.remove(sessionKey), this.passkeys.clear()]).catch(() => {});
   } });
@@ -107,6 +109,7 @@ export class BrowserVault {
   private async closeSession() {
     this.active = undefined;
     closeModels();
+    this.picker.release();
     await memoryStorage.remove(sessionKey);
     await this.wallet.lock();
   }

@@ -88,6 +88,20 @@ it('falls back while loading and after loading or scoring fails', async () => {
   expect(failed.ready()).toBeUndefined();
 });
 
+it('drops the old picker and ignores a load that completes after release', async () => {
+  const releases: ((model: { needs: () => Promise<[]> }) => void)[] = [];
+  const picker = new LocalPicker(() => new Promise(resolve => releases.push(resolve)));
+  const previous = picker.load();
+  picker.release();
+  const current = picker.load();
+  const model = { needs: async (): Promise<[]> => [] };
+  releases[1]!(model);
+  releases[0]!({ needs: async () => [] });
+  expect(await previous).toBeUndefined();
+  expect(await current).toBe(model);
+  expect(picker.ready()).toBe(model);
+});
+
 it('tracks Add, removals and dismissals separately by model score and need', () => {
   const high = { slot: 'travel.seat', score: 0.96 } as const;
   const low = { ...high, score: 0.65 };

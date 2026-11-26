@@ -54,7 +54,7 @@ export function rankedNeeds(scores: SlotScore[], available: ReadonlySet<Slot>) {
 }
 
 export class LocalPicker {
-  #loading?: Promise<Picker | undefined>;
+  #loading?: Promise<void>;
   #ready?: Picker;
 
   constructor(private readonly open: () => Promise<Picker>) {}
@@ -65,12 +65,23 @@ export class LocalPicker {
   }
 
   async load() {
-    this.#loading ??= this.open().then(picker => this.#ready = picker, () => undefined);
-    await this.#loading;
-    return this.#ready;
+    if (!this.#loading) {
+      const pending = this.open().then(picker => {
+        if (this.#loading === pending) this.#ready = picker;
+      }, () => {});
+      this.#loading = pending;
+    }
+    const pending = this.#loading;
+    await pending;
+    return pending === this.#loading ? this.#ready : undefined;
   }
 
   failed() {
     this.#ready = undefined;
+  }
+
+  release() {
+    this.failed();
+    this.#loading = undefined;
   }
 }
