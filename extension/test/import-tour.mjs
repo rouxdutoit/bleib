@@ -257,9 +257,9 @@ async function provider(page, locale, site, first) {
   await page.bringToFront();
   if (stable) {
     await page.evaluate(() => {
-      const native = navigator.clipboard.readText.bind(navigator.clipboard);
+      window.asNativeRead ??= navigator.clipboard.readText.bind(navigator.clipboard);
       window.asClipboardReads = 0;
-      navigator.clipboard.readText = () => { window.asClipboardReads++; return native(); };
+      navigator.clipboard.readText = () => { window.asClipboardReads++; return window.asNativeRead(); };
     });
     assert.equal(await page.evaluate(() => window.asClipboardReads), 0);
     await capture(page, locale, 'as-paste-answer-' + site);
