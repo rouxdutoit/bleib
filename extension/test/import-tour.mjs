@@ -182,7 +182,7 @@ const command = (page, command) => page.evaluate(command => window.bleibFixtureO
 async function firstAdd(owner, ai, locale) {
   const t = (en, de) => locale === 'de-DE' ? de : en;
   await byName(ai, t('Show what bleib can add', 'Zeig, was bleib hinzufügen kann')).click();
-  const add = byName(ai, t('Add', 'Hinzufügen')).or(byName(ai, t('Add just this once', 'Einmal hinzufügen')));
+  const add = byName(ai, t('Add', 'Hinzufügen'));
   await add.waitFor();
   const ask = ai.locator('aside > [data-first-share]');
   await ask.waitFor();
@@ -579,7 +579,7 @@ async function firefoxTour() {
     await byName(ai, 'Continue').click();
     if (index === 0) {
       await byName(ai, 'Show what bleib can add').click();
-      await byName(ai, 'Add just this once').click();
+      await byName(ai, 'Add').click();
       await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
       assert.match(await composer.textContent(), /^About me:/u);
       await byName(ai, 'Continue tour').click();
@@ -774,7 +774,7 @@ async function dailyMoments(owner, locale) {
       requestAnimationFrame(look);
     });
     await editor.pressSequentially(question);
-    const add = byName(ai, t('Add', 'Hinzufügen')).or(byName(ai, t('Add just this once', 'Einmal hinzufügen')));
+    const add = byName(ai, t('Add', 'Hinzufügen'));
     await add.waitFor().catch(async error => {
       throw new Error(`No add control in ${locale} ${color} ${site} ${width}. ${await ai.locator('aside:not(.chat-tells)').innerText()}`, { cause: error });
     });
@@ -1138,7 +1138,7 @@ async function activityFixture(page, locale) {
     await ai.locator('aside > button').waitFor();
     const editor = ai.getByRole('textbox', { name: 'Message' });
     await editor.pressSequentially(t('Plan a weekend in Lisbon', 'Plane ein Wochenende in Lissabon'));
-    await byName(ai, t('Add just this once', 'Einmal hinzufügen')).press('Enter');
+    await byName(ai, t('Add', 'Hinzufügen')).press('Enter');
     await ai.getByRole('heading', { name: t('Added', 'Hinzugefügt'), exact: true }).waitFor();
     await ai.close();
   }

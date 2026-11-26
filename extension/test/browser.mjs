@@ -443,8 +443,9 @@ async function quietFill(t, site, width, color) {
   assert.ok(combined.startsWith(receipt.content));
   assert.match(receipt.purpose, /^(Trip planning|Reiseplanung) → /u);
   await axe(chat, 'manual Add and remove with Memory off', width, color, 'aside');
-  await chat.getByRole('button', { name: t.remove, exact: true }).waitFor();
-  await chat.getByRole('button', { name: t.remove, exact: true }).press('Enter');
+  const undo = chat.locator('.chat-tells .pill-remove');
+  await undo.first().waitFor();
+  while (await undo.count()) await undo.first().press('Enter');
   assert.equal(await editor.evaluate(el => el.value ?? el.innerText), original);
   assert.equal(await chat.evaluate(() => window.events.some(event => event.type === 'submit')), false);
   await chat.close();
@@ -1511,7 +1512,7 @@ async function firefoxFixtures() {
     assert.match(await editor.innerText(), /^About me: .+\nPlan a weekend in Lisbon$/u);
     const receipt = await owner.statuses('/owner.html', result => result.receipts === 1);
     assert.match(receipt.head, /^[a-f0-9]{64}$/u);
-    await chat.getByRole('button', { name: t.remove }).click();
+    await chat.locator('.chat-tells .pill-remove').click();
     assert.equal(await editor.innerText(), 'Plan a weekend in Lisbon');
     await chat.close();
     await captured.close();
