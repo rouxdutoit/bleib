@@ -499,14 +499,14 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .share-consent .chat-title > .owner-icon { flex: none; inline-size: var(--compact-glyph); block-size: var(--compact-glyph); }
 .chat-card .actions.share-details { gap: var(--space-2); min-block-size: var(--target); }
 .share-scope { font: var(--type-footnote); letter-spacing: var(--track-footnote); }
-.share-consent > .share-consent-more { grid-column: 2; justify-self: end; }
+.share-consent > .share-consent-more { grid-area: 1 / 2; justify-self: end; }
 .chat-add .share-footer { justify-content: end; margin-block-start: var(--space-1); }
 .share-exact { white-space: pre-wrap; overflow-wrap: anywhere; }
 .quiet-action { min-block-size: var(--target); padding: var(--space-1) var(--space-2); font: var(--type-body); font-weight: var(--weight-medium); letter-spacing: var(--track-body); }
 .surface:not([data-composer-attached]):has(.draft-warning) { inline-size: min(var(--draft-warning-width), calc(100vw - 2 * var(--space-3))); }
 .surface[data-composer-attached]:has(.draft-warning) { inline-size: min(var(--draft-warning-width), var(--composer-width)); }
 .draft-warning:has(.draft-warning-more) { grid-template-columns: minmax(0, 1fr) auto; }
-.draft-warning > .draft-warning-more { grid-column: 2; justify-self: end; }
+.draft-warning > .draft-warning-more { grid-area: 1 / 2; justify-self: end; }
 .draft-warning .draft-warning-actions { justify-content: end; margin-block-start: var(--space-1); }
 .bleib-card .chat-title { display: flex; align-items: center; gap: var(--bleib-card-gap); margin: 0; min-inline-size: 0; font: var(--type-site-foot); letter-spacing: var(--track-site-foot); }
 .chat-title-text { min-inline-size: 0; color: var(--bleib-card-secondary); text-wrap: balance; }

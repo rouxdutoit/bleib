@@ -870,6 +870,9 @@ async function dailyMoments(owner, locale) {
       await combined.waitFor();
       await expectComposerAsk(ai, '.draft-warning');
       await expectSeparateChatOverlays(ai);
+      const header = await ai.locator('.draft-warning > h2').boundingBox();
+      const menu = await ai.locator('.draft-warning-more .menu-trigger').boundingBox();
+      assert.ok(header.y < menu.y + menu.height && menu.y < header.y + header.height, 'The optional action stays in the card header');
       await ai.screenshot({ path: join(output, 'moments', id + '-chip-and-ask.png') });
       for (let step = 0; step <= sample.length; step++) await editor.press('Backspace');
       await combined.waitFor({ state: 'detached' });
