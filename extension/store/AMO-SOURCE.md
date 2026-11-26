@@ -1,0 +1,37 @@
+# Firefox Add-ons source and review notes
+
+Production target **desktop Firefox 140.0 or later**. Add-on ID `bleib@bleib.dev`. Licence `AGPL-3.0-or-later`. Use the [English listing](AMO-EN.md) and [German listing](AMO-DE.md). Firefox stores its own signing identity for this ID. Use the unsigned `.xpi` as the input to AMO and attach the matching source ZIP to the same version.
+
+## Build from the source ZIP
+
+Reproduced on Linux x86-64 using Node.js `24.22.2`, npm `11.19.1` and Python `3.14.4` (standard library only). From the extracted root run:
+
+```sh
+npm --prefix wallet ci
+npm --prefix extension ci
+npm --prefix extension run package
+npm --prefix extension run test:package
+```
+
+The unsigned AMO upload is `extension/dist/store/bleib-0.9.0-firefox-amo.xpi`. `npm run package` uses the pinned lockfiles, bundles the checked-in source and writes archive members in sorted order with fixed file metadata. `web-ext lint` runs against the exact Firefox build in `extension/dist/firefox`. The build after dependency installation is offline and uses no browser, credentials or model download. Regenerate the source ZIP from the exact candidate commit using `extension/tools/amo-source.sh` at the repository root.
+
+## Data collection and transmission
+
+The manifest’s `browser_specific_settings.gecko.data_collection_permissions.required` conservatively declares what may be handled in enabled AI chats and, for approved memory text, made visible to the AI site.
+
+| Value | Scope |
+| --- | --- |
+| `websiteContent`, `personalCommunications` | User-authored drafts on enabled sites, explicitly selected files and copied text, and approved draft additions. |
+| `browsingActivity` | Checks the supported AI origin and chat context and records the origin of imports and shares. |
+| `personallyIdentifyingInfo`, `locationInfo`, `healthInfo`, `financialAndPaymentInfo` | Details in drafts, imports or memories. Sensitive details require explicit approval each time they are shared. |
+| `authenticationInfo` | Unlock handling and local likely-secret detection. The draft check offers replacement and does not transmit detected values. |
+
+bleib does not collect telemetry, crash reports, site-wide browsing history or a copy of a wallet. It performs its own processing locally. Each supported AI needs site access and draft access. The first share asks separately, including for Automatic. If authorised, the site can see the exact approved details as soon as they enter its composer. bleib does not send the message. [Mozilla data consent documentation](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/).
+
+## Reviewer walkthrough
+
+1. Open the toolbar action, create a wallet with a passphrase, save the encrypted backup and recovery kit separately, and confirm both files. Add a fictional memory from **Your bleib** with **+**.
+2. For the chat flow, use a dedicated ChatGPT, Claude or Gemini test account supplied privately with the submission. Open **Settings → AIs and tools**, allow the provider and enable draft access. In a new chat, type a related question and inspect **About me** and **Activity** after adding a suggestion. A draft is enough to test this feature.
+3. Open **Settings → Backup and recovery**. Save both files and restore them in a fresh Firefox profile. If Firefox asks where to save, choose a folder and wait for the completed download before continuing.
+
+`web-ext lint` reports zero errors and two warnings. The Android compatibility warning concerns Android 140 or 141. The manifest omits `gecko_android` and the listing is for desktop only. `UNSAFE_VAR_ASSIGNMENT` points to `htmlDetails` in `extension/src/provider-export.ts`. It parses a user-selected HTML export into a detached, inert `template`, removes executable and embedded elements, and only consumes text. Neither the template nor its child nodes are inserted into a live document. [Mozilla desktop/Android manifest behavior](https://extensionworkshop.com/documentation/publish/version-compatibility/).

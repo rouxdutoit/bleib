@@ -1,15 +1,18 @@
-import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import { resolve } from 'node:path';
 import { graniteBundle, packageGranite } from './granite-build.mjs';
 
 const sites = ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*'];
 const sizes = [16, 19, 32, 38, 48, 96, 128];
+const { version } = JSON.parse(await readFile('package.json', 'utf8'));
+const pilotKey = (await readFile('assets/chrome-pilot-key.txt', 'utf8')).trim();
+const release = process.argv.includes('--release');
 const icons = Object.fromEntries(sizes.map(size => [size, `icons/${size}.png`]));
 const themeIcons = sizes.map(size => ({ size, light: `icons/${size}-light.png`, dark: icons[size] }));
 const favicon = '<link rel="icon" href="icons/32.png" sizes="32x32"><link rel="icon" href="icons/32-light.png" sizes="32x32" media="(prefers-color-scheme: dark)">';
 const csp = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-const granite = process.env.BLEIB_DESKTOP_OWNER || process.env.BLEIB_PREVIEW === '1' ||
+const granite = release || process.env.BLEIB_DESKTOP_OWNER || process.env.BLEIB_PREVIEW === '1' ||
   process.env.BLEIB_FIXTURE_SUITE === 'firefox' ? undefined : await graniteBundle();
 const modelDefines = model => ({
   GRANITE_ENABLED: JSON.stringify(Boolean(model)),
@@ -21,11 +24,11 @@ async function browser(target, folder, fixtureOrigin = '') {
   await rm(outdir, { recursive: true, force: true });
   await mkdir(`${outdir}/icons`, { recursive: true });
   const matches = fixtureOrigin ? ['http://127.0.0.1/*'] : sites;
-  const model = target === 'chrome' ? granite : undefined;
+  const model = !release && target === 'chrome' ? granite : undefined;
   const gallery = folder === 'ui-dev';
   const policy = csp.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self';");
   const manifest = {
-    manifest_version: 3, name: 'bleib', version: '0.1.0',
+    manifest_version: 3, name: 'bleib', version,
     default_locale: 'en',
     description: '__MSG_extensionDescription__',
     permissions: ['storage', 'scripting', 'unlimitedStorage', 'downloads', ...(target === 'chrome' ? ['alarms'] : [])], ...(fixtureOrigin ? { host_permissions: matches } : { optional_host_permissions: matches }),
@@ -44,7 +47,7 @@ async function browser(target, folder, fixtureOrigin = '') {
           'locationInfo', 'healthInfo', 'financialAndPaymentInfo', 'authenticationInfo',
         ] },
       } },
-    } : { background: { service_worker: 'background.js' }, minimum_chrome_version: '116' }),
+    } : { background: { service_worker: 'background.js' }, minimum_chrome_version: '116', ...(!fixtureOrigin ? { key: pilotKey } : {}) }),
   };
   await build({
     entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts', 'src/vault-proof-worker.ts', ...(gallery ? ['src/ui/gallery.ts'] : [])],
@@ -54,8 +57,8 @@ async function browser(target, folder, fixtureOrigin = '') {
   });
   if (model) await packageGranite(outdir, model);
   for (const [locale, shortcut, description] of [
-    ['en', 'Add suggested details', 'Your memory for ChatGPT, Claude and Gemini. Private, on your device, shared with your OK.'],
-    ['de', 'Vorgeschlagene Angaben hinzufügen', 'Dein Gedächtnis für ChatGPT, Claude und Gemini. Privat auf deinem Gerät. Du entscheidest, was du teilst.'],
+    ['en', 'Add suggested details', 'An AI memory wallet for ChatGPT, Claude and Gemini. Keep your memories on your device and choose what each AI gets.'],
+    ['de', 'Vorgeschlagene Angaben hinzufügen', 'Dein KI-Gedächtnis für ChatGPT, Claude und Gemini. Deine Erinnerungen bleiben auf deinem Gerät. Du entscheidest, was du teilst.'],
   ]) {
     const folder = `${outdir}/_locales/${locale}`;
     await mkdir(folder, { recursive: true });
@@ -63,9 +66,10 @@ async function browser(target, folder, fixtureOrigin = '') {
   }
   await Promise.all([
     writeFile(`${outdir}/manifest.json`, JSON.stringify(manifest, null, 2) + '\n'),
+    ...(release ? [cp('../LICENSE', `${outdir}/LICENSE`)] : []),
     cp('node_modules/argon2-browser/LICENSE', `${outdir}/LICENSE-argon2-browser`),
     cp('assets/LICENSE-argon2-reference', `${outdir}/LICENSE-argon2-reference`),
-    cp('picker', `${outdir}/picker`, { recursive: true }),
+    cp('picker', `${outdir}/picker`, { recursive: true, filter: path => !release || !path.endsWith('/README.md') }),
     cp('assets/fonts', `${outdir}/fonts`, { recursive: true }),
     cp('src/ui/design.css', `${outdir}/design.css`),
     cp('src/owner-icons', `${outdir}/owner-icons`, { recursive: true }),
@@ -78,7 +82,9 @@ async function browser(target, folder, fixtureOrigin = '') {
   ]);
 }
 
-if (process.env.BLEIB_DESKTOP_OWNER) {
+if (release) {
+  await Promise.all([browser('chrome', 'chrome'), browser('firefox', 'firefox')]);
+} else if (process.env.BLEIB_DESKTOP_OWNER) {
   const owner = 'dist/desktop-owner';
   await mkdir(owner, { recursive: true });
   await Promise.all(['owner.html', 'design.css', 'fonts', 'owner-icons', 'icons'].map(name =>

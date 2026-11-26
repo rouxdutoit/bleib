@@ -14,6 +14,10 @@ Your bleib includes a weekly summary, receipts, a backup reminder, open-format e
 
 Run `npm ci` in `wallet/` and `extension/`. In `extension/`, `npm run build` produces `dist/chrome` and `dist/firefox`. These use only packaged code, local storage and scripting with access to the three supported chat sites. Chat processing starts after the person enables it.
 
+With Python 3 installed, run `npm run package` in `extension/` to build the two desktop store uploads and a Chrome unpacked pilot ZIP in `dist/store/`. `npm run test:package` checks the archive contents. See the [changelog](CHANGELOG.md) for versioning.
+
+The Chrome unpacked build and pilot ZIP use the public key in `assets/chrome-pilot-key.txt`, which gives them the stable ID `nnipflgljfkimiemoooapbdcldpidiep`. Keep the key and use **Reload** on the existing install to keep its browser-profile storage. A native host used by a separate build can allow-list `chrome-extension://nnipflgljfkimiemoooapbdcldpidiep/`. This browser wallet needs no native host. The Chrome Web Store ZIP uses the store’s signing identity. Keep a verified backup and recovery kit before moving between IDs, and check the assigned ID in the dashboard before testing signed installs. [Chrome extension key documentation](https://developer.chrome.com/docs/extensions/reference/manifest/key).
+
 The fixture runners use disposable profiles and local pages. They use the installed Playwright Chromium and Firefox binaries. `PLAYWRIGHT_BROWSERS_PATH` can point to an existing installation.
 
 | Command in `extension/` | Coverage |
