@@ -1,8 +1,8 @@
 import { isRuleFile, ruleFileLimit, type RuleFields, type RuleMeta, type RuleRow } from '../../wallet/src/working-rules';
-import { dialog, doneAction, kindPill, type OwnerView } from './owner-controls';
+import { dialog, doneAction, type OwnerView } from './owner-controls';
 import type { MemoryDetail } from './memory-library-copy';
 import { ownerCall } from './owner-transport';
-import { actions, button, element } from './ui/elements';
+import { button, element } from './ui/elements';
 import { alert, field, input, select, switchField, symbolPill } from './ui/forms';
 import { filePicker } from './ui/file-picker';
 import { cardPills, pillRemove } from './ui/bleib-card';
@@ -113,21 +113,25 @@ function ruleReview(view: OwnerView, plan: WorkingImportReview, host: HTMLElemen
     const label = rule.flag === 'secret' ? t('Secret left out', 'Geheimnis ausgelassen') : rule.text;
     const qualifier = rule.flag === 'reference' ? t('Check this path or address', 'Pfad oder Adresse prüfen')
       : rule.flag === 'project' ? t('Choose a project for this command', 'Wähle ein Projekt für diesen Befehl') : '';
-    const details = [targetName(view, rule.meta.target), rule.meta.project?.value, rule.meta.pack?.name, qualifier].filter(Boolean).join(' · ');
+    const details = [rule.meta.project?.value, rule.meta.pack?.name, qualifier].filter(Boolean).join(' · ');
     check.addEventListener('change', () => {
       if (check.checked) selected.add(index);
       else selected.delete(index);
       keep.disabled = !selected.size;
     });
     const copy = element('div', '', 'cell-copy');
-    copy.append(check.disabled ? textPair(label) : field(label, check, 'checkbox'), element('p', details, 'secondary'));
+    copy.append(check.disabled ? textPair(label) : field(label, check, 'checkbox'));
+    if (details) copy.append(element('p', details, 'secondary'));
     const item = element('li');
-    item.append(rowContent(element('div', '', 'import-review-row'), null, copy, kindPill(view, 'working-rules')));
+    item.append(rowContent(element('div', '', 'import-review-row'), null, copy,
+      rule.flag !== 'secret' ? symbolPill(targetName(view, rule.meta.target)) : undefined));
     list.append(item);
   }
   keep.disabled = !selected.size;
   host.replaceChildren(rowList(workingRuleTitle(view), list), output);
-  footer.replaceChildren(actions(button(view.copy.cancel, () => shell.close()), keep));
+  const cancel = button(view.copy.cancel, () => shell.close());
+  cancel.classList.add('plain');
+  footer.replaceChildren(cancel, keep);
 }
 
 export function importWorkingRulesView(view: OwnerView, supplied?: File | WorkingImportReview, changed = () => { void view.reload(); }) {
@@ -160,8 +164,10 @@ export function importWorkingRulesView(view: OwnerView, supplied?: File | Workin
       }, true);
       if (supplied) host.append(element('p', supplied.name));
       host.append(file.root, ...project.controls, output);
-      footer.append(actions(button(view.copy.cancel, () => shell.close()), inspect));
+      const cancel = button(view.copy.cancel, () => shell.close());
+      cancel.classList.add('plain');
+      footer.append(cancel, inspect);
     }
-    return [host, footer];
+    return { body: [host], footer };
   }, view.copy.cancel);
 }

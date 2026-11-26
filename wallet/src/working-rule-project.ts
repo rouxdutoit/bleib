@@ -14,11 +14,10 @@ function knownScope(scope: RuleScope) {
   try { return ruleScopeKey(scope); } catch { return undefined; }
 }
 
-export async function workingProject(path: string, requireRepository = false) {
+export async function workingProject(path: string) {
   const folder = await realpath(path);
   if (!(await stat(folder)).isDirectory()) throw new Error('Choose a project folder.');
   const repo = await git(folder, ['rev-parse', '--show-toplevel']);
-  if (requireRepository && !repo) return { projects: [] as string[] };
   const remote = repo && await git(repo, ['config', '--local', '--get', 'remote.origin.url']);
   const workspace = process.env.BLEIB_RULES_WORKSPACE;
   const projects = [...new Set([

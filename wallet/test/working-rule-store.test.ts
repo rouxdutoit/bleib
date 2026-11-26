@@ -38,15 +38,15 @@ it('binds working-rule release and receipts to a tool, project and explicit cons
   const need = await read();
   if (need.state !== 'approval_required') throw new Error(need.state);
   expect(await wallet.receipts()).toEqual([]);
-  await wallet.approve(need.grant_request_id, 'always');
+  await wallet.approve(need.grant_request_id, 'always', false);
   const result = await read();
   expect(result).toMatchObject({ state: 'released', content: '- ' + kept });
   expect((await wallet.receipts())[0]).toMatchObject({ working_rules: { tool: 'Claude Code', project: 'website', count: 1 } });
-  const sync = { ...session, projects: [...session.projects], mode: 'sync', operation: 'test-write' } as const;
+  const sync = { ...session, projects: [...session.projects], mode: 'sync' as const, operation: 'test-write' };
   const write = await wallet.mcpWorkingRules(key, sync, generation);
   if (write.state !== 'approval_required') throw new Error(write.state);
-  await expect(wallet.approve(write.grant_request_id, 'always')).rejects.toThrow('once');
-  await wallet.approve(write.grant_request_id, 'once');
+  await expect(wallet.approve(write.grant_request_id, 'always', false)).rejects.toThrow('once');
+  await wallet.approve(write.grant_request_id, 'once', false);
   expect(await wallet.mcpWorkingRules(key, { ...sync, operation: 'other-write' }, generation)).toMatchObject({ state: 'approval_required' });
   expect(await wallet.mcpWorkingRules(key, sync, generation)).toMatchObject({ state: 'released' });
   expect(await wallet.mcpWorkingRules(key, sync, generation)).toMatchObject({ state: 'approval_required' });
@@ -58,7 +58,7 @@ it('merges packs read-only, honours personal topics, and asks for a newly added 
   await wallet.saveWorkingRule('Design: Follow the personal style.', { target: 'coding', project });
   const first = await read();
   if (first.state !== 'approval_required') throw new Error(first.state);
-  await wallet.approve(first.grant_request_id, 'always');
+  await wallet.approve(first.grant_request_id, 'always', false);
   expect(await read()).toMatchObject({ state: 'released' });
   const plan = await wallet.prepareWorkingImport('bleib-rules.json', JSON.stringify({
     format: 'bleib-rules', version: 1, name: 'Product style', publisher: 'Example', revision: 1, project,
@@ -72,7 +72,7 @@ it('merges packs read-only, honours personal topics, and asks for a newly added 
   await expect(wallet.deleteEntry(pack.id, pack.version)).rejects.toThrow();
   const approval = await read();
   if (approval.state !== 'approval_required') throw new Error(approval.state);
-  await wallet.approve(approval.grant_request_id, 'always');
+  await wallet.approve(approval.grant_request_id, 'always', false);
   expect(await read()).toMatchObject({ state: 'released', content: '- Design: Follow the personal style.\n- Copy: Use simple words.' });
   await wallet.enableWorkingRule(pack.id, pack.version, false);
   expect(await wallet.memoryDetail(pack.id)).toMatchObject({ workingRule: { disabled: true } });
@@ -80,7 +80,7 @@ it('merges packs read-only, honours personal topics, and asks for a newly added 
     await wallet.saveWorkingRule(`Item ${index}: ${'Ordinary text. '.repeat(21)}`, { target: 'coding', project });
   }
   const capped = await read();
-  if (capped.state === 'approval_required') await wallet.approve(capped.grant_request_id, 'once');
+  if (capped.state === 'approval_required') await wallet.approve(capped.grant_request_id, 'once', false);
   const released = capped.state === 'released' ? capped : await read();
   if (released.state !== 'released') throw new Error(released.state);
   expect(Buffer.byteLength(released.content)).toBeLessThanOrEqual(rulesDeliveryLimit);

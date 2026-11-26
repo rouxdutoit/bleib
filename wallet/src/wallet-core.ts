@@ -1,6 +1,6 @@
 import { byteLength, randomUUID } from './primitives.js';
 import { connectionCode, mcpClients, recipientId } from './mcp-protocol.js';
-import { importRuleRows, parsePersonalRule, ruleFlag, workingRulesKind, type RuleFields, type RuleRow, type RuleScope } from './working-rules.js';
+import { importRuleRows, parsePersonalRule, ruleFlag, ruleScopeKey, workingRulesKind, type RuleFields, type RuleRow, type RuleScope } from './working-rules.js';
 import { packKey, projectWorkingRules, putWorkingRule, workingConflict } from './working-rule-store.js';
 import { askSchema, kindSchema, proposeSchema } from './request-schema.js';
 import { canonical, credentialPattern, destination, equal, kinds, normalize, secret, sensitiveKind, sha256, UserError } from './domain.js';
@@ -553,11 +553,11 @@ export class WalletCore {
       const now = this.now();
       const projection = await this.workingProjection(store, now, scope, agent);
       if (!projection.content) return { state: 'no_match' };
-      const packs = [...new Set(projection.entries.flatMap(({ id }) => {
-        const meta = store.entries.get(id)?.workingRule;
-        return meta?.pack ? [canonical([packKey(meta), meta.pack.revision])] : [];
-      }))].sort();
-      const ask: Ask = { purpose: 'Working rules ' + scope.mode + ' ' + sha256(canonical([projects, packs])), kinds: [workingRulesKind] };
+      const metadata = projection.entries.map(({ id }) => store.entries.get(id)?.workingRule);
+      const packs = [...new Set(metadata.flatMap(meta => meta?.pack ? [canonical([packKey(meta), meta.pack.revision, meta.pack.edition])] : []))].sort();
+      const matchedProjects = scope.mode === 'session'
+        ? [...new Set(metadata.flatMap(meta => meta?.project ? [ruleScopeKey(meta.project)] : []))].sort() : projects;
+      const ask: Ask = { purpose: 'Working rules ' + scope.mode + ' ' + sha256(canonical([matchedProjects, packs])), kinds: [workingRulesKind] };
       if (blocked(store.rules.values(), agent, ask) || (scope.mode !== 'session' && !input.operation)) return { state: 'denied' };
       const request = sha256(canonical([generation, requestKey(ask), input.operation]));
       const consent = this.consent(store, agent, ask, projection, now, request);

@@ -11,10 +11,11 @@ const topic = z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/u);
 const digest = z.string().regex(/^[0-9a-f]{64}$/u);
 export const ruleScope = z.strictObject({ kind: z.enum(['folder', 'remote', 'workspace']), value: bounded(350) });
 export const ruleFields = z.strictObject({ target: z.enum(['all', 'coding', 'chat']), project: ruleScope.optional(), topic: topic.optional() });
-const origin = z.strictObject({ name: bounded(100), publisher: bounded(100), revision: z.int().positive(), signer: digest.optional() });
+const origin = z.strictObject({ name: bounded(100), publisher: bounded(100), revision: z.int().positive(),
+  signer: digest.optional(), edition: digest.optional() });
 export const ruleMeta = ruleFields.extend({ pack: origin.optional(), disabled: z.literal(true).optional() });
 const packSchema = z.strictObject({
-  format: z.literal('bleib-rules'), version: z.literal(1), ...origin.omit({ signer: true }).shape,
+  format: z.literal('bleib-rules'), version: z.literal(1), ...origin.omit({ signer: true, edition: true }).shape,
   project: ruleScope.optional(),
   rules: z.array(ruleFields.partial({ target: true }).extend({ text: bounded(500) })).min(1).max(maxRules),
   signature: z.strictObject({ key: z.base64url().length(43), value: z.base64url().length(86) }).optional(),
@@ -28,6 +29,7 @@ const canonicalText = (text: string) => text.normalize('NFKC').trim().toLowerCas
 const reference = /(?:https?:\/\/|ssh:\/\/|git@|\b(?:localhost|[\w-]+\.(?:local|internal|com|dev|org|net|io))\b|(?:^|[\s(\x60])(?:[A-Za-z]:[\\/]|[~.]?\/|[\w.-]+\/[\w.-]+))/iu;
 const command = /(?:^|[\s\x60])(?:npm|pnpm|yarn|bun|make|cargo|gradle|mvn|just|git|docker|pytest|uv|go|dotnet)\s+(?:--?\S+\s+)*(?:run|test|build|check|lint|typecheck|status|compose|verify|package|read-tree)\b|\b(?:pytest|cargo test|make test)\b/iu;
 const markers = /<!--\s*bleib:(?:start|end)\b/iu;
+const secretBlock = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/giu;
 
 export function normalizeRuleScope(project: RuleScope): RuleScope {
   const value = project.value.normalize('NFC').trim();
@@ -83,7 +85,8 @@ function lineFacts(input: string) {
   let fenced = false;
   let heading = '';
   const visible = input.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n/u, '')
-    .replace(/<!--\s*bleib:start(?: inline)?\s*-->[\s\S]*?<!--\s*bleib:end\s*-->/giu, '');
+    .replace(/<!--\s*bleib:start(?: inline)?\s*-->[\s\S]*?<!--\s*bleib:end\s*-->/giu, '')
+    .replace(secretBlock, '-----BEGIN PRIVATE KEY-----');
   for (const line of visible.split(/\r?\n/u)) {
     if (/^\s*(?:```|~~~)/u.test(line)) { fenced = !fenced; continue; }
     const section = /^\s*#{1,6}\s+(.+)/u.exec(line);
@@ -112,12 +115,14 @@ async function parsePack(text: string): Promise<RuleRow[]> {
   const original: unknown = JSON.parse(text);
   const { name, publisher, revision, project, signature, rules } = packSchema.parse(original);
   if (ruleFlag(name, true) === 'secret' || ruleFlag(publisher, true) === 'secret') throw new Error('Remove secrets from the pack details.');
+  const unsigned = { ...original as Record<string, unknown> };
+  delete unsigned.signature;
+  const payload = canonical(unsigned);
+  const edition = sha256(payload);
   let signer: string | undefined;
   if (signature) {
-    const unsigned = { ...original as Record<string, unknown> };
-    delete unsigned.signature;
     const key = await crypto.subtle.importKey('raw', decode(signature.key), 'Ed25519', false, ['verify']);
-    if (!await crypto.subtle.verify('Ed25519', key, decode(signature.value), encoder.encode(canonical(unsigned)))) {
+    if (!await crypto.subtle.verify('Ed25519', key, decode(signature.value), encoder.encode(payload))) {
       throw new Error('The rule pack signature is invalid.');
     }
     signer = sha256(signature.key);
@@ -127,7 +132,7 @@ async function parsePack(text: string): Promise<RuleRow[]> {
     const own = project && normalizeRuleScope(project);
     if (own && shared && ruleScopeKey(own) !== ruleScopeKey(shared)) throw new Error('A rule must stay within its pack project.');
     return row(text, { target: fields.target ?? 'all', topic: fields.topic, project: own ?? shared,
-      pack: { name, publisher, revision, signer } });
+      pack: { name, publisher, revision, signer, edition } });
   });
 }
 
@@ -146,7 +151,7 @@ export async function importRuleRows(name: string, text: string, project?: RuleS
   const scope = project && normalizeRuleScope(project);
   const pack = /^bleib-rules\.md$/iu.test(name) ? /^# ([^\r\n]+)\r?\nPublisher: ([^\r\n]+)\r?\nVersion: (\d+)\r?\n/u.exec(text) : undefined;
   if (/^bleib-rules\.md$/iu.test(name) && !pack) throw new Error('The rule pack needs a name, publisher and version.');
-  const provenance = pack && origin.parse({ name: pack[1], publisher: pack[2], revision: Number(pack[3]) });
+  const provenance = pack && origin.parse({ name: pack[1], publisher: pack[2], revision: Number(pack[3]), edition: sha256(text) });
   if (provenance && [provenance.name, provenance.publisher].some(value => ruleFlag(value, true) === 'secret')) throw new Error('Remove secrets from the pack details.');
   if (pack) text = text.slice(pack[0].length);
   return [...new Set(lineFacts(text))].slice(0, maxRules).flatMap(text => {

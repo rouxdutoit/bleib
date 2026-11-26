@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import AxeBuilder from '@axe-core/playwright';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { checkDesktopDesign } from './design-check.mjs';
 
 const privateFixture = 'password: test-only-secret-123';
@@ -9,7 +13,7 @@ export async function checkWorkingRules(page, locale, photo) {
   const scope = t('How AIs should work with me', 'Wie KIs mit mir arbeiten sollen');
   const text = t('Design: Use compact controls.', 'Design: Nutze kompakte Bedienelemente.');
   const tell = page.getByRole('dialog', { name: t('Tell bleib', 'Erzähl bleib'), exact: true });
-  const more = tell.getByRole('button', { name: t('More ways to add', 'Weitere Möglichkeiten'), exact: true });
+  const more = tell.getByRole('button', { name: t('More', 'Mehr'), exact: true });
   const openTell = () => page.locator('.memory-add').click();
   const done = tell.getByRole('button', { name: t('Done', 'Fertig'), exact: true });
   await openTell();
@@ -36,6 +40,7 @@ export async function checkWorkingRules(page, locale, photo) {
   const redacted = sheet.getByText(t('Secret left out', 'Geheimnis ausgelassen'), { exact: true });
   await redacted.waitFor();
   assert.equal(await sheet.getByRole('checkbox').count(), 1);
+  assert.equal(await sheet.getByRole('button', { name: t('Cancel', 'Abbrechen'), exact: true }).count(), 1);
   assert.ok(await sheet.getByRole('checkbox', { name: 'Copy: Use human words.', exact: true }).isChecked());
   assert.doesNotMatch(await sheet.innerText(), /test-only-secret/u);
   await photo('working-rules-review');
@@ -51,4 +56,41 @@ export async function checkWorkingRules(page, locale, photo) {
   await sheet.getByRole('button', { name: t('Done', 'Fertig'), exact: true }).click();
   await done.click();
   await tell.waitFor({ state: 'hidden' });
+
+  const packText = 'Design: Follow the team style.';
+  await openTell();
+  await dropPack(page, tell, packText);
+  await sheet.getByRole('button', { name: t('Review rules', 'Regeln prüfen'), exact: true }).click();
+  await sheet.getByRole('checkbox', { name: packText, exact: true }).waitFor();
+  await sheet.getByRole('button', { name: t('Save to bleib', 'In bleib speichern'), exact: true }).click();
+  await sheet.getByRole('button', { name: t('Done', 'Fertig'), exact: true }).click();
+  await done.click();
+  await page.locator('.memory-choice').filter({ hasText: packText }).click();
+  await page.locator('.memory-detail-title').filter({ hasText: packText }).waitFor();
+  await page.getByText(t('Your personal rule takes precedence.', 'Deine persönliche Regel hat Vorrang.'), { exact: true }).waitFor();
+  assert.equal(await page.locator('.memory-detail-toolbar').getByRole('button', { name: t('Edit', 'Bearbeiten'), exact: true }).count(), 0);
+  const enabled = page.getByRole('switch', { name: t('Enabled', 'Aktiv'), exact: true });
+  assert.ok(await enabled.isChecked());
+  await photo('working-rule-pack');
+  await enabled.press('Space');
+  await page.locator('.memory-detail-content input[role=switch]:not(:checked)').waitFor({ state: 'attached' });
+}
+
+async function dropPack(page, sheet, text) {
+  const dir = await mkdtemp(join(tmpdir(), 'bleib-pack-drop-'));
+  const path = join(dir, 'bleib-rules.json');
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await writeFile(path, JSON.stringify({ format: 'bleib-rules', version: 1, name: 'Team style', publisher: 'Pilot',
+      revision: 1, rules: [{ text }] }));
+    const { x, y, width, height } = await sheet.boundingBox();
+    const data = { files: [path], dragOperationsMask: 1, items: [{ mimeType: 'text/uri-list', data: pathToFileURL(path).href }] };
+    for (const type of ['dragEnter', 'dragOver', 'drop']) {
+      await cdp.send('Input.dispatchDragEvent', { type, data, x: x + width / 2, y: y + height / 2 });
+    }
+    await page.getByRole('dialog').getByText('bleib-rules.json', { exact: true }).waitFor();
+  } finally {
+    await cdp.detach();
+    page.once('close', () => { void rm(dir, { recursive: true, force: true }); });
+  }
 }

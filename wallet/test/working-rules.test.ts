@@ -19,6 +19,9 @@ it('reviews working rules from the founder files without preserving secret value
   expect(await importRuleRows('AGENTS.md', command)).toMatchObject([{ flag: 'project' }]);
   expect(await importRuleRows('AGENTS.md', command, { kind: 'folder', value: '/home/pilot/widget' }))
     .toMatchObject([{ meta: { project: { kind: 'folder', value: '/home/pilot/widget' } } }]);
+  const key = '-----BEGIN PRIVATE KEY-----\nUntrustedKeyPayload1234/example\n-----END PRIVATE KEY-----';
+  const redacted = await importRuleRows('AGENTS.md', key + '\n- Use local fixtures.');
+  expect(redacted.map(item => item.text)).toEqual(['', 'Use local fixtures.']);
 });
 
 it('selects exact project and audience, deduplicates and reports personal overrides within the byte cap', async () => {

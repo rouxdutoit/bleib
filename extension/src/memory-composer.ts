@@ -135,7 +135,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
   const more = menuButton(t('More', 'Mehr'), [
     { label: t('Add a working rule…', 'Arbeitsregel hinzufügen …'), run: () => editWorkingRule(view, undefined, id => { changed = true; selected = id; }) },
     { label: importRuleTitle(view), run: () => importWorkingRulesView(view, undefined, () => { changed = true; }) },
-  ], t('More ways to add', 'Weitere Möglichkeiten'), 'form');
+  ], t('More', 'Mehr'), 'form');
   const sheet = showChatSheet(stage, t('Tell bleib', 'Erzähl bleib'), copy.close, t('Done', 'Fertig'),
     [log, output, composer.form, actions(more.root)], async () => {
       closed();

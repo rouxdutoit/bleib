@@ -15,6 +15,7 @@ import { readEndpoint } from '../../wallet/dist/mcp-endpoint.js';
 import { recipientId, sealMcp, pilotChromeId } from '../../wallet/dist/mcp-protocol.js';
 import { encodeNativeFrame, NativeFrames } from '../../wallet/dist/native-frames.js';
 import { attachPopup, brandedChrome } from './chrome-session.mjs';
+import { checkClaudeInstructions } from './claude-code-mcp.mjs';
 
 const directory = fileURLToPath(new URL('..', import.meta.url));
 const cache = process.env.BLEIB_MCP_TMP ?? join(homedir(), '.cache', 'bleib-codex-tmp', 'mcp');
@@ -179,6 +180,8 @@ async function run(locale) {
   const name = t('Claude Code', 'Cursor');
   const root = await mkdtemp(join(cache, 'run-'));
   const bridge = join(root, 'bridge');
+  const workspace = join(root, 'workspace');
+  await mkdir(workspace);
   const browser = await brandedChrome(locale, 'light', false, root);
   const sdk = new Client({ name: 'offline-test-client', version: '1.0.0' });
   let closed = false;
@@ -195,7 +198,7 @@ async function run(locale) {
     const manifest = JSON.parse(await readFile(join(browser.profile, 'NativeMessagingHosts', 'dev.bleib.mcp.json'), 'utf8'));
     assert.deepEqual(manifest.allowed_origins, [base + '/']);
     const entry = config.mcpServers[browserType === 'edge' ? 'bleib-edge' : 'bleib-extension'];
-    await sdk.connect(new StdioClientTransport({ ...entry, stderr: 'pipe' }));
+    await sdk.connect(new StdioClientTransport({ ...entry, cwd: workspace, stderr: 'pipe' }));
     const ask = arguments_ => sdk.callTool({ name: 'bleib_context_request', arguments: arguments_ });
     const status = () => sdk.callTool({ name: 'bleib_status' });
     const state = result => result.structuredContent?.state;
@@ -312,13 +315,13 @@ async function run(locale) {
     assert.doesNotMatch(JSON.stringify(request), /compact controls|kompakte Bedienelemente/u);
     await owner.goto(base + '/owner.html#approvals/' + request.structuredContent.grant_request_id);
     await sheet.getByText('- ' + text, { exact: true }).waitFor();
-    await sheet.getByLabel(t('Always allow for this app and project', 'Für diese App und dieses Projekt immer erlauben')).check();
+    await sheet.getByLabel(t('Always allow working rules for this app', 'Arbeitsregeln für diese App immer erlauben')).check();
     await sheet.getByRole('button', { name: t('Always add', 'Immer hinzufügen'), exact: true }).click();
     await sheet.waitFor({ state: 'hidden' });
 
     const second = new Client({ name, version: '1.0.0' });
     try {
-      await second.connect(new StdioClientTransport({ ...entry, stderr: 'pipe' }));
+      await second.connect(new StdioClientTransport({ ...entry, cwd: workspace, stderr: 'pipe' }));
       assert.ok(second.getInstructions()?.includes('- ' + text));
       assert.ok(Buffer.byteLength(second.getInstructions()) <= 2100);
       const listed = await second.listResources();
@@ -332,6 +335,11 @@ async function run(locale) {
     assert.equal(ruleReceipt.working_rules.count, 1);
     assert.equal(ruleReceipt.working_rules.tool, name);
     cases++;
+    if (tool === 'claude-code' && process.env.BLEIB_CLAUDE_CODE) {
+      await checkClaudeInstructions(process.env.BLEIB_CLAUDE_CODE, workspace, root, entry, text);
+      console.log('Claude Code included the approved MCP rules in its offline model request');
+      cases++;
+    }
 
     await owner.goto(base + '/owner.html#ais');
     const connected = owner.locator('.grouped-list').filter({ has: owner.getByRole('heading', { name: t('Connected AIs', 'Verbundene KIs'), exact: true }) });

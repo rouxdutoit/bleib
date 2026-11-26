@@ -17,21 +17,29 @@ export async function putWorkingRule(store: JournalStore, text: string, meta: Ru
 }
 
 export async function workingRulesFor(store: JournalStore, now: number, target: RuleAudience, projects: string[], limit?: number) {
-  const latest = new Map<string, number>();
+  const latest = new Map<string, { revision: number; edition?: string }>();
   const candidates = [];
   for (const entry of store.entries.values()) {
     const meta = entry.workingRule;
     if (entry.kind !== workingRulesKind || !meta || entry.supersededBy || entry.ownerOnly) continue;
     if (meta.pack) {
       const key = packKey(meta);
-      latest.set(key, Math.max(latest.get(key) ?? 0, meta.pack.revision));
-    }
-    const text = (await activeMemory(store, entry, now))?.trim();
-    if (text && (target !== 'chat' || !entry.sensitive && !store.privateKinds.has(workingRulesKind) && !ruleFlag(text, false))) {
-      candidates.push({ text, meta, item: entry });
+      if ((latest.get(key)?.revision ?? 0) <= meta.pack.revision) latest.set(key, meta.pack);
     }
   }
-  return pickWorkingRules(candidates.filter(({ meta }) => !meta.pack || meta.pack.revision === latest.get(packKey(meta))), target, projects, limit);
+  for (const entry of store.entries.values()) {
+    const meta = entry.workingRule;
+    if (entry.kind !== workingRulesKind || !meta || entry.supersededBy || entry.ownerOnly || meta.disabled ||
+        meta.target !== 'all' && meta.target !== target || meta.project && !projects.includes(ruleScopeKey(meta.project))) continue;
+    if (meta.pack) {
+      const current = latest.get(packKey(meta));
+      if (current?.revision !== meta.pack.revision || current.edition !== meta.pack.edition) continue;
+    }
+    if (target === 'chat' && (entry.sensitive || store.privateKinds.has(workingRulesKind))) continue;
+    const text = (await activeMemory(store, entry, now))?.trim();
+    if (text && (target !== 'chat' || !ruleFlag(text, false))) candidates.push({ text, meta, item: entry });
+  }
+  return pickWorkingRules(candidates, target, projects, limit);
 }
 
 export function packKey(meta: RuleMeta) {

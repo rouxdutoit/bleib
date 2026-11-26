@@ -228,8 +228,8 @@ export function appApproval(view: OwnerView, item: Approval, vault?: VaultStatus
     return {
       body: [task, ...(working?.project ? [element('p', working.project, 'secondary')] : []),
         ...(question ? [question] : []), ...(working?.mode === 'remove' ? [] : [bleibCard(copy.shareDetails, cardPills(...pills))]),
-        ...(proof ? proof.controls : canAlways ? [field(working ? (de ? 'Für diese App und dieses Projekt immer erlauben' :
-          'Always allow for this app and project') : (de ? 'Diese Kategorien immer hinzufügen' : 'Always add these kinds'), choice)] : []),
+        ...(proof ? proof.controls : canAlways ? [field(working ? (de ? 'Arbeitsregeln für diese App immer erlauben' :
+          'Always allow working rules for this app') : (de ? 'Diese Kategorien immer hinzufügen' : 'Always add these kinds'), choice)] : []),
         ...(working && working.mode !== 'session' ? [] : [element('p', copy.providerMayKeep, 'secondary')]), output],
       cancel: deny, primary: allow,
     };
