@@ -108,9 +108,9 @@ export async function checkAYRules({ context, origin, output, locale, byName, t 
       await page.goto(origin + fixturePaths[site].chat + '?memoryOff=1&freshRecipient=1');
       const box = page.getByRole('textbox', { name: 'Message' });
       await page.locator('aside > button').waitFor();
-      await box.pressSequentially(question);
+      await typeDraft(context, page, box, question);
       const offer = page.locator('aside:not(.chat-tells) > .chat-add');
-      await offer.waitFor();
+      await offer.waitFor().catch(error => { throw new Error(`No task suggestions for ${locale} ${site} ${color}`, { cause: error }); });
       await expectComposerAsk(page, 'aside:not(.chat-tells) > .chat-add');
       if (site === 'claude') assert.equal(await offer.locator('.share-details > li').count(), 2);
       assert.match(await offer.locator('.share-details').innerText(), detail, `${locale} ${site}`);
@@ -120,6 +120,23 @@ export async function checkAYRules({ context, origin, output, locale, byName, t 
       if (site === 'gemini' && color === 'light') await speedGate(context, page, locale, cases.map(([, draft]) => draft));
     } finally { await page.close(); }
   }
+}
+
+async function typeDraft(context, page, editor, text) {
+  if (/^[\x20-\x7e]+$/u.test(text)) return editor.pressSequentially(text);
+  // Playwright inserts non-ASCII text without key events. The draft guard needs
+  // the trusted key and input sequence a localized keyboard produces.
+  const cdp = await context.newCDPSession(page);
+  try {
+    await editor.focus();
+    for (const segment of text.split(/([^\x20-\x7e])/u).filter(Boolean)) {
+      if (/^[\x20-\x7e]+$/u.test(segment)) await page.keyboard.type(segment);
+      else {
+        await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: segment, text: segment });
+        await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: segment });
+      }
+    }
+  } finally { await cdp.detach(); }
 }
 
 async function speedGate(context, page, locale, drafts) {

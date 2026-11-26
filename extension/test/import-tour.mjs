@@ -24,6 +24,7 @@ const stable = process.env.BLEIB_REAL_CHROME === '1';
 const nativeClipboard = process.env.BLEIB_NATIVE_CLIPBOARD_DRIVER;
 const axDaily = process.env.BLEIB_AX_DAILY;
 const axOwner = process.env.BLEIB_AX_OWNER;
+const ayRulesOnly = process.env.BLEIB_AY_RULES === '1';
 const matrix = process.env.BLEIB_AP_QUICK !== '1';
 const reflow = process.env.BLEIB_AP_REFLOW === '1';
 const capturePrefixes = (process.env.BLEIB_AP_CAPTURE ?? '').split(',').filter(Boolean);
@@ -91,7 +92,7 @@ const server = createServer((request, response) => {
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;
-const suite = axDaily || axOwner || process.env.BLEIB_AY_DAILY === '1' || process.env.BLEIB_AX_FIRST_SHARE === '1' ? 'ax' : nativeClipboard ? 'fixture' : stable ? 'chrome-stable' : firefox ? 'firefox' : reflow ? 'vault' : process.argv.find(value => value === 'en-US' || value === 'de-DE') ?? 'fixture';
+const suite = axDaily || axOwner || ayRulesOnly || process.env.BLEIB_AY_DAILY === '1' || process.env.BLEIB_AX_FIRST_SHARE === '1' ? 'ax' : nativeClipboard ? 'fixture' : stable ? 'chrome-stable' : firefox ? 'firefox' : reflow ? 'vault' : process.argv.find(value => value === 'en-US' || value === 'de-DE') ?? 'fixture';
 const buildEnv = { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: suite };
 let base;
 
@@ -731,7 +732,7 @@ async function dailyMoments(owner, locale) {
   await mkdir(join(output, 'guard'), { recursive: true });
   const seating = await command(owner, { action: 'new-memory', body: t('I prefer aisle seats', 'Ich bevorzuge einen Gangplatz'), sensitive: false });
   assert.equal(seating.state, 'owner_ok');
-  const sizes = axDaily ? [...desktopSizes, [360, 800]].filter(([width]) =>
+  const sizes = ayRulesOnly ? [] : axDaily ? [...desktopSizes, [360, 800]].filter(([width]) =>
     !process.env.BLEIB_AX_WIDTH || width === Number(process.env.BLEIB_AX_WIDTH)) : [...desktopSizes, [360, 800]];
   for (const site of places) for (const color of ['light', 'dark']) for (const [width, height] of sizes) {
     const ai = await context.newPage();
@@ -1260,7 +1261,7 @@ try {
       branded = context = undefined;
       continue;
     }
-    if (axDaily || process.env.BLEIB_AY_DAILY === '1') {
+    if (axDaily || ayRulesOnly || process.env.BLEIB_AY_DAILY === '1') {
       await startDailyFixture(page, locale);
       await branded.close();
       branded = context = undefined;
