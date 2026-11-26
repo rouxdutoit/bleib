@@ -69,11 +69,11 @@ export async function serveMcpNativeHost(root: string, caller: string, args: str
   process.stdin.on('end', close);
   process.stdin.on('error', close);
   process.stdout.on('error', close);
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(path, resolve);
-  });
   try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(path, resolve);
+    });
     await publishEndpoint(root, id);
   } catch (error) {
     close();
