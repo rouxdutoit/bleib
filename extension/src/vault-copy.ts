@@ -106,7 +106,7 @@ const de: typeof en = {
   saveRecovery: 'Paket speichern',
   recoveryTitle: 'Speichere das Paket',
   kit: 'Wiederherstellungspaket herunterladen',
-  kitSaved: 'Wiederherstellungspaket gespeichert',
+  kitSaved: 'Paket gespeichert',
   archiveSaved: 'Sicherung geprüft',
   lost: 'Der Speicher deines bleib fehlt oder ist beschädigt. Wähle deine Sicherung und dein Wiederherstellungspaket aus.',
   full: 'Der Speicher ist voll. Öffne dein bleib, um deine Sicherung zu prüfen und Platz zu schaffen.',

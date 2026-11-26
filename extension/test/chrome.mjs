@@ -87,7 +87,7 @@ async function workerDescription(context, id) {
 async function setupMetrics(owner, primary) {
   const bounds = await owner.locator('.setup-flow').boundingBox();
   const action = await primary.boundingBox();
-  return { width: bounds.width, height: bounds.height, actionWidth: action.width,
+  return { width: bounds.width, height: bounds.height, actionWidth: action.width, actionHeight: action.height,
     trailing: bounds.x + bounds.width - action.x - action.width,
     bottom: bounds.y + bounds.height - action.y - action.height };
 }
@@ -333,6 +333,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     if (!await create.isVisible()) await owner.reload();
     await setupMenu(owner, prefix, i === 1);
     const expected = await setupMetrics(owner, create);
+    assert.equal(expected.actionHeight, 44);
     await create.click({ timeout: 10000 });
     await owner.getByRole('button', { name: recoveryKit[i], exact: true }).waitFor({ timeout: 12000 });
     assert.deepEqual(await setupMetrics(owner, owner.getByRole('button', { name: recoveryKit[i], exact: true })), expected);

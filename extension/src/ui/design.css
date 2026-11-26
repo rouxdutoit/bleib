@@ -1180,7 +1180,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 .setup-form { display: flex; flex: 1; flex-direction: column; gap: var(--setup-content-gap); }
 .setup-form .setup-actions, .setup-flow > .setup-actions { margin-block-start: auto; }
-.setup-flow .setup-actions > .primary { inline-size: min(var(--setup-footer-primary), 100%); }
+.setup-flow .setup-actions > .primary {
+  inline-size: min(var(--setup-footer-primary), 100%);
+  block-size: var(--button-height);
+}
 .import-checklist { display: grid; gap: var(--space-2); }
 .import-checklist-row { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--target); }
 .import-checklist-success { display: flex; align-items: center; gap: var(--space-2); }
