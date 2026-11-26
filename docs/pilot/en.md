@@ -19,6 +19,8 @@ bleib has no tracking. Your memories and receipts stay encrypted on your device.
 3. In Review, choose a provider export you downloaded or paste a few memories. Everyday memories are kept when you import a file. Try Undo import or review the sensitive memories separately. When pasting, use Keep for the memories you want. Follow the guide if you want to turn that AI’s Memory off.
 4. Open a new chat. Check the pills and remove anything you want to leave out. Choose Always add for this AI or Just this once. Start another chat and look for About me and its receipt. You can turn Automatic off under AIs and tools.
 
+[Connect bleib to your AI apps](mcp-en.md)
+
 ## Five things to try
 
 1. Use your normal approach for a recurring task, such as asking for a short weekly update. Try the same task with bleib and compare the answers. If you usually paste an About me line, use it in the first run.

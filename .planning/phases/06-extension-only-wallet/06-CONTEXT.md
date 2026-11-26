@@ -27,3 +27,8 @@ Production qualification still covers signed store installs, device passkeys, pr
 
 - Qualify physical passkey managers and a separately controlled web RP before revisiting cross-browser enrollment. Existing Chrome passkeys keep their extension RP.
 - Desktop Chrome picks the backup folder. Automatic writes use the normal unlocked wallet and retry after unlock when a scheduled check falls outside that window. Firefox uses Save As.
+
+## Run MCP follow-up
+
+- Keep the first connector local to the browser wallet. Chrome establishes native messaging after owner enrollment and local tools use stdio. Use a separate recipient and revoke it under AIs and tools. [Architecture](../../../docs/architecture/mcp.md).
+- Verify native launch and client-specific acceptance for macOS, Windows, stock Firefox and the five named tools before widening the pilot. Defer signed store registration, a Claude Desktop MCP bundle and a ChatGPT Desktop local plugin.

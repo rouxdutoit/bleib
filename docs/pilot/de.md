@@ -19,6 +19,8 @@ bleib hat kein Tracking. Deine Erinnerungen und Belege bleiben verschlüsselt au
 3. Öffne „Überprüfen“. Wähle einen heruntergeladenen Datenexport oder füge ein paar Erinnerungen als Text ein. Beim Import übernimmt bleib alltägliche Erinnerungen sofort. Probiere „Import rückgängig machen“ aus oder prüfe sensible Erinnerungen einzeln. Wenn du Text einfügst, wähle „Behalten“ für die Erinnerungen, die du übernehmen möchtest. Die Anleitung zeigt dir, wie du Memory bei der KI ausschaltest, wenn du möchtest.
 4. Starte einen neuen Chat. Schau dir die Vorschläge an und entferne, was du weglassen willst. Wähle „Für diese KI immer hinzufügen“ oder „Nur dieses Mal“. Starte einen weiteren Chat und schau dir „Über mich“ und den Beleg an. Unter „KI und Programme“ kannst du Automatisch ausschalten.
 
+[Verbinde bleib mit deinen KI-Apps](mcp-de.md)
+
 ## Fünf Aufgaben
 
 1. Löse eine Aufgabe, die öfter anfällt, zuerst wie gewohnt. Lass dir zum Beispiel eine kurze Zusammenfassung für die Woche schreiben. Wenn du sonst einen eigenen „Über mich“-Text einfügst, nutze ihn beim ersten Durchgang. Probiere dieselbe Aufgabe mit bleib und vergleiche die Antworten.

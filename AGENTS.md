@@ -42,7 +42,7 @@ Every surface has a [blueprint](docs/design/blueprints/README.md). Build from it
 | `yaml` | Reads and writes portable memory frontmatter. |
 | `zod` | Validates data at storage and request boundaries. |
 | `typescript` | Checks contracts and builds the wallet. |
-| `esbuild` | Bundles extension TypeScript and CSS as static browser assets. |
+| `esbuild` | Bundles static extension assets and the local MCP connector runtime. |
 | `@types/chrome` | Types the WebExtension APIs used by Chrome and Firefox. |
 | `@types/node` | Types the wallet's Node APIs. |
 | `eslint`, `typescript-eslint` | Check the wallet's TypeScript for correctness and dead bindings. |

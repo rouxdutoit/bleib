@@ -2,6 +2,10 @@
 
 bleib keeps your notes in an encrypted local wallet. bleib selects short relevant excerpts locally. You can explicitly introduce each AI for automatic ordinary sharing; Allow Once stays limited to one request. Sensitive, private and uncertain content needs approval for each disclosure. Open **Receipts** to see what was shared.
 
+## Connect an AI app to the browser wallet
+
+Use `npm pack` to build the local pilot package and follow the guide below. When this build is published, run `npx @bleib/wallet connect claude-code` or select `claude-desktop`, `codex`, `cursor`, or `gemini`. The setup stages a local stdio connector and registers a Native Messaging host, then prints a code for **Settings → AIs and tools → Connect an app** in bleib. The browser owns the encrypted wallet, approval and receipt. See the [pilot instructions](../docs/pilot/mcp-en.md) for the unpublished package, Chrome extension ID and reconnection steps.
+
 ## Try the core loop
 
 Run these from the repository root on Linux or macOS with Node 20 or newer.
