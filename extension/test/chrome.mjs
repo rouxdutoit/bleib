@@ -81,7 +81,7 @@ async function settingsPanes(owner, locale, prefix) {
     await owner.setViewportSize({ width: 360, height: 800 });
     assert.ok(await pane.evaluate(node => node.scrollWidth <= node.clientWidth + 1), route + ' should fit at 360 px');
     const audit = await new AxeBuilder({ page: owner }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
-    assert.deepEqual(audit.violations.map(item => item.id), [], route + ' accessibility');
+    assert.deepEqual(audit.violations.map(item => ({ id: item.id, targets: item.nodes.map(node => node.target) })), [], route + ' accessibility');
     await owner.setViewportSize({ width: 1280, height: 800 });
     if (route === 'suggestions') await owner.goBack();
     else await owner.getByRole('button', { name: german ? 'Zurück zu den Einstellungen' : 'Back to Settings', exact: true }).click();

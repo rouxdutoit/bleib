@@ -1112,7 +1112,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   padding: var(--space-1) var(--form-popup-inset);
   backdrop-filter: none;
 }
-.settings-form .owner-cell > :is(button, .action):not(.done) { background: var(--fill); }
+.settings-form .owner-cell > :is(button, .action):not(.done, .primary) { background: var(--fill); }
 @media (min-width: 45em) {
   .owner #app.owner-window { grid-template-rows: minmax(0, 1fr); block-size: 100dvh; }
   .owner-window > .owner-nav {
