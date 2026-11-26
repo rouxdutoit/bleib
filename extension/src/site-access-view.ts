@@ -12,7 +12,7 @@ async function allow(site: Site) {
 export function siteAccessPopup(language: 'en' | 'de') {
   const t = (en: string, de: string) => language === 'de' ? de : en;
   const result = status();
-  const options = element('div', '', 'stack');
+  const options = element('div', '', 'popup-provider-options');
   options.id = 'popup-provider-access';
   options.hidden = true;
   const toggle = button(t('Use bleib with an AI', 'bleib mit einer KI nutzen'), () => {
@@ -26,7 +26,7 @@ export function siteAccessPopup(language: 'en' | 'de') {
   buttonIconLabel(toggle, ownerIcon('smart_toy'));
   toggle.setAttribute('aria-expanded', 'false');
   toggle.setAttribute('aria-controls', options.id);
-  const choose = element('div', '', 'stack');
+  const choose = element('div', '', 'popup-provider-options');
   options.append(actions(...sites.map(site => button(providers[site].name, async () => {
     result.textContent = '';
     if (await providerTextAccess(site) === 'allowed') {

@@ -343,6 +343,8 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); }
 .module-title { display: flex; align-items: center; gap: var(--space-3); font: var(--type-title-2); letter-spacing: var(--track-title-2); }
 .module-list { display: grid; gap: var(--button-gap); }
 .module-list > button { justify-content: start; text-align: start; }
+.popup-provider-options { display: grid; gap: var(--action-gap); }
+.popup-provider-options:empty, .popup-provider-options > .status:empty { display: none; }
 .chevron {
   flex: none;
   inline-size: var(--chevron-size);
