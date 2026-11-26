@@ -218,3 +218,29 @@ Generate the local index with `node extension/test/design-board.mjs extension/te
 ## Run AP · Import tour
 
 The local board is at [phase07/ap/index.html](../../../extension/test/artifacts/phase07/ap/index.html). The [AP run notes](../../../docs/design/ap-onboarding.md) list the action counts, fixture coverage, design and accessibility results, and low-end measurements.
+
+## Run AS review verification
+
+The [AS board](../../../extension/test/artifacts/phase07/as/index.html) pairs the fixed Chrome screens with the AP and AQ captures. The [Chrome captures](../../../extension/test/artifacts/phase07/as/chrome/) cover English and German, light and dark, and 1280 and 1440 px desktop viewports. The toolbar popup is also captured at its native 344 px width. The [visual review sheets](../../../extension/test/artifacts/phase07/as/chrome-review/index.html) index the captures reviewed by eye.
+
+The shared bounds check exercises token-sized SVGs, native popup bounds and unblurred action rows. Its negative fixture blows up the search glyph. Chrome checks the exact category set, pointer and keyboard scrolling, both duplicate suggestions, the compact per-AI menu and the actual localized `chrome://extensions` description. The import fixtures check the grouped sheet, the single primary plus More, Food classification, sensitive defaults and the explicit clipboard action. Headed Chrome also exercised the real clipboard permission prompt and immediate release. The [provider import boundary](../../../docs/provider-import-boundaries.md) documents the person's Copy action and the reason for the handoff.
+
+| Command | Result |
+| --- | --- |
+| `npm --prefix extension run test:chrome` | Chrome Stable 158.0.8127.88 exited successfully. Four native setup and popup combinations, 19 onboarding workflows, 512 axe scans, 464 desktop checks and 711 captures reviewed by eye. |
+| `npm --prefix extension test` | 48 tests. |
+| `npm --prefix wallet test -- --maxWorkers=2 --testTimeout=25000 --hookTimeout=25000` | 181 tests in 19 files. |
+| `npm --prefix extension run test:browser -- en-US`, `-- de-DE` | 42 and 41 workflows. Each ran 253 axe scans and 240 desktop checks. |
+| `npm --prefix extension run test:browser -- owner` | 16 workflows, 368 axe scans and 272 desktop checks. |
+| `npm --prefix extension run test:tour -- en-US`, `-- de-DE` | Eight workflows, 220 axe scans and 220 desktop checks per language. |
+| `npm --prefix extension run test:firefox`, `npm --prefix extension run test:tour -- firefox` | Six vault and three onboarding workflows, 28 provider checks, one isolated-world check, 40 axe scans and 16 desktop checks. |
+| `npm --prefix extension run test:owner` | 51 cases, 218 axe scans and 144 desktop checks. |
+| `npm --prefix wallet run test:browser` | Six desktop renderer workflows, 138 axe scans and 92 desktop checks. |
+| `npm --prefix extension run test:design` | 48 desktop checks and 72 axe and reflow checks. |
+| `npm --prefix extension run test:model` | One owner setup workflow and 51 bounded form scores. Warm-up took 1881 ms. |
+
+The isolated 4× low-end run measured 498 ms for first run and 158 ms for the card. Idle memory was 136.36 MiB with the service worker running and 15.63 MiB after suspension. A concurrent run measured 145.60 MiB with the worker running and exceeded the existing 150,000,000-byte gate. The threshold stayed in place for the isolated rerun.
+
+Type checking, wallet lint and the generated token documentation check passed. Axe reported zero violations.
+
+In Chrome Stable the slowest composer card appeared in 140.5 ms and the longest insertion took 17 ms across 24 fixture combinations. Composer layout shift was zero. The popup was 344 px wide in every native combination.
