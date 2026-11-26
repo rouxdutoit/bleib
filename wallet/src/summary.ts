@@ -10,6 +10,7 @@ export function summarize(receipts: Iterable<Receipt>, now: number) {
   });
   const agents = new Set(week.map(receipt => receipt.browser_site ?? receipt.agent_id)).size;
   const facts = week.reduce((count, receipt) => count + receipt.entries.length, 0);
+  const hasBrowserDrafts = week.some(receipt => receipt.browser_site);
   const hostedHealth = week.some(receipt => receipt.kinds.includes('health') && receipt.destination !== 'local');
   const healthKnown = !week.some(receipt => receipt.destination !== 'local' &&
     (receipt.kinds.includes('private') || receipt.sensitive_kinds === undefined));
@@ -20,6 +21,6 @@ export function summarize(receipts: Iterable<Receipt>, now: number) {
   const reassurance = unknown ? 'Review this week’s receipts for sensitive information.' : sensitive ? 'Sensitive information was shared with your approval.' : 'Nothing sensitive.';
   const health = hostedHealth ? 'Your wallet shared health information with a hosted AI this week.'
     : 'Your wallet hasn’t shared health information with a hosted AI this week.';
-  return { agents, facts, summary, reassurance, health, hostedHealth, healthKnown,
+  return { agents, facts, summary, reassurance, health, hostedHealth, healthKnown, hasBrowserDrafts,
     privacy: unknown ? 'unknown' : sensitive ? 'sensitive' : 'ordinary', since: start.toISOString() };
 }

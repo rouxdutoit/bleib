@@ -70,14 +70,18 @@ async function openReceiptExport(view: OwnerView, vault?: VaultStatus) {
   });
 }
 
-function weeklyWidget({ copy }: OwnerView, summary: Summary) {
+function weeklyWidget({ copy, language }: OwnerView, summary: Summary) {
   const card = element('section', '', 'card weekly-widget');
   const heading = element('h2', copy.weekly, 'widget-heading');
   const total = element('p', '', 'weekly-total');
-  total.append(element('strong', String(summary.facts)), document.createTextNode(' ' + copy.facts(summary.facts, summary.agents)));
+  const { facts, agents, hasBrowserDrafts } = summary;
+  const count = !hasBrowserDrafts ? copy.facts(facts, agents) : language === 'de'
+    ? `${facts === 1 ? 'Angabe' : 'Angaben'} in Belegen für ${agents} ${agents === 1 ? 'KI' : 'KIs'}`
+    : `${facts === 1 ? 'detail' : 'details'} in receipts for ${agents} ${agents === 1 ? 'AI' : 'AIs'}`;
+  total.append(element('strong', String(facts)), document.createTextNode(' ' + count));
   const privacy = element('p', '', 'widget-privacy secondary');
   privacy.append(ownerIcon(summary.hostedHealth ? 'favorite' : 'lock'), document.createTextNode(
-    summary.hostedHealth ? copy.healthShared : summary.healthKnown ? copy.healthStayed : copy.healthReview));
+    summary.hostedHealth ? (hasBrowserDrafts ? copy.healthReview : copy.healthShared) : summary.healthKnown ? copy.healthStayed : copy.healthReview));
   card.append(heading, total, privacy);
   return card;
 }

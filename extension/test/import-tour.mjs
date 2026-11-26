@@ -1088,6 +1088,7 @@ async function activityFixture(page, locale) {
   }
   await page.bringToFront();
   await page.locator('[data-owner-route="receipts"]').click();
+  await page.locator('.weekly-widget').getByText(/details in receipts for|Angaben in Belegen für/u).waitFor();
   const inspector = page.locator('.activity-inspector');
   await inspector.locator('.receipt-card').waitFor();
   assert.equal(await inspector.locator('.split-list .memory-choice').count(), 2);

@@ -162,7 +162,7 @@ export const deutsch: typeof english = {
   ruleBudget: (topic: string, amount: string) => `Halte das Budget für „${topic}“ unter ${amount}.`,
   omitted: 'Einige Angaben blieben privat.', show: 'Anfrage prüfen', refresh: 'Aktualisieren', healthStayed: 'Gesundheitsdaten blieben auf diesem Gerät.',
   healthShared: 'Gesundheitsdaten wurden mit einer KI außerhalb dieses Geräts geteilt.',
-  healthReview: 'In den Belegen dieser Woche siehst du, welche privaten Angaben geteilt wurden.',
+  healthReview: 'Prüfe die Belege dieser Woche auf private Angaben.',
   weekly: 'Diese Woche',
   facts: (facts, ais) => `${facts === 1 ? 'Angabe' : 'Angaben'}, geteilt mit ${ais} ${ais === 1 ? 'KI' : 'KIs'}`,
 };
