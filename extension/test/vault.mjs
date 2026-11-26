@@ -27,6 +27,7 @@ const flags = ['--disable-gpu', '--disable-software-rasterizer', '--disable-back
 let cases = 0;
 let scans = 0;
 let context;
+let auditLayout = true;
 
 const owner = (page, message) => page.evaluate(message => window.bleibFixtureOwner(message), message);
 async function command(page, cmd) {
@@ -97,12 +98,14 @@ const labels = {
 };
 
 async function scan(page) {
+  if (!auditLayout) return;
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   assert.deepEqual(results.violations.map(({ id, nodes }) => [id, nodes.map(node => node.target)]), []);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   scans++;
 }
 async function picture(page, locale, name) {
+  if (!auditLayout) return;
   for (const [width, height] of reviewSizes) {
     await page.setViewportSize({ width, height });
     for (const colorScheme of ['light', 'dark']) {
@@ -1001,6 +1004,13 @@ try {
   execFileSync('npm', ['run', 'build'], { cwd: resolve(dir, '../wallet'), stdio: 'inherit' });
   execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: 'vault' }, stdio: 'inherit' });
   const argon2id4xMilliseconds = await calibrateKdf();
+  context = await launch(join(root, 'layout-audit'));
+  await warmVault(context, 'audit');
+  await context.close();
+
+  // Keep DevTools screenshots and axe's injected scripts out of the measured renderer.
+  // Each fresh browser below still runs the same setup, chat, proof and backup checks.
+  auditLayout = false;
   const runs = [];
   for (let run = 1; run <= 3; run++) {
     const profile = join(root, 'chromium-' + run);
@@ -1016,6 +1026,7 @@ try {
     runs.push({ profile, result, chromium, sample });
     console.log(JSON.stringify({ memoryRun: run, ...sample }));
   }
+  auditLayout = true;
   const { profile, chromium, result: { firstRun, desktopArchive, receipt } } = runs.at(-1);
   const samples = runs.map(run => run.sample);
   const beforeSuspensionMiB = median(samples.map(run => run.activeMiB));
