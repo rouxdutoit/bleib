@@ -118,11 +118,7 @@ async function library(owner, t, capture) {
     [t('I am vegetarian.', 'Ich esse vegetarisch.'), 'food'],
     [t('I prefer metric units.', 'Ich bevorzuge metrische Einheiten.'), undefined],
   ];
-  let diet;
-  for (const [index, [body, category]] of statements.entries()) {
-    const entry = await memory(owner, body, category);
-    if (index === 3) diet = entry;
-  }
+  for (const [body, category] of statements) await memory(owner, body, category);
   await owner.reload();
   if (t('en', 'de') === 'de') await owner.getByRole('searchbox', { name: 'Erinnerungen suchen' }).fill('Ich');
   const selected = statements[0][0];
@@ -130,7 +126,8 @@ async function library(owner, t, capture) {
   await owner.locator('.memory-detail-heading h2').filter({ hasText: selected }).waitFor();
   await capture(owner, 0, 'bleib');
   const index = await ownerCommand(owner, { action: 'memory-index' });
-  return { diet, travel: index.items.find(item => item.title === statements[1][0]) };
+  return { diet: index.items.find(item => item.title === statements[3][0]),
+    travel: index.items.find(item => item.title === statements[1][0]) };
 }
 
 async function reviewImport(context, owner, lang, t, capture) {
