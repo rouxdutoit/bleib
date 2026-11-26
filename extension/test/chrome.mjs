@@ -41,6 +41,13 @@ async function nativePopup(browser, worker, base, name) {
   return { metrics, interactive, read };
 }
 
+async function ownerPictures(page, prefix, state) {
+  for (const [width, height] of [[1280, 800], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await page.screenshot({ path: resolve(output, `${prefix}-${state}-${width}.png`), animations: 'disabled' });
+  }
+}
+
 execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
 await mkdir(output, { recursive: true });
 for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['light', 'dark']) {
@@ -75,14 +82,19 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     if (!await create.isVisible()) await owner.reload();
     await create.click({ timeout: 10000 });
     await owner.getByRole('button', { name: backup[i], exact: true }).waitFor({ timeout: 12000 });
-    await owner.screenshot({ path: resolve(output, prefix + '-passkey.png') });
+    await ownerPictures(owner, prefix, 'passkey');
     await owner.getByRole('button', { name: backup[i], exact: true }).click();
-    await owner.getByRole('button', { name: i ? 'Paket speichern' : 'Save Recovery Kit', exact: true }).click();
+    const kit = owner.getByRole('button', { name: i ? 'Paket speichern' : 'Save Recovery Kit', exact: true });
+    await kit.waitFor();
+    await ownerPictures(owner, prefix, 'backup-saved');
+    await kit.click();
     await owner.getByRole('button', { name: i ? 'Ich habe beide Dateien gespeichert' : 'I saved both files', exact: true }).click();
     const skip = owner.getByRole('button', { name: i ? 'Überspringen' : 'Skip', exact: true });
+    await skip.waitFor();
+    await ownerPictures(owner, prefix, 'ready');
     await skip.click();
     await owner.locator('.owner-window .owner-nav').waitFor();
-    await owner.screenshot({ path: resolve(output, prefix + '-owner.png') });
+    await ownerPictures(owner, prefix, 'owner');
     const panel = await browser.context.newPage();
     await panel.goto(base + '/popup.html');
     const consent = panel.getByRole('button', { name: i ? 'Lesen von Entwürfen erlauben' : 'Allow bleib to read drafts', exact: true }).first();

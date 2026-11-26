@@ -82,9 +82,8 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     if (state === 'off') {
       complete(done);
       const name = providers[site].name;
-      card(t('Memory is off', 'Memory ist aus'),
-        element('p', t(`${name} doesn't keep new memories anymore. Your bleib does, so do you.`,
-          `${name} merkt sich nichts Neues mehr. Dein bleib behält es, und du auch.`)), actions(
+      card(t(`${name} doesn't keep new memories anymore.`, `${name} merkt sich nichts Neues mehr.`),
+        element('p', t('Your bleib does, so do you.', 'Dein bleib behält deine Erinnerungen, und du auch.')), actions(
         done, button(t('Continue', 'Weiter'), async () => { await sendTour('continue', { off: true }); })));
     } else controls.replaceChildren(memoryGuide(site, state, true, current?.language,
       undefined, actions(...(state === 'unknown' ? [done] : []), skip()), true));

@@ -90,7 +90,7 @@ try {
     await menu.click();
     await page.getByRole('menu').waitFor();
     assert.equal(await page.getByRole('menu').evaluate(panel => [...panel.querySelectorAll('button')].some(item =>
-      item.matches(':focus-visible, :hover') || getComputedStyle(item).backgroundColor !== 'rgba(0, 0, 0, 0)')), false);
+      item.matches(':focus-visible') || getComputedStyle(item).backgroundColor !== 'rgba(0, 0, 0, 0)')), false);
     await page.keyboard.press('Escape');
     await menu.press('ArrowDown');
     await page.getByRole('menu').waitFor();

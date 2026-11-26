@@ -83,6 +83,7 @@ export function menuButton(label: string, entries: Entry[], accessibleName = lab
     render(entries);
     if (!enabled.length) return;
     anchor = source;
+    panel.toggleAttribute('data-pointer-open', pointer);
     resetTypeahead();
     popover.show(source);
     trigger.setAttribute('aria-expanded', 'true');
@@ -92,6 +93,9 @@ export function menuButton(label: string, entries: Entry[], accessibleName = lab
     } else (last ? enabled.at(-1) : enabled[0])?.focus({ preventScroll: true });
   }
 
+  panel.addEventListener('pointermove', event => {
+    if (event.isTrusted) panel.removeAttribute('data-pointer-open');
+  });
   panel.addEventListener('keydown', event => {
     if (event.key !== 'ArrowLeft' || !parentLabel) return;
     event.preventDefault();

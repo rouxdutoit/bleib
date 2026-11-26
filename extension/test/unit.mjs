@@ -794,7 +794,34 @@ test('store builds exclude the browser preview and its shim', async () => {
     assert.ok(files.every(file => !/(?:^|\/)(?:_preview|shim\.js|switcher\.js)(?:$|\/)/u.test(file)));
     for (const file of files.filter(file => /\.(?:html|js)$/u.test(file))) {
       const text = await readFile(new URL(file, root), 'utf8');
-      assert.doesNotMatch(text, /bleibPreviewComposer|bleibPreviewState|localhost:4400/u);
+      assert.doesNotMatch(text, /bleibPreviewComposer|bleibPreviewOwner|bleibPreviewState|localhost:4400/u);
+    }
+  }
+});
+
+test('store builds use the transparent bleib mark at every declared icon size', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const sizes = [16, 19, 32, 38, 48, 96, 128];
+  for (const name of ['chrome', 'firefox']) {
+    const root = new URL(`../dist/${name}/`, import.meta.url);
+    const manifest = JSON.parse(await readFile(new URL('manifest.json', root), 'utf8'));
+    for (const size of sizes) {
+      assert.equal(manifest.icons[String(size)], `icons/${size}.png`);
+      assert.equal(manifest.action.default_icon[String(size)], `icons/${size}.png`);
+      for (const suffix of ['', '-light']) {
+        const png = await readFile(new URL(`icons/${size}${suffix}.png`, root));
+        assert.equal(png.readUInt32BE(16), size);
+        assert.equal(png.readUInt32BE(20), size);
+        assert.equal(png[25], 6, 'RGBA PNG with alpha');
+      }
+    }
+    if (name === 'firefox') {
+      assert.deepEqual(manifest.action.theme_icons.filter(icon => icon.size === 16), [{
+        size: 16, light: 'icons/16-light.png', dark: 'icons/16.png',
+      }]);
+    }
+    for (const file of ['owner', 'popup', 'options', 'fill']) {
+      assert.match(await readFile(new URL(`${file}.html`, root), 'utf8'), /rel="icon"[^>]*icons\/32\.png/u);
     }
   }
 });

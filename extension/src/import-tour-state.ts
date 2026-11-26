@@ -114,7 +114,7 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
         await store.remove(`muted:${site}`);
       }
       if (await providerTextAccess(site) !== 'allowed') return reply('consent_required');
-      const tab = (await chrome.tabs.create({ url: 'about:blank', active: true, openerTabId: here,
+      const tab = (await chrome.tabs.create({ url: 'about:blank', active: true, ...(!FIREFOX && { openerTabId: here }),
         windowId: sender.tab?.windowId, index: sender.tab ? sender.tab.index + 1 : undefined })).id;
       if (tab === undefined) return reply('unavailable');
       const returning = (await store.get('importCoachSeenV1')).importCoachSeenV1 === true;
@@ -157,7 +157,7 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
     return reply('opened');
   }
   if (action === 'tour-fresh-chat' && normal && tour.stage === 'draft' && !tour.retried && sender.tab) {
-    const tab = (await chrome.tabs.create({ url: 'about:blank', active: true, openerTabId: here,
+    const tab = (await chrome.tabs.create({ url: 'about:blank', active: true, ...(!FIREFOX && { openerTabId: here }),
       windowId: sender.tab.windowId, index: sender.tab.index + 1 })).id;
     if (tab === undefined) return reply('unavailable');
     return tourMove({ ...tour, tab, retried: true }, 'draft', chat(tour.site));

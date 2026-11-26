@@ -312,6 +312,21 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     }
   });
   await refresh();
+  if (FIXTURE_ORIGIN === 'http://localhost:4400') Object.assign(globalThis, { async bleibPreviewOwner(mode: string) {
+    const entry = entries[0];
+    const row = list.querySelector<HTMLButtonElement>('.memory-choice');
+    if (!entry || !row) return;
+    if (mode === 'detail') await select(entry.id, false);
+    if (mode === 'editing') await enterEdit(entry.id);
+    if (mode === 'delete') removeMemory(view, entry, refresh);
+    if (mode === 'context') await openContext(entry, row, true);
+    if (mode === 'new') compose();
+    if (mode === 'category') { category = memoryCategory(entry); rerender(); }
+    if (mode === 'search' || mode === 'no-results') {
+      search.control.value = mode === 'search' ? entry.title.split(/\s+/u).at(-1) ?? entry.title : 'unknown 2042';
+      search.control.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  } });
 }
 
 function localNudge(view: OwnerView, item?: LibraryOptions['nudge']) {

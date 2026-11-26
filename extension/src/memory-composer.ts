@@ -22,10 +22,12 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
   const review = element('div', '', 'stack');
   const saved: { id: string; detail: HTMLElement }[] = [];
   const pending: Pending[] = [];
-  const done = button(view.copy.cancel, close);
+  const cancel = button(view.copy.cancel, close);
+  const done = button(t('Done', 'Fertig'), close);
+  let submitting = false;
   const submit = button(view.copy.save, submitDraft, true);
   const editor = element('div', '', 'stack');
-  editor.append(draft, actions(submit, done));
+  editor.append(draft, actions(submit, cancel));
 
   async function capture(note: string, ticket?: string): Promise<Capture> {
     const result = await ownerCall({ action: 'capture-memory', note, ticket });
@@ -76,10 +78,12 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
       return;
     }
     draft.readOnly = true;
+    submitting = cancel.disabled = true;
     for (const note of notes) {
       const result = await capture(note);
       if (result.state === 'confirm_save' && result.ticket) pending.push({ note, kind: result.kind, ticket: result.ticket });
     }
+    submitting = cancel.disabled = false;
     if (saved.length || pending.length || !output.textContent) {
       editor.hidden = true;
       showResults();
@@ -88,7 +92,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
 
   root.addEventListener('keydown', event => {
     if (!event.isTrusted || event.isComposing) return;
-    if (event.key === 'Escape') { event.preventDefault(); close(); }
+    if (event.key === 'Escape' && !submitting) { event.preventDefault(); close(); }
     if (event.target === draft && event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       void submitDraft();

@@ -1,7 +1,11 @@
 const form = document.querySelector('form');
-const frame = document.querySelector('iframe');
+let frame = document.querySelector('iframe');
 const states = {
   'Your bleib': ['/owner.html', 'ready'], 'Empty wallet': ['/owner.html', 'empty'],
+  'Selected memory': ['/owner.html', 'ready', 'detail'], 'Category filter': ['/owner.html', 'ready', 'category'],
+  'Search results': ['/owner.html', 'ready', 'search'], 'No results': ['/owner.html', 'ready', 'no-results'],
+  'Memory context menu': ['/owner.html', 'ready', 'context'], 'Edit memory': ['/owner.html', 'ready', 'editing'],
+  'New memory': ['/owner.html', 'ready', 'new'], 'Delete memory': ['/owner.html', 'ready', 'delete'],
   'Review': ['/owner.html#review', 'ready'], 'Requests': ['/owner.html#approvals', 'ready'],
   'AIs': ['/owner.html#ais', 'ready'], 'Activity': ['/owner.html#receipts', 'ready'],
   'Settings': ['/owner.html#settings', 'ready'], 'Locked wallet': ['/owner.html', 'locked'],
@@ -19,16 +23,25 @@ for (const [site, path] of Object.entries({ ChatGPT: '/chatgpt/', Claude: '/clau
   states[site + ' Memory off'] = [path, 'ready', 'memory'];
 }
 for (const name of Object.keys(states)) form.state.add(new Option(name, name));
+const initial = new URLSearchParams(location.search);
+for (const key of ['state', 'locale', 'theme', 'width']) {
+  const select = form.elements.namedItem(key);
+  if ([...select.options].some(option => option.value === initial.get(key))) select.value = initial.get(key);
+}
 function render() {
   const [route, state, mode] = states[form.state.value];
+  const settings = new URLSearchParams();
+  for (const key of ['state', 'locale', 'theme', 'width']) settings.set(key, form.elements.namedItem(key).value);
+  history.replaceState(null, '', '?' + settings);
   globalThis.bleibPreviewState = { phase: state, mode, locale: form.locale.value, theme: form.theme.value };
   frame.width = form.width.value;
   frame.height = frame.width === '1440' ? 900 : 800;
   frame.style.colorScheme = form.theme.value;
-  const address = new URL(route, location.origin);
-  address.searchParams.set('preview', crypto.randomUUID());
-  frame.src = address.href;
-  frame.addEventListener('load', () => frame.contentWindow.bleibPreviewEnter?.(), { once: true });
+  const replacement = frame.cloneNode(false);
+  replacement.src = new URL(route, location.origin).href;
+  replacement.addEventListener('load', () => replacement.contentWindow.bleibPreviewEnter?.(), { once: true });
+  frame.replaceWith(replacement);
+  frame = replacement;
 }
 form.addEventListener('change', render);
 form.addEventListener('reset', () => setTimeout(render));

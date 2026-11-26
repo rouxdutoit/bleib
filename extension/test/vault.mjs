@@ -412,7 +412,7 @@ async function recoverySettings(page, locale, kit) {
   const sheet = page.getByRole('dialog', { name: t.openKit });
   await chooseFile(sheet.getByRole('button', { name: t.chooseKit, exact: true }), kit);
   await sheet.getByRole('button', { name: t.unlock, exact: true }).click();
-  await page.locator('nav').getByRole('button', { name: t.settings, exact: true, current: 'page' }).waitFor();
+  await page.locator('nav').getByRole('button', { name: t.settings, exact: true }).and(page.locator('[aria-current=page]')).waitFor();
   assert.equal((await owner(page, { action: 'vault-status' })).value.viaRecovery, true);
   await page.getByRole('button', { name: t.replacePasskey, exact: true }).click();
   const dialog = page.getByRole('dialog', { name: t.replacePasskey });
@@ -593,7 +593,8 @@ async function sensitivePasskeyApproval(page) {
   await waitForProofThrottle(page);
 
   await page.bringToFront();
-  await page.locator('nav').getByRole('button', { name: 'Sharing requests', exact: true }).click();
+  await page.locator('nav').getByRole('button', { name: 'Review', exact: true }).click();
+  await page.getByRole('button', { name: 'Sharing requests', exact: true }).click();
   await page.getByRole('button', { name: 'Review request', exact: true }).click();
   const prompt = page.getByRole('alertdialog');
   assert.equal(await prompt.getByLabel('Passphrase', { exact: true }).count(), 0);
@@ -679,7 +680,7 @@ async function passkeyOwnerActions(flow) {
   await page.getByRole('button', { name: openKit, exact: true }).click();
   await chooseFile(recovery.getByRole('button', { name: chooseKit, exact: true }), files.kit);
   await recovery.getByRole('button', { name: 'Unlock', exact: true }).click();
-  await page.locator('nav').getByRole('button', { name: 'Settings', exact: true, current: 'page' }).waitFor();
+  await page.locator('nav').getByRole('button', { name: 'Settings', exact: true }).and(page.locator('[aria-current=page]')).waitFor();
   assert.equal((await owner(page, { action: 'vault-status' })).value.viaRecovery, true);
   await authenticator(page, cdp);
   await page.getByRole('button', { name: 'Replace passkey', exact: true }).click();
@@ -988,6 +989,8 @@ try {
     `Idle memory with the service worker running increased by ${beforeSuspension - plain} MiB`);
   assert.ok(memory * 1024 ** 2 < 150_000_000, `Idle memory increased by ${memory} MiB`);
 
+  console.log(JSON.stringify({ firstRunMilliseconds: first, ...versions,
+    idleExtensionMiB: memory, beforeSuspensionMiB: beforeSuspension - plain }));
   context = await launch(profile);
   const reopened = await context.newPage();
   await reopened.goto(new URL('owner.html', (await background(context)).url()).href);

@@ -861,17 +861,19 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   letter-spacing: var(--track-body);
   text-align: start;
 }
-.menu-items button:not(:disabled):is(:hover, :focus-visible) {
+.menu-items button:not(:disabled):focus-visible,
+.menu-items:not([data-pointer-open]) button:not(:disabled):hover {
   background: var(--selection-fill);
   color: var(--selection-ink);
   outline: none;
 }
-.menu-items:has(button:hover:not(:disabled)) button:focus-visible:not(:hover) {
+.menu-items:not([data-pointer-open]):has(button:hover:not(:disabled)) button:focus-visible:not(:hover) {
   background: transparent;
   color: inherit;
 }
 @media (forced-colors: active) {
-  .menu-items button:not(:disabled):is(:hover, :focus-visible) {
+  .menu-items button:not(:disabled):focus-visible,
+  .menu-items:not([data-pointer-open]) button:not(:disabled):hover {
     background: Highlight;
     color: HighlightText;
     forced-color-adjust: none;

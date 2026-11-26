@@ -9,20 +9,16 @@ Object.defineProperty(navigator, 'language', { get: () => state.locale });
 window.matchMedia = query => query.includes('prefers-color-scheme') ? {
   ...generic, media: query, matches: query.includes(state.theme), addEventListener() {}, removeEventListener() {},
 } : media(query);
-if (state.theme === 'dark') {
-  document.documentElement.style.colorScheme = 'dark';
-  const add = CSSStyleSheet.prototype.replaceSync;
-  CSSStyleSheet.prototype.replaceSync = function(styles) {
-    add.call(this, styles.replace(/prefers-color-scheme:\s*dark/g, 'min-width: 0px'));
-  };
-  document.addEventListener('DOMContentLoaded', () => {
-    const css = [...document.styleSheets].find(sheet => sheet.href?.endsWith('/design.css'));
-    if (css) forceTheme(css);
-  }, { once: true });
-}
-function forceTheme(sheet) {
-  for (const rule of sheet.cssRules) if (rule.conditionText?.includes('prefers-color-scheme: dark')) rule.conditionText = '(min-width: 0px)';
-}
+document.documentElement.style.colorScheme = state.theme;
+const replacementQuery = state.theme === 'dark' ? 'min-width: 0px' : 'max-width: 0px';
+const replaceTheme = value => value.replace(/prefers-color-scheme:\s*dark/gu, replacementQuery);
+const add = CSSStyleSheet.prototype.replaceSync;
+CSSStyleSheet.prototype.replaceSync = function(styles) { add.call(this, replaceTheme(styles)); };
+document.addEventListener('DOMContentLoaded', () => {
+  for (const sheet of document.styleSheets) for (const rule of sheet.cssRules) {
+    if (rule instanceof CSSMediaRule) rule.media.mediaText = replaceTheme(rule.media.mediaText);
+  }
+}, { once: true });
 Object.assign(window.chrome ??= {}, {
   runtime: {
     id: 'bleib-preview', getURL: path => new URL(path, location.origin).href,
@@ -50,6 +46,14 @@ Object.assign(window.chrome ??= {}, {
     erase: async () => [], onChanged: generic, onErased: generic },
 });
 window.bleibPreviewEnter = () => {
+  if (location.pathname === '/owner.html' && state.mode) {
+    let attempts = 0;
+    const enter = () => {
+      if (window.bleibPreviewOwner) void window.bleibPreviewOwner(state.mode);
+      else if (++attempts < 30) setTimeout(enter, 50);
+    };
+    enter();
+  }
   if (!/^\/(chatgpt|claude|gemini)\//u.test(location.pathname)) return;
   if (['suggestion', 'save', 'private'].includes(state.mode)) {
     setTimeout(() => window.bleibPreviewComposer?.(state.mode), 80);

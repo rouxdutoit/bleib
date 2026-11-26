@@ -34,6 +34,13 @@ export function makeDemo(state, navigate) {
       case 'memory-detail':
       case 'entry': return ok(entries.find(entry => entry.id === command.id));
       case 'memory-search': return ok(entries.filter(entry => entry.title.toLowerCase().includes(command.query.toLowerCase())).map(entry => entry.id));
+      case 'capture-memory': {
+        const item = make([command.note, /asthma|allerg/iu.test(command.note) ? 'health' : 'preferences']);
+        if (item.privateEntry && !command.ticket) return ok({ state: 'confirm_save', ticket: id(), kind: item.kind });
+        entries.unshift(item);
+        return ok({ state: 'saved', id: item.id, kind: item.kind });
+      }
+      case 'undo-capture-memory': entries = entries.filter(entry => entry.id !== command.id); return ok({ state: 'undone' });
       case 'new-memory': { const item = make([command.body, command.kind]); entries.unshift(item); return ok(item); }
       case 'edit': Object.assign(entries.find(entry => entry.id === command.id) ?? {}, command); return ok();
       case 'delete': previous = entries; entries = entries.filter(entry => entry.id !== command.id); return ok({ token: id() });
@@ -69,7 +76,9 @@ export function makeDemo(state, navigate) {
       case 'vault-backup-bind':
       case 'vault-recovery-bind': return ok();
       case 'vault-backup-confirm': state.phase = 'empty'; return ok();
-      case 'setup-status': return { state: props().phase === 'ready' ? 'ready' : 'setup_required' };
+      case 'setup-status': return { state: props().phase === 'ready' ? 'ready' : 'setup_required', value: { unlocked: props().unlocked } };
+      case 'popup-search': return ok(entries.filter(entry => entry.title.toLowerCase().includes(message.query.toLowerCase())));
+      case 'popup-memory': return ok(entries.find(entry => entry.id === message.id)?.body);
       case 'consent-status': return { state: state.phase === 'consent' ? 'consent_required' : 'consent_granted' };
       case 'consent-accept': state.phase = 'ready'; return { state: 'consent_granted' };
       case 'tour-exports': return ok({});

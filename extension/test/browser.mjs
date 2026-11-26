@@ -1026,12 +1026,24 @@ async function ownerScreens(t, locale, options) {
   await photo('memory-no-results');
   await page.locator('.search-clear').click();
   await healthRow.waitFor();
+  const categories = await page.locator('.category-pills').evaluate(pills => [...pills.querySelectorAll('button')].map(item => item.dataset.category));
+  const present = await page.locator('.memory-choice').evaluateAll(rows => [...new Set(rows.map(row => row.dataset.kind))]);
+  const expectedCategories = ['all', ...present.filter(kind => kind !== 'private')];
+  if ((await owner({ action: 'memory-index' })).items.some(entry => entry.privateEntry)) expectedCategories.push('private');
+  assert.deepEqual(categories.sort(), expectedCategories.sort());
+  const ordinary = page.locator('.memory-row').filter({ hasText: /I am vegetarian|Ich esse vegan/u }).first();
+  if (await ordinary.count()) {
+    await ordinary.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: de ? 'Als privat markieren' : 'Mark as Private', exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+  }
   await page.locator('.memory-filters .menu-trigger').click();
   await page.getByRole('menu', { name: de ? 'Sortierung und Ansicht' : 'Sort and view' }).waitFor();
   await photo('memory-sort');
   await page.keyboard.press('Escape');
   await healthRow.click({ button: 'right' });
   await page.getByRole('menu', { name: de ? 'Aktionen für die Erinnerung' : 'Memory actions' }).waitFor();
+  assert.equal(await page.getByRole('menuitem', { name: de ? 'Immer privat' : 'Always private', exact: true }).isDisabled(), true);
   await photo('memory-context');
   await page.keyboard.press('Escape');
   await page.locator('.memory-add').press('Enter');
@@ -1047,7 +1059,14 @@ async function ownerScreens(t, locale, options) {
   await create.getByRole('heading', { name: de ? 'In bleib speichern?' : 'Save to bleib?' }).waitFor();
   await create.getByRole('button', { name: de ? 'Nicht jetzt' : 'Not now', exact: true }).click();
   await page.locator('.split-detail').getByRole('heading', { name: teaDraft, exact: true }).waitFor();
-  await create.getByRole('button', { name: t.owner.cancel, exact: true }).click();
+  await create.getByRole('button', { name: t.undo, exact: true }).click();
+  await create.waitFor({ state: 'detached' });
+  assert.equal((await owner({ action: 'memory-index' })).items.some(entry => entry.title === teaDraft), false);
+  await page.locator('.memory-add').press('Enter');
+  await compose.fill(teaDraft);
+  await compose.press('Enter');
+  await page.locator('.split-detail').getByRole('heading', { name: teaDraft, exact: true }).waitFor();
+  await create.getByRole('button', { name: de ? 'Fertig' : 'Done', exact: true }).click();
   await sized(page, 360, 'light');
   if (await page.locator('.split-list').isVisible()) await page.locator('.memory-row').filter({ hasText: teaDraft }).click();
   assert.equal(await page.locator('.split-list').isVisible(), false);

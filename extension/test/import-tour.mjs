@@ -31,6 +31,7 @@ let scans = 0;
 let context;
 let driver;
 let branded;
+const mockModes = new Map();
 const timings = [];
 const moments = [];
 
@@ -40,7 +41,21 @@ const server = createServer((request, response) => {
   const site = url.pathname.split('/')[1];
   if (!places.includes(site)) return response.end('Not found');
   const label = { chatgpt: 'Enable memory', claude: 'Memory from chats', gemini: 'Past Gemini chats' }[site];
-  const body = fixture(url).replace('</main>', `<script>
+  const mode = mockModes.get(site);
+  if (mode && url.pathname === fixturePaths[site].chat) mockModes.delete(site);
+  const signedOut = url.pathname.endsWith('/login');
+  if (mode === 'signed-out' && !signedOut) {
+    response.writeHead(302, { Location: '/' + site + '/login' }).end();
+    return;
+  }
+  const normal = fixture(url);
+  let view = normal;
+  if (signedOut) view = normal.replace(/<main[^>]*>[\s\S]*?<\/main>/u,
+    `<main><h1>Sign in</h1><a href="${fixturePaths[site].chat}">Sign in</a></main>`);
+  if (mode === 'occupied') view = normal.replace('<p><br></p>', '<p>My unrelated draft</p>');
+  if (mode === 'slow') view = normal.replace(/(<main[^>]*><h1>Local fixture<\/h1>)([\s\S]*?)(<script>)/u,
+    '$1<template id="late-draft">$2</template><script>setTimeout(() => { const t = document.querySelector("#late-draft"); t.replaceWith(t.content); }, 350);</script>$3');
+  const body = view.replace('</main>', `<script>
   const refresh = () => {
     document.getElementById('ap-settings')?.remove();
     if (!/settings|personalization-settings/i.test(location.href)) return;
@@ -423,7 +438,7 @@ async function firefoxTour() {
       await delay(100);
       ai = context.pages().find(page => page.url() === origin + fixturePaths[site].chat);
     }
-    assert.ok(ai, 'Opened a normal ' + site + ' chat');
+    assert.ok(ai, 'Opened a normal ' + site + ' chat. Visible URLs: ' + context.pages().map(page => page.url()).filter(url => !url.startsWith('moz-extension:')).join(', '));
     await ai.bringToFront();
     const composer = ai.getByRole('textbox', { name: 'Message' });
     const review = byName(ai, 'Review the answer');
@@ -550,6 +565,36 @@ async function dailyMoments(owner, locale) {
   }
 }
 
+async function importEdges(owner) {
+  for (const [site, mode] of [['chatgpt', 'slow'], ['claude', 'occupied'], ['gemini', 'signed-out']]) {
+    await owner.goto(base + '/owner.html#bring');
+    await owner.bringToFront();
+    mockModes.set(site, mode);
+    const existing = new Set(context.pages());
+    const opened = context.waitForEvent('page');
+    const label = byName(owner, `Import from ${brands[places.indexOf(site)]}`);
+    await label.click();
+    const first = await opened;
+    let ai = first;
+    if (mode === 'occupied') {
+      ai = context.pages().find(page => page !== first && !existing.has(page)) ?? await context.waitForEvent('page', page => page !== first);
+      assert.equal(await first.getByRole('textbox', { name: 'Message' }).innerText(), 'My unrelated draft');
+    } else if (mode === 'signed-out') {
+      await first.getByText('Sign in, and bleib will pick up from here.', { exact: true }).waitFor();
+      await first.getByRole('link', { name: 'Sign in', exact: true }).click();
+    }
+    const editor = ai.getByRole('textbox', { name: 'Message' });
+    await ai.getByText(/Send the import request|bleib wrote this for you/u).waitFor();
+    assert.match(await editor.innerText(), /bleib-import/u);
+    assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
+    await ai.screenshot({ path: join(output, 'providers', `en-US-light-import-${mode}-${site}.png`) });
+    await byName(ai, 'Skip tour').click();
+    await ai.close();
+    if (ai !== first) await first.close();
+    flows++;
+  }
+}
+
 try {
   execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: buildEnv, stdio: 'inherit' });
   if (firefox) await firefoxTour();
@@ -572,11 +617,13 @@ try {
     assert.ok(result.value.items.length > 0);
     await page.getByRole('dialog').getByRole('button', { name: locale === 'de-DE' ? 'Schließen' : 'Close', exact: true }).click();
     if (stable) await dailyMoments(page, locale);
+    if (stable && locale === 'en-US') await importEdges(page);
     // A new file fixture starts without imported preferences so every question can be visited.
     if (!primary) {
       await skipImportedQuestions(page, locale);
-      for (const entry of result.value.items) await command(page, { action: 'delete', id: entry.id, version: entry.version });
-      await page.reload();
+      const latest = await command(page, { action: 'memory-index' });
+      for (const entry of latest.value.items) await command(page, { action: 'delete', id: entry.id, version: entry.version });
+      await page.goto(base + '/owner.html');
       await questions(page, locale);
       for (const site of places) await exportsGuide(page, locale, site);
     }
