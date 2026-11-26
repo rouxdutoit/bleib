@@ -2,7 +2,7 @@ import type { MemoryCategory, SharingChoice, TidySuggestion } from '../../wallet
 import { words } from './memory-library-copy';
 import { ownerCall } from './owner-transport';
 import { actions, button, element } from './ui/elements';
-import { alert, field, input, section, symbolPill } from './ui/forms';
+import { alert, input, section, symbolPill } from './ui/forms';
 import { comparison } from './ui/comparison';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { showDialog } from './ui/dialog';

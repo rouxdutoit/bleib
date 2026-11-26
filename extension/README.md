@@ -26,6 +26,7 @@ The fixture runners use disposable profiles and local pages. They use the instal
 
 | Command in `extension/` | Coverage |
 | --- | --- |
+| `npm run lint` | Shared TypeScript lint rules |
 | `npm run typecheck` | Browser and shared wallet contracts |
 | `npm test` | Providers, trusted drafting, parsing, manifests and consent |
 | `npm run test:browser -- en-US` | Chromium chat and owner workflows in English |

@@ -10,7 +10,7 @@ import { actions, button, element } from './ui/elements';
 import { kindLabels } from './owner-copy';
 import { dialog, doneAction, kindLabel, kindPill, kindSymbol, paginate,
   type OwnerView, type Page } from './owner-controls';
-import { alert, description, field, input, password, section, select, switchField, symbolPill } from './ui/forms';
+import { alert, description, field, input, password, section, select, switchField } from './ui/forms';
 import { ownerIcon, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { desktop, ownerCall } from './owner-transport';
 import { providerTextAccess } from './provider-consent';

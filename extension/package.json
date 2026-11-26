@@ -9,6 +9,7 @@
   "scripts": {
     "build": "node build.mjs",
     "preview": "node preview/server.mjs",
+    "lint": "node ../wallet/node_modules/eslint/bin/eslint.js --config ../wallet/eslint.config.mjs src",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test test/unit.mjs test/ar.mjs",
     "test:browser": "node test/browser.mjs",

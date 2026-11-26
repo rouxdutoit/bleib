@@ -13,7 +13,6 @@ type Argon2Exports = {
 export async function argon2id(proof: Uint8Array<ArrayBuffer>, salt: Uint8Array<ArrayBuffer>) {
   // These imports and exports are the ABI of the pinned reference-C build.
   // A fresh instance keeps the passphrase and Argon2 working memory out of a cached heap.
-  let wasm: Argon2Exports;
   const { instance } = await WebAssembly.instantiate(binary, { a: {
     a: (target: number, source: number, size: number) => {
       new Uint8Array(wasm.c.buffer).copyWithin(target, source, source + size);
@@ -26,7 +25,7 @@ export async function argon2id(proof: Uint8Array<ArrayBuffer>, salt: Uint8Array<
       } catch { return 0; }
     },
   } });
-  wasm = instance.exports as unknown as Argon2Exports;
+  const wasm = instance.exports as unknown as Argon2Exports;
   try {
     wasm.d();
     const hashLength = 32;
