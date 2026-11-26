@@ -38,10 +38,10 @@ it('runs init → import → pair → SDK ask → owner approval → durable rec
     });
     expect(pairing.status).toBe(200);
     const { credential } = await pairing.json() as { credential: string };
-    await callOwner(home, { action: 'lock' });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${origin}/mcp`), {
       requestInit: { headers: { Authorization: `Bearer ${credential}` } },
     }));
+    await callOwner(home, { action: 'lock' });
     expect((await client.callTool({ name: 'bleib_status' })).structuredContent).toEqual({ state: 'locked' });
 
     const ask = () => client.callTool({
