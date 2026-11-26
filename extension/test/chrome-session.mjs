@@ -13,6 +13,7 @@ export async function brandedChrome(locale = 'en-US', colorScheme = 'light', hea
     }));
     context = await chromium.launchPersistentContext(profile, {
       executablePath: process.env.BLEIB_CHROME ?? '/opt/google/chrome/chrome',
+      env: { ...process.env, LANGUAGE: locale.split('-')[0] },
       headless, locale, colorScheme, reducedMotion: 'reduce',
       ignoreDefaultArgs: ['--disable-extensions'],
       args: ['--enable-unsafe-extension-debugging', '--disable-background-networking', ...(!headless ? ['--ozone-platform=x11'] : []),

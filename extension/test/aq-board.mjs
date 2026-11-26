@@ -5,7 +5,7 @@ import { readDesign } from './design-tokens.mjs';
 
 const artifacts = fileURLToPath(new URL('artifacts/phase07/', import.meta.url));
 const root = resolve(process.argv[2] ?? join(artifacts, 'aq'));
-const run = root.split('/').at(-1)?.toUpperCase() === 'AR' ? 'AR' : 'AQ';
+const run = ['AR', 'AS'].includes(root.split('/').at(-1)?.toUpperCase()) ? root.split('/').at(-1).toUpperCase() : 'AQ';
 const cache = process.env.TMPDIR ?? '/home/roux/.cache/bleib-codex-tmp';
 const comparisons = {
   'memories': ['Passwords for Mac', 'passwords.png'], 'memory-detail': ['Passwords for Mac', 'passwords.png'],
@@ -30,11 +30,19 @@ const rows = [];
 for (const [key, pictures] of groups) {
   const views = [];
   for (const { name, file, label } of pictures) {
-    const before = join(artifacts, 'ao/after/extension/owner', name);
+    let before = join(artifacts, 'ao/after/extension/owner', name);
+    if (run === 'AS') {
+      if (name.includes('-popup-')) before = join(artifacts, 'aq/chrome', name);
+      else if (name.includes('-as-pills-') || name.includes('-as-sharing-compact-')) {
+        before = join(artifacts, 'aq/after/owner', name.replace(/-as-(?:pills-(?:start|end)|sharing-compact)-/u, '-memory-detail-'));
+      } else if (name.includes('-ap-review-') || name.includes('-ap-prompt-')) {
+        before = join(artifacts, 'ap/after', folder.split('/').at(-1), name);
+      }
+    }
     const reference = comparisons[label];
     const referencePath = reference && join(cache, 'apple-ref', reference[1]);
     views.push(`<details><summary>${escape(name.replace(/\.png$/u, ''))}</summary><div class="board-pair">${[
-      await exists(before) ? figure(relative(root, before), 'AO') : '',
+      await exists(before) ? figure(relative(root, before), run === 'AS' ? 'Before AS' : 'AO') : '',
       figure(file, run),
       referencePath && await exists(referencePath) ? figure(pathToFileURL(referencePath).href, reference[0] + ' · local reference') : '',
     ].join('')}</div></details>`);

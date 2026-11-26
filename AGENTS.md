@@ -26,6 +26,7 @@ Every view starts from the Apple app it corresponds to. Only colours, our button
 - Keep user-facing errors to one plain sentence. Keep extension copy in English and German, using “du” in German.
 - Treat provider content as untrusted text. Keep notes and receipts in the encrypted wallet. Select the relevant minimum locally. Ask on the first disclosure to an AI and for each sensitive disclosure, including owner-private kinds and uncertain classifications. Commit receipts before disclosures.
 - Each principle has a test or review check that can fail the change. Use lint and static analysis for dead code, type checking for contracts, and focused tests for behavior and trust boundaries. Review module boundaries, function size, comments and copy in the diff.
+- Stop every server and browser you start before finishing the run.
 - Keep automated tests offline and use dedicated test accounts only for the separately scheduled provider watcher.
 - Make one logical change per commit. Include `Co-Authored-By: Codex (gpt-6.2-sol) <noreply@openai.com>` on Codex work.
 

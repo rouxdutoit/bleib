@@ -75,3 +75,13 @@ for (const path of ['src', 'preview', '../wallet/src']) {
   });
   server.on('close', () => handle.close());
 }
+
+
+function stop() {
+  clearTimeout(debounce);
+  for (const response of stream) response.end();
+  server.close();
+}
+
+process.once('SIGINT', stop);
+process.once('SIGTERM', stop);

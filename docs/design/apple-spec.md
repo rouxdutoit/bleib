@@ -166,3 +166,10 @@ The public Passwords capture illustrates native traffic-light controls, category
 ## Run AR · Draft check, per-site access, and folder backup
 
 The draft warning and replacement confirmation reuse the composer popover and shared actions, alongside the native editor. It never opens a modal or takes focus while someone types. The site permission explanation appears next to its action. Chrome and Firefox provide the actual browser confirmation. Folder backups use the existing Settings group and owner verification sheet, with the browser's directory chooser and the shared done tick. These surfaces use the existing design tokens. [Apple HIG · Popovers](https://developer.apple.com/design/human-interface-guidelines/popovers), [Apple HIG · Alerts](https://developer.apple.com/design/human-interface-guidelines/alerts).
+
+
+## Run AS · Popup, import, and memory list
+
+The toolbar popover uses the shared 18 px search glyph, and its action rows use one surface material. The memory category rail keeps partial pills out of view, fades the trailing edge when more categories are available, and scrolls the focused pill fully into view with the arrow keys, Home, or End. The detail pane reuses the menu trigger with the 32 px form height and 14 px chevron.
+
+The import review uses the native sheet, a 22 px title, and the existing grouped row components. Each row has its choice, text and trailing category. The native checkbox uses the 16 px glyph and the entire label is a hit target. The footer stays available while items scroll. The provider coach has one primary action and a More menu for the other choices. [Apple HIG · Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets), [Apple HIG · Popovers](https://developer.apple.com/design/human-interface-guidelines/popovers).

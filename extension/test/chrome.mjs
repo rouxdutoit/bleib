@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { componentBounds } from './component-bounds.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -9,7 +10,7 @@ import { automaticFolder, checkFreshGrants, checkLowEndDetector, checkNativeSite
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
-const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/ar/chrome'));
+const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/as/chrome'));
 const passkey = ['Continue with passkey', 'Mit Passkey fortfahren'];
 const backup = ['Save Backup', 'Sicherung speichern'];
 
@@ -35,6 +36,7 @@ async function nativePopup(browser, worker, base, name) {
     return box?.expected && box.viewport === box.width && box;
   }, 'Native popup did not settle');
   checkPopup(metrics, true);
+  assert.deepEqual(await read('(' + componentBounds.toString() + ')()'), [], name + ' component bounds');
   const interactive = await read('performance.getEntriesByName("bleib-popup-interactive")[0]?.startTime');
   assert.ok(interactive > 0 && interactive < 150, `Native popup interactive at ${interactive} ms`);
   const screenshot = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
@@ -42,11 +44,64 @@ async function nativePopup(browser, worker, base, name) {
   return { metrics, interactive, read };
 }
 
+async function workerDescription(context, id) {
+  const worker = context.serviceWorkers().find(item => item.url().startsWith('chrome-extension://' + id)) ??
+    await context.waitForEvent('serviceworker');
+  return worker.evaluate(() => chrome.i18n.getMessage('extensionDescription'));
+}
+
 async function ownerPictures(page, prefix, state) {
   for (const [width, height] of [[1280, 800], [1440, 900]]) {
     await page.setViewportSize({ width, height });
     await page.screenshot({ path: resolve(output, `${prefix}-${state}-${width}.png`), animations: 'disabled' });
   }
+}
+
+async function libraryRepairs(owner, locale, prefix) {
+  const de = locale.startsWith('de');
+  const samples = [
+    ['I like dark chocolate.', 'preferences', 'food'], ['I like dark chocolate', 'preferences', 'food'],
+    ['I prefer green tea.', 'preferences', 'food'], ['I prefer green tea.', 'preferences', 'food'],
+    ['I prefer aisle seats.', 'preferences', 'travel'], ['I prefer short answers.', 'preferences'],
+    ['I work as an editor.', 'work'], ['I have asthma.', 'health'], ['I cycle on weekends.', 'activities'],
+  ];
+  for (const [body, kind, category] of samples) {
+    const written = await owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }),
+      { action: 'new-memory', body, kind, category, sensitive: kind === 'health' });
+    assert.equal(written.state, 'owner_ok');
+  }
+  const nav = owner.locator('.owner-nav');
+  await nav.getByRole('button', { name: de ? 'Dein bleib' : 'Your bleib', exact: true }).click();
+  const rail = owner.locator('.category-pills');
+  const all = rail.locator('[data-category=all]');
+  await all.waitFor();
+  const actual = await rail.locator('[data-category]').evaluateAll(pills => pills.map(item => item.dataset.category).sort());
+  const rows = await owner.locator('.memory-choice').evaluateAll(items => Array.from(new Set(items.map(item => item.dataset.kind))));
+  assert.deepEqual(actual, ['all', 'private', ...rows].sort());
+  assert.ok(rows.includes('travel') && rows.includes('food') && rows.includes('work'));
+  assert.ok(await rail.evaluate(item => item.scrollWidth > item.clientWidth));
+  await ownerPictures(owner, prefix, 'as-pills-start');
+  await all.press('End');
+  assert.equal(await rail.locator('[data-category]').last().evaluate(pill => {
+    const box = pill.getBoundingClientRect();
+    const frame = pill.parentElement.getBoundingClientRect();
+    return document.activeElement === pill && box.left >= frame.left - 1 && box.right <= frame.right + 1;
+  }), true);
+  await ownerPictures(owner, prefix, 'as-pills-end');
+  assert.ok(await rail.evaluate(area => [...area.children].every(pill => {
+    const rect = pill.getBoundingClientRect();
+    const frame = area.getBoundingClientRect();
+    return rect.left >= frame.left - 1 && rect.right <= frame.right + 1 || getComputedStyle(pill).opacity === '0';
+  })));
+  const suggestion = owner.getByRole('button', { name: de ? 'Doppelte Erinnerungen prüfen' : 'Review duplicate memories', exact: true });
+  await suggestion.waitFor();
+  await suggestion.click();
+  const duplicates = owner.locator('.tidy-suggestion').filter({ has: owner.getByRole('button', { name: de ? 'Zusammenführen' : 'Merge', exact: true }) });
+  await duplicates.nth(1).waitFor();
+  assert.equal(await duplicates.count(), 2);
+  await ownerPictures(owner, prefix, 'as-duplicate-review');
+  await duplicates.first().getByRole('button', { name: de ? 'Zusammenführen' : 'Merge', exact: true }).click();
+  await duplicates.nth(1).waitFor({ state: 'detached' });
 }
 
 execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
@@ -59,11 +114,15 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await instrumentPasskeysAndFolder(browser.context);
     const id = await browser.install(resolve(dir, 'dist/chrome'));
     const base = 'chrome-extension://' + id;
-    if (i === 0) {
+    {
       const extensions = await browser.context.newPage();
       await extensions.goto('chrome://extensions/?id=' + id);
       await extensions.getByRole('heading', { name: 'bleib', exact: true, level: 1 }).waitFor();
-      await extensions.screenshot({ path: resolve(output, color + '-chrome-extensions.png') });
+      const field = await extensions.locator('extensions-detail-view #description').innerText();
+      const expected = await workerDescription(browser.context, id);
+      assert.equal(field, expected);
+      assert.match(field, i ? /^Dein Gedächtnis/u : /^Your memory/u);
+      await extensions.screenshot({ path: resolve(output, locale + '-' + color + '-chrome-extensions.png') });
       await extensions.close();
     }
     const owner = await waitFor(() => browser.context.pages().find(page => page.url() === base + '/owner.html'), 'Setup tab did not open after installation');
@@ -136,8 +195,10 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await sitePanel.getByRole('button', { name: 'ChatGPT', exact: true }).click();
     await sitePanel.getByRole('button', { name: i ? 'Zugriff erlauben' : 'Allow access', exact: true }).waitFor();
     checkPopup(await sitePanel.evaluate(popupMetrics));
+    assert.deepEqual(await sitePanel.locator('body').evaluate(componentBounds), []);
     await sitePanel.screenshot({ path: resolve(output, prefix + '-popup-site-permission.png') });
     await sitePanel.close();
+    await libraryRepairs(owner, locale, prefix);
     console.log(JSON.stringify({ locale, color, popupInteractiveMs: active.interactive, lockedPopupInteractiveMs: locked.interactive }));
     console.log(JSON.stringify({ browser: version.product, locale, color, popup: opened.metrics, install: true, passkey: true }));
   } finally { await browser.close(); }

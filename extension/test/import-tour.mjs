@@ -20,6 +20,7 @@ const brands = ['ChatGPT', 'Claude', 'Gemini'];
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const output = process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/ap/after');
 const stable = process.env.BLEIB_REAL_CHROME === '1';
+const nativeClipboard = process.env.BLEIB_NATIVE_CLIPBOARD_DRIVER;
 const matrix = process.env.BLEIB_AP_QUICK !== '1';
 const reflow = process.env.BLEIB_AP_REFLOW === '1';
 const capturePrefixes = (process.env.BLEIB_AP_CAPTURE ?? '').split(',').filter(Boolean);
@@ -99,7 +100,7 @@ const server = createServer((request, response) => {
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;
-const suite = stable ? 'chrome-stable' : firefox ? 'firefox' : reflow ? 'vault' : process.argv.find(value => value === 'en-US' || value === 'de-DE') ?? 'fixture';
+const suite = nativeClipboard ? 'fixture' : stable ? 'chrome-stable' : firefox ? 'firefox' : reflow ? 'vault' : process.argv.find(value => value === 'en-US' || value === 'de-DE') ?? 'fixture';
 const buildEnv = { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: suite };
 let base;
 
@@ -222,9 +223,14 @@ async function provider(page, locale, site, first) {
   assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
   const reviewAnswer = byName(ai, t('Review the answer', 'Antwort ansehen'));
   assert.equal(await reviewAnswer.isEnabled(), false);
+  assert.equal(await ai.locator('aside .chat-card button.primary').count(), 1);
+  const more = byName(ai, t('More import options', 'Weitere Importoptionen'));
+  await more.press('ArrowDown');
+  await ai.getByRole('menuitem', { name: t('Get everything', 'Alles mitnehmen') }).waitFor();
+  await ai.getByRole('menuitem', { name: t('Skip tour', 'Tour überspringen') }).waitFor();
+  await ai.keyboard.press('Escape');
   await capture(ai, locale, 'ap-prompt-' + site, 'aside .chat-card', 'providers');
   await ai.locator('#provider-send').click();
-  await reviewAnswer.click();
   const answer = {
     format: 'bleib-import', version: 1, source: site, language: de ? 'de' : 'en',
     about: [], preferences: [
@@ -235,9 +241,58 @@ async function provider(page, locale, site, first) {
       site === 'gemini' ? [t('I prefer metric units.', 'Ich bevorzuge metrische Einheiten.'), t('I have asthma.', 'Ich habe Asthma.')] :
       [t('I prefer long answers.', 'Ich bevorzuge lange Antworten.'), t('I have asthma.', 'Ich habe Asthma.')],
   };
-  const paste = page.getByLabel(t('Paste the answer you copied', 'Füge die kopierte Antwort ein'));
-  await paste.fill(JSON.stringify(answer));
-  await byName(page, t('Review memories and preferences', 'Erinnerungen und Vorlieben prüfen')).click();
+  if (stable) {
+    if (!nativeClipboard) await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await ai.evaluate(text => {
+      const copy = document.createElement('button');
+      copy.textContent = 'Copy provider answer';
+      copy.addEventListener('click', () => { void navigator.clipboard.writeText(text); });
+      document.querySelector('main').append(copy);
+    }, JSON.stringify(answer));
+    await byName(ai, 'Copy provider answer').click();
+  }
+  await reviewAnswer.click();
+  const read = byName(page, t('Paste answer', 'Antwort einfügen'));
+  await read.waitFor();
+  await page.bringToFront();
+  if (stable) {
+    await page.evaluate(() => {
+      const native = navigator.clipboard.readText.bind(navigator.clipboard);
+      window.asClipboardReads = 0;
+      navigator.clipboard.readText = () => { window.asClipboardReads++; return native(); };
+    });
+    assert.equal(await page.evaluate(() => window.asClipboardReads), 0);
+    await capture(page, locale, 'as-paste-answer-' + site);
+    await read.click();
+    if (nativeClipboard) {
+      await delay(800);
+      execFileSync(nativeClipboard, ['allow']);
+    }
+    await page.locator('.import-review-row').first().waitFor();
+    assert.equal(await page.evaluate(() => window.asClipboardReads), 1);
+    assert.equal(await page.evaluate(() => chrome.permissions.contains({ permissions: ['clipboardRead'] })), false);
+  } else {
+    await byName(page, t('Paste manually', 'Manuell einfügen')).click();
+    await page.getByLabel(t('Paste the answer you copied', 'Füge die kopierte Antwort ein')).fill(JSON.stringify(answer));
+    await byName(page, t('Review memories and preferences', 'Erinnerungen und Vorlieben prüfen')).click();
+  }
+  const dialog = page.getByRole('dialog').filter({ has: page.locator('.import-review-row') });
+  await dialog.waitFor();
+  assert.equal(await dialog.getByRole('button', { name: t('Skip tour', 'Tour überspringen'), exact: true }).count(), 0);
+  assert.equal(await dialog.getByRole('button', { name: t('Close', 'Schließen'), exact: true }).count(), 0);
+  assert.equal(await dialog.locator('.sheet-actions button').count(), 2);
+  assert.equal(await dialog.locator('.sheet-actions .primary').count(), 1);
+  assert.equal(await dialog.locator('.import-review-row').first().evaluate(row => {
+    const [label, tags] = row.children;
+    const checkbox = label.querySelector('input');
+    const size = parseFloat(getComputedStyle(checkbox).inlineSize);
+    return tags.getBoundingClientRect().left >= label.getBoundingClientRect().right && size === 16 &&
+      getComputedStyle(row.closest('dialog').querySelector('h2')).fontSize === '22px';
+  }), true);
+  if (first) {
+    const vegetarian = dialog.locator('.import-review-row').filter({ hasText: t('I am vegetarian.', 'Ich esse vegetarisch.') });
+    assert.equal(await vegetarian.locator('.pill').innerText(), t('Food', 'Essen'));
+  }
   assert.equal(await page.getByLabel(t('I have asthma.', 'Ich habe Asthma.'), { exact: true }).isChecked(), false);
   if (first) assert.equal(await page.getByLabel(answer.preferences[0], { exact: true }).isChecked(), true);
   else {
@@ -476,6 +531,24 @@ async function firefoxTour() {
   await firefoxStatus(result => result.tourComplete === true);
 }
 
+async function compactSharing(owner, locale) {
+  const de = locale === 'de-DE';
+  await owner.getByRole('navigation').getByRole('button', { name: de ? 'Dein bleib' : 'Your bleib', exact: true }).click();
+  const memory = owner.locator('.memory-choice').filter({ hasText: de ? 'Ich esse vegetarisch.' : 'I am vegetarian.' });
+  await memory.click();
+  const chooser = owner.locator('.form-popup').first();
+  await chooser.waitFor();
+  assert.equal(await chooser.evaluate(control => {
+    const style = getComputedStyle(control);
+    const height = parseFloat(style.getPropertyValue('--form-popup-height')) * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return style.backdropFilter === 'none' && control.getBoundingClientRect().height === height;
+  }), true);
+  await capture(owner, locale, 'as-sharing-compact');
+  await chooser.press('ArrowDown');
+  assert.equal(await owner.getByRole('menuitemradio', { name: de ? 'Jedes Mal fragen' : 'Ask each time' }).getAttribute('aria-checked'), 'true');
+  await owner.keyboard.press('Escape');
+}
+
 async function draftGuard(ai, editor, prefix) {
   const de = prefix.startsWith('de-DE');
   const t = (en, deText) => de ? deText : en;
@@ -674,7 +747,8 @@ async function importEdges(owner) {
     assert.match(await editor.innerText(), /bleib-import/u);
     assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
     await ai.screenshot({ path: join(output, 'providers', `en-US-light-import-${mode}-${site}.png`) });
-    await byName(ai, 'Skip tour').click();
+    await byName(ai, 'More import options').click();
+    await ai.getByRole('menuitem', { name: 'Skip tour', exact: true }).click();
     await ai.close();
     if (ai !== first) await first.close();
     flows++;
@@ -687,7 +761,7 @@ try {
   else for (const locale of process.argv.includes('en-US') ? ['en-US'] : process.argv.includes('de-DE') ? ['de-DE'] : ['en-US', 'de-DE']) {
     const ext = resolve(dir, `dist/${suite}-chrome`);
     if (stable) {
-      branded = await brandedChrome(locale);
+      branded = await brandedChrome(locale, 'light', !nativeClipboard);
       context = branded.context;
       await branded.install(ext);
     } else context = await chromium.launchPersistentContext(join(profile, locale), { channel: 'chromium', headless: true, locale,
@@ -702,7 +776,7 @@ try {
     assert.equal(result.state, 'owner_ok');
     assert.ok(result.value.items.length > 0);
     await page.getByRole('dialog').getByRole('button', { name: locale === 'de-DE' ? 'Schließen' : 'Close', exact: true }).click();
-    if (stable) await dailyMoments(page, locale);
+    if (stable) { await compactSharing(page, locale); await dailyMoments(page, locale); }
     if (stable && locale === 'en-US') await importEdges(page);
     // A new file fixture starts without imported preferences so every question can be visited.
     if (!primary) {
