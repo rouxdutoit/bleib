@@ -68,8 +68,10 @@ for (const name of ['import-timings', 'moment-timings', 'permission-warnings', '
   const data = await readFile(join(root, 'chrome', name + '.json'), 'utf8').catch(() => undefined);
   if (data) rows.unshift(`<section><h2>${escape(name.replaceAll('-', ' '))}</h2><pre>${escape(data)}</pre></section>`);
 }
-const memory = await readFile(join(root, 'vault', 'memory-budget.json'), 'utf8').catch(() => undefined);
-if (memory) rows.unshift(`<section><h2>Low-end memory</h2><pre>${escape(memory)}</pre></section>`);
+for (const [file, label] of [['memory-stress.json', 'Memory with layout instrumentation'], ['memory-budget.json', 'Low-end memory']]) {
+  const data = await readFile(join(root, 'vault', file), 'utf8').catch(() => undefined);
+  if (data) rows.unshift(`<section><h2>${label}</h2><pre>${escape(data)}</pre></section>`);
+}
 const store = relative(root, resolve(artifacts, '../../../assets/128.png'));
 rows.push(`<section><h2>Extension artwork</h2><div class="board-icons">${figure(store, 'Store · 128 px')}${figure(store.replace('128.png', '16.png'), 'Toolbar · 16 px')}${figure(store.replace('128.png', '16-light.png'), 'Toolbar · light ink, 16 px')}</div></section>`);
 const css = await readDesign();
