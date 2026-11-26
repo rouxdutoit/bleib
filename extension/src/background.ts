@@ -442,14 +442,16 @@ if (!FIREFOX) chrome.alarms?.onAlarm.addListener(({ name }) => {
 });
 
 chrome.permissions.onRemoved.addListener(({ origins }) => {
+  const affected = sites.filter(site => origins?.includes(sitePattern(site)));
+  if (!affected.length) return;
   releaseGeneration++;
   tickets.clear();
-  const scopes = Object.fromEntries(sites.filter(site => origins?.includes(sitePattern(site)))
-    .map(site => [`providerScope:${site}`, crypto.randomUUID()]));
+  const scopes = Object.fromEntries(affected.map(site => [`providerScope:${site}`, crypto.randomUUID()]));
   const changed = storage.set(scopes);
   queue = queue.then(async () => { await changed; await providerPermissionsChanged(); }).catch(() => {});
 });
 chrome.permissions.onAdded.addListener(({ origins }) => {
+  if (!sites.some(site => origins?.includes(sitePattern(site)))) return;
   queue = queue.then(async () => {
     const pending = (await memoryStorage.get(popupSiteKey))[popupSiteKey] as PendingSiteRequest | undefined;
     if (pending && sites.includes(pending.site) && origins?.includes(sitePattern(pending.site))) await openRequestedSite(pending.site);

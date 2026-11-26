@@ -1,15 +1,17 @@
+import { memoryCategory } from '../../wallet/src/memory-assistance';
 import type { ImportFact } from './import-format';
 import type { Kind } from '../../wallet/src/domain';
 import type { GuidedSource, GuidedSelection, ImportSummary } from '../../wallet/src/provider-import';
 import { doneAction, kindPill, type OwnerView } from './owner-controls';
 import { ownerCall } from './owner-transport';
 import { actions, button, element } from './ui/elements';
+import { listRows, rowContent, rowList } from './ui/layout';
 import { alert, field, input, section, symbolPill } from './ui/forms';
 
 type ReviewRow = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[]; conflictSites: (string | null)[] };
 type Plan = { revision: string; rows: ReviewRow[] };
 type Saved = ImportSummary & { canUndo: boolean };
-type Options = { compact?: boolean; groups?: ImportFact['group'][]; saved(summary: Saved, contents: string[], node: HTMLElement): void; undone?: () => void };
+type Options = { compact?: boolean; groups?: ImportFact['group'][]; primary?: (control: HTMLButtonElement) => void; saved(summary: Saved, contents: string[], node: HTMLElement): void; undone?: () => void };
 
 export async function showGuidedReview(view: OwnerView, root: HTMLElement, provider: GuidedSource, facts: string[], options: Options) {
   const de = view.language === 'de';
@@ -61,38 +63,45 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     options.saved({ id: '', found: facts.length, kept: 0, sensitive: 0, merged: facts.length, canUndo: false }, [], root);
     return;
   }
-  let previousGroup: ImportFact['group'] | undefined;
+  const groups = new Map<ImportFact['group'], HTMLElement>();
+  const labels = {
+    about: t('About you', 'Über dich'),
+    preferences: t('How AIs should answer', 'Wie KI antworten soll'),
+    memories: t('Memories', 'Erinnerungen'),
+  };
   for (const row of rows) {
     const check = input('', 'checkbox');
     check.checked = !row.choiceNeeded && (provider === 'bleib' || !row.sensitive);
     if (check.checked) selection.set(row.index, { index: row.index });
     if (options.compact && !row.choiceNeeded) continue;
-    const group = options.groups?.[row.index];
-    if (group && group !== previousGroup) {
-      previousGroup = group;
-      const labels = {
-        about: t('About you', 'Über dich'),
-        preferences: t('How AIs should answer', 'Wie KI antworten soll'),
-        memories: t('Memories', 'Erinnerungen'),
-      };
-      list.append(element('h3', labels[group]));
+    const category = memoryCategory({ title: row.content, kind: row.kind });
+    const group = category === 'food' || category === 'travel' ? 'memories' : options.groups?.[row.index] ?? 'memories';
+    let groupRows = groups.get(group);
+    if (!groupRows) {
+      groupRows = listRows();
+      groupRows.classList.add('text-rows');
+      groups.set(group, groupRows);
+      list.append(rowList(labels[group], groupRows));
     }
-    const item = element('div', '', 'stack');
-    const keep = field(row.content, check, 'checkbox');
-    const labels = actions(kindPill(view, row.kind), ...(row.sensitive ? [symbolPill(t('Private', 'Privat'))] : []));
-    item.append(keep, labels);
+    const item = element('li');
+    const keep = element('div', '', 'cell-copy');
+    keep.append(field(row.content, check, 'checkbox'));
+    const badges = actions(kindPill(view, category), ...(row.sensitive ? [symbolPill(t('Private', 'Privat'))] : []));
+    const line = rowContent(element('div', '', 'import-review-row'), null, keep, badges);
+    item.append(line);
+    const extra = element('div', '', 'import-review-extra');
     const replace = input('', 'checkbox');
     if (row.conflicts.length) {
       const previous = element('ul');
       previous.append(...row.conflicts.map(content => element('li', content)));
       replace.disabled = !check.checked;
       const carrySeparately = provider !== 'bleib' && row.conflictSites.every(site => site && site !== provider.toLowerCase());
-      item.append(section(t('Already in your bleib', 'Schon in deinem bleib'), previous,
+      extra.append(section(t('Already in your bleib', 'Schon in deinem bleib'), previous,
         ...(!carrySeparately ? [] : [element('p', t('Keep both to use different preferences for each AI.',
           'Behalte beide, wenn du unterschiedliche Vorlieben für die KI-Dienste möchtest.'), 'secondary')]),
         field(t('Replace the existing memory', 'Bisherige Erinnerung ersetzen'), replace, 'checkbox')));
     } else if (row.choiceNeeded) {
-      item.append(element('p', t('This differs from another answer. Choose what to keep.', 'Eine andere Angabe widerspricht dieser. Wähle aus, was du behalten möchtest.'), 'secondary'));
+      extra.append(element('p', t('This differs from another answer. Choose what to keep.', 'Eine andere Angabe widerspricht dieser. Wähle aus, was du behalten möchtest.'), 'secondary'));
     }
     const update = () => {
       replace.disabled = !check.checked;
@@ -102,10 +111,12 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     };
     check.addEventListener('change', update);
     replace.addEventListener('change', update);
-    list.append(item);
+    if (extra.childElementCount) item.append(extra);
+    groupRows.append(item);
   }
   summary.disabled = !selection.size;
   const itemsToCheck = rows.filter(row => row.sensitive || row.choiceNeeded).length;
   if (!options.compact && itemsToCheck) list.prepend(element('p', t(`${itemsToCheck} to check`, `${itemsToCheck} zum Prüfen`), 'secondary'));
-  root.append(list, actions(summary), saved);
+  root.append(list, ...(!options.primary ? [actions(summary)] : []), saved);
+  options.primary?.(summary);
 }

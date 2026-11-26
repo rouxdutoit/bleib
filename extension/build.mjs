@@ -21,8 +21,9 @@ async function browser(target, folder, fixtureOrigin = '') {
   const manifest = {
     manifest_version: 3, name: 'bleib', version: '0.1.0',
     default_locale: 'en',
-    description: 'Save and use approved AI memory from your local bleib wallet.',
+    description: '__MSG_extensionDescription__',
     permissions: ['storage', 'scripting', 'unlimitedStorage', 'downloads', ...(target === 'chrome' ? ['alarms'] : [])], ...(fixtureOrigin ? { host_permissions: matches } : { optional_host_permissions: matches }),
+    ...(target === 'chrome' ? { optional_permissions: ['clipboardRead'] } : {}),
     incognito: 'not_allowed',
     content_security_policy: { extension_pages: policy },
     commands: { 'add-details': { suggested_key: { default: 'Alt+Shift+U' }, description: '__MSG_addDetails__' } },
@@ -56,10 +57,13 @@ async function browser(target, folder, fixtureOrigin = '') {
         cp(`node_modules/onnxruntime-web/dist/${name}`, `${assets}/${name}`)),
     ]);
   }
-  for (const [locale, description] of [['en', 'Add suggested details'], ['de', 'Vorgeschlagene Angaben hinzufügen']]) {
+  for (const [locale, shortcut, description] of [
+    ['en', 'Add suggested details', 'Your memory for ChatGPT, Claude and Gemini. Private, on your device, shared with your OK.'],
+    ['de', 'Vorgeschlagene Angaben hinzufügen', 'Dein Gedächtnis für ChatGPT, Claude und Gemini. Privat auf deinem Gerät. Du entscheidest, was du teilst.'],
+  ]) {
     const folder = `${outdir}/_locales/${locale}`;
     await mkdir(folder, { recursive: true });
-    await writeFile(`${folder}/messages.json`, JSON.stringify({ addDetails: { message: description } }) + '\n');
+    await writeFile(`${folder}/messages.json`, JSON.stringify({ addDetails: { message: shortcut }, extensionDescription: { message: description } }) + '\n');
   }
   await Promise.all([
     writeFile(`${outdir}/manifest.json`, JSON.stringify(manifest, null, 2) + '\n'),

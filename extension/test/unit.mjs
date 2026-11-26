@@ -231,12 +231,17 @@ test('both production manifests use only the three site grants and bundled code'
     assert.equal(manifest.host_permissions, undefined);
     assert.deepEqual(manifest.optional_host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
     assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', ...(browser === 'chrome' ? ['alarms'] : [])]);
+    assert.equal(manifest.description, '__MSG_extensionDescription__');
+    assert.deepEqual(manifest.optional_permissions, browser === 'chrome' ? ['clipboardRead'] : undefined);
     assert.equal(manifest.content_scripts, undefined);
     assert.equal(manifest.commands['add-details'].suggested_key.default, 'Alt+Shift+U');
     assert.equal(manifest.commands['add-details'].description, '__MSG_addDetails__');
     for (const locale of ['de', 'en']) {
       const messages = JSON.parse(await readFile(new URL(`../dist/${browser}/_locales/${locale}/messages.json`, import.meta.url)));
       assert.ok(messages.addDetails.message);
+      const description = messages.extensionDescription.message;
+      assert.ok(description.length <= 132);
+      assert.match(description, locale === 'de' ? /^Dein Gedächtnis/u : /^Your memory/u);
     }
     assert.equal(manifest.manifest_version, 3);
     if (browser === 'firefox') assert.equal(manifest.browser_specific_settings.gecko.id, 'bleib@bleib.dev');

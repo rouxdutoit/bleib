@@ -7,6 +7,7 @@ import { destination, providers, surface, visible, type Site } from './providers
 import { actions, button, element, link } from './ui/elements';
 import { chatPanel, status } from './ui/layout';
 import { placeGuideOutline, placePopover } from './ui/position';
+import { menuButton } from './ui/menu';
 import { complete, completeButton } from './ui/button-state';
 
 type Tour = { stage: string; language: 'en' | 'de'; example?: string; returning?: boolean };
@@ -33,18 +34,19 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   let newTabRequested = false;
 
   const t = (en: string, de: string) => current?.language === 'de' ? de : en;
-  const skip = (label = t('Skip tour', 'Tour überspringen'), next = false) => button(label, async () => {
+  async function skipTour(next = false) {
     if ((await sendTour('skip', { next })).state !== 'opened') return;
     current = undefined;
     mark();
     reset();
-  });
-  const full = () => button(t('Get everything', 'Alles mitnehmen'), async () => {
+  }
+  const skip = (label = t('Skip tour', 'Tour überspringen'), next = false) => button(label, () => skipTour(next));
+  async function full() {
     if ((await sendTour('full')).state === 'opened' && current && destination(location.href)?.site === 'gemini') {
       current.stage = 'export';
       await paintStage('gemini');
     }
-  });
+  }
   const card = (title: string, ...nodes: HTMLElement[]) => controls.replaceChildren(chatPanel(title, ...nodes));
   function mark(node?: HTMLElement) {
     marked = node;
@@ -147,8 +149,11 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       review.disabled = page.state === 'chat' && draft(page.editor) === original;
       card(current.returning ? t('Send the import request.', 'Sende die Anfrage zum Import.') :
         t('bleib wrote this for you. Press Send.', 'bleib hat das für dich geschrieben. Drücke auf Senden.'),
-        element('p', t('When the answer is ready, copy it and open the review.', 'Kopiere die fertige Antwort und öffne die Vorschau.')),
-        actions(review, skip()), actions(full()));
+        element('p', t('Copy the answer when it’s ready, then review it in bleib.', 'Kopiere die fertige Antwort und prüfe sie dann in bleib.')),
+        actions(review, menuButton(t('More', 'Mehr'), [
+          { label: t('Get everything', 'Alles mitnehmen'), run: full },
+          { label: t('Skip tour', 'Tour überspringen'), run: () => skipTour() },
+        ], t('More import options', 'Weitere Importoptionen'), 'plain').root));
     } else if (current.stage === 'memory') {
       card(t(`Your memories are in bleib. Turn off ${name}’s Memory?`, `Deine Erinnerungen sind in bleib. Memory in ${name} ausschalten?`),
         element('p', t(`Saved memories stay in ${name} until you remove them in its settings.`, `Gespeicherte Erinnerungen bleiben in ${name}, bis du sie dort in den Einstellungen entfernst.`)),

@@ -89,52 +89,80 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
   if (stage !== 'review') { leave(); return; }
   const t = translate(view);
   const name = providers[site].name;
-  dialog(view, t(`Here’s what ${name} knows. Keep what’s right.`, `Das weiß ${name} über dich. Behalte, was stimmt.`), shell => {
+  const sheet = dialog(view, t(`Here’s what ${name} knows. Keep what’s right.`, `Das weiß ${name} über dich. Behalte, was stimmt.`), shell => {
     const output = alert();
     const reply = element('textarea');
     reply.dataset.ui = 'text-area';
     reply.maxLength = importLimit;
     const input = field(t('Paste the answer you copied', 'Füge die kopierte Antwort ein'), reply);
-    const choices = element('div', '', 'stack');
-    const retry = button(t('Try again', 'Erneut versuchen'), () => {
-      output.textContent = '';
-      reply.value = '';
-      reply.focus();
-    });
-    retry.hidden = true;
-    const next = button(t('Review memories and preferences', 'Erinnerungen und Vorlieben prüfen'), async () => {
+    const choices = element('div', '', 'stack import-review-scroll');
+    let continueTour = false;
+    let pasteAllowed = FIREFOX;
+    if (!FIREFOX) void (async () => {
       try {
-        const facts = importReply(reply.value, site);
-        if (!facts.length) throw new Error('Empty reply');
-        reply.value = '';
-        input.hidden = next.hidden = retry.hidden = true;
-        output.textContent = '';
-        await showGuidedReview(view, choices, providers[site].name, facts.map(item => item.content), {
-          groups: facts.map(item => item.group),
-          saved(_result, contents, node) {
-            localStorage.setItem(importedKey + ':' + site, 'yes');
-            const turn = button(t('Continue', 'Weiter'), async () => {
-              await tourMessage('example-type', { example: sample(contents) });
-              const result = await tourMessage('memory');
-              if (result.state === 'opened') { leave(); shell.close(); }
-              else view.report(result, output);
-            }, true);
-            node.append(actions(turn));
-          },
-        });
+        pasteAllowed = (await navigator.permissions.query({ name: 'clipboard-read' as PermissionName })).state === 'granted';
+      } catch { /* Chrome can request temporary permission from the Paste action. */ }
+    })();
+    let primary: HTMLButtonElement;
+    function changePrimary(control: HTMLButtonElement) {
+      primary.replaceWith(control);
+      primary = control;
+    }
+    async function review(text: string) {
+      const facts = importReply(text, site);
+      if (!facts.length) throw new Error('Empty reply');
+      reply.value = '';
+      input.hidden = manual.hidden = true;
+      output.textContent = '';
+      await showGuidedReview(view, choices, providers[site].name, facts.map(item => item.content), {
+        groups: facts.map(item => item.group), primary: changePrimary,
+        saved(_result, contents, node) {
+          localStorage.setItem(importedKey + ':' + site, 'yes');
+          const turn = button(t('Continue', 'Weiter'), async () => {
+            await tourMessage('example-type', { example: sample(contents) });
+            const result = await tourMessage('memory');
+            if (result.state === 'opened') { continueTour = true; shell.close(); }
+            else view.report(result, output);
+          }, true);
+          changePrimary(turn);
+          if (node.querySelector('button')) node.querySelector('button')?.focus();
+        },
+      });
+    }
+    const manual = button(t('Paste manually', 'Manuell einfügen'), () => { input.hidden = false; reply.focus(); });
+    input.hidden = true;
+    const check = button(t('Review memories and preferences', 'Erinnerungen und Vorlieben prüfen'), async () => {
+      try { await review(reply.value); }
+      catch { output.textContent = t('bleib couldn’t read that reply.', 'bleib konnte die Antwort nicht lesen.'); }
+    }, true);
+    reply.addEventListener('input', () => { if (reply.value.trim() && primary !== check) changePrimary(check); });
+    primary = button(t('Paste answer', 'Antwort einfügen'), async () => {
+      const access = { permissions: ['clipboardRead'] };
+      const request = !pasteAllowed;
+      try {
+        if (request && !await chrome.permissions.request(access)) throw new Error('Clipboard access declined');
+        let text: string;
+        try {
+          if (!shell.open || !document.hasFocus()) return;
+          text = await navigator.clipboard.readText();
+        }
+        finally { if (!FIREFOX) await chrome.permissions.remove(access); }
+        if (shell.open && document.hasFocus()) await review(text);
       } catch {
-        output.textContent = t('bleib couldn’t read that reply.', 'bleib konnte die Antwort nicht lesen.');
-        retry.hidden = false;
-        retry.focus();
+        if (!shell.open) return;
+        output.textContent = t('Paste the copied answer into the field below.', 'Füge die kopierte Antwort in das Feld ein.');
+        input.hidden = false;
+        reply.focus();
       }
     }, true);
-    const skip = button(t('Skip tour', 'Tour überspringen'), async () => {
-      await tourMessage('clear');
+    primary.autofocus = true;
+    shell.addEventListener('close', () => {
+      if (!continueTour) void tourMessage('clear');
       leave();
-      shell.close();
-    });
-    return [input, actions(next, retry), output, choices, actions(skip)];
-  }, view.copy.close);
+    }, { once: true });
+    return { body: [output, input, manual, choices], primary };
+  });
+  sheet.classList.add('import-review-sheet');
 }
 
 async function finish(view: OwnerView) {
