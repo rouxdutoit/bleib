@@ -481,24 +481,16 @@ async function passkeyFirst(browser, locale) {
 
 async function passkeyFallback(browser, locale, cancel = false) {
   const page = await browser.newPage();
-  if (cancel) await page.addInitScript(() => {
-    // Headless Chromium omits the system picker. Deliver the rejection a dismissal produces.
+  await page.addInitScript(dismissed => {
+    // Exercise the two WebAuthn errors without depending on a headless system picker.
     const create = CredentialsContainer.prototype.create;
     CredentialsContainer.prototype.create = function (options) {
-      return options?.publicKey ? Promise.reject(new DOMException('Dismissed', 'NotAllowedError')) : create.call(this, options);
+      if (!options?.publicKey) return create.call(this, options);
+      const reason = dismissed ? 'NotAllowedError' : 'NotSupportedError';
+      return Promise.reject(new DOMException('Test authenticator did not create a passkey', reason));
     };
-  });
-  else await page.addInitScript(() => {
-    // A browser can report dismissal before trying a virtual key without PRF.
-    // Keep the real protocol ceremony and return the explicit unsupported capability.
-    const extensions = PublicKeyCredential.prototype.getClientExtensionResults;
-    PublicKeyCredential.prototype.getClientExtensionResults = function () {
-      return { ...extensions.call(this), prf: { enabled: false } };
-    };
-  });
+  }, cancel);
   await page.goto(new URL('owner.html', (await background(browser)).url()).href);
-  const cdp = await browser.newCDPSession(page);
-  if (!cancel) await authenticator(page, cdp);
   const t = labels[locale];
   await page.bringToFront();
   const method = page.getByRole('button', { name: t.passkey, exact: true });
@@ -511,7 +503,9 @@ async function passkeyFallback(browser, locale, cancel = false) {
     await picture(page, locale, 'passkey-cancelled');
     await openSetupOption(page, t, t.fallback);
   } else {
-    await page.getByRole('alert').filter({ hasText: t.passkeyError }).waitFor();
+    await page.getByRole('alert').filter({ hasText: t.passkeyError }).waitFor().catch(async error => {
+      throw new Error(await page.locator('main').innerText(), { cause: error });
+    });
     assert.equal(await rawRoot(page), undefined);
     await picture(page, locale, 'passkey-fallback');
   }

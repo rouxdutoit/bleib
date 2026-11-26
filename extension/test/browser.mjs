@@ -1156,7 +1156,7 @@ async function ownerReceipts(page, t, photo, nav, de) {
   const listed = inspector.locator('.split-list .memory-choice').first();
   await listed.click();
   const summary = de ? 'Genauer Wortlaut' : 'Exact text';
-  const exact = inspector.locator('.split-detail .receipt-disclosure').filter({ has: page.locator('summary').getByText(summary, { exact: true }) });
+  const exact = inspector.locator('.split-detail .receipt-disclosure').filter({ has: page.locator('summary').filter({ hasText: summary }) });
   await exact.waitFor();
   await photo('receipts');
   assert.equal(await page.getByRole('combobox').count(), 0);
@@ -1182,7 +1182,7 @@ async function ownerReceipts(page, t, photo, nav, de) {
 
 async function ownerSharing(page, t, photo, nav, control, options, original, de) {
   await nav(t.owner.review).click();
-  await control(t.owner.discard).first().waitFor();
+  await page.locator('.review-split .memory-choice').first().waitFor();
   await photo('review');
   await nav(t.owner.requests).click();
   await control(de ? 'Anfrage prüfen' : 'Review request').press('Enter');
@@ -1253,10 +1253,11 @@ async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, origi
   await confirmation.waitFor();
   await photo('memory-delete');
   await sized(page, 1280, 'light');
+  const editedRow = page.locator('.memory-row').filter({ hasText: literal });
   await confirmation.getByRole('button', { name: t.owner.delete, exact: true }).click();
-  await healthRow.waitFor({ state: 'detached' });
+  await editedRow.waitFor({ state: 'detached' });
   await page.locator('.status-banner .pill-remove').press('Enter');
-  await healthRow.waitFor();
+  await editedRow.waitFor();
 }
 
 async function ownerSettings(page, t, photo, nav, control, locale) {

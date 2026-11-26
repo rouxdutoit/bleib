@@ -68,8 +68,10 @@ function ownerNavigation(page) {
       async click() {
         await sidebar.waitFor({ state: 'attached' });
         if (await sidebar.isVisible()) { await sidebar.click(); return; }
-        await page.locator('.owner-toolbar .compact-owner-menu .menu-trigger').press('Enter');
-        const options = page.getByRole('menu');
+        await page.locator('dialog[open]').last().waitFor({ state: 'hidden' });
+        const trigger = page.locator('.owner-toolbar .compact-owner-menu .menu-trigger');
+        if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click();
+        const options = page.getByRole('menu', { name: /^(Main navigation|Hauptnavigation)$/u });
         await options.getByRole('menuitemradio', { name, exact: true })
           .or(options.getByRole('menuitem', { name, exact: true })).click();
       },
@@ -341,7 +343,9 @@ const browser = await chromium.launch({
   executablePath, headless: true, args: executablePath ? ['--no-sandbox', '--disable-dev-shm-usage'] : [],
 });
 try {
+  const selectedWidth = process.env.BLEIB_DESKTOP_WIDTH;
   for (const [width] of reviewSizes) {
+    if (selectedWidth && String(width) !== selectedWidth) continue;
     for (const colorScheme of ['light', 'dark']) await check(browser, width, colorScheme);
   }
   console.log(`Chromium ${browser.version()} · ${audits} axe audits · ${workflows} desktop renderer workflows · ${desktopChecksPassed()} desktop design checks · 0 violations`);

@@ -23,18 +23,18 @@ async function screenshots(dir) {
 }
 
 const evidence = {
-  '06': [['chrome-final', /-lock-(?:passkey|recovery)-[0-9]+\.png$/u]],
-  '07': [['chrome-final', /-(?:passkey|backup-saved|ready|site-permission)-[0-9]+\.png$/u]],
-  '08': [['chrome-final/owner', /-(?:ap-|as-paste-answer-).*\.png$/u],
-    ['chrome-final/providers', /-(?:ap-|import-(?:slow|occupied|signed-out)).*\.png$/u],
-    ['chrome-final/popup', /-ap-popup-.*\.png$/u]],
-  '09': [['chrome-final', /-popup-(?:setup|ready|locked|site-permission)\.png$/u]],
+  '06': [['chrome-head', /-lock-(?:passkey|recovery)-[0-9]+\.png$/u]],
+  '07': [['chrome-head', /-(?:passkey|backup-saved|ready|site-permission)-[0-9]+\.png$/u]],
+  '08': [['chrome-head/owner', /-(?:ap-|as-paste-answer-).*\.png$/u],
+    ['chrome-head/providers', /-(?:ap-|import-(?:slow|occupied|signed-out)).*\.png$/u],
+    ['chrome-head/popup', /-ap-popup-.*\.png$/u]],
+  '09': [['chrome-head', /-popup-(?:setup|ready|locked|site-permission)\.png$/u]],
   '15': [['02', /-memory-(?:dirty-edit|delete|context)-[0-9]+\.png$/u],
     ['06', /-lock-recovery-[0-9]+\.png$/u]],
   '16': [['02', /-memory-deleted-[0-9]+\.png$/u],
     ['07', /-setup-ready-[0-9]+\.png$/u],
     ['10/moments', /-added\.png$/u], ['11/moments', /-(?:saved|quiet-save)\.png$/u],
-    ['chrome-final', /-(?:backup-saved|ready|owner|lock-passkey)-[0-9]+\.png$/u]],
+    ['chrome-head', /-(?:backup-saved|ready|owner|lock-passkey)-[0-9]+\.png$/u]],
 };
 
 function anatomy(text) {
