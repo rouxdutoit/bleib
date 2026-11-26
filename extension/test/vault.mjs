@@ -319,6 +319,9 @@ async function passkey(page, cdp) {
   });
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Lock', exact: true }).click();
+  const inaccessibleFolder = await owner(page, { action: 'vault-folder-status' });
+  assert.equal(inaccessibleFolder.state, 'owner_locked');
+  assert.equal(inaccessibleFolder.value, undefined);
   await page.getByRole('button', { name: 'Unlock with a passkey', exact: true }).click();
   await page.getByRole('navigation').waitFor();
   cases++;
