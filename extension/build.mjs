@@ -42,7 +42,7 @@ async function browser(target, folder, fixtureOrigin = '') {
   };
   await build({
     entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts', 'src/vault-proof-worker.ts', ...(gallery ? ['src/ui/gallery.ts'] : [])],
-    bundle: true, minifySyntax: true, format: 'iife', target: ['chrome116', 'firefox140'], outdir,
+    bundle: true, minify: true, keepNames: true, format: 'iife', target: ['chrome116', 'firefox140'], outdir,
     define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin), FIREFOX: JSON.stringify(target === 'firefox'), MINILM_ENABLED: JSON.stringify(miniLM), NANO_ENABLED: JSON.stringify(nano) },
     loader: { '.css': 'text', '.woff2': 'binary', '.wasm': 'binary' },
   });
