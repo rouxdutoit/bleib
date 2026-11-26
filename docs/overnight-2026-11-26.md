@@ -2,7 +2,7 @@
 
 The quickest way to see what changed is to bring a few memories from one AI and use them in a chat with another.
 
-**Try this first.** Open the unpacked build in Chrome. Setup should open a tab. Create your bleib, save the encrypted backup and recovery kit, then choose an AI. bleib writes the import request and puts the cursor at the end. Press Send yourself. Copy the answer and choose **Paste answer** in bleib to review it. This keeps the handoff in your hands. Then ask for a trip or a meal in a new chat, try **Add**, and open **Activity** to see exactly what was shared.
+**Try this first.** Load `extension/dist/chrome` as an unpacked extension in Chrome. Setup should open a tab. Create your bleib, save the encrypted backup and recovery kit, then choose an AI. bleib writes the import request and puts the cursor at the end. Press Send yourself. Copy the answer and choose **Paste answer** in bleib to review it. This keeps the handoff in your hands. Then ask for a trip or a meal in a new chat, try **Add**, and open **Activity** to see exactly what was shared.
 
 **What changed overnight.** AP built the guided import and an optional set of short questions for preferences the import missed. AQ fixed the Chrome setup tab and native popup and tightened the cards for adding and saving. AR made site access opt-in one AI at a time, added an on-device check for secrets in your draft, and added automatic encrypted folder backups in Chrome. AS polished search, categories, and import review. AT gave Settings its own detail panes and made the draft warning fit beside the composer. AU turned site access into a normal popup row, let categories scroll naturally, shortened the import heading, and made bleib use less memory.
 

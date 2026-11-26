@@ -54,7 +54,8 @@ for (const [key, pictures] of groups) {
       beforeLabel = 'AT';
     }
     const reference = comparisons[label] ??
-      (label.startsWith('settings-') ? comparisons.settings : label.startsWith('au-pills-') ? comparisons.memories : undefined);
+      ((run === 'AT' || run === 'AU') && label.startsWith('settings-') ? comparisons.settings :
+        run === 'AU' && label.startsWith('au-pills-') ? comparisons.memories : undefined);
     const referencePath = reference && join(cache, 'apple-ref', reference[1]);
     views.push(`<details><summary>${escape(name.replace(/\.png$/u, ''))}</summary><div class="board-pair">${[
       await exists(before) ? figure(relative(root, before), beforeLabel) : '',

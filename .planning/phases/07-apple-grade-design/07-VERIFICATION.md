@@ -272,3 +272,42 @@ The [AT board](../../../extension/test/artifacts/phase07/at/index.html) pairs AT
 Extension and wallet type checking, wallet lint and generated token verification passed. The suite runs completed 2,020 desktop design checks and 2,346 axe scans with zero violations. Across the Chrome provider fixtures the slowest card appeared in 152.6 ms, the slowest insertion took 85.1 ms, the slowest popup took 31.6 ms and composer layout shift was zero.
 
 The completed 4× low-end run measured 487 ms for first run, 159 ms for the card, 140.50 MiB of added idle memory with the worker running and 11.53 MiB after suspension. An earlier run measured 144.79 MiB with the worker running and exceeded the existing 150,000,000-byte gate. The threshold held for the isolated rerun.
+
+## Run AU · Toolbar, category rail, import sheet and memory
+
+Chrome checks that the provider access action is a regular popup row, opens and closes with Enter and Space, fits within the 344 px surface when expanded, and preserves the site-specific permission explanation. The memory fixture checks that the rail has every category, scrolls by horizontal wheel, hints at overflow at each edge, and brings the last pill fully into focus. Import fixtures check a single-line title for all three providers in both languages and a separate description associated with the native sheet.
+
+On the same Linux fixture and Chromium build, archived AO (`7eff70a`) added 114.87 MiB of proportional set size (PSS) with the worker running. Archived AT (`c9ef44e`) added 144.34 MiB. The shared extension renderer was 109.21 MiB in AO and 133.61 MiB in AT. AT still added 144.69 MiB in a run that skipped the in-page Argon2 calibration. That isolates most growth to the shared renderer. The traced workload did not read the clipboard or configure a backup folder, and the provider tab was closed before measurement.
+
+The owner UI no longer brings in the wallet command validators and unused locales. The extension packages minified code, fetches the capture classifier on first use, and can release the classifier tables when your bleib locks. Folder backup verification compares file chunks against the encrypted bytes and closes the reader after verification. Validation rules, proof parameters and permissions are the same. Unit checks guard the bundle size, delayed classifier load, a lock during a pending classifier load, and corrupt folder writes across multiple chunks.
+
+The low-end gate runs the same setup, chat, proof, backup and export workload in three fresh browser profiles. It takes the median of three paired baseline comparisons and checks that the extension worker is active. The samples wait 7.5 seconds after the owner document closes to allow Chromium to reclaim its allocations. Screenshots and axe run the same user flow in a separate profile, and the synthetic Argon2 calibration uses its own disposable browser. The gate still uses 150,000,000 bytes.
+
+| Original capture-heavy workload | AO | AT | AU |
+| --- | ---: | ---: | ---: |
+| Added idle PSS while the worker runs | 114.87 MiB | 144.34 MiB | 131.00 MiB |
+| Added idle PSS after suspension | 12.03 MiB | 17.07 MiB | 14.10 MiB |
+
+AO and AT are single archived measurements. AU is the median of 131.00, 133.34 and 127.94 MiB with the active worker. All three stayed under the byte limit. The same fixture's owner bundle went from 1,139,418 to 213,414 bytes, and its background bundle went from 1,396,119 to 485,192 bytes. [Instrumented AU samples](../../../extension/test/artifacts/phase07/au/vault/memory-stress.json).
+
+In a matched diagnostic without screenshots or injected axe scripts, AT dropped from 128.71 MiB just after closing the document to 88.67 MiB five seconds later. AU went from 84.83 MiB to 81.55 MiB. The extension worker was present in both profiles and remained active over the rest of the sampling window.
+
+The final low-end gate measured 88.63, 88.21 and 91.64 MiB with the worker running, for a median of **88.63 MiB**. The median after suspension was 13.43 MiB. Median first run was 250 ms, and median card display was 158 ms. [Raw gate samples](../../../extension/test/artifacts/phase07/au/vault/memory-budget.json).
+
+| Command | Result |
+| --- | --- |
+| `npm --prefix extension run test:chrome` | Chrome Stable 158.0.8127.88 passed four native setup and popup combinations, 24 Settings checks and 19 onboarding workflows. 540 axe scans and 512 desktop design checks. The full confirmation run exited successfully. |
+| `npm --prefix extension test` | 49 tests. |
+| `npm --prefix wallet test -- --maxWorkers=2 --testTimeout=25000 --hookTimeout=25000` | 182 tests in 19 files. |
+| `npm --prefix extension run test:browser -- en-US`, `-- de-DE` | 42 and 41 workflows. Each ran 259 axe scans and 244 desktop design checks. |
+| `npm --prefix extension run test:browser -- owner` | 16 workflows, 380 axe scans and 280 desktop design checks. |
+| `npm --prefix extension run test:tour -- en-US`, `-- de-DE` | Eight workflows, 220 axe scans and 220 desktop design checks per language. |
+| `npm --prefix extension run test:firefox`, `npm --prefix extension run test:tour -- firefox` | Six vault and three onboarding workflows, 28 provider checks, one isolated-world check, 40 axe scans and 16 desktop design checks. |
+| `npm --prefix extension run test:owner` | 96 case executions across the layout pass, three warmed profiles and follow-up scenarios, 218 axe scans and 144 desktop checks. |
+| `npm --prefix wallet run test:browser` | Six desktop renderer workflows, 138 axe scans and 92 desktop design checks. |
+| `npm --prefix extension run test:design` | 48 desktop checks and 72 axe and reflow checks. |
+| `npm --prefix extension run test:model` | One setup workflow and 51 score groups. Warm-up took 2.04 s. |
+
+Extension and wallet type checking, wallet lint and generated token verification passed. Across the suites, 2,020 desktop design checks passed and 2,346 axe scans found zero violations. In the Chrome board run, the slowest composer card appeared in 149.5 ms and the slowest insertion took 37.1 ms across 24 combinations. Composer layout shift was zero.
+
+The [AU board](../../../extension/test/artifacts/phase07/au/index.html) places the new screens beside AT. All 787 Chrome gate captures were reviewed by eye and indexed in the [visual review sheets](../../../extension/test/artifacts/phase07/au/chrome-review/index.html). A second run reproduced 658 captures byte for byte. The other 129 were reviewed by eye. The [founder summary](../../../docs/overnight-2026-11-26.md) links ten representative captures.
