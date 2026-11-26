@@ -144,6 +144,9 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       const compact = control.matches('.close, .import-remove, .search-clear, .memory-add, .detail-back, .tip-dismiss');
       const iconOnly = compact || control.dataset.ui === 'icon-button';
       if (iconOnly && !control.getAttribute('aria-label')?.trim()) found(control, 'icon button needs an accessible name');
+      if (control.matches('.form-popup') && Math.abs(parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)) > 0.5) {
+        found(control, 'pop-up buttons must have symmetric padding');
+      }
       if (control.matches('.form-popup, .settings-form .owner-cell > :is(button, .action)')) {
         buttonStyle.style.minBlockSize = 'var(--form-popup-height)';
         if (style.minBlockSize !== reference.minBlockSize || style.backdropFilter !== 'none') found(control, 'form popup must use the compact form style');

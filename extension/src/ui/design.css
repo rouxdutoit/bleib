@@ -1319,7 +1319,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   min-block-size: var(--target-accessory);
 }
 .segmented .filter-pill span {
-  border-color: transparent;
+  padding-block: 0;
+  border: 0;
   border-radius: var(--radius-control);
   background: transparent;
 }
