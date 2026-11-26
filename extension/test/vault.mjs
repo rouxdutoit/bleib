@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
@@ -839,7 +839,7 @@ async function upgradePassphrase(page, identity, receipt, withPasskey) {
   cases++;
 }
 
-async function browserArchive(page, identity, receipt) {
+async function browserArchive(page, identity, receipt, run) {
   await page.locator('nav').getByRole('button', { name: 'Settings' }).click();
   await page.getByText('Backup and recovery', { exact: true }).click();
   const title = 'Create encrypted backup';
@@ -864,7 +864,7 @@ async function browserArchive(page, identity, receipt) {
   assert.deepEqual(await page.evaluate(() => chrome.downloads.search({})), []);
   cases++;
   const { Store } = await import('../../wallet/dist/store.js');
-  const desktop = join(root, 'desktop-restore');
+  const desktop = join(root, 'desktop-restore-' + run);
   await mkdir(desktop, { mode: 0o700 });
   await Store.restoreBackup(desktop, identity, phrase, await readFile(full));
   const store = await Store.unlock(desktop, phrase);
@@ -872,7 +872,6 @@ async function browserArchive(page, identity, receipt) {
     assert.equal((await store.verifyReceipts()).head, receipt.hash);
     assert.equal(store.entries.size, 2);
     const desktopArchive = join(root, 'desktop.age');
-    const { writeFile } = await import('node:fs/promises');
     await writeFile(desktopArchive, await store.backup());
     cases++;
     return desktopArchive;
@@ -952,54 +951,84 @@ async function idleMemory(browser, suspendWorker = false) {
     samples.push(await pss(browser));
     await delay(200);
   }
-  return samples.sort((a, b) => a - b)[1];
+  return median(samples);
+}
+
+const median = samples => [...samples].sort((a, b) => a - b)[Math.floor(samples.length / 2)];
+
+async function calibrateKdf() {
+  // The artificial main-thread WASM benchmark must not share the extension renderer.
+  const browser = await launch(join(root, 'kdf-calibration'), 'en-US', false);
+  try { return await timeKdf(await throttle(browser, await browser.newPage())); }
+  finally { await browser.close(); }
+}
+
+async function warmVault(browser, run) {
+  const versions = {};
+  const worker = await background(browser);
+  const page = await browser.newPage();
+  const cdp = await throttle(browser, page);
+  const open = performance.now();
+  await page.goto(new URL('owner.html', worker.url()).href);
+  await page.getByRole('button', { name: /^(Create your bleib|Continue with passkey)$/u }).waitFor();
+  const first = performance.now() - open;
+  assert.ok(first < 3000, `First run took ${first} ms to become usable`);
+  const firstRun = await onboard(page, 'en-US');
+  const receipt = await lowEndCard(browser, page, values => Object.assign(versions, values));
+  await upgradePassphrase(page, firstRun.identity, receipt, false);
+  await passkey(page, cdp);
+  await upgradePassphrase(page, firstRun.identity, receipt, true);
+  await workerLifecycle(page, cdp);
+  await throttleAcrossWake(page, cdp);
+  const desktopArchive = await browserArchive(page, firstRun.identity, receipt, run);
+  assert.deepEqual(await page.evaluate(() => chrome.storage.sync.get()), {});
+  assert.equal(await page.evaluate(async () => 'vaultUnlock' in await chrome.storage.local.get()), false);
+  return { firstRun, desktopArchive, receipt, firstRunMilliseconds: first, ...versions };
+}
+
+async function plainMemory(run) {
+  const browser = await launch(join(root, 'baseline-' + run), 'en-US', false);
+  try {
+    const plainTab = await browser.newPage();
+    await plainTab.goto(origin + '/claude/new');
+    await plainTab.getByRole('textbox', { name: 'Message' }).pressSequentially('Plan a weekend in Lisbon');
+    return await idleMemory(browser);
+  } finally { await browser.close(); }
 }
 
 try {
   await mkdir(artifacts, { recursive: true });
   execFileSync('npm', ['run', 'build'], { cwd: resolve(dir, '../wallet'), stdio: 'inherit' });
   execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: 'vault' }, stdio: 'inherit' });
-  const versions = {};
-  const profile = join(root, 'chromium');
-  context = await launch(profile);
-  const chromiumVersion = context.browser().version();
-  const worker = await background(context);
-  const page = await context.newPage();
-  const cdp = await throttle(context, page);
-  const open = performance.now();
-  await page.goto(new URL('owner.html', worker.url()).href);
-  await page.getByRole('button', { name: /^(Create your bleib|Continue with passkey)$/u }).waitFor();
-  const first = performance.now() - open;
-  assert.ok(first < 3000, `First run took ${first} ms to become usable`);
-  versions.argon2id4xMilliseconds = await timeKdf(cdp);
-  const firstRun = await onboard(page, 'en-US');
-  const receipt = await lowEndCard(context, page, values => Object.assign(versions, values));
-  await upgradePassphrase(page, firstRun.identity, receipt, false);
-  await passkey(page, cdp);
-  await upgradePassphrase(page, firstRun.identity, receipt, true);
-  await workerLifecycle(page, cdp);
-  await throttleAcrossWake(page, cdp);
-  const desktopArchive = await browserArchive(page, firstRun.identity, receipt);
-  assert.deepEqual(await page.evaluate(() => chrome.storage.sync.get()), {});
-  assert.equal(await page.evaluate(async () => 'vaultUnlock' in await chrome.storage.local.get()), false);
-  const beforeSuspension = await idleMemory(context);
-  const enabled = await idleMemory(context, true);
-  await context.close();
-
-  const baseline = join(root, 'baseline');
-  context = await launch(baseline, 'en-US', false);
-  const plainTab = await context.newPage();
-  await plainTab.goto(origin + '/claude/new');
-  await plainTab.getByRole('textbox', { name: 'Message' }).pressSequentially('Plan a weekend in Lisbon');
-  const plain = await idleMemory(context);
-  await context.close();
-  const memory = enabled - plain;
-  assert.ok((beforeSuspension - plain) * 1024 ** 2 < 150_000_000,
-    `Idle memory with the service worker running increased by ${beforeSuspension - plain} MiB`);
+  const argon2id4xMilliseconds = await calibrateKdf();
+  const runs = [];
+  for (let run = 1; run <= 3; run++) {
+    const profile = join(root, 'chromium-' + run);
+    context = await launch(profile);
+    const chromium = context.browser().version();
+    const result = await warmVault(context, run);
+    const active = await idleMemory(context);
+    const suspended = await idleMemory(context, true);
+    await context.close();
+    const baseline = await plainMemory(run);
+    const sample = { activeMiB: active - baseline, suspendedMiB: suspended - baseline, suspended, baseline,
+      firstRunMilliseconds: result.firstRunMilliseconds, cardMilliseconds: result.cardMilliseconds };
+    runs.push({ profile, result, chromium, sample });
+    console.log(JSON.stringify({ memoryRun: run, ...sample }));
+  }
+  const { profile, chromium, result: { firstRun, desktopArchive, receipt } } = runs.at(-1);
+  const samples = runs.map(run => run.sample);
+  const beforeSuspensionMiB = median(samples.map(run => run.activeMiB));
+  const memory = median(samples.map(run => run.suspendedMiB));
+  const metrics = { chromium, firstRunMilliseconds: median(samples.map(run => run.firstRunMilliseconds)),
+    cardMilliseconds: median(samples.map(run => run.cardMilliseconds)), argon2id4xMilliseconds, beforeSuspensionMiB,
+    idleExtensionMiB: memory, idleBrowserMiB: median(samples.map(run => run.suspended)),
+    idleBaselineMiB: median(samples.map(run => run.baseline)), samples };
+  await writeFile(join(artifacts, 'memory-budget.json'), JSON.stringify(metrics, null, 2) + '\n');
+  assert.ok(beforeSuspensionMiB * 1024 ** 2 < 150_000_000,
+    `Median idle memory with the service worker running increased by ${beforeSuspensionMiB} MiB`);
   assert.ok(memory * 1024 ** 2 < 150_000_000, `Idle memory increased by ${memory} MiB`);
 
-  console.log(JSON.stringify({ firstRunMilliseconds: first, ...versions,
-    idleExtensionMiB: memory, beforeSuspensionMiB: beforeSuspension - plain }));
   context = await launch(profile);
   const reopened = await context.newPage();
   await reopened.goto(new URL('owner.html', (await background(context)).url()).href);
@@ -1053,9 +1082,7 @@ try {
     await context.close();
   }
 
-  console.log(JSON.stringify({ chromium: chromiumVersion, cases, scans, desktopDesignChecks: desktopChecksPassed(), firstRunMilliseconds: first,
-    ...versions, idleExtensionMiB: memory, beforeSuspensionMiB: beforeSuspension - plain,
-    idleBrowserMiB: enabled, idleBaselineMiB: plain }, null, 2));
+  console.log(JSON.stringify({ ...metrics, cases, scans, desktopDesignChecks: desktopChecksPassed() }, null, 2));
 } finally {
   await context?.close();
   host.closeAllConnections();
