@@ -19,7 +19,7 @@ export async function providerTextAccess(site?: Site) {
   const mute = site && `muted:${site}`;
   const prefs = await chrome.storage.local.get(mute ? [consentKey, mute] : consentKey);
   if (prefs[consentKey] !== true) return 'consent_required';
-  if (site && chrome.permissions && !await chrome.permissions.contains({ origins: [sitePattern(site)] })) return 'consent_required';
+  if (site && !await chrome.permissions?.contains({ origins: [sitePattern(site)] })) return 'consent_required';
   return mute && prefs[mute] ? 'quiet' : 'allowed';
 }
 

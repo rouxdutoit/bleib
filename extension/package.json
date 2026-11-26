@@ -10,7 +10,7 @@
     "build": "node build.mjs",
     "preview": "node preview/server.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node --test test/unit.mjs",
+    "test": "npm run build && node --test test/unit.mjs test/ar.mjs",
     "test:browser": "node test/browser.mjs",
     "test:firefox": "node test/browser.mjs firefox",
     "test:tour": "node test/import-tour.mjs",

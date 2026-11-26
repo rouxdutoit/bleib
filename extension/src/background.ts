@@ -1,3 +1,4 @@
+import { draftExceptions, draftExceptionsKey } from './draft-exceptions';
 import { browserCommand } from '../../wallet/src/browser-memory';
 import { runBrowserCore } from '../../wallet/src/browser-route';
 import { UserError } from '../../wallet/src/domain';
@@ -129,6 +130,10 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
   const { site, href } = target;
   if (!providers[site].route.test(destination(href)!.path)) return reply('changed');
   switch (message.action) {
+    case 'draft-guard-preferences':
+    case 'draft-guard-exception':
+      if (await providerTextAccess(site) !== 'allowed') return reply('consent_required');
+      return draftExceptions(message.action, message.digest);
     case 'capture': {
       if (message.ticket && !scopedTicket(message.ticket, target)) return reply('stale');
       if (typeof message.note !== 'string' || typeof message.draft !== 'string' || message.draft.length > 1024 ||
@@ -220,8 +225,9 @@ async function popupMemory(message: Record<string, unknown>): Promise<Reply> {
 }
 
 const popupSiteKey = 'popupSiteRequest';
+type PendingSiteRequest = { site: Site; expires: number };
 async function openRequestedSite(site: Site) {
-  const { [popupSiteKey]: pending } = await memoryStorage.get(popupSiteKey);
+  const pending = (await memoryStorage.get(popupSiteKey))[popupSiteKey] as PendingSiteRequest | undefined;
   if (pending?.site !== site || pending.expires <= Date.now()) return reply('changed');
   if (!await grantSite(site)) return reply('consent_required');
   await memoryStorage.remove(popupSiteKey);
@@ -304,7 +310,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   }
   if ((options || ownerTab) && message.action === 'consent-withdraw') {
     tickets.clear();
-    await chrome.storage.session.remove(['importTourV1', popupSiteKey]);
+    await chrome.storage.session.remove(['importTourV1', popupSiteKey, draftExceptionsKey]);
     await syncProviderScripts(false);
     await vault.renewConsent();
     return reply('consent_required');
@@ -438,8 +444,8 @@ chrome.permissions.onRemoved.addListener(({ origins }) => {
 });
 chrome.permissions.onAdded.addListener(({ origins }) => {
   queue = queue.then(async () => {
-    const { [popupSiteKey]: pending } = await memoryStorage.get(popupSiteKey);
-    if (sites.includes(pending?.site) && origins?.includes(sitePattern(pending.site))) await openRequestedSite(pending.site);
+    const pending = (await memoryStorage.get(popupSiteKey))[popupSiteKey] as PendingSiteRequest | undefined;
+    if (pending && sites.includes(pending.site) && origins?.includes(sitePattern(pending.site))) await openRequestedSite(pending.site);
     await providerPermissionsChanged();
   }).catch(() => {});
 });

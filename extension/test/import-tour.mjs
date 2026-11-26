@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { appendFile, cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -475,10 +476,91 @@ async function firefoxTour() {
   await firefoxStatus(result => result.tourComplete === true);
 }
 
+async function draftGuard(ai, editor, prefix) {
+  const de = prefix.startsWith('de-DE');
+  const t = (en, deText) => de ? deText : en;
+  const token = 'ghp_' + createHash('sha256').update(prefix).digest('hex').slice(0, 36);
+  const warning = ai.getByRole('heading', { name: t('This looks like an API key or token.', 'Das sieht nach einem API-Schlüssel oder Token aus.'), exact: true });
+  const replace = byName(ai, t('Replace with placeholder', 'Durch Platzhalter ersetzen'));
+  const frame = await editor.boundingBox();
+  await editor.evaluate((node, secret) => {
+    node.textContent = secret;
+    node.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: secret }));
+  }, token);
+  await editor.press('End');
+  await ai.waitForTimeout(160);
+  assert.equal(await warning.count(), 0, 'Untrusted site changes do not get a warning');
+  const input = async text => {
+    await editor.press('ControlOrMeta+a');
+    await editor.press('Backspace');
+    await ai.keyboard.insertText(text);
+  };
+  await input(token);
+  await warning.waitFor();
+  assert.deepEqual(await editor.boundingBox(), frame);
+  assert.ok(await editor.evaluate(node => document.activeElement === node));
+  const notice = ai.locator('aside .chat-card');
+  const card = await notice.boundingBox();
+  const send = await ai.locator('#provider-send').boundingBox();
+  const disjoint = (a, b) => a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height;
+  assert.ok(disjoint(card, frame) && disjoint(card, send));
+  assert.ok(!(await notice.innerText()).includes(token));
+  await ai.screenshot({ path: join(output, 'guard', prefix + '-warning.png') });
+  const audit = await new AxeBuilder({ page: ai }).include('html').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  assert.deepEqual(audit.violations.map(item => item.id), []);
+  scans++;
+  await replace.click();
+  const placeholder = t('[API key removed]', '[API-Schlüssel entfernt]');
+  assert.equal(await editor.innerText(), placeholder);
+  await ai.screenshot({ path: join(output, 'guard', prefix + '-replaced.png') });
+  await byName(ai, t('Undo', 'Rückgängig')).click();
+  assert.equal(await editor.innerText(), token);
+  await editor.press('End');
+  await ai.locator('#provider-send').focus();
+  await warning.waitFor();
+  await byName(ai, t('Not a secret', 'Nicht geheim')).click();
+  await warning.waitFor({ state: 'detached' });
+  await input(token);
+  await ai.waitForTimeout(160);
+  assert.equal(await warning.count(), 0, 'Exception matches the same value');
+  const another = token.slice(0, -1) + 'n';
+  await input(another);
+  await warning.waitFor();
+  await byName(ai, t('Send anyway', 'Trotzdem senden')).click();
+  assert.ok(!await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), 'Guard never sends');
+  await input(token.slice(0, -1) + 'A');
+  await ai.waitForTimeout(160);
+  assert.equal(await warning.count(), 0, 'Dismissal applies to this kind in the same chat');
+  if (prefix === 'en-US-light-chatgpt-1280') {
+    const stored = await context.serviceWorkers()[0].evaluate(() => chrome.storage.session.get('draftExceptionsV1'));
+    assert.ok(stored.draftExceptionsV1.digests.some(value => /^[a-f0-9]{64}$/u.test(value)));
+    assert.ok(!JSON.stringify(stored).includes(token));
+    await ai.reload();
+    await ai.locator('aside > button').waitFor();
+    await editor.focus();
+    await ai.keyboard.insertText(token);
+    await ai.waitForTimeout(160);
+    assert.equal(await warning.count(), 0, 'The salted exception survives a full reload in the same browser session');
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+    try {
+      const pasted = 'Passwort: 5b-X9r_N!qke';
+      await ai.evaluate(text => navigator.clipboard.writeText(text), pasted);
+      await editor.press('ControlOrMeta+a');
+      await editor.press('ControlOrMeta+v');
+      await ai.getByRole('heading', { name: 'This looks like a password.', exact: true }).waitFor();
+      await editor.press('Alt+Shift+ArrowDown');
+      await ai.keyboard.press('Enter');
+      assert.equal(await editor.innerText(), 'Passwort: [Password removed]');
+      assert.ok(!await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))));
+    } finally { await context.clearPermissions(); }
+  }
+}
+
 async function dailyMoments(owner, locale) {
   const de = locale === 'de-DE';
   const t = (en, german) => de ? german : en;
   await mkdir(join(output, 'moments'), { recursive: true });
+  await mkdir(join(output, 'guard'), { recursive: true });
   const seating = await command(owner, { action: 'new-memory', body: t('I prefer aisle seats', 'Ich bevorzuge einen Gangplatz'), sensitive: false });
   assert.equal(seating.state, 'owner_ok');
   for (const site of places) for (const color of ['light', 'dark']) for (const [width, height] of desktopSizes) {
@@ -561,6 +643,9 @@ async function dailyMoments(owner, locale) {
     moments.push({ site, locale, color, width, cardMs: Math.round(cardMs * 10) / 10,
       insertMs: Math.round(insertMs * 10) / 10, composerShift: shift });
     console.log(JSON.stringify(moments.at(-1)));
+    const checkpoint = await command(owner, { action: 'verify-receipts' });
+    await draftGuard(ai, editor, id);
+    assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, checkpoint.value.count);
     await ai.close();
   }
 }

@@ -1,3 +1,5 @@
+import { draftCheck, isSendControl } from './draft-check-view';
+import { inspectDraft } from './draft-secrets';
 import { currentRecipient, matchesChat } from './chat-scope';
 import { chatShadow } from './ui/shadow';
 import { placeComposerBanner, placeComposerChip, duration, guideOutline } from './ui/position';
@@ -17,7 +19,17 @@ import { destination, providers, surface } from './providers';
 
 type Target = { id: string; href: string; editor: HTMLElement };
 
-function initialize(signal: AbortSignal) {
+function initialize(signal: AbortSignal, muted: boolean) {
+  const initialRoute = destination(location.href)!;
+  const mutedKey = `muted:${initialRoute.site}`;
+  const muteChanged: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
+    if (area === 'local' && changes[mutedKey]) {
+      muted = changes[mutedKey].newValue === true;
+      if (muted) { clearTimeout(timer); privacy.reset(); }
+    }
+  };
+  chrome.storage.onChanged.addListener(muteChanged);
+  signal.addEventListener('abort', () => chrome.storage.onChanged.removeListener(muteChanged), { once: true });
   const { host, shadow } = chatShadow(signal);
   const controls = element('aside', '', 'surface quiet');
   controls.lang = language;
@@ -65,6 +77,11 @@ function initialize(signal: AbortSignal) {
     controls.replaceChildren(status(message), ...buttons);
   }
 
+  const privacy = draftCheck(signal, language, () => {
+    const route = destination(href);
+    return route ? providers[route.site].name : 'AI';
+  }, node => { controls.replaceChildren(node); positionBanner(); }, resting, () => scopeOf(href), request);
+
   function resting() {
     controls.lang = language;
     const offer = activeOffer;
@@ -105,6 +122,7 @@ function initialize(signal: AbortSignal) {
       attempted = '';
       lastCapture = '';
       typed = new TypedDraft();
+      privacy.reset();
       observedMemory = undefined;
       resting();
     } else if (route && isMemorySettings(route) && !document.hidden && memoryState(route.site) !== observedMemory) resting();
@@ -148,7 +166,7 @@ function initialize(signal: AbortSignal) {
   }
 
   async function saveFact(editor: HTMLElement, note: string, at: string) {
-    if (note === lastCapture) return;
+    if (note === lastCapture || inspectDraft(note).length) return;
     lastCapture = note;
     const original = draft(editor);
     const result = await request('capture', { note, draft: original });
@@ -202,6 +220,7 @@ function initialize(signal: AbortSignal) {
   };
 
   async function quietFill(editor: HTMLElement, original: string, at: string) {
+    if (inspectDraft(original).length) return;
     const route = newChat();
     if (filled || !route || original === attempted || original.length < 3 || original.length > 500) return;
     attempted = original;
@@ -358,6 +377,7 @@ function initialize(signal: AbortSignal) {
     if (focusedControl instanceof HTMLElement && focusedControl.isConnected && document.activeElement === editor) {
       focusedControl.focus({ preventScroll: true });
     }
+    if (!previous) privacy.shiftPrefix(original, prefix);
     const tickets = [...(previous?.tickets ?? []), ...(result.undo ? [result.undo] : [])];
     return showChip(editor, prefix, tickets);
   }
@@ -383,7 +403,7 @@ function initialize(signal: AbortSignal) {
   }
 
   function onInput(event: Event) {
-    if (editing || page.state !== 'chat' || event.target !== page.editor ||
+    if (muted || editing || privacy.mutating() || page.state !== 'chat' || event.target !== page.editor ||
         event instanceof InputEvent && event.isComposing) return;
     if (tour.blocking()) { void tour.paint(); return; }
     shortcutDraft = undefined;
@@ -392,12 +412,17 @@ function initialize(signal: AbortSignal) {
     if (!event.isTrusted) return;
     clearTimeout(timer);
     const editor = page.editor;
-    if (!(event instanceof InputEvent) || !typed.input(draft(editor), event.data, event.inputType, Date.now())) return;
+    if (!(event instanceof InputEvent)) return;
+    privacy.input(editor, event);
+    const typedHere = typed.input(draft(editor), event.data, event.inputType, Date.now());
     const at = href;
-    timer = setTimeout(() => {
+    timer = setTimeout(async () => {
       const current = surface(destination(location.href));
       if (location.href !== at || current.state !== 'chat' || current.editor !== editor ||
           page.state !== 'chat' || page.editor !== editor) return;
+      const secret = await privacy.check(editor, () => !signal.aborted && href === location.href && href === at &&
+        page.state === 'chat' && page.editor === editor && editor.isConnected);
+      if (secret || !typedHere) return;
       const text = typed.read(draft(editor), Date.now());
       if (text === undefined) return;
       const fact = candidateFact(text);
@@ -463,8 +488,9 @@ function initialize(signal: AbortSignal) {
   const listening = { capture: true, signal };
   document.addEventListener('keydown', event => {
     if (!event.isTrusted || page.state !== 'chat' || event.target !== page.editor || event.isComposing) return;
+    if (event.key === 'Escape' && privacy.dismiss()) return;
     if (event.key === 'Escape' && dismissOffer) { void dismissOffer(); return; }
-    if (event.altKey && event.shiftKey && event.key === 'ArrowDown' && dismissOffer && !controls.hasAttribute('data-no-room')) {
+    if (event.altKey && event.shiftKey && event.key === 'ArrowDown' && (dismissOffer || privacy.visible()) && !controls.hasAttribute('data-no-room')) {
       event.preventDefault();
       controls.querySelector<HTMLButtonElement>('button:not([hidden]):not(:disabled)')?.focus({ preventScroll: true });
       return;
@@ -473,8 +499,8 @@ function initialize(signal: AbortSignal) {
     typed.key(event.key, draft(page.editor), Date.now(), event.ctrlKey || event.metaKey || event.altKey);
   }, listening);
   controls.addEventListener('keydown', event => {
-    if (!event.isTrusted || !dismissOffer) return;
-    if (event.key === 'Escape') { event.preventDefault(); void dismissOffer(); return; }
+    if (!event.isTrusted || !dismissOffer && !privacy.visible()) return;
+    if (event.key === 'Escape') { event.preventDefault(); if (!privacy.dismiss()) void dismissOffer?.(); return; }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     const choices = [...controls.querySelectorAll<HTMLButtonElement>('button')].filter(item => !item.disabled && item.getClientRects().length);
     if (!choices.length) return;
@@ -483,6 +509,19 @@ function initialize(signal: AbortSignal) {
     event.preventDefault();
     choices[(current + step + choices.length) % choices.length]?.focus();
   }, { signal });
+  document.addEventListener('paste', event => {
+    if (!muted && page.state === 'chat' && page.editor.contains(event.target as Node)) privacy.capturePaste(event);
+  }, listening);
+  document.addEventListener('beforeinput', event => {
+    if (!muted && event.isTrusted && !editing && !privacy.mutating() && page.state === 'chat' && event.target === page.editor) privacy.beforeInput(page.editor);
+  }, listening);
+  document.addEventListener('focusin', event => {
+    if (muted || !event.isTrusted || !isSendControl(event.target) || page.state !== 'chat' || tour.blocking()) return;
+    const editor = page.editor;
+    const at = href;
+    void privacy.check(editor, () => !signal.aborted && href === at && href === location.href &&
+      page.state === 'chat' && page.editor === editor && editor.isConnected);
+  }, listening);
   document.addEventListener('input', onInput, listening);
   document.addEventListener('compositionend', onInput, listening);
   document.addEventListener('visibilitychange', paint, { signal });
@@ -529,7 +568,7 @@ async function startControls() {
   active.signal.addEventListener('abort', stopWatching, { once: true });
   try {
     const access = await send({ action: 'chat-access-status' });
-    if (access.state === 'allowed' && !active.signal.aborted) initialize(active.signal);
+    if ((access.state === 'allowed' || access.state === 'quiet') && !active.signal.aborted) initialize(active.signal, access.state === 'quiet');
     else active.abort();
   } catch { active.abort(); }
 }

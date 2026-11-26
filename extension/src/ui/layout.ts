@@ -133,7 +133,8 @@ export function completionNotice(title: string, detail: string) {
   const tick = drawTick();
   tick.setAttribute('aria-hidden', 'true');
   const copy = element('div', '', 'cell-copy');
-  copy.append(element('strong', title), element('p', detail));
+  copy.append(element('strong', title));
+  if (detail) copy.append(element('p', detail));
   message.append(tick, copy);
   return message;
 }

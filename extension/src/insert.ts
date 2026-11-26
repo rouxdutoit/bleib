@@ -119,3 +119,40 @@ export function undoPrefix(editor: HTMLElement, expected: string, prefix: string
   }
   return draft(editor) === expected;
 }
+
+export function replaceDraftRange(editor: HTMLElement, expected: string, start: number, end: number, replacement: string) {
+  if (!editor.isConnected || draft(editor) !== expected || start < 0 || end > expected.length || end <= start) return false;
+  editor.focus({ preventScroll: true });
+  if (document.activeElement !== editor || draft(editor) !== expected) return false;
+  if (editor instanceof HTMLTextAreaElement) {
+    if (editor.disabled || editor.readOnly) return false;
+    editor.setRangeText(replacement, start, end, 'end');
+    editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText', data: replacement }));
+  } else {
+    if (!editor.isContentEditable || editor.querySelector('[contenteditable="false"], img, [data-mention]')) return false;
+    const tree = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    let cursor = 0;
+    let left: [Node, number] | undefined;
+    let right: [Node, number] | undefined;
+    for (let node = tree.nextNode(); node; node = tree.nextNode()) {
+      const value = node.textContent!;
+      if (!value) continue;
+      const offset = expected.indexOf(value, cursor);
+      if (offset < 0 || /[^\n]/u.test(expected.slice(cursor, offset))) return false;
+      cursor = offset + value.length;
+      if (!left && start >= offset && start < cursor) left = [node, start - offset];
+      if (end > offset && end <= cursor) { right = [node, end - offset]; break; }
+    }
+    if (!left || !right) return false;
+    const range = document.createRange();
+    range.setStart(...left);
+    range.setEnd(...right);
+    if (range.toString().replaceAll('\n', '') !== expected.slice(start, end).replaceAll('\n', '')) return false;
+    const selection = document.getSelection();
+    if (!selection || draft(editor) !== expected) return false;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    if (!document.execCommand('insertText', false, replacement)) return false;
+  }
+  return draft(editor) === expected.slice(0, start) + replacement + expected.slice(end);
+}

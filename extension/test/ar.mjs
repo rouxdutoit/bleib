@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { build } from 'esbuild';
+
+async function bundle(name) {
+  const { outputFiles } = await build({ entryPoints: [new URL(`../src/${name}.ts`, import.meta.url).pathname],
+    bundle: true, format: 'esm', write: false });
+  return import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+}
+
+const { inspectDraft, inspectionLimit } = await bundle('draft-secrets');
+const { DraftProvenance } = await bundle('draft-provenance');
+
+const token = 'ghp_' + 'M7K4dfT9nYaqE3bH8Xrv6Q2C5Pnm0uLAZ18s';
+const password = 'mJ3!D53zQ5y#';
+const key = '-----BEGIN PRIVATE KEY-----\nZm9vYmFyCg==\n-----END PRIVATE KEY-----';
+
+// Fixed synthetic examples. No provider sees any of them.
+const corpus = [
+  ['token', `My token is ${token}.`, `Mein Token ist ${token}.`,
+    'Token: 123e4567-e89b-12d3-a456-426614174000', 'Commit: 445da6d15f55ecdf7f07d0633dfee40749ee2710'],
+  ['password', `Password: "${password}"`, `Mein Passwort ist "${password}"`, 'Password: your_password_here', 'Passwort: ändern'],
+  ['key', key, 'Mein Schlüssel:\n' + key, '-----BEGIN PUBLIC KEY-----\nZm9v\n-----END PUBLIC KEY-----', 'Privaten Schlüssel lokal halten.'],
+  ['iban', 'IBAN: GB82 WEST 1234 5698 7654 32.', 'Meine IBAN: DE89 3704 0044 0532 0130 00.', 'GB80 WEST 1234 5698 7654 32', 'DE89 3704 0044 0532 0130 01'],
+  ['card', 'My card is 4288 3174 0077 2474.', 'Meine Karte ist 5109 7723 8912 2147.',
+    'Test card 4242 4242 4242 4242', 'Artikelnummer 5109 7723 8912 2142'],
+  ['address', 'Meet me at 14 Cedar Lane, Boston, MA 02108.', 'Ich bin in der Lindenstraße 14, 10115 Berlin.', 'I saw 14 Cedar Lane change.', 'Die Lindenstraße wird umgebaut.'],
+  ['phone', 'Phone: +1 (617) 348-1597.', 'Telefon: +49 30 8459 7621.', 'Phone: 111-111-1111', 'Telefon: Morgen'],
+  ['email', 'Send it to m.rivers@paperlake-mail.com.', 'Schreib an v.klein@beispielpost.de.', 'Try user@example.com', 'Adresse: info@bleib.invalid'],
+  ['tax', 'Tax ID: 12345678995.', 'Steuer-ID: 123 456 789 95.', 'Tax ID: 12345678901', 'Nur als Nummer 12345678995, ohne Label.'],
+  ['insurance', 'German social security number: 65230182T013.', 'Sozialversicherungsnummer: 65 230182 T 013.',
+    'Social insurance number 65320282T015', 'Sozialversicherungsnummer: 65 230182 T 019'],
+];
+
+test('draft detector reports exact ranges and precision on an EN/DE corpus', () => {
+  let positives = 0;
+  let falsePositives = 0;
+  let negatives = 0;
+  for (const [kind, en, de, ...traps] of corpus) {
+    for (const text of [en, de]) {
+      const hits = inspectDraft(text);
+      assert.deepEqual(hits.map(hit => hit.kind), [kind], `valid ${kind} example`);
+      for (const { start, end } of hits) assert.ok(start >= 0 && end > start && end <= text.length);
+      positives++;
+    }
+    for (const text of traps) {
+      falsePositives += inspectDraft(text).length;
+      negatives++;
+    }
+  }
+  for (const text of [
+    'sk-proj-ThisIsAnExampleKeyForDocs1234567890', 'sk_live_REPLACE_ME_WITH_YOUR_STRIPE_KEY',
+    'I prefer a window seat and aisle seats on long flights.', 'Meine Telefonnummer habe ich schon geändert.',
+    'Pack all 24 shirts, books, and 8 boxes.', 'Tell me about e26e467a-749c-4c81-8005-f967c4f692e8.',
+    'John at the post office sent the 2026 report.', 'Keep it short. Use four points and 80 words.',
+    'Bitte den Text ins Englische übersetzen.', 'Bitte erstelle eine Tabelle meiner Ausgaben.',
+    'Use the example from ticket GH-125001.', 'Die neue Fassung auf dem Hauptzweig passt.',
+    'ISBN 9783161484100', '2026-11-26 18:31:29', 'Phone: 2026-12-26', 'my email address is private',
+  ]) { falsePositives += inspectDraft(text).length; negatives++; }
+  assert.equal(falsePositives, 0);
+  console.info(JSON.stringify({ detector: { positives, negatives, falsePositives, precision: positives / (positives + falsePositives) } }));
+});
+
+test('draft detection is bounded, skips beyond the limit and finds the first 24 items', () => {
+  assert.deepEqual(inspectDraft(' '.repeat(inspectionLimit) + token), []);
+  const entries = Array(100).fill('j.tan@paperlake-mail.com').join(' ');
+  assert.equal(inspectDraft(entries).length, 24);
+  const large = '-----BEGIN PRIVATE KEY-----\n'.repeat(640).slice(0, inspectionLimit);
+  for (let i = 0; i < 8; i++) inspectDraft(large);
+  const times = Array.from({ length: 20 }, () => {
+    const start = performance.now();
+    inspectDraft(large);
+    return performance.now() - start;
+  }).sort((a, b) => a - b);
+  console.info(JSON.stringify({ detectorBoundedNodeP95Ms: times[18] }));
+  assert.ok(times[18] < 20);
+});
+
+test('draft ranges exclude page changes and generated prefixes while keeping later user edits', () => {
+  const active = new DraftProvenance();
+  const own = { start: 0, end: token.length };
+  active.observe('', token, null, false);
+  assert.equal(active.owns(token, own), false);
+  active.observe('', token, token, false);
+  assert.equal(active.owns(token, own), true);
+  const prefix = 'About me: ' + token + '\n';
+  active.shiftPrefix(token, prefix);
+  assert.equal(active.owns(prefix + token, own), false);
+  const second = { start: prefix.length, end: prefix.length + token.length };
+  assert.equal(active.owns(prefix + token, second), true);
+  active.observe(prefix + token + 'Page:', prefix + token + 'Page:!', '!', false);
+  assert.equal(active.owns(prefix + token + 'Page:!', second), false);
+  active.observe('', token + ' ' + token, token + ' ' + token, false);
+  const replaced = '[Removed] ' + token;
+  active.replaceRange(token + ' ' + token, replaced, 0, token.length, '[Removed]', false);
+  assert.equal(active.owns(replaced, { start: 10, end: replaced.length }), true);
+  assert.equal(active.owns(replaced, { start: 0, end: 9 }), false);
+});
