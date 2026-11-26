@@ -17,7 +17,11 @@ const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '
 const exists = file => access(file).then(() => true, () => false);
 const figure = (file, caption) => `<figure><figcaption>${escape(caption)}</figcaption><a href="${escape(file)}"><img src="${escape(file)}" alt="${escape(caption)}" loading="lazy"></a></figure>`;
 const groups = new Map();
-for (const folder of ['after/owner', 'after', 'owner', 'chrome', 'chrome/owner', 'chrome/popup', 'chrome/providers', 'chrome/moments', 'chrome/guard', 'preview', 'desktop', 'gallery']) {
+const folders = ['after/owner', 'after', 'owner', 'chrome', 'chrome/owner', 'chrome/popup', 'chrome/providers',
+  'chrome/moments', 'chrome/guard', 'preview', 'desktop', 'gallery'];
+if (run === 'AT') folders.push('vault', 'en-US/owner', 'en-US/popup', 'en-US/providers',
+  'de-DE/owner', 'de-DE/popup', 'de-DE/providers', 'owner-only/owner');
+for (const folder of folders) {
   for (const name of (await readdir(join(root, folder)).catch(() => [])).filter(name => name.endsWith('.png')).sort()) {
     const label = name.replace(/^(en-US|de-DE)-(light|dark)-/u, '').replace(/-(1280|1440|360)\.png$/u, '').replace(/\.png$/u, '');
     const key = folder + '/' + label;
@@ -31,6 +35,7 @@ for (const [key, pictures] of groups) {
   const views = [];
   for (const { name, file, label } of pictures) {
     let before = join(artifacts, 'ao/after/extension/owner', name);
+    let beforeLabel = run === 'AT' ? 'AR' : run === 'AS' ? 'Before AS' : 'AO';
     if (run === 'AS') {
       if (name.includes('-popup-')) before = join(artifacts, 'aq/chrome', name);
       else if (name.includes('-as-pills-') || name.includes('-as-sharing-compact-')) {
@@ -42,11 +47,12 @@ for (const [key, pictures] of groups) {
     if (run === 'AT') {
       const oldName = name.replace(/-settings-(?:overview|backup|suggestions|export|providerMemory|unlockMethods|chatAccess)-/u, '-backup-folder-active-');
       before = join(artifacts, 'ar/chrome', key.startsWith('chrome/guard/') ? join('guard', name) : oldName);
+      if (oldName !== name) beforeLabel = 'AR · Settings with Backup expanded';
     }
     const reference = comparisons[label] ?? (run === 'AT' && label.startsWith('settings-') ? comparisons.settings : undefined);
     const referencePath = reference && join(cache, 'apple-ref', reference[1]);
     views.push(`<details><summary>${escape(name.replace(/\.png$/u, ''))}</summary><div class="board-pair">${[
-      await exists(before) ? figure(relative(root, before), run === 'AT' ? 'AR' : run === 'AS' ? 'Before AS' : 'AO') : '',
+      await exists(before) ? figure(relative(root, before), beforeLabel) : '',
       figure(file, run),
       referencePath && await exists(referencePath) ? figure(pathToFileURL(referencePath).href, reference[0] + ' · local reference') : '',
     ].join('')}</div></details>`);
