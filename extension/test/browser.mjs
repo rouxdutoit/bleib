@@ -126,7 +126,7 @@ async function sized(page, width, color) {
   await page.emulateMedia({ colorScheme: color, reducedMotion: 'reduce' });
 }
 
-async function screenshot(page, locale, color, name, selector = 'aside .card', designScope = selector) {
+async function screenshot(page, locale, color, name, selector = 'aside .chat-card', designScope = selector) {
   await mkdir(artifacts, { recursive: true });
   const original = page.viewportSize();
   try {
@@ -159,7 +159,7 @@ async function assertCompactControls(page) {
   });
   assert.deepEqual(layout, { fits: true, focus: true, motion: true });
   await page.emulateMedia({ contrast: 'more' });
-  assert.equal(await page.locator('aside .card').evaluate(node => getComputedStyle(node).backdropFilter), 'none');
+  assert.equal(await page.locator('aside .chat-card').evaluate(node => getComputedStyle(node).backdropFilter), 'none');
   await page.emulateMedia({ contrast: 'no-preference' });
   await sized(page, 360, 'light');
 }
@@ -505,7 +505,7 @@ async function shareOffer(t, locale, color) {
   const before = (await daemon.wallet.receipts()).length;
   await editor.pressSequentially(task);
   await expectPillsAfterRender(chat, t, locale);
-  const card = chat.locator('aside .card');
+  const card = chat.locator('aside .chat-card');
   if (color === 'light') {
     await card.locator('h2[aria-description]').waitFor();
     assert.equal(await card.locator('h2').getAttribute('aria-description'), t.private);

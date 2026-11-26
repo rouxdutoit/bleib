@@ -544,7 +544,9 @@ function initialize(signal: AbortSignal, muted: boolean) {
     if (event.key === 'Escape' && controls.querySelector('.save-offer, .chat-saved')) { dismissSave(page.editor); return; }
     if (event.altKey && event.shiftKey && event.key === 'ArrowDown' && (dismissOffer || privacy.visible()) && !controls.hasAttribute('data-no-room')) {
       event.preventDefault();
-      controls.querySelector<HTMLButtonElement>('button:not([hidden]):not(:disabled)')?.focus({ preventScroll: true });
+      const action = controls.querySelector<HTMLButtonElement>('.draft-warning-actions .primary, .draft-warning .pill-remove') ??
+        controls.querySelector<HTMLButtonElement>('button:not([hidden]):not(:disabled)');
+      action?.focus({ preventScroll: true });
       return;
     }
     if (['Alt', 'Control', 'Meta', 'Shift'].includes(event.key)) return;

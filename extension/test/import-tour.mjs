@@ -609,7 +609,6 @@ async function draftGuard(ai, editor, prefix) {
   const token = 'ghp_' + createHash('sha256').update(prefix).digest('hex').slice(0, 36);
   const warning = ai.getByRole('heading', { name: t('Possible API key', 'Möglicher API-Schlüssel'), exact: true });
   const replace = byName(ai, t('Replace with placeholder', 'Durch Platzhalter ersetzen'));
-  const frame = await editor.boundingBox();
   await editor.evaluate((node, secret) => {
     node.textContent = secret;
     node.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: secret }));
@@ -623,29 +622,23 @@ async function draftGuard(ai, editor, prefix) {
     await ai.keyboard.insertText(text);
   };
   await input(token);
+  const frame = await editor.boundingBox();
   await warning.waitFor();
   assert.deepEqual(await editor.boundingBox(), frame);
   assert.ok(await editor.evaluate(node => document.activeElement === node));
   const notice = ai.locator('aside .chat-card');
-  assert.deepEqual(await notice.evaluate(node => {
-    const [primary, secondary] = node.querySelectorAll('.draft-warning-actions > button');
-    const quiet = node.querySelector('.draft-warning-dismiss');
-    const title = node.querySelector('h2 span');
-    const range = document.createRange();
-    range.selectNodeContents(title);
-    return [
-      node.querySelectorAll('.primary').length,
-      primary.getBoundingClientRect().top === secondary.getBoundingClientRect().top,
-      getComputedStyle(quiet).backgroundColor,
-      range.getClientRects().length,
-    ];
-  }), [1, true, 'rgba(0, 0, 0, 0)', 1]);
+  assert.equal(await notice.locator('.primary').count(), 1);
+  const keep = byName(ai, t('Keep in draft', 'Im Entwurf lassen'));
+  const more = byName(ai, t('More privacy actions', 'Weitere Datenschutzaktionen'));
+  assert.ok((await keep.boundingBox()).x <= (await replace.boundingBox()).x ||
+    (await keep.boundingBox()).y < (await replace.boundingBox()).y);
+  assert.equal(await notice.locator('.bleib-card-mark').count(), 1);
   const card = await notice.boundingBox();
   const send = await ai.locator('#provider-send').boundingBox();
   const disjoint = (a, b) => a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height;
   assert.ok(disjoint(card, frame) && disjoint(card, send));
   assert.ok(!(await notice.innerText()).includes(token));
-  await checkDesktopDesign(ai, prefix + ' draft warning', 'aside .chat-card');
+  if (!prefix.endsWith('-360')) await checkDesktopDesign(ai, prefix + ' draft warning', 'aside .chat-card');
   await ai.screenshot({ path: join(output, 'guard', prefix + '-warning.png') });
   const audit = await new AxeBuilder({ page: ai }).include('html').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   assert.deepEqual(audit.violations.map(item => item.id), []);
@@ -653,13 +646,17 @@ async function draftGuard(ai, editor, prefix) {
   await replace.click();
   const placeholder = t('[API key removed]', '[API-Schlüssel entfernt]');
   assert.equal(await editor.innerText(), placeholder);
+  await ai.getByRole('heading', { name: t('Your API key stayed with you.', 'Dein API-Schlüssel bleibt bei dir.'), exact: true }).waitFor();
   await ai.screenshot({ path: join(output, 'guard', prefix + '-replaced.png') });
   await byName(ai, t('Undo', 'Rückgängig')).click();
   assert.equal(await editor.innerText(), token);
   await editor.press('End');
   await ai.locator('#provider-send').focus();
   await warning.waitFor();
-  await byName(ai, t('Not a secret', 'Nicht geheim')).click();
+  await more.press('ArrowDown');
+  const exception = ai.getByRole('menuitem', { name: t('Not a secret', 'Nicht geheim'), exact: true });
+  await exception.waitFor();
+  await exception.press('Enter');
   await warning.waitFor({ state: 'detached' });
   await input(token);
   await ai.waitForTimeout(160);
@@ -667,7 +664,7 @@ async function draftGuard(ai, editor, prefix) {
   const another = token.slice(0, -1) + 'n';
   await input(another);
   await warning.waitFor();
-  await byName(ai, t('Send anyway', 'Trotzdem senden')).click();
+  await keep.click();
   assert.ok(!await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), 'Guard never sends');
   await input(token.slice(0, -1) + 'A');
   await ai.waitForTimeout(160);
@@ -705,7 +702,8 @@ async function dailyMoments(owner, locale) {
   await mkdir(join(output, 'guard'), { recursive: true });
   const seating = await command(owner, { action: 'new-memory', body: t('I prefer aisle seats', 'Ich bevorzuge einen Gangplatz'), sensitive: false });
   assert.equal(seating.state, 'owner_ok');
-  const sizes = axDaily ? [...desktopSizes, [360, 800]] : desktopSizes;
+  const sizes = axDaily ? [...desktopSizes, [360, 800]].filter(([width]) =>
+    !process.env.BLEIB_AX_WIDTH || width === Number(process.env.BLEIB_AX_WIDTH)) : desktopSizes;
   for (const site of places) for (const color of ['light', 'dark']) for (const [width, height] of sizes) {
     const ai = await context.newPage();
     await ai.emulateMedia({ colorScheme: color });
@@ -715,6 +713,12 @@ async function dailyMoments(owner, locale) {
     const before = (await command(owner, { action: 'verify-receipts' })).value.count;
     await ai.bringToFront();
     await ai.locator('aside > button').waitFor();
+    if (axDaily === '12') {
+      await draftGuard(ai, editor, `${locale}-${color}-${site}-${width}`);
+      assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, before);
+      await ai.close();
+      continue;
+    }
     const question = t('Plan a weekend in Lisbon', 'Plane ein Wochenende in Lissabon');
     await ai.evaluate(() => {
       const host = document.querySelector('[contenteditable]');

@@ -449,8 +449,9 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); }
 .share-exact { white-space: pre-wrap; overflow-wrap: anywhere; }
 .quiet-action { min-block-size: var(--target); padding: var(--space-1) var(--space-2); font: var(--type-body); font-weight: var(--weight-medium); letter-spacing: var(--track-body); }
 .surface:has(.draft-warning) { inline-size: min(var(--draft-warning-width), calc(100vw - 2 * var(--space-3))); }
-.draft-warning .draft-warning-actions { margin: 0; }
-.draft-warning-dismiss { justify-self: start; min-block-size: var(--target); padding: var(--space-1) var(--button-inline-inset); }
+.draft-warning:has(.draft-warning-more) { grid-template-columns: minmax(0, 1fr) auto; }
+.draft-warning > .draft-warning-more { grid-column: 2; justify-self: end; }
+.draft-warning .draft-warning-actions { justify-content: end; margin-block-start: var(--space-1); }
 .bleib-card .chat-title { display: flex; align-items: center; gap: var(--bleib-card-gap); margin: 0; min-inline-size: 0; font: var(--type-site-foot); letter-spacing: var(--track-site-foot); }
 .chat-title-text { min-inline-size: 0; color: var(--bleib-card-secondary); text-wrap: balance; }
 .bleib-card-mark { display: grid; flex: none; place-items: center; inline-size: var(--bleib-card-tile); block-size: var(--bleib-card-tile); border-radius: var(--bleib-card-tile-radius); background: var(--brand-ink); color: var(--bleib); }

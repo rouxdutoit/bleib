@@ -2,8 +2,11 @@ import { DraftProvenance, type Span } from './draft-provenance';
 import { inspectDraft, inspectionLimit, type SecretKind } from './draft-secrets';
 import type { Reply } from './messages';
 import { draft, replaceDraftRange } from './insert';
-import { actions, button } from './ui/elements';
-import { chatPanel, completionNotice } from './ui/layout';
+import { actions, button, element, quietButton } from './ui/elements';
+import { chatPanel, notification } from './ui/layout';
+import { cardPills, pillRemove } from './ui/bleib-card';
+import { symbolPill } from './ui/forms';
+import { menuButton } from './ui/menu';
 
 const words: Record<SecretKind, [string, string, string, string]> = {
   token: ['Possible API key', 'Möglicher API-Schlüssel', 'API key', 'API-Schlüssel'],
@@ -121,17 +124,28 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
         discardNotice();
         return true;
       };
-      const skip = button(t('Send anyway', 'Trotzdem senden'), () => { dismissKind?.(); });
-      const ignore = button(t('Not a secret', 'Nicht geheim'), async () => {
+      const leave = () => { if (dismissKind?.()) editor.focus({ preventScroll: true }); };
+      const skip = quietButton(t('Keep in draft', 'Im Entwurf lassen'), leave);
+      const ignore = async () => {
         const key = digest ?? await hash(secret);
         if (!valid()) return;
         if (exceptions.size >= 64) exceptions.delete(exceptions.values().next().value!);
         exceptions.add(key);
         await request('draft-guard-exception', { digest: key }).catch(() => {});
-        if (valid()) discardNotice();
-      });
+        if (valid()) {
+          discardNotice();
+          editor.focus({ preventScroll: true });
+        }
+      };
+      const more = menuButton(t('More', 'Mehr'), [{ label: t('Not a secret', 'Nicht geheim'), run: ignore }],
+        t('More privacy actions', 'Weitere Datenschutzaktionen'), 'form');
+      more.root.classList.add('draft-warning-more');
       const replace = button(t('Replace with placeholder', 'Durch Platzhalter ersetzen'), () => {
-        if (!valid()) return;
+        if (!valid()) {
+          showing = notification(t('Your draft changed. Check it again.', 'Dein Entwurf hat sich geändert. Prüfe ihn noch einmal.'));
+          present(showing);
+          return;
+        }
         mutating = true;
         const changed = replaceDraftRange(editor, value, item.start, item.end, placeholder);
         mutating = false;
@@ -143,7 +157,8 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
         const replaced = draft(editor);
         provenance.replaceRange(value, replaced, item.start, item.end, placeholder, false);
         let undoText: string | undefined = secret;
-        const undo = button(t('Undo', 'Rückgängig'), () => {
+        const memory = symbolPill(placeholder, 'lock');
+        const undo = pillRemove(memory, t('Undo', 'Rückgängig'), () => {
           if (!undoText || !current() || signal.aborted || draft(editor) !== replaced) return;
           mutating = true;
           if (replaceDraftRange(editor, replaced, item.start, item.start + placeholder.length, undoText)) {
@@ -151,18 +166,21 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
           }
           mutating = false;
           undoText = undefined;
+          dismissKind = undefined;
           discardNotice();
         });
         clearTimeout(expireUndo);
         expireUndo = setTimeout(() => { undoText = undefined; undo.remove(); }, 10_000);
-        showing = chatPanel(t('Replaced in your draft', 'Im Entwurf ersetzt'),
-          completionNotice(t('Placeholder added', 'Platzhalter eingefügt'), ''), actions(undo));
+        dismissKind = () => { undoText = undefined; discardNotice(); return true; };
+        showing = notification(item.kind === 'token' ? t('Your API key stayed with you.', 'Dein API-Schlüssel bleibt bei dir.')
+          : t('Replaced in your draft.', 'Im Entwurf ersetzt.'), cardPills(memory));
+        showing.classList.add('draft-warning');
         present(showing);
       }, true);
-      const choices = actions(replace, skip);
+      const choices = actions(skip, replace);
       choices.classList.add('draft-warning-actions');
-      ignore.classList.add('plain', 'draft-warning-dismiss');
-      showing = chatPanel(title, choices, ignore);
+      showing = chatPanel(title, more.root,
+        element('p', t('Replace it before you send this message?', 'Möchtest du ihn vor dem Senden ersetzen?'), 'secondary'), choices);
       showing.classList.add('draft-warning');
       present(showing);
       return true;
