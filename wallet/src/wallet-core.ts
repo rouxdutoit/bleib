@@ -525,6 +525,7 @@ export class WalletCore {
       }
       const receipt = this.makeReceipt(store, agent, ask, projection, grants, now, store.lastReceipt);
       await store.commit({ receipts: [receipt], grants: this.usedGrants(grants, projection, now) });
+      if (!this.live()) return { state: 'locked' };
       return { state: 'released', receipt_id: receipt.receipt_id, content: receipt.content,
         ...(limits.length ? { constraints: limits } : {}) };
     });
@@ -1231,6 +1232,7 @@ export class WalletCore {
         await store.commit({ receipts, grants: [...grants.values()] });
         for (const key of references) this.#references.delete(key);
       }
+      if (!this.live()) return { state: 'locked' } as const;
       return { state: 'forwarded', dispatch: dispatch(payload) } as const;
     });
   }

@@ -18,6 +18,8 @@ let origin: string;
 let host: string;
 const upstreamRequests: { raw: Buffer; auth?: string; path?: string; persisted: boolean }[] = [];
 let failReceiptWrite = false;
+let expireDuringReceipt = false;
+let now = 0;
 const upstream = createServer(async (req, res) => {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -47,14 +49,16 @@ beforeAll(async () => {
   const address = upstream.address();
   if (!address || typeof address === 'string') throw new Error('Upstream did not start');
   host = `127.0.0.1:${address.port}`;
+  now = Date.now();
   daemon = await startDaemon(home, {
-    idleMs: 60_000,
+    idleMs: 60_000, now: () => now,
     routes: proxyRoutes({
       BLEIB_OPENAI_UPSTREAM: `http://${host}/v1/chat/completions`, BLEIB_OPENAI_API_KEY: 'upstream-openai-key',
       BLEIB_ANTHROPIC_UPSTREAM: `http://${host}/v1/messages`, BLEIB_ANTHROPIC_API_KEY: 'upstream-anthropic-key',
     }),
     beforeCommit(change) {
       if (failReceiptWrite && change.receipts?.length) throw new Error('simulated receipt write failure');
+      if (expireDuringReceipt && change.receipts?.length) now += 60_001;
     },
   });
   origin = daemon.origin;
@@ -190,4 +194,36 @@ it('streams Anthropic responses, binds the reference to its agent and stops on r
   expect(await response.text()).toBe('data: streamed\n\n');
   expect(upstreamRequests.at(-1)).toMatchObject({ auth: 'upstream-anthropic-key', path: '/v1/messages', persisted: true });
   expect((await daemon.wallet.receipts())[0]).toMatchObject({ model: 'observed-claude', destination_basis: 'observed' });
+});
+
+it('holds plaintext and proxy dispatch if unlock expires during receipt persistence', async () => {
+  const plain = await pair('Deadline plain fixture');
+  const routed = await pair('Deadline proxy fixture', 'openai');
+  const request = { ...preference, purpose: 'Deadline fixture' };
+  await daemon.wallet.approve(pending(await daemon.wallet.ask(plain, request)), 'once', false);
+  const before = (await daemon.wallet.verifyReceipts()).count;
+  expireDuringReceipt = true;
+  try {
+    expect(await daemon.wallet.ask(plain, request)).toEqual({ state: 'locked' });
+  } finally {
+    expireDuringReceipt = false;
+  }
+  await daemon.wallet.unlock(passphrase);
+  expect((await daemon.wallet.verifyReceipts()).count).toBe(before + 1);
+  expect(await daemon.wallet.ask(plain, request)).toMatchObject({ state: 'approval_required' });
+  await daemon.wallet.approve(pending(await daemon.wallet.ask(routed, request)), 'once', false);
+  const ready = await daemon.wallet.ask(routed, request);
+  if (ready.state !== 'proxy_ready') throw new Error('Missing reference');
+  const calls = upstreamRequests.length;
+  expireDuringReceipt = true;
+  try {
+    const response = await proxy(routed, 'observed-model', ready.reference);
+    expect(response.ok).toBe(false);
+    expect(await response.text()).not.toContain('jasmine');
+    expect(upstreamRequests).toHaveLength(calls);
+  } finally {
+    expireDuringReceipt = false;
+  }
+  await daemon.wallet.unlock(passphrase);
+  expect((await daemon.wallet.verifyReceipts()).count).toBe(before + 2);
 });
