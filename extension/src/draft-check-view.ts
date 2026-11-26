@@ -46,7 +46,7 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de', name: () 
     salt = prefs.salt;
     for (const digest of prefs.digests) exceptions.add(digest);
   }).catch(() => {});
-  let before: { text: string; selection?: Span } | undefined;
+  let before: { text: string; selection?: Span; type: string; payload: string | null } | undefined;
   let pasted: string | null = null;
   let eraseClipboard: ReturnType<typeof setTimeout>;
   let expireUndo: ReturnType<typeof setTimeout>;
@@ -85,10 +85,12 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de', name: () 
   function input(editor: HTMLElement, event: InputEvent) {
     revision++;
     if (showing?.isConnected) discardNotice();
-    if (!event.isTrusted || before === undefined || event.isComposing) { provenance.clear(); before = undefined; return; }
-    const payload = event.inputType === 'insertFromPaste' ? pasted ?? event.dataTransfer?.getData('text/plain') ?? event.data :
-      ['insertLineBreak', 'insertParagraph'].includes(event.inputType) ? '\n' : event.data;
-    provenance.observe(before.text, draft(editor), payload, event.inputType.startsWith('delete'), before.selection);
+    if (!event.isTrusted || !before || event.isComposing || event.inputType !== before.type) {
+      provenance.clear();
+      before = undefined;
+      return;
+    }
+    provenance.observe(before.text, draft(editor), before.payload, event.inputType.startsWith('delete'), before.selection);
     before = undefined;
     pasted = null;
   }
@@ -170,9 +172,14 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de', name: () 
   return { reset, check, capturePaste, input, mutating: () => mutating,
     visible: () => showing?.isConnected === true,
     dismiss: () => showing?.isConnected && dismissKind?.() === true,
-    beforeInput(editor: HTMLElement) {
+    beforeInput(editor: HTMLElement, event: InputEvent) {
       const text = draft(editor);
-      before = text.length <= inspectionLimit ? { text, selection: draftSelection(editor) } : undefined;
+      if (text.length > inspectionLimit) { before = undefined; return; }
+      const type = event.inputType;
+      // Compare the actual edit with the browser payload captured before the page edits the DOM.
+      const payload = type === 'insertFromPaste' ? pasted ?? event.dataTransfer?.getData('text/plain') ?? event.data :
+        ['insertLineBreak', 'insertParagraph'].includes(type) ? '\n' : event.data;
+      before = { text, type, payload, selection: draftSelection(editor) };
     },
     shiftPrefix: (before: string, prefix: string) => provenance.shiftPrefix(before, prefix) };
 }
