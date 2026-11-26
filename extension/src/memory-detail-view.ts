@@ -8,7 +8,7 @@ import { confirmEditedMemory } from './ui/dialog';
 import { menuButton } from './ui/menu';
 import { dialog, kindLabel, kindPill, kindSymbol, type OwnerView } from './owner-controls';
 import { kindLabels } from './owner-copy';
-import { ownerCall } from './owner-transport';
+import { desktop, ownerCall } from './owner-transport';
 import { formatDate, storedCategory, words, type MemoryDetail } from './memory-library-copy';
 
 type Updated = (id?: string) => Promise<void>;
@@ -83,6 +83,7 @@ function sharingPanel(view: OwnerView, entry: MemoryDetail, update: Updated) {
   const label = (choice: SharingChoice) => choice === 'always' ? words(language, 'Always add', 'Immer hinzufügen') :
     words(language, 'Ask each time', 'Jedes Mal fragen');
   return formGroup(title, entry.choices.map(ai => {
+    if (!FIXTURE_ORIGIN && !desktop) return [textPair(ai.name), element('span', label('ask'), 'secondary')];
     const options = (['always', 'ask'] as const).map(choice => ({
       label: label(choice), checked: ai.choice === choice, disabled: choice === 'always' && !ai.allowed,
       run: () => changeSharing(view, entry, ai.id, choice, update),

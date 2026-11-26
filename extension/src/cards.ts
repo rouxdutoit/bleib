@@ -37,7 +37,7 @@ type Choice = 'once' | 'introduce';
 type AddedDetail = { remove: (index: number) => boolean; receipt?: HTMLElement; firstMessage?: string };
 type ShareHint = { shortcut?: string; privacy?: boolean };
 
-export function shareCard(suggestions: SuggestedPill[], first: boolean, provider: string,
+export function shareCard(suggestions: SuggestedPill[], first: boolean, provider: string, canIntroduce: boolean,
   add: (indices: number[], choice: Choice) => Promise<AddedDetail | undefined>, remove: (index: number) => void, dismiss: () => void, notify: (card: HTMLElement) => void) {
   const selected = new Map(suggestions.map(item => [item.index, item]));
   const pills = cardPills();
@@ -115,7 +115,8 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
 
   function refresh() {
     const items = [...selected.values()];
-    const canAlways = first && items.length > 0 && items.every(item => !item.privateDetail && item.detail);
+    const showExact = (first || !canIntroduce) && items.length > 0 && items.every(item => !item.privateDetail && item.detail);
+    const canAlways = canIntroduce && showExact;
     if (!canAlways) alwaysStep = false;
     always.hidden = back.hidden = !alwaysStep;
     more.root.hidden = !canAlways || alwaysStep;
@@ -123,11 +124,11 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     justOnce.hidden = !first || alwaysStep;
     control.hidden = first;
     justOnce.disabled = control.disabled = !items.length;
-    scope.hidden = !canAlways;
+    scope.hidden = !showExact;
     scope.textContent = alwaysStep ? copy.ordinaryScope(provider) : copy.exactFor(provider);
     caption.textContent = alwaysStep ? copy.alwaysFor(provider).slice(0, -1).trimEnd() : copy.shareTitle;
-    exact.hidden = !canAlways;
-    exact.textContent = canAlways ? `${copy.aboutMe}: ${items.map(item => item.detail).join(' · ')}` : '';
+    exact.hidden = !showExact;
+    exact.textContent = showExact ? `${copy.aboutMe}: ${items.map(item => item.detail).join(' · ')}` : '';
   }
 
   for (const item of suggestions) {

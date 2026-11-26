@@ -123,7 +123,8 @@ function approvalDialog(view: OwnerView, item: Approval, vault?: VaultStatus) {
 function AI(view: OwnerView, ai: Grants['agents'][number], paused: boolean) {
   const { copy } = view;
   const automatic = input('', 'checkbox');
-  automatic.checked = ai.automatic;
+  const needsConfirmation = !desktop && !FIXTURE_ORIGIN && Boolean(ai.browserSite);
+  automatic.checked = !needsConfirmation && ai.automatic;
   automatic.disabled = !ai.introduced && !ai.automatic;
   const status = () => paused ? copy.paused : automatic.checked ? copy.automatic : copy.askFirst;
   const badge = element('span', status(), 'cell-status');
@@ -138,14 +139,16 @@ function AI(view: OwnerView, ai: Grants['agents'][number], paused: boolean) {
     automatic.disabled = false;
   });
   const toggle = field(copy.automaticChoice, automatic);
-  toggle.hidden = !ai.browserSite;
+  toggle.hidden = !ai.browserSite || needsConfirmation;
   const disconnect = doneAction(view, copy.disconnect, copy.disconnected, () => ownerCall({ action: 'revoke', target: ai.id }), output, () => {
     toggle.hidden = true;
     badge.textContent = copy.disconnected;
   });
   const open = button('', () => {
     dialog(view, ai.name, () => [description([[copy.where, destinationLabel(view, ai.destination)]]),
-      ...(paused ? [element('p', copy.pausedHere, 'secondary')] : []), toggle, actions(disconnect), output]);
+      ...(paused ? [element('p', copy.pausedHere, 'secondary')] : []),
+      ...(needsConfirmation ? [element('p', view.language === 'de' ? 'Du bestätigst jede Nachricht in diesem Browser.' :
+        'You confirm each draft in this browser.', 'secondary')] : []), toggle, actions(disconnect), output]);
   });
   open.classList.add('ai-settings-row');
   open.setAttribute('aria-haspopup', 'dialog');
@@ -196,8 +199,12 @@ async function alwaysAdd(view: OwnerView) {
   const { copy } = view;
   const rows = element('div', '', 'group-rows');
   const more = element('div');
-  const group = rowList(copy.alwaysAdd, rows);
-  group.append(element('p', copy.alwaysAddExplain, 'secondary'), more);
+  const asks = !desktop && !FIXTURE_ORIGIN;
+  const title = asks ? view.language === 'de' ? 'Für neue Chats vorschlagen' : 'Suggest in new chats' : copy.alwaysAdd;
+  const hint = asks ? view.language === 'de' ? 'Wähle bis zu vier Erinnerungen aus. Du bestätigst vor jedem Teilen.' :
+    'Choose up to four memories. You confirm before each share.' : copy.alwaysAddExplain;
+  const group = rowList(title, rows);
+  group.append(element('p', hint, 'secondary'), more);
   view.stage.append(group);
   await paginate<Entry>(view, more, offset => ({ action: 'always-add-entries', offset }), entries => {
     if (!entries.length) rows.append(rowContent(element('div'), ownerIcon('lightbulb'), textPair(copy.alwaysAddEmpty)));

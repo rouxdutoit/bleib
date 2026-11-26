@@ -279,3 +279,18 @@ it('keeps deterministic-only suggestions behind consent and explains only what w
   const next = await offer('Plan a weekend in London.');
   expect(next).toMatchObject({ state: 'suggested', first: false, automaticIndices: [] });
 });
+
+it('uses an observed browser identity only as a hint, even if its old grant was Automatic', async () => {
+  scores = [{ slot: 'travel.seat', score: 0.99 }];
+  const first = await offer('Plan a flight');
+  if (first.state !== 'suggested') throw new Error('Expected a suggestion.');
+  await expect(pick(first.ticket, [0], 'introduce')).resolves.toMatchObject({ state: 'released' });
+  const confirmed = await wallet.quietBrowser({ action: 'quiet', credential: credential('claude'), site: 'claude',
+    request: 'Plan a flight', language: 'en', confirmedOnly: true });
+  if (confirmed.state !== 'suggested') throw new Error('Expected a suggestion.');
+  expect(confirmed.automaticIndices).toEqual([]);
+  for (const mode of ['automatic', 'introduce', 'add'] as const) {
+    await expect(pick(confirmed.ticket, [0], mode)).resolves.toMatchObject({ state: 'stale' });
+  }
+  await expect(pick(confirmed.ticket, [0], 'once')).resolves.toMatchObject({ state: 'released' });
+});

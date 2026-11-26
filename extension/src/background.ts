@@ -191,7 +191,9 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
         ? walletRequest({ action: 'undo-save', id: message.id, ticket: message.ticket }, target) : reply('stale');
     case 'quiet-fill': {
       if (typeof message.request !== 'string' || !await activeChat(target, 'chat-check', { draft: message.request })) return reply('changed');
-      const result = await walletRequest({ action: 'quiet', request: message.request, language: message.language, offer: true }, target);
+      // Provider-rendered account and workspace labels are hints, not authenticated identities.
+      const result = await walletRequest({ action: 'quiet', request: message.request, language: message.language, offer: true,
+        ...(!FIXTURE_ORIGIN && { confirmedOnly: true }) }, target);
       if (result.ticket) remember(result.ticket, target, message.request);
       return result;
     }

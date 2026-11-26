@@ -285,8 +285,8 @@ function initialize(signal: AbortSignal, muted: boolean) {
       await offerChoice(route.site, editor, original, at, recipient, result);
       if (tour.practice()) {
         controls.querySelector('.chat-card')?.append(element('p', language === 'de'
-          ? '„Hinzufügen“ gilt einmal. Mit „Immer hinzufügen“ merkst du dir die Auswahl für diese KI.'
-          : 'Add is for this message. Always add remembers your choice for this AI.', 'secondary'), actions(tour.skip()));
+          ? '„Hinzufügen“ gilt für diese Nachricht.'
+          : 'Add is for this message.', 'secondary'), actions(tour.skip()));
       }
     } else if (['locked', 'backup_required', 'storage_lost', 'storage_full'].includes(result.state)) {
       show(statusText(result.state), button(copy.wallet, async () => { await request('wallet'); }));
@@ -354,7 +354,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
     const firstMessage = result.first ? language === 'de'
       ? `${providers[site].name} weiß jetzt genau genug.`
       : `${providers[site].name} knows just enough. Nothing more.` : undefined;
-    const offer = shareCard(pills, Boolean(result.first), providers[site].name, async (include, mode) => {
+    const offer = shareCard(pills, Boolean(result.first), providers[site].name, Boolean(FIXTURE_ORIGIN), async (include, mode) => {
       const outcome = await release(include, mode);
       if (!outcome) return;
       if (outcome.state === 'approval_required' && outcome.grant_request_id) {
