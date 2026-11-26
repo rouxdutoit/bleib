@@ -29,17 +29,19 @@ const canonicalText = (text: string) => text.normalize('NFKC').trim().toLowerCas
 const reference = /(?:https?:\/\/|ssh:\/\/|git@|\b(?:localhost|[\w-]{1,63}\.[a-z]{2,24}|(?:\d{1,3}\.){3}\d{1,3})\b|(?:^|[\s(\x60])(?:[A-Za-z]:[\\/]|[~.]?\/|[\w.-]+\/[\w.-]+))/iu;
 const command = /(?:^|[\s\x60])(?:npm|pnpm|yarn|bun|make|cargo|gradle|mvn|just|git|docker|pytest|uv|go|dotnet)\s+(?:--?\S+\s+)*(?:run|test|build|check|lint|typecheck|status|compose|verify|package|read-tree)\b|\b(?:pytest|cargo test|make test)\b/iu;
 const markers = /<!--\s*bleib:(?:start|end)\b/iu;
-const secretBlock = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/giu;
+const privateKeyHeader = /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/iu;
+const secretBlock = /-----BEGIN ([A-Z ]*PRIVATE KEY(?: BLOCK)?)-----[\s\S]*?(?:-----END \1-----|$)/giu;
 
 export function normalizeRuleScope(project: RuleScope): RuleScope {
   const value = project.value.normalize('NFC').trim();
+  if (ruleFlag(value.normalize('NFKC'), true) === 'secret') throw new Error('Remove secrets from the project scope.');
   if (project.kind === 'workspace') {
     if (!/^[\p{L}\p{N}][\p{L}\p{N} _.:-]{0,99}$/u.test(value)) throw new Error('Use a workspace name without a path.');
     return { ...project, value };
   }
   if (project.kind === 'folder') {
     const path = value.replaceAll('\\', '/').replace(/\/+$/u, '');
-    if (!/^(?:\/|[a-z]:\/).+/iu.test(path) || /(?:^|\/)\.{1,2}(?:\/|$)/u.test(path) || inspectDraft(path).some(f => ['token', 'password', 'key'].includes(f.kind))) {
+    if (!/^(?:\/|[a-z]:\/).+/iu.test(path) || /(?:^|\/)\.{1,2}(?:\/|$)/u.test(path)) {
       throw new Error('Enter an absolute project folder.');
     }
     return { ...project, value: path.replace(/^[A-Z]:/u, prefix => prefix.toLowerCase()) };
@@ -62,7 +64,8 @@ export function ruleScopeKey(project: RuleScope) {
 
 export function ruleFlag(text: string, scoped: boolean): RuleRow['flag'] {
   if (inspectDraft(text).some(item => ['token', 'password', 'key'].includes(item.kind)) ||
-      /\b(?:api[_ -]?key|access[_ -]?token|client[_ -]?secret|passphrase|password|passwort)\s*[:=]\s*\S+|-----BEGIN [A-Z ]*PRIVATE KEY-----/iu.test(text)) return 'secret';
+      /\b(?:api[_ -]?key|access[_ -]?token|client[_ -]?secret|passphrase|password|passwort)\s*[:=]\s*\S+/iu.test(text) ||
+      privateKeyHeader.test(text)) return 'secret';
   if (!scoped && command.test(text)) return 'project';
   if (reference.test(text) || inspectDraft(text).length) return 'reference';
 }

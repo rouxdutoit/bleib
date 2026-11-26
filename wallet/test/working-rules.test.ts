@@ -26,6 +26,31 @@ it('reviews working rules from the founder files without preserving secret value
   expect(hosts.map(item => item.flag)).toEqual(['reference', 'reference']);
 });
 
+it('redacts armored private keys before splitting Markdown into review rows', async () => {
+  const header = '-----BEGIN PGP PRIVATE KEY BLOCK-----';
+  const payload = 'Fictional base64-looking key data used only in this test';
+  const input = `Keep responses short.\n${header}\n${payload}\n-----END PGP PRIVATE KEY BLOCK-----\nUse local fixtures.`;
+  const rows = await importRuleRows('AGENTS.md', input);
+  expect(rows.map(({ text, flag }) => [text, flag])).toEqual([
+    ['Keep responses short.', undefined], ['', 'secret'], ['Use local fixtures.', undefined],
+  ]);
+  const incomplete = await importRuleRows('AGENTS.md', `${header}\n${payload}`);
+  expect(incomplete).toMatchObject([{ text: '', flag: 'secret' }]);
+  expect(() => parsePersonalRule(header, { target: 'all' })).toThrow(/secret/u);
+});
+
+it('refuses credentials in project names and remote path segments', async () => {
+  const token = 'ghp_' + 'M7K4dfT9nYaqE3bH8Xrv6Q2C5Pnm0uLAZ18s';
+  for (const project of [
+    { kind: 'workspace', value: token },
+    { kind: 'folder', value: '/local/' + token },
+    { kind: 'remote', value: 'https://git.example.org/' + token + '/pilot' },
+  ] as const) {
+    expect(() => normalizeRuleScope(project)).toThrow(/secrets/u);
+    await expect(importRuleRows('AGENTS.md', 'Use short sentences.', project)).rejects.toThrow(/secrets/u);
+  }
+});
+
 it('selects exact project and audience, deduplicates and reports personal overrides within the byte cap', async () => {
   const project = { kind: 'remote', value: 'git@github.com:bleib/test.git' } as const;
   const rules = await importRuleRows('bleib-rules.json', JSON.stringify({
