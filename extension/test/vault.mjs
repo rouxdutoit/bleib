@@ -704,6 +704,7 @@ async function passkeyOwnerActions(flow) {
   cases += 2;
 
   const recipient = (await rawRoot(page)).recipient;
+  await page.getByRole('button', { name: 'Back to Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Delete everything', exact: true }).click();
   const erase = page.getByRole('alertdialog');
   await erase.getByLabel('Type DELETE EVERYTHING', { exact: true }).fill('DELETE EVERYTHING');
