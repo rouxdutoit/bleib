@@ -572,7 +572,7 @@ async function firefoxTour() {
     await toggle.waitFor();
     assert.equal(await toggle.getAttribute('aria-checked'), 'true');
     await toggle.click();
-    await byName(ai, 'Off').waitFor();
+    await ai.locator('.tour-card').getByRole('status').filter({ hasText: 'Off' }).waitFor();
     await audit();
     await byName(ai, 'Continue').click();
     if (index === 0) {

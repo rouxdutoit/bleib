@@ -832,9 +832,15 @@ async function pauseAndWithdraw(t, options) {
   await options.bringToFront();
   await allow.click();
   await options.getByRole('button', { name: t.withdraw, exact: true }).waitFor();
+  await options.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts())
+    .some(script => script.id === 'bleib-providers'));
   assert.equal(await open[0].locator('html > div').count(), 0);
+  await memory.bringToFront();
   await memory.reload();
-  await memory.getByRole('heading', { name: t.guide('Claude'), exact: true }).waitFor();
+  await memory.getByRole('heading', { name: t.guide('Claude'), exact: true }).waitFor().catch(async error => {
+    throw new Error('Memory guide after granting access again: ' + await memory.locator('aside').allTextContents(),
+      { cause: error });
+  });
   assert.equal(await memory.getByRole('button', { name: t.import }).count(), 0);
   await Promise.all([...open, memory, inFlight].map(page => page.close()));
   await daemon.wallet.unlock(passphrase);
