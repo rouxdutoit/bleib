@@ -12,6 +12,7 @@ import { automaticFolder, checkFreshGrants, checkLowEndDetector, checkNativeSite
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { checkChatSheet } from './chrome-av.mjs';
 import { checkStableAutomatic } from './chrome-fin4.mjs';
+import { checkWorkingRules } from './chrome-dev.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/av/chrome'));
@@ -96,9 +97,14 @@ async function appCommand(owner, locale, id, prefix) {
   for (const [name, app] of apps) {
     await group.getByRole('button', { name, exact: true }).click();
     const sheet = owner.getByRole('dialog', { name, exact: true });
-    assert.equal(await sheet.locator('[data-copy-command]').textContent(),
+    assert.equal(await sheet.locator('[data-copy-command]').first().textContent(),
       `npx @bleib/wallet connect ${app} --browser chrome --extension-id ${id}`);
-    assert.equal(await sheet.getByText('Pilot', { exact: true }).count(), 1);
+    assert.equal(await sheet.getByText('Pilot', { exact: true }).count(), app === 'claude-desktop' ? 1 : 2);
+    if (app !== 'claude-desktop') {
+      assert.equal(await sheet.locator('[data-rule-sync] [data-copy-command]').textContent(),
+        `npx @bleib/wallet sync ${app} --browser chrome`);
+      if (app === 'claude-code') await ownerPictures(owner, prefix, 'working-rules-connect');
+    }
     if (app === 'claude-desktop') {
       await ownerPictures(owner, prefix, 'connect-app');
       await checkDesktopDesign(owner, 'Connect an app ' + locale);
@@ -332,6 +338,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await sitePanel.close();
     await libraryRepairs(owner, locale, prefix);
     await checkChatSheet(owner, locale, state => ownerPictures(owner, prefix, state));
+    await checkWorkingRules(owner, locale, state => ownerPictures(owner, prefix, state));
     console.log(JSON.stringify({ locale, color, popupInteractiveMs: active.interactive, lockedPopupInteractiveMs: locked.interactive }));
     console.log(JSON.stringify({ browser: version.product, locale, color, popup: opened.metrics, install: true, passkey: true }));
   } finally { await browser.close(); }

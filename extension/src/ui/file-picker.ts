@@ -1,6 +1,18 @@
 import { drawTick } from './icons';
 import { button, element } from './elements';
 
+export function acceptFileDrop(root: HTMLElement, receive: (file: File) => void, allowed = () => true) {
+  root.addEventListener('dragover', event => {
+    if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+  });
+  root.addEventListener('drop', event => {
+    const files = event.dataTransfer?.files;
+    if (!event.isTrusted || !files?.length) return;
+    event.preventDefault();
+    if (allowed() && files.length === 1 && files[0]) receive(files[0]);
+  });
+}
+
 export function filePicker(label: string, accept: string, changed?: () => void, dropHint?: string) {
   const root = element('div', '', 'file-picker');
   const input = element('input');
@@ -17,18 +29,11 @@ export function filePicker(label: string, accept: string, changed?: () => void, 
     changed?.();
   }
   input.addEventListener('change', () => { dropped = undefined; update(); });
-  root.addEventListener('dragover', event => {
-    if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
-  });
-  root.addEventListener('drop', event => {
-    const files = event.dataTransfer?.files;
-    if (!event.isTrusted || !files?.length || choose.disabled) return;
-    event.preventDefault();
-    if (files.length !== 1) return;
-    dropped = files[0];
+  acceptFileDrop(root, file => {
+    dropped = file;
     input.value = '';
     update();
-  });
+  }, () => !choose.disabled);
   root.append(choose, input, ...(dropHint ? [element('p', dropHint, 'secondary')] : []), selection);
   return {
     root, choose,

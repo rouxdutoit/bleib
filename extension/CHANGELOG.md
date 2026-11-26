@@ -6,4 +6,6 @@ First browser pilot build for Chrome and Firefox. Set up an encrypted wallet, br
 
 Choose Always add for everyday details you want bleib to add while you stay in the same account and workspace. Switching accounts asks again. Private details always ask.
 
+Keep working rules in your bleib and share them with approved apps. Bring in your existing instructions, review a team rule pack, or choose to write approved rules to a local tool file.
+
 The project uses `0.9.x` for pilot builds. Bump the patch version in `extension/package.json` and its lockfile on each distributed update, and add an entry here. Both manifests and archive names take the version from `extension/package.json`. Use `1.0.0` for the first public release after acceptance, and keep store versions increasing.

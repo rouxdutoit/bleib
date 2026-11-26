@@ -16,6 +16,7 @@ const kindLabels = {
   relationships: ['People', 'Menschen', 'person'],
   schedule: ['Schedule', 'Termine', 'schedule'],
   work: ['Work', 'Beruf', 'work'],
+  'working-rules': ['Working rules', 'Arbeitsregeln', 'checklist'],
 } satisfies Record<string, Detail>;
 
 const diets = [

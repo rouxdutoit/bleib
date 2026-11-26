@@ -259,7 +259,9 @@ function receiptCard(view: OwnerView, entry: ActivityReceipt) {
   withheld.append(label, stayed);
   const automatic = entry.browser_share_mode === 'automatic' && entry.browser_account_hint;
   const account: [string, string][] = automatic ? [[language === 'de' ? 'Kontohinweis' : 'Account hint', automatic.slice(0, 8)]] : [];
-  const fields = formGroup(copy.receipts, ([[copy.where, where], [copy.when, date], [copy.why, entry.purpose], ...account] as const)
+  const working: [string, string][] = entry.working_rules ? [[language === 'de' ? 'Arbeitsregeln' : 'Working rules', String(entry.working_rules.count)],
+    ...(entry.working_rules.project ? [[language === 'de' ? 'Projekt' : 'Project', entry.working_rules.project] as [string, string]] : [])] : [];
+  const fields = formGroup(copy.receipts, ([[copy.where, where], [copy.when, date], [copy.why, entry.purpose], ...account, ...working] as const)
     .map(([label, value]) => [textPair(label), element('span', value, 'secondary')]));
   const disclosed = entry.insertion === 'unconfirmed' ?
     (language === 'de' ? 'Einfügen nicht bestätigt' : 'Insertion not confirmed') : automatic

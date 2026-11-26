@@ -13,6 +13,7 @@ import { approvalCard } from './owner-sharing';
 import { menuButton } from './ui/menu';
 import { reviewQueue, type QueueItem } from './ui/review-queue';
 import { endSession, ownerCall } from './owner-transport';
+import { importRuleTitle, importWorkingRulesView, type WorkingImportReview } from './working-rule-view';
 
 export function deleteEverything(view: OwnerView, vault?: VaultStatus) {
   const { copy } = view;
@@ -59,6 +60,7 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
     { label: t('Bring from an AI…', 'Von einer KI mitnehmen …'), run: () => { importPicker(view); } },
     { label: copy.importExport, run: () => importDialog(view) },
     { label: copy.pasteMemory, run: () => pasteMemory(view) },
+    { label: importRuleTitle(view), run: () => importWorkingRulesView(view) },
   ], 'Import', 'form');
   stage.querySelector('.owner-toolbar')?.append(controls.root);
   const pending = element('div');
@@ -68,8 +70,9 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
   stage.append(assistActions, queue.root, pending, assistance);
   const result = await ownerCall({ action: 'review-seen' });
   if (!stage.isConnected || !view.report(result)) return;
-  const [approvals, proposals] = await Promise.all([
+  const [approvals, proposals, ruleImports] = await Promise.all([
     ownerCall({ action: 'approvals', offset: 0 }), ownerCall({ action: 'proposals', offset: 0 }),
+    ownerCall({ action: 'working-rules-pending' }),
     pendingImportReviews(view, pending),
   ]);
   if (!stage.isConnected || !view.report(approvals) || !view.report(proposals)) return;
@@ -80,6 +83,13 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
   const requested = (approvals.value as Page<Approval>).items.map(item =>
     describe(copy.approvals, approvalCard(view, item, vault)));
   const imported = [...pending.children].map(card => describe(t('Sensitive imports', 'Private Importe'), card as HTMLElement));
+  const workingImports = (ruleImports.state === 'owner_ok' ? ruleImports.value as WorkingImportReview[] : []).map(plan => {
+    const title = t('Working rules', 'Arbeitsregeln');
+    const card = element('div', '', 'stack');
+    card.append(element('h2', title), element('p', plan.name, 'secondary'),
+      actions(button(t('Review rules', 'Regeln prüfen'), () => importWorkingRulesView(view, plan), true)));
+    return describe(title, card);
+  });
   const proposalRow = (item: Proposal): QueueItem => ({
     group: t('Other suggestions', 'Weitere Vorschläge'), title: item.content, detail: item.agent, view: proposalCard(view, item),
     icon: () => providerIcon(item.agent),
@@ -110,7 +120,7 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
     ]));
     assistActions.replaceChildren(...assistance.querySelectorAll<HTMLElement>(':scope > .actions > button'));
     more.hidden = nextApproval === null && nextProposal === null;
-    queue.update([...requested, ...imported,
+    queue.update([...requested, ...imported, ...workingImports,
       ...extras.conflict!.map(card => describe(t('Contradictions', 'Widersprüche'), card)),
       ...extras.duplicate!.map(card => describe(t('Duplicates', 'Doppelte Erinnerungen'), card)),
       ...extras.stale!.map(card => describe(t('Check if still current', 'Auf Aktualität prüfen'), card)),

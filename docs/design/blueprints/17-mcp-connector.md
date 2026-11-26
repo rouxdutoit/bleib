@@ -9,3 +9,11 @@ Use the bleib toolbar button for attention, the existing popup for a quick view,
 - Reuse the existing BleibCard, pills, buttons, rows, status and dialog. No new primitive or token is needed. Verify keyboard dismissal, focus, and legibility in the popup and owner sheet in English and German.
 
 [Architecture and trust boundary](../../architecture/mcp.md)
+
+## Working rules
+
+Use the Passwords detail layout in [Your bleib](02-your-bleib.md) for rules, the grouped file-review sheet in [Import](08-first-run-import.md), and the existing exact-consent sheet for coding apps and local file changes.
+
+- Show **How AIs should work with me** as its own category pill. Use the existing Edit action for a personal rule. The form contains its text, a pop-up for who gets it, and an optional project. Pack detail shows the publisher, name, version and enabled switch. It explains when a personal rule takes precedence.
+- Put **Import working rules…** in Review’s Import menu and in Tell bleib’s More menu. Accept a single supported file dropped onto the sheet. Use the same labeled file picker for keyboard users. The review preselects ordinary rules, shows scope and source, flags paths and hosts, and shows a hidden-value row for rejected secrets. Cancel and Save to bleib are the only confirmation actions. Use the existing import Undo notification.
+- In the app setup sheet show automatic delivery after approval and offer the local file sync command as a second copyable Pilot pill. The approval sheet shows the exact rules, app and project. File changes use Allow Once. Activity shows the tool, project and count.

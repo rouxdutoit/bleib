@@ -10,12 +10,13 @@ import { dialog, kindLabel, kindPill, kindSymbol, type OwnerView } from './owner
 import { kindLabels } from './owner-copy';
 import { desktop, ownerCall } from './owner-transport';
 import { formatDate, storedCategory, words, type MemoryDetail } from './memory-library-copy';
+import { editWorkingRule, workingRuleDetails } from './working-rule-view';
 
 type Updated = (id?: string) => Promise<void>;
 type EditValues = { title: string; body: string; category: MemoryCategory; sensitive: boolean; ownerOnly?: boolean };
 
 export function categoryMenu(view: OwnerView, current: MemoryCategory, change: (category: MemoryCategory) => void | Promise<void>) {
-  const menu = menuButton(kindLabel(view, current), (Object.keys(kindLabels) as MemoryCategory[]).map(category => ({
+  const menu = menuButton(kindLabel(view, current), (Object.keys(kindLabels) as MemoryCategory[]).filter(category => category !== 'working-rules').map(category => ({
     label: kindLabel(view, category), checked: category === current, run: () => change(category),
   })), view.copy.kind + ', ' + kindLabel(view, current));
   menu.trigger.classList.add('category-pill');
@@ -144,10 +145,19 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
   let confirmation: Promise<boolean> | undefined;
   const read = () => {
     beforeLeave = undefined;
-    tools.replaceChildren(backButton, editButton);
+    tools.replaceChildren(backButton, ...(!entry.workingRule?.pack ? [editButton] : []));
+    if (entry.workingRule) {
+      root.replaceChildren(titleRow, workingRuleDetails(view, entry, update), historyPanel(view, entry, receipts),
+        ...(!entry.workingRule.pack ? [actions(discard)] : []));
+      return;
+    }
     root.replaceChildren(titleRow, info, sharingPanel(view, entry, update), historyPanel(view, entry, receipts), output);
   };
   const edit = () => {
+    if (entry.workingRule) {
+      if (!entry.workingRule.pack) editWorkingRule(view, entry, update);
+      return;
+    }
     if (beforeLeave) return;
     const values = valuesOf(entry);
     const body = element('textarea', entry.body);

@@ -182,7 +182,11 @@ function displayStates() {
     badge: 'Pilot', copy: text('Copy command', 'Befehl kopieren'), copied: text('Copied', 'Kopiert'),
     failed: text('Couldn’t copy the command.', 'Befehl konnte nicht kopiert werden.'),
   });
-  return [toolbar, backDemo, appCommand, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), banner, recipient, receipt, pair,
+  const syncCommand = copyPill('npx @bleib/wallet sync claude-code --browser chrome', {
+    badge: 'Pilot', copy: text('Copy sync command', 'Abgleichbefehl kopieren'), copied: text('Copied', 'Kopiert'),
+    failed: text('Couldn’t copy the command.', 'Befehl konnte nicht kopiert werden.'),
+  });
+  return [toolbar, backDemo, appCommand, syncCommand, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), banner, recipient, receipt, pair,
     emptyState(text('No matching memories.', 'Keine passenden Erinnerungen.')),
     inlineProgress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
   ];

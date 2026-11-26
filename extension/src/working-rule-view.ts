@@ -1,0 +1,165 @@
+import { isRuleFile, ruleFileLimit, type RuleFields, type RuleMeta, type RuleRow } from '../../wallet/src/working-rules';
+import { dialog, doneAction, kindPill, type OwnerView } from './owner-controls';
+import type { MemoryDetail } from './memory-library-copy';
+import { ownerCall } from './owner-transport';
+import { actions, button, element } from './ui/elements';
+import { alert, field, input, select, switchField, symbolPill } from './ui/forms';
+import { filePicker } from './ui/file-picker';
+import { cardPills, pillRemove } from './ui/bleib-card';
+import { formGroup, listRows, notification, rowContent, rowList, textPair } from './ui/layout';
+
+const wording = (view: OwnerView) => (en: string, de: string) => view.language === 'de' ? de : en;
+export const workingRuleTitle = (view: OwnerView) => wording(view)('How AIs should work with me', 'Wie KIs mit mir arbeiten sollen');
+export const importRuleTitle = (view: OwnerView) => wording(view)('Import working rules…', 'Arbeitsregeln importieren …');
+
+function targetName(view: OwnerView, target: RuleMeta['target']) {
+  const t = wording(view);
+  return { all: t('All tools', 'Alle Programme'), coding: t('Coding tools', 'Programme zum Programmieren'), chat: t('Chat AIs', 'Chat-KIs') }[target];
+}
+
+function projectFields(view: OwnerView, value?: RuleMeta['project']) {
+  const t = wording(view);
+  const kind = select([['folder', t('Folder', 'Ordner')], ['remote', t('Git remote', 'Git-Adresse')],
+    ['workspace', t('Workspace', 'Arbeitsbereich')]], value?.kind ?? 'folder');
+  const address = input(value?.value ?? '', 'text', 350);
+  const read = () => address.value.trim() ? { kind: kind.value as NonNullable<RuleFields['project']>['kind'], value: address.value.trim() } : undefined;
+  return { read, controls: [field(t('Project type', 'Projektart'), kind), field(t('Project (optional)', 'Projekt (freiwillig)'), address)] };
+}
+
+export function editWorkingRule(view: OwnerView, entry: MemoryDetail | undefined, updated: (id?: string) => void | Promise<void>) {
+  const t = wording(view);
+  dialog(view, entry ? t('Edit working rule', 'Arbeitsregel bearbeiten') : t('Add a working rule', 'Arbeitsregel hinzufügen'), shell => {
+    const text = element('textarea', entry?.body ?? '');
+    text.rows = 4;
+    text.maxLength = 500;
+    text.autofocus = true;
+    const target = select((['all', 'coding', 'chat'] as const).map(value => [value, targetName(view, value)]), entry?.workingRule?.target ?? 'all');
+    const project = projectFields(view, entry?.workingRule?.project);
+    const output = alert();
+    const keep = button(view.copy.save, async () => {
+      if (!text.value.trim()) { output.textContent = t('Write a rule first.', 'Schreib zuerst eine Regel.'); return; }
+      keep.disabled = true;
+      try {
+        const result = await ownerCall({ action: 'working-rule-save', id: entry?.id, version: entry?.version, text: text.value,
+          fields: { target: target.value as RuleFields['target'], project: project.read(), topic: entry?.workingRule?.topic } });
+        if (!view.report(result, output)) return;
+        shell.close();
+        await updated((result.value as { id: string }).id);
+      } finally { keep.disabled = false; }
+    }, true);
+    const cancel = button(view.copy.cancel, () => shell.close());
+    return { body: [field(t('Rule', 'Regel'), text), field(t('Applies to', 'Gilt für'), target), ...project.controls, output], primary: keep, cancel };
+  });
+}
+
+export function workingRuleDetails(view: OwnerView, entry: MemoryDetail, updated: (id?: string) => void | Promise<void>) {
+  const rule = entry.workingRule!;
+  const t = wording(view);
+  const output = alert();
+  const enabled = input('', 'checkbox');
+  enabled.checked = !rule.disabled;
+  enabled.addEventListener('change', async event => {
+    if (!event.isTrusted) return;
+    enabled.disabled = true;
+    const result = await ownerCall({ action: 'working-rule-enabled', id: entry.id, version: entry.version, enabled: enabled.checked });
+    if (view.report(result, output)) await updated(entry.id);
+    else enabled.checked = !enabled.checked;
+    enabled.disabled = false;
+  });
+  const library = formGroup(workingRuleTitle(view), [
+    [textPair(t('Applies to', 'Gilt für')), element('span', targetName(view, rule.target), 'secondary')],
+    [textPair(t('Project', 'Projekt')), element('span', rule.project?.value ?? t('All projects', 'Alle Projekte'), 'secondary')],
+    ...(rule.pack ? [[textPair(t('Source', 'Herkunft')),
+      element('span', t('Team', 'Team') + ' · ' + rule.pack.publisher + ' · ' + rule.pack.name + ' · v' + rule.pack.revision, 'secondary')] as const] : []),
+    [textPair(t('Enabled', 'Aktiv')), switchField(t('Enabled', 'Aktiv'), enabled, false)],
+  ]);
+  if (entry.workingConflict) library.append(element('p', t('Your personal rule takes precedence.', 'Deine persönliche Regel hat Vorrang.'), 'secondary'));
+  if (entry.privateEntry) library.append(element('p', t('Private. bleib asks before sharing.', 'Privat. bleib fragt vor dem Teilen.'), 'secondary'));
+  library.append(output);
+  return library;
+}
+
+export type WorkingImportReview = { name: string; token: string; rows: RuleRow[] };
+
+function ruleReview(view: OwnerView, plan: WorkingImportReview, host: HTMLElement, footer: HTMLElement, shell: HTMLDialogElement, changed: () => void) {
+  const t = wording(view);
+  const selected = new Set<number>();
+  const list = listRows();
+  list.classList.add('text-rows');
+  const output = alert();
+  const keep = doneAction(view, t('Save to bleib', 'In bleib speichern'), view.copy.saved, async () =>
+    ownerCall({ action: 'working-rules-import', token: plan.token, selected: [...selected] }), output, result => {
+    const { count, id, canUndo } = result.value as { count: number; id: string; canUndo: boolean };
+    changed();
+    const summary = symbolPill(t(`${count} working rules`, `${count} Arbeitsregeln`));
+    if (canUndo) pillRemove(summary, view.copy.undoImport, async () => {
+      if (!view.report(await ownerCall({ action: 'undo-import', id }), output)) return;
+      host.replaceChildren(notification(view.copy.importUndone), output);
+      changed();
+    });
+    const card = notification(view.copy.saved, cardPills(summary));
+    card.tabIndex = -1;
+    host.replaceChildren(card, output);
+    footer.replaceChildren(button(t('Done', 'Fertig'), () => shell.close(), true));
+    card.focus();
+  });
+  for (const [index, rule] of plan.rows.entries()) {
+    const check = input('', 'checkbox');
+    check.disabled = rule.flag === 'secret' || rule.flag === 'project';
+    check.checked = !rule.flag;
+    if (check.checked) selected.add(index);
+    const label = rule.flag === 'secret' ? t('Secret left out', 'Geheimnis ausgelassen') : rule.text;
+    const qualifier = rule.flag === 'reference' ? t('Check this path or address', 'Pfad oder Adresse prüfen')
+      : rule.flag === 'project' ? t('Choose a project for this command', 'Wähle ein Projekt für diesen Befehl') : '';
+    const details = [targetName(view, rule.meta.target), rule.meta.project?.value, rule.meta.pack?.name, qualifier].filter(Boolean).join(' · ');
+    check.addEventListener('change', () => {
+      if (check.checked) selected.add(index);
+      else selected.delete(index);
+      keep.disabled = !selected.size;
+    });
+    const copy = element('div', '', 'cell-copy');
+    copy.append(check.disabled ? textPair(label) : field(label, check, 'checkbox'), element('p', details, 'secondary'));
+    const item = element('li');
+    item.append(rowContent(element('div', '', 'import-review-row'), null, copy, kindPill(view, 'working-rules')));
+    list.append(item);
+  }
+  keep.disabled = !selected.size;
+  host.replaceChildren(rowList(workingRuleTitle(view), list), output);
+  footer.replaceChildren(actions(button(view.copy.cancel, () => shell.close()), keep));
+}
+
+export function importWorkingRulesView(view: OwnerView, supplied?: File | WorkingImportReview, changed = () => { void view.reload(); }) {
+  const t = wording(view);
+  dialog(view, t('Import working rules', 'Arbeitsregeln importieren'), shell => {
+    const host = element('div', '', 'stack');
+    const footer = element('div');
+    shell.addEventListener('close', () => { if (changedAfterReview) changed(); }, { once: true });
+    let changedAfterReview = false;
+    const review = (plan: WorkingImportReview) => ruleReview(view, plan, host, footer, shell, () => { changedAfterReview = true; });
+    if (supplied && !(supplied instanceof File)) {
+      review(supplied);
+    } else {
+      const output = alert();
+      const file = filePicker(t('Choose rules file…', 'Regeldatei auswählen …'), '.md,.mdc,.cursorrules,.json', undefined,
+        t('You can also drop a rules file here.', 'Du kannst auch eine Regeldatei hierher ziehen.'));
+      const project = projectFields(view);
+      const inspect = button(t('Review rules', 'Regeln prüfen'), async () => {
+        const chosen = file.file ?? supplied;
+        if (!chosen || !isRuleFile(chosen.name) || chosen.size > ruleFileLimit) {
+          output.textContent = t('Choose a supported rules file up to 24 KiB.', 'Wähle eine passende Regeldatei bis 24 KiB.');
+          return;
+        }
+        inspect.disabled = true;
+        try {
+          const result = await ownerCall({ action: 'working-rules-preview', name: chosen.name, text: await chosen.text(), project: project.read() });
+          if (shell.open && view.report(result, output)) review(result.value as WorkingImportReview);
+        } catch { output.textContent = t('This file could not be read.', 'Diese Datei ließ sich nicht lesen.'); }
+        finally { inspect.disabled = false; }
+      }, true);
+      if (supplied) host.append(element('p', supplied.name));
+      host.append(file.root, ...project.controls, output);
+      footer.append(actions(button(view.copy.cancel, () => shell.close()), inspect));
+    }
+    return [host, footer];
+  }, view.copy.cancel);
+}

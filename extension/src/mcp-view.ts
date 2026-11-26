@@ -1,4 +1,4 @@
-import { connectionCode, mcpClients, type McpClient } from '../../wallet/src/mcp-protocol';
+import { codingClient, connectionCode, mcpClients, type McpClient } from '../../wallet/src/mcp-protocol';
 import type { Approval } from '../../wallet/src/domain';
 import { appConnectBrowser, appConnectCommand, appConnectionsKey } from './mcp-command';
 import { copyPill } from './ui/copy-pill';
@@ -109,7 +109,8 @@ export async function connectApps(view: OwnerView, paired: PairedApp[]) {
 
 function connectApp(view: OwnerView, client: McpClient, name: string) {
   const de = view.language === 'de';
-  const command = appConnectCommand(client, appConnectBrowser(FIREFOX, navigator), chrome.runtime.id);
+  const browser = appConnectBrowser(FIREFOX, navigator);
+  const command = appConnectCommand(client, browser, chrome.runtime.id);
   if (!command) return;
   dialog(view, name, modal => {
     const code = input('', 'password', 80);
@@ -121,6 +122,11 @@ function connectApp(view: OwnerView, client: McpClient, name: string) {
       badge: 'Pilot', copy: de ? 'Befehl kopieren' : 'Copy command',
       copied: de ? 'Kopiert' : 'Copied', failed: de ? 'Befehl konnte nicht kopiert werden.' : 'Couldn’t copy the command.',
     });
+    const sync = codingClient.safeParse(client).success ? copyPill(`npx @bleib/wallet sync ${client} --browser ${browser}`, {
+      badge: 'Pilot', copy: de ? 'Abgleichbefehl kopieren' : 'Copy sync command',
+      copied: de ? 'Kopiert' : 'Copied', failed: de ? 'Befehl konnte nicht kopiert werden.' : 'Couldn’t copy the command.',
+    }) : undefined;
+    if (sync) sync.dataset.ruleSync = '';
     let connected = false;
     const confirm = button(de ? `${name} verbinden` : `Connect ${name}`, async () => {
       if (connected) {
@@ -162,7 +168,10 @@ function connectApp(view: OwnerView, client: McpClient, name: string) {
     return {
       subtitle: de ? 'Der Befehl verbindet die App mit diesem Browser und gibt dir einen Code.' :
         'The command connects this app to this browser and gives you a code.',
-      body: [copy, element('p', de ? 'Füge den Code aus dem Terminal hier ein.' : 'Paste the code from your terminal here.'), codeField, output],
+      body: [copy, element('p', de ? 'Füge den Code aus dem Terminal hier ein.' : 'Paste the code from your terminal here.'), codeField,
+        ...(sync ? [element('p', de ? 'Deine Arbeitsregeln folgen dir nach deiner Freigabe automatisch.' :
+          'Your working rules follow you automatically after approval.'),
+        element('p', de ? 'Mit diesem Befehl kannst du sie auch in einer Datei speichern.' : 'Use this command to sync them to a file.'), sync] : []), output],
       primary: confirm,
     };
   });
@@ -173,11 +182,16 @@ export function appApproval(view: OwnerView, item: Approval, vault?: VaultStatus
   const de = view.language === 'de';
   const title = copy.share(item.agentName);
   const shell = dialog(view, title, modal => {
+    const working = item.workingRules;
     const sensitive = item.sensitiveKinds.length > 0;
+    const canAlways = !sensitive && (!working || working.mode === 'session');
     const proof = sensitive ? ownerVerification(view, vault, undefined, dialogSignal(modal)) : undefined;
     const choice = input('', 'checkbox');
     const output = alert();
-    const task = element('p', item.ask.purpose, 'share-exact');
+    const purpose = working?.mode === 'session' ? (de ? 'Deine Arbeitsregeln für diese App' : 'Your working rules for this app')
+      : working?.mode === 'sync' ? (de ? 'Arbeitsregeln in einer Datei speichern' : 'Sync working rules to a local file')
+        : working?.mode === 'remove' ? (de ? 'Arbeitsregeln aus der Datei entfernen' : 'Remove working rules from the local file') : item.ask.purpose;
+    const task = element('p', purpose, 'share-exact');
     task.dir = 'auto';
     const question = item.ask.question && item.ask.question !== item.ask.purpose
       ? element('p', item.ask.question, 'share-exact secondary') : undefined;
@@ -203,7 +217,7 @@ export function appApproval(view: OwnerView, item: Approval, vault?: VaultStatus
         }
       } finally { busy = allow.disabled = deny.disabled = false; }
     }
-    const allow = button(copy.allow, () => decide(!sensitive && choice.checked ? 'always' : 'once'), true);
+    const allow = button(copy.allow, () => decide(canAlways && choice.checked ? 'always' : 'once'), true);
     choice.addEventListener('change', () => {
       allow.textContent = choice.checked ? (de ? 'Immer hinzufügen' : 'Always add') : copy.allow;
     });
@@ -212,9 +226,11 @@ export function appApproval(view: OwnerView, item: Approval, vault?: VaultStatus
     deny.autofocus = true;
     modal.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
     return {
-      body: [task, ...(question ? [question] : []), bleibCard(copy.shareDetails, cardPills(...pills)),
-        ...(proof ? proof.controls : [field(de ? 'Diese Kategorien immer hinzufügen' : 'Always add these kinds', choice)]),
-        element('p', copy.providerMayKeep, 'secondary'), output],
+      body: [task, ...(working?.project ? [element('p', working.project, 'secondary')] : []),
+        ...(question ? [question] : []), ...(working?.mode === 'remove' ? [] : [bleibCard(copy.shareDetails, cardPills(...pills))]),
+        ...(proof ? proof.controls : canAlways ? [field(working ? (de ? 'Für diese App und dieses Projekt immer erlauben' :
+          'Always allow for this app and project') : (de ? 'Diese Kategorien immer hinzufügen' : 'Always add these kinds'), choice)] : []),
+        ...(working && working.mode !== 'session' ? [] : [element('p', copy.providerMayKeep, 'secondary')]), output],
       cancel: deny, primary: allow,
     };
   });

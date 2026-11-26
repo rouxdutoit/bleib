@@ -8,6 +8,10 @@ import { chatPanel } from './ui/layout';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { chatComposer } from './ui/chat-composer';
 import { confirmDiscard, showChatSheet } from './ui/dialog';
+import { acceptFileDrop } from './ui/file-picker';
+import { editWorkingRule, importRuleTitle, importWorkingRulesView } from './working-rule-view';
+import { menuButton } from './ui/menu';
+import { isRuleFile } from '../../wallet/src/working-rules';
 
 type Saved = { state: 'saved'; id: string; kind?: string; replaced?: { id: string; text: string } };
 type Offer = { state: 'confirm_save'; ticket: string; kind?: string };
@@ -24,6 +28,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
   const kept = new Map<string, Saved>();
   let busy = false;
   let changed = false;
+  let selected: string | undefined;
   let confirmation: HTMLDialogElement | undefined;
   const composer = chatComposer(t('Tell bleib something about you…', 'Erzähl bleib etwas über dich …'),
     t('Send', 'Senden'), submit);
@@ -127,14 +132,25 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     }
   }
 
+  const more = menuButton(t('More', 'Mehr'), [
+    { label: t('Add a working rule…', 'Arbeitsregel hinzufügen …'), run: () => editWorkingRule(view, undefined, id => { changed = true; selected = id; }) },
+    { label: importRuleTitle(view), run: () => importWorkingRulesView(view, undefined, () => { changed = true; }) },
+  ], t('More ways to add', 'Weitere Möglichkeiten'), 'form');
   const sheet = showChatSheet(stage, t('Tell bleib', 'Erzähl bleib'), copy.close, t('Done', 'Fertig'),
-    [log, output, composer.form], async () => {
+    [log, output, composer.form, actions(more.root)], async () => {
       closed();
       if (!changed || !stage.isConnected) return;
       const superseded = new Set([...kept.values()].flatMap(value => value.replaced ? [value.replaced.id] : []));
-      await updated([...kept.keys()].filter(id => !superseded.has(id)).at(-1));
+      await updated(selected ?? [...kept.keys()].filter(id => !superseded.has(id)).at(-1));
     });
   sheet.classList.add('memory-composer');
+  acceptFileDrop(sheet, file => {
+    if (!isRuleFile(file.name)) {
+      output.textContent = t('Choose a supported rules file.', 'Wähle eine passende Regeldatei.');
+      return;
+    }
+    importWorkingRulesView(view, file, () => { changed = true; });
+  }, () => !busy);
   sheet.addEventListener('cancel', event => {
     event.preventDefault();
     if (busy || confirmation?.open) return;

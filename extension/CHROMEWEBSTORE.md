@@ -42,6 +42,8 @@ Disclose the following even when processing takes place on the device. [Chrome W
 - **Sale and transfer.** bleib does not sell data or transfer it to advertisers, analytics services or a bleib server. The chosen AI provider can read permitted details as soon as bleib inserts them into its composer, before Send. The first share with each observed account and workspace asks. Every sensitive or uncertain share asks. A browser draft can get everyday details automatically only for kinds the person chose and while the account and workspace hints stay consistent. The encrypted receipt records that it was automatic and stores a hashed account hint. Connected local AI apps may receive eligible everyday details automatically after an explicit choice. The provider or a connected AI app may retain or forward what it receives.
 - **Limited Use certification.** Confirm all three dashboard statements. Data use and any transfer are limited to the stated purpose. No sale or transfer outside approved use cases, no use or transfer for an unrelated purpose, and no use or transfer for creditworthiness or lending. [Privacy fields and certification](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy).
 
+Working-rule imports use a file the person chooses, with on-device parsing and review. The existing native messaging permission covers approved delivery to paired apps. The receipt records the tool, optional project hint and number of rules. The separate CLI file-sync command shows its diff and writes a local copy only after browser and terminal confirmation. [Working rules](../docs/bleib-rules-format.md)
+
 ## Files to upload
 
 - **Package** Use `dist/store/bleib-0.9.0-chrome-web-store.zip`. The separate `chrome-pilot` archive is for unpacked installs.

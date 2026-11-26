@@ -7,6 +7,7 @@ export type SharingRow = { id: string; name: string; allowed: boolean; choice: S
 export type MemoryDetail = Entry & {
   body: string; created: string; origin?: string; source?: string;
   privateEntry: boolean; fixedPrivacy: boolean;
+  workingConflict?: boolean;
   choices: SharingRow[];
   history: { time: string; agent: string; id: string }[];
 };

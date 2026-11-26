@@ -24,6 +24,7 @@ const symbols: Record<keyof typeof kindLabels, SymbolName> = {
   health: 'favorite', travel: 'flight', food: 'restaurant', private: 'lock', credentials: 'lock',
   identity: 'badge', contact: 'call', preferences: 'tune', work: 'work', education: 'school',
   location: 'location_on', schedule: 'schedule', activities: 'directions_run', finances: 'paid', relationships: 'person',
+  'working-rules': 'checklist',
 };
 
 export function kindLabel(view: OwnerView, kind: keyof typeof kindLabels) {
