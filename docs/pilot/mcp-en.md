@@ -16,7 +16,7 @@ Use the MCP pilot build in Chrome on Linux. Keep Chrome open in the profile wher
    npx --package /path/to/bleib-wallet-0.2.0.tgz bleib connect claude-code
    ```
    When this build is published on npm, use `npx @bleib/wallet connect claude-code`.
-3. Select **Connect an app** and paste the code from the terminal. Select **Connect Claude Code** and allow the browser permission. If the app can’t connect yet, restart Chrome and unlock bleib. Keep the connection code private.
+3. Under **Connect an app**, choose **Claude Code** and paste the code from the terminal. Select **Connect Claude Code** and allow the browser permission. If the app can’t connect yet, restart Chrome and unlock bleib. Keep the connection code private.
 4. Restart your AI app. Ask it to use bleib for a specific task, for example “Check bleib for my tea preference before suggesting breakfast.” When the toolbar shows a request, review the exact details. Choose **Allow Once** or enable **Always add these kinds** for everyday details. Ask the app to retry after your choice.
 
 **Activity** shows which details went to the app. Private details always ask. The app can keep or forward what you share. Disconnect an app under **Settings → AIs and tools**. To reconnect it later, run the same command with `--rotate-key` and paste the new code.
