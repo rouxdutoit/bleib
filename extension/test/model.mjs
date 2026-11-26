@@ -222,7 +222,7 @@ test('Chrome Stable runs the packaged Granite picker offline', { timeout: 180_00
       await chat.getByText('Cooks for two', { exact: true }).waitFor();
     }
     assert.equal((await command(owner, { action: 'verify-receipts' })).count, 0);
-    await command(owner, { action: 'new-memory', body: 'I work as a product designer.', kind: 'work', sensitive: true });
+    await command(owner, { action: 'new-memory', body: 'I draw transit maps for a living.', kind: 'work', sensitive: true });
     const save = (await modelEvents(owner)).find(event => event.kind === 'score' && event.mode === 'save');
     assert.ok(save);
     assert.equal((await modelEvent(owner, 'scored', save.at)).count, 51);

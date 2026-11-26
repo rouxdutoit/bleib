@@ -6,13 +6,13 @@ Open your bleib from the toolbar. Create it with a passphrase, then save the enc
 
 Choose which AIs bleib can work with in Settings. When you type a clear everyday preference, bleib saves it with Undo. Private or unclear details wait for a decision. In a new chat, check the suggested details before adding an **About me** line. bleib writes a receipt before adding the line. The AI’s site can read it as soon as it appears in the draft. Removing it keeps it out of the draft and the site may already have seen it.
 
-The first share asks. Automatic is available for supported accounts after you choose it. Sensitive information always asks. You can stop reading drafts for a site or withdraw all chat access at any time. Providers may keep details they already received.
+Every browser draft share asks while bleib has no independent way to verify the receiving account. Sensitive information always asks. Approved local AI apps can remember a choice for everyday details. You can stop reading drafts for a site or withdraw all chat access at any time. Providers may keep details they already received.
 
 Your bleib includes a weekly summary, receipts, a backup reminder, open-format export and a confirmed erase action. Losing or removing a browser profile may also remove your bleib. The encrypted backup and recovery kit restore it without an account.
 
 ## AI apps
 
-The [pilot guide](../docs/pilot/mcp-en.md) shows how to connect local AI apps to this wallet. For an unpacked Chrome MCP pilot build, run `BLEIB_MCP_PILOT=1 npm run build` to use the stable pilot ID. For a different build, pass its actual ID to the client installer. Back up first if switching extension identities because the browser stores wallets by extension ID.
+The [pilot guide](../docs/pilot/mcp-en.md) shows how to connect local AI apps to this wallet. The unpacked Chrome build uses the stable pilot ID by default. Settings → AIs and tools shows a Pilot command with the installed browser ID for each app. Back up first if switching extension identities because the browser stores wallets by extension ID.
 
 ## Build and verify
 
@@ -32,6 +32,9 @@ The fixture runners use disposable profiles and local pages. They use the instal
 | `npm run test:browser -- de-DE` | Chromium chat and owner workflows in German |
 | `npm run test:firefox` | Firefox event page, chat and owner workflows |
 | `npm run test:owner` | Setup, recovery, archive interchange, passkey, lifecycle and performance |
+| `npm run test:chrome` | Google Chrome Stable smoke, native popup and fixture workflows |
+| `npm run test:mcp` | Real Chrome Native Messaging and app consent, using a dedicated test display after the wallet build |
+| `npm run test:design` | Shared components, desktop layout and accessibility |
 
 The optional desktop wallet has its own transport and build. See [wallet setup](../wallet/docs/setup.md).
 
