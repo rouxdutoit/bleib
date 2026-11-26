@@ -54,8 +54,10 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   pillRegion.append(pills);
   filters.append(pillRegion, order);
   const nudge = localNudge(view, options.nudge);
-  const duplicates = button(t('Review duplicate memories', 'Doppelte Erinnerungen prüfen'), options.review);
-  duplicates.classList.add('plain', 'memory-nudge');
+  const duplicates = element('div', '', 'memory-nudge');
+  const reviewDuplicates = button(t('Review duplicate memories', 'Doppelte Erinnerungen prüfen'), options.review);
+  reviewDuplicates.classList.add('plain');
+  duplicates.append(reviewDuplicates);
   duplicates.hidden = true;
   const tools = actions(search.root, newButton);
   tools.classList.add('memory-column-toolbar');
