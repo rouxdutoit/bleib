@@ -312,6 +312,7 @@ async function providerConsent(t) {
   await settings.bringToFront();
   await allow.click();
   await settings.getByRole('button', { name: t.open }).waitFor();
+  await settings.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length > 0);
   assert.deepEqual((await scripts()).map(script => script.id), ['bleib-providers']);
   assert.equal(await chat.locator('html > div').count(), 0);
   await chat.reload();

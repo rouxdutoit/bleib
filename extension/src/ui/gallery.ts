@@ -59,6 +59,8 @@ function buttonStates() {
 function formStates() {
   const toggle = input('', 'checkbox');
   toggle.checked = true;
+  const disabledToggle = input('', 'checkbox');
+  disabledToggle.checked = disabledToggle.disabled = true;
   const selectField = select([['system', text('System language', 'Systemsprache')], ['en', 'English'], ['de', 'Deutsch']], 'system');
   const invalid = input(text('Example', 'Beispiel'));
   invalid.setAttribute('aria-invalid', 'true');
@@ -69,6 +71,7 @@ function formStates() {
     searchField(text('Search memories', 'Erinnerungen suchen')).root,
     field(text('Automatic', 'Automatisch'), toggle), field(text('Language', 'Sprache'), selectField),
     field(text('Private', 'Privat'), input('', 'checkbox')),
+    field(text('Always private', 'Immer privat'), disabledToggle),
     field(text('Show receipts', 'Belege anzeigen'), input('', 'checkbox'), 'checkbox'),
     radioGroup(text('Show', 'Anzeigen'), 'show', [['all', text('All', 'Alle')], ['private', text('Private', 'Privat')]]),
     radioGroup(text('When', 'Zeitraum'), 'when', [['week', text('This week', 'Diese Woche')], ['all', text('All time', 'Gesamt')]], true),

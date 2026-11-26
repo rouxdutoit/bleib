@@ -5,7 +5,7 @@ import { readDesign } from './design-tokens.mjs';
 
 const artifacts = fileURLToPath(new URL('artifacts/phase07/', import.meta.url));
 const root = resolve(process.argv[2] ?? join(artifacts, 'aq'));
-const run = ['AR', 'AS', 'AT', 'AU'].includes(root.split('/').at(-1)?.toUpperCase()) ? root.split('/').at(-1).toUpperCase() : 'AQ';
+const run = ['AR', 'AS', 'AT', 'AU', 'AV'].includes(root.split('/').at(-1)?.toUpperCase()) ? root.split('/').at(-1).toUpperCase() : 'AQ';
 const cache = process.env.TMPDIR ?? '/home/roux/.cache/bleib-codex-tmp';
 const comparisons = {
   'memories': ['Passwords for Mac', 'passwords.png'], 'memory-detail': ['Passwords for Mac', 'passwords.png'],
@@ -19,7 +19,7 @@ const figure = (file, caption) => `<figure><figcaption>${escape(caption)}</figca
 const groups = new Map();
 const folders = ['after/owner', 'after', 'owner', 'chrome', 'chrome/owner', 'chrome/popup', 'chrome/providers',
   'chrome/moments', 'chrome/guard', 'preview', 'desktop', 'gallery'];
-if (run === 'AT' || run === 'AU') folders.push('vault', 'en-US/owner', 'en-US/popup', 'en-US/providers',
+if (['AT', 'AU', 'AV'].includes(run)) folders.push('vault', 'en-US/owner', 'en-US/popup', 'en-US/providers',
   'de-DE/owner', 'de-DE/popup', 'de-DE/providers', 'owner-only/owner');
 for (const folder of folders) {
   for (const name of (await readdir(join(root, folder)).catch(() => [])).filter(name => name.endsWith('.png')).sort()) {
@@ -53,6 +53,12 @@ for (const [key, pictures] of groups) {
       before = join(artifacts, 'at', dirname(file), name.replace('-au-pills-', '-as-pills-'));
       beforeLabel = 'AT';
     }
+    if (run === 'AV') {
+      before = name.includes('-av-chat-typing-')
+        ? join(artifacts, 'au/owner-only/owner', name.replace('-av-chat-typing-', '-memory-new-'))
+        : join(artifacts, 'au', dirname(file), name);
+      beforeLabel = name.includes('-av-chat-typing-') ? 'AU · Inline editor' : 'AU';
+    }
     const reference = comparisons[label] ??
       ((run === 'AT' || run === 'AU') && label.startsWith('settings-') ? comparisons.settings :
         run === 'AU' && label.startsWith('au-pills-') ? comparisons.memories : undefined);
@@ -85,6 +91,7 @@ figure { margin: 0; min-inline-size: 0; }
 img { display: block; max-inline-size: 100%; }
 </style></head><body><main><h1>bleib · ${run} review</h1>
 <p>Browser fixtures, English and German, light and dark. Expand a capture to compare.</p>
+${run === 'AV' ? '<p><a href="site-parity/index.html">Compare the site’s switch, composer and pills with the extension</a></p><p><a href="av-review/index.html">Review the Chrome chat and switch captures</a></p>' : ''}
 ${rows.join('\n')}</main></body></html>`);
 await writeFile(join(root, 'coverage.json'), JSON.stringify(Object.fromEntries([...groups].map(([key, items]) => [key, items.length])), null, 2) + '\n');
 console.log(`Wrote ${join(root, 'index.html')} with ${[...groups.values()].reduce((n, files) => n + files.length, 0)} captures.`);

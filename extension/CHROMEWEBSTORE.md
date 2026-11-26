@@ -36,6 +36,7 @@ Store artwork is the transparent bleib mark in `assets/128.png`. The 96 px art a
 
 ## Version history
 
+- 0.1.0 work in progress, Run AV. Use the site’s switches and give Add a focused writing sheet for saving memories on the device.
 - 0.1.0 work in progress, Run AU. Polish provider access in the popup, scrolling through categories, and the import review title. Reduce working memory used by the extension.
 
 - 0.1.0 work in progress, Run AT. Open backup, privacy and other settings in their own panes. Keep draft warnings compact beside the draft.
