@@ -574,6 +574,7 @@ async function providerDesignMatrix(t, locale) {
   for (const site of Object.keys(fixturePaths)) {
     const chat = await pageAt(url(fixturePaths[site].chat + '?memoryOff=1'));
     const editor = chat.getByRole('textbox', { name: 'Message' });
+    await chat.locator('aside > button').waitFor();
     await editor.pressSequentially(task);
     await chat.getByRole('heading', { name: t.share }).waitFor();
     for (const color of ['light', 'dark']) {
