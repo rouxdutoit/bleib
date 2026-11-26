@@ -31,6 +31,14 @@ async function download(name: string, content: BlobPart, mime: string, ticket?: 
 
 export const saveKit = (kit: string, ticket?: string) => download('bleib-recovery.txt', kit, 'text/plain', ticket, 'recovery');
 
+export async function finishRecovery(kit: string) {
+  const start = await ownerMessage({ action: 'vault-recovery-start', kit });
+  if (start.state !== 'owner_ok') return start;
+  const saved = await saveKit(kit, (start.value as { ticket: string }).ticket);
+  return saved.state === 'owner_ok'
+    ? ownerMessage({ action: 'vault-recovery-confirm', ...saved.value as { ticket: string; downloadId: number } }) : saved;
+}
+
 export async function downloadFile(file: FileAction, language: 'en' | 'de', verify = ownerMessage, confirm = true) {
   const result = await verify({ action: 'owner-file', file, language });
   if (result.state !== 'owner_ok') return result;

@@ -27,3 +27,7 @@ The isolated content script snapshots the marker at document load. For ChatGPT i
 The worker checks the tab state and the isolated script checks the marker again at the write, including pending DOM changes after focus. The existing one-use claim still binds the tab, document, chat, recipient and unlock. Before release, the encrypted receipt records `browser_share_mode: automatic` and a hashed `browser_account_hint`. Activity shows a shortened hint.
 
 A provider page that lies consistently about the account can still receive approved everyday details. The details go to the same provider site the person is already using. Sensitive kinds never go automatically. The observed account markers are hints from that site and do not authenticate its account. Production-origin Chrome fixtures exercise all three adapters offline. Whether real signed-in pages expose the necessary signals remains a signed-build acceptance check.
+
+## Recovery before backup
+
+RED requires the recovery kit download to complete before the wallet opens. The extension checks the download ID, the same extension Blob URL, the owner document, the unlocked wallet generation and a short-lived ticket. A backup download cannot complete that step. The recovery kit can open the wallet after you lose a passkey or passphrase. Before the first encrypted backup, the memories exist on this device only. The kit cannot recover memories if the browser storage is lost. After the first saved or imported memory, a tip in the wallet and toolbar gives a direct route to Backup.

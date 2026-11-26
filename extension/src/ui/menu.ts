@@ -1,9 +1,9 @@
 import { button, buttonIconLabel, element } from './elements';
-import { downChevron } from './icons';
+import { downChevron, materialSymbol, type SymbolName } from './icons';
 import { duration } from './position';
 import { anchoredPopover } from './popover';
 
-type Item = { label: string; run?: () => void | Promise<void>; checked?: boolean; disabled?: boolean; destructive?: boolean; submenu?: Entry[] };
+type Item = { label: string; symbol?: SymbolName; run?: () => void | Promise<void>; checked?: boolean; disabled?: boolean; destructive?: boolean; submenu?: Entry[] };
 export type MenuEntry = Item | 'separator' | { heading: string };
 type Entry = MenuEntry;
 
@@ -28,9 +28,11 @@ function menuItem(entry: Entry, dismiss: () => void, sub: (items: Entry[]) => vo
   control.classList.toggle('destructive', entry.destructive ?? false);
   control.setAttribute('role', entry.checked === undefined ? 'menuitem' : 'menuitemradio');
   if (entry.checked !== undefined) control.setAttribute('aria-checked', String(entry.checked));
+  const image = element('span', '', 'menu-icon');
+  if (entry.symbol) image.append(materialSymbol(entry.symbol));
   const check = element('span', entry.checked ? '✓' : '', 'menu-check');
   check.setAttribute('aria-hidden', 'true');
-  control.append(check, element('span', entry.label, 'menu-label'));
+  control.append(check, image, element('span', entry.label, 'menu-label'));
   if (entry.submenu) {
     control.setAttribute('aria-haspopup', 'menu');
     const arrow = element('span', '›', 'menu-submenu');
@@ -60,6 +62,8 @@ export function menuButton(label: string, entries: Entry[], accessibleName = lab
   let enabled: HTMLButtonElement[] = [];
   let parentLabel: string | undefined;
   function render(items: Entry[]) {
+    panel.classList.toggle('has-checks', items.some(item => typeof item === 'object' && 'checked' in item));
+    panel.classList.toggle('has-symbols', items.some(item => typeof item === 'object' && 'symbol' in item));
     const controls = items.map(entry => menuItem(entry, () => close(true), submenu => {
       parentLabel = typeof entry === 'object' && 'label' in entry ? entry.label : undefined;
       render(submenu);
@@ -86,6 +90,7 @@ export function menuButton(label: string, entries: Entry[], accessibleName = lab
     anchor = source;
     panel.toggleAttribute('data-pointer-open', pointer);
     resetTypeahead();
+    panel.style.setProperty('--menu-trigger-width', source === trigger ? `${trigger.getBoundingClientRect().width}px` : '0px');
     popover.show(source);
     trigger.setAttribute('aria-expanded', 'true');
     if (pointer) {

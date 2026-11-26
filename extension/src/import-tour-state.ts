@@ -10,7 +10,7 @@ const waitingKey = 'waitingExportsV1';
 const choicesKey = 'importTourChoicesV1';
 const duration = 40 * 60_000;
 type Stage = 'draft' | 'sent' | 'review' | 'memory' | 'settings' | 'example' | 'practice' | 'export';
-type Tour = { site: Site; stage: Stage; tab: number; owner: number; language: 'en' | 'de'; expires: number; example?: string; returning?: boolean; retried?: boolean };
+type Tour = { site: Site; stage: Stage; tab: number; owner: number; language: 'en' | 'de'; expires: number; example?: string; returning?: boolean; checklist?: boolean; retried?: boolean };
 type Waiting = Partial<Record<Site, { requestedAt: number; arrived?: true }>>;
 
 const store = chrome.storage.local;
@@ -114,7 +114,7 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
         windowId: sender.tab?.windowId, index: sender.tab ? sender.tab.index + 1 : undefined })).id;
       if (tab === undefined) return reply('unavailable');
       const returning = (await store.get('importCoachSeenV1')).importCoachSeenV1 === true;
-      return tourMove({ site, stage: 'draft', tab, owner: here, language, expires: 0, returning }, 'draft', chat(site));
+      return tourMove({ site, stage: 'draft', tab, owner: here, language, expires: 0, returning, checklist: message.checklist === true }, 'draft', chat(site));
     }
   }
   const tour = await getTour();
@@ -143,7 +143,7 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
   if (action === 'tour-skip' && tour.stage !== 'review') {
     await session.remove(tourKey);
     const pendingImport = tour.stage === 'draft' || tour.stage === 'sent';
-    const route = message.next === true ? pendingImport ? 'bring' : 'next-ai' : 'tour-skipped';
+    const route = tour.checklist ? 'next-ai' : message.next === true ? pendingImport ? 'bring' : 'next-ai' : 'tour-skipped';
     await chrome.tabs.update(tour.owner, { url: ownerUrl(route), active: true });
     return reply('opened');
   }

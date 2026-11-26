@@ -5,11 +5,10 @@ import { alert, field } from './ui/forms';
 import { newPassphrase, ownerVerification, readKit } from './owner-proof-view';
 import { registerAndUse } from './passkey';
 import { ownerMessage } from './owner-transport';
-import { downloadFile, fileBase64, saveKit } from './vault-files';
+import { fileBase64, finishRecovery } from './vault-files';
 import { vaultCopy } from './vault-copy';
 import { filePicker } from './ui/file-picker';
-import { mark } from './ui/icons';
-import { completionNotice, notification, formGroup, ownerIcon, rowContent, textPair } from './ui/layout';
+import { mark, drawTick } from './ui/icons';
 import { requestVaultPersistence, type vaultPersistence } from './vault-db';
 
 export type VaultStatus = { phase: 'new' | 'recovery' | 'ready' | 'storage_lost'; unlocked: boolean;
@@ -19,7 +18,7 @@ export type VaultStatus = { phase: 'new' | 'recovery' | 'ready' | 'storage_lost'
 function withPhrase(title: string, body: (passphrase: HTMLInputElement) => HTMLElement[], run: (passphrase: string) => Promise<void>,
   canSubmit?: () => boolean, other?: HTMLElement) {
   const passwordInput = newPassphrase();
-  const form = element('form', '', 'stack');
+  const form = element('form', '', 'setup-form');
   const submit = submitButton(title);
   form.append(...body(passwordInput), setupActions(submit, other));
   form.addEventListener('submit', async event => {
@@ -62,18 +61,6 @@ function restoreForm(view: OwnerView, back?: HTMLElement) {
   return form;
 }
 
-export function setupExample(view: OwnerView) {
-  const copy = vaultCopy(view.language);
-  const details = element('details', '', 'restore-link');
-  const draft = element('p', copy.sampleDraft);
-  const result = element('div');
-  const add = doneAction(view, copy.sampleAdd, copy.sampleAdded, async () => ({ state: 'owner_ok' }), undefined, () => {
-    result.replaceChildren(notification(copy.sampleDetail));
-  });
-  details.append(element('summary', copy.sample), draft, actions(add), result);
-  return details;
-}
-
 function setupHeading(title: string) {
   const header = element('div', '', 'setup-title');
   const heading = element('h1', title);
@@ -101,14 +88,13 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean,
   const panel = setupPanel(copy.proofTitle);
   const display = (title: string, description: string, ...items: HTMLElement[]) => {
     panel.replaceChildren(setupHeading(title), element('p', description), ...items);
-    panel.querySelector<HTMLElement>('h1')?.focus();
   };
   const back = button(copy.back, () => open());
   back.classList.add('plain');
   const restore = () => display(copy.restore, copy.restoreHelp, restoreForm(view, back));
   const alternatives = menuButton(copy.otherOptions, [
-    ...(passkeyOffered ? [{ label: copy.usePassphrase, run: () => choosePhrase() }] : []),
-    { label: copy.restore, run: restore },
+    ...(passkeyOffered ? [{ label: copy.usePassphrase, symbol: 'key' as const, run: () => choosePhrase() }] : []),
+    { label: copy.restore, symbol: 'history_toggle_off', run: restore },
   ]);
   function choosePhrase(failed = false) {
     const form = withPhrase(copy.create, proof => [field(view.copy.passphrase, proof)], async passphrase => {
@@ -147,75 +133,21 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean,
 export function establishRecovery(view: OwnerView, vault: VaultStatus, kit?: string, ready = view.reload) {
   const copy = vaultCopy(view.language);
   const output = alert();
-  const panel = setupPanel(copy.firstBackup);
-  let savedBackup: { ticket: string; downloadId: number } | undefined;
-  let kitDownloadId: number | undefined;
-  const de = view.language === 'de';
-  const advance = (title: string, text: string, control: HTMLElement, success?: HTMLElement) => {
-    panel.replaceChildren(setupHeading(title), element('p', text), ...(success ? [success] : []), output, control);
-    panel.querySelector<HTMLElement>('h1')?.focus();
-  };
-  const retry = button(copy.retryBackup, () => view.reload(), true);
-  const acknowledge = doneAction(view, copy.finish, copy.filesConfirmed, async () => {
-    if (!savedBackup || kitDownloadId === undefined) return { state: 'invalid' };
-    const response = await ownerMessage({ action: 'vault-backup-confirm', ...savedBackup, kitDownloadId });
-    if (response.state === 'invalid') {
-      await Promise.all([savedBackup.downloadId, kitDownloadId].map(id => chrome.downloads.erase({ id }).catch(() => {})));
-      advance(copy.firstBackup, copy.backupExpired, setupActions(retry));
-      return { state: 'cancelled' };
-    }
-    return response;
-  }, output, ready);
-  async function confirm() {
-    const name = async (id: number | undefined, fallback: string) => {
-      if (id === undefined) return fallback;
-      const [file] = await chrome.downloads.search({ id }).catch(() => []);
-      return file?.filename.split(/[\\/]/u).at(-1) || fallback;
-    };
-    const [backupName, kitName] = await Promise.all([
-      name(savedBackup?.downloadId, copy.archiveSaved), name(kitDownloadId, copy.kitSaved),
-    ]);
-    if (!panel.isConnected) return;
-    const verified = () => {
-      const icon = element('span');
-      icon.append(ownerIcon('checklist'));
-      return icon;
-    };
-    const files = formGroup(de ? 'Deine Dateien' : 'Your files', [
-      [textPair(backupName, copy.archiveSaved), verified()],
-      [textPair(kitName, copy.kitSaved), verified()],
-    ]);
-    const inner = element('div', '', 'setup-file-confirmation');
-    inner.append(files, setupActions(acknowledge));
-    advance(copy.confirmBackup, copy.backupFirst, inner);
-  }
-  const verification = ownerVerification(view, vault, vault.viaRecovery ? 'recovery' : undefined, undefined, output);
-  const recovery = element('div', '', 'stack');
+  const verification = kit ? undefined : ownerVerification(view, vault, vault.viaRecovery ? 'recovery' : undefined, undefined, output);
   const save = doneAction(view, copy.saveRecovery, copy.kitSaved, async () => {
-    if (!kit) {
+    if (!kit && verification) {
       const result = await verification.run({ action: 'vault-recovery-kit' });
       if (result.state !== 'owner_ok') return result;
       kit = (result.value as { kit: string }).kit;
     }
-    if (!savedBackup) return { state: 'invalid' };
-    const result = await saveKit(kit, savedBackup.ticket);
-    if (result.state === 'owner_ok') kitDownloadId = (result.value as { downloadId: number }).downloadId;
-    return result;
-  }, output, confirm);
-  if (!kit) recovery.append(...verification.controls);
-  recovery.append(setupActions(save));
-  const backup = doneAction(view, copy.saveBackup, copy.archiveSaved, async () => {
-    const result = await downloadFile('backup', view.language, undefined, false);
-    if (result.state === 'owner_ok') savedBackup = result.value as NonNullable<typeof savedBackup>;
-    return result;
-  }, output, () => advance(copy.recoveryTitle, copy.kitHelp, recovery, completionNotice(
-    de ? 'Sicherung gespeichert' : 'Backed up',
-    de ? 'Auch wenn dein Computer weg ist, bleiben deine Erinnerungen.' : 'If your computer is lost, your memories can come with you.')));
-  const storage = rowContent(element('div'), ownerIcon('lock'), textPair(copy.storageTitle, copy.storage[vault.storagePersistence]));
-  if (vault.passkey && kit) panel.append(completionNotice(de ? 'Passkey eingerichtet' : 'Passkey created',
-    de ? 'Dein bleib öffnet sich mit Gesicht, Fingerabdruck oder PIN.' : 'Open your bleib with your face, fingerprint or PIN.'));
-  panel.append(element('p', copy.backupHelp), storage, output, setupActions(backup));
-  return panel;
+    return kit ? finishRecovery(kit) : { state: 'invalid' };
+  }, output, ready);
+  const success = element('p', '', 'setup-success done');
+  if (kit) {
+    success.append(drawTick(), element('span', vault.passkey ? copy.passkeyReady : copy.created));
+  }
+  return setupPanel(copy.recoveryTitle, element('p', copy.kitHelp), ...(kit ? [success] : []),
+    ...(verification?.controls ?? []), output, setupActions(save));
 }
 
 export function backupReminder(view: OwnerView, at: number | undefined) {

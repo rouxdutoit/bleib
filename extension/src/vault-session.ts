@@ -230,10 +230,16 @@ export class BrowserVault {
     return this.active?.generation;
   }
 
+  async confirmRecovery(generation: string) {
+    if (!await this.ready() || this.active?.generation !== generation) throw new UserError('owner_locked');
+    const marker = await this.recovery();
+    await this.saveRecovery({ ...marker, id: this.active.id, ready: true });
+  }
+
   async confirmBackup(generation: string) {
     if (!await this.ready() || this.active?.generation !== generation) throw new UserError('owner_locked');
     const marker = await this.recovery();
-    await this.saveRecovery({ ...marker, id: this.active.id, ready: true, backupAt: Date.now() });
+    await this.saveRecovery({ ...marker, id: this.active.id, ready: marker?.ready === true, backupAt: Date.now() });
   }
 
   async resetRecovery() {

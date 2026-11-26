@@ -10,7 +10,8 @@ export function placePopover(popover: HTMLElement, anchor: HTMLElement) {
   const bounds = popover.getBoundingClientRect();
   const gutter = parseFloat(getComputedStyle(popover).scrollMargin) || 0;
   const top = target.bottom + bounds.height + gutter <= innerHeight ? target.bottom + gutter : target.top - bounds.height - gutter;
-  setPoint(popover, Math.max(gutter, top), Math.max(gutter, Math.min(target.right - bounds.width, innerWidth - bounds.width - gutter)));
+  const inline = popover.matches('.menu-items') ? target.left : target.right - bounds.width;
+  setPoint(popover, Math.max(gutter, top), Math.max(gutter, Math.min(inline, innerWidth - bounds.width - gutter)));
 }
 
 export function composerFrame(editor: HTMLElement) {

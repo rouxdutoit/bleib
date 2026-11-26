@@ -2,12 +2,12 @@ import { memoryCategory, type MemoryCategory } from '../../wallet/src/memory-ass
 import { cleanFact, relevance } from '../../wallet/src/local-memory';
 import { actions, button, element, iconButton } from './ui/elements';
 import { categoryPill, searchField } from './ui/forms';
+import { tip, backupTip } from './ui/tip';
 import { plusGlyph } from './ui/icons';
 import { emptyState, ownerIcon, rowContent, textPair } from './ui/layout';
 import { contextMenu, menuButton, type MenuEntry } from './ui/menu';
 import { selectionList, splitView } from './ui/split-view';
-import { exportReminder, importButtons } from './owner-import-tour';
-import { setupExample } from './vault-onboarding';
+import { exportReminder } from './owner-import-tour';
 import { kindLabel, kindSymbol, type OwnerView, type Page } from './owner-controls';
 import { desktop, ownerCall } from './owner-transport';
 import { changeMemory, changeSharing, memoryDetailView, removeMemory } from './memory-detail-view';
@@ -18,7 +18,7 @@ type Sort = 'recent' | 'name' | 'category';
 type Filter = 'all' | 'private' | 'always';
 type Category = 'all' | MemoryCategory;
 export type LibraryOptions = { review(): void; receipts(id?: string): Promise<void>; shortcuts(handle: (event: KeyboardEvent) => void): void;
-  guard(handle: () => Promise<boolean>): void; nudge?: { key: string; text: string; action?: () => void } };
+  guard(handle: () => Promise<boolean>): void; nudge?: { key: string; text: string; action?: () => void }; firstBackup?: () => void | Promise<void> };
 
 export async function memories(view: OwnerView, options: LibraryOptions) {
   const { copy, language, stage } = view;
@@ -57,6 +57,10 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   const pillRegion = element('div', '', 'category-pill-region');
   pillRegion.append(pills);
   const nudge = localNudge(view, options.nudge);
+  const tips = element('div', '', 'library-tip');
+  const addTip = desktop ? undefined : tip('first-memory', t('Add your first memory', 'Speichere deine erste Erinnerung'),
+    t('Use + any time to save something about you.', 'Mit + kannst du jederzeit etwas über dich speichern.'),
+    t('Add a memory', 'Erinnerung hinzufügen'), compose, t('Dismiss tip', 'Tipp ausblenden'));
   const duplicates = element('div', '', 'duplicate-nudge');
   const reviewDuplicates = button(t('Review duplicate memories', 'Doppelte Erinnerungen prüfen'), options.review);
   reviewDuplicates.classList.add('plain');
@@ -65,7 +69,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   const tools = actions(search.root, order, newButton);
   tools.classList.add('memory-column-toolbar');
   let sheet: HTMLDialogElement | undefined;
-  header.append(tools, pillRegion, duplicates, nudge);
+  header.append(tools, pillRegion, duplicates, tips, nudge);
   listBody.append(list);
   split.list.append(header, listBody);
   const context = element('div', '', 'memory-context');
@@ -161,6 +165,14 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   function refreshRows() {
     const activeId = document.activeElement instanceof HTMLButtonElement ? document.activeElement.dataset.memory : undefined;
     const items = filtered();
+    if (!tips.hasChildNodes()) {
+      const suggestion = entries.length
+        ? options.firstBackup && backupTip(language, options.firstBackup)
+        : addTip;
+      if (suggestion) tips.append(suggestion);
+    }
+    if (entries.length && addTip?.isConnected) addTip.remove();
+    nudge.hidden = tips.hasChildNodes() || nudge.hidden;
     if (selected && !items.some(item => item.id === selected) && !detail?.isEditing()) clearDetail();
     list.replaceChildren(...items.slice(0, limit).map((entry, index) => {
       const row = element('li', '', 'memory-row');
@@ -193,7 +205,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       else if (!entries.length) placeholder.append(button(t('Add a memory', 'Erinnerung hinzufügen'), compose, true));
       else placeholder.append(button(t('Clear filters', 'Filter zurücksetzen'), () => { category = 'all'; filter = 'all'; rerender(); }));
       listBody.append(placeholder);
-      if (!entries.length) listBody.append(actions(...(desktop ? [] : importButtons(view)), setupExample(view)), ...remind);
+      if (!entries.length) listBody.append(...remind);
     } else if (items.length > limit) listBody.append(actions(button(copy.more, () => { limit += 80; refreshRows(); })));
   }
 

@@ -97,7 +97,7 @@ async function navigate(route: Route, id?: string) {
   if (!desktop) history.replaceState(null, '', route === 'your' ? 'owner.html' : `#${route}${id ? '/' + id : ''}`);
   current = route;
   receiptLink = undefined;
-  settingsDetail = undefined;
+  settingsDetail = route === 'settings' ? settingsPane(id) : undefined;
   selected = id;
   return render();
 }
@@ -307,6 +307,7 @@ async function render() {
         }
       }
       if (revision === version) await memories(view, { review: () => navigate('review'), receipts: id => navigate('receipts', id), nudge,
+        firstBackup: vault && !vault.backupAt ? () => navigate('settings', 'backup') : undefined,
         shortcuts: handler => { libraryShortcuts = handler; }, guard: handler => { libraryLeave = handler; } });
       break;
     }

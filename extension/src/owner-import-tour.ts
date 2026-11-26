@@ -10,9 +10,11 @@ import { dialog, type OwnerView } from './owner-controls';
 import { providers, sites, type Site } from './providers';
 import { setupPanel } from './vault-onboarding';
 import { actions, button, element, quietButton } from './ui/elements';
-import { alert, field } from './ui/forms';
+import { alert, field, input } from './ui/forms';
 import { confirmDiscard } from './ui/dialog';
-import { chevron, completionNotice, notification, ownerIcon, providerIcon, rowContent, textPair, listRows } from './ui/layout';
+import { notification, ownerIcon, providerIcon, listRows } from './ui/layout';
+import { drawTick } from './ui/icons';
+import { tip } from './ui/tip';
 import { complete, completeButton } from './ui/button-state';
 
 
@@ -28,56 +30,107 @@ export function importButtons(view: OwnerView, showBoth = true) {
     ...(showBoth ? [button(t('Add your preferences', 'Vorlieben hinzufügen'), () => askQuestions(view))] : [])];
 }
 
+const checklistKey = 'bleib-import-checklist';
+type Checklist = { selected: Site[]; done: Partial<Record<Site, number>>; skipped: Site[]; active?: Site };
+
+function readChecklist(): Checklist | undefined {
+  const saved = sessionStorage.getItem(checklistKey);
+  return saved ? JSON.parse(saved) as Checklist : undefined;
+}
+
+function storeChecklist(checklist: Checklist) {
+  sessionStorage.setItem(checklistKey, JSON.stringify(checklist));
+}
+
 export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => void | Promise<void>, next = false) {
   const t = translate(view);
-  const title = t('Bring what your AIs know about you', 'Nimm mit, was deine KI über dich weiß');
+  const title = t('Bring what your AIs know', 'Nimm mit, was deine KIs wissen');
+  const existing = readChecklist();
+  if (existing?.active && next) {
+    if (existing.done[existing.active] === undefined) existing.skipped.push(existing.active);
+    delete existing.active;
+    storeChecklist(existing);
+  }
   const body = (close: () => void) => {
     const rows = listRows();
+    rows.classList.add('import-checklist');
     const output = alert();
-    const intro = element('p', t('Bring your memories and preferences into bleib so any AI can use them with your permission.',
-      'Nimm deine Erinnerungen und Vorlieben mit. Mit deiner Erlaubnis kann jede KI sie verwenden.'));
-    const available = next ? sites.filter(site => !localStorage.getItem(importedKey + ':' + site)) : sites;
-    intro.hidden = rows.hidden = !available.length;
-    for (const site of available) {
-      const name = providers[site].name;
-      const caption = t(`Import from ${name}`, `Aus ${name} importieren`);
-      const start = async (allow = false) => {
-        const result = await tourMessage('start', { site, language: view.language, allow });
-        if (result.state === 'opened') {
-          close();
-          return;
-        }
-        if (result.state === 'consent_required') {
-          const copy = providerCopy(view.language);
-          intro.textContent = FIXTURE_ORIGIN ? [copy.consentRead, copy.consentLocal].join(' ') : permissionExplanation(site, view.language);
-          output.replaceChildren(button(t('Allow chat access', 'Zugriff auf Chats erlauben'), async () => { if (await requestSite(site)) await start(true); }, true));
-          return;
-        }
-        view.report(result, output);
-      };
-      const row = element('li');
-      row.append(rowContent(button('', () => start()), providerIcon(site), textPair(caption), chevron()));
-      rows.append(row);
-    }
-    const after = button(next ? t('Continue', 'Weiter') : t('Skip', 'Überspringen'), async () => {
+    const intro = element('p', t('Choose the AIs you want to bring into your bleib.', 'Wähle aus, was du in dein bleib mitnehmen möchtest.'));
+    const selection = new Map<Site, HTMLInputElement>();
+    const checklist = existing ?? { selected: [], done: {}, skipped: [] };
+    const pending = () => checklist.selected.find(site => checklist.done[site] === undefined && !checklist.skipped.includes(site));
+    const after = button(t('Skip', 'Überspringen'), async () => {
+      sessionStorage.removeItem(checklistKey);
       close();
-      if (next) await finish(view);
-      else await skip?.();
+      if (mount) await skip?.();
     });
     after.classList.add('plain');
-    return { body: [intro, rows, output], after };
+    for (const site of sites) {
+      const name = providers[site].name;
+      const row = element('li', '', 'import-checklist-row');
+      const count = checklist.done[site];
+      row.append(providerIcon(site));
+      if (count !== undefined) {
+        const success = element('div', '', 'done import-checklist-success');
+        success.append(drawTick(), element('span', t(`${name} · ${count} saved in your bleib`, `${name} · ${count} in deinem bleib gespeichert`)));
+        row.append(success);
+      } else if (existing) {
+        row.append(element('span', checklist.skipped.includes(site) ? t(`${name} · Skipped`, `${name} · Übersprungen`) : name));
+      } else {
+        const control = input('', 'checkbox');
+        selection.set(site, control);
+        row.append(field(name, control, 'checkbox'));
+        control.addEventListener('change', () => { primary.disabled = ![...selection.values()].some(item => item.checked); });
+      }
+      rows.append(row);
+    }
+    const upcoming = pending();
+    if (existing) intro.textContent = upcoming
+      ? `${existing.selected.indexOf(upcoming) + 1} ${t('of', 'von')} ${existing.selected.length}: ${providers[upcoming].name}`
+      : t('Your memories are in bleib.', 'Deine Erinnerungen sind in bleib.');
+    const primary = button(existing ? upcoming ? t('Continue', 'Weiter') : t('Done', 'Fertig') : t('Start', 'Starten'), async () => {
+      if (!existing) checklist.selected = sites.filter(site => selection.get(site)?.checked);
+      const site = pending();
+      if (!site) {
+        sessionStorage.removeItem(checklistKey);
+        close();
+        if (mount) await skip?.();
+        else await finish(view);
+        return;
+      }
+      const start = async (allow = false) => {
+        checklist.active = site;
+        storeChecklist(checklist);
+        const result = await tourMessage('start', { site, language: view.language, allow, checklist: true });
+        if (result.state === 'opened') {
+          close();
+          if (mount) await skip?.();
+        } else if (result.state === 'consent_required' && !allow) {
+          intro.textContent = FIXTURE_ORIGIN
+            ? [providerCopy(view.language).consentRead, providerCopy(view.language).consentLocal].join(' ')
+            : permissionExplanation(site, view.language);
+          primary.hidden = true;
+          const allowAccess = button(t('Allow chat access', 'Zugriff auf Chats erlauben'), async () => {
+            if (await requestSite(site)) await start(true);
+          }, true);
+          primary.after(allowAccess);
+          primary.remove();
+        } else view.report(result, output);
+      };
+      await start();
+    }, true);
+    primary.disabled = !existing;
+    return { body: [intro, rows, output], primary, after };
   };
   if (mount) {
-    const success = completionNotice(t('Your bleib is ready', 'Dein bleib ist bereit'),
-      t('It’s yours, and only yours.', 'Es gehört dir. Nur dir.'));
     const picker = body(() => {});
-    const footer = actions(picker.after);
+    const footer = actions(picker.after, picker.primary);
     footer.classList.add('setup-actions');
-    mount.replaceChildren(setupPanel(title, ...(!next ? [success] : []), ...picker.body, footer));
-    mount.querySelector<HTMLElement>('h1')?.focus();
+    mount.replaceChildren(setupPanel(title, ...picker.body, footer));
   } else dialog(view, title, shell => {
+    shell.classList.add('import-checklist-dialog');
     const picker = body(() => shell.close());
-    return next ? { body: picker.body, primary: picker.after } : { body: picker.body, cancel: picker.after };
+    return { body: picker.body, primary: picker.primary, cancel: picker.after, initialFocus: 'title' };
   }, view.copy.close);
 }
 
@@ -142,10 +195,14 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
         undone() {
           unsavedReview = true;
           if (!previouslyImported) localStorage.removeItem(providerKey);
+          const checklist = readChecklist();
+          if (checklist) { delete checklist.done[site]; storeChecklist(checklist); }
         },
         saved(_result, contents) {
           unsavedReview = false;
           localStorage.setItem(providerKey, 'yes');
+          const checklist = readChecklist();
+          if (checklist) { checklist.done[site] = contents.length; storeChecklist(checklist); }
           const turn = button(t('Continue', 'Weiter'), async () => {
             await tourMessage('example-type', { example: sample(contents) });
             const result = await tourMessage('memory');
@@ -207,6 +264,14 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
 async function finish(view: OwnerView) {
   const t = translate(view);
   const questions = () => {
+    const practice = tip('try-chat', t('Try it in a chat', 'Probier es im Chat'),
+      t('Open an AI chat and ask about something you saved.', 'Öffne einen KI-Chat und frag nach etwas, das du gespeichert hast.'),
+      t('Open a chat', 'Chat öffnen'), async () => {
+        const site = sites.find(candidate => localStorage.getItem(importedKey + ':' + candidate)) ?? 'chatgpt';
+        window.open(providers[site].origin + providers[site].chat, '_blank', 'noopener,noreferrer');
+      },
+      t('Dismiss tip', 'Tipp ausblenden'));
+    if (practice) { view.stage.append(practice); return; }
     if (!localStorage.getItem(questionsKey)) {
       localStorage.setItem(questionsKey, 'yes');
       void askQuestions(view, true);

@@ -391,6 +391,13 @@ async function settings(message: Record<string, unknown>, options: boolean): Pro
     case 'wallet': return openWallet();
     case 'access': return openWallet('ais');
     case 'owner-settings': return openWallet('settings');
+    case 'owner-backup': return openWallet('settings/backup');
+    case 'needs-backup': {
+      const marker = await vault.recovery();
+      if (!marker?.ready || marker.backupAt) return reply('quiet');
+      const wallet = await vault.ready();
+      return reply(wallet && (await wallet.memoryIndex()).length > 0 ? 'tip' : 'quiet');
+    }
     case 'popup-site': {
       if (options) return reply('denied');
       const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });

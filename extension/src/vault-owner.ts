@@ -49,7 +49,8 @@ function restoreData(backup: unknown, kit: unknown) {
 }
 
 const backupKey = 'vaultBackupDownload';
-type PendingBackup = { ticket: string; caller: string; expires: number; generation: string; first: boolean; url?: string; kitUrl?: string };
+const recoveryDownloadKey = 'vaultRecoveryDownload';
+type PendingDownload = { ticket: string; caller: string; expires: number; generation: string; url?: string };
 
 export class VaultOwner {
   constructor(private readonly vault: BrowserVault) {}
@@ -128,42 +129,41 @@ export class VaultOwner {
   }
 
   private async file(message: Record<string, unknown>, wallet: WalletCore, caller: string) {
-    const onboarding = (await this.vault.status()).phase === 'recovery';
     const root = await this.root();
-    const verify = message.file === 'backup' && onboarding ? async () => true
-      : root.wrappers.passphrase ? wallet.fresh(phrase(message.passphrase)) : async () => {
+    const verify = root.wrappers.passphrase ? wallet.fresh(phrase(message.passphrase)) : async () => {
         await this.provePasskey(root, message, caller);
         return this.vault.activeNow();
       };
     const data = await exportFile(wallet, message.file, verify);
     if (message.file !== 'backup') return ok({ data });
-    const generation = this.vault.backupGeneration();
-    if (!generation) return reply('owner_locked');
-    const ticket = secret();
-    await memoryStorage.set({ [backupKey]: { ticket, caller, expires: Date.now() + 15 * 60_000, generation, first: onboarding } satisfies PendingBackup });
+    const ticket = await this.downloadTicket(backupKey, caller);
     return ok({ data, ticket });
   }
 
-  private async backup(message: Record<string, unknown>, caller: string) {
-    const pending = (await memoryStorage.get(backupKey))[backupKey] as PendingBackup | undefined;
+  private async downloadTicket(key: string, caller: string) {
+    const generation = this.vault.backupGeneration();
+    if (!generation) throw new UserError('owner_locked');
+    const ticket = secret();
+    await memoryStorage.set({ [key]: { ticket, caller, expires: Date.now() + 15 * 60_000, generation } satisfies PendingDownload });
+    return ticket;
+  }
+
+  private async confirmDownload(message: Record<string, unknown>, caller: string, recovery: boolean) {
+    const key = recovery ? recoveryDownloadKey : backupKey;
+    const pending = (await memoryStorage.get(key))[key] as PendingDownload | undefined;
     if (!pending || pending.expires <= Date.now() || pending.caller !== caller || message.ticket !== pending.ticket ||
         !await this.vault.ready() || this.vault.backupGeneration() !== pending.generation) return reply('invalid');
     if (message.action === 'vault-backup-bind' || message.action === 'vault-recovery-bind') {
-      const key = message.action === 'vault-backup-bind' ? 'url' : 'kitUrl';
-      if (key === 'url' && pending.url || !localDownloadUrl(message.url) || key === 'kitUrl' && (!pending.first || !pending.url || message.url === pending.url)) {
-        return reply('invalid');
-      }
-      await memoryStorage.set({ [backupKey]: { ...pending, [key]: message.url } satisfies PendingBackup });
+      if (pending.url || !localDownloadUrl(message.url)) return reply('invalid');
+      await memoryStorage.set({ [key]: { ...pending, url: message.url } satisfies PendingDownload });
       return ok();
     }
-    const { downloadId, kitDownloadId } = message;
+    const { downloadId } = message;
     if (!pending.url || !validDownloadId(downloadId) || !await completedDownload(downloadId, pending.url)) return reply('invalid');
-    if (pending.first && (!pending.kitUrl || !validDownloadId(kitDownloadId) || kitDownloadId === downloadId ||
-        !await completedDownload(kitDownloadId, pending.kitUrl))) return reply('invalid');
-    await this.vault.confirmBackup(pending.generation);
-    await chrome.downloads.erase({ id: downloadId });
-    if (pending.first && validDownloadId(kitDownloadId)) await chrome.downloads.erase({ id: kitDownloadId });
-    await memoryStorage.remove(backupKey);
+    if (recovery) await this.vault.confirmRecovery(pending.generation);
+    else await this.vault.confirmBackup(pending.generation);
+    await memoryStorage.remove(key);
+    await chrome.downloads.erase({ id: downloadId }).catch(() => {});
     return ok();
   }
 
@@ -191,17 +191,17 @@ export class VaultOwner {
       }
       case 'vault-status': return ok(await this.vault.status());
       case 'vault-create':
-        await memoryStorage.remove(backupKey);
+        await memoryStorage.remove([backupKey, recoveryDownloadKey]);
         return ok(await this.vault.setup(passphraseAccess(phrase(message.passphrase))));
       case 'vault-passkey-create': {
         const { key, prf } = await registeredPasskey(message);
         try {
-          await memoryStorage.remove(backupKey);
+          await memoryStorage.remove([backupKey, recoveryDownloadKey]);
           return ok(await this.vault.setup(passkeyAccess(key, prf)));
         } finally { prf.fill(0); }
       }
       case 'owner-restore': {
-        await memoryStorage.remove(backupKey);
+        await memoryStorage.remove([backupKey, recoveryDownloadKey]);
         try {
           await this.vault.setup(passphraseAccess(phrase(message.passphrase)), restoreData(message.backup, message.kit));
         } catch (error) {
@@ -210,9 +210,16 @@ export class VaultOwner {
         }
         return ok();
       }
+      case 'vault-recovery-start': {
+        if ((await this.vault.status()).phase !== 'recovery') return reply('invalid');
+        const root = await this.unlockedRoot();
+        await this.vault.proveRecovery(root, message.kit);
+        return ok({ ticket: await this.downloadTicket(recoveryDownloadKey, caller) });
+      }
       case 'vault-recovery-bind':
+      case 'vault-recovery-confirm': return this.confirmDownload(message, caller, true);
       case 'vault-backup-bind':
-      case 'vault-backup-confirm': return this.backup(message, caller);
+      case 'vault-backup-confirm': return this.confirmDownload(message, caller, false);
       case 'vault-recovery-kit': {
         const root = await this.unlockedRoot();
         const onboarding = (await this.vault.recovery())?.ready !== true;
@@ -239,7 +246,7 @@ export class VaultOwner {
         }
         await this.vault.eraseWithPasskey(root, this.signedProof(root, message, caller));
         await stopFolderBackup();
-        await memoryStorage.remove(backupKey);
+        await memoryStorage.remove([backupKey, recoveryDownloadKey]);
         return ok();
       }
       case 'owner-file': {
@@ -260,7 +267,7 @@ export class VaultOwner {
       return ok();
     }
     if (cmd.action === 'lock') {
-      await memoryStorage.remove(backupKey);
+      await memoryStorage.remove([backupKey, recoveryDownloadKey]);
       await this.vault.lock();
       return ok();
     }
@@ -283,7 +290,7 @@ export class VaultOwner {
     }
     const value = await runOwnerCore(wallet, cmd, { paginate: true });
     if (cmd.action === 'delete-all') {
-      await memoryStorage.remove(backupKey);
+      await memoryStorage.remove([backupKey, recoveryDownloadKey]);
       await stopFolderBackup();
       await this.vault.resetRecovery();
     }

@@ -2,7 +2,7 @@ import { actions, button, element, iconButton } from './elements';
 import { closeGlyph } from './icons';
 
 type DialogContent = HTMLElement[] | { body: HTMLElement[]; primary?: HTMLButtonElement; subtitle?: string;
-  cancel?: HTMLButtonElement; alternatives?: HTMLButtonElement[]; footer?: HTMLElement };
+  initialFocus?: 'title'; cancel?: HTMLButtonElement; alternatives?: HTMLButtonElement[]; footer?: HTMLElement };
 
 export function requestDialogClose(shell: HTMLDialogElement) {
   if (typeof shell.requestClose === 'function') shell.requestClose();
@@ -27,6 +27,11 @@ export function showDialog(stage: HTMLElement, title: string, build: (shell: HTM
     dismiss.classList.add('dialog-dismiss');
     body.append(heading, ...content, dismiss);
   } else {
+    if (content.initialFocus === 'title') {
+      heading.tabIndex = -1;
+      heading.autofocus = true;
+      heading.classList.add('dialog-initial-title');
+    }
     const footer = content.footer ?? element('div');
     footer.classList.add('sheet-actions');
     close.classList.add('plain');

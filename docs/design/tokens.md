@@ -72,6 +72,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--nav-width` | `13rem` |
 | `--alert-width` | `25rem` |
 | `--proof-width` | `28rem` |
+| `--setup-height` | `25rem` |
+| `--setup-footer-primary` | `13.5rem` |
 | `--setup-content-gap` | `var(--section-gap)` |
 | `--menu-width` | `9rem` |
 | `--app-icon` | `4.5rem` |
@@ -115,7 +117,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--action-gap` | `var(--space-2)` |
 | `--section-gap` | `var(--space-4)` |
 | `--panel-inset` | `var(--space-6)` |
-| `--menu-inset` | `var(--space-1)` |
+| `--menu-inset` | `.375rem` |
 | `--menu-item-inset` | `var(--space-2)` |
 | `--menu-item-height` | `var(--target-accessory)` |
 | `--setup-action-gap` | `var(--space-6)` |
@@ -170,6 +172,9 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--chat-ask-gap` | `var(--space-1)` |
 | `--chat-anchor-gap` | `var(--space-2)` |
 | `--chat-tell-inset` | `var(--space-3)` |
+| `--tell-fill` | `var(--bleib)` |
+| `--tell-ink` | `var(--brand-ink)` |
+| `--tip-glyph` | `var(--space-4)` |
 | `--typeahead-time` | `500ms` |
 | `--progress-diameter` | `var(--space-4)` |
 | `--progress-period` | `800ms` |

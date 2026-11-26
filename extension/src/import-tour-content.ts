@@ -47,7 +47,11 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       await paintStage('gemini');
     }
   }
-  const card = (title: string, ...nodes: HTMLElement[]) => controls.replaceChildren(chatPanel(title, ...nodes));
+  const show = (node: HTMLElement) => {
+    node.classList.add('tour-card');
+    controls.replaceChildren(node);
+  };
+  const card = (title: string, ...nodes: HTMLElement[]) => show(chatPanel(title, ...nodes));
   function mark(node?: HTMLElement) {
     marked = node;
     placeGuideOutline(outline, marked);
@@ -87,7 +91,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       card(t(`${name} doesn't keep new memories anymore.`, `${name} merkt sich nichts Neues mehr.`),
         element('p', t('Your bleib does, so do you.', 'Dein bleib behält deine Erinnerungen, und du auch.')), actions(
         done, button(t('Continue', 'Weiter'), async () => { await sendTour('continue', { off: true }); })));
-    } else controls.replaceChildren(memoryGuide(site, state, true, current?.language,
+    } else show(memoryGuide(site, state, true, current?.language,
       undefined, actions(...(state === 'unknown' ? [done] : []), skip()), true));
   }
 
