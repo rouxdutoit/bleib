@@ -16,4 +16,6 @@ bleib can keep everyday preferences from your draft with Undo. You decide what h
 
 Before you send, bleib can flag a possible secret and offer a placeholder. Your wallet, draft checks and import processing stay on this device. Unlock with a passphrase on desktop Firefox. Keep an encrypted backup and recovery kit so you can restore in another profile.
 
+When you repeat an instruction, bleib can offer to keep it as a working rule. You can bring in a rules file, share approved rules with a connected coding tool, and have bleib keep that tool’s local rules file up to date while your bleib is unlocked.
+
 **Privacy policy** [App privacy](https://bleib.dev/privacy/app/). **Support** `support@bleib.dev`.

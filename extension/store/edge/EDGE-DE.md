@@ -14,6 +14,8 @@ Wenn bleib eine „Über mich“-Zeile vorschlägt, wählst du aus, was in diese
 
 Dein bleib bleibt auf deinem Gerät. Auch die Prüfung deiner Entwürfe und der Import laufen dort. Mit deiner verschlüsselten Sicherung und dem Wiederherstellungspaket kannst du dein bleib in ein anderes Browserprofil mitnehmen. Unterstützte KI-Programme kannst du auf Wunsch direkt auf deinem Computer verbinden. Du entscheidest, welche Angaben sie bekommen.
 
+Wenn du eine Anweisung wiederholst, kann bleib dir anbieten, sie als Arbeitsregel zu speichern. Du kannst eine Regeldatei mitbringen, freigegebene Regeln mit einem verbundenen Programm zum Coden teilen und dessen lokale Regeldatei aktuell halten, solange dein bleib entsperrt ist.
+
 ## Suchbegriffe
 
 - KI Gedächtnis

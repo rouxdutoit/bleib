@@ -14,6 +14,8 @@ When bleib suggests an About me line, you choose what to add to that draft. If y
 
 Your memories, draft checks and imports are handled on your device. Keep an encrypted backup and a recovery kit so you can restore your bleib in another browser profile. You can also connect a supported desktop AI app through an optional local connector and decide what it may receive.
 
+When you repeat an instruction, bleib can offer to keep it as a working rule. You can bring in a rules file, share approved rules with a connected coding tool, and have bleib keep that tool’s local rules file up to date while your bleib is unlocked.
+
 ## Search terms
 
 - AI memory wallet
