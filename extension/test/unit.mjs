@@ -802,18 +802,25 @@ test('passkey assertions verify the pinned key, challenge, origin, RP and user v
     const data = new Uint8Array(37);
     data.set(rp);
     data[32] = 5;
-    const clientHash = new Uint8Array(await crypto.subtle.digest('SHA-256', clientData));
-    const signed = new Uint8Array([...data, ...clientHash]);
-    const signature = [...new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', privateKey, signed))];
+    const sign = async (authenticatorData, client) => {
+      const clientHash = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(client)));
+      const signed = new Uint8Array([...authenticatorData, ...clientHash]);
+      return [...new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', privateKey, signed))];
+    };
+    const signature = await sign(data, clientData);
     const proof = { id: key.id, clientData: [...clientData], authenticatorData: [...data], signature, prf: new Array(32).fill(9) };
     assert.deepEqual([...await verifyAssertion(key, challenge, proof)], proof.prf);
     await assert.rejects(verifyAssertion(key, new Uint8Array(32), proof), /passkey_failed/u);
     const otherOrigin = [...encoder.encode(JSON.stringify({ type: 'webauthn.get', origin: 'https://bleib.dev',
       challenge: Buffer.from(challenge).toString('base64url') }))];
-    await assert.rejects(verifyAssertion(key, challenge, { ...proof, clientData: otherOrigin }), /passkey_failed/u);
-    await assert.rejects(verifyAssertion(key, challenge, { ...proof, authenticatorData: [data[0] ^ 1, ...data.slice(1)] }), /passkey_failed/u);
+    await assert.rejects(verifyAssertion(key, challenge, { ...proof, clientData: otherOrigin,
+      signature: await sign(data, otherOrigin) }), /passkey_failed/u);
+    const wrongRp = [data[0] ^ 1, ...data.slice(1)];
+    await assert.rejects(verifyAssertion(key, challenge, { ...proof, authenticatorData: wrongRp,
+      signature: await sign(wrongRp, clientData) }), /passkey_failed/u);
     data[32] = 1;
-    await assert.rejects(verifyAssertion(key, challenge, { ...proof, authenticatorData: [...data] }), /passkey_failed/u);
+    await assert.rejects(verifyAssertion(key, challenge, { ...proof, authenticatorData: [...data],
+      signature: await sign(data, clientData) }), /passkey_failed/u);
     await assert.rejects(verifyAssertion(key, challenge, { ...proof, signature: [signature[0] ^ 1, ...signature.slice(1)] }), /passkey_failed/u);
     await assert.rejects(verifyAssertion(key, challenge, { ...proof, prf: proof.prf.slice(1) }), /passkey_failed/u);
     await assert.rejects(verifyAssertion(key, challenge, { ...proof, prf: undefined }), /passkey_failed/u);
