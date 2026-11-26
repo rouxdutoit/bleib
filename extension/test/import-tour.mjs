@@ -537,7 +537,9 @@ async function compactSharing(owner, locale) {
   await owner.getByRole('navigation').getByRole('button', { name: de ? 'Dein bleib' : 'Your bleib', exact: true }).click();
   const memory = owner.locator('.memory-choice').filter({ hasText: de ? 'Ich esse vegetarisch.' : 'I am vegetarian.' });
   await memory.click();
-  const chooser = owner.locator('.form-popup').first();
+  const chooser = owner.locator('.memory-detail-content').getByRole('button', {
+    name: de ? 'ChatGPT, Jedes Mal fragen' : 'ChatGPT, Ask each time', exact: true,
+  });
   await chooser.waitFor();
   assert.equal(await chooser.evaluate(control => {
     const style = getComputedStyle(control);
