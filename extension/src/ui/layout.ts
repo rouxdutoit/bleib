@@ -84,13 +84,6 @@ export function disclosureRow(label: HTMLElement, icon: HTMLElement | SVGSVGElem
   return details;
 }
 
-export function toolbarTitle(title: HTMLHeadingElement, command: HTMLButtonElement, header: HTMLElement) {
-  header.classList.add('owner-toolbar');
-  title.classList.add('toolbar-title');
-  command.classList.add('toolbar-command');
-  header.append(title, command);
-}
-
 export function panel(...children: HTMLElement[]) {
   const root = element('section', '', 'card');
   root.append(...children);

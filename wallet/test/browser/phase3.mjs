@@ -85,12 +85,13 @@ async function auditGerman(page, width, wallet, credential) {
   await page.locator('.split-detail').getByRole('button', { name: 'Bearbeiten', exact: true }).press('Enter');
   await audit(page, width, 'Memory editor');
   await page.keyboard.press('Escape');
-  await nav('Belege').click();
+  await nav('Aktivität').click();
   await page.locator('.receipt-card').first().waitFor();
   await audit(page, width, 'Receipt and summary');
 
   assert.equal((await wallet.ask(credential, { purpose: 'Weitere Besuchszeit', kinds: ['private'], question: 'When is the dentist visit?' })).state, 'approval_required');
-  await nav('Anfragen zum Teilen').click();
+  await nav('Überprüfen').click();
+  await control('Anfragen zum Teilen').click();
   await control('Anfrage prüfen').click();
   await audit(page, width, 'Sensitive sharing alert');
   await page.keyboard.press('Escape');
@@ -139,7 +140,8 @@ async function check(browser, width, colorScheme) {
 
     await wallet.importWorkspace(fixture, 'openclaw');
     const browserRequest = await callBrowser(home, { action: 'begin-connect' });
-    await nav('AIs and tools').click();
+    await nav('Settings').click();
+    await control('AIs and tools').click();
     await page.getByRole('heading', { name: 'Firefox', exact: true }).waitFor();
     await page.getByText(`Code ${browserRequest.code}`, { exact: true }).waitFor();
     await page.getByRole('heading', { name: 'Claude Code' }).waitFor();
@@ -166,7 +168,8 @@ async function check(browser, width, colorScheme) {
     assert.equal((await wallet.ask(credential, { purpose: 'Plan a visit', kinds: ['health'] })).state, 'no_match');
     const request = { purpose: 'Find a visit date', kinds: ['private'], question: 'When is the dentist visit?' };
     assert.equal((await wallet.ask(credential, request)).state, 'approval_required');
-    await nav('Sharing requests').click();
+    await nav('Review').click();
+    await control('Sharing requests').click();
     await control('Review request').click();
     const approval = page.getByRole('alertdialog', { name: 'Share your private details with Fixture AI?' });
     const exact = approval.getByText('My dentist visit moved to Friday.', { exact: true });
@@ -187,7 +190,7 @@ async function check(browser, width, colorScheme) {
     const answer = await wallet.ask(credential, request);
     assert.equal(answer.content, 'My dentist visit moved to Friday.');
 
-    await nav('Receipts').click();
+    await nav('Activity').click();
     await page.getByText('1 detail shared with 1 AI', { exact: true }).waitFor();
     await page.getByRole('radio', { name: 'Fixture AI', exact: true }).check();
     await page.locator('.filter-categories > summary').press('Enter');
@@ -246,7 +249,8 @@ async function check(browser, width, colorScheme) {
 
     await auditGerman(page, width, wallet, credential);
 
-    await nav('AIs and tools').click();
+    await nav('Settings').click();
+    await control('AIs and tools').click();
     await page.locator('.disclosure-row > summary').filter({ hasText: 'Fixture AI' }).press('Enter');
     assert.equal(await page.getByRole('checkbox', { name: 'Share everyday details automatically' }).count(), 0);
     await control('Disconnect').click();
@@ -281,7 +285,7 @@ async function check(browser, width, colorScheme) {
     await nav('Einstellungen').waitFor();
     await audit(page, width, 'Settings and recovery');
     await nav('Dein bleib').click();
-    await page.getByRole('heading', { name: 'Dein bleib', exact: true }).waitFor();
+    await page.getByText('Hier findest du deine Erinnerungen.', { exact: true }).waitFor();
     await audit(page, width, 'Empty memories');
     workflows++;
     console.log(`${width}px · ${colorScheme} · passed`);

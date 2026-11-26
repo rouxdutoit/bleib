@@ -59,7 +59,7 @@ export async function checkOwnerDesign(surface) {
     }
     for (const menu of find('.menu-items')) {
       const items = [...menu.querySelectorAll('button:not(:disabled)')];
-      const hovered = !menu.hasAttribute('data-pointer-open') && items.find(item => item.matches(':hover'));
+      const hovered = menu.hasAttribute('data-pointer-open') ? undefined : items.find(item => item.matches(':hover'));
       const active = hovered ?? items.find(item => item.matches(':focus-visible'));
       for (const item of items) {
         const style = getComputedStyle(item);

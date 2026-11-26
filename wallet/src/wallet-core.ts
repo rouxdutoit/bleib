@@ -947,7 +947,8 @@ export class WalletCore {
     const slot = await this.classifySlot(content);
     const captureSlot = assessment.slot;
     const previous = !ownerOnly && captureSlot && [...store.entries.values()].find(entry =>
-      replacementSlot(entry) === captureSlot && !entry.supersededBy && entry.automaticCapture && entry.captureAgentId === captureBy && entry.version === 1 && !entry.sensitive && !entry.ownerOnly);
+      replacementSlot(entry) === captureSlot && !entry.supersededBy && entry.automaticCapture &&
+      (entry.captureAgentId === captureBy || captureBy === 'owner') && entry.version === 1 && !entry.sensitive && !entry.ownerOnly);
     const markdown = formatMemory(content, { source: { origin: captureBy === 'owner' ? 'user' : 'chat', basis: 'provided', at: time } },
       { id, title: proposalTitle({ content } as Proposal), kind: assessment.kind,
         sensitive: ownerOnly, updated: time, created: time });

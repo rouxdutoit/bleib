@@ -408,7 +408,7 @@ it('binds a merge to the displayed proposal and restores both memories with Undo
 
 it('reuses chat capture for owner drafts and keeps confirmation and undo scoped', async () => {
   const { wallet } = daemon;
-  const first = await wallet.captureOwner('Ich bevorzuge einen Gangplatz.');
+  const first = await capture('Ich bevorzuge einen Gangplatz.');
   const replacement = await wallet.captureOwner('I prefer window seats.');
   expect(first).toMatchObject({ state: 'saved' });
   expect(replacement).toMatchObject({ state: 'saved' });

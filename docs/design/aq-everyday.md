@@ -30,3 +30,36 @@ The draft card and toolbar preserve the user’s own Send action. Receipts prece
 A headless stable Chrome 158 profile loaded the original `7eff70a` build via `Extensions.loadUnpacked`. The setup tab was absent in three probes. The native dark popup measured 110 × 510 px and used a 26 px consent heading with words split over lines. AQ opens setup on a clean install, and can recover an unopened setup after an update. A failed attempt in the current window is logged and retried in a regular window. The popup always keeps the setup action available while setup is incomplete.
 
 Chrome Stable and Playwright Chromium run the same product source. The new suite calls Chrome’s action API, attaches to the actual popup with CDP, verifies the rendered width and word wrapping, and simulates a verified passkey with Chrome’s virtual authenticator. Loading the popup HTML as a normal Playwright page remains useful for accessibility and state coverage but does not exercise Chrome’s native popup sizing.
+
+## Measurements
+
+| Check | AP | AQ |
+| --- | ---: | ---: |
+| Native popup width on Linux Chrome 158 | 110 px in the reproduced consent case | 344 px in all four locale and appearance combinations |
+| Consent headline size | 26 px | 13 px |
+| First run with 4× renderer throttling | 467 ms | 741 ms |
+| Suggestion card with 4× renderer throttling | 210 ms | 174 ms |
+| Added idle PSS with worker active | 131.0 MiB | 114.2 MiB |
+| Added idle PSS with worker suspended | 18.5 MiB | 10.4 MiB |
+
+AQ’s branded Chrome matrix enforces 300 ms to the visible suggestion, 100 ms to insertion, zero shift of the composer while the card is offered, and a 150 ms interactive popup. The final Chrome matrix measured 127.5–144.4 ms for the card, 11.0–22.9 ms for insertion, 14.8–31.7 ms to the interactive popup document, and 114–127 ms from the import action to the filled, focused composer on the local fixtures. The Chrome test records each measurement alongside its capture. The AP baseline is from the throttled vault fixture. [AP measurements](ap-onboarding.md).
+
+## Coverage boundaries
+
+Provider fixtures cover the normal import, a delayed composer, an occupied draft and sign-in continuation. Live provider accounts are reserved for the separate compatibility watcher. The Chrome board includes the actual native popup and `chrome://extensions` in both appearances. The headless environment does not expose operating-system toolbar screenshots, so the board shows the generated toolbar marks and the tests verify the Firefox theme mapping. Dismissals persist inside the current chat document. The current product has no separate before-Send API-key guard, so the board includes no confirmation that claims a key was removed.
+
+## Verification
+
+| Command | Coverage |
+| --- | --- |
+| `npm --prefix extension test` | 43 package and unit tests |
+| `npm --prefix wallet run test -- --maxWorkers=2` | 180 wallet tests |
+| `npm --prefix extension run test:chrome` | Four stable Chrome install, virtual passkey and native popup profiles, 19 onboarding workflows, 24 daily interaction variants, 456 axe scans and 432 desktop checks |
+| `npm --prefix extension run test:browser -- en-US` and `-- de-DE` | 42 EN and 41 DE workflows, 506 axe scans and 480 desktop checks |
+| `npm --prefix extension run test:browser -- owner` | 16 focused owner workflows, 368 axe scans and 272 desktop checks |
+| `npm --prefix extension run test:firefox` and `test:tour -- firefox` | 6 vault workflows, 1 isolated session, 28 provider checks and 3 import workflows, with 40 axe scans |
+| `npm --prefix extension run test:owner` | 51 owner cases, 218 axe scans, 144 desktop checks and all three low-end budgets |
+| `npm --prefix extension run test:design` | 48 desktop design checks and 72 axe and reflow checks |
+| `npm --prefix wallet run test:browser` | 6 desktop renderer workflows, 138 axe scans and 92 desktop checks |
+
+Type checking passed for both packages, and wallet ESLint passed. Every axe scan reported zero violations.
