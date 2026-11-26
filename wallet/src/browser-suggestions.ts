@@ -5,12 +5,20 @@ import { browserFactParts, browserFactSensitive, draftProjection, noPersonalDeta
 import { pickerAbstains, rankedNeeds, type SlotScore, type SuggestionScores } from './picker.js';
 import { isSlot, type Slot } from './slots.js';
 import { taskAbstains, taskNeeds, type TaskPick } from './task-rules.js';
+import { workingRulesFor } from './working-rule-store.js';
+import { workingRulesKind } from './working-rules.js';
 
 function privacyFromProjection(projection: Preview) {
   return new Set(projection.entries.filter((_, index) => projection.sensitiveKinds.includes(projection.releasedKinds[index]!)).map(entry => entry.id));
 }
 
 const sendPrivate = /\b(?:send|forward|post|publish|sende|schick\p{L}*|veröffentliche)\b.{0,120}\b(?:all|everyone|contacts|alle|jeden|kontakte)\b/iu;
+const responseTask = /\b(?:write|draft|design|format|answer|reply|respond|explain|summari[sz]e|schreib\p{L}*|antwort\p{L}*|formuliere|erklär\p{L}*|entwirf|gestalte)\b/iu;
+
+async function chatRules(store: Store, now: number, ask: Ask, site?: BrowserSite) {
+  if (!site || !ask.kinds.includes(workingRulesKind) || !responseTask.test(ask.question ?? '')) return [];
+  return (await workingRulesFor(store, now, 'chat', [], 360)).picked.slice(0, 2).map(({ item, text }) => ({ entry: item, body: text }));
+}
 
 type Candidate = { entry: Entry; body: string };
 export const alwaysAddLimit = 4;
@@ -46,6 +54,7 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
     available.set(entry.slot, available.has(entry.slot) ? null : { entry, body });
   }
   const pinned = new Set(pins.map(({ entry }) => entry.id));
+  pins.push(...await chatRules(store, now, ask, site));
   if (!scores && !rules.length) {
     const tasks = new Map<string, TaskPick>();
     const fallback = await projectBrowser(store, ask, now, site);
@@ -94,6 +103,7 @@ export async function revalidateSuggestion(store: Store, ask: Ask, expected: Pre
   for (const [index, ref] of expected.entries.entries()) {
     const entry = store.entries.get(ref.id);
     if (!entry || entry.version !== ref.version || entry.kind !== expected.releasedKinds[index] || !availableToProvider(entry, site)) return;
+    if (entry.kind === workingRulesKind && !(await chatRules(store, now, ask, site)).some(rule => rule.entry.id === ref.id)) return;
     const memory = await activeMemory(store, entry, now);
     if (!memory) return;
     // The bound entry version keeps the originally selected statement immutable.

@@ -4,6 +4,7 @@ import { backupLimit } from './backup.js';
 import { kindSchema } from './request-schema.js';
 import { captureSlots, canonical, sha256, UserError } from './domain.js';
 import { maxMemoryBytes, splitMarkdown } from './memory.js';
+import { ruleMeta } from './working-rules.js';
 
 const id = z.uuid();
 const digest = z.string().regex(/^[a-f0-9]{64}$/u);
@@ -30,6 +31,7 @@ const entry = entryRef.extend({
   automaticCapture: z.literal(true).optional(),
   captureAgentId: id.optional(),
   providerScope: z.enum(['chatgpt', 'claude', 'gemini']).optional(),
+  workingRule: ruleMeta.optional(),
 }).refine(({ id: entryId, version, file }) => {
   const prefix = `${entryId}.${version}.`;
   return file.startsWith(prefix) && file.endsWith('.md.age') && id.safeParse(file.slice(prefix.length, -7)).success;
@@ -65,6 +67,7 @@ const receipt = z.strictObject({
   browser_account_hint: z.string().regex(/^[a-f0-9]{32}$/u).optional(),
   browser_share_mode: z.literal('automatic').optional(),
   browser_write: z.literal('acknowledge').optional(),
+  working_rules: z.strictObject({ tool: z.string().max(100), project: z.string().max(100).optional(), count: z.int().nonnegative().max(120) }).optional(),
   destination_host: z.string().min(1).max(260).optional(), outbound_digest: digest.optional(),
   provider: z.string().min(1).max(100).nullable(), model: z.string().min(1).max(240).nullable(),
   purpose: z.string().min(1).max(240), kinds: kindList,

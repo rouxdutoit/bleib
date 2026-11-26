@@ -83,7 +83,7 @@ function lineFacts(input: string) {
   let fenced = false;
   let heading = '';
   const visible = input.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*\r?\n/u, '')
-    .replace(/<!--\s*bleib:start\s*-->[\s\S]*?<!--\s*bleib:end\s*-->/giu, '');
+    .replace(/<!--\s*bleib:start(?: inline)?\s*-->[\s\S]*?<!--\s*bleib:end\s*-->/giu, '');
   for (const line of visible.split(/\r?\n/u)) {
     if (/^\s*(?:```|~~~)/u.test(line)) { fenced = !fenced; continue; }
     const section = /^\s*#{1,6}\s+(.+)/u.exec(line);
@@ -114,7 +114,8 @@ async function parsePack(text: string): Promise<RuleRow[]> {
   if (ruleFlag(name, true) === 'secret' || ruleFlag(publisher, true) === 'secret') throw new Error('Remove secrets from the pack details.');
   let signer: string | undefined;
   if (signature) {
-    const { signature: _signature, ...unsigned } = original as Record<string, unknown>;
+    const unsigned = { ...original as Record<string, unknown> };
+    delete unsigned.signature;
     const key = await crypto.subtle.importKey('raw', decode(signature.key), 'Ed25519', false, ['verify']);
     if (!await crypto.subtle.verify('Ed25519', key, decode(signature.value), encoder.encode(canonical(unsigned)))) {
       throw new Error('The rule pack signature is invalid.');
@@ -159,7 +160,9 @@ export function ruleTopic(text: string, explicit?: string) {
   return explicit ?? /^([a-z][a-z -]{1,32}):/u.exec(canonicalText(text))?.[1]?.replace(/ /gu, '-');
 }
 
-export function pickWorkingRules<T>(rules: WorkingRule<T>[], target: 'coding' | 'chat', projects: readonly string[] = [], limit = rulesDeliveryLimit) {
+export type RuleAudience = 'coding' | 'chat' | 'desktop';
+
+export function pickWorkingRules<T>(rules: WorkingRule<T>[], target: RuleAudience, projects: readonly string[] = [], limit = rulesDeliveryLimit) {
   const eligible = rules.filter(({ text, meta }) => !meta.disabled && (meta.target === 'all' || meta.target === target) &&
     (!meta.project || projects.includes(ruleScopeKey(meta.project))) && ruleFlag(text, Boolean(meta.project)) !== 'secret');
   const personal = new Set(eligible.filter(({ meta }) => !meta.pack).map(({ text, meta }) => ruleTopic(text, meta.topic)).filter(Boolean));

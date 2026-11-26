@@ -4,6 +4,7 @@ import { pairingCode } from './browser-memory.js';
 import { kindSchema } from './request-schema.js';
 import { credentialPattern, UserError } from './domain.js';
 import type { WalletCore } from './wallet-core.js';
+import { ruleFields, ruleFileLimit, ruleScope } from './working-rules.js';
 
 const passphrase = z.string().max(1024);
 const proof = passphrase.optional();
@@ -37,6 +38,11 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('memory-index'), offset }),
   z.strictObject({ action: z.literal('memory-search'), query: z.string().trim().min(1).max(120), language }),
   z.strictObject({ action: z.literal('memory-detail'), id }),
+  z.strictObject({ action: z.literal('working-rule-save'), id: id.optional(), version: version.optional(), text: z.string().max(2000), fields: ruleFields }),
+  z.strictObject({ action: z.literal('working-rule-enabled'), id, version, enabled: z.boolean() }),
+  z.strictObject({ action: z.literal('working-rules-preview'), name: z.string().max(120), text: z.string().max(ruleFileLimit), project: ruleScope.optional() }),
+  z.strictObject({ action: z.literal('working-rules-import'), token, selected: z.array(z.int().nonnegative()).max(120) }),
+  z.strictObject({ action: z.literal('working-rules-pending') }),
   z.strictObject({ action: z.literal('capture-memory'), note: z.string().trim().min(2).max(240), ticket: token.optional() }),
   z.strictObject({ action: z.literal('undo-capture-memory'), id }),
   z.strictObject({ action: z.literal('new-memory'), body: z.string().trim().min(2).max(8000), kind: kindSchema.optional(), category: projectedCategory.optional(), sensitive: z.boolean() }),
@@ -137,6 +143,11 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
     case 'memory-index': return page(await wallet.memoryIndex(allowed), cmd.offset, 100);
     case 'memory-search': return wallet.memorySearch(cmd.query, cmd.language, allowed);
     case 'memory-detail': return wallet.memoryDetail(cmd.id, allowed);
+    case 'working-rule-save': return wallet.saveWorkingRule(cmd.text, cmd.fields, cmd.id, cmd.version, allowed);
+    case 'working-rule-enabled': return wallet.enableWorkingRule(cmd.id, cmd.version, cmd.enabled, allowed);
+    case 'working-rules-preview': return wallet.prepareWorkingImport(cmd.name, cmd.text, cmd.project, allowed);
+    case 'working-rules-import': return wallet.saveWorkingImport(cmd.token, cmd.selected, allowed);
+    case 'working-rules-pending': return wallet.pendingWorkingImports(allowed);
     case 'capture-memory': return wallet.captureOwner(cmd.note, cmd.ticket, allowed);
     case 'undo-capture-memory': return wallet.undoOwnerCapture(cmd.id, allowed);
     case 'new-memory': return wallet.newMemory(cmd.body, cmd.kind, cmd.sensitive, cmd.category, allowed);

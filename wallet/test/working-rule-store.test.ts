@@ -1,0 +1,102 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { secret } from '../src/domain.js';
+import { browserCredential } from '../src/browser-memory.js';
+import { prepareKit } from '../src/store.js';
+import { Wallet } from '../src/wallet.js';
+import { ruleScopeKey, rulesDeliveryLimit } from '../src/working-rules.js';
+
+let root: string;
+let wallet: Wallet;
+let key: string;
+const project = { kind: 'remote', value: 'https://example.com/bleib/website.git' } as const;
+const generation = 'test-extension-generation';
+const session = { mode: 'session', projects: [ruleScopeKey(project)], project: 'website' } as const;
+const read = (scope = session) => wallet.mcpWorkingRules(key, { ...scope, projects: [...scope.projects] }, generation);
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'bleib-work-rules-'));
+  const home = join(root, 'wallet');
+  const kit = join(root, 'kit');
+  const passphrase = 'synthetic working rules wallet';
+  const setup = await prepareKit(home, kit);
+  await setup.confirm(/Confirmation word: (\S+)/u.exec(await readFile(kit, 'utf8'))![1]!, passphrase);
+  wallet = new Wallet(home, 'http://127.0.0.1', { idleMs: 60_000 });
+  await wallet.unlock(passphrase);
+  key = secret();
+  await wallet.connectMcp('bleib:claude-code:' + key, () => true);
+});
+afterEach(async () => { await wallet?.lock(); await rm(root, { recursive: true, force: true }); });
+
+it('binds working-rule release and receipts to a tool, project and explicit consent', async () => {
+  const kept = 'Design: Keep controls compact.';
+  await wallet.saveWorkingRule(kept, { target: 'coding', project });
+  await wallet.saveWorkingRule('Writing: Use a warm tone.', { target: 'chat' });
+  expect(await wallet.mcpWorkingRules(key, { mode: 'session', projects: [] }, generation)).toEqual({ state: 'no_match' });
+  const need = await read();
+  if (need.state !== 'approval_required') throw new Error(need.state);
+  expect(await wallet.receipts()).toEqual([]);
+  await wallet.approve(need.grant_request_id, 'always');
+  const result = await read();
+  expect(result).toMatchObject({ state: 'released', content: '- ' + kept });
+  expect((await wallet.receipts())[0]).toMatchObject({ working_rules: { tool: 'Claude Code', project: 'website', count: 1 } });
+  const sync = { ...session, projects: [...session.projects], mode: 'sync', operation: 'test-write' } as const;
+  const write = await wallet.mcpWorkingRules(key, sync, generation);
+  if (write.state !== 'approval_required') throw new Error(write.state);
+  await expect(wallet.approve(write.grant_request_id, 'always')).rejects.toThrow('once');
+  await wallet.approve(write.grant_request_id, 'once');
+  expect(await wallet.mcpWorkingRules(key, { ...sync, operation: 'other-write' }, generation)).toMatchObject({ state: 'approval_required' });
+  expect(await wallet.mcpWorkingRules(key, sync, generation)).toMatchObject({ state: 'released' });
+  expect(await wallet.mcpWorkingRules(key, sync, generation)).toMatchObject({ state: 'approval_required' });
+  await wallet.lock();
+  expect(await read()).toMatchObject({ state: 'locked' });
+});
+
+it('merges packs read-only, honours personal topics, and asks for a newly added pack', async () => {
+  await wallet.saveWorkingRule('Design: Follow the personal style.', { target: 'coding', project });
+  const first = await read();
+  if (first.state !== 'approval_required') throw new Error(first.state);
+  await wallet.approve(first.grant_request_id, 'always');
+  expect(await read()).toMatchObject({ state: 'released' });
+  const plan = await wallet.prepareWorkingImport('bleib-rules.json', JSON.stringify({
+    format: 'bleib-rules', version: 1, name: 'Product style', publisher: 'Example', revision: 1, project,
+    rules: [{ text: 'Design: Follow the team style.' }, { text: 'Copy: Use simple words.' }],
+  }), undefined);
+  await wallet.saveWorkingImport(plan.token, [0, 1]);
+  const memories = await wallet.memoryIndex();
+  const pack = memories.find(row => row.title === 'Design: Follow the team style.')!;
+  expect(await wallet.memoryDetail(pack.id)).toMatchObject({ workingConflict: true, workingRule: { pack: { publisher: 'Example' } } });
+  await expect(wallet.saveWorkingRule('Design: overwrite', { target: 'all' }, pack.id, pack.version)).rejects.toThrow('cannot be edited');
+  await expect(wallet.deleteEntry(pack.id, pack.version)).rejects.toThrow();
+  const approval = await read();
+  if (approval.state !== 'approval_required') throw new Error(approval.state);
+  await wallet.approve(approval.grant_request_id, 'always');
+  expect(await read()).toMatchObject({ state: 'released', content: '- Design: Follow the personal style.\n- Copy: Use simple words.' });
+  await wallet.enableWorkingRule(pack.id, pack.version, false);
+  expect(await wallet.memoryDetail(pack.id)).toMatchObject({ workingRule: { disabled: true } });
+  for (let index = 0; index < 20; index++) {
+    await wallet.saveWorkingRule(`Item ${index}: ${'Ordinary text. '.repeat(21)}`, { target: 'coding', project });
+  }
+  const capped = await read();
+  if (capped.state === 'approval_required') await wallet.approve(capped.grant_request_id, 'once');
+  const released = capped.state === 'released' ? capped : await read();
+  if (released.state !== 'released') throw new Error(released.state);
+  expect(Buffer.byteLength(released.content)).toBeLessThanOrEqual(rulesDeliveryLimit);
+});
+
+it('stages reviewed files with secret values redacted and excludes coding rules from chat', async () => {
+  const result = await wallet.requestWorkingImport(key, 'AGENTS.md', '# Design\n- Use clear type.\n- password: test-only-secret-123');
+  expect(result.state).toBe('proposal_pending');
+  const [stage] = await wallet.pendingWorkingImports();
+  expect(stage?.rows.map(row => row.flag)).toEqual([undefined, 'secret']);
+  expect(JSON.stringify(stage)).not.toContain('test-only-secret-123');
+  await expect(wallet.saveWorkingImport(stage!.token, [1])).rejects.toThrow('reviewed');
+  await wallet.saveWorkingImport(stage!.token, [0]);
+  await wallet.saveWorkingRule('Copy: Use plain words.', { target: 'all' });
+  const browser = await wallet.connectBrowser(() => true);
+  const offer = await wallet.quietBrowser({ action: 'quiet', site: 'claude', credential: browserCredential(browser, 'claude'),
+    language: 'en', request: 'Write a reply to this message.' });
+  expect(offer).toMatchObject({ state: 'suggested', pills: [{ detail: 'Copy: Use plain words.' }] });
+});

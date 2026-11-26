@@ -17,6 +17,7 @@ const categories: Record<Kind, string> = {
   relationships: pd + 'Relationship',
   credentials: pd + 'Authenticating',
   private: dpv + 'PersonalData',
+  'working-rules': pd + 'Preference',
 };
 
 export function exportReceipts(receipts: Iterable<Receipt>, chain: { count: number; head: string | null }, includeContent = false) {
@@ -39,6 +40,7 @@ export function exportReceipts(receipts: Iterable<Receipt>, chain: { count: numb
         provider: receipt.provider, model: receipt.model, host: receipt.destination_host,
       },
       purpose: receipt.purpose,
+      ...(receipt.working_rules && { working_rules: receipt.working_rules }),
       actions: receipt.content ? [dpv + 'Disclose'] : [],
       resources: receipt.entries.map((entry, index) => ({
         id: entry.id, version: entry.version, category: categories[receipt.kinds[index]!],

@@ -4,10 +4,12 @@ import { basename } from 'node:path';
 import { promisify } from 'node:util';
 import { ruleScopeKey, type RuleScope } from './working-rules.js';
 
-const exec = promisify(execFile);
-const git = (path: string, args: string[]) =>
-  exec('git', ['-C', path, ...args], { timeout: 600, maxBuffer: 4096, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } })
-    .then(result => result.stdout.trim(), () => undefined);
+function git(path: string, args: string[]) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+  return promisify(execFile)('git', ['-C', path, ...args], {
+    timeout: 600, maxBuffer: 4096, windowsHide: true, env: { ...env, GIT_OPTIONAL_LOCKS: '0' },
+  }).then(result => result.stdout.trim(), () => undefined);
+}
 function knownScope(scope: RuleScope) {
   try { return ruleScopeKey(scope); } catch { return undefined; }
 }

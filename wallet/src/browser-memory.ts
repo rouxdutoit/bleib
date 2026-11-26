@@ -5,6 +5,7 @@ import * as z from 'zod';
 import { askSchema } from './request-schema.js';
 import { kinds, type Kind, type Preview, sensitiveKind } from './domain.js';
 import { templateSlot } from './picker.js';
+import { ruleFlag, workingRulesKind } from './working-rules.js';
 import type { TaskPick } from './task-rules.js';
 import { project } from './memory.js';
 
@@ -123,7 +124,7 @@ export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en
     const rule = ruleEntries.get(entry.id);
     if (recognized?.relevant === false || topic !== undefined && !relevantBrowserFact(normalized, topic) &&
         (!rule || templateSlot(normalized) !== rule.slot)) return;
-    const fact = shortFact(normalized, recognized);
+    const fact = kind === workingRulesKind ? safeChatRule(normalized) : shortFact(normalized, recognized);
     if (!fact || (label + [...facts, fact].join(' · ')).length > 280) {
       result.skipped!.push({ entry, reason: fact ? 'fact_limit' : 'unsafe_fact' });
       return;
@@ -135,6 +136,10 @@ export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en
   });
   result.content = facts.length ? label + facts.join(' · ') : '';
   return result;
+}
+
+function safeChatRule(text: string) {
+  if (text.length <= 180 && !/[\p{Cc}\p{Cf}<>·]/u.test(text) && !ruleFlag(text, false)) return text;
 }
 
 // Capitalization alone cannot distinguish a place from a title-cased instruction.
@@ -172,6 +177,7 @@ function ordinaryBrowserFact(kind: Kind, statement: string) {
 }
 
 export function browserFactSensitive(store: MemoryStore, entry: { kind: Kind; sensitive: boolean; slot?: string }, statement: string) {
+  if (entry.kind === workingRulesKind) return entry.sensitive || store.privateKinds.has(entry.kind) || !safeChatRule(statement.normalize('NFKC').trim());
   return entry.sensitive || entry.slot?.startsWith('health.') || entry.slot === 'food.allergy' || store.privateKinds.has(entry.kind) || sensitiveKind(entry.kind) ||
     !ordinaryBrowserFact(entry.kind, statement);
 }

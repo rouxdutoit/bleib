@@ -1,12 +1,13 @@
 import type { ChoiceHistory, MemoryCategory, SharingChoice } from './memory-assistance.js';
 import type { BrowserSite } from './browser-memory.js';
+import type { RuleMeta } from './working-rules.js';
 export { equal, secret, sha256 } from './primitives.js';
 import type { Ask, Proposed } from './request-schema.js';
 export type { Ask, Proposed } from './request-schema.js';
 
 export const kinds = [
   'identity', 'contact', 'preferences', 'work', 'education', 'location', 'schedule',
-  'activities', 'health', 'finances', 'relationships', 'credentials', 'private',
+  'activities', 'health', 'finances', 'relationships', 'credentials', 'private', 'working-rules',
 ] as const;
 export type Kind = (typeof kinds)[number];
 export const sensitiveKind = (kind: Kind) =>
@@ -55,6 +56,7 @@ export interface Entry extends EntryRef {
   automaticCapture?: true;
   captureAgentId?: string;
   providerScope?: BrowserSite;
+  workingRule?: RuleMeta;
 }
 
 export interface Pairing {
@@ -110,6 +112,7 @@ export interface Approval extends Preview {
   browserSuggestion?: true;
   browserScoped?: true;
   mcp?: true;
+  workingRules?: { projects: string[]; project?: string; mode: 'session' | 'sync' | 'remove' };
   needed: Kind[];
   request: string;
   fingerprint: string;
@@ -137,6 +140,7 @@ export interface Receipt {
   browser_account_hint?: string;
   browser_share_mode?: 'automatic';
   browser_write?: 'acknowledge';
+  working_rules?: { tool: string; project?: string; count: number };
   destination_host?: string;
   outbound_digest?: string;
   decisions?: { kind: Kind; grant_id: string; mode: 'once' | 'always' | 'automatic'; decided_at?: string }[];

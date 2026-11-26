@@ -92,7 +92,7 @@ async function pair(browser, page, base, t, code, client) {
   const worker = browser.context.serviceWorkers()[0] ?? await browser.context.waitForEvent('serviceworker');
   await verifySheet(page, dialog, browser, worker);
   const id = new URL(base).hostname;
-  const command = dialog.locator('[data-copy-command]');
+  const command = dialog.locator('[data-copy-command]').first();
   assert.equal(await command.textContent(),
     `npx @bleib/wallet connect ${client === 'Cursor' ? 'cursor' : 'claude-code'} --browser ${browserType} --extension-id ${id}`);
   const copy = dialog.getByRole('button', { name: t('Copy command', 'Befehl kopieren'), exact: true });
@@ -302,6 +302,35 @@ async function run(locale) {
     await sheet.waitFor({ state: 'hidden' });
     assert.equal((await ask(sensitive)).content[0].text, asthma);
     assert.equal(state(await ask(sensitive)), 'approval_required');
+    cases++;
+
+    const text = t('Design: Use compact controls.', 'Design: Nutze kompakte Bedienelemente.');
+    assert.equal((await command(owner, { action: 'working-rule-save', text, fields: { target: 'coding' } })).state, 'owner_ok');
+    const rules = () => sdk.callTool({ name: 'bleib_working_rules' });
+    const request = await rules();
+    assert.equal(state(request), 'approval_required');
+    assert.doesNotMatch(JSON.stringify(request), /compact controls|kompakte Bedienelemente/u);
+    await owner.goto(base + '/owner.html#approvals/' + request.structuredContent.grant_request_id);
+    await sheet.getByText('- ' + text, { exact: true }).waitFor();
+    await sheet.getByLabel(t('Always allow for this app and project', 'Für diese App und dieses Projekt immer erlauben')).check();
+    await sheet.getByRole('button', { name: t('Always add', 'Immer hinzufügen'), exact: true }).click();
+    await sheet.waitFor({ state: 'hidden' });
+
+    const second = new Client({ name, version: '1.0.0' });
+    try {
+      await second.connect(new StdioClientTransport({ ...entry, stderr: 'pipe' }));
+      assert.ok(second.getInstructions()?.includes('- ' + text));
+      assert.ok(Buffer.byteLength(second.getInstructions()) <= 2100);
+      const listed = await second.listResources();
+      assert.ok(listed.resources.some(resource => resource.uri === 'bleib://working-rules'));
+      const resource = await second.readResource({ uri: 'bleib://working-rules' });
+      assert.equal(resource.contents[0].text, '- ' + text);
+    } finally { await second.close(); }
+    const delivered = await rules();
+    assert.equal(delivered.content[0].text, '- ' + text);
+    const ruleReceipt = (await command(owner, { action: 'receipts', id: delivered.structuredContent.receipt_id })).value.items[0];
+    assert.equal(ruleReceipt.working_rules.count, 1);
+    assert.equal(ruleReceipt.working_rules.tool, name);
     cases++;
 
     await owner.goto(base + '/owner.html#ais');

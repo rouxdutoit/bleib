@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import { askSchema, proposeSchema } from './request-schema.js';
 import { base64url, sha256 } from './primitives.js';
+import { ruleFileLimit, ruleScope } from './working-rules.js';
 
 export const mcpHost = 'dev.bleib.mcp';
 export const pilotChromeId = 'nnipflgljfkimiemoooapbdcldpidiep';
@@ -11,6 +12,9 @@ export const mcpClients = {
 } as const;
 export const mcpClientSchema = z.enum(Object.keys(mcpClients) as (keyof typeof mcpClients)[]);
 export type McpClient = z.infer<typeof mcpClientSchema>;
+export const codingClients = ['claude-code', 'codex', 'cursor', 'gemini'] as const;
+export const codingClient = z.enum(codingClients);
+export type CodingClient = z.infer<typeof codingClient>;
 
 const keySchema = z.base64url().length(43);
 export const connectionCode = z.string().max(80).transform(text => text.trim().split(':'))
@@ -21,6 +25,10 @@ export const mcpRequest = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('ask'), input: askSchema.refine(input => new Set(input.kinds).size <= 2 &&
     !/[\p{Cc}\p{Cf}]/u.test(input.question ?? '')) }),
   z.strictObject({ action: z.literal('propose'), input: proposeSchema }),
+  z.strictObject({ action: z.literal('working-rules'), mode: z.enum(['session', 'sync', 'remove']),
+    projects: z.array(z.string().regex(/^[0-9a-f]{64}$/u)).max(4), project: z.string().max(100).regex(/^[^\p{Cc}\p{Cf}<>]*$/u).optional(),
+    operation: z.uuid().optional() }),
+  z.strictObject({ action: z.literal('working-rules-import'), name: z.string().max(120), text: z.string().max(ruleFileLimit), project: ruleScope.optional() }),
 ]);
 export type McpRequest = z.infer<typeof mcpRequest>;
 

@@ -1,13 +1,17 @@
 import { randomUUID } from 'node:crypto';
+import { homedir } from 'node:os';
+import { realpath } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { isInitializeRequest, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { InitializeResultSchema, isInitializeRequest, type JSONRPCMessage, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { localAgentRequest } from './local-agent.js';
-import { mcpRequest, type McpRequest } from './mcp-protocol.js';
+import { codingClient, mcpClientSchema, mcpRequest, type McpRequest } from './mcp-protocol.js';
 import { extensionRequest } from './mcp-extension-client.js';
+import { workingProject } from './working-rule-project.js';
+import { rulesDeliveryLimit } from './working-rules.js';
 import { askSchema, proposeSchema } from './request-schema.js';
 import { credentialPattern, equal, sha256 } from './domain.js';
 import type { Ask, Proposed, ToolReply } from './domain.js';
@@ -51,7 +55,7 @@ async function safe(action: () => Promise<ToolReply>): Promise<ToolReply> {
   }
 }
 
-function createMcp(ops: AgentOperations, extension = false) {
+function createMcp(ops: AgentOperations, extension = false, working?: () => Promise<ToolReply>) {
   const server = new McpServer({ name: 'bleib', version: '0.2.0' }, {
     instructions: extension ? 'Call bleib_status first. Ask for up to two kinds for a specific task. If approval is needed, ask the person to open the bleib browser toolbar, then retry the same request.' : 'Call bleib_status first. If asked for approval, ask the person to open Sharing requests in bleib and retry after they decide.',
   });
@@ -84,7 +88,30 @@ function createMcp(ops: AgentOperations, extension = false) {
     description: 'Suggest a note for the owner to review. This gives no permission to read anything.',
     inputSchema: proposeSchema,
   }, async input => format(await safe(() => ops.propose(input))));
+  if (working) {
+    server.registerTool('bleib_working_rules', { description: 'Read your approved working rules for this tool and project. Ask the person to review the request in the bleib toolbar if prompted.' },
+      async () => format(await safe(working)));
+    server.registerResource('working-rules', 'bleib://working-rules', { mimeType: 'text/plain', title: 'Working rules' }, async uri => ({
+      contents: [{ uri: uri.href, mimeType: 'text/plain', text: format(await safe(working)).content.map(item => item.type === 'text' ? item.text : '').join('\n') }],
+    }));
+  }
   return server;
+}
+
+export class WorkingRulesStdio extends StdioServerTransport {
+  constructor(private readRules: () => Promise<ToolReply>) { super(); }
+
+  override async send(message: JSONRPCMessage) {
+    if ('result' in message && InitializeResultSchema.safeParse(message.result).success) {
+      const rules = await safe(this.readRules);
+      const base = typeof message.result.instructions === 'string' ? message.result.instructions : '';
+      const instructions = rules.state === 'released' && Buffer.byteLength(rules.content) <= rulesDeliveryLimit
+        ? base + '\n\nWorking rules from the person using this tool:\n' + rules.content
+        : rules.state === 'approval_required' ? base + '\nWorking rules are waiting for approval. Use bleib_working_rules after the person decides.' : base;
+      return super.send({ ...message, result: { ...message.result, instructions } });
+    }
+    return super.send(message);
+  }
 }
 
 function bearer(req: IncomingMessage) {
@@ -212,10 +239,18 @@ export async function serveExtensionStdio(root: string, client: string) {
     if (!parsed.success) return { state: 'denied' };
     return safe(() => extensionRequest(root, client, parsed.data));
   }
+  const project = codingClient.safeParse(client).success && (async () => {
+    const cwd = await realpath(process.cwd());
+    return cwd === await realpath(homedir()) ? { projects: [] } : workingProject(cwd);
+  })().catch(() => ({ projects: [] }));
+  const working = mcpClientSchema.safeParse(client).success ? async () => {
+    const { projects, project: name } = { projects: [], project: undefined, ...await project };
+    return send({ action: 'working-rules', mode: 'session', projects, project: name });
+  } : undefined;
   const server = createMcp({
     status: () => send({ action: 'status' }),
     ask: input => send({ action: 'ask', input }),
     propose: input => send({ action: 'propose', input }),
-  }, true);
-  await server.connect(new StdioServerTransport());
+  }, true, working);
+  await server.connect(working ? new WorkingRulesStdio(working) : new StdioServerTransport());
 }

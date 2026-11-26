@@ -111,7 +111,7 @@ export async function project(store: Store, ask: Ask, now: number, site?: Browse
   const terms = [...new Set(query.filter(word => word.length > 1 && !stopWords.has(word)))];
   const matching = new Map<Kind, { entry: Entry; line: string; score: number }>();
   for (const entry of store.entries.values()) {
-    if (entry.ownerOnly || entry.supersededBy || !ask.kinds.includes(entry.kind) || !availableToProvider(entry, site)) continue;
+    if (entry.ownerOnly || entry.supersededBy || entry.kind === 'working-rules' || !ask.kinds.includes(entry.kind) || !availableToProvider(entry, site)) continue;
     const body = await activeMemory(store, entry, now);
     if (body === undefined) continue;
     let fence = '';

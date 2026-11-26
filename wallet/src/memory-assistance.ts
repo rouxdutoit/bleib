@@ -55,6 +55,7 @@ export function tidySuggestions(rows: ReviewMemory[], kinds: ReadonlySet<Kind>, 
   const conflicts = new Map<string, ReviewMemory[]>();
   const used = new Set<string>();
   for (const row of rows) {
+    if (row.entry.workingRule) continue;
     const fact = cleanFact(row.body);
     if (!fact) continue;
     const identical = groups.get(fact) ?? [];
@@ -80,7 +81,7 @@ export function tidySuggestions(rows: ReviewMemory[], kinds: ReadonlySet<Kind>, 
   for (const entries of conflicts.values()) {
     if (new Set(entries.map(({ entry, body }) => conflictValue(cleanFact(body), entry.slot))).size > 1) offer('conflict', entries);
   }
-  for (const row of rows) if (row.activityAt > 0 && now - row.activityAt >= year) offer('stale', [row]);
+  for (const row of rows) if (!row.entry.workingRule && row.activityAt > 0 && now - row.activityAt >= year) offer('stale', [row]);
   return suggestions;
 }
 

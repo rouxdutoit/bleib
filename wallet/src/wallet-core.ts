@@ -1,5 +1,7 @@
 import { byteLength, randomUUID } from './primitives.js';
 import { connectionCode, mcpClients, recipientId } from './mcp-protocol.js';
+import { importRuleRows, parsePersonalRule, ruleFlag, workingRulesKind, type RuleFields, type RuleRow, type RuleScope } from './working-rules.js';
+import { packKey, projectWorkingRules, putWorkingRule, workingConflict } from './working-rule-store.js';
 import { askSchema, kindSchema, proposeSchema } from './request-schema.js';
 import { canonical, credentialPattern, destination, equal, kinds, normalize, secret, sensitiveKind, sha256, UserError } from './domain.js';
 import type { ActivityReceipt, Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, Scope, ToolReply } from './domain.js';
@@ -40,7 +42,7 @@ const scopeFor = (agent: Agent, kind: Kind, purpose: string): Scope => ({
 });
 const sameScope = (grant: Grant, scope: Scope) =>
   grant.agentId === scope.agentId && grant.kind === scope.kind &&
-  grant.destination === scope.destination;
+  grant.destination === scope.destination && (scope.kind !== workingRulesKind || grant.purpose === scope.purpose);
 const requestKey = (ask: Ask) => sha256(canonical({
   purpose: normalize(ask.purpose), kinds: ask.kinds, question: normalize(ask.question ?? ''),
 }));
@@ -128,6 +130,7 @@ export class WalletCore {
   #captureOffers = new Map<string, { agentId: string; digest: string; expires: number }>();
   #confirmedCaptureUndo = new Map<string, { agentId: string; id: string; expires: number }>();
   #importUndo = new Map<string, ImportUndo>();
+  #workingImports = new Map<string, { name: string; rows: RuleRow[]; expires: number; pending: boolean }>();
   #tidyUndo = new Map<string, { rows: Entry[]; deleted: Set<string>; reviewedAt: number; expires: number }>();
   #deletionUndo = new Map<string, { entry: Entry; expires: number }>();
   #queue = Promise.resolve();
@@ -217,6 +220,7 @@ export class WalletCore {
     this.#deletionUndo.clear();
     this.#tidyUndo.clear();
     this.#importUndo.clear();
+    this.#workingImports.clear();
     this.options.onLock?.();
   }
 
@@ -535,6 +539,43 @@ export class WalletCore {
     });
   }
 
+  private workingProjection(store: Store, now: number, scope: NonNullable<Approval['workingRules']>, agent: Agent): Promise<Preview> {
+    if (scope.mode === 'remove') return Promise.resolve({ content: 'Remove the bleib block from the local rules file.',
+      entries: [], releasedKinds: [workingRulesKind], sensitiveKinds: [] });
+    return projectWorkingRules(store, now, scope.projects, agent.name === mcpClients['claude-desktop'] ? 'desktop' : 'coding');
+  }
+
+  mcpWorkingRules(credential: string, input: NonNullable<Approval['workingRules']> & { operation?: string }, generation: string) {
+    return this.withAgent<ToolReply>(credential, async (store, agent) => {
+      if (!agent.mcpKey || agent.name === mcpClients['claude-desktop'] && (input.mode !== 'session' || input.projects.length)) return { state: 'denied' };
+      const projects = [...new Set(input.projects)].sort();
+      const scope = { projects, project: input.project, mode: input.mode };
+      const now = this.now();
+      const projection = await this.workingProjection(store, now, scope, agent);
+      if (!projection.content) return { state: 'no_match' };
+      const packs = [...new Set(projection.entries.flatMap(({ id }) => {
+        const meta = store.entries.get(id)?.workingRule;
+        return meta?.pack ? [canonical([packKey(meta), meta.pack.revision])] : [];
+      }))].sort();
+      const ask: Ask = { purpose: 'Working rules ' + scope.mode + ' ' + sha256(canonical([projects, packs])), kinds: [workingRulesKind] };
+      if (blocked(store.rules.values(), agent, ask) || (scope.mode !== 'session' && !input.operation)) return { state: 'denied' };
+      const request = sha256(canonical([generation, requestKey(ask), input.operation]));
+      const consent = this.consent(store, agent, ask, projection, now, request);
+      if (!consent) return { state: 'denied' };
+      if (consent.needed.length) {
+        const result = await this.requestApproval(store, agent, ask, projection, consent.needed, request,
+          previewKey(projection), now, undefined, true, scope);
+        if (result.state === 'approval_required') this.trackScopedApproval(store, result.grant_request_id, now);
+        return result;
+      }
+      const purpose = scope.mode === 'session' ? 'Working rules' : scope.mode === 'sync' ? 'Sync working rules to a local file' : 'Remove working rules from a local file';
+      const receipt = this.makeReceipt(store, agent, ask, projection, consent.grants, now, store.lastReceipt, undefined, undefined,
+        purpose, undefined, { tool: agent.name, project: scope.project, count: projection.entries.length });
+      await store.commit({ receipts: [receipt], grants: this.usedGrants(consent.grants, projection, now) });
+      return this.live() ? { state: 'released', receipt_id: receipt.receipt_id, content: scope.mode === 'remove' ? '' : receipt.content } : { state: 'locked' };
+    });
+  }
+
   private consent(store: Store, agent: Agent, ask: Ask, projection: Preview, now: number, request = requestKey(ask), allowBrowserAutomatic = false): Consent | undefined {
     const grants = new Map<Kind, Grant>();
     const needed: Kind[] = [];
@@ -548,7 +589,7 @@ export class WalletCore {
       if (grant?.duration === 'automatic' && (!introduced || scoped && !grant.decidedAt)) grant = undefined;
       if (grant?.duration === 'denied') return;
       const withdrawn = [...store.grants.values()].some(item => item.withdrawn && sameScope(item, scopeFor(agent, kind, ask.purpose)));
-      if (!grant && introduced && !scoped && !withdrawn && !projection.sensitiveKinds.includes(kind)) {
+      if (!grant && kind !== workingRulesKind && introduced && !scoped && !withdrawn && !projection.sensitiveKinds.includes(kind)) {
         const id = `automatic:${agent.id}:${kind}`;
         if (store.grants.get(id)?.revoked) return;
         grant = { ...scopeFor(agent, kind, ask.purpose), id, duration: 'automatic',
@@ -605,7 +646,8 @@ export class WalletCore {
   }
 
   private async requestApproval(store: Store, agent: Agent, ask: Ask, projection: Preview,
-    needed: Kind[], request: string, fingerprint: string, now: number, browserSuggestion?: true, browserScoped?: true): Promise<ToolReply> {
+    needed: Kind[], request: string, fingerprint: string, now: number, browserSuggestion?: true, browserScoped?: true,
+    workingRules?: Approval['workingRules']): Promise<ToolReply> {
     const pending = [...store.approvals.values()].filter(item =>
       item.agentId === agent.id && !item.decided && item.expires > now);
     const prior = pending.find(item => item.request === request && item.fingerprint === fingerprint &&
@@ -616,6 +658,7 @@ export class WalletCore {
       ...projection, id: randomUUID(), agentId: agent.id, agentName: agent.name, destination: agent.destination,
       ask, ...(agent.browserSite ? { ownerTask: browserReceiptPurpose(agent.browserSite, ask.question, ask.language) } : {}),
       ...(browserSuggestion ? { browserSuggestion } : {}), ...(browserScoped ? { browserScoped } : {}), ...(agent.mcpKey ? { mcp: true as const } : {}), needed, request, fingerprint, expires: now + tenMinutes, decided: false,
+      ...(workingRules && { workingRules }),
     };
     await store.commit({ approvals: [approval] });
     return this.approvalReply(approval.id, true);
@@ -819,7 +862,9 @@ export class WalletCore {
 
   private autoCandidate(store: Store, agent: Agent, id: string, { slot, score }: Observation, language: Ask['language']) {
     const entry = store.entries.get(id);
+    if (entry?.workingRule?.pack) return false;
     return !!entry && effectiveChoice(entry, agent) !== 'ask' && (this.pinFor(entry, agent) ||
+      entry.kind === workingRulesKind && Boolean(entry.workingRule) ||
       effectiveChoice(entry, agent) === 'always' ||
       language !== undefined && isSlot(slot) && highConfidence(store.pickerLearning, { slot, score }, language));
   }
@@ -1146,17 +1191,19 @@ export class WalletCore {
   }
 
   private makeReceipt(store: Store, agent: Agent, ask: Ask, projection: Preview, grants: Map<Kind, Grant>, now: number,
-    previous: string | null, observed?: ObservedDestination, outboundDigest?: string, browserWhy?: string, automaticAccountHint?: string): Receipt {
+    previous: string | null, observed?: ObservedDestination, outboundDigest?: string, browserWhy?: string, automaticAccountHint?: string,
+    working?: Receipt['working_rules']): Receipt {
     const grantIds = projection.releasedKinds.map(kind => grants.get(kind)!.id);
     const body: Omit<Receipt, 'hash'> = {
       receipt_id: randomUUID(), time: new Date(now).toISOString(), agent: agent.name, agent_id: agent.id,
       destination: agent.destination.value, destination_basis: observed ? 'observed' : 'declared',
       ...(agent.browserSite ? { browser_site: agent.browserSite } : {}),
       ...(automaticAccountHint ? { browser_account_hint: automaticAccountHint, browser_share_mode: 'automatic' as const } : {}),
+      ...(working && { working_rules: working }),
       ...(agent.browserSite && projection.content && this.options.acknowledgeBrowserWrites ? { browser_write: 'acknowledge' } : {}),
       provider: observed?.provider ?? agent.destination.provider, model: observed?.model ?? agent.destination.model,
       ...(observed ? { destination_host: new URL(observed.origin).host, outbound_digest: outboundDigest } : {}),
-      purpose: agent.browserSite ? browserWhy || browserReceiptPurpose(agent.browserSite, ask.question, ask.language) : ask.purpose,
+      purpose: browserWhy || (agent.browserSite ? browserReceiptPurpose(agent.browserSite, ask.question, ask.language) : ask.purpose),
       kinds: projection.releasedKinds, grant_id: grantIds[0] ?? 'nothing-released',
       not_shared_kinds: kinds.filter(kind => !projection.releasedKinds.includes(kind) &&
         [...store.entries.values()].some(entry => !entry.supersededBy && entry.kind === kind)),
@@ -1323,13 +1370,17 @@ export class WalletCore {
         offer.approval?.id === id && offer.expires > now)) throw new UserError('This request is no longer active.');
       if (blocked(store.rules.values(), agent, { ...approval.ask, kinds: approval.releasedKinds })) throw new UserError('A wallet rule blocks this request.');
       const pending = [...this.#browserOffers.values()].find(offer => offer.approval?.id === id);
-      const projection = approval.browserSuggestion ? await revalidateSuggestion(store, approval.ask, approval, now, pending?.approval?.pinned, agent.browserSite)
+      const projection = approval.workingRules ? await this.workingProjection(store, now, approval.workingRules, agent)
+        : approval.browserSuggestion ? await revalidateSuggestion(store, approval.ask, approval, now, pending?.approval?.pinned, agent.browserSite)
         : await (agent.browserSite ? projectBrowser(store, approval.ask, now, agent.browserSite) : project(store, approval.ask, now));
       if (!projection || previewKey(projection) !== approval.fingerprint) {
         throw new UserError('The notes changed. Ask the agent to send a new request.');
       }
       if ((choice === 'always' || choice === 'introduce') && approval.sensitiveKinds.length) {
         throw new UserError('Allow sensitive information once for this request.');
+      }
+      if (approval.workingRules && (choice === 'introduce' || choice === 'always' && approval.workingRules.mode !== 'session')) {
+        throw new UserError('Allow this file change once.');
       }
       if (choice !== 'no' && approval.sensitiveKinds.length && fresh) {
         if (!await fresh()) throw new UserError('Unlock the wallet first.');
@@ -1358,7 +1409,7 @@ export class WalletCore {
           }
         }
         grants.push({
-          ...scope, purpose: choice === 'no' ? scope.purpose : undefined, id: randomUUID(), duration: choice === 'no' ? 'denied' : choice === 'introduce' ? 'once' : choice,
+          ...scope, purpose: choice === 'no' || kind === workingRulesKind ? scope.purpose : undefined, id: randomUUID(), duration: choice === 'no' ? 'denied' : choice === 'introduce' ? 'once' : choice,
           lastUsed: now, decidedAt: new Date(now).toISOString(), revoked: false, sensitive,
           ...(!['once', 'introduce'].includes(choice) ? {} : { consumePreview: {
             request: approval.request, fingerprint: approval.fingerprint,
@@ -1374,6 +1425,7 @@ export class WalletCore {
   propose(credential: string, input: unknown) {
     return this.withAgent<ToolReply>(credential, async (store, agent) => {
       const proposal = proposeSchema.parse(input);
+      if (proposal.kind === workingRulesKind) return { state: 'denied' };
       const pending = [...store.proposals.values()].filter(item => !item.status && !item.importId);
       if (pending.length >= maxPendingProposals ||
           pending.filter(item => item.agentId === agent.id || (!item.agentId && item.agent === agent.name)).length >= maxPendingPerAgent) {
@@ -1396,6 +1448,81 @@ export class WalletCore {
       await store.commit({ proposals: entries.map(entry => ({
         ...entry, id: randomUUID(), agent: app, reason: `Copied from ${app} memory by you.`, pastedFrom: app, time,
       })) });
+    }, authorize);
+  }
+
+  saveWorkingRule(text: string, fields: RuleFields, id?: string, version?: number, authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const old = id ? store.entries.get(id) : undefined;
+      if (id && (!old?.workingRule || old.workingRule.pack || old.version !== version)) throw new UserError('This rule cannot be edited.');
+      const rule = await this.ruleInput(() => parsePersonalRule(text, fields));
+      if (ruleFlag(rule.text, Boolean(rule.meta.project)) === 'project') throw new UserError('Choose a project for this build command.');
+      const entry = await putWorkingRule(store, rule.text, { ...rule.meta, disabled: old?.workingRule?.disabled }, now, old);
+      await store.commit({ entries: [entry] });
+      return { id: entry.id };
+    }, authorize);
+  }
+
+  enableWorkingRule(id: string, version: number, enabled: boolean, authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const entry = store.entries.get(id);
+      if (!entry?.workingRule || entry.version !== version) throw new UserError('Open the current rule and try again.');
+      const text = splitMarkdown(await store.readEntry(entry)).body.trim();
+      if (ruleFlag(text, Boolean(entry.workingRule.project)) === 'secret') throw new UserError('This rule contains a secret.');
+      const updated = await putWorkingRule(store, text, { ...entry.workingRule, disabled: enabled ? undefined : true }, now, entry);
+      await store.commit({ entries: [updated] });
+    }, authorize);
+  }
+
+  private async ruleInput<T>(read: () => T | Promise<T>) {
+    try { return await read(); }
+    catch { throw new UserError('Check the rule for secrets and use plain text with a valid project.'); }
+  }
+
+  private workingImport(name: string, text: string, project: RuleScope | undefined, now: number, pending: boolean) {
+    return this.ruleInput(async () => {
+      const rows = await importRuleRows(name, text, project);
+      if (!rows.length) throw new Error('Empty rules file');
+      const token = secret();
+      for (const [id, record] of this.#workingImports) if (record.expires <= now) this.#workingImports.delete(id);
+      if (this.#workingImports.size >= 6) this.#workingImports.delete(this.#workingImports.keys().next().value!);
+      this.#workingImports.set(token, { name, rows, expires: now + tenMinutes, pending });
+      return { name, rows, token };
+    });
+  }
+
+  prepareWorkingImport(name: string, text: string, project: RuleScope | undefined, authorize?: OwnerGuard) {
+    return this.owner((_store, now) => this.workingImport(name, text, project, now, false), authorize);
+  }
+
+  pendingWorkingImports(authorize?: OwnerGuard) {
+    return this.owner((_store, now) => [...this.#workingImports].flatMap(([token, item]) =>
+      item.pending && item.expires > now ? [{ token, name: item.name, rows: item.rows }] : []), authorize);
+  }
+
+  requestWorkingImport(credential: string, name: string, text: string, project?: RuleScope) {
+    return this.withAgent<ToolReply>(credential, async (_store, agent) => {
+      if (!agent.mcpKey) return { state: 'denied' };
+      const preview = await this.workingImport(name, text, project, this.now(), true);
+      return this.live() ? { state: 'proposal_pending', proposal_id: preview.token } : { state: 'locked' };
+    });
+  }
+
+  saveWorkingImport(token: string, selected: number[], authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const review = this.#workingImports.get(token);
+      if (!review || review.expires <= now) throw new UserError('Choose the rules file again.');
+      const entries = [];
+      for (const index of new Set(selected)) {
+        const row = review.rows[index];
+        if (!row || row.flag === 'secret' || row.flag === 'project') throw new UserError('Only reviewed rules can be saved.');
+        entries.push(await putWorkingRule(store, row.text, row.meta, now));
+      }
+      await store.commit({ entries });
+      this.#workingImports.delete(token);
+      const id = randomUUID();
+      this.rememberImportUndo(id, { entries, previous: [], expires: now + tenMinutes });
+      return { id, count: entries.length, canUndo: entries.length > 0 };
     }, authorize);
   }
 
@@ -1475,6 +1602,7 @@ export class WalletCore {
       }
 
       const kind = kindSchema.parse(edit?.kind ?? item.kind);
+      if (kind === workingRulesKind) throw new UserError('Import or create this as a working rule.');
       const content = edit?.content ?? item.content;
       const title = edit?.title.trim() ?? proposalTitle(item);
       if (!title || title.length > 120 || !content.trim() || byteLength(content) > maxMemoryBytes) {
@@ -1586,6 +1714,7 @@ export class WalletCore {
           (effectiveChoice(entry, agent) === 'always' || effectiveChoice(entry, agent) !== 'ask' && entry.alwaysAdd) ? 'always' : 'ask',
       }));
       return { ...entry, body, created: String(metadata.recorded_at ?? metadata.x_created ?? ''), origin, source, history, choices,
+        ...(entry.workingRule && { workingConflict: await workingConflict(store, entry, body, now) }),
         privateEntry: privateMemory(entry, store.privateKinds), fixedPrivacy: sensitiveKind(entry.kind) ||
           store.privateKinds.has(entry.kind) || privateMemory(entry, store.privateKinds) && memoryDefaults(body).sensitive };
     }, authorize);
@@ -1596,6 +1725,7 @@ export class WalletCore {
       if (!body.trim() || /[\p{Cf}\u0000-\u0008\u000B-\u001F\u007F]/u.test(body)) throw new UserError('Enter a memory as plain text.');
       const defaults = memoryDefaults(body);
       const kind = requestedKind ?? defaults.kind;
+      if (kind === workingRulesKind) throw new UserError('Create this from Working rules.');
       const sensitive = requestedPrivacy || defaults.sensitive || sensitiveKind(kind) || store.privateKinds.has(kind);
       const id = randomUUID();
       const title = body.split(/\r?\n/u).find(line => line.trim())!.trim().slice(0, 120);
@@ -1753,7 +1883,7 @@ export class WalletCore {
   deleteEntry(id: string, version: number, authorize?: OwnerGuard) {
     return this.owner(async (store, now) => {
       const entry = store.entries.get(id);
-      if (!entry || entry.supersededBy || entry.version !== version) {
+      if (!entry || entry.workingRule?.pack || entry.supersededBy || entry.version !== version) {
         throw new UserError('This memory changed. Open it again before deleting.');
       }
       const token = secret();
@@ -1805,6 +1935,7 @@ export class WalletCore {
     return this.owner(async (store, now) => {
       const entry = store.entries.get(id);
       if (!entry || entry.version !== version) throw new UserError('This note changed. Open it again before saving.');
+      if (entry.workingRule || input.kind === workingRulesKind) throw new UserError('Edit this from Working rules.');
       const title = input.title.trim();
       if (!title || title.length > 120 || byteLength(input.body) > maxMemoryBytes) {
         throw new UserError('Enter a title and keep the note at or below 128 KiB.');
