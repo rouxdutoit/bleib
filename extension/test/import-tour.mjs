@@ -750,8 +750,11 @@ async function importEdges(owner) {
     assert.match(await editor.innerText(), /bleib-import/u);
     assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
     await ai.screenshot({ path: join(output, 'providers', `en-US-light-import-${mode}-${site}.png`) });
-    await byName(ai, 'More import options').click();
+    const more = byName(ai, 'More import options');
+    await more.click();
     await ai.getByRole('menuitem', { name: 'Skip tour', exact: true }).click();
+    await more.waitFor({ state: 'hidden' });
+    await owner.getByRole('navigation').waitFor();
     await ai.close();
     if (ai !== first) await first.close();
     flows++;
