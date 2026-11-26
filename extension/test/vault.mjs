@@ -317,7 +317,7 @@ async function lowEndCard(browser, page, end) {
   end({ cardMilliseconds: latency });
   await chat.close();
   await options.close();
-  return latest;
+  return interrupted;
 }
 
 async function authenticator(page, cdp, prf = true) {
@@ -1124,6 +1124,9 @@ async function verify() {
   await fresh.goto(new URL('owner.html', (await background(context)).url()).href);
   await restore(fresh, firstRun.kit, desktopArchive);
   assert.equal((await command(fresh, { action: 'verify-receipts' })).head, receipt.hash);
+  const restored = (await command(fresh, { action: 'receipts', offset: 0 })).items;
+  assert.equal(restored.find(item => item.receipt_id === receipt.receipt_id).insertion, 'unconfirmed');
+  assert.equal(restored.some(item => item.insertion === 'confirmed'), true);
   await command(fresh, { action: 'delete-all', confirmation: 'ALLES LÖSCHEN', passphrase: phrase });
   assert.equal((await owner(fresh, { action: 'vault-status' })).value.phase, 'recovery');
   await unlock(fresh).catch(async () => fresh.getByRole('heading', { name: labels['de-DE'].recovery }).waitFor());

@@ -569,7 +569,7 @@ export class WalletCore {
   }
 
   private hasReleasedTo(store: Store, agentId: string) {
-    return [...store.receipts.values()].some(receipt => receipt.agent_id === agentId && receipt.content);
+    return this.confirmedReceipts(store).some(receipt => receipt.agent_id === agentId && receipt.content);
   }
 
   automatic(id: string, enabled: boolean, authorize?: OwnerGuard) {
@@ -1821,7 +1821,7 @@ export class WalletCore {
         automatic: this.isAutomatic(store, agent, now) || grants.some(grant =>
           !agent.browserSite && grant.agentId === agent.id && grant.destination === agent.destination.value && grant.duration === 'always' &&
           !grant.sensitive && !sensitiveKind(grant.kind) && !store.privateKinds.has(grant.kind)),
-        introduced: [...store.receipts.values()].some(receipt => receipt.agent_id === agent.id && receipt.content),
+        introduced: this.hasReleasedTo(store, agent.id),
       }));
       return { agents, grants };
     }, authorize);

@@ -9,6 +9,11 @@ export class ComposerReleases {
   private writes = new Map<string, Write>();
   private claimed = new Map<string, Omit<Write, 'content'>>();
 
+  invalidate() {
+    this.writes.clear();
+    this.claimed.clear();
+  }
+
   issue(target: Target, draft: Released, unlockUntil: number, now: number) {
     for (const [id, write] of this.writes) {
       if (write.expires <= now || write.generation !== target.generation) this.writes.delete(id);

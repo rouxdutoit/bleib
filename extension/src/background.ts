@@ -1,5 +1,6 @@
 import { installationReply } from './site-installation';
 import { ComposerReleases } from './composer-release';
+import { appConnectionsKey } from './mcp-command';
 import { McpBridge } from './mcp-bridge';
 import { draftExceptions, draftExceptionsKey } from './draft-exceptions';
 import { isBackupAlarm, scheduledBackup, startBackupAlarm } from './folder-backup';
@@ -431,23 +432,28 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   return reply('denied');
 }
 
+function invalidateReleases() {
+  releaseGeneration++;
+  composerReleases.invalidate();
+}
+
 function interruptRelease(message: Record<string, unknown>, sender: chrome.runtime.MessageSender) {
   if (!message || !fromExtension(sender) || sender.tab?.incognito || (sender.frameId ?? 0) !== 0 || !sender.url) return;
   const page = sender.url.split('#')[0]?.split('?')[0];
   const owns = page === chrome.runtime.getURL('owner.html') && sender.tab?.id !== undefined;
   const options = page === chrome.runtime.getURL('options.html');
-  if ((owns || options) && message.action === 'provider-remove') releaseGeneration++;
+  if ((owns || options) && message.action === 'provider-remove') invalidateReleases();
   if ((owns || options) && message.action === 'consent-withdraw') {
-    releaseGeneration++;
+    invalidateReleases();
     return storage.remove('providerTextConsentV1');
   }
   if (options && message.action === 'enable' && message.enabled !== true && sites.includes(message.site as Site)) {
-    releaseGeneration++;
+    invalidateReleases();
     return storage.set({ [`muted:${message.site}`]: true });
   }
   const command = message.command as { action?: string } | undefined;
   if (owns && (['vault-delete-all', 'mcp-connect'].includes(String(message.action)) ||
-      message.action === 'owner' && ['lock', 'delete-all', 'revoke'].includes(command?.action ?? ''))) releaseGeneration++;
+      message.action === 'owner' && ['lock', 'delete-all', 'revoke'].includes(command?.action ?? ''))) invalidateReleases();
 }
 
 // Serialize lifecycle changes with routed wallet actions. Content messages never refresh unlock.
@@ -570,6 +576,7 @@ if (!FIREFOX) chrome.alarms?.onAlarm.addListener(({ name }) => {
 });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'session' && changes.vaultUnlock?.oldValue && !changes.vaultUnlock.newValue) {
+    composerReleases.invalidate();
     void serialize(() => mcp.refresh()).catch(() => {});
   }
 });
@@ -577,13 +584,16 @@ void mcp.start().catch(() => {});
 
 chrome.permissions.onRemoved.addListener(({ origins, permissions }) => {
   if (permissions?.includes('nativeMessaging')) {
-    releaseGeneration++;
+    invalidateReleases();
     mcp.stop();
-    void serialize(() => mcp.refresh()).catch(() => {});
+    void serialize(async () => {
+      await memoryStorage.remove(appConnectionsKey);
+      await mcp.refresh();
+    }).catch(() => {});
   }
   const affected = sites.filter(site => origins?.includes(sitePattern(site)));
   if (!affected.length) return;
-  releaseGeneration++;
+  invalidateReleases();
   tickets.clear();
   const scopes = Object.fromEntries(affected.map(site => [`providerScope:${site}`, crypto.randomUUID()]));
   const changed = storage.set(scopes);
