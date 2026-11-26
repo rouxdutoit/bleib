@@ -73,6 +73,9 @@ export async function checkAYTells({ context, ai, editor, id, width, output, t }
     });
   }
   await expectTopCentre(ai, '.chat-tells > .bleib-card', width);
+  const pillLines = await tells.locator('.bleib-card-pills > li').evaluateAll(rows =>
+    new Set(rows.map(row => row.getBoundingClientRect().top)).size);
+  assert.equal(pillLines, 1, 'Merged tells keep the headline and a single row of pills');
   await ai.screenshot({ path: join(output, 'moments', id + '-three-saved.png') });
   const worker = context.serviceWorkers()[0];
   await expectAYBadge(context, ai);
