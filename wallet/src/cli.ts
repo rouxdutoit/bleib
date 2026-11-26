@@ -15,6 +15,7 @@ import { clientName, setupSnippet } from './setup.js';
 import { prepareKit } from './store.js';
 import { installBrowserHost, serveBrowserHost } from './native-host.js';
 import { restoreBackupFile } from './owner-files.js';
+import { importWorkingRules, syncWorkingRules } from './working-rule-cli.js';
 
 const help = `bleib — a local wallet for what you share with your AI
 
@@ -32,6 +33,10 @@ Usage: bleib [--home <directory>] <command>
                                         Connect an AI app to the browser extension
                                         Edge requires --extension-id <id>
   connect                               Redeem a pairing code for an agent credential
+  sync <client> [--project <path>] [--remove] [--browser chrome|edge|firefox]
+                                        Review and update a local working rules file
+  import-rules <file> [--project <path>] [--browser chrome|edge|firefox]
+                                        Review a rules file in the browser wallet
   setup <client> [--paired]             Print a client config. Enter a credential with --paired
   ui                                    Open the desktop app
   restore <backup-file> <kit-file>       Restore an encrypted backup in a new bleib
@@ -81,6 +86,7 @@ async function main(argv: string[]) {
       home: { type: 'string' }, background: { type: 'boolean' }, 'recovery-kit': { type: 'string' }, 'idle-minutes': { type: 'string' },
       destination: { type: 'string' }, 'browser-profile': { type: 'string' }, 'via-proxy': { type: 'string' }, paired: { type: 'boolean' },
       model: { type: 'string' }, browser: { type: 'string' }, 'extension-id': { type: 'string' }, 'rotate-key': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      project: { type: 'string' }, remove: { type: 'boolean' },
     },
   });
   const [command, first, second] = positionals;
@@ -154,6 +160,12 @@ async function main(argv: string[]) {
       console.log(JSON.stringify(settings(home, result.credential), null, 2));
       break;
     }
+    case 'sync':
+      await prompt(ask => syncWorkingRules(first, values, ask));
+      break;
+    case 'import-rules':
+      await importWorkingRules(first, values);
+      break;
     case 'setup': {
       const client = clientName(first);
       const credential = values.paired ? await prompt(ask => ask('Agent credential: ')) : '<credential from bleib connect>';
