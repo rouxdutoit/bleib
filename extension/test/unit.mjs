@@ -245,7 +245,9 @@ test('production manifests keep the three site grants and optional native messag
     assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', ...(browser === 'chrome' ? ['alarms'] : [])]);
     assert.equal(manifest.description, '__MSG_extensionDescription__');
     assert.deepEqual(manifest.optional_permissions, ['nativeMessaging', ...(browser === 'chrome' ? ['clipboardRead'] : [])]);
-    assert.equal(manifest.content_scripts, undefined);
+    assert.deepEqual(manifest.content_scripts, browser === 'firefox' ? [{
+      matches: ['https://bleib.dev/*'], js: ['site-installation-marker.js'], run_at: 'document_start', all_frames: false,
+    }] : undefined);
     assert.equal(manifest.commands['add-details'].suggested_key.default, 'Alt+Shift+U');
     assert.equal(manifest.commands['add-details'].description, '__MSG_addDetails__');
     for (const locale of ['de', 'en']) {
@@ -257,7 +259,7 @@ test('production manifests keep the three site grants and optional native messag
     }
     assert.equal(manifest.manifest_version, 3);
     if (browser === 'firefox') assert.equal(manifest.browser_specific_settings.gecko.id, 'bleib@bleib.dev');
-    assert.equal(manifest.externally_connectable, undefined);
+    assert.deepEqual(manifest.externally_connectable, browser === 'chrome' ? { matches: ['https://bleib.dev/*'] } : undefined);
     assert.equal(manifest.web_accessible_resources, undefined);
     assert.match(manifest.content_security_policy.extension_pages, /default-src 'none'/);
     assert.match(manifest.content_security_policy.extension_pages, /script-src 'self' 'wasm-unsafe-eval'/);
@@ -934,4 +936,20 @@ test('a cleared manual preview rejects in-flight data and expired text', async (
   assert.equal(session.ticket, undefined);
   assert.equal(session.current(original, true, 100, 99), false);
   assert.equal(session.current(next, true, 100, 99), true);
+});
+
+test('bleib.dev can learn only installation and version, through one exact message', async () => {
+  const { installationReply } = await ts('site-installation');
+  const request = { type: 'bleib-installed' };
+  const sender = { url: 'https://bleib.dev/example', origin: 'https://bleib.dev', frameId: 0 };
+  assert.deepEqual(installationReply(request, sender, '0.9.0'), { installed: true, version: '0.9.0' });
+  for (const message of [undefined, null, [], 'bleib-installed', {}, { type: 'unlock' },
+    { type: 'bleib-installed', action: 'open' }, { action: 'bleib-installed' }, { type: ['bleib-installed'] },
+    Object.assign(Object.create({ type: 'bleib-installed' }), { other: true })]) {
+    assert.equal(installationReply(message, sender, '0.9.0'), undefined);
+  }
+  for (const source of [{ url: 'https://next.bleib.dev/' }, { url: 'http://bleib.dev/' },
+    { origin: 'https://other.test' }, { frameId: 1 }, { id: 'outside-extension' }, { tab: { incognito: true } }]) {
+    assert.equal(installationReply(request, { ...sender, ...source }, '0.9.0'), undefined);
+  }
 });

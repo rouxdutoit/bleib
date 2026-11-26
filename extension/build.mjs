@@ -3,6 +3,7 @@ import { build } from 'esbuild';
 import { resolve } from 'node:path';
 import { graniteBundle, packageGranite } from './granite-build.mjs';
 
+const installationSite = 'https://bleib.dev/*';
 const sites = ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*'];
 const sizes = [16, 19, 32, 38, 48, 96, 128];
 const { version } = JSON.parse(await readFile('package.json', 'utf8'));
@@ -26,6 +27,7 @@ async function browser(target, folder, fixtureOrigin = '') {
   const matches = fixtureOrigin ? ['http://127.0.0.1/*'] : sites;
   const model = !release && target === 'chrome' ? granite : undefined;
   const gallery = folder === 'ui-dev';
+  const siteMarker = target === 'firefox' && !fixtureOrigin;
   const policy = csp.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self';");
   const manifest = {
     manifest_version: 3, name: 'bleib', version,
@@ -40,6 +42,8 @@ async function browser(target, folder, fixtureOrigin = '') {
     options_ui: { page: 'options.html', open_in_tab: true }, icons,
     ...(target === 'firefox' ? {
       background: { scripts: ['background.js'] },
+      ...(siteMarker ? { content_scripts: [{ matches: [installationSite], js: ['site-installation-marker.js'],
+        run_at: 'document_start', all_frames: false }] } : {}),
       browser_specific_settings: { gecko: {
         id: 'bleib@bleib.dev', strict_min_version: '140.0',
         data_collection_permissions: { required: [
@@ -47,10 +51,12 @@ async function browser(target, folder, fixtureOrigin = '') {
           'locationInfo', 'healthInfo', 'financialAndPaymentInfo', 'authenticationInfo',
         ] },
       } },
-    } : { background: { service_worker: 'background.js' }, minimum_chrome_version: '116', ...(!fixtureOrigin ? { key: pilotKey } : {}) }),
+    } : { background: { service_worker: 'background.js' }, minimum_chrome_version: '116',
+      ...(!fixtureOrigin ? { externally_connectable: { matches: [installationSite] } } : {}), ...(!fixtureOrigin ? { key: pilotKey } : {}) }),
   };
   await build({
-    entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts', 'src/vault-proof-worker.ts', ...(gallery ? ['src/ui/gallery.ts'] : [])],
+    entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts', 'src/vault-proof-worker.ts',
+      ...(siteMarker ? ['src/site-installation-marker.ts'] : []), ...(gallery ? ['src/ui/gallery.ts'] : [])],
     bundle: true, minify: true, keepNames: true, format: 'iife', target: ['chrome116', 'firefox140'], outdir,
     define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin), FIREFOX: JSON.stringify(target === 'firefox'), ...modelDefines(model) },
     loader: { '.css': 'text', '.svg': 'text', '.woff2': 'binary', '.wasm': 'binary' },

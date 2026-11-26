@@ -1,3 +1,4 @@
+import { installationReply } from './site-installation';
 import { ComposerReleases } from './composer-release';
 import { McpBridge } from './mcp-bridge';
 import { draftExceptions, draftExceptionsKey } from './draft-exceptions';
@@ -486,6 +487,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   else if (message?.action === 'chat-tell-badge') void tellBadge(sender).then(respond, () => respond(reply('denied')));
   else void dispatch(message, sender).then(respond);
   return true;
+});
+
+if (!FIREFOX && !FIXTURE_ORIGIN) chrome.runtime.onMessageExternal.addListener((message, sender, respond) => {
+  const installed = installationReply(message, sender, chrome.runtime.getManifest().version);
+  if (installed) respond(installed);
 });
 
 if (!FIREFOX) chrome.runtime.onConnect.addListener(port => {

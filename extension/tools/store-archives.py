@@ -28,6 +28,10 @@ ARCHIVES = (
 )
 
 
+def browser_files(browser):
+    return FILES | ({'site-installation-marker.js'} if browser == 'firefox' else set())
+
+
 def archive_path(label, suffix):
     return DIST / 'store' / f'bleib-{VERSION}-{label}{suffix}'
 
@@ -47,7 +51,7 @@ def create_archives():
         path = archive_path(label, suffix)
         with ZipFile(path, 'w') as archive:
             # Fixed timestamps, mode and ordering make the stored ZIP reproducible.
-            for name in sorted(FILES):
+            for name in sorted(browser_files(browser)):
                 entry = ZipInfo(name)
                 entry.create_system = 3
                 entry.external_attr = 0o100644 << 16
@@ -60,10 +64,11 @@ def check_archives():
         path = archive_path(label, suffix)
         root = DIST / browser
         built = {file.relative_to(root).as_posix() for file in root.rglob('*') if file.is_file()}
-        assert built == FILES, f'Unexpected build files in {root}: {sorted(built ^ FILES)}'
+        expected = browser_files(browser)
+        assert built == expected, f'Unexpected build files in {root}: {sorted(built ^ expected)}'
         with ZipFile(path) as archive:
-            assert archive.namelist() == sorted(FILES), f'Unexpected files in {path}'
-            for name in FILES:
+            assert archive.namelist() == sorted(browser_files(browser)), f'Unexpected files in {path}'
+            for name in expected:
                 assert archive.read(name) == release_file(browser, label, name), name
                 if name.endswith('.js'):
                     assert not re.search(rb'bleibFixtureOwner|bleibPreviewOwner|http://127\.0\.0\.1|http://localhost:4400', archive.read(name)), name
@@ -80,7 +85,12 @@ def check_archives():
             if label == 'chrome-pilot':
                 public_key = Path('assets/chrome-pilot-key.txt').read_text().strip()
                 assert manifest['key'] == public_key
+            if browser == 'chrome':
+                assert manifest['externally_connectable'] == {'matches': ['https://bleib.dev/*']}
+                assert 'content_scripts' not in manifest
             if browser == 'firefox':
+                assert manifest['content_scripts'][0]['matches'] == ['https://bleib.dev/*']
+                assert 'externally_connectable' not in manifest
                 gecko = manifest['browser_specific_settings']['gecko']
                 assert (gecko['id'], gecko['strict_min_version']) == ('bleib@bleib.dev', '140.0')
         print(f'Checked release contents: {path}')

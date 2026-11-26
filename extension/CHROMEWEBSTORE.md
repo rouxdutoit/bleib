@@ -7,6 +7,7 @@ Updated 26 November 2026 for pilot version `0.9.0`. The package supplies the nam
 | Manifest entry | Justification for the dashboard |
 | --- | --- |
 | `storage` | Keeps browser-local preferences, access choices, setup progress and temporary review state across extension pages. |
+| `externally_connectable.matches` | Lets the top-level bleib.dev page check whether bleib is installed and read its version. It cannot open the wallet or read its state or contents. |
 | `scripting` | Registers draft controls only on supported AI sites the person allows and removes the registration when access is withdrawn. |
 | `unlimitedStorage` | Allows the encrypted wallet and its receipts to grow and restores larger wallets without the normal browser quota interrupting a write. |
 | `downloads` | Saves requested backup, recovery kit and export files, verifies that the setup downloads completed, and recognises a matching provider archive after the person starts that export. |
