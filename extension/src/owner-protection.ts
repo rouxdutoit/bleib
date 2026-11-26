@@ -2,7 +2,8 @@ import { automaticBackupControl } from './folder-backup-view';
 import { words } from './memory-library-copy';
 import { dialog, doneAction, type OwnerView } from './owner-controls';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
-import { element } from './ui/elements';
+import { requestDialogClose } from './ui/dialog';
+import { button, element } from './ui/elements';
 import { alert } from './ui/forms';
 import { drawTick } from './ui/icons';
 import { protectionTitle } from './ui/tip';
@@ -16,6 +17,10 @@ export function protectWallet(view: OwnerView, initial: VaultStatus) {
   dialog(view, protectionTitle(view.language), sheet => {
     const signal = dialogSignal(sheet);
     const steps = element('div', '', 'stack');
+    const close = button(view.copy.close, () => requestDialogClose(sheet));
+    close.classList.add('plain');
+    const footer = element('div');
+    const actions = (primary?: HTMLButtonElement) => footer.replaceChildren(close, ...(primary ? [primary] : []));
     const proofMethod = initial.viaRecovery ? 'recovery' : undefined;
     let { kitSaved, backupAt } = initial;
     const completed = (title: string) => {
@@ -25,13 +30,15 @@ export function protectWallet(view: OwnerView, initial: VaultStatus) {
     };
     function refresh() {
       steps.replaceChildren();
+      actions();
       if (kitSaved) steps.append(completed(copy.kitSaved));
       if (backupAt) steps.append(completed(view.copy.backupDone));
       if (kitSaved && backupAt) return;
       if (kitSaved) {
-        const automatic = automaticBackupControl(view, initial, { sheet, done: async () => {
+        const automatic = automaticBackupControl(view, initial, { sheet, primary: actions, done: async () => {
           backupAt = Date.now();
           refresh();
+          close.focus();
         } });
         if (automatic.length) { steps.append(...automatic); return; }
       }
@@ -48,15 +55,16 @@ export function protectWallet(view: OwnerView, initial: VaultStatus) {
         if (kitSaved) backupAt = Date.now();
         else kitSaved = true;
         refresh();
-        (steps.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)') ?? sheet.querySelector<HTMLElement>('h2'))?.focus();
+        (steps.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)') ?? close).focus();
       });
-      steps.append(...proof.controls, output, action);
+      steps.append(...proof.controls, output);
+      actions(action);
     }
     refresh();
     sheet.addEventListener('close', () => {
       if (kitSaved !== initial.kitSaved || backupAt !== initial.backupAt) void view.reload();
     }, { once: true });
-    return { body: [element('p', t('Save your recovery kit and an encrypted copy of your memories.',
-      'Speichere dein Wiederherstellungspaket und eine verschlüsselte Kopie deiner Erinnerungen.')), steps], initialFocus: 'title' };
+    return { body: [steps], subtitle: t('Save your recovery kit and an encrypted copy of your memories.',
+      'Speichere dein Wiederherstellungspaket und eine verschlüsselte Kopie deiner Erinnerungen.'), footer, initialFocus: 'title' };
   }, view.copy.close);
 }

@@ -28,7 +28,7 @@ function statusText(language: OwnerView['language'], state?: BackupState) {
 }
 
 export function automaticBackupControl(view: OwnerView, vault?: VaultStatus,
-  inline?: { sheet: HTMLDialogElement; done: () => void | Promise<void> }) {
+  inline?: { sheet: HTMLDialogElement; primary: (button: HTMLButtonElement) => void; done: () => void | Promise<void> }) {
   if (FIREFOX || !picker) return [];
   const t = (en: string, de: string) => words(view.language, en, de);
   const label = t('Automatic backup', 'Automatische Sicherung');
@@ -94,7 +94,8 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus,
     };
     if (inline) {
       const { body, primary } = confirm(inline.sheet);
-      confirmation.replaceChildren(...body, primary);
+      confirmation.replaceChildren(...body);
+      inline.primary(primary);
       (confirmation.querySelector<HTMLElement>('input') ?? primary).focus();
     } else dialog(view, title, confirm, view.copy.cancel);
   }
