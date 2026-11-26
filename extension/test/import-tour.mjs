@@ -1312,7 +1312,6 @@ try {
       await dailyMoments(page, locale);
       await checkLearnedRule({ context, origin, locale, capture });
     }
-    if (stable && !axOwner && locale === 'en-US' && process.env.BLEIB_AX_FIRST_SHARE !== '1') await importEdges(page);
     // A new file fixture starts without imported preferences so every question can be visited.
     if (!primary) {
       await skipImportedQuestions(page, locale);
@@ -1322,6 +1321,7 @@ try {
       await questions(page, locale);
       for (const site of places) await exportsGuide(page, locale, site);
     }
+    if (stable && !axOwner && locale === 'en-US' && process.env.BLEIB_AX_FIRST_SHARE !== '1') await importEdges(page);
     if (branded) { await branded.close(); branded = undefined; }
     else await context.close();
     context = undefined;
