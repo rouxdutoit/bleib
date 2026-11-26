@@ -288,7 +288,7 @@ async function render() {
         shortcuts: handler => { libraryShortcuts = handler; }, guard: handler => { libraryLeave = handler; } });
       break;
     }
-    case 'review': stage.append(actions(button(copy.approvals, () => navigate('approvals')))); await review(view); break;
+    case 'review': await review(view, vault); break;
     case 'approvals': await approvals(view, selected, vault); break;
     case 'receipts': await receipts(view, vault, selected, receiptLink, () => navigate('receipts')); break;
     case 'settings': await settings(view, localePicker(view), {

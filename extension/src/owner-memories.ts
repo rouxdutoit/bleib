@@ -1,12 +1,16 @@
 import { reviewAssistance } from './memory-review';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
 import type { VaultStatus } from './vault-onboarding';
-import { kinds, type Kind, type Proposal } from '../../wallet/src/domain';
+import { kinds, type Approval, type Kind, type Proposal } from '../../wallet/src/domain';
 import { actions, button, element } from './ui/elements';
-import { dialog, doneAction, kindLabel, kindPill, paginate, type OwnerView } from './owner-controls';
+import { dialog, doneAction, kindLabel, kindPill, type OwnerView, type Page } from './owner-controls';
 import { alert, field, input, select } from './ui/forms';
 import { providerIcon } from './ui/layout';
-import { exportImportButton, pendingImportReviews } from './owner-import';
+import { importDialog, pendingImportReviews } from './owner-import';
+import { importPicker } from './owner-import-tour';
+import { approvalCard } from './owner-sharing';
+import { menuButton } from './ui/menu';
+import { reviewQueue, type QueueItem } from './ui/review-queue';
 import { endSession, ownerCall } from './owner-transport';
 
 export function deleteEverything(view: OwnerView, vault?: VaultStatus) {
@@ -48,29 +52,71 @@ export function deleteEverything(view: OwnerView, vault?: VaultStatus) {
   modal.setAttribute('role', 'alertdialog');
 }
 
-export async function review(view: OwnerView) {
-  const { stage, copy } = view;
-  const list = element('div', '', 'stack');
-  const more = element('div');
+export async function review(view: OwnerView, vault?: VaultStatus) {
+  const { stage, copy, language } = view;
+  const t = (en: string, de: string) => language === 'de' ? de : en;
+  const queue = reviewQueue(copy.review, t('Decision details', 'Details zur Entscheidung'), t('Back to Review', 'Zurück zur Übersicht'), copy.reviewEmpty);
+  const controls = menuButton(t('Import', 'Import'), [
+    { label: t('Bring from an AI…', 'Von einer KI mitnehmen …'), run: () => { importPicker(view); } },
+    { label: copy.importExport, run: () => importDialog(view) },
+    { label: copy.pasteMemory, run: () => pasteMemory(view) },
+  ], 'Import', 'form');
+  stage.querySelector('.owner-toolbar')?.append(controls.root);
+  const pending = element('div');
+  const assistance = element('div');
+  const assistActions = actions();
+  pending.hidden = assistance.hidden = true;
+  stage.append(assistActions, queue.root, pending, assistance);
   const result = await ownerCall({ action: 'review-seen' });
-  if (!view.report(result)) return;
-  const paste = button(copy.pasteMemory, () => pasteMemory(view));
-  let pendingImports = 0;
-  const keep = doneAction(view, copy.keepAll, copy.saved, () => ownerCall({ action: 'keep-all' }), undefined, () => {
-    list.replaceChildren(...(pendingImports ? [] : [element('p', copy.reviewEmpty, 'card')]));
-    more.replaceChildren();
+  if (!stage.isConnected || !view.report(result)) return;
+  const [approvals, proposals] = await Promise.all([
+    ownerCall({ action: 'approvals', offset: 0 }), ownerCall({ action: 'proposals', offset: 0 }),
+    pendingImportReviews(view, pending),
+  ]);
+  if (!stage.isConnected || !view.report(approvals) || !view.report(proposals)) return;
+  const describe = (group: string, card: HTMLElement): QueueItem => ({
+    group, title: card.querySelector('h2')?.textContent ?? group,
+    detail: card.querySelector('.secondary')?.textContent ?? undefined, view: card,
   });
-  const assistance = element('div', '', 'stack');
-  stage.append(element('p', copy.reviewIntro), actions(exportImportButton(view), paste, keep), assistance, list, more);
-  void reviewAssistance(view, assistance);
-  pendingImports = await pendingImportReviews(view);
-  await paginate<Proposal>(view, more, offset => ({ action: 'proposals', offset }), proposals => {
-    if (!proposals.length) {
-      if (!pendingImports) list.append(element('p', copy.reviewEmpty, 'card'));
-      keep.hidden = true;
+  const requested = (approvals.value as Page<Approval>).items.map(item =>
+    describe(copy.approvals, approvalCard(view, item, vault)));
+  const imported = [...pending.children].map(card => describe(t('Sensitive imports', 'Private Importe'), card as HTMLElement));
+  const suggested = (proposals.value as Page<Proposal>).items.map(item =>
+    describe(t('Other suggestions', 'Weitere Vorschläge'), proposalCard(view, item)));
+  let nextApproval = (approvals.value as Page<Approval>).next;
+  let nextProposal = (proposals.value as Page<Proposal>).next;
+  const more = button(copy.more, async () => {
+    if (nextApproval !== null) {
+      const result = await ownerCall({ action: 'approvals', offset: nextApproval });
+      if (!stage.isConnected || !view.report(result)) return;
+      const page = result.value as Page<Approval>;
+      nextApproval = page.next;
+      requested.push(...page.items.map(item => describe(copy.approvals, approvalCard(view, item, vault))));
     }
-    for (const proposal of proposals) list.append(proposalCard(view, proposal));
+    if (nextProposal !== null) {
+      const result = await ownerCall({ action: 'proposals', offset: nextProposal });
+      if (!stage.isConnected || !view.report(result)) return;
+      const page = result.value as Page<Proposal>;
+      nextProposal = page.next;
+      suggested.push(...page.items.map(item => describe(t('Other suggestions', 'Weitere Vorschläge'), proposalCard(view, item))));
+    }
+    append();
   });
+  const append = () => {
+    const extras = Object.fromEntries(['conflict', 'duplicate', 'stale', 'other'].map(kind => [
+      kind, [...assistance.querySelectorAll<HTMLElement>(`[data-review-group="${kind}"]`)],
+    ]));
+    assistActions.replaceChildren(...assistance.querySelectorAll<HTMLElement>(':scope > .actions > button'));
+    more.hidden = nextApproval === null && nextProposal === null;
+    queue.update([...requested, ...imported,
+      ...extras.conflict!.map(card => describe(t('Contradictions', 'Widersprüche'), card)),
+      ...extras.duplicate!.map(card => describe(t('Duplicates', 'Doppelte Erinnerungen'), card)),
+      ...extras.stale!.map(card => describe(t('Check if still current', 'Auf Aktualität prüfen'), card)),
+      ...extras.other!.map(card => describe(t('Other suggestions', 'Weitere Vorschläge'), card)), ...suggested]);
+  };
+  assistance.addEventListener('review-updated', append);
+  stage.append(more);
+  await reviewAssistance(view, assistance);
 }
 
 function proposalCard(view: OwnerView, item: Proposal) {

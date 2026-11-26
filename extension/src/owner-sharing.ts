@@ -57,7 +57,7 @@ function approvalTitle(view: OwnerView, item: Approval) {
   return kind ? view.copy.shareKind(item.agentName, kindLabel(view, kind)) : view.copy.share(item.agentName);
 }
 
-function approvalCard(view: OwnerView, item: Approval, vault?: VaultStatus) {
+export function approvalCard(view: OwnerView, item: Approval, vault?: VaultStatus) {
   const { copy } = view;
   const card = section(approvalTitle(view, item), element('p', item.ownerTask ?? item.ask.purpose, 'request-purpose'),
     element('p', item.sensitiveKinds.length ? copy.sharingPrivacy : copy.firstShare, 'secondary'),

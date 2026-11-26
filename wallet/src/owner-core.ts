@@ -45,7 +45,8 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('dismiss-sharing-default'), agent: id, kind: z.union([kindSchema, projectedCategory]) }),
   z.strictObject({ action: z.literal('sharing-default'), agent: id, kind: z.union([kindSchema, projectedCategory]), choice: z.enum(['always', 'ask']).nullable() }),
   z.strictObject({ action: z.literal('tidy-memories') }),
-  z.strictObject({ action: z.literal('tidy-memory'), keys: z.array(digest).min(1).max(100), batch: z.boolean().optional(), choice: z.enum(['keep', 'merge', 'newest', 'discard']) }),
+  z.strictObject({ action: z.literal('tidy-memory'), keys: z.array(digest).min(1).max(100), batch: z.boolean().optional(),
+    choice: z.enum(['keep', 'merge', 'newest', 'discard', 'selected']), entry: id.optional() }),
   z.strictObject({ action: z.literal('undo-tidy'), token }),
   z.strictObject({ action: z.literal('edit'), id, version, title, body, kind: kindSchema, sensitive: z.boolean(), ownerOnly: z.boolean().optional(), category: projectedCategory.nullish() }),
   z.strictObject({ action: z.literal('delete'), id, version }),
@@ -143,7 +144,7 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
     case 'dismiss-sharing-default': return wallet.dismissSharingDefault(cmd.agent, cmd.kind, allowed);
     case 'sharing-default': return wallet.sharingDefault(cmd.agent, cmd.kind, cmd.choice, allowed);
     case 'tidy-memories': return wallet.tidyMemories(allowed);
-    case 'tidy-memory': return wallet.tidyMemory(cmd.keys, cmd.batch === true, cmd.choice, allowed);
+    case 'tidy-memory': return wallet.tidyMemory(cmd.keys, cmd.batch === true, cmd.choice, allowed, cmd.entry);
     case 'undo-tidy': return wallet.undoTidy(cmd.token, allowed);
     case 'edit': return wallet.edit(cmd.id, cmd.version, cmd, allowed);
     case 'delete': return wallet.deleteEntry(cmd.id, cmd.version, allowed);

@@ -176,7 +176,7 @@ async function importReview(view: OwnerView, id: string, root: HTMLElement) {
   });
 }
 
-export async function pendingImportReviews(view: OwnerView) {
+export async function pendingImportReviews(view: OwnerView, target = view.stage) {
   const result = await ownerCall({ action: 'pending-imports' });
   if (!view.report(result)) return 0;
   const batches = result.value as PendingImport[];
@@ -188,7 +188,7 @@ export async function pendingImportReviews(view: OwnerView) {
       shell.addEventListener('close', () => void view.reload(), { once: true });
       return [root];
     }, view.copy.close); });
-    view.stage.append(section(label, actions(open)));
+    target.append(section(label, actions(open)));
   }
   return batches.length;
 }

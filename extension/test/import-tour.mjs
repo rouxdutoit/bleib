@@ -1000,6 +1000,37 @@ async function lockFixture(page, locale) {
   flows++;
 }
 
+async function reviewFixture(page, locale) {
+  const t = (en, german) => locale === 'de-DE' ? german : en;
+  await byName(page, t('Skip', 'Überspringen')).click();
+  const review = page.locator('[data-owner-route="review"]');
+  await review.click();
+  await page.locator('.review-split').waitFor();
+  await capture(page, locale, 'review-empty');
+  const conflict = t('I eat fish now.', 'Ich esse jetzt Fisch.');
+  for (const body of [t('I am vegetarian.', 'Ich esse vegetarisch.'), conflict, t('I like dark chocolate.', 'Ich mag dunkle Schokolade.'), t('I like dark chocolate', 'Ich mag dunkle Schokolade')]) {
+    assert.equal((await command(page, { action: 'new-memory', body, kind: 'preferences', category: 'food', sensitive: false })).state, 'owner_ok');
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.reload();
+  const split = page.locator('.review-split');
+  const choice = split.locator('.split-detail fieldset');
+  await choice.waitFor();
+  assert.equal(await choice.locator('input:checked').count(), 0);
+  const keep = split.getByRole('button', { name: t('Keep selected', 'Auswahl behalten'), exact: true });
+  assert.equal(await keep.isDisabled(), true);
+  await capture(page, locale, 'review-conflict');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await choice.getByRole('radio', { name: conflict, exact: true }).check();
+  await keep.press('Enter');
+  await page.locator('.status-banner .pill-remove').waitFor();
+  await split.locator('.split-detail .tidy-suggestion').waitFor();
+  await capture(page, locale, 'review-duplicate');
+  await page.locator('.status-banner .pill-remove').press('Enter');
+  assert.equal((await command(page, { action: 'memory-index' })).value.items.length, 4);
+  flows++;
+}
+
 async function importEdges(owner) {
   for (const [site, mode] of [['chatgpt', 'slow'], ['claude', 'occupied'], ['gemini', 'signed-out']]) {
     await owner.goto(base + '/owner.html?fixture-edge=' + mode + '#bring');
@@ -1048,8 +1079,8 @@ try {
     context.setDefaultTimeout(10_000);
     await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     const page = await openOwner(locale);
-    if (axOwner === '1' || axOwner === '2' || axOwner === '6') {
-      await ({ 1: ownerFrameFixture, 2: libraryFixture, 6: lockFixture }[axOwner])(page, locale);
+    if (axOwner && ['1', '2', '3', '6'].includes(axOwner)) {
+      await ({ 1: ownerFrameFixture, 2: libraryFixture, 3: reviewFixture, 6: lockFixture }[axOwner])(page, locale);
       await branded.close();
       branded = context = undefined;
       continue;

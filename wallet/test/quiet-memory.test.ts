@@ -455,3 +455,19 @@ it('reuses chat capture for owner drafts and keeps confirmation and undo scoped'
   expect(await wallet.memoryDetail(saved.id)).toMatchObject({ privateEntry: true, fixedPrivacy: true, ownerOnly: true });
   expect(await wallet.undoOwnerCapture(saved.id)).toEqual({ state: 'undone' });
 });
+
+it('only keeps the selected entry from the verified conflict', async () => {
+  const { wallet } = daemon;
+  const earlier = await wallet.newMemory('I am vegetarian.', 'preferences', false, 'food');
+  now += 1000;
+  const recent = await wallet.newMemory('I eat fish now.', 'preferences', false, 'food');
+  const preview = (await wallet.tidyMemories()).find(item => item.type === 'conflict')!;
+  expect(preview.entries.map(item => item.entry.id)).toEqual([recent.id, earlier.id]);
+  await expect(wallet.tidyMemory([preview.key], false, 'selected', undefined, crypto.randomUUID())).rejects.toThrow('changed');
+  await expect(wallet.tidyMemory([preview.key], true, 'selected', undefined, earlier.id)).rejects.toThrow('changed');
+  expect(await wallet.entries()).toHaveLength(2);
+  const { token } = await wallet.tidyMemory([preview.key], false, 'selected', undefined, earlier.id);
+  expect((await wallet.entries()).map(entry => entry.id)).toEqual([earlier.id]);
+  await wallet.undoTidy(token);
+  expect(await wallet.entries()).toHaveLength(2);
+});

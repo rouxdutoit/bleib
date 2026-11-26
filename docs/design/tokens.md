@@ -166,6 +166,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--progress-diameter` | `var(--space-4)` |
 | `--progress-period` | `800ms` |
 | `--busy-delay` | `200ms` |
+| `--comparison-column` | `calc(var(--sheet-width) / 2)` |
 | `--full-turn` | `1turn` |
 | `--anchor-block` | `auto` |
 | `--anchor-inline` | `auto` |

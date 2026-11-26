@@ -1617,19 +1617,24 @@ export class WalletCore {
     return this.owner((store, now) => this.findTidyMemories(store, now), authorize);
   }
 
-  tidyMemory(keys: string[], batch: boolean, choice: 'keep' | 'merge' | 'newest' | 'discard', authorize?: OwnerGuard) {
+  tidyMemory(keys: string[], batch: boolean, choice: 'keep' | 'merge' | 'newest' | 'discard' | 'selected',
+    authorize?: OwnerGuard, selectedId?: string) {
     return this.owner(async (store, now) => {
       const suggestions = (await this.findTidyMemories(store, now)).filter(item => keys.includes(item.key) && (!batch || item.safe));
-      if (suggestions.length !== keys.length || !batch && keys.length !== 1 || batch && choice !== 'merge' || suggestions.some(item =>
+      if (Boolean(selectedId) !== (choice === 'selected') || suggestions.length !== keys.length || !batch && keys.length !== 1 ||
+          batch && choice !== 'merge' || suggestions.some(item =>
         choice === 'merge' && !item.safe || choice === 'newest' && item.type === 'stale' ||
-        choice === 'discard' && item.type !== 'stale')) throw new UserError('These memories changed. Review them again.');
+        choice === 'discard' && item.type !== 'stale' || choice === 'selected' &&
+          (item.type !== 'conflict' || !item.entries.some(({ entry }) => entry.id === selectedId)))) {
+        throw new UserError('These memories changed. Review them again.');
+      }
       if (this.#tidyUndo.size >= 32) throw new UserError('Wait for earlier review changes to finish before making more.');
       const rows: Entry[] = [];
       const deleted = new Set<string>();
       for (const item of suggestions) {
         for (const [index, { entry }] of item.entries.entries()) {
           rows.push(entry);
-          if (choice === 'discard' || index && choice !== 'keep') deleted.add(entry.id);
+          if (choice === 'discard' || (choice === 'selected' ? entry.id !== selectedId : index && choice !== 'keep')) deleted.add(entry.id);
         }
       }
       const expires = now + tenMinutes;

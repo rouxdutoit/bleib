@@ -175,6 +175,7 @@
   --progress-diameter: var(--space-4);
   --progress-period: 800ms;
   --busy-delay: 200ms;
+  --comparison-column: calc(var(--sheet-width) / 2);
   --full-turn: 1turn;
   --anchor-block: auto;
   --anchor-inline: auto;
@@ -1380,6 +1381,25 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   background: var(--card); border-block-end: var(--rule) solid var(--line);
 }
 .owner-toolbar .detail-heading { min-inline-size: 0; }
+.owner-toolbar > .menu-anchor:last-child { margin-inline-start: auto; }
+.owner .review-split {
+  min-block-size: min(var(--dialog-max-height), calc(100dvh - var(--toolbar-height) - 2 * var(--panel-inset)));
+  block-size: auto;
+}
+.review-split .split-list { display: grid; align-content: start; grid-template-rows: none; gap: var(--space-3); padding: var(--space-3); overflow: auto; }
+.review-split .split-detail { padding: var(--panel-inset) var(--window-gutter); }
+.review-split .split-detail > .card { max-inline-size: var(--memory-detail-width); padding: 0; }
+.review-split .split-detail .card:not(.empty-state) > h2 { font: var(--type-title); letter-spacing: var(--track-title); }
+.review-split .split-detail .actions { justify-content: end; }
+.review-split .split-back { margin-block-end: var(--space-2); }
+.review-conflict-choice { min-inline-size: 0; border: 0; padding: 0; }
+.memory-comparison {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--comparison-column)), 1fr));
+  gap: var(--rule); background: var(--line); border-radius: var(--radius-group); overflow: hidden;
+}
+.memory-comparison > section { padding: var(--space-4); background: var(--owner-group); display: grid; gap: var(--space-2); }
+.owner .memory-comparison h3 { font: var(--type-section-label); letter-spacing: var(--track-section-label); }
+.comparison-text { font: var(--type-instructions); letter-spacing: var(--track-instructions); overflow-wrap: anywhere; white-space: pre-wrap; }
 .owner-nav-heading {
   min-block-size: var(--toolbar-height); display: flex; align-items: center; padding-inline: var(--space-3);
   margin-block-end: calc(-1 * var(--space-1));

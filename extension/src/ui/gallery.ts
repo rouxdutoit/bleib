@@ -12,6 +12,7 @@ import { closeGlyph, mark, materialSymbol } from './icons';
 import { chatPanel, detailHeading, disclosureRow, emptyState, listRows, ownerIcon, ownerToolbar, panel, rowContent, rowList, status, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
 import { receiptPopover } from './receipt-popover';
+import { comparison } from './comparison';
 import { guideOutline, placeGuideOutline } from './position';
 import { contextMenu, menuButton } from './menu';
 
@@ -172,7 +173,11 @@ function displayStates() {
   if (exampleTitle) exampleTitle.setAttribute('role', 'presentation');
   const toolbar = ownerToolbar(text('Settings', 'Einstellungen'), element('div'));
   toolbar.querySelector('h1')?.setAttribute('role', 'presentation');
-  return [toolbar, backDemo, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), banner, recipient, receipt,
+  const pair = comparison([
+    { label: text('Earlier', 'Früher'), text: text('I am vegetarian.', 'Ich esse vegetarisch.') },
+    { label: text('Most recent', 'Zuletzt'), text: text('I eat fish now.', 'Ich esse jetzt Fisch.') },
+  ]);
+  return [toolbar, backDemo, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), banner, recipient, receipt, pair,
     emptyState(text('No matching memories.', 'Keine passenden Erinnerungen.')),
     progress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
   ];

@@ -2,7 +2,10 @@ import type { MemoryCategory, SharingChoice, TidySuggestion } from '../../wallet
 import { words } from './memory-library-copy';
 import { ownerCall } from './owner-transport';
 import { actions, button, element } from './ui/elements';
-import { alert, section } from './ui/forms';
+import { alert, field, input, section, symbolPill } from './ui/forms';
+import { comparison } from './ui/comparison';
+import { cardPills, pillRemove } from './ui/bleib-card';
+import { showDialog } from './ui/dialog';
 import { doneAction, kindLabel, type OwnerView } from './owner-controls';
 
 type Tidy = TidySuggestion & { key: string };
@@ -22,15 +25,22 @@ export async function reviewAssistance(view: OwnerView, root: HTMLElement) {
   const safe = all.filter(item => item.safe);
   const offer = defaults.find(item => item.proposed && !item.active);
   const output = alert();
-  async function apply(items: Tidy[], choice: 'keep' | 'merge' | 'newest' | 'discard', batch = false) {
-    const reply = await ownerCall({ action: 'tidy-memory', keys: items.map(item => item.key), choice, batch });
-    if (!view.report(reply, output)) return;
+  async function apply(items: Tidy[], choice: 'keep' | 'merge' | 'newest' | 'discard' | 'selected', batch = false, entry?: string) {
+    const reply = await ownerCall({ action: 'tidy-memory', keys: items.map(item => item.key), choice, batch, entry });
+    if (!view.report(reply, output)) return false;
     const { token } = reply.value as { token: string };
-    const undo = doneAction(view, copy.undo, copy.restored, () => ownerCall({ action: 'undo-tidy', token }), output,
-      () => reviewAssistance(view, root));
+    const label = choice === 'merge' ? t('Duplicates merged.', 'Doppelte Erinnerungen zusammengeführt.') :
+      t('Review saved.', 'Deine Auswahl ist gespeichert.');
+    const affected = symbolPill(items[0]?.entries[0]?.body ?? label);
+    const undo = pillRemove(affected, copy.undo, async () => {
+      if (!view.report(await ownerCall({ action: 'undo-tidy', token }))) return;
+      await reviewAssistance(view, root);
+      view.banner(copy.restored);
+    });
     await reviewAssistance(view, root);
-    root.prepend(actions(undo));
+    view.banner(label, cardPills(affected));
     undo.focus();
+    return true;
   }
   root.replaceChildren();
   if (offer) {
@@ -43,42 +53,70 @@ export async function reviewAssistance(view: OwnerView, root: HTMLElement) {
         `Vor dem Teilen von ${kindLabel(view, offer.kind)} mit ${offer.name} immer fragen.`);
     const confirm = doneAction(view, label, copy.saved, () =>
       ownerCall({ action: 'sharing-default', agent: offer.id, kind: offer.kind, choice: offer.proposed! }), output, async () => {
-        const undo = doneAction(view, copy.undo, copy.restored, () =>
-          ownerCall({ action: 'sharing-default', agent: offer.id, kind: offer.kind, choice: null }), output,
-        () => reviewAssistance(view, root));
+        const affected = symbolPill(kindLabel(view, offer.kind));
+        const undo = pillRemove(affected, copy.undo, async () => {
+          if (!view.report(await ownerCall({ action: 'sharing-default', agent: offer.id, kind: offer.kind, choice: null }))) return;
+          await reviewAssistance(view, root);
+          view.banner(copy.restored);
+        });
         await reviewAssistance(view, root);
-        root.prepend(actions(undo));
+        view.banner(copy.saved, cardPills(affected));
         undo.focus();
       });
     const dismiss = button(t('Not now', 'Jetzt nicht'), async () => {
       const reply = await ownerCall({ action: 'dismiss-sharing-default', agent: offer.id, kind: offer.kind });
-      if (view.report(reply, output)) panel.remove();
+      if (view.report(reply, output)) await reviewAssistance(view, root);
     });
     const panel = section(title, element('p', explanation), actions(dismiss, confirm));
     panel.classList.add('learned-default-offer');
+    panel.dataset.reviewGroup = 'other';
     root.append(panel);
   }
-  if (safe.length > 1) root.append(actions(button(t('Merge all duplicates', 'Alle doppelten Erinnerungen zusammenführen'),
-    () => apply(safe, 'merge', true))));
+  if (safe.length > 1) root.append(actions(button(t(`Merge ${safe.length} duplicate groups…`, `${safe.length} doppelte Gruppen zusammenführen …`), () => {
+    showDialog(view.stage, t('Merge duplicates?', 'Doppelte Erinnerungen zusammenführen?'), shell => ({
+      body: [comparison(safe.map(item => ({ label: t('What you’ll keep', 'Was du behältst'), text: item.entries[0]!.body })))],
+      primary: button(t('Merge', 'Zusammenführen'), async () => { if (await apply(safe, 'merge', true)) shell.close(); }, true),
+    }), copy.cancel);
+  })));
   for (const suggestion of all) {
     const title = suggestion.type === 'duplicate' ? t('Duplicate memories', 'Doppelte Erinnerungen') :
       suggestion.type === 'conflict' ? t('These memories may disagree', 'Diese Erinnerungen könnten sich widersprechen') :
         t('Is this still current?', 'Stimmt das noch?');
-    const preview = element('ul', '', 'tidy-preview');
-    for (const { body } of suggestion.entries) {
-      const line = element('li', body);
-      line.dir = 'auto';
-      preview.append(line);
+    const preview = comparison(suggestion.entries.map(({ body, entry }, index) => ({
+      text: body, label: [index ? t('Earlier', 'Früher') : t('Most recent', 'Zuletzt'),
+        entry.addedAt && new Date(entry.addedAt).toLocaleDateString(language)].filter(Boolean).join(' · '),
+    })));
+    const retain = button(t('Keep both', 'Beide behalten'), async () => { await apply([suggestion], 'keep'); });
+    retain.classList.add('plain');
+    const choices = element('fieldset', '', 'stack review-conflict-choice');
+    const decision = suggestion.type === 'stale' ? button(t('Still current', 'Stimmt noch'), async () => { await apply([suggestion], 'keep'); }, true)
+      : button(suggestion.safe ? t('Merge', 'Zusammenführen') : suggestion.type === 'conflict' ?
+        t('Keep selected', 'Auswahl behalten') : t('Keep newest', 'Neueste behalten'), async () => {
+        const selected = choices.querySelector<HTMLInputElement>('input:checked')?.value;
+        await apply([suggestion], suggestion.safe ? 'merge' : suggestion.type === 'conflict' ? 'selected' : 'newest', false, selected);
+      }, true);
+    if (suggestion.type === 'conflict') {
+      decision.disabled = true;
+      choices.append(element('legend', t('Which should bleib use?', 'Welche Erinnerung soll bleib verwenden?')));
+      for (const { entry, body } of suggestion.entries) {
+        const pick = input(entry.id, 'radio');
+        pick.name = 'review-conflict';
+        const label = element('label', '', 'checkbox');
+        label.append(pick, element('span', body));
+        choices.append(label);
+      }
+      choices.addEventListener('change', () => { decision.disabled = !choices.querySelector('input:checked'); });
     }
-    const retain = button(suggestion.type === 'stale' ? t('Still current', 'Stimmt noch') : t('Keep both', 'Beide behalten'),
-      () => apply([suggestion], 'keep'));
-    const decision = suggestion.type === 'stale' ? button(copy.delete, () => apply([suggestion], 'discard')) :
-      button(suggestion.safe ? t('Merge', 'Zusammenführen') : t('Keep newest', 'Neueste behalten'),
-        () => apply([suggestion], suggestion.safe ? 'merge' : 'newest'));
-    if (suggestion.type === 'stale') decision.classList.add('destructive');
-    const panel = section(title, preview, actions(retain, decision));
+    const discard = button(copy.delete, async () => { await apply([suggestion], 'discard'); });
+    discard.classList.add('destructive');
+    const kept = suggestion.safe ? [element('h3', t('What you’ll keep', 'Was du behältst')),
+      element('p', suggestion.entries[0]!.body, 'comparison-text')] : [];
+    const panel = section(title, preview, ...kept, ...(suggestion.type === 'conflict' ? [choices] : []),
+      actions(suggestion.type === 'stale' ? discard : retain, decision));
     panel.classList.add('tidy-suggestion');
+    panel.dataset.reviewGroup = suggestion.type;
     root.append(panel);
   }
   root.append(output);
+  root.dispatchEvent(new Event('review-updated'));
 }
