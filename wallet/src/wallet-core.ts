@@ -107,6 +107,7 @@ export type WalletOptions = {
   picker: LocalPicker;
   absoluteMs?: number;
   acknowledgeBrowserWrites?: boolean;
+  kindScopedBrowserAutomatic?: boolean;
   routes?: Partial<Record<ProxyProtocol, Omit<ObservedDestination, 'model'>>>;
 };
 
@@ -538,15 +539,16 @@ export class WalletCore {
     const grants = new Map<Kind, Grant>();
     const needed: Kind[] = [];
     const fingerprint = previewKey(projection);
-    const firstBrowserShare = agent.browserSite && !this.hasReleasedTo(store, agent.id);
+    const scoped = agent.browserSite && this.options.kindScopedBrowserAutomatic;
+    const firstBrowserShare = agent.browserSite && !this.hasReleasedTo(store, agent.id, scoped);
     const introduced = !firstBrowserShare && (!agent.browserSite || allowBrowserAutomatic) && this.isAutomatic(store, agent, now);
     for (const kind of new Set(projection.releasedKinds)) {
       let grant = currentGrant(store, scopeFor(agent, kind, ask.purpose), now,
         projection.sensitiveKinds.includes(kind), request, fingerprint);
-      if (grant?.duration === 'automatic' && !introduced) grant = undefined;
+      if (grant?.duration === 'automatic' && (!introduced || scoped && !grant.decidedAt)) grant = undefined;
       if (grant?.duration === 'denied') return;
       const withdrawn = [...store.grants.values()].some(item => item.withdrawn && sameScope(item, scopeFor(agent, kind, ask.purpose)));
-      if (!grant && introduced && !withdrawn && !projection.sensitiveKinds.includes(kind)) {
+      if (!grant && introduced && !scoped && !withdrawn && !projection.sensitiveKinds.includes(kind)) {
         const id = `automatic:${agent.id}:${kind}`;
         if (store.grants.get(id)?.revoked) return;
         grant = { ...scopeFor(agent, kind, ask.purpose), id, duration: 'automatic',
@@ -560,6 +562,9 @@ export class WalletCore {
 
   private isAutomatic(store: Store, agent: Agent, now: number) {
     if (agent.browserRecipientUnknown || agent.introduced?.destination !== agent.destination.value) return false;
+    if (agent.browserSite && this.options.kindScopedBrowserAutomatic && ![...store.grants.values()].some(grant =>
+        grant.agentId === agent.id && grant.destination === agent.destination.value && grant.duration === 'automatic' &&
+        grant.decidedAt && !grant.revoked && now - grant.lastUsed < grantLifetime)) return false;
     let lastUse = Date.parse(agent.introduced.time);
     for (const grant of store.grants.values()) {
       if (!grant.revoked && grant.agentId === agent.id && grant.destination === agent.destination.value &&
@@ -568,20 +573,23 @@ export class WalletCore {
     return now - lastUse < grantLifetime;
   }
 
-  private hasReleasedTo(store: Store, agentId: string) {
-    return this.confirmedReceipts(store).some(receipt => receipt.agent_id === agentId && receipt.content);
+  private hasReleasedTo(store: Store, agentId: string, explicit = false) {
+    return this.confirmedReceipts(store).some(receipt => receipt.agent_id === agentId && receipt.content &&
+      (!explicit || receipt.decisions?.length && receipt.decisions.every(decision => decision.mode !== 'automatic')));
   }
 
   automatic(id: string, enabled: boolean, authorize?: OwnerGuard) {
     return this.owner(async (store, now) => {
       const agent = store.agents.get(id);
       if (!agent || agent.revoked) throw new UserError('This AI is disconnected.');
-      if (enabled && (agent.browserRecipientUnknown || !this.hasReleasedTo(store, id))) {
+      const scoped = agent.browserSite && this.options.kindScopedBrowserAutomatic;
+      if (enabled && (agent.browserRecipientUnknown || !this.hasReleasedTo(store, id, scoped))) {
         throw new UserError('Share something with this AI once before turning on automatic sharing.');
       }
       const grants = [...store.grants.values()].filter(grant => grant.agentId === id &&
-        (enabled ? grant.duration === 'automatic' && !grant.withdrawn : !grant.revoked &&
+        (enabled ? grant.duration === 'automatic' && !grant.withdrawn && (!scoped || Boolean(grant.decidedAt)) : !grant.revoked &&
           (grant.duration === 'automatic' || grant.duration === 'always')));
+      if (scoped && enabled && !grants.length) throw new UserError('Choose Always add for a detail in a chat first.');
       await store.commit({ agents: [{ ...agent, introduced: enabled
         ? { destination: agent.destination.value, time: new Date(now).toISOString() } : undefined }],
       grants: grants.map(grant => ({ ...grant, revoked: !enabled, lastUsed: enabled ? now : grant.lastUsed })) });
@@ -759,7 +767,7 @@ export class WalletCore {
       }
       await this.migrateSlots(store, 32);
       this.startSlotMigration(store);
-      const first = Boolean(agent.browserRecipientUnknown) || !this.hasReleasedTo(store, agent.id);
+      const first = Boolean(agent.browserRecipientUnknown) || !this.hasReleasedTo(store, agent.id, this.options.kindScopedBrowserAutomatic);
       const automaticEnabled = !input.confirmedOnly && !first && this.isAutomatic(store, agent, now);
       const { projection, privateEntries, scored, pinned, tasks } = await suggestBrowser(store, ask, now, scores,
         first || automaticEnabled || input.confirmedOnly === true, entry => this.pinFor(entry, agent), input.site);
@@ -781,7 +789,9 @@ export class WalletCore {
         return { slot, score: scored.find(item => item.slot === slot)?.score ?? 0 };
       });
       const candidates = automaticEnabled ? projection.entries.flatMap((ref, index) =>
-        !privateEntries.has(ref.id) && this.autoCandidate(store, agent, ref.id, observations[index]!, ask.language) ? [index] : []) : [];
+        !privateEntries.has(ref.id) && (!this.options.kindScopedBrowserAutomatic ||
+          consent.grants.get(projection.releasedKinds[index]!)?.duration === 'automatic') &&
+          this.autoCandidate(store, agent, ref.id, observations[index]!, ask.language) ? [index] : []) : [];
       const autoSelection = subsetBrowserProjection(projection, candidates, ask.language, privateEntries);
       const automatic = candidates.length && this.hasAutomaticGrants(store, agent, ask, autoSelection, now) ? candidates : [];
       const offer: BrowserOffer = { agentId: agent.id, ask, projection, observations, tasks, expires: now + tenMinutes,
@@ -885,7 +895,8 @@ export class WalletCore {
       if (offer.confirmedOnly && mode !== 'once') return { state: 'stale' } as const;
       const automatic = mode === 'automatic';
       const introduce = mode === 'introduce';
-      if (introduce && (agent.browserRecipientUnknown || !offer.first || this.hasReleasedTo(store, agent.id) || projection.sensitiveKinds.length)) {
+      if (introduce && (agent.browserRecipientUnknown || projection.sensitiveKinds.length ||
+          !this.options.kindScopedBrowserAutomatic && (!offer.first || this.hasReleasedTo(store, agent.id)))) {
         return { state: 'stale' } as const;
       }
       const consent = this.consent(store, agent, ask, projection, now, request, automatic);
@@ -927,9 +938,16 @@ export class WalletCore {
     }
     const explanation = [...explanations].map(([label, slots]) => label + ' → ' + slots.join(', ')).join(' · ');
     const purpose = explanation.length <= 240 ? explanation : explanation.slice(0, 239).trimEnd() + '…';
-    const receipt = this.makeReceipt(store, agent, offer.ask, projection, consent.grants, now, store.lastReceipt, undefined, undefined, purpose);
+    const accountHint = mode === 'automatic' && this.options.kindScopedBrowserAutomatic
+      ? /\/([a-f0-9]{32})$/u.exec(agent.destination.value)?.[1] : undefined;
+    if (mode === 'automatic' && this.options.kindScopedBrowserAutomatic && !accountHint) return { state: 'stale' } as const;
+    const receipt = this.makeReceipt(store, agent, offer.ask, projection, consent.grants, now, store.lastReceipt, undefined, undefined, purpose, accountHint);
     const introduced = { destination: agent.destination.value, time: new Date(now).toISOString() };
-    await store.commit({ receipts: [receipt], grants: this.usedGrants(consent.grants, projection, now),
+    const automaticGrants: Grant[] = mode === 'introduce' && this.options.kindScopedBrowserAutomatic
+      ? [...new Set(projection.releasedKinds)].map(kind => ({ ...scopeFor(agent, kind, offer.ask.purpose),
+        id: `automatic:${agent.id}:${kind}`, duration: 'automatic', sensitive: false, revoked: false,
+        lastUsed: now, decidedAt: introduced.time })) : [];
+    await store.commit({ receipts: [receipt], grants: [...this.usedGrants(consent.grants, projection, now), ...automaticGrants],
       ...(mode === 'introduce' ? { agents: [{ ...agent, introduced }] } : {}),
       ...(mode !== 'automatic' ? { pickerLearning: this.feedback(store, offer, include, 'add') } : {}) });
     for (const index of include) offer.removed.add(index);
@@ -1128,12 +1146,13 @@ export class WalletCore {
   }
 
   private makeReceipt(store: Store, agent: Agent, ask: Ask, projection: Preview, grants: Map<Kind, Grant>, now: number,
-    previous: string | null, observed?: ObservedDestination, outboundDigest?: string, browserWhy?: string): Receipt {
+    previous: string | null, observed?: ObservedDestination, outboundDigest?: string, browserWhy?: string, automaticAccountHint?: string): Receipt {
     const grantIds = projection.releasedKinds.map(kind => grants.get(kind)!.id);
     const body: Omit<Receipt, 'hash'> = {
       receipt_id: randomUUID(), time: new Date(now).toISOString(), agent: agent.name, agent_id: agent.id,
       destination: agent.destination.value, destination_basis: observed ? 'observed' : 'declared',
       ...(agent.browserSite ? { browser_site: agent.browserSite } : {}),
+      ...(automaticAccountHint ? { browser_account_hint: automaticAccountHint, browser_share_mode: 'automatic' as const } : {}),
       ...(agent.browserSite && projection.content && this.options.acknowledgeBrowserWrites ? { browser_write: 'acknowledge' } : {}),
       provider: observed?.provider ?? agent.destination.provider, model: observed?.model ?? agent.destination.model,
       ...(observed ? { destination_host: new URL(observed.origin).host, outbound_digest: outboundDigest } : {}),

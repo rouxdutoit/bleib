@@ -27,6 +27,7 @@ const storage = chrome.storage.local;
 const vault = new BrowserVault();
 const owner = new VaultOwner(vault);
 type Target = ChatScope & { tab: number; site: Site; container?: string; documentId?: string };
+type TabAccount = { document: string; marker?: string; blocked: boolean };
 type Ticket = { key: string; expires: number; draft?: string; afterAutomatic?: string; approval?: string; receipt?: true };
 const tickets = new Map<string, Ticket>();
 let releaseGeneration = 0;
@@ -35,6 +36,34 @@ const mcp = new McpBridge(vault, serialize, () => releaseGeneration);
 
 const targetKey = ({ tab, href, document, recipient, documentId, container }: Target) =>
   JSON.stringify([tab, href, document, recipient, documentId, container]);
+
+const tabAccountKey = (tab: number) => `tab-account:${tab}`;
+const accountMarker = ({ site, recipient, container }: Target) => recipient && sha256(JSON.stringify([site, recipient, container]));
+
+async function tabAccount(target: Target) {
+  const key = tabAccountKey(target.tab);
+  return (await memoryStorage.get(key))[key] as TabAccount | undefined;
+}
+
+async function trackTabAccount(target: Target, message: Record<string, unknown>) {
+  const key = tabAccountKey(target.tab);
+  const prior = await tabAccount(target);
+  if (message.action === 'account-changed') {
+    if (prior?.document === target.document && !prior.blocked) await memoryStorage.set({ [key]: { ...prior, blocked: true } });
+    return reply('ready');
+  }
+  if (prior?.document === target.document) return reply(prior.blocked ? 'ask_account' : 'stable_account');
+  const marker = accountMarker(target);
+  const same = marker !== undefined && marker === prior?.marker;
+  const blocked = !marker || message.eligible !== true || Boolean(prior && (!same || prior.blocked && message.reload !== true));
+  await memoryStorage.set({ [key]: { document: target.document, marker, blocked } satisfies TabAccount });
+  return reply(blocked ? 'ask_account' : 'stable_account');
+}
+
+async function stableTabAccount(target: Target) {
+  const saved = await tabAccount(target);
+  return saved?.document === target.document && !saved.blocked && saved.marker === accountMarker(target);
+}
 
 async function walletRequest(request: Record<string, unknown>, target: Target): Promise<Reply> {
   const access = await providerTextAccess(target.site);
@@ -74,17 +103,20 @@ async function privacyHint() {
   return true;
 }
 
-async function activeChat(target: Target, action: string, fields: Record<string, unknown> = {}, generation?: number) {
+async function chatCheck(target: Target, action: string, fields: Record<string, unknown>, generation?: number) {
   try {
-    if (await providerTextAccess(target.site) !== 'allowed' || (await chrome.tabs.get(target.tab)).url !== target.href) return false;
-    if (generation !== undefined && (generation !== releaseGeneration || !vault.activeNow())) return false;
+    if (await providerTextAccess(target.site) !== 'allowed' || (await chrome.tabs.get(target.tab)).url !== target.href) return;
+    if (generation !== undefined && (generation !== releaseGeneration || !vault.activeNow())) return;
     const { href, document, recipient, documentId } = target;
     const response = await chrome.tabs.sendMessage(target.tab, { action, href, document, recipient, ...fields },
       { frameId: 0, ...(documentId ? { documentId } : {}) });
-    return response?.ok === true;
-  } catch {
-    return false;
-  }
+    if (response?.ok === true) return { stableAccount: Boolean(recipient) && response.stableAccount === true && await stableTabAccount(target) };
+  } catch { return; }
+}
+
+async function activeChat(target: Target, action: string, fields: Record<string, unknown> = {}, generation?: number) {
+  const check = await chatCheck(target, action, fields, generation);
+  return Boolean(check && (fields.accountCheck !== true || check.stableAccount));
 }
 
 function remember(value: string, target: Target, draft?: string) {
@@ -137,33 +169,36 @@ async function choice(message: Record<string, unknown>, target: Target) {
   if (!item) return reply('stale');
   const { mode, include, draft } = message;
   const cancel = mode === 'cancel' || mode === 'dismiss' || mode === 'remove';
+  const accountCheck = mode === 'automatic' || mode === 'introduce';
   if (!cancel && (typeof draft !== 'string' || draft.length > 4096 ||
-      ![item.draft, item.afterAutomatic].includes(sha256(draft)) || !await activeChat(target, 'chat-check', { draft }))) return reply('changed');
+      ![item.draft, item.afterAutomatic].includes(sha256(draft)) || !await activeChat(target, 'chat-check', { draft, accountCheck }))) return reply('changed');
   const generation = releaseGeneration;
   const result = await walletRequest({ action: 'pick', ticket: message.ticket, include, mode }, target);
   if (result.grant_request_id) item.approval = result.grant_request_id;
   if (result.state !== 'released') return result;
-  if (generation !== releaseGeneration || !await vault.ready() || !await activeChat(target, 'chat-check', { draft }, generation) || generation !== releaseGeneration || !vault.activeNow()) return reply('released_but_changed');
+  if (generation !== releaseGeneration || !await vault.ready() || !await activeChat(target, 'chat-check', { draft, accountCheck }, generation) || generation !== releaseGeneration || !vault.activeNow()) return reply('released_but_changed');
   if (result.undo) remember(result.undo, target);
   rememberReceipt(result.receipt_id, target);
   if (mode === 'automatic') item.afterAutomatic = sha256(result.content + '\n' + draft);
   else tickets.delete(message.ticket as string);
   const { content, receipt_id, ...metadata } = result;
   if (!content || !receipt_id) return reply('released_but_changed');
-  const writeTicket = composerRelease(target, generation, content, receipt_id);
+  const writeTicket = composerRelease(target, generation, content, receipt_id, mode === 'automatic');
   return writeTicket ? { ...metadata, receipt_id, writeTicket } : reply('released_but_changed');
 }
 
-function composerRelease(target: Target, generation: number, content: string, receipt_id: string) {
-  return composerReleases.issue({ key: targetKey(target), generation }, { content, receipt_id }, vault.unlockDeadline(), Date.now());
+function composerRelease(target: Target, generation: number, content: string, receipt_id: string, automatic = false) {
+  return composerReleases.issue({ key: targetKey(target), generation }, { content, receipt_id, automatic }, vault.unlockDeadline(), Date.now());
 }
 
 async function claimComposerRelease(message: Record<string, unknown>, sender: chrome.runtime.MessageSender) {
   if (typeof message.writeTicket !== 'string' || !identifier.test(message.writeTicket) || !sender.url ||
       (await chatAccessStatus(sender)).state !== 'allowed') return reply('released_but_changed');
   const target = scope(message, sender, sender.url);
-  if (!target || !vault.activeNow()) return reply('released_but_changed');
-  return composerReleases.claim(message.writeTicket, { key: targetKey(target), generation: releaseGeneration }, Date.now()) ??
+  if (!target) return reply('released_but_changed');
+  const stable = message.stableAccount === true && await stableTabAccount(target);
+  if (!vault.activeNow()) return reply('released_but_changed');
+  return composerReleases.claim(message.writeTicket, { key: targetKey(target), generation: releaseGeneration }, Date.now(), stable) ??
     reply('released_but_changed');
 }
 
@@ -171,6 +206,11 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
   const target = scope(message, sender, url);
   if (!target || (await chrome.tabs.get(target.tab)).url !== target.href) return reply('changed');
   const { site, href } = target;
+  if (message.action === 'account-document' || message.action === 'account-changed') {
+    if (sender.documentLifecycle && sender.documentLifecycle !== 'active') return reply('changed');
+    const access = await providerTextAccess(site);
+    return access === 'allowed' || access === 'quiet' ? trackTabAccount(target, message) : reply(access);
+  }
   if (!providers[site].route.test(destination(href)!.path)) return reply('changed');
   switch (message.action) {
     case 'draft-guard-preferences':
@@ -192,10 +232,11 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
           await activeChat(target, 'chat-check')
         ? walletRequest({ action: 'undo-save', id: message.id, ticket: message.ticket }, target) : reply('stale');
     case 'quiet-fill': {
-      if (typeof message.request !== 'string' || !await activeChat(target, 'chat-check', { draft: message.request })) return reply('changed');
-      // Provider-rendered account and workspace labels are hints, not authenticated identities.
+      if (typeof message.request !== 'string') return reply('changed');
+      const check = await chatCheck(target, 'chat-check', { draft: message.request, accountCheck: true });
+      if (!check) return reply('changed');
       const result = await walletRequest({ action: 'quiet', request: message.request, language: message.language, offer: true,
-        ...(!FIXTURE_ORIGIN && { confirmedOnly: true }) }, target);
+        ...(!check.stableAccount && { confirmedOnly: true }) }, target);
       if (result.ticket) remember(result.ticket, target, message.request);
       return result;
     }
@@ -610,3 +651,4 @@ chrome.permissions.onAdded.addListener(({ origins, permissions }) => {
 });
 
 chrome.downloads.onChanged.addListener(delta => { void watchExport(delta)?.catch(() => {}); });
+chrome.tabs.onRemoved.addListener(tab => { void memoryStorage.remove(tabAccountKey(tab)).catch(() => {}); });

@@ -11,6 +11,7 @@ import { attachPopup, brandedChrome } from './chrome-session.mjs';
 import { automaticFolder, checkFreshGrants, checkLowEndDetector, checkNativeSitePrompts, checkPasskeyMetrics, checkStoredPasskey, checkPermissionUpgrade, checkWebRPEvaluation, instrumentPasskeysAndFolder } from './chrome-ar.mjs';
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { checkChatSheet } from './chrome-av.mjs';
+import { checkStableAutomatic } from './chrome-fin4.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/av/chrome'));
@@ -210,6 +211,7 @@ async function libraryRepairs(owner, locale, prefix) {
 
 execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
 await mkdir(output, { recursive: true });
+await checkStableAutomatic(resolve(dir, 'dist/chrome'), output, waitFor);
 for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['light', 'dark']) {
   const browser = await brandedChrome(locale, color);
   try {

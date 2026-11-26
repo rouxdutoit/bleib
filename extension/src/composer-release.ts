@@ -1,7 +1,7 @@
 // Keep exact text in the worker until the original composer is ready to write.
 const lifetime = 1000;
 
-type Released = { content: string; receipt_id: string };
+type Released = { content: string; receipt_id: string; automatic?: boolean };
 type Target = { key: string; generation: number };
 type Write = Released & Target & { expires: number };
 
@@ -26,11 +26,11 @@ export class ComposerReleases {
     return id;
   }
 
-  claim(id: string, target: Target, now: number) {
+  claim(id: string, target: Target, now: number, stableAccount = false) {
     const write = this.writes.get(id);
     if (!write || write.key !== target.key) return;
     this.writes.delete(id);
-    if (write.expires <= now || write.generation !== target.generation) return;
+    if (write.expires <= now || write.generation !== target.generation || write.automatic && !stableAccount) return;
     const { content, ...evidence } = write;
     for (const [claimedId, claim] of this.claimed) if (claim.expires <= now) this.claimed.delete(claimedId);
     if (this.claimed.size >= 32) this.claimed.delete(this.claimed.keys().next().value!);

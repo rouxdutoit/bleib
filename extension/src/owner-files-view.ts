@@ -257,10 +257,14 @@ function receiptCard(view: OwnerView, entry: ActivityReceipt) {
   const label = element('h3', '');
   label.append(ownerIcon('lock'), document.createTextNode(copy.stayed));
   withheld.append(label, stayed);
-  const fields = formGroup(copy.receipts, ([[copy.where, where], [copy.when, date], [copy.why, entry.purpose]] as const)
+  const automatic = entry.browser_share_mode === 'automatic' && entry.browser_account_hint;
+  const account: [string, string][] = automatic ? [[language === 'de' ? 'Kontohinweis' : 'Account hint', automatic.slice(0, 8)]] : [];
+  const fields = formGroup(copy.receipts, ([[copy.where, where], [copy.when, date], [copy.why, entry.purpose], ...account] as const)
     .map(([label, value]) => [textPair(label), element('span', value, 'secondary')]));
   const disclosed = entry.insertion === 'unconfirmed' ?
-    (language === 'de' ? 'Einfügen nicht bestätigt' : 'Insertion not confirmed') : entry.browser_site ? language === 'de' ? 'In deinen Entwurf eingefügt' : 'Added to your draft' : copy.shared;
+    (language === 'de' ? 'Einfügen nicht bestätigt' : 'Insertion not confirmed') : automatic
+      ? language === 'de' ? 'Automatisch hinzugefügt' : 'Added automatically'
+      : entry.browser_site ? language === 'de' ? 'In deinen Entwurf eingefügt' : 'Added to your draft' : copy.shared;
   card.append(head, fields,
     ...(entry.content ? [element('h3', disclosed)] : []), ...sharedDetails(view, entry), withheld,
     ...(entry.skipped?.length ? [element('p', copy.omitted, 'secondary')] : []), fingerprint);

@@ -134,6 +134,8 @@ export interface Receipt {
   destination: string;
   destination_basis: 'declared' | 'observed';
   browser_site?: BrowserSite;
+  browser_account_hint?: string;
+  browser_share_mode?: 'automatic';
   browser_write?: 'acknowledge';
   destination_host?: string;
   outbound_digest?: string;

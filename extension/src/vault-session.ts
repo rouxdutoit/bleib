@@ -34,7 +34,7 @@ export class BrowserVault {
     unlock: async () => { throw new UserError('proof_failed'); },
     verify: async passphrase => { await this.provePassphrase(passphrase); },
     recoveryKit: async () => { throw new UserError('unavailable'); },
-  }, { idleMs: life, absoluteMs: life, picker: this.picker, acknowledgeBrowserWrites: true, onLock: () => {
+  }, { idleMs: life, absoluteMs: life, picker: this.picker, acknowledgeBrowserWrites: true, kindScopedBrowserAutomatic: true, onLock: () => {
     if (!this.active) return;
     closeModels();
     this.picker.release();

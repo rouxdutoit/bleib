@@ -1,7 +1,7 @@
 import { draftCheck, isSendControl } from './draft-check-view';
 import { inspectDraft } from './draft-secrets';
 import { writeInScope } from './composer-release';
-import { currentRecipient, matchesChat, type ChatScope } from './chat-scope';
+import { currentRecipient, matchesChat, observeAccount, type ChatScope } from './chat-scope';
 import { chatShadow } from './ui/shadow';
 import { composerAnchor, composerFrame, placeComposerChip, guideOutline } from './ui/position';
 import { chatTells } from './ui/chat-tells';
@@ -25,7 +25,7 @@ type Target = { id: string; href: string; editor: HTMLElement };
 type InsertedPart = { text: string };
 type Insertion = { editor: HTMLElement; prefix: string; tickets: string[]; parts?: InsertedPart[] };
 
-function initialize(signal: AbortSignal, muted: boolean) {
+function initialize(signal: AbortSignal, muted: boolean, documentKey: string, stableAccount: (recipient?: string) => boolean) {
   const initialRoute = destination(location.href)!;
   const mutedKey = `muted:${initialRoute.site}`;
   const label = (en: string, de: string) => language === 'de' ? de : en;
@@ -84,7 +84,6 @@ function initialize(signal: AbortSignal, muted: boolean) {
     return origin + pathname + (currentRecipient() ?? '');
   };
 
-  const documentKey = crypto.randomUUID();
   const request = (action: string, values: Record<string, unknown> = {}) =>
     signal.aborted ? Promise.resolve(reply('consent_required')) : send({ action, href: location.href, document: documentKey, recipient: currentRecipient(), ...values });
 
@@ -321,7 +320,9 @@ function initialize(signal: AbortSignal, muted: boolean) {
       const outcome = await choose(mode, include);
       if (!matches() || activeOffer?.ticket !== ticket) return;
       if (outcome.state !== 'released') return outcome;
-      const write = await request('claim-composer-release', { writeTicket: outcome.writeTicket });
+      const write = await request('claim-composer-release', {
+        writeTicket: outcome.writeTicket, stableAccount: mode === 'automatic' && stableAccount(recipient),
+      });
       if (!matches() || activeOffer?.ticket !== ticket) return;
       return { ...outcome, ...write };
     };
@@ -329,10 +330,13 @@ function initialize(signal: AbortSignal, muted: boolean) {
     if (result.automaticIndices?.length && result.automaticIndices.every(index => pills.some(item => item.index === index))) {
       const auto = result.automaticIndices;
       const outcome = await release(auto, 'automatic');
-      if (!outcome) return;
-      const drop = outcome.state === 'released' && insertChoice(editor, expected, outcome, auto, recipient);
+      const drop = outcome?.state === 'released' && insertChoice(editor, expected, outcome, auto, recipient, true);
       if (!drop) {
-        resting();
+        if (activeOffer?.ticket === ticket) resting();
+        if (!signal.aborted && !muted && sameDraft(editor, expected, at) && attempted === original && !stableAccount(recipient)) {
+          attempted = '';
+          await quietFill(editor, expected, at);
+        }
         return;
       }
       const added = card(copy.added, cardPills(...pills.filter(item => auto.includes(item.index)).map(item => {
@@ -354,7 +358,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
     const firstMessage = result.first ? language === 'de'
       ? `${providers[site].name} weiß jetzt genau genug.`
       : `${providers[site].name} knows just enough. Nothing more.` : undefined;
-    const offer = shareCard(pills, Boolean(result.first), providers[site].name, Boolean(FIXTURE_ORIGIN), async (include, mode) => {
+    const offer = shareCard(pills, Boolean(result.first), providers[site].name, stableAccount(recipient), async (include, mode) => {
       const outcome = await release(include, mode);
       if (!outcome) return;
       if (outcome.state === 'approval_required' && outcome.grant_request_id) {
@@ -414,7 +418,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
     controls.querySelector<HTMLButtonElement>('button')?.focus();
   }
 
-  function insertChoice(editor: HTMLElement, original: string, result: Reply, indices: number[], recipient: string | undefined) {
+  function insertChoice(editor: HTMLElement, original: string, result: Reply, indices: number[], recipient: string | undefined, automatic = false) {
     awaitingDraft = false;
     shortcutAdd = undefined;
     dismissOffer = undefined;
@@ -422,8 +426,8 @@ function initialize(signal: AbortSignal, muted: boolean) {
       show(statusText(result.state));
       return;
     }
-    const authorized = () => !signal.aborted && !muted && href === location.href &&
-      writeInScope(recipient, currentRecipient(), result.writeUntil);
+    const authorized = () => !signal.aborted && !muted && sameEditor(editor, href) &&
+      writeInScope(recipient, currentRecipient(), result.writeUntil) && (!automatic || stableAccount(recipient));
     if (!authorized() || !sameDraft(editor, original, href)) {
       show(copy.released_but_changed);
       return;
@@ -439,11 +443,11 @@ function initialize(signal: AbortSignal, muted: boolean) {
     const ready = !previous || undoPrefix(editor, userDraft, previous.prefix);
     const inserted = ready && prependDraft(editor, userDraft, prefix, document, authorized);
     editing = false;
-    filled = true;
     if (!inserted) {
       show(copy.released_but_changed);
       return;
     }
+    filled = true;
     if (focusedControl instanceof HTMLElement && focusedControl.isConnected && document.activeElement === editor) {
       focusedControl.focus({ preventScroll: true });
     }
@@ -601,8 +605,9 @@ function initialize(signal: AbortSignal, muted: boolean) {
       }
       if (message?.action === 'chat-check') {
         const current = surface(destination(location.href));
-        return respond({ ok: matchesChat(message, documentKey) && current.state === 'chat' &&
-          (message.draft === undefined || draft(current.editor) === message.draft) });
+        const ok = matchesChat(message, documentKey) && current.state === 'chat' &&
+          (message.draft === undefined || draft(current.editor) === message.draft);
+        return respond({ ok, stableAccount: ok && message.accountCheck === true && stableAccount(message.recipient) });
       }
       return respond({ ok: matchesChat(message, documentKey) && await checkOrInsert(message) });
     }).catch(() => respond({ ok: false }));
@@ -705,12 +710,37 @@ async function startControls() {
   if (!route) return;
   const active = new AbortController();
   lifetime = active;
+  const documentKey = crypto.randomUUID();
+  let snapshotSent = false;
+  let changed = false;
+  const accountMessage = (action: string, fields: Record<string, unknown> = {}) => send({ action, href: location.href,
+    document: documentKey, recipient: currentRecipient(), ...fields });
+  const accountChanged = () => {
+    changed = true;
+    if (snapshotSent && !active.signal.aborted) void accountMessage('account-changed');
+  };
   const stopWatching = onConsentWithdrawn(() => active.abort(), route.site);
   active.signal.addEventListener('abort', stopWatching, { once: true });
   try {
+    // The registered script starts before the page loads. A late permission grant can only offer manual sharing.
+    const stable = document.readyState === 'loading'
+      ? await new Promise<(recipient?: string) => boolean>(resolve => {
+        const loaded = (event: Event) => {
+          if (!event.isTrusted) return;
+          document.removeEventListener('DOMContentLoaded', loaded);
+          resolve(active.signal.aborted ? () => false : observeAccount(active.signal, accountChanged));
+        };
+        document.addEventListener('DOMContentLoaded', loaded);
+      }) : () => false;
     const access = await send({ action: 'chat-access-status' });
-    if ((access.state === 'allowed' || access.state === 'quiet') && !active.signal.aborted) initialize(active.signal, access.state === 'quiet');
-    else active.abort();
+    if ((access.state !== 'allowed' && access.state !== 'quiet') || active.signal.aborted) return active.abort();
+    const eligible = stable();
+    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    const account = await accountMessage('account-document', { eligible, reload: eligible && navigation?.type === 'reload' });
+    snapshotSent = true;
+    if (changed && !active.signal.aborted) void accountMessage('account-changed');
+    if (!active.signal.aborted) initialize(active.signal, access.state === 'quiet', documentKey,
+      account.state === 'stable_account' ? stable : () => false);
   } catch { active.abort(); }
 }
 const isolated = globalThis as typeof globalThis & { bleibStartControls?: () => Promise<void> };

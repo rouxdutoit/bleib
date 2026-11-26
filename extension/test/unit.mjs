@@ -957,6 +957,13 @@ test('composer release is one use and cannot cross recipient, unlock generation 
 
   assert.equal(releases.claim(releases.issue(target, fixture, 500, 0), { ...target, generation: 2 }, 100), undefined);
   assert.equal(releases.claim(releases.issue(target, fixture, 500, 0), target, 500), undefined);
+  const automatic = { ...fixture, automatic: true };
+  const veto = releases.issue(target, automatic, 500, 0);
+  assert.equal(releases.claim(veto, target, 100), undefined);
+  assert.equal(releases.claim(veto, target, 100, true), undefined);
+  const stable = releases.issue(target, automatic, 500, 0);
+  assert.equal(releases.claim(stable, target, 100, true).receipt_id, fixture.receipt_id);
+  assert.equal(releases.claim(stable, target, 100, true), undefined);
   assert.equal(writeInScope('original', 'changed', 500, 499), false);
   assert.equal(writeInScope('original', 'original', 500, 500), false);
   assert.equal(writeInScope('original', 'original', 500, 499), true);

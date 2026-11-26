@@ -62,6 +62,8 @@ const receipt = z.strictObject({
   receipt_id: id, time, agent: z.string().min(1).max(100), agent_id: id,
   destination: z.string().min(1).max(115), destination_basis: z.enum(['declared', 'observed']),
   browser_site: z.enum(['chatgpt', 'claude', 'gemini']).optional(),
+  browser_account_hint: z.string().regex(/^[a-f0-9]{32}$/u).optional(),
+  browser_share_mode: z.literal('automatic').optional(),
   browser_write: z.literal('acknowledge').optional(),
   destination_host: z.string().min(1).max(260).optional(), outbound_digest: digest.optional(),
   provider: z.string().min(1).max(100).nullable(), model: z.string().min(1).max(240).nullable(),

@@ -55,8 +55,8 @@ async function applyConsent(choice?: boolean) {
   const filter = { ids: [scriptId] };
   const [current] = await chrome.scripting.getRegisteredContentScripts(filter);
   if (current && !matches.length) await chrome.scripting.unregisterContentScripts(filter);
-  else if (matches.length && (!current || current.matches?.sort().join() !== matches.sort().join())) {
-    const script = { id: scriptId, matches, js: ['content.js'], runAt: 'document_idle' as const, persistAcrossSessions: true };
+  else if (matches.length && (!current || current.runAt !== 'document_start' || current.matches?.sort().join() !== matches.sort().join())) {
+    const script = { id: scriptId, matches, js: ['content.js'], runAt: 'document_start' as const, persistAcrossSessions: true };
     if (current) await chrome.scripting.updateContentScripts([script]);
     else await chrome.scripting.registerContentScripts([script]);
   }

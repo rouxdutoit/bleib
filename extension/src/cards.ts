@@ -115,14 +115,15 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
 
   function refresh() {
     const items = [...selected.values()];
-    const showExact = (first || !canIntroduce) && items.length > 0 && items.every(item => !item.privateDetail && item.detail);
-    const canAlways = canIntroduce && showExact;
+    const everyday = items.length > 0 && items.every(item => !item.privateDetail && item.detail);
+    const canAlways = canIntroduce && everyday;
+    const showExact = everyday && (first || !canIntroduce || alwaysStep);
     if (!canAlways) alwaysStep = false;
     always.hidden = back.hidden = !alwaysStep;
     more.root.hidden = !canAlways || alwaysStep;
     skip.hidden = alwaysStep;
     justOnce.hidden = !first || alwaysStep;
-    control.hidden = first;
+    control.hidden = first || alwaysStep;
     justOnce.disabled = control.disabled = !items.length;
     scope.hidden = !showExact;
     scope.textContent = alwaysStep ? copy.ordinaryScope(provider) : copy.exactFor(provider);
