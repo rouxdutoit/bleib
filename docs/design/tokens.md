@@ -162,12 +162,16 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--tick-lag` | `120ms` |
 | `--chat-sheet-motion` | `280ms` |
 | `--notification-time` | `6000ms` |
+| `--chat-anchor-gap` | `var(--space-2)` |
+| `--chat-tell-inset` | `var(--space-3)` |
 | `--typeahead-time` | `500ms` |
 | `--progress-diameter` | `var(--space-4)` |
 | `--progress-period` | `800ms` |
 | `--busy-delay` | `200ms` |
 | `--comparison-column` | `calc(var(--sheet-width) / 2)` |
 | `--full-turn` | `1turn` |
+| `--composer-bottom` | `0px` |
+| `--composer-width` | `100vw` |
 | `--anchor-block` | `auto` |
 | `--anchor-inline` | `auto` |
 | `--preserved-height` | `0` |

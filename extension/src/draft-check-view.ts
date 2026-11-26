@@ -37,7 +37,7 @@ function draftSelection(editor: HTMLElement): Span | undefined {
 }
 
 export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
-  present: (node: HTMLElement) => void, clear: () => void, scope: () => string,
+  present: (node: HTMLElement, resolved?: boolean) => void, clear: (node: HTMLElement) => void, scope: () => string,
   request: (action: string, values?: Record<string, unknown>) => Promise<Reply>) {
   const provenance = new DraftProvenance();
   const exceptions = new Set<string>();
@@ -65,7 +65,7 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
   };
 
   function discardNotice() {
-    if (showing?.isConnected) clear();
+    if (showing?.isConnected) clear(showing);
     showing = dismissKind = undefined;
   }
 
@@ -175,7 +175,7 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
         showing = notification(item.kind === 'token' ? t('Your API key stayed with you.', 'Dein API-Schlüssel bleibt bei dir.')
           : t('Replaced in your draft.', 'Im Entwurf ersetzt.'), cardPills(memory));
         showing.classList.add('draft-warning');
-        present(showing);
+        present(showing, true);
       }, true);
       const choices = actions(skip, replace);
       choices.classList.add('draft-warning-actions');

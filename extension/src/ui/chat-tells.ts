@@ -1,0 +1,64 @@
+import { element } from './elements';
+import { duration } from './position';
+
+export function chatTells(label: string, signal: AbortSignal, badge: () => void) {
+  const region = element('aside', '', 'surface chat-tells');
+  region.setAttribute('aria-label', label);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let remaining = 0;
+  let started = 0;
+  let hovered = false;
+  let focused = false;
+  let pending: { card: HTMLElement; merge?: string } | undefined;
+  const pause = () => {
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timer = undefined;
+    remaining = Math.max(0, remaining - (performance.now() - started));
+  };
+  const clear = () => {
+    pause();
+    region.replaceChildren();
+    hovered = focused = false;
+    pending = undefined;
+  };
+  const resume = () => {
+    if (hovered || focused || timer !== undefined || !region.firstChild) return;
+    started = performance.now();
+    timer = setTimeout(clear, remaining);
+  };
+  region.addEventListener('pointerenter', () => { hovered = true; pause(); }, { signal });
+  region.addEventListener('pointerleave', () => { hovered = false; resume(); }, { signal });
+  region.addEventListener('focusin', () => { focused = true; pause(); }, { signal });
+  region.addEventListener('focusout', event => {
+    if (region.contains(event.relatedTarget as Node | null)) return;
+    focused = false;
+    if (!pending) { resume(); return; }
+    const next = pending;
+    pending = undefined;
+    show(next.card, next.merge);
+  }, { signal });
+  signal.addEventListener('abort', clear, { once: true });
+
+  function show(card: HTMLElement, merge?: string) {
+    const previous = region.firstElementChild as HTMLElement | null;
+    const list = merge === previous?.dataset.merge ? previous?.querySelector('.bleib-card-pills') : undefined;
+    const incoming = card.querySelector('.bleib-card-pills');
+    if (focused && !list) { pending = { card, merge }; return; }
+    pause();
+    if (list && incoming && merge) {
+      list.append(...incoming.children);
+    } else {
+      if (merge) card.dataset.merge = merge;
+      region.replaceChildren(card);
+      focused = false;
+    }
+    remaining = duration(region, '--notification-time');
+    const text = card.querySelector('.chat-title-text')?.textContent;
+    if (text) (region as HTMLElement & { ariaNotify?: (message: string) => void }).ariaNotify?.(text);
+    resume();
+    badge();
+  }
+
+  return { region, show, clear };
+}

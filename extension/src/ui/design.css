@@ -171,12 +171,16 @@
   --tick-lag: 120ms;
   --chat-sheet-motion: 280ms;
   --notification-time: 6000ms;
+  --chat-anchor-gap: var(--space-2);
+  --chat-tell-inset: var(--space-3);
   --typeahead-time: 500ms;
   --progress-diameter: var(--space-4);
   --progress-period: 800ms;
   --busy-delay: 200ms;
   --comparison-column: calc(var(--sheet-width) / 2);
   --full-turn: 1turn;
+  --composer-bottom: 0px;
+  --composer-width: 100vw;
   --anchor-block: auto;
   --anchor-inline: auto;
   --preserved-height: 0;
@@ -444,13 +448,39 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
   font: var(--type-body); letter-spacing: var(--track-body);
   text-align: start;
 }
+.composer-anchor {
+  position: fixed;
+  inset: var(--anchor-block) auto auto var(--anchor-inline);
+  anchor-name: --bleib-composer;
+  pointer-events: none;
+}
+.surface[data-composer-attached] {
+  inset: auto auto var(--composer-bottom) var(--anchor-inline);
+  inline-size: min(var(--floating-width), var(--composer-width));
+  max-block-size: calc(100dvh - var(--composer-bottom) - var(--chat-anchor-gap));
+}
+@supports (bottom: anchor(top)) {
+  .surface[data-composer-attached] {
+    position-anchor: --bleib-composer;
+    bottom: calc(anchor(top, calc(var(--composer-bottom) - var(--chat-anchor-gap))) + var(--chat-anchor-gap));
+    left: anchor(left, var(--anchor-inline));
+  }
+}
+.surface.chat-tells {
+  inset: max(var(--chat-tell-inset), env(safe-area-inset-top)) max(var(--chat-tell-inset), env(safe-area-inset-right)) auto auto;
+}
+.chat-tells > .bleib-card { animation: chat-tell-enter var(--fade) var(--ease); }
+@keyframes chat-tell-enter {
+  from { opacity: 0; transform: translateY(calc(-1 * var(--space-2))); }
+}
+.surface[data-composer-attached] { scroll-margin: var(--chat-anchor-gap); }
 .surface:empty { display: none; }
 .surface.quiet:not(:has(.card, .bleib-card)) { inline-size: max-content; max-inline-size: calc(100vw - 2 * var(--space-3)); }
-.surface:has(.card, .bleib-card) { inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3))); }
+.surface:not([data-composer-attached]):has(.card, .bleib-card) { inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3))); }
 .surface > .status { padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--cell); }
 .surface :is(.card, .bleib-card) { max-block-size: inherit; overflow: auto; overscroll-behavior: contain; }
 .bleib-card {
-  display: grid; min-inline-size: 0; min-block-size: var(--preserved-height); align-content: start; gap: var(--bleib-card-gap);
+  display: grid; min-inline-size: 0; align-content: start; gap: var(--bleib-card-gap);
   padding: var(--bleib-card-inset) var(--bleib-card-inset) var(--bleib-card-inset) var(--bleib-card-leading);
   border-radius: var(--bleib-card-radius); corner-shape: round;
   background: var(--bleib-card-fill);
@@ -1120,6 +1150,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .popover-panel { inline-size: var(--floating-width); }
 .receipt-popover .popover-panel { padding: 0; border: 0; max-block-size: var(--dialog-max-height); overflow: auto; color: var(--ink); }
 .receipt-popover .popover-panel[popover] { position-area: none; }
+.receipt-popover .popover-panel.chat-receipt-tell {
+  position: fixed;
+  inset: max(var(--chat-tell-inset), env(safe-area-inset-top)) max(var(--chat-tell-inset), env(safe-area-inset-right)) auto auto;
+  visibility: visible;
+}
+.chat-tells:has(.chat-receipt-tell:popover-open), .composer-control:has(.chat-receipt-tell:popover-open) ~ .chat-tells { visibility: hidden; }
 .receipt-peek { display: grid; gap: var(--bleib-card-gap); }
 .receipt-peek summary { min-block-size: var(--target-accessory); cursor: pointer; }
 .receipt-popover .bleib-card > .quiet-action { justify-self: start; }

@@ -31,6 +31,7 @@ export async function folderStatus() {
 export async function stopFolderBackup() {
   if (FIREFOX) return;
   await folderRecord(null);
+  await chrome.storage.local.remove('backupPausedV1').catch(() => {});
   await folderChoice(null);
   await chrome.alarms.clear(alarm);
 }
@@ -65,12 +66,14 @@ async function writeBackup(vault: BrowserVault, folder: Folder, revision: number
     await keep(folder);
     await vault.confirmBackup(generation);
     await rotateFolder(folder, keep);
+    await chrome.storage.local.remove('backupPausedV1').catch(() => {});
     return true;
   } catch (error) {
     if (configured && active()) {
       const kind = error instanceof DOMException ? error.name : '';
       folder.issue = kind === 'NotAllowedError' || kind === 'NotFoundError' ? 'permission' : kind === 'QuotaExceededError' ? 'space' : 'write';
       await keep(folder);
+      await chrome.storage.local.set({ backupPausedV1: true }).catch(() => {});
     }
     return false;
   }

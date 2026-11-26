@@ -1,4 +1,3 @@
-import { preserveHeight } from './ui/position';
 import { closeGlyph, mark } from './ui/icons';
 import { symbolPill } from './ui/forms';
 import { chatPanel as card } from './ui/layout';
@@ -39,7 +38,7 @@ type AddedDetail = { remove: (index: number) => boolean; receipt?: HTMLElement; 
 type ShareHint = { shortcut?: string; privacy?: boolean };
 
 export function shareCard(suggestions: SuggestedPill[], first: boolean, provider: string,
-  add: (indices: number[], choice: Choice) => Promise<AddedDetail | undefined>, remove: (index: number) => void, dismiss: () => void) {
+  add: (indices: number[], choice: Choice) => Promise<AddedDetail | undefined>, remove: (index: number) => void, dismiss: () => void, notify: (card: HTMLElement) => void) {
   const selected = new Map(suggestions.map(item => [item.index, item]));
   const pills = cardPills();
   pills.classList.add('share-details');
@@ -76,7 +75,6 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   function done({ remove, firstMessage, receipt }: AddedDetail, winner: HTMLButtonElement) {
     const keyboard = winner.matches(':focus-visible');
     finished = true;
-    preserveHeight(shell);
     title.removeAttribute('aria-description');
     title.removeAttribute('title');
     title.classList.add('done');
@@ -97,6 +95,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     }
     const summary = winner === always ? copy.alwaysOn : firstMessage;
     completion.replaceChildren(added, ...(summary ? [element('p', summary, 'secondary')] : []), ...(receipt ? [receipt] : []));
+    notify(shell);
     if (keyboard) added.querySelector('button')?.focus({ preventScroll: true });
   }
 

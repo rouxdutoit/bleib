@@ -109,7 +109,7 @@ async function chatReceipt(target: Target, id: unknown, action: unknown) {
   const allowed = () => generation === releaseGeneration && vault.activeNow();
   const [receipt] = await wallet.receipts(id, allowed);
   if (!receipt || receipt.browser_site !== target.site || !await activeChat(target, 'chat-check', {}, generation) || !allowed()) return reply('stale');
-  return { state: 'ready', value: { time: receipt.time, kinds: receipt.kinds,
+  return { state: 'ready', value: { time: receipt.time, kinds: receipt.kinds, purpose: receipt.purpose,
     ...(action === 'receipt-exact' && { exact: receipt.content }) } };
 }
 
@@ -404,9 +404,25 @@ async function chatAccessStatus(sender: chrome.runtime.MessageSender) {
   return reply(await providerTextAccess(route.site));
 }
 
+const badgeTimers = new Map<number, ReturnType<typeof setTimeout>>();
+async function tellBadge(sender: chrome.runtime.MessageSender) {
+  const tabId = sender.tab?.id;
+  if (tabId === undefined || (await chatAccessStatus(sender)).state !== 'allowed') return reply('denied');
+  clearTimeout(badgeTimers.get(tabId));
+  const timer = setTimeout(() => {
+    if (badgeTimers.get(tabId) !== timer) return;
+    badgeTimers.delete(tabId);
+    void chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {});
+  }, 2000);
+  badgeTimers.set(tabId, timer);
+  await chrome.action.setBadgeText({ tabId, text: '✓' });
+  return reply('updated');
+}
+
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   // This read-only check also serves content while the worker awaits an exact-draft response.
   if (message?.action === 'chat-access-status') void chatAccessStatus(sender).then(respond, () => respond(reply('denied')));
+  else if (message?.action === 'chat-tell-badge') void tellBadge(sender).then(respond, () => respond(reply('denied')));
   else void dispatch(message, sender).then(respond);
   return true;
 });

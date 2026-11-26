@@ -2,8 +2,9 @@ import { draftCheck, isSendControl } from './draft-check-view';
 import { inspectDraft } from './draft-secrets';
 import { currentRecipient, matchesChat } from './chat-scope';
 import { chatShadow } from './ui/shadow';
-import { placeComposerBanner, placeComposerChip, duration, guideOutline } from './ui/position';
-import { cardPills } from './ui/bleib-card';
+import { composerAnchor, composerFrame, placeComposerChip, guideOutline } from './ui/position';
+import { chatTells } from './ui/chat-tells';
+import { cardPills, pillRemove } from './ui/bleib-card';
 import { receiptPopover } from './ui/receipt-popover';
 import { aboutMeChip, pill, savedCard, shareCard } from './cards';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
@@ -26,10 +27,20 @@ type Insertion = { editor: HTMLElement; prefix: string; tickets: string[]; parts
 function initialize(signal: AbortSignal, muted: boolean) {
   const initialRoute = destination(location.href)!;
   const mutedKey = `muted:${initialRoute.site}`;
+  const label = (en: string, de: string) => language === 'de' ? de : en;
   const muteChanged: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
     if (area === 'local' && changes[mutedKey]) {
       muted = changes[mutedKey].newValue === true;
-      if (muted) { clearTimeout(timer); privacy.reset(); }
+      if (muted) { clearTimeout(timer); privacy.reset(); tells.clear(); }
+    }
+    if (area !== 'local' || document.hidden || muted) return;
+    const exports = changes.waitingExportsV1 as { oldValue?: Record<string, { arrived?: boolean }>; newValue?: Record<string, { arrived?: boolean }> } | undefined;
+    const name = providers[initialRoute.site].name;
+    if (exports?.newValue?.[initialRoute.site]?.arrived && !exports.oldValue?.[initialRoute.site]?.arrived) {
+      tells.show(notification(label(`Your ${name} export arrived.`, `Dein Export von ${name} ist da.`)));
+    }
+    if (changes.backupPausedV1?.newValue === true) {
+      tells.show(notification(label('Backup paused.', 'Sicherung pausiert.')));
     }
   };
   chrome.storage.onChanged.addListener(muteChanged);
@@ -42,7 +53,11 @@ function initialize(signal: AbortSignal, muted: boolean) {
   composerControl.lang = language;
   composerControl.hidden = true;
   const outline = guideOutline();
-  shadow.append(controls, composerControl, outline);
+  const anchor = composerAnchor(controls);
+  const badge = () => { void send({ action: 'chat-tell-badge' }); };
+  const tells = chatTells(label('bleib notifications', 'bleib-Mitteilungen'), signal, badge);
+  tells.region.lang = language;
+  shadow.append(anchor.proxy, controls, composerControl, outline, tells.region);
   document.documentElement.append(host);
   host.showPopover?.();
   let typed = new TypedDraft();
@@ -79,10 +94,18 @@ function initialize(signal: AbortSignal, muted: boolean) {
 
   function show(message: string, ...buttons: HTMLElement[]) {
     const commands = buttons.length ? [actions(...buttons)] : [];
-    controls.replaceChildren(notification(message, ...commands));
+    const node = notification(message, ...commands);
+    if (page.state === 'chat' && !buttons.length) tells.show(node);
+    else controls.replaceChildren(node);
   }
 
-  const privacy = draftCheck(signal, language, node => { controls.replaceChildren(node); positionBanner(); }, resting, () => scopeOf(href), request);
+  const privacy = draftCheck(signal, language, (node, resolved) => {
+    if (resolved) { resting(); tells.show(node); }
+    else { controls.replaceChildren(node); positionBanner(); }
+  }, node => {
+    if (node.parentElement === tells.region) tells.clear();
+    else resting();
+  }, () => scopeOf(href), request);
 
   function resting() {
     controls.lang = language;
@@ -115,6 +138,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
     const changed = href !== location.href || next.state !== page.state ||
       next.state === 'chat' && page.state === 'chat' && next.editor !== page.editor;
     if (changed) {
+      tells.clear();
       href = location.href;
       page = next;
       target = undefined;
@@ -133,32 +157,20 @@ function initialize(signal: AbortSignal, muted: boolean) {
   }
 
   function positionControls() {
-    positionChip();
     positionBanner();
+    positionChip();
     tour.position();
   }
 
   function positionBanner() {
-    const editor = page.state === 'chat' && controls.querySelector('.chat-card') ? page.editor : undefined;
-    placeComposerBanner(controls, editor);
+    const frame = page.state === 'chat' && controls.querySelector('.chat-card') ? composerFrame(page.editor) : undefined;
+    anchor.place(frame);
   }
 
   function positionChip() {
     composerControl.hidden = !insertion || !draft(insertion.editor).startsWith(insertion.prefix);
-    if (!composerControl.hidden && insertion) placeComposerChip(composerControl, insertion.editor);
-  }
-
-  function brief(node: HTMLElement, editor: HTMLElement) {
-    window.setTimeout(() => {
-      if (!node.isConnected || signal.aborted) return;
-      if (node.contains(shadow.activeElement) && shadow.activeElement?.matches(':focus-visible')) {
-        node.addEventListener('focusout', () => brief(node, editor), { once: true });
-        return;
-      }
-      if (node.contains(shadow.activeElement)) editor.focus({ preventScroll: true });
-      if (insertion?.editor === editor) controls.replaceChildren();
-      else resting();
-    }, duration(controls, '--notification-time'));
+    if (!composerControl.hidden && insertion) placeComposerChip(composerControl, insertion.editor,
+      controls.hasAttribute('data-composer-attached') ? controls : undefined);
   }
 
   function sameDraft(editor: HTMLElement, original: string, at: string) {
@@ -183,8 +195,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
       showSaved(editor, note, result, at);
     } else if (result.state === 'duplicate') {
       const saved = savedCard(note, result.kind);
-      controls.replaceChildren(saved);
-      brief(saved, editor);
+      tells.show(saved);
     } else if (result.state === 'confirm_save' && result.ticket) {
       confirmSave(editor, original, note, result.ticket, result.kind, at);
     } else if (['locked', 'backup_required', 'storage_lost', 'storage_full'].includes(result.state)) {
@@ -197,15 +208,20 @@ function initialize(signal: AbortSignal, muted: boolean) {
     const saved = savedCard(note, result.kind, id ? async () => {
       if (!sameEditor(editor, at)) return;
       const outcome = await request('undo-save', { id, ticket: result.undo });
-      if (!saved.isConnected || !sameEditor(editor, at)) return;
+      if (!memoryButton?.isConnected || !sameEditor(editor, at)) return;
       if (outcome.state === 'undone') {
-        dismissSave(editor);
-        show(copy.undone, button(copy.use, manualFill));
-      } else saved.append(status(statusText(outcome.state)));
+        const row = memoryButton.closest('li');
+        const visibleCard = row?.closest<HTMLElement>('.chat-saved');
+        row?.remove();
+        if (!visibleCard?.querySelector('.pill-remove')) {
+          tells.clear();
+          editor.focus({ preventScroll: true });
+          tells.show(notification(copy.undone));
+        } else visibleCard.querySelector('button')?.focus({ preventScroll: true });
+      } else memoryButton.closest('.chat-saved')?.append(status(statusText(outcome.state)));
     } : undefined);
-    controls.replaceChildren(saved);
-    if (!id) brief(saved, editor);
-    positionBanner();
+    const memoryButton = saved.querySelector<HTMLButtonElement>('.pill-remove')!;
+    tells.show(saved, id ? 'saved' : undefined);
     return saved;
   }
 
@@ -226,8 +242,9 @@ function initialize(signal: AbortSignal, muted: boolean) {
         return;
       }
       awaitingDraft = false;
-      const saved = showSaved(editor, note, result, at);
-      saved.querySelector('button')?.focus({ preventScroll: true });
+      resting();
+      editor.focus({ preventScroll: true });
+      showSaved(editor, note, result, at);
     }, true);
     const skip = button(copy.notNow, () => dismissSave(editor));
     skip.classList.add('plain');
@@ -308,10 +325,19 @@ function initialize(signal: AbortSignal, muted: boolean) {
       const auto = result.automaticIndices;
       const outcome = await release(auto, 'automatic');
       if (!outcome) return;
-      if (outcome.state !== 'released' || !insertChoice(editor, expected, outcome, auto)) {
+      const drop = outcome.state === 'released' && insertChoice(editor, expected, outcome, auto);
+      if (!drop) {
         resting();
         return;
       }
+      const added = card(copy.added, cardPills(...pills.filter(item => auto.includes(item.index)).map(item => {
+        const node = pill(item.detail ?? '', item.kind);
+        pillRemove(node, copy.undoDetail(item.detail ?? ''), () => {
+          if (drop(item.index)) node.closest('li')?.remove();
+        });
+        return node;
+      })), ...(outcome.receipt_id ? [receiptAction(outcome.receipt_id, site)] : []));
+      tells.show(added);
       expected = draft(editor);
       pills = pills.filter(item => !auto.includes(item.index));
     }
@@ -347,7 +373,14 @@ function initialize(signal: AbortSignal, muted: boolean) {
       const removed = pills.find(item => item.index === index);
       if (removed) rememberDismissal([keyOf(removed)]);
       void choose('remove', [index]);
-    }, () => { void dismiss(); });
+    }, () => { void dismiss(); }, node => {
+      awaitingDraft = false;
+      shortcutAdd = undefined;
+      dismissOffer = undefined;
+      activeOffer = undefined;
+      tells.show(node);
+      positionControls();
+    });
     awaitingDraft = true;
     dismissOffer = dismiss;
     shortcutAdd = offer.shortcut;
@@ -431,15 +464,16 @@ function initialize(signal: AbortSignal, muted: boolean) {
     }, async () => {
       const result = await request('receipt-meta', { id });
       if (result.state !== 'ready') return;
-      const meta = result.value as { time: string; kinds: string[] };
+      badge();
+      const meta = result.value as { time: string; kinds: string[]; purpose?: string };
       return { date: new Date(meta.time).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }),
-        destination: provider, pills: [...new Set(meta.kinds)].map(kind => pill('', kind)) };
+        destination: provider, why: meta.purpose, pills: [...new Set(meta.kinds)].map(kind => pill('', kind)) };
     }, async () => {
       const result = await request('receipt-exact', { id });
       if (result.state === 'ready') return (result.value as { exact: string }).exact;
     }, async () => {
       if ((await request('receipt-open', { id })).state !== 'opened') await request('activity');
-    });
+    }, true);
   }
 
   function showChip(editor: HTMLElement, prefix: string, tickets: string[], receipt?: string, parts?: InsertedPart[]) {
@@ -471,7 +505,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
       insertion = undefined;
       positionChip();
       resting();
-      show(copy.draftRemoved, button(copy.use, manualFill));
+      tells.show(notification(copy.draftRemoved));
     } else {
       added.parts = rest;
       added.prefix = revised;
@@ -486,7 +520,6 @@ function initialize(signal: AbortSignal, muted: boolean) {
     if (tour.blocking()) { void tour.paint(); return; }
     shortcutDraft = undefined;
     if (insertion) positionChip();
-    if (event.isTrusted && controls.querySelector('.chat-add .done')) controls.replaceChildren();
     if (awaitingDraft) resting();
     if (!event.isTrusted) return;
     clearTimeout(timer);
@@ -569,7 +602,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
     if (!event.isTrusted || page.state !== 'chat' || event.target !== page.editor || event.isComposing) return;
     if (event.key === 'Escape' && privacy.dismiss()) return;
     if (event.key === 'Escape' && dismissOffer) { void dismissOffer(); return; }
-    if (event.key === 'Escape' && controls.querySelector('.save-offer, .chat-saved')) { dismissSave(page.editor); return; }
+    if (event.key === 'Escape' && controls.querySelector('.save-offer')) { dismissSave(page.editor); return; }
     if (event.altKey && event.shiftKey && event.key === 'ArrowDown' && (dismissOffer || privacy.visible()) && !controls.hasAttribute('data-no-room')) {
       event.preventDefault();
       const action = controls.querySelector<HTMLButtonElement>('.draft-warning-actions .primary, .draft-warning .pill-remove') ??
@@ -617,7 +650,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
   document.addEventListener('change', () => { if (isMemorySettings(destination(location.href))) paint(); }, listening);
   window.addEventListener('hashchange', paint, { signal });
   window.addEventListener('popstate', paint, { signal });
-  const bannerSize = new ResizeObserver(positionBanner);
+  const bannerSize = new ResizeObserver(positionControls);
   bannerSize.observe(controls);
   window.addEventListener('scroll', positionControls, { signal, capture: true });
   window.addEventListener('resize', positionControls, { signal });
@@ -626,6 +659,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
     clearTimeout(repaint);
     observer.disconnect();
     bannerSize.disconnect();
+    anchor.disconnect();
     chrome.runtime.onMessage.removeListener(onMessage);
     host.remove();
   }, { once: true });
