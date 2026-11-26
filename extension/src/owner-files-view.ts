@@ -1,38 +1,30 @@
-import { automaticBackupControl } from './folder-backup-view';
-import { sharingDefaults } from './memory-review';
-import { words } from './memory-library-copy';
-import { unlockMethods } from './owner-unlock-settings';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
-import { backupReminder, type VaultStatus } from './vault-onboarding';
-import { ownerSymbol } from './ui/owner-symbols';
-import { vaultCopy } from './vault-copy';
-import { downloadFile, saveKit, type FileAction } from './vault-files';
+import { type VaultStatus } from './vault-onboarding';
+import { downloadFile, type FileAction } from './vault-files';
 import type { Kind, Receipt } from '../../wallet/src/domain';
 import type { Wallet } from '../../wallet/src/wallet';
 import { actions, button, element } from './ui/elements';
 import { factLabel } from './fact-labels';
-import { memoryGuide } from './memory-guide';
 import { dialog, doneAction, kindLabel, kindPill, paginate, type OwnerView } from './owner-controls';
 import { radioGroup, alert, description, symbolPill } from './ui/forms';
-import { chevron, disclosureRow, ownerIcon, providerIcon, rowContent, rowList, textPair } from './ui/layout';
-import { deleteEverything } from './owner-memories';
+import { ownerIcon, providerIcon } from './ui/layout';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { kindLabels } from './owner-copy';
-import { providers, sites } from './providers';
+import { providers } from './providers';
 
 type Summary = Awaited<ReturnType<Wallet['summary']>>;
 type Change = Awaited<ReturnType<Wallet['memoryChanges']>>[number];
 
-function exportButton(view: OwnerView, file: FileAction, title: string, done: string, vault?: VaultStatus) {
-  if (desktop) return doneAction(view, title, done, () => ownerMessage({ action: 'owner-file', file, language: view.language }));
-  return button(title, () => {
+export function exportButton(view: OwnerView, file: FileAction, title: string, done: string, vault?: VaultStatus, trigger?: string) {
+  if (desktop) return doneAction(view, trigger ?? title, done, () => ownerMessage({ action: 'owner-file', file, language: view.language }));
+  return button(trigger ?? title, () => {
     dialog(view, title, shell => {
       const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
       const output = alert();
       const save = doneAction(view, title, done, () => downloadFile(file, view.language, proof.run), output);
       return [...proof.controls, actions(save), output];
     });
-  }, true);
+  }, !trigger);
 }
 
 export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: string) {
@@ -169,107 +161,4 @@ function receiptCard(view: OwnerView, entry: Receipt) {
     ...(entry.content ? [element('h3', copy.shared)] : []), ...sharedDetails(view, entry), withheld,
     ...(entry.skipped?.length ? [element('p', copy.omitted, 'secondary')] : []), fingerprint);
   return card;
-}
-
-function settingsRow(label: string, role: Parameters<typeof ownerSymbol>[0], ...content: HTMLElement[]) {
-  const row = disclosureRow(textPair(label), ownerSymbol(role));
-  const body = element('div', '', 'stack disclosure-body');
-  body.append(...content);
-  row.append(body);
-  return row;
-}
-
-function recoveryControl(view: OwnerView, vault?: VaultStatus) {
-  const copy = vaultCopy(view.language);
-  return button(copy.kit, () => { dialog(view, copy.kit, shell => {
-    const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
-    const output = alert();
-    const action = doneAction(view, copy.kit, copy.kitSaved, async () => {
-      const result = await proof.run({ action: 'vault-recovery-kit' });
-      return result.state === 'owner_ok' ? saveKit((result.value as { kit: string }).kit) : result;
-    }, output);
-    return [...proof.controls, actions(action), output];
-  }); });
-}
-
-export async function settings(view: OwnerView, languagePicker: HTMLElement, vault?: VaultStatus) {
-  const { stage, copy } = view;
-  const form = element('div', '', 'grouped-form');
-  const rows = element('div', '', 'group-rows');
-  const language = rowContent(element('div', '', 'setting-choice'), ownerSymbol('language'), textPair(copy.language), languagePicker);
-  const backup = settingsRow(copy.backupLabel, 'backup', element('p', copy.backupExplain, 'secondary recovery-explanation'),
-    actions(exportButton(view, 'backup', copy.backup, copy.backupDone, vault),
-      ...(desktop ? [doneAction(view, copy.recovery, copy.reviewed, () => ownerMessage({ action: 'show-kit' }))] : [recoveryControl(view, vault)])),
-    ...(vault ? [backupReminder(view, vault.backupAt), ...automaticBackupControl(view, vault)] : []),
-    element('h3', copy.restore), element('p', desktop ? copy.restoreExplain : vaultCopy(view.language).restoreHelp, 'secondary recovery-explanation'));
-  const file = settingsRow(copy.exportLabel, 'export', element('p', copy.exportExplain, 'secondary'),
-    actions(exportButton(view, 'export-all', copy.exportAll, copy.exported, vault)));
-  const guides = settingsRow(copy.memory, 'providerMemory', ...sites.map(site =>
-    memoryGuide(site, 'unknown', false, view.language, desktop
-      ? async () => { view.report(await ownerMessage({ action: 'memory-settings', site })); } : undefined)));
-  const learning = settingsDetailRow(copy.learning, 'suggestions', () => {
-    dialog(view, copy.learning, () => ({
-      body: [element('p', copy.learningExplain)],
-      primary: doneAction(view, copy.resetLearning, copy.learningReset, () => ownerCall({ action: 'reset-picker' })),
-    }), copy.close).classList.add('settings-sheet');
-  });
-  const defaults = await sharingDefaults(view);
-  if (!stage.isConnected) return;
-  const defaultsTitle = words(view.language, 'Sharing defaults', 'Standards fürs Teilen');
-  rows.append(language, learning, backup, file, guides);
-  if (defaults.some(item => item.active)) {
-    rows.append(settingsDetailRow(defaultsTitle, 'defaults', () => {
-      dialog(view, defaultsTitle, () => defaults.filter(item => item.active).map(item => {
-        const label = `${item.name} · ${kindLabel(view, item.kind)}`;
-        const clear = doneAction(view, words(view.language, 'Remove default', 'Standard entfernen'), copy.saved,
-          () => ownerCall({ action: 'sharing-default', agent: item.id, kind: item.kind, choice: null }));
-        return actions(element('p', label), clear);
-      }), copy.close);
-    }));
-  }
-  if (!desktop && vault) {
-    const method = unlockMethods(view, vault);
-    rows.append(method);
-    if (vault.viaRecovery) method.open = true;
-  }
-  const privacy = element('div', '', 'group-rows');
-  const erase = rowContent(button('', () => deleteEverything(view, vault)), ownerSymbol('delete'), textPair(copy.deleteButton));
-  erase.classList.add('destructive');
-  erase.setAttribute('aria-haspopup', 'dialog');
-  privacy.append(settingsDetailRow(copy.chatAccess, 'chatAccess', () => showChatAccess(view)), erase);
-  form.append(rowList(copy.data, rows), rowList(copy.privacySettings, privacy));
-  stage.append(form);
-}
-
-function settingsDetailRow(title: string, role: Parameters<typeof ownerSymbol>[0], open: () => void | Promise<void>) {
-  const row = rowContent(button('', open), ownerSymbol(role), textPair(title), chevron());
-  row.setAttribute('aria-haspopup', 'dialog');
-  return row;
-}
-
-async function showChatAccess(view: OwnerView) {
-  const { copy } = view;
-  const output = alert();
-  if (desktop) {
-    dialog(view, copy.chatAccess, () => ({
-      body: [element('p', copy.disconnectBrowsersExplain), output],
-      primary: doneAction(view, copy.disconnectBrowsers, copy.browsersDisconnected,
-        () => ownerCall({ action: 'disconnect-browsers' }), output),
-    }), copy.close).classList.add('settings-sheet');
-    return;
-  }
-  const status = await ownerMessage({ action: 'consent-status' });
-  if (!view.stage.isConnected) return;
-  const allowed = status.state === 'consent_granted';
-  const description = element('p', allowed ? copy.consentExplain : copy.accessOff);
-  const primary = allowed
-    ? doneAction(view, copy.disableChatAccess, copy.accessDisabled, async () => {
-      const result = await ownerMessage({ action: 'consent-withdraw' });
-      return result.state === 'consent_required' ? { state: 'owner_ok' } : result;
-    }, output, () => { description.textContent = copy.accessOff; })
-    : button(copy.browserSettings, async () => {
-      const result = await ownerMessage({ action: 'provider-settings' });
-      if (result.state !== 'opened') view.report(result, output);
-    }, true);
-  dialog(view, copy.chatAccess, () => ({ body: [description, output], primary }), copy.close).classList.add('settings-sheet');
 }

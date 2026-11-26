@@ -70,9 +70,10 @@ async function auditGerman(page, width, wallet, credential) {
   };
   await language('Settings', 'Deutsch');
   await nav('Einstellungen').waitFor();
-  await page.locator('.disclosure-row > summary').filter({ hasText: 'Sicherung und Wiederherstellung' }).press('Enter');
-  await control('Wiederherstellungspaket anzeigen').waitFor();
+  await page.locator('[data-settings-link="backup"]').press('Enter');
+  await control('Wiederherstellungspaket sichern …').waitFor();
   await audit(page, width, 'Settings and recovery');
+  await control('Zurück zu Einstellungen').click();
   await control('Alles löschen').click();
   await audit(page, width, 'Typed deletion confirmation');
   await page.keyboard.press('Escape');
@@ -128,7 +129,7 @@ async function check(browser, width, colorScheme) {
     await page.goto(ownerPage);
     const nav = name => page.locator('nav').getByRole('button', { name, exact: true });
     const control = name => page.getByRole('button', { name, exact: true });
-    const dialog = () => page.locator('dialog[open]');
+    const dialog = () => page.locator('dialog[open]').last();
     const pop = name => dialog().getByRole('button', { name, exact: true });
     await control('Unlock').waitFor();
     await audit(page, width, 'Native unlock');
@@ -251,24 +252,29 @@ async function check(browser, width, colorScheme) {
 
     await nav('Settings').click();
     await control('AIs and tools').click();
-    await page.locator('.disclosure-row > summary').filter({ hasText: 'Fixture AI' }).press('Enter');
+    await page.locator('.ai-settings-row').filter({ hasText: 'Fixture AI' }).press('Enter');
     assert.equal(await page.getByRole('checkbox', { name: 'Share everyday details automatically' }).count(), 0);
     await control('Disconnect').click();
     await control('Disconnected').waitFor();
     assert.equal((await wallet.status(credential)).state, 'denied');
     await audit(page, width, 'AI access');
+    await page.keyboard.press('Escape');
 
     await nav('Settings').click();
-    await page.locator('.disclosure-row > summary').filter({ hasText: 'Backup and recovery' }).press('Enter');
-    await control('Show recovery kit').waitFor();
+    await page.locator('[data-settings-link="backup"]').press('Enter');
+    await control('Save Recovery Kit…').waitFor();
     await audit(page, width, 'Settings and recovery');
-    await page.locator('.disclosure-row > summary').filter({ hasText: 'Export' }).press('Enter');
+    await control('Back to Settings').click();
+    await page.locator('[data-settings-link="export"]').press('Enter');
     await control('Export everything').click();
     await control('Exported').waitFor();
     assert.match(await readFile(files['export-all'], 'utf8'), /Tastes|The new tea is mint/);
-    await control('Create encrypted backup').click();
+    await control('Back to Settings').click();
+    await page.locator('[data-settings-link="backup"]').press('Enter');
+    await control('Back Up Now').click();
     await control('Backup verified').waitFor();
     assert.match((await readFile(files.backup)).toString(), /^age-encryption.org\/v1/);
+    await control('Back to Settings').click();
     await control('Delete everything').click();
     await audit(page, width, 'Typed deletion confirmation');
     assert.ok(await pop('Delete everything').isDisabled());

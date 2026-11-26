@@ -25,7 +25,7 @@ export async function folderStatus() {
   let issue = folder.issue;
   try { if (await folder.directory.queryPermission({ mode: 'readwrite' }) !== 'granted') issue = 'permission'; }
   catch { issue = 'permission'; }
-  return { active: true, issue, last: folder.written?.time };
+  return { active: true, issue, last: folder.written?.time, name: folder.directory.name };
 }
 
 export async function stopFolderBackup() {

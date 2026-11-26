@@ -1,8 +1,7 @@
 import { actions, button, element } from './ui/elements';
 import { dialog, doneAction, type OwnerView } from './owner-controls';
 import { alert, field } from './ui/forms';
-import { disclosureRow, textPair } from './ui/layout';
-import { ownerSymbol } from './ui/owner-symbols';
+import { formGroup, textPair } from './ui/layout';
 import { dialogSignal, newPassphrase, ownerVerification } from './owner-proof-view';
 import { canUsePasskey, registerAndUse } from './passkey';
 import { vaultCopy } from './vault-copy';
@@ -36,15 +35,15 @@ function changeMethod(view: OwnerView, vault: VaultStatus, action: Change, title
 export function unlockMethods(view: OwnerView, vault: VaultStatus) {
   const copy = vaultCopy(view.language);
   const label = vault.passkey ? vault.passphrase ? copy.bothMethods : copy.passkeyOnly : copy.passphraseOnly;
-  const row = disclosureRow(textPair(copy.unlockMethods, label), ownerSymbol('unlockMethods'));
   const change = (action: Change, title: string, done: string) => changeMethod(view, vault, action, title, done);
-  const body = element('div', '', 'stack disclosure-body');
-  if (canUsePasskey) body.append(actions(change('vault-passkey-enroll', vault.passkey ? copy.replacePasskey : copy.enroll, copy.enrolled)));
-  if (!vault.passphrase) body.append(actions(change('vault-set-passphrase', copy.addPassphrase, copy.passphraseAdded)));
+  const rows: [HTMLElement, HTMLElement][] = [
+    [textPair(view.language === 'de' ? 'Aktuell' : 'Current method'), element('span', label, 'secondary')],
+  ];
+  if (canUsePasskey) rows.push([textPair('Passkey'), change('vault-passkey-enroll', vault.passkey ? copy.replacePasskey : copy.enroll, copy.enrolled)]);
+  if (!vault.passphrase) rows.push([textPair(view.copy.passphrase), change('vault-set-passphrase', copy.addPassphrase, copy.passphraseAdded)]);
   if (vault.passkey && vault.passphrase) {
-    body.append(actions(change('vault-remove-passkey', copy.removePasskey, copy.passkeyRemoved)));
-    if (canUsePasskey && vault.passkey.publicKey) body.append(actions(change('vault-remove-passphrase', copy.removePassphrase, copy.passphraseRemoved)));
+    rows.push([textPair('Passkey'), change('vault-remove-passkey', copy.removePasskey, copy.passkeyRemoved)]);
+    if (canUsePasskey && vault.passkey.publicKey) rows.push([textPair(view.copy.passphrase), change('vault-remove-passphrase', copy.removePassphrase, copy.passphraseRemoved)]);
   }
-  row.append(body);
-  return row;
+  return formGroup(view.language === 'de' ? 'Zugriff' : 'Unlock methods', rows);
 }

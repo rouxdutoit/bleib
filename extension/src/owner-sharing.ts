@@ -9,7 +9,7 @@ import { kindLabels } from './owner-copy';
 import { dialog, doneAction, kindLabel, kindPill, kindSymbol, paginate,
   type OwnerView, type Page } from './owner-controls';
 import { alert, description, field, input, password, section, select, symbolPill } from './ui/forms';
-import { disclosureRow, ownerIcon, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { ownerIcon, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { desktop, ownerCall } from './owner-transport';
 import { providerTextAccess } from './provider-consent';
 import { sites, type Site } from './providers';
@@ -139,12 +139,13 @@ function AI(view: OwnerView, ai: Grants['agents'][number], paused: boolean) {
     toggle.hidden = true;
     badge.textContent = copy.disconnected;
   });
-  const details = disclosureRow(textPair(ai.name), providerIcon(ai.name, ai.destination.provider), badge);
-  const body = element('div', '', 'disclosure-body stack');
-  body.append(description([[copy.where, destinationLabel(view, ai.destination)]]),
-    ...(paused ? [element('p', copy.pausedHere, 'secondary')] : []), toggle, actions(disconnect), output);
-  details.append(body);
-  return details;
+  const open = button('', () => {
+    dialog(view, ai.name, () => [description([[copy.where, destinationLabel(view, ai.destination)]]),
+      ...(paused ? [element('p', copy.pausedHere, 'secondary')] : []), toggle, actions(disconnect), output]);
+  });
+  open.classList.add('ai-settings-row');
+  open.setAttribute('aria-haspopup', 'dialog');
+  return rowContent(open, providerIcon(ai.name, ai.destination.provider), textPair(ai.name), badge);
 }
 
 async function pausedSites() {
@@ -169,17 +170,15 @@ export async function ais(view: OwnerView) {
     agents.length ? rowList(copy.connectedAIs, rows) : element('p', copy.noAIs, 'card'),
     element('p', copy.alwaysAsk, 'secondary'), element('p', copy.providerMayKeep, 'secondary'));
   if (grants.length) {
-    const permission = element('details');
-    permission.append(element('summary', copy.accessDecisions));
-    for (const grant of grants) {
-      const name = agents.find(ai => ai.id === grant.agentId)?.name ?? '';
-      const row = element('div', '', 'actions grant-row');
-      const output = alert();
-      row.append(element('span', name), kindPill(view, grant.kind), doneAction(view, copy.remove, copy.reviewed,
-        () => ownerCall({ action: 'revoke', target: grant.id }), output), output);
-      permission.append(row);
-    }
-    stage.append(permission);
+    const permission = button(copy.accessDecisions, () => {
+      dialog(view, copy.accessDecisions, () => grants.map(grant => {
+        const name = agents.find(ai => ai.id === grant.agentId)?.name ?? '';
+        const output = alert();
+        return actions(element('span', name), kindPill(view, grant.kind), doneAction(view, copy.remove, copy.reviewed,
+          () => ownerCall({ action: 'revoke', target: grant.id }), output), output);
+      }));
+    });
+    stage.append(actions(permission));
   }
   if (!desktop && !FIXTURE_ORIGIN) stage.append(siteAccessView(view.language));
   await alwaysAdd(view);
@@ -280,13 +279,11 @@ function connectTool(view: OwnerView, tool: Tool) {
 
 async function advanced(view: OwnerView, agents: Grants['agents']) {
   const { copy } = view;
-  const details = element('details');
-  const content = element('div', '', 'stack');
-  details.append(element('summary', copy.advanced), content);
-  view.stage.append(details);
   const [list, kinds] = await Promise.all([ownerCall({ action: 'rules' }), ownerCall({ action: 'private-kinds' })]);
-  if (!view.report(list) || !view.report(kinds)) return;
-  content.append(kindSettings(view, kinds.value as Kind[]), ruleSettings(view, list.value as Rule[], agents));
+  if (!view.report(list) || !view.report(kinds) || !view.stage.isConnected) return;
+  view.stage.append(actions(button(copy.advanced, () => {
+    dialog(view, copy.advanced, () => [kindSettings(view, kinds.value as Kind[]), ruleSettings(view, list.value as Rule[], agents)]);
+  })));
 }
 
 function kindSettings(view: OwnerView, kinds: Kind[]) {

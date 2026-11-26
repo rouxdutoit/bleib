@@ -660,13 +660,14 @@ async function automaticAndShortcut(t, locale) {
   await mixed.close();
   await daemon.wallet.setAlwaysAdd(id, version, false);
   await settings.bringToFront();
-  const geminiRow = settings.locator('.disclosure-row').filter({ hasText: 'Gemini' })
+  const geminiRow = settings.locator('.ai-settings-row').filter({ hasText: 'Gemini' })
     .filter({ has: settings.getByText(t.automatic, { exact: true }) });
-  await geminiRow.locator('summary').press('Enter');
-  const row = settings.locator('.disclosure-row[open]').filter({ hasText: 'Gemini' });
+  await geminiRow.press('Enter');
+  const row = settings.getByRole('dialog', { name: 'Gemini' });
   const toggle = row.getByRole('checkbox', { name: locale === 'en-US' ? 'Share everyday details automatically' : 'Alltägliche Angaben automatisch teilen' });
   await toggle.uncheck();
-  await row.getByText(locale === 'en-US' ? 'Asks first' : 'Fragt zuerst', { exact: true }).waitFor();
+  await settings.locator('.ai-settings-row').filter({ hasText: 'Gemini' }).getByText(
+    locale === 'en-US' ? 'Asks first' : 'Fragt zuerst', { exact: true }).first().waitFor();
   await settings.close();
 
   const shortcut = await pageAt(url(fixturePaths.claude.chat));
@@ -1164,12 +1165,12 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await page.keyboard.press('Escape');
 
   await nav(de ? 'KI und Programme' : 'AIs and tools').click();
-  const aiRow = page.locator('.disclosure-row').filter({ has: page.getByText('Claude', { exact: true }) }).first();
-  await aiRow.locator('summary').waitFor();
+  const aiRow = page.locator('.ai-settings-row').filter({ has: page.getByText('Claude', { exact: true }) }).first();
+  await aiRow.waitFor();
   const browserSwitch = options.getByRole('checkbox', { name: 'Gemini', exact: true });
   await browserSwitch.uncheck();
   await nav(de ? 'KI und Programme' : 'AIs and tools').click();
-  const gemini = page.locator('.disclosure-row > summary').filter({ has: page.getByText('Gemini', { exact: true }) });
+  const gemini = page.locator('.ai-settings-row').filter({ has: page.getByText('Gemini', { exact: true }) });
   const paused = gemini.getByText(de ? 'Pausiert' : 'Paused', { exact: true });
   await paused.first().waitFor();
   assert.equal(await paused.count(), await gemini.count());
@@ -1181,10 +1182,12 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
     assert.equal(await browserSwitch.evaluate(node => getComputedStyle(node).backgroundColor),
       color === 'light' ? 'rgb(10, 10, 10)' : 'rgb(246, 231, 154)');
   }
-  await aiRow.locator('summary').press('Enter');
-  await aiRow.getByRole('button', { name: t.owner.disconnect }).waitFor();
-  assert.equal(await aiRow.getByRole('checkbox').count(), 1);
+  await aiRow.press('Enter');
+  const aiDetails = page.getByRole('dialog', { name: 'Claude' });
+  await aiDetails.getByRole('button', { name: t.owner.disconnect }).waitFor();
+  assert.equal(await aiDetails.getByRole('checkbox').count(), 1);
   await axe(page, 'owner AI details', 360, 'light');
+  await page.keyboard.press('Escape');
 }
 
 async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, original) {
@@ -1225,10 +1228,12 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
     text.selectNodeContents(node);
     return text.getClientRects().length;
   }), 1);
-  const methods = page.locator('.disclosure-row > summary').filter({ hasText: de ? 'So öffnest du dein bleib' : 'How your bleib opens' });
+  const back = control(de ? 'Zurück zu Einstellungen' : 'Back to Settings');
+  const methods = page.locator('[data-settings-link="unlockMethods"]');
   await methods.press('Enter');
+  await page.locator('[data-settings-pane="unlockMethods"] .grouped-list').waitFor();
   await photo('unlock-methods');
-  await methods.press('Enter');
+  await back.press('Enter');
   await control(de ? 'Alles löschen' : 'Delete everything').waitFor();
   await photo('settings');
   await control(de ? 'Alles löschen' : 'Delete everything').click();
@@ -1236,30 +1241,30 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   assert.equal(await erase.locator('.destructive-fill').isDisabled(), true);
   await photo('delete');
   await erase.getByRole('button', { name: t.owner.cancel, exact: true }).click();
-  const recovery = page.locator('.disclosure-row').filter({ has: page.locator('.recovery-explanation') });
-  await recovery.locator('summary').first().press('Enter');
-  const instructions = recovery.locator('.recovery-explanation');
-  assert.equal(await instructions.count(), 2);
-  assert.deepEqual(await instructions.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fontSize)), ['15px', '15px']);
-  await recovery.locator('summary').first().press('Enter');
-  const suggestions = de ? 'Vorschläge' : 'Suggestions';
-  await control(suggestions).press('Enter');
-  const suggestionsSheet = page.getByRole('dialog', { name: suggestions });
-  const reset = suggestionsSheet.getByRole('button', { name: de ? 'Gelerntes zurücksetzen' : 'Reset what bleib learned', exact: true });
-  const resetDone = suggestionsSheet.getByRole('button', { name: de ? 'Zurückgesetzt' : 'Reset', exact: true });
+
+  await page.locator('[data-settings-link="backup"]').press('Enter');
+  const backup = page.locator('[data-settings-pane="backup"]');
+  await backup.getByRole('button', { name: de ? 'Jetzt sichern' : 'Back Up Now', exact: true }).waitFor();
+  await photo('settings-backup');
+  await back.press('Enter');
+
+  await page.locator('[data-settings-link="suggestions"]').press('Enter');
+  const suggestions = page.locator('[data-settings-pane="suggestions"]');
+  const reset = suggestions.getByRole('button', { name: de ? 'Gelerntes zurücksetzen' : 'Reset what bleib learned', exact: true });
+  const resetDone = suggestions.getByRole('button', { name: de ? 'Zurückgesetzt' : 'Reset', exact: true });
   assert.equal(await resetDone.count(), 0);
-  await photo('suggestions-sheet');
+  await photo('settings-suggestions');
   await reset.press('Enter');
   await resetDone.waitFor();
   await photo('suggestions-reset');
-  await page.keyboard.press('Escape');
+  await back.press('Enter');
 
   const access = de ? 'Chat-Zugriff' : 'Chat access';
   await control(access).press('Enter');
-  const chatSheet = page.getByRole('dialog', { name: access });
-  await chatSheet.getByRole('button', { name: de ? 'Chat-Zugriff ausschalten' : 'Turn off chat access', exact: true }).waitFor();
-  await photo('chat-access-sheet');
-  await page.keyboard.press('Escape');
+  const chatPane = page.locator('[data-settings-pane="chatAccess"]');
+  await chatPane.getByRole('button', { name: de ? 'Chat-Zugriff ausschalten' : 'Turn off chat access', exact: true }).waitFor();
+  await photo('settings-chat-access');
+  await back.press('Enter');
   const alternate = locale === 'en-US' ? 'de' : 'en';
   await picker.click();
   await page.mouse.move(0, 0);
@@ -1290,8 +1295,8 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await unlockOwner(page, t);
   await nav(t.owner.settings).click();
   await control(access).click();
-  await chatSheet.getByRole('button', { name: de ? 'Chat-Zugriff ausschalten' : 'Turn off chat access', exact: true }).click();
-  await chatSheet.getByRole('button', { name: de ? 'Zugriff ausgeschaltet' : 'Access turned off', exact: true }).waitFor();
+  await chatPane.getByRole('button', { name: de ? 'Chat-Zugriff ausschalten' : 'Turn off chat access', exact: true }).click();
+  await chatPane.getByRole('button', { name: de ? 'Zugriff ausgeschaltet' : 'Access turned off', exact: true }).waitFor();
   assert.equal(await page.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length), 0);
   await photo('chat-access-off');
 }

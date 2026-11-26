@@ -177,7 +177,9 @@ export class VaultOwner {
 
   private async route(message: Record<string, unknown>, caller: string): Promise<Reply> {
     switch (message.action) {
-      case 'vault-folder-status': return ok(await folderStatus());
+      case 'vault-folder-status':
+        await this.unlockedRoot();
+        return ok(await folderStatus());
       case 'vault-folder-stop':
         await this.unlockedRoot();
         await stopFolderBackup();

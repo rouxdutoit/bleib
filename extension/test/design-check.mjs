@@ -108,10 +108,10 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
     const checkButton = (control, style) => {
       if (style.fontWeight !== expected['weight-medium']) found(control, 'button label weight ' + style.fontWeight);
       if (control.matches('.owner-cell, .nav-item, .menu-item, .category-pill')) return;
-      const compact = control.matches('.close, .import-remove, .search-clear, .memory-add, .category-scroll');
+      const compact = control.matches('.close, .import-remove, .search-clear, .memory-add, .category-scroll, .detail-back');
       const iconOnly = compact || control.dataset.ui === 'icon-button';
       if (iconOnly && !control.getAttribute('aria-label')?.trim()) found(control, 'icon button needs an accessible name');
-      if (control.matches('.form-popup')) {
+      if (control.matches('.form-popup, .settings-form .owner-cell > :is(button, .action)')) {
         buttonStyle.style.minBlockSize = 'var(--form-popup-height)';
         if (style.minBlockSize !== reference.minBlockSize || style.backdropFilter !== 'none') found(control, 'form popup must use the compact form style');
         buttonStyle.style.minBlockSize = 'var(--button-height)';

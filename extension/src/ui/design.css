@@ -1096,6 +1096,19 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .owner-window > .owner-nav { background: var(--owner-sidebar); }
 .owner .owner-window .grouped-list .group-rows { background: var(--owner-group); }
 .owner .pane-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
+.detail-heading { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--target); }
+.owner .detail-heading .pane-title { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
+.detail-heading .pane-title:focus { outline: none; }
+.detail-back { min-block-size: var(--target); inline-size: var(--target); padding: 0; }
+.detail-back .chevron { transform: rotate(calc(var(--disclosure-angle) + var(--full-turn) / 2)); }
+.settings-form .owner-cell > :last-child:not(.cell-copy, .chevron) { flex-shrink: 0; }
+.settings-form .owner-cell > :is(button, .action) {
+  max-inline-size: 60%;
+  min-block-size: var(--form-popup-height);
+  padding: var(--space-1) var(--form-popup-inset);
+  backdrop-filter: none;
+}
+.settings-form .owner-cell > :is(button, .action):not(.done) { background: var(--fill); }
 @media (min-width: 45em) {
   .owner #app.owner-window { grid-template-rows: minmax(0, 1fr); block-size: 100dvh; }
   .owner-window > .owner-nav {

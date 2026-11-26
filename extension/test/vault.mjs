@@ -309,7 +309,8 @@ async function authenticator(page, cdp, prf = true) {
 async function passkey(page, cdp) {
   await authenticator(page, cdp);
   await page.locator('nav').getByRole('button', { name: 'Settings' }).click();
-  await page.getByText('How your bleib opens', { exact: true }).click();
+  await page.locator('nav').getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('[data-settings-link="unlockMethods"]').click();
   await page.getByRole('button', { name: 'Set up a passkey', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Passphrase').fill(phrase);
@@ -624,13 +625,14 @@ async function passkeyOwnerActions(flow) {
   await page.getByText('Backup and recovery', { exact: true }).click();
   const dialog = page.getByRole('dialog');
   const kit = 'Download recovery kit';
-  await page.getByRole('button', { name: kit, exact: true }).click();
+  await page.getByRole('button', { name: 'Save Recovery Kit…', exact: true }).click();
   assert.equal(await dialog.getByLabel('Passphrase', { exact: true }).count(), 0);
   const savedKit = await download(page, kit, join(root, 'passkey-recheck.txt'), dialog);
   assert.ok(savedKit.includes(files.identity));
   await dialog.getByRole('button', { name: 'Recovery kit saved', exact: true }).waitFor();
   await page.keyboard.press('Escape');
-  await page.locator('summary').filter({ hasText: /^Export$/u }).click();
+  await page.getByRole('button', { name: 'Back to Settings', exact: true }).click();
+  await page.locator('[data-settings-link="export"]').click();
   await page.getByRole('button', { name: 'Export everything', exact: true }).click();
   assert.equal(await dialog.getByLabel('Passphrase', { exact: true }).count(), 0);
   const markdown = await download(page, 'Export everything', join(root, 'passkey-export.md'), dialog);
@@ -648,7 +650,8 @@ async function passkeyOwnerActions(flow) {
     substitute: { ...action, file: 'export-receipts' }, replay: true,
   }), ['passkey_failed', 'passkey_failed']);
   await waitForProofThrottle(page);
-  await page.getByText('How your bleib opens', { exact: true }).click();
+  await page.locator('nav').getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('[data-settings-link="unlockMethods"]').click();
   assert.equal(await page.getByRole('button', { name: 'Remove passkey', exact: true }).count(), 0);
   assert.equal((await owner(page, { action: 'vault-remove-passkey' })).state, 'last_unlock_method');
   cases += 3;
@@ -661,7 +664,8 @@ async function passkeyOwnerActions(flow) {
   await page.getByText('Passkey and passphrase', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Lock', exact: true }).click();
   await unlock(page);
-  await page.getByText('How your bleib opens', { exact: true }).click();
+  await page.locator('nav').getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('[data-settings-link="unlockMethods"]').click();
   await page.getByRole('button', { name: 'Remove passphrase', exact: true }).click();
   await dialog.getByRole('button', { name: 'Remove passphrase', exact: true }).click();
   await dialog.getByRole('button', { name: 'Passphrase removed', exact: true }).waitFor();
@@ -835,7 +839,7 @@ async function browserArchive(page, identity, receipt) {
   await page.locator('nav').getByRole('button', { name: 'Settings' }).click();
   await page.getByText('Backup and recovery', { exact: true }).click();
   const title = 'Create encrypted backup';
-  await page.getByRole('button', { name: title, exact: true }).click();
+  await page.getByRole('button', { name: 'Back Up Now', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Passphrase', { exact: true }).fill(phrase);
   const full = join(root, 'browser.age');
@@ -845,7 +849,8 @@ async function browserArchive(page, identity, receipt) {
   assert.deepEqual(await page.evaluate(() => chrome.downloads.search({})), []);
   await page.keyboard.press('Escape');
   await settingsRecoveryKit(page, identity);
-  await page.getByText('Export', { exact: true }).click();
+  await page.getByRole('button', { name: 'Back to Settings', exact: true }).click();
+  await page.locator('[data-settings-link="export"]').click();
   const exportTitle = 'Export everything';
   await page.getByRole('button', { name: exportTitle, exact: true }).click();
   await dialog.getByLabel('Passphrase', { exact: true }).fill(phrase);
@@ -872,7 +877,7 @@ async function browserArchive(page, identity, receipt) {
 
 async function settingsRecoveryKit(page, identity) {
   const title = 'Download recovery kit';
-  await page.getByRole('button', { name: title, exact: true }).click();
+  await page.getByRole('button', { name: 'Save Recovery Kit…', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Passphrase', { exact: true }).fill(phrase);
   await page.evaluate(() => {

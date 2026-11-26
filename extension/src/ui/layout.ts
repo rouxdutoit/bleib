@@ -1,5 +1,5 @@
 import { drawTick, mark, materialSymbol, type SymbolName } from './icons';
-import { element } from './elements';
+import { button, element } from './elements';
 
 const providerIcons: Record<string, string> = {
   chatgpt: 'openai', openai: 'openai', claude: 'claude-color', anthropic: 'claude-color', gemini: 'gemini',
@@ -42,6 +42,21 @@ export function chevron() {
   const icon = element('span', '', 'chevron');
   icon.setAttribute('aria-hidden', 'true');
   return icon;
+}
+
+export function detailHeading(title: string, back?: { label: string; run(): void | Promise<void> }) {
+  const header = element('div', '', 'detail-heading');
+  if (back) {
+    const control = button('', back.run);
+    control.classList.add('plain', 'detail-back');
+    control.setAttribute('aria-label', back.label);
+    control.append(chevron());
+    header.append(control);
+  }
+  const heading = element('h1', title, 'pane-title');
+  heading.tabIndex = -1;
+  header.append(heading);
+  return header;
 }
 
 export function rowList(title: string, rows: HTMLElement) {

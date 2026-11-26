@@ -73,6 +73,10 @@ export function memorySettingsUrl(site: Site) {
   return (FIXTURE_ORIGIN ? `${FIXTURE_ORIGIN}/${site}` : providers[site].origin) + settings[site].path;
 }
 
+export function memorySteps(site: Site, language: 'en' | 'de') {
+  return settings[site].steps.map(step => step[language === 'de' ? 1 : 0]);
+}
+
 export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImport = false,
   language = german ? 'de' : 'en', openInDesktop?: () => Promise<void>, extra?: HTMLElement, inSettings = false) {
   const de = language === 'de';
@@ -81,7 +85,7 @@ export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImp
   const intro = element('p', de ? 'Wenn du die gewünschten Angaben behalten hast, kannst du Memory hier ausschalten.'
     : 'Once you’ve kept the details you want, you can turn off Memory here.');
   const steps = element('ol', '', 'memory-steps');
-  steps.append(...settings[site].steps.map(step => element('li', step[de ? 1 : 0])));
+  steps.append(...memorySteps(site, language).map(step => element('li', step)));
   const status = element('p', state === 'unknown'
     ? (de ? `Prüfe in ${name}, ob Memory eingeschaltet ist.` : `Check in ${name} to see if Memory is on.`)
     : (de ? `Memory sieht in ${name} ${state === 'on' ? 'eingeschaltet' : 'ausgeschaltet'} aus.`

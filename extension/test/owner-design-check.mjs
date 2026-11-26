@@ -149,12 +149,19 @@ export async function checkOwnerDesign(surface) {
         }
       }
     }
-    for (const sheet of find('.settings-sheet[open]')) {
-      const [action] = sheet.querySelectorAll('.sheet-actions .primary');
-      if (sheet.querySelectorAll('.sheet-actions .primary').length !== 1 ||
-          sheet.querySelector('h2')?.textContent === action?.textContent) problem(sheet, 'sheet needs one distinctly labelled action');
-      if (action?.classList.contains('done') !== (action?.getAttribute('aria-disabled') === 'true')) {
-        problem(sheet, 'completion state must follow the action');
+    for (const form of find('.settings-form')) {
+      const title = form.previousElementSibling?.querySelector('h1');
+      const overview = form.dataset.settingsPane === 'overview';
+      const selected = body.querySelector('.owner-nav [aria-current="page"]')?.textContent?.trim();
+      if (!title || !selected || document.title !== selected + ' — bleib' ||
+          (overview ? title.textContent !== selected : !form.previousElementSibling?.querySelector('.detail-back'))) {
+        problem(form, 'settings title, sidebar selection and detail navigation must agree');
+      }
+      if (form.querySelector('details') || (!overview && form.querySelector('[data-settings-link]'))) {
+        problem(form, 'settings must open in a separate pane');
+      }
+      if (!overview && !form.querySelector('.grouped-list') && form.dataset.settingsPane !== 'ais') {
+        problem(form, 'settings details must use grouped rows');
       }
     }
 

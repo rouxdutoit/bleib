@@ -6,7 +6,7 @@ import { filePicker } from './file-picker';
 import { alert, field, input, password, progress, radioGroup, searchField, categoryPill, select, symbolPill } from './forms';
 import { ownerSymbol } from './owner-symbols';
 import { closeGlyph, mark, materialSymbol } from './icons';
-import { disclosureRow, emptyState, listRows, ownerIcon, panel, rowContent, rowList, status, textPair, windowLayout } from './layout';
+import { detailHeading, disclosureRow, emptyState, listRows, ownerIcon, panel, rowContent, rowList, status, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
 import { guideOutline, placeGuideOutline } from './position';
 import { contextMenu, menuButton } from './menu';
@@ -127,8 +127,12 @@ function displayStates() {
   summary.append(summaryRow);
   const banner = panel(status(text('Saved to bleib', 'In bleib gespeichert')), actions(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')));
   banner.classList.add('glass', 'notification');
-  return [
-    rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), banner,
+  const backDemo = detailHeading(text('Backup and recovery', 'Sicherung und Wiederherstellung'), {
+      label: text('Back to Settings', 'Zurück zu Einstellungen'), run() {},
+    });
+  const exampleTitle = backDemo.querySelector('h1');
+  if (exampleTitle) exampleTitle.setAttribute('role', 'presentation');
+  return [backDemo, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), banner,
     emptyState(text('No matching memories.', 'Keine passenden Erinnerungen.')),
     progress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
   ];

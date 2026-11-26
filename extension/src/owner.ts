@@ -13,8 +13,9 @@ import { type Language, type OwnerView } from './owner-controls';
 import { alert, progress } from './ui/forms';
 import { review } from './owner-memories';
 import { memories, type LibraryOptions } from './owner-library';
-import { ais, approvals } from './owner-sharing';
-import { receipts, settings } from './owner-files-view';
+import { approvals } from './owner-sharing';
+import { receipts } from './owner-files-view';
+import { settings, settingsPane, type SettingsPane } from './owner-settings';
 import { menuButton } from './ui/menu';
 import { ownerSymbol } from './ui/owner-symbols';
 import { ownerFrame, ownerIcon } from './ui/layout';
@@ -23,13 +24,14 @@ import { sites, type Site } from './providers';
 import { importAnswer, importPicker } from './owner-import-tour';
 import { desktop, endSession, ownerCall, ownerMessage } from './owner-transport';
 
-const routes = ['your', 'review', 'approvals', 'ais', 'receipts', 'settings'] as const;
+const routes = ['your', 'review', 'approvals', 'receipts', 'settings'] as const;
 const sections = ['your', 'review', 'receipts', 'settings'] as const;
 type Route = typeof routes[number];
 watchToolbarAppearance();
 const app = document.querySelector<HTMLElement>('#app')!;
 let current: Route = 'your';
 let selected: string | undefined;
+let settingsDetail: SettingsPane | undefined;
 let unlocked = false;
 let recoveryKit: string | undefined;
 let revision = 0;
@@ -49,7 +51,8 @@ function readRoute() {
   if (location.hash) showImport = false;
   if (desktop) return;
   const [page, target] = location.hash.slice(1).split('/');
-  current = page === 'activity' ? 'receipts' : routes.includes(page as Route) ? page as Route : 'your';
+  current = page === 'activity' ? 'receipts' : page === 'ais' ? 'settings' : routes.includes(page as Route) ? page as Route : 'your';
+  settingsDetail = page === 'ais' ? 'ais' : page === 'settings' ? settingsPane(target) : undefined;
   selected = (current === 'approvals' || current === 'receipts') && target && /^[a-f0-9-]{36}$/.test(target) ? target : undefined;
 }
 
@@ -82,8 +85,33 @@ function localePicker(view: OwnerView) {
 function navigate(route: Route, id?: string) {
   if (!desktop) history.replaceState(null, '', route === 'your' ? 'owner.html' : `#${route}${id ? '/' + id : ''}`);
   current = route;
+  settingsDetail = undefined;
   selected = id;
   return render();
+}
+
+async function openSettings(pane: SettingsPane, remember = true) {
+  if (!desktop) {
+    if (remember && location.hash === '#settings') history.pushState({ settingsBack: true }, '', '#settings/' + pane);
+    else history.replaceState(null, '', '#settings/' + pane);
+  }
+  current = 'settings';
+  settingsDetail = pane;
+  await render();
+}
+
+async function backToSettings() {
+  if (!desktop && history.state?.settingsBack === true) {
+    history.back();
+    return;
+  }
+  const previous = settingsDetail;
+  await navigate('settings');
+  if (previous) focusSettingsRow(previous);
+}
+
+function focusSettingsRow(pane: SettingsPane) {
+  app.querySelector<HTMLElement>(`[data-settings-link="${pane}"]`)?.focus();
 }
 
 function unlockCard(view: OwnerView, vault?: VaultStatus) {
@@ -96,7 +124,7 @@ function unlockCard(view: OwnerView, vault?: VaultStatus) {
     unlocked = true;
     await view.reload();
   }, true)));
-  else panel.append(...vaultUnlockControls({ ...view, stage: panel }, () => navigate('settings'), vault));
+  else panel.append(...vaultUnlockControls({ ...view, stage: panel }, () => openSettings('unlockMethods', false), vault));
   return panel;
 }
 
@@ -154,6 +182,7 @@ async function render() {
   const vault = result?.value as VaultStatus | undefined;
   if (!desktop) unlocked = vault?.unlocked === true;
   document.documentElement.lang = view.language;
+  document.title = unlocked && current === 'settings' ? `${copy.settings} — bleib` : 'bleib';
   app.classList.toggle('owner-unlocked', unlocked && vault?.phase !== 'recovery');
   app.classList.remove('owner-window');
   const header = element('header', '', 'app-header');
@@ -193,7 +222,7 @@ async function render() {
   nav.setAttribute('aria-label', copy.navigation);
   const names = { your: copy.your, review: copy.review,
     receipts: view.language === 'de' ? 'Aktivität' : 'Activity', settings: copy.settings };
-  const section = current === 'approvals' ? 'review' : current === 'ais' ? 'settings' : current;
+  const section = current === 'approvals' ? 'review' : current;
   for (const route of sections) {
     const navItem = button(names[route], () => navigate(route));
     if (route === 'receipts') navItem.setAttribute('aria-label', names.receipts);
@@ -242,9 +271,10 @@ async function render() {
     }
     case 'review': stage.append(actions(button(copy.approvals, () => navigate('approvals')))); await review(view); break;
     case 'approvals': stage.append(element('h1', copy.approvals, 'pane-title')); await approvals(view, selected, vault); break;
-    case 'ais': stage.append(element('h1', copy.ais, 'pane-title')); await ais(view); break;
     case 'receipts': await receipts(view, vault, selected); break;
-    case 'settings': stage.append(actions(button(copy.ais, () => navigate('ais')))); await settings(view, localePicker(view), vault); break;
+    case 'settings': await settings(view, localePicker(view), {
+      pane: settingsDetail, open: openSettings, back: backToSettings,
+    }, vault); break;
   }
 }
 
@@ -269,7 +299,12 @@ async function start() {
     locale = localStorage.getItem(languageKey) ?? '';
   }
   readRoute();
-  window.addEventListener('hashchange', () => { readRoute(); void render(); });
+  window.addEventListener('hashchange', async () => {
+    const previous = settingsDetail;
+    readRoute();
+    await render();
+    if (previous && current === 'settings' && !settingsDetail) focusSettingsRow(previous);
+  });
   const status = await ownerCall({ action: 'owner-status' });
   unlocked = status.state === 'owner_ok' && (status.value as { unlocked: boolean })?.unlocked === true;
   await render();
