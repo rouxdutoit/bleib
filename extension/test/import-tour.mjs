@@ -92,7 +92,7 @@ const server = createServer((request, response) => {
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;
-const suite = axDaily || axOwner || ayRulesOnly || process.env.BLEIB_AY_DAILY === '1' || process.env.BLEIB_AX_FIRST_SHARE === '1' ? 'ax' : nativeClipboard ? 'fixture' : stable ? 'chrome-stable' : firefox ? 'firefox' : reflow ? 'vault' : process.argv.find(value => value === 'en-US' || value === 'de-DE') ?? 'fixture';
+const suite = stable && !matrix || axDaily || axOwner || ayRulesOnly || process.env.BLEIB_AY_DAILY === '1' || process.env.BLEIB_AX_FIRST_SHARE === '1' ? 'ax' : nativeClipboard ? 'fixture' : stable ? 'chrome-stable' : firefox ? 'firefox' : reflow ? 'vault' : process.argv.find(value => value === 'en-US' || value === 'de-DE') ?? 'fixture';
 const buildEnv = { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: suite };
 let base;
 
