@@ -6,7 +6,7 @@ Use the same compact, field-attached suggestion as [In chat · Add](10-chat-add.
 
 ## Anatomy
 
-One compact chat ask row shows the bleib mark, a short title such as “Possible API key”, Send anyway, a quiet Not a secret action, a compact Replace capsule and ×. The accessible action name is “Replace with placeholder”. Never include the original value in the row, an announcement or a receipt. After replacing it, show the top-right tell with Undo on the placeholder pill.
+One compact chat ask row shows the bleib mark, a short title such as “Possible API key”, Send anyway, a quiet Not a secret action, a compact Replace capsule and ×. The accessible action name is “Replace with placeholder”. Never include the original value in the row, an announcement or a receipt. After replacing it, show the top-centre yellow tell with Undo on the placeholder pill.
 
 ## Actions
 

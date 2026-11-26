@@ -18,7 +18,7 @@ const dir = fileURLToPath(new URL('..', import.meta.url));
 const { version: releaseVersion } = JSON.parse(await readFile(resolve(dir, 'package.json'), 'utf8'));
 const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/av/chrome'));
 const passkey = ['Continue with passkey', 'Mit Passkey fortfahren'];
-const backup = ['Save Backup', 'Sicherung speichern'];
+const recoveryKit = ['Save Recovery Kit', 'Paket speichern'];
 
 if (process.argv.includes('--store')) {
   execFileSync(process.execPath, ['tools/store-screenshots.mjs', ...(process.env.BLEIB_ARTIFACTS ? [output] : [])],
@@ -261,21 +261,19 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     const create = owner.getByRole('button', { name: passkey[i], exact: true });
     if (!await create.isVisible()) await owner.reload();
     await create.click({ timeout: 10000 });
-    await owner.getByRole('button', { name: backup[i], exact: true }).waitFor({ timeout: 12000 });
+    await owner.getByRole('button', { name: recoveryKit[i], exact: true }).waitFor({ timeout: 12000 });
     await checkPasskeyMetrics(owner, cdp, authenticatorId, id, i === 1);
     await checkStoredPasskey(browser, output, prefix);
     await owner.bringToFront();
     await ownerPictures(owner, prefix, 'passkey');
-    await owner.getByRole('button', { name: backup[i], exact: true }).click();
-    const kit = owner.getByRole('button', { name: i ? 'Paket speichern' : 'Save Recovery Kit', exact: true });
-    await kit.waitFor();
-    await ownerPictures(owner, prefix, 'backup-saved');
-    await kit.click();
-    await owner.getByRole('button', { name: i ? 'Ich habe beide Dateien gespeichert' : 'I saved both files', exact: true }).click();
+    assert.equal(await owner.getByLabel('Passphrase', { exact: true }).count(), 0);
+    await ownerPictures(owner, prefix, 'recovery-kit');
+    await owner.getByRole('button', { name: recoveryKit[i], exact: true }).click();
     const skip = owner.getByRole('button', { name: i ? 'Überspringen' : 'Skip', exact: true });
     await skip.waitFor();
     await ownerPictures(owner, prefix, 'ready');
-    await owner.getByRole('button', { name: i ? 'Aus ChatGPT importieren' : 'Import from ChatGPT', exact: true }).click();
+    await owner.getByRole('checkbox', { name: 'ChatGPT', exact: true }).check();
+    await owner.getByRole('button', { name: i ? 'Starten' : 'Start', exact: true }).click();
     await owner.getByRole('button', { name: i ? 'Zugriff auf Chats erlauben' : 'Allow chat access', exact: true }).waitFor();
     await ownerPictures(owner, prefix, 'site-permission');
     await skip.click();

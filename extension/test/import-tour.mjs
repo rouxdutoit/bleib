@@ -10,7 +10,7 @@ import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
-import { checkAYRules, checkAYTells, expectAYBadge, expectComposerAsk, expectSeparateChatOverlays, expectTopRight } from './ay-chat.mjs';
+import { checkAYRules, checkAYTells, expectAYBadge, expectComposerAsk, expectSeparateChatOverlays, expectTopCentre } from './ay-chat.mjs';
 import { checkLearnedRule } from './chrome-dev2.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { checkDesktopDesign, desktopChecksPassed, desktopSizes } from './design-check.mjs';
@@ -133,9 +133,7 @@ async function capture(page, locale, name, selector = 'body', folder = 'owner') 
 const byName = (page, name) => page.getByRole('button', { name, exact: true });
 const firstSetup = [
   ['Create your bleib', 'Dein bleib erstellen'],
-  ['Save Backup', 'Sicherung speichern'],
   ['Save Recovery Kit', 'Paket speichern'],
-  ['I saved both files', 'Ich habe beide Dateien gespeichert'],
 ];
 
 async function openOwner(locale) {
@@ -167,12 +165,12 @@ async function openOwner(locale) {
   for (const [index, labels] of firstSetup.entries()) {
     if (axOwner === '7') {
       await byName(page, labels[+german]).waitFor();
-      if (index === 3) assert.equal(await page.locator('.setup-file-confirmation .owner-cell').count(), 2);
-      await capture(page, locale, ['setup-passphrase', 'setup-backup', 'setup-recovery-kit', 'setup-confirm-files'][index]);
+      if (index === 1) assert.equal(await page.getByLabel('Passphrase', { exact: true }).count(), 0);
+      await capture(page, locale, ['setup-passphrase', 'setup-recovery-kit'][index]);
     }
     await byName(page, labels[+german]).click();
   }
-  await page.getByRole('heading', { name: t('Bring what your AIs know about you', 'Nimm mit, was deine KI über dich weiß') }).waitFor();
+  await page.getByRole('heading', { name: t('Bring what your AIs know', 'Nimm mit, was deine KIs wissen') }).waitFor();
   if (axOwner === '7') await capture(page, locale, 'setup-ready');
   return page;
 }
@@ -234,10 +232,12 @@ async function provider(page, locale, site, first) {
   const de = locale === 'de-DE';
   const t = (en, german) => de ? german : en;
   const provider = brands[places.indexOf(site)];
-  const picker = byName(page, t(`Import from ${provider}`, `Aus ${provider} importieren`));
+  const picker = byName(page.getByRole('dialog'), t('Continue', 'Weiter'));
   const allow = byName(page, t('Allow chat access', 'Zugriff auf Chats erlauben'));
   if (first) {
-    await picker.click();
+    const selected = primary ? [provider] : brands;
+    for (const name of selected) await page.getByRole('checkbox', { name, exact: true }).check();
+    await byName(page, t('Start', 'Starten')).click();
     await allow.waitFor();
     await capture(page, locale, 'ap-chat-access');
   }
@@ -384,7 +384,7 @@ async function provider(page, locale, site, first) {
     await capture(ai, locale, 'ap-try-' + site, 'aside > .chat-card', 'providers');
     await firstAdd(page, ai, locale);
   }
-  await page.getByRole('dialog').getByRole('heading', { name: t('Bring what your AIs know about you', 'Nimm mit, was deine KI über dich weiß') }).waitFor();
+  await page.getByRole('dialog').getByRole('heading', { name: t('Bring what your AIs know', 'Nimm mit, was deine KIs wissen') }).waitFor();
   await capture(page, locale, 'ap-next-' + site);
   await ai.close();
   flows++;
@@ -465,7 +465,7 @@ async function skipImportedQuestions(page, locale) {
   await page.getByRole('navigation').waitFor();
   await page.evaluate(() => { localStorage.removeItem('importQuestionsSeenV1'); location.hash = 'next-ai'; });
   const sheet = page.getByRole('dialog');
-  await byName(sheet, t('Continue', 'Weiter')).click();
+  await byName(sheet, t('Done', 'Fertig')).click();
   const notNow = byName(sheet, t('Not now', 'Nicht jetzt'));
   const food = sheet.getByRole('heading', { name: t('Food', 'Essen'), exact: true });
   await notNow.or(food).waitFor();
@@ -485,7 +485,9 @@ async function questions(page, locale) {
   const de = locale === 'de-DE';
   const t = (en, german) => de ? german : en;
   const sheet = page.getByRole('dialog');
-  await byName(page, t('Add your preferences', 'Vorlieben hinzufügen')).click();
+  await page.getByRole('navigation').getByRole('link', { name: t('Review', 'Überprüfen'), exact: true }).click();
+  await byName(page, 'Import').click();
+  await page.getByRole('menuitem', { name: t('Add your preferences', 'Vorlieben hinzufügen') }).click();
   await sheet.getByRole('heading', { name: t('How AIs should answer', 'Wie KI antworten soll'), exact: true }).waitFor();
   await capture(page, locale, 'ap-question-1');
   await byName(sheet, t('Short', 'Kurz')).click();
@@ -819,7 +821,7 @@ async function dailyMoments(owner, locale) {
     } else await add.click();
     await ai.getByRole('heading', { name: t('Added', 'Hinzugefügt'), exact: true }).waitFor();
     const tell = await ai.locator('.chat-tells > .chat-card').boundingBox();
-    assert.ok(tell.y < composition.y && width - (tell.x + tell.width) <= 16, 'Confirmation appears at the top right');
+    assert.ok(tell.y < composition.y && Math.abs(width - (2 * tell.x + tell.width)) < 1, 'Confirmation appears at the top centre');
     await expectSeparateChatOverlays(ai);
     assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, before + 1);
     const stat = await ai.evaluate(() => window.aq);
@@ -840,7 +842,7 @@ async function dailyMoments(owner, locale) {
       const peek = ai.getByRole('dialog', { name: t('View receipt', 'Beleg ansehen'), exact: true });
       await peek.getByText(t('Added to your draft', 'In deinen Entwurf eingefügt'), { exact: true }).waitFor();
       assert.equal(await peek.locator('pre').textContent(), '');
-      await expectTopRight(ai, '.chat-receipt-tell:popover-open', width);
+      await expectTopCentre(ai, '.chat-receipt-tell:popover-open', width);
       if (width === 1280 && !axDaily) await expectAYBadge(context, ai);
       await ai.screenshot({ path: join(output, 'moments', id + '-receipt.png') });
       await peek.locator('summary').press('Enter');
@@ -1230,8 +1232,10 @@ async function importEdges(owner) {
   for (const [site, mode] of [['chatgpt', 'slow'], ['claude', 'occupied'], ['gemini', 'signed-out']]) {
     await owner.goto(base + '/owner.html?fixture-edge=' + mode + '#bring');
     await owner.bringToFront();
-    const label = byName(owner, `Import from ${brands[places.indexOf(site)]}`);
-    await label.waitFor();
+    await owner.evaluate(() => sessionStorage.removeItem('bleib-import-checklist'));
+    await owner.reload();
+    await owner.getByRole('checkbox', { name: brands[places.indexOf(site)], exact: true }).check();
+    const label = byName(owner, 'Start');
     mockModes.set(site, mode);
     const existing = new Set(context.pages());
     const [first] = await Promise.all([context.waitForEvent('page'), label.click()]);

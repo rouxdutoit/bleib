@@ -123,6 +123,9 @@
   --section-gap: var(--space-4);
   --panel-inset: var(--space-6);
   --menu-inset: .375rem;
+  --menu-trigger-width: var(--menu-width);
+  --menu-check-column: 0;
+  --menu-symbol-column: 0;
   --menu-item-inset: var(--space-2);
   --menu-item-height: var(--target-accessory);
   --setup-action-gap: var(--space-6);
@@ -510,7 +513,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .guidance-tip > :is(h2, p) { margin: 0; }
 .guidance-tip > p, .guidance-tip > .quiet-action { grid-column: 2 / -1; justify-self: start; }
 .guidance-tip .tip-dismiss { padding: 0; min-block-size: var(--target-accessory); }
-.chat-tells > .bleib-card { animation: chat-tell-enter var(--fade) var(--ease); }
+.chat-tells > .bleib-card, .tour-card { animation: chat-tell-enter var(--fade) var(--ease); }
 @keyframes chat-tell-enter {
   from { opacity: 0; transform: translateY(calc(-1 * var(--space-2))); }
 }

@@ -1,5 +1,9 @@
 # bleib extension changelog
 
+## 0.9.3 · 26 November 2026
+
+Create your bleib, then save your recovery kit. After your first memory, bleib points you to encrypted backups. Bring memories from several AIs in one checklist. The empty wallet has one primary action, and chat notifications are yellow at the top centre.
+
 ## 0.9.2 · 26 November 2026
 
 Add suggestions, first-share consent and before-you-send warnings now sit in a single compact row above the message box. About me stays plain text in the draft. The receipt and Undo appear in the top-right notification.

@@ -49,11 +49,10 @@ async function setup(page) {
   await page.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
   await create.click();
   await page.getByRole('heading', { name: 'Save your backup', exact: true }).waitFor();
-  for (const name of ['Save Backup', 'Save Recovery Kit']) {
+  for (const name of ['Save Recovery Kit']) {
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name, exact: true }).click()]);
     assert.equal(await download.failure(), null);
   }
-  await page.getByRole('button', { name: 'I saved both files', exact: true }).click();
   await page.getByRole('button', { name: 'Skip', exact: true }).click();
   await command(page, { action: 'import-provider-export', provider: 'ChatGPT',
     entries: ['I prefer aisle seats.', 'I am vegetarian.', 'I usually cook for two.'].map(content => ({ content, source: 'memory' })) });

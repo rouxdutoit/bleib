@@ -9,7 +9,7 @@ import { contextMenu, menuButton, type MenuEntry } from './ui/menu';
 import { selectionList, splitView } from './ui/split-view';
 import { exportReminder } from './owner-import-tour';
 import { kindLabel, kindSymbol, type OwnerView, type Page } from './owner-controls';
-import { desktop, ownerCall } from './owner-transport';
+import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { changeMemory, changeSharing, memoryDetailView, removeMemory } from './memory-detail-view';
 import { memoryComposer } from './memory-composer';
 import { formatDate, words, type MemoryDetail, type MemoryIndex } from './memory-library-copy';
@@ -57,6 +57,10 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   const pillRegion = element('div', '', 'category-pill-region');
   pillRegion.append(pills);
   const nudge = localNudge(view, options.nudge);
+  const tryTip = desktop ? undefined : tip('try-chat', t('Try it in a chat', 'Probier es im Chat'),
+    t('Open an AI chat and ask about something you saved.', 'Öffne einen KI-Chat und frag nach etwas, das du gespeichert hast.'),
+    t('Choose an AI', 'KI auswählen'), async () => { await ownerMessage({ action: 'provider-settings' }); },
+    t('Dismiss tip', 'Tipp ausblenden'));
   const tips = element('div', '', 'library-tip');
   const addTip = desktop ? undefined : tip('first-memory', t('Add your first memory', 'Speichere deine erste Erinnerung'),
     t('Use + any time to save something about you.', 'Mit + kannst du jederzeit etwas über dich speichern.'),
@@ -167,11 +171,11 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     const items = filtered();
     if (!tips.hasChildNodes()) {
       const suggestion = entries.length
-        ? options.firstBackup && backupTip(language, options.firstBackup)
+        ? options.firstBackup ? backupTip(language, options.firstBackup) : tryTip
         : addTip;
       if (suggestion) tips.append(suggestion);
     }
-    if (entries.length && addTip?.isConnected) addTip.remove();
+    if (entries.length && addTip?.isConnected) { addTip.remove(); if (options.firstBackup) { const backup = backupTip(language, options.firstBackup); if (backup) tips.append(backup); } }
     nudge.hidden = tips.hasChildNodes() || nudge.hidden;
     if (selected && !items.some(item => item.id === selected) && !detail?.isEditing()) clearDetail();
     list.replaceChildren(...items.slice(0, limit).map((entry, index) => {
@@ -332,11 +336,11 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     rerender();
     if (id) await select(id, reveal);
     const titles = entries.map(item => cleanFact(item.title));
-    if (new Set(titles).size === titles.length) { duplicates.hidden = true; nudge.hidden = false; return; }
+    if (new Set(titles).size === titles.length) { duplicates.hidden = true; nudge.hidden = tips.hasChildNodes(); return; }
     const tidy = await ownerCall({ action: 'tidy-memories' });
     if (ticket !== indexVersion || !stage.isConnected) return;
     duplicates.hidden = tidy.state !== 'owner_ok' || !(tidy.value as { type: string }[]).some(item => item.type === 'duplicate');
-    nudge.hidden = !duplicates.hidden;
+    nudge.hidden = !duplicates.hidden || tips.hasChildNodes();
   }
 
   function compose() {

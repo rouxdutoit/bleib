@@ -22,7 +22,7 @@ async function setup(owner) {
   await owner.getByRole('button', { name: 'Other Options', exact: true }).click();
   await owner.getByRole('menuitem', { name: 'Use a passphrase instead' }).click();
   await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
-  for (const name of ['Create your bleib', 'Save Backup', 'Save Recovery Kit', 'I saved both files', 'Skip']) {
+  for (const name of ['Create your bleib', 'Save Recovery Kit', 'Skip']) {
     await owner.getByRole('button', { name, exact: true }).click();
   }
   await owner.locator('.owner-nav').waitFor();

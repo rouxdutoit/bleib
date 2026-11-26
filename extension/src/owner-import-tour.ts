@@ -14,7 +14,6 @@ import { alert, field, input } from './ui/forms';
 import { confirmDiscard } from './ui/dialog';
 import { notification, ownerIcon, providerIcon, listRows } from './ui/layout';
 import { drawTick } from './ui/icons';
-import { tip } from './ui/tip';
 import { complete, completeButton } from './ui/button-state';
 
 
@@ -23,12 +22,6 @@ export const tourMessage = (action: string, values: Record<string, unknown> = {}
 const importedKey = 'importedProvidersV1';
 const questionsKey = 'importQuestionsSeenV1';
 const pinnedKey = 'pinCoachSeenV1';
-
-export function importButtons(view: OwnerView, showBoth = true) {
-  const t = translate(view);
-  return [button(t('Bring your memories', 'Erinnerungen mitnehmen'), () => importPicker(view)),
-    ...(showBoth ? [button(t('Add your preferences', 'Vorlieben hinzufügen'), () => askQuestions(view))] : [])];
-}
 
 const checklistKey = 'bleib-import-checklist';
 type Checklist = { selected: Site[]; done: Partial<Record<Site, number>>; skipped: Site[]; active?: Site };
@@ -264,14 +257,6 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
 async function finish(view: OwnerView) {
   const t = translate(view);
   const questions = () => {
-    const practice = tip('try-chat', t('Try it in a chat', 'Probier es im Chat'),
-      t('Open an AI chat and ask about something you saved.', 'Öffne einen KI-Chat und frag nach etwas, das du gespeichert hast.'),
-      t('Open a chat', 'Chat öffnen'), async () => {
-        const site = sites.find(candidate => localStorage.getItem(importedKey + ':' + candidate)) ?? 'chatgpt';
-        window.open(providers[site].origin + providers[site].chat, '_blank', 'noopener,noreferrer');
-      },
-      t('Dismiss tip', 'Tipp ausblenden'));
-    if (practice) { view.stage.append(practice); return; }
     if (!localStorage.getItem(questionsKey)) {
       localStorage.setItem(questionsKey, 'yes');
       void askQuestions(view, true);

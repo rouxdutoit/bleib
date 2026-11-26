@@ -65,9 +65,7 @@ async function setupOwner(context, id, t) {
   await owner.getByLabel('Passphrase', { exact: true }).first().fill('Fictional screenshots only. A picnic by the river.');
   await create.click();
   for (const name of [
-    t('Save Backup', 'Sicherung speichern'),
     t('Save Recovery Kit', 'Paket speichern'),
-    t('I saved both files', 'Ich habe beide Dateien gespeichert'),
     t('Skip', 'Überspringen'),
   ]) await byName(owner, name).click();
   await owner.locator('.owner-nav').waitFor();
@@ -132,9 +130,10 @@ async function library(owner, t, capture) {
 
 async function reviewImport(context, owner, lang, t, capture) {
   await owner.goto(new URL('#bring', owner.url()).href);
+  await owner.getByRole('checkbox', { name: 'ChatGPT', exact: true }).check();
   const [chat] = await Promise.all([
     context.waitForEvent('page'),
-    byName(owner, t('Import from ChatGPT', 'Aus ChatGPT importieren')).click(),
+    byName(owner, t('Start', 'Starten')).click(),
   ]);
   try {
     await chat.waitForURL(provider + '/');
@@ -291,7 +290,7 @@ async function savedMoment(context, t, capture) {
       await until(async () => (await controls.locate(pills)).length === index + 1, `saved pill ${index + 1}`);
     }
     const tell = await controls.wait(tells);
-    assert.ok(Math.abs(viewport.width - tell.right - 12) < 0.5 && tell.top <= 12.5, JSON.stringify(tell));
+    assert.ok(Math.abs(viewport.width - tell.right - tell.left) < 1 && tell.top <= 12.5, JSON.stringify(tell));
     assert.ok(tell.bottom < (await page.locator('.user-message').boundingBox()).y);
     const use = await controls.wait('aside:not(.chat-tells) > button');
     const composer = await page.locator('.composer-dock form').boundingBox();

@@ -79,7 +79,7 @@ const labels = {
   'en-US': {
     other: 'Other Options', back: 'Back', passkey: 'Continue with passkey', fallback: 'Use a passphrase instead', passkeyError: /passkey setup didn’t finish/u, passkeyUnlock: 'Unlock with a passkey', openKit: 'Open with recovery kit',
     passkeyHelp: 'Confirm it’s you, for example with your device PIN.', cancel: 'Cancel',
-    create: 'Create your bleib', recovery: 'Save your backup', kit: 'Save Recovery Kit',
+    create: 'Create your bleib', recovery: 'Save your recovery kit', kit: 'Save Recovery Kit',
     archive: 'Save Backup', ack: 'I saved both files', restore: 'Restore your bleib',
     storage: 'Your browser protects your bleib when it frees up space.',
     chooseBackup: 'Choose Encrypted Backup…', chooseKit: 'Choose Recovery Kit…',
@@ -89,7 +89,7 @@ const labels = {
   'de-DE': {
     other: 'Weitere Optionen', back: 'Zurück', passkey: 'Mit Passkey fortfahren', fallback: 'Passphrase verwenden', passkeyError: /Einrichtung des Passkeys nicht abgeschlossen/u, passkeyUnlock: 'Mit Passkey entsperren', openKit: 'Mit Wiederherstellungspaket öffnen',
     passkeyHelp: 'Bestätige, dass du es bist, zum Beispiel mit deiner Geräte-PIN.', cancel: 'Abbrechen',
-    create: 'Dein bleib erstellen', recovery: 'Sichere dein bleib',
+    create: 'Dein bleib erstellen', recovery: 'Speichere das Paket',
     kit: 'Paket speichern', archive: 'Sicherung speichern',
     ack: 'Ich habe beide Dateien gespeichert', restore: 'Dein bleib wiederherstellen',
     storage: 'Dein Browser behält dein bleib, wenn er Speicherplatz freigibt.',
@@ -184,39 +184,30 @@ async function onboard(page, locale) {
   return finishBackup(page, locale, locale, locale === 'en-US');
 }
 
-async function finishBackup(page, locale, name, invalidate = false) {
+async function finishBackup(page, locale, name, rejectFake = false) {
   const t = labels[locale];
   const kit = join(root, name + '.txt');
-  const archive = join(root, name + '.age');
-  await page.getByRole('heading', { name: t.recovery, exact: true }).waitFor();
-  await page.getByText(t.storage, { exact: true }).waitFor();
+  const recovery = page.getByRole('heading', { name: t.recovery, exact: true });
+  await recovery.waitFor();
   assert.equal(await page.getByRole('button', { name: t.ack }).count(), 0);
-  await picture(page, locale, 'first-backup');
-  const ciphertext = await download(page, t.archive, archive);
-  await picture(page, locale, 'first-recovery-kit');
-  const contents = await download(page, t.kit, kit);
-  await picture(page, locale, 'first-confirmation');
-  assert.match(contents.toString(), /^bleib recovery kit[\s\S]+Recovery key: AGE-SECRET-KEY-1/u);
-  assert.match(ciphertext.subarray(0, 23).toString(), /^age-encryption\.org\/v1/u);
-  if (invalidate) {
-    // Issuing another archive invalidates the first tab's confirmation ticket.
-    assert.equal((await owner(page, { action: 'owner-file', file: 'backup' })).state, 'owner_ok');
-    await page.getByRole('button', { name: t.ack, exact: true }).click();
+  assert.equal(await page.getByRole('button', { name: t.archive }).count(), 0);
+  assert.equal(await page.getByLabel('Passphrase', { exact: true }).count(), 0);
+  if (rejectFake) {
+    assert.equal((await owner(page, { action: 'vault-recovery-confirm', ticket: 'fake', downloadId: 1 })).state, 'invalid');
     assert.equal((await owner(page, { action: 'vault-status' })).value.phase, 'recovery');
-    await page.getByRole('button', { name: 'Save a fresh backup', exact: true }).click();
-    await download(page, t.archive, archive);
-    await download(page, t.kit, kit);
     cases++;
   }
-  assert.equal((await owner(page, { action: 'vault-status' })).value.backupAt, undefined);
-  assert.deepEqual(await page.evaluate(async () => (await chrome.downloads.search({})).map(item => item.state)), ['complete', 'complete']);
-  await page.getByRole('button', { name: t.ack, exact: true }).click();
+  await picture(page, locale, 'first-recovery-kit');
+  const contents = await download(page, t.kit, kit);
+  assert.match(contents.toString(), /^bleib recovery kit[\s\S]+Recovery key: AGE-SECRET-KEY-1/u);
   await page.getByRole('button', { name: locale === 'de-DE' ? 'Überspringen' : 'Skip', exact: true }).click();
   await page.getByRole('navigation').waitFor();
-  assert.ok((await owner(page, { action: 'vault-status' })).value.backupAt);
+  const status = (await owner(page, { action: 'vault-status' })).value;
+  assert.equal(status.phase, 'ready');
+  assert.equal(status.backupAt, undefined);
   assert.deepEqual(await page.evaluate(() => chrome.downloads.search({})), []);
   cases++;
-  return { kit, archive, identity: /Recovery key: (\S+)/u.exec(contents.toString())[1] };
+  return { kit, identity: /Recovery key: (\S+)/u.exec(contents.toString())[1] };
 }
 
 async function consent(options) {

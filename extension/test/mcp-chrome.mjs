@@ -76,8 +76,8 @@ async function prepare(page, t) {
   }
   await passphrase.fill(phrase);
   const labels = [
-    ['Create your bleib', 'Dein bleib erstellen'], ['Save Backup', 'Sicherung speichern'], ['Save Recovery Kit', 'Paket speichern'],
-    ['I saved both files', 'Ich habe beide Dateien gespeichert'], ['Skip', 'Überspringen'],
+    ['Create your bleib', 'Dein bleib erstellen'], ['Save Recovery Kit', 'Paket speichern'],
+    ['Skip', 'Überspringen'],
   ];
   for (const names of labels) await page.getByRole('button', { name: t(...names), exact: true }).click();
   await page.locator('.owner-nav').waitFor();

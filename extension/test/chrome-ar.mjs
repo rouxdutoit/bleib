@@ -206,7 +206,7 @@ export async function checkNativeSitePrompts(dist, output, waitFor, driver) {
     await state.getByRole('button', { name: 'Other Options', exact: true }).click();
     await state.getByRole('menuitem', { name: 'Use a passphrase instead' }).click();
     await state.getByLabel('Passphrase', { exact: true }).first().fill('Synthetic permission fixture passphrase');
-    for (const name of ['Create your bleib', 'Save Backup', 'Save Recovery Kit', 'I saved both files', 'Skip']) {
+    for (const name of ['Create your bleib', 'Save Recovery Kit', 'Skip']) {
       await state.getByRole('button', { name, exact: true }).click();
     }
     await state.locator('.owner-nav').waitFor();

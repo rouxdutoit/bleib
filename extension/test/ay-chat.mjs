@@ -33,9 +33,9 @@ export async function expectSeparateChatOverlays(page) {
   assert.deepEqual(issues, []);
 }
 
-export async function expectTopRight(page, selector, width) {
+export async function expectTopCentre(page, selector, width) {
   const box = await page.locator(selector).boundingBox();
-  assert.ok(box && box.y >= 0 && box.y <= 12.5 && Math.abs(width - box.x - box.width - 12) < 0.5, JSON.stringify(box));
+  assert.ok(box && box.y >= 0 && box.y <= 12.5 && Math.abs(width - 2 * box.x - box.width) < 1, JSON.stringify(box));
 }
 
 export async function expectAYBadge(context, ai) {
@@ -72,7 +72,7 @@ export async function checkAYTells({ context, ai, editor, id, width, output, t }
       throw new Error(`${id}: save ${index + 1} did not merge (${await ai.locator('aside:visible').allTextContents()})`, { cause: error });
     });
   }
-  await expectTopRight(ai, '.chat-tells > .bleib-card', width);
+  await expectTopCentre(ai, '.chat-tells > .bleib-card', width);
   await ai.screenshot({ path: join(output, 'moments', id + '-three-saved.png') });
   const worker = context.serviceWorkers()[0];
   await expectAYBadge(context, ai);
@@ -98,7 +98,7 @@ export async function checkAYTells({ context, ai, editor, id, width, output, t }
   const arrived = ai.getByRole('heading', { name: arrival });
   await arrived.waitFor();
   await expectAYBadge(context, ai);
-  await expectTopRight(ai, '.chat-tells > .bleib-card', width);
+  await expectTopCentre(ai, '.chat-tells > .bleib-card', width);
   await ai.screenshot({ path: join(output, 'moments', id + '-export-arrived.png') });
   await ai.waitForTimeout(4900);
   await tells.hover();
