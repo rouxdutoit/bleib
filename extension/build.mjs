@@ -34,7 +34,7 @@ async function browser(target, folder, fixtureOrigin = '') {
     default_locale: 'en',
     description: '__MSG_extensionDescription__',
     permissions: ['storage', 'scripting', 'unlimitedStorage', 'downloads', ...(target === 'chrome' ? ['alarms'] : [])],
-    ...(fixtureOrigin ? { host_permissions: matches } : {}),
+    ...(fixtureOrigin ? { host_permissions: process.env.BLEIB_TEST_PASSKEY_RP === '1' ? [...matches, installationSite] : matches } : {}),
     optional_host_permissions: fixtureOrigin ? [installationSite] : [...matches, installationSite],
     optional_permissions: ['nativeMessaging', ...(target === 'chrome' ? ['clipboardRead'] : [])],
     incognito: 'not_allowed',

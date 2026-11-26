@@ -235,7 +235,7 @@ test('quiet filling preserves a multiline draft and Undo refuses to overwrite la
   assert.equal(editor.value, original);
 });
 
-test('production manifests keep the three site grants and optional native messaging', async () => {
+test('production manifests scope the AI site grants and the optional passkey host', async () => {
   const proofSignature = (await readFile(new URL('../node_modules/argon2-browser/dist/argon2-simd.wasm', import.meta.url)))
     .subarray(0, 48).toString('base64');
   for (const browser of ['chrome', 'firefox']) {
@@ -245,7 +245,7 @@ test('production manifests keep the three site grants and optional native messag
     assert.doesNotMatch(manifest.description, /chrome/iu);
     assert.equal(manifest.update_url, undefined);
     assert.equal(manifest.host_permissions, undefined);
-    assert.deepEqual(manifest.optional_host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
+    assert.deepEqual(manifest.optional_host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://bleib.dev/*']);
     assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', ...(browser === 'chrome' ? ['alarms'] : [])]);
     assert.equal(manifest.description, '__MSG_extensionDescription__');
     assert.deepEqual(manifest.optional_permissions, ['nativeMessaging', ...(browser === 'chrome' ? ['clipboardRead'] : [])]);
@@ -748,7 +748,7 @@ test('design tokens are defined and their generated reference is current', async
 
 test('passkey assertions verify the pinned key, challenge, origin, RP and user verification', async () => {
   const { outputFiles } = await build({ entryPoints: [new URL('../src/passkey-proof.ts', import.meta.url).pathname],
-    bundle: true, platform: 'node', format: 'esm', write: false });
+    bundle: true, platform: 'node', format: 'esm', define: { FIREFOX: 'false' }, write: false });
   const { verifyAssertion } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
   const origin = 'chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
   const originalLocation = globalThis.location;
@@ -758,10 +758,10 @@ test('passkey assertions verify the pinned key, challenge, origin, RP and user v
     const { privateKey, publicKey } = await crypto.subtle.generateKey({
       name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]),
     }, true, ['sign', 'verify']);
-    const key = { id: 'credential', algorithm: -257, evaluation: new Array(32).fill(0),
+    const key = { id: 'credential', rpId: 'bleib.dev', algorithm: -257, evaluation: new Array(32).fill(0),
       publicKey: [...new Uint8Array(await crypto.subtle.exportKey('spki', publicKey))] };
     const challenge = crypto.getRandomValues(new Uint8Array(32));
-    const rp = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(origin)));
+    const rp = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(key.rpId)));
     const clientData = encoder.encode(JSON.stringify({ type: 'webauthn.get', origin,
       challenge: Buffer.from(challenge).toString('base64url') }));
     const data = new Uint8Array(37);
@@ -773,7 +773,7 @@ test('passkey assertions verify the pinned key, challenge, origin, RP and user v
     const proof = { id: key.id, clientData: [...clientData], authenticatorData: [...data], signature, prf: new Array(32).fill(9) };
     assert.deepEqual([...await verifyAssertion(key, challenge, proof)], proof.prf);
     await assert.rejects(verifyAssertion(key, new Uint8Array(32), proof), /passkey_failed/u);
-    const otherOrigin = [...encoder.encode(JSON.stringify({ type: 'webauthn.get', origin: 'https://example.test',
+    const otherOrigin = [...encoder.encode(JSON.stringify({ type: 'webauthn.get', origin: 'https://bleib.dev',
       challenge: Buffer.from(challenge).toString('base64url') }))];
     await assert.rejects(verifyAssertion(key, challenge, { ...proof, clientData: otherOrigin }), /passkey_failed/u);
     await assert.rejects(verifyAssertion(key, challenge, { ...proof, authenticatorData: [data[0] ^ 1, ...data.slice(1)] }), /passkey_failed/u);
@@ -781,6 +781,7 @@ test('passkey assertions verify the pinned key, challenge, origin, RP and user v
     await assert.rejects(verifyAssertion(key, challenge, { ...proof, authenticatorData: [...data] }), /passkey_failed/u);
     await assert.rejects(verifyAssertion(key, challenge, { ...proof, signature: [signature[0] ^ 1, ...signature.slice(1)] }), /passkey_failed/u);
     await assert.rejects(verifyAssertion(key, challenge, { ...proof, prf: proof.prf.slice(1) }), /passkey_failed/u);
+    await assert.rejects(verifyAssertion(key, challenge, { ...proof, prf: undefined }), /passkey_failed/u);
   } finally {
     if (originalLocation === undefined) delete globalThis.location;
     else globalThis.location = originalLocation;

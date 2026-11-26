@@ -15,6 +15,11 @@ export function passkeyOrigin() {
 export const passkeyRp = (key: RegisteredPasskey) => key.rpId ?? location.origin;
 
 export async function requestPasskeyPermission() {
-  try { return await chrome.permissions.request({ origins: [originPermission] }); }
+  const permission = { origins: [originPermission] };
+  try {
+    // A continuation can reuse an existing grant after a hardware prompt consumes activation.
+    if (navigator.userActivation?.isActive === false) return await chrome.permissions.contains(permission);
+    return await chrome.permissions.request(permission);
+  }
   catch { return false; }
 }
