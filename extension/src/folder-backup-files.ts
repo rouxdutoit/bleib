@@ -24,6 +24,30 @@ export async function rotateFolder(folder: Folder, persist: (next: Folder) => Pr
   }
 }
 
+async function matchesBackup(file: File, original: Uint8Array, active: () => boolean) {
+  if (file.size !== original.length) return false;
+  const reader = file.stream().getReader();
+  let offset = 0;
+  let complete = false;
+  try {
+    while (active()) {
+      const { done, value } = await reader.read();
+      if (done) {
+        complete = true;
+        return offset === original.length;
+      }
+      if (offset + value.length > original.length || !value.every((byte, index) => byte === original[offset + index])) {
+        return false;
+      }
+      offset += value.length;
+    }
+    return false;
+  } finally {
+    if (!complete) await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
 export async function verifiedFolderWrite(folder: Folder, bytes: Uint8Array<ArrayBuffer>, revision: number,
   now: number, persist: (next: Folder) => Promise<void>, active: () => boolean) {
   if (!active()) return false;
@@ -44,8 +68,7 @@ export async function verifiedFolderWrite(folder: Folder, bytes: Uint8Array<Arra
       await writer.abort().catch(() => {});
       throw error;
     }
-    const file = await handle.getFile();
-    if (file.size !== bytes.length || !new Uint8Array(await file.arrayBuffer()).every((byte, index) => byte === bytes[index])) {
+    if (!await matchesBackup(await handle.getFile(), bytes, active)) {
       throw new Error('Backup read-back mismatch');
     }
     if (!active()) throw new DOMException('', 'AbortError');

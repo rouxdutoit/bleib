@@ -110,11 +110,17 @@ function directoryFixture() {
       async getFileHandle(name) {
         files.set(name, Uint8Array.of());
         return {
-          getFile: async () => new File([files.get(name)], name),
+          getFile: async () => {
+            const file = new File([files.get(name)], name);
+            file.arrayBuffer = () => { throw new Error('Verification must read the backup in chunks'); };
+            return file;
+          },
           createWritable: async () => ({
             write: async bytes => {
               if (failure === 'space') throw new DOMException('', 'QuotaExceededError');
-              files.set(name, failure === 'corrupt' ? Uint8Array.of(1, 2, 4) : bytes.slice());
+              const copy = bytes.slice();
+              if (failure === 'corrupt') copy[copy.length - 1] ^= 1;
+              files.set(name, copy);
             },
             close: async () => {}, abort: async () => {},
           }),
@@ -143,7 +149,8 @@ test('folder keeps five verified encrypted copies and leaves untracked files alo
 
 test('folder permission, quota, and bad read-back leave the last verified version alone', async () => {
   const { folder, files, fail } = directoryFixture();
-  const save = revision => verifiedFolderWrite(folder, Uint8Array.of(1, 2, 3), revision, Date.now(), async () => {}, () => true);
+  const archive = new Uint8Array(192 * 1024).fill(17);
+  const save = revision => verifiedFolderWrite(folder, archive, revision, Date.now(), async () => {}, () => true);
   await save(1);
   for (const [mode, name] of [['permission', 'NotAllowedError'], ['space', 'QuotaExceededError'], ['corrupt', 'Error']]) {
     fail(mode);
