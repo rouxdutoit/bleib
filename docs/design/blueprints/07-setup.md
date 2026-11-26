@@ -6,7 +6,7 @@ Use the macOS Setup Assistant’s fixed window, top-aligned content and trailing
 
 ## Anatomy
 
-Use the 448 × 400 px desktop assistant with a stable footer. Other Options and Back sit leading where needed. The primary remains 216 × 44 px at the trailing edge. On compact or short screens the window fits the viewport and its contents remain scrollable. The mark and page title share a leading line with the text. On initial load the assistant leaves focus on the document. Tab reaches the native controls in reading order.
+Use the 448 × 400 px desktop assistant with a stable footer. Other Options and Back sit leading where needed. The primary remains 208 × 44 px at the trailing edge. On compact or short screens the window fits the viewport and its contents remain scrollable. The mark and page title share a leading line with the text. On initial load the assistant leaves focus on the document. Tab reaches the native controls in reading order.
 
 | Step | Content |
 | --- | --- |
