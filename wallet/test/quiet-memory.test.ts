@@ -413,6 +413,8 @@ it('reuses chat capture for owner drafts and keeps confirmation and undo scoped'
   expect(first).toMatchObject({ state: 'saved' });
   expect(replacement).toMatchObject({ state: 'saved' });
   if (first.state !== 'saved' || replacement.state !== 'saved') return;
+  expect(first).not.toHaveProperty('replaced');
+  expect(replacement).toMatchObject({ replaced: { id: first.id, text: 'Ich bevorzuge einen Gangplatz.' } });
   expect(await wallet.entries()).toMatchObject([{ id: replacement.id }]);
   expect(await ipc({ action: 'undo-save', credential, site: 'chatgpt', id: replacement.id })).toMatchObject({ state: 'stale' });
   expect(await wallet.undoOwnerCapture(replacement.id)).toEqual({ state: 'undone' });

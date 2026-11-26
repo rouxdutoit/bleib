@@ -948,6 +948,8 @@ export class WalletCore {
     const previous = !ownerOnly && captureSlot && [...store.entries.values()].find(entry =>
       replacementSlot(entry) === captureSlot && !entry.supersededBy && entry.automaticCapture &&
       (entry.captureAgentId === captureBy || captureBy === 'owner') && entry.version === 1 && !entry.sensitive && !entry.ownerOnly);
+    const replaced = captureBy === 'owner' && previous
+      ? { id: previous.id, text: splitMarkdown(await store.readEntry(previous)).body } : undefined;
     const markdown = formatMemory(content, { source: { origin: captureBy === 'owner' ? 'user' : 'chat', basis: 'provided', at: time } },
       { id, title: proposalTitle({ content } as Proposal), kind: assessment.kind,
         sensitive: ownerOnly, updated: time, created: time });
@@ -956,7 +958,7 @@ export class WalletCore {
     await store.commit({ entries: [entry, ...(previous ? [{ ...previous, supersededBy: id }] : [])],
       memoryChanges: [{ id: randomUUID(), time, action: previous ? 'superseded' : 'saved', entry: { id, version: 1 },
         ...(previous ? { previous: { id: previous.id, version: previous.version } } : {}) }] });
-    return { state: 'saved' as const, id, kind: assessment.kind };
+    return { state: 'saved' as const, id, kind: assessment.kind, ...(replaced && { replaced }) };
   }
 
   private captureFact(store: Store, captureBy: string, note: string, ticket?: string) {
