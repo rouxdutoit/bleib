@@ -94,6 +94,7 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('disconnect-browsers') }),
   z.strictObject({ action: z.literal('receipts'), id: receiptId.optional(), agent: receiptId.optional(), memory: id.optional(), kind: kindSchema.optional(), offset }),
   z.strictObject({ action: z.literal('receipt-sources') }),
+  z.strictObject({ action: z.literal('receipt-memory-sources') }),
   z.strictObject({ action: z.literal('summary') }),
   z.strictObject({ action: z.literal('memory-changes'), offset }),
   z.strictObject({ action: z.literal('verify-receipts') }),
@@ -191,6 +192,7 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
       const receipts = await wallet.receipts(undefined, allowed);
       return [...new Map(receipts.map(item => [item.agent_id, item.agent])).entries()];
     }
+    case 'receipt-memory-sources': return wallet.receiptMemorySources(allowed);
     case 'memory-changes': return page(await wallet.memoryChanges(allowed), cmd.offset);
     case 'verify-receipts': return wallet.verifyReceipts(allowed);
     default: if (desktopActions) return desktopActions(fresh); else throw new UserError('This action is unavailable.');

@@ -877,7 +877,7 @@ async function dailyMoments(owner, locale) {
   }
 }
 
-async function startDailyFixture(page, locale) {
+async function prepareDailyFixture(page, locale) {
   const t = (en, de) => locale === 'de-DE' ? de : en;
   await byName(page, t('Skip', 'Überspringen')).click();
   await page.getByRole('navigation').waitFor();
@@ -889,6 +889,10 @@ async function startDailyFixture(page, locale) {
   await options.close();
   const seed = await command(page, { action: 'new-memory', body: t('I am vegetarian', 'Ich esse vegan'), sensitive: false });
   assert.equal(seed.state, 'owner_ok');
+}
+
+async function startDailyFixture(page, locale) {
+  await prepareDailyFixture(page, locale);
   await dailyMoments(page, locale);
 }
 
@@ -1031,6 +1035,37 @@ async function reviewFixture(page, locale) {
   flows++;
 }
 
+async function activityFixture(page, locale) {
+  const t = (en, german) => locale === 'de-DE' ? german : en;
+  await prepareDailyFixture(page, locale);
+  await command(page, { action: 'new-memory', body: t('I prefer aisle seats', 'Ich bevorzuge einen Gangplatz'), sensitive: false });
+  for (const site of ['chatgpt', 'claude']) {
+    const ai = await context.newPage();
+    await ai.goto(origin + fixturePaths[site].chat + '?memoryOff=1');
+    await ai.bringToFront();
+    await ai.locator('aside > button').waitFor();
+    const editor = ai.getByRole('textbox', { name: 'Message' });
+    await editor.pressSequentially(t('Plan a weekend in Lisbon', 'Plane ein Wochenende in Lissabon'));
+    await byName(ai, t('Add just this once', 'Einmal hinzufügen')).press('Enter');
+    await ai.getByRole('heading', { name: t('Added', 'Hinzugefügt'), exact: true }).waitFor();
+    await ai.close();
+  }
+  await page.bringToFront();
+  await page.locator('[data-owner-route="receipts"]').click();
+  const inspector = page.locator('.activity-inspector');
+  await inspector.locator('.receipt-card').waitFor();
+  assert.equal(await inspector.locator('.split-list .memory-choice').count(), 2);
+  await capture(page, locale, 'activity-by-ai');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole('radio', { name: t('By memory', 'Nach Erinnerung'), exact: true }).check();
+  const fact = inspector.locator('.split-list .memory-choice').filter({ hasText: t('I am vegetarian', 'Ich esse vegan') });
+  await fact.click();
+  await inspector.locator('.receipt-card').waitFor();
+  assert.equal(await inspector.locator('.split-list .memory-choice').count(), 2);
+  await capture(page, locale, 'activity-by-memory');
+  flows++;
+}
+
 async function importEdges(owner) {
   for (const [site, mode] of [['chatgpt', 'slow'], ['claude', 'occupied'], ['gemini', 'signed-out']]) {
     await owner.goto(base + '/owner.html?fixture-edge=' + mode + '#bring');
@@ -1079,8 +1114,8 @@ try {
     context.setDefaultTimeout(10_000);
     await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     const page = await openOwner(locale);
-    if (axOwner && ['1', '2', '3', '6'].includes(axOwner)) {
-      await ({ 1: ownerFrameFixture, 2: libraryFixture, 3: reviewFixture, 6: lockFixture }[axOwner])(page, locale);
+    if (axOwner && ['1', '2', '3', '4', '6'].includes(axOwner)) {
+      await ({ 1: ownerFrameFixture, 2: libraryFixture, 3: reviewFixture, 4: activityFixture, 6: lockFixture }[axOwner])(page, locale);
       await branded.close();
       branded = context = undefined;
       continue;

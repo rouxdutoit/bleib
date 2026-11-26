@@ -1821,4 +1821,22 @@ export class WalletCore {
       return [receipt];
     }, authorize);
   }
+
+  receiptMemorySources(authorize?: OwnerGuard) {
+    return this.owner(store => {
+      const sources = new Map<string, { id: string; title?: string; kind: Kind }>();
+      for (const receipt of [...store.receipts.values()].reverse()) {
+        const facts = /^(?:About me|Über mich): /u.test(receipt.content) ? browserFactParts(receipt.content) : receipt.content.split('\n');
+        receipt.entries.forEach(({ id }, index) => {
+          if (sources.has(id)) return;
+          const entry = store.entries.get(id);
+          const kind = entry?.kind ?? receipt.kinds[index];
+          if (!kind) return;
+          const original = facts.length === receipt.entries.length ? facts[index]?.trim().slice(0, 120) : undefined;
+          sources.set(id, { id, kind, title: entry && !entry.supersededBy ? entry.title : original });
+        });
+      }
+      return [...sources.values()];
+    }, authorize);
+  }
 }

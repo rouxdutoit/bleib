@@ -1,4 +1,4 @@
-import { drawTick, materialSymbol, type SymbolName } from './icons';
+import { drawTick, materialSymbol, sidebarGlyph, type SymbolName } from './icons';
 import { bleibCard } from './bleib-card';
 import { button, element } from './elements';
 
@@ -131,7 +131,14 @@ export function ownerFrame(app: HTMLElement, navigation: HTMLElement, content: H
 export function ownerToolbar(title: string, navigation: HTMLElement, back?: { label: string; run(): void | Promise<void> }) {
   const bar = element('header', '', 'owner-toolbar');
   const compact = element('nav', '', 'compact-owner-menu');
-  compact.setAttribute('aria-label', navigation.querySelector('button')?.getAttribute('aria-label') ?? title);
+  const control = navigation.querySelector('button');
+  compact.setAttribute('aria-label', control?.getAttribute('aria-label') ?? title);
+  if (control) {
+    const icon = sidebarGlyph();
+    icon.classList.add('button-icon');
+    control.dataset.ui = 'icon-button';
+    control.replaceChildren(icon);
+  }
   compact.append(navigation);
   bar.append(compact, detailHeading(title, back));
   return bar;

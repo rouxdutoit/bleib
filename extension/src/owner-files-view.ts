@@ -6,8 +6,12 @@ import type { Wallet } from '../../wallet/src/wallet';
 import { actions, button, element } from './ui/elements';
 import { factLabel } from './fact-labels';
 import { dialog, doneAction, kindLabel, kindPill, paginate, type OwnerView, type Page } from './owner-controls';
-import { radioGroup, alert, description, symbolPill } from './ui/forms';
-import { ownerIcon, providerIcon } from './ui/layout';
+import { radioGroup, alert, searchField, symbolPill } from './ui/forms';
+import { formGroup, ownerIcon, providerIcon, textPair } from './ui/layout';
+import { menuButton } from './ui/menu';
+import { reviewQueue } from './ui/review-queue';
+import { cardPills, pillRemove } from './ui/bleib-card';
+import { relevance } from '../../wallet/src/local-memory';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { kindLabels } from './owner-copy';
 import { providers } from './providers';
@@ -39,12 +43,31 @@ export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: st
   }
   const result = await ownerCall({ action: 'summary' });
   if (!view.report(result)) return;
-  const toolbar = actions(exportButton(view, 'export-receipts', copy.exportReceipts, copy.exported, vault),
-    doneAction(view, copy.verify, copy.verified, () => ownerCall({ action: 'verify-receipts' })));
-  toolbar.classList.add('receipt-tools');
-  stage.append(weeklyWidget(view, result.value as Summary), toolbar);
+  const more = menuButton(view.language === 'de' ? 'Mehr' : 'More', [
+    { label: copy.exportReceipts, run: () => openReceiptExport(view, vault) },
+    { label: copy.verify, run: async () => {
+      const result = await ownerCall({ action: 'verify-receipts' });
+      if (view.report(result)) view.banner(copy.verified);
+    } },
+  ], view.language === 'de' ? 'Mehr' : 'More', 'form');
+  stage.querySelector('.owner-toolbar')?.append(more.root);
+  stage.append(weeklyWidget(view, result.value as Summary));
   await receiptList(view, memory);
   await changeHistory(view);
+}
+
+async function openReceiptExport(view: OwnerView, vault?: VaultStatus) {
+  const { copy } = view;
+  if (desktop) {
+    if (view.report(await ownerMessage({ action: 'owner-file', file: 'export-receipts', language: view.language }))) view.banner(copy.exported);
+    return;
+  }
+  dialog(view, copy.exportReceipts, shell => {
+    const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
+    const feedback = alert();
+    const save = doneAction(view, copy.exportReceipts, copy.exported, () => downloadFile('export-receipts', view.language, proof.run), feedback);
+    return { body: [...proof.controls, feedback], primary: save };
+  });
 }
 
 function weeklyWidget({ copy }: OwnerView, summary: Summary) {
@@ -74,49 +97,114 @@ async function changeHistory(view: OwnerView) {
   });
 }
 
-async function receiptList(view: OwnerView, memory?: string) {
-  const { stage, copy } = view;
+type MemorySource = { id: string; title?: string; kind: Kind };
+
+async function receiptList(view: OwnerView, initialMemory?: string) {
+  const { stage, copy, language } = view;
+  const t = (en: string, de: string) => language === 'de' ? de : en;
   const sources = await ownerCall({ action: 'receipt-sources' });
-  if (!view.report(sources)) return;
-  const ai = radioGroup(copy.who, 'receipt-ai', [['', copy.anyAI], ...(sources.value as [string, string][])], true);
-  const kinds = (Object.keys(kindLabels) as (keyof typeof kindLabels)[]).filter(kind => kind !== 'travel' && kind !== 'food');
-  const category = radioGroup(copy.kind, 'receipt-kind', [['', copy.anyKind], ...kinds.map(kind => [kind, kindLabel(view, kind)] as [string, string])]);
-  const details = element('details', '', 'filter-categories');
-  const summary = element('summary', copy.anyKind);
-  details.append(summary, category);
+  if (!stage.isConnected || !view.report(sources)) return;
+  const scope = radioGroup(t('Show activity', 'Aktivität anzeigen'), 'activity-scope', [
+    ['ai', t('By AI', 'Nach KI')], ['memory', t('By memory', 'Nach Erinnerung')],
+  ], true);
+  if (initialMemory) scope.querySelector<HTMLInputElement>('input[value=memory]')!.checked = true;
   const filters = element('div', '', 'receipt-filters');
-  const output = element('div');
-  if (memory) {
-    const entry = await ownerCall({ action: 'memory-detail', id: memory });
-    const title = (entry.value as { title?: string } | undefined)?.title;
-    if (title) {
-      const remove = button(view.language === 'de' ? 'Alle Erinnerungen' : 'All memories', async () => {
+  const queue = reviewQueue(t('Receipts', 'Belege'), t('Receipt details', 'Details zum Beleg'), t('Back to receipts', 'Zurück zu den Belegen'), copy.receiptEmpty);
+  queue.root.classList.add('activity-inspector');
+  const search = searchField(t('Search memories', 'Erinnerungen suchen'), 120, t('Clear search', 'Suche leeren'));
+  const more = button(copy.more, () => refresh(true));
+  more.hidden = true;
+  const switchers = element('div', '', 'activity-switchers');
+  filters.append(scope, switchers);
+  stage.append(filters, queue.root, more);
+  let agent: string | undefined;
+  let kind: Kind | undefined;
+  let memory = initialMemory;
+  let memorySources: MemorySource[] | undefined;
+  let revision = 0;
+  let next: number | null = null;
+  let receipts: Receipt[] = [];
+  const onMemory = () => scope.querySelector<HTMLInputElement>('input:checked')?.value === 'memory';
+
+  function currentFilters() {
+    if (onMemory()) {
+      const source = memorySources?.find(item => item.id === memory);
+      const selected = source ? symbolPill(source.title ?? kindLabel(view, source.kind)) : undefined;
+      if (selected) pillRemove(selected, t('Clear memory filter', 'Erinnerungsfilter löschen'), async () => {
         memory = undefined;
         if (!desktop) history.replaceState(null, '', '#receipts');
-        constraint.remove();
-        await filter();
+        await refresh();
+        search.control.focus();
       });
-      const constraint = actions(symbolPill(title), remove);
-      stage.append(constraint);
+      switchers.replaceChildren(search.root, ...(selected ? [cardPills(selected)] : []));
+      return;
+    }
+    const kinds = Object.keys(kindLabels).filter(value => value !== 'travel' && value !== 'food') as Kind[];
+    const selected = (sources.value as [string, string][]).find(([id]) => id === agent)?.[1];
+    const byAI = menuButton(selected ?? copy.anyAI, [
+      { label: copy.anyAI, checked: !agent, run: () => { agent = undefined; return refresh(); } },
+      ...(sources.value as [string, string][]).map(([id, name]) => ({ label: name, checked: id === agent,
+        run: () => { agent = id; return refresh(); } })),
+    ], copy.who + ' · ' + (selected ?? copy.anyAI), 'form');
+    const byKind = menuButton(kind ? kindLabel(view, kind) : copy.anyKind, [
+      { label: copy.anyKind, checked: !kind, run: () => { kind = undefined; return refresh(); } },
+      ...kinds.map(value => ({ label: kindLabel(view, value), checked: kind === value,
+        run: () => { kind = value; return refresh(); } })),
+    ], copy.kind + ' · ' + (kind ? kindLabel(view, kind) : copy.anyKind), 'form');
+    switchers.replaceChildren(byAI.root, byKind.root);
+  }
+
+  async function refresh(continuation = false) {
+    const version = ++revision;
+    if (onMemory() && !memorySources) {
+      const result = await ownerCall({ action: 'receipt-memory-sources' });
+      if (version !== revision || !stage.isConnected || !view.report(result)) return;
+      memorySources = result.value as MemorySource[];
+    }
+    if (!continuation) currentFilters();
+    if (onMemory() && !memory) {
+      more.hidden = true;
+      const query = search.control.value.trim().toLocaleLowerCase(language);
+      const items = (memorySources ?? []).filter(item => !query || (item.title ?? kindLabel(view, item.kind)).toLocaleLowerCase(language).includes(query) ||
+        relevance(query, item.title ?? '', item.kind));
+      queue.update(items.map(item => {
+        const title = item.title ?? kindLabel(view, item.kind);
+        const activate = async () => { memory = item.id; await refresh(); };
+        const open = button(t('Show receipts', 'Belege anzeigen'), activate);
+        const details = element('section', '', 'card');
+        details.append(element('h2', title), actions(open));
+        return { group: t('Memories with activity', 'Erinnerungen mit Aktivität'), title, view: details, activate, icon: () => ownerIcon('schedule') };
+      }));
+      return;
+    }
+    const result = await ownerCall({ action: 'receipts', offset: continuation ? next ?? 0 : 0,
+      ...(onMemory() ? { memory } : { agent, kind }) });
+    if (!stage.isConnected || version !== revision || !view.report(result)) return;
+    const page = result.value as Page<Receipt>;
+    receipts = continuation ? [...receipts, ...page.items] : page.items;
+    next = page.next;
+    more.hidden = next === null;
+    queue.update(receipts.map(receipt => ({
+      group: new Date(receipt.time).toLocaleDateString(language, { dateStyle: 'long' }),
+      title: receipt.agent, detail: [receipt.purpose, new Date(receipt.time).toLocaleTimeString(language, { timeStyle: 'short' })].filter(Boolean).join(' · '),
+      view: receiptCard(view, receipt), icon: () => providerIcon(receipt.agent, receipt.provider),
+    })));
+    if (!receipts.length && (agent || kind || memory)) {
+      queue.root.querySelector('.split-list')?.append(button(t('Clear filters', 'Filter zurücksetzen'), async () => {
+        agent = kind = memory = undefined;
+        await refresh();
+      }));
     }
   }
-  filters.append(ai, details);
-  stage.append(filters, output);
-  const filter = async () => {
-    const picked = category.querySelector<HTMLInputElement>(':checked');
-    const kind = (picked?.value || undefined) as Kind | undefined;
-    const agent = ai.querySelector<HTMLInputElement>(':checked')?.value || undefined;
-    summary.textContent = kind ? kindLabel(view, kind) : copy.anyKind;
-    const list = element('div', '', 'stack receipt-list');
-    const more = element('div');
-    output.replaceChildren(list, more);
-    await paginate<Receipt>(view, more, offset => ({ action: 'receipts', offset, kind, agent, memory }), items => {
-      if (!items.length) list.append(element('p', kind || agent || memory ? copy.noMatchingReceipts : copy.receiptEmpty, 'card'));
-      for (const item of items) list.append(receiptCard(view, item));
-    });
-  };
-  filters.addEventListener('change', () => { void filter(); });
-  await filter();
+  scope.addEventListener('change', () => { void refresh(); });
+  search.control.addEventListener('input', () => { memory = undefined; void refresh(); });
+  stage.addEventListener('keydown', event => {
+    if (onMemory() && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      search.control.focus();
+    }
+  });
+  await refresh();
 }
 
 const aboutMe = /^(?:About me|Über mich): /u;
@@ -165,8 +253,11 @@ function receiptCard(view: OwnerView, entry: Receipt) {
   const label = element('h3', '');
   label.append(ownerIcon('lock'), document.createTextNode(copy.stayed));
   withheld.append(label, stayed);
-  card.append(head, description([[copy.where, where], [copy.when, date], [copy.why, entry.purpose]]),
-    ...(entry.content ? [element('h3', copy.shared)] : []), ...sharedDetails(view, entry), withheld,
+  const fields = formGroup(copy.receipts, ([[copy.where, where], [copy.when, date], [copy.why, entry.purpose]] as const)
+    .map(([label, value]) => [textPair(label), element('span', value, 'secondary')]));
+  const disclosed = entry.browser_site ? language === 'de' ? 'In deinen Entwurf eingefügt' : 'Added to your draft' : copy.shared;
+  card.append(head, fields,
+    ...(entry.content ? [element('h3', disclosed)] : []), ...sharedDetails(view, entry), withheld,
     ...(entry.skipped?.length ? [element('p', copy.omitted, 'secondary')] : []), fingerprint);
   return card;
 }

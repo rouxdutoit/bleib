@@ -784,16 +784,20 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .card-identity h2 { flex: 1; min-inline-size: 0; }
 
 .owner .weekly-widget {
-  padding: var(--space-4) var(--space-5) var(--space-4); gap: var(--space-2);
-  background: var(--tray); color: var(--ink);
+  padding: var(--space-4); gap: var(--space-1); inline-size: min(100%, var(--form-width));
+  background: var(--owner-group); color: var(--ink);
 }
-.owner .widget-heading { display: flex; align-items: center; gap: var(--space-2); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.owner .widget-heading { display: flex; align-items: center; gap: var(--space-2); font: var(--type-section-label); letter-spacing: var(--track-section-label); }
 .owner .weekly-total strong {
   font: var(--type-display-number); letter-spacing: var(--track-display-number);
   font-variant-numeric: tabular-nums; margin-inline-end: var(--space-1);
 }
-.owner .receipt-tools { justify-content: flex-end; gap: var(--space-1); }
 .owner .receipt-filters { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.activity-switchers { display: flex; align-items: center; flex-wrap: wrap; gap: var(--action-gap); }
+.activity-switchers .search-field { inline-size: min(100%, var(--memory-list-width)); }
+.activity-inspector .receipt-card .group-rows .secondary { min-inline-size: 0; text-align: end; }
+.activity-inspector .receipt-card { gap: var(--section-gap); }
+.activity-inspector .receipt-disclosure summary { min-block-size: var(--target-accessory); }
 .filter-pills { display: flex; flex-wrap: wrap; gap: var(--space-1); min-inline-size: 0; padding: 0; margin: 0; border: 0; }
 .filter-pills legend { padding: 0; margin-block-end: var(--space-1); font: var(--type-footnote); letter-spacing: var(--track-footnote); font-weight: var(--weight-semibold); color: var(--muted); }
 .filter-pill { display: grid; align-items: center; position: relative; min-inline-size: var(--target); max-inline-size: 100%; }
@@ -1412,6 +1416,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 .owner-window .owner-nav .nav-item[aria-current="page"] { background: var(--selection-fill); color: var(--selection-ink); }
 .compact-owner-menu { display: none; }
+.compact-owner-menu .menu-trigger { inline-size: var(--button-height); padding-inline: 0; }
 .owner .owner-window .grouped-list .group-rows { background: var(--owner-group); }
 .owner .pane-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
 .detail-heading { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--target); }

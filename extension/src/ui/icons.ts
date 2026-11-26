@@ -296,6 +296,12 @@ export function closeGlyph() {
   return image;
 }
 
+export function sidebarGlyph() {
+  const { image, path } = svg('0 0 24 24', 'M3 6h18v12H3z M9 6v12');
+  path.classList.add('button-stroke');
+  return image;
+}
+
 export function plusGlyph() {
   const { image } = svg('0 0 24 24', 'M5 12h14M12 5v14');
   image.classList.add('button-stroke');

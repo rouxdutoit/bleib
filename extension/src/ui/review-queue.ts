@@ -3,7 +3,8 @@ import { chevron, emptyState, listRows, rowContent, rowList, textPair } from './
 import { splitView } from './split-view';
 import { ownerSymbol } from './owner-symbols';
 
-export type QueueItem = { group: string; title: string; detail?: string; view: HTMLElement; icon?: () => HTMLElement | SVGSVGElement };
+export type QueueItem = { group: string; title: string; detail?: string; view: HTMLElement;
+  icon?: () => HTMLElement | SVGSVGElement; activate?: () => void | Promise<void> };
 
 export function reviewQueue(label: string, details: string, backLabel: string, empty: string) {
   const split = splitView(label, details);
@@ -58,7 +59,8 @@ export function reviewQueue(label: string, details: string, backLabel: string, e
         list.append(rowList(item.group, group));
       }
       const index = rows.length;
-      const row = rowContent(button('', () => open(index)), item.icon?.() ?? ownerSymbol('review'), textPair(item.title, item.detail));
+      const row = rowContent(button('', () => item.activate ? item.activate() : open(index)),
+        item.icon?.() ?? ownerSymbol('review'), textPair(item.title, item.detail));
       row.classList.add('memory-choice');
       row.setAttribute('aria-pressed', 'false');
       row.tabIndex = index === 0 ? 0 : -1;
