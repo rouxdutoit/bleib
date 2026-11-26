@@ -244,3 +244,31 @@ The isolated 4× low-end run measured 498 ms for first run and 158 ms for the ca
 Type checking, wallet lint and the generated token documentation check passed. Axe reported zero violations.
 
 In Chrome Stable the slowest composer card appeared in 140.5 ms and the longest insertion took 17 ms across 24 fixture combinations. Composer layout shift was zero. The popup was 344 px wide in every native combination.
+
+## Run AT · Settings, draft warning and passkey display
+
+The Settings overview leads to six grouped detail panes. Branded Chrome checks the Settings browser title and sidebar selection, the visible back control and browser Back, focus on entry and return, and the absence of inline disclosures. Automatic backup shows its verified status, folder name and last run while the wallet is open. The offline fixture checks a verified encrypted write, pause, a cancelled folder picker and switching automatic backup off. The locked-wallet test rejects folder status. Back Up Now and Save Recovery Kit use the existing export proof. Restore from Backup explains the existing protected restore flow in a fresh bleib profile.
+
+The draft warning keeps Replace with placeholder and Send anyway on one row at desktop sizes in English and German, with Not a secret as a text action below. The 24 Chrome provider combinations check that the card avoids the draft and Send button, preserves focus and lets the person undo a replacement. The renderer measures layout shift, card display time and insertion time.
+
+Each of four Chrome Stable 158.0.8127.88 profiles had one resident passkey in its virtual authenticator. All four showed zero passkeys in `chrome://password-manager/passwords`. The virtual device confirmed the extension RP ID and enrolment supplied the localized account label. The Chrome Password Manager screenshots cannot show how a passkey stored by a real platform manager would be labelled. The [passkey study](../../../docs/research/passkey-first-setup.md) records the evidence and the domain, permission and re-enrolment trade-offs. The production RP remains the extension origin.
+
+The [AT board](../../../extension/test/artifacts/phase07/at/index.html) pairs AT and AR captures. The [Chrome captures](../../../extension/test/artifacts/phase07/at/chrome/) include both languages and appearances at 1280 and 1440 px, the native 344 px popup, and the browser's passkey list. All 787 Chrome gate captures and 62 additional German smoke captures were visually reviewed. The [review sheets](../../../extension/test/artifacts/phase07/at/chrome-review/index.html) index the images.
+
+| Command | Result |
+| --- | --- |
+| `npm --prefix extension run test:chrome` | Chrome Stable 158.0.8127.88 passed four native install, passkey and popup combinations, 24 Settings checks and 19 onboarding workflows. 540 axe scans and 512 desktop design checks across the gate. |
+| `npm --prefix extension test` | 48 tests. |
+| `npm --prefix wallet test -- --maxWorkers=2 --testTimeout=25000 --hookTimeout=25000` | 181 tests in 19 files. |
+| `npm --prefix extension run test:browser -- en-US`, `-- de-DE` | 42 and 41 workflows, 259 axe scans and 244 desktop design checks per language. |
+| `npm --prefix extension run test:browser -- owner` | 16 workflows, 380 axe scans and 280 desktop design checks. |
+| `npm --prefix extension run test:tour -- en-US`, `-- de-DE` | Eight workflows, 220 axe scans and 220 desktop design checks per language. |
+| `npm --prefix extension run test:firefox`, `npm --prefix extension run test:tour -- firefox` | Six vault and three onboarding workflows, 28 provider checks, one isolated-world check, 40 axe scans and 16 desktop design checks. |
+| `npm --prefix extension run test:owner` | 51 cases, 218 axe scans and 144 desktop design checks. |
+| `npm --prefix wallet run test:browser` | Six desktop renderer workflows, 138 axe scans and 92 desktop design checks. |
+| `npm --prefix extension run test:design` | 48 desktop design checks and 72 axe and reflow checks. |
+| `npm --prefix extension run test:model` | One owner setup workflow and 51 score groups. Warm-up took 2.20 s. |
+
+Extension and wallet type checking, wallet lint and generated token verification passed. The suite runs completed 2,020 desktop design checks and 2,346 axe scans with zero violations. Across the Chrome provider fixtures the slowest card appeared in 152.6 ms, the slowest insertion took 85.1 ms, the slowest popup took 31.6 ms and composer layout shift was zero.
+
+The completed 4× low-end run measured 487 ms for first run, 159 ms for the card, 140.50 MiB of added idle memory with the worker running and 11.53 MiB after suspension. An earlier run measured 144.79 MiB with the worker running and exceeded the existing 150,000,000-byte gate. The threshold held for the isolated rerun.
