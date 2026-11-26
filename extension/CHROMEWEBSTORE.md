@@ -1,49 +1,50 @@
 # bleib on the Chrome Web Store
 
-Updated 26 November 2026. Package version 0.1.0.
+Updated 26 November 2026 for pilot version `0.9.0`. The English and German titles, short and detailed descriptions, and single-purpose statements are ready to copy from the [English listing](store/CHROME-EN.md) and [German listing](store/CHROME-DE.md). Choose **Productivity → Workflow & Planning**. Set English as the default locale and add German. [Chrome Web Store category guidance](https://developer.chrome.com/docs/webstore/best-practices).
 
-## Listing
+## Permission justifications
 
-**Name** bleib
-**Category** Productivity
-**Language** English and German
-**Single purpose** Save memories you choose on this device and add relevant details to drafts in ChatGPT, Claude and Gemini.
-**Short description (EN)** Your memory for ChatGPT, Claude and Gemini. Private, on your device, shared with your OK.
+| Manifest entry | Justification for the dashboard |
+| --- | --- |
+| `storage` | Keeps browser-local preferences, access choices, setup progress and temporary review state across extension pages. |
+| `scripting` | Registers draft controls only on supported AI sites the person allows and removes the registration when access is withdrawn. |
+| `unlimitedStorage` | Allows the encrypted wallet and its receipts to grow and restores larger wallets without the normal browser quota interrupting a write. |
+| `downloads` | Saves requested backup, recovery kit and export files, verifies that the setup downloads completed, and recognises a matching provider archive after the person starts that export. |
+| `alarms` | Checks whether an enabled Chrome folder backup is due. Only the unlocked wallet can write an encrypted backup to the chosen folder. |
+| `clipboardRead` (optional) | Reads text only when the person chooses **Paste answer** during import. Access is released after the read. |
+| `https://chatgpt.com/*` (optional) | Checks drafts on recognised ChatGPT chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the ChatGPT draft and helps the person navigate ChatGPT’s Memory and export controls. |
+| `https://claude.ai/*` (optional) | Checks drafts on recognised Claude chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the Claude draft and helps the person navigate Claude’s Memory and export controls. |
+| `https://gemini.google.com/*` (optional) | Checks drafts on recognised Gemini chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the Gemini draft and helps the person navigate Gemini’s Memory and export controls. |
 
-**Short description (DE)** Dein Gedächtnis für ChatGPT, Claude und Gemini. Privat auf deinem Gerät. Du entscheidest, was du teilst.
+**Remote code** Select **No**. The package contains its executable code, WebAssembly for local vault proof and the default on-device picker. Chrome opens provider pages for chat and user-requested import or provider settings.
 
-Save everyday preferences with Undo and review private details before keeping them. Choose what each AI can use and see a receipt for each share. Bring memories from a provider export or copy a provider's reply into bleib for local review. Save an encrypted backup and recovery kit to keep your memories when you move devices.
+## Privacy practices
 
-## Permissions
+**Privacy policy URL** [https://bleib.dev/privacy/app/](https://bleib.dev/privacy/app/). The German equivalent is [https://bleib.dev/de/datenschutz/app/](https://bleib.dev/de/datenschutz/app/).
 
-| Manifest entry | Type | Justification |
-| --- | --- | --- |
-| `storage` | Permission | Keeps local preferences, consent, the backup marker and temporary review state across extension pages and service-worker restarts. |
-| `scripting` | Permission | Registers draft controls only for supported sites the person has allowed. Removes a site from registration when access is withdrawn. |
-| `unlimitedStorage` | Permission | Lets the encrypted wallet and its receipts grow without a small extension-storage quota interrupting a save, backup, or restore. |
-| `downloads` | Permission | Saves explicitly requested backup, recovery and export files, verifies both setup downloads completed, and recognizes completed matching provider archives after the person requests an export. |
-| `clipboardRead` | Optional Chrome permission | Reads the text the person copied for an import when they click Paste answer. bleib releases access immediately after the read. |
-| `alarms` | Permission | Checks whether a configured encrypted folder backup is due while the wallet is unlocked. |
-| `https://chatgpt.com/*` | Optional host permission | Reads permitted drafts and inserts approved details into ChatGPT. A person can also use the import and Memory controls there. |
-| `https://claude.ai/*` | Optional host permission | Reads permitted drafts and inserts approved details into Claude. A person can also use the import and Memory controls there. |
-| `https://gemini.google.com/*` | Optional host permission | Reads permitted drafts and inserts approved details into Gemini. A person can also use the import and Memory controls there. |
+Disclose the following even when processing takes place on the device. [Chrome Web Store User Data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq).
 
-## Privacy and assets
+| Dashboard data type | Answer and scope |
+| --- | --- |
+| Personally identifiable information | Yes. Names, contact details or identifiers can appear in selected imports, memories and drafts. |
+| Health information | Yes. A person may type or import health details and choose to keep them. Sensitive sharing asks every time. |
+| Financial and payment information | Yes. Draft checks can recognise possible payment details. User-supplied files or memories can also contain them. |
+| Authentication information | Yes. The wallet processes unlock credentials locally, and draft checks can recognise likely passwords, API keys or tokens. |
+| Personal communications | Yes. Drafts and explicitly chosen imports can contain chat text and other communications. |
+| Location | Yes. Places or addresses can appear in memories, imports or drafts. bleib uses neither device geolocation nor location tracking. |
+| Web history | Yes. bleib checks the current supported AI destination and can record the source of an import or destination of a share. It does not request access to browser history. |
+| Website content | Yes. bleib handles the draft on AI sites the person enables and reads files or copied text the person explicitly imports. |
+| User activity | Yes. Draft edits and choices about suggestions are handled locally to support the wallet. bleib does not log keystrokes or track activity for analytics. |
 
-The encrypted wallet, private items, search and receipts stay on the device. The person can send a draft through their AI site and choose where to save their exports. Provider pages can read a detail once it is inserted in their composer. Draft access is opt-in for each site. The draft check runs in the browser. It keeps no detected values in the wallet, receipts, or logs. An explicit exception is remembered as a salted hash for the browser session. Optional folder backups write encrypted copies only to the folder the person chooses. The first disclosure to each AI and sensitive disclosures require a decision. bleib has no analytics or hosted wallet.
+- **Storage and processing.** Memories, review entries and receipts are encrypted in the browser. Draft checks and imports are processed on-device. The draft check does not store raw detected values. An explicit exception uses a salted hash for the browser session. Backup and export files go to the destination the person chooses.
+- **Sale and transfer.** bleib does not sell data or transfer it to advertisers, analytics services or a bleib server. The chosen AI provider can read permitted details as soon as bleib inserts them into its composer, before Send. The first share with each AI asks. Every sensitive or uncertain share asks. Automatic is an explicit choice and applies only to eligible everyday details. The provider may retain what it receives.
+- **Limited Use certification.** Confirm all three dashboard statements. Data use and any transfer are limited to the stated purpose. No sale or transfer outside approved use cases, no use or transfer for an unrelated purpose, and no use or transfer for creditworthiness or lending. [Privacy fields and certification](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy).
 
-Store artwork is the transparent bleib mark in `assets/128.png`. The 96 px art area is centred within the 128 px PNG. Toolbar artwork also includes a light-ink variant. Use the AU popup, memory list and import review captures, alongside Settings and the draft warning. Submission, listing and privacy-policy publication are separate release work. [Chrome Web Store image requirements](https://developer.chrome.com/docs/webstore/images).
+## Files to upload
 
-## Version history
+- **Package** Use `dist/store/bleib-0.9.0-chrome-web-store.zip`. The separate `chrome-pilot` archive is for unpacked installs.
+- **Store icon** Use the [128 × 128 PNG](assets/128.png). Its 96 px mark is centred on a transparent canvas.
+- **Screenshots and promo artwork** Use the [artwork directory](store/art/). Upload the five numbered PNGs for each matching locale. Upload `promo-small.png` and `promo-marquee.png` where the dashboard offers those fields. [Image requirements](https://developer.chrome.com/docs/webstore/images).
+- **Support** `hello@bleib.dev`. **Homepage** [bleib.dev](https://bleib.dev/).
 
-- 0.1.0 work in progress, Run AX. Use the site’s BleibCard for chat feedback, undo individual details from their pills, and open the committed receipt directly from a draft. Receipt details are available after a person asks to see them in the same permitted chat.
-- 0.1.0 work in progress, Run AV. Use the site’s switches and give Add a focused writing sheet for saving memories on the device.
-- 0.1.0 work in progress, Run AU. Polish provider access in the popup, scrolling through categories, and the import review title. Reduce working memory used by the extension.
-
-- 0.1.0 work in progress, Run AT. Open backup, privacy and other settings in their own panes. Keep draft warnings compact beside the draft.
-
-- 0.1.0 work in progress, Run AS. Localized the description and refined search, categories, and guided import. Use the provider’s own Copy command to bring an answer into bleib.
-
-- 0.1.0 work in progress, Run AR. Ask for AI sites separately, offer local draft checks and verified folder backups, and prefer a local authenticator for passkeys.
-
-- 0.1.0 work in progress, Run AQ. Fix the native popup layout and setup entry, refine everyday controls, and use the bleib mark throughout the extension.
+Follow the [release checklist](../docs/release-checklist.md) for signing, review and publication. See the [changelog](CHANGELOG.md) for version history.

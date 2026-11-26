@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+cd "$(git rev-parse --show-toplevel)"
+candidate=$(git rev-parse --verify "${1:-HEAD}^{commit}")
+version=$(git show "$candidate:extension/package.json" | node -p 'JSON.parse(require("node:fs").readFileSync(0)).version')
+out="extension/dist/store/bleib-$version-firefox-source.zip"
+mkdir -p "$(dirname "$out")"
+
+git archive --format=zip --output="$out" \
+  --add-virtual-file="README.md:Firefox build and review instructions are in extension/store/AMO-SOURCE.md. Source commit: $candidate" \
+  "$candidate" LICENSE LICENSE-APACHE \
+  extension/README.md extension/CHANGELOG.md extension/assets extension/picker extension/src \
+  extension/build.mjs extension/package.mjs extension/package.json extension/package-lock.json \
+  extension/tools/store-archives.py extension/store/AMO-SOURCE.md extension/store/AMO-EN.md extension/store/AMO-DE.md \
+  wallet/LICENSE wallet/src wallet/package.json wallet/package-lock.json
+
+printf '%s\n' "$out"
