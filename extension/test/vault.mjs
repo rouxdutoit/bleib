@@ -24,6 +24,7 @@ const origin = `http://127.0.0.1:${host.address().port}`;
 const phrase = 'synthetic browser vault passphrase';
 const unpacked = resolve(dir, 'dist/vault-chrome');
 const flags = ['--disable-gpu', '--disable-software-rasterizer', '--disable-background-networking'];
+const budgetOnly = process.argv.includes('--budget-only');
 let cases = 0;
 let scans = 0;
 let context;
@@ -106,7 +107,6 @@ async function scan(page) {
 }
 async function picture(page, locale, name) {
   if (!auditLayout) return;
-  const viewport = page.viewportSize();
   for (const [width, height] of reviewSizes) {
     await page.setViewportSize({ width, height });
     for (const colorScheme of ['light', 'dark']) {
@@ -140,7 +140,6 @@ async function picture(page, locale, name) {
         path: join(artifacts, `${locale}-${colorScheme}-${name}-${width}.png`) });
     }
   }
-  if (viewport) await page.setViewportSize(viewport);
 }
 
 async function download(page, name, path, controls = page) {
@@ -985,6 +984,12 @@ async function warmVault(browser, run) {
   assert.ok(first < 3000, `First run took ${first} ms to become usable`);
   const firstRun = await onboard(page, 'en-US');
   const receipt = await lowEndCard(browser, page, values => Object.assign(versions, values));
+  const measured = { firstRun, receipt, firstRunMilliseconds: first, ...versions };
+  if (budgetOnly) {
+    assert.equal(await page.evaluate(() => localStorage.getItem('bleib-smarter-suggestions')), null);
+    assert.equal(page.workers().some(worker => worker.url().endsWith('/picker-worker.js')), false);
+    return measured;
+  }
   await upgradePassphrase(page, firstRun.identity, receipt, false);
   await passkey(page, cdp);
   await upgradePassphrase(page, firstRun.identity, receipt, true);
@@ -993,7 +998,7 @@ async function warmVault(browser, run) {
   const desktopArchive = await browserArchive(page, firstRun.identity, receipt, run);
   assert.deepEqual(await page.evaluate(() => chrome.storage.sync.get()), {});
   assert.equal(await page.evaluate(async () => 'vaultUnlock' in await chrome.storage.local.get()), false);
-  return { firstRun, desktopArchive, receipt, firstRunMilliseconds: first, ...versions };
+  return { ...measured, desktopArchive };
 }
 
 async function plainMemory(run) {
@@ -1006,14 +1011,16 @@ async function plainMemory(run) {
   } finally { await browser.close(); }
 }
 
-try {
+async function verify() {
   await mkdir(artifacts, { recursive: true });
   execFileSync('npm', ['run', 'build'], { cwd: resolve(dir, '../wallet'), stdio: 'inherit' });
   execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: 'vault' }, stdio: 'inherit' });
   const argon2id4xMilliseconds = await calibrateKdf();
-  context = await launch(join(root, 'layout-audit'));
-  await warmVault(context, 'audit');
-  await context.close();
+  if (!budgetOnly) {
+    context = await launch(join(root, 'layout-audit'));
+    await warmVault(context, 'audit');
+    await context.close();
+  }
 
   // Keep DevTools screenshots and axe's injected scripts out of the measured renderer.
   // Each fresh browser below still runs the same setup, chat, proof and backup checks.
@@ -1047,6 +1054,10 @@ try {
   assert.ok(beforeSuspensionMiB * 1024 ** 2 < 150_000_000,
     `Median idle memory with the service worker running increased by ${beforeSuspensionMiB} MiB`);
   assert.ok(memory * 1024 ** 2 < 150_000_000, `Idle memory increased by ${memory} MiB`);
+  if (budgetOnly) {
+    console.log(JSON.stringify({ ...metrics, cases }, null, 2));
+    return;
+  }
 
   context = await launch(profile);
   const reopened = await context.newPage();
@@ -1102,6 +1113,10 @@ try {
   }
 
   console.log(JSON.stringify({ ...metrics, cases, scans, desktopDesignChecks: desktopChecksPassed() }, null, 2));
+}
+
+try {
+  await verify();
 } finally {
   await context?.close();
   host.closeAllConnections();
