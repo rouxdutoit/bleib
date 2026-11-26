@@ -1226,10 +1226,9 @@ async function dialogFixture(page, locale) {
 
 async function importEdges(owner) {
   for (const [site, mode] of [['chatgpt', 'slow'], ['claude', 'occupied'], ['gemini', 'signed-out']]) {
+    await owner.evaluate(() => sessionStorage.removeItem('bleib-import-checklist'));
     await owner.goto(base + '/owner.html?fixture-edge=' + mode + '#bring');
     await owner.bringToFront();
-    await owner.evaluate(() => sessionStorage.removeItem('bleib-import-checklist'));
-    await owner.reload();
     await owner.getByRole('checkbox', { name: brands[places.indexOf(site)], exact: true }).check();
     const label = byName(owner, 'Start');
     mockModes.set(site, mode);
