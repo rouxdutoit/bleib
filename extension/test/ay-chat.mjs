@@ -46,14 +46,16 @@ export async function checkAYTells({ context, ai, editor, id, width, output, t }
   const saved = t('Saved to bleib', 'In bleib gespeichert');
   const captures = [
     t('I prefer cold tea', 'Ich mag eiskalten Tee'),
-    t('I like dark chocolate', 'Ich mag dunkle Schokolade'),
-    t('I prefer metric units', 'Ich bevorzuge metrische Einheiten'),
+    t('I like dark chocolate', 'Ich bevorzuge englische Antworten'),
+    t('I like coffee', 'Ich mag Kaffee'),
   ];
   for (const [index, value] of captures.entries()) {
     await populate(value);
     await ai.getByRole('heading', { name: saved, exact: true }).waitFor();
     await ai.waitForFunction(count => [...document.querySelectorAll('body > *, html > *')].some(element =>
-      element.shadowRoot?.querySelectorAll('.chat-tells .pill-remove').length === count), index + 1);
+      element.shadowRoot?.querySelectorAll('.chat-tells .pill-remove').length === count), index + 1).catch(async error => {
+      throw new Error(`${id}: save ${index + 1} did not merge (${await ai.locator('aside:visible').allTextContents()})`, { cause: error });
+    });
   }
   await expectTopRight(ai, '.chat-tells > .bleib-card', width);
   await ai.screenshot({ path: join(output, 'moments', id + '-three-saved.png') });
@@ -74,16 +76,18 @@ export async function checkAYTells({ context, ai, editor, id, width, output, t }
   }
 
   await ai.bringToFront();
+  await ai.mouse.move(0, 0);
   const site = new URL(ai.url()).pathname.split('/')[1];
   await worker.evaluate(site => chrome.storage.local.set({ waitingExportsV1: { [site]: { arrived: true, requestedAt: Date.now() } } }), site);
   const arrival = t(/Your .* export arrived\./u, /Dein Export von .* ist da\./u);
   const arrived = ai.getByRole('heading', { name: arrival });
   await arrived.waitFor();
   await expectAYBadge(context, ai);
-  await tells.hover();
   await expectTopRight(ai, '.chat-tells > .bleib-card', width);
   await ai.screenshot({ path: join(output, 'moments', id + '-export-arrived.png') });
-  await ai.waitForTimeout(6200);
+  await ai.waitForTimeout(4900);
+  await tells.hover();
+  await ai.waitForTimeout(1300);
   assert.ok(await arrived.isVisible(), 'Hover pauses dismissal');
   await ai.mouse.move(0, 0);
   await arrived.waitFor({ state: 'detached', timeout: 6700 });

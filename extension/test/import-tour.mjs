@@ -732,7 +732,7 @@ async function dailyMoments(owner, locale) {
   const seating = await command(owner, { action: 'new-memory', body: t('I prefer aisle seats', 'Ich bevorzuge einen Gangplatz'), sensitive: false });
   assert.equal(seating.state, 'owner_ok');
   const sizes = axDaily ? [...desktopSizes, [360, 800]].filter(([width]) =>
-    !process.env.BLEIB_AX_WIDTH || width === Number(process.env.BLEIB_AX_WIDTH)) : desktopSizes;
+    !process.env.BLEIB_AX_WIDTH || width === Number(process.env.BLEIB_AX_WIDTH)) : [...desktopSizes, [360, 800]];
   for (const site of places) for (const color of ['light', 'dark']) for (const [width, height] of sizes) {
     const ai = await context.newPage();
     await ai.emulateMedia({ colorScheme: color });
