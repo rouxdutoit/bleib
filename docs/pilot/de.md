@@ -14,18 +14,31 @@ bleib hat kein Tracking. Deine Erinnerungen und Belege bleiben verschlüsselt au
 
 ## Gemeinsam einrichten
 
-1. Öffne die Testversion in Chrome oder Firefox. Wähle eine Passphrase, bewahre dein Wiederherstellungsset sicher auf und erstelle eine verschlüsselte Sicherung. Wenn wir noch die Version aus Phase 5 testen, verbinde zuerst deinen Browser mit der bleib-App auf deinem Gerät.
-2. Öffne dein bleib und probiere das Beispiel aus. Wenn wir die Version aus Phase 5 testen, verwende eine erfundene Vorliebe. Erlaube den Zugriff auf Entwürfe für die unterstützten KIs, die du nutzt.
-3. Öffne „Überprüfen“. Wähle einen heruntergeladenen Datenexport oder füge ein paar Erinnerungen als Text ein. Beim Import übernimmt bleib alltägliche Erinnerungen sofort. Probiere „Import rückgängig machen“ aus oder prüfe sensible Erinnerungen einzeln. Wenn du Text einfügst, wähle „Behalten“ für die Erinnerungen, die du übernehmen möchtest. Die Anleitung zeigt dir, wie du Memory bei der KI ausschaltest, wenn du möchtest.
-4. Starte einen neuen Chat. Schau dir die Vorschläge an und entferne, was du weglassen willst. Wähle „Für diese KI immer hinzufügen“ oder „Nur dieses Mal“. Starte einen weiteren Chat und schau dir „Über mich“ und den Beleg an. Unter „KI und Programme“ kannst du Automatisch ausschalten.
+1. **Chrome am Computer.** Entpacke `bleib-0.9.0-chrome-pilot.zip` in einen Ordner, den du behalten kannst. Öffne `chrome://extensions`, schalte den **Entwicklermodus** ein und klicke auf **Entpackte Erweiterung laden**. Wähle den Ordner mit der Datei `manifest.json`. Für ein Update legst du zuerst eine Sicherung an. Ersetze dann die Dateien im selben Ordner und klicke bei bleib auf **Neu laden**. Die ID der Testversion lautet `nnipflgljfkimiemoooapbdcldpidiep`.
+2. **Firefox am Computer (ab Version 140).** Entpacke `bleib-0.9.0-firefox-amo.xpi` wie eine ZIP-Datei. Öffne `about:debugging#/runtime/this-firefox`, wähle **Temporäres Add-on laden** und öffne die entpackte Datei `manifest.json`. Bewahre den entpackten Ordner auf. Firefox entfernt das temporäre Add-on beim Neustart. Verwende zum Ausprobieren ein Beispiel-Wallet und sichere beide Dateien vor dem Schließen.
+3. **Später über die Stores.** Chrome Web Store `[Link nach Freigabe]`. Firefox Add-ons `[Link nach Freigabe]`. Speichere und prüfe zuerst die Sicherung und das Wiederherstellungspaket. Installiere bleib aus dem Store. Wenn sich ein neues bleib öffnet, stelle es mit beiden Dateien wieder her. Prüfe deine Erinnerungen und Belege, bevor du die Testversion entfernst.
+4. **Öffne bleib über die Symbolleiste.** Richte eine Passphrase ein. In Chrome kannst du alternativ einen unterstützten Passkey verwenden. Lade die verschlüsselte Sicherung und das Wiederherstellungspaket einzeln herunter und bestätige, dass du beide Dateien hast. Bewahre sie sicher außerhalb des Browserprofils auf. Erlaube unter **Einstellungen → KI und Programme** den Zugriff für jede KI, die du ausprobieren möchtest, und aktiviere den Entwurfscheck.
 
 ## Fünf Aufgaben
 
-1. Löse eine Aufgabe, die öfter anfällt, zuerst wie gewohnt. Lass dir zum Beispiel eine kurze Zusammenfassung für die Woche schreiben. Wenn du sonst einen eigenen „Über mich“-Text einfügst, nutze ihn beim ersten Durchgang. Probiere dieselbe Aufgabe mit bleib und vergleiche die Antworten.
-2. Erwähne beim Schreiben eine echte Vorliebe. Schau dir die gespeicherte Angabe an, mach das Speichern rückgängig und prüfe dein bleib.
-3. Starte in deiner anderen KI einen neuen Chat. Nutze eine Angabe aus dem ersten Chat. Entferne einen Vorschlag vor dem Hinzufügen und sieh dir den Beleg an.
-4. Verwende eine erfundene sensible Angabe, etwa „Ich habe Asthma.“ Schau dir die Frage „In bleib speichern?“ an und lehne ab. Wenn du auch das Teilen testen möchtest, speichere die erfundene Angabe bewusst. Bearbeite sie in deinem bleib, entferne das Häkchen bei „Nur für dich“ und prüfe vor dem Einfügen, was du freigibst.
-5. Nutze dafür die Version, die allein im Browser läuft. Schließe das bisherige Browserprofil und stelle eine Beispielsicherung in einem frischen Profil wieder her. Vergleiche eine Erinnerung und den Fingerabdruck des letzten Belegs.
+1. **Importieren.** Probiere den geführten Import oder wähle unter **Überprüfen** einen heruntergeladenen Export aus. Du kannst auch selbst eine Antwort deiner KI kopieren und einfügen. Schau nach, welche Erinnerungen bleib übernehmen will, prüfe private Angaben und probiere nach einem Dateiimport **Import rückgängig machen** aus.
+2. **Zum Chat hinzufügen.** Starte bei deiner anderen KI einen neuen Chat für eine Aufgabe aus deinem Alltag. Entferne einen Vorschlag, den du nicht brauchst. Füge den Rest hinzu und öffne den Beleg unter **Aktivität**. Vergleiche das Ergebnis mit deiner gewohnten Vorgehensweise. Gib die Angaben beim ersten Test nur einmal frei. Unter **KI und Programme** kannst du das automatische Hinzufügen für jede KI erlauben oder pausieren.
+3. **Speichern.** Öffne **Dein bleib** und klick auf **+**, um eine Vorliebe zu speichern. Schreib dann eine andere Alltagsvorliebe in einen unterstützten Chat. Schau dir die gespeicherte Angabe an und entferne sie über das ×. Prüfe in deinem bleib, ob das Speichern rückgängig gemacht wurde.
+4. **Vor dem Abschicken prüfen.** Schreib den erfundenen Schlüssel `ghp_0123456789abcdef0123456789abcdef0123` in einen Testentwurf. Warte auf den Hinweis und ersetze den Schlüssel durch einen Platzhalter. Lass den Entwurf ungesendet.
+5. **Sichern.** Speichere unter **Einstellungen → Sicherung und Wiederherstellung** die verschlüsselte Sicherung und das Wiederherstellungspaket. Stelle dein bleib in einem frischen Browserprofil wieder her. Vergleiche eine Erinnerung und den Fingerabdruck des letzten Belegs.
+
+## Bekannte Grenzen
+
+- bleib unterstützt erkannte Chatseiten von ChatGPT, Claude und Gemini in Chrome und Firefox am Computer. Nach einem Update der Anbieter, ohne Anmeldung oder bei einer unbekannten Chatansicht können Funktionen fehlen.
+- Der Entwurfscheck kann ein Geheimnis übersehen oder harmlosen Text markieren. Lies deinen Entwurf vor dem Abschicken durch.
+- Die Chatseite kann Angaben lesen, sobald sie im Entwurf stehen. Wenn du eine Angabe entfernst oder den Zugriff entziehst, bleiben Kopien erhalten, die die KI bereits hat.
+- Passkeys brauchen Chrome und ein kompatibles Gerät oder einen kompatiblen Sicherheitsschlüssel. In Firefox nutzt du eine Passphrase und sicherst deine Dateien von Hand. Dein bleib liegt in einem Browserprofil. Zum Wechseln brauchst du Sicherung und Wiederherstellungspaket.
+
+## Rückmeldung und Hilfe
+
+Nach den fünf Aufgaben kannst du die [kurzen Feedbackfragen](feedback-de.md) beantworten. Wenn du uns freiwillig bei der Auswertung echter Entwürfe helfen möchtest, findest du hier die [separaten Fragen zur Datenspende](real-drafts-de.md).
+
+Kontakt für die Testphase `[Support-Adresse]`
 
 ## Fragen für die Gespräche
 

@@ -14,18 +14,31 @@ bleib has no tracking. Your memories and receipts stay encrypted on your device.
 
 ## Setup together
 
-1. Open the pilot build in Chrome or Firefox. Create a passphrase, keep your recovery kit somewhere private, and make an encrypted backup. For a supervised session on the Phase 5 build, connect your browser to the local bleib app first.
-2. Open your bleib and try the sample, or use a fictional preference if we’re testing the Phase 5 build. Allow draft access for the supported AIs you use.
-3. In Review, choose a provider export you downloaded or paste a few memories. Everyday memories are kept when you import a file. Try Undo import or review the sensitive memories separately. When pasting, use Keep for the memories you want. Follow the guide if you want to turn that AI’s Memory off.
-4. Open a new chat. Check the pills and remove anything you want to leave out. Choose Always add for this AI or Just this once. Start another chat and look for About me and its receipt. You can turn Automatic off under AIs and tools.
+1. **Chrome on a computer.** Unzip `bleib-0.9.0-chrome-pilot.zip` into a folder you can keep. Open `chrome://extensions`, switch on **Developer mode**, click **Load unpacked**, and pick the folder containing `manifest.json`. To update within the pilot, make a backup first, replace the files in that folder, then click **Reload** on the installed bleib card. The pilot ID is `nnipflgljfkimiemoooapbdcldpidiep`.
+2. **Firefox on a computer (140 or later).** Unzip `bleib-0.9.0-firefox-amo.xpi` as a ZIP. Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and choose the extracted `manifest.json`. Keep the extracted files. Firefox removes the temporary add-on at restart. Use a sample wallet for temporary testing and keep both backup files before closing Firefox.
+3. **Stores later.** Chrome Web Store `[link after approval]`. Firefox Add-ons `[link after approval]`. First make and verify a backup and recovery kit in the pilot. Install from the store and restore using both files if the store install opens a new wallet. Remove the pilot only after checking your memories and receipts in the store version.
+4. **Open bleib from the toolbar.** Start with a passphrase, or use a supported passkey on Chrome. Download the encrypted backup and recovery kit separately and confirm you have both. Keep both somewhere safe outside the browser profile. Under **Settings → AIs and tools**, allow access to each supported AI you want to try and enable draft checks there.
 
 ## Five things to try
 
-1. Use your normal approach for a recurring task, such as asking for a short weekly update. Try the same task with bleib and compare the answers. If you usually paste an About me line, use it in the first run.
-2. Mention a real everyday preference while drafting a message. Find the saved pill, Undo, then check your bleib.
-3. Start a new chat in your other AI. Use a detail you kept from the first one. Remove one suggestion before Add and check the receipt.
-4. Use a fictional private detail, such as “I have asthma.” Check the Save to bleib? choice and decline it. To test sharing, keep the fictional detail deliberately. Edit it in your bleib, clear “Only you can see this”, and check the exact approval before adding it.
-5. With the extension-only build, restore a sample backup into a fresh browser profile with the original profile closed. Check one memory and the last receipt fingerprint.
+1. **Import.** Try the guided import, or open **Review** and choose an export you downloaded. You can also copy a provider’s answer and paste it yourself. Check what bleib offers to keep, review any private details and try **Undo import** after a file import.
+2. **Add to a chat.** Start a new chat in your other AI for a task you already do. Remove a suggestion you do not need, add the rest and check the receipt under **Activity**. Compare the result to how you normally do the task. Try adding details just once for the first share. You can enable or pause Automatic for each AI under **AIs and tools**.
+3. **Save.** In **Your bleib**, use **+** to tell bleib a preference. Then type a different everyday preference in a supported chat. Check the saved pill, remove it to undo and confirm the preference disappeared from your bleib.
+4. **Before you send.** In a test draft, type the made-up key `ghp_0123456789abcdef0123456789abcdef0123`. Wait for the warning and try replacing it with a placeholder. Leave the draft unsent.
+5. **Back up.** Open **Settings → Backup and recovery**, save the encrypted backup and recovery kit and restore them into a fresh browser profile. Check a memory and the last receipt fingerprint against the original.
+
+## Known limitations
+
+- Desktop Chrome and Firefox support recognised chat pages on ChatGPT, Claude and Gemini. Site updates, sign-in state and an unfamiliar chat layout can make a control unavailable.
+- The draft check can miss a secret or flag ordinary text. Review your draft before you send it.
+- The AI site can read details as soon as they enter the draft. Removing a detail from the draft or revoking access cannot delete copies the AI already has.
+- Passkeys depend on Chrome and a compatible authenticator. Firefox uses a passphrase and manual backup. Wallets live in one browser profile and you move them with backup and recovery files.
+
+## Feedback and help
+
+Use the [short feedback form](feedback-en.md) after trying the five steps. If you want to help us understand how suggestions work on real drafts, see the separate [optional draft questions](real-drafts-en.md).
+
+Pilot support contact `[pilot support address]`
 
 ## Interview prompts
 
