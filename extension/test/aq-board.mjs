@@ -17,7 +17,7 @@ const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '
 const exists = file => access(file).then(() => true, () => false);
 const figure = (file, caption) => `<figure><figcaption>${escape(caption)}</figcaption><a href="${escape(file)}"><img src="${escape(file)}" alt="${escape(caption)}" loading="lazy"></a></figure>`;
 const groups = new Map();
-for (const folder of ['after/owner', 'after', 'owner', 'chrome', 'chrome/owner', 'chrome/providers', 'chrome/moments', 'chrome/guard', 'preview', 'desktop', 'gallery']) {
+for (const folder of ['after/owner', 'after', 'owner', 'chrome', 'chrome/owner', 'chrome/popup', 'chrome/providers', 'chrome/moments', 'chrome/guard', 'preview', 'desktop', 'gallery']) {
   for (const name of (await readdir(join(root, folder)).catch(() => [])).filter(name => name.endsWith('.png')).sort()) {
     const label = name.replace(/^(en-US|de-DE)-(light|dark)-/u, '').replace(/-(1280|1440|360)\.png$/u, '').replace(/\.png$/u, '');
     const key = folder + '/' + label;

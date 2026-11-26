@@ -1037,8 +1037,9 @@ async function ownerScreens(t, locale, options) {
     await page.getByRole('menuitem', { name: de ? 'Als privat markieren' : 'Mark as Private', exact: true }).waitFor();
     await page.keyboard.press('Escape');
   }
-  await page.locator('.memory-filters .menu-trigger').click();
-  await page.getByRole('menu', { name: de ? 'Sortierung und Ansicht' : 'Sort and view' }).waitFor();
+  const sortAndView = de ? 'Sortierung und Ansicht' : 'Sort and view';
+  await page.getByRole('button', { name: sortAndView, exact: true }).click();
+  await page.getByRole('menu', { name: sortAndView, exact: true }).waitFor();
   await photo('memory-sort');
   await page.keyboard.press('Escape');
   await healthRow.click({ button: 'right' });
