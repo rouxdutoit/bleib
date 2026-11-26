@@ -100,7 +100,7 @@ function memorySearch(output: HTMLElement) {
     const next = event.key === 'ArrowDown' ? rows[index + 1] : event.key === 'ArrowUp' ? rows[index - 1] : undefined;
     (next ?? search.control).focus();
   });
-  return { root, control: search.control };
+  return { root, focusForSearch: search.focusForSearch };
 }
 
 async function popup(initialized: boolean, unlocked: boolean) {
@@ -141,7 +141,7 @@ async function popup(initialized: boolean, unlocked: boolean) {
     requests.replaceChildren(...(request ? [request] : []));
   };
   void refreshAppRequest();
-  search.control.focus();
+  search.focusForSearch();
   performance.mark('bleib-popup-interactive');
   const waiting = (await send({ action: 'tour-exports' })).value as Partial<Record<Site, { arrived?: boolean }>> | undefined;
   const site = waiting && sites.find(site => waiting[site]);

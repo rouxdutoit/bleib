@@ -1314,6 +1314,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   padding-inline-start: var(--space-10);
   background: var(--card);
 }
+.search-field input[data-initial-focus]:focus { outline: none; }
 
 .segmented {
   block-size: var(--form-popup-height);
@@ -1467,7 +1468,8 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .menu-items.has-checks { --menu-check-column: var(--space-5); }
 .menu-items.has-symbols { --menu-symbol-column: var(--target-accessory); }
 .menu-items:not(.has-checks) .menu-check, .menu-items:not(.has-symbols) .menu-icon { visibility: hidden; }
-.menu-item .menu-icon .symbol { --symbol-size: var(--compact-glyph); color: currentColor; }
+.menu-item .menu-icon { --symbol-size: var(--compact-glyph); }
+.menu-item .menu-icon .symbol { color: currentColor; }
 .menu-item .menu-label { grid-column: 3; }
 .menu-item .menu-submenu { grid-column: 4; }
 .menu-item .menu-icon { grid-column: 2; }

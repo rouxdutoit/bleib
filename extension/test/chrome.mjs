@@ -368,6 +368,8 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await owner.bringToFront();
     const active = await nativePopup(browser, worker, base, prefix + '-popup-ready');
     assert.ok(await active.read('document.querySelector("input[type=search]") === document.activeElement'));
+    assert.equal(await active.read('getComputedStyle(document.activeElement).outlineStyle'), 'none',
+      'Automatic search focus has no keyboard ring');
     await active.read('window.close()');
     await owner.locator('.sidebar-lock').click();
     await owner.locator('.owner-window').waitFor({ state: 'detached' });
