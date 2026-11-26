@@ -113,6 +113,7 @@ async function capture(page, locale, name, selector = 'body', folder = 'owner') 
   const colors = matrix ? ['light', 'dark'] : ['light'];
   const sizes = reflow ? [[360, 800]] : matrix && (axOwner || process.env.BLEIB_AX_FIRST_SHARE === '1') ? [...desktopSizes, [360, 800]] : matrix ? desktopSizes : [desktopSizes[0]];
   await page.locator(selector).waitFor({ state: 'visible' });
+  const previous = page.viewportSize();
   for (const [width, height] of sizes) for (const color of colors) {
     await page.setViewportSize({ width, height });
     await page.mouse.move(2, 2);
@@ -131,6 +132,7 @@ async function capture(page, locale, name, selector = 'body', folder = 'owner') 
     }
     if (!firefox) await page.screenshot({ path: join(output, folder, `${locale}-${color}-${name}-${width}.png`), animations: 'disabled' });
   }
+  if (axOwner === '8' && previous) await page.setViewportSize(previous);
 }
 
 const byName = (page, name) => page.getByRole('button', { name, exact: true });
@@ -487,7 +489,7 @@ async function skipImportedQuestions(page, locale) {
   assert.equal(await sheet.getByRole('heading', { name: t('How AIs should answer', 'Wie KI antworten soll'), exact: true }).count(), 0);
   assert.equal(await sheet.getByRole('heading', { name: t('How you eat', 'Wie du dich ernährst'), exact: true }).count(), 0);
   await capture(page, locale, 'ap-import-prefilled');
-  await byName(sheet, t('Close', 'Schließen')).click();
+  await page.keyboard.press('Escape');
   flows++;
 }
 
@@ -516,10 +518,10 @@ async function questions(page, locale) {
   }
   await capture(page, locale, 'ap-question-summary');
   await byName(sheet, t('Save to bleib', 'In bleib speichern')).click();
-  await byName(sheet, t('Saved', 'Gespeichert')).waitFor();
+  await sheet.locator('.notification').getByText(/Saved [0-9]|[0-9] Erinnerungen gespeichert/).waitFor();
   await capture(page, locale, 'ap-question-saved');
   await byName(sheet, t('Undo import', 'Import rückgängig machen')).click();
-  await byName(sheet, t('Close', 'Schließen')).click();
+  await page.keyboard.press('Escape');
   flows++;
 }
 
@@ -1177,7 +1179,8 @@ try {
     const result = await command(page, { action: 'memory-index' });
     assert.equal(result.state, 'owner_ok');
     assert.ok(result.value.items.length > 0);
-    await page.getByRole('dialog').getByRole('button', { name: locale === 'de-DE' ? 'Schließen' : 'Close', exact: true }).click();
+    await page.getByRole('dialog').waitFor();
+    await page.keyboard.press('Escape');
     if (process.env.BLEIB_AX_FIRST_SHARE === '1') await protectedConsent(page, locale, run[0]);
     else if (stable) { await compactSharing(page, locale); await dailyMoments(page, locale); }
     if (stable && locale === 'en-US' && process.env.BLEIB_AX_FIRST_SHARE !== '1') await importEdges(page);

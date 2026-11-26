@@ -4,14 +4,15 @@ import type { Kind } from '../../wallet/src/domain';
 import type { GuidedSource, GuidedSelection, ImportSummary } from '../../wallet/src/provider-import';
 import { doneAction, kindPill, type OwnerView } from './owner-controls';
 import { ownerCall } from './owner-transport';
-import { actions, button, element } from './ui/elements';
-import { listRows, rowContent, rowList } from './ui/layout';
+import { actions, element } from './ui/elements';
+import { listRows, notification, rowContent, rowList } from './ui/layout';
+import { cardPills, pillRemove } from './ui/bleib-card';
 import { alert, field, input, section, symbolPill } from './ui/forms';
 
 type ReviewRow = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[]; conflictSites: (string | null)[] };
 type Plan = { revision: string; rows: ReviewRow[] };
 type Saved = ImportSummary & { canUndo: boolean };
-type Options = { compact?: boolean; groups?: ImportFact['group'][]; primary?: (control: HTMLButtonElement) => void; saved(summary: Saved, contents: string[], node: HTMLElement): void; undone?: () => void };
+type Options = { compact?: boolean; groups?: ImportFact['group'][]; primary?: (control: HTMLButtonElement) => void; saved(summary: Saved, contents: string[]): void; undone?: () => void };
 
 export async function showGuidedReview(view: OwnerView, root: HTMLElement, provider: GuidedSource, facts: string[], options: Options) {
   const de = view.language === 'de';
@@ -41,29 +42,29 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     const text = provider === 'bleib' ? t(`Saved ${count} ${count === 1 ? 'memory' : 'memories'}.`, `${count} ${count === 1 ? 'Erinnerung' : 'Erinnerungen'} gespeichert.`) :
       t(`Imported ${count} ${count === 1 ? 'memory' : 'memories'} from ${provider}${left ? ` · ${left} left out` : ''}`,
         `${count} ${count === 1 ? 'Erinnerung' : 'Erinnerungen'} aus ${provider} importiert${left ? ` · ${left} ausgelassen` : ''}`);
-    const status = element('p', text);
-    status.setAttribute('role', 'status');
     const contents = [...selection.keys()].map(index => facts[index]!);
-    saved.append(status);
-    if (provider !== 'bleib' && count) saved.append(element('p',
-      t('These memories are with you now, in your bleib.', 'Diese Erinnerungen bleiben jetzt bei dir, in deinem bleib.'), 'secondary'));
+    const details = [];
     if (value.canUndo) {
-      saved.append(actions(button(view.copy.undoImport, async () => {
+      const imported = symbolPill(t(count === 1 ? '1 memory' : `${count} memories`, count === 1 ? '1 Erinnerung' : `${count} Erinnerungen`));
+      pillRemove(imported, view.copy.undoImport, async () => {
         if (!view.report(await ownerCall({ action: 'undo-import', id: value.id }), output)) return;
-        saved.replaceChildren(element('p', view.copy.importUndone), actions(button(t('Review again', 'Noch einmal prüfen'),
-          () => showGuidedReview(view, root, provider, facts, options))));
-        summary.hidden = true;
         options.undone?.();
-      })));
+        await showGuidedReview(view, root, provider, facts, options);
+      });
+      details.push(cardPills(imported));
     }
-    options.saved(value, contents, saved);
+    if (provider !== 'bleib' && count) details.push(element('p',
+      t('These memories are with you now.', 'Diese Erinnerungen bleiben jetzt bei dir.'), 'secondary'));
+    saved.append(notification(text, ...details));
+    options.saved(value, contents);
   });
   if (!rows.length) {
     root.append(element('p', t('These memories are already in your bleib.', 'Diese Erinnerungen sind schon in deinem bleib.')));
-    options.saved({ id: '', found: facts.length, kept: 0, sensitive: 0, merged: facts.length, canUndo: false }, [], root);
+    options.saved({ id: '', found: facts.length, kept: 0, sensitive: 0, merged: facts.length, canUndo: false }, []);
     return;
   }
   const groups = new Map<ImportFact['group'], HTMLElement>();
+  const sections = new Map<ImportFact['group'], HTMLElement>();
   const labels = {
     about: t('About you', 'Über dich'),
     preferences: t('How AIs should answer', 'Wie KI antworten soll'),
@@ -81,7 +82,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
       groupRows = listRows();
       groupRows.classList.add('text-rows');
       groups.set(group, groupRows);
-      list.append(rowList(labels[group], groupRows));
+      sections.set(group, rowList(labels[group], groupRows));
     }
     const item = element('li');
     const keep = element('div', '', 'cell-copy');
@@ -113,6 +114,10 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     replace.addEventListener('change', update);
     if (extra.childElementCount) item.append(extra);
     groupRows.append(item);
+  }
+  for (const group of ['about', 'preferences', 'memories'] as const) {
+    const section = sections.get(group);
+    if (section) list.append(section);
   }
   summary.disabled = !selection.size;
   const itemsToCheck = rows.filter(row => row.sensitive || row.choiceNeeded).length;

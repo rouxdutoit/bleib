@@ -29,6 +29,7 @@ export async function askQuestions(view: OwnerView, onlyGaps = false) {
   if (onlyGaps && !plan.pages.length) return;
   dialog(view, t('Make answers feel more like you', 'Mach die Antworten persönlicher'), shell => {
     const stage = element('div', '', 'stack');
+    const footer = actions();
     if (!plan.pages.length) return [element('p', t('Your bleib already has these preferences.', 'Diese Vorlieben sind schon in deinem bleib.'))];
     const selected = new Map<string, Answer>();
     if (plan.initial) selected.set(plan.initial.id + ':' + plan.initial.group, plan.initial);
@@ -61,7 +62,7 @@ export async function askQuestions(view: OwnerView, onlyGaps = false) {
         render();
         if (returnTo) [...stage.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === returnTo)?.focus();
       };
-      edit.append(field(t('Your answer', 'Deine Antwort'), value), actions(save, button(view.copy.cancel, cancel)));
+      edit.append(field(t('Your answer', 'Deine Antwort'), value), actions(button(view.copy.cancel, cancel), save));
       const validate = () => { save.disabled = !customChoice(group, value.value, 'validate'); };
       validate();
       value.addEventListener('input', validate);
@@ -129,14 +130,17 @@ export async function askQuestions(view: OwnerView, onlyGaps = false) {
       const page = plan.pages[index];
       const back = button(t('Back', 'Zurück'), () => move(index - 1));
       back.disabled = index === 0;
+      back.classList.add('plain');
       if (page) {
         const progress = questions.findIndex(question => question.id === page.id) + 1;
         const skip = button(t('Skip', 'Überspringen'), () => {
           for (const group of page.groups) for (const answer of selectedFor(group)) selected.delete(key(answer));
           move(index + 1);
         });
+        skip.classList.add('plain');
         stage.replaceChildren(heading(page.title[language]), element('p', t(`${progress} of 5`, `${progress} von 5`), 'secondary'),
-          ...page.groups.map(groupView), actions(button(t('Continue', 'Weiter'), () => move(index + 1), true), back, skip));
+          ...page.groups.map(groupView));
+        footer.replaceChildren(back, skip, button(t('Continue', 'Weiter'), () => move(index + 1), true));
         return;
       }
       const summary = heading(t('Your answers', 'Deine Antworten'));
@@ -158,17 +162,20 @@ export async function askQuestions(view: OwnerView, onlyGaps = false) {
       const imported = plan.preselected.length ? [section(t('Already in your bleib', 'Schon in deinem bleib'),
         actions(...plan.preselected.map(answer => symbolPill(answer.label))))] : [];
       const done = button(t('Done', 'Fertig'), () => { shell.close(); }, true);
-      stage.replaceChildren(summary, ...parts, ...imported, review, actions(back, ...(!chosen.length ? [done] : [])));
+      stage.replaceChildren(summary, ...parts, ...imported, review);
+      footer.replaceChildren(back, ...(!chosen.length ? [done] : []));
       if (!chosen.length || editing) return;
       void showGuidedReview(view, review, 'bleib', chosen.map(answer => answer.content), {
         compact: true,
-        saved(_summary, _contents, node) {
+        primary: control => footer.replaceChildren(back, control),
+        saved() {
           stage.replaceChildren(summary, review);
-          node.append(actions(done));
+          footer.replaceChildren(done);
+          done.focus();
         },
       });
     }
     render();
-    return [stage];
+    return { body: [stage], footer };
   }, view.copy.close);
 }

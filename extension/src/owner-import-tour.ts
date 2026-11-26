@@ -9,9 +9,9 @@ import { ownerMessage } from './owner-transport';
 import { dialog, type OwnerView } from './owner-controls';
 import { providers, sites, type Site } from './providers';
 import { setupPanel } from './vault-onboarding';
-import { actions, button, element } from './ui/elements';
+import { actions, button, element, quietButton } from './ui/elements';
 import { alert, field } from './ui/forms';
-import { completionNotice, ownerIcon, providerIcon, rowContent, textPair, listRows } from './ui/layout';
+import { chevron, completionNotice, ownerIcon, providerIcon, rowContent, textPair, listRows } from './ui/layout';
 import { complete, completeButton } from './ui/button-state';
 
 
@@ -55,7 +55,7 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
         view.report(result, output);
       };
       const row = element('li');
-      row.append(rowContent(button('', () => start()), providerIcon(site), textPair(caption)));
+      row.append(rowContent(button('', () => start()), providerIcon(site), textPair(caption), chevron()));
       rows.append(row);
     }
     const after = button(next ? t('Continue', 'Weiter') : t('Skip', 'Überspringen'), async () => {
@@ -64,14 +64,20 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
       else await skip?.();
     });
     after.classList.add('plain');
-    return [intro, rows, output, actions(after)];
+    return { body: [intro, rows, output], after };
   };
   if (mount) {
     const success = completionNotice(t('Your bleib is ready', 'Dein bleib ist bereit'),
-      t('It’s here on this device, and only you can open it.', 'Es ist hier auf diesem Gerät, und nur du kannst es öffnen.'));
-    mount.replaceChildren(setupPanel(title, ...(!next ? [success] : []), ...body(() => {})));
+      t('It’s yours, and only yours.', 'Es gehört dir. Nur dir.'));
+    const picker = body(() => {});
+    const footer = actions(picker.after);
+    footer.classList.add('setup-actions');
+    mount.replaceChildren(setupPanel(title, ...(!next ? [success] : []), ...picker.body, footer));
     mount.querySelector<HTMLElement>('h1')?.focus();
-  } else dialog(view, title, shell => body(() => shell.close()), view.copy.close);
+  } else dialog(view, title, shell => {
+    const picker = body(() => shell.close());
+    return next ? { body: picker.body, primary: picker.after } : { body: picker.body, cancel: picker.after };
+  }, view.copy.close);
 }
 
 function sample(contents: string[]) {
@@ -89,11 +95,13 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
   if (stage !== 'review') { leave(); return; }
   const t = translate(view);
   const name = providers[site].name;
+  const providerKey = importedKey + ':' + site;
+  const previouslyImported = localStorage.getItem(providerKey) !== null;
   const sheet = dialog(view, t(`From ${name}`, `Von ${name}`), shell => {
     const output = alert();
     const reply = element('textarea');
-    reply.dataset.ui = 'text-area';
     reply.maxLength = importLimit;
+    reply.rows = 6;
     const input = field(t('Paste the answer you copied', 'Füge die kopierte Antwort ein'), reply);
     const choices = element('div', '', 'stack import-review-scroll');
     let continueTour = false;
@@ -116,8 +124,9 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       output.textContent = '';
       await showGuidedReview(view, choices, providers[site].name, facts.map(item => item.content), {
         groups: facts.map(item => item.group), primary: changePrimary,
-        saved(_result, contents, node) {
-          localStorage.setItem(importedKey + ':' + site, 'yes');
+        undone() { if (!previouslyImported) localStorage.removeItem(providerKey); },
+        saved(_result, contents) {
+          localStorage.setItem(providerKey, 'yes');
           const turn = button(t('Continue', 'Weiter'), async () => {
             await tourMessage('example-type', { example: sample(contents) });
             const result = await tourMessage('memory');
@@ -125,16 +134,23 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
             else view.report(result, output);
           }, true);
           changePrimary(turn);
-          if (node.querySelector('button')) node.querySelector('button')?.focus();
+          turn.focus();
         },
       });
     }
-    const manual = button(t('Paste manually', 'Manuell einfügen'), () => { input.hidden = false; reply.focus(); });
+    const manual = quietButton(t('Paste manually', 'Manuell einfügen'), () => { input.hidden = false; manual.hidden = true; reply.focus(); });
     input.hidden = true;
-    const check = button(t('Review memories and preferences', 'Erinnerungen und Vorlieben prüfen'), async () => {
+    const checkAnswer = async () => {
       try { await review(reply.value); }
       catch { output.textContent = t('bleib couldn’t read that reply.', 'bleib konnte die Antwort nicht lesen.'); }
-    }, true);
+    };
+    const check = button(t('Review memories and preferences', 'Erinnerungen und Vorlieben prüfen'), checkAnswer, true);
+    reply.addEventListener('keydown', event => {
+      if (event.isTrusted && !event.isComposing && (event.metaKey || event.ctrlKey) && event.key === 'Enter' && reply.value.trim()) {
+        event.preventDefault();
+        void checkAnswer();
+      }
+    });
     reply.addEventListener('input', () => { if (reply.value.trim() && primary !== check) changePrimary(check); });
     primary = button(t('Paste answer', 'Antwort einfügen'), async () => {
       const access: chrome.permissions.Permissions = { permissions: ['clipboardRead'] };
@@ -152,6 +168,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
         if (!shell.open) return;
         output.textContent = t('Paste the copied answer into the field below.', 'Füge die kopierte Antwort in das Feld ein.');
         input.hidden = false;
+        manual.hidden = true;
         reply.focus();
       }
     }, true);

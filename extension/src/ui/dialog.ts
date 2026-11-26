@@ -1,8 +1,8 @@
 import { actions, button, element, iconButton } from './elements';
 import { closeGlyph } from './icons';
 
-type DialogContent = HTMLElement[] | { body: HTMLElement[]; primary: HTMLButtonElement; subtitle?: string;
-  cancel?: HTMLButtonElement; alternatives?: HTMLButtonElement[] };
+type DialogContent = HTMLElement[] | { body: HTMLElement[]; primary?: HTMLButtonElement; subtitle?: string;
+  cancel?: HTMLButtonElement; alternatives?: HTMLButtonElement[]; footer?: HTMLElement };
 
 export function requestDialogClose(shell: HTMLDialogElement) {
   if (typeof shell.requestClose === 'function') shell.requestClose();
@@ -27,9 +27,10 @@ export function showDialog(stage: HTMLElement, title: string, build: (shell: HTM
     dismiss.classList.add('dialog-dismiss');
     body.append(heading, ...content, dismiss);
   } else {
-    const footer = element('div', '', 'sheet-actions');
+    const footer = content.footer ?? element('div');
+    footer.classList.add('sheet-actions');
     close.classList.add('plain');
-    footer.append(content.cancel ?? close, ...(content.alternatives ?? []), content.primary);
+    if (!content.footer) footer.append(content.cancel ?? close, ...(content.alternatives ?? []), ...(content.primary ? [content.primary] : []));
     body.append(heading);
     if (content.subtitle) {
       const subtitle = element('p', content.subtitle, 'secondary');
