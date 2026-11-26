@@ -72,6 +72,22 @@ export function confirmEditedMemory(stage: HTMLElement, labels: {
   });
 }
 
+export function confirmDiscard(shell: HTMLDialogElement, labels: {
+  title: string; detail: string; keep: string; discard: string;
+}, discard: () => void) {
+  const warning = showDialog(shell, labels.title, dialog => {
+    const keep = button(labels.keep, () => requestDialogClose(dialog));
+    keep.classList.add('plain');
+    keep.autofocus = true;
+    const remove = button(labels.discard, () => { dialog.close(); discard(); }, true);
+    remove.classList.add('destructive-fill');
+    return { body: [], subtitle: labels.detail, cancel: keep, primary: remove };
+  }, labels.keep);
+  warning.classList.add('alert-panel');
+  warning.setAttribute('role', 'alertdialog');
+  return warning;
+}
+
 export function showChatSheet(stage: HTMLElement, title: string, closeLabel: string, doneLabel: string,
   contents: HTMLElement[], dismissed: () => void | Promise<void>) {
   const { shell, heading } = labelledDialog(title, 'chat-sheet');

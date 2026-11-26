@@ -6,6 +6,7 @@ import { actions, button, element } from './ui/elements';
 import { dialog, doneAction, kindLabel, kindPill, type OwnerView, type Page } from './owner-controls';
 import { alert, field, input, select } from './ui/forms';
 import { providerIcon } from './ui/layout';
+import { requestDialogClose } from './ui/dialog';
 import { importDialog, pendingImportReviews } from './owner-import';
 import { importPicker } from './owner-import-tour';
 import { approvalCard } from './owner-sharing';
@@ -28,7 +29,7 @@ export function deleteEverything(view: OwnerView, vault?: VaultStatus) {
       erase.disabled = true;
       const result = await proof.run(message);
       if (!view.report(result, output)) {
-        erase.disabled = typed.value !== copy.deleteWords;
+        update();
         return;
       }
       endSession();
@@ -36,17 +37,15 @@ export function deleteEverything(view: OwnerView, vault?: VaultStatus) {
       await view.locked(copy.deleted);
     }, true);
     erase.classList.add('destructive-fill');
-    erase.disabled = true;
-    typed.addEventListener('input', () => { erase.disabled = typed.value !== copy.deleteWords; });
-    const cancel = button(copy.cancel, () => shell.close());
+    const update = () => { erase.disabled = typed.value !== copy.deleteWords || !proof.ready(); };
+    update();
+    shell.addEventListener('input', update);
+    shell.addEventListener('change', update);
+    shell.addEventListener('close', () => { typed.value = ''; }, { once: true });
+    const cancel = button(copy.cancel, () => requestDialogClose(shell));
     cancel.classList.add('plain');
     cancel.autofocus = true;
-    const controls = actions(erase, cancel);
-    controls.classList.add('alert-actions');
-    const message = element('p', copy.deleteExplain);
-    message.id = 'delete-alert-message';
-    shell.setAttribute('aria-describedby', message.id);
-    return [message, field(copy.deleteType, typed), ...proof.controls, output, controls];
+    return { subtitle: copy.deleteExplain, body: [field(copy.deleteType, typed), ...proof.controls, output], cancel, primary: erase };
   });
   modal.classList.add('alert-panel');
   modal.setAttribute('role', 'alertdialog');

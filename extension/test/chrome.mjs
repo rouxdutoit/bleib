@@ -139,11 +139,20 @@ async function libraryRepairs(owner, locale, prefix) {
   const suggestion = owner.getByRole('button', { name: de ? 'Doppelte Erinnerungen prüfen' : 'Review duplicate memories', exact: true });
   await suggestion.waitFor();
   await suggestion.click();
-  const duplicates = owner.locator('.tidy-suggestion').filter({ has: owner.getByRole('button', { name: de ? 'Zusammenführen' : 'Merge', exact: true }) });
+  const duplicates = owner.locator('.review-split .split-list .memory-choice').filter({
+    hasText: de ? 'Doppelte Erinnerungen' : 'Duplicate memories',
+  });
   await duplicates.nth(1).waitFor();
   assert.equal(await duplicates.count(), 2);
+  const merge = owner.locator('.review-split .split-detail').getByRole('button', {
+    name: de ? 'Zusammenführen' : 'Merge', exact: true,
+  });
+  for (const row of await duplicates.all()) {
+    await row.click();
+    await merge.waitFor();
+  }
   await ownerPictures(owner, prefix, 'as-duplicate-review');
-  await duplicates.first().getByRole('button', { name: de ? 'Zusammenführen' : 'Merge', exact: true }).click();
+  await merge.click();
   await duplicates.nth(1).waitFor({ state: 'detached' });
 }
 
@@ -227,8 +236,8 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await checkDesktopDesign(owner, prefix + ' passkey lock');
     const alternative = owner.locator('.lock-card .menu-trigger');
     await alternative.press('Enter');
-    const kit = owner.getByRole('menuitem', { name: i ? 'Mit Wiederherstellungspaket öffnen' : 'Open with recovery kit', exact: true });
-    await kit.press('Enter');
+    const recoveryItem = owner.getByRole('menuitem', { name: i ? 'Mit Wiederherstellungspaket öffnen' : 'Open with recovery kit', exact: true });
+    await recoveryItem.press('Enter');
     const recovery = owner.locator('.recovery-unlock-sheet');
     await recovery.waitFor();
     await ownerPictures(owner, prefix, 'lock-recovery');

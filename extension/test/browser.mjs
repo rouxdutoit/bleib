@@ -250,7 +250,7 @@ const labels = {
   'en-US': { autoSaved: 'Saved', savedTo: 'Saved to bleib', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', skip: 'Not now',
     add: 'Add', added: 'Added', allowed: 'Allowed', automatic: 'Automatic',
     owner: { unlock: 'Unlock', pass: 'Passphrase', your: 'Your bleib', review: 'Review', allow: 'Allow Once',
-      auto: 'Allow and turn on Automatic', keepAll: 'Keep all', edit: 'Edit', discard: 'Discard', discarded: 'Discarded',
+      auto: 'Allow and turn on Automatic', keep: 'Keep', edit: 'Edit', discard: 'Discard', discarded: 'Discarded',
       memory: 'Memory', cancel: 'Cancel', save: 'Save', saved: 'Saved', settings: 'Settings', receipts: 'Receipts',
       requests: 'Sharing requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
       withdraw: 'Withdraw access', language: 'Language', recovery: 'Open with recovery kit' },
@@ -268,7 +268,7 @@ const labels = {
   'de-DE': { autoSaved: 'Gespeichert', savedTo: 'In bleib gespeichert', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', skip: 'Jetzt nicht',
     add: 'Hinzufügen', added: 'Hinzugefügt', allowed: 'Erlaubt', automatic: 'Automatisch',
     owner: { unlock: 'Entsperren', pass: 'Passphrase', your: 'Dein bleib', review: 'Überprüfen', allow: 'Einmal erlauben',
-      auto: 'Erlauben und automatisch teilen', keepAll: 'Alle behalten', edit: 'Bearbeiten', discard: 'Verwerfen', discarded: 'Verworfen',
+      auto: 'Erlauben und automatisch teilen', keep: 'Behalten', edit: 'Bearbeiten', discard: 'Verwerfen', discarded: 'Verworfen',
       memory: 'Erinnerung', cancel: 'Abbrechen', save: 'Speichern', saved: 'Gespeichert', settings: 'Einstellungen', receipts: 'Belege',
       requests: 'Anfragen zum Teilen', disconnect: 'Trennen', lock: 'Sperren', delete: 'Löschen', restored: 'Wiederhergestellt',
       withdraw: 'Zugriff entziehen', language: 'Sprache', recovery: 'Mit Wiederherstellungspaket öffnen' },
@@ -511,8 +511,14 @@ async function shareOffer(t, locale, color) {
     assert.equal(await card.locator('h2').getAttribute('aria-description'), t.private);
   }
   assert.match(await card.locator('.share-exact:visible').textContent(), /^(About me|Über mich):/u);
-  assert.equal(await card.evaluate(node => getComputedStyle(node).backgroundColor),
-    color === 'light' ? 'rgb(255, 255, 255)' : 'rgb(28, 28, 30)');
+  assert.ok(await card.evaluate(node => {
+    const reference = document.createElement('span');
+    reference.style.backgroundColor = 'var(--bleib-card-fill)';
+    node.append(reference);
+    const matches = getComputedStyle(node).backgroundColor === getComputedStyle(reference).backgroundColor;
+    reference.remove();
+    return matches && node.dataset.ui === 'bleib-card';
+  }));
   assert.equal(await editor.innerText(), task);
   assert.equal((await daemon.wallet.receipts()).length, before);
   await axe(chat, 'share offer', 360, color, 'aside');
@@ -536,7 +542,8 @@ async function shareOffer(t, locale, color) {
   else assert.equal(await add.getAttribute('aria-keyshortcuts'), null);
   await add.press('Enter');
   const completed = chat.getByRole('heading', { name: t.added, exact: true });
-  assert.equal(await completed.locator('.tick path').getAttribute('pathLength'), '1');
+  await completed.locator('.bleib-card-mark svg.brand-mark').waitFor();
+  assert.equal(await card.locator('.pill-remove').count(), 1);
   assert.equal((await daemon.wallet.receipts()).length, before + 1);
   const [receipt] = await daemon.wallet.receipts();
   assert.match(receipt.content, /^(?:About me|Über mich): /u);
@@ -859,7 +866,8 @@ async function importExport(t, locale, site, width, color, opener) {
     name: de ? 'Meine Erinnerungen mitnehmen' : 'Import my memories', exact: true,
   }).click()) : await pageAt(base + '/owner.html#review');
   await unlockOwner(page, t);
-  await page.getByRole('button', { name: strings.start, exact: true }).click();
+  await page.locator('.owner-toolbar').getByRole('button', { name: 'Import', exact: true }).press('Enter');
+  await page.getByRole('menuitem', { name: strings.start, exact: true }).click();
   const modal = page.getByRole('dialog');
   await modal.getByLabel(strings.from, { exact: true }).selectOption(site);
   assert.equal(await modal.getByRole('link').getAttribute('href'), exportUrls[site]);
@@ -903,11 +911,18 @@ async function reviewBatch(t) {
   const popup = await pageAt(base + '/popup.html');
   const wallet = await clickNew(popup, () => popup.getByRole('button', { name: t.open }).click());
   await unlockOwner(wallet, t);
-  await wallet.getByRole('button', { name: t.owner.review, exact: true }).click();
-  await wallet.getByRole('button', { name: t.owner.keepAll, exact: true }).waitFor();
-  await axe(wallet, 'weekly batch review', 360, 'dark');
-  await wallet.getByRole('button', { name: t.owner.keepAll, exact: true }).click();
-  await wallet.getByRole('button', { name: t.owner.saved, exact: true }).first().waitFor();
+  await wallet.locator('[data-owner-route="review"]').click();
+  const decision = wallet.locator('.review-split .split-detail');
+  await decision.getByRole('button', { name: t.owner.keep, exact: true }).first().waitFor();
+  await axe(wallet, 'weekly review', 360, 'dark');
+  const proposals = await daemon.wallet.proposals();
+  for (const proposal of proposals) {
+    const row = wallet.locator('.review-split .memory-choice').filter({ hasText: proposal.agent }).first();
+    await row.click();
+    await decision.getByRole('button', { name: t.owner.keep, exact: true }).click();
+    await decision.getByRole('button', { name: t.owner.saved, exact: true }).waitFor();
+    await wallet.reload();
+  }
   assert.equal((await daemon.wallet.proposals()).length, 0);
   await wallet.close();
   await popup.close();
@@ -981,7 +996,8 @@ async function ownerScreens(t, locale, options) {
     if (name === t.owner.receipts) return page.locator('nav').getByRole('link', { name: de ? 'Aktivität' : 'Activity', exact: true });
     if (name === t.owner.requests) return { async click() {
       await page.locator('nav').getByRole('link', { name: t.owner.review, exact: true }).click();
-      await control(name).click();
+      const requests = page.locator('.review-split .split-list .grouped-list').filter({ hasText: name });
+      await requests.locator('.memory-choice').first().click();
     } };
     if (name === (de ? 'KI und Programme' : 'AIs and tools')) return { async click() {
       await page.locator('nav').getByRole('link', { name: t.owner.settings, exact: true }).click();
@@ -1102,16 +1118,19 @@ async function ownerAssistances(page, t, photo, nav, de) {
   await owner({ action: 'new-memory', body: 'I like dark chocolate.', sensitive: false });
   await owner({ action: 'new-memory', body: 'I like dark chocolate', sensitive: false });
   await nav(t.owner.review).click();
-  const offer = page.locator('.learned-default-offer');
-  await offer.waitFor();
-  await photo('learned-default');
-  const duplicate = page.locator('.tidy-suggestion').filter({ hasText: 'I like dark chocolate' });
+  const row = (title, german) => page.locator('.review-split .memory-choice').filter({ hasText: de ? german : title }).first();
+  const duplicate = page.locator('.review-split .split-detail .tidy-suggestion');
+  const offer = page.locator('.review-split .split-detail .learned-default-offer');
+  await row('Duplicate memories', 'Doppelte Erinnerungen').click();
   await duplicate.waitFor();
   await photo('duplicate-review');
   await duplicate.getByRole('button', { name: de ? 'Zusammenführen' : 'Merge', exact: true }).click();
   await duplicate.waitFor({ state: 'detached' });
-  await page.getByRole('button', { name: t.undo, exact: true }).press('Enter');
-  await duplicate.waitFor();
+  await page.locator('.status-banner .pill-remove').press('Enter');
+  await row('Duplicate memories', 'Doppelte Erinnerungen').waitFor();
+  await page.locator('.review-split .memory-choice').last().click();
+  await offer.waitFor();
+  await photo('learned-default');
   await offer.getByRole('button', { name: de ? 'Jedes Mal fragen' : 'Ask each time', exact: true }).click();
   await offer.waitFor({ state: 'detached' });
   assert.equal((await owner({ action: 'sharing-defaults' })).some(item => item.id === ai.id && item.active === 'ask'), true);
@@ -1119,21 +1138,20 @@ async function ownerAssistances(page, t, photo, nav, de) {
 
 async function ownerReceipts(page, t, photo, nav, de) {
   await nav(t.owner.receipts).click();
-  const exact = page.locator('.receipt-disclosure').filter({ hasText: /(?:About me|Über mich):/u }).first();
-  await exact.waitFor().catch(async error => {
-    throw new Error(`Owner receipts: ${await page.locator('main').innerText()}`, { cause: error });
-  });
+  const inspector = page.locator('.activity-inspector');
+  const listed = inspector.locator('.split-list .memory-choice').first();
+  await listed.click();
+  const exact = inspector.locator('.split-detail .receipt-disclosure');
+  await exact.waitFor();
   await photo('receipts');
   assert.equal(await page.getByRole('combobox').count(), 0);
-  const ai = page.getByRole('radio', { name: de ? 'Alle KIs' : 'All AIs', exact: true });
-  await ai.press('ArrowRight');
-  const picked = page.locator('input[name="receipt-ai"]:checked');
-  assert.notEqual(await picked.inputValue(), '');
-  const relevant = (await daemon.wallet.receipts()).find(item => item.content && item.kinds.includes('preferences'));
-  assert.ok(relevant);
-  await page.locator(`input[name="receipt-ai"][value="${relevant.agent_id}"]`).check();
-  await page.locator('.filter-categories > summary').press('Enter');
-  await page.getByRole('radio', { name: de ? 'Vorlieben' : 'Preferences', exact: true }).check();
+  const filters = page.locator('.activity-switchers');
+  await filters.getByRole('button', { name: /All AIs|Alle KIs/ }).press('Enter');
+  assert.equal(await page.getByRole('menuitemradio', { name: de ? 'Alle KIs' : 'All AIs', exact: true }).getAttribute('aria-checked'), 'true');
+  await page.keyboard.press('Escape');
+  await filters.getByRole('button', { name: /All kinds|Alle Kategorien/ }).press('Enter');
+  await page.getByRole('menuitemradio', { name: de ? 'Vorlieben' : 'Preferences', exact: true }).click();
+  await listed.click();
   await exact.waitFor();
   await exact.locator('summary').press('Enter');
   await exact.locator('pre').waitFor();
@@ -1245,6 +1263,9 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await control(de ? 'Alles löschen' : 'Delete everything').click();
   const erase = page.getByRole('alertdialog');
   assert.equal(await erase.locator('.destructive-fill').isDisabled(), true);
+  const safe = erase.getByRole('button', { name: t.owner.cancel, exact: true });
+  assert.equal(await safe.evaluate(node => node === document.activeElement), true);
+  assert.equal(await erase.getByRole('button').count(), 2);
   await photo('delete');
   await erase.getByRole('button', { name: t.owner.cancel, exact: true }).click();
 
@@ -1261,7 +1282,8 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   assert.equal(await resetDone.count(), 0);
   await photo('settings-suggestions');
   await reset.press('Enter');
-  await resetDone.waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: de ? 'Zurücksetzen' : 'Reset', exact: true }).click();
+  await page.locator('.status-banner .bleib-card').waitFor();
   await photo('suggestions-reset');
   await back.press('Enter');
 

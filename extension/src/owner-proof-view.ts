@@ -31,6 +31,10 @@ export function ownerVerification(view: OwnerView, vault?: VaultStatus, method?:
   const controls = kit ? [kit.root] : passphrase ? [field(view.copy.passphrase, passphrase)]
     : [element('p', copy.confirmPasskey, 'secondary')];
 
+  function ready() {
+    return kit ? Boolean(kit.file) : passphrase?.checkValidity() ?? Boolean(passkey);
+  }
+
   function valid() {
     if (!kit) return passphrase?.reportValidity() ?? true;
     if (kit.file) return true;
@@ -54,7 +58,7 @@ export function ownerVerification(view: OwnerView, vault?: VaultStatus, method?:
     if (message.action === 'owner') return ownerMessage({ ...message, command: { ...message.command as object, passphrase: value } });
     return ownerMessage({ ...message, passphrase: value });
   }
-  return { controls, run, valid };
+  return { controls, run, valid, ready };
 }
 
 export function dialogSignal(dialog: HTMLDialogElement) {

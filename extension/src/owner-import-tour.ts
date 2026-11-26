@@ -11,7 +11,8 @@ import { providers, sites, type Site } from './providers';
 import { setupPanel } from './vault-onboarding';
 import { actions, button, element, quietButton } from './ui/elements';
 import { alert, field } from './ui/forms';
-import { chevron, completionNotice, ownerIcon, providerIcon, rowContent, textPair, listRows } from './ui/layout';
+import { confirmDiscard } from './ui/dialog';
+import { chevron, completionNotice, notification, ownerIcon, providerIcon, rowContent, textPair, listRows } from './ui/layout';
 import { complete, completeButton } from './ui/button-state';
 
 
@@ -105,6 +106,19 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
     const input = field(t('Paste the answer you copied', 'Füge die kopierte Antwort ein'), reply);
     const choices = element('div', '', 'stack import-review-scroll');
     let continueTour = false;
+    let unsavedReview = false;
+    let discardAlert: HTMLDialogElement | undefined;
+    shell.addEventListener('cancel', event => {
+      if (!reply.value.trim() && !unsavedReview) return;
+      event.preventDefault();
+      if (discardAlert?.open) return;
+      discardAlert = confirmDiscard(shell, {
+        title: t('Discard this import?', 'Diesen Import verwerfen?'),
+        detail: t('The answer hasn’t been saved to your bleib.', 'Die Antwort wurde noch nicht in deinem bleib gespeichert.'),
+        keep: t('Keep reviewing', 'Weiter prüfen'),
+        discard: t('Discard', 'Verwerfen'),
+      }, () => shell.close());
+    });
     let pasteAllowed = FIREFOX;
     if (!FIREFOX) void (async () => {
       try {
@@ -119,13 +133,18 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
     async function review(text: string) {
       const facts = importReply(text, site);
       if (!facts.length) throw new Error('Empty reply');
+      unsavedReview = true;
       reply.value = '';
       input.hidden = manual.hidden = true;
       output.textContent = '';
       await showGuidedReview(view, choices, providers[site].name, facts.map(item => item.content), {
         groups: facts.map(item => item.group), primary: changePrimary,
-        undone() { if (!previouslyImported) localStorage.removeItem(providerKey); },
+        undone() {
+          unsavedReview = true;
+          if (!previouslyImported) localStorage.removeItem(providerKey);
+        },
         saved(_result, contents) {
+          unsavedReview = false;
           localStorage.setItem(providerKey, 'yes');
           const turn = button(t('Continue', 'Weiter'), async () => {
             await tourMessage('example-type', { example: sample(contents) });
@@ -174,6 +193,8 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
     }, true);
     primary.autofocus = true;
     shell.addEventListener('close', () => {
+      reply.value = '';
+      choices.replaceChildren();
       if (!continueTour) void tourMessage('clear');
       leave();
     }, { once: true });
@@ -233,6 +254,10 @@ export async function exportReminder(view: OwnerView) {
   const name = providers[site].name;
   const label = waiting[site]?.arrived ? t(`Your ${name} export is here. Import it?`, `Dein Export von ${name} ist da. Möchtest du ihn importieren?`) :
     t(`Waiting for your ${name} export`, `Dein Export von ${name} steht noch aus`);
-  return [element('p', label, 'secondary'), actions(button(t('Add your export', 'Export hinzufügen'), () => importDialog(view, site, true)),
-    button(t('Dismiss', 'Ausblenden'), async () => { await tourMessage('export-dismiss', { site }); await view.reload(); }))];
+  const dismiss = quietButton(t('Dismiss', 'Ausblenden'), async () => {
+    await tourMessage('export-dismiss', { site });
+    await view.reload();
+  });
+  const add = button(t('Add your export', 'Export hinzufügen'), () => importDialog(view, site, true), Boolean(waiting[site]?.arrived));
+  return [notification(label, actions(dismiss, add))];
 }

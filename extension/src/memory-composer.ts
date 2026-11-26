@@ -7,7 +7,7 @@ import { alert } from './ui/forms';
 import { chatPanel } from './ui/layout';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { chatComposer } from './ui/chat-composer';
-import { showChatSheet, showDialog } from './ui/dialog';
+import { confirmDiscard, showChatSheet } from './ui/dialog';
 
 type Saved = { state: 'saved'; id: string; kind?: string; replaced?: { id: string; text: string } };
 type Offer = { state: 'confirm_save'; ticket: string; kind?: string };
@@ -139,12 +139,12 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     event.preventDefault();
     if (busy || confirmation?.open) return;
     if (!composer.draft.value.trim() && !pending.size) { sheet.close(); return; }
-    confirmation = showDialog(sheet, t('Discard this draft?', 'Diesen Entwurf verwerfen?'), alert => {
-      const discard = button(t('Discard', 'Verwerfen'), () => { alert.close(); sheet.close(); }, true);
-      discard.classList.add('destructive-fill');
-      return { body: [], subtitle: t('Anything still waiting to be saved will be discarded.', 'Alles, was noch nicht gespeichert ist, wird verworfen.'), primary: discard };
-    }, t('Keep writing', 'Weiterschreiben'));
-    confirmation.setAttribute('role', 'alertdialog');
+    confirmation = confirmDiscard(sheet, {
+      title: t('Discard this draft?', 'Diesen Entwurf verwerfen?'),
+      detail: t('Anything still waiting to be saved will be discarded.', 'Alles, was noch nicht gespeichert ist, wird verworfen.'),
+      keep: t('Keep writing', 'Weiterschreiben'),
+      discard: t('Discard', 'Verwerfen'),
+    }, () => sheet.close());
   });
   return sheet;
 }

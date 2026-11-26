@@ -31,7 +31,7 @@ export async function checkChatSheet(page, locale, photo) {
     return [Math.round(box.width), Math.abs(box.left + box.width / 2 - innerWidth / 2),
       Math.abs(box.top + box.height / 2 - innerHeight / 2), style.scale, style.transitionProperty,
       getComputedStyle(dialog, '::backdrop').backdropFilter];
-  }), [608, 0, 0, '1', 'opacity, background-color, display, overlay', 'blur(8px)']);
+  }), [608, 0, 0, '1', 'opacity, display, overlay', 'blur(8px)']);
   await photo('av-chat-empty');
   await checkDesktopDesign(page, `${locale} empty chat sheet`);
   await draft.fill(note);

@@ -118,6 +118,7 @@ async function capture(page, locale, name, selector = 'body', folder = 'owner') 
     await page.setViewportSize({ width, height });
     await page.mouse.move(2, 2);
     await page.emulateMedia({ colorScheme: color });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     if (!firefox) {
       if (width === 360) {
         assert.equal(await page.locator(selector).evaluate(node => node.scrollWidth <= node.clientWidth + 1), true,
@@ -611,12 +612,28 @@ async function compactSharing(owner, locale) {
   const chooser = owner.locator('.memory-detail-content').getByRole('button', {
     name: de ? 'ChatGPT, Jedes Mal fragen' : 'ChatGPT, Ask each time', exact: true,
   });
-  await chooser.waitFor();
-  assert.equal(await chooser.evaluate(control => {
-    const style = getComputedStyle(control);
-    const height = parseFloat(style.getPropertyValue('--form-popup-height')) * parseFloat(getComputedStyle(document.documentElement).fontSize);
-    return style.backdropFilter === 'none' && control.getBoundingClientRect().height === height;
-  }), true);
+  await owner.bringToFront();
+  let metrics;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    await chooser.waitFor();
+    metrics = await chooser.evaluate(control => {
+      if (!control.isConnected || !control.offsetHeight) return undefined;
+      const style = getComputedStyle(control);
+      const probe = document.createElement('span');
+      probe.style.blockSize = 'var(--form-popup-height)';
+      control.after(probe);
+      probe.style.display = 'block';
+      const expected = getComputedStyle(probe).blockSize;
+      probe.remove();
+      return { backdrop: style.backdropFilter, minimum: style.minBlockSize, expected, height: control.getBoundingClientRect().height };
+    });
+    if (metrics) break;
+    await delay(40);
+  }
+  assert.ok(metrics, 'A shared-with pop-up stays visible long enough to measure');
+  assert.equal(metrics.minimum, metrics.expected, JSON.stringify(metrics));
+  assert.equal(metrics.backdrop, 'none', JSON.stringify(metrics));
+  assert.ok(Math.abs(metrics.height - parseFloat(metrics.expected)) < 1, JSON.stringify(metrics));
   await capture(owner, locale, 'as-sharing-compact');
   await chooser.press('ArrowDown');
   assert.equal(await owner.getByRole('menuitemradio', { name: de ? 'Jedes Mal fragen' : 'Ask each time' }).getAttribute('aria-checked'), 'true');
@@ -1107,6 +1124,42 @@ async function settingsFixture(page, locale) {
   flows++;
 }
 
+async function dialogFixture(page, locale) {
+  const t = (en, german) => locale === 'de-DE' ? german : en;
+  await byName(page, t('Skip', 'Überspringen')).click();
+  await page.locator('[data-owner-route="settings"]').click();
+  const open = byName(page, t('Delete everything', 'Alles löschen'));
+  await open.click();
+  const warning = page.getByRole('alertdialog');
+  const cancel = byName(warning, t('Cancel', 'Abbrechen'));
+  const commit = warning.locator('button.destructive-fill');
+  assert.ok(await cancel.evaluate(node => node === document.activeElement));
+  assert.equal(await warning.getByRole('button').count(), 2);
+  await warning.locator('input[type=text]').fill(t('DELETE EVERYTHING', 'ALLES LÖSCHEN'));
+  assert.equal(await commit.isDisabled(), true);
+  await warning.locator('input[type=password]').fill('Not submitted');
+  assert.equal(await commit.isEnabled(), true);
+  await warning.locator('input[type=password]').clear();
+  await capture(page, locale, 'settings-delete-alert');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.keyboard.press('Escape');
+  await warning.waitFor({ state: 'detached' });
+  assert.ok(await open.evaluate(node => node === document.activeElement));
+  await page.locator('[data-owner-route="your"]').click();
+  const add = page.locator('.memory-add');
+  await add.click();
+  const sheet = page.locator('dialog.chat-sheet');
+  await sheet.locator('textarea').fill(t('I prefer coffee', 'Ich trinke gern Kaffee'));
+  await page.keyboard.press('Escape');
+  const keep = byName(warning, t('Keep writing', 'Weiterschreiben'));
+  await keep.waitFor();
+  assert.ok(await keep.evaluate(node => node === document.activeElement));
+  await capture(page, locale, 'composer-discard-alert');
+  await keep.press('Enter');
+  assert.equal(await sheet.locator('textarea').inputValue(), t('I prefer coffee', 'Ich trinke gern Kaffee'));
+  flows++;
+}
+
 async function importEdges(owner) {
   for (const [site, mode] of [['chatgpt', 'slow'], ['claude', 'occupied'], ['gemini', 'signed-out']]) {
     await owner.goto(base + '/owner.html?fixture-edge=' + mode + '#bring');
@@ -1161,8 +1214,8 @@ try {
       branded = context = undefined;
       continue;
     }
-    if (axOwner && ['1', '2', '3', '4', '5', '6'].includes(axOwner)) {
-      await ({ 1: ownerFrameFixture, 2: libraryFixture, 3: reviewFixture, 4: activityFixture, 5: settingsFixture, 6: lockFixture }[axOwner])(page, locale);
+    if (axOwner && ['1', '2', '3', '4', '5', '6', '15'].includes(axOwner)) {
+      await ({ 1: ownerFrameFixture, 2: libraryFixture, 3: reviewFixture, 4: activityFixture, 5: settingsFixture, 6: lockFixture, 15: dialogFixture }[axOwner])(page, locale);
       await branded.close();
       branded = context = undefined;
       continue;
