@@ -65,11 +65,11 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
           fonts.add([style.fontSize, style.lineHeight, weight, style.letterSpacing === 'normal' ? '0px' : style.letterSpacing].join('/'));
         }
       }
-      if (/^--(?:space-|action-gap|section-gap|panel-inset|group-inset|row-(?:gap|inset)|field-(?:block-)?inset|divider-inset|menu-(?:item-)?inset|setup-action-gap|button-(?:block-inset|inline-inset|gap)|memory-pill-(?:gap|inline-end)|focus-width|rule|removable-inset)/u.test(name)) {
+      if (/^--(?:space-|action-gap|section-gap|panel-inset|group-inset|row-(?:gap|inset)|field-(?:block-)?inset|divider-inset|menu-(?:item-)?inset|setup-action-gap|button-(?:block-inset|inline-inset|gap)|memory-pill-(?:gap|inline-end)|chat-facts-gap|focus-width|rule|removable-inset)/u.test(name)) {
         probe.style.paddingTop = value;
         spacing.add(style.paddingTop);
       }
-      if (/^--(?:target|row-height|menu-item-height|button-height|memory-(?:search|row)-height)/u.test(name)) {
+      if (/^--(?:target|row-height|menu-item-height|button-height|composer-send|memory-(?:search|row)-height)/u.test(name)) {
         probe.style.width = value;
         measures.add(parseFloat(style.width));
       }
@@ -106,6 +106,15 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
     const buttonMetrics = ['fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'borderTopLeftRadius',
       'minBlockSize', 'paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight', 'columnGap'];
     const checkButton = (control, style) => {
+      if (control.matches('.composer-send')) {
+        const icon = control.querySelector('svg');
+        if (control.offsetHeight !== parseFloat(expected['composer-send']) || control.offsetWidth !== control.offsetHeight ||
+            style.borderTopLeftRadius !== expected['radius-round'] || !control.getAttribute('aria-label') || !icon ||
+            getComputedStyle(icon).width !== expected['composer-icon'] || getComputedStyle(icon).height !== expected['composer-icon']) {
+          found(control, 'composer send button must match the site');
+        }
+        return;
+      }
       if (style.fontWeight !== expected['weight-medium']) found(control, 'button label weight ' + style.fontWeight);
       if (control.matches('.owner-cell, .nav-item, .menu-item, .category-pill')) return;
       const compact = control.matches('.close, .import-remove, .search-clear, .memory-add, .detail-back');
@@ -160,6 +169,21 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
     const nodes = [surface, ...surface.querySelectorAll('*')].filter(node => node instanceof HTMLElement && visible(node));
     for (const node of nodes) {
       const computed = getComputedStyle(node);
+      if (node.matches('[role=switch]')) {
+        const track = node.nextElementSibling;
+        const knob = track && getComputedStyle(track, '::after');
+        if (!node.matches('input[type=checkbox]') || !node.closest('label[data-ui=switch]') ||
+            !track?.matches('.switch-track') || track.offsetWidth !== parseFloat(expected['switch-width']) ||
+            track.offsetHeight !== parseFloat(expected['switch-height']) || knob.width !== expected['switch-knob'] ||
+            knob.height !== expected['switch-knob'] || knob.top !== expected['switch-pad'] || knob.left !== expected['switch-pad']) {
+          found(node, 'switch must use the native library control at site geometry');
+        }
+      }
+      if (node.matches('.site-composer') && (computed.minHeight !== reference.minBlockSize ||
+          computed.borderTopLeftRadius !== expected['radius-composer'] || computed.gap !== expected['composer-gap'] ||
+          computed.padding !== '8px 8px 8px 16px' || !node.querySelector('textarea + .composer-send'))) {
+        found(node, 'composer must match the site geometry');
+      }
       const colourSurface = node.matches('body, .card, .glass, .chip, .pill, .owner-nav, dialog, button, .action, input, select, textarea');
       if (colourSurface) for (const property of ['color', 'backgroundColor']) {
         if (!colours.has(computed[property])) found(node, property + ' ' + computed[property]);
@@ -177,7 +201,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         const hit = wrapper ? wrapper.getBoundingClientRect() : target;
         const proseLink = node.matches('a:not(.action)');
         if (node.matches('button, .action')) checkButton(node, computed);
-        if (!proseLink && (Math.floor(hit.width + 0.1) < Math.min(...measures) || Math.floor(hit.height + 0.1) < Math.min(...measures))) {
+        if (!proseLink && !node.matches('.site-composer textarea') && (Math.floor(hit.width + 0.1) < Math.min(...measures) || Math.floor(hit.height + 0.1) < Math.min(...measures))) {
           found(node, 'hit target ' + Math.round(hit.width) + ' × ' + Math.round(hit.height));
         }
         if (node.matches('button, .action, input:not([type=checkbox], [type=radio]), select')) {

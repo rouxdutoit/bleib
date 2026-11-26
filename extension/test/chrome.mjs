@@ -10,9 +10,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { attachPopup, brandedChrome } from './chrome-session.mjs';
 import { automaticFolder, checkFreshGrants, checkLowEndDetector, checkNativeSitePrompts, checkPasskeyMetrics, checkStoredPasskey, checkPermissionUpgrade, checkWebRPEvaluation, instrumentPasskeysAndFolder } from './chrome-ar.mjs';
 import { checkPopup, popupMetrics } from './popup-design.mjs';
+import { checkChatSheet } from './chrome-av.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
-const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/au/chrome'));
+const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/av/chrome'));
 const passkey = ['Continue with passkey', 'Mit Passkey fortfahren'];
 const backup = ['Save Backup', 'Sicherung speichern'];
 
@@ -103,7 +104,7 @@ async function libraryRepairs(owner, locale, prefix) {
   const samples = [
     ['I like dark chocolate.', 'preferences', 'food'], ['I like dark chocolate', 'preferences', 'food'],
     ['I prefer green tea.', 'preferences', 'food'], ['I prefer green tea.', 'preferences', 'food'],
-    ['I prefer aisle seats.', 'preferences', 'travel'], ['I prefer short answers.', 'preferences'],
+    ['I like rail travel.', 'preferences', 'travel'], ['I prefer short answers.', 'preferences'],
     ['I work as an editor.', 'work'], ['I have asthma.', 'health'], ['I cycle on weekends.', 'activities'],
   ];
   for (const [body, kind, category] of samples) {
@@ -251,6 +252,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await sitePanel.screenshot({ path: resolve(output, prefix + '-popup-site-permission.png') });
     await sitePanel.close();
     await libraryRepairs(owner, locale, prefix);
+    await checkChatSheet(owner, locale, state => ownerPictures(owner, prefix, state));
     console.log(JSON.stringify({ locale, color, popupInteractiveMs: active.interactive, lockedPopupInteractiveMs: locked.interactive }));
     console.log(JSON.stringify({ browser: version.product, locale, color, popup: opened.metrics, install: true, passkey: true }));
   } finally { await browser.close(); }

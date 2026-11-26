@@ -99,6 +99,7 @@ it('deduplicates, supersedes explicit preferences, and undoes without erasing di
   await daemon.wallet.approve(pending.grant_request_id, 'once', false);
   await quiet('Plan a flight');
   const replacement = await capture('I prefer window seats');
+  expect(replacement).not.toHaveProperty('replaced');
   expect((await daemon.wallet.entries()).map(entry => entry.id)).toEqual([replacement.id]);
   expect((await daemon.wallet.memoryChanges())[0]).toMatchObject({ action: 'superseded', previous: { id: saved.id } });
   expect(await ipc({ action: 'undo-save', credential, site: 'gemini', id: replacement.id })).toMatchObject({ state: 'stale' });

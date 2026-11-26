@@ -5,99 +5,144 @@ import type { OwnerView } from './owner-controls';
 import { actions, button, element } from './ui/elements';
 import { alert } from './ui/forms';
 import { chatPanel } from './ui/layout';
+import { chatComposer } from './ui/chat-composer';
+import { showChatSheet, showDialog } from './ui/dialog';
+import { drawTick } from './ui/icons';
 
-type Capture = { state: string; id?: string; kind?: string; ticket?: string };
-type Pending = { note: string; ticket: string; kind?: string };
+type Saved = { state: 'saved'; id: string; kind?: string; replaced?: { id: string; text: string } };
+type Offer = { state: 'confirm_save'; ticket: string; kind?: string };
+type Capture = Saved | Offer | { state: 'duplicate' };
+type Turn = { replies: HTMLElement; saved: { outcome: Saved; note: string }[] };
 
-export function memoryComposer(view: OwnerView, updated: (id?: string) => Promise<void>, close: () => void) {
+export function memoryComposer(view: OwnerView, updated: (id?: string) => Promise<void>, closed: () => void) {
+  const { copy, stage } = view;
   const t = (en: string, de: string) => view.language === 'de' ? de : en;
-  const root = element('section', '', 'memory-composer');
-  const draft = element('textarea');
-  const prompt = t('Tell bleib about you…', 'Erzähl bleib etwas über dich …');
-  draft.setAttribute('aria-label', prompt);
-  draft.placeholder = prompt;
-  draft.rows = 3;
-  draft.maxLength = 2400;
+  const log = element('div', '', 'chat-transcript');
+  log.setAttribute('role', 'log');
   const output = alert();
-  const review = element('div', '', 'stack');
-  const saved: { id: string; detail: HTMLElement }[] = [];
-  const pending: Pending[] = [];
-  const cancel = button(view.copy.cancel, close);
-  const done = button(t('Done', 'Fertig'), close);
-  let submitting = false;
-  const submit = button(view.copy.save, submitDraft, true);
-  const editor = element('div', '', 'stack');
-  editor.append(draft, actions(submit, cancel));
+  const pending = new Set<string>();
+  const kept = new Map<string, Saved>();
+  let busy = false;
+  let changed = false;
+  let confirmation: HTMLDialogElement | undefined;
+  const composer = chatComposer(t('Tell bleib something about you…', 'Erzähl bleib etwas über dich …'),
+    t('Send', 'Senden'), submit);
 
-  async function capture(note: string, ticket?: string): Promise<Capture> {
+  async function capture(turn: Turn, note: string, ticket?: string) {
     const result = await ownerCall({ action: 'capture-memory', note, ticket });
-    if (!view.report(result, output)) return { state: result.state };
+    if (!view.report(result, output)) return;
     const outcome = result.value as Capture;
-    if (outcome.state === 'saved' && outcome.id) {
-      saved.push({ id: outcome.id, detail: pill(note, outcome.kind) });
-      await updated(outcome.id);
-    } else if (outcome.state !== 'duplicate' && outcome.state !== 'confirm_save') {
+    if (outcome.state === 'saved') {
+      changed = true;
+      kept.set(outcome.id, outcome);
+      turn.saved.push({ outcome, note });
+      renderSaved(turn);
+    } else if (outcome.state === 'confirm_save') {
+      offer(turn, note, outcome);
+    } else if (outcome.state === 'duplicate') {
+      turn.replies.append(element('p', t('Already in your bleib.', 'Schon in deinem bleib.'), 'secondary'));
+    } else {
       output.textContent = t('That memory could not be saved.', 'Diese Erinnerung konnte nicht gespeichert werden.');
     }
-    return outcome;
   }
 
-  function showResults() {
-    const next = pending[0];
-    if (next) {
-      const finish = () => { pending.shift(); showResults(); };
-      review.replaceChildren(chatPanel(t('Save to bleib?', 'In bleib speichern?'),
-        pill(next.note, next.kind), actions(button(view.copy.save, async () => {
-          await capture(next.note, next.ticket);
-          finish();
-        }, true), button(t('Not now', 'Nicht jetzt'), finish))));
-      review.querySelector('button')?.focus();
-    } else if (saved.length) {
-      const undo = button(view.copy.undo, async () => {
-        const remaining = [];
-        for (const item of saved.slice().reverse()) {
-          const result = await ownerCall({ action: 'undo-capture-memory', id: item.id });
-          if (!view.report(result, output) || (result.value as Capture).state !== 'undone') remaining.unshift(item);
+  function offer(turn: Turn, note: string, { ticket, kind }: Offer) {
+    pending.add(ticket);
+    const finish = () => {
+      pending.delete(ticket);
+      const focused = card.contains(document.activeElement);
+      card.remove();
+      if (focused) composer.draft.focus();
+    };
+    const later = button(t('Not now', 'Nicht jetzt'), finish);
+    const keep = button(copy.save, async () => {
+      if (busy) return;
+      later.disabled = busy = true;
+      try { await capture(turn, note, ticket); finish(); }
+      finally { later.disabled = busy = false; }
+    }, true);
+    const card = chatPanel(t('Save to bleib?', 'In bleib speichern?'), pill(note, kind), actions(keep, later));
+    turn.replies.append(card);
+  }
+
+  function renderSaved(turn: Turn) {
+    const previous = turn.replies.querySelector('.chat-saved');
+    if (!turn.saved.length) { previous?.remove(); return; }
+    const pills = actions(...turn.saved.map(({ note, outcome }) => pill(note, outcome.kind)));
+    const replacements = turn.saved.flatMap(({ outcome }) => outcome.replaced
+      ? [element('p', t(`Replaced: ${outcome.replaced.text}`, `Ersetzt: ${outcome.replaced.text}`), 'secondary')] : []);
+    const saved = chatPanel(copy.saved, pills, ...replacements, actions(button(copy.undo, () => undo(turn))));
+    saved.classList.add('chat-saved');
+    const headline = saved.querySelector('.chat-title');
+    headline?.firstElementChild?.replaceWith(drawTick());
+    headline?.classList.add('done');
+    if (previous) previous.replaceWith(saved);
+    else turn.replies.prepend(saved);
+  }
+
+  async function undo(turn: Turn) {
+    if (busy) return;
+    busy = true;
+    try {
+      for (const item of turn.saved.slice().reverse()) {
+        const result = await ownerCall({ action: 'undo-capture-memory', id: item.outcome.id });
+        if (!view.report(result, output)) continue;
+        if ((result.value as { state: string }).state !== 'undone') {
+          output.textContent = t('That memory has changed since you saved it.', 'Diese Erinnerung hat sich seit dem Speichern geändert.');
+          continue;
         }
-        saved.splice(0, saved.length, ...remaining);
-        await updated(saved.at(-1)?.id);
-        if (saved.length) showResults();
-        else close();
-      });
-      review.replaceChildren(chatPanel(t('Saved to bleib', 'In bleib gespeichert'), actions(...saved.map(item => item.detail)), actions(undo, done)));
-      undo.focus();
-    } else close();
+        kept.delete(item.outcome.id);
+        turn.saved.splice(turn.saved.indexOf(item), 1);
+      }
+      renderSaved(turn);
+      if (stage.isConnected) composer.draft.focus();
+    } finally { busy = false; }
   }
 
-  async function submitDraft() {
-    if (draft.readOnly) return;
-    const notes = memoryStatements(draft.value, view.language);
-    if (!notes.length) return;
-    if (notes.some(note => note.length < 2 || note.length > 240 || /[\p{Cc}\p{Cf}]/u.test(note)) || notes.length > 10) {
+  async function submit(text: string) {
+    if (busy) return;
+    const notes = memoryStatements(text, view.language);
+    if (!notes.length || notes.length > 10 || notes.some(note => note.length < 2 || note.length > 240 || /[\p{Cc}\p{Cf}]/u.test(note))) {
       output.textContent = t('Try up to ten short details, one per line.', 'Schreib bis zu zehn kurze Angaben, eine pro Zeile.');
       return;
     }
-    draft.readOnly = true;
-    submitting = cancel.disabled = true;
-    for (const note of notes) {
-      const result = await capture(note);
-      if (result.state === 'confirm_save' && result.ticket) pending.push({ note, kind: result.kind, ticket: result.ticket });
+    const bubble = element('p', text, 'chat-bubble');
+    bubble.dir = 'auto';
+    const turn: Turn = { replies: element('div', '', 'chat-replies'), saved: [] };
+    log.append(bubble, turn.replies);
+    output.textContent = '';
+    composer.clear();
+    busy = true;
+    try {
+      for (const note of notes) {
+        if (!stage.isConnected) break;
+        await capture(turn, note);
+      }
+    } finally {
+      busy = false;
+      composer.draft.focus();
+      log.scrollTop = log.scrollHeight;
     }
-    submitting = cancel.disabled = false;
-    if (saved.length || pending.length || !output.textContent) {
-      editor.hidden = true;
-      showResults();
-    } else draft.readOnly = false;
   }
 
-  root.addEventListener('keydown', event => {
-    if (!event.isTrusted || event.isComposing) return;
-    if (event.key === 'Escape' && !submitting) { event.preventDefault(); close(); }
-    if (event.target === draft && event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault();
-      void submitDraft();
-    }
+  const sheet = showChatSheet(stage, t('Tell bleib', 'Erzähl bleib'), copy.close, t('Done', 'Fertig'),
+    [log, output, composer.form], async () => {
+      closed();
+      if (!changed || !stage.isConnected) return;
+      const superseded = new Set([...kept.values()].flatMap(value => value.replaced ? [value.replaced.id] : []));
+      await updated([...kept.keys()].filter(id => !superseded.has(id)).at(-1));
+    });
+  sheet.classList.add('memory-composer');
+  sheet.addEventListener('cancel', event => {
+    event.preventDefault();
+    if (busy || confirmation?.open) return;
+    if (!composer.draft.value.trim() && !pending.size) { sheet.close(); return; }
+    confirmation = showDialog(sheet, t('Discard this draft?', 'Diesen Entwurf verwerfen?'), alert => {
+      const discard = button(t('Discard', 'Verwerfen'), () => { alert.close(); sheet.close(); }, true);
+      discard.classList.add('destructive-fill');
+      return { body: [], subtitle: t('Anything still waiting to be saved will be discarded.', 'Alles, was noch nicht gespeichert ist, wird verworfen.'), primary: discard };
+    }, t('Keep writing', 'Weiterschreiben'));
+    confirmation.setAttribute('role', 'alertdialog');
   });
-  root.append(editor, review, output);
-  return { root, focus: () => draft.focus() };
+  return sheet;
 }

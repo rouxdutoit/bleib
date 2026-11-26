@@ -294,7 +294,7 @@ function kindSettings(view: OwnerView, kinds: Kind[]) {
     const control = input('', 'checkbox');
     control.checked = picked.has(kind);
     control.addEventListener('change', () => { if (control.checked) picked.add(kind); else picked.delete(kind); });
-    return field(kindLabel(view, kind), control);
+    return field(kindLabel(view, kind), control, 'checkbox');
   });
   return section(view.copy.privateKinds, ...fields, actions(doneAction(view, view.copy.save, view.copy.saved,
     () => ownerCall({ action: 'mark-private', kinds: [...picked] }), output, () => view.reload())), output);

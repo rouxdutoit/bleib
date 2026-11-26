@@ -20,6 +20,7 @@ async function bundle(name, define = {}) {
 import { session } from '../../.github/scripts/extension-watch.mjs';
 
 const { candidateFact } = await ts('detect');
+const { sendsDraft } = await bundle('ui/chat-composer');
 const { factLabel } = await ts('fact-labels');
 const { assessFact } = await ts('../../wallet/src/local-memory');
 const { outputFiles } = await build({ entryPoints: [new URL('../../wallet/src/browser-memory.ts', import.meta.url).pathname],
@@ -45,6 +46,14 @@ const other = [
   'Ich bevorzuge mein Kennwort', 'Heute esse ich Reis', 'Meine Mutter mag Tee',
   'Ich mag  ', 'I prefer the', 'Ich mag mit', 'Ich möchte gern eine Rechnung schreiben', 'I like a'.repeat(50), 'I like a\u202Etable',
 ];
+
+test('the chat sheet sends on Return and leaves multiline and composing keys to the browser', () => {
+  const enter = { key: 'Enter', shiftKey: false, isComposing: false };
+  assert.equal(sendsDraft(enter), true);
+  assert.equal(sendsDraft({ ...enter, shiftKey: true }), false);
+  assert.equal(sendsDraft({ ...enter, isComposing: true }), false);
+  assert.equal(sendsDraft({ ...enter, key: 'Escape' }), false);
+});
 
 test('ordinary first-person candidates are detected while questions and quoted text are ignored', () => {
   assert.equal(candidateFact('   I prefer aisle seats  '), 'I prefer aisle seats');

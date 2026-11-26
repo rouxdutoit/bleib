@@ -21,6 +21,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--type-subhead` | `var(--type-body)` |
 | `--type-display-number` | `var(--type-large-title)` |
 | `--type-footnote` | `var(--weight-regular) .75rem/1.25 var(--font-ui)` |
+| `--type-site-body` | `var(--weight-regular) 17px/22px var(--font-ui)` |
+| `--type-site-foot` | `var(--weight-regular) 13px/18px var(--font-ui)` |
 | `--type-button` | `var(--weight-medium) .9375rem/1.5 var(--font-ui)` |
 | `--track-large-title` | `.008em` |
 | `--track-title` | `-.012em` |
@@ -32,6 +34,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--track-subhead` | `var(--track-body)` |
 | `--track-display-number` | `var(--track-large-title)` |
 | `--track-footnote` | `0` |
+| `--track-site-body` | `-.025em` |
+| `--track-site-foot` | `-.006em` |
 | `--track-button` | `-.01em` |
 | `--space-1` | `.25rem` |
 | `--space-2` | `.5rem` |
@@ -112,10 +116,33 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--menu-item-inset` | `var(--space-2)` |
 | `--menu-item-height` | `var(--target-accessory)` |
 | `--setup-action-gap` | `var(--space-6)` |
-| `--switch-width` | `2.25rem` |
-| `--switch-height` | `1rem` |
+| `--switch-width` | `51px` |
+| `--switch-height` | `31px` |
+| `--switch-knob` | `27px` |
 | `--switch-pad` | `2px` |
-| `--switch-on-inset` | `var(--space-5)` |
+| `--switch-travel` | `20px` |
+| `--switch-knob-color` | `#fff` |
+| `--switch-shadow` | `0 3px 8px rgb(0 0 0 / .15), 0 1px 1px rgb(0 0 0 / .16)` |
+| `--switch-time` | `700ms` |
+| `--switch-pressed-scale` | `.92` |
+| `--chat-window-width` | `38rem` |
+| `--radius-chat-window` | `20px` |
+| `--chat-window-shadow` | `0 30px 80px -30px rgb(10 10 10 / .32), 0 2px 6px rgb(10 10 10 / .06)`, `none` |
+| `--chat-zoom-start` | `.96` |
+| `--radius-chat-bubble` | `18px` |
+| `--chat-bubble-width` | `80%` |
+| `--radius-composer` | `22px` |
+| `--radius-round` | `50%` |
+| `--composer-gap` | `10px` |
+| `--composer-send` | `28px` |
+| `--composer-icon` | `18px` |
+| `--composer-draft-max` | `9rem` |
+| `--composer-backdrop` | `blur(8px)`, `none` |
+| `--composer-fade` | `400ms` |
+| `--radius-chat-card` | `14px` |
+| `--chat-facts-gap` | `6px` |
+| `--tick-lag` | `120ms` |
+| `--chat-sheet-motion` | `280ms` |
 | `--notification-time` | `6000ms` |
 | `--typeahead-time` | `500ms` |
 | `--progress-diameter` | `var(--space-4)` |
@@ -145,6 +172,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--z-menu` | `1` |
 | `--z-provider` | `2147483647` |
 | `--ease` | `cubic-bezier(.2, .8, .2, 1)` |
+| `--spring` | `cubic-bezier(.34, 1.56, .64, 1)` |
 | `--fade` | `220ms` |
 | `--press` | `120ms` |
 | `--glass-filter` | `blur(22px) saturate(1.25)`, `none` |
@@ -160,6 +188,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--label-2` | `rgb(60 60 67 / 0.6)`, `rgb(235 235 245 / 0.6)` |
 | `--hairline` | `rgb(60 60 67 / 0.16)`, `rgb(84 84 88 / 0.45)` |
 | `--fill` | `rgb(118 118 128 / 0.12)`, `rgb(118 118 128 / 0.24)` |
+| `--ok` | `#34c759`, `#30d158` |
 | `--btn` | `#0a0a0a`, `#f6e79a` |
 | `--btn-ink` | `#ffffff`, `#0a0a0a` |
 | `--btn2` | `rgb(255 255 255 / .72)`, `rgb(255 255 255 / .12)`, `var(--cell)` |

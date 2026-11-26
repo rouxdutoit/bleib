@@ -253,7 +253,7 @@ async function check(browser, width, colorScheme) {
     await nav('Settings').click();
     await control('AIs and tools').click();
     await page.locator('.ai-settings-row').filter({ hasText: 'Fixture AI' }).press('Enter');
-    assert.equal(await page.getByRole('checkbox', { name: 'Share everyday details automatically' }).count(), 0);
+    assert.equal(await page.getByRole('switch', { name: 'Share everyday details automatically' }).count(), 0);
     await control('Disconnect').click();
     await control('Disconnected').waitFor();
     assert.equal((await wallet.status(credential)).state, 'denied');

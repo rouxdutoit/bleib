@@ -1,0 +1,43 @@
+import { element, submitButton } from './elements';
+import { sendArrow } from './icons';
+
+export function sendsDraft(event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'isComposing'>) {
+  return event.key === 'Enter' && !event.shiftKey && !event.isComposing;
+}
+
+export function chatComposer(label: string, sendLabel: string, send: (text: string) => Promise<void>, maximum = 2400) {
+  const form = element('form', '', 'site-composer');
+  const draft = element('textarea');
+  draft.rows = 1;
+  draft.maxLength = maximum;
+  draft.placeholder = label;
+  draft.setAttribute('aria-label', label);
+  draft.autofocus = true;
+  const submit = submitButton('');
+  submit.className = 'composer-send';
+  submit.dataset.ui = 'icon-button';
+  submit.setAttribute('aria-label', sendLabel);
+  submit.append(sendArrow());
+  submit.disabled = true;
+  const enable = () => { submit.disabled = draft.readOnly || !draft.value.trim(); };
+  draft.addEventListener('input', enable);
+  draft.addEventListener('keydown', event => {
+    if (sendsDraft(event)) {
+      event.preventDefault();
+      if (!submit.disabled) form.requestSubmit();
+    }
+  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    draft.readOnly = true;
+    enable();
+    try { await send(draft.value.trim()); }
+    finally {
+      draft.readOnly = false;
+      enable();
+    }
+  });
+  form.append(draft, submit);
+  return { form, draft, clear() { draft.value = ''; enable(); } };
+}

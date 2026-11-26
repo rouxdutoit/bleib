@@ -4,7 +4,7 @@ import { dialog, doneAction, type OwnerView } from './owner-controls';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
 import { ownerMessage } from './owner-transport';
 import { button, element } from './ui/elements';
-import { alert, input } from './ui/forms';
+import { alert, input, switchField } from './ui/forms';
 import { formGroup, textPair } from './ui/layout';
 import { words } from './memory-library-copy';
 import type { VaultStatus } from './vault-onboarding';
@@ -36,11 +36,8 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
   status.setAttribute('role', 'status');
   const folder = textPair(t('Folder', 'Ordner'), t('No folder chosen', 'Kein Ordner ausgewählt'));
   const toggle = input('', 'checkbox');
-  toggle.setAttribute('role', 'switch');
-  toggle.setAttribute('aria-label', label);
   toggle.disabled = true;
-  const control = element('label', '', 'check');
-  control.append(toggle);
+  const control = switchField(label, toggle, false);
   const stateLabel = textPair(label);
   stateLabel.append(status);
   const group = formGroup(t('Automatic backups', 'Automatische Sicherungen'), [

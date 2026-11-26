@@ -59,8 +59,8 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   duplicates.hidden = true;
   const tools = actions(search.root, newButton, order);
   tools.classList.add('memory-column-toolbar');
-  const entry = element('div', '', 'memory-composer-host');
-  header.append(tools, entry, pillRegion, duplicates, nudge);
+  let sheet: HTMLDialogElement | undefined;
+  header.append(tools, pillRegion, duplicates, nudge);
   listBody.append(list);
   split.list.append(header, listBody);
   const context = element('div', '', 'memory-context');
@@ -263,7 +263,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     menu.open(false, source, pointer);
   }
 
-  async function refresh(id?: string) {
+  async function refresh(id?: string, reveal = true) {
     const ticket = ++indexVersion;
     const accumulated: MemoryIndex[] = [];
     let offset: number | null = 0;
@@ -278,7 +278,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     } while (offset !== null);
     if (!id) clearDetail();
     rerender();
-    if (id) await select(id, entry.childElementCount === 0);
+    if (id) await select(id, reveal);
     const titles = entries.map(item => cleanFact(item.title));
     if (new Set(titles).size === titles.length) { duplicates.hidden = true; nudge.hidden = false; return; }
     const tidy = await ownerCall({ action: 'tidy-memories' });
@@ -288,13 +288,10 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   }
 
   function compose() {
+    if (sheet?.open) return;
     if (split.isCompact() && selected) back();
-    const composer = memoryComposer(view, added, () => {
-      entry.replaceChildren();
-      newButton.focus();
-    });
-    entry.replaceChildren(composer.root);
-    composer.focus();
+    newButton.focus();
+    sheet = memoryComposer(view, added, () => { sheet = undefined; });
   }
 
   function added(id?: string) {
@@ -302,7 +299,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     search.control.dispatchEvent(new Event('input', { bubbles: true }));
     category = 'all';
     filter = 'all';
-    return refresh(id);
+    return refresh(id, !split.isCompact());
   }
 
   pills.addEventListener('keydown', event => {

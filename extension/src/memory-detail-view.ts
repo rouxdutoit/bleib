@@ -1,7 +1,7 @@
 import type { Entry } from '../../wallet/src/domain';
 import { memoryCategory, type MemoryCategory, type SharingChoice } from '../../wallet/src/memory-assistance';
 import { actions, button, element } from './ui/elements';
-import { alert, field, input } from './ui/forms';
+import { alert, field, input, switchField } from './ui/forms';
 import { formGroup, ownerIcon, textPair } from './ui/layout';
 import { menuButton } from './ui/menu';
 import { dialog, doneAction, kindLabel, kindPill, kindSymbol, type OwnerView } from './owner-controls';
@@ -122,9 +122,7 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
   discard.classList.add('destructive');
   const titleRow = element('div', '', 'memory-detail-heading');
   titleRow.append(ownerIcon(kindSymbol(memoryCategory(entry))), title);
-  const privacySwitch = field(copy.private, privacy);
-  privacySwitch.lastElementChild?.remove();
-  privacy.setAttribute('role', 'switch');
+  const privacySwitch = switchField(copy.private, privacy, false);
   const info = formGroup(words(language, 'Details', 'Details'), [
     [textPair(copy.kind), categoryMenu(view, memoryCategory(entry), category => changeMemory(view, entry, { category }, update, output))],
     [textPair(copy.private, entry.fixedPrivacy ? words(language, 'Always private', 'Immer privat') : undefined), privacySwitch],

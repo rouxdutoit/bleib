@@ -17,12 +17,14 @@ export function componentBounds(surface = document.body) {
   for (const icon of [...surface.querySelectorAll('svg, img.provider-icon')].filter(live)) {
     const box = icon.getBoundingClientRect();
     const token = icon.matches('.button-icon') ? '--button-icon-size' :
+      icon.matches('.composer-send svg') ? '--composer-icon' :
       icon.matches('.search-field .owner-icon') ? '--search-glyph' :
       icon.matches('.lock-card > .owner-icon') ? '--space-8' :
       icon.matches('.request-card > .owner-icon, .sharing-dialog > .card > .owner-icon') ? '--target-accessory' :
       icon.matches('.encryption-note .owner-icon, .widget-privacy .owner-icon, .receipt-withheld .owner-icon') ? '--compact-glyph' :
       icon.matches('.file-selection .tick') ? '--target-accessory' :
-      icon.matches('.category-pill .symbol') ? '--memory-pill-icon' :
+      icon.matches('.tick') ? '--button-icon-size' :
+      icon.matches('.pill .symbol') ? '--memory-pill-icon' :
       icon.matches('.owner-icon') ? '--owner-glyph' : '--symbol-size';
     const size = cap(icon, token);
     const maxHeight = icon.matches('.brand-mark') ? size * 90 / 80 : size;
@@ -33,7 +35,7 @@ export function componentBounds(surface = document.body) {
     const component = icon.closest('.search-field, button, .pill, .chat-title, .owner-cell');
     if (component && outside(box, component.getBoundingClientRect())) issues.push(`${label(icon)} overflows its component`);
   }
-  for (const box of [...surface.querySelectorAll('.search-field, .form-popup, .import-review-row, .category-pill')].filter(live)) {
+  for (const box of [...surface.querySelectorAll('.search-field, .form-popup, .import-review-row, .category-pill, .site-composer')].filter(live)) {
     const frame = box.getBoundingClientRect();
     for (const child of [...box.children].filter(live)) {
       if (outside(child.getBoundingClientRect(), frame)) issues.push(`${label(child)} overflows ${label(box)}`);

@@ -212,6 +212,8 @@ const addAction = (page, t) => page.getByRole('button', { name: t.add, exact: tr
 
 async function axe(page, name, width, color, selector) {
   await sized(page, width, color);
+  await page.locator('dialog.chat-sheet[open]').evaluateAll(dialogs =>
+    Promise.allSettled(dialogs.flatMap(dialog => dialog.getAnimations().map(animation => animation.finished))));
   const builder = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']);
   if (selector) builder.include(['html > div', selector]);
   const result = await builder.analyze();
@@ -461,9 +463,10 @@ async function saveCards(t, locale, color) {
   await expectPills(page, [detail], [color === 'light' ? 'favorite' : 'lock']);
   const material = await page.locator('aside .save-offer').evaluate(card => {
     const style = getComputedStyle(card);
-    return { fill: style.backgroundColor, edge: style.borderTopColor, filter: style.backdropFilter };
+    return { fill: style.backgroundColor, material: style.backgroundImage, edge: style.borderTopColor, filter: style.backdropFilter };
   });
-  assert.equal(material.fill, color === 'light' ? 'rgb(255, 255, 255)' : 'rgb(24, 24, 24)');
+  assert.equal(material.fill, color === 'light' ? 'rgb(255, 255, 255)' : 'rgb(28, 28, 30)');
+  assert.match(material.material, /linear-gradient\(rgba\(118, 118, 128, 0\.(12|24)\)/u);
   assert.match(material.edge, /rgba/);
   assert.match(material.filter, /blur/);
   assert.equal((await daemon.wallet.entries()).length, before);
@@ -506,7 +509,7 @@ async function shareOffer(t, locale, color) {
   }
   assert.equal(await card.locator('p').count(), 0);
   assert.equal(await card.evaluate(node => getComputedStyle(node).backgroundColor),
-    color === 'light' ? 'rgb(255, 255, 255)' : 'rgb(24, 24, 24)');
+    color === 'light' ? 'rgb(255, 255, 255)' : 'rgb(28, 28, 30)');
   assert.equal(await editor.innerText(), task);
   assert.equal((await daemon.wallet.receipts()).length, before);
   await axe(chat, 'share offer', 360, color, 'aside');
@@ -623,7 +626,7 @@ async function automaticAndShortcut(t, locale) {
   const { id, version } = (await daemon.wallet.entries()).find(entry => entry.slot === 'food.diet');
   const settings = await pageAt(base + '/owner.html#ais');
   await unlockOwner(settings, t);
-  const pin = settings.getByRole('checkbox', { name: locale === 'en-US' ? 'I am vegetarian' : 'Ich esse vegan', exact: true });
+  const pin = settings.getByRole('switch', { name: locale === 'en-US' ? 'I am vegetarian' : 'Ich esse vegan', exact: true });
   await pin.check();
   await pin.waitFor();
   await settings.waitForFunction(label => [...document.querySelectorAll('label')].some(item =>
@@ -664,7 +667,7 @@ async function automaticAndShortcut(t, locale) {
     .filter({ has: settings.getByText(t.automatic, { exact: true }) });
   await geminiRow.press('Enter');
   const row = settings.getByRole('dialog', { name: 'Gemini' });
-  const toggle = row.getByRole('checkbox', { name: locale === 'en-US' ? 'Share everyday details automatically' : 'Alltägliche Angaben automatisch teilen' });
+  const toggle = row.getByRole('switch', { name: locale === 'en-US' ? 'Share everyday details automatically' : 'Alltägliche Angaben automatisch teilen' });
   await toggle.uncheck();
   await settings.locator('.ai-settings-row').filter({ hasText: 'Gemini' }).getByText(
     locale === 'en-US' ? 'Asks first' : 'Fragt zuerst', { exact: true }).first().waitFor();
@@ -787,7 +790,7 @@ async function withdrawDuringFill(t, options) {
 
 async function pauseAndWithdraw(t, options) {
   const newChats = () => Promise.all([pageAt(url(fixturePaths.chatgpt.chat)), pageAt(url(fixturePaths.chatgpt.chat))]);
-  const chatgpt = options.getByRole('checkbox', { name: 'ChatGPT' });
+  const chatgpt = options.getByRole('switch', { name: 'ChatGPT' });
   await options.bringToFront();
   await chatgpt.uncheck();
   await options.waitForFunction(async () => (await chrome.storage.local.get('muted:chatgpt'))['muted:chatgpt'] === true);
@@ -1052,6 +1055,7 @@ async function ownerScreens(t, locale, options) {
   const create = page.locator('.memory-composer');
   await create.waitFor();
   const compose = create.getByRole('textbox');
+  assert.ok(await compose.evaluate(input => input === document.activeElement));
   const teaDraft = de ? 'Ich bevorzuge grünen Tee' : 'I prefer green tea';
   await compose.fill(teaDraft);
   await compose.press('Shift+Enter');
@@ -1060,15 +1064,15 @@ async function ownerScreens(t, locale, options) {
   await compose.press('Enter');
   await create.getByRole('heading', { name: de ? 'In bleib speichern?' : 'Save to bleib?' }).waitFor();
   await create.getByRole('button', { name: de ? 'Nicht jetzt' : 'Not now', exact: true }).click();
-  await page.locator('.split-detail').getByRole('heading', { name: teaDraft, exact: true }).waitFor();
+  await create.getByRole('heading', { name: t.owner.saved, exact: true }).waitFor();
   await create.getByRole('button', { name: t.undo, exact: true }).click();
-  await create.waitFor({ state: 'detached' });
+  await create.locator('.chat-saved').waitFor({ state: 'detached' });
   assert.equal((await owner({ action: 'memory-index' })).items.some(entry => entry.title === teaDraft), false);
-  await page.locator('.memory-add').press('Enter');
   await compose.fill(teaDraft);
   await compose.press('Enter');
-  await page.locator('.split-detail').getByRole('heading', { name: teaDraft, exact: true }).waitFor();
+  await create.locator('.chat-saved').waitFor();
   await create.getByRole('button', { name: de ? 'Fertig' : 'Done', exact: true }).click();
+  await page.locator('.split-detail').getByRole('heading', { name: teaDraft, exact: true }).waitFor();
   await sized(page, 360, 'light');
   if (await page.locator('.split-list').isVisible()) await page.locator('.memory-row').filter({ hasText: teaDraft }).click();
   assert.equal(await page.locator('.split-list').isVisible(), false);
@@ -1167,7 +1171,7 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await nav(de ? 'KI und Programme' : 'AIs and tools').click();
   const aiRow = page.locator('.ai-settings-row').filter({ has: page.getByText('Claude', { exact: true }) }).first();
   await aiRow.waitFor();
-  const browserSwitch = options.getByRole('checkbox', { name: 'Gemini', exact: true });
+  const browserSwitch = options.getByRole('switch', { name: 'Gemini', exact: true });
   await browserSwitch.uncheck();
   await nav(de ? 'KI und Programme' : 'AIs and tools').click();
   const gemini = page.locator('.ai-settings-row').filter({ has: page.getByText('Gemini', { exact: true }) });
@@ -1179,13 +1183,13 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await browserSwitch.check();
   for (const color of ['light', 'dark']) {
     await sized(options, 360, color);
-    assert.equal(await browserSwitch.evaluate(node => getComputedStyle(node).backgroundColor),
-      color === 'light' ? 'rgb(10, 10, 10)' : 'rgb(246, 231, 154)');
+    assert.equal(await browserSwitch.evaluate(node => getComputedStyle(node.nextElementSibling).backgroundColor),
+      color === 'light' ? 'rgb(52, 199, 89)' : 'rgb(48, 209, 88)');
   }
   await aiRow.press('Enter');
   const aiDetails = page.getByRole('dialog', { name: 'Claude' });
   await aiDetails.getByRole('button', { name: t.owner.disconnect }).waitFor();
-  assert.equal(await aiDetails.getByRole('checkbox').count(), 1);
+  assert.equal(await aiDetails.getByRole('switch').count(), 1);
   await axe(page, 'owner AI details', 360, 'light');
   await page.keyboard.press('Escape');
 }

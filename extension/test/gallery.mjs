@@ -129,7 +129,7 @@ try {
     await axe(page);
     await page.screenshot({ path: file.replace(/\.png$/u, '-sheet.png'), fullPage: true });
     await page.keyboard.press('Escape');
-    await page.locator('#dialogs button').last().press('Enter');
+    await page.locator('#dialogs button').nth(1).press('Enter');
     await page.getByRole('dialog').waitFor();
     if (width !== 360) {
       await checkDesktopDesign(page, 'gallery destructive alert');
@@ -138,6 +138,33 @@ try {
     await axe(page);
     await page.screenshot({ path: file.replace(/\.png$/u, '-alert.png'), fullPage: true });
     await page.keyboard.press('Escape');
+    const toggle = page.getByRole('switch').first();
+    assert.equal(await toggle.isChecked(), true);
+    await toggle.press('Space');
+    assert.equal(await toggle.isChecked(), false);
+    assert.deepEqual(await toggle.evaluate(input => {
+      const track = getComputedStyle(input.nextElementSibling);
+      return [track.outlineStyle, track.transitionDuration];
+    }), ['solid', '0s']);
+    await toggle.press('Space');
+    const chatOpen = page.locator('#dialogs button').last();
+    await chatOpen.press('Enter');
+    const chat = page.locator('dialog.chat-sheet[open]');
+    await chat.waitFor();
+    await axe(page);
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'gallery chat sheet');
+      checks++;
+    }
+    if (language === 'en' && colorScheme === 'light' && width === 1280) {
+      const drift = await page.addStyleTag({ content: '.switch-track::after { width: 25px; } .site-composer { border-radius: 18px; }' });
+      await assert.rejects(checkDesktopDesign(page, 'site geometry drift'), error =>
+        /switch must use/u.test(error.message) && /composer must match/u.test(error.message));
+      await drift.evaluate(node => node.remove());
+    }
+    await page.screenshot({ path: file.replace(/\.png$/u, '-chat.png') });
+    await page.keyboard.press('Escape');
+    assert.equal(await chatOpen.evaluate(item => item === document.activeElement), true);
     await page.getByRole('button', { name: language === 'en' ? 'Show the guide' : 'Hinweis zeigen' }).press('Enter');
     await page.locator('.guide-outline').waitFor({ state: 'visible' });
     await axe(page);

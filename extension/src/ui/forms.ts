@@ -25,10 +25,26 @@ export function description(values: [string, string][]) {
 }
 
 export function field(label: string, input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, style = 'toggle') {
-  const shell = element('label', '', input instanceof HTMLInputElement && input.type === 'checkbox' ? style === 'checkbox' ? 'checkbox' : 'check' : '');
+  const check = input instanceof HTMLInputElement && input.type === 'checkbox';
+  if (check && style !== 'checkbox') return switchField(label, input);
+  const shell = element('label', '', check ? 'checkbox' : '');
   const labelText = element('span', label);
   input.setAttribute('aria-label', label);
-  shell.append(...(shell.matches('.check, .checkbox') ? [input, labelText] : [labelText, input]));
+  shell.append(...(check ? [input, labelText] : [labelText, input]));
+  return shell;
+}
+
+export function switchField(label: string, control: HTMLInputElement, showLabel = true) {
+  const shell = element('label', '', 'check');
+  shell.dataset.ui = 'switch';
+  control.setAttribute('role', 'switch');
+  control.setAttribute('aria-label', label);
+  const track = element('span', '', 'switch-track');
+  track.setAttribute('aria-hidden', 'true');
+  const visual = element('span', '', 'switch-control');
+  visual.append(control, track);
+  shell.append(visual);
+  if (showLabel) shell.append(element('span', label));
   return shell;
 }
 

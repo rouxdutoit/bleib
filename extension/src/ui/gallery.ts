@@ -1,12 +1,13 @@
 import { selectionList, splitView } from './split-view';
 import { actions, button, element, iconButton, link } from './elements';
 import { complete, completeButton } from './button-state';
-import { showDialog } from './dialog';
+import { showChatSheet, showDialog } from './dialog';
+import { chatComposer } from './chat-composer';
 import { filePicker } from './file-picker';
 import { alert, field, input, password, progress, radioGroup, searchField, categoryPill, select, symbolPill } from './forms';
 import { ownerSymbol } from './owner-symbols';
 import { closeGlyph, mark, materialSymbol } from './icons';
-import { detailHeading, disclosureRow, emptyState, listRows, ownerIcon, panel, rowContent, rowList, status, textPair, windowLayout } from './layout';
+import { chatPanel, detailHeading, disclosureRow, emptyState, listRows, ownerIcon, panel, rowContent, rowList, status, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
 import { guideOutline, placeGuideOutline } from './position';
 import { contextMenu, menuButton } from './menu';
@@ -67,6 +68,7 @@ function formStates() {
     field(text('Name', 'Name'), input()), field(text('Passphrase', 'Passphrase'), password()),
     searchField(text('Search memories', 'Erinnerungen suchen')).root,
     field(text('Automatic', 'Automatisch'), toggle), field(text('Language', 'Sprache'), selectField),
+    field(text('Private', 'Privat'), input('', 'checkbox')),
     field(text('Show receipts', 'Belege anzeigen'), input('', 'checkbox'), 'checkbox'),
     radioGroup(text('Show', 'Anzeigen'), 'show', [['all', text('All', 'Alle')], ['private', text('Private', 'Privat')]]),
     radioGroup(text('When', 'Zeitraum'), 'when', [['week', text('This week', 'Diese Woche')], ['all', text('All time', 'Gesamt')]], true),
@@ -108,7 +110,15 @@ function sheetStates() {
     }, cancel);
     dialog.classList.add('alert-panel');
   });
-  return [actions(sheet, destructive)];
+  const chat = button(text('Open composer', 'Eingabe öffnen'), () => {
+    const reply = status();
+    const composer = chatComposer(text('Tell bleib something about you…', 'Erzähl bleib etwas über dich …'),
+      text('Send', 'Senden'), async value => { reply.textContent = value; composer.clear(); });
+    const dialog = showChatSheet(content, text('Tell bleib', 'Erzähl bleib'), cancel, text('Done', 'Fertig'),
+      [reply, composer.form], () => {});
+    dialog.addEventListener('cancel', event => { event.preventDefault(); dialog.close(); });
+  });
+  return [actions(sheet, destructive, chat)];
 }
 
 function displayStates() {
@@ -125,7 +135,7 @@ function displayStates() {
     iconButton(text('Remove answer', 'Antwort entfernen'), closeGlyph(), () => {}));
   summaryRow.append(rowContent(element('div'), null, textPair(text('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')), commands));
   summary.append(summaryRow);
-  const banner = panel(status(text('Saved to bleib', 'In bleib gespeichert')), actions(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')));
+  const banner = chatPanel(text('Saved to bleib', 'In bleib gespeichert'), actions(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')));
   banner.classList.add('glass', 'notification');
   const backDemo = detailHeading(text('Backup and recovery', 'Sicherung und Wiederherstellung'), {
       label: text('Back to Settings', 'Zurück zu den Einstellungen'), run() {},
