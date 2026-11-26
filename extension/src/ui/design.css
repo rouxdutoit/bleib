@@ -508,7 +508,8 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
   align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-group); background: var(--fill); color: var(--ink);
 }
-.guidance-tip > .symbol { --symbol-size: var(--tip-glyph); color: var(--ink); }
+.guidance-tip { --symbol-size: var(--tip-glyph); }
+.guidance-tip > .symbol { color: var(--ink); }
 .guidance-tip > h2 { font: var(--type-body); font-weight: var(--weight-semibold); letter-spacing: var(--track-body); }
 .guidance-tip > :is(h2, p) { margin: 0; }
 .guidance-tip > p, .guidance-tip > .quiet-action { grid-column: 2 / -1; justify-self: start; }

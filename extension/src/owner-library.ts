@@ -34,6 +34,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   let sort: Sort = 'recent';
   let entries: MemoryIndex[] = [];
   const remind = desktop ? [] : await exportReminder(view);
+  let showingTip: 'add' | 'backup' | 'try' | undefined;
   let selected: string | undefined;
   let detail: ReturnType<typeof memoryDetailView> | undefined;
   let detailVersion = 0;
@@ -169,14 +170,13 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   function refreshRows() {
     const activeId = document.activeElement instanceof HTMLButtonElement ? document.activeElement.dataset.memory : undefined;
     const items = filtered();
-    if (!tips.hasChildNodes()) {
-      const suggestion = entries.length
-        ? options.firstBackup ? backupTip(language, options.firstBackup) : tryTip
-        : addTip;
-      if (suggestion) tips.append(suggestion);
+    const nextTip = !entries.length ? 'add' : options.firstBackup ? 'backup' : 'try';
+    if (showingTip !== nextTip) {
+      showingTip = nextTip;
+      const suggestion = nextTip === 'add' ? addTip : nextTip === 'backup' && options.firstBackup
+        ? backupTip(language, options.firstBackup) : tryTip;
+      tips.replaceChildren(...(suggestion ? [suggestion] : []));
     }
-    if (entries.length && addTip?.isConnected) { addTip.remove(); if (options.firstBackup) { const backup = backupTip(language, options.firstBackup); if (backup) tips.append(backup); } }
-    nudge.hidden = tips.hasChildNodes() || nudge.hidden;
     if (selected && !items.some(item => item.id === selected) && !detail?.isEditing()) clearDetail();
     list.replaceChildren(...items.slice(0, limit).map((entry, index) => {
       const row = element('li', '', 'memory-row');
