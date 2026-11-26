@@ -509,8 +509,8 @@ async function shareOffer(t, locale, color) {
   if (color === 'light') {
     await card.locator('h2[aria-description]').waitFor();
     assert.equal(await card.locator('h2').getAttribute('aria-description'), t.private);
-  }
-  assert.match(await card.locator('.share-exact:visible').textContent(), /^(About me|Über mich):/u);
+    assert.match(await card.locator('.share-exact:visible').textContent(), /^(About me|Über mich):/u);
+  } else assert.equal(await card.locator('.share-exact:visible').count(), 0);
   assert.ok(await card.evaluate(node => {
     const reference = document.createElement('span');
     reference.style.backgroundColor = 'var(--bleib-card-fill)';
@@ -638,8 +638,8 @@ async function automaticAndShortcut(t, locale) {
   const pin = settings.getByRole('switch', { name: locale === 'en-US' ? 'I am vegetarian' : 'Ich esse vegan', exact: true });
   await pin.check();
   await pin.waitFor();
-  await settings.waitForFunction(label => [...document.querySelectorAll('label')].some(item =>
-    item.textContent === label && item.querySelector('input')?.checked && !item.querySelector('input')?.disabled),
+  await settings.waitForFunction(label => [...document.querySelectorAll('input[role="switch"]')].some(item =>
+    item.getAttribute('aria-label') === label && item.checked && !item.disabled),
     locale === 'en-US' ? 'I am vegetarian' : 'Ich esse vegan');
   const next = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
   const box = next.getByRole('textbox', { name: 'Message' });
@@ -917,9 +917,10 @@ async function reviewBatch(t) {
   const popup = await pageAt(base + '/popup.html');
   const wallet = await clickNew(popup, () => popup.getByRole('button', { name: t.open }).click());
   await unlockOwner(wallet, t);
+  await wallet.setViewportSize({ width: 1280, height: 800 });
   await wallet.locator('[data-owner-route="review"]').click();
   const decision = wallet.locator('.review-split .split-detail');
-  await decision.getByRole('button', { name: t.owner.keep, exact: true }).first().waitFor();
+  await wallet.locator('.review-split .memory-choice').first().waitFor();
   await axe(wallet, 'weekly review', 360, 'dark');
   const proposals = await daemon.wallet.proposals();
   for (const proposal of proposals) {

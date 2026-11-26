@@ -113,8 +113,8 @@ export function status(message = '') {
 }
 
 export function emptyState(message: string) {
-  const output = status(message);
-  output.classList.add('card', 'empty-state');
+  const output = panel(element('h2', message));
+  output.classList.add('empty-state');
   return output;
 }
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -22,7 +22,8 @@ host.listen(0, '127.0.0.1');
 await once(host, 'listening');
 const origin = `http://127.0.0.1:${host.address().port}`;
 const phrase = 'synthetic browser vault passphrase';
-const unpacked = resolve(dir, 'dist/vault-chrome');
+const suite = 'vault-' + randomBytes(6).toString('hex');
+const unpacked = resolve(dir, 'dist', suite + '-chrome');
 const flags = ['--disable-gpu', '--disable-software-rasterizer', '--disable-background-networking'];
 let cases = 0;
 let scans = 0;
@@ -220,6 +221,7 @@ async function finishBackup(page, locale, name, invalidate = false) {
 async function consent(options) {
   await options.getByRole('button', { name: 'Allow bleib to read drafts' }).click();
   await options.getByText('Your bleib is ready.').waitFor();
+  await options.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length > 0);
   assert.equal(await options.evaluate(() => new Promise(resolve => {
     const port = chrome.runtime.connect({ name: 'vault-passphrase' });
     const timer = setTimeout(() => resolve('timeout'), 3000);
@@ -727,7 +729,14 @@ async function passkeyOwnerActions(flow) {
 }
 
 async function unlock(page) {
-  await page.getByLabel('Passphrase', { exact: true }).fill(phrase);
+  const field = page.getByLabel('Passphrase', { exact: true });
+  const alternatives = page.locator('.lock-card .menu-trigger');
+  await field.or(alternatives).first().waitFor();
+  if (!await field.isVisible()) {
+    await alternatives.press('Enter');
+    await page.getByRole('menuitem', { name: 'Passphrase', exact: true }).click();
+  }
+  await field.fill(phrase);
   await page.getByRole('button', { name: /^(Unlock|Entsperren)$/ }).click();
   await page.getByRole('navigation').waitFor();
 }
@@ -1009,7 +1018,7 @@ async function plainMemory(run) {
 try {
   await mkdir(artifacts, { recursive: true });
   execFileSync('npm', ['run', 'build'], { cwd: resolve(dir, '../wallet'), stdio: 'inherit' });
-  execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: 'vault' }, stdio: 'inherit' });
+  execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: suite }, stdio: 'inherit' });
   const argon2id4xMilliseconds = await calibrateKdf();
   context = await launch(join(root, 'layout-audit'));
   await warmVault(context, 'audit');
@@ -1107,4 +1116,5 @@ try {
   host.closeAllConnections();
   await new Promise(done => host.close(done));
   await rm(root, { recursive: true, force: true });
+  await rm(unpacked, { recursive: true, force: true });
 }

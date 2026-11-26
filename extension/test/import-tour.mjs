@@ -118,7 +118,7 @@ async function capture(page, locale, name, selector = 'body', folder = 'owner') 
     await page.setViewportSize({ width, height });
     await page.mouse.move(2, 2);
     await page.emulateMedia({ colorScheme: color });
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
     if (!firefox) {
       if (width === 360) {
         assert.equal(await page.locator(selector).evaluate(node => node.scrollWidth <= node.clientWidth + 1), true,

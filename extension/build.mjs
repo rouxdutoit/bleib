@@ -106,7 +106,9 @@ if (process.env.BLEIB_DESKTOP_OWNER) {
   if (fixtureOrigin.origin !== process.env.BLEIB_FIXTURE_ORIGIN ||
       fixtureOrigin.hostname !== '127.0.0.1' || fixtureOrigin.protocol !== 'http:') throw new Error('Use a local HTTP fixture origin.');
   const mode = process.env.BLEIB_FIXTURE_SUITE ?? 'fixture';
-  if (!['fixture', 'en-US', 'de-DE', 'firefox', 'vault', 'chrome-stable', 'ax'].includes(mode)) throw new Error('Unknown browser fixture suite.');
+  if (!['fixture', 'en-US', 'de-DE', 'firefox', 'vault', 'chrome-stable', 'ax'].includes(mode) && !/^vault-[0-9a-f]{12}$/u.test(mode)) {
+    throw new Error('Unknown browser fixture suite.');
+  }
   if (mode !== 'firefox') await browser('chrome', mode + '-chrome', fixtureOrigin.origin);
   if (mode === 'fixture' || mode === 'firefox') await browser('firefox', mode + '-firefox', fixtureOrigin.origin);
 } else {
