@@ -131,6 +131,13 @@ export async function checkOwnerDesign(surface) {
       const bounds = split.getBoundingClientRect();
       const pane = list?.getBoundingClientRect();
       const right = detail?.getBoundingClientRect();
+      if (split.matches('.review-split[data-empty]')) {
+        if (!pane || !same(pane.left, bounds.left) || !same(pane.right, bounds.right) || right?.width ||
+            split.querySelectorAll('.empty-state:not([hidden])').length !== 1) {
+          problem(split, 'empty review and Activity show one full-width pane');
+        }
+        continue;
+      }
       const gauge = document.createElement('span');
       gauge.style.inlineSize = 'var(--memory-list-width)';
       gauge.hidden = true;
