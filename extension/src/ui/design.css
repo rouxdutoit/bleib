@@ -406,7 +406,10 @@ button:disabled, button[aria-busy="true"]:not(.done) { opacity: var(--dimmed-opa
 html:has(> body.popup), body.popup { inline-size: var(--popup-width); background: var(--cell); }
 .popup main { padding: 0; max-block-size: var(--popup-max-height); overflow: auto; }
 .popup .card { overflow-wrap: normal; word-break: normal; }
-.popup .popup-module { padding: var(--space-4); gap: var(--space-3); background: var(--cell); border-radius: var(--radius-group); }
+.popup .popup-module {
+  max-block-size: var(--popup-max-height); overflow: auto;
+  padding: var(--space-4); gap: var(--space-3); background: var(--cell); border-radius: var(--radius-group);
+}
 .popup .popup-module > .actions { justify-content: end; }
 .popup .popup-feedback:empty { display: none; }
 .popup .popup-feedback { font: var(--type-footnote); letter-spacing: var(--track-footnote); }
