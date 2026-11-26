@@ -493,10 +493,20 @@ async function passkeyFallback(browser, locale, cancel = false) {
   if (!cancel) await authenticator(page, cdp, false);
   const t = labels[locale];
   await page.bringToFront();
-  await page.getByRole('button', { name: t.passkey, exact: true }).click();
-  await page.getByRole('alert').filter({ hasText: t.passkeyError }).waitFor();
-  assert.equal(await rawRoot(page), undefined);
-  await picture(page, locale, 'passkey-fallback');
+  const method = page.getByRole('button', { name: t.passkey, exact: true });
+  await method.click();
+  if (cancel) {
+    await page.waitForFunction(label => [...document.querySelectorAll('button')].some(control =>
+      control.textContent.includes(label) && !control.hasAttribute('aria-busy')), t.passkey);
+    assert.equal(await page.getByLabel('Passphrase', { exact: true }).count(), 0);
+    assert.equal(await rawRoot(page), undefined);
+    await picture(page, locale, 'passkey-cancelled');
+    await openSetupOption(page, t, t.fallback);
+  } else {
+    await page.getByRole('alert').filter({ hasText: t.passkeyError }).waitFor();
+    assert.equal(await rawRoot(page), undefined);
+    await picture(page, locale, 'passkey-fallback');
+  }
   await page.getByLabel('Passphrase', { exact: true }).fill(phrase);
   await page.getByRole('button', { name: t.create, exact: true }).click();
   await page.getByRole('heading', { name: t.recovery, exact: true }).waitFor();
