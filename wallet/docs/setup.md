@@ -12,7 +12,7 @@ In Chrome or Firefox, choose **Open your bleib** from the extension. The full ta
 - **Receipts** shows each share and the weekly summary. Use **Export receipts** to save a file with the exact shared text and fingerprints.
 - **Settings** has language, browser access, Memory guides, backup, export and deletion. **Export everything** saves one Markdown file containing your memories and the receipt report. **Delete everything** asks you to type the confirmation and enter your passphrase. Copies outside this device remain wherever you saved or shared them.
 
-The desktop app uses the private owner socket. The browser tab uses the allowlisted native messaging host. Disconnect all browsers from desktop Settings to revoke their wallet access immediately. Each browser stops its provider scripts the next time it contacts the wallet. Browser-tab sessions expire after 30 minutes or when the wallet locks. The HTTP listener keeps the existing MCP, stdio, tool credential and proxy routes. Existing client URLs and credentials continue to work. For an interrupted daemon shutdown, stop all bleib processes before removing the empty `writer.lock` directory from the affected wallet.
+The desktop app uses the private owner socket. The browser tab uses the allowlisted native messaging host. Disconnect all browsers from desktop Settings to revoke their wallet access immediately. Each browser stops its provider scripts the next time it contacts the wallet. Browser-tab sessions expire after 30 minutes or when the wallet locks. Stdio uses a separate private socket for paired tools. Replace old loopback configurations and rotate credentials that may have been exposed. For an interrupted daemon shutdown, stop all bleib processes before removing the empty `writer.lock` directory from the affected wallet.
 
 ## Encrypted backup and restore
 
@@ -48,19 +48,6 @@ Redeem the one-time code in `connect`, then paste the resulting tool credential 
 
 Ask your tool to call `bleib_status` and then `bleib_context_request` with a specific purpose, kind and question. For example, use `{"purpose":"Choose tea","kinds":["preferences"],"question":"Which tea?"}` after importing the demo workspace. Open **Sharing requests** in either bleib owner app, choose **Allow Once**, then retry the same tool call. The tool receives matching details after the wallet writes its receipt. To allow routine sharing on later requests, choose **Allow and turn on Automatic** or switch on **Automatic** for that AI after its first share. bleib asks for a fresh confirmation whenever the matching details are sensitive, owner-private or uncertain.
 
-## Observe the model destination
+## Model proxy
 
-Use a client whose model base URL can point at loopback and which preserves MCP tool-result text in its model request. Set either or both full upstream endpoints in the environment of `bleib serve`.
-
-| Protocol | Upstream endpoint | Provider name and upstream secret |
-|---|---|---|
-| OpenAI chat completions | `BLEIB_OPENAI_UPSTREAM=https://api.openai.com/v1/chat/completions` | `BLEIB_OPENAI_PROVIDER` defaults to OpenAI. Set `BLEIB_OPENAI_API_KEY` for the upstream. |
-| Anthropic messages | `BLEIB_ANTHROPIC_UPSTREAM=https://api.anthropic.com/v1/messages` | `BLEIB_ANTHROPIC_PROVIDER` defaults to Anthropic. Set `BLEIB_ANTHROPIC_API_KEY` for the upstream. |
-
-Use HTTPS for hosted endpoints. Use a literal loopback address such as `http://127.0.0.1:11434/v1/chat/completions` for a model served on your device. Restart the daemon if you change its upstream settings.
-
-Pair with `--via-proxy openai` or `--via-proxy anthropic`. In the client, use the `modelProxy` base URL printed by `bleib connect` and the paired credential as the client-side API key. Send OpenAI requests to `/v1/chat/completions` with a bearer credential and Anthropic requests to `/v1/messages` with `x-api-key` or a bearer credential. Keep the upstream key in the daemon environment.
-
-For an approved request, keep the opaque bleib reference as the entire text of a tool result. The proxy inserts the note, writes an observed receipt, then starts the upstream request. References work once and expire after ten minutes or on lock. When a request replays a used or expired reference, the proxy inserts a short notice in place of the excerpt. To share again, ask the wallet for another reference. Clients that rewrite tool-result text can use ordinary MCP pairing with declared receipts.
-
-A model or endpoint conflict blocks the request. Open **Sharing requests** to see which tool was blocked. Open **Receipts** for the observed host, provider, model, and request fingerprint. An observed receipt records a dispatch attempt; the upstream can still reject the request or the connection can fail.
+The shipped daemon and desktop app use private local sockets. The previous loopback model-proxy setup is disabled. An HTTP integration needs server authentication before it can safely send credentials or prompt text. Ordinary MCP connections over stdio continue to work.

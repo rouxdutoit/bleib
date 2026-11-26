@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { credentialPattern, sha256, UserError } from './domain.js';
 import { json, jsonBody, text } from './http.js';
+import { agentSocket } from './local-agent.js';
 import { handleBridge, McpHttp } from './mcp.js';
 import { verifyHome } from './store.js';
 import { handleProxy, isProxyPath, type ProxyRoutes } from './proxy.js';
@@ -73,7 +74,7 @@ function close(server: Server) {
   });
 }
 
-export async function startDaemon(directory: string, options: Omit<ConstructorParameters<typeof Wallet>[2], 'onLock' | 'routes'> & { routes?: ProxyRoutes }) {
+export async function startDaemon(directory: string, options: Omit<ConstructorParameters<typeof Wallet>[2], 'onLock' | 'routes'> & { routes?: ProxyRoutes; localOnly?: boolean }) {
   await verifyHome(directory);
   const home = await realpath(directory);
   const origin = walletOrigin(home);
@@ -92,7 +93,6 @@ export async function startDaemon(directory: string, options: Omit<ConstructorPa
     const { pathname, origin: requestOrigin } = new URL(req.url, origin);
     if (requestOrigin !== origin) return text(res, 400, 'Invalid address.');
     if (isProxyPath(pathname)) return handleProxy(wallet, options.routes ?? {}, req, res, pathname);
-    if (pathname === '/stdio' && req.method === 'POST') return handleBridge(wallet, req, res);
     if (pathname === '/mcp') return mcp.handle(req, res);
     if (pathname === '/pair' && req.method === 'POST') {
       const parsed = redeemSchema.safeParse(await jsonBody(req));
@@ -101,6 +101,13 @@ export async function startDaemon(directory: string, options: Omit<ConstructorPa
     }
     return text(res, 404, 'Page not found.');
   }));
+
+  const localAgent = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 },
+    handle(async (req, res) => {
+      if (stopping) return text(res, 503, 'The wallet is stopping.');
+      if (req.method !== 'POST' || req.url !== '/stdio') return text(res, 404, 'Page not found.');
+      return handleBridge(wallet, req, res);
+    }));
 
   const owner = createServer({ requestTimeout: 15_000, headersTimeout: 10_000 },
     handle(async (req, res) => {
@@ -122,15 +129,19 @@ export async function startDaemon(directory: string, options: Omit<ConstructorPa
     }));
   const releaseWriter = await acquireWriterLock(home);
   try {
-    await listen(agent, { host: '127.0.0.1', port: Number(address.port) });
+    if (!options.localOnly) await listen(agent, { host: '127.0.0.1', port: Number(address.port) });
     for (const name of await readdir(home)) {
       if (retiredHandoff.test(name)) await rm(join(home, name), { force: true });
     }
     await rm(socketPath(home), { force: true });
     await listen(owner, { path: socketPath(home) });
     await chmod(socketPath(home), 0o600);
+    await rm(agentSocket(home), { force: true });
+    await listen(localAgent, { path: agentSocket(home) });
+    await chmod(agentSocket(home), 0o600);
   } catch (error) {
     if (owner.listening) await close(owner);
+    if (localAgent.listening) await close(localAgent);
     if (agent.listening) await close(agent);
     await releaseWriter();
     if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
@@ -146,11 +157,11 @@ export async function startDaemon(directory: string, options: Omit<ConstructorPa
       stopping = true;
       return shutdown ??= (async () => {
         try {
-          await close(owner);
+          await Promise.all([close(owner), close(localAgent)]);
           await mcp.close();
           await wallet.lock();
         } finally {
-          await close(agent);
+          if (agent.listening) await close(agent);
           await releaseWriter();
         }
       })();

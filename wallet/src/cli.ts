@@ -8,9 +8,8 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { parseArgs } from 'node:util';
-import { callOwner, startDaemon, walletOrigin } from './daemon.js';
-import { credentialPattern, UserError, type ProxyProtocol, type Receipt } from './domain.js';
-import { proxyRoutes } from './proxy.js';
+import { callOwner, startDaemon } from './daemon.js';
+import { credentialPattern, UserError, type Receipt } from './domain.js';
 import { serveStdio } from './mcp.js';
 import { clientName, setupSnippet } from './setup.js';
 import { prepareKit } from './store.js';
@@ -27,7 +26,7 @@ Usage: bleib [--home <directory>] <command>
   lock                                  Lock now
   recover <kit-file>                    Set a new passphrase from your recovery kit
   import openclaw|hermes <workspace>      Import workspace notes
-  pair <agent> --destination <place> [--model <name>] [--via-proxy openai|anthropic]
+  pair <agent> --destination <place> [--model <name>]
                                         Create a one-time pairing code
   connect <client> [--browser chrome|firefox] [--extension-id <id>] [--rotate-key]
                                         Connect an AI app to the browser extension
@@ -71,12 +70,8 @@ async function newPassphrase(ask: (label: string) => Promise<string>) {
   return passphrase;
 }
 
-function settings(home: string, origin: string, credential: string, proxy?: ProxyProtocol) {
-  return {
-    stdio: { type: 'stdio', command: 'bleib', args: ['mcp'], env: { BLEIB_HOME: home, BLEIB_AGENT_TOKEN: credential } },
-    ...(proxy ? { modelProxy: { protocol: proxy, baseUrl: `${origin}/v1`, apiKey: credential } } : {}),
-    http: { type: 'http', url: `${origin}/mcp`, headers: { Authorization: `Bearer ${credential}` } },
-  };
+function settings(home: string, credential: string) {
+  return { stdio: { type: 'stdio', command: 'bleib', args: ['mcp'], env: { BLEIB_HOME: home, BLEIB_AGENT_TOKEN: credential } } };
 }
 
 async function main(argv: string[]) {
@@ -106,8 +101,8 @@ async function main(argv: string[]) {
     case 'serve': {
       const idle = Number(values['idle-minutes'] ?? '15');
       if (!Number.isFinite(idle) || idle <= 0 || idle > 1440) throw new UserError('Set an idle time above zero and at most 1,440 minutes.');
-      const daemon = await startDaemon(home, { idleMs: Math.max(1, Math.round(idle * 60_000)), routes: proxyRoutes(process.env) });
-      console.log(`Wallet available at ${daemon.origin} · locked`);
+      const daemon = await startDaemon(home, { idleMs: Math.max(1, Math.round(idle * 60_000)), localOnly: true });
+      console.log('Wallet available on this device · locked');
       const stop = () => { void daemon.close().then(() => { process.exitCode = 0; }); };
       process.once('SIGINT', stop);
       process.once('SIGTERM', stop);
@@ -137,14 +132,13 @@ async function main(argv: string[]) {
       break;
     }
     case 'pair': {
-      if (!first || !values.destination) throw new UserError('Usage: bleib pair <agent> --destination <place> [--model <name>] [--via-proxy openai|anthropic]');
-      const proxy = values['via-proxy'];
-      if (proxy !== undefined && proxy !== 'openai' && proxy !== 'anthropic') throw new UserError('Choose openai or anthropic for the proxy.');
+      if (!first || !values.destination) throw new UserError('Usage: bleib pair <agent> --destination <place> [--model <name>]');
+      if (values['via-proxy'] !== undefined) throw new UserError('The model proxy needs an authenticated transport. Use a local app connection instead.');
       const result = await prompt(async ask => callOwner(home, {
-        action: 'pair', name: first, destination: values.destination!, model: values.model, proxy, passphrase: await ask('Passphrase: '),
+        action: 'pair', name: first, destination: values.destination!, model: values.model, passphrase: await ask('Passphrase: '),
       })) as { code: string; expiresInMinutes: number };
       console.log(`Pairing code (one use, ${result.expiresInMinutes} minutes): ${result.code}\nRun bleib connect with the same wallet home to redeem it.`);
-      console.log(JSON.stringify(settings(home, walletOrigin(home), '<credential from bleib connect>', proxy), null, 2));
+      console.log(JSON.stringify(settings(home, '<credential from bleib connect>'), null, 2));
       break;
     }
     case 'connect': {
@@ -155,8 +149,8 @@ async function main(argv: string[]) {
         break;
       }
       const code = await prompt(async ask => (await ask('Pairing code: ')).trim());
-      const result = await callOwner(home, { action: 'redeem', code }) as { credential: string; proxy?: ProxyProtocol };
-      console.log(JSON.stringify(settings(home, walletOrigin(home), result.credential, result.proxy), null, 2));
+      const result = await callOwner(home, { action: 'redeem', code }) as { credential: string };
+      console.log(JSON.stringify(settings(home, result.credential), null, 2));
       break;
     }
     case 'setup': {
@@ -164,7 +158,7 @@ async function main(argv: string[]) {
       const credential = values.paired ? await prompt(ask => ask('Agent credential: ')) : '<credential from bleib connect>';
       if (values.paired && !credentialPattern.test(credential)) throw new UserError('Enter the credential from bleib connect.');
       const { location, snippet } = setupSnippet(
-        client, home, walletOrigin(home), credential, process.execPath, await realpath(process.argv[1]!),
+        client, home, credential, process.execPath, await realpath(process.argv[1]!),
       );
       process.stderr.write(`Merge the bleib entry into ${location}. Keep your other entries and store the credential privately.\n`);
       console.log(snippet);
@@ -192,7 +186,7 @@ async function main(argv: string[]) {
       await serveBrowserHost(home, first, positionals.slice(2));
       break;
     case 'mcp':
-      await serveStdio(walletOrigin(home), process.env.BLEIB_AGENT_TOKEN ?? '');
+      await serveStdio(home, process.env.BLEIB_AGENT_TOKEN ?? '');
       break;
     case 'revoke':
       if (!first) throw new UserError('Usage: bleib revoke <agent-or-permission-id>');

@@ -122,7 +122,7 @@ export async function desktop(home: string, cli: string, background = false) {
   });
   let daemon: Awaited<ReturnType<typeof startDaemon>> | undefined;
   if (!connected) {
-    daemon = await startDaemon(home, { idleMs: 15 * 60_000 });
+    daemon = await startDaemon(home, { idleMs: 15 * 60_000, localOnly: true });
     const stop = () => { void daemon!.close(); };
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);

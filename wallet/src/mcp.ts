@@ -5,6 +5,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isInitializeRequest, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
+import { localAgentRequest } from './local-agent.js';
 import { mcpRequest, type McpRequest } from './mcp-protocol.js';
 import { extensionRequest } from './mcp-extension-client.js';
 import { askSchema, proposeSchema } from './request-schema.js';
@@ -176,18 +177,10 @@ export async function handleBridge(wallet: Wallet, req: IncomingMessage, res: Se
   return json(res, 200, result);
 }
 
-export async function serveStdio(origin: string, credential: string) {
-  async function send(request: BridgeRequest): Promise<ToolReply> {
-    if (!credentialPattern.test(credential)) return { state: 'denied' };
-    return safe(async () => {
-      const response = await fetch(`${origin}/stdio`, {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20_000),
-        headers: { Authorization: `Bearer ${credential}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(request),
-      });
-      if (!response.ok) return { state: response.status === 401 ? 'denied' : 'unavailable' };
-      return await response.json() as ToolReply;
-    });
+export async function serveStdio(home: string, credential: string) {
+  function send(request: BridgeRequest): Promise<ToolReply> {
+    if (!credentialPattern.test(credential)) return Promise.resolve({ state: 'denied' });
+    return safe(() => localAgentRequest(home, credential, request));
   }
 
   const server = createMcp({

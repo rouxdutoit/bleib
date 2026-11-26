@@ -12,7 +12,7 @@ import { sha256, UserError } from './domain.js';
 const names = { 'claude-desktop': 'Claude Desktop', 'claude-code': 'Claude Code', cursor: 'Cursor', openclaw: 'OpenClaw', hermes: 'Hermes' };
 
 async function configFile(client: ReturnType<typeof clientName>, root: string) {
-  const { location } = setupSnippet(client, '', '', '', '', '');
+  const { location } = setupSnippet(client, '', '', '', '');
   return resolve(root, location.replace(/^~\//, ''));
 }
 
@@ -97,7 +97,7 @@ export async function writeClientConnection(client: ReturnType<typeof clientName
   const path = await configFile(client, root);
   const before = await snapshot(path, root);
   if (before.digest !== digest) throw new UserError('The client configuration changed while you were reviewing it.');
-  const snippet = setupSnippet(client, settings.home, settings.origin, settings.credential, settings.executable, settings.cli).snippet;
+  const snippet = setupSnippet(client, settings.home, settings.credential, settings.executable, settings.cli).snippet;
   const after = merged(client, before.bytes?.toString('utf8') ?? '', snippet);
   await writeConfig(path, root, digest, after);
 }

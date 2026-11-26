@@ -48,7 +48,7 @@ Run these from the repository root on Linux or macOS with Node 20 or newer.
 - Open **Suggestions** to review agent suggestions or paste memory copied from ChatGPT, Claude or Gemini.
 - `bleib lock` clears the unlocked session. By default it also ends after 15 minutes without owner activity. Set `bleib serve --idle-minutes <minutes>` to choose another interval.
 - To reset a forgotten passphrase, start the daemon and run `bleib recover <kit-file>`. Keep a separate backup of the encrypted wallet as well as the kit.
-- `bleib connect` gives both stdio and Streamable HTTP settings. Stdio uses `BLEIB_AGENT_TOKEN`. HTTP uses its own bearer header. Both use the same local daemon.
+- `bleib connect` prints local stdio settings. Stdio keeps `BLEIB_AGENT_TOKEN` between the paired app and the wallet’s private Unix socket.
 
 ## Browser extension
 
@@ -62,7 +62,7 @@ The Linux desktop package is built with `npm run build:desktop`. It bundles Node
 
 The wallet stores encrypted Markdown and an encrypted journal under `~/.bleib/`. Each answer contains at most two locally matching excerpts, with no more than one per category. Automatic ordinary sharing requires an explicit introduction for that AI and destination; receipt history never grants it. Owner-private kinds, notes and uncertain classifications require fresh approval. Every receipt records the stated purpose. Optional remembered grants lapse after 90 days without a disclosure; ordinary automatic eligibility still follows the recorded AI introduction. Sensitive categories use single-request approval even when older ongoing grants exist. Approvals are made in the local page. Supported clients can show the link through elicitation.
 
-Ordinary pairings produce declared receipts. Proxy pairings record the observed provider, host, model and exact request fingerprint. The receipt records the exact text prepared for release and is saved before handoff. The authenticated checkpoint detects missing receipted history. Comparing a complete restored snapshot with a previous export requires keeping that export separately. The wallet binds to IPv4 loopback. Treat other software running in your OS account as having the same access you do, and isolate agents that can execute arbitrary local commands.
+Ordinary pairings produce declared receipts. Proxy pairings record the observed provider, host, model and exact request fingerprint. The receipt records the exact text prepared for release and is saved before handoff. The authenticated checkpoint detects missing receipted history. Comparing a complete restored snapshot with a previous export requires keeping that export separately. The shipped CLI and desktop use private Unix sockets. Treat other software running in your OS account as having the same access you do, and isolate agents that can execute arbitrary local commands.
 
 ## Development
 
@@ -78,6 +78,6 @@ npm run test:browser
 
 ## Security boundary
 
-The private socket serves the desktop app and CLI. The extension opens its owner tab through its allowlisted native host and keeps its authorized session in memory. The daemon requires fresh confirmation for sensitive approvals, exports, backups, installed-tool connections and deleting everything. Linux keeps unlock and recovery secrets out of the login keyring. The HTTP listener supports MCP and proxy clients.
+The private socket serves the desktop app and CLI. The extension opens its owner tab through its allowlisted native host and keeps its authorized session in memory. The daemon requires fresh confirmation for sensitive approvals, exports, backups, installed-tool connections and deleting everything. Linux keeps unlock and recovery secrets out of the login keyring. The agent socket is separate from the owner socket and checks directory ownership and socket permissions before sending a credential. Programmatic loopback HTTP needs an independently authenticated transport before use outside local development. Replace old HTTP configurations with stdio and revoke any credentials that might have been sent to another local process.
 
 The private Unix owner socket trusts all programs running under your OS account. While your wallet is unlocked, those programs can open an owner session, read receipts, approve sharing, pair or revoke agents, and import notes. The socket requires the passphrase for unlock and the recovery identity for passphrase reset. Run agents that can execute arbitrary local commands under a separate OS account or in a sandbox that blocks the wallet and its socket.

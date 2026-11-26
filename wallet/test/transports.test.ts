@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { chmod, lstat, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +10,7 @@ import { ElicitRequestSchema, type ClientCapabilities } from '@modelcontextproto
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { callBrowserOwner, callOwner, startDaemon } from '../src/daemon.js';
 import { secret, type ToolReply } from '../src/domain.js';
+import { agentSocket, localAgentRequest } from '../src/local-agent.js';
 import { prepareKit } from '../src/store.js';
 
 const passphrase = 'synthetic minimum lengthy passphrase';
@@ -71,6 +72,20 @@ describe('SDK transports and local owner channels', { timeout: 20_000 }, () => {
     }
     expect(await callOwner(home, { action: 'summary' })).toBeDefined();
     expect((await fetch(origin)).status).toBe(404);
+  });
+
+  it('uses a private agent socket and refuses an endpoint with broader permissions', async () => {
+    const credential = await pair('Private transport fixture');
+    const socket = agentSocket(home);
+    expect((await lstat(socket)).mode & 0o777).toBe(0o600);
+    await expect(localAgentRequest(home, credential, { action: 'status' })).resolves.toMatchObject({ state: 'ready' });
+    await expect(localAgentRequest(home, credential, { action: 'unlock' })).resolves.toEqual({ state: 'unavailable' });
+    await chmod(socket, 0o660);
+    try {
+      await expect(localAgentRequest(home, credential, { action: 'status' })).rejects.toThrow('Start bleib serve');
+    } finally {
+      await chmod(socket, 0o600);
+    }
   });
 
   it('uses form elicitation on HTTP and never treats the client response as consent', async () => {
@@ -158,7 +173,7 @@ describe('SDK transports and local owner channels', { timeout: 20_000 }, () => {
         method: 'POST', headers: { Authorization: `Bearer ${credential}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'unlock', passphrase }),
       });
-      expect(fakeUnlock.status).toBe(400);
+      expect(fakeUnlock.status).toBe(404);
     } finally {
       await good.close();
       await bad.close();
