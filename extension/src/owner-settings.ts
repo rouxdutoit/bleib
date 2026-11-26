@@ -150,7 +150,7 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
   const names = labels(view);
   const pane = navigation.pane === 'unlockMethods' && !vault ? undefined : navigation.pane;
   const header = detailHeading(pane ? names[pane] : copy.settings, pane ? {
-    label: words(language, 'Back to Settings', 'Zurück zu Einstellungen'), run: navigation.back,
+    label: words(language, 'Back to Settings', 'Zurück zu den Einstellungen'), run: navigation.back,
   } : undefined);
   const form = element('div', '', 'grouped-form settings-form');
   form.dataset.settingsPane = pane ?? 'overview';

@@ -1228,7 +1228,7 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
     text.selectNodeContents(node);
     return text.getClientRects().length;
   }), 1);
-  const back = control(de ? 'Zurück zu Einstellungen' : 'Back to Settings');
+  const back = control(de ? 'Zurück zu den Einstellungen' : 'Back to Settings');
   const methods = page.locator('[data-settings-link="unlockMethods"]');
   await methods.press('Enter');
   await page.locator('[data-settings-pane="unlockMethods"] .grouped-list').waitFor();

@@ -78,7 +78,7 @@ export function memorySteps(site: Site, language: 'en' | 'de') {
 }
 
 export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImport = false,
-  language = german ? 'de' : 'en', openInDesktop?: () => Promise<void>, extra?: HTMLElement, inSettings = false) {
+  language: 'en' | 'de' = german ? 'de' : 'en', openInDesktop?: () => Promise<void>, extra?: HTMLElement, inSettings = false) {
   const de = language === 'de';
   const name = providers[site].name;
   const title = de ? `Memory in ${name} ausschalten?` : `Turn off Memory in ${name}?`;

@@ -128,7 +128,7 @@ function displayStates() {
   const banner = panel(status(text('Saved to bleib', 'In bleib gespeichert')), actions(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')));
   banner.classList.add('glass', 'notification');
   const backDemo = detailHeading(text('Backup and recovery', 'Sicherung und Wiederherstellung'), {
-      label: text('Back to Settings', 'Zurück zu Einstellungen'), run() {},
+      label: text('Back to Settings', 'Zurück zu den Einstellungen'), run() {},
     });
   const exampleTitle = backDemo.querySelector('h1');
   if (exampleTitle) exampleTitle.setAttribute('role', 'presentation');

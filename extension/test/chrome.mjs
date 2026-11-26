@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import AxeBuilder from '@axe-core/playwright';
 import { componentBounds } from './component-bounds.mjs';
 import { checkDesktopDesign } from './design-check.mjs';
 import { execFileSync } from 'node:child_process';
@@ -11,7 +12,7 @@ import { automaticFolder, checkFreshGrants, checkLowEndDetector, checkNativeSite
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
-const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/as/chrome'));
+const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/at/chrome'));
 const passkey = ['Continue with passkey', 'Mit Passkey fortfahren'];
 const backup = ['Save Backup', 'Sicherung speichern'];
 
@@ -79,9 +80,11 @@ async function settingsPanes(owner, locale, prefix) {
     await checkDesktopDesign(owner, `Settings ${locale} ${route}`);
     await owner.setViewportSize({ width: 360, height: 800 });
     assert.ok(await pane.evaluate(node => node.scrollWidth <= node.clientWidth + 1), route + ' should fit at 360 px');
+    const audit = await new AxeBuilder({ page: owner }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+    assert.deepEqual(audit.violations.map(item => item.id), [], route + ' accessibility');
     await owner.setViewportSize({ width: 1280, height: 800 });
     if (route === 'suggestions') await owner.goBack();
-    else await owner.getByRole('button', { name: german ? 'Zurück zu Einstellungen' : 'Back to Settings', exact: true }).click();
+    else await owner.getByRole('button', { name: german ? 'Zurück zu den Einstellungen' : 'Back to Settings', exact: true }).click();
     await row.waitFor();
     await row.evaluate(node => new Promise((resolve, reject) => {
       const deadline = performance.now() + 2000;

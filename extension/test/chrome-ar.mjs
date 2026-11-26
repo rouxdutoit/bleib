@@ -91,6 +91,11 @@ export async function automaticFolder(page, worker, german, picture) {
   await timestamp.waitFor();
   assert.equal(await toggle.isChecked(), true);
   await picture('backup-folder-active');
+  await backup.getByRole('button', { name: t('Choose…', 'Auswählen …'), exact: true }).click();
+  await sheet.waitFor();
+  await page.keyboard.press('Escape');
+  await sheet.waitFor({ state: 'hidden' });
+  assert.equal(await toggle.isChecked(), true);
   const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   assert.deepEqual(audit.violations.map(item => item.id), []);
   await worker.evaluate(() => {

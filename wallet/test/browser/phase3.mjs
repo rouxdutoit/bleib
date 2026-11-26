@@ -73,7 +73,7 @@ async function auditGerman(page, width, wallet, credential) {
   await page.locator('[data-settings-link="backup"]').press('Enter');
   await control('Wiederherstellungspaket sichern …').waitFor();
   await audit(page, width, 'Settings and recovery');
-  await control('Zurück zu Einstellungen').click();
+  await control('Zurück zu den Einstellungen').click();
   await control('Alles löschen').click();
   await audit(page, width, 'Typed deletion confirmation');
   await page.keyboard.press('Escape');
