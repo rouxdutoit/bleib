@@ -925,6 +925,58 @@ async function ownerFrameFixture(page, locale) {
   flows++;
 }
 
+async function libraryFixture(page, locale) {
+  const t = (en, german) => locale === 'de-DE' ? german : en;
+  await byName(page, t('Skip', 'Überspringen')).click();
+  await page.locator('.owner-window').waitFor();
+  await capture(page, locale, 'empty-library');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const dinner = t('I am vegetarian.', 'Ich esse vegetarisch.');
+  const modified = t('I am vegan.', 'Ich esse vegan.');
+  for (const body of [dinner, t('I prefer aisle seats.', 'Ich sitze lieber am Gang.')]) {
+    assert.equal((await command(page, { action: 'new-memory', body, sensitive: false })).state, 'owner_ok');
+  }
+  await page.reload();
+  const title = page.locator('.memory-detail-heading h2');
+  await title.waitFor();
+  const row = page.locator('.memory-row button').filter({ hasText: dinner });
+  await row.click();
+  await title.filter({ hasText: dinner }).waitFor();
+  assert.equal(await title.textContent(), dinner);
+  assert.equal(await page.locator('.memory-original').count(), 0);
+  assert.equal(await page.locator('.memory-detail-content .destructive').count(), 0);
+  assert.equal(await page.locator('.category-pills button[tabindex="0"]').count(), 1);
+  await capture(page, locale, 'memory-detail');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await row.press('Enter');
+  const input = page.locator('.memory-inline-editor textarea');
+  await input.waitFor();
+  assert.equal(await input.inputValue(), dinner);
+  assert.equal(await page.locator('.memory-inline-editor :is(input[type=text], textarea)').count(), 1);
+  await input.fill(modified);
+  await capture(page, locale, 'memory-edit');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await input.press('Escape');
+  const alert = page.getByRole('alertdialog');
+  await alert.waitFor();
+  assert.ok(await alert.getByRole('button', { name: t('Keep editing', 'Weiter bearbeiten'), exact: true }).evaluate(node => node === document.activeElement));
+  await capture(page, locale, 'memory-dirty-edit');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await alert.getByRole('button', { name: t('Keep editing', 'Weiter bearbeiten'), exact: true }).click();
+  assert.equal(await input.inputValue(), modified);
+  await input.press('ControlOrMeta+Enter');
+  await page.getByRole('heading', { name: modified, exact: true }).waitFor();
+  await page.locator('.memory-row [aria-pressed=true]').press('Delete');
+  await page.getByRole('alertdialog').waitFor();
+  await capture(page, locale, 'memory-delete');
+  await page.getByRole('alertdialog').getByRole('button', { name: t('Delete', 'Löschen'), exact: true }).click();
+  await page.locator('.status-banner .pill-remove').waitFor();
+  await capture(page, locale, 'memory-deleted');
+  await page.locator('.status-banner .pill-remove').press('Enter');
+  await page.getByRole('heading', { name: modified, exact: true }).waitFor();
+  flows++;
+}
+
 async function importEdges(owner) {
   for (const [site, mode] of [['chatgpt', 'slow'], ['claude', 'occupied'], ['gemini', 'signed-out']]) {
     await owner.goto(base + '/owner.html?fixture-edge=' + mode + '#bring');
@@ -973,8 +1025,8 @@ try {
     context.setDefaultTimeout(10_000);
     await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     const page = await openOwner(locale);
-    if (axOwner === '1') {
-      await ownerFrameFixture(page, locale);
+    if (axOwner === '1' || axOwner === '2') {
+      await (axOwner === '1' ? ownerFrameFixture : libraryFixture)(page, locale);
       await branded.close();
       branded = context = undefined;
       continue;

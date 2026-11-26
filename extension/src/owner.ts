@@ -41,6 +41,7 @@ let info: HTMLElement;
 let flash: HTMLElement;
 let locale = '';
 let libraryShortcuts: ((event: KeyboardEvent) => void) | undefined;
+let libraryLeave: (() => Promise<boolean>) | undefined;
 app.addEventListener('keydown', event => libraryShortcuts?.(event));
 const languageKey = 'bleib-owner-language';
 
@@ -85,7 +86,8 @@ function localePicker(view: OwnerView) {
   return picker.root;
 }
 
-function navigate(route: Route, id?: string) {
+async function navigate(route: Route, id?: string) {
+  if (libraryLeave && !await libraryLeave()) return;
   if (!desktop) history.replaceState(null, '', route === 'your' ? 'owner.html' : `#${route}${id ? '/' + id : ''}`);
   current = route;
   receiptLink = undefined;
@@ -163,6 +165,7 @@ function showBanner(message: string, extra?: HTMLElement) {
 
 async function hideMemories(reply?: Reply) {
   endSession();
+  sessionStorage.removeItem('bleib-selected-memory');
   recoveryKit = undefined;
   unlocked = false;
   await render();
@@ -174,6 +177,7 @@ async function hideMemories(reply?: Reply) {
 
 async function render() {
   libraryShortcuts = undefined;
+  libraryLeave = undefined;
   const version = ++revision;
   const stage = element('div', '', 'workspace');
   const view = setupView(stage, version);
@@ -282,7 +286,8 @@ async function render() {
             'Deine letzte Sicherung ist über 30 Tage alt.' : 'Your last backup is over 30 days old.' };
         }
       }
-      if (revision === version) await memories(view, { review: () => navigate('review'), receipts: id => navigate('receipts', id), nudge, shortcuts: handler => { libraryShortcuts = handler; } });
+      if (revision === version) await memories(view, { review: () => navigate('review'), receipts: id => navigate('receipts', id), nudge,
+        shortcuts: handler => { libraryShortcuts = handler; }, guard: handler => { libraryLeave = handler; } });
       break;
     }
     case 'review': stage.append(actions(button(copy.approvals, () => navigate('approvals')))); await review(view); break;

@@ -17,7 +17,8 @@ import { formatDate, words, type MemoryDetail, type MemoryIndex } from './memory
 type Sort = 'recent' | 'name' | 'category';
 type Filter = 'all' | 'private' | 'always';
 type Category = 'all' | MemoryCategory;
-export type LibraryOptions = { review(): void; receipts(id?: string): Promise<void>; shortcuts(handle: (event: KeyboardEvent) => void): void; nudge?: { key: string; text: string; action?: () => void } };
+export type LibraryOptions = { review(): void; receipts(id?: string): Promise<void>; shortcuts(handle: (event: KeyboardEvent) => void): void;
+  guard(handle: () => Promise<boolean>): void; nudge?: { key: string; text: string; action?: () => void } };
 
 export async function memories(view: OwnerView, options: LibraryOptions) {
   const { copy, language, stage } = view;
@@ -42,7 +43,11 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   let query = '';
   let limit = 80;
 
-  const list = selectionList(row => select(row.dataset.memory!, false, true), row => void enterEdit(row.dataset.memory!));
+  const list = selectionList(row => split.isCompact() ? row.focus() : void select(row.dataset.memory!, false, true),
+    row => void enterEdit(row.dataset.memory!), row => {
+      const item = entries.find(entry => entry.id === row.dataset.memory);
+      if (item) removeMemory(view, item, refresh);
+    });
   const listBody = element('div', '', 'memory-list-body');
   const newButton = iconButton(t('New memory', 'Neue Erinnerung'), plusGlyph(), compose);
   newButton.classList.add('memory-add');
@@ -57,7 +62,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   reviewDuplicates.classList.add('plain');
   duplicates.append(reviewDuplicates);
   duplicates.hidden = true;
-  const tools = actions(search.root, newButton, order);
+  const tools = actions(search.root, order, newButton);
   tools.classList.add('memory-column-toolbar');
   let sheet: HTMLDialogElement | undefined;
   header.append(tools, pillRegion, duplicates, nudge);
@@ -69,6 +74,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   split.detail.firstElementChild?.classList.add('memory-detail-empty');
   stage.classList.add('memory-workspace');
   stage.append(split.root);
+  options.guard(async () => !detail || await detail.canLeave());
 
   function renderSorter(focus = false) {
     const sorting: [Sort, string][] = [['recent', t('Recently added', 'Zuletzt hinzugefügt')],
@@ -102,6 +108,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
         rerender();
       }, value === 'all' ? undefined : kindSymbol(value));
       control.dataset.category = value;
+      control.tabIndex = category === value ? 0 : -1;
       return control;
     }));
     queueMicrotask(fadePills);
@@ -114,6 +121,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   }
   pills.addEventListener('focusin', event => {
     if (!(event.target instanceof HTMLButtonElement)) return;
+    for (const option of pills.querySelectorAll('button')) option.tabIndex = option === event.target ? 0 : -1;
     event.target.scrollIntoView({ inline: 'nearest', block: 'nearest' });
     fadePills();
   });
@@ -153,7 +161,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   function refreshRows() {
     const activeId = document.activeElement instanceof HTMLButtonElement ? document.activeElement.dataset.memory : undefined;
     const items = filtered();
-    if (selected && !items.some(item => item.id === selected)) clearDetail();
+    if (selected && !items.some(item => item.id === selected) && !detail?.isEditing()) clearDetail();
     list.replaceChildren(...items.slice(0, limit).map((entry, index) => {
       const row = element('li', '', 'memory-row');
       const active = selected === entry.id;
@@ -176,7 +184,15 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     if (!items.length) {
       const message = query ? t(`No results for “${search.control.value.trim()}”`, `Keine Ergebnisse für „${search.control.value.trim()}“`) :
         !entries.length ? copy.empty : t('No memories in this view.', 'In dieser Ansicht gibt es keine Erinnerungen.');
-      listBody.append(emptyState(message));
+      const placeholder = emptyState(message);
+      if (query) placeholder.append(button(t('Clear search', 'Suche leeren'), () => {
+        search.control.value = '';
+        search.control.dispatchEvent(new Event('input', { bubbles: true }));
+        search.control.focus();
+      }));
+      else if (!entries.length) placeholder.append(button(t('Add a memory', 'Erinnerung hinzufügen'), compose, true));
+      else placeholder.append(button(t('Clear filters', 'Filter zurücksetzen'), () => { category = 'all'; filter = 'all'; rerender(); }));
+      listBody.append(placeholder);
       if (!entries.length) listBody.append(actions(...(desktop ? [] : importButtons(view)), setupExample(view)), ...remind);
     } else if (items.length > limit) listBody.append(actions(button(copy.more, () => { limit += 80; refreshRows(); })));
   }
@@ -197,7 +213,8 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     split.detail.replaceChildren(placeholder);
   }
 
-  function back() {
+  async function back() {
+    if (detail && !await detail.canLeave()) return;
     const id = selected;
     clearDetail();
     updateSelection(id);
@@ -218,8 +235,10 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   }
 
   async function select(id: string, focusDetail: boolean, focusRow = false) {
+    if (id !== selected && detail && !await detail.canLeave()) return;
     const version = ++detailVersion;
     selected = id;
+    sessionStorage.setItem('bleib-selected-memory', id);
     updateSelection(focusRow ? id : undefined);
     detail = undefined;
     if (!split.isCompact() || focusDetail) split.showDetail(true);
@@ -264,6 +283,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   }
 
   async function refresh(id?: string, reveal = true) {
+    const oldOrder = filtered().map(item => item.id);
     const ticket = ++indexVersion;
     const accumulated: MemoryIndex[] = [];
     let offset: number | null = 0;
@@ -276,7 +296,15 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       entries = [...accumulated];
       if (accumulated.length === page.items.length && !id) rerender();
     } while (offset !== null);
-    if (!id) clearDetail();
+    if (!id && selected) {
+      const index = oldOrder.indexOf(selected);
+      id = [selected, oldOrder[index + 1], oldOrder[index - 1]].find(candidate => candidate && entries.some(entry => entry.id === candidate));
+    }
+    if (id && !entries.some(entry => entry.id === id)) id = undefined;
+    if (!id) {
+      clearDetail();
+      if (!split.isCompact()) id = filtered()[0]?.id;
+    }
     rerender();
     if (id) await select(id, reveal);
     const titles = entries.map(item => cleanFact(item.title));
@@ -289,9 +317,13 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
 
   function compose() {
     if (sheet?.open) return;
-    if (split.isCompact() && selected) back();
-    newButton.focus();
-    sheet = memoryComposer(view, added, () => { sheet = undefined; });
+    void (async () => {
+      if (detail && !await detail.canLeave()) return;
+      if (sheet?.open || !stage.isConnected) return;
+      if (split.isCompact() && selected) clearDetail();
+      newButton.focus();
+      sheet = memoryComposer(view, added, () => { sheet = undefined; });
+    })();
   }
 
   function added(id?: string) {
@@ -302,14 +334,6 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     return refresh(id, !split.isCompact());
   }
 
-  pills.addEventListener('keydown', event => {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-    const choices = [...pills.querySelectorAll('button')];
-    const current = choices.findIndex(choice => choice === event.target);
-    if (current < 0) return;
-    event.preventDefault();
-    choices[(current + choices.length + (event.key === 'ArrowLeft' ? -1 : 1)) % choices.length]?.focus();
-  });
   search.control.addEventListener('input', async () => {
     const version = ++searchVersion;
     query = search.control.value.trim().toLocaleLowerCase(language);
@@ -327,14 +351,15 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
         event.target.closest('dialog')) return;
     if (event.key.toLowerCase() === 'f') {
       event.preventDefault();
-      if (split.isCompact() && selected) back();
-      search.control.focus();
+      if (split.isCompact() && selected) void back().then(() => { if (!selected) search.control.focus(); });
+      else search.control.focus();
     } else if (event.key.toLowerCase() === 'n') {
       event.preventDefault();
       compose();
     }
   });
-  await refresh();
+  const savedSelection = sessionStorage.getItem('bleib-selected-memory');
+  await refresh(savedSelection ?? undefined, !split.isCompact());
   if (FIXTURE_ORIGIN === 'http://localhost:4400') Object.assign(globalThis, { async bleibPreviewOwner(mode: string) {
     const entry = entries[0];
     const row = list.querySelector<HTMLButtonElement>('.memory-choice');

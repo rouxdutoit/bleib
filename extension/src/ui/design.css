@@ -1290,9 +1290,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .memory-detail-content { display: grid; align-content: start; gap: var(--section-gap); max-inline-size: var(--memory-detail-width); }
 .owner h2.memory-detail-title { font: var(--type-large-title); letter-spacing: var(--track-large-title); }
 .memory-detail-title:focus { outline: none; }
-.memory-detail-section { display: grid; gap: var(--space-2); border-block-start: var(--rule) solid var(--line); padding-block-start: var(--space-3); }
-.memory-detail-section .check { justify-self: start; flex-direction: row; gap: var(--space-3); }
-.memory-detail-section .memory-original { font: var(--type-instructions); letter-spacing: var(--track-instructions); }
+.memory-detail-section { display: grid; gap: var(--space-3); }
 .memory-detail-toolbar { justify-content: end; }
 .memory-detail-empty { margin-block: var(--space-12); text-align: center; }
 .memory-nudge { display: flex; align-items: center; flex-wrap: wrap; gap: var(--memory-nudge-gap); }
@@ -1344,6 +1342,11 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 /* The browser owns the window title. The wallet owns its sidebar and pane tools. */
 .owner #app.owner-window > .workspace:focus { outline: none; }
 .owner-window > .workspace { background: var(--card); }
+.owner-window .status-banner {
+  position: fixed; z-index: var(--z-toolbar);
+  inset: auto var(--space-4) var(--space-4) auto; max-inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-4)));
+  margin: 0; padding: 0;
+}
 .owner-window > .owner-nav { background: var(--owner-sidebar); }
 .owner-toolbar {
   display: flex; align-items: center; min-block-size: var(--toolbar-height); gap: var(--action-gap);
@@ -1441,7 +1444,9 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   background: linear-gradient(to left, var(--cell), transparent);
 }
 .split-detail { padding: 0; }
-.memory-detail-content { padding: var(--panel-inset) var(--window-gutter); margin-inline: auto; }
+.memory-detail-content { padding: var(--panel-inset) var(--window-gutter); margin-inline: 0; }
+.memory-choice:has(.secondary) { min-block-size: var(--row-height); }
+.memory-list-body .empty-state > button { justify-self: start; }
 .memory-detail-toolbar { padding-inline: var(--window-gutter); }
 .memory-detail-heading { display: flex; align-items: center; gap: var(--row-gap); }
 .memory-detail-content .grouped-list .check { flex-direction: row; }
@@ -1450,6 +1455,10 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .memory-detail-content .group-rows .owner-cell > .secondary { text-align: end; }
 @media (min-width: 60em) {
   .owner-window .split-view { block-size: 100dvh; }
+}
+@media (max-width: 44.999em) {
+  .owner-window .split-view { min-block-size: calc(100dvh - var(--toolbar-height)); }
+  .memory-detail-content, .memory-detail-toolbar { padding-inline: var(--space-4); }
 }
 .popup-search-results:empty { display: none; }
 .popup-search-results button { text-align: start; min-inline-size: 0; }

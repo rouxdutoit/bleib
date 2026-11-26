@@ -2,7 +2,7 @@ import { cardPills, pillRemove } from './bleib-card';
 import { selectionList, splitView } from './split-view';
 import { actions, button, element, iconButton, link, quietButton } from './elements';
 import { complete, completeButton } from './button-state';
-import { showChatSheet, showDialog } from './dialog';
+import { confirmEditedMemory, showChatSheet, showDialog } from './dialog';
 import { providerGlyph } from './provider-glyph';
 import { chatComposer } from './chat-composer';
 import { filePicker } from './file-picker';
@@ -124,7 +124,16 @@ function sheetStates() {
       [reply, composer.form], () => {});
     dialog.addEventListener('cancel', event => { event.preventDefault(); dialog.close(); });
   });
-  return [actions(sheet, destructive, chat)];
+  const dirty = button(text('Unsaved memory', 'Ungespeicherte Erinnerung'), async () => {
+    await confirmEditedMemory(content, {
+      title: text('Save your changes?', 'Deine Änderungen speichern?'),
+      detail: text('You changed this memory.', 'Du hast diese Erinnerung geändert.'),
+      keep: text('Keep editing', 'Weiter bearbeiten'),
+      discard: text('Discard Changes', 'Änderungen verwerfen'),
+      save: text('Save', 'Speichern'),
+    }, async () => true);
+  });
+  return [actions(sheet, destructive, chat, dirty)];
 }
 
 function displayStates() {

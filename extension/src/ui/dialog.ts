@@ -1,7 +1,13 @@
 import { actions, button, element, iconButton } from './elements';
 import { closeGlyph } from './icons';
 
-type DialogContent = HTMLElement[] | { body: HTMLElement[]; primary: HTMLButtonElement; subtitle?: string; cancel?: HTMLButtonElement };
+type DialogContent = HTMLElement[] | { body: HTMLElement[]; primary: HTMLButtonElement; subtitle?: string;
+  cancel?: HTMLButtonElement; alternatives?: HTMLButtonElement[] };
+
+export function requestDialogClose(shell: HTMLDialogElement) {
+  if (typeof shell.requestClose === 'function') shell.requestClose();
+  else if (shell.dispatchEvent(new Event('cancel', { cancelable: true }))) shell.close();
+}
 
 function labelledDialog(title: string, appearance = '') {
   const shell = element('dialog', '', appearance);
@@ -14,7 +20,7 @@ function labelledDialog(title: string, appearance = '') {
 export function showDialog(stage: HTMLElement, title: string, build: (shell: HTMLDialogElement) => DialogContent, closeLabel: string) {
   const { shell, heading } = labelledDialog(title);
   const body = element('div', '', 'card');
-  const close = button(closeLabel, () => shell.close());
+  const close = button(closeLabel, () => requestDialogClose(shell));
   const content = build(shell);
   if (Array.isArray(content)) {
     const dismiss = actions(close);
@@ -22,7 +28,7 @@ export function showDialog(stage: HTMLElement, title: string, build: (shell: HTM
     body.append(heading, ...content, dismiss);
   } else {
     const footer = element('div', '', 'sheet-actions');
-    footer.append(content.cancel ?? close, content.primary);
+    footer.append(content.cancel ?? close, ...(content.alternatives ?? []), content.primary);
     body.append(heading);
     if (content.subtitle) {
       const subtitle = element('p', content.subtitle, 'secondary');
@@ -39,13 +45,35 @@ export function showDialog(stage: HTMLElement, title: string, build: (shell: HTM
   return shell;
 }
 
+export function confirmEditedMemory(stage: HTMLElement, labels: {
+  title: string; detail: string; keep: string; discard: string; save: string;
+}, save: (output: HTMLElement) => Promise<boolean>) {
+  return new Promise<boolean>(resolve => {
+    let leave = false;
+    const shell = showDialog(stage, labels.title, dialog => {
+      const output = element('p', '', 'notice');
+      output.setAttribute('role', 'alert');
+      const discard = button(labels.discard, () => { leave = true; dialog.close(); });
+      discard.classList.add('destructive');
+      const keep = button(labels.keep, () => requestDialogClose(dialog));
+      keep.autofocus = true;
+      const commit = button(labels.save, async () => {
+        if (!await save(output)) return;
+        leave = true;
+        dialog.close();
+      }, true);
+      return { body: [output], subtitle: labels.detail, cancel: keep, primary: commit, alternatives: [discard] };
+    }, labels.keep);
+    shell.classList.add('alert-panel');
+    shell.setAttribute('role', 'alertdialog');
+    shell.addEventListener('close', () => resolve(leave), { once: true });
+  });
+}
+
 export function showChatSheet(stage: HTMLElement, title: string, closeLabel: string, doneLabel: string,
   contents: HTMLElement[], dismissed: () => void | Promise<void>) {
   const { shell, heading } = labelledDialog(title, 'chat-sheet');
-  const close = () => {
-    if (typeof shell.requestClose === 'function') shell.requestClose();
-    else if (shell.dispatchEvent(new Event('cancel', { cancelable: true }))) shell.close();
-  };
+  const close = () => requestDialogClose(shell);
   const x = iconButton(closeLabel, closeGlyph(), close);
   x.classList.add('close', 'plain');
   const done = button(doneLabel, close);

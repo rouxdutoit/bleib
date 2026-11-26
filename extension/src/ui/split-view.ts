@@ -15,7 +15,8 @@ export function splitView(listLabel: string, detailLabel: string) {
   };
 }
 
-export function selectionList(select: (row: HTMLButtonElement) => void, edit: (row: HTMLButtonElement) => void) {
+export function selectionList(select: (row: HTMLButtonElement) => void, edit: (row: HTMLButtonElement) => void,
+  remove?: (row: HTMLButtonElement) => void) {
   const list = listRows();
   list.classList.add('selection-list');
   list.addEventListener('keydown', event => {
@@ -26,6 +27,9 @@ export function selectionList(select: (row: HTMLButtonElement) => void, edit: (r
     if (event.key === 'Enter' && event.target.getAttribute('aria-pressed') === 'true') {
       event.preventDefault();
       edit(event.target);
+    } else if (event.key === 'Delete' && event.target.getAttribute('aria-pressed') === 'true' && remove) {
+      event.preventDefault();
+      remove(event.target);
     } else if (steps[event.key] !== undefined) {
       event.preventDefault();
       const row = rows[Math.max(0, Math.min(rows.length - 1, steps[event.key]!))];

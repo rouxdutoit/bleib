@@ -1,10 +1,12 @@
 import type { Entry } from '../../wallet/src/domain';
 import { memoryCategory, type MemoryCategory, type SharingChoice } from '../../wallet/src/memory-assistance';
 import { actions, button, element } from './ui/elements';
-import { alert, field, input, switchField } from './ui/forms';
+import { alert, field, input, switchField, symbolPill } from './ui/forms';
+import { cardPills, pillRemove } from './ui/bleib-card';
 import { formGroup, ownerIcon, textPair } from './ui/layout';
+import { confirmEditedMemory } from './ui/dialog';
 import { menuButton } from './ui/menu';
-import { dialog, doneAction, kindLabel, kindPill, kindSymbol, type OwnerView } from './owner-controls';
+import { dialog, kindLabel, kindPill, kindSymbol, type OwnerView } from './owner-controls';
 import { kindLabels } from './owner-copy';
 import { ownerCall } from './owner-transport';
 import { formatDate, storedCategory, words, type MemoryDetail } from './memory-library-copy';
@@ -47,14 +49,23 @@ export function removeMemory(view: OwnerView, entry: Entry, update: Updated) {
       dialog.close();
       await update();
       const { token } = reply.value as { token: string };
-      const undo = doneAction(view, copy.undo, copy.restored, () => ownerCall({ action: 'undo-delete', token }), undefined, () => update(entry.id));
-      view.banner(copy.deleted, undo);
+      const memory = symbolPill(entry.title, kindSymbol(memoryCategory(entry)));
+      const undo = pillRemove(memory, copy.undo + ': ' + entry.title, async () => {
+        if (!view.report(await ownerCall({ action: 'undo-delete', token }))) return;
+        await update(entry.id);
+        view.banner(copy.restored);
+      });
+      view.banner(words(language, 'Gone from your bleib.', 'Aus deinem bleib gelöscht.'), cardPills(memory));
       undo.focus();
     });
     erase.classList.add('destructive');
-    return { body: [element('p', entry.title), output], primary: erase };
+    const cancel = button(copy.cancel, () => dialog.close());
+    cancel.autofocus = true;
+    return { body: [element('p', entry.title), output], primary: erase, cancel,
+      subtitle: words(language, 'You can undo this from Your bleib.', 'Du kannst das in deinem bleib rückgängig machen.') };
   }, copy.cancel);
   shell.classList.add('memory-delete', 'alert-panel', 'decision-complete');
+  shell.setAttribute('role', 'alertdialog');
 }
 
 export function changeSharing(view: OwnerView, entry: MemoryDetail, agent: string, choice: SharingChoice | null, update: Updated) {
@@ -101,10 +112,10 @@ function historyPanel(view: OwnerView, entry: MemoryDetail, receipts: () => Prom
   return formGroup(words(language, 'History', 'Verlauf'), rows);
 }
 
-export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: Updated, back: () => void, receipts: () => Promise<void>) {
+export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: Updated, back: () => void | Promise<void>, receipts: () => Promise<void>) {
   const { copy, language } = view;
   const root = element('div', '', 'memory-detail-content');
-  const title = element('h2', entry.title, 'memory-detail-title');
+  const title = element('h2', entry.body.trim(), 'memory-detail-title');
   title.dir = 'auto';
   title.tabIndex = -1;
   const output = alert();
@@ -116,7 +127,8 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
   privacy.addEventListener('change', event => {
     if (event.isTrusted) void changeMemory(view, entry, { sensitive: privacy.checked, ownerOnly: privacy.checked && entry.ownerOnly }, update, output);
   });
-  const tools = actions(backButton, button(copy.edit, () => edit()));
+  const editButton = button(copy.edit, () => edit());
+  const tools = actions(backButton, editButton);
   tools.classList.add('memory-column-toolbar', 'memory-detail-toolbar');
   const discard = button(copy.delete, () => removeMemory(view, entry, update));
   discard.classList.add('destructive');
@@ -127,21 +139,21 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
     [textPair(copy.kind), categoryMenu(view, memoryCategory(entry), category => changeMemory(view, entry, { category }, update, output))],
     [textPair(copy.private, entry.fixedPrivacy ? words(language, 'Always private', 'Immer privat') : undefined), privacySwitch],
   ]);
-  const original = element('p', entry.body, 'memory-original');
-  original.dir = 'auto';
-  const read = () => root.replaceChildren(titleRow, ...(entry.body !== entry.title ? [original] : []), info,
-    sharingPanel(view, entry, update), historyPanel(view, entry, receipts), actions(discard), output);
+  let beforeLeave: (() => Promise<boolean>) | undefined;
+  let confirmation: Promise<boolean> | undefined;
+  const read = () => {
+    beforeLeave = undefined;
+    tools.replaceChildren(backButton, editButton);
+    root.replaceChildren(titleRow, info, sharingPanel(view, entry, update), historyPanel(view, entry, receipts), output);
+  };
   const edit = () => {
-    tools.hidden = true;
+    if (beforeLeave) return;
     const values = valuesOf(entry);
-    const name = input(entry.title, 'text', 120);
     const body = element('textarea', entry.body);
     body.rows = 6;
     const sensitive = input('', 'checkbox');
     sensitive.checked = entry.privateEntry;
     sensitive.disabled = entry.fixedPrivacy;
-    const onlyYou = input('', 'checkbox');
-    onlyYou.checked = entry.ownerOnly === true;
     const category = element('div');
     const renderCategory = () => category.replaceChildren(categoryMenu(view, values.category, value => {
       values.category = value;
@@ -149,16 +161,54 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
       category.querySelector('button')?.focus();
     }));
     renderCategory();
-    const cancel = button(copy.cancel, () => { read(); tools.hidden = false; tools.querySelectorAll('button')[1]?.focus(); });
-    const save = doneAction(view, words(language, 'Done', 'Fertig'), copy.saved, () =>
-      editMemory(entry, { ...values, title: name.value, body: body.value, sensitive: sensitive.checked, ownerOnly: onlyYou.checked }), output,
-    () => update(entry.id));
+    let writing = false;
+    const submit = async (feedback: HTMLElement) => {
+      if (writing) return false;
+      const sentence = body.value.trim();
+      if (!sentence) { feedback.textContent = words(language, 'Write a memory first.', 'Schreib zuerst eine Erinnerung.'); return false; }
+      writing = true;
+      try {
+        const result = await editMemory(entry, { ...values, title: sentence.split(/\r?\n/u)[0]!.slice(0, 120), body: sentence,
+          sensitive: sensitive.checked, ownerOnly: sensitive.checked && entry.ownerOnly });
+        if (!view.report(result, feedback)) return false;
+        beforeLeave = undefined;
+        await update(entry.id);
+        view.banner(words(language, 'Saved to bleib', 'In bleib gespeichert'), cardPills(symbolPill(sentence, kindSymbol(values.category))));
+        return true;
+      } finally { writing = false; }
+    };
+    beforeLeave = async () => {
+      if (writing) return false;
+      if (body.value === entry.body && values.category === memoryCategory(entry) && sensitive.checked === entry.privateEntry) return true;
+      confirmation ??= confirmEditedMemory(view.stage, {
+        title: words(language, 'Save your changes?', 'Deine Änderungen speichern?'),
+        detail: words(language, 'You changed this memory.', 'Du hast diese Erinnerung geändert.'),
+        keep: words(language, 'Keep editing', 'Weiter bearbeiten'),
+        discard: words(language, 'Discard Changes', 'Änderungen verwerfen'),
+        save: copy.save,
+      }, submit).finally(() => { confirmation = undefined; });
+      return confirmation;
+    };
+    const exit = async () => {
+      if (await canLeave() && root.isConnected) { read(); editButton.focus(); }
+    };
+    const cancel = button(copy.cancel, exit);
+    cancel.classList.add('plain');
+    const save = button(words(language, 'Done', 'Fertig'), async () => { await submit(output); }, true);
+    tools.replaceChildren(cancel, save);
     const form = element('div', '', 'memory-detail-section memory-inline-editor');
-    form.append(field(copy.title, name), field(copy.entry, body), category, field(copy.private, sensitive), field(copy.onlyYou, onlyYou), output);
-    const editTitle = element('h2', copy.edit, 'memory-detail-title');
-    root.replaceChildren(actions(cancel, save), editTitle, form);
-    name.focus();
+    form.append(field(copy.entry, body), formGroup(words(language, 'Details', 'Details'), [
+      [textPair(copy.kind), category], [textPair(copy.private), switchField(copy.private, sensitive, false)],
+    ]), output, actions(discard));
+    form.addEventListener('keydown', event => {
+      if (event.defaultPrevented || event.isComposing) return;
+      if (event.key === 'Escape') { event.preventDefault(); void exit(); }
+      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void submit(output); }
+    });
+    root.replaceChildren(form);
+    body.focus();
   };
+  const canLeave = () => beforeLeave?.() ?? Promise.resolve(true);
   read();
-  return { root, tools, edit, focus: () => title.focus() };
+  return { root, tools, edit, canLeave, isEditing: () => Boolean(beforeLeave), focus: () => title.focus() };
 }
