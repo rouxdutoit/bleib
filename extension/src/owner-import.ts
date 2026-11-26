@@ -1,12 +1,12 @@
-import { closeGlyph } from './ui/icons';
 import type { ImportSummary } from '../../wallet/src/provider-import';
 import type { Kind } from '../../wallet/src/domain';
-import { actions, button, element, iconButton, link } from './ui/elements';
+import { actions, button, element, link } from './ui/elements';
 import { memoryGuide } from './memory-guide';
 import { dialog, doneAction, kindPill, paginate, type OwnerView } from './owner-controls';
 import { alert, field, section, select, symbolPill } from './ui/forms';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { notification } from './ui/layout';
+import { menuButton } from './ui/menu';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { filePicker } from './ui/file-picker';
 import { providerExport } from './provider-export';
@@ -139,20 +139,16 @@ async function importReview(view: OwnerView, id: string, root: HTMLElement) {
   const more = element('div');
   const output = alert();
   const status = element('div');
-  const decide = async (choice: 'keep' | 'remove') => {
-    const result = await ownerCall({ action: 'decide-import', id, choice });
-    if (view.report(result, output)) {
-      list.replaceChildren();
-      more.replaceChildren();
-      if (choice === 'keep') discard.hidden = true;
-      else controls.hidden = true;
-      status.replaceChildren(notification(choice === 'keep' ? copy.saved : copy.discarded));
-    }
-    return result;
-  };
-  const keep = doneAction(view, copy.keepAll, copy.saved, () => decide('keep'), output);
-  const discard = button(copy.removeAll, async () => { await decide('remove'); });
-  const controls = actions(keep, discard);
+  const de = view.language === 'de';
+  const discard = button(copy.removeAll, async () => {
+    if (!view.report(await ownerCall({ action: 'decide-import', id, choice: 'remove' }), output)) return;
+    list.replaceChildren();
+    more.replaceChildren();
+    controls.hidden = true;
+    status.replaceChildren(notification(copy.discarded));
+  });
+  discard.classList.add('plain');
+  const controls = actions(discard);
   const intro = element('details', '', 'import-sensitive');
   const title = element('summary', copy.sensitiveImport);
   const body = element('div', '', 'stack');
@@ -169,16 +165,24 @@ async function importReview(view: OwnerView, id: string, root: HTMLElement) {
       const row = element('li');
       const detail = element('p', entry.content);
       detail.dir = 'auto';
-      const close = iconButton(copy.removeImportDetail(entry.content.slice(0, 100)), closeGlyph(), async () => {
-        if (!view.report(await ownerCall({ action: 'decide-import', id, item: entry.id, choice: 'remove' }), output)) return;
+      async function decide(choice: 'keep' | 'remove') {
+        if (!view.report(await ownerCall({ action: 'decide-import', id, item: entry.id, choice }), output)) return;
         const next = row.nextElementSibling?.querySelector('button') ?? row.previousElementSibling?.querySelector('button');
         row.remove();
         removed++;
         (next ?? title).focus();
         if (!list.childElementCount && !more.childElementCount) controls.hidden = true;
-      });
-      close.classList.add('import-remove');
-      row.append(kindPill(view, entry.kind), detail, close);
+        status.replaceChildren(notification(choice === 'keep'
+          ? de ? 'Privat gespeichert' : 'Saved privately'
+          : copy.discarded));
+      }
+      const save = button(de ? 'Privat speichern' : 'Save privately', () => decide('keep'), true);
+      const menu = menuButton(de ? 'Mehr' : 'More', [
+        { label: copy.removeImportDetail(entry.content.slice(0, 100)), run: () => decide('remove') },
+      ], de ? 'Weitere Optionen' : 'More options', 'form');
+      const commands = actions(menu.root, save);
+      commands.classList.add('import-review-commands');
+      row.append(kindPill(view, entry.kind), detail, commands);
       if (entry.exportSource) row.append(element('span', copy.exportSource(entry.exportSource), 'secondary'));
       list.append(row);
     }

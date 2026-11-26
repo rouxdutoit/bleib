@@ -628,7 +628,8 @@ async function automaticAndShortcut(t, locale) {
   await done.waitFor();
   await first.getByText(t.alwaysOn, { exact: true }).waitFor();
   assert.deepEqual(await first.locator('aside > .chat-card').boundingBox(), before);
-  assert.equal(await done.locator('.tick path').getAttribute('pathLength'), '1');
+  await done.locator('.bleib-card-mark svg.brand-mark').waitFor();
+  assert.ok(await first.locator('aside > .chat-card .pill-remove:visible').count());
   for (const color of ['light', 'dark']) await screenshot(first, locale, color, 'always-on');
   await first.close();
   const { id, version } = (await daemon.wallet.entries()).find(entry => entry.slot === 'food.diet');
@@ -898,6 +899,11 @@ async function importExport(t, locale, site, width, color, opener) {
     await modal.getByRole('button', { name: strings.undo, exact: true }).click();
     await modal.locator('.import-private').waitFor({ state: 'detached' });
     assert.deepEqual((await daemon.wallet.entries()).map(entry => entry.id), entries);
+  } else if (site === 'claude') {
+    assert.equal(await modal.getByRole('button', { name: /Keep all|Alle behalten/u }).count(), 0);
+    await row.getByRole('button', { name: de ? 'Privat speichern' : 'Save privately', exact: true }).click();
+    await modal.getByRole('heading', { name: de ? 'Privat gespeichert' : 'Saved privately', exact: true }).waitFor();
+    assert.ok((await daemon.wallet.entries()).some(entry => entry.title === expectExport.claude && entry.sensitive));
   } else {
     await modal.getByRole('button', { name: strings.removeAll, exact: true }).click();
     await row.waitFor({ state: 'detached' });

@@ -369,7 +369,7 @@ button:disabled { cursor: default; }
 button[aria-busy="true"]:not(.done) { cursor: wait; }
 button:disabled, button[aria-busy="true"]:not(.done) { opacity: var(--dimmed-opacity); }
 @media (hover: hover) {
-  :is(button, .action):where(:not(.owner-cell, .nav-item, .menu-item, .close, .import-remove, :disabled, .done)):hover {
+  :is(button, .action):where(:not(.owner-cell, .nav-item, .menu-item, .close, :disabled, .done)):hover {
     background-color: var(--button-secondary-hover);
   }
   :is(button, .action).primary:not(:disabled, .done):hover { background-color: var(--button-primary-hover); }
@@ -1043,7 +1043,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   padding-block: var(--space-2); border-block-end: var(--rule) solid var(--owner-border); }
 .owner .import-private .pill { justify-self: start; }
 .owner .import-private li p { grid-column: 1; overflow-wrap: anywhere; }
-.owner .import-remove { grid-area: 1 / 2 / 3; padding: 0; inline-size: var(--target); min-block-size: var(--target); }
+.owner .import-review-commands { grid-column: 1 / -1; justify-content: end; }
 .owner .import-summary:focus { outline: none; }
 
 
