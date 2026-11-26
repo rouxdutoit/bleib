@@ -4,6 +4,7 @@ import { base64url, sha256 } from './primitives.js';
 
 export const mcpHost = 'dev.bleib.mcp';
 export const pilotChromeId = 'nnipflgljfkimiemoooapbdcldpidiep';
+export type McpBrowser = 'chrome' | 'edge' | 'firefox';
 export const mcpClients = {
   'claude-desktop': 'Claude Desktop', 'claude-code': 'Claude Code',
   codex: 'Codex CLI', cursor: 'Cursor', gemini: 'Gemini CLI',

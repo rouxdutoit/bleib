@@ -3,8 +3,9 @@ import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { sha256, UserError } from './domain.js';
+import type { McpBrowser } from './mcp-protocol.js';
 
-export const connectorHome = () => join(homedir(), '.bleib-mcp');
+export const connectorHome = (browser?: McpBrowser) => join(homedir(), browser === 'edge' ? '.bleib-mcp-edge' : '.bleib-mcp');
 export const endpointId = () => randomBytes(8).toString('hex');
 export function socketPath(root: string, id: string) {
   if (!/^[a-f0-9]{16}$/u.test(id)) throw new Error('Invalid socket ID');

@@ -3,8 +3,30 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { connectionCode, pilotChromeId } from '../src/mcp-protocol.js';
+import { hostRegistration, installMcp as preflight } from '../src/mcp-install.js';
 
 const url = new URL('../dist/mcp-install.js', import.meta.url);
+
+it('uses the Microsoft Edge per-user host location on all three desktop systems', () => {
+  const home = '/home/pilot';
+  expect(hostRegistration('edge', home, 'linux')).toEqual({
+    files: [join(home, '.config/microsoft-edge/NativeMessagingHosts/dev.bleib.mcp.json')],
+  });
+  expect(hostRegistration('edge', home, 'linux', '/config')).toEqual({
+    files: [join('/config', 'microsoft-edge/NativeMessagingHosts/dev.bleib.mcp.json')],
+  });
+  expect(hostRegistration('edge', home, 'darwin')).toEqual({
+    files: [join(home, 'Library/Application Support/Microsoft Edge/NativeMessagingHosts/dev.bleib.mcp.json')],
+  });
+  expect(hostRegistration('edge', home, 'win32')).toEqual({
+    key: 'HKCU\\Software\\Microsoft\\Edge\\NativeMessagingHosts\\dev.bleib.mcp',
+  });
+});
+
+it('requires a valid Edge ID before installing anything', async () => {
+  await expect(preflight('cursor', { browser: 'edge' })).rejects.toThrow(/--extension-id/);
+  await expect(preflight('cursor', { browser: 'edge', extensionId: 'bleib@bleib.dev' })).rejects.toThrow(/extension ID/);
+});
 
 it.skipIf(process.platform !== 'linux')('installs and rotates isolated client keys without overwriting another server', async () => {
   const { installMcp } = await import(url.href) as typeof import('../src/mcp-install.js');
@@ -42,6 +64,36 @@ it.skipIf(process.platform !== 'linux')('installs and rotates isolated client ke
     await writeFile(join(home, '.cursor', 'mcp.json'), contrary);
     await expect(installMcp('cursor', { profile }, home, connector)).rejects.toThrow(/existing/);
     expect(await readFile(join(home, '.cursor', 'mcp.json'), 'utf8')).toBe(contrary);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+it.skipIf(process.platform !== 'linux')('pins the Edge store ID and preserves an existing app connection to Chrome', async () => {
+  const { installMcp } = await import(url.href) as typeof import('../src/mcp-install.js');
+  const home = await mkdtemp(join(tmpdir(), 'bleib-edge-install-'));
+  const chrome = join(home, 'Chrome');
+  const edge = join(home, 'Edge');
+  const chromeConnector = join(home, 'chrome-connector');
+  const edgeConnector = join(home, 'edge-connector');
+  const extensionId = 'abcdefghijklmnopabcdefghijklmnop';
+  try {
+    const chromeCode = await installMcp('cursor', { profile: chrome }, home, chromeConnector);
+    const options = { browser: 'edge', profile: edge, extensionId };
+    const edgeCode = await installMcp('cursor', options, home, edgeConnector);
+    expect(edgeCode).not.toBe(chromeCode);
+    expect(await installMcp('cursor', options, home, edgeConnector)).toBe(edgeCode);
+    const manifestFile = 'NativeMessagingHosts/dev.bleib.mcp.json';
+    const manifest = JSON.parse(await readFile(join(edge, manifestFile), 'utf8'));
+    expect(manifest.allowed_origins).toEqual([`chrome-extension://${extensionId}/`]);
+    expect(manifest.allowed_extensions).toBeUndefined();
+    expect(manifest.path).toBe(join(edgeConnector, 'edge-host'));
+    expect(await readFile(manifest.path, 'utf8')).toContain(`'chrome-extension://${extensionId}/'`);
+    const chromeManifest = JSON.parse(await readFile(join(chrome, manifestFile), 'utf8'));
+    expect(chromeManifest.allowed_origins).toEqual([`chrome-extension://${pilotChromeId}/`]);
+    const { mcpServers } = JSON.parse(await readFile(join(home, '.cursor/mcp.json'), 'utf8'));
+    expect(mcpServers['bleib-edge'].args).toEqual([join(edgeConnector, 'connector.cjs'), 'stdio', edgeConnector, 'cursor']);
+    expect(mcpServers['bleib-extension'].args).toEqual([join(chromeConnector, 'connector.cjs'), 'stdio', chromeConnector, 'cursor']);
   } finally {
     await rm(home, { recursive: true, force: true });
   }

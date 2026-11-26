@@ -1,6 +1,6 @@
 import { connectionCode, mcpClients, type McpClient } from '../../wallet/src/mcp-protocol';
 import type { Approval } from '../../wallet/src/domain';
-import { appConnectCommand, appConnectionsKey } from './mcp-command';
+import { appConnectBrowser, appConnectCommand, appConnectionsKey } from './mcp-command';
 import { copyPill } from './ui/copy-pill';
 import { send } from './messages';
 import { dialog, kindSymbol, type OwnerView, type Page } from './owner-controls';
@@ -109,7 +109,7 @@ export async function connectApps(view: OwnerView, paired: PairedApp[]) {
 
 function connectApp(view: OwnerView, client: McpClient, name: string) {
   const de = view.language === 'de';
-  const command = appConnectCommand(client, FIREFOX, chrome.runtime.id);
+  const command = appConnectCommand(client, appConnectBrowser(FIREFOX, navigator), chrome.runtime.id);
   if (!command) return;
   dialog(view, name, modal => {
     const code = input('', 'password', 80);

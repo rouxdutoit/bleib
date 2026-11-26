@@ -75,9 +75,14 @@ def check_archives():
                     assert not re.search(rb'bleibFixtureOwner|bleibPreviewOwner|http://127\.0\.0\.1|http://localhost:4400', archive.read(name)), name
             manifest = json.loads(archive.read('manifest.json'))
             assert manifest['version'] == VERSION
+            assert 'update_url' not in manifest
+            for field in ('name', 'short_name', 'description'):
+                assert 'chrome' not in manifest.get(field, '').casefold(), field
             for locale in ('en', 'de'):
                 messages = json.loads(archive.read(f'_locales/{locale}/messages.json'))
-                assert 0 < len(messages['extensionDescription']['message']) <= 132
+                description = messages['extensionDescription']['message']
+                assert 0 < len(description) <= 132
+                assert 'chrome' not in description.casefold(), locale
             assert manifest['optional_host_permissions'] == [
                 'https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*',
             ]

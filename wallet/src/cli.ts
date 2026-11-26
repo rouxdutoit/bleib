@@ -28,8 +28,9 @@ Usage: bleib [--home <directory>] <command>
   import openclaw|hermes <workspace>      Import workspace notes
   pair <agent> --destination <place> [--model <name>]
                                         Create a one-time pairing code
-  connect <client> [--browser chrome|firefox] [--extension-id <id>] [--rotate-key]
+  connect <client> [--browser chrome|edge|firefox] [--extension-id <id>] [--rotate-key]
                                         Connect an AI app to the browser extension
+                                        Edge requires --extension-id <id>
   connect                               Redeem a pairing code for an agent credential
   setup <client> [--paired]             Print a client config. Enter a credential with --paired
   ui                                    Open the desktop app

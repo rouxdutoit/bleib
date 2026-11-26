@@ -84,7 +84,8 @@ function merged(client: ReturnType<typeof clientName> | 'gemini', before: string
     value = value[key] as Record<string, unknown>;
   }
   if (Object.hasOwn(target, name)) {
-    if (name === 'bleib-extension' && JSON.stringify(target[name]) === JSON.stringify(value[name])) return before;
+    if ((name === 'bleib-extension' || name === 'bleib-edge') &&
+        JSON.stringify(target[name]) === JSON.stringify(value[name])) return before;
     throw new UserError('Review the existing bleib client configuration first.');
   }
   target[name] = value[name];
@@ -128,8 +129,8 @@ async function writeConfig(path: string, root: string, digest: string, after: st
   }
 }
 
-const extensionServer = 'bleib-extension';
-export async function writeExtensionClient(client: McpClient, command: string, args: string[], root = homedir()) {
+export async function writeExtensionClient(client: McpClient, command: string, args: string[], root = homedir(),
+  extensionServer: 'bleib-extension' | 'bleib-edge' = 'bleib-extension') {
   if (client === 'codex') {
     const exec = promisify(execFile);
     const binary = process.platform === 'win32' ? 'codex.exe' : 'codex';

@@ -240,6 +240,10 @@ test('production manifests keep the three site grants and optional native messag
     .subarray(0, 48).toString('base64');
   for (const browser of ['chrome', 'firefox']) {
     const manifest = JSON.parse(await readFile(new URL(`../dist/${browser}/manifest.json`, import.meta.url)));
+    assert.doesNotMatch(manifest.name, /chrome/iu);
+    if (manifest.short_name) assert.doesNotMatch(manifest.short_name, /chrome/iu);
+    assert.doesNotMatch(manifest.description, /chrome/iu);
+    assert.equal(manifest.update_url, undefined);
     assert.equal(manifest.host_permissions, undefined);
     assert.deepEqual(manifest.optional_host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
     assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', ...(browser === 'chrome' ? ['alarms'] : [])]);
@@ -254,6 +258,7 @@ test('production manifests keep the three site grants and optional native messag
       const messages = JSON.parse(await readFile(new URL(`../dist/${browser}/_locales/${locale}/messages.json`, import.meta.url)));
       assert.ok(messages.addDetails.message);
       const description = messages.extensionDescription.message;
+      assert.doesNotMatch(description, /chrome/iu);
       assert.ok(description.length <= 132);
       assert.match(description, locale === 'de' ? /^Dein KI-Gedächtnis/u : /^An AI memory wallet/u);
     }
@@ -278,6 +283,32 @@ test('production manifests keep the three site grants and optional native messag
     }
     const proof = await readFile(new URL(`../dist/${browser}/vault-proof-worker.js`, import.meta.url), 'utf8');
     assert.ok(proof.includes(proofSignature), 'The proof worker should include the pinned Argon2 binary');
+  }
+});
+
+test('Edge listings and artwork meet Partner Center upload limits', async () => {
+  const store = new URL('../store/', import.meta.url);
+  for (const locale of ['EN', 'DE']) {
+    const listing = await readFile(new URL(`edge/EDGE-${locale}.md`, store), 'utf8');
+    assert.doesNotMatch(listing, /chrome/iu);
+    const [, description, search] = listing.split(/^## .+\n/mu);
+    assert.ok(description.trim().length >= 250 && description.trim().length <= 10_000);
+    const keywords = search.trim().split('\n').map(term => term.replace(/^- /u, ''));
+    assert.ok(keywords.length <= 7 && keywords.every(term => term.length > 0 && term.length <= 30));
+    assert.ok(keywords.join(' ').split(/\s+/u).length <= 21);
+  }
+  const images = [
+    ['edge/logo-300.png', 300, 300], ['art/promo-small.png', 440, 280], ['art/promo-marquee.png', 1400, 560],
+  ];
+  for (const locale of ['en', 'de']) {
+    for (const screenshot of ['01-wallet', '02-import', '03-add', '04-before-you-send', '05-backup']) {
+      images.push([`art/${locale}/${screenshot}.png`, 1280, 800]);
+    }
+  }
+  for (const [file, width, height] of images) {
+    const image = await readFile(new URL(file, store));
+    assert.equal(image.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', file);
+    assert.deepEqual([image.readUInt32BE(16), image.readUInt32BE(20)], [width, height], file);
   }
 });
 
@@ -961,13 +992,21 @@ test('bleib.dev can learn only installation and version, through one exact messa
 });
 
 test('app connection commands use the selected app and this browser ID', async () => {
-  const { appConnectCommand } = await ts('mcp-command');
+  const { appConnectBrowser, appConnectCommand } = await ts('mcp-command');
+  const edge = appConnectBrowser(false, { userAgent: 'Chromium', userAgentData: { brands: [{ brand: 'Microsoft Edge' }] } });
+  assert.equal(edge, 'edge');
+  assert.equal(appConnectBrowser(false, { userAgent: 'Mozilla/5.0 Chrome/158.0 Edg/158.0' }), 'edge');
+  assert.equal(appConnectBrowser(false, { userAgent: 'Mozilla/5.0 Edge/18.0' }), 'chrome');
+  assert.equal(appConnectBrowser(true, { userAgent: 'Firefox' }), 'firefox');
   for (const app of ['claude-desktop', 'claude-code', 'codex', 'cursor', 'gemini']) {
-    assert.equal(appConnectCommand(app, false, 'abcdefghijklmnopabcdefghijklmnop'),
+    assert.equal(appConnectCommand(app, 'chrome', 'abcdefghijklmnopabcdefghijklmnop'),
       `npx @bleib/wallet connect ${app} --browser chrome --extension-id abcdefghijklmnopabcdefghijklmnop`);
-    assert.equal(appConnectCommand(app, true, 'bleib@bleib.dev'),
+    assert.equal(appConnectCommand(app, edge, 'ponmlkjihgfedcbaponmlkjihgfedcba'),
+      `npx @bleib/wallet connect ${app} --browser edge --extension-id ponmlkjihgfedcbaponmlkjihgfedcba`);
+    assert.equal(appConnectCommand(app, 'firefox', 'bleib@bleib.dev'),
       `npx @bleib/wallet connect ${app} --browser firefox --extension-id bleib@bleib.dev`);
   }
-  assert.equal(appConnectCommand('cursor', false, 'bleib@bleib.dev'), undefined);
-  assert.equal(appConnectCommand('cursor', true, 'another@extension.test'), undefined);
+  assert.equal(appConnectCommand('cursor', 'chrome', 'bleib@bleib.dev'), undefined);
+  assert.equal(appConnectCommand('cursor', 'edge', ''), undefined);
+  assert.equal(appConnectCommand('cursor', 'firefox', 'another@extension.test'), undefined);
 });

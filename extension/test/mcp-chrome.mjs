@@ -18,6 +18,9 @@ import { attachPopup, brandedChrome } from './chrome-session.mjs';
 
 const directory = fileURLToPath(new URL('..', import.meta.url));
 const cache = process.env.BLEIB_MCP_TMP ?? join(homedir(), '.cache', 'bleib-codex-tmp', 'mcp');
+const browserType = process.env.BLEIB_MCP_TEST_BROWSER ?? 'chrome';
+assert.ok(['chrome', 'edge'].includes(browserType));
+if (browserType === 'edge') assert.ok(process.env.BLEIB_CHROME, 'Set BLEIB_CHROME to the Edge binary.');
 assert.equal(process.platform, 'linux');
 assert.ok(process.env.BLEIB_MCP_TEST_DISPLAY && process.env.DISPLAY === process.env.BLEIB_MCP_TEST_DISPLAY,
   'Run under a dedicated X display and set BLEIB_MCP_TEST_DISPLAY to its DISPLAY value.');
@@ -91,7 +94,7 @@ async function pair(browser, page, base, t, code, client) {
   const id = new URL(base).hostname;
   const command = dialog.locator('[data-copy-command]');
   assert.equal(await command.textContent(),
-    `npx @bleib/wallet connect ${client === 'Cursor' ? 'cursor' : 'claude-code'} --browser chrome --extension-id ${id}`);
+    `npx @bleib/wallet connect ${client === 'Cursor' ? 'cursor' : 'claude-code'} --browser ${browserType} --extension-id ${id}`);
   const copy = dialog.getByRole('button', { name: t('Copy command', 'Befehl kopieren'), exact: true });
   await copy.click();
   await dialog.getByRole('button', { name: t('Copied', 'Kopiert'), exact: true }).waitFor();
@@ -165,7 +168,9 @@ async function verifySheet(page, sheet, browser, worker) {
     const tab = (await chrome.tabs.query({})).find(candidate => candidate.url === url);
     await chrome.tabs.setZoom(tab.id, 1);
   }, page.url());
-  assert.match((await browser.protocol.send('Browser.getVersion')).product, /^Chrome\//u);
+  assert.match((await browser.protocol.send('Browser.getVersion')).product,
+    browserType === 'edge' ? /^Edg\//u : /^Chrome\//u);
+  assert.equal(await page.evaluate(() => /\bEdg\/\d/u.test(navigator.userAgent)), browserType === 'edge');
 }
 
 async function run(locale) {
@@ -182,14 +187,15 @@ async function run(locale) {
     const pendingConfig = join(root, '.claude.json');
     if (tool === 'claude-code') await writeFile(pendingConfig, '{"fixture":"preserved","mcpServers":{"other":{"command":"untouched"}}}');
     const id = await browser.install(resolve(directory, 'dist/chrome'));
-    const code = await installMcp(tool, { profile: browser.profile, extensionId: id }, root, bridge);
+    const code = await installMcp(tool, { browser: browserType, profile: browser.profile, extensionId: id }, root, bridge);
     assert.equal(id, pilotChromeId);
     const base = 'chrome-extension://' + id;
     const config = JSON.parse(await readFile(tool === 'cursor' ? join(root, '.cursor', 'mcp.json') : pendingConfig, 'utf8'));
     if (tool === 'claude-code') assert.deepEqual([config.fixture, config.mcpServers.other.command], ['preserved', 'untouched']);
     const manifest = JSON.parse(await readFile(join(browser.profile, 'NativeMessagingHosts', 'dev.bleib.mcp.json'), 'utf8'));
     assert.deepEqual(manifest.allowed_origins, [base + '/']);
-    await sdk.connect(new StdioClientTransport({ ...config.mcpServers['bleib-extension'], stderr: 'pipe' }));
+    const entry = config.mcpServers[browserType === 'edge' ? 'bleib-edge' : 'bleib-extension'];
+    await sdk.connect(new StdioClientTransport({ ...entry, stderr: 'pipe' }));
     const ask = arguments_ => sdk.callTool({ name: 'bleib_context_request', arguments: arguments_ });
     const status = () => sdk.callTool({ name: 'bleib_status' });
     const state = result => result.structuredContent?.state;
@@ -199,7 +205,7 @@ async function run(locale) {
     await prepare(owner, t);
     await pair(browser, owner, base, t, code, name);
     const worker = browser.context.serviceWorkers()[0] ?? await browser.context.waitForEvent('serviceworker');
-    const path = await until(() => readEndpoint(bridge).catch(() => undefined), 'Chrome did not start the native host');
+    const path = await until(() => readEndpoint(bridge).catch(() => undefined), 'The browser did not start the native host');
     assert.equal(state(await status()), 'ready');
     const appRows = owner.locator('.grouped-list').filter({ has: owner.getByRole('heading', { name: t('Connect an app', 'App verbinden'), exact: true }) });
     await appRows.getByRole('button', { name: new RegExp(name + '.*' + t('Connected', 'Verbunden'), 'i') }).waitFor();
@@ -308,7 +314,7 @@ async function run(locale) {
     closed = true;
     assert.equal(state(await ask(ordinary)), 'unavailable');
     cases++;
-    console.log(locale + ' Chrome MCP flow passed');
+    console.log(`${locale} ${browserType} MCP flow passed`);
   } finally {
     await sdk.close();
     if (!closed) await browser.close();

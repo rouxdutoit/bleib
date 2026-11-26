@@ -7,23 +7,30 @@ import { promisify } from 'node:util';
 import { writeExtensionClient } from './client-connect.js';
 import { UserError } from './domain.js';
 import { connectorHome, privateConnector } from './mcp-endpoint.js';
-import { mcpClientSchema, mcpHost, pilotChromeId } from './mcp-protocol.js';
+import { mcpClientSchema, mcpHost, pilotChromeId, type McpBrowser } from './mcp-protocol.js';
 
 const firefoxId = 'bleib@bleib.dev';
 const exec = promisify(execFile);
 
-function manifestPaths(browser: string, home: string, profile?: string) {
-  if (profile) return [join(resolve(profile), 'NativeMessagingHosts', mcpHost + '.json')];
-  const mac = process.platform === 'darwin';
+const windowsVendors = { chrome: 'Google\\Chrome', edge: 'Microsoft\\Edge', firefox: 'Mozilla' } as const;
+
+type HostRegistration = { key: string } | { files: string[] };
+
+export function hostRegistration(browser: McpBrowser, home: string, platform: NodeJS.Platform,
+  configHome?: string, profile?: string): HostRegistration {
+  if (platform === 'win32') return { key: `HKCU\\Software\\${windowsVendors[browser]}\\NativeMessagingHosts\\${mcpHost}` };
+  const file = mcpHost + '.json';
+  if (profile) return { files: [join(resolve(profile), 'NativeMessagingHosts', file)] };
+  const mac = platform === 'darwin';
   const config = mac ? join(home, 'Library', 'Application Support')
-    : resolve(process.env.XDG_CONFIG_HOME || join(home, '.config'));
+    : resolve(configHome || join(home, '.config'));
   if (browser === 'firefox') {
     const directory = mac ? join(config, 'Mozilla', 'NativeMessagingHosts') : join(home, '.mozilla', 'native-messaging-hosts');
-    return [join(directory, mcpHost + '.json')];
+    return { files: [join(directory, file)] };
   }
-  const paths = mac ? ['Google/Chrome', 'Google/ChromeForTesting', 'Chromium']
-    : ['google-chrome', 'google-chrome-for-testing', 'chromium'];
-  return paths.map(path => join(config, path, 'NativeMessagingHosts', mcpHost + '.json'));
+  const paths = browser === 'edge' ? [mac ? 'Microsoft Edge' : 'microsoft-edge'] :
+    mac ? ['Google/Chrome', 'Google/ChromeForTesting', 'Chromium'] : ['google-chrome', 'google-chrome-for-testing', 'chromium'];
+  return { files: paths.map(path => join(config, path, 'NativeMessagingHosts', file)) };
 }
 
 async function replaceFile(path: string, content: Uint8Array | string, mode: number) {
@@ -44,23 +51,23 @@ function launcher(command: string[], windows: boolean) {
   return '#!/bin/sh\nexec ' + command.map(value => "'" + value.replaceAll("'", "'\\''") + "'").join(' ') + ' "$@"\n';
 }
 
-async function registerHost(root: string, runtime: string, browser: string, id: string, home: string, profile?: string) {
-  const windows = process.platform === 'win32';
-  const caller = browser === 'chrome' ? `chrome-extension://${id}/` : id;
+async function registerHost(root: string, runtime: string, browser: McpBrowser, id: string, home: string, profile?: string) {
+  const registration = hostRegistration(browser, home, process.platform, process.env.XDG_CONFIG_HOME, profile);
+  const windows = 'key' in registration;
+  const caller = browser === 'firefox' ? id : `chrome-extension://${id}/`;
   const path = join(root, browser + (windows ? '.cmd' : '-host'));
   const manifest = JSON.stringify({
     name: mcpHost, description: 'Connect bleib to local AI apps', path, type: 'stdio',
-    ...(browser === 'chrome' ? { allowed_origins: [caller] } : { allowed_extensions: [caller] }),
+    ...(browser === 'firefox' ? { allowed_extensions: [caller] } : { allowed_origins: [caller] }),
   }, null, 2) + '\n';
   await replaceFile(path, launcher([process.execPath, runtime, 'host', root, caller], windows), 0o700);
   if (windows) {
     const file = join(root, browser + '.json');
-    const vendor = browser === 'chrome' ? 'Google\\Chrome' : 'Mozilla';
     await replaceFile(file, manifest, 0o600);
-    await exec('reg.exe', ['ADD', `HKCU\\Software\\${vendor}\\NativeMessagingHosts\\${mcpHost}`, '/ve', '/t', 'REG_SZ', '/d', file, '/f']);
+    await exec('reg.exe', ['ADD', registration.key, '/ve', '/t', 'REG_SZ', '/d', file, '/f']);
     return;
   }
-  for (const file of manifestPaths(browser, home, profile)) {
+  for (const file of registration.files) {
     await mkdir(dirname(file), { recursive: true });
     await replaceFile(file, manifest, 0o600);
   }
@@ -84,22 +91,30 @@ async function connectionKey(path: string, rotate: boolean) {
 
 export async function installMcp(clientInput: string, options: {
   browser?: string; extensionId?: string; profile?: string; rotate?: boolean;
-} = {}, home = homedir(), root = connectorHome()) {
+} = {}, home = homedir(), connector?: string) {
   const parsed = mcpClientSchema.safeParse(clientInput);
   if (!parsed.success) throw new UserError('Choose claude-desktop, claude-code, codex, cursor or gemini.');
   const client = parsed.data;
   const browser = options.browser ?? 'chrome';
-  const id = options.extensionId ?? (browser === 'firefox' ? firefoxId : pilotChromeId);
-  if (browser !== 'chrome' && browser !== 'firefox' || (browser === 'chrome' ? !/^[a-p]{32}$/u.test(id) : id !== firefoxId)) {
-    throw new UserError('Choose Chrome or Firefox and enter the extension ID shown by the browser.');
+  if (browser !== 'chrome' && browser !== 'edge' && browser !== 'firefox') {
+    throw new UserError('Choose Chrome, Edge or Firefox.');
   }
-  if (options.profile && (browser !== 'chrome' || process.platform === 'win32')) {
-    throw new UserError('A custom browser directory is available for Chrome on Linux and macOS.');
+  const id = options.extensionId ?? { chrome: pilotChromeId, firefox: firefoxId, edge: undefined }[browser];
+  if (browser === 'edge' && id === undefined) {
+    throw new UserError('Enter the Edge extension ID with --extension-id.');
   }
+  if (!id || (browser === 'firefox' ? id !== firefoxId : !/^[a-p]{32}$/u.test(id))) {
+    throw new UserError('Enter the extension ID shown by the browser.');
+  }
+  if (options.profile && (browser === 'firefox' || process.platform === 'win32')) {
+    throw new UserError('A custom browser directory is available for Chrome and Edge on Linux and macOS.');
+  }
+  const root = connector ?? connectorHome(browser);
   await privateConnector(root);
   const runtime = join(root, 'connector.cjs');
   await replaceFile(runtime, await readFile(new URL('./mcp-runtime.cjs', import.meta.url)), 0o600);
   await registerHost(root, runtime, browser, id, home, options.profile);
-  await writeExtensionClient(client, process.execPath, [runtime, 'stdio', root, client], home);
+  await writeExtensionClient(client, process.execPath, [runtime, 'stdio', root, client], home,
+    browser === 'edge' ? 'bleib-edge' : undefined);
   return `bleib:${client}:${await connectionKey(join(root, client + '.key'), options.rotate === true)}`;
 }
