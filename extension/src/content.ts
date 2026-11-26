@@ -290,7 +290,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
     const firstMessage = result.first ? language === 'de'
       ? `${providers[site].name} hat genau die Angaben für diese Nachricht.`
       : `${providers[site].name} got just enough for this message.` : undefined;
-    const offer = shareCard(pills, Boolean(result.first), async (include, mode) => {
+    const offer = shareCard(pills, Boolean(result.first), providers[site].name, async (include, mode) => {
       const outcome = await release(include, mode);
       if (!outcome) return;
       if (outcome.state === 'approval_required' && outcome.grant_request_id) {
@@ -496,7 +496,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
     typed.key(event.key, draft(page.editor), Date.now(), event.ctrlKey || event.metaKey || event.altKey);
   }, listening);
   controls.addEventListener('keydown', event => {
-    if (!event.isTrusted || !dismissOffer && !privacy.visible()) return;
+    if (!event.isTrusted || event.defaultPrevented || !dismissOffer && !privacy.visible()) return;
     if (event.key === 'Escape') { event.preventDefault(); if (!privacy.dismiss()) void dismissOffer?.(); return; }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     const choices = [...controls.querySelectorAll<HTMLButtonElement>('button')].filter(item => !item.disabled && item.getClientRects().length);

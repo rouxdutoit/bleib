@@ -20,22 +20,25 @@ export function placeComposerBanner(banner: HTMLElement, editor?: HTMLElement) {
   if (!editor) return;
   const composer = editor.getBoundingClientRect();
   const bounds = banner.getBoundingClientRect();
-  const gap = parseFloat(getComputedStyle(banner).right) || 0;
+  const style = getComputedStyle(banner);
+  const edge = parseFloat(style.right) || 0;
+  const gap = parseFloat(style.scrollMargin) || edge;
   if (!bounds.width || !bounds.height || composer.top >= innerHeight || composer.bottom <= 0) return;
   const sendButton = editor.closest('form')?.querySelector('button[type="submit"]') ??
     document.querySelector('main [data-testid="send-button"], main button[aria-label="Send message"], main #provider-send');
   const obstacles = [composer, ...(sendButton?.getClientRects().length ? [sendButton.getBoundingClientRect()] : [])];
-  const edge = Math.max(gap, Math.min(composer.left, innerWidth - bounds.width - gap));
-  const center = Math.max(gap, Math.min(composer.top, innerHeight - bounds.height - gap));
+  const end = innerWidth - bounds.width - edge;
+  const trailing = Math.max(edge, Math.min(composer.right - bounds.width, end));
+  const center = Math.max(edge, Math.min(composer.top, innerHeight - bounds.height - edge));
   const options = [
-    [composer.top - bounds.height - gap, edge],
-    [composer.bottom + gap, edge],
     [center, Math.max(...obstacles.map(rect => rect.right)) + gap],
+    [Math.min(...obstacles.map(rect => rect.top)) - bounds.height - gap, trailing],
+    [Math.max(...obstacles.map(rect => rect.bottom)) + gap, trailing],
     [center, Math.min(...obstacles.map(rect => rect.left)) - bounds.width - gap],
-    [gap, innerWidth - bounds.width - gap],
+    [edge, end],
   ] as const;
   const position = options.find(([top, left]) =>
-    top >= gap && left >= gap && top + bounds.height <= innerHeight - gap && left + bounds.width <= innerWidth - gap &&
+    top >= edge && left >= edge && top + bounds.height <= innerHeight - edge && left + bounds.width <= innerWidth - edge &&
     obstacles.every(rect => top >= rect.bottom || top + bounds.height <= rect.top ||
       left >= rect.right || left + bounds.width <= rect.left));
   if (position) setPoint(banner, ...position);

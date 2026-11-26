@@ -3,8 +3,10 @@ import { complete, completeButton } from './ui/button-state';
 import { closeGlyph, mark } from './ui/icons';
 import { symbolPill } from './ui/forms';
 import { chatPanel as card, notification } from './ui/layout';
+import { providerGlyph } from './ui/provider-glyph';
 import { copy, language } from './copy';
 import { actions, button, element, iconButton } from './ui/elements';
+import { menuButton } from './ui/menu';
 import { isSlot, slotLabels } from '../../wallet/src/slots';
 import type { SuggestedPill } from './messages';
 import { factLabel } from './fact-labels';
@@ -33,7 +35,7 @@ type Choice = 'once' | 'introduce';
 type AddedDetail = { remove: () => void; firstMessage?: string };
 type ShareHint = { shortcut?: string; privacy?: boolean };
 
-export function shareCard(suggestions: SuggestedPill[], first: boolean,
+export function shareCard(suggestions: SuggestedPill[], first: boolean, provider: string,
   add: (indices: number[], choice: Choice) => Promise<AddedDetail | undefined>, remove: (index: number) => void, dismiss: () => void) {
   const selected = new Map(suggestions.map(item => [item.index, item]));
   const pills = actions();
@@ -41,18 +43,29 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean,
   const skip = button(copy.notNow, dismiss);
   skip.classList.add('plain');
   const justOnce = completeButton(copy.justOnce, copy.added, async () => activate('once', justOnce));
-  justOnce.classList.replace('primary', 'plain');
-  const footer = actions(justOnce, skip);
-  footer.classList.add('share-footer');
   const always = completeButton(copy.alwaysAdd, copy.alwaysOn, async () => activate('introduce', always));
-  always.classList.add('first-share-action');
+  const back = button(copy.cancel, () => { alwaysStep = false; refresh(); more.trigger.focus(); });
+  back.classList.add('plain');
+  const footer = actions(skip, justOnce, back, always);
+  footer.classList.add('share-footer');
+  const more = menuButton(language === 'de' ? 'Mehr' : 'More', [{ label: copy.alwaysFor(provider), run: () => {
+    alwaysStep = true;
+    refresh();
+    back.focus();
+  } }], copy.moreShare, 'form');
+  more.root.classList.add('share-consent-more');
+  const scope = element('p', '', 'secondary share-scope');
+  const exact = element('p', '', 'share-exact');
   const control = completeButton(copy.add, copy.added, async () => activate('once', control));
   const completion = element('div', '', 'share-completion');
   completion.setAttribute('role', 'status');
-  const shell = card(copy.shareTitle, always, control, pills, footer, completion);
+  const shell = card(copy.shareTitle, more.root, scope, exact, control, pills, footer, completion);
+  shell.classList.toggle('share-consent', first);
   const title = shell.querySelector('h2')!;
+  if (first) title.firstElementChild?.replaceWith(providerGlyph(provider));
   let busy = false;
   let finished = false;
+  let alwaysStep = false;
 
   function done({ remove, firstMessage }: AddedDetail, winner: HTMLButtonElement) {
     finished = true;
@@ -62,7 +75,11 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean,
     for (const item of [always, control, footer]) if (item !== winner && !item.contains(winner)) item.hidden = true;
     title.removeAttribute('aria-description');
     title.removeAttribute('title');
-    if (winner === justOnce) { footer.hidden = false; skip.hidden = true; }
+    if (footer.contains(winner)) {
+      footer.hidden = false;
+      for (const item of footer.children) if (item !== winner) (item as HTMLElement).hidden = true;
+    }
+    more.root.hidden = scope.hidden = exact.hidden = true;
     pills.hidden = true;
     completion.replaceChildren(...(firstMessage ? [element('p', firstMessage, 'secondary')] : []), button(copy.undo, remove));
     completion.setAttribute('aria-label', winner === always ? copy.alwaysOn : copy.added);
@@ -71,7 +88,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean,
   async function activate(choice: Choice, winner: HTMLButtonElement) {
     if (!shell.isConnected || busy || finished || !selected.size || winner.hidden || winner.disabled) return;
     busy = true;
-    const buttons = [always, control, justOnce, skip, ...pills.querySelectorAll('button')];
+    const buttons = [always, control, justOnce, skip, back, more.trigger, ...pills.querySelectorAll('button')];
     for (const item of buttons) if (item !== winner) item.disabled = true;
     try {
       const result = await add([...selected.keys()], choice);
@@ -83,10 +100,20 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean,
   }
 
   function refresh() {
-    const canAlways = first && [...selected.values()].every(item => !item.privateDetail) && selected.size > 0;
-    always.hidden = justOnce.hidden = !canAlways;
-    control.hidden = canAlways;
-    control.disabled = !selected.size;
+    const items = [...selected.values()];
+    const canAlways = first && items.length > 0 && items.every(item => !item.privateDetail && item.detail);
+    if (!canAlways) alwaysStep = false;
+    always.hidden = back.hidden = !alwaysStep;
+    more.root.hidden = !canAlways || alwaysStep;
+    skip.hidden = alwaysStep;
+    justOnce.hidden = !first || alwaysStep;
+    control.hidden = first;
+    justOnce.disabled = control.disabled = !items.length;
+    scope.hidden = !canAlways;
+    scope.textContent = alwaysStep ? copy.ordinaryScope(provider) : copy.exactFor(provider);
+    title.querySelector('.chat-title-text')!.textContent = alwaysStep ? copy.alwaysFor(provider).slice(0, -1).trimEnd() : copy.shareTitle;
+    exact.hidden = !canAlways;
+    exact.textContent = canAlways ? `${copy.aboutMe}: ${items.map(item => item.detail).join(' · ')}` : '';
   }
 
   for (const item of suggestions) {
@@ -98,7 +125,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean,
       selected.delete(item.index);
       node.remove();
       refresh();
-      (pills.querySelector('button') ?? (control.disabled ? skip : always.hidden ? control : always)).focus();
+      (pills.querySelector('button') ?? (control.disabled ? skip : first ? justOnce : control)).focus();
       remove(item.index);
     });
     close.classList.add('close', 'remove-pill');

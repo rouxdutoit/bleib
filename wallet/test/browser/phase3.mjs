@@ -174,10 +174,9 @@ async function check(browser, width, colorScheme) {
     await control('Review request').click();
     const approval = page.getByRole('alertdialog', { name: 'Share your private details with Fixture AI?' });
     const exact = approval.getByText('My dentist visit moved to Friday.', { exact: true });
-    assert.equal(await exact.isVisible(), false);
-    await approval.getByText('What would be shared', { exact: true }).press('Enter');
     await exact.waitFor();
-    await approval.getByText('What would be shared', { exact: true }).press('Enter');
+    await approval.getByText('What stays private', { exact: true }).press('Enter');
+    await approval.getByText('What stays private', { exact: true }).press('Enter');
     await audit(page, width, 'Sensitive sharing alert');
     await pop('Allow Once').click();
     assert.equal((await wallet.ask(credential, request)).state, 'approval_required');

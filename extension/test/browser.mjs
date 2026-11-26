@@ -250,7 +250,7 @@ const labels = {
       requests: 'Sharing requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
       withdraw: 'Withdraw access', language: 'Language', recovery: 'Open with recovery kit' },
     guide: name => `Turn off Memory in ${name}?`, imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => `Memory looks ${state} in ${name}.`, checkMemory: name => `Check in ${name}`,
-    share: 'Add to your message?', once: 'Just this once', alwaysOn: 'Always on', private: 'Private details stay in your bleib.',
+    share: 'Add to your message?', once: 'Add just this once', alwaysOn: 'Always on', private: 'Private details stay in your bleib.',
     undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open your bleib', ready: 'Your bleib is ready.',
     consent: 'Allow bleib to read drafts', local: 'bleib processes the text it reads on this device.',
     consentFill: 'When you allow it, bleib can add short facts about you to your draft before you send it.',
@@ -268,7 +268,7 @@ const labels = {
       requests: 'Anfragen zum Teilen', disconnect: 'Trennen', lock: 'Sperren', delete: 'Löschen', restored: 'Wiederhergestellt',
       withdraw: 'Zugriff entziehen', language: 'Sprache', recovery: 'Mit Wiederherstellungspaket öffnen' },
     guide: name => `Memory in ${name} ausschalten?`, imported: 'Deine Erinnerungen sind in deinem bleib.', memoryStatus: (name, state) => `Memory sieht in ${name} ${state === 'on' ? 'eingeschaltet' : 'ausgeschaltet'} aus.`, checkMemory: name => `In ${name} prüfen`,
-    share: 'Zum Entwurf hinzufügen?', once: 'Nur dieses Mal', alwaysOn: 'Immer an', private: 'Private Angaben bleiben in deinem bleib.',
+    share: 'Zum Entwurf hinzufügen?', once: 'Einmal hinzufügen', alwaysOn: 'Immer an', private: 'Private Angaben bleiben in deinem bleib.',
     undo: 'Rückgängig', remove: '„Über mich“ aus Entwurf entfernen', question: 'Was möchtest du deine KI fragen?', open: 'Dein bleib öffnen', ready: 'Dein bleib ist bereit.',
     consent: 'Lesen von Entwürfen erlauben', local: 'bleib verarbeitet den gelesenen Text auf diesem Gerät.',
     consentFill: 'Wenn du es erlaubst, kann bleib kurze Angaben über dich in deinen Entwurf einfügen, bevor du ihn abschickst.',
@@ -508,7 +508,7 @@ async function shareOffer(t, locale, color) {
     await card.locator('h2[aria-description]').waitFor();
     assert.equal(await card.locator('h2').getAttribute('aria-description'), t.private);
   }
-  assert.equal(await card.locator('p').count(), 0);
+  assert.match(await card.locator('.share-exact:visible').textContent(), /^(About me|Über mich):/u);
   assert.equal(await card.evaluate(node => getComputedStyle(node).backgroundColor),
     color === 'light' ? 'rgb(255, 255, 255)' : 'rgb(28, 28, 30)');
   assert.equal(await editor.innerText(), task);
@@ -605,17 +605,14 @@ async function automaticAndShortcut(t, locale) {
   const draft = 'Plan a weekend in Lisbon';
   const mode = locale === 'en-US' ? 'Always add' : 'Immer hinzufügen';
   await editor.pressSequentially(draft);
-  const action = first.getByRole('button', { name: mode, exact: true });
-  await action.waitFor();
-  assert.equal(await action.evaluate(node => {
-    const label = node.parentElement.querySelector('.chat-title-text');
-    const range = document.createRange();
-    range.selectNodeContents(label);
-    return [...range.getClientRects()].every(rect => rect.right <= node.getBoundingClientRect().left);
-  }), true, 'the localized question must fit beside the first-share action');
-  await assertCompactControls(first);
+  const more = first.getByRole('button', { name: locale === 'en-US' ? 'More sharing options' : 'Mehr Optionen zum Teilen' });
+  await more.waitFor();
   for (const color of ['light', 'dark']) await screenshot(first, locale, color, 'first-share');
   await sized(first, 360, 'light');
+  await more.press('ArrowDown');
+  await first.getByRole('menuitem').press('Enter');
+  const action = first.getByRole('button', { name: mode, exact: true });
+  await action.waitFor();
   const before = await action.boundingBox();
   await action.press('Enter');
   const done = first.getByRole('button', { name: t.alwaysOn, exact: true });
@@ -1153,8 +1150,8 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await control(de ? 'Anfrage prüfen' : 'Review request').press('Enter');
   const approval = page.getByRole('alertdialog');
   const disclosure = approval.locator('summary');
+  assert.ok((await approval.locator('pre:visible').textContent()).includes(original.replace(/\.$/u, '')));
   await disclosure.press('Enter');
-  assert.ok((await approval.locator('pre').textContent()).includes(original.replace(/\.$/u, '')));
   await disclosure.press('Enter');
   assert.equal(await approval.locator('.card > .owner-icon').getAttribute('data-symbol'), 'favorite');
   assert.equal(await approval.getByRole('button', { name: t.owner.auto, exact: true }).count(), 0);

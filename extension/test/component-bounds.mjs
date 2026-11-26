@@ -19,8 +19,8 @@ export function componentBounds(surface = document.body) {
     const token = icon.matches('.button-icon') ? '--button-icon-size' :
       icon.matches('.composer-send svg') ? '--composer-icon' :
       icon.matches('.search-field .owner-icon') ? '--search-glyph' :
-      icon.matches('.lock-card > .owner-icon') ? '--space-8' :
-      icon.matches('.request-card > .owner-icon, .sharing-dialog > .card > .owner-icon') ? '--target-accessory' :
+      icon.matches('.lock-card > .owner-icon, .sharing-dialog > .card > .owner-icon') ? '--space-8' :
+      icon.matches('.request-card > .owner-icon') ? '--target-accessory' :
       icon.matches('.encryption-note .owner-icon, .widget-privacy .owner-icon, .receipt-withheld .owner-icon') ? '--compact-glyph' :
       icon.matches('.file-selection .tick') ? '--target-accessory' :
       icon.matches('.tick') ? '--button-icon-size' :

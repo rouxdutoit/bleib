@@ -1,7 +1,7 @@
 import { actions, button, element, iconButton } from './elements';
 import { closeGlyph } from './icons';
 
-type DialogContent = HTMLElement[] | { body: HTMLElement[]; primary: HTMLButtonElement; subtitle?: string };
+type DialogContent = HTMLElement[] | { body: HTMLElement[]; primary: HTMLButtonElement; subtitle?: string; cancel?: HTMLButtonElement };
 
 function labelledDialog(title: string, appearance = '') {
   const shell = element('dialog', '', appearance);
@@ -22,7 +22,7 @@ export function showDialog(stage: HTMLElement, title: string, build: (shell: HTM
     body.append(heading, ...content, dismiss);
   } else {
     const footer = element('div', '', 'sheet-actions');
-    footer.append(close, content.primary);
+    footer.append(content.cancel ?? close, content.primary);
     body.append(heading);
     if (content.subtitle) {
       const subtitle = element('p', content.subtitle, 'secondary');

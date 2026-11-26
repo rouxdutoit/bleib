@@ -406,6 +406,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); }
   inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3)));
   max-block-size: calc(100dvh - 2 * var(--space-3));
   z-index: var(--z-provider);
+  scroll-margin: var(--space-2);
   color: var(--ink);
   font: var(--type-body); letter-spacing: var(--track-body);
   text-align: start;
@@ -423,7 +424,15 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); }
 }
 .chat-card:has(> .complete-action) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .chat-card > :not(.chat-title, .complete-action) { grid-column: 1 / -1; }
-.chat-card:has(> .first-share-action:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto; }
+.card.chat-card.share-consent { grid-template-columns: minmax(0, 1fr) auto; padding: var(--space-3); border-radius: var(--radius-panel); background: var(--cell); }
+.share-consent .chat-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
+.share-consent .chat-title-text { color: var(--label); }
+.share-consent .chat-title > .owner-icon { flex: none; inline-size: var(--owner-glyph); block-size: var(--owner-glyph); }
+.chat-card.share-consent .pill { background: var(--fill); }
+.share-scope { font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.share-consent > .share-consent-more { grid-column: 2; justify-self: end; }
+.share-consent .share-footer { justify-content: end; margin-block-start: var(--space-1); }
+.share-exact { white-space: pre-wrap; overflow-wrap: anywhere; }
 .surface:has(.draft-warning) { inline-size: min(var(--draft-warning-width), calc(100vw - 2 * var(--space-3))); }
 .draft-warning .draft-warning-actions { margin: 0; }
 .draft-warning-dismiss { justify-self: start; min-block-size: var(--target); padding: var(--space-1) var(--button-inline-inset); }
@@ -713,7 +722,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   inline-size: min(100%, var(--sheet-width)); justify-self: center;
 }
 .owner .request-card .actions { margin-block-start: var(--space-2); }
-.owner .request-card > .owner-icon, .owner .sharing-dialog > .card > .owner-icon {
+.owner .request-card > .owner-icon {
   inline-size: var(--target-accessory);
   block-size: var(--target-accessory);
 }
@@ -1003,6 +1012,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner :is(.setup-flow p, .recovery-explanation) { font: var(--type-instructions); letter-spacing: var(--track-instructions); }
 
 .owner dialog.alert-panel { max-inline-size: var(--alert-width); }
+.owner dialog.sharing-proof { max-inline-size: var(--proof-width); }
+.owner .sharing-dialog > .card > .owner-icon { inline-size: var(--space-8); block-size: var(--space-8); }
+.owner .sharing-dialog pre { font: var(--type-instructions); letter-spacing: var(--track-instructions); overflow-wrap: anywhere; }
+.owner .sharing-dialog .sheet-actions > button.done { background: var(--bleib); color: var(--brand-ink); }
 .owner .alert-panel .card { gap: var(--space-3); }
 .owner .alert-panel h2 { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
 .owner .alert-actions { justify-content: end; }

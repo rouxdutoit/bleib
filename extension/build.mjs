@@ -44,7 +44,7 @@ async function browser(target, folder, fixtureOrigin = '') {
     entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts', 'src/vault-proof-worker.ts', ...(gallery ? ['src/ui/gallery.ts'] : [])],
     bundle: true, minify: true, keepNames: true, format: 'iife', target: ['chrome116', 'firefox140'], outdir,
     define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin), FIREFOX: JSON.stringify(target === 'firefox'), MINILM_ENABLED: JSON.stringify(miniLM), NANO_ENABLED: JSON.stringify(nano) },
-    loader: { '.css': 'text', '.woff2': 'binary', '.wasm': 'binary' },
+    loader: { '.css': 'text', '.svg': 'text', '.woff2': 'binary', '.wasm': 'binary' },
   });
   if (miniLM) {
     await build({ entryPoints: ['src/picker-worker.ts'], bundle: true, format: 'esm', target: 'chrome116', outdir });
@@ -89,6 +89,7 @@ if (process.env.BLEIB_DESKTOP_OWNER) {
     cp(`dist/chrome/${name}`, `${owner}/${name}`, { recursive: true })));
   await build({
     entryPoints: ['src/owner.ts'], bundle: true, minifySyntax: true, format: 'iife', target: 'es2022',
+    loader: { '.svg': 'text' },
     outfile: 'dist/desktop-owner/owner.js', define: { FIXTURE_ORIGIN: '""', FIREFOX: 'true', MINILM_ENABLED: 'false', NANO_ENABLED: 'false' },
     plugins: [{ name: 'desktop-owner-bridge', setup(plugin) {
       plugin.onResolve({ filter: /^\.\/owner-transport$/ }, () => ({ path: resolve('src/desktop-transport.ts') }));
@@ -105,7 +106,7 @@ if (process.env.BLEIB_DESKTOP_OWNER) {
   if (fixtureOrigin.origin !== process.env.BLEIB_FIXTURE_ORIGIN ||
       fixtureOrigin.hostname !== '127.0.0.1' || fixtureOrigin.protocol !== 'http:') throw new Error('Use a local HTTP fixture origin.');
   const mode = process.env.BLEIB_FIXTURE_SUITE ?? 'fixture';
-  if (!['fixture', 'en-US', 'de-DE', 'firefox', 'vault', 'chrome-stable'].includes(mode)) throw new Error('Unknown browser fixture suite.');
+  if (!['fixture', 'en-US', 'de-DE', 'firefox', 'vault', 'chrome-stable', 'ax'].includes(mode)) throw new Error('Unknown browser fixture suite.');
   if (mode !== 'firefox') await browser('chrome', mode + '-chrome', fixtureOrigin.origin);
   if (mode === 'fixture' || mode === 'firefox') await browser('firefox', mode + '-firefox', fixtureOrigin.origin);
 } else {

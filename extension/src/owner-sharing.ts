@@ -83,12 +83,14 @@ function approvalDialog(view: OwnerView, item: Approval, vault?: VaultStatus) {
       for (const control of [allow, deny]) if (winner !== control) control.hidden = true;
       for (const control of proof?.controls ?? []) control.remove();
       modal.classList.add('decision-complete');
+      modal.querySelector('.sheet-actions')?.append(button(copy.close, () => modal.close()));
       modal.addEventListener('close', () => void view.reload(), { once: true });
     };
     const allow = doneAction(view, copy.allow, copy.allowed, () => run('once'), output, () => { finished(allow); });
     const deny = doneAction(view, copy.notNow, copy.reviewed, () => run('no'), output, () => { finished(deny); });
     deny.classList.remove('primary');
     deny.classList.add('plain');
+    deny.autofocus = true;
     const badge = element('div', '', 'actions');
     badge.append(...item.needed.map(kind => kindPill(view, kind)));
     const reason = element('div', '', 'request-reason');
@@ -99,18 +101,15 @@ function approvalDialog(view: OwnerView, item: Approval, vault?: VaultStatus) {
     reason.append(task, element('p', isPrivate ? copy.sharingPrivacy : copy.firstShare, 'secondary'));
     const details = element('details', '', 'sharing-details');
     const extra = element('div', '', 'stack');
-    extra.append(description([[copy.where, destinationLabel(view, item.destination)]]), badge,
-      element('h3', copy.exactText), preview, ...(item.skipped?.length ? [element('p', copy.omitted)] : []));
-    details.append(element('summary', copy.shareDetails), extra);
-    const controls = actions(deny, allow);
-    controls.classList.add('alert-actions');
-    return [reason, details, ...(proof?.controls ?? []), output, controls];
+    extra.append(element('p', copy.sharingPrivacy), ...(item.skipped?.length ? [element('p', copy.omitted)] : []));
+    details.append(element('summary', view.language === 'de' ? 'Was privat bleibt' : 'What stays private'), extra);
+    return { body: [reason, description([[copy.where, destinationLabel(view, item.destination)]]),
+      element('h3', copy.shareDetails), preview, badge, details, ...(proof?.controls ?? []), output], primary: allow, cancel: deny };
   }, copy.close);
   shell.classList.add('sharing-dialog', 'alert-panel');
+  shell.classList.toggle('sharing-proof', isPrivate);
   shell.querySelector('.card')?.prepend(approvalTile(item));
   shell.setAttribute('role', 'alertdialog');
-  const title = shell.querySelector('h2');
-  if (title) { title.tabIndex = -1; title.focus(); }
   shell.addEventListener('close', () => {
     if (location.hash.startsWith('#approvals/')) history.replaceState(null, '', '#approvals');
   }, { once: true });

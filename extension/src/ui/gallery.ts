@@ -2,6 +2,7 @@ import { selectionList, splitView } from './split-view';
 import { actions, button, element, iconButton, link } from './elements';
 import { complete, completeButton } from './button-state';
 import { showChatSheet, showDialog } from './dialog';
+import { providerGlyph } from './provider-glyph';
 import { chatComposer } from './chat-composer';
 import { filePicker } from './file-picker';
 import { alert, field, input, password, progress, radioGroup, searchField, categoryPill, select, symbolPill } from './forms';
@@ -140,12 +141,15 @@ function displayStates() {
   summary.append(summaryRow);
   const banner = chatPanel(text('Saved to bleib', 'In bleib gespeichert'), actions(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')));
   banner.classList.add('glass', 'notification');
+  const recipient = chatPanel(text('Only these details go into this ChatGPT draft.', 'Nur diese Angaben kommen in deinen Entwurf bei ChatGPT.'));
+  recipient.classList.add('share-consent');
+  recipient.querySelector('h2')?.firstElementChild?.replaceWith(providerGlyph('ChatGPT'));
   const backDemo = detailHeading(text('Backup and recovery', 'Sicherung und Wiederherstellung'), {
       label: text('Back to Settings', 'Zurück zu den Einstellungen'), run() {},
     });
   const exampleTitle = backDemo.querySelector('h1');
   if (exampleTitle) exampleTitle.setAttribute('role', 'presentation');
-  return [backDemo, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), banner,
+  return [backDemo, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), banner, recipient,
     emptyState(text('No matching memories.', 'Keine passenden Erinnerungen.')),
     progress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
   ];

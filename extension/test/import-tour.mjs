@@ -100,23 +100,23 @@ const server = createServer((request, response) => {
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;
-const suite = nativeClipboard ? 'fixture' : stable ? 'chrome-stable' : firefox ? 'firefox' : reflow ? 'vault' : process.argv.find(value => value === 'en-US' || value === 'de-DE') ?? 'fixture';
+const suite = process.env.BLEIB_AX_FIRST_SHARE === '1' ? 'ax' : nativeClipboard ? 'fixture' : stable ? 'chrome-stable' : firefox ? 'firefox' : reflow ? 'vault' : process.argv.find(value => value === 'en-US' || value === 'de-DE') ?? 'fixture';
 const buildEnv = { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: suite };
 let base;
 
 async function capture(page, locale, name, selector = 'body', folder = 'owner') {
   if (capturePrefixes.length && !capturePrefixes.some(prefix => name.startsWith(prefix))) return;
-  if (primary && !name.startsWith('ap-try-') && !name.startsWith('ap-prompt-')) return;
+  if (primary && !name.startsWith('ap-first-') && !name.startsWith('ap-try-') && !name.startsWith('ap-prompt-') && !name.startsWith('ax-')) return;
   if (primary && name.startsWith('ap-prompt-')) name = 'ap-first-' + name.slice(3);
   const colors = matrix ? ['light', 'dark'] : ['light'];
-  const sizes = reflow ? [[360, 800]] : matrix ? desktopSizes : [desktopSizes[0]];
+  const sizes = reflow ? [[360, 800]] : matrix && process.env.BLEIB_AX_FIRST_SHARE === '1' ? [...desktopSizes, [360, 800]] : matrix ? desktopSizes : [desktopSizes[0]];
   await page.locator(selector).waitFor({ state: 'visible' });
   for (const [width, height] of sizes) for (const color of colors) {
     await page.setViewportSize({ width, height });
     await page.mouse.move(2, 2);
     await page.emulateMedia({ colorScheme: color });
     if (!firefox) {
-      if (reflow) {
+      if (width === 360) {
         assert.equal(await page.locator(selector).evaluate(node => node.scrollWidth <= node.clientWidth + 1), true,
           `AP 360 px reflow for ${locale} ${name}`);
       } else await checkDesktopDesign(page, `AP ${locale} ${name} ${color} ${width}`, selector);
@@ -166,8 +166,21 @@ const command = (page, command) => page.evaluate(command => window.bleibFixtureO
 async function firstAdd(owner, ai, locale) {
   const t = (en, de) => locale === 'de-DE' ? de : en;
   await byName(ai, t('Show what bleib can add', 'Zeig, was bleib hinzufügen kann')).click();
-  const add = byName(ai, t('Add', 'Hinzufügen')).or(byName(ai, t('Just this once', 'Nur dieses Mal')));
+  const add = byName(ai, t('Add', 'Hinzufügen')).or(byName(ai, t('Add just this once', 'Einmal hinzufügen')));
   await add.waitFor();
+  const exact = ai.locator('aside .share-exact:visible');
+  const preview = await exact.count() ? await exact.textContent() : null;
+  const more = byName(ai, t('More sharing options', 'Mehr Optionen zum Teilen'));
+  if (await more.isVisible()) {
+    assert.equal(await byName(ai, t('Always add', 'Immer hinzufügen')).isVisible(), false);
+    await more.press('ArrowDown');
+    await ai.getByRole('menuitem').press('Enter');
+    await byName(ai, t('Always add', 'Immer hinzufügen')).waitFor();
+    assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, 0);
+    await capture(ai, locale, 'ap-first-automatic', 'aside .chat-card', 'providers');
+    await byName(ai, t('Cancel', 'Abbrechen')).click();
+    assert.equal(await more.evaluate(node => node.getRootNode().activeElement === node), true);
+  }
   await capture(ai, locale, 'ap-first-add', 'aside .chat-card', 'providers');
   assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, 0);
   await add.click();
@@ -175,9 +188,37 @@ async function firstAdd(owner, ai, locale) {
   const receipts = await command(owner, { action: 'verify-receipts' });
   assert.equal(receipts.value.count, 1);
   assert.match(await ai.getByRole('textbox', { name: 'Message' }).textContent(), /About me|Über mich/u);
+  if (preview) assert.equal((await ai.getByRole('textbox', { name: 'Message' }).innerText()).split('\n')[0], preview);
   assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
   await capture(ai, locale, 'ap-first-added', 'aside .chat-card', 'providers');
   await byName(ai, t('Continue tour', 'Tour fortsetzen')).click();
+}
+
+async function protectedConsent(owner, locale, site) {
+  const t = (en, de) => locale === 'de-DE' ? de : en;
+  const statement = t('I have asthma.', 'Ich habe Asthma.');
+  const written = await command(owner, { action: 'new-memory', body: statement, kind: 'health', sensitive: true });
+  assert.equal(written.state, 'owner_ok');
+  const ai = await context.newPage();
+  await ai.goto(origin + fixturePaths[site].chat);
+  const [panel] = await Promise.all([context.waitForEvent('page'), byName(ai, t('Use from bleib', 'Aus bleib einfügen')).click()]);
+  await panel.getByRole('textbox').fill('Asthma');
+  await byName(panel, 'Preview').or(byName(panel, 'Vorschau')).click();
+  const request = byName(panel, t('Review in your bleib', 'In deinem bleib prüfen'));
+  await request.waitFor();
+  const [decision] = await Promise.all([context.waitForEvent('page'), request.click()]);
+  const alert = decision.getByRole('alertdialog');
+  const exact = alert.locator('pre');
+  await exact.waitFor();
+  assert.ok((await exact.textContent()).includes(statement.slice(0, -1)));
+  const cancel = byName(alert, t('Not now', 'Jetzt nicht'));
+  assert.ok(await cancel.evaluate(node => document.activeElement === node));
+  await capture(decision, locale, 'ax-protected-consent');
+  await decision.keyboard.press('Escape');
+  await alert.waitFor({ state: 'hidden' });
+  await decision.close();
+  await panel.close();
+  await ai.close();
 }
 
 async function provider(page, locale, site, first) {
@@ -529,7 +570,7 @@ async function firefoxTour() {
     await byName(ai, 'Continue').click();
     if (index === 0) {
       await byName(ai, 'Show what bleib can add').click();
-      await byName(ai, 'Just this once').click();
+      await byName(ai, 'Add just this once').click();
       await byName(ai, 'Added').waitFor();
       assert.match(await composer.textContent(), /^About me:/u);
       await byName(ai, 'Continue tour').click();
@@ -701,7 +742,7 @@ async function dailyMoments(owner, locale) {
       requestAnimationFrame(look);
     });
     await editor.pressSequentially(question);
-    const add = byName(ai, t('Add', 'Hinzufügen')).or(byName(ai, t('Just this once', 'Nur dieses Mal')));
+    const add = byName(ai, t('Add', 'Hinzufügen')).or(byName(ai, t('Add just this once', 'Einmal hinzufügen')));
     await add.waitFor().catch(async error => {
       throw new Error(`No add control in ${locale} ${color} ${site} ${width}. ${await ai.locator('aside').innerText()}`, { cause: error });
     });
@@ -805,8 +846,9 @@ try {
     assert.equal(result.state, 'owner_ok');
     assert.ok(result.value.items.length > 0);
     await page.getByRole('dialog').getByRole('button', { name: locale === 'de-DE' ? 'Schließen' : 'Close', exact: true }).click();
-    if (stable) { await compactSharing(page, locale); await dailyMoments(page, locale); }
-    if (stable && locale === 'en-US') await importEdges(page);
+    if (process.env.BLEIB_AX_FIRST_SHARE === '1') await protectedConsent(page, locale, run[0]);
+    else if (stable) { await compactSharing(page, locale); await dailyMoments(page, locale); }
+    if (stable && locale === 'en-US' && process.env.BLEIB_AX_FIRST_SHARE !== '1') await importEdges(page);
     // A new file fixture starts without imported preferences so every question can be visited.
     if (!primary) {
       await skipImportedQuestions(page, locale);
