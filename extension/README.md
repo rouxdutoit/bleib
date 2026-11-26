@@ -10,6 +10,10 @@ The first share asks. Automatic is available for supported accounts after you ch
 
 Your bleib includes a weekly summary, receipts, a backup reminder, open-format export and a confirmed erase action. Losing or removing a browser profile may also remove your bleib. The encrypted backup and recovery kit restore it without an account.
 
+## AI apps
+
+The [pilot guide](../docs/pilot/mcp-en.md) shows how to connect local AI apps to this wallet. For an unpacked Chrome MCP pilot build, run `BLEIB_MCP_PILOT=1 npm run build` to use the stable pilot ID. For a different build, pass its actual ID to the client installer. Back up first if switching extension identities because the browser stores wallets by extension ID.
+
 ## Build and verify
 
 Run `npm ci` in `wallet/` and `extension/`. In `extension/`, `npm run build` produces `dist/chrome` and `dist/firefox`. These use only packaged code, local storage and scripting with access to the three supported chat sites. Chat processing starts after the person enables it.

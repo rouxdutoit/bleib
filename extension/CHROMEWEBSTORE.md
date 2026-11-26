@@ -11,6 +11,7 @@ Updated 26 November 2026 for pilot version `0.9.0`. The package supplies the nam
 | `unlimitedStorage` | Allows the encrypted wallet and its receipts to grow and restores larger wallets without the normal browser quota interrupting a write. |
 | `downloads` | Saves requested backup, recovery kit and export files, verifies that the setup downloads completed, and recognises a matching provider archive after the person starts that export. |
 | `alarms` | Checks whether an enabled Chrome folder backup is due. Only the unlocked wallet can write an encrypted backup to the chosen folder. |
+| `nativeMessaging` | Lets bleib exchange requests with the local connector after the person sets up an AI app. Each app starts with Ask. Approved details and their receipts follow the wallet’s privacy rules. |
 | `clipboardRead` (optional) | Reads text only when the person chooses **Paste answer** during import. Access is released after the read. |
 | `https://chatgpt.com/*` (optional) | Checks drafts on recognised ChatGPT chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the ChatGPT draft and helps the person navigate ChatGPT’s Memory and export controls. |
 | `https://claude.ai/*` (optional) | Checks drafts on recognised Claude chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the Claude draft and helps the person navigate Claude’s Memory and export controls. |
@@ -37,7 +38,7 @@ Disclose the following even when processing takes place on the device. [Chrome W
 | User activity | Yes. Draft edits and choices about suggestions are handled locally to support the wallet. bleib does not log keystrokes or track activity for analytics. |
 
 - **Storage and processing.** Memories, review entries and receipts are encrypted in the browser. Draft checks and imports are processed on-device. The draft check does not store raw detected values. An explicit exception uses a salted hash for the browser session. Backup and export files go to the destination the person chooses.
-- **Sale and transfer.** bleib does not sell data or transfer it to advertisers, analytics services or a bleib server. The chosen AI provider can read permitted details as soon as bleib inserts them into its composer, before Send. The first share with each AI asks. Every sensitive or uncertain share asks. Automatic is an explicit choice and applies only to eligible everyday details. The provider may retain what it receives.
+- **Sale and transfer.** bleib does not sell data or transfer it to advertisers, analytics services or a bleib server. The chosen AI provider can read permitted details as soon as bleib inserts them into its composer, before Send. The first share with each AI asks. Every sensitive or uncertain share asks. Automatic is an explicit choice and applies only to eligible everyday details. The provider or a connected AI app may retain or forward what it receives.
 - **Limited Use certification.** Confirm all three dashboard statements. Data use and any transfer are limited to the stated purpose. No sale or transfer outside approved use cases, no use or transfer for an unrelated purpose, and no use or transfer for creditworthiness or lending. [Privacy fields and certification](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy).
 
 ## Files to upload

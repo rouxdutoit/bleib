@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 
-export async function brandedChrome(locale = 'en-US', colorScheme = 'light', headless = true) {
-  const root = process.env.BLEIB_CHROME_PROFILE_ROOT ?? tmpdir();
-  await mkdir(root, { recursive: true });
-  const profile = await mkdtemp(join(root, 'bleib-chrome-'));
+export async function brandedChrome(locale = 'en-US', colorScheme = 'light', headless = true,
+  profileRoot = process.env.BLEIB_CHROME_PROFILE_ROOT ?? tmpdir()) {
+  await mkdir(profileRoot, { recursive: true });
+  const profile = await mkdtemp(join(profileRoot, 'bleib-chrome-'));
   let context;
   try {
     await mkdir(join(profile, 'Default'));
@@ -23,7 +23,7 @@ export async function brandedChrome(locale = 'en-US', colorScheme = 'light', hea
     });
     const protocol = await context.browser().newBrowserCDPSession();
     return {
-      context, protocol,
+      context, protocol, profile,
       async install(path) {
         return (await protocol.send('Extensions.loadUnpacked', { path })).id;
       },

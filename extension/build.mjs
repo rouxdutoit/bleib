@@ -32,7 +32,7 @@ async function browser(target, folder, fixtureOrigin = '') {
     default_locale: 'en',
     description: '__MSG_extensionDescription__',
     permissions: ['storage', 'scripting', 'unlimitedStorage', 'downloads', ...(target === 'chrome' ? ['alarms'] : [])], ...(fixtureOrigin ? { host_permissions: matches } : { optional_host_permissions: matches }),
-    ...(target === 'chrome' ? { optional_permissions: ['clipboardRead'] } : {}),
+    optional_permissions: ['nativeMessaging', ...(target === 'chrome' ? ['clipboardRead'] : [])],
     incognito: 'not_allowed',
     content_security_policy: { extension_pages: policy },
     commands: { 'add-details': { suggested_key: { default: 'Alt+Shift+U' }, description: '__MSG_addDetails__' } },

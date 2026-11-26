@@ -1,4 +1,5 @@
 import { byteLength, randomUUID } from './primitives.js';
+import { connectionCode, mcpClients, recipientId } from './mcp-protocol.js';
 import { askSchema, kindSchema, proposeSchema } from './request-schema.js';
 import { canonical, credentialPattern, destination, equal, kinds, normalize, secret, sensitiveKind, sha256, UserError } from './domain.js';
 import type { Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, Scope, ToolReply } from './domain.js';
@@ -450,6 +451,31 @@ export class WalletCore {
     });
   }
 
+  connectMcp(code: string, authorize: OwnerGuard) {
+    const [, client, key] = connectionCode.parse(code);
+    const name = mcpClients[client];
+    return this.owner(async store => {
+      const hash = sha256(key);
+      if ([...store.agents.values()].some(agent => agent.credentialHash === hash)) throw new UserError('mcp_code_used');
+      const replaced = [...store.agents.values()].filter(agent => agent.mcpKey && !agent.revoked && agent.name === name);
+      const ids = new Set(replaced.map(agent => agent.id));
+      await store.commit({
+        agents: [...replaced.map(agent => ({ ...agent, mcpKey: undefined, revoked: true })),
+          { id: randomUUID(), name, destination: destination(`third-party:${name}`), credentialHash: hash, revoked: false, mcpKey: key }],
+        approvals: [...store.approvals.values()].filter(item => ids.has(item.agentId) && !item.decided)
+          .map(item => ({ ...item, decided: true })),
+      });
+    }, authorize);
+  }
+
+  mcpKey(recipient: string) {
+    return this.serial(() => {
+      for (const agent of this.#state?.agents.values() ?? []) {
+        if (agent.mcpKey && !agent.revoked && equal(recipientId(agent.mcpKey), recipient)) return agent.mcpKey;
+      }
+    });
+  }
+
   private withAgent<T>(credential: string, action: (state: Store, agent: Agent) => Promise<T> | T, site?: BrowserSite) {
     return this.serial<T | { state: 'denied' | 'locked' }>(() => {
       if (!credentialPattern.test(credential)) return { state: 'denied' };
@@ -468,19 +494,25 @@ export class WalletCore {
     }));
   }
 
-  ask(credential: string, input: Ask) {
+  ask(credential: string, input: Ask, mcpSession?: string) {
     return this.withAgent<ToolReply>(credential, async (store, agent) => {
+      if (Boolean(agent.mcpKey) !== Boolean(mcpSession)) return { state: 'denied' };
       const parsed = askSchema.parse(input);
       const ask = { ...parsed, kinds: [...new Set(parsed.kinds)].sort() };
       const now = this.now();
       const projection = await project(store, ask, now);
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' };
-      const request = requestKey(ask);
+      const request = mcpSession ? sha256(canonical([mcpSession, requestKey(ask)])) : requestKey(ask);
       const fingerprint = previewKey(projection);
-      const consent = this.consent(store, agent, ask, projection, now);
+      const consent = this.consent(store, agent, ask, projection, now, request);
       if (!consent) return { state: 'denied' };
       const { grants, needed } = consent;
-      if (needed.length) return this.requestApproval(store, agent, ask, projection, needed, request, fingerprint, now);
+      if (needed.length) {
+        const result = await this.requestApproval(store, agent, ask, projection, needed, request, fingerprint, now,
+          undefined, mcpSession ? true : undefined);
+        if (mcpSession && result.state === 'approval_required') this.trackScopedApproval(store, result.grant_request_id, now);
+        return result;
+      }
       const limits = constraints(store.rules.values(), ask);
       if (!projection.content) {
         // A once decision covers one attempt, even when the attempt had no matching excerpt.
@@ -552,6 +584,14 @@ export class WalletCore {
     }, authorize);
   }
 
+  private trackScopedApproval(store: Store, approval: string, now: number) {
+    for (const id of this.#scopedApprovals) {
+      const old = store.approvals.get(id);
+      if (!old || old.expires <= now || old.decided) this.#scopedApprovals.delete(id);
+    }
+    this.#scopedApprovals.add(approval);
+  }
+
   private async requestApproval(store: Store, agent: Agent, ask: Ask, projection: Preview,
     needed: Kind[], request: string, fingerprint: string, now: number, browserSuggestion?: true, browserScoped?: true): Promise<ToolReply> {
     const pending = [...store.approvals.values()].filter(item =>
@@ -563,7 +603,7 @@ export class WalletCore {
     const approval: Approval = {
       ...projection, id: randomUUID(), agentId: agent.id, agentName: agent.name, destination: agent.destination,
       ask, ...(agent.browserSite ? { ownerTask: browserReceiptPurpose(agent.browserSite, ask.question, ask.language) } : {}),
-      ...(browserSuggestion ? { browserSuggestion } : {}), ...(browserScoped ? { browserScoped } : {}), needed, request, fingerprint, expires: now + tenMinutes, decided: false,
+      ...(browserSuggestion ? { browserSuggestion } : {}), ...(browserScoped ? { browserScoped } : {}), ...(agent.mcpKey ? { mcp: true as const } : {}), needed, request, fingerprint, expires: now + tenMinutes, decided: false,
     };
     await store.commit({ approvals: [approval] });
     return this.approvalReply(approval.id, true);
@@ -618,11 +658,7 @@ export class WalletCore {
         const approval = await this.requestApproval(store, agent, ask, projection, consent.needed, request, fingerprint, now,
           undefined, input.requestScope ? true : undefined);
         if (input.requestScope && approval.state === 'approval_required') {
-          for (const id of this.#scopedApprovals) {
-            const old = store.approvals.get(id);
-            if (!old || old.expires <= now || old.decided) this.#scopedApprovals.delete(id);
-          }
-          this.#scopedApprovals.add(approval.grant_request_id);
+          this.trackScopedApproval(store, approval.grant_request_id, now);
         }
         return approval;
       }
@@ -1462,7 +1498,7 @@ export class WalletCore {
           item.ask.kinds.includes(grant.kind) &&
           (grant.duration !== 'denied' || !grant.purpose || normalize(item.ask.purpose) === grant.purpose)));
       await store.commit({
-        ...(grant ? { grants: [{ ...grant, revoked: true, withdrawn: true }] } : agent ? { agents: [{ ...agent, revoked: true }] } : {}),
+        ...(grant ? { grants: [{ ...grant, revoked: true, withdrawn: true }] } : agent ? { agents: [{ ...agent, mcpKey: undefined, revoked: true }] } : {}),
         approvals: approvals.map(item => ({ ...item, decided: true })),
       });
     }, authorize);
@@ -1774,7 +1810,7 @@ export class WalletCore {
         (grant.duration !== 'always' || now - grant.lastUsed < grantLifetime) &&
         (grant.duration !== 'once' || (grant.consumePreview?.expires ?? 0) > now));
       const agents = [...store.agents.values()].filter(agent => !agent.revoked).map(agent => ({
-        id: agent.id, name: agent.name, destination: agent.destination, browserSite: agent.browserSite,
+        id: agent.id, name: agent.name, destination: agent.destination, browserSite: agent.browserSite, mcp: Boolean(agent.mcpKey),
         automatic: this.isAutomatic(store, agent, now) || grants.some(grant =>
           !agent.browserSite && grant.agentId === agent.id && grant.destination === agent.destination.value && grant.duration === 'always' &&
           !grant.sensitive && !sensitiveKind(grant.kind) && !store.privateKinds.has(grant.kind)),

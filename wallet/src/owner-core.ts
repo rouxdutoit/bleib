@@ -72,7 +72,7 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('undo-import'), id }),
   z.strictObject({ action: z.literal('paste'), provider: z.enum(['ChatGPT', 'Claude', 'Gemini']), body: z.string().max(640 * 1024) }),
   z.strictObject({ action: z.literal('approvals'), id: id.optional(), offset }),
-  z.strictObject({ action: z.literal('approve'), id, choice: z.enum(['once', 'introduce', 'no']), passphrase: proof }),
+  z.strictObject({ action: z.literal('approve'), id, choice: z.enum(['once', 'always', 'introduce', 'no']), passphrase: proof }),
   z.strictObject({ action: z.literal('destination-alerts') }),
   z.strictObject({ action: z.literal('clear-alerts') }),
   z.strictObject({ action: z.literal('grants') }),

@@ -19,6 +19,8 @@ bleib has no tracking. Your memories and receipts stay encrypted on your device.
 3. **Stores later.** Chrome Web Store `[link after approval]`. Firefox Add-ons `[link after approval]`. First make and verify a backup and recovery kit in the pilot. Install from the store and restore using both files if the store install opens a new wallet. Remove the pilot only after checking your memories and receipts in the store version.
 4. **Open bleib from the toolbar.** Start with a passphrase, or use a supported passkey on Chrome. Download the encrypted backup and recovery kit separately and confirm you have both. Keep both somewhere safe outside the browser profile. Under **Settings → AIs and tools**, allow access to each supported AI you want to try and enable draft checks there.
 
+[Connect bleib to your AI apps](mcp-en.md)
+
 ## Five things to try
 
 1. **Import.** Try the guided import, or open **Review** and choose an export you downloaded. You can also copy a provider’s answer and paste it yourself. Check what bleib offers to keep, review any private details and try **Undo import** after a file import.

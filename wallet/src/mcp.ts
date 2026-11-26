@@ -5,6 +5,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isInitializeRequest, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
+import { mcpRequest, type McpRequest } from './mcp-protocol.js';
+import { extensionRequest } from './mcp-extension-client.js';
 import { askSchema, proposeSchema } from './request-schema.js';
 import { credentialPattern, equal, sha256 } from './domain.js';
 import type { Ask, Proposed, ToolReply } from './domain.js';
@@ -34,6 +36,7 @@ function format(result: ToolReply): CallToolResult {
     const { content, ...status } = result;
     return { content: [{ type: 'text', text: content }], structuredContent: status };
   }
+  if (result.state === 'locked') return { content: [{ type: 'text', text: 'bleib is locked; open bleib to continue' }], structuredContent: { state: 'locked' } };
   const status = { ...result };
   if ('fresh' in status) delete status.fresh;
   return { content: [{ type: 'text', text: JSON.stringify(status) }], structuredContent: status };
@@ -47,19 +50,20 @@ async function safe(action: () => Promise<ToolReply>): Promise<ToolReply> {
   }
 }
 
-function createMcp(ops: AgentOperations) {
+function createMcp(ops: AgentOperations, extension = false) {
   const server = new McpServer({ name: 'bleib', version: '0.2.0' }, {
-    instructions: 'Call bleib_status first. If asked for approval, ask the person to open Sharing requests in bleib and retry after they decide.',
+    instructions: extension ? 'Call bleib_status first. Ask for up to two kinds for a specific task. If approval is needed, ask the person to open the bleib browser toolbar, then retry the same request.' : 'Call bleib_status first. If asked for approval, ask the person to open Sharing requests in bleib and retry after they decide.',
   });
   server.registerTool('bleib_status', {
     description: 'Call first to check wallet availability and your connection.',
   }, async () => format(await safe(ops.status)));
   server.registerTool('bleib_context_request', {
-    description: 'Ask for brief matching excerpts. State the specific purpose. If a proxy reference is returned, preserve it as tool-result text.',
+    description: extension ? 'Ask for one or two kinds of matching details for a specific task.'
+      : 'Ask for brief matching excerpts. State the specific purpose. If a proxy reference is returned, preserve it as tool-result text.',
     inputSchema: askSchema,
   }, async (input, extra) => {
     const result = await safe(() => ops.ask(input));
-    if (result.state !== 'approval_required' || !result.fresh) return format(result);
+    if (extension || result.state !== 'approval_required' || !result.fresh) return format(result);
     const capability = server.server.getClientCapabilities()?.elicitation;
     if (!capability || (!capability.form && capability.url) || extra.signal.aborted) return format(result);
     const options = { relatedRequestId: extra.requestId, signal: extra.signal, timeout: 45_000 };
@@ -191,5 +195,19 @@ export async function serveStdio(origin: string, credential: string) {
     ask: input => send({ action: 'ask', input }),
     propose: input => send({ action: 'propose', input }),
   });
+  await server.connect(new StdioServerTransport());
+}
+
+export async function serveExtensionStdio(root: string, client: string) {
+  async function send(request: McpRequest): Promise<ToolReply> {
+    const parsed = mcpRequest.safeParse(request);
+    if (!parsed.success) return { state: 'denied' };
+    return safe(() => extensionRequest(root, client, parsed.data));
+  }
+  const server = createMcp({
+    status: () => send({ action: 'status' }),
+    ask: input => send({ action: 'ask', input }),
+    propose: input => send({ action: 'propose', input }),
+  }, true);
   await server.connect(new StdioServerTransport());
 }

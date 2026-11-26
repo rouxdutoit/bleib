@@ -19,6 +19,8 @@ bleib hat kein Tracking. Deine Erinnerungen und Belege bleiben verschlüsselt au
 3. **Später über die Stores.** Chrome Web Store `[Link nach Freigabe]`. Firefox Add-ons `[Link nach Freigabe]`. Speichere und prüfe zuerst die Sicherung und das Wiederherstellungspaket. Installiere bleib aus dem Store. Wenn sich ein neues bleib öffnet, stelle es mit beiden Dateien wieder her. Prüfe deine Erinnerungen und Belege, bevor du die Testversion entfernst.
 4. **Öffne bleib über die Symbolleiste.** Richte eine Passphrase ein. In Chrome kannst du alternativ einen unterstützten Passkey verwenden. Lade die verschlüsselte Sicherung und das Wiederherstellungspaket einzeln herunter und bestätige, dass du beide Dateien hast. Bewahre sie sicher außerhalb des Browserprofils auf. Erlaube unter **Einstellungen → KI und Programme** den Zugriff für jede KI, die du ausprobieren möchtest, und aktiviere den Entwurfscheck.
 
+[Verbinde bleib mit deinen KI-Apps](mcp-de.md)
+
 ## Fünf Aufgaben
 
 1. **Importieren.** Probiere den geführten Import oder wähle unter **Überprüfen** einen heruntergeladenen Export aus. Du kannst auch selbst eine Antwort deiner KI kopieren und einfügen. Schau nach, welche Erinnerungen bleib übernehmen will, prüfe private Angaben und probiere nach einem Dateiimport **Import rückgängig machen** aus.

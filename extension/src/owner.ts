@@ -1,3 +1,4 @@
+import { appAskAction, watchAppRequests } from './mcp-view';
 import { watchToolbarAppearance } from './toolbar-appearance';
 import { primeVault } from './vault-db';
 import { setModelHostUnlocked } from './model-host';
@@ -40,6 +41,7 @@ let showImport = false;
 let info: HTMLElement;
 let flash: HTMLElement;
 let locale = '';
+let refreshAppAsk: (() => Promise<void>) | undefined;
 let libraryShortcuts: ((event: KeyboardEvent) => void) | undefined;
 let libraryLeave: (() => Promise<boolean>) | undefined;
 app.addEventListener('keydown', event => {
@@ -186,6 +188,7 @@ async function hideMemories(reply?: Reply) {
 
 async function render() {
   libraryShortcuts = undefined;
+  refreshAppAsk = undefined;
   libraryLeave = undefined;
   const version = ++revision;
   const stage = element('div', '', 'workspace');
@@ -265,6 +268,12 @@ async function render() {
   } : undefined;
   const toolbar = ownerToolbar(title, navigation.root, back);
   if (current === 'your') toolbar.classList.add('compact-owner-toolbar');
+  if (!desktop) {
+    const ask = appAskAction(view, vault);
+    toolbar.append(ask.control);
+    refreshAppAsk = ask.refresh;
+    void ask.refresh();
+  }
   stage.append(toolbar, info, flash);
   ownerFrame(app, nav, stage);
   (back ? toolbar.querySelector('h1') ?? stage : stage).focus({ preventScroll: true });
@@ -337,6 +346,7 @@ async function start() {
   const status = await ownerCall({ action: 'owner-status' });
   unlocked = status.state === 'owner_ok' && (status.value as { unlocked: boolean })?.unlocked === true;
   await render();
+  if (!desktop) watchAppRequests(() => { void refreshAppAsk?.(); });
   if (status.state === 'offline' || status.state === 'host_missing') info.textContent = language() === 'de' ? deutsch.offline : english.offline;
   window.setInterval(() => { void checkLock(); }, 3000);
   document.addEventListener('visibilitychange', async () => {

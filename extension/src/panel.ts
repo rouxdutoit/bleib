@@ -1,3 +1,4 @@
+import { appRequestCard, watchAppRequests } from './mcp-view';
 import { siteAccessPopup, siteAccessView } from './site-access-view';
 import { watchToolbarAppearance } from './toolbar-appearance';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
@@ -22,6 +23,7 @@ function action(type: string, title: string, output: HTMLElement, values?: Recor
   }, primary);
 }
 
+let refreshAppRequest: (() => Promise<void>) | undefined;
 const setupTitle = language === 'de' ? 'bleib einrichten' : 'Set up bleib';
 
 function memorySearch(output: HTMLElement) {
@@ -101,6 +103,7 @@ function memorySearch(output: HTMLElement) {
 }
 
 async function popup(initialized: boolean, unlocked: boolean) {
+  refreshAppRequest = undefined;
   const de = language === 'de';
   const output = element('div', '', 'popup-feedback');
   output.setAttribute('aria-live', 'polite');
@@ -127,7 +130,16 @@ async function popup(initialized: boolean, unlocked: boolean) {
   }
   const search = memorySearch(output);
   if (!FIXTURE_ORIGIN) list.append(...siteAccessPopup(language));
-  module.append(search.root, output, list);
+  const requests = element('div');
+  requests.hidden = true;
+  module.append(requests, search.root, output, list);
+  refreshAppRequest = async () => {
+    const request = await appRequestCard(language);
+    if (!requests.isConnected) return;
+    requests.hidden = !request;
+    requests.replaceChildren(...(request ? [request] : []));
+  };
+  void refreshAppRequest();
   search.control.focus();
   performance.mark('bleib-popup-interactive');
   const waiting = (await send({ action: 'tour-exports' })).value as Partial<Record<Site, { arrived?: boolean }>> | undefined;
@@ -287,6 +299,7 @@ async function openPanel() {
 }
 
 void openPanel();
+if (document.body.classList.contains('popup')) watchAppRequests(() => { void refreshAppRequest?.(); });
 if (document.body.classList.contains('popup')) chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'session' && changes.vaultUnlock?.oldValue && !changes.vaultUnlock.newValue) void popup(true, false);
 });
