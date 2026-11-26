@@ -497,11 +497,11 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
   background: var(--tell-fill); color: var(--tell-ink);
 }
 :is(.chat-tells, .chat-receipt-tell, .tour-card) :is(.chat-title-text, .secondary, .plain) { color: var(--tell-ink); }
-:is(.chat-tells, .chat-receipt-tell, .tour-card) .bleib-card-pills .pill {
+:is(.chat-tells > .bleib-card, .chat-receipt-tell > .bleib-card, .tour-card.bleib-card) .bleib-card-pills .pill {
   background: var(--tell-ink); color: var(--tell-fill);
 }
-:is(.chat-tells, .chat-receipt-tell, .tour-card) .pill :is(.symbol, .pill-remove) { color: inherit; }
-:is(.chat-tells, .chat-receipt-tell, .tour-card) .pill-remove { background: transparent; }
+:is(.chat-tells > .bleib-card, .chat-receipt-tell > .bleib-card, .tour-card.bleib-card) .pill :is(.symbol, .pill-remove) { color: inherit; }
+:is(.chat-tells > .bleib-card, .chat-receipt-tell > .bleib-card, .tour-card.bleib-card) .pill > .pill-remove { background: transparent; }
 .surface:has(> .tour-card) { z-index: var(--z-provider); }
 .guidance-tip {
   display: grid; grid-template-columns: var(--tip-glyph) minmax(0, 1fr) auto;
