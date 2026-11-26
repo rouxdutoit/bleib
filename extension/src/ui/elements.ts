@@ -50,6 +50,16 @@ export function link(title: string, href: string, external = false, appearance: 
   return control;
 }
 
+export function routeLink(title: string, href: string, open: () => void | Promise<void>) {
+  const control = link(title, href);
+  control.addEventListener('click', event => {
+    if (!event.isTrusted || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    void open();
+  });
+  return control;
+}
+
 export function submitButton(title: string) {
   const control = element('button', title, 'primary');
   control.type = 'submit';

@@ -311,7 +311,7 @@ async function authenticator(page, cdp, prf = true) {
 
 async function passkey(page, cdp) {
   await authenticator(page, cdp);
-  await page.locator('nav').getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('nav').getByRole('link', { name: 'Settings', exact: true }).click();
   await page.locator('[data-settings-link="unlockMethods"]').click();
   await page.getByRole('button', { name: 'Set up a passkey', exact: true }).click();
   const dialog = page.getByRole('dialog');
@@ -418,7 +418,7 @@ async function recoverySettings(page, locale, kit) {
   const sheet = page.getByRole('dialog', { name: t.openKit });
   await chooseFile(sheet.getByRole('button', { name: t.chooseKit, exact: true }), kit);
   await sheet.getByRole('button', { name: t.unlock, exact: true }).click();
-  await page.locator('nav').getByRole('button', { name: t.settings, exact: true }).and(page.locator('[aria-current=page]')).waitFor();
+  await page.locator('nav').getByRole('link', { name: t.settings, exact: true }).and(page.locator('[aria-current=page]')).waitFor();
   assert.equal((await owner(page, { action: 'vault-status' })).value.viaRecovery, true);
   await page.getByRole('button', { name: t.replacePasskey, exact: true }).click();
   const dialog = page.getByRole('dialog', { name: t.replacePasskey });
@@ -599,7 +599,7 @@ async function sensitivePasskeyApproval(page) {
   await waitForProofThrottle(page);
 
   await page.bringToFront();
-  await page.locator('nav').getByRole('button', { name: 'Review', exact: true }).click();
+  await page.locator('nav').getByRole('link', { name: 'Review', exact: true }).click();
   await page.getByRole('button', { name: 'Sharing requests', exact: true }).click();
   await page.getByRole('button', { name: 'Review request', exact: true }).click();
   const prompt = page.getByRole('alertdialog');
@@ -626,7 +626,7 @@ async function passkeyOwnerActions(flow) {
   const { page, cdp, device, files } = flow;
   await passkeyChallengesAcrossWake(page, cdp);
   await sensitivePasskeyApproval(page);
-  await page.locator('nav').getByRole('button', { name: 'Settings' }).click();
+  await page.locator('nav').getByRole('link', { name: 'Settings' }).click();
   await page.getByText('Backup and recovery', { exact: true }).click();
   const dialog = page.getByRole('dialog');
   const kit = 'Download recovery kit';
@@ -655,7 +655,7 @@ async function passkeyOwnerActions(flow) {
     substitute: { ...action, file: 'export-receipts' }, replay: true,
   }), ['passkey_failed', 'passkey_failed']);
   await waitForProofThrottle(page);
-  await page.locator('nav').getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('nav').getByRole('link', { name: 'Settings', exact: true }).click();
   await page.locator('[data-settings-link="unlockMethods"]').click();
   assert.equal(await page.getByRole('button', { name: 'Remove passkey', exact: true }).count(), 0);
   assert.equal((await owner(page, { action: 'vault-remove-passkey' })).state, 'last_unlock_method');
@@ -669,7 +669,7 @@ async function passkeyOwnerActions(flow) {
   await page.getByText('Passkey and passphrase', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Lock', exact: true }).click();
   await unlock(page);
-  await page.locator('nav').getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('nav').getByRole('link', { name: 'Settings', exact: true }).click();
   await page.locator('[data-settings-link="unlockMethods"]').click();
   await page.getByRole('button', { name: 'Remove passphrase', exact: true }).click();
   await dialog.getByRole('button', { name: 'Remove passphrase', exact: true }).click();
@@ -690,7 +690,7 @@ async function passkeyOwnerActions(flow) {
   await page.getByRole('button', { name: openKit, exact: true }).click();
   await chooseFile(recovery.getByRole('button', { name: chooseKit, exact: true }), files.kit);
   await recovery.getByRole('button', { name: 'Unlock', exact: true }).click();
-  await page.locator('nav').getByRole('button', { name: 'Settings', exact: true }).and(page.locator('[aria-current=page]')).waitFor();
+  await page.locator('nav').getByRole('link', { name: 'Settings', exact: true }).and(page.locator('[aria-current=page]')).waitFor();
   assert.equal((await owner(page, { action: 'vault-status' })).value.viaRecovery, true);
   await authenticator(page, cdp);
   await page.getByRole('button', { name: 'Replace passkey', exact: true }).click();
@@ -843,7 +843,7 @@ async function upgradePassphrase(page, identity, receipt, withPasskey) {
 }
 
 async function browserArchive(page, identity, receipt, run) {
-  await page.locator('nav').getByRole('button', { name: 'Settings' }).click();
+  await page.locator('nav').getByRole('link', { name: 'Settings' }).click();
   await page.getByText('Backup and recovery', { exact: true }).click();
   const title = 'Create encrypted backup';
   await page.getByRole('button', { name: 'Back Up Now', exact: true }).click();

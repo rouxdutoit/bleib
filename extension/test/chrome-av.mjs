@@ -4,7 +4,7 @@ import { checkDesktopDesign } from './design-check.mjs';
 
 export async function checkChatSheet(page, locale, photo) {
   const t = (en, de) => locale.startsWith('de') ? de : en;
-  const belongs = page.locator('.owner-nav').getByRole('button', { name: t('Your bleib', 'Dein bleib'), exact: true });
+  const belongs = page.locator('.owner-nav').getByRole('link', { name: t('Your bleib', 'Dein bleib'), exact: true });
   await belongs.click();
   const add = page.locator('.memory-add');
   const sheet = page.getByRole('dialog', { name: t('Tell bleib', 'Erzähl bleib'), exact: true });

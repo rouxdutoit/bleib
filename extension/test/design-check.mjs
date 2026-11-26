@@ -119,7 +119,8 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         }
         return;
       }
-      if (style.fontWeight !== expected['weight-medium']) found(control, 'button label weight ' + style.fontWeight);
+      const labelWeight = control.matches('.owner-window .owner-nav .nav-item') ? expected['weight-semibold'] : expected['weight-medium'];
+      if (style.fontWeight !== labelWeight) found(control, 'button label weight ' + style.fontWeight);
       if (control.matches('.owner-cell, .nav-item, .menu-item, .category-pill')) return;
       if (control.matches('.pill-remove')) {
         const pill = control.closest('.bleib-card-pills .pill');

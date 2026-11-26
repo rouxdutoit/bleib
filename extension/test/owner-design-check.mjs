@@ -19,14 +19,25 @@ export async function checkOwnerDesign(surface) {
     probe.style.width = 'var(--form-width)';
     const selection = getComputedStyle(probe).backgroundColor;
     const formLimit = parseFloat(getComputedStyle(probe).width);
+    probe.style.width = 'var(--toolbar-height)';
+    const toolbarHeight = parseFloat(getComputedStyle(probe).width);
+    probe.style.width = 'var(--window-gutter)';
+    const gutter = parseFloat(getComputedStyle(probe).width);
     probe.remove();
 
     const frame = body.querySelector('.owner-window');
     if (frame) {
       const sidebar = frame.querySelector('.owner-nav');
       const box = sidebar?.getBoundingClientRect();
-      if (frame.querySelector(':scope > header') || frame.querySelector('.owner-toolbar')) problem(frame, 'repeats the window header');
+      if (frame.querySelector(':scope > header') || find('.owner-toolbar').length > 1) problem(frame, 'repeats the window header');
       if (box && innerWidth >= 720 && (!same(box.top, 0) || !same(box.bottom, innerHeight))) problem(sidebar, 'sidebar does not fill the window');
+      if (innerWidth >= 720 && !same(sidebar?.querySelector('.nav-item')?.getBoundingClientRect().top, toolbarHeight)) {
+        problem(frame, 'sidebar starts after the shared toolbar band');
+      }
+      for (const toolbar of find('.owner-toolbar')) if (!same(toolbar.getBoundingClientRect().height, toolbarHeight) ||
+          !same(toolbar.getBoundingClientRect().top, 0)) {
+        problem(toolbar, 'must use the shared toolbar height');
+      }
       if (!sidebar?.querySelector('.sidebar-lock')) problem(frame, 'needs Lock in the sidebar');
       const toolbarControls = find('.memory-column-toolbar :is(input, button)').filter(node =>
         !node.matches('.search-clear') && !node.closest('[role="menu"]'));
@@ -53,7 +64,7 @@ export async function checkOwnerDesign(surface) {
       if (icon.dataset.symbol !== symbols[icon.dataset.ownerSymbol]) problem(icon, 'glyph does not match its meaning');
     }
 
-    for (const item of find('.owner-nav button[aria-current="page"]')) {
+    for (const item of find('.owner-nav .nav-item[aria-current="page"]')) {
       const style = getComputedStyle(item);
       if (style.backgroundColor !== selection || style.boxShadow !== 'none' || style.borderTopWidth !== '0px' ||
         parseFloat(style.borderTopLeftRadius) === 0) problem(item, 'requires a filled rounded selection without an outline');
@@ -150,11 +161,12 @@ export async function checkOwnerDesign(surface) {
       }
     }
     for (const form of find('.settings-form')) {
-      const title = form.previousElementSibling?.querySelector('h1');
+      const toolbar = find('.owner-toolbar')[0];
+      const title = toolbar?.querySelector('h1');
       const overview = form.dataset.settingsPane === 'overview';
       const selected = body.querySelector('.owner-nav [aria-current="page"]')?.textContent?.trim();
       if (!title || !selected || document.title !== selected + ' — bleib' ||
-          (overview ? title.textContent !== selected : !form.previousElementSibling?.querySelector('.detail-back'))) {
+          (overview ? title.textContent !== selected : !toolbar?.querySelector('.detail-back'))) {
         problem(form, 'settings title, sidebar selection and detail navigation must agree');
       }
       if (form.querySelector('details') || (!overview && form.querySelector('[data-settings-link]'))) {
@@ -170,9 +182,7 @@ export async function checkOwnerDesign(surface) {
       const app = workspace.parentElement.getBoundingClientRect();
       const rect = workspace.getBoundingClientRect();
       const nav = body.querySelector('.owner-nav')?.getBoundingClientRect();
-      const style = getComputedStyle(workspace);
-      const start = rect.left + parseFloat(style.paddingInlineStart);
-      const width = rect.right - parseFloat(style.paddingInlineEnd) - start;
+      const width = rect.width - 2 * gutter;
       if (!nav || !same(nav.right, rect.left) || !same(app.right, rect.right)) problem(workspace, 'workspace must fill the pane beside the sidebar');
       for (const list of find('.receipt-list')) {
         if (!same(list.getBoundingClientRect().width, width)) problem(list, 'list must fill the content pane');

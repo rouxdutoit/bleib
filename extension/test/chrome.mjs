@@ -63,7 +63,7 @@ async function ownerPictures(page, prefix, state) {
 async function settingsPanes(owner, locale, prefix) {
   const german = locale.startsWith('de');
   const name = german ? 'Einstellungen' : 'Settings';
-  const nav = owner.locator('.owner-nav').getByRole('button', { name, exact: true });
+  const nav = owner.locator('.owner-nav').getByRole('link', { name, exact: true });
   const form = owner.locator('.settings-form');
   await nav.click();
   await form.locator('[data-settings-link="backup"]').waitFor();
@@ -113,7 +113,7 @@ async function libraryRepairs(owner, locale, prefix) {
     assert.equal(written.state, 'owner_ok');
   }
   const nav = owner.locator('.owner-nav');
-  await nav.getByRole('button', { name: de ? 'Dein bleib' : 'Your bleib', exact: true }).click();
+  await nav.getByRole('link', { name: de ? 'Dein bleib' : 'Your bleib', exact: true }).click();
   const rail = owner.locator('.category-pills');
   const all = rail.locator('[data-category=all]');
   await all.waitFor();
@@ -230,7 +230,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await unlock.click();
     await owner.locator('.owner-window .owner-nav').waitFor();
     if (i === 0 && color === 'light') await checkLowEndDetector(browser, output);
-    await owner.locator('.owner-nav').getByRole('button', { name: i ? 'Einstellungen' : 'Settings', exact: true }).click();
+    await owner.locator('.owner-nav').getByRole('link', { name: i ? 'Einstellungen' : 'Settings', exact: true }).click();
     await owner.getByRole('button', { name: i ? 'KI und Programme' : 'AIs and tools', exact: true }).click();
     await owner.getByRole('button', { name: i ? 'ChatGPT · Zugriff erlauben' : 'ChatGPT · Allow access', exact: true }).waitFor();
     await ownerPictures(owner, prefix, 'site-settings');

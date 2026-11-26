@@ -12,7 +12,7 @@ import { button, element, link } from './ui/elements';
 import { memorySettingsUrl, memorySteps } from './memory-guide';
 import { dialog, doneAction, kindLabel, type OwnerView } from './owner-controls';
 import { alert } from './ui/forms';
-import { chevron, detailHeading, formGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { chevron, formGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { deleteEverything } from './owner-memories';
 import { ais } from './owner-sharing';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
@@ -20,7 +20,7 @@ import { providers, sites } from './providers';
 
 const panes = ['suggestions', 'backup', 'export', 'providerMemory', 'unlockMethods', 'chatAccess', 'defaults', 'ais'] as const;
 export type SettingsPane = typeof panes[number];
-type Navigation = { pane?: SettingsPane; open(pane: SettingsPane): void | Promise<void>; back(): void | Promise<void> };
+type Navigation = { pane?: SettingsPane; open(pane: SettingsPane): void | Promise<void> };
 
 export function settingsPane(value: string | undefined): SettingsPane | undefined {
   return panes.find(pane => pane === value);
@@ -34,6 +34,10 @@ function labels(view: OwnerView) {
     chatAccess: copy.chatAccess, defaults: words(language, 'Sharing defaults', 'Standards fürs Teilen'),
     ais: copy.ais,
   };
+}
+
+export function settingsTitle(view: OwnerView, pane?: SettingsPane) {
+  return pane ? labels(view)[pane] : view.copy.settings;
 }
 
 function detailRow(title: string, pane: SettingsPane, open: Navigation['open']) {
@@ -149,14 +153,10 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
   const { copy, language, stage } = view;
   const names = labels(view);
   const pane = navigation.pane === 'unlockMethods' && !vault ? undefined : navigation.pane;
-  const header = detailHeading(pane ? names[pane] : copy.settings, pane ? {
-    label: words(language, 'Back to Settings', 'Zurück zu den Einstellungen'), run: navigation.back,
-  } : undefined);
   const form = element('div', '', 'grouped-form settings-form');
   form.dataset.settingsPane = pane ?? 'overview';
-  stage.append(header, form);
+  stage.append(form);
   if (pane) {
-    header.querySelector('h1')?.focus({ preventScroll: true });
     if (pane === 'ais') await ais({ ...view, stage: form });
     else {
       const controls = await contents(view, pane, vault);

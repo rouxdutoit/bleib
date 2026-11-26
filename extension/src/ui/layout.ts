@@ -128,6 +128,15 @@ export function ownerFrame(app: HTMLElement, navigation: HTMLElement, content: H
   app.replaceChildren(navigation, content);
 }
 
+export function ownerToolbar(title: string, navigation: HTMLElement, back?: { label: string; run(): void | Promise<void> }) {
+  const bar = element('header', '', 'owner-toolbar');
+  const compact = element('nav', '', 'compact-owner-menu');
+  compact.setAttribute('aria-label', navigation.querySelector('button')?.getAttribute('aria-label') ?? title);
+  compact.append(navigation);
+  bar.append(compact, detailHeading(title, back));
+  return bar;
+}
+
 export const chatPanel = bleibCard;
 
 export function notification(title: string, ...children: HTMLElement[]) {

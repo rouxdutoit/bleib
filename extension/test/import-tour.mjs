@@ -22,6 +22,7 @@ const output = process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase
 const stable = process.env.BLEIB_REAL_CHROME === '1';
 const nativeClipboard = process.env.BLEIB_NATIVE_CLIPBOARD_DRIVER;
 const axDaily = process.env.BLEIB_AX_DAILY;
+const axOwner = process.env.BLEIB_AX_OWNER;
 const matrix = process.env.BLEIB_AP_QUICK !== '1';
 const reflow = process.env.BLEIB_AP_REFLOW === '1';
 const capturePrefixes = (process.env.BLEIB_AP_CAPTURE ?? '').split(',').filter(Boolean);
@@ -101,7 +102,7 @@ const server = createServer((request, response) => {
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;
-const suite = axDaily || process.env.BLEIB_AX_FIRST_SHARE === '1' ? 'ax' : nativeClipboard ? 'fixture' : stable ? 'chrome-stable' : firefox ? 'firefox' : reflow ? 'vault' : process.argv.find(value => value === 'en-US' || value === 'de-DE') ?? 'fixture';
+const suite = axDaily || axOwner || process.env.BLEIB_AX_FIRST_SHARE === '1' ? 'ax' : nativeClipboard ? 'fixture' : stable ? 'chrome-stable' : firefox ? 'firefox' : reflow ? 'vault' : process.argv.find(value => value === 'en-US' || value === 'de-DE') ?? 'fixture';
 const buildEnv = { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: suite };
 let base;
 
@@ -110,7 +111,7 @@ async function capture(page, locale, name, selector = 'body', folder = 'owner') 
   if (primary && !name.startsWith('ap-first-') && !name.startsWith('ap-try-') && !name.startsWith('ap-prompt-') && !name.startsWith('ax-')) return;
   if (primary && name.startsWith('ap-prompt-')) name = 'ap-first-' + name.slice(3);
   const colors = matrix ? ['light', 'dark'] : ['light'];
-  const sizes = reflow ? [[360, 800]] : matrix && process.env.BLEIB_AX_FIRST_SHARE === '1' ? [...desktopSizes, [360, 800]] : matrix ? desktopSizes : [desktopSizes[0]];
+  const sizes = reflow ? [[360, 800]] : matrix && (axOwner || process.env.BLEIB_AX_FIRST_SHARE === '1') ? [...desktopSizes, [360, 800]] : matrix ? desktopSizes : [desktopSizes[0]];
   await page.locator(selector).waitFor({ state: 'visible' });
   for (const [width, height] of sizes) for (const color of colors) {
     await page.setViewportSize({ width, height });
@@ -585,7 +586,7 @@ async function firefoxTour() {
 
 async function compactSharing(owner, locale) {
   const de = locale === 'de-DE';
-  await owner.getByRole('navigation').getByRole('button', { name: de ? 'Dein bleib' : 'Your bleib', exact: true }).click();
+  await owner.getByRole('navigation').getByRole('link', { name: de ? 'Dein bleib' : 'Your bleib', exact: true }).click();
   const memory = owner.locator('.memory-choice').filter({ hasText: de ? 'Ich esse vegetarisch.' : 'I am vegetarian.' });
   await memory.click();
   const chooser = owner.locator('.memory-detail-content').getByRole('button', {
@@ -891,6 +892,39 @@ async function startDailyFixture(page, locale) {
   await dailyMoments(page, locale);
 }
 
+async function ownerFrameFixture(page, locale) {
+  const de = locale === 'de-DE';
+  const t = (en, german) => de ? german : en;
+  const toolbar = page.locator('.owner-toolbar:visible');
+  const route = id => page.locator(`[data-owner-route="${id}"]`);
+  await byName(page, t('Skip', 'Überspringen')).click();
+  await page.locator('.owner-window').waitFor();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const rail = await page.locator('.owner-nav').boundingBox();
+  assert.deepEqual([rail.x, rail.y, rail.width, rail.height], [0, 0, 208, 800]);
+  assert.deepEqual(await route('your').evaluate(item => [item.tagName, item.getAttribute('aria-current'),
+    item.getBoundingClientRect().height, item.getBoundingClientRect().top]), ['A', 'page', 40, 56]);
+  await capture(page, locale, 'owner-window-your');
+  for (const id of ['review', 'receipts', 'settings']) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await route(id).press('Enter');
+    await toolbar.waitFor();
+    await route(id).and(page.locator('[aria-current=page]')).waitFor();
+    assert.equal((await toolbar.boundingBox()).height, 56);
+    await capture(page, locale, 'owner-window-' + id);
+  }
+  await page.setViewportSize({ width: 360, height: 800 });
+  assert.equal(await page.locator('.owner-nav').isVisible(), false);
+  const jump = page.locator('.compact-owner-menu .menu-trigger');
+  await jump.press('ArrowDown');
+  const menu = page.getByRole('menu');
+  await menu.waitFor();
+  await menu.getByRole('menuitemradio', { name: t('Your bleib', 'Dein bleib'), exact: true }).press('Enter');
+  await page.locator('.memory-list-header').waitFor();
+  assert.equal(await toolbar.getByRole('heading', { name: t('Your bleib', 'Dein bleib'), exact: true }).count(), 1);
+  flows++;
+}
+
 async function importEdges(owner) {
   for (const [site, mode] of [['chatgpt', 'slow'], ['claude', 'occupied'], ['gemini', 'signed-out']]) {
     await owner.goto(base + '/owner.html?fixture-edge=' + mode + '#bring');
@@ -939,6 +973,12 @@ try {
     context.setDefaultTimeout(10_000);
     await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     const page = await openOwner(locale);
+    if (axOwner === '1') {
+      await ownerFrameFixture(page, locale);
+      await branded.close();
+      branded = context = undefined;
+      continue;
+    }
     if (axDaily) {
       await startDailyFixture(page, locale);
       await branded.close();

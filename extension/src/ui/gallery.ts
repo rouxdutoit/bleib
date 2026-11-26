@@ -9,7 +9,7 @@ import { filePicker } from './file-picker';
 import { alert, field, input, password, progress, radioGroup, searchField, categoryPill, select, symbolPill } from './forms';
 import { ownerSymbol } from './owner-symbols';
 import { closeGlyph, mark, materialSymbol } from './icons';
-import { chatPanel, detailHeading, disclosureRow, emptyState, listRows, ownerIcon, panel, rowContent, rowList, status, textPair, windowLayout } from './layout';
+import { chatPanel, detailHeading, disclosureRow, emptyState, listRows, ownerIcon, ownerToolbar, panel, rowContent, rowList, status, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
 import { receiptPopover } from './receipt-popover';
 import { guideOutline, placeGuideOutline } from './position';
@@ -161,7 +161,9 @@ function displayStates() {
     });
   const exampleTitle = backDemo.querySelector('h1');
   if (exampleTitle) exampleTitle.setAttribute('role', 'presentation');
-  return [backDemo, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), banner, recipient, receipt,
+  const toolbar = ownerToolbar(text('Settings', 'Einstellungen'), element('div'));
+  toolbar.querySelector('h1')?.setAttribute('role', 'presentation');
+  return [toolbar, backDemo, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), banner, recipient, receipt,
     emptyState(text('No matching memories.', 'Keine passenden Erinnerungen.')),
     progress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
   ];

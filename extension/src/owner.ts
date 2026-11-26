@@ -6,7 +6,7 @@ import { vaultUnlockControls } from './vault-lock-view';
 import { establishRecovery, welcome, type VaultStatus } from './vault-onboarding';
 import { vaultCopy, vaultError } from './vault-copy';
 import { mark } from './ui/icons';
-import { actions, button, element } from './ui/elements';
+import { actions, button, element, routeLink } from './ui/elements';
 import type { Reply } from './messages';
 import { deutsch, english } from './owner-copy';
 import { type Language, type OwnerView } from './owner-controls';
@@ -15,10 +15,10 @@ import { review } from './owner-memories';
 import { memories, type LibraryOptions } from './owner-library';
 import { approvals } from './owner-sharing';
 import { receipts } from './owner-files-view';
-import { settings, settingsPane, type SettingsPane } from './owner-settings';
+import { settings, settingsPane, settingsTitle, type SettingsPane } from './owner-settings';
 import { menuButton } from './ui/menu';
 import { ownerSymbol } from './ui/owner-symbols';
-import { ownerFrame, ownerIcon } from './ui/layout';
+import { notification, ownerFrame, ownerIcon, ownerToolbar } from './ui/layout';
 import { importDialog } from './owner-import';
 import { sites, type Site } from './providers';
 import { importAnswer, importPicker } from './owner-import-tour';
@@ -158,10 +158,7 @@ function setupView(stage: HTMLElement, version: number): OwnerView {
 }
 
 function showBanner(message: string, extra?: HTMLElement) {
-  const status = element('p', message);
-  status.setAttribute('role', 'status');
-  flash.replaceChildren(status, ...(extra ? [extra] : []));
-  flash.classList.add('card');
+  flash.replaceChildren(notification(message, ...(extra ? [extra] : [])));
 }
 
 async function hideMemories(reply?: Reply) {
@@ -218,19 +215,24 @@ async function render() {
     importPicker(view, app, async () => { showImport = false; await view.reload(); });
     return;
   }
-  const lock = button(copy.lock, async () => {
+  const lockWallet = async () => {
     if (view.report(await ownerCall({ action: 'lock' }))) await hideMemories();
-  });
+  };
+  const lock = button(copy.lock, lockWallet);
   lock.prepend(ownerSymbol('lock'));
   const nav = element('nav', '', 'owner-nav');
   nav.setAttribute('aria-label', copy.navigation);
   const names = { your: copy.your, review: copy.review,
     receipts: view.language === 'de' ? 'Aktivität' : 'Activity', settings: copy.settings };
   const section = current === 'approvals' ? 'review' : current;
+  const railTitle = element('div', '', 'owner-nav-heading');
+  if (current === 'your') railTitle.append(element('h1', copy.your, 'pane-title'));
+  nav.append(railTitle);
   for (const route of sections) {
-    const navItem = button(names[route], () => navigate(route));
-    if (route === 'receipts') navItem.setAttribute('aria-label', names.receipts);
+    const run = () => navigate(route);
+    const navItem = desktop ? button(names[route], run) : routeLink(names[route], route === 'your' ? 'owner.html' : '#' + route, run);
     navItem.classList.add('nav-item');
+    navItem.dataset.ownerRoute = route;
     navItem.prepend(ownerSymbol(route));
     if (route === section) navItem.setAttribute('aria-current', 'page');
     nav.append(navItem);
@@ -240,9 +242,19 @@ async function render() {
   stage.tabIndex = -1;
   stage.setAttribute('role', 'region');
   stage.setAttribute('aria-label', names[section]);
-  stage.append(info, flash);
+  const navigation = menuButton(copy.navigation, [
+    ...sections.map(route => ({ label: names[route], checked: section === route, run: () => navigate(route) })),
+    'separator', { label: copy.lock, run: lockWallet },
+  ], copy.navigation);
+  const title = current === 'settings' ? settingsTitle(view, settingsDetail) : current === 'approvals' ? copy.approvals : names[section];
+  const back = current === 'settings' && settingsDetail ? {
+    label: view.language === 'de' ? 'Zurück zu den Einstellungen' : 'Back to Settings', run: backToSettings,
+  } : undefined;
+  const toolbar = ownerToolbar(title, navigation.root, back);
+  if (current === 'your') toolbar.classList.add('compact-owner-toolbar');
+  stage.append(toolbar, info, flash);
   ownerFrame(app, nav, stage);
-  stage.focus({ preventScroll: true });
+  (back ? toolbar.querySelector('h1') ?? stage : stage).focus({ preventScroll: true });
   if (!desktop && revision === version) {
     const route = location.hash.slice(1);
     if (route === 'tour-skipped') history.replaceState(null, '', 'owner.html');
@@ -274,10 +286,10 @@ async function render() {
       break;
     }
     case 'review': stage.append(actions(button(copy.approvals, () => navigate('approvals')))); await review(view); break;
-    case 'approvals': stage.append(element('h1', copy.approvals, 'pane-title')); await approvals(view, selected, vault); break;
+    case 'approvals': await approvals(view, selected, vault); break;
     case 'receipts': await receipts(view, vault, selected, receiptLink, () => navigate('receipts')); break;
     case 'settings': await settings(view, localePicker(view), {
-      pane: settingsDetail, open: openSettings, back: backToSettings,
+      pane: settingsDetail, open: openSettings,
     }, vault); break;
   }
 }

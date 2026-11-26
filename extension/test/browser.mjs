@@ -978,16 +978,16 @@ async function ownerScreens(t, locale, options) {
   };
   const control = name => page.getByRole('button', { name, exact: true });
   const nav = name => {
-    if (name === t.owner.receipts) return page.locator('nav').getByRole('button', { name: de ? 'Aktivität' : 'Activity', exact: true });
+    if (name === t.owner.receipts) return page.locator('nav').getByRole('link', { name: de ? 'Aktivität' : 'Activity', exact: true });
     if (name === t.owner.requests) return { async click() {
-      await page.locator('nav').getByRole('button', { name: t.owner.review, exact: true }).click();
+      await page.locator('nav').getByRole('link', { name: t.owner.review, exact: true }).click();
       await control(name).click();
     } };
     if (name === (de ? 'KI und Programme' : 'AIs and tools')) return { async click() {
-      await page.locator('nav').getByRole('button', { name: t.owner.settings, exact: true }).click();
+      await page.locator('nav').getByRole('link', { name: t.owner.settings, exact: true }).click();
       await control(name).click();
     } };
-    return page.locator('nav').getByRole('button', { name, exact: true });
+    return page.locator('nav').getByRole(name === t.owner.lock ? 'button' : 'link', { name, exact: true });
   };
   await unlockOwner(page, t);
   const current = nav(t.owner.your);
