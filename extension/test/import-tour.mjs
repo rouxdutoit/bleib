@@ -653,14 +653,14 @@ async function dailyMoments(owner, locale) {
 
 async function importEdges(owner) {
   for (const [site, mode] of [['chatgpt', 'slow'], ['claude', 'occupied'], ['gemini', 'signed-out']]) {
-    await owner.goto(base + '/owner.html#bring');
+    await owner.goto(base + '/owner.html?fixture-edge=' + mode + '#bring');
     await owner.bringToFront();
+    const label = byName(owner, `Import from ${brands[places.indexOf(site)]}`);
+    await label.waitFor();
     mockModes.set(site, mode);
     const existing = new Set(context.pages());
-    const opened = context.waitForEvent('page');
-    const label = byName(owner, `Import from ${brands[places.indexOf(site)]}`);
-    await label.click();
-    const first = await opened;
+    const [first] = await Promise.all([context.waitForEvent('page'), label.click()]);
+
     let ai = first;
     if (mode === 'occupied') {
       ai = context.pages().find(page => page !== first && !existing.has(page)) ?? await context.waitForEvent('page', page => page !== first);

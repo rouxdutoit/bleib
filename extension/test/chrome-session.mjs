@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 
-export async function brandedChrome(locale = 'en-US', colorScheme = 'light') {
+export async function brandedChrome(locale = 'en-US', colorScheme = 'light', headless = true) {
   const profile = await mkdtemp(join(tmpdir(), 'bleib-chrome-'));
   let context;
   try {
@@ -13,9 +13,9 @@ export async function brandedChrome(locale = 'en-US', colorScheme = 'light') {
     }));
     context = await chromium.launchPersistentContext(profile, {
       executablePath: process.env.BLEIB_CHROME ?? '/opt/google/chrome/chrome',
-      headless: true, locale, colorScheme, reducedMotion: 'reduce',
+      headless, locale, colorScheme, reducedMotion: 'reduce',
       ignoreDefaultArgs: ['--disable-extensions'],
-      args: ['--enable-unsafe-extension-debugging', '--disable-background-networking',
+      args: ['--enable-unsafe-extension-debugging', '--disable-background-networking', ...(!headless ? ['--ozone-platform=x11'] : []),
         ...(colorScheme === 'dark' ? ['--force-dark-mode'] : [])],
     });
     const protocol = await context.browser().newBrowserCDPSession();

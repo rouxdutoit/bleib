@@ -22,3 +22,8 @@ Chromium passkeys await physical-device qualification. Firefox keeps the passphr
 [Run T extension-only research](../../../../bleib-spike-extonly/docs/research/extension-only.md)
 
 Production qualification still covers signed store installs, device passkeys, provider account and export variants, full-disk and power-loss behavior, manual accessibility, the pilot, and opt-in heavier model tiers. See [verification](06-VERIFICATION.md).
+
+## Run AR follow-up
+
+- Qualify physical passkey managers and a separately controlled web RP before revisiting cross-browser enrollment. Existing Chrome passkeys keep their extension RP.
+- Desktop Chrome picks the backup folder. Automatic writes use the normal unlocked wallet and retry after unlock when a scheduled check falls outside that window. Firefox uses Save As.

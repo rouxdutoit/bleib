@@ -5,14 +5,15 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { attachPopup, brandedChrome } from './chrome-session.mjs';
+import { automaticFolder, checkFreshGrants, checkLowEndDetector, checkNativeSitePrompts, checkPasskeyMetrics, checkPermissionUpgrade, checkWebRPEvaluation, instrumentPasskeysAndFolder } from './chrome-ar.mjs';
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
-const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/aq/chrome'));
+const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/ar/chrome'));
 const passkey = ['Continue with passkey', 'Mit Passkey fortfahren'];
 const backup = ['Save Backup', 'Sicherung speichern'];
 
-export async function waitFor(read, message, timeout = 6000) {
+async function waitFor(read, message, timeout = 6000) {
   const expires = performance.now() + timeout;
   do {
     const value = await read();
@@ -55,6 +56,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
   try {
     const version = await browser.protocol.send('Browser.getVersion');
     assert.match(version.product, /^Chrome\//u);
+    await instrumentPasskeysAndFolder(browser.context);
     const id = await browser.install(resolve(dir, 'dist/chrome'));
     const base = 'chrome-extension://' + id;
     if (i === 0) {
@@ -67,6 +69,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     const owner = await waitFor(() => browser.context.pages().find(page => page.url() === base + '/owner.html'), 'Setup tab did not open after installation');
     const worker = browser.context.serviceWorkers()[0] ?? await browser.context.waitForEvent('serviceworker');
     await owner.waitForLoadState();
+    await checkFreshGrants(owner);
     const prefix = locale + '-' + color;
     const opened = await nativePopup(browser, worker, base, prefix + '-popup-setup');
     assert.equal(await opened.read('document.documentElement.lang'), i ? 'de' : 'en');
@@ -75,13 +78,14 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await owner.bringToFront();
     const cdp = await browser.context.newCDPSession(owner);
     await cdp.send('WebAuthn.enable');
-    await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1',
+    const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1',
       transport: 'usb', hasResidentKey: true, hasUserVerification: true, isUserVerified: true,
       hasHmacSecret: true, automaticPresenceSimulation: true } });
     const create = owner.getByRole('button', { name: passkey[i], exact: true });
     if (!await create.isVisible()) await owner.reload();
     await create.click({ timeout: 10000 });
     await owner.getByRole('button', { name: backup[i], exact: true }).waitFor({ timeout: 12000 });
+    await checkPasskeyMetrics(owner, cdp, authenticatorId, id, i === 1);
     await ownerPictures(owner, prefix, 'passkey');
     await owner.getByRole('button', { name: backup[i], exact: true }).click();
     const kit = owner.getByRole('button', { name: i ? 'Paket speichern' : 'Save Recovery Kit', exact: true });
@@ -92,9 +96,13 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     const skip = owner.getByRole('button', { name: i ? 'Überspringen' : 'Skip', exact: true });
     await skip.waitFor();
     await ownerPictures(owner, prefix, 'ready');
+    await owner.getByRole('button', { name: i ? 'Aus ChatGPT importieren' : 'Import from ChatGPT', exact: true }).click();
+    await owner.getByRole('button', { name: i ? 'Zugriff auf Chats erlauben' : 'Allow chat access', exact: true }).waitFor();
+    await ownerPictures(owner, prefix, 'site-permission');
     await skip.click();
     await owner.locator('.owner-window .owner-nav').waitFor();
     await ownerPictures(owner, prefix, 'owner');
+    await automaticFolder(owner, worker, i === 1, name => ownerPictures(owner, prefix, name));
     const panel = await browser.context.newPage();
     await panel.goto(base + '/popup.html');
     const consent = panel.getByRole('button', { name: i ? 'Lesen von Entwürfen erlauben' : 'Allow bleib to read drafts', exact: true }).first();
@@ -113,10 +121,32 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     const locked = await nativePopup(browser, worker, base, prefix + '-popup-locked');
     assert.ok(await locked.read('!document.querySelector("input[type=search]")'));
     await locked.read('window.close()');
+    const unlock = owner.getByRole('button', { name: i ? 'Mit Passkey entsperren' : 'Unlock with a passkey', exact: true });
+    await unlock.click();
+    await owner.locator('.owner-window .owner-nav').waitFor();
+    if (i === 0 && color === 'light') await checkLowEndDetector(browser, output);
+    await owner.locator('.owner-nav').getByRole('button', { name: i ? 'Einstellungen' : 'Settings', exact: true }).click();
+    await owner.getByRole('button', { name: i ? 'KI und Programme' : 'AIs and tools', exact: true }).click();
+    await owner.getByRole('button', { name: i ? 'ChatGPT · Zugriff erlauben' : 'ChatGPT · Allow access', exact: true }).waitFor();
+    await ownerPictures(owner, prefix, 'site-settings');
+    const sitePanel = await browser.context.newPage();
+    await sitePanel.goto(base + '/popup.html');
+    await sitePanel.setViewportSize({ width: 344, height: 600 });
+    await sitePanel.locator('summary').filter({ hasText: i ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI' }).click();
+    await sitePanel.getByRole('button', { name: 'ChatGPT', exact: true }).click();
+    await sitePanel.getByRole('button', { name: i ? 'Zugriff erlauben' : 'Allow access', exact: true }).waitFor();
+    checkPopup(await sitePanel.evaluate(popupMetrics));
+    await sitePanel.screenshot({ path: resolve(output, prefix + '-popup-site-permission.png') });
+    await sitePanel.close();
     console.log(JSON.stringify({ locale, color, popupInteractiveMs: active.interactive, lockedPopupInteractiveMs: locked.interactive }));
     console.log(JSON.stringify({ browser: version.product, locale, color, popup: opened.metrics, install: true, passkey: true }));
   } finally { await browser.close(); }
 }
+
+await checkPermissionUpgrade(resolve(dir, 'dist/chrome'), output, waitFor);
+await checkWebRPEvaluation(resolve(dir, 'dist/chrome'), output);
+await checkNativeSitePrompts(resolve(dir, 'dist/chrome'), output, waitFor, process.env.BLEIB_NATIVE_PERMISSION_DRIVER);
+if (process.env.BLEIB_CHROME_PERMISSIONS_ONLY === '1') process.exit(0);
 
 execFileSync(process.execPath, ['test/import-tour.mjs'], { cwd: dir, stdio: 'inherit',
   env: { ...process.env, BLEIB_REAL_CHROME: '1', BLEIB_ARTIFACTS: output } });

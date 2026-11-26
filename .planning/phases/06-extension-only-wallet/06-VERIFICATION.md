@@ -191,6 +191,23 @@ Branded Google Chrome Stable 158.0.8127.88 returned these English installation w
 
 Fresh production profiles started with zero provider grants and zero provider scripts. The native Chrome prompt was denied once, then accepted once per provider. The test checked the browser grants and the persisted registration after each choice. Updating an unpacked copy from the required-host manifest to the optional-host manifest kept the three existing browser grants and consent. Removing one grant removed that origin from the registration and removed bleib's controls from the open fixture. Removing all grants removed the registration. The wallet still checks the live top-level tab, composer, provider, consent, and recipient scope before release. The [Chrome permissions API](https://developer.chrome.com/docs/extensions/reference/api/permissions) owns the browser grant.
 
+## Run AR draft and folder verification
+
+The draft check follows trusted edit ranges and validates clipboard edits against the native payload. It excludes provider rewrites and generated text. Before capture or suggestion requests, the local rules also suppress drafts containing recognized values. The warning, exact replacement and Undo use the existing card with no network. The test corpus exercises 20 labelled positives and 36 negatives in English and German, with 20 matches and zero false alarms. That measures this corpus. Reference rules and identifiers were checked against [Gitleaks, MIT](https://github.com/gitleaks/gitleaks), [Swift's IBAN Registry](https://www.swift.com/standards/data-standards/iban-international-bank-account-number), [Germany's insurance-number ordinance](https://www.gesetze-im-internet.de/vkvv/__2.html) and the [BZSt technical handbook](https://www.bzst.de/SharedDocs/Downloads/DE/KiStA/KISTA_KommHandb_Teil_II_Vers_01_01_04_2_Stand_20191203.pdf?__blob=publicationFile&v=7). The browser bundles a bounded TypeScript detector with no new dependency.
+
+Chrome's owner sheet pairs the native folder handle with fresh wallet proof. It reuses the encrypted age backup, checks the bytes after closing the write, and advances the verified backup marker before rotating only files from its local ledger. The writer debounces changed versions at three minutes and checks daily when the wallet is unlocked. A locked wallet catches up after the next unlock. The Chrome test uses a real origin-private folder handle in place of OS picker interaction and exercises permission lapse in the worker. Unit cases cover quota, corrupted write and preservation of untracked files. Save As, the recovery kit and explicit restore remain available. [Chrome File System Access API](https://developer.chrome.com/docs/capabilities/web-apis/file-system-access), [Chrome persistent folder permissions](https://developer.chrome.com/blog/persistent-permissions-for-the-file-system-access-api).
+
+### Run AR low-end profile
+
+| Check | Budget | Measured |
+| --- | ---: | ---: |
+| Draft detector, branded Chrome at 4× CPU throttling | < 20 ms | 3.4 ms p95 and 3.9 ms peak across the bounded samples |
+| First run usable | < 3,000 ms | 564 ms |
+| Suggestion card | < 300 ms | 162 ms |
+| Added idle memory | < 150 MiB | 118.7 MiB with the worker retained and 15.1 MiB after suspension |
+
+The Chrome suite uses a fresh profile, CDP unpacked installation, a virtual authenticator, and offline provider fixtures. Set `BLEIB_NATIVE_PERMISSION_DRIVER` to a local OS input driver on an isolated test display for the browser-owned permission dialog cases. The driver receives `allow` or `deny`. The default headless suite covers the production manifest, fresh grants, browser upgrade, revocation and registered scripts. The review board lives under `extension/test/artifacts/phase07/ar/index.html`.
+
 ## Deferred release qualification
 
 - Signed Chrome Web Store and Firefox Add-ons installation, upgrade, browser reset, eviction, true disk exhaustion and abrupt browser or power loss.
