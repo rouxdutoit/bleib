@@ -226,19 +226,31 @@ async function fillMessage(message: Record<string, unknown>, senderUrl: URL) {
   const key = `fill:${id}`;
   const binding = (await memoryStorage.get(key))[key] as Binding | undefined;
   if (!binding || binding.expires <= Date.now() || !await activeChat(binding, 'check', { target: binding.target })) return reply('changed');
+  const currentPreview = () => binding.ticket === message.ticket && binding.previewSession !== undefined &&
+    binding.previewSession === vault.sessionGeneration() && binding.previewEpoch === releaseGeneration && vault.activeNow();
   switch (message.action) {
+    case 'preview-valid': return reply(currentPreview() ? 'ready' : 'changed');
     case 'destination': return { state: 'ready', site: binding.site };
     case 'preview': {
       if (typeof message.question !== 'string' || message.question.trim().length < 3 || message.question.length > 500) return reply('invalid');
       const question = message.question.trim();
+      const generation = releaseGeneration;
       const result = await walletRequest({ action: 'preview', ask: { question, language: message.language },
         requestScope: sha256(key + targetKey(binding)) }, binding);
-      await memoryStorage.set({ [key]: { ...binding, question, ticket: result.ticket, approval: result.grant_request_id } });
-      return result;
+      const exact = result.state === 'preview' && result.ticket;
+      const previewSession = exact ? vault.sessionGeneration() : undefined;
+      if (exact && (!previewSession || !await activeChat(binding, 'check', { target: binding.target }, generation))) {
+        return reply('changed');
+      }
+      await memoryStorage.set({ [key]: { ...binding, question, ticket: result.ticket, approval: result.grant_request_id,
+        previewSession, previewEpoch: generation } });
+      if (!exact) return result;
+      if (generation !== releaseGeneration || previewSession !== vault.sessionGeneration() || !vault.activeNow()) return reply('changed');
+      return { ...result, previewUntil: Math.min(binding.expires, vault.unlockDeadline()) };
     }
     case 'approve':
       return typeof message.id === 'string' && message.id === binding.approval ? openWallet('approvals', message.id) : reply('invalid');
-    case 'insert': return release(binding, key, message.ticket);
+    case 'insert': return currentPreview() ? release(binding, key, message.ticket) : reply('changed');
     default: return reply('denied');
   }
 }

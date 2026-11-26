@@ -922,3 +922,16 @@ test('composer release is one use and cannot cross recipient, unlock generation 
   assert.equal(writeInScope('original', 'original', 500, 500), false);
   assert.equal(writeInScope('original', 'original', 500, 499), true);
 });
+
+test('a cleared manual preview rejects in-flight data and expired text', async () => {
+  const { PreviewSession } = await ts('preview-session');
+  const session = new PreviewSession();
+  const original = session.clear();
+  assert.equal(session.current(original, false), false);
+  assert.equal(session.current(original, true, 100, 100), false);
+  session.ticket = 'previous authorized draft';
+  const next = session.clear();
+  assert.equal(session.ticket, undefined);
+  assert.equal(session.current(original, true, 100, 99), false);
+  assert.equal(session.current(next, true, 100, 99), true);
+});

@@ -1,3 +1,5 @@
+import { PreviewSession } from './preview-session';
+import { consentKey } from './provider-consent';
 import { appRequestCard, watchAppRequests } from './mcp-view';
 import { siteAccessPopup, siteAccessView } from './site-access-view';
 import { watchToolbarAppearance } from './toolbar-appearance';
@@ -232,33 +234,75 @@ async function fill() {
   const name = providers[info.site as Site].name;
   const { question, fields } = fillForm();
   const resultPanel = element('div', '', 'stack');
-  let revision = 0;
+  const session = new PreviewSession();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+  let requesting = false;
 
   async function showPreview() {
-    const version = ++revision;
-    output.textContent = '';
-    resultPanel.replaceChildren();
+    const version = clear();
+    requesting = true;
     const result = await send({ action: 'preview', language, question: question.value.trim() });
-    if (version !== revision) return;
+    if (!session.current(version, !document.hidden)) return;
+    requesting = false;
     if (result.state === 'approval_required' && result.grant_request_id) {
       output.textContent = copy.approval;
       resultPanel.append(actions(action('approve', copy.request, output, { id: result.grant_request_id }, true),
         button(copy.check, showPreview)));
-    } else if (result.state === 'preview' && result.content && result.ticket) {
+    } else if (result.state === 'preview' && result.content && result.ticket && result.previewUntil &&
+        session.current(version, !document.hidden, result.previewUntil)) {
+      session.ticket = result.ticket;
       const preview = exactDraft(result.content + '\n' + question.value.trim(), name, result.ticket, output,
-        () => resultPanel.replaceChildren());
+        clear);
       resultPanel.append(...preview.content);
       preview.label.focus();
+      expiry = setTimeout(invalidate, result.previewUntil - Date.now());
+      watchPreview(version, result.ticket, result.previewUntil);
     } else {
       output.textContent = statusText(result.state);
     }
   }
 
-  const clear = () => {
-    revision++;
+  function clear() {
+    clearTimeout(timer);
+    clearTimeout(expiry);
+    requesting = false;
     resultPanel.replaceChildren();
     output.textContent = '';
+    return session.clear();
+  }
+
+  function invalidate() {
+    clear();
+    if (!document.hidden) output.textContent = copy.changed;
+  }
+
+  function watchPreview(version: number, ticket: string, until: number) {
+    timer = setTimeout(async () => {
+      if (!session.current(version, !document.hidden)) return;
+      if (until <= Date.now() || (await send({ action: 'preview-valid', ticket })).state !== 'ready') {
+        if (session.current(version, !document.hidden)) invalidate();
+      } else if (session.current(version, !document.hidden)) watchPreview(version, ticket, until);
+    }, Math.max(0, Math.min(750, until - Date.now())));
+  }
+
+  const onStorage: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
+    if (area === 'session' && changes.vaultUnlock ||
+        area === 'local' && (changes[consentKey] || changes[`muted:${info.site}`])) invalidate();
   };
+  const onPermission = ({ origins }: chrome.permissions.Permissions) => {
+    if (origins?.includes(providers[info.site as Site].origin + '/*')) invalidate();
+  };
+  chrome.storage.onChanged.addListener(onStorage);
+  chrome.permissions.onRemoved.addListener(onPermission);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && (requesting || session.ticket)) clear();
+  });
+  window.addEventListener('pagehide', () => {
+    clear();
+    chrome.storage.onChanged.removeListener(onStorage);
+    chrome.permissions.onRemoved.removeListener(onPermission);
+  }, { once: true });
   question.addEventListener('input', clear);
   app.append(element('h1', copy.fillTitle(name)), card(...fields,
     actions(button(copy.preview, showPreview, true), cancel), resultPanel, output));

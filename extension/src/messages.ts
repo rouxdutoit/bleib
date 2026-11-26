@@ -1,6 +1,6 @@
 import type { Site } from './providers';
 
-export type Binding = import('./chat-scope').ChatScope & { tab: number; site: Site; target: string; expires: number; container?: string; question?: string; ticket?: string; approval?: string };
+export type Binding = import('./chat-scope').ChatScope & { tab: number; site: Site; target: string; expires: number; container?: string; question?: string; ticket?: string; approval?: string; previewSession?: string; previewEpoch?: number };
 export type SuggestedPill = { index: number } & ({ kind: string; detail?: string; slot?: string; privateDetail?: never } |
   { privateDetail: true; kind?: never; detail?: never; slot?: never });
 export type Reply = {
@@ -12,6 +12,7 @@ export type Reply = {
   content?: string;
   writeTicket?: string;
   writeUntil?: number;
+  previewUntil?: number;
   kind?: string;
   kinds?: readonly string[];
   pills?: SuggestedPill[];

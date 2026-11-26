@@ -85,6 +85,10 @@ export class BrowserVault {
     return this.unlockDeadline() > Date.now();
   }
 
+  sessionGeneration() {
+    return this.active?.generation;
+  }
+
   unlockDeadline() {
     return this.active?.expires ?? 0;
   }
