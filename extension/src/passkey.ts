@@ -29,10 +29,11 @@ function decode(id: string) {
 }
 
 async function assertion({ id, evaluation }: RegisteredPasskey, challenge: Uint8Array<ArrayBuffer>, signal?: AbortSignal): Promise<Assertion> {
-  const credential = await navigator.credentials.get({ signal, publicKey: { challenge, timeout: passkeyChallengeLifetime, userVerification: 'required',
+  const publicKey: PublicKeyCredentialRequestOptions & { hints: string[] } = { challenge, hints: ['client-device'], timeout: passkeyChallengeLifetime, userVerification: 'required',
     allowCredentials: [{ id: decode(id), type: 'public-key' }],
     extensions: { prf: { eval: { first: new Uint8Array(evaluation) } } },
-  } });
+  };
+  const credential = await navigator.credentials.get({ signal, publicKey });
   if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAssertionResponse) ||
       credential.id !== id) throw new Error('Passkey missing');
   const { clientDataJSON, authenticatorData, signature } = credential.response;
@@ -51,12 +52,14 @@ async function assertion({ id, evaluation }: RegisteredPasskey, challenge: Uint8
 async function register(signal?: AbortSignal) {
   const challenge = randomBytes(32);
   const evaluation = randomBytes(32);
-  const credential = await navigator.credentials.create({ signal, publicKey: {
-    challenge, rp: { name: 'bleib' }, user: { id: randomBytes(32), name: 'bleib', displayName: 'bleib' },
+  const options: PublicKeyCredentialCreationOptions & { hints: string[] } = {
+    challenge, hints: ['client-device'], rp: { name: 'bleib' },
+    user: { id: randomBytes(32), name: 'bleib', displayName: document.documentElement.lang === 'de' ? 'Dein bleib' : 'Your bleib' },
     pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
     authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' }, timeout: 45_000,
     attestation: 'none', extensions: { prf: { eval: { first: evaluation } } },
-  } });
+  };
+  const credential = await navigator.credentials.create({ signal, publicKey: options });
   if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAttestationResponse)) {
     throw new Error('Passkey missing');
   }
