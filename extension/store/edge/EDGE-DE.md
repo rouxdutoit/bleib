@@ -10,7 +10,7 @@ Mit bleib hast du in Microsoft Edge ein gemeinsames Gedächtnis für ChatGPT, Cl
 
 Übernimm Erinnerungen aus einer Datei oder aus einer Antwort, die du selbst kopierst. Du kannst Angaben direkt in dein bleib schreiben. Wenn bleib eine klare Alltagsvorliebe aus einem Entwurf speichert, kannst du das rückgängig machen. Bei privaten oder unklaren Angaben entscheidest du zuerst, ob du sie behalten willst.
 
-Wenn bleib eine „Über mich“-Zeile vorschlägt, wählst du aus, was in diesen Entwurf kommt. Du schickst die Nachricht selbst ab. Die Chatseite kann die Angaben schon lesen, sobald sie im Eingabefeld stehen. Unter „Aktivität“ findest du zu jeder Ergänzung einen Beleg. Erkennt bleib vor dem Abschicken ein mögliches Geheimnis, kannst du es durch einen Platzhalter ersetzen.
+Wenn bleib eine „Über mich“-Zeile vorschlägt, wählst du aus, was in diesen Entwurf kommt. Mit „Immer hinzufügen“ erlaubst du bleib, Angaben dieser Art automatisch zu ergänzen, solange du im selben Konto und Arbeitsbereich bleibst. Du schickst die Nachricht selbst ab. Die Chatseite kann die Angaben schon lesen, sobald sie im Eingabefeld stehen. Unter „Aktivität“ findest du zu jeder Ergänzung einen Beleg. Erkennt bleib vor dem Abschicken ein mögliches Geheimnis, kannst du es durch einen Platzhalter ersetzen.
 
 Dein bleib bleibt auf deinem Gerät. Auch die Prüfung deiner Entwürfe und der Import laufen dort. Mit deiner verschlüsselten Sicherung und dem Wiederherstellungspaket kannst du dein bleib in ein anderes Browserprofil mitnehmen. Unterstützte KI-Programme kannst du auf Wunsch direkt auf deinem Computer verbinden. Du entscheidest, welche Angaben sie bekommen.
 

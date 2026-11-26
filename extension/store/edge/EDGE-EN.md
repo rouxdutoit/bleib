@@ -10,7 +10,7 @@ bleib is an AI memory wallet for ChatGPT, Claude and Gemini in Microsoft Edge. K
 
 Import memories from a file you choose or an answer you copy. You can add a memory yourself or let bleib save a clear everyday preference from your draft with Undo. For private or unclear details, you decide what to keep.
 
-When bleib suggests an About me line, you choose what to add to that draft. You always press Send yourself. The site can read the added details as soon as they appear in its message box. Activity shows a receipt for each addition. Before you send, bleib can also flag a likely secret and offer to replace it with a placeholder.
+When bleib suggests an About me line, you choose what to add to that draft. If you choose Always add for a kind of everyday detail, bleib can add that kind automatically while you stay in the same account and workspace. You always press Send yourself. The site can read the added details as soon as they appear in its message box. Activity shows a receipt for each addition. Before you send, bleib can also flag a likely secret and offer to replace it with a placeholder.
 
 Your memories, draft checks and imports are handled on your device. Keep an encrypted backup and a recovery kit so you can restore your bleib in another browser profile. You can also connect a supported desktop AI app through an optional local connector and decide what it may receive.
 
