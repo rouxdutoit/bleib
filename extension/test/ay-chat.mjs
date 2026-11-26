@@ -15,7 +15,7 @@ export async function expectComposerAsk(page, selector) {
   });
   assert.equal(round(bounds.gap), 8, JSON.stringify(bounds));
   assert.equal(Math.abs(round(bounds.alignment)), 0);
-  assert.ok(bounds.sendClear && bounds.width <= 0);
+  assert.ok(bounds.sendClear && bounds.width <= 0, JSON.stringify(bounds));
 }
 
 export async function expectTopRight(page, selector, width) {

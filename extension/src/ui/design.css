@@ -496,7 +496,8 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .chat-add .share-footer { justify-content: end; margin-block-start: var(--space-1); }
 .share-exact { white-space: pre-wrap; overflow-wrap: anywhere; }
 .quiet-action { min-block-size: var(--target); padding: var(--space-1) var(--space-2); font: var(--type-body); font-weight: var(--weight-medium); letter-spacing: var(--track-body); }
-.surface:has(.draft-warning) { inline-size: min(var(--draft-warning-width), calc(100vw - 2 * var(--space-3))); }
+.surface:not([data-composer-attached]):has(.draft-warning) { inline-size: min(var(--draft-warning-width), calc(100vw - 2 * var(--space-3))); }
+.surface[data-composer-attached]:has(.draft-warning) { inline-size: min(var(--draft-warning-width), var(--composer-width)); }
 .draft-warning:has(.draft-warning-more) { grid-template-columns: minmax(0, 1fr) auto; }
 .draft-warning > .draft-warning-more { grid-column: 2; justify-self: end; }
 .draft-warning .draft-warning-actions { justify-content: end; margin-block-start: var(--space-1); }
