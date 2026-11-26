@@ -147,7 +147,7 @@ async function assertCompactControls(page) {
   await sized(page, 320, 'light');
   const button = page.locator('aside button:visible').first();
   await button.press('Tab');
-  const layout = await page.locator('aside').evaluate(aside => {
+  const layout = await page.locator('aside:visible').evaluate(aside => {
     const controls = [...aside.querySelectorAll('button, .chip')].filter(node => node.getClientRects().length);
     const active = aside.getRootNode().activeElement;
     return {
@@ -217,7 +217,12 @@ async function axe(page, name, width, color, selector) {
   const builder = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']);
   if (selector) builder.include(['html > div', selector]);
   const result = await builder.analyze();
-  if (width >= 1280) await checkDesktopDesign(page, name, selector ?? 'body');
+  if (width >= 1280) {
+    if (selector !== 'aside') await checkDesktopDesign(page, name, selector ?? 'body');
+    else for (const scope of ['aside.quiet:visible', 'aside.chat-tells:visible']) {
+      if (await page.locator(scope).count()) await checkDesktopDesign(page, name, scope);
+    }
+  }
   assert.deepEqual(result.violations.map(({ id, nodes }) => [id, nodes.map(node => node.target)]), [], name);
   const layout = await page.evaluate(selector => {
     const root = selector ? document.querySelector('html > div')?.shadowRoot : document;
@@ -436,7 +441,7 @@ async function quietFill(t, site, width, color) {
   assert.match(combined, /^(?:About me|Über mich): [^\n]{1,270}\nPlan a flight$/u);
   const [receipt] = await daemon.wallet.receipts();
   assert.ok(combined.startsWith(receipt.content));
-  assert.equal(receipt.purpose, t.save === 'Save' ? 'Flight planning' : 'Flugplanung');
+  assert.match(receipt.purpose, /^(Trip planning|Reiseplanung) → /u);
   await axe(chat, 'manual Add and remove with Memory off', width, color, 'aside');
   await chat.getByRole('button', { name: t.remove, exact: true }).waitFor();
   await chat.getByRole('button', { name: t.remove, exact: true }).press('Enter');
@@ -547,7 +552,7 @@ async function shareOffer(t, locale, color) {
   assert.equal((await daemon.wallet.receipts()).length, before + 1);
   const [receipt] = await daemon.wallet.receipts();
   assert.match(receipt.content, /^(?:About me|Über mich): /u);
-  assert.equal(receipt.purpose, locale === 'en-US' ? 'Lisbon weekend' : 'Wochenende in Lissabon');
+  assert.match(receipt.purpose, /^(Trip planning|Reiseplanung) → /u);
   assert.equal(await editor.innerText(), receipt.content + '\n' + task);
   await axe(chat, 'share added card', 360, color, 'aside');
   await completed.blur();
@@ -622,12 +627,11 @@ async function automaticAndShortcut(t, locale) {
   await first.getByRole('menuitem').press('Enter');
   const action = first.getByRole('button', { name: mode, exact: true });
   await action.waitFor();
-  const before = await first.locator('aside > .chat-card').boundingBox();
   await action.press('Enter');
   const done = first.getByRole('heading', { name: t.added, exact: true });
   await done.waitFor();
   await first.getByText(t.alwaysOn, { exact: true }).waitFor();
-  assert.deepEqual(await first.locator('aside > .chat-card').boundingBox(), before);
+  assert.ok((await first.locator('.chat-tells > .chat-card').boundingBox()).y < 20);
   await done.locator('.bleib-card-mark svg.brand-mark').waitFor();
   assert.ok(await first.locator('aside > .chat-card .pill-remove:visible').count());
   for (const color of ['light', 'dark']) await screenshot(first, locale, color, 'always-on');
@@ -659,7 +663,7 @@ async function automaticAndShortcut(t, locale) {
   await mixedDraft.pressSequentially(draft);
   await mixed.getByRole('button', { name: t.remove, exact: true }).waitFor();
   await addAction(mixed, t).press('Enter');
-  await mixed.getByRole('heading', { name: t.added, exact: true }).waitFor();
+  await mixed.locator('.chat-tells .share-completion .pill-remove').first().waitFor();
   const lines = (await mixedDraft.innerText()).split('\n');
   assert.equal(lines.length, 2);
   assert.match(lines[0], /^(?:About me|Über mich): .+ · .+/u);
@@ -1496,7 +1500,7 @@ async function firefoxFixtures() {
     await chat.bringToFront();
     await addAction(chat, t).click();
     await chat.getByRole('heading', { name: t.added, exact: true }).waitFor().catch(async error => {
-      throw new Error(`Firefox share: ${await chat.locator('aside').innerText()} | ${await editor.innerText()} | ${JSON.stringify(await chat.evaluate(() => window.events.slice(-4)))}`, { cause: error });
+      throw new Error(`Firefox share: ${await chat.locator('aside.quiet').innerText()} | ${await editor.innerText()} | ${JSON.stringify(await chat.evaluate(() => window.events.slice(-4)))}`, { cause: error });
     });
     assert.match(await editor.innerText(), /^About me: .+\nPlan a weekend in Lisbon$/u);
     const receipt = await owner.statuses('/owner.html', result => result.receipts === 1);

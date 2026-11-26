@@ -269,7 +269,7 @@ async function lowEndCard(browser, page, end) {
   await chat.getByRole('heading', { name: 'Added', exact: true }).waitFor();
   assert.match(await adb.innerText(), /^About me: .+\nPlan a weekend in Lisbon$/u);
   const receipt = (await command(page, { action: 'receipts', offset: 0 })).items[0];
-  assert.equal(receipt.purpose, 'Lisbon weekend');
+  assert.match(receipt.purpose, /^Trip planning → /u);
   assert.equal(receipt.browser_site, 'claude');
   assert.equal(await chat.evaluate(() => window.events.some(event => event.type === 'submit')), false);
   await chat.getByRole('button', { name: 'Remove About me from draft' }).click();

@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { fixturePaths } from './fixtures.mjs';
+
+const round = value => Math.round(value * 100) / 100;
+export async function expectComposerAsk(page, selector) {
+  const bounds = await page.locator(selector).evaluate(card => {
+    const box = document.querySelector('.composer-dock :is(form,fieldset,rich-textarea)').getBoundingClientRect();
+    const send = document.querySelector('#provider-send').getBoundingClientRect();
+    const ask = card.getBoundingClientRect();
+    return { gap: box.top - ask.bottom, alignment: box.left - ask.left, width: ask.width - box.width,
+      sendClear: ask.bottom <= send.top };
+  });
+  assert.equal(round(bounds.gap), 8, JSON.stringify(bounds));
+  assert.equal(Math.abs(round(bounds.alignment)), 0);
+  assert.ok(bounds.sendClear && bounds.width <= 0);
+}
+
+export async function expectTopRight(page, selector, width) {
+  const box = await page.locator(selector).boundingBox();
+  assert.ok(box && box.y >= 0 && box.y <= 12.5 && Math.abs(width - box.x - box.width - 12) < 0.5, JSON.stringify(box));
+}
+
+export async function expectAYBadge(context, ai) {
+  const worker = context.serviceWorkers()[0];
+  await worker.evaluate(async url => {
+    const started = performance.now();
+    while (performance.now() - started < 1000) {
+      const tab = (await chrome.tabs.query({})).find(tab => tab.url === url);
+      if (tab && await chrome.action.getBadgeText({ tabId: tab.id }) === '✓') return;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    throw new Error('Expected a tick on the active provider tab');
+  }, ai.url());
+}
+
+export async function checkAYTells({ context, ai, editor, id, width, output, t }) {
+  const populate = async value => {
+    await editor.press('ControlOrMeta+a');
+    await editor.press('Backspace');
+    await editor.pressSequentially(value);
+  };
+  const tells = ai.locator('.chat-tells > .bleib-card');
+  const saved = t('Saved to bleib', 'In bleib gespeichert');
+  const captures = [
+    t('I prefer cold tea', 'Ich mag eiskalten Tee'),
+    t('I like dark chocolate', 'Ich mag dunkle Schokolade'),
+    t('I prefer metric units', 'Ich bevorzuge metrische Einheiten'),
+  ];
+  for (const [index, value] of captures.entries()) {
+    await populate(value);
+    await ai.getByRole('heading', { name: saved, exact: true }).waitFor();
+    await ai.waitForFunction(count => [...document.querySelectorAll('body > *, html > *')].some(element =>
+      element.shadowRoot?.querySelectorAll('.chat-tells .pill-remove').length === count), index + 1);
+  }
+  await expectTopRight(ai, '.chat-tells > .bleib-card', width);
+  await ai.screenshot({ path: join(output, 'moments', id + '-three-saved.png') });
+  const worker = context.serviceWorkers()[0];
+  await expectAYBadge(context, ai);
+  if (id === 'en-US-light-chatgpt-1280') {
+    const undo = tells.locator('.pill-remove').first();
+    await ai.mouse.move(0, 0);
+    await undo.focus();
+    await ai.waitForTimeout(6200);
+    assert.equal(await tells.locator('.pill-remove').count(), 3, 'Focus pauses dismissal');
+  }
+  for (let count = captures.length; count > 0; count--) {
+    const remove = tells.locator('.pill-remove');
+    assert.equal(await remove.count(), count);
+    await remove.first().click();
+    await remove.nth(count - 1).waitFor({ state: 'detached' });
+  }
+
+  await ai.bringToFront();
+  const site = new URL(ai.url()).pathname.split('/')[1];
+  await worker.evaluate(site => chrome.storage.local.set({ waitingExportsV1: { [site]: { arrived: true, requestedAt: Date.now() } } }), site);
+  const arrival = t(/Your .* export arrived\./u, /Dein Export von .* ist da\./u);
+  const arrived = ai.getByRole('heading', { name: arrival });
+  await arrived.waitFor();
+  await expectAYBadge(context, ai);
+  await tells.hover();
+  await expectTopRight(ai, '.chat-tells > .bleib-card', width);
+  await ai.screenshot({ path: join(output, 'moments', id + '-export-arrived.png') });
+  await ai.waitForTimeout(6200);
+  assert.ok(await arrived.isVisible(), 'Hover pauses dismissal');
+  await ai.mouse.move(0, 0);
+  await arrived.waitFor({ state: 'detached', timeout: 6700 });
+  await worker.evaluate(() => chrome.storage.local.remove('waitingExportsV1'));
+}
+
+export async function checkAYRules({ context, origin, output, locale, byName, t }) {
+  const cases = [
+    ['gemini', t('Plan a weekend in Lisbon for me.', 'Plane ein Wochenende in Lissabon für mich.'), t(/aisle|vegetarian/iu, /Gangplatz|vegan|vegetarisch/iu)],
+    ['claude', t('Write a cover letter for this job.', 'Schreib ein Anschreiben für diese Stelle.'), t(/Ask first|Private/i, /Erst fragen|Privat/i)],
+    ['chatgpt', t('What should I cook tonight?', 'Was soll ich heute Abend kochen?'), t(/spicy|cook for two/i, /scharf|für zwei/i)],
+  ];
+  for (const [site, question, detail] of cases) for (const color of ['light', 'dark']) {
+    const page = await context.newPage();
+    try {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.emulateMedia({ colorScheme: color });
+      await page.goto(origin + fixturePaths[site].chat + '?memoryOff=1&freshRecipient=1');
+      const box = page.getByRole('textbox', { name: 'Message' });
+      await page.locator('aside > button').waitFor();
+      await box.pressSequentially(question);
+      const offer = page.locator('aside:not(.chat-tells) > .chat-add');
+      await offer.waitFor();
+      await expectComposerAsk(page, 'aside:not(.chat-tells) > .chat-add');
+      if (site === 'claude') assert.equal(await offer.locator('.share-details > li').count(), 2);
+      assert.match(await offer.locator('.share-details').innerText(), detail, `${locale} ${site}`);
+      assert.equal(await byName(page, t('Add', 'Hinzufügen')).or(byName(page, t('Add just this once', 'Einmal hinzufügen'))).count(), 1);
+      if (site !== 'claude') assert.equal(await byName(page, t('Add just this once', 'Einmal hinzufügen')).count(), 1);
+      await page.screenshot({ path: join(output, 'moments', `${locale}-${color}-${site}-1280-task-rule.png`) });
+      if (site === 'gemini' && color === 'light') await speedGate(context, page, locale, cases.map(([, draft]) => draft));
+    } finally { await page.close(); }
+  }
+}
+
+async function speedGate(context, page, locale, drafts) {
+  const source = fileURLToPath(new URL('../../wallet/src/task-rules.ts', import.meta.url));
+  const { outputFiles } = await build({ entryPoints: [source], bundle: true, write: false, globalName: 'bleibTaskRules', format: 'iife' });
+  await page.addScriptTag({ content: outputFiles[0].text });
+  const cdp = await context.newCDPSession(page);
+  try {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    const samples = await page.evaluate(({ drafts, locale }) => {
+      const requests = [...drafts, 'z'.repeat(500), 'Rewrite this exactly, using placeholders', 'Finde ein Restaurant in meiner Nähe'];
+      const language = locale.startsWith('de') ? 'de' : 'en';
+      return Array.from({ length: 5 }, () => {
+        const start = performance.now();
+        for (let i = 0; i < 200; i++) for (const request of requests) window.bleibTaskRules.taskNeeds(request, language);
+        return (performance.now() - start) / (200 * requests.length);
+      });
+    }, { drafts, locale });
+    const median = samples.sort((a, b) => a - b)[2];
+    assert.ok(median < 2, `Task rules took ${median} ms/draft on the low-end profile`);
+    console.log(JSON.stringify({ taskRulesChrome4x: { locale, samples, median } }));
+  } finally { await cdp.detach(); }
+}
