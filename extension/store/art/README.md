@@ -1,21 +1,18 @@
 # Store artwork
 
-Chrome Web Store uses five opaque 1280 × 800 PNGs per locale, from [English](en/) and [German](de/). Upload in numerical order.
+Use the five 1280 × 800 PNGs in order for [English](en/) and [German](de/). The [small tile](promo-small-440x280.png) is 440 × 280 and the [large tile](promo-large-1400x560.png) is 1400 × 560. Both use the outlined ink lockup on bleib yellow. Edge’s separate [300 px logo](../edge/logo-300.png) uses the mark on its own.
 
 | File | What it shows |
 | --- | --- |
-| `01-wallet.png` | Saved memories and a selected preference |
-| `02-import.png` | A local import with choices about which memories to keep |
-| `03-add.png` | Details added to a draft, with the receipt control |
-| `04-before-you-send.png` | A likely API key replaced with a placeholder |
-| `05-backup.png` | Chrome backup and recovery controls |
+| `01-your-bleib.png` | Saved memories and a selected preference |
+| `02-import.png` | Review of a copied answer with a private detail left unchecked |
+| `03-add.png` | The anchored Add card with the draft’s existing About me chip |
+| `04-saved.png` | A quiet confirmation with three saved details |
+| `05-before-you-send.png` | A draft warning for a fictional API key |
 
-The small tile is [`promo-small.png`](promo-small.png) at 440 × 280. The marquee is [`promo-marquee.png`](promo-marquee.png) at 1400 × 560. Both use the site’s mark, Inter typeface and colours. Firefox can reuse screenshots 01–04. Its backup view uses manual file saves.
-
-Regenerate from the repository root using real Google Chrome and the offline `test:chrome` fixtures. All memories, drafts and keys in the captures are fictional. The two chat captures use a branded local composer fixture with the extension’s actual chat card and inserted text.
+Build the store archive before capturing. The screenshots use a fresh Chrome 158 profile and offline provider fixtures. Use a separate output directory to keep the 1280 × 800 and 640 × 400 variants together. The 640 × 400 images are for review or a Chrome fallback. Use the larger images for Edge.
 
 ```sh
-npm --prefix extension run test:chrome -- --store
+npm --prefix extension run package
+BLEIB_ARTIFACTS=/path/to/screens npm --prefix extension run test:chrome -- --store
 ```
-
-Use Node.js 24 and the installed Chrome binary at `/opt/google/chrome/chrome`, or set `BLEIB_CHROME` to its path. The fixture server uses `127.0.0.1:48000` by default. Set `BLEIB_PORT_BASE` to a free release-run port if needed. `BLEIB_CHROME_PROFILE_ROOT` can override the fresh profile directory under `~/.cache/bleib-codex-tmp/release/`. `BLEIB_ARTIFACTS` can redirect the PNGs.

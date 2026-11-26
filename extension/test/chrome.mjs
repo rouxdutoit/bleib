@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { componentBounds } from './component-bounds.mjs';
 import { checkDesktopDesign } from './design-check.mjs';
 import { execFileSync } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -15,13 +15,14 @@ import { checkStableAutomatic } from './chrome-fin4.mjs';
 import { checkWorkingRules } from './chrome-dev.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
+const { version: releaseVersion } = JSON.parse(await readFile(resolve(dir, 'package.json'), 'utf8'));
 const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/av/chrome'));
 const passkey = ['Continue with passkey', 'Mit Passkey fortfahren'];
 const backup = ['Save Backup', 'Sicherung speichern'];
 
 if (process.argv.includes('--store')) {
-  const { generateStoreAssets } = await import('./store-assets.mjs');
-  await generateStoreAssets(dir);
+  execFileSync(process.execPath, ['tools/store-screenshots.mjs', ...(process.env.BLEIB_ARTIFACTS ? [output] : [])],
+    { cwd: dir, stdio: 'inherit' });
   process.exit(0);
 }
 
@@ -85,7 +86,7 @@ async function siteInstallation(browser, id) {
         request({ type: 'bleib-installed', action: 'open' }), request({ action: 'setup-status' }),
       ]);
     }, id);
-    assert.deepEqual(responses, [{ installed: true, version: '0.9.0' }, null, null, null]);
+    assert.deepEqual(responses, [{ installed: true, version: releaseVersion }, null, null, null]);
   } finally { await site.close(); }
 }
 
