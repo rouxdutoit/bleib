@@ -148,10 +148,13 @@ try {
       return [track.outlineStyle, track.transitionDuration];
     }), ['solid', '0s']);
     await toggle.press('Space');
-    const chatOpen = page.locator('#dialogs button').last();
+    const chatOpen = page.locator('#dialogs').getByRole('button', {
+      name: language === 'en' ? 'Open composer' : 'Eingabe öffnen', exact: true,
+    });
     await chatOpen.press('Enter');
-    const chat = page.locator('dialog.chat-sheet[open]');
+    const chat = page.locator('dialog.chat-sheet');
     await chat.waitFor();
+    await chat.evaluate(node => Promise.allSettled(node.getAnimations().map(animation => animation.finished)));
     await axe(page);
     if (width !== 360) {
       await checkDesktopDesign(page, 'gallery chat sheet');
@@ -166,6 +169,7 @@ try {
     }
     await page.screenshot({ path: file.replace(/\.png$/u, '-chat.png') });
     await page.keyboard.press('Escape');
+    await chat.waitFor({ state: 'detached' });
     assert.equal(await chatOpen.evaluate(item => item === document.activeElement), true);
     await page.getByRole('button', { name: language === 'en' ? 'Show the guide' : 'Hinweis zeigen' }).press('Enter');
     await page.locator('.guide-outline').waitFor({ state: 'visible' });

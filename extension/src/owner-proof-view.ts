@@ -28,6 +28,10 @@ export function ownerVerification(view: OwnerView, vault?: VaultStatus, method?:
   if (kit) output?.classList.add('file-notice');
   const passkey = !kit && (method === 'passkey' || vault?.passphrase === false) ? vault?.passkey : undefined;
   const passphrase = kit || passkey ? undefined : password();
+  signal?.addEventListener('abort', () => {
+    if (passphrase) passphrase.value = '';
+    kit?.clear();
+  }, { once: true });
   const controls = kit ? [kit.root] : passphrase ? [field(view.copy.passphrase, passphrase)]
     : [element('p', copy.confirmPasskey, 'secondary')];
 

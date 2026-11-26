@@ -22,6 +22,20 @@ async function screenshots(dir) {
   return entries.flat().sort();
 }
 
+const evidence = {
+  '06': [['chrome-final', /-lock-(?:passkey|recovery)-[0-9]+\.png$/u]],
+  '07': [['chrome-final', /-(?:passkey|backup-saved|ready|site-permission)-[0-9]+\.png$/u]],
+  '08': [['chrome-final/owner', /-(?:ap-|as-paste-answer-).*\.png$/u],
+    ['chrome-final/providers', /-(?:ap-|import-(?:slow|occupied|signed-out)).*\.png$/u]],
+  '09': [['chrome-final', /-popup-(?:install|ready|locked|site-permission)\.png$/u]],
+  '15': [['02', /-memory-(?:dirty-edit|delete|context)-[0-9]+\.png$/u],
+    ['06', /-lock-recovery-[0-9]+\.png$/u]],
+  '16': [['02', /-memory-deleted-[0-9]+\.png$/u],
+    ['07', /-setup-ready-[0-9]+\.png$/u],
+    ['10/moments', /-added\.png$/u], ['11/moments', /-(?:saved|quiet-save)\.png$/u],
+    ['chrome-final', /-(?:backup-saved|ready|owner|lock-passkey)-[0-9]+\.png$/u]],
+};
+
 function anatomy(text) {
   const blocks = text.split(/^## /mu);
   return blocks.find(block => /^Anatomy\b/u.test(block))?.replace(/^[^\n]+\n+/u, '').trim() ?? text;
@@ -34,7 +48,11 @@ for (const name of (await readdir(source)).filter(file => /^(?:0[1-9]|1[0-6])-.*
   const spec = await readFile(blueprint, 'utf8');
   const title = spec.split('\n')[0].replace(/^# /u, '');
   const number = name.slice(0, 2);
-  const files = await screenshots(join(output, number));
+  const related = await Promise.all((evidence[number] ?? []).map(async ([directory, match]) =>
+    (await screenshots(join(output, directory))).filter(file => match.test(basename(file)))));
+  const files = [...new Map([...(await screenshots(join(output, number))), ...related.flat()]
+    .map(file => [basename(file), file])).values()].sort((left, right) => basename(left).localeCompare(basename(right)));
+
   const pictures = files.map(file => {
     const caption = escape(basename(file, '.png'));
     const link = escape(relative(output, file));

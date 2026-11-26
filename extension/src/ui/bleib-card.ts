@@ -1,6 +1,8 @@
 import { element, iconButton } from './elements';
 import { closeGlyph, mark } from './icons';
 
+const removal = new WeakMap<HTMLButtonElement, () => Promise<void>>();
+
 // Anatomy and measurements come from site/src/components/BleibCard.astro.
 export function bleibCard(title: string, ...body: HTMLElement[]) {
   const tile = element('span', '', 'bleib-card-mark');
@@ -28,11 +30,31 @@ export function appendCardPill(list: HTMLElement, pill: HTMLElement) {
 }
 
 export function pillRemove(pill: HTMLElement, label: string, run: () => void | Promise<void>) {
-  const remove = iconButton(label, closeGlyph(), run);
+  let running = false;
+  const apply = async () => {
+    if (running || !remove.isConnected || remove.disabled || remove.getAttribute('aria-disabled') === 'true') return;
+    running = true;
+    try { await run(); } finally { running = false; }
+  };
+  const remove = iconButton(label, closeGlyph(), apply);
+  removal.set(remove, apply);
   const visual = element('span', '', 'pill-remove-visual');
   visual.append(...remove.childNodes);
   remove.append(visual);
   remove.classList.add('pill-remove');
   pill.append(remove);
   return remove;
+}
+
+export function undoFromKeyboard(event: KeyboardEvent, banner: HTMLElement) {
+  if (!event.isTrusted || event.defaultPrevented || event.isComposing || event.repeat || event.shiftKey || event.altKey ||
+      !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z' ||
+      event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest('input, textarea, select, dialog'))) return false;
+  const controls = banner.querySelectorAll<HTMLButtonElement>('.pill-remove');
+  const control = controls.length === 1 ? controls[0] : undefined;
+  const run = control && removal.get(control);
+  if (!run || !control.checkVisibility()) return false;
+  event.preventDefault();
+  void run();
+  return true;
 }

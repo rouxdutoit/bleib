@@ -92,13 +92,14 @@ async function auditGerman(page, width, wallet, credential) {
 
   assert.equal((await wallet.ask(credential, { purpose: 'Weitere Besuchszeit', kinds: ['private'], question: 'When is the dentist visit?' })).state, 'approval_required');
   await nav('Überprüfen').click();
-  await control('Anfragen zum Teilen').click();
+  await page.locator('.review-split .split-list .memory-choice').filter({ hasText: 'Fixture AI' }).first().click();
   await control('Anfrage prüfen').click();
   await audit(page, width, 'Sensitive sharing alert');
   await page.keyboard.press('Escape');
 
   await nav('Überprüfen').click();
-  await control('Datenexport importieren').press('Enter');
+  await page.locator('.owner-toolbar').getByRole('button', { name: 'Import', exact: true }).press('Enter');
+  await page.getByRole('menuitem', { name: 'Datenexport importieren', exact: true }).click();
   await audit(page, width, 'Data import');
   await page.keyboard.press('Escape');
   await control('Sperren').click();
@@ -170,7 +171,7 @@ async function check(browser, width, colorScheme) {
     const request = { purpose: 'Find a visit date', kinds: ['private'], question: 'When is the dentist visit?' };
     assert.equal((await wallet.ask(credential, request)).state, 'approval_required');
     await nav('Review').click();
-    await control('Sharing requests').click();
+    await page.locator('.review-split .split-list .memory-choice').filter({ hasText: 'Fixture AI' }).first().click();
     await control('Review request').click();
     const approval = page.getByRole('alertdialog', { name: 'Share your private details with Fixture AI?' });
     const exact = approval.getByText('My dentist visit moved to Friday.', { exact: true });
@@ -192,9 +193,11 @@ async function check(browser, width, colorScheme) {
 
     await nav('Activity').click();
     await page.getByText('1 detail shared with 1 AI', { exact: true }).waitFor();
-    await page.getByRole('radio', { name: 'Fixture AI', exact: true }).check();
-    await page.locator('.filter-categories > summary').press('Enter');
-    await page.getByRole('radio', { name: 'Private', exact: true }).check();
+    await page.locator('.activity-switchers').getByRole('button', { name: /All AIs/ }).press('Enter');
+    await page.getByRole('menuitemradio', { name: 'Fixture AI', exact: true }).click();
+    await page.locator('.activity-switchers').getByRole('button', { name: /All kinds/ }).press('Enter');
+    await page.getByRole('menuitemradio', { name: 'Private', exact: true }).click();
+    await page.locator('.activity-inspector .split-list .memory-choice').first().click();
     const receipt = page.locator('.receipt-card');
     await receipt.getByText('Example · Example model · The destination Fixture AI gave', { exact: true }).waitFor();
     await receipt.locator('.shared-values').getByText('Private detail', { exact: true }).waitFor();
@@ -203,8 +206,9 @@ async function check(browser, width, colorScheme) {
     await receipt.getByText(answer.content, { exact: true }).waitFor();
     await page.getByRole('heading', { name: 'Not shared', exact: true }).waitFor();
     await audit(page, width, 'Receipt and summary');
-    await control('Export receipts').click();
-    await control('Exported').waitFor();
+    await page.locator('.owner-toolbar').getByRole('button', { name: 'More', exact: true }).press('Enter');
+    await page.getByRole('menuitem', { name: 'Export receipts', exact: true }).click();
+    await page.locator('.status-banner .bleib-card').waitFor();
     const report = JSON.parse(await readFile(files['export-receipts'], 'utf8'));
     assert.equal(report.receipts[0].receipt_id, answer.receipt_id);
     assert.equal(report.receipts[0].content, answer.content);
@@ -220,15 +224,17 @@ async function check(browser, width, colorScheme) {
     await audit(page, width, 'Memory editor');
     await details.getByRole('button', { name: 'Done', exact: true }).click();
     await details.getByText('The new tea is mint. <script>not markup</script>', { exact: true }).waitFor();
+    await details.getByRole('button', { name: 'Edit', exact: true }).click();
     await details.getByRole('button', { name: 'Delete', exact: true }).click();
     await dialog().getByRole('button', { name: 'Delete', exact: true }).click();
-    await control('Undo').click();
+    await page.locator('.status-banner .pill-remove').click();
     if (width === 360) await page.locator('.split-back').click();
     await memory.waitFor();
 
     await wallet.propose(credential, { kind: 'preferences', content: 'I prefer mint tea.', reason: 'Use it for the next menu.' });
     await nav('Review').click();
-    await control('Paste memories').click();
+    await page.locator('.owner-toolbar').getByRole('button', { name: 'Import', exact: true }).press('Enter');
+    await page.getByRole('menuitem', { name: 'Paste memories', exact: true }).click();
     await dialog().getByLabel('From').selectOption('Claude');
     await dialog().getByLabel('Paste memories').fill('- I prefer chamomile tea.\n- My dentist is nearby.');
     await pop('Save').click();

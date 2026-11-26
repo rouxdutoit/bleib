@@ -543,7 +543,7 @@ async function shareOffer(t, locale, color) {
   await add.press('Enter');
   const completed = chat.getByRole('heading', { name: t.added, exact: true });
   await completed.locator('.bleib-card-mark svg.brand-mark').waitFor();
-  assert.equal(await card.locator('.pill-remove').count(), 1);
+  assert.equal(await card.locator('.pill-remove:visible').count(), 1);
   assert.equal((await daemon.wallet.receipts()).length, before + 1);
   const [receipt] = await daemon.wallet.receipts();
   assert.match(receipt.content, /^(?:About me|Über mich): /u);

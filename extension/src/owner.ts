@@ -16,6 +16,7 @@ import { approvals } from './owner-sharing';
 import { receipts } from './owner-files-view';
 import { settings, settingsPane, settingsTitle, type SettingsPane } from './owner-settings';
 import { menuButton } from './ui/menu';
+import { undoFromKeyboard } from './ui/bleib-card';
 import { ownerSymbol } from './ui/owner-symbols';
 import { notification, ownerFrame, ownerIcon, ownerToolbar } from './ui/layout';
 import { importDialog } from './owner-import';
@@ -42,6 +43,8 @@ let locale = '';
 let libraryShortcuts: ((event: KeyboardEvent) => void) | undefined;
 let libraryLeave: (() => Promise<boolean>) | undefined;
 app.addEventListener('keydown', event => {
+  if (unlocked && flash?.isConnected && !app.querySelector('dialog[open]') &&
+      (current === 'your' || current === 'review') && undoFromKeyboard(event, flash)) return;
   if (unlocked && !event.defaultPrevented && (event.metaKey || event.ctrlKey) && event.key === ',' &&
       !(event.target instanceof Element && event.target.closest('dialog'))) {
     event.preventDefault();

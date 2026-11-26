@@ -1012,7 +1012,7 @@ async function libraryFixture(page, locale) {
   await page.getByRole('alertdialog').getByRole('button', { name: t('Delete', 'Löschen'), exact: true }).click();
   await page.locator('.status-banner .pill-remove').waitFor();
   await capture(page, locale, 'memory-deleted');
-  await page.locator('.status-banner .pill-remove').press('Enter');
+  await page.locator('.status-banner .pill-remove').press('ControlOrMeta+z');
   await page.getByRole('heading', { name: modified, exact: true }).waitFor();
   flows++;
 }
