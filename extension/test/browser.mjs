@@ -1487,7 +1487,14 @@ async function firefoxFixtures() {
     const first = await owner.statuses('/owner.html', result => result.ready);
     scans += first.scans;
     await owner.statuses('/options.html', status => status === 'consent_granted');
+    const site = await context.newPage();
+    const landing = 'https://bleib.dev/fin-fixture';
+    await site.route(landing, route => route.fulfill({ contentType: 'text/html', body: '<title>Installation fixture</title>' }));
+    await site.goto(landing);
+    await site.waitForFunction(() => document.documentElement.dataset.bleibInstalled === 'true');
+    await site.close();
     const captured = await pageAt(url(fixturePaths.chatgpt.chat));
+    assert.equal(await captured.locator('html').getAttribute('data-bleib-installed'), null);
     await captured.waitForFunction(() => document.documentElement.dataset.sessionProbe);
     assert.equal(await captured.locator('html').getAttribute('data-session-probe'), 'blocked');
     await captured.getByRole('button', { name: t.use }).waitFor();
@@ -1522,7 +1529,7 @@ async function firefoxFixtures() {
   }
   await context.close();
   context = undefined;
-  console.log(`Firefox ${contextVersion} passed 6 vault workflows, 1 isolated-world session check, 28 provider surface checks and ${scans - before} axe scans and ${desktopChecksPassed()} desktop design checks.`);
+  console.log(`Firefox ${contextVersion} passed 6 vault workflows, 1 isolated-world session check, 1 installation marker check, 28 provider surface checks and ${scans - before} axe scans and ${desktopChecksPassed()} desktop design checks.`);
 }
 
 try {

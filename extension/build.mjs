@@ -27,7 +27,7 @@ async function browser(target, folder, fixtureOrigin = '') {
   const matches = fixtureOrigin ? ['http://127.0.0.1/*'] : sites;
   const model = !release && target === 'chrome' ? granite : undefined;
   const gallery = folder === 'ui-dev';
-  const siteMarker = target === 'firefox' && !fixtureOrigin;
+  const siteMarker = target === 'firefox' && folder !== 'preview';
   const policy = csp.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self';");
   const manifest = {
     manifest_version: 3, name: 'bleib', version,

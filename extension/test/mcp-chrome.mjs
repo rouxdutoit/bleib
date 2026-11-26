@@ -299,7 +299,8 @@ async function run(locale) {
     cases++;
 
     await owner.goto(base + '/owner.html#ais');
-    await owner.getByRole('button', { name: new RegExp(name) }).click();
+    const connected = owner.locator('.grouped-list').filter({ has: owner.getByRole('heading', { name: t('Connected AIs', 'Verbundene KIs'), exact: true }) });
+    await connected.getByRole('button', { name: new RegExp(name) }).click();
     await sheet.getByRole('button', { name: t('Disconnect', 'Trennen'), exact: true }).click();
     await until(async () => state(await ask(ordinary)) === 'denied', 'Revoked app could still ask');
     assert.equal(state(await sdk.callTool({ name: 'bleib_propose_memory', arguments: proposal })), 'denied');
