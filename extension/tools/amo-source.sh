@@ -12,7 +12,7 @@ git archive --format=zip --output="$out" \
   "$candidate" LICENSE LICENSE-APACHE brand/bleib-lockup-current.svg docs/brand/wordmark.md \
   site/public/fonts/inter-latin-variable.woff2 site/public/fonts/OFL.txt site/src/components/markPath.ts \
   extension/README.md extension/CHANGELOG.md extension/assets extension/picker extension/src \
-  extension/build.mjs extension/granite-build.mjs extension/package.mjs extension/package.json extension/package-lock.json \
+  extension/build.mjs extension/granite-build.mjs extension/package.mjs extension/package.json extension/package-lock.json extension/tsconfig.json \
   extension/tools/store-archives.py extension/tools/brand/build-lockup.mjs \
   extension/store/AMO-SOURCE.md extension/store/AMO-EN.md extension/store/AMO-DE.md \
   wallet/LICENSE wallet/src wallet/package.json wallet/package-lock.json
