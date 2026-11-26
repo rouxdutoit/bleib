@@ -1,5 +1,5 @@
 import { access, readdir, readFile, writeFile } from 'node:fs/promises';
-import { join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readDesign } from './design-tokens.mjs';
 
@@ -36,7 +36,7 @@ for (const [key, pictures] of groups) {
       else if (name.includes('-as-pills-') || name.includes('-as-sharing-compact-')) {
         before = join(artifacts, 'aq/after/owner', name.replace(/-as-(?:pills-(?:start|end)|sharing-compact)-/u, '-memory-detail-'));
       } else if (name.includes('-ap-review-') || name.includes('-ap-prompt-')) {
-        before = join(artifacts, 'ap/after', folder.split('/').at(-1), name);
+        before = join(artifacts, 'ap/after', basename(dirname(file)), name);
       }
     }
     const reference = comparisons[label];
