@@ -5,7 +5,7 @@ import { readDesign } from './design-tokens.mjs';
 
 const artifacts = fileURLToPath(new URL('artifacts/phase07/', import.meta.url));
 const root = resolve(process.argv[2] ?? join(artifacts, 'aq'));
-const run = ['AR', 'AS', 'AT'].includes(root.split('/').at(-1)?.toUpperCase()) ? root.split('/').at(-1).toUpperCase() : 'AQ';
+const run = ['AR', 'AS', 'AT', 'AU'].includes(root.split('/').at(-1)?.toUpperCase()) ? root.split('/').at(-1).toUpperCase() : 'AQ';
 const cache = process.env.TMPDIR ?? '/home/roux/.cache/bleib-codex-tmp';
 const comparisons = {
   'memories': ['Passwords for Mac', 'passwords.png'], 'memory-detail': ['Passwords for Mac', 'passwords.png'],
@@ -19,7 +19,7 @@ const figure = (file, caption) => `<figure><figcaption>${escape(caption)}</figca
 const groups = new Map();
 const folders = ['after/owner', 'after', 'owner', 'chrome', 'chrome/owner', 'chrome/popup', 'chrome/providers',
   'chrome/moments', 'chrome/guard', 'preview', 'desktop', 'gallery'];
-if (run === 'AT') folders.push('vault', 'en-US/owner', 'en-US/popup', 'en-US/providers',
+if (run === 'AT' || run === 'AU') folders.push('vault', 'en-US/owner', 'en-US/popup', 'en-US/providers',
   'de-DE/owner', 'de-DE/popup', 'de-DE/providers', 'owner-only/owner');
 for (const folder of folders) {
   for (const name of (await readdir(join(root, folder)).catch(() => [])).filter(name => name.endsWith('.png')).sort()) {
@@ -49,7 +49,12 @@ for (const [key, pictures] of groups) {
       before = join(artifacts, 'ar/chrome', key.startsWith('chrome/guard/') ? join('guard', name) : oldName);
       if (oldName !== name) beforeLabel = 'AR · Settings with Backup expanded';
     }
-    const reference = comparisons[label] ?? (run === 'AT' && label.startsWith('settings-') ? comparisons.settings : undefined);
+    if (run === 'AU') {
+      before = join(artifacts, 'at', dirname(file), name.replace('-au-pills-', '-as-pills-'));
+      beforeLabel = 'AT';
+    }
+    const reference = comparisons[label] ??
+      (label.startsWith('settings-') ? comparisons.settings : label.startsWith('au-pills-') ? comparisons.memories : undefined);
     const referencePath = reference && join(cache, 'apple-ref', reference[1]);
     views.push(`<details><summary>${escape(name.replace(/\.png$/u, ''))}</summary><div class="board-pair">${[
       await exists(before) ? figure(relative(root, before), beforeLabel) : '',
@@ -63,6 +68,8 @@ for (const name of ['import-timings', 'moment-timings', 'permission-warnings', '
   const data = await readFile(join(root, 'chrome', name + '.json'), 'utf8').catch(() => undefined);
   if (data) rows.unshift(`<section><h2>${escape(name.replaceAll('-', ' '))}</h2><pre>${escape(data)}</pre></section>`);
 }
+const memory = await readFile(join(root, 'vault', 'memory-budget.json'), 'utf8').catch(() => undefined);
+if (memory) rows.unshift(`<section><h2>Low-end memory</h2><pre>${escape(memory)}</pre></section>`);
 const store = relative(root, resolve(artifacts, '../../../assets/128.png'));
 rows.push(`<section><h2>Extension artwork</h2><div class="board-icons">${figure(store, 'Store · 128 px')}${figure(store.replace('128.png', '16.png'), 'Toolbar · 16 px')}${figure(store.replace('128.png', '16-light.png'), 'Toolbar · light ink, 16 px')}</div></section>`);
 const css = await readDesign();

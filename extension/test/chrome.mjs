@@ -12,7 +12,7 @@ import { automaticFolder, checkFreshGrants, checkLowEndDetector, checkNativeSite
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
-const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/at/chrome'));
+const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/au/chrome'));
 const passkey = ['Continue with passkey', 'Mit Passkey fortfahren'];
 const backup = ['Save Backup', 'Sicherung speichern'];
 
