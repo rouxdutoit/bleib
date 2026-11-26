@@ -16,7 +16,7 @@ const gap = 8;
 const size = 21;
 const tracking = -0.04 * size;
 const round = n => Number(n.toFixed(4));
-const path = (data, transform = '') => `<path fill-rule="evenodd" d="${data}"${transform ? ` transform="${transform}"` : ''}/>`;
+const path = data => `<path d="${data}"/>`;
 const svg = (width, height, content, ink) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" fill="${ink}">${content}</svg>\n`;
 
 const fontBytes = await readFile(join(source, 'public/fonts/inter-latin-variable.woff2'));
@@ -38,7 +38,8 @@ const width = round(markWidth + gap + wordWidth);
 const markSource = await readFile(join(source, 'src/components/markPath.ts'), 'utf8');
 const markData = [...markSource.matchAll(/'(M[\d.][^']+)'/gu)].map(match => match[1]);
 assert.ok(markData.length === 1 || markData.length === 3, 'Expected the canonical mark body and both eyes');
-const mark = path(markData.join(''), 'translate(0 .125) scale(.275)');
+// The icon punches out its eyes. Inter’s overlapping glyph contours use the SVG nonzero default.
+const mark = `<path fill-rule="evenodd" d="${markData.join('')}" transform="translate(0 .125) scale(.275)"/>`;
 const lockup = mark + `<g transform="translate(${markWidth + gap} 0)">${word}</g>`;
 
 async function save(file, data) {
