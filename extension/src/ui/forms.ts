@@ -96,6 +96,15 @@ export function progress(label: string, value?: number) {
   return control;
 }
 
+export function inlineProgress(label: string) {
+  const row = element('div', '', 'inline-progress');
+  row.setAttribute('role', 'status');
+  const indicator = progress(label);
+  indicator.setAttribute('aria-hidden', 'true');
+  row.append(indicator, element('span', label));
+  return row;
+}
+
 export function radioGroup(label: string, name: string, choices: readonly (readonly [string, string])[], segmented = false) {
   const group = element('fieldset', '', segmented ? 'filter-pills segmented' : 'filter-pills');
   group.append(element('legend', label));

@@ -5,6 +5,7 @@ import { actions, button, element, iconButton, link } from './ui/elements';
 import { memoryGuide } from './memory-guide';
 import { dialog, doneAction, kindPill, paginate, type OwnerView } from './owner-controls';
 import { alert, field, section, select } from './ui/forms';
+import { notification } from './ui/layout';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { filePicker } from './ui/file-picker';
 import { providerExport } from './provider-export';
@@ -128,8 +129,7 @@ async function importReview(view: OwnerView, id: string, root: HTMLElement) {
   list.setAttribute('role', 'list');
   const more = element('div');
   const output = alert();
-  const status = element('p', '', 'secondary');
-  status.setAttribute('role', 'status');
+  const status = element('div');
   const decide = async (choice: 'keep' | 'remove') => {
     const result = await ownerCall({ action: 'decide-import', id, choice });
     if (view.report(result, output)) {
@@ -137,7 +137,7 @@ async function importReview(view: OwnerView, id: string, root: HTMLElement) {
       more.replaceChildren();
       if (choice === 'keep') discard.hidden = true;
       else controls.hidden = true;
-      status.textContent = choice === 'keep' ? copy.saved : copy.discarded;
+      status.replaceChildren(notification(choice === 'keep' ? copy.saved : copy.discarded));
     }
     return result;
   };

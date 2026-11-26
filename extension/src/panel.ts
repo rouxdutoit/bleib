@@ -1,7 +1,7 @@
 import { siteAccessPopup, siteAccessView } from './site-access-view';
 import { watchToolbarAppearance } from './toolbar-appearance';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
-import { field, input, searchField } from './ui/forms';
+import { field, inlineProgress, input, searchField } from './ui/forms';
 import { mark } from './ui/icons';
 import { notification, ownerIcon, panel as card, rowContent, status, textPair } from './ui/layout';
 import { duration } from './ui/position';
@@ -46,7 +46,7 @@ function memorySearch(output: HTMLElement) {
   };
   async function refresh(query: string, version: number) {
     loading = setTimeout(() => {
-      if (version === revision && root.isConnected) results.replaceChildren(status(de ? 'Erinnerungen werden gesucht …' : 'Looking for memories…'));
+      if (version === revision && root.isConnected) results.replaceChildren(inlineProgress(de ? 'Erinnerungen werden gesucht …' : 'Looking for memories…'));
     }, duration(root, '--busy-delay'));
     const result = await send({ action: 'popup-search', query, language });
     if (version !== revision || !root.isConnected) return;

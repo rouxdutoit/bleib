@@ -1,4 +1,4 @@
-import { drawTick, materialSymbol, sidebarGlyph, type SymbolName } from './icons';
+import { materialSymbol, sidebarGlyph, type SymbolName } from './icons';
 import { bleibCard } from './bleib-card';
 import { button, element } from './elements';
 
@@ -154,13 +154,5 @@ export function notification(title: string, ...children: HTMLElement[]) {
 }
 
 export function completionNotice(title: string, detail: string) {
-  const message = element('div', '', 'completion-notice done');
-  message.setAttribute('role', 'status');
-  const tick = drawTick();
-  tick.setAttribute('aria-hidden', 'true');
-  const copy = element('div', '', 'cell-copy');
-  copy.append(element('strong', title));
-  if (detail) copy.append(element('p', detail));
-  message.append(tick, copy);
-  return message;
+  return notification(title, ...(detail ? [element('p', detail, 'secondary')] : []));
 }

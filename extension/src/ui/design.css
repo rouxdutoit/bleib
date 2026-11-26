@@ -903,8 +903,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 @media (prefers-reduced-motion: reduce) {
   .owner dialog.chat-sheet, .owner dialog.chat-sheet[open] { scale: 1; }
-  .owner dialog.chat-sheet, .owner dialog.chat-sheet::backdrop {
-    transition: opacity var(--press) var(--ease), background-color var(--press) var(--ease),
+  .owner dialog.chat-sheet {
+    transition: opacity var(--press) var(--ease),
+      display var(--press) allow-discrete, overlay var(--press) allow-discrete !important;
+  }
+  .owner dialog.chat-sheet::backdrop {
+    transition: background-color var(--press) var(--ease),
       display var(--press) allow-discrete, overlay var(--press) allow-discrete !important;
   }
   @starting-style { .owner dialog.chat-sheet[open] { scale: 1; } }
@@ -1236,6 +1240,7 @@ progress { max-inline-size: 100%; accent-color: var(--btn); }
 .owner-nav :is(button, .action) { min-inline-size: 0; justify-content: start; }
 .owner-nav .action { overflow-wrap: anywhere; }
 
+.inline-progress { display: flex; align-items: center; gap: var(--action-gap); min-block-size: var(--target); }
 progress:indeterminate {
   appearance: none;
   inline-size: var(--progress-diameter);
@@ -1527,9 +1532,3 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 .popup-search-results .button-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .surface[data-no-room] { visibility: hidden; }
-.completion-notice {
-  display: flex;
-  align-items: center;
-  gap: var(--row-gap);
-}
-.completion-notice .tick { color: var(--bleib); }

@@ -138,6 +138,7 @@ try {
     await axe(page);
     await page.screenshot({ path: file.replace(/\.png$/u, '-alert.png'), fullPage: true });
     await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
     const toggle = page.getByRole('switch').first();
     assert.equal(await toggle.isChecked(), true);
     await toggle.press('Space');

@@ -7,7 +7,7 @@ import { cardPills } from './ui/bleib-card';
 import { receiptPopover } from './ui/receipt-popover';
 import { aboutMeChip, pill, savedCard, shareCard } from './cards';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
-import { chatPanel as card, status } from './ui/layout';
+import { chatPanel as card, notification, status } from './ui/layout';
 import { copy, language, statusText } from './copy';
 import { TypedDraft } from './typed-draft';
 import { candidateFact } from './detect';
@@ -78,7 +78,8 @@ function initialize(signal: AbortSignal, muted: boolean) {
   }, (editor, text) => quietFill(editor, text, location.href), resting);
 
   function show(message: string, ...buttons: HTMLElement[]) {
-    controls.replaceChildren(status(message), ...buttons);
+    const commands = buttons.length ? [actions(...buttons)] : [];
+    controls.replaceChildren(notification(message, ...commands));
   }
 
   const privacy = draftCheck(signal, language, node => { controls.replaceChildren(node); positionBanner(); }, resting, () => scopeOf(href), request);

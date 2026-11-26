@@ -40,8 +40,8 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     const count = value.kept;
     const left = rows.length - count;
     const text = provider === 'bleib' ? t(`Saved ${count} ${count === 1 ? 'memory' : 'memories'}.`, `${count} ${count === 1 ? 'Erinnerung' : 'Erinnerungen'} gespeichert.`) :
-      t(`Imported ${count} ${count === 1 ? 'memory' : 'memories'} from ${provider}${left ? ` · ${left} left out` : ''}`,
-        `${count} ${count === 1 ? 'Erinnerung' : 'Erinnerungen'} aus ${provider} importiert${left ? ` · ${left} ausgelassen` : ''}`);
+      t(count === 1 ? 'One memory, now yours' : `${count} memories, now yours`,
+        count === 1 ? 'Eine Erinnerung, jetzt bei dir' : `${count} Erinnerungen, jetzt bei dir`);
     const contents = [...selection.keys()].map(index => facts[index]!);
     const details = [];
     if (value.canUndo) {
@@ -53,8 +53,11 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
       });
       details.push(cardPills(imported));
     }
-    if (provider !== 'bleib' && count) details.push(element('p',
-      t('These memories are with you now.', 'Diese Erinnerungen bleiben jetzt bei dir.'), 'secondary'));
+    if (provider !== 'bleib') {
+      const detail = t(`From ${provider} to your bleib${left ? ` · ${left} left out` : ''}`,
+        `Von ${provider} in dein bleib${left ? ` · ${left} ausgelassen` : ''}`);
+      details.push(element('p', detail, 'secondary'));
+    }
     saved.append(notification(text, ...details));
     options.saved(value, contents);
   });
