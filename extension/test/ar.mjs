@@ -10,6 +10,7 @@ async function bundle(name) {
 
 const { inspectDraft, inspectionLimit } = await bundle('draft-secrets');
 const { DraftProvenance } = await bundle('draft-provenance');
+const { rotateFolder, verifiedFolderWrite } = await bundle('folder-backup-files');
 
 const token = 'ghp_' + 'M7K4dfT9nYaqE3bH8Xrv6Q2C5Pnm0uLAZ18s';
 const password = 'mJ3!D53zQ5y#';
@@ -95,4 +96,59 @@ test('draft ranges exclude page changes and generated prefixes while keeping lat
   active.replaceRange(token + ' ' + token, replaced, 0, token.length, '[Removed]', false);
   assert.equal(active.owns(replaced, { start: 10, end: replaced.length }), true);
   assert.equal(active.owns(replaced, { start: 0, end: 9 }), false);
+});
+
+function directoryFixture() {
+  const files = new Map([['other-device.age', Uint8Array.of(10)]]);
+  let failure;
+  const folder = {
+    files: [], vault: 'test-vault', directory: {
+      queryPermission: async () => failure === 'permission' ? 'prompt' : 'granted',
+      removeEntry: async name => { if (!files.delete(name)) throw new DOMException('', 'NotFoundError'); },
+      async getFileHandle(name) {
+        files.set(name, Uint8Array.of());
+        return {
+          getFile: async () => new File([files.get(name)], name),
+          createWritable: async () => ({
+            write: async bytes => {
+              if (failure === 'space') throw new DOMException('', 'QuotaExceededError');
+              files.set(name, failure === 'corrupt' ? Uint8Array.of(1, 2, 4) : bytes.slice());
+            },
+            close: async () => {}, abort: async () => {},
+          }),
+        };
+      },
+    },
+  };
+  return { folder, files, fail: type => { failure = type; } };
+}
+
+test('folder keeps five verified encrypted copies and leaves untracked files alone', async () => {
+  const { folder, files } = directoryFixture();
+  const saved = [];
+  const persist = async next => { saved.push([...next.files]); };
+  for (let revision = 1; revision <= 7; revision++) {
+    assert.equal(await verifiedFolderWrite(folder, Uint8Array.of(1, 2, 3), revision, Date.now(), persist, () => true), true);
+    await rotateFolder(folder, persist);
+  }
+  assert.equal(folder.written.revision, 7);
+  assert.equal(folder.files.length, 5);
+  assert.equal(folder.pending, undefined);
+  assert.equal(files.size, 6);
+  assert.ok(files.has('other-device.age'));
+  assert.deepEqual(saved.at(-1), folder.files);
+});
+
+test('folder permission, quota, and bad read-back leave the last verified version alone', async () => {
+  const { folder, files, fail } = directoryFixture();
+  const save = revision => verifiedFolderWrite(folder, Uint8Array.of(1, 2, 3), revision, Date.now(), async () => {}, () => true);
+  await save(1);
+  for (const [mode, name] of [['permission', 'NotAllowedError'], ['space', 'QuotaExceededError'], ['corrupt', 'Error']]) {
+    fail(mode);
+    await assert.rejects(save(2), { name });
+    assert.equal(folder.written.revision, 1);
+    assert.equal(folder.files.length, 1);
+    assert.equal(files.size, 2);
+  }
+  assert.equal(await verifiedFolderWrite(folder, Uint8Array.of(1, 2, 3), 3, Date.now(), async () => {}, () => false), false);
 });

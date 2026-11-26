@@ -1,4 +1,5 @@
 import { draftExceptions, draftExceptionsKey } from './draft-exceptions';
+import { isBackupAlarm, scheduledBackup, startBackupAlarm } from './folder-backup';
 import { browserCommand } from '../../wallet/src/browser-memory';
 import { runBrowserCore } from '../../wallet/src/browser-route';
 import { UserError } from '../../wallet/src/domain';
@@ -417,10 +418,12 @@ async function openFirstSetup(reason: string) {
 }
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
+  void startBackupAlarm().catch(() => {});
   void openFirstSetup(reason).catch(error => console.error('bleib could not open setup', error));
   void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
 });
 chrome.runtime.onStartup.addListener(() => {
+  void startBackupAlarm().catch(() => {});
   void restoreToolbarAppearance().catch(error => console.error('bleib could not restore its toolbar mark', error));
   void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
 });
@@ -432,6 +435,10 @@ chrome.commands.onCommand.addListener((command, tab) => {
     if (active?.id === undefined || !active.url || !destination(active.url)) return;
     await chrome.tabs.sendMessage(active.id, { action: 'add-shortcut', href: active.url }, { frameId: 0 });
   })().catch(() => {});
+});
+
+if (!FIREFOX) chrome.alarms?.onAlarm.addListener(({ name }) => {
+  if (isBackupAlarm(name)) queue = queue.then(() => scheduledBackup(vault)).catch(() => {});
 });
 
 chrome.permissions.onRemoved.addListener(({ origins }) => {

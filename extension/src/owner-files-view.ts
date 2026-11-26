@@ -1,3 +1,4 @@
+import { automaticBackupControl } from './folder-backup-view';
 import { sharingDefaults } from './memory-review';
 import { words } from './memory-library-copy';
 import { unlockMethods } from './owner-unlock-settings';
@@ -199,7 +200,7 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, vau
   const backup = settingsRow(copy.backupLabel, 'backup', element('p', copy.backupExplain, 'secondary recovery-explanation'),
     actions(exportButton(view, 'backup', copy.backup, copy.backupDone, vault),
       ...(desktop ? [doneAction(view, copy.recovery, copy.reviewed, () => ownerMessage({ action: 'show-kit' }))] : [recoveryControl(view, vault)])),
-    ...(vault ? [backupReminder(view, vault.backupAt)] : []),
+    ...(vault ? [backupReminder(view, vault.backupAt), ...automaticBackupControl(view, vault)] : []),
     element('h3', copy.restore), element('p', desktop ? copy.restoreExplain : vaultCopy(view.language).restoreHelp, 'secondary recovery-explanation'));
   const file = settingsRow(copy.exportLabel, 'export', element('p', copy.exportExplain, 'secondary'),
     actions(exportButton(view, 'export-all', copy.exportAll, copy.exported, vault)));

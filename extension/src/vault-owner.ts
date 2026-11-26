@@ -1,3 +1,4 @@
+import { configureFolder, folderStatus, stopFolderBackup } from './folder-backup';
 import { backupLimit } from '../../wallet/src/backup';
 import { UserError } from '../../wallet/src/domain';
 import { ownerCommand, runOwnerCore } from '../../wallet/src/owner-core';
@@ -176,6 +177,16 @@ export class VaultOwner {
 
   private async route(message: Record<string, unknown>, caller: string): Promise<Reply> {
     switch (message.action) {
+      case 'vault-folder-status': return ok(await folderStatus());
+      case 'vault-folder-stop':
+        await this.unlockedRoot();
+        await stopFolderBackup();
+        return ok();
+      case 'vault-folder-configure': {
+        const root = await this.unlockedRoot();
+        await this.verifyOwner(root, message, caller, true);
+        return await configureFolder(this.vault, message.token) ? ok() : reply('folder_backup_failed');
+      }
       case 'vault-status': return ok(await this.vault.status());
       case 'vault-create':
         await memoryStorage.remove(backupKey);
@@ -225,6 +236,7 @@ export class VaultOwner {
           return reply('invalid');
         }
         await this.vault.eraseWithPasskey(root, this.signedProof(root, message, caller));
+        await stopFolderBackup();
         await memoryStorage.remove(backupKey);
         return ok();
       }
@@ -268,6 +280,7 @@ export class VaultOwner {
     const value = await runOwnerCore(wallet, cmd, { paginate: true });
     if (cmd.action === 'delete-all') {
       await memoryStorage.remove(backupKey);
+      await stopFolderBackup();
       await this.vault.resetRecovery();
     }
     return ok(value);
