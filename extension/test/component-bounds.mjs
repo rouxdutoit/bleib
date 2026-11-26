@@ -17,6 +17,7 @@ export function componentBounds(surface = document.body) {
   for (const icon of [...surface.querySelectorAll('svg, img.provider-icon')].filter(live)) {
     const box = icon.getBoundingClientRect();
     const token = icon.matches('.brand-lockup') ? '--brand-lockup-width' :
+      icon.matches('.chat-ask > .brand-mark') ? '--chat-ask-mark' :
       icon.matches('.pill-remove .button-icon') ? '--bleib-card-remove-symbol' :
       icon.matches('.button-icon') ? '--button-icon-size' :
       icon.matches('.composer-send svg') ? '--composer-icon' :
@@ -42,6 +43,19 @@ export function componentBounds(surface = document.body) {
     const frame = box.getBoundingClientRect();
     for (const child of [...box.children].filter(live)) {
       if (outside(child.getBoundingClientRect(), frame)) issues.push(`${label(child)} overflows ${label(box)}`);
+    }
+  }
+  const asks = [...(surface.matches('.chat-ask') ? [surface] : []), ...surface.querySelectorAll('.chat-ask')];
+  for (const row of asks.filter(live)) {
+    const frame = row.getBoundingClientRect();
+    const anchored = row.closest('[data-composer-attached]');
+    const limit = anchored && parseFloat(getComputedStyle(anchored).getPropertyValue('--composer-width'));
+    const mark = row.querySelector(':scope > svg.brand-mark');
+    if (frame.height > 44 || (limit && frame.width > limit + 0.5) ||
+        row.getAttribute('role') !== 'group' || !row.getAttribute('aria-label') || mark?.getBoundingClientRect().width !== 16 ||
+        row.querySelector('.receipt-popover, .composer-control, .menu-trigger') ||
+        [...row.querySelectorAll(':scope > button')].some(button => outside(button.getBoundingClientRect(), frame))) {
+      issues.push('compact chat ask must stay within 44 px and the composer width, with no receipt in the row');
     }
   }
   if (surface.matches('body.popup')) {

@@ -4,12 +4,16 @@ export const fixturePaths = {
   gemini: { chat: '/gemini/app', memory: '/gemini/saved-info' },
 };
 
+const upward = 'M12 19V5m-6 6 6-6 6 6';
+const send = (type, right = false) => `<button id="provider-send" type="${type}" aria-label="Send" disabled>
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path d="${right ? 'm4 4 16 8-16 8 3-8-3-8Zm3 8h13' : upward}"/></svg></button>`;
 const chat = {
   chatgpt: `<form data-type="unified-composer">
-<div id="prompt-textarea" class="ProseMirror" contenteditable="true" role="textbox" aria-label="Message"><p><br></p></div><button id="provider-send" type="submit" aria-label="Send"><span aria-hidden="true">↑</span></button></form>`,
+<div id="prompt-textarea" class="ProseMirror" contenteditable="true" role="textbox" aria-label="Message" data-placeholder="Ask anything"><p><br></p></div>${send('submit')}</form>`,
   claude: `<fieldset aria-label="Draft">
-<div class="tiptap ProseMirror" contenteditable="true" role="textbox" aria-label="Message"><p><br></p></div><button id="provider-send" type="button" aria-label="Send"><span aria-hidden="true">↑</span></button></fieldset>`,
-  gemini: `<rich-textarea><div class="ql-editor" contenteditable="true" role="textbox" aria-label="Message"><p><br></p></div><button id="provider-send" type="button" aria-label="Send"><span aria-hidden="true">→</span></button></rich-textarea>`,
+<div class="tiptap ProseMirror" contenteditable="true" role="textbox" aria-label="Message" data-placeholder="Write a message"><p><br></p></div>${send('button')}</fieldset>`,
+  gemini: `<rich-textarea><div class="ql-editor" contenteditable="true" role="textbox" aria-label="Message" data-placeholder="Ask Gemini"><p><br></p></div>${send('button', true)}</rich-textarea>`,
 };
 const memories = {
   chatgpt: `<dialog open aria-label="Memory settings"><h2>Saved memories</h2>
@@ -64,12 +68,23 @@ dialog[open]{position:fixed;inset:56px auto auto 24px;max-height:80vh;overflow:a
 .history p{max-width:85%;margin:0 0 24px}
 .history .user-message{margin-left:auto;width:max-content;border-radius:18px;background:var(--bubble);padding:12px 18px}
 .composer-dock{position:fixed;bottom:20px;left:50%;translate:-50%;width:min(var(--column),calc(100% - 32px));display:grid;gap:4px}
-.claude{--column:736px} .gemini{--column:760px}
-.composer-dock :is(form,fieldset,rich-textarea){min-width:0;margin:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px;padding:12px;border:1px solid var(--line);border-radius:20px;background:var(--panel)}
-.composer-dock :is([contenteditable],textarea){display:block;min-height:48px;max-height:35vh;overflow:auto;overflow-wrap:anywhere;padding:4px;outline-offset:2px}
+.chatgpt{--composer-radius:24px;--send-size:36px}
+.claude{--column:736px;--composer-radius:18px;--send-size:34px;--send-fill:#a34e39;--send-ink:white}
+.gemini{--column:760px;--composer-radius:28px;--send-size:40px;--send-fill:#d9e6fc;--send-ink:#192d4d}
+@media(prefers-color-scheme:dark){
+  .claude{--send-fill:#b96049}
+  .gemini{--send-fill:#a9c6f4;--send-ink:#11243e}
+}
+.composer-dock :is(form,fieldset,rich-textarea){min-width:0;margin:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--composer-radius,20px);background:var(--panel)}
+.composer-dock :is([contenteditable],textarea){display:block;position:relative;min-height:40px;max-height:35vh;overflow:auto;overflow-wrap:anywhere;padding:6px;outline-offset:2px;font:inherit}
 .composer-dock [contenteditable] p{margin:0}
+.composer-dock [contenteditable][data-empty]::before{content:attr(data-placeholder);color:var(--ink);opacity:.65;position:absolute;pointer-events:none}
 .composer-dock textarea{field-sizing:content}
-.composer-dock button{font:20px/1 system-ui;display:grid;place-items:center;inline-size:36px;block-size:36px;border:0;border-radius:50%;background:var(--ink);color:var(--panel);cursor:pointer}
+.composer-dock #provider-send{display:grid;place-items:center;inline-size:var(--send-size,36px);block-size:var(--send-size,36px);border:0;border-radius:50%;padding:0;background:var(--send-fill,var(--ink));color:var(--send-ink,var(--panel));cursor:pointer}
+.claude #provider-send{border-radius:10px}
+.composer-dock #provider-send:disabled{color:var(--ink);background:var(--bubble);opacity:.62;cursor:default}
+#provider-send svg{inline-size:20px;block-size:20px;pointer-events:none}
+.gemini #provider-send svg{inline-size:22px;block-size:22px}
 @media(max-height:380px){.composer-dock{bottom:8px}}
 </style></head>
 <body><main class="${isChat ? 'conversation ' + site : ''}" ${url.searchParams.has('unknownAccount') ? '' : url.searchParams.has('freshRecipient') ? 'data-fixture-recipient="account-b"' : 'data-fixture-recipient="account-a"'} data-provider-memory="${url.searchParams.has('memoryOff') ? 'off' : 'on'}">${title}${isChat
@@ -90,9 +105,18 @@ document.addEventListener('click', event => {
   }
   window.events.push({ type: 'user-send' });
 });
+function paintSend(editor) {
+  const value = editor.value ?? editor.innerText;
+  const empty = !value.trim();
+  editor.toggleAttribute('data-empty', empty);
+  const send = editor.parentElement.querySelector('#provider-send');
+  if (send) send.disabled = empty;
+}
+document.querySelectorAll('.composer-dock [role="textbox"]').forEach(paintSend);
 document.addEventListener('input', event => {
-  if (event.target.matches('[contenteditable], textarea'))
-    window.events.push({ type: event.type, value: event.target.value ?? event.target.innerText });
+  if (!event.target.matches('[contenteditable], textarea')) return;
+  paintSend(event.target);
+  window.events.push({ type: event.type, value: event.target.value ?? event.target.innerText });
 });
 document.addEventListener('submit', event => { event.preventDefault(); window.events.push({ type: 'submit' }); });
 </script></main></body></html>`;

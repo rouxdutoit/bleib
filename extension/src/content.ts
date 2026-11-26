@@ -1,13 +1,14 @@
+import { askButton, chatAsk } from './ui/chat-ask';
 import { draftCheck, isSendControl } from './draft-check-view';
 import { inspectDraft } from './draft-secrets';
 import { writeInScope } from './composer-release';
 import { currentRecipient, matchesChat, observeAccount, type ChatScope } from './chat-scope';
 import { chatShadow } from './ui/shadow';
-import { composerAnchor, composerFrame, placeComposerChip, guideOutline, leaveRoomForAsk } from './ui/position';
+import { composerAnchor, composerFrame, guideOutline, leaveRoomForAsk } from './ui/position';
 import { chatTells } from './ui/chat-tells';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { receiptPopover } from './ui/receipt-popover';
-import { aboutMeChip, pill, savedCard, shareCard } from './cards';
+import { pill, savedCard, shareCard } from './cards';
 import { complete, completeButton } from './ui/button-state';
 import { chatPanel as card, notification, status } from './ui/layout';
 import { copy, language, statusText } from './copy';
@@ -52,15 +53,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const controls = element('aside', '', 'surface quiet');
   controls.lang = language;
   controls.setAttribute('aria-label', copy.pageLabel);
-  const composerControl = element('div', '', 'composer-control');
-  composerControl.lang = language;
-  composerControl.hidden = true;
   const outline = guideOutline();
   const anchor = composerAnchor(controls);
   const badge = () => { void send({ action: 'chat-tell-badge' }); };
   const tells = chatTells(label('bleib notifications', 'bleib-Mitteilungen'), signal, badge);
   tells.region.lang = language;
-  shadow.append(anchor.proxy, controls, composerControl, outline, tells.region);
+  shadow.append(anchor.proxy, controls, outline, tells.region);
   document.documentElement.append(host);
   host.showPopover?.();
   let typed = new TypedDraft();
@@ -168,15 +166,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   function positionBanner() {
     const frame = page.state === 'chat' && controls.querySelector('.chat-card') ? composerFrame(page.editor) : undefined;
     anchor.place(frame);
-    positionChip();
-  }
-
-  function positionChip() {
     const ask = controls.hasAttribute('data-composer-attached') && !controls.hasAttribute('data-no-room')
       ? controls.querySelector<HTMLElement>(':scope > .chat-card') ?? undefined : undefined;
-    const editor = insertion && draft(insertion.editor).startsWith(insertion.prefix) ? insertion.editor : undefined;
-    placeComposerChip(composerControl, shadow, editor, ask);
-    leaveRoomForAsk(tells.region, ask, editor && !ask ? composerControl : undefined);
+    leaveRoomForAsk(tells.region, ask);
   }
 
   function sameDraft(editor: HTMLElement, original: string, at: string) {
@@ -384,9 +376,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const firstMessage = result.first ? language === 'de'
       ? `${providers[site].name} weiß jetzt genau genug.`
       : `${providers[site].name} knows just enough. Nothing more.` : undefined;
-    const offer = shareCard(pills, Boolean(result.first), providers[site].name, {
-      canIntroduce: stableAccount(recipient), hasInsertion: filled,
-    }, async (include, mode) => {
+    const offer = shareCard(pills, Boolean(result.first), providers[site].name, stableAccount(recipient) && !filled,
+      async (include, mode) => {
       const outcome = await release(include, mode);
       if (!outcome) return;
       if (outcome.state === 'approval_required' && outcome.grant_request_id) {
@@ -395,17 +386,17 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
           if (!matches()) return;
           const remove = insertChoice(editor, expected, reply, include, recipient);
           if (!remove) return;
-          controls.replaceChildren(offer.card);
-          offer.done({ remove, firstMessage, receipt: reply.receipt_id ? receiptAction(reply.receipt_id, site) : undefined });
+          offer.done({ remove, firstMessage,
+            receipt: reply.receipt_id ? receiptAction(reply.receipt_id, site) : undefined,
+            continued: tour.practice() ? tour.continued() : undefined });
           offer.focusResult();
-          if (tour.practice()) offer.card.append(actions(tour.continued()));
         }, dismiss);
         return;
       }
       const remove = insertChoice(editor, expected, outcome, include, recipient);
       if (!remove) return;
-      if (tour.practice()) offer.card.append(actions(tour.continued()));
-      return { remove, firstMessage, receipt: outcome.receipt_id ? receiptAction(outcome.receipt_id, site) : undefined };
+      return { remove, firstMessage, receipt: outcome.receipt_id ? receiptAction(outcome.receipt_id, site) : undefined,
+        continued: tour.practice() ? tour.continued() : undefined };
     }, index => {
       const removed = pills.find(item => item.index === index);
       if (removed) rememberDismissal([keyOf(removed)]);
@@ -415,6 +406,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       shortcutAdd = undefined;
       dismissOffer = undefined;
       activeOffer = undefined;
+      controls.replaceChildren();
       tells.show(node);
       positionControls();
     });
@@ -441,9 +433,15 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       complete(check);
       insert(result);
     });
-    controls.replaceChildren(card(copy.reviewNeeded, actions(
-      button(copy.request, async () => { await request('approval', { id }); }), check, button(copy.notNow, dismiss))));
-    controls.querySelector<HTMLButtonElement>('button')?.focus();
+    const ask = chatAsk(copy.reviewNeeded, copy.notNow, dismiss, true);
+    const review = askButton(copy.request, async () => { await request('approval', { id }); }, true);
+    check.classList.remove('primary');
+    check.classList.add('chat-ask-button', 'plain');
+    ask.info.append(check);
+    ask.addAction(review);
+    controls.replaceChildren(ask.row);
+    positionBanner();
+    review.focus({ preventScroll: true });
   }
 
   function insertChoice(editor: HTMLElement, original: string, result: Reply, indices: number[], recipient: string | undefined, automatic = false) {
@@ -485,18 +483,18 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const parts = result.content.startsWith(copy.aboutMe + ': ') ? result.content.slice(copy.aboutMe.length + 2).split(' · ') : [];
     const newParts: InsertedPart[] = parts.length === indices.length ? parts.map(text => ({ text })) : [];
     const selectable = (!previous || previous.parts) && newParts.length;
-    const added = showChip(editor, prefix, tickets, result.receipt_id, selectable ? [...(previous?.parts ?? []), ...newParts] : undefined);
+    const added = trackInsertion(editor, prefix, tickets, selectable ? [...(previous?.parts ?? []), ...newParts] : undefined);
     return (index: number) => {
       const part = newParts[indices.indexOf(index)];
       return part ? removeInserted(added, part) : false;
     };
   }
 
-  function receiptAction(id: string, site: keyof typeof providers, compact = false) {
+  function receiptAction(id: string, site: keyof typeof providers) {
     const t = (en: string, de: string) => language === 'de' ? de : en;
     const provider = providers[site].name;
     return receiptPopover({
-      button: compact ? t('Receipt', 'Beleg') : t('View receipt', 'Beleg ansehen'),
+      button: t('View receipt', 'Beleg ansehen'),
       title: t('Added for ' + provider, 'Für ' + provider + ' hinzugefügt'),
       loading: t('Opening receipt…', 'Beleg wird geöffnet …'),
       unavailable: t('Open Activity to see this receipt.', 'Öffne deine Aktivitäten, um den Beleg zu sehen.'),
@@ -518,12 +516,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     }, true);
   }
 
-  function showChip(editor: HTMLElement, prefix: string, tickets: string[], receipt?: string, parts?: InsertedPart[]) {
+  function trackInsertion(editor: HTMLElement, prefix: string, tickets: string[], parts?: InsertedPart[]) {
     const added: Insertion = { editor, prefix, tickets, parts };
     insertion = added;
-    const site = destination(href)?.site;
-    composerControl.replaceChildren(aboutMeChip(() => { removeInserted(added); }, receipt && site ? receiptAction(receipt, site, true) : undefined));
-    positionChip();
     return added;
   }
 
@@ -545,7 +540,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (!rest.length) {
       for (const ticket of tickets) void request('undo-add', { ticket });
       insertion = undefined;
-      positionChip();
       resting();
       tells.show(notification(copy.draftRemoved));
     } else {
@@ -561,7 +555,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         event instanceof InputEvent && event.isComposing) return;
     if (tour.blocking()) { void tour.paint(); return; }
     shortcutDraft = undefined;
-    if (insertion) positionChip();
     if (awaitingDraft) resting();
     if (!event.isTrusted) return;
     clearTimeout(timer);
@@ -613,8 +606,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     filled = ok;
     if (ok) {
       void request('composer-inserted', { writeTicket: message.writeTicket });
-      showChip(editor, prefix, [], write.receipt_id);
+      const added = trackInsertion(editor, prefix, []);
+      const detail = pill('', undefined, { text: copy.aboutMe, symbol: 'badge' });
+      pillRemove(detail, copy.removeDraft, () => { removeInserted(added); });
+      const site = destination(href)?.site;
       controls.replaceChildren();
+      tells.show(card(copy.added, cardPills(detail), ...(write.receipt_id && site ? [receiptAction(write.receipt_id, site)] : [])));
     }
     return ok;
   }
@@ -660,7 +657,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (event.key === 'Escape' && controls.querySelector('.save-offer')) { dismissSave(page.editor); return; }
     if (event.altKey && event.shiftKey && event.key === 'ArrowDown' && (dismissOffer || privacy.visible()) && !controls.hasAttribute('data-no-room')) {
       event.preventDefault();
-      const action = controls.querySelector<HTMLButtonElement>('.draft-warning-actions .primary, .draft-warning .pill-remove') ??
+      const action = controls.querySelector<HTMLButtonElement>('.chat-ask .primary') ??
         controls.querySelector<HTMLButtonElement>('button:not([hidden]):not(:disabled)');
       action?.focus({ preventScroll: true });
       return;

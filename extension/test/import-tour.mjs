@@ -184,19 +184,11 @@ async function firstAdd(owner, ai, locale) {
   await byName(ai, t('Show what bleib can add', 'Zeig, was bleib hinzufügen kann')).click();
   const add = byName(ai, t('Add', 'Hinzufügen')).or(byName(ai, t('Add just this once', 'Einmal hinzufügen')));
   await add.waitFor();
-  const exact = ai.locator('aside .share-exact:visible');
-  const preview = await exact.count() ? await exact.textContent() : null;
-  const more = byName(ai, t('More sharing options', 'Mehr Optionen zum Teilen'));
-  if (await more.isVisible()) {
-    assert.equal(await byName(ai, t('Always add', 'Immer hinzufügen')).isVisible(), false);
-    await more.press('ArrowDown');
-    await ai.getByRole('menuitem').press('Enter');
-    await byName(ai, t('Always add', 'Immer hinzufügen')).waitFor();
-    assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, 0);
-    await capture(ai, locale, 'ap-first-automatic', 'aside > .chat-card', 'providers');
-    await byName(ai, t('Cancel', 'Abbrechen')).click();
-    assert.equal(await more.evaluate(node => node.getRootNode().activeElement === node), true);
-  }
+  const ask = ai.locator('aside > [data-first-share]');
+  await ask.waitFor();
+  assert.equal(await byName(ai, t('Always add', 'Immer hinzufügen')).count(), 0);
+  assert.equal(await ask.locator('.receipt-popover, .menu-trigger').count(), 0);
+  await expectComposerAsk(ai, 'aside > [data-first-share]');
   await capture(ai, locale, 'ap-first-add', 'aside > .chat-card', 'providers');
   assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, 0);
   await add.click();
@@ -204,7 +196,6 @@ async function firstAdd(owner, ai, locale) {
   const receipts = await command(owner, { action: 'verify-receipts' });
   assert.equal(receipts.value.count, 1);
   assert.match(await ai.getByRole('textbox', { name: 'Message' }).textContent(), /About me|Über mich/u);
-  if (preview) assert.equal((await ai.getByRole('textbox', { name: 'Message' }).innerText()).split('\n')[0], preview);
   assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
   const continued = byName(ai, t('Continue tour', 'Tour fortsetzen'));
   await continued.focus();
@@ -661,11 +652,10 @@ async function draftGuard(ai, editor, prefix) {
   assert.ok(await editor.evaluate(node => document.activeElement === node));
   const notice = ai.locator('aside:not(.chat-tells) > .chat-card');
   assert.equal(await notice.locator('.primary').count(), 1);
-  const keep = byName(ai, t('Keep in draft', 'Im Entwurf lassen'));
-  const more = byName(ai, t('More privacy actions', 'Weitere Datenschutzaktionen'));
+  const keep = byName(ai, t('Send anyway', 'Trotzdem senden'));
   assert.ok((await keep.boundingBox()).x <= (await replace.boundingBox()).x ||
     (await keep.boundingBox()).y < (await replace.boundingBox()).y);
-  assert.equal(await notice.locator('.bleib-card-mark').count(), 1);
+  assert.equal(await notice.locator(':scope > .brand-mark').count(), 1);
   const card = await notice.boundingBox();
   const send = await ai.locator('#provider-send').boundingBox();
   const disjoint = (a, b) => a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height;
@@ -687,8 +677,7 @@ async function draftGuard(ai, editor, prefix) {
   await editor.press('End');
   await ai.locator('#provider-send').focus();
   await warning.waitFor();
-  await more.press('ArrowDown');
-  const exception = ai.getByRole('menuitem', { name: t('Not a secret', 'Nicht geheim'), exact: true });
+  const exception = byName(ai, t('Not a secret', 'Nicht geheim'));
   await exception.waitFor();
   await exception.press('Enter');
   await warning.waitFor({ state: 'detached' });
@@ -745,6 +734,9 @@ async function dailyMoments(owner, locale) {
     await ai.goto(origin + fixturePaths[site].chat + '?memoryOff=1');
     const editor = ai.getByRole('textbox', { name: 'Message' });
     const before = (await command(owner, { action: 'verify-receipts' })).value.count;
+    const sendControl = ai.locator('#provider-send');
+    assert.equal(await sendControl.isDisabled(), true);
+    assert.equal(await sendControl.locator('svg[aria-hidden="true"]').count(), 1);
     await ai.bringToFront();
     await ai.locator('aside > button').waitFor();
     if (axDaily === '12') {
@@ -802,6 +794,9 @@ async function dailyMoments(owner, locale) {
     assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, before);
     const id = `${locale}-${color}-${site}-${width}`;
     await expectComposerAsk(ai, 'aside:not(.chat-tells) > .chat-card');
+    assert.equal(await sendControl.isEnabled(), true);
+    assert.equal(await card.locator('.receipt-popover, .menu-trigger').count(), 0);
+    if (width !== 360) await checkDesktopDesign(ai, id + ' compact chat ask', '.chat-add');
     await expectSeparateChatOverlays(ai);
     if (width === 1280 && !axDaily) {
       await editor.evaluate(node => { node.style.minHeight = 'calc(5lh + 8px)'; });
@@ -812,7 +807,10 @@ async function dailyMoments(owner, locale) {
       await editor.evaluate(node => node.style.removeProperty('min-height'));
     }
     await ai.screenshot({ path: join(output, 'moments', id + '-offer.png') });
-    await add.click();
+    if (width === 360) {
+      await editor.press('Alt+Shift+ArrowDown');
+      await ai.keyboard.press('Enter');
+    } else await add.click();
     await ai.getByRole('heading', { name: t('Added', 'Hinzugefügt'), exact: true }).waitFor();
     const tell = await ai.locator('.chat-tells > .chat-card').boundingBox();
     assert.ok(tell.y < composition.y && width - (tell.x + tell.width) <= 16, 'Confirmation appears at the top right');
@@ -849,8 +847,8 @@ async function dailyMoments(owner, locale) {
       await ai.screenshot({ path: join(output, 'moments', id + '-receipt-exact.png') });
       await peek.locator('summary').press('Escape');
       assert.ok(await view.evaluate(node => node.getRootNode().activeElement === node));
-      await byName(ai, t('Receipt', 'Beleg')).click();
-      const chip = ai.getByRole('dialog', { name: t('Receipt', 'Beleg'), exact: true });
+      await view.click();
+      const chip = peek;
       const [activity] = await Promise.all([context.waitForEvent('page'), chip.getByRole('button', { name: t('Open Activity', 'Aktivitäten öffnen') }).click()]);
       await activity.waitForURL(/#receipt\/[0-9a-f-]{36}$/u);
       await activity.emulateMedia({ colorScheme: color });
@@ -866,19 +864,17 @@ async function dailyMoments(owner, locale) {
       const sample = 'ghp_' + createHash('sha256').update(id + ' overlap fixture').digest('hex').slice(0, 36);
       await editor.press('End');
       await ai.keyboard.insertText(' ' + sample);
-      const combined = ai.locator('.draft-warning > .composer-control');
-      await combined.waitFor();
-      await expectComposerAsk(ai, '.draft-warning');
+      const warning = ai.locator('.draft-warning.chat-ask');
+      await warning.waitFor();
+      await expectComposerAsk(ai, '.draft-warning.chat-ask');
       await expectSeparateChatOverlays(ai);
-      const header = await ai.locator('.draft-warning > h2').boundingBox();
-      const menu = await ai.locator('.draft-warning-more .menu-trigger').boundingBox();
-      assert.ok(header.y < menu.y + menu.height && menu.y < header.y + header.height, 'The optional action stays in the card header');
-      await ai.screenshot({ path: join(output, 'moments', id + '-chip-and-ask.png') });
+      assert.equal(await ai.locator('.composer-control, .chat-ask .receipt-popover, .chat-ask .menu-trigger').count(), 0);
+      await ai.screenshot({ path: join(output, 'moments', id + '-insert-and-ask.png') });
       for (let step = 0; step <= sample.length; step++) await editor.press('Backspace');
-      await combined.waitFor({ state: 'detached' });
+      await warning.waitFor({ state: 'detached' });
       assert.equal(await editor.innerText(), original);
     }
-    const addedPills = ai.locator('.share-completion .pill-remove');
+    const addedPills = ai.locator('.chat-tells .pill-remove');
     const originalText = await editor.innerText();
     assert.equal(await addedPills.count(), 2);
     await addedPills.first().click();

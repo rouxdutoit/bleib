@@ -66,7 +66,6 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--search-width` | `30rem` |
 | `--sheet-width` | `32rem` |
 | `--floating-width` | `23rem` |
-| `--draft-warning-width` | `calc(var(--floating-width) + var(--space-16))` |
 | `--popup-width` | `21.5rem` |
 | `--popup-max-height` | `35rem` |
 | `--window-width` | `78rem` |
@@ -162,6 +161,13 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--tick-lag` | `120ms` |
 | `--chat-sheet-motion` | `280ms` |
 | `--notification-time` | `6000ms` |
+| `--chat-ask-height` | `var(--space-10)` |
+| `--chat-ask-button-height` | `calc(var(--space-6) + var(--space-1))` |
+| `--chat-ask-mark` | `var(--space-4)` |
+| `--chat-ask-fill` | `var(--cell)` |
+| `--chat-ask-radius` | `var(--radius-group)` |
+| `--chat-ask-inset` | `var(--space-1)` |
+| `--chat-ask-gap` | `var(--space-1)` |
 | `--chat-anchor-gap` | `var(--space-2)` |
 | `--chat-tell-inset` | `var(--space-3)` |
 | `--typeahead-time` | `500ms` |

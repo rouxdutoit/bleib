@@ -69,7 +69,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         probe.style.paddingTop = value;
         spacing.add(style.paddingTop);
       }
-      if (/^--(?:target|row-height|menu-item-height|button-height|composer-send|bleib-card-remove$|memory-(?:search|row)-height)/u.test(name)) {
+      if (/^--(?:target|row-height|menu-item-height|button-height|chat-ask-button-height|composer-send|bleib-card-remove$|memory-(?:search|row)-height)/u.test(name)) {
         probe.style.width = value;
         measures.add(parseFloat(style.width));
       }
@@ -132,6 +132,13 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
             Math.min(pill.offsetWidth, pill.offsetHeight) < pixels('target-accessory')) {
           found(control, 'pill undo must use its website glyph and a full pill hit target');
         }
+        return;
+      }
+      if (control.matches('.chat-ask-button, .chat-ask-dismiss')) {
+        buttonStyle.style.minBlockSize = 'var(--chat-ask-button-height)';
+        if (style.minBlockSize !== reference.minBlockSize || style.backdropFilter !== 'none') found(control, 'chat ask must use its compact action size');
+        if (control.matches('.chat-ask-dismiss') && !control.getAttribute('aria-label')) found(control, 'chat ask dismissal needs an accessible name');
+        buttonStyle.style.minBlockSize = 'var(--button-height)';
         return;
       }
       const compact = control.matches('.close, .import-remove, .search-clear, .memory-add, .detail-back');
@@ -199,7 +206,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
           found(node, 'switch must use the native library 36 × 16 px desktop control and site styling');
         }
       }
-      if (node.matches('.chat-card, .notification')) {
+      if (node.matches('.chat-card:not(.chat-ask), .notification')) {
         const title = node.querySelector(':scope > .chat-title');
         const tile = title?.querySelector(':scope > .bleib-card-mark');
         const headline = title && getComputedStyle(title);

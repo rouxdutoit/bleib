@@ -4,7 +4,7 @@ import { selectionList, splitView } from './split-view';
 import { actions, button, element, iconButton, link, quietButton } from './elements';
 import { complete, completeButton } from './button-state';
 import { confirmEditedMemory, showChatSheet, showDialog } from './dialog';
-import { providerGlyph } from './provider-glyph';
+import { askButton, chatAsk } from './chat-ask';
 import { chatComposer } from './chat-composer';
 import { filePicker } from './file-picker';
 import { alert, editablePill, field, inlineProgress, input, password, progress, radioGroup, searchField, categoryPill, select, symbolPill } from './forms';
@@ -157,9 +157,12 @@ function displayStates() {
   pillRemove(detail, text('Undo', 'Rückgängig'), () => { detail.closest('li')?.remove(); });
   const banner = chatPanel(text('Saved to bleib', 'In bleib gespeichert'), cardPills(detail));
   banner.classList.add('notification');
-  const recipient = chatPanel(text('Only these details go into this ChatGPT draft.', 'Nur diese Angaben kommen in deinen Entwurf bei ChatGPT.'));
-  recipient.classList.add('share-consent');
-  recipient.querySelector('h2')?.append(providerGlyph('ChatGPT'));
+  const ask = chatAsk(text('Add to your message?', 'Zum Entwurf hinzufügen?'), text('Not now', 'Jetzt nicht'),
+    () => { ask.row.hidden = true; });
+  const example = symbolPill(text('Aisle seat', 'Gangplatz'), 'flight');
+  pillRemove(example, text('Remove aisle seat', 'Gangplatz entfernen'), () => { example.closest('li')?.remove(); });
+  ask.info.append(cardPills(example));
+  ask.addAction(askButton(text('Add', 'Hinzufügen'), () => { ask.row.hidden = true; }, true));
   const receipt = receiptPopover({
     button: text('View receipt', 'Beleg ansehen'), title: text('Added for ChatGPT', 'Für ChatGPT hinzugefügt'),
     loading: text('Opening receipt…', 'Beleg wird geöffnet …'),
@@ -185,7 +188,7 @@ function displayStates() {
   });
   const learned = chatPanel(text('Make it a working rule?', 'Als Arbeitsregel merken?'),
     cardPills(editablePill(text('Use plain words.', 'Schreib verständlich.'), text('Suggested rule', 'Vorgeschlagene Regel'), 180)));
-  return [toolbar, backDemo, appCommand, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), banner, learned, recipient, receipt, pair,
+  return [toolbar, backDemo, appCommand, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), banner, learned, ask.row, receipt, pair,
     emptyState(text('No matching memories.', 'Keine passenden Erinnerungen.')),
     inlineProgress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
   ];

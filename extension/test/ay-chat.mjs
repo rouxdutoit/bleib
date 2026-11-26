@@ -11,22 +11,21 @@ export async function expectComposerAsk(page, selector) {
     const send = document.querySelector('#provider-send').getBoundingClientRect();
     const ask = card.getBoundingClientRect();
     return { gap: box.top - ask.bottom, alignment: box.left - ask.left, width: ask.width - box.width,
-      sendClear: ask.bottom <= send.top };
+      sendClear: ask.bottom <= send.top, height: ask.height, compact: card.matches('.chat-ask') };
   });
   assert.equal(round(bounds.gap), 8, JSON.stringify(bounds));
   assert.equal(Math.abs(round(bounds.alignment)), 0);
   assert.ok(bounds.sendClear && bounds.width <= 0, JSON.stringify(bounds));
+  if (bounds.compact) assert.ok(bounds.height >= 36 && bounds.height <= 44, JSON.stringify(bounds));
 }
 
 export async function expectSeparateChatOverlays(page) {
   const issues = await page.locator('aside.surface:not(.chat-tells)').evaluate(controls => {
     const root = controls.getRootNode();
-    const boxes = [...root.querySelectorAll('aside.surface > .chat-card, .composer-control, .chat-receipt-tell:popover-open')]
+    const boxes = [...root.querySelectorAll('aside.surface > .chat-card, .chat-receipt-tell:popover-open')]
       .filter(node => node.checkVisibility({ visibilityProperty: true }));
     return boxes.flatMap((node, i) => boxes.slice(i + 1).flatMap(other => {
       const a = node.getBoundingClientRect(), b = other.getBoundingClientRect();
-      if (node.contains(other)) return b.left >= a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom
-        ? [] : ['The About me row extends beyond the card'];
       return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
         ? [`${node.className} intersects ${other.className}`] : [];
     }));

@@ -511,19 +511,12 @@ async function shareOffer(t, locale, color) {
   await editor.pressSequentially(task);
   await expectPillsAfterRender(chat, t, locale);
   const card = chat.locator('aside > .chat-card');
-  if (color === 'light') {
-    await card.locator('h2[aria-description]').waitFor();
-    assert.equal(await card.locator('h2').getAttribute('aria-description'), t.private);
-    assert.match(await card.locator('.share-exact:visible').textContent(), /^(About me|Über mich):/u);
-  } else assert.equal(await card.locator('.share-exact:visible').count(), 0);
-  assert.ok(await card.evaluate(node => {
-    const reference = document.createElement('span');
-    reference.style.backgroundColor = 'var(--bleib-card-fill)';
-    node.append(reference);
-    const matches = getComputedStyle(node).backgroundColor === getComputedStyle(reference).backgroundColor;
-    reference.remove();
-    return matches && node.dataset.ui === 'bleib-card';
-  }));
+  await card.waitFor();
+  assert.equal(await card.getAttribute('data-ui'), 'chat-ask');
+  assert.equal(await card.getAttribute('role'), 'group');
+  assert.equal(await card.locator('.receipt-popover, .menu-trigger').count(), 0);
+  assert.ok(await card.locator('.pill[title]').count());
+  assert.ok((await card.boundingBox()).height <= 44);
   assert.equal(await editor.innerText(), task);
   assert.equal((await daemon.wallet.receipts()).length, before);
   await axe(chat, 'share offer', 360, color, 'aside');
@@ -548,7 +541,7 @@ async function shareOffer(t, locale, color) {
   await add.press('Enter');
   const completed = chat.getByRole('heading', { name: t.added, exact: true });
   await completed.locator('.bleib-card-mark svg.brand-mark').waitFor();
-  assert.equal(await card.locator('.pill-remove:visible').count(), 1);
+  assert.equal(await chat.locator('.chat-tells .pill-remove:visible').count(), 1);
   assert.equal((await daemon.wallet.receipts()).length, before + 1);
   const [receipt] = await daemon.wallet.receipts();
   assert.match(receipt.content, /^(?:About me|Über mich): /u);
@@ -559,7 +552,7 @@ async function shareOffer(t, locale, color) {
   await screenshot(chat, locale, color, 'added');
   await editor.press('Control+End');
   await editor.pressSequentially(' please');
-  const remove = chat.getByRole('button', { name: t.remove });
+  const remove = chat.locator('.chat-tells .pill-remove');
   assert.equal(await remove.locator('svg.button-icon').getAttribute('aria-hidden'), 'true');
   await remove.press('Enter');
   assert.equal(await editor.innerText(), task + ' please');
@@ -606,37 +599,40 @@ async function providerDesignMatrix(t, locale) {
 
 async function expectPillsAfterRender(page, t, locale) {
   await page.getByRole('heading', { name: t.share }).waitFor();
-  const pills = page.locator('aside .share-details .pill');
+  const pills = page.locator('aside .chat-ask-info .pill');
   assert.equal(await pills.evaluateAll(nodes => nodes.every(node =>
     node.offsetTop === nodes[0].offsetTop && node.scrollWidth <= node.clientWidth)), true);
   await expectPills(page, locale === 'en-US' ? ['Aisle seat', 'Vegetarian'] : ['Gangplatz', 'Vegan'], ['airline_seat', 'eco']);
 }
 
 async function automaticAndShortcut(t, locale) {
-  // Use Gemini, which has no receipts yet, for the first-share action.
-  const first = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
-  await sized(first, 360, 'light');
-  const editor = first.getByRole('textbox', { name: 'Message' });
   const draft = 'Plan a weekend in Lisbon';
   const mode = locale === 'en-US' ? 'Always add' : 'Immer hinzufügen';
-  await editor.pressSequentially(draft);
-  const more = first.getByRole('button', { name: locale === 'en-US' ? 'More sharing options' : 'Mehr Optionen zum Teilen' });
-  await more.waitFor();
-  for (const color of ['light', 'dark']) await screenshot(first, locale, color, 'first-share');
-  await sized(first, 360, 'light');
-  await more.press('ArrowDown');
-  await first.getByRole('menuitem').press('Enter');
-  const action = first.getByRole('button', { name: mode, exact: true });
-  await action.waitFor();
-  await action.press('Enter');
-  const done = first.getByRole('heading', { name: t.added, exact: true });
-  await done.waitFor();
-  await first.getByText(t.alwaysOn, { exact: true }).waitFor();
-  assert.ok((await first.locator('.chat-tells > .chat-card').boundingBox()).y < 20);
-  await done.locator('.bleib-card-mark svg.brand-mark').waitFor();
-  assert.ok(await first.locator('aside > .chat-card .pill-remove:visible').count());
-  for (const color of ['light', 'dark']) await screenshot(first, locale, color, 'always-on');
-  await first.close();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const first = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
+    await sized(first, 360, 'light');
+    const editor = first.getByRole('textbox', { name: 'Message' });
+    await editor.pressSequentially(draft);
+    const add = addAction(first, t);
+    await add.waitFor();
+    const always = first.getByRole('button', { name: mode, exact: true });
+    assert.equal(await always.isVisible(), attempt === 2);
+    if (attempt === 0) {
+      for (const color of ['light', 'dark']) await screenshot(first, locale, color, 'first-share');
+      await sized(first, 360, 'light');
+    }
+    await (attempt === 2 ? always : add).press('Enter');
+    const done = first.getByRole('heading', { name: t.added, exact: true });
+    await done.waitFor();
+    if (attempt === 2) {
+      await first.getByText(t.alwaysOn, { exact: true }).waitFor();
+      assert.ok((await first.locator('.chat-tells > .chat-card').boundingBox()).y < 20);
+      await done.locator('.bleib-card-mark svg.brand-mark').waitFor();
+      assert.ok(await first.locator('.chat-tells .pill-remove:visible').count());
+      for (const color of ['light', 'dark']) await screenshot(first, locale, color, 'always-on');
+    }
+    await first.close();
+  }
   const { id, version } = (await daemon.wallet.entries()).find(entry => entry.slot === 'food.diet');
   const settings = await pageAt(base + '/owner.html#ais');
   await unlockOwner(settings, t);
@@ -649,22 +645,22 @@ async function automaticAndShortcut(t, locale) {
   const next = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
   const box = next.getByRole('textbox', { name: 'Message' });
   await box.pressSequentially('Explain the tides');
-  const chip = next.getByRole('button', { name: t.remove, exact: true });
+  const chip = next.locator('.chat-tells .pill-remove');
   await chip.waitFor();
   assert.match(await box.innerText(), /^(?:About me|Über mich): /u);
   assert.equal((await daemon.wallet.receipts())[0].decisions[0].mode, 'automatic');
   assert.equal(await addAction(next, t).count(), 0);
-  await axe(next, 'automatic composer chip', 360, 'light', '.composer-control');
-  for (const color of ['light', 'dark']) await screenshot(next, locale, color, 'automatic-chip', 'body', '.composer-control');
+  await axe(next, 'automatic tell', 360, 'light', '.chat-tells');
+  for (const color of ['light', 'dark']) await screenshot(next, locale, color, 'automatic-tell', 'body', '.chat-tells');
   await chip.press('Enter');
   assert.equal(await box.innerText(), 'Explain the tides');
   await next.close();
   const mixed = await pageAt(url(fixturePaths.gemini.chat));
   const mixedDraft = mixed.getByRole('textbox', { name: 'Message' });
   await mixedDraft.pressSequentially(draft);
-  await mixed.getByRole('button', { name: t.remove, exact: true }).waitFor();
+  await mixed.locator('.chat-tells .pill-remove').waitFor();
   await addAction(mixed, t).press('Enter');
-  await mixed.locator('.chat-tells .share-completion .pill-remove').first().waitFor();
+  await mixed.locator('.chat-tells .pill-remove').first().waitFor();
   const lines = (await mixedDraft.innerText()).split('\n');
   assert.equal(lines.length, 2);
   assert.match(lines[0], /^(?:About me|Über mich): .+ · .+/u);
@@ -672,8 +668,9 @@ async function automaticAndShortcut(t, locale) {
   const [manual, automatic] = await daemon.wallet.receipts();
   assert.equal(manual.decisions[0].mode, 'once');
   assert.equal(automatic.decisions[0].mode, 'automatic');
-  await mixed.getByRole('button', { name: t.remove, exact: true }).press('Enter');
-  assert.equal(await mixedDraft.innerText(), draft);
+  await mixed.locator('.chat-tells .pill-remove').first().press('Enter');
+  assert.ok((await mixedDraft.innerText()).startsWith(automatic.content + '\n'));
+  assert.ok((await mixedDraft.innerText()).endsWith(draft));
   await mixed.close();
   await daemon.wallet.setAlwaysAdd(id, version, false);
   await settings.bringToFront();

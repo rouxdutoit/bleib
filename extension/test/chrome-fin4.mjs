@@ -97,19 +97,30 @@ export async function checkStableAutomatic(dist, output, waitFor) {
       const { items } = await command({ action: 'receipts', offset: 0 });
       return items[0]?.insertion === insertion && items[0];
     }, 'No matching insertion receipt');
-    const optIn = async () => {
-      await click('button', 'More sharing options');
-      await click('menuitem', /^Always add for /u);
-      await click('button', 'Always add');
-      await waitFor(() => control('heading', 'Added'), 'Missing added confirmation');
-      return latest();
+    const optIn = async (href, text = query) => {
+      let previous;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (attempt) {
+          await open(href);
+          await type(text);
+          await expectAsk(text);
+        }
+        const always = await control('button', 'Always add');
+        assert.equal(Boolean(always), attempt === 2, 'Always add appears after two confirmed one-time additions of this kind');
+        await click('button', attempt === 2 ? 'Always add' : 'Add');
+        await waitFor(() => control('heading', 'Added'), 'Missing added confirmation');
+        const next = await latest();
+        assert.notEqual(next.receipt_id, previous);
+        previous = next.receipt_id;
+        if (attempt === 2) return next;
+      }
     };
 
     for (const [site, href] of Object.entries(sites)) {
       await open(href);
       await type();
       await expectAsk();
-      const first = await optIn();
+      const first = await optIn(href);
       assert.equal(first.browser_site, site);
       assert.equal(first.decisions[0].mode, 'once');
       await chat.reload();
@@ -131,7 +142,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
     });
     await type();
     await expectAsk();
-    assert.equal(await control('button', 'More sharing options'), undefined);
+    assert.equal(await control('button', 'Always add'), undefined);
     await editor.fill('');
     await chat.locator('[data-account-id]').evaluate(node => {
       node.dataset.accountId = 'account-a1';
@@ -140,7 +151,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
     const changedDraft = 'Plan a trip to London';
     await editor.pressSequentially(changedDraft);
     await expectAsk(changedDraft);
-    assert.equal(await control('button', 'More sharing options'), undefined);
+    assert.equal(await control('button', 'Always add'), undefined);
     await chat.screenshot({ path: join(output, 'fin4-chatgpt-switched-asks.png') });
     cases++;
 
@@ -154,14 +165,14 @@ export async function checkStableAutomatic(dist, output, waitFor) {
     await open(other);
     await type();
     await expectAsk();
-    await optIn();
+    await optIn(other);
     await open(sites.chatgpt);
     await type();
     await chat.waitForFunction(() => document.querySelector('[role="textbox"]').innerText.startsWith('About me: '));
     await chat.goto(other);
     await type();
     await expectAsk();
-    assert.equal(await control('button', 'More sharing options'), undefined);
+    assert.equal(await control('button', 'Always add'), undefined);
     cases++;
 
     await open(sites.chatgpt);
@@ -182,7 +193,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
     await expectAsk();
     const stopped = await latest('unconfirmed');
     assert.equal(stopped.browser_share_mode, 'automatic');
-    assert.equal(await control('button', 'More sharing options'), undefined);
+    assert.equal(await control('button', 'Always add'), undefined);
     cases++;
 
     await open(sites.chatgpt);
@@ -197,7 +208,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
     await open(sites.claude + '?oneSignal=1');
     await type();
     await expectAsk();
-    assert.equal(await control('button', 'More sharing options'), undefined);
+    assert.equal(await control('button', 'Always add'), undefined);
     cases++;
     await open(sites.chatgpt);
     await command({ action: 'always-add', id: memory, enabled: false, version: 1 });
@@ -207,7 +218,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
     // One automatic kind must not turn on another one.
     await expectAsk(work);
     // A later fresh draft still lets the person opt in for an additional kind.
-    const followup = await optIn();
+    const followup = await optIn(sites.chatgpt, work);
     assert.deepEqual(followup.kinds, ['work']);
     assert.equal(followup.decisions[0].mode, 'once');
     cases++;
@@ -216,7 +227,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
     const privateDraft = 'Plan a run for my asthma';
     await type(privateDraft);
     await expectAsk(privateDraft);
-    assert.equal(await control('button', 'More sharing options'), undefined);
+    assert.equal(await control('button', 'Always add'), undefined);
     assert.equal((await command({ action: 'memory-detail', id: health })).privateEntry, true);
     cases++;
     console.log(JSON.stringify({ stableAutomatic: cases, providers: Object.keys(sites) }));

@@ -748,6 +748,25 @@ export class WalletCore {
       (!explicit || receipt.decisions?.length && receipt.decisions.every(decision => decision.mode !== 'automatic')));
   }
 
+  private repeatedBrowserKinds(store: Store, agent: Agent, kinds: Kind[]) {
+    const needed = new Set(kinds);
+    const seen = new Set<Kind>();
+    const repeated = new Set<Kind>();
+    for (const receipt of store.receipts.values()) {
+      if (receipt.agent_id !== agent.id || receipt.destination !== agent.destination.value || !receipt.content ||
+          receipt.browser_write && !store.insertedBrowserReceipts.has(receipt.receipt_id)) continue;
+      for (const kind of new Set(receipt.decisions?.filter(decision => decision.mode === 'once').map(decision => decision.kind))) {
+        if (!needed.has(kind)) continue;
+        if (seen.has(kind)) {
+          repeated.add(kind);
+          needed.delete(kind);
+        } else seen.add(kind);
+      }
+      if (!needed.size) break;
+    }
+    return repeated;
+  }
+
   automatic(id: string, enabled: boolean, authorize?: OwnerGuard) {
     return this.owner(async (store, now) => {
       const agent = store.agents.get(id);
@@ -969,12 +988,14 @@ export class WalletCore {
       const offer: BrowserOffer = { agentId: agent.id, ask, projection, observations, tasks, expires: now + tenMinutes,
         removed: new Set(), first, pinned, automatic, privateEntries, confirmedOnly: input.confirmedOnly };
       this.#browserOffers.set(ticket, offer);
+      const repeated = !first && !input.confirmedOnly
+        ? this.repeatedBrowserKinds(store, agent, projection.releasedKinds) : new Set<Kind>();
       const facts = browserFactParts(projection.content);
       const pills = projection.entries.map((ref, index) => {
         const kind = projection.releasedKinds[index]!;
         const privateDetail = privateEntries.has(ref.id);
         return privateDetail ? { index, privateDetail: true as const }
-          : { index, kind, detail: facts[index], slot: store.entries.get(ref.id)?.slot };
+          : { index, kind, detail: facts[index], slot: store.entries.get(ref.id)?.slot, canAlwaysAdd: repeated.has(kind) };
       });
       return { state: 'suggested', ticket, pills, automatic: automatic.length > 0, automaticIndices: automatic, first: first && !agent.browserRecipientUnknown } as const;
     }, input.site);
@@ -1069,8 +1090,12 @@ export class WalletCore {
       if (offer.confirmedOnly && mode !== 'once') return { state: 'stale' } as const;
       const automatic = mode === 'automatic';
       const introduce = mode === 'introduce';
+      const eligible = introduce && this.options.kindScopedBrowserAutomatic
+        ? this.repeatedBrowserKinds(store, agent, projection.releasedKinds) : undefined;
       if (introduce && (agent.browserRecipientUnknown || projection.sensitiveKinds.length ||
-          !this.options.kindScopedBrowserAutomatic && (!offer.first || this.hasReleasedTo(store, agent.id)))) {
+          (eligible
+            ? !projection.releasedKinds.every(kind => eligible.has(kind))
+            : !offer.first || this.hasReleasedTo(store, agent.id)))) {
         return { state: 'stale' } as const;
       }
       const consent = this.consent(store, agent, ask, projection, now, request, automatic);

@@ -2,11 +2,10 @@ import { DraftProvenance, type Span } from './draft-provenance';
 import { inspectDraft, inspectionLimit, type SecretKind } from './draft-secrets';
 import type { Reply } from './messages';
 import { draft, replaceDraftRange } from './insert';
-import { actions, button, element, quietButton } from './ui/elements';
+import { askButton, chatAsk } from './ui/chat-ask';
 import { chatPanel, notification } from './ui/layout';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { symbolPill } from './ui/forms';
-import { menuButton } from './ui/menu';
 
 const words: Record<SecretKind, [string, string, string, string]> = {
   token: ['Possible API key', 'Möglicher API-Schlüssel', 'API key', 'API-Schlüssel'],
@@ -125,7 +124,8 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
         return true;
       };
       const leave = () => { if (dismissKind?.()) editor.focus({ preventScroll: true }); };
-      const skip = quietButton(t('Keep in draft', 'Im Entwurf lassen'), leave);
+      const skip = askButton(t('Send anyway', 'Trotzdem senden'), leave);
+      skip.setAttribute('aria-description', t('Keeps the draft as written.', 'Dein Entwurf bleibt unverändert.'));
       const ignore = async () => {
         const key = digest ?? await hash(secret);
         if (!valid()) return;
@@ -137,10 +137,7 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
           editor.focus({ preventScroll: true });
         }
       };
-      const more = menuButton(t('More', 'Mehr'), [{ label: t('Not a secret', 'Nicht geheim'), run: ignore }],
-        t('More privacy actions', 'Weitere Datenschutzaktionen'), 'form');
-      more.root.classList.add('draft-warning-more');
-      const replace = button(t('Replace with placeholder', 'Durch Platzhalter ersetzen'), () => {
+      const replace = askButton(t('Replace', 'Ersetzen'), () => {
         if (!valid()) {
           showing = notification(t('Your draft changed. Check it again.', 'Dein Entwurf hat sich geändert. Prüfe ihn noch einmal.'));
           present(showing);
@@ -177,10 +174,11 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
         showing.classList.add('draft-warning');
         present(showing, true);
       }, true);
-      const choices = actions(skip, replace);
-      choices.classList.add('draft-warning-actions');
-      showing = chatPanel(title, more.root,
-        element('p', t('Replace it before you send this message?', 'Möchtest du ihn vor dem Senden ersetzen?'), 'secondary'), choices);
+      replace.setAttribute('aria-label', t('Replace with placeholder', 'Durch Platzhalter ersetzen'));
+      const ask = chatAsk(title, t('Not now', 'Jetzt nicht'), leave, true);
+      ask.info.append(skip, askButton(t('Not a secret', 'Nicht geheim'), ignore));
+      ask.addAction(replace);
+      showing = ask.row;
       showing.classList.add('draft-warning');
       present(showing);
       return true;

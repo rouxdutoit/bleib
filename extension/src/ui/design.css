@@ -71,7 +71,6 @@
   --search-width: 30rem;
   --sheet-width: 32rem;
   --floating-width: 23rem;
-  --draft-warning-width: calc(var(--floating-width) + var(--space-16));
   --popup-width: 21.5rem;
   --popup-max-height: 35rem;
   --window-width: 78rem;
@@ -171,6 +170,13 @@
   --tick-lag: 120ms;
   --chat-sheet-motion: 280ms;
   --notification-time: 6000ms;
+  --chat-ask-height: var(--space-10);
+  --chat-ask-button-height: calc(var(--space-6) + var(--space-1));
+  --chat-ask-mark: var(--space-4);
+  --chat-ask-fill: var(--cell);
+  --chat-ask-radius: var(--radius-group);
+  --chat-ask-inset: var(--space-1);
+  --chat-ask-gap: var(--space-1);
   --chat-anchor-gap: var(--space-2);
   --chat-tell-inset: var(--space-3);
   --typeahead-time: 500ms;
@@ -334,10 +340,10 @@ h3 { font: var(--type-headline); letter-spacing: var(--track-headline); }
   background: var(--card);
   overflow-wrap: anywhere;
 }
-.glass, .composer-control .chip {
+.glass {
   background: var(--glass);
 }
-.glass, .surface .card, .composer-control .chip {
+.glass, .surface .card {
   border: var(--rule) solid var(--glass-edge);
   box-shadow: var(--shadow);
   backdrop-filter: var(--glass-filter);
@@ -495,19 +501,42 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .bleib-card > .status:empty { display: none; }
 .chat-card:has(> .complete-action) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .chat-card > :not(.chat-title, .complete-action) { grid-column: 1 / -1; }
-.share-consent { grid-template-columns: minmax(0, 1fr) auto; }
-.share-consent .chat-title > .owner-icon { flex: none; inline-size: var(--compact-glyph); block-size: var(--compact-glyph); }
-.chat-card .actions.share-details { gap: var(--space-2); min-block-size: var(--target); }
-.share-scope { font: var(--type-footnote); letter-spacing: var(--track-footnote); }
-.share-consent > .share-consent-more { grid-area: 1 / 2; justify-self: end; }
-.chat-add .share-footer { justify-content: end; margin-block-start: var(--space-1); }
-.share-exact { white-space: pre-wrap; overflow-wrap: anywhere; }
 .quiet-action { min-block-size: var(--target); padding: var(--space-1) var(--space-2); font: var(--type-body); font-weight: var(--weight-medium); letter-spacing: var(--track-body); }
-.surface:not([data-composer-attached]):has(.draft-warning) { inline-size: min(var(--draft-warning-width), calc(100vw - 2 * var(--space-3))); }
-.surface[data-composer-attached]:has(.draft-warning) { inline-size: min(var(--draft-warning-width), var(--composer-width)); }
-.draft-warning:has(.draft-warning-more) { grid-template-columns: minmax(0, 1fr) auto; }
-.draft-warning > .draft-warning-more { grid-area: 1 / 2; justify-self: end; }
-.draft-warning .draft-warning-actions { justify-content: end; margin-block-start: var(--space-1); }
+.surface.quiet:has(> .chat-ask) {
+  inline-size: max-content;
+  max-inline-size: min(var(--composer-width, 100vw), calc(100vw - 2 * var(--space-3)));
+}
+.chat-ask {
+  box-sizing: border-box;
+  display: flex; align-items: center; position: relative;
+  block-size: var(--chat-ask-height); max-inline-size: 100%; gap: var(--chat-ask-gap);
+  padding-inline: var(--space-2) var(--chat-ask-inset);
+  border: var(--rule) solid var(--glass-edge); border-radius: var(--chat-ask-radius);
+  box-shadow: var(--shadow); background: var(--chat-ask-fill);
+}
+.chat-ask > .brand-mark { --symbol-size: var(--chat-ask-mark); }
+.chat-ask-label {
+  margin: 0; font: var(--type-site-foot); letter-spacing: var(--track-site-foot);
+  font-weight: var(--weight-semibold); white-space: nowrap;
+}
+.chat-ask-label-hidden {
+  position: absolute; inset: 0; margin: 0; clip-path: inset(50%); pointer-events: none;
+}
+.chat-ask-info {
+  display: flex; align-items: center; min-inline-size: 0; gap: var(--chat-ask-gap);
+  overflow-x: auto; padding: var(--focus-width); scroll-padding-inline: var(--focus-width);
+}
+.chat-ask-info:empty { display: none; }
+.chat-ask-info .bleib-card-pills { flex: none; flex-wrap: nowrap; }
+.chat-ask-info .pill { background: var(--fill); white-space: nowrap; }
+.chat-ask .chat-ask-button, .chat-ask .chat-ask-dismiss {
+  flex: none; min-block-size: var(--chat-ask-button-height); padding-block: 0;
+  font: var(--type-site-foot); font-weight: var(--weight-medium); letter-spacing: var(--track-site-foot);
+}
+.chat-ask .chat-ask-button { padding-inline: var(--space-2); }
+.chat-ask .chat-ask-dismiss { padding-inline: 0; }
+.chat-ask .pill > .pill-remove { background: transparent; }
+.chat-ask .pill > .pill-remove:hover { background: var(--button-secondary-hover); }
 .bleib-card .chat-title { display: flex; align-items: center; gap: var(--bleib-card-gap); margin: 0; min-inline-size: 0; font: var(--type-site-foot); letter-spacing: var(--track-site-foot); }
 .chat-title-text { min-inline-size: 0; color: var(--bleib-card-secondary); text-wrap: balance; }
 .bleib-card-mark { display: grid; flex: none; place-items: center; inline-size: var(--bleib-card-tile); block-size: var(--bleib-card-tile); border-radius: var(--bleib-card-tile-radius); background: var(--brand-ink); color: var(--bleib); }
@@ -527,7 +556,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .pill-remove .button-icon { inline-size: var(--bleib-card-remove-symbol); block-size: var(--bleib-card-remove-symbol); }
 .pill-remove::after { content: ""; position: absolute; inset: 0; }
 .pill > .pill-remove:hover { background: var(--button-secondary-hover); }
-.chat-card :is(button, .action), .composer-control button { white-space: nowrap; }
+.chat-card :is(button, .action) { white-space: nowrap; }
 .brand-mark {
   flex: none;
   display: block;
@@ -555,7 +584,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
   font: var(--type-site-foot); font-weight: var(--weight-medium); letter-spacing: var(--track-site-foot);
 }
 .pill .symbol { inline-size: var(--memory-pill-icon); block-size: var(--memory-pill-icon); }
-.chat-card .pill { background: var(--cell); }
+.bleib-card.chat-card .pill { background: var(--cell); }
 .chat-card .actions:has(> .pill) { gap: var(--chat-facts-gap); }
 .chip { white-space: nowrap; }
 .symbol { flex: none; display: block; inline-size: var(--symbol-size); block-size: var(--symbol-size); color: var(--on-card-muted); }
@@ -592,17 +621,11 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 }
 .done .tick path { stroke-dashoffset: 0; }
 @starting-style { .done .tick path { stroke-dashoffset: 1; } }
-.share-completion:empty { display: none; }
-.share-completion { display: grid; justify-self: start; gap: var(--space-2); }
 .save-footer { justify-content: end; margin-block-start: var(--space-1); }
 .save-exact { overflow-wrap: anywhere; white-space: pre-wrap; }
 .memory-steps { margin: 0; padding-inline-start: var(--space-6); }
 .memory-steps li + li { margin-block-start: var(--space-1); }
-.composer-control { position: fixed; inset: var(--anchor-block) auto auto var(--anchor-inline); color: var(--ink); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
-.chat-card > .composer-control { position: static; justify-self: start; max-inline-size: 100%; }
 .chat-tells[data-ask-has-priority] { visibility: hidden; }
-.composer-control .chip { min-block-size: calc(var(--target-accessory) + var(--space-1)); }
-.composer-control .chip:has(.receipt-popover) { padding-block: 0; }
 
 label { font: var(--type-subhead); letter-spacing: var(--track-subhead); font-weight: var(--weight-semibold); }
 label > span { display: block; margin-block-end: var(--space-2); }
@@ -1169,11 +1192,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   inset: max(var(--chat-tell-inset), env(safe-area-inset-top)) max(var(--chat-tell-inset), env(safe-area-inset-right)) auto auto;
   visibility: visible;
 }
-.chat-tells:has(.chat-receipt-tell:popover-open),
-.composer-control:has(.chat-receipt-tell:popover-open),
-.composer-control:has(.chat-receipt-tell:popover-open) ~ .chat-tells,
-.surface:has(> .chat-card > .composer-control .chat-receipt-tell:popover-open),
-.surface:has(> .chat-card > .composer-control .chat-receipt-tell:popover-open) ~ .chat-tells { visibility: hidden; }
+.chat-tells:has(.chat-receipt-tell:popover-open) { visibility: hidden; }
 .receipt-peek { display: grid; gap: var(--bleib-card-gap); }
 .receipt-peek summary { min-block-size: var(--target-accessory); cursor: pointer; }
 .receipt-popover .bleib-card > .quiet-action { justify-self: start; }

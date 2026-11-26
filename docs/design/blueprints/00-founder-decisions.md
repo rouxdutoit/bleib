@@ -43,3 +43,5 @@ Claude reviewed every blueprint against its Apple original. The Apple models are
      - **Timing:** they leave on their own after about 6 s. Hover or focus pauses that, and the × on a pill is the undo.
      - **Badge:** the bleib toolbar icon briefly shows a small tick badge (`chrome.action.setBadgeText`), so the confirmation is also findable from the icon.
      - **Never:** they never cover the site's own top-right controls for longer than the card's own lifetime, and never steal focus.
+
+9. **FIX: compact asks follow Safari AutoFill.** Add, first-share and the before-you-send check use one 40 px row at the same 8 px composer gap. The row has a 16 px mark, the offered pills or the warning, compact actions, and a quiet dismissal. Keep the exact everyday preview available on its pill. Keep the About me text in the draft and the receipt and Undo in the top-right tell. Offer Always add after two confirmed one-time additions of the same kind in the same account and workspace. The existing approval, receipt and automatic scope checks still apply.

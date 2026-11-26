@@ -241,34 +241,17 @@ async function expectComposerAsk(page, controls) {
   return ask;
 }
 
-async function introduction(context, owner, diet, t) {
-  await ownerCommand(owner, { action: 'always-add', id: diet.id, enabled: true, version: 1 });
-  const { page, controls, editor } = await openChat(context, 'intro', t);
-  try {
-    await editor.pressSequentially(t('Plan a weekend in Lisbon', 'Plane ein Wochenende in Lissabon'));
-    await controls.click('button', t('More sharing options', 'Mehr Optionen zum Teilen'));
-    await controls.click('[role=menuitem]', t('Always add for ChatGPT…', 'Bei ChatGPT immer hinzufügen …'));
-    await controls.click('button', t('Always add', 'Immer hinzufügen'));
-    await controls.wait('h2', t('Added', 'Hinzugefügt'));
-  } finally {
-    await page.close();
-  }
-}
-
 async function addMoment(context, owner, t, capture) {
   await memory(owner, t('I prefer aisle seats.', 'Ich bevorzuge einen Gangplatz.'), 'travel');
   const { page, controls, editor } = await openChat(context, 'add', t);
   try {
     const draft = t('Plan a weekend in Lisbon', 'Plane ein Wochenende in Lissabon');
     await editor.pressSequentially(draft);
-    await controls.wait('.chat-add .chat-title-text', t('Add to your message?', 'Zum Entwurf hinzufügen?'));
-    const actualDraft = await editor.innerText();
-    assert.ok(actualDraft.startsWith(t('About me:', 'Über mich:')) && actualDraft.endsWith(draft), actualDraft);
-    await until(async () => !(await controls.locate(tells)).length, 'the earlier automatic-add confirmation to clear');
-    const askBox = await expectComposerAsk(page, controls);
-    const chip = await controls.wait(`${asks} > .composer-control`);
-    assert.ok(chip.top >= askBox.top && chip.bottom <= askBox.bottom && chip.right <= askBox.right, JSON.stringify({ chip, askBox }));
-    assert.equal((await controls.locate('button', t('More sharing options', 'Mehr Optionen zum Teilen'))).length, 0);
+    await controls.wait('.chat-add h2', t('Add to your message?', 'Zum Entwurf hinzufügen?'));
+    assert.equal(await editor.innerText(), draft);
+    const ask = await expectComposerAsk(page, controls);
+    assert.ok(ask.bottom - ask.top <= 44);
+    assert.equal((await controls.locate(`${asks} .receipt-popover, .composer-control, ${asks} .menu-trigger`)).length, 0);
     await capture(page, 2, 'ChatGPT');
   } finally {
     await page.close();
@@ -371,6 +354,7 @@ function chatFixture(scene, lang, t) {
     .replace('<title>Local fixture</title>', '<title>ChatGPT</title>')
     .replace('aria-label="Message"', `aria-label="${t('Message', 'Nachricht')}"`)
     .replace('aria-label="Send"', `aria-label="${t('Send', 'Senden')}"`)
+    .replace('data-placeholder="Ask anything"', `data-placeholder="${t('Ask anything', 'Stell eine Frage')}"`)
     .replace('aria-label="ChatGPT conversation"', `aria-label="${t('ChatGPT conversation', 'Chat mit ChatGPT')}"`)
     .replace(/(<section class="history"[^>]*>).*?(<\/section>)/su,
       `$1${history || `<p class="welcome">${home}</p>`}$2`)
@@ -400,7 +384,6 @@ function chatFixture(scene, lang, t) {
       .composer-dock form { border-radius: 24px; min-height: 55px; padding: 9px 11px 9px 16px;
         box-shadow: 0 2px 10px rgb(0 0 0 / .055); }
       .composer-dock [contenteditable] { min-height: 42px; align-self: center; outline: none; }
-      .composer-dock button { margin-bottom: 1px; font-weight: 600; }
       ${scene === 'saved' ? '.history { padding-top: 146px; } .composer-dock { bottom: 68px; }' : ''}
     </style></head>`);
 }
@@ -470,7 +453,7 @@ async function shootLanguage(lang, submission) {
     const { diet, travel } = await library(owner, t, capture);
     await reviewImport(context, owner, lang, t, capture);
     await ownerCommand(owner, { action: 'delete', id: travel.id, version: travel.version });
-    await introduction(context, owner, diet, t);
+    await ownerCommand(owner, { action: 'delete', id: diet.id, version: diet.version });
     await addMoment(context, owner, t, capture);
     await savedMoment(context, t, capture);
     await warningMoment(context, t, capture);
