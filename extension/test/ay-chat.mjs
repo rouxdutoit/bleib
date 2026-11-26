@@ -34,8 +34,14 @@ export async function expectSeparateChatOverlays(page) {
 }
 
 export async function expectTopCentre(page, selector, width) {
-  const box = await page.locator(selector).boundingBox();
-  assert.ok(box && box.y >= 0 && box.y <= 12.5 && Math.abs(width - 2 * box.x - box.width) < 1, JSON.stringify(box));
+  const item = page.locator(selector);
+  const box = await item.boundingBox();
+  assert.ok(box && box.y >= 0 && box.y <= 12.5 && box.y + box.height <= page.viewportSize().height &&
+    Math.abs(width - 2 * box.x - box.width) < 1, JSON.stringify(box));
+  const fill = await item.evaluate(node => getComputedStyle(
+    node.matches('.bleib-card') ? node : node.querySelector(':scope > .bleib-card'),
+  ).backgroundColor);
+  assert.equal(fill, 'rgb(246, 231, 154)', 'Tells use bleib yellow in both themes');
 }
 
 export async function expectAYBadge(context, ai) {
