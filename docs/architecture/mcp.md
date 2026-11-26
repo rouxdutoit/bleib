@@ -28,6 +28,21 @@ The first matching ask requires consent. Allow once binds the grant to the exact
 
 Working rules use a separate approval for each paired app. Project rules also require a decision covering their matched scopes. A previous approval to share other memories cannot release rules. A change to the set of matched pack editions asks again. The brief rules body can appear in the next initialization response, or the client can retrieve it from `bleib_working_rules` or `bleib://working-rules`. Each read writes its own receipt. The local rules-file command uses a separate one-time approval and asks in the terminal before writing. A matched project is a hint from local configuration rather than a credential from the Git host. [Rule format and file locations](../bleib-rules-format.md)
 
+## Prompt hooks and managed files
+
+Prompt learning needs two choices. `connect --learn-rules` installs the local hook. The app's connection settings in bleib authorize observations from that paired key. The hook reads only the submitted text and the conversation identifier from stdin. It screens locally and forwards eligible observations in the authenticated native envelope. It opens no transcript and returns no text to the model. The browser keeps only encrypted matching features and conversation fingerprints before a person saves a rule. A pending suggestion lives in memory and clears on lock. Each matched instruction can be offered once per wallet.
+
+| App | Hook event | User configuration |
+| --- | --- | --- |
+| Claude Code | `UserPromptSubmit` | `~/.claude/settings.json` |
+| Codex CLI | `UserPromptSubmit` | `~/.codex/hooks.json` |
+| Cursor local Agent | `beforeSubmitPrompt` | `~/.cursor/hooks.json` |
+| Gemini CLI | `BeforeAgent` | `~/.gemini/settings.json` |
+
+App-specific hook trust prompts still apply. The installed hooks do not run in remote workspaces without the local configuration. The Linux fixture covers the Claude Code hook payload through the installed runtime and the Chrome popup. All four configuration shapes have unit coverage. [Claude Code hooks](https://code.claude.com/docs/en/hooks) · [Codex hooks](https://learn.chatgpt.com/docs/hooks) · [Cursor hooks](https://cursor.com/docs/hooks) · [Gemini CLI hooks](https://geminicli.com/docs/hooks/reference/)
+
+Managed file updates are a separate permission on each connection. Once selected, the unlocked wallet prepares the capped projection of enabled, global, everyday personal rules for coding tools. The native host receives the projection on its browser-owned stdin, a different path from the sealed MCP relay. It can write only the selected tool's fixed managed block in the local user directory. Files with ambiguous markers or concurrent edits fail safely. The wallet commits a receipt before forwarding text. The owner window names the apps that report an actual write. Unlock checks the files again. Existing installations can rerun their connect command to update the host and then change app choices in bleib. Disabling the option stops future writes. The app or other software may retain a local copy until the person removes it.
+
 ## Threat model
 
 - **Unpaired local process.** A random per-app key is installed in a private file and enrolled explicitly in the browser. The bridge sees only sealed envelopes. A client inside the same OS account that can read the installed key, modify the local installation or control Chrome can act as that recipient. The pilot does not isolate hostile code with those privileges. Grant the least access at the consent sheet.

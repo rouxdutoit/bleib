@@ -44,6 +44,8 @@ Disclose the following even when processing takes place on the device. [Chrome W
 
 Working-rule imports use a file the person chooses, with on-device parsing and review. The existing native messaging permission covers approved delivery to paired apps. The receipt records the tool, optional project hint and number of rules. The separate CLI file-sync command shows its diff and writes a local copy only after browser and terminal confirmation. [Working rules](../docs/bleib-rules-format.md)
 
+With existing draft access, the extension can offer to save a repeated everyday instruction. For connected coding tools, prompt learning is a separate opt-in that uses the installed local hook and the existing native messaging permission. The feature retains encrypted matching features and conversation fingerprints. It keeps a rule as text only after the person saves it, apart from a live suggestion in memory. With separate consent, the unlocked wallet keeps a managed block of everyday personal rules in the tool's local file. The file is readable by the tool while the wallet is locked. [Native connector and prompt hooks](../docs/architecture/mcp.md)
+
 ## Files to upload
 
 - **Package** Use `dist/store/bleib-0.9.0-chrome-web-store.zip`. The separate `chrome-pilot` archive is for unpacked installs.
