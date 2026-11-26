@@ -94,6 +94,8 @@ function bearer(req: IncomingMessage) {
 }
 
 const sessionLifetime = 30 * 60 * 1000;
+const sessionLimit = 128;
+const sessionsPerPairing = 4;
 interface Session {
   server: McpServer;
   transport: StreamableHTTPServerTransport;
@@ -103,6 +105,8 @@ interface Session {
 
 export class McpHttp {
   private sessions = new Map<string, Session>();
+  private opening = new Map<string, number>();
+  private openingCount = 0;
 
   constructor(private wallet: Wallet) {}
 
@@ -131,7 +135,14 @@ export class McpHttp {
     if (req.method !== 'POST') return json(res, 400, { state: 'denied' });
     const message = await jsonBody(req);
     if (!isInitializeRequest(message)) return json(res, 400, { state: 'denied' });
-    if (this.sessions.size >= 128) return json(res, 503, { state: 'unavailable' });
+    if ((await this.wallet.status(token)).state !== 'ready') return json(res, 401, { state: 'denied' });
+    const opening = this.opening.get(tokenHash) ?? 0;
+    const active = [...this.sessions.values()].filter(session => equal(session.tokenHash, tokenHash)).length;
+    if (active + opening >= sessionsPerPairing || this.sessions.size + this.openingCount >= sessionLimit) {
+      return json(res, 503, { state: 'unavailable' });
+    }
+    this.opening.set(tokenHash, opening + 1);
+    this.openingCount++;
 
     const server = createMcp(operations(this.wallet, token));
     const transport = new StreamableHTTPServerTransport({
@@ -139,10 +150,14 @@ export class McpHttp {
       onsessioninitialized: id => { this.sessions.set(id, { server, transport, tokenHash, touched: now }); },
     });
     transport.onclose = () => { if (transport.sessionId) this.sessions.delete(transport.sessionId); };
-    await server.connect(transport);
     try {
+      await server.connect(transport);
       await transport.handleRequest(req, res, message);
     } finally {
+      this.openingCount--;
+      const remaining = (this.opening.get(tokenHash) ?? 1) - 1;
+      if (remaining) this.opening.set(tokenHash, remaining);
+      else this.opening.delete(tokenHash);
       if (!transport.sessionId) await server.close();
     }
   }

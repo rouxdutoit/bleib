@@ -158,8 +158,7 @@ describe('SDK transports and local owner channels', { timeout: 20_000 }, () => {
     const bad = client('bad');
     try {
       await good.connect(sessionTransport);
-      await bad.connect(http(secret()));
-      expect((await bad.callTool({ name: 'bleib_status' })).structuredContent).toEqual({ state: 'denied' });
+      await expect(bad.connect(http(secret()))).rejects.toThrow(/denied/u);
       expect((await good.listTools()).tools.map(tool => tool.name)).toEqual([
         'bleib_status', 'bleib_context_request', 'bleib_propose_memory',
       ]);
@@ -177,6 +176,28 @@ describe('SDK transports and local owner channels', { timeout: 20_000 }, () => {
     } finally {
       await good.close();
       await bad.close();
+    }
+  });
+
+  it('admits only paired HTTP sessions and limits active sessions per pairing', async () => {
+    const denied = client('unpaired fixture');
+    await expect(denied.connect(http(secret()))).rejects.toThrow(/denied/u);
+    await denied.close();
+    const token = await pair('Bounded HTTP fixture');
+    const accepted = Array.from({ length: 4 }, (_, index) => ({
+      sdk: client('bounded fixture ' + index), transport: http(token),
+    }));
+    const extra = client('limited fixture');
+    const other = client('separate pairing fixture');
+    const replacement = client('replacement fixture');
+    try {
+      await Promise.all(accepted.map(({ sdk, transport }) => sdk.connect(transport)));
+      await expect(extra.connect(http(token))).rejects.toThrow(/unavailable/u);
+      await other.connect(http(await pair('Independent HTTP fixture')));
+      await accepted[0]!.transport.terminateSession();
+      await replacement.connect(http(token));
+    } finally {
+      await Promise.all([...accepted.map(({ sdk }) => sdk), extra, other, replacement].map(sdk => sdk.close()));
     }
   });
 
