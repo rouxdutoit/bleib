@@ -57,7 +57,7 @@ export class McpBridge {
     const parsed = connectionCode.safeParse(code);
     if (!parsed.success) return reply('mcp_invalid_code');
     const wallet = await this.vault.ready();
-    if (!wallet || !(await this.vault.recovery())?.ready) return reply('owner_locked');
+    if (!wallet) return reply('owner_locked');
     if (!await chrome.permissions.contains(mcpPermission)) return reply('mcp_permission');
     // Chrome can grant the permission while a live worker still lacks the API binding.
     const restart = typeof chrome.runtime.connectNative !== 'function';
@@ -138,7 +138,7 @@ export class McpBridge {
     if (!port || !this.fileWriter || !await chrome.permissions.contains(mcpPermission)) return;
     if (this.writing.size) { this.fileDirty = true; return; }
     const wallet = await this.vault.ready();
-    if (!wallet || !(await this.vault.recovery())?.ready) return;
+    if (!wallet) return;
     const files = await wallet.workingRuleFiles(this.synced);
     if (!this.vault.activeNow() || this.port !== port || epoch !== this.epoch()) return;
     for (const file of files) {
@@ -204,7 +204,7 @@ export class McpBridge {
   private async handle(envelope: McpEnvelope, epoch: number): Promise<McpReply> {
     const wallet = await this.vault.ready();
     const generation = this.vault.backupGeneration();
-    if (!wallet || !generation || !(await this.vault.recovery())?.ready) return { state: 'locked' };
+    if (!wallet || !generation) return { state: 'locked' };
     const app = await wallet.mcpKey(envelope.recipient);
     if (!app) return { state: 'denied' };
     const { key } = app;

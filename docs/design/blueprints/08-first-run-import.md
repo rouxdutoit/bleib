@@ -8,6 +8,8 @@ Use macOS 27 Setup Assistant → Transfer Information to This Mac for picking a 
 
 Use [Setup](07-setup.md) geometry for the first page, [the sheet](15-sheets-alerts-menus.md) for owner steps, and the nonmodal anchor below for provider steps. Keep one promoted action per step. The checklist remembers the selected providers and shows completion as each one returns.
 
+Creating your bleib opens the wallet. Import is available from Review and the toolbar popup. The first completed import can offer Protect your bleib if the sheet still has work to do. [Founder decision 12](00-founder-decisions.md)
+
 | Step | Screen from top to bottom | Decisions and automation |
 | --- | --- | --- |
 | AI checklist | “Bring what your AIs know” with three native checkboxes and the existing provider symbols. Keep Skip and Start in the footer. | Work through the checked providers in order. Show progress, for example “2 of 3: Claude”. Mark finished providers with a tick and a saved count. Request native site access only for the active provider. |

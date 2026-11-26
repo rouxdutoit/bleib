@@ -1828,6 +1828,18 @@ export class WalletCore {
     }, authorize);
   }
 
+  needsProtectionNotice() {
+    return this.owner(async store => {
+      const live = [...store.entries.values()].filter(entry => !entry.supersededBy);
+      if (live.length >= 3 || live.some(entry => privateMemory(entry, store.privateKinds))) return true;
+      for (const entry of live) {
+        const { metadata } = splitMarkdown(await store.readEntry(entry));
+        if ((metadata.source as { origin?: string } | undefined)?.origin === 'import') return true;
+      }
+      return false;
+    });
+  }
+
   memorySearch(query: string, language: 'en' | 'de', authorize?: OwnerGuard) {
     return this.owner(async store => {
       let matches: Awaited<ReturnType<import('./picker.js').Picker['needs']>> = [];

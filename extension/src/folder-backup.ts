@@ -39,7 +39,7 @@ export async function stopFolderBackup() {
 export async function configureFolder(vault: BrowserVault, token: unknown) {
   if (FIREFOX || typeof token !== 'string') return false;
   const [choice, root] = await Promise.all([folderChoice(), readRoot()]);
-  if (!choice || choice.token !== token || choice.expires <= Date.now() || !root || !(await vault.recovery())?.ready) return false;
+  if (!choice || choice.token !== token || choice.expires <= Date.now() || !root) return false;
   await folderChoice(null);
   // The worker's dispatch queue owns all writers, including configuration and alarms.
   const current = await folderRecord();
@@ -53,7 +53,7 @@ export async function configureFolder(vault: BrowserVault, token: unknown) {
 async function writeBackup(vault: BrowserVault, folder: Folder, revision: number, configured: boolean) {
   const wallet = await vault.ready();
   const generation = vault.backupGeneration();
-  if (!wallet || !generation || !(await vault.recovery())?.ready) return false;
+  if (!wallet || !generation) return false;
   const active = () => vault.activeNow() && vault.backupGeneration() === generation;
   const persist = configured ? keep : async () => {};
   try {
@@ -84,7 +84,7 @@ export async function scheduledBackup(vault: BrowserVault) {
   const folder = await folderRecord();
   if (!folder) return;
   const root = await readRoot();
-  if (!root || root.id !== folder.vault || !(await vault.recovery())?.ready) return;
+  if (!root || root.id !== folder.vault) return;
   const now = Date.now();
   if (folder.written && now - folder.written.time < interval - 1000) return;
   if (folder.written?.revision === root.revision && now - folder.written.time < day && !folder.issue) return;

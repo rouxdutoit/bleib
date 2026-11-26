@@ -75,11 +75,7 @@ async function prepare(page, t) {
     await page.getByRole('menuitem', { name: t('Use a passphrase instead', 'Passphrase verwenden') }).click();
   }
   await passphrase.fill(phrase);
-  const labels = [
-    ['Create your bleib', 'Dein bleib erstellen'], ['Save Recovery Kit', 'Paket speichern'],
-    ['Skip', 'Überspringen'],
-  ];
-  for (const names of labels) await page.getByRole('button', { name: t(...names), exact: true }).click();
+  await page.getByRole('button', { name: t('Create your bleib', 'Dein bleib erstellen'), exact: true }).click();
   await page.locator('.owner-nav').waitFor();
   for (const [kind, body] of [['preferences', tea], ['preferences', 'I prefer aisle seats.'], ['health', asthma]]) {
     assert.equal((await command(page, { action: 'new-memory', body, kind, sensitive: kind === 'health' })).state, 'owner_ok');

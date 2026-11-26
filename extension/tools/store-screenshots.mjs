@@ -64,10 +64,6 @@ async function setupOwner(context, id, t) {
   }
   await owner.getByLabel('Passphrase', { exact: true }).first().fill('Fictional screenshots only. A picnic by the river.');
   await create.click();
-  for (const name of [
-    t('Save Recovery Kit', 'Paket speichern'),
-    t('Skip', 'Überspringen'),
-  ]) await byName(owner, name).click();
   await owner.locator('.owner-nav').waitFor();
   return owner;
 }

@@ -1,4 +1,6 @@
 import { automaticBackupControl } from './folder-backup-view';
+import { protectWallet } from './owner-protection';
+import { protectionTitle } from './ui/tip';
 import { sharingDefaults } from './memory-review';
 import { words } from './memory-library-copy';
 import { unlockMethods } from './owner-unlock-settings';
@@ -56,8 +58,8 @@ function recoveryControl(view: OwnerView, label: string, vault?: VaultStatus) {
       const output = alert();
       const action = doneAction(view, copy.kit, copy.kitSaved, async () => {
         const result = await proof.run({ action: 'vault-recovery-kit' });
-        return result.state === 'owner_ok' ? saveKit((result.value as { kit: string }).kit) : result;
-      }, output);
+        return result.state === 'owner_ok' ? saveKit(result.value as { kit: string; ticket: string }) : result;
+      }, output, () => { shell.addEventListener('close', () => void view.reload(), { once: true }); });
       return [...proof.controls, action, output];
     });
   });
@@ -78,6 +80,10 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
   const automatic = vault ? automaticBackupControl(view, vault) : [];
   const last = vault?.backupAt ? new Date(vault.backupAt).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }) : undefined;
   return [
+    ...(vault && (!vault.kitSaved || !vault.backupAt)
+      ? [formGroup(protectionTitle(language), [[textPair(t('Save a recovery kit and an encrypted backup.',
+        'Speichere ein Wiederherstellungspaket und eine verschlüsselte Sicherung.')),
+      button(t('Set up protection', 'Schutz einrichten'), () => protectWallet(view, vault))]])] : []),
     ...automatic,
     formGroup(t('Backup files', 'Sicherungsdateien'), [
       [textPair(t('Encrypted backup', 'Verschlüsselte Sicherung'), last ? t('Last verified ' + last, 'Zuletzt geprüft ' + last) : undefined),

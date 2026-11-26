@@ -2,18 +2,18 @@ import { actions, button, element, submitButton } from './ui/elements';
 import { menuButton } from './ui/menu';
 import { doneAction, type OwnerView } from './owner-controls';
 import { alert, field } from './ui/forms';
-import { newPassphrase, ownerVerification, readKit } from './owner-proof-view';
+import { newPassphrase, readKit } from './owner-proof-view';
 import { registerAndUse } from './passkey';
 import { ownerMessage } from './owner-transport';
-import { fileBase64, finishRecovery } from './vault-files';
+import { fileBase64 } from './vault-files';
 import { vaultCopy } from './vault-copy';
 import { filePicker } from './ui/file-picker';
-import { mark, drawTick } from './ui/icons';
+import { mark } from './ui/icons';
 import { requestVaultPersistence, type vaultPersistence } from './vault-db';
 
-export type VaultStatus = { phase: 'new' | 'recovery' | 'ready' | 'storage_lost'; unlocked: boolean;
+export type VaultStatus = { phase: 'new' | 'ready' | 'storage_lost'; unlocked: boolean;
   storagePersistence: Awaited<ReturnType<typeof vaultPersistence>>;
-  backupAt?: number; passphrase?: boolean; viaRecovery?: boolean; passkey?: import('./vault-crypto').RegisteredPasskey };
+  kitSaved?: boolean; backupAt?: number; passphrase?: boolean; viaRecovery?: boolean; passkey?: import('./vault-crypto').RegisteredPasskey };
 
 function withPhrase(title: string, body: (passphrase: HTMLInputElement) => HTMLElement[], run: (passphrase: string) => Promise<void>,
   canSubmit?: () => boolean, other?: HTMLElement) {
@@ -81,7 +81,7 @@ function setupActions(primary: HTMLElement, secondary?: HTMLElement) {
   return row;
 }
 
-export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean, onCreate: (kit: string) => void) {
+export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean) {
   const copy = vaultCopy(view.language);
   if (lost) return setupPanel(view.copy.your, element('p', copy.lost), restoreForm(view));
   const output = alert();
@@ -100,7 +100,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean,
     const form = withPhrase(copy.create, proof => [field(view.copy.passphrase, proof)], async passphrase => {
       await requestVaultPersistence();
       const reply = await ownerMessage({ action: 'vault-create', passphrase });
-      if (view.report(reply, output)) onCreate((reply.value as { kit: string }).kit);
+      if (view.report(reply, output)) await view.reload();
     }, undefined, passkeyOffered ? back : alternatives.root);
     output.textContent = failed ? copy.passkeySetupFailed : '';
     display(copy.proofTitle, copy.firstProof, output, form);
@@ -108,19 +108,18 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean,
   const passkey = doneAction(view, copy.continuePasskey, copy.passkeyReady, async () => {
     alternatives.trigger.disabled = true;
     try {
-      const persistence = requestVaultPersistence();
       const result = await registerAndUse({ action: 'vault-passkey-create' }, async message => {
-        await persistence;
+        await requestVaultPersistence();
         return ownerMessage(message);
       });
       if (result.state === 'owner_ok') return result;
       // A lost reply can follow a committed setup. Resume it before offering the passphrase.
       const status = await ownerMessage({ action: 'vault-status' });
-      if ((status.value as VaultStatus | undefined)?.phase === 'recovery') await view.reload();
+      if ((status.value as VaultStatus | undefined)?.phase === 'ready') await view.reload();
       else if (result.state !== 'cancelled') choosePhrase(true);
       return { state: 'cancelled' };
     } finally { alternatives.trigger.disabled = false; }
-  }, output, result => { onCreate((result.value as { kit: string }).kit); });
+  }, output, view.reload);
   const open = () => {
     output.textContent = '';
     if (passkeyOffered) display(copy.setupPasskey, copy.passkeyHelp, element('p', copy.passkeyDomainHelp), output, setupActions(passkey, alternatives.root));
@@ -128,26 +127,6 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean,
   };
   open();
   return panel;
-}
-
-export function establishRecovery(view: OwnerView, vault: VaultStatus, kit?: string, ready = view.reload) {
-  const copy = vaultCopy(view.language);
-  const output = alert();
-  const verification = kit ? undefined : ownerVerification(view, vault, vault.viaRecovery ? 'recovery' : undefined, undefined, output);
-  const save = doneAction(view, copy.saveRecovery, copy.kitSaved, async () => {
-    if (!kit && verification) {
-      const result = await verification.run({ action: 'vault-recovery-kit' });
-      if (result.state !== 'owner_ok') return result;
-      kit = (result.value as { kit: string }).kit;
-    }
-    return kit ? finishRecovery(kit) : { state: 'invalid' };
-  }, output, ready);
-  const success = element('p', '', 'setup-success done');
-  if (kit) {
-    success.append(drawTick(), element('span', vault.passkey ? copy.passkeyReady : copy.created));
-  }
-  return setupPanel(copy.recoveryTitle, element('p', copy.kitHelp), ...(kit ? [success] : []),
-    ...(verification?.controls ?? []), output, setupActions(save));
 }
 
 export function backupReminder(view: OwnerView, at: number | undefined) {

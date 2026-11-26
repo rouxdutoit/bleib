@@ -2,7 +2,7 @@ import { memoryCategory, type MemoryCategory } from '../../wallet/src/memory-ass
 import { cleanFact, relevance } from '../../wallet/src/local-memory';
 import { actions, button, element, iconButton } from './ui/elements';
 import { categoryPill, searchField } from './ui/forms';
-import { tip, backupTip } from './ui/tip';
+import { tip, protectionTip } from './ui/tip';
 import { plusGlyph } from './ui/icons';
 import { emptyState, ownerIcon, rowContent, textPair } from './ui/layout';
 import { contextMenu, menuButton, type MenuEntry } from './ui/menu';
@@ -18,7 +18,7 @@ type Sort = 'recent' | 'name' | 'category';
 type Filter = 'all' | 'private' | 'always';
 type Category = 'all' | MemoryCategory;
 export type LibraryOptions = { review(): void; receipts(id?: string): Promise<void>; shortcuts(handle: (event: KeyboardEvent) => void): void;
-  guard(handle: () => Promise<boolean>): void; nudge?: { key: string; text: string; action?: () => void }; firstBackup?: () => void | Promise<void> };
+  guard(handle: () => Promise<boolean>): void; nudge?: { key: string; text: string; action?: () => void }; protect?: () => void | Promise<void> };
 
 export async function memories(view: OwnerView, options: LibraryOptions) {
   const { copy, language, stage } = view;
@@ -34,7 +34,8 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   let sort: Sort = 'recent';
   let entries: MemoryIndex[] = [];
   const remind = desktop ? [] : await exportReminder(view);
-  let showingTip: 'add' | 'backup' | 'try' | undefined;
+  let showingTip: 'add' | 'protect' | 'try' | undefined;
+  let protection: HTMLElement | undefined;
   let selected: string | undefined;
   let detail: ReturnType<typeof memoryDetailView> | undefined;
   let detailVersion = 0;
@@ -170,11 +171,10 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   function refreshRows() {
     const activeId = document.activeElement instanceof HTMLButtonElement ? document.activeElement.dataset.memory : undefined;
     const items = filtered();
-    const nextTip = !entries.length ? 'add' : options.firstBackup ? 'backup' : 'try';
+    const nextTip = !entries.length ? 'add' : protection ? 'protect' : 'try';
     if (showingTip !== nextTip) {
       showingTip = nextTip;
-      const suggestion = nextTip === 'add' ? addTip : nextTip === 'backup' && options.firstBackup
-        ? backupTip(language, options.firstBackup) : tryTip;
+      const suggestion = nextTip === 'add' ? addTip : nextTip === 'protect' ? protection : tryTip;
       tips.replaceChildren(...(suggestion ? [suggestion] : []));
     }
     if (selected && !items.some(item => item.id === selected) && !detail?.isEditing()) clearDetail();
@@ -324,6 +324,11 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       entries = [...accumulated];
       if (accumulated.length === page.items.length && !id) rerender();
     } while (offset !== null);
+    if (options.protect && entries.length && !protection) {
+      const result = await ownerMessage({ action: 'needs-protection' });
+      if (!stage.isConnected || ticket !== indexVersion) return;
+      if (result.state === 'tip') protection = protectionTip(language, result.value === 'passphrase', options.protect);
+    }
     if (!id && selected) {
       const index = oldOrder.indexOf(selected);
       id = [selected, oldOrder[index + 1], oldOrder[index - 1]].find(candidate => candidate && entries.some(entry => entry.id === candidate));

@@ -138,8 +138,8 @@ export class VaultOwner {
 
   private async file(message: Record<string, unknown>, wallet: WalletCore, caller: string) {
     const root = await this.root();
-    const verify = root.wrappers.passphrase ? wallet.fresh(phrase(message.passphrase)) : async () => {
-        await this.provePasskey(root, message, caller);
+    const verify = async () => {
+      await this.verifyOwner(root, message, caller, true);
         return this.vault.activeNow();
       };
     const data = await exportFile(wallet, message.file, verify);
@@ -218,20 +218,14 @@ export class VaultOwner {
         }
         return ok();
       }
-      case 'vault-recovery-start': {
-        if ((await this.vault.status()).phase !== 'recovery') return reply('invalid');
-        const root = await this.unlockedRoot();
-        await this.vault.proveRecovery(root, message.kit);
-        return ok({ ticket: await this.downloadTicket(recoveryDownloadKey, caller) });
-      }
       case 'vault-recovery-bind':
       case 'vault-recovery-confirm': return this.confirmDownload(message, caller, true);
       case 'vault-backup-bind':
       case 'vault-backup-confirm': return this.confirmDownload(message, caller, false);
       case 'vault-recovery-kit': {
         const root = await this.unlockedRoot();
-        const onboarding = (await this.vault.recovery())?.ready !== true;
-        return ok({ kit: await this.vault.recoveryKit(await this.verifyOwner(root, message, caller, onboarding)) });
+        const kit = await this.vault.recoveryKit(await this.verifyOwner(root, message, caller, true));
+        return ok({ kit, ticket: await this.downloadTicket(recoveryDownloadKey, caller) });
       }
       case 'vault-recovery-unlock':
         await this.vault.unlockRecovery(message.kit);
@@ -282,8 +276,6 @@ export class VaultOwner {
     const wallet = await this.vault.ready();
     if (cmd.action === 'owner-status') return ok({ unlocked: Boolean(wallet) });
     if (!wallet) return reply('owner_locked');
-    if ((cmd.action === 'guided-import-preview' || cmd.action === 'guided-import-save') &&
-        !(await this.vault.recovery())?.ready) return reply('backup_required');
     if (cmd.action === 'approve' && cmd.choice === 'always' &&
         !(await wallet.approvals()).some(item => item.id === cmd.id && item.mcp)) return reply('denied');
     if (cmd.action === 'approve' && !cmd.passphrase && cmd.choice !== 'no') {

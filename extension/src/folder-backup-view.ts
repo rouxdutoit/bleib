@@ -27,7 +27,8 @@ function statusText(language: OwnerView['language'], state?: BackupState) {
   return t(`On · Last backup ${date}`, `Ein · Letzte Sicherung ${date}`);
 }
 
-export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
+export function automaticBackupControl(view: OwnerView, vault?: VaultStatus,
+  inline?: { sheet: HTMLDialogElement; done: () => void | Promise<void> }) {
   if (FIREFOX || !picker) return [];
   const t = (en: string, de: string) => words(view.language, en, de);
   const label = t('Automatic backup', 'Automatische Sicherung');
@@ -45,7 +46,8 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
     [stateLabel, control],
     [folder, pick],
   ]);
-  group.append(output);
+  const confirmation = element('div', '', 'stack');
+  group.append(output, confirmation);
   let current: BackupState | undefined;
   let pending = false;
 
@@ -79,14 +81,22 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
 
   function confirmFolder(token: string, name?: string) {
     const title = t('Back up automatically', 'Automatisch sichern');
-    dialog(view, title, shell => {
+    const confirm = (shell: HTMLDialogElement) => {
       const proof = ownerVerification(view, vault, vault?.viaRecovery ? 'recovery' : undefined, dialogSignal(shell));
       const notice = alert();
       const primary = doneAction(view, title, t('Backed up', 'Gesichert'),
-        () => proof.run({ action: 'vault-folder-configure', token }), notice, () => { void render(); });
+        () => proof.run({ action: 'vault-folder-configure', token }), notice, async () => {
+          if (inline) await inline.done();
+          else await render();
+        });
       return { body: [...(name ? [element('p', name, 'secondary')] : []), element('p', t('Keep five verified, encrypted copies in this folder.',
         'In diesem Ordner bleiben fünf geprüfte, verschlüsselte Sicherungen.')), ...proof.controls, notice], primary };
-    }, view.copy.cancel);
+    };
+    if (inline) {
+      const { body, primary } = confirm(inline.sheet);
+      confirmation.replaceChildren(...body, primary);
+      (confirmation.querySelector<HTMLElement>('input') ?? primary).focus();
+    } else dialog(view, title, confirm, view.copy.cancel);
   }
 
   toggle.addEventListener('change', async event => {

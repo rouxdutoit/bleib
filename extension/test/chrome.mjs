@@ -18,7 +18,7 @@ const dir = fileURLToPath(new URL('..', import.meta.url));
 const { version: releaseVersion } = JSON.parse(await readFile(resolve(dir, 'package.json'), 'utf8'));
 const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/av/chrome'));
 const passkey = ['Continue with passkey', 'Mit Passkey fortfahren'];
-const recoveryKit = ['Save Recovery Kit', 'Paket speichern'];
+const permissionDriver = process.env.BLEIB_NATIVE_PERMISSION_DRIVER;
 
 if (process.argv.includes('--store')) {
   execFileSync(process.execPath, ['tools/store-screenshots.mjs', ...(process.env.BLEIB_ARTIFACTS ? [output] : [])],
@@ -294,7 +294,7 @@ execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
 await mkdir(output, { recursive: true });
 await checkStableAutomatic(resolve(dir, 'dist/chrome'), output, waitFor);
 for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['light', 'dark']) {
-  const browser = await brandedChrome(locale, color);
+  const browser = await brandedChrome(locale, color, !permissionDriver);
   const consoleProblems = watchExtensionConsole(browser.context);
   try {
     const version = await browser.protocol.send('Browser.getVersion');
@@ -335,15 +335,24 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     const expected = await setupMetrics(owner, create);
     assert.equal(expected.actionHeight, 44);
     await create.click({ timeout: 10000 });
-    await owner.getByRole('button', { name: recoveryKit[i], exact: true }).waitFor({ timeout: 12000 });
-    assert.deepEqual(await setupMetrics(owner, owner.getByRole('button', { name: recoveryKit[i], exact: true })), expected);
-    await checkPasskeyMetrics(owner, cdp, authenticatorId, id, i === 1);
+    if (permissionDriver) {
+      await delay(750);
+      execFileSync(permissionDriver, ['allow']);
+    }
+    await owner.locator('.owner-nav').waitFor({ timeout: 15000 });
+    await checkPasskeyMetrics(owner, cdp, authenticatorId, i === 1);
+    const health = await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' }));
+    assert.equal(health.value.kitSaved, false);
+    assert.equal(health.value.backupAt, undefined);
+    const scope = await owner.evaluate(async () => ({
+      origins: (await chrome.permissions.getAll()).origins ?? [],
+      scripts: await chrome.scripting.getRegisteredContentScripts(),
+    }));
+    assert.deepEqual(scope, { origins: ['https://bleib.dev/*'], scripts: [] });
     await checkStoredPasskey(browser, output, prefix);
     await owner.bringToFront();
-    await ownerPictures(owner, prefix, 'passkey');
-    assert.equal(await owner.getByLabel('Passphrase', { exact: true }).count(), 0);
-    await ownerPictures(owner, prefix, 'recovery-kit');
-    await owner.getByRole('button', { name: recoveryKit[i], exact: true }).click();
+    await ownerPictures(owner, prefix, 'setup-complete');
+    await owner.goto(base + '/owner.html#bring');
     const skip = owner.getByRole('button', { name: i ? 'Überspringen' : 'Skip', exact: true });
     await skip.waitFor();
     await ownerPictures(owner, prefix, 'ready');

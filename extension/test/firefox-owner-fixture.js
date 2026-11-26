@@ -15,21 +15,21 @@
   try {
     const heading = () => document.querySelector('h1')?.textContent;
     for (let index = 0; index < 25 && !heading(); index++) await new Promise(resolve => setTimeout(resolve, 100));
-    check(heading() === 'Choose a passphrase', 'First-run owner opens directly at passphrase setup');
+    check(['Choose a passphrase', 'Open your bleib with a passkey'].includes(heading()), 'First-run offers an available unlock method');
     await scan();
     check(!(await chrome.scripting.getRegisteredContentScripts()).length, 'Chat scripts need prior consent');
     const before = await send({ action: 'vault-status' });
     check(before.value?.phase === 'new', 'Initial status: ' + JSON.stringify(before));
     check(before.value.storagePersistence === 'persistent', 'Persistent extension storage');
-    check(![...document.querySelectorAll('button')].some(button => button.textContent.includes('passkey')), 'Firefox shows no passkey action');
     await scan();
     const setup = await send({ action: 'vault-create', passphrase: phrase });
     check(setup?.state === 'owner_ok', 'Setup: ' + setup?.state + ' ' + setup?.value);
-    check(setup.value.kit.includes('Recovery key:'), 'Recovery kit');
-    const { kit } = setup.value;
-    const recovery = await send({ action: 'vault-recovery-start', kit });
-    check(recovery?.state === 'owner_ok', 'Start recovery: ' + recovery?.state);
-    const { ticket } = recovery.value;
+    const created = await send({ action: 'vault-status' });
+    check(created.value.phase === 'ready' && created.value.unlocked && !created.value.kitSaved, 'Wallet opens in one step');
+    const recovery = await send({ action: 'vault-recovery-kit', passphrase: phrase });
+    check(recovery?.state === 'owner_ok', 'Get recovery kit: ' + recovery?.state);
+    const { kit, ticket } = recovery.value;
+    check(kit.includes('Recovery key:'), 'Recovery kit');
     const kitUrl = URL.createObjectURL(new Blob([kit], { type: 'text/plain' }));
     check((await send({ action: 'vault-recovery-bind', ticket, url: kitUrl })).state === 'owner_ok', 'Bind recovery kit download');
     check((await send({ action: 'vault-recovery-confirm', ticket, downloadId: 0 })).state === 'invalid', 'Reject missing recovery download');
@@ -41,7 +41,7 @@
     }
     check((await send({ action: 'vault-recovery-confirm', ticket, downloadId: kitDownloadId })).state === 'owner_ok', 'Recovery confirmation');
     URL.revokeObjectURL(kitUrl);
-    check((await send({ action: 'vault-status' })).value.phase === 'ready', 'Ready after the kit download');
+    check((await send({ action: 'vault-status' })).value.kitSaved, 'Kit verified after the download');
     check(!(await send({ action: 'vault-status' })).value.backupAt, 'Backup is optional after setup');
     check((await browser.downloads.search({ id: kitDownloadId })).length === 0, 'Download history erased');
     const archive = await send({ action: 'owner-file', file: 'backup', passphrase: phrase });

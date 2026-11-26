@@ -1,0 +1,62 @@
+import { automaticBackupControl } from './folder-backup-view';
+import { words } from './memory-library-copy';
+import { dialog, doneAction, type OwnerView } from './owner-controls';
+import { dialogSignal, ownerVerification } from './owner-proof-view';
+import { element } from './ui/elements';
+import { alert } from './ui/forms';
+import { drawTick } from './ui/icons';
+import { protectionTitle } from './ui/tip';
+import { vaultCopy } from './vault-copy';
+import { downloadFile, saveKit } from './vault-files';
+import type { VaultStatus } from './vault-onboarding';
+
+export function protectWallet(view: OwnerView, initial: VaultStatus) {
+  const t = (en: string, de: string) => words(view.language, en, de);
+  const copy = vaultCopy(view.language);
+  dialog(view, protectionTitle(view.language), sheet => {
+    const signal = dialogSignal(sheet);
+    const steps = element('div', '', 'stack');
+    const proofMethod = initial.viaRecovery ? 'recovery' : undefined;
+    let { kitSaved, backupAt } = initial;
+    const completed = (title: string) => {
+      const line = element('p', '', 'setup-success done');
+      line.append(drawTick(), element('span', title));
+      return line;
+    };
+    function refresh() {
+      steps.replaceChildren();
+      if (kitSaved) steps.append(completed(copy.kitSaved));
+      if (backupAt) steps.append(completed(view.copy.backupDone));
+      if (kitSaved && backupAt) return;
+      if (kitSaved) {
+        const automatic = automaticBackupControl(view, initial, { sheet, done: async () => {
+          backupAt = Date.now();
+          refresh();
+        } });
+        if (automatic.length) { steps.append(...automatic); return; }
+      }
+      const output = alert();
+      const proof = ownerVerification(view, initial, proofMethod, signal, output);
+      const label = kitSaved ? view.copy.backup : copy.saveRecovery;
+      const done = kitSaved ? view.copy.backupDone : copy.kitSaved;
+      const action = doneAction(view, label, done, async () => {
+        if (kitSaved) return downloadFile('backup', view.language, proof.run);
+        const result = await proof.run({ action: 'vault-recovery-kit' });
+        return result.state === 'owner_ok' ? saveKit(result.value as { kit: string; ticket: string }) : result;
+      }, output, () => {
+        if (!sheet.open) return;
+        if (kitSaved) backupAt = Date.now();
+        else kitSaved = true;
+        refresh();
+        (steps.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)') ?? sheet.querySelector<HTMLElement>('h2'))?.focus();
+      });
+      steps.append(...proof.controls, output, action);
+    }
+    refresh();
+    sheet.addEventListener('close', () => {
+      if (kitSaved !== initial.kitSaved || backupAt !== initial.backupAt) void view.reload();
+    }, { once: true });
+    return { body: [element('p', t('Save your recovery kit and an encrypted copy of your memories.',
+      'Speichere dein Wiederherstellungspaket und eine verschlüsselte Kopie deiner Erinnerungen.')), steps], initialFocus: 'title' };
+  }, view.copy.close);
+}

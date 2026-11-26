@@ -84,8 +84,6 @@ async function localWallet(locale, target) {
   }
   await ownerTab.getByLabel('Passphrase', { exact: true }).first().fill(passphrase);
   await create.click();
-  await ownerTab.getByRole('button', { name: de ? 'Paket speichern' : 'Save Recovery Kit' }).click();
-  await ownerTab.getByRole('button', { name: de ? 'Überspringen' : 'Skip', exact: true }).click();
   await ownerTab.getByRole('navigation').waitFor();
   if (selected && ['owner', locale].includes(selected)) {
     await ownerTab.getByText(de ? 'Wähle eine Erinnerung' : 'Select a memory', { exact: true }).waitFor();

@@ -27,6 +27,7 @@ export type Reply = {
   sites?: Site[];
   site?: Site;
   muted?: boolean;
+  suggestProtection?: true;
 };
 export const reply = (state: string): Reply => ({ state });
 export const reportUrl = 'https://github.com/rouxdutoit/bleib/issues/new?title=Browser%20extension%20page%20changed';

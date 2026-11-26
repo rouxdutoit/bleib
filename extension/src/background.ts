@@ -226,7 +226,8 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       if (result.ticket) remember(result.ticket, target);
       if (result.id) remember(result.id, target);
       if (result.undo) remember(result.undo, target);
-      return result;
+      return result.state === 'saved' && await vault.protectionNotice('chat').catch(() => undefined)
+        ? { ...result, suggestProtection: true as const } : result;
     }
     case 'working-rule-observe': {
       if (typeof message.draft !== 'string' || message.draft.length > learningDraftLimit ||
@@ -275,6 +276,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       return typeof message.id === 'string' && [...tickets.values()].some(item => item.approval === message.id && item.key === targetKey(target))
         ? openWallet('approvals', message.id) : reply('invalid');
     case 'wallet': return openWallet();
+    case 'protect-wallet': return await activeChat(target, 'chat-check') ? openWallet('protect') : reply('denied');
     case 'activity': return openWallet('receipts');
     case 'suggestions': return openWallet('review');
     case 'fill':
@@ -352,7 +354,7 @@ async function release(binding: Binding, key: string, ticket: unknown) {
 
 async function popupMemory(message: Record<string, unknown>): Promise<Reply> {
   const wallet = await vault.ready();
-  if (!wallet || !(await vault.recovery())?.ready) return reply('locked');
+  if (!wallet) return reply('locked');
   const allowed = () => vault.activeNow();
   if (message.action === 'popup-memory' && typeof message.id === 'string' && identifier.test(message.id)) {
     const { body } = await wallet.memoryDetail(message.id, allowed);
@@ -382,7 +384,7 @@ async function openRequestedSite(site: Site) {
 async function settings(message: Record<string, unknown>, options: boolean): Promise<Reply> {
   switch (message.action) {
     case 'setup-status': {
-      if (!(await vault.recovery())?.ready) return reply('setup_required');
+      if (!(await vault.recovery())) return reply('setup_required');
       return { state: 'ready', value: { unlocked: Boolean(await vault.ready()) } };
     }
     case 'review-status': return (await vault.ready())?.browserOverview() ?? reply('locked');
@@ -391,13 +393,7 @@ async function settings(message: Record<string, unknown>, options: boolean): Pro
     case 'wallet': return openWallet();
     case 'access': return openWallet('ais');
     case 'owner-settings': return openWallet('settings');
-    case 'owner-backup': return openWallet('settings/backup');
-    case 'needs-backup': {
-      const marker = await vault.recovery();
-      if (!marker?.ready || marker.backupAt) return reply('quiet');
-      const wallet = await vault.ready();
-      return reply(wallet && (await wallet.memoryIndex()).length > 0 ? 'tip' : 'quiet');
-    }
+    case 'owner-backup': return openWallet('protect');
     case 'popup-site': {
       if (options) return reply('denied');
       const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -434,9 +430,13 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   const options = owned && url.pathname === '/options.html';
   const panel = options || owned && url.pathname === '/popup.html';
   const ownerTab = owned && url.pathname === '/owner.html' && sender.tab?.id !== undefined;
+  if (message.action === 'needs-protection' && (ownerTab || panel && !options)) {
+    const value = await vault.protectionNotice(ownerTab ? 'owner' : 'popup');
+    return value ? { state: 'tip', value } : reply('quiet');
+  }
   if (typeof message.action === 'string' && message.action.startsWith('tour-')) {
     if (!['tour-exports', 'tour-export-dismiss', 'tour-clear', 'tour-open-export'].includes(message.action) &&
-        (!await vault.ready() || !(await vault.recovery())?.ready)) return reply('owner_locked');
+        !await vault.ready()) return reply('owner_locked');
     return handleTour(message, sender, ownerTab, panel);
   }
   if (ownerTab && message.action === 'provider-settings') {
@@ -602,7 +602,7 @@ async function restoreProviderScripts() {
 async function openFirstSetup(reason: string) {
   if (reason !== 'install' && reason !== 'update') return;
   const { firstSetupOpened } = await storage.get('firstSetupOpened');
-  if (firstSetupOpened || (await vault.recovery())?.ready) return;
+  if (firstSetupOpened || (await vault.recovery())) return;
   const url = chrome.runtime.getURL('owner.html');
   try {
     await openWallet();

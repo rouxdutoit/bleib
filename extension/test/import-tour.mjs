@@ -131,11 +131,6 @@ async function capture(page, locale, name, selector = 'body', folder = 'owner') 
 }
 
 const byName = (page, name) => page.getByRole('button', { name, exact: true });
-const firstSetup = [
-  ['Create your bleib', 'Dein bleib erstellen'],
-  ['Save Recovery Kit', 'Paket speichern'],
-];
-
 async function openOwner(locale) {
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
   const url = new URL(worker.url());
@@ -145,7 +140,7 @@ async function openOwner(locale) {
   const german = locale === 'de-DE';
   const t = (en, de) => german ? de : en;
   const passkey = byName(page, t('Continue with passkey', 'Mit Passkey fortfahren'));
-  await passkey.or(byName(page, firstSetup[0][+german])).waitFor();
+  await passkey.or(byName(page, t('Create your bleib', 'Dein bleib erstellen'))).waitFor();
   if (axOwner === '7') {
     if (await passkey.isVisible()) await capture(page, locale, 'setup-passkey');
     const other = byName(page, t('Other Options', 'Weitere Optionen'));
@@ -162,16 +157,15 @@ async function openOwner(locale) {
   const early = await page.evaluate(() => window.bleibFixtureOwner({ action: 'tour-start', site: 'chatgpt', allow: true }));
   assert.equal(early.state, 'owner_locked');
   await page.getByLabel('Passphrase', { exact: true }).first().fill('Synthetic import fixture passphrase');
-  for (const [index, labels] of firstSetup.entries()) {
-    if (axOwner === '7') {
-      await byName(page, labels[+german]).waitFor();
-      if (index === 1) assert.equal(await page.getByLabel('Passphrase', { exact: true }).count(), 0);
-      await capture(page, locale, ['setup-passphrase', 'setup-recovery-kit'][index]);
-    }
-    await byName(page, labels[+german]).click();
-  }
-  await page.getByRole('heading', { name: t('Bring what your AIs know', 'Nimm mit, was deine KIs wissen') }).waitFor();
+  const create = byName(page, t('Create your bleib', 'Dein bleib erstellen'));
+  if (axOwner === '7') await capture(page, locale, 'setup-passphrase');
+  await create.click();
+  await page.getByRole('navigation').waitFor();
   if (axOwner === '7') await capture(page, locale, 'setup-ready');
+  else if (!axOwner || axOwner === '8') {
+    await page.goto(base + '/owner.html#bring');
+    await page.getByRole('dialog').getByRole('heading', { name: t('Bring what your AIs know', 'Nimm mit, was deine KIs wissen') }).waitFor();
+  }
   return page;
 }
 

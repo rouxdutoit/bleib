@@ -1,4 +1,4 @@
-import { generateIdentity, identityToRecipient, recoveryText, seal, unseal } from '../../wallet/src/age';
+import { generateIdentity, identityToRecipient, seal, unseal } from '../../wallet/src/age';
 import { canonical, equal, sha256, UserError, type Entry } from '../../wallet/src/domain';
 import { JournalStore, receiptHeadSchema, type Change, type Transaction } from '../../wallet/src/journal';
 import { phraseBytes, unwrap, wrap, type RegisteredPasskey, type Wrappers } from './vault-crypto';
@@ -36,7 +36,7 @@ export class BrowserStore extends JournalStore {
     try {
       if (backup) await store.restoreContents(backup.bytes);
       else await store.commit({});
-      return { id, identity, kit: recoveryText(identity) };
+      return { id, identity };
     } finally {
       store.close();
     }

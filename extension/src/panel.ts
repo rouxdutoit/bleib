@@ -6,7 +6,7 @@ import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { field, inlineProgress, input, searchField } from './ui/forms';
 import { brandLockup } from './ui/brand';
 import { notification, ownerIcon, panel as card, rowContent, status, textPair } from './ui/layout';
-import { backupTip } from './ui/tip';
+import { protectionTip } from './ui/tip';
 import { duration } from './ui/position';
 import { copy, language, statusText } from './copy';
 import { actions, button, buttonLabel, element } from './ui/elements';
@@ -157,8 +157,9 @@ async function popup(initialized: boolean, unlocked: boolean) {
       action('tour-open-export', de ? 'Export hinzufügen' : 'Add your export', output, { site }, waiting[site]?.arrived === true)));
     module.append(notice);
   }
-  if (!site && (await send({ action: 'needs-backup' })).state === 'tip' && module.isConnected) {
-    const suggestion = backupTip(language, async () => { await send({ action: 'owner-backup' }); });
+  const protection = site ? undefined : await send({ action: 'needs-protection' });
+  if (protection?.state === 'tip' && module.isConnected) {
+    const suggestion = protectionTip(language, protection.value === 'passphrase', async () => { await send({ action: 'owner-backup' }); });
     if (suggestion) module.append(suggestion);
   }
   const result = await send({ action: 'review-status' });

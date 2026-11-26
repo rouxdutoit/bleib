@@ -24,9 +24,15 @@ export function tip(id: string, title: string, detail: string, action: string,
   return root;
 }
 
-export function backupTip(language: 'en' | 'de', open: () => void | Promise<void>) {
+export function protectionTitle(language: 'en' | 'de') {
+  return language === 'de' ? 'Dein bleib schützen' : 'Protect your bleib';
+}
+
+export function protectionTip(language: 'en' | 'de', passphrase: boolean, open: () => void | Promise<void>) {
   const de = language === 'de';
-  return tip('first-backup', de ? 'Dein bleib sichern' : 'Back up your bleib',
-    de ? 'Deine Erinnerungen sind bisher nur auf diesem Gerät.' : 'Your memories are on this device only.',
-    de ? 'Sicherung öffnen' : 'Open Backup', open, de ? 'Tipp ausblenden' : 'Dismiss tip', true);
+  const detail = passphrase
+    ? de ? 'Mit dem Paket kommst du wieder rein, falls du deine Passphrase vergisst.' : 'The recovery kit gets you back in if you forget your passphrase.'
+    : de ? 'Mit dem Paket kommst du wieder rein, falls du deinen Passkey verlierst.' : 'The recovery kit gets you back in if you lose your passkey.';
+  return tip('protect-wallet', protectionTitle(language), detail,
+    de ? 'Schutz einrichten' : 'Set up protection', open, de ? 'Tipp ausblenden' : 'Dismiss tip', true);
 }

@@ -20,7 +20,10 @@ const life = 15 * 60_000;
 const kitKey = /^Recovery key: (AGE-SECRET-KEY-1[A-Z0-9]{58})\r?$/mu;
 export const recoveryIdentity = (kit: unknown) => typeof kit === 'string' && kit.length <= 8192 ? kitKey.exec(kit)?.[1] : undefined;
 
-type Recovery = { id: string; ready: boolean; backupAt?: number; consentScope?: string };
+// The persisted ready flag records a verified recovery kit in older installs.
+type Recovery = { id: string; ready: boolean; backupAt?: number; consentScope?: string;
+  protectionNotice?: number; protectionPopup?: number; protectionContextShown?: true };
+const day = 24 * 60 * 60_000;
 type ProofThrottle = { attempts: number; retryAt: number };
 
 export const memoryStorage = chrome.storage.session;
@@ -58,8 +61,8 @@ export class BrowserVault {
     if (marker && root.id !== marker.id) return { phase: 'storage_lost', unlocked: false, storagePersistence };
     const unlocked = await this.ready();
     const { passkey, passphrase } = root.wrappers;
-    return { phase: marker?.ready ? 'ready' : 'recovery', unlocked: Boolean(unlocked),
-      storagePersistence, backupAt: marker?.backupAt, passphrase: Boolean(passphrase), viaRecovery: this.recovered(),
+    return { phase: 'ready', unlocked: Boolean(unlocked),
+      storagePersistence, kitSaved: marker?.ready === true, backupAt: marker?.backupAt, passphrase: Boolean(passphrase), viaRecovery: this.recovered(),
       passkey: passkey && { id: passkey.id, rpId: passkey.rpId, evaluation: passkey.evaluation, algorithm: passkey.algorithm, publicKey: passkey.publicKey } };
   }
 
@@ -219,10 +222,25 @@ export class BrowserVault {
 
   async setup(access: WrapAccess, backup?: { identity: string; bytes: Uint8Array }) {
     if (!backup && (await this.recovery()) && !await readRoot()) throw new UserError('storage_lost');
-    const { id, identity, kit } = await BrowserStore.setup(access, backup);
+    const { id, identity } = await BrowserStore.setup(access, backup);
     await this.saveRecovery({ id, ready: Boolean(backup), backupAt: backup ? Date.now() : undefined });
     await this.activate(id, identity);
-    return { kit };
+  }
+
+  async protectionNotice(surface: 'owner' | 'popup' | 'chat') {
+    const marker = await this.recovery();
+    if (!marker || marker.ready && marker.backupAt) return;
+    const now = Date.now();
+    const lastPopup = marker.protectionPopup ?? marker.protectionNotice ?? 0;
+    if (now - (marker.protectionNotice ?? 0) < day ||
+        (surface === 'popup' ? now - lastPopup < 7 * day : marker.protectionContextShown)) return;
+    const wallet = await this.ready();
+    if (!wallet || !await wallet.needsProtectionNotice() || !this.activeNow()) return;
+    const root = await readRoot();
+    if (root?.id !== marker.id || this.active?.id !== root.id) return;
+    await this.saveRecovery({ ...marker, protectionNotice: now, protectionContextShown: true,
+      ...(surface === 'popup' && { protectionPopup: now }) });
+    return !root.wrappers.passkey && root.wrappers.passphrase ? 'passphrase' : 'unlock';
   }
 
   async recoveryKit(identity: string) {
@@ -262,11 +280,10 @@ export class BrowserVault {
   async credential(site: Site, recipient?: string, container?: string) {
     if (!await this.ready() || !this.active) return { state: 'locked' } as const;
     const marker = await this.recovery();
-    if (!marker?.ready) return { state: 'backup_required' } as const;
     const account = recipient && sha256(canonical([recipient, container])).slice(0, 32);
     const key = `providerScope:${site}`;
     const siteScope = (await chrome.storage.local.get(key))[key] as string | undefined;
-    const scope = siteScope ? [site, account, container, marker.consentScope, siteScope] : [site, account, container, marker.consentScope];
+    const scope = siteScope ? [site, account, container, marker?.consentScope, siteScope] : [site, account, container, marker?.consentScope];
     if (!this.active) return { state: 'locked' } as const;
     const credential = base64url(authenticate(this.active.identity, canonical(scope)));
     const result = await this.wallet.browserCredentialFor(site, credential, account);

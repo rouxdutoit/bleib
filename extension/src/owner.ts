@@ -5,7 +5,8 @@ import { canRegisterPasskey, offerPasskey } from './passkey';
 import { offerPasskeyMove } from './owner-unlock-settings';
 import { tip } from './ui/tip';
 import { vaultUnlockControls } from './vault-lock-view';
-import { establishRecovery, welcome, type VaultStatus } from './vault-onboarding';
+import { welcome, type VaultStatus } from './vault-onboarding';
+import { protectWallet } from './owner-protection';
 import { vaultCopy, vaultError } from './vault-copy';
 import { actions, button, element, routeLink } from './ui/elements';
 import type { Reply } from './messages';
@@ -37,9 +38,7 @@ let selected: string | undefined;
 let receiptLink: string | undefined;
 let settingsDetail: SettingsPane | undefined;
 let unlocked = false;
-let recoveryKit: string | undefined;
 let revision = 0;
-let showImport = false;
 let info: HTMLElement;
 let flash: HTMLElement;
 let locale = '';
@@ -62,7 +61,6 @@ function language(): Language {
 }
 
 function readRoute() {
-  if (location.hash) showImport = false;
   if (desktop) return;
   const [page, target] = location.hash.slice(1).split('/');
   current = page === 'activity' || page === 'receipt' ? 'receipts' : page === 'ais' ? 'settings' : routes.includes(page as Route) ? page as Route : 'your';
@@ -179,7 +177,6 @@ async function hideMemories(reply?: Reply) {
   if (GRANITE_ENABLED) setModelHostUnlocked(false);
   endSession();
   sessionStorage.removeItem('bleib-selected-memory');
-  recoveryKit = undefined;
   unlocked = false;
   await render();
   if (reply) {
@@ -203,7 +200,7 @@ async function render() {
   if (GRANITE_ENABLED) setModelHostUnlocked(unlocked && vault?.phase === 'ready');
   document.documentElement.lang = view.language;
   document.title = unlocked && current === 'settings' ? `${copy.settings} — bleib` : 'bleib';
-  app.classList.toggle('owner-unlocked', unlocked && vault?.phase !== 'recovery');
+  app.classList.toggle('owner-unlocked', unlocked);
   app.classList.remove('owner-window', 'lock-screen');
   flash = element('div', '', 'status-banner');
   info = alert();
@@ -212,25 +209,12 @@ async function render() {
     const passkeyOffered = vault?.phase === 'new' && await offerPasskey();
     if (revision !== version) return;
     const panel = settingUp
-      ? welcome(view, vault.phase === 'storage_lost', passkeyOffered, kit => { recoveryKit = kit; void render(); })
+      ? welcome(view, vault.phase === 'storage_lost', passkeyOffered)
       : unlockCard(view, vault);
     app.classList.toggle('lock-screen', !settingUp);
     app.replaceChildren(info, flash, panel);
     if (!settingUp) panel.querySelector<HTMLElement>('[autofocus]')?.focus({ preventScroll: true });
     if (result && result.state !== 'owner_ok') view.report(result);
-    return;
-  }
-  if (vault?.phase === 'recovery') {
-    app.replaceChildren(info, flash, establishRecovery(view, vault, recoveryKit, async () => {
-      showImport = true;
-      await view.reload();
-    }));
-    return;
-  }
-  recoveryKit = undefined;
-  if (!desktop && showImport) {
-    app.classList.remove('owner-unlocked');
-    importPicker(view, app, async () => { showImport = false; await view.reload(); });
     return;
   }
   const lockWallet = async () => {
@@ -286,6 +270,10 @@ async function render() {
   (back ? toolbar.querySelector('h1') ?? stage : stage).focus({ preventScroll: true });
   if (!desktop && revision === version) {
     const route = location.hash.slice(1);
+    if (route === 'protect' && vault) {
+      history.replaceState(null, '', 'owner.html');
+      protectWallet(view, vault);
+    }
     if (route === 'tour-skipped') history.replaceState(null, '', 'owner.html');
     const exportSite = route.startsWith('export-') && sites.includes(route.slice(7) as Site) ? route.slice(7) as Site : undefined;
     if (exportSite) {
@@ -312,7 +300,7 @@ async function render() {
         }
       }
       if (revision === version) await memories(view, { review: () => navigate('review'), receipts: id => navigate('receipts', id), nudge,
-        firstBackup: vault && !vault.backupAt ? () => navigate('settings', 'backup') : undefined,
+        protect: vault && (!vault.kitSaved || !vault.backupAt) ? () => protectWallet(view, vault) : undefined,
         shortcuts: handler => { libraryShortcuts = handler; }, guard: handler => { libraryLeave = handler; } });
       break;
     }
@@ -374,7 +362,7 @@ async function start() {
     await checkLock();
     if (GRANITE_ENABLED && unlocked && app.classList.contains('owner-unlocked')) setModelHostUnlocked(true);
   });
-  window.addEventListener('pagehide', () => { libraryShortcuts = undefined; endSession(); recoveryKit = undefined; unlocked = false; app.replaceChildren(); closeDialogs(); });
+  window.addEventListener('pagehide', () => { libraryShortcuts = undefined; endSession(); unlocked = false; app.replaceChildren(); closeDialogs(); });
   window.addEventListener('pageshow', event => { if (event.persisted) void render(); });
 }
 

@@ -16,7 +16,7 @@ Chrome supplies screen position and outer bubble. Inside use `--popup-width` 344
 | Site access | Use bleib with an AI reveals ChatGPT, Claude and Gemini as 40 px provider choice rows with status or selected check. When on a supported provider, preselect that provider. Then a 13/16 explanation “Let bleib check your {AI} drafts on this device.”, quiet Back and 44 px Allow access. Use a native per-site request. Already allowed offers Manage access. Denial keeps the current selection and repeats only if clicked. |
 | Import waiting/arrived | At the bottom, 1 px divider then source icon and 12/15 status. Pending “Waiting for your {AI} export”; arrived “Your {AI} export is here.” with Add your export as the sole promoted action in unlocked state. Dismiss is quiet. |
 
-Show a backup tip after the first saved or imported memory when there is no verified backup. The action opens Backup. On supported browsers the person can choose automatic folder backup there. Otherwise they can save an encrypted file. Dismiss hides the tip for the current session. [Apple TipKit](https://developer.apple.com/documentation/tipkit/)
+Offer Protect your bleib after the first import, third memory or first private memory, whichever comes first. The action opens the sheet. Remind at most weekly in the popup until the kit and backup are both complete. Show at most one automatic protection tip per day across chat, wallet and popup. Dismiss removes it from the current view. [Apple TipKit](https://developer.apple.com/documentation/tipkit/)
 
 ## Keyboard and states
 

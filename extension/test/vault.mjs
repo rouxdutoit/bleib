@@ -187,23 +187,29 @@ async function onboard(page, locale) {
 async function finishBackup(page, locale, name, rejectFake = false) {
   const t = labels[locale];
   const kit = join(root, name + '.txt');
-  const recovery = page.getByRole('heading', { name: t.recovery, exact: true });
-  await recovery.waitFor();
-  assert.equal(await page.getByRole('button', { name: t.ack }).count(), 0);
-  assert.equal(await page.getByRole('button', { name: t.archive }).count(), 0);
-  assert.equal(await page.getByLabel('Passphrase', { exact: true }).count(), 0);
+  await page.getByRole('navigation').waitFor();
+  const before = (await owner(page, { action: 'vault-status' })).value;
+  assert.equal(before.phase, 'ready');
+  assert.equal(before.unlocked, true);
+  assert.equal(before.kitSaved, false);
+  assert.equal(before.backupAt, undefined);
   if (rejectFake) {
     assert.equal((await owner(page, { action: 'vault-recovery-confirm', ticket: 'fake', downloadId: 1 })).state, 'invalid');
-    assert.equal((await owner(page, { action: 'vault-status' })).value.phase, 'recovery');
+    assert.equal((await owner(page, { action: 'vault-status' })).value.kitSaved, false);
     cases++;
   }
-  await picture(page, locale, 'first-recovery-kit');
-  const contents = await download(page, t.kit, kit);
+  await page.evaluate(() => { location.hash = 'protect'; });
+  const recovery = page.getByRole('dialog', { name: locale === 'de-DE' ? 'Dein bleib schützen' : 'Protect your bleib' });
+  await recovery.waitFor();
+  if (before.passphrase) await recovery.getByLabel('Passphrase', { exact: true }).fill(phrase);
+  await picture(page, locale, 'protect-recovery-kit');
+  const contents = await download(page, t.kit, kit, recovery);
   assert.match(contents.toString(), /^bleib recovery kit[\s\S]+Recovery key: AGE-SECRET-KEY-1/u);
-  await page.getByRole('button', { name: locale === 'de-DE' ? 'Überspringen' : 'Skip', exact: true }).click();
-  await page.getByRole('navigation').waitFor();
+  await page.waitForFunction(async () => (await window.bleibFixtureOwner({ action: 'vault-status' })).value.kitSaved);
+  await page.keyboard.press('Escape');
+  await recovery.waitFor({ state: 'hidden' });
   const status = (await owner(page, { action: 'vault-status' })).value;
-  assert.equal(status.phase, 'ready');
+  assert.equal(status.kitSaved, true);
   assert.equal(status.backupAt, undefined);
   assert.deepEqual(await page.evaluate(() => chrome.downloads.search({})), []);
   cases++;
@@ -471,6 +477,7 @@ async function passkeyFirst(browser, locale) {
   assert.equal(record.version, 2);
   assert.deepEqual(Object.keys(record.wrappers), ['passkey']);
   assert.equal(record.wrappers.passkey.envelope.version, 3);
+  assert.equal(record.wrappers.passkey.rpId, 'bleib.dev');
   await page.getByRole('button', { name: t.lock, exact: true }).click();
   const passkeyUnlock = page.getByRole('button', { name: t.passkeyUnlock, exact: true });
   await passkeyUnlock.waitFor();
@@ -524,17 +531,17 @@ async function passkeyFallback(browser, locale, cancel = false) {
   cases++;
 }
 
-async function provePasskeyAction(page, action, { afterChallenge, substitute, replay = false } = {}) {
+async function provePasskeyAction(page, action, { afterChallenge, substitute, invalid, replay = false } = {}) {
   const { value: { passkey } } = await owner(page, { action: 'vault-status' });
   const digest = createHash('sha256').update(JSON.stringify(action)).digest('hex');
   const { state, value: challenge } = await owner(page, { action: 'vault-passkey-challenge', digest,
     unlock: action.action === 'vault-passkey-unlock' });
   assert.equal(state, 'owner_ok');
   await afterChallenge?.();
-  return page.evaluate(async ({ action, challenge, passkey, substitute, replay }) => {
+  return page.evaluate(async ({ action, challenge, passkey, substitute, invalid, replay }) => {
     const id = Uint8Array.from(atob(passkey.id.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0));
     const credential = await navigator.credentials.get({ publicKey: {
-      challenge: new Uint8Array(challenge), userVerification: 'required', allowCredentials: [{ type: 'public-key', id }],
+      challenge: new Uint8Array(challenge), rpId: passkey.rpId, userVerification: 'required', allowCredentials: [{ type: 'public-key', id }],
       extensions: { prf: { eval: { first: new Uint8Array(passkey.evaluation) } } },
     } });
     const { clientDataJSON, authenticatorData, signature } = credential.response;
@@ -543,6 +550,12 @@ async function provePasskeyAction(page, action, { afterChallenge, substitute, re
       const proof = { id: credential.id, clientData: [...new Uint8Array(clientDataJSON)],
         authenticatorData: [...new Uint8Array(authenticatorData)], signature: [...new Uint8Array(signature)], prf: [...prf] };
       try {
+        if (invalid === 'origin') {
+          const data = JSON.parse(new TextDecoder().decode(clientDataJSON));
+          proof.clientData = [...new TextEncoder().encode(JSON.stringify({ ...data, origin: 'https://bleib.dev' }))];
+        }
+        if (invalid === 'rp') proof.authenticatorData[0] ^= 1;
+        if (invalid === 'prf') proof.prf.length = 0;
         const first = await window.bleibFixtureOwner({ ...(substitute ?? action), proof });
         if (!replay) return [first.state];
         const retryAt = (await chrome.storage.session.get('vaultProofThrottle')).vaultProofThrottle?.retryAt ?? 0;
@@ -551,7 +564,7 @@ async function provePasskeyAction(page, action, { afterChallenge, substitute, re
         return [first.state, repeated.state];
       } finally { proof.prf.fill(0); }
     } finally { prf.fill(0); }
-  }, { action, challenge, passkey, substitute, replay });
+  }, { action, challenge, passkey, substitute, invalid, replay });
 }
 
 async function passkeyChallengesAcrossWake(page, cdp) {
@@ -673,6 +686,11 @@ async function passkeyOwnerActions(flow) {
   cases += 2;
 
   const action = { action: 'owner-file', file: 'export-all', language: 'en' };
+  for (const invalid of ['origin', 'rp', 'prf']) {
+    assert.deepEqual(await provePasskeyAction(page, action, { invalid }), ['passkey_failed'], invalid);
+    await page.evaluate(() => chrome.storage.session.remove('vaultProofThrottle'));
+    cases++;
+  }
   assert.deepEqual(await provePasskeyAction(page, action, {
     afterChallenge: () => cdp.send('ServiceWorker.stopAllWorkers'), replay: true,
   }), ['owner_ok', 'passkey_failed']);
@@ -800,9 +818,9 @@ async function throttleAcrossWake(page, cdp) {
   cases++;
 }
 
-async function seedLegacyRoot(page, identity) {
+async function seedLegacyRoot(page, identity, modern = false) {
   await page.bringToFront();
-  return page.evaluate(async ({ identity, phrase }) => {
+  return page.evaluate(async ({ identity, phrase, modern }) => {
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open('bleib-vault', 1);
       request.onsuccess = () => resolve(request.result);
@@ -815,40 +833,55 @@ async function seedLegacyRoot(page, identity) {
       });
       if (version !== 2 || wrappers.passphrase.version !== 2) throw new Error('Setup did not use the current root');
       const text = new TextEncoder();
-      async function wrapOld(proof, id = '') {
+      async function wrapOld(proof, id = '', binding) {
         const salt = crypto.getRandomValues(new Uint8Array(16));
         const iv = crypto.getRandomValues(new Uint8Array(12));
         const name = id ? 'HKDF' : 'PBKDF2';
         const material = await crypto.subtle.importKey('raw', proof, name, false, ['deriveKey']);
-        const params = id ? { name, salt, info: text.encode('bleib extension identity PRF v1'), hash: 'SHA-256' }
+        const params = id ? { name, salt, info: text.encode('bleib extension identity PRF ' + (binding ? 'v3' : 'v1')), hash: 'SHA-256' }
           : { name, salt, iterations: 600_000, hash: 'SHA-256' };
         const key = await crypto.subtle.deriveKey(params, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
-        const additionalData = text.encode(['bleib extension identity v1', contents.recipient, id ? 'passkey' : 'phrase', id].join('\0'));
+        const additionalData = text.encode(binding
+          ? JSON.stringify(['bleib extension identity v3', contents.recipient, contents.id, location.origin, id,
+            binding.evaluation, binding.algorithm, binding.publicKey])
+          : ['bleib extension identity v1', contents.recipient, id ? 'passkey' : 'phrase', id].join('\0'));
         const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, text.encode(identity)));
-        return { salt, iv, ciphertext };
+        return { ...(binding ? { version: 3 } : {}), salt, iv, ciphertext };
       }
       const envelope = await wrapOld(text.encode(phrase));
       let passkey;
-      if (wrappers.passkey) {
-        const { id, evaluation } = wrappers.passkey;
+      if (wrappers.passkey || modern) {
+        const random = () => crypto.getRandomValues(new Uint8Array(32));
+        const evaluation = [...random()];
+        const created = await navigator.credentials.create({ publicKey: {
+          challenge: random(), rp: { name: 'bleib' },
+          user: { id: random(), name: 'bleib', displayName: 'Pilot fixture' },
+          pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+          authenticatorSelection: { userVerification: 'required' },
+          extensions: { prf: { eval: { first: new Uint8Array(evaluation) } } },
+        } });
+        const { id } = created;
+        const binding = modern ? { evaluation, algorithm: created.response.getPublicKeyAlgorithm(),
+          publicKey: [...new Uint8Array(created.response.getPublicKey())] } : undefined;
         const credential = await navigator.credentials.get({ publicKey: {
           challenge: crypto.getRandomValues(new Uint8Array(32)), userVerification: 'required',
           allowCredentials: [{ type: 'public-key', id: Uint8Array.from(atob(id.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0)) }],
           extensions: { prf: { eval: { first: new Uint8Array(evaluation) } } },
         } });
         const prf = new Uint8Array(credential.getClientExtensionResults().prf.results.first);
-        try { passkey = { id, evaluation, envelope: await wrapOld(prf, id) }; }
+        try { passkey = { id, evaluation, ...binding, envelope: await wrapOld(prf, id, binding) }; }
         finally { prf.fill(0); }
       }
       await new Promise((resolve, reject) => {
         const tx = db.transaction('vault', 'readwrite');
         tx.oncomplete = resolve;
         tx.onabort = reject;
-        tx.objectStore('vault').put({ ...contents, ...(passkey && { passkey }), envelope }, 'root');
+        tx.objectStore('vault').put(modern ? { ...contents, version, wrappers: { ...wrappers, passkey } }
+          : { ...contents, ...(passkey && { passkey }), envelope }, 'root');
       });
       return Boolean(passkey);
     } finally { db.close(); }
-  }, { identity, phrase });
+  }, { identity, phrase, modern });
 }
 
 async function upgradePassphrase(page, identity, receipt, withPasskey) {
@@ -874,6 +907,119 @@ async function upgradePassphrase(page, identity, receipt, withPasskey) {
   await page.reload();
   await page.getByRole('navigation').waitFor();
   assert.equal((await command(page, { action: 'verify-receipts' })).head, receipt.hash);
+  cases++;
+}
+
+async function migratePilotPasskey(browser) {
+  const page = await browser.newPage();
+  await page.goto(new URL('owner.html', (await background(browser)).url()).href);
+  await page.waitForFunction(() => typeof window.bleibFixtureOwner === 'function');
+  assert.equal((await owner(page, { action: 'vault-create', passphrase: phrase })).state, 'owner_ok');
+  const { value: { kit } } = await owner(page, { action: 'vault-recovery-kit', passphrase: phrase });
+  const cdp = await browser.newCDPSession(page);
+  const authenticatorId = await authenticator(page, cdp);
+  await seedLegacyRoot(page, /Recovery key: (\S+)/u.exec(kit)[1], true);
+  const original = (await rawRoot(page)).wrappers.passkey;
+  await command(page, { action: 'lock' });
+  await page.reload();
+  const unlock = page.getByRole('button', { name: 'Unlock with a passkey', exact: true });
+  await unlock.click();
+  const offer = page.getByRole('button', { name: 'Move passkey', exact: true });
+  await offer.click();
+  const sheet = page.getByRole('dialog', { name: 'Move your passkey to bleib.dev' });
+  await sheet.waitFor();
+  await page.keyboard.press('Escape');
+  assert.deepEqual((await rawRoot(page)).wrappers.passkey, original);
+  await page.getByRole('button', { name: 'Lock', exact: true }).click();
+  await unlock.click();
+  await page.getByRole('navigation').waitFor();
+  await page.locator('[data-owner-route="settings"]').click();
+  await page.locator('[data-settings-link="unlockMethods"]').click();
+  await page.getByRole('button', { name: 'Move your passkey to bleib.dev', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Move your passkey to bleib.dev', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Passkey ready', exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  const next = (await rawRoot(page)).wrappers.passkey;
+  assert.notEqual(next.id, original.id);
+  assert.equal(next.rpId, 'bleib.dev');
+  const keys = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
+  assert.deepEqual(keys.credentials.map(key => key.rpId).sort(), ['bleib.dev', new URL(page.url()).origin].sort());
+  await page.getByRole('button', { name: 'Lock', exact: true }).click();
+  await unlock.click();
+  await page.getByRole('navigation').waitFor();
+  cases++;
+}
+
+async function deferredProtection(browser, reason) {
+  await browser.addInitScript(() => { globalThis.showDirectoryPicker = undefined; });
+  const page = await browser.newPage();
+  const url = new URL((await background(browser)).url());
+  await page.goto(new URL('owner.html', url).href);
+  await page.waitForFunction(() => typeof window.bleibFixtureOwner === 'function');
+  assert.equal((await owner(page, { action: 'vault-create', passphrase: phrase })).state, 'owner_ok');
+  await page.reload();
+  await page.getByRole('navigation').waitFor();
+  const notice = scope => owner(scope, { action: 'needs-protection' });
+  assert.equal((await notice(page)).state, 'quiet');
+  if (reason === 'import') {
+    const result = await command(page, { action: 'import-provider-export', provider: 'ChatGPT',
+      entries: [{ content: 'I prefer window seats.', source: 'memory' }] });
+    assert.equal(result.kept, 1);
+  } else if (reason === 'private') {
+    await command(page, { action: 'new-memory', kind: 'health', sensitive: true, body: 'I have asthma.' });
+  } else {
+    for (const [index, body] of ['I prefer aisle seats.', 'I am vegetarian.', 'I prefer window seats.'].entries()) {
+      await command(page, { action: 'new-memory', kind: 'preferences', sensitive: false, body });
+      if (index < 2) assert.equal((await notice(page)).state, 'quiet');
+    }
+  }
+  assert.deepEqual(await notice(page), { state: 'tip', value: 'passphrase' });
+  assert.equal((await notice(page)).state, 'quiet');
+  cases++;
+  if (reason !== 'third') return;
+
+  const popup = await browser.newPage();
+  await popup.goto(new URL('popup.html', url).href);
+  const popupNotice = () => popup.evaluate(() => chrome.runtime.sendMessage({ action: 'needs-protection' }));
+  const clock = (noticeDays, popupDays) => page.evaluate(async ({ noticeDays, popupDays }) => {
+    const { vaultRecovery } = await chrome.storage.local.get('vaultRecovery');
+    const before = days => Date.now() - days * 86400_000;
+    await chrome.storage.local.set({ vaultRecovery: {
+      ...vaultRecovery, protectionNotice: before(noticeDays),
+      protectionPopup: popupDays === null ? undefined : before(popupDays),
+    } });
+  }, { noticeDays, popupDays });
+  assert.equal((await popupNotice()).state, 'quiet');
+  await clock(2, null);
+  assert.equal((await popupNotice()).state, 'quiet');
+  await clock(7.1, null);
+  assert.equal((await popupNotice()).state, 'tip');
+  await clock(2, 6);
+  assert.equal((await popupNotice()).state, 'quiet');
+  await popup.close();
+  await page.bringToFront();
+  cases++;
+
+  await page.locator('[data-owner-route="settings"]').click();
+  await page.locator('[data-settings-link="backup"]').click();
+  await page.getByRole('button', { name: 'Set up protection', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Protect your bleib' });
+  const input = sheet.getByLabel('Passphrase', { exact: true });
+  await input.fill(phrase);
+  await picture(page, 'en-US', 'protection-kit');
+  await download(page, 'Save Recovery Kit', join(root, 'protection-kit.txt'), sheet);
+  await sheet.getByText('Recovery kit saved', { exact: true }).waitFor();
+  await input.fill(phrase);
+  const bytes = await download(page, 'Create encrypted backup', join(root, 'protection-backup.age'), sheet);
+  assert.match(bytes.toString(), /^age-encryption.org\/v1/u);
+  await sheet.getByText('Backup verified', { exact: true }).waitFor();
+  await picture(page, 'en-US', 'protection-completed');
+  await page.keyboard.press('Escape');
+  const status = (await owner(page, { action: 'vault-status' })).value;
+  assert.equal(status.kitSaved, true);
+  assert.ok(status.backupAt > 0);
+  await clock(8, 8);
+  assert.equal((await notice(page)).state, 'quiet');
   cases++;
 }
 
@@ -1044,7 +1190,7 @@ async function plainMemory(run) {
 async function verify() {
   await mkdir(artifacts, { recursive: true });
   execFileSync('npm', ['run', 'build'], { cwd: resolve(dir, '../wallet'), stdio: 'inherit' });
-  execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: suite }, stdio: 'inherit' });
+  execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: suite, BLEIB_TEST_PASSKEY_RP: '1' }, stdio: 'inherit' });
   const argon2id4xMilliseconds = await calibrateKdf();
   if (!budgetOnly) {
     context = await launch(join(root, 'layout-audit'));
@@ -1121,8 +1267,8 @@ async function verify() {
   assert.equal(restored.find(item => item.receipt_id === receipt.receipt_id).insertion, 'unconfirmed');
   assert.equal(restored.some(item => item.insertion === 'confirmed'), true);
   await command(fresh, { action: 'delete-all', confirmation: 'ALLES LÖSCHEN', passphrase: phrase });
-  assert.equal((await owner(fresh, { action: 'vault-status' })).value.phase, 'recovery');
-  await unlock(fresh).catch(async () => fresh.getByRole('heading', { name: labels['de-DE'].recovery }).waitFor());
+  assert.equal((await owner(fresh, { action: 'vault-status' })).value.phase, 'ready');
+  await unlock(fresh);
   assert.equal((await command(fresh, { action: 'verify-receipts' })).count, 0);
   cases++;
   await context.close();
@@ -1134,6 +1280,10 @@ async function verify() {
   await context.close();
 
   const testingProfiles = [
+    ['en-US', 'protection-import', browser => deferredProtection(browser, 'import')],
+    ['en-US', 'protection-private', browser => deferredProtection(browser, 'private')],
+    ['en-US', 'protection-third', browser => deferredProtection(browser, 'third')],
+    ['en-US', 'passkey-migration', migratePilotPasskey],
     ['en-US', 'passkey-first-en', async browser => passkeyOwnerActions(await passkeyFirst(browser, 'en-US'))],
     ['de-DE', 'passkey-first-de', browser => passkeyFirst(browser, 'de-DE')],
     ['en-US', 'passkey-no-prf', browser => passkeyFallback(browser, 'en-US')],

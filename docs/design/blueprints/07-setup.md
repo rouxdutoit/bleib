@@ -10,10 +10,8 @@ Use the 448 × 400 px desktop assistant with a stable footer. Other Options and 
 
 | Step | Content |
 | --- | --- |
-| Create with passkey | One sentence of explanation and Continue with passkey. Other Options has a key for passphrase and a recovery symbol for Restore. |
+| Create with passkey | Continue with passkey opens the browser’s optional permission prompt for bleib.dev, with a line explaining why. Other Options has a key for passphrase and a recovery symbol for Restore. A successful create opens the wallet directly. |
 | Create with passphrase | Only this screen asks for the new passphrase. The instruction reads “Use at least 12 characters.” The existing internal input limit remains. |
-| Save your recovery kit | A drawn tick and a short explanation. Save Recovery Kit opens the browser download. The assistant proceeds after it completes. If the tab was closed and reopened, the existing proof is required to get a fresh copy. |
-| Ready | The optional AI checklist opens here. Skip goes straight to the wallet. Backup is offered after the first memory. |
 | Restore | Choose the encrypted archive and matching recovery kit and set a new passphrase. Keep the existing restore checks. |
 
-See [founder decision 10](00-founder-decisions.md) and the [recovery boundary](../../fin-security.md).
+After creation, import is available in the wallet and toolbar. Recovery and backup share the [Protect your bleib sheet](05-settings.md#protect-your-bleib). See [founder decisions 12 and 13](00-founder-decisions.md) and the [recovery boundary](../../fin-security.md).

@@ -29,16 +29,16 @@ export async function instrumentPasskeysAndFolder(context) {
   });
 }
 
-export async function checkPasskeyMetrics(page, cdp, authenticatorId, id, german) {
+export async function checkPasskeyMetrics(page, cdp, authenticatorId, german) {
   const recorded = await page.evaluate(() => window.arOptions);
   assert.deepEqual(recorded.map(item => [item.operation, item.hints]), [['create', ['client-device']], ['get', ['client-device']]]);
-  assert.deepEqual(recorded[0].rp, { name: 'bleib' });
+  assert.deepEqual(recorded[0].rp, { name: 'bleib', id: 'bleib.dev' });
   assert.equal(recorded[0].user, german ? 'Dein bleib' : 'Your bleib');
   assert.equal(recorded[0].attachment, undefined);
-  assert.equal(recorded[1].rpId, undefined);
+  assert.equal(recorded[1].rpId, 'bleib.dev');
   const keys = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
   assert.equal(keys.credentials.length, 1);
-  assert.equal(keys.credentials[0].rpId, 'chrome-extension://' + id);
+  assert.equal(keys.credentials[0].rpId, 'bleib.dev');
 }
 
 export async function checkStoredPasskey(browser, output, prefix) {
@@ -65,14 +65,26 @@ export async function automaticFolder(page, worker, german, picture) {
   const toggle = backup.getByRole('switch', { name: t('Automatic backup', 'Automatische Sicherung') });
   await toggle.waitFor();
   await picture('backup-folder-off');
+  await backup.getByRole('button', { name: t('Set up protection', 'Schutz einrichten'), exact: true }).click();
+  const protection = page.getByRole('dialog', { name: t('Protect your bleib', 'Dein bleib schützen') });
+  await protection.waitFor();
+  await picture('protection-kit');
+  const kit = protection.getByRole('button', { name: t('Save Recovery Kit', 'Paket speichern'), exact: true });
+  const [download] = await Promise.all([page.waitForEvent('download'), kit.click()]);
+  assert.match(download.suggestedFilename(), /^bleib-recovery-kit.*\.txt$/u);
+  await protection.getByText(t('Recovery kit saved', 'Paket gespeichert'), { exact: true }).waitFor();
+  await protection.getByRole('button', { name: t('Choose…', 'Auswählen …'), exact: true }).click();
   const label = t('Back up automatically', 'Automatisch sichern');
-  await toggle.click();
-  const sheet = page.getByRole('dialog', { name: label });
-  await sheet.waitFor();
+  await protection.getByRole('button', { name: label, exact: true }).waitFor();
   await picture('backup-folder-confirm');
-  await sheet.getByRole('button', { name: label, exact: true }).click();
-  await sheet.getByRole('button', { name: t('Backed up', 'Gesichert'), exact: true }).waitFor();
-  await picture('backup-folder-saved');
+  await protection.getByRole('button', { name: label, exact: true }).click();
+  await protection.getByText(t('Backup verified', 'Sicherung geprüft'), { exact: true }).waitFor();
+  await picture('protection-completed');
+  const protectionAudit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  assert.deepEqual(protectionAudit.violations.map(item => item.id), []);
+  await page.keyboard.press('Escape');
+  await protection.waitFor({ state: 'hidden' });
+  const sheet = page.getByRole('dialog', { name: label });
   const files = await page.evaluate(async () => {
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('ar-test');
     const files = [];
@@ -206,9 +218,7 @@ export async function checkNativeSitePrompts(dist, output, waitFor, driver) {
     await state.getByRole('button', { name: 'Other Options', exact: true }).click();
     await state.getByRole('menuitem', { name: 'Use a passphrase instead' }).click();
     await state.getByLabel('Passphrase', { exact: true }).first().fill('Synthetic permission fixture passphrase');
-    for (const name of ['Create your bleib', 'Save Recovery Kit', 'Skip']) {
-      await state.getByRole('button', { name, exact: true }).click();
-    }
+    await state.getByRole('button', { name: 'Create your bleib', exact: true }).click();
     await state.locator('.owner-nav').waitFor();
     const panel = await browser.context.newPage();
     await panel.goto(base + '/popup.html');

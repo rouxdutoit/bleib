@@ -239,6 +239,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       } else memoryButton.closest('.chat-saved')?.append(status(statusText(outcome.state)));
     } : undefined);
     const memoryButton = saved.querySelector<HTMLButtonElement>('.pill-remove')!;
+    if (result.suggestProtection) {
+      const protect = button(label('Protect your bleib', 'Dein bleib schützen'), async () => { await request('protect-wallet'); });
+      protect.classList.add('plain', 'quiet-action');
+      saved.append(protect);
+    }
     tells.show(saved, id ? 'saved' : undefined);
     return saved;
   }

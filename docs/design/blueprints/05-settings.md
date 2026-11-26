@@ -18,6 +18,10 @@ Overview in this order:
 
 ## Detail panes
 
+### Protect your bleib
+
+Keep a direct entry in Backup and recovery. The same native sheet opens from the wallet or popup tip. Save the recovery kit first by confirming the current unlock method. Show the tick only after the matching browser download completes. Then offer automatic folder backup where supported, with Save As as the manual path. Show the backup tick only after verification. Close returns to the invoking control, with any completed work retained. [Apple Support · Time Machine](https://support.apple.com/en-us/104984) · [Apple TipKit](https://developer.apple.com/documentation/tipkit/)
+
 | Pane | Groups and rows in reading order | Actions and states |
 | --- | --- | --- |
 | Suggestions | The optional Chrome build leads with an “On-device model” group and a trailing “Smarter suggestions” switch. Put one line of device and measured cost information below its label. The learning group follows, with “bleib learns from your choices on this device” and “Reset what bleib learned…”. | Default the switch to off. Commit the choice immediately and release the model when it is switched off. Confirm Reset in a trailing sheet action, since it removes learned preferences. On success “Suggestions reset.” Keep the row and state breakage local. Retry retains settings. |
