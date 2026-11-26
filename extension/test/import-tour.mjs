@@ -279,6 +279,15 @@ async function provider(page, locale, site, first) {
   }
   const dialog = page.getByRole('dialog').filter({ has: page.locator('.import-review-row') });
   await dialog.waitFor();
+  await dialog.getByRole('heading', { name: t(`From ${provider}`, `Von ${provider}`), exact: true }).waitFor();
+  assert.equal(await dialog.evaluate(shell => {
+    const heading = document.getElementById(shell.getAttribute('aria-labelledby'));
+    const range = document.createRange();
+    range.selectNodeContents(heading);
+    return range.getClientRects().length;
+  }), 1);
+  const subtitle = dialog.getByText(t('Keep what’s right.', 'Behalte, was stimmt.'), { exact: true });
+  assert.equal(await subtitle.getAttribute('id'), await dialog.getAttribute('aria-describedby'));
   assert.equal(await dialog.getByRole('button', { name: t('Skip tour', 'Tour überspringen'), exact: true }).count(), 0);
   assert.equal(await dialog.getByRole('button', { name: t('Close', 'Schließen'), exact: true }).count(), 0);
   assert.equal(await dialog.locator('.sheet-actions button').count(), 2);

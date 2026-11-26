@@ -89,7 +89,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
   if (stage !== 'review') { leave(); return; }
   const t = translate(view);
   const name = providers[site].name;
-  const sheet = dialog(view, t(`Here’s what ${name} knows. Keep what’s right.`, `Das weiß ${name} über dich. Behalte, was stimmt.`), shell => {
+  const sheet = dialog(view, t(`From ${name}`, `Von ${name}`), shell => {
     const output = alert();
     const reply = element('textarea');
     reply.dataset.ui = 'text-area';
@@ -160,7 +160,8 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       if (!continueTour) void tourMessage('clear');
       leave();
     }, { once: true });
-    return { body: [output, input, manual, choices], primary };
+    return { body: [output, input, manual, choices], primary,
+      subtitle: t('Keep what’s right.', 'Behalte, was stimmt.') };
   });
   sheet.classList.add('import-review-sheet');
 }

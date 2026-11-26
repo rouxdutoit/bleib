@@ -1,6 +1,6 @@
 import { actions, button, element } from './elements';
 
-type DialogContent = HTMLElement[] | { body: HTMLElement[]; primary: HTMLButtonElement };
+type DialogContent = HTMLElement[] | { body: HTMLElement[]; primary: HTMLButtonElement; subtitle?: string };
 
 export function showDialog(stage: HTMLElement, title: string, build: (shell: HTMLDialogElement) => DialogContent, closeLabel: string) {
   const shell = element('dialog');
@@ -17,7 +17,14 @@ export function showDialog(stage: HTMLElement, title: string, build: (shell: HTM
   } else {
     const footer = element('div', '', 'sheet-actions');
     footer.append(close, content.primary);
-    body.append(heading, ...content.body, footer);
+    body.append(heading);
+    if (content.subtitle) {
+      const subtitle = element('p', content.subtitle, 'secondary');
+      subtitle.id = `description-${heading.id}`;
+      shell.setAttribute('aria-describedby', subtitle.id);
+      body.append(subtitle);
+    }
+    body.append(...content.body, footer);
   }
   shell.append(body);
   shell.addEventListener('close', () => shell.remove(), { once: true });
