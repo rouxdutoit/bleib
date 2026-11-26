@@ -261,12 +261,24 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     const version = ++detailVersion;
     const value = await readDetail(entry.id);
     if (!value || !source.isConnected || version !== detailVersion) return;
-    const menu = menuButton(t('Memory actions', 'Aktionen für die Erinnerung'), [
-      { label: copy.edit, run: () => enterEdit(entry.id) },
-      { label: t('Copy', 'Kopieren'), run: async () => {
+    const copyValue = { label: t('Copy', 'Kopieren'), run: async () => {
         try { await navigator.clipboard.writeText(value.body.trim()); }
         catch { view.banner(t('Could not copy this memory.', 'Die Erinnerung konnte nicht kopiert werden.')); }
-      } },
+    } };
+    const edit = { label: copy.edit, run: () => enterEdit(entry.id) };
+    const erase = { label: copy.delete, destructive: true, run: () => removeMemory(view, entry, refresh) };
+    const rule = value.workingRule;
+    const menu = menuButton(t('Memory actions', 'Aktionen für die Erinnerung'), rule ? [
+      ...(rule.pack ? [] : [edit]), copyValue, {
+        label: rule.disabled ? t('Turn on rule', 'Regel einschalten') : t('Turn off rule', 'Regel ausschalten'),
+        run: async () => {
+          if (view.report(await ownerCall({ action: 'working-rule-enabled', id: value.id, version: value.version, enabled: Boolean(rule.disabled) }))) {
+            await refresh(value.id);
+          }
+        },
+      }, ...(rule.pack ? [] : ['separator', erase] as const),
+    ] : [
+      edit, copyValue,
       { label: value.fixedPrivacy ? t('Always private', 'Immer privat') :
         value.privateEntry ? t('Mark as Not Private', 'Als nicht privat markieren') : t('Mark as Private', 'Als privat markieren'),
         disabled: value.fixedPrivacy, run: () => changeMemory(view, value,
@@ -275,7 +287,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
         label: ai.name, checked: ai.choice === 'always', disabled: ai.choice !== 'always' && !ai.allowed,
         run: () => changeSharing(view, value, ai.id, ai.choice === 'always' ? 'ask' : 'always', refresh),
       })), disabled: !value.choices.length },
-      'separator', { label: copy.delete, destructive: true, run: () => removeMemory(view, entry, refresh) },
+      'separator', erase,
     ] satisfies MenuEntry[]);
     menu.trigger.hidden = true;
     context.replaceChildren(menu.root);

@@ -67,16 +67,18 @@ export function workingRuleDetails(view: OwnerView, entry: MemoryDetail, updated
     enabled.disabled = false;
   });
   const library = formGroup(workingRuleTitle(view), [
-    [textPair(t('Applies to', 'Gilt für')), element('span', targetName(view, rule.target), 'secondary')],
-    [textPair(t('Project', 'Projekt')), element('span', rule.project?.value ?? t('All projects', 'Alle Projekte'), 'secondary')],
+    [textPair(t('Enabled', 'Aktiv')), switchField(t('Enabled', 'Aktiv'), enabled, false)],
     ...(rule.pack ? [[textPair(t('Source', 'Herkunft')),
       element('span', t('Team', 'Team') + ' · ' + rule.pack.publisher + ' · ' + rule.pack.name + ' · v' + rule.pack.revision, 'secondary')] as const] : []),
-    [textPair(t('Enabled', 'Aktiv')), switchField(t('Enabled', 'Aktiv'), enabled, false)],
+  ]);
+  const use = formGroup(t('Where this rule applies', 'Wo diese Regel gilt'), [
+    [textPair(t('Applies to', 'Gilt für')), element('span', targetName(view, rule.target), 'secondary')],
+    [textPair(t('Project', 'Projekt')), element('span', rule.project?.value ?? t('All projects', 'Alle Projekte'), 'secondary')],
   ]);
   if (entry.workingConflict) library.append(element('p', t('Your personal rule takes precedence.', 'Deine persönliche Regel hat Vorrang.'), 'secondary'));
   if (entry.privateEntry) library.append(element('p', t('Private. bleib asks before sharing.', 'Privat. bleib fragt vor dem Teilen.'), 'secondary'));
   library.append(output);
-  return library;
+  return [library, use];
 }
 
 export type WorkingImportReview = { name: string; token: string; rows: RuleRow[] };

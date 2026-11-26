@@ -41,6 +41,7 @@ export function changeMemory(view: OwnerView, entry: MemoryDetail, patch: Partia
 }
 
 export function removeMemory(view: OwnerView, entry: Entry, update: Updated) {
+  if (entry.workingRule?.pack) return;
   const { copy, language } = view;
   const shell = dialog(view, words(language, 'Delete this memory?', 'Diese Erinnerung löschen?'), dialog => {
     const output = alert();
@@ -147,7 +148,7 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
     beforeLeave = undefined;
     tools.replaceChildren(backButton, ...(!entry.workingRule?.pack ? [editButton] : []));
     if (entry.workingRule) {
-      root.replaceChildren(titleRow, workingRuleDetails(view, entry, update), historyPanel(view, entry, receipts),
+      root.replaceChildren(titleRow, ...workingRuleDetails(view, entry, update), historyPanel(view, entry, receipts),
         ...(!entry.workingRule.pack ? [actions(discard)] : []));
       return;
     }
