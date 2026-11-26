@@ -513,7 +513,8 @@ function initialize(signal: AbortSignal, muted: boolean) {
     if (!muted && page.state === 'chat' && page.editor.contains(event.target as Node)) privacy.capturePaste(event);
   }, listening);
   document.addEventListener('beforeinput', event => {
-    if (!muted && event.isTrusted && !editing && !privacy.mutating() && page.state === 'chat' && event.target === page.editor) privacy.beforeInput(page.editor);
+    if (!muted && event.isTrusted && !editing && !privacy.mutating() && page.state === 'chat' &&
+        event.target instanceof Node && page.editor.contains(event.target)) privacy.beforeInput(page.editor);
   }, listening);
   document.addEventListener('focusin', event => {
     if (muted || !event.isTrusted || !isSendControl(event.target) || page.state !== 'chat' || tour.blocking()) return;

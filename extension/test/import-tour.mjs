@@ -547,6 +547,7 @@ async function draftGuard(ai, editor, prefix) {
       await ai.evaluate(text => navigator.clipboard.writeText(text), pasted);
       await editor.press('ControlOrMeta+a');
       await editor.press('ControlOrMeta+v');
+      assert.equal(await editor.innerText(), pasted, 'Chrome pastes via the system clipboard');
       await ai.getByRole('heading', { name: 'This looks like a password.', exact: true }).waitFor();
       await editor.press('Alt+Shift+ArrowDown');
       await ai.keyboard.press('Enter');

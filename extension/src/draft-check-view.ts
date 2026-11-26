@@ -1,4 +1,4 @@
-import { DraftProvenance } from './draft-provenance';
+import { DraftProvenance, type Span } from './draft-provenance';
 import { inspectDraft, inspectionLimit, type SecretKind } from './draft-secrets';
 import type { Reply } from './messages';
 import { draft, replaceDraftRange } from './insert';
@@ -21,6 +21,18 @@ const words: Record<SecretKind, [string, string, string, string]> = {
 const sendSelector = 'button[data-testid="send-button"], button[data-testid="composer-submit-button"], button[aria-label="Send message"], button[aria-label="Nachricht senden"], form button[type="submit"], #provider-send';
 export const isSendControl = (target: EventTarget | null) => target instanceof HTMLElement && Boolean(target.closest(sendSelector));
 
+function draftSelection(editor: HTMLElement): Span | undefined {
+  if (editor instanceof HTMLTextAreaElement) return { start: editor.selectionStart, end: editor.selectionEnd };
+  const selection = document.getSelection();
+  if (!selection?.rangeCount || selection.isCollapsed || !editor.contains(selection.anchorNode) || !editor.contains(selection.focusNode)) return;
+  const selected = selection.getRangeAt(0);
+  const range = document.createRange();
+  range.selectNodeContents(editor);
+  range.setEnd(selected.startContainer, selected.startOffset);
+  const start = range.toString().length;
+  return { start, end: start + selected.toString().length };
+}
+
 export function draftCheck(signal: AbortSignal, language: 'en' | 'de', name: () => string,
   present: (node: HTMLElement) => void, clear: () => void, scope: () => string,
   request: (action: string, values?: Record<string, unknown>) => Promise<Reply>) {
@@ -34,7 +46,7 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de', name: () 
     salt = prefs.salt;
     for (const digest of prefs.digests) exceptions.add(digest);
   }).catch(() => {});
-  let before: string | undefined;
+  let before: { text: string; selection?: Span } | undefined;
   let pasted: string | null = null;
   let eraseClipboard: ReturnType<typeof setTimeout>;
   let expireUndo: ReturnType<typeof setTimeout>;
@@ -74,9 +86,9 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de', name: () 
     revision++;
     if (showing?.isConnected) discardNotice();
     if (!event.isTrusted || before === undefined || event.isComposing) { provenance.clear(); before = undefined; return; }
-    const payload = event.inputType === 'insertFromPaste' ? pasted ?? event.data :
+    const payload = event.inputType === 'insertFromPaste' ? pasted ?? event.dataTransfer?.getData('text/plain') ?? event.data :
       ['insertLineBreak', 'insertParagraph'].includes(event.inputType) ? '\n' : event.data;
-    provenance.observe(before, draft(editor), payload, event.inputType.startsWith('delete'));
+    provenance.observe(before.text, draft(editor), payload, event.inputType.startsWith('delete'), before.selection);
     before = undefined;
     pasted = null;
   }
@@ -158,6 +170,9 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de', name: () 
   return { reset, check, capturePaste, input, mutating: () => mutating,
     visible: () => showing?.isConnected === true,
     dismiss: () => showing?.isConnected && dismissKind?.() === true,
-    beforeInput(editor: HTMLElement) { before = draft(editor); },
+    beforeInput(editor: HTMLElement) {
+      const text = draft(editor);
+      before = text.length <= inspectionLimit ? { text, selection: draftSelection(editor) } : undefined;
+    },
     shiftPrefix: (before: string, prefix: string) => provenance.shiftPrefix(before, prefix) };
 }

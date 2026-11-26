@@ -1,6 +1,6 @@
 import { inspectionLimit } from './draft-secrets';
 
-type Span = { start: number; end: number };
+export type Span = { start: number; end: number };
 
 // A trusted edit only contributes text that agrees with the browser's edit payload.
 // In particular, a page mutation cannot promote its text to a user-authored span.
@@ -8,16 +8,26 @@ export class DraftProvenance {
   private known = '';
   private owned: Span[] = [];
 
-  observe(before: string, after: string, payload: string | null, deletion: boolean) {
+  observe(before: string, after: string, payload: string | null, deletion: boolean, selection?: Span) {
     if (before !== this.known) this.owned = [];
     if (before.length > inspectionLimit || after.length > inspectionLimit) { this.clear(); return; }
+    const typed = payload?.replace(/\r\n/g, '\n').replaceAll('\u00a0', ' ');
+    if (selection && typed !== undefined) {
+      const { start, end } = selection;
+      const insert = after.slice(start, start + typed.length);
+      if (insert.replaceAll('\u00a0', ' ') === typed && before.slice(0, start) === after.slice(0, start) &&
+          before.slice(end) === after.slice(start + typed.length)) {
+        this.replaceRange(before, after, start, end, insert, true);
+        return;
+      }
+    }
     let start = 0;
     while (start < before.length && start < after.length && before[start] === after[start]) start++;
     let oldEnd = before.length;
     let newEnd = after.length;
     while (oldEnd > start && newEnd > start && before[oldEnd - 1] === after[newEnd - 1]) { oldEnd--; newEnd--; }
     const inserted = after.slice(start, newEnd);
-    const verified = deletion && !inserted || payload !== null && payload.replace(/\r\n/g, '\n').replaceAll('\u00a0', ' ') === inserted.replaceAll('\u00a0', ' ');
+    const verified = deletion && !inserted || typed !== undefined && typed === inserted.replaceAll('\u00a0', ' ');
     if (!verified) { this.clear(); return; }
     this.replaceRange(before, after, start, oldEnd, inserted, true);
   }

@@ -96,6 +96,8 @@ test('draft ranges exclude page changes and generated prefixes while keeping lat
   active.replaceRange(token + ' ' + token, replaced, 0, token.length, '[Removed]', false);
   assert.equal(active.owns(replaced, { start: 10, end: replaced.length }), true);
   assert.equal(active.owns(replaced, { start: 0, end: 9 }), false);
+  active.observe('a page says keep it', 'a user pasted it', 'a user pasted it', false, { start: 0, end: 19 });
+  assert.equal(active.owns('a user pasted it', { start: 0, end: 16 }), true);
 });
 
 function directoryFixture() {
