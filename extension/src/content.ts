@@ -77,10 +77,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
     controls.replaceChildren(status(message), ...buttons);
   }
 
-  const privacy = draftCheck(signal, language, () => {
-    const route = destination(href);
-    return route ? providers[route.site].name : 'AI';
-  }, node => { controls.replaceChildren(node); positionBanner(); }, resting, () => scopeOf(href), request);
+  const privacy = draftCheck(signal, language, node => { controls.replaceChildren(node); positionBanner(); }, resting, () => scopeOf(href), request);
 
   function resting() {
     controls.lang = language;

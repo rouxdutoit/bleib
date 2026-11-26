@@ -2,20 +2,20 @@ import { DraftProvenance, type Span } from './draft-provenance';
 import { inspectDraft, inspectionLimit, type SecretKind } from './draft-secrets';
 import type { Reply } from './messages';
 import { draft, replaceDraftRange } from './insert';
-import { actions, button, element } from './ui/elements';
+import { actions, button } from './ui/elements';
 import { chatPanel, completionNotice } from './ui/layout';
 
 const words: Record<SecretKind, [string, string, string, string]> = {
-  token: ['an API key or token', 'einem API-Schlüssel oder Token', 'API key', 'API-Schlüssel'],
-  password: ['a password', 'einem Passwort', 'Password', 'Passwort'],
-  key: ['a private key', 'einem privaten Schlüssel', 'Private key', 'Privater Schlüssel'],
-  iban: ['an IBAN', 'einer IBAN', 'IBAN', 'IBAN'],
-  card: ['a card number', 'einer Kartennummer', 'Card number', 'Kartennummer'],
-  address: ['a street address', 'einer Adresse', 'Address', 'Adresse'],
-  phone: ['a phone number', 'einer Telefonnummer', 'Phone number', 'Telefonnummer'],
-  email: ['an email address', 'einer E-Mail-Adresse', 'Email address', 'E-Mail-Adresse'],
-  tax: ['a German tax ID', 'einer Steuer-ID', 'Tax ID', 'Steuer-ID'],
-  insurance: ['a German social insurance number', 'einer Sozialversicherungsnummer', 'Social insurance number', 'Sozialversicherungsnummer'],
+  token: ['Possible API key', 'Möglicher API-Schlüssel', 'API key', 'API-Schlüssel'],
+  password: ['Possible password', 'Mögliches Passwort', 'Password', 'Passwort'],
+  key: ['Possible private key', 'Möglicher privater Schlüssel', 'Private key', 'Privater Schlüssel'],
+  iban: ['Possible IBAN', 'Mögliche IBAN', 'IBAN', 'IBAN'],
+  card: ['Possible card number', 'Mögliche Kartennummer', 'Card number', 'Kartennummer'],
+  address: ['Possible address', 'Mögliche Adresse', 'Address', 'Adresse'],
+  phone: ['Possible phone number', 'Mögliche Telefonnummer', 'Phone number', 'Telefonnummer'],
+  email: ['Possible email address', 'Mögliche E-Mail-Adresse', 'Email address', 'E-Mail-Adresse'],
+  tax: ['Possible tax ID', 'Mögliche Steuer-ID', 'Tax ID', 'Steuer-ID'],
+  insurance: ['Possible social insurance number', 'Mögliche Sozialversicherungsnummer', 'Social insurance number', 'Sozialversicherungsnummer'],
 };
 
 const sendSelector = 'button[data-testid="send-button"], button[data-testid="composer-submit-button"], button[aria-label="Send message"], button[aria-label="Nachricht senden"], form button[type="submit"], #provider-send';
@@ -33,7 +33,7 @@ function draftSelection(editor: HTMLElement): Span | undefined {
   return { start, end: start + selected.toString().length };
 }
 
-export function draftCheck(signal: AbortSignal, language: 'en' | 'de', name: () => string,
+export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
   present: (node: HTMLElement) => void, clear: () => void, scope: () => string,
   request: (action: string, values?: Record<string, unknown>) => Promise<Reply>) {
   const provenance = new DraftProvenance();
@@ -110,8 +110,7 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de', name: () 
       if (digest && exceptions.has(digest)) continue;
       const [en, de, englishLabel, germanLabel] = words[item.kind];
       const placeholder = t(`[${englishLabel} removed]`, `[${germanLabel} entfernt]`);
-      const provider = name();
-      const title = t(`This looks like ${en}.`, `Das sieht nach ${de} aus.`);
+      const title = t(en, de);
       const valid = () => !signal.aborted && current() && revision === observed && draft(editor) === value;
       dismissKind = () => {
         if (!valid()) return false;
@@ -160,8 +159,11 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de', name: () 
           completionNotice(t('Placeholder added', 'Platzhalter eingefügt'), ''), actions(undo));
         present(showing);
       }, true);
-      showing = chatPanel(title, element('p', t(`Share it with ${provider}?`, `Mit ${provider} teilen?`)),
-        actions(replace, skip, ignore));
+      const choices = actions(replace, skip);
+      choices.classList.add('draft-warning-actions');
+      ignore.classList.add('plain', 'draft-warning-dismiss');
+      showing = chatPanel(title, choices, ignore);
+      showing.classList.add('draft-warning');
       present(showing);
       return true;
     }

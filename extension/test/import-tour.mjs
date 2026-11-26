@@ -556,7 +556,7 @@ async function draftGuard(ai, editor, prefix) {
   const de = prefix.startsWith('de-DE');
   const t = (en, deText) => de ? deText : en;
   const token = 'ghp_' + createHash('sha256').update(prefix).digest('hex').slice(0, 36);
-  const warning = ai.getByRole('heading', { name: t('This looks like an API key or token.', 'Das sieht nach einem API-Schlüssel oder Token aus.'), exact: true });
+  const warning = ai.getByRole('heading', { name: t('Possible API key', 'Möglicher API-Schlüssel'), exact: true });
   const replace = byName(ai, t('Replace with placeholder', 'Durch Platzhalter ersetzen'));
   const frame = await editor.boundingBox();
   await editor.evaluate((node, secret) => {
@@ -576,6 +576,19 @@ async function draftGuard(ai, editor, prefix) {
   assert.deepEqual(await editor.boundingBox(), frame);
   assert.ok(await editor.evaluate(node => document.activeElement === node));
   const notice = ai.locator('aside .chat-card');
+  assert.deepEqual(await notice.evaluate(node => {
+    const [primary, secondary] = node.querySelectorAll('.draft-warning-actions > button');
+    const quiet = node.querySelector('.draft-warning-dismiss');
+    const title = node.querySelector('h2 span');
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    return [
+      node.querySelectorAll('.primary').length,
+      primary.getBoundingClientRect().top === secondary.getBoundingClientRect().top,
+      getComputedStyle(quiet).backgroundColor,
+      range.getClientRects().length,
+    ];
+  }), [1, true, 'rgba(0, 0, 0, 0)', 1]);
   const card = await notice.boundingBox();
   const send = await ai.locator('#provider-send').boundingBox();
   const disjoint = (a, b) => a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height;
@@ -624,7 +637,7 @@ async function draftGuard(ai, editor, prefix) {
       await editor.press('ControlOrMeta+a');
       await editor.press('ControlOrMeta+v');
       assert.equal(await editor.innerText(), pasted, 'Chrome pastes via the system clipboard');
-      await ai.getByRole('heading', { name: 'This looks like a password.', exact: true }).waitFor();
+      await ai.getByRole('heading', { name: 'Possible password', exact: true }).waitFor();
       await editor.press('Alt+Shift+ArrowDown');
       await ai.keyboard.press('Enter');
       assert.equal(await editor.innerText(), 'Passwort: [Password removed]');
