@@ -1066,6 +1066,28 @@ async function activityFixture(page, locale) {
   flows++;
 }
 
+async function settingsFixture(page, locale) {
+  const t = (en, german) => locale === 'de-DE' ? german : en;
+  await byName(page, t('Skip', 'Überspringen')).click();
+  await page.locator('[data-owner-route="settings"]').click();
+  await page.locator('[data-settings-link=backup]').waitFor();
+  await capture(page, locale, 'settings-overview');
+  for (const pane of ['suggestions', 'backup', 'export', 'providerMemory', 'unlockMethods', 'chatAccess', 'defaults', 'ais']) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const row = page.locator(`[data-settings-link="${pane}"]`);
+    if (await row.count()) await row.press('Enter');
+    else await page.goto(base + '/owner.html#settings/' + pane);
+    const content = page.locator(`[data-settings-pane="${pane}"]`);
+    await content.locator('.grouped-list').first().waitFor();
+    assert.equal(await page.locator('[data-owner-route="settings"]').getAttribute('aria-current'), 'page');
+    await capture(page, locale, 'settings-' + pane);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.locator('.owner-toolbar .detail-back').click();
+    await page.locator('[data-settings-pane=overview]').waitFor();
+  }
+  flows++;
+}
+
 async function importEdges(owner) {
   for (const [site, mode] of [['chatgpt', 'slow'], ['claude', 'occupied'], ['gemini', 'signed-out']]) {
     await owner.goto(base + '/owner.html?fixture-edge=' + mode + '#bring');
@@ -1114,8 +1136,8 @@ try {
     context.setDefaultTimeout(10_000);
     await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     const page = await openOwner(locale);
-    if (axOwner && ['1', '2', '3', '4', '6'].includes(axOwner)) {
-      await ({ 1: ownerFrameFixture, 2: libraryFixture, 3: reviewFixture, 4: activityFixture, 6: lockFixture }[axOwner])(page, locale);
+    if (axOwner && ['1', '2', '3', '4', '5', '6'].includes(axOwner)) {
+      await ({ 1: ownerFrameFixture, 2: libraryFixture, 3: reviewFixture, 4: activityFixture, 5: settingsFixture, 6: lockFixture }[axOwner])(page, locale);
       await branded.close();
       branded = context = undefined;
       continue;

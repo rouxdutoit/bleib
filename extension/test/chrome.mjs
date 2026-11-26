@@ -75,7 +75,7 @@ async function settingsPanes(owner, locale, prefix) {
     const pane = owner.locator(`[data-settings-pane="${route}"]`);
     await pane.locator('.grouped-list').first().waitFor();
     assert.equal(await nav.getAttribute('aria-current'), 'page');
-    assert.equal(await pane.locator('details').count(), 0);
+    assert.equal(await pane.locator('details:not([data-provider-steps])').count(), 0);
     assert.equal(await owner.locator('h1.pane-title').evaluate(node => node === document.activeElement), true);
     await ownerPictures(owner, prefix, 'settings-' + route);
     await checkDesktopDesign(owner, `Settings ${locale} ${route}`);

@@ -169,7 +169,9 @@ export async function checkOwnerDesign(surface) {
           (overview ? title.textContent !== selected : !toolbar?.querySelector('.detail-back'))) {
         problem(form, 'settings title, sidebar selection and detail navigation must agree');
       }
-      if (form.querySelector('details') || (!overview && form.querySelector('[data-settings-link]'))) {
+      if (form.querySelector('details:not([data-provider-steps])') ||
+          form.querySelector('[data-provider-steps] :is(button, a, input)') ||
+          (!overview && form.querySelector('[data-settings-link]'))) {
         problem(form, 'settings must open in a separate pane');
       }
       if (!overview && !form.querySelector('.grouped-list') && form.dataset.settingsPane !== 'ais') {

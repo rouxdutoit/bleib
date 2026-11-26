@@ -8,7 +8,7 @@ import { actions, button, element } from './ui/elements';
 import { kindLabels } from './owner-copy';
 import { dialog, doneAction, kindLabel, kindPill, kindSymbol, paginate,
   type OwnerView, type Page } from './owner-controls';
-import { alert, description, field, input, password, section, select, symbolPill } from './ui/forms';
+import { alert, description, field, input, password, section, select, switchField, symbolPill } from './ui/forms';
 import { ownerIcon, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { desktop, ownerCall } from './owner-transport';
 import { providerTextAccess } from './provider-consent';
@@ -165,9 +165,9 @@ export async function ais(view: OwnerView) {
   const paused = agents.some(ai => ai.browserSite) ? await pausedSites() : new Set<Site>();
   const rows = element('div', '', 'group-rows');
   rows.append(...agents.map(ai => AI(view, ai, ai.browserSite !== undefined && paused.has(ai.browserSite))));
-  stage.append(element('p', copy.aiIntro, 'secondary'),
-    agents.length ? rowList(copy.connectedAIs, rows) : element('p', copy.noAIs, 'card'),
-    element('p', copy.alwaysAsk, 'secondary'), element('p', copy.providerMayKeep, 'secondary'));
+  if (!agents.length) rows.append(rowContent(element('div'), ownerIcon('smart_toy'), textPair(copy.noAIs)));
+  stage.append(rowList(copy.connectedAIs, rows));
+  if (!desktop && !FIXTURE_ORIGIN) stage.append(siteAccessView(view.language));
   if (grants.length) {
     const permission = button(copy.accessDecisions, () => {
       dialog(view, copy.accessDecisions, () => grants.map(grant => {
@@ -179,20 +179,21 @@ export async function ais(view: OwnerView) {
     });
     stage.append(actions(permission));
   }
-  if (!desktop && !FIXTURE_ORIGIN) stage.append(siteAccessView(view.language));
   await alwaysAdd(view);
   await tools(view);
   await advanced(view, agents);
+  if (stage.isConnected) stage.append(element('p', copy.alwaysAsk, 'secondary'), element('p', copy.providerMayKeep, 'secondary'));
 }
 
 async function alwaysAdd(view: OwnerView) {
   const { copy } = view;
-  const rows = element('div', '', 'stack');
+  const rows = element('div', '', 'group-rows');
   const more = element('div');
-  const group = section(copy.alwaysAdd, element('p', copy.alwaysAddExplain, 'secondary'), rows, more);
+  const group = rowList(copy.alwaysAdd, rows);
+  group.append(element('p', copy.alwaysAddExplain, 'secondary'), more);
   view.stage.append(group);
   await paginate<Entry>(view, more, offset => ({ action: 'always-add-entries', offset }), entries => {
-    if (!entries.length) rows.append(element('p', copy.alwaysAddEmpty, 'secondary'));
+    if (!entries.length) rows.append(rowContent(element('div'), ownerIcon('lightbulb'), textPair(copy.alwaysAddEmpty)));
     for (const entry of entries) {
       const control = input('', 'checkbox');
       control.checked = Boolean(entry.alwaysAdd);
@@ -205,7 +206,7 @@ async function alwaysAdd(view: OwnerView) {
         if (!view.report(result, output)) control.checked = !enabled;
         control.disabled = false;
       });
-      rows.append(field(entry.title, control), output);
+      rows.append(rowContent(element('div'), ownerIcon(kindSymbol(entry.kind)), textPair(entry.title), switchField(entry.title, control, false)), output);
     }
   });
 }
@@ -227,16 +228,14 @@ function connectionCard(view: OwnerView, item: Connection, dates: Intl.DateTimeF
 
 async function tools(view: OwnerView) {
   const { copy, stage } = view;
-  if (desktop) {
-    const pending = await ownerCall({ action: 'connections' });
-    if (!view.report(pending)) return;
-    const items = pending.value as Connection[];
-    const dates = new Intl.DateTimeFormat(view.language, { dateStyle: 'short', timeStyle: 'short' });
-    stage.append(section(copy.connections, element('p', copy.connectExplain),
-      ...(!items.length ? [element('p', copy.connectEmpty)] : items.map(item => connectionCard(view, item, dates))),
-      actions(button(copy.refresh, () => view.reload()))));
-
-  }
+  if (!desktop) return;
+  const pending = await ownerCall({ action: 'connections' });
+  if (!view.report(pending)) return;
+  const items = pending.value as Connection[];
+  const dates = new Intl.DateTimeFormat(view.language, { dateStyle: 'short', timeStyle: 'short' });
+  stage.append(section(copy.connections, element('p', copy.connectExplain),
+    ...(!items.length ? [element('p', copy.connectEmpty)] : items.map(item => connectionCard(view, item, dates))),
+    actions(button(copy.refresh, () => view.reload()))));
   const result = await ownerCall({ action: 'installed-tools' });
   if (!view.report(result)) return;
   const installed = result.value as Tool[];

@@ -673,7 +673,8 @@ async function passkeyOwnerActions(flow) {
   await unlock(page);
   await page.locator('nav').getByRole('link', { name: 'Settings', exact: true }).click();
   await page.locator('[data-settings-link="unlockMethods"]').click();
-  await page.getByRole('button', { name: 'Remove passphrase', exact: true }).click();
+  await page.locator('.settings-form .menu-trigger').click();
+  await page.getByRole('menuitem', { name: 'Remove passphrase', exact: true }).click();
   await dialog.getByRole('button', { name: 'Remove passphrase', exact: true }).click();
   await dialog.getByRole('button', { name: 'Passphrase removed', exact: true }).waitFor();
   await page.keyboard.press('Escape');

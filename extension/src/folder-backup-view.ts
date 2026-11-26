@@ -38,11 +38,12 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
   const toggle = input('', 'checkbox');
   toggle.disabled = true;
   const control = switchField(label, toggle, false);
+  const pick = button(t('Choose…', 'Auswählen …'), choose);
   const stateLabel = textPair(label);
   stateLabel.append(status);
   const group = formGroup(t('Automatic backups', 'Automatische Sicherungen'), [
     [stateLabel, control],
-    [folder, button(t('Choose…', 'Auswählen …'), choose)],
+    [folder, pick],
   ]);
   group.append(output);
   let current: BackupState | undefined;
@@ -57,6 +58,7 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
     status.textContent = statusText(view.language, current);
     const name = folder.querySelector('.secondary');
     if (name) name.textContent = current?.name ?? t('No folder chosen', 'Kein Ordner ausgewählt');
+    pick.textContent = current?.issue === 'permission' ? t('Choose again…', 'Erneut auswählen …') : t('Choose…', 'Auswählen …');
   }
 
   async function choose() {
@@ -69,20 +71,20 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
       if (!group.isConnected) return;
       const token = crypto.randomUUID();
       await folderChoice({ directory, token, expires: Date.now() + 10 * 60_000 });
-      if (group.isConnected) confirmFolder(token);
+      if (group.isConnected) confirmFolder(token, directory.name);
     } catch (error) {
       if (!(error instanceof DOMException) || error.name !== 'AbortError') output.textContent = t('Couldn’t open that folder.', 'Der Ordner ließ sich nicht öffnen.');
     } finally { pending = false; }
   }
 
-  function confirmFolder(token: string) {
+  function confirmFolder(token: string, name?: string) {
     const title = t('Back up automatically', 'Automatisch sichern');
     dialog(view, title, shell => {
       const proof = ownerVerification(view, vault, vault?.viaRecovery ? 'recovery' : undefined, dialogSignal(shell));
       const notice = alert();
       const primary = doneAction(view, title, t('Backed up', 'Gesichert'),
         () => proof.run({ action: 'vault-folder-configure', token }), notice, () => { void render(); });
-      return { body: [element('p', t('Keep five verified, encrypted copies in this folder.',
+      return { body: [...(name ? [element('p', name, 'secondary')] : []), element('p', t('Keep five verified, encrypted copies in this folder.',
         'In diesem Ordner bleiben fünf geprüfte, verschlüsselte Sicherungen.')), ...proof.controls, notice], primary };
     }, view.copy.cancel);
   }

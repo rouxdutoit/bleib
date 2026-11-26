@@ -12,11 +12,12 @@ import { button, element, link } from './ui/elements';
 import { memorySettingsUrl, memorySteps } from './memory-guide';
 import { dialog, doneAction, kindLabel, type OwnerView } from './owner-controls';
 import { alert } from './ui/forms';
-import { chevron, formGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { chevron, disclosureRow, formGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { deleteEverything } from './owner-memories';
 import { ais } from './owner-sharing';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { providers, sites } from './providers';
+import { siteAccessView } from './site-access-view';
 
 const panes = ['suggestions', 'backup', 'export', 'providerMemory', 'unlockMethods', 'chatAccess', 'defaults', 'ais'] as const;
 export type SettingsPane = typeof panes[number];
@@ -74,10 +75,12 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
     dialog(view, copy.restore, () => [element('p', restoreHint)]);
   });
   const automatic = vault ? automaticBackupControl(view, vault) : [];
+  const last = vault?.backupAt ? new Date(vault.backupAt).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }) : undefined;
   return [
     ...automatic,
     formGroup(t('Backup files', 'Sicherungsdateien'), [
-      [textPair(t('Encrypted backup', 'Verschlüsselte Sicherung')), exportButton(view, 'backup', copy.backup, copy.backupDone, vault, backUp)],
+      [textPair(t('Encrypted backup', 'Verschlüsselte Sicherung'), last ? t('Last verified ' + last, 'Zuletzt geprüft ' + last) : undefined),
+        exportButton(view, 'backup', copy.backup, copy.backupDone, vault, backUp)],
       [textPair(t('Recovery kit', 'Wiederherstellungspaket')), desktop
         ? doneAction(view, kit, copy.reviewed, () => ownerMessage({ action: 'show-kit' }))
         : recoveryControl(view, kit, vault)],
@@ -97,7 +100,13 @@ function providerMemory(view: OwnerView) {
     const label = t(`Check in ${name}`, `In ${name} prüfen`);
     const open = desktop ? button(label, async () => { view.report(await ownerMessage({ action: 'memory-settings', site })); })
       : link(label, memorySettingsUrl(site), true);
-    rows.append(rowContent(element('div'), providerIcon(name), textPair(name, memorySteps(site, view.language).join(' ')), open));
+    rows.append(rowContent(element('div'), providerIcon(name), textPair(name), open));
+    const steps = element('ol', '', 'memory-steps');
+    for (const step of memorySteps(site, view.language)) steps.append(element('li', step));
+    const help = disclosureRow(textPair(t('Steps for ' + name, 'Schritte für ' + name)), ownerSymbol('providerMemory'));
+    help.dataset.providerSteps = site;
+    help.append(steps);
+    rows.append(help);
   }
   return [rowList(t('Providers', 'KI-Dienste'), rows)];
 }
@@ -119,25 +128,40 @@ async function chatAccess(view: OwnerView) {
     const result = await ownerMessage({ action: 'consent-withdraw' });
     return result.state === 'consent_required' ? { state: 'owner_ok' } : result;
   }, output, () => { const hint = pair.querySelector('.secondary'); if (hint) hint.textContent = copy.accessOff; });
-  return [formGroup(copy.privacySettings, [[pair, allowed ? stop : manage]]), output];
+  return [formGroup(copy.privacySettings, [[pair, manage]]), siteAccessView(language),
+    ...(allowed ? [formGroup(words(language, 'Turn off access', 'Zugriff ausschalten'), [[textPair(copy.accessOff), stop]])] : []), output];
 }
 
 type Defaults = Awaited<ReturnType<typeof sharingDefaults>>;
 
 function defaultsForm(view: OwnerView, defaults: Defaults, title: string) {
-  return formGroup(title, defaults.filter(item => item.active).map(item => {
+  const active = defaults.filter(item => item.active);
+  if (!active.length) return formGroup(title, [[textPair(words(view.language, 'No sharing defaults yet.', 'Du hast noch keine Standards fürs Teilen.')), element('span')]]);
+  return formGroup(title, active.map(item => {
     const clear = doneAction(view, words(view.language, 'Remove default', 'Standard entfernen'), view.copy.saved,
       () => ownerCall({ action: 'sharing-default', agent: item.id, kind: item.kind, choice: null }));
-    return [textPair(`${item.name} · ${kindLabel(view, item.kind)}`), clear];
+    const choice = item.active === 'always' ? words(view.language, 'Always add', 'Immer hinzufügen') : words(view.language, 'Ask each time', 'Jedes Mal fragen');
+    return [textPair(`${item.name} · ${kindLabel(view, item.kind)}`, choice), clear];
   }));
 }
 
 async function contents(view: OwnerView, pane: SettingsPane, vault?: VaultStatus): Promise<HTMLElement[]> {
   const { copy, language } = view;
   switch (pane) {
-    case 'suggestions':
-      return [formGroup(copy.learning, [[textPair(copy.learningExplain),
-        doneAction(view, copy.resetLearning, copy.learningReset, () => ownerCall({ action: 'reset-picker' }))]])];
+    case 'suggestions': {
+      const reset = button(copy.resetLearning, () => {
+        dialog(view, words(language, 'Reset what bleib learned?', 'Gelernte Vorschläge zurücksetzen?'), sheet => {
+          const output = alert();
+          const confirm = button(words(language, 'Reset', 'Zurücksetzen'), async () => {
+            if (!view.report(await ownerCall({ action: 'reset-picker' }), output)) return;
+            sheet.close();
+            view.banner(copy.learningReset);
+          }, true);
+          return { body: [output], subtitle: copy.learningExplain, primary: confirm };
+        });
+      });
+      return [formGroup(copy.learning, [[textPair(copy.learningExplain), reset]])];
+    }
     case 'backup': return backupForm(view, vault);
     case 'export': return [formGroup(copy.exportLabel, [[textPair(copy.exportExplain),
       exportButton(view, 'export-all', copy.exportAll, copy.exported, vault, copy.exportAll)]])];
@@ -176,6 +200,9 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
   const erase = rowContent(button('', () => deleteEverything(view, vault)), ownerSymbol('delete'), textPair(copy.deleteButton));
   erase.classList.add('destructive');
   erase.setAttribute('aria-haspopup', 'dialog');
-  privacy.append(row('chatAccess'), row('providerMemory'), ...(defaults.some(item => item.active) ? [row('defaults')] : []), erase);
-  form.append(rowList(words(language, 'General', 'Allgemein'), general), rowList(copy.data, files), rowList(copy.privacySettings, privacy));
+  privacy.append(row('chatAccess'), row('providerMemory'), ...(defaults.some(item => item.active) ? [row('defaults')] : []));
+  const eraseGroup = element('div', '', 'group-rows');
+  eraseGroup.append(erase);
+  form.append(rowList(words(language, 'General', 'Allgemein'), general), rowList(copy.data, files), rowList(copy.privacySettings, privacy),
+    rowList(words(language, 'Delete', 'Löschen'), eraseGroup));
 }

@@ -41,7 +41,13 @@ let flash: HTMLElement;
 let locale = '';
 let libraryShortcuts: ((event: KeyboardEvent) => void) | undefined;
 let libraryLeave: (() => Promise<boolean>) | undefined;
-app.addEventListener('keydown', event => libraryShortcuts?.(event));
+app.addEventListener('keydown', event => {
+  if (unlocked && !event.defaultPrevented && (event.metaKey || event.ctrlKey) && event.key === ',' &&
+      !(event.target instanceof Element && event.target.closest('dialog'))) {
+    event.preventDefault();
+    void navigate('settings');
+  } else libraryShortcuts?.(event);
+});
 const languageKey = 'bleib-owner-language';
 
 function language(): Language {
@@ -74,7 +80,7 @@ function localePicker(view: OwnerView) {
       await view.reload();
       app.querySelector<HTMLElement>('.language-menu .menu-trigger')?.focus();
     },
-  })), view.copy.language + ', ' + currentLabel);
+  })), view.copy.language + ', ' + currentLabel, 'form');
   picker.root.classList.add('language-menu');
   return picker.root;
 }
