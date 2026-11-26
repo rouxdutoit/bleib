@@ -943,7 +943,7 @@ async function migratePilotPasskey(browser) {
   assert.notEqual(next.id, original.id);
   assert.equal(next.rpId, 'bleib.dev');
   const keys = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
-  assert.deepEqual(keys.credentials.map(key => key.rpId).sort(), ['bleib.dev', new URL(page.url()).origin].sort());
+  assert.deepEqual(keys.credentials.map(key => key.rpId).sort(), ['bleib.dev', await page.evaluate(() => location.origin)].sort());
   await page.getByRole('button', { name: 'Lock', exact: true }).click();
   await unlock.click();
   await page.getByRole('navigation').waitFor();
