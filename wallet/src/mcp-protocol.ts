@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import { askSchema, proposeSchema } from './request-schema.js';
 import { base64url, sha256 } from './primitives.js';
-import { ruleFileLimit, ruleScope } from './working-rules.js';
+import { ruleFileLimit, rulesDeliveryLimit, ruleScope } from './working-rules.js';
 import { learningDraftLimit } from './rule-learning.js';
 
 export const mcpHost = 'dev.bleib.mcp';
@@ -36,7 +36,7 @@ export type McpRequest = z.infer<typeof mcpRequest>;
 
 const updateId = z.uuid();
 export const nativeRuleUpdate = z.strictObject({ type: z.literal('working-rule-file'), id: updateId,
-  client: codingClient, content: z.string().max(1800) });
+  client: codingClient, content: z.string().max(rulesDeliveryLimit) });
 export const nativeRuleStatus = z.union([
   z.strictObject({ type: z.literal('working-rule-file-ready') }),
   z.strictObject({ type: z.literal('working-rule-file-done'), id: updateId, outcome: z.enum(['written', 'unchanged', 'failed']) }),

@@ -7,6 +7,8 @@ import { browserCredential } from '../src/browser-memory.js';
 import { prepareKit } from '../src/store.js';
 import { Wallet } from '../src/wallet.js';
 import { ruleScopeKey, rulesDeliveryLimit } from '../src/working-rules.js';
+import { openBackup } from '../src/backup.js';
+import { parseBackup } from '../src/backup-records.js';
 
 let root: string;
 let wallet: Wallet;
@@ -145,4 +147,14 @@ it('prepares consented local updates after unlock without scoped, private or tea
   expect((await wallet.workingRuleFiles(seen))[0]).toMatchObject({ content: '- Write in plain language.' });
   await wallet.markPrivateKinds(['working-rules']);
   expect((await wallet.workingRuleFiles(seen))[0]).toMatchObject({ content: '' });
+  await wallet.markPrivateKinds([]);
+  await wallet.observeBrowserRule('Always write concise replies', 'backup-test', 'scope');
+  const recovery = (await readFile(join(root, 'kit'), 'utf8')).match(/Recovery key: (\S+)/u)![1]!;
+  await wallet.backup(() => true, async data => {
+    const decoded = await openBackup(recovery, data);
+    const backup = parseBackup(decoded);
+    expect(decoded).not.toContain('concise replies');
+    expect(backup.ruleLearning?.[0]).toMatchObject({ offered: true });
+    expect(backup.receipts[0]?.working_rules?.tool).toBe('Claude Code');
+  });
 });

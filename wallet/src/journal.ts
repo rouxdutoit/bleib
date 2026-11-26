@@ -104,14 +104,14 @@ export abstract class JournalStore {
   }
 
   protected async restoreContents(ciphertext: Uint8Array) {
-    const { entries, receipts, proposals, privateKinds, rules, insertedBrowserReceipts } = parseBackup(await openBackup(this.identity, ciphertext));
+    const { entries, receipts, proposals, privateKinds, rules, insertedBrowserReceipts, ruleLearning } = parseBackup(await openBackup(this.identity, ciphertext));
     const restored = [];
     for (const { entry, markdown } of entries) {
       const { sourceId, kind, title, sensitive, ownerOnly, alwaysAdd, slot, captureSlot, supersededBy, category, addedAt, reviewedAt, workingRule } = entry;
       restored.push(await this.putEntry({ sourceId, kind, title, sensitive, ownerOnly, alwaysAdd, slot, captureSlot, supersededBy,
         id: entry.id, version: entry.version, category, addedAt, reviewedAt, workingRule }, markdown));
     }
-    await this.commit({ entries: restored, receipts, proposals, privateKinds, rules, insertedBrowserReceipts });
+    await this.commit({ entries: restored, receipts, proposals, privateKinds, rules, insertedBrowserReceipts, ruleLearning });
   }
 
   async backup() {
@@ -125,6 +125,7 @@ export abstract class JournalStore {
     const data: BackupContents = { entries, receipts: [...this.receipts.values()], rules: [...this.rules.values()],
       proposals: [...this.proposals.values()].filter(proposal => !proposal.status), privateKinds: [...this.privateKinds] };
     if (this.insertedBrowserReceipts.size) data.insertedBrowserReceipts = [...this.insertedBrowserReceipts];
+    if (this.ruleLearning.length) data.ruleLearning = this.ruleLearning;
     return createBackup(this.identity, this.recipient, JSON.stringify(data));
   }
 

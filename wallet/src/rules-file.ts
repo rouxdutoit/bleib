@@ -4,6 +4,7 @@ import { basename, dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { CodingClient } from './mcp-protocol.js';
 import { UserError } from './domain.js';
+import { rulesDeliveryLimit } from './working-rules.js';
 
 const maxFile = 256 * 1024;
 const cursorHeader = '---\nalwaysApply: true\n---\n';
@@ -90,7 +91,7 @@ export async function writeRuleFile(path: string, before: Awaited<ReturnType<typ
 }
 
 export async function syncManagedRuleFile(client: CodingClient, home: string, content: string) {
-  if (Buffer.byteLength(content) > 1800) throw new UserError('Use a shorter set of rules.');
+  if (Buffer.byteLength(content) > rulesDeliveryLimit) throw new UserError('Use a shorter set of rules.');
   const file = ruleFilePath(client, await realpath(home));
   const before = await readRuleFile(file);
   const original = before?.text ?? '';

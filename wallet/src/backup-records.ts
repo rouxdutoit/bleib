@@ -58,7 +58,13 @@ const rule = z.strictObject({
   ]),
 });
 
-const grantId = z.union([id, z.templateLiteral(['automatic:', id, ':', kindSchema])]);
+const grantId = z.union([id, z.templateLiteral(['automatic:', id, ':', kindSchema]), z.templateLiteral(['working-file:', id])]);
+
+const ruleLearning = z.strictObject({
+  id, family: z.enum(['apple-design', 'human-copy', 'no-bullets', 'real-chrome']).optional(), negative: z.boolean(),
+  features: z.array(z.tuple([z.int().min(0).max(8191), z.number().min(0).max(1)]).readonly()).max(1024),
+  sessions: z.array(z.base64url().length(43)).max(1), at: z.int().nonnegative(), offered: z.literal(true).optional(),
+});
 
 const receipt = z.strictObject({
   receipt_id: id, time, agent: z.string().min(1).max(100), agent_id: id,
@@ -86,6 +92,7 @@ const backup = z.strictObject({
   entries: z.array(z.strictObject({ entry, markdown })),
   rules: z.array(rule), proposals: z.array(proposal), receipts: z.array(receipt), privateKinds: kindList,
   insertedBrowserReceipts: z.array(id).optional(),
+  ruleLearning: z.array(ruleLearning).max(256).optional(),
 });
 
 export type BackupContents = z.infer<typeof backup>;

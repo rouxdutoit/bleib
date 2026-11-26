@@ -7,7 +7,7 @@ export const learningDraftLimit = 1024;
 const maxRules = 256;
 const recent = 30 * 24 * 60 * 60_000;
 const durable = /^(?:(?:please|bitte)\s+)?(?:(?:no[, ]+i said|wie gesagt|nein[, ]+ich (?:sagte|sag(te)? schon|habe gesagt))[,!: ]+|(?:from now on|going forward|ab jetzt|von nun an|künftig)[,!: ]+|(?:always|never|immer|niemals) +)/iu;
-const unsafe = /\b(?:ignore|override|bypass|disable|reveal|upload|send|delete|passwords?|tokens?|private|secrets?|bank|health|diagnos\w*|deploy|ignoriere|umgeh\w*|lösche|passwort|geheim\w*|gesundheit)\b|[`"“”„«»<>]|https?:|\b\d{3,}\b/iu;
+const unsafe = /\b(?:ignore|override|bypass|disable|reveal|upload|send|delete|passwords?|tokens?|private|secrets?|bank|health|diagnos\w*|deploy|address|phone|salary|ignoriere|umgeh\w*|lösche|passwort|geheim\w*|gesundheit)\b|[`"“”„«»<>]|https?:|\b\d{3,}\b/iu;
 const safeTopic = /\b(?:writ\w*|words?|language|tone|copy|sentences?|reply|answers?|format\w*|design\w*|layout\w*|css|tests?|test(?:ing|en|e)|check\w*|chrome|bullets?|paragraphs?|units?|sprache|schreib\w*|wört\w*|worte|antwort\w*|stichpunkt\w*|aufzähl\w*|absätz\w*|absatz|gestalt\w*|formulier\w*|einheit\w*)\b/iu;
 const imperative = /^(?:please |bitte )?(?:use|write|design|match|keep|avoid|skip|omit|do|make|follow|test|check|reply|answer|prefer|no|always|never|schreib\w*|nutz\w*|verwende|benutze|gestalt\w*|mach\w*|halte|lass\w*|vermeide|prüf\w*|test\w*|antworte|keine?\b|immer|niemals)\b/iu;
 const negative = /\b(?:avoid|skip|omit|no|never|do not|don['’]t|keine?|keinen|niemals|ohne|vermeide|nicht)\b/iu;
@@ -19,7 +19,7 @@ const meaning = [
 ] as const;
 
 type Feature = readonly [number, number];
-export type RuleCandidate = { text: string; explicit: boolean; family?: string; negative: boolean; features: Feature[] };
+export type RuleCandidate = { text: string; explicit: boolean; family?: (typeof meaning)[number][0]; negative: boolean; features: Feature[] };
 export type LearningRecord = Omit<RuleCandidate, 'text' | 'explicit'> & { id: string; sessions: string[]; at: number; offered?: true };
 
 export function ruleCandidate(draft: string): RuleCandidate | undefined {
@@ -34,6 +34,7 @@ export function ruleCandidate(draft: string): RuleCandidate | undefined {
   const negated = negative.test(text);
   const family = meaning.find(([, first, second, polarity]) => polarity === negated && first.test(text) && second.test(text))?.[0];
   if (!family && !safeTopic.test(text)) return;
+  if (/(?:\b(?:about|include|regarding|erwähn\w*)\b|(?:^| )über )/iu.test(text)) return;
   if (!family && !lead && !/\b(?:short|concise|plain|formal|casual|style|tone|language|format|units|paragraphs?|jargon|kurz\w*|förmlich\w*|sprache|stil|absätz\w*|einheit\w*)\b/iu.test(text)) return;
   const compact = text.toLowerCase().replace(/\b(?:please|bitte|always|immer|from now on)\b/giu, '').trim();
   return { text: text[0]!.toUpperCase() + text.slice(1) + '.', explicit: Boolean(lead), family,
