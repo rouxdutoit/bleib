@@ -1037,12 +1037,12 @@ async function ownerScreens(t, locale, options) {
   assert.equal(await page.locator('.memory-detail-toolbar').getByRole('button', { name: t.owner.edit, exact: true }).count(), 1);
   assert.equal(await control(de ? 'Alles löschen' : 'Delete everything').count(), 0);
   await photo('memories');
-  const food = page.locator('.category-pill').filter({ hasText: de ? 'Essen' : 'Food' });
+  const food = page.locator('.category-pills .category-pill').filter({ hasText: de ? 'Essen' : 'Food' });
   await food.click();
   await tea.waitFor();
-  assert.equal(await page.locator('.category-pill[aria-pressed="true"]').filter({ hasText: de ? 'Essen' : 'Food' }).count(), 1);
+  assert.equal(await page.locator('.category-pills .category-pill[aria-pressed="true"]').filter({ hasText: de ? 'Essen' : 'Food' }).count(), 1);
   await photo('memory-category');
-  await page.locator('.category-pill').first().click();
+  await page.locator('.category-pills .category-pill').first().click();
   const search = page.getByRole('searchbox');
   await search.fill(de ? 'Flug' : 'flights');
   await page.locator('.memory-row').filter({ hasText: /aisle|Gangplatz/u }).first().waitFor();
@@ -1138,9 +1138,12 @@ async function ownerAssistances(page, t, photo, nav, de) {
   await duplicate.getByRole('button', { name: de ? 'Zusammenführen' : 'Merge', exact: true }).click();
   await duplicate.waitFor({ state: 'detached' });
   await page.locator('.status-banner .pill-remove').press('Enter');
+  await page.locator('.status-banner').getByText(t.owner.restored, { exact: true }).waitFor();
   await row('Duplicate memories', 'Doppelte Erinnerungen').waitFor();
-  await page.locator('.review-split .memory-choice').last().click();
-  await offer.waitFor();
+  await row('Use this choice by default?', 'Diese Einstellung als Standard verwenden?').click();
+  await offer.waitFor().catch(async error => {
+    throw new Error(await page.locator('.review-split').innerText(), { cause: error });
+  });
   await photo('learned-default');
   await offer.getByRole('button', { name: de ? 'Jedes Mal fragen' : 'Ask each time', exact: true }).click();
   await offer.waitFor({ state: 'detached' });
@@ -1152,7 +1155,8 @@ async function ownerReceipts(page, t, photo, nav, de) {
   const inspector = page.locator('.activity-inspector');
   const listed = inspector.locator('.split-list .memory-choice').first();
   await listed.click();
-  const exact = inspector.locator('.split-detail .receipt-disclosure');
+  const summary = de ? 'Genauer Wortlaut' : 'Exact text';
+  const exact = inspector.locator('.split-detail .receipt-disclosure').filter({ has: page.locator('summary').getByText(summary, { exact: true }) });
   await exact.waitFor();
   await photo('receipts');
   assert.equal(await page.getByRole('combobox').count(), 0);
@@ -1166,10 +1170,11 @@ async function ownerReceipts(page, t, photo, nav, de) {
   await exact.waitFor();
   await exact.locator('summary').press('Enter');
   await exact.locator('pre').waitFor();
-  const card = exact.locator('..');
-  await card.getByText(de ? 'Genauer Wortlaut' : 'Exact text', { exact: true }).waitFor();
+  const card = inspector.locator('.split-detail .receipt-card');
+  await card.getByText(summary, { exact: true }).waitFor();
   assert.match(await exact.locator('pre').textContent(), /^(?:About me|Über mich): /u);
-  assert.match(await card.locator('dd').first().textContent(), de ? /^Chat in (?:ChatGPT|Claude|Gemini)$/u : /^(?:ChatGPT|Claude|Gemini)’s chat$/u);
+  const destination = card.locator('.owner-cell').filter({ hasText: de ? /^Wo/u : /^Where/u }).locator(':scope > .secondary').first();
+  assert.match(await destination.textContent(), de ? /^Chat in (?:ChatGPT|Claude|Gemini)$/u : /^(?:ChatGPT|Claude|Gemini)’s chat$/u);
   assert.ok(await card.locator('.shared-values .pill [data-symbol]').count());
   await axe(page, 'owner receipt filters and exact text', 360, 'dark');
   await page.setViewportSize({ width: 1280, height: 800 });

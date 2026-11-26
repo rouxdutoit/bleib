@@ -488,9 +488,17 @@ async function passkeyFallback(browser, locale, cancel = false) {
       return options?.publicKey ? Promise.reject(new DOMException('Dismissed', 'NotAllowedError')) : create.call(this, options);
     };
   });
+  else await page.addInitScript(() => {
+    // A browser can report dismissal before trying a virtual key without PRF.
+    // Keep the real protocol ceremony and return the explicit unsupported capability.
+    const extensions = PublicKeyCredential.prototype.getClientExtensionResults;
+    PublicKeyCredential.prototype.getClientExtensionResults = function () {
+      return { ...extensions.call(this), prf: { enabled: false } };
+    };
+  });
   await page.goto(new URL('owner.html', (await background(browser)).url()).href);
   const cdp = await browser.newCDPSession(page);
-  if (!cancel) await authenticator(page, cdp, false);
+  if (!cancel) await authenticator(page, cdp);
   const t = labels[locale];
   await page.bringToFront();
   const method = page.getByRole('button', { name: t.passkey, exact: true });

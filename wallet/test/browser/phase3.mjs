@@ -259,7 +259,12 @@ async function check(browser, width, colorScheme) {
     await pop('Saved').waitFor();
     await pop('Cancel').click();
     const proposal = async text => {
-      await page.locator('.review-split .split-list .memory-choice').filter({ hasText: text }).first().click();
+      const back = page.locator('.review-split .split-back');
+      const row = page.locator('.review-split .split-list .memory-choice').filter({ hasText: text }).first();
+      if (await back.isVisible()) await back.click({ timeout: 1000 }).catch(async error => {
+        if (!await row.isVisible()) throw error;
+      });
+      await row.click();
       return page.locator('.review-split .split-detail .review-card');
     };
     await (await proposal('I prefer chamomile tea.')).getByRole('button', { name: 'Keep', exact: true }).click();
