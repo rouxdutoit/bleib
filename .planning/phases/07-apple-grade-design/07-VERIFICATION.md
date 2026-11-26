@@ -311,3 +311,30 @@ The final low-end gate measured 88.63, 88.21 and 91.64 MiB with the worker runni
 Extension and wallet type checking, wallet lint and generated token verification passed. Across the suites, 2,020 desktop design checks passed and 2,346 axe scans found zero violations. In the Chrome board run, the slowest composer card appeared in 149.5 ms and the slowest insertion took 37.1 ms across 24 combinations. Composer layout shift was zero.
 
 The [AU board](../../../extension/test/artifacts/phase07/au/index.html) places the new screens beside AT. All 787 Chrome gate captures were reviewed by eye and indexed in the [visual review sheets](../../../extension/test/artifacts/phase07/au/chrome-review/index.html). A second run reproduced 658 captures byte for byte. The other 129 were reviewed by eye. The [founder summary](../../../docs/overnight-2026-11-26.md) links ten representative captures.
+
+## Run AV · Site switches and Tell bleib
+
+The shared switch matches the site’s track, knob, colours, shadow and motion. The gallery checks the off, on and disabled states, Space, visible focus and reduced motion. The side-by-side test reads the site styles and compares actual Chrome computed styles for switches, the composer and pills at 1280 and 1440, in both languages and themes. It matches all eight combinations. The existing button comparison matches 24 pairs.
+
+Chrome Stable exercises opening Tell bleib from Add and from the in-page keyboard shortcut, focus within the sheet and back to Add, the discard confirmation from Escape and the backdrop, saving several turns, sensitive consent and Undo, and what happens when a preference replaces an earlier one. The wallet test checks that the previous text is returned to the owner flow and stays out of provider capture replies. The 360 px sheet fills the viewport and passes axe. Chrome reserves some window shortcuts at the browser level. The Add button is also available from the keyboard. [Chrome keyboard shortcut precedence](https://developer.chrome.com/docs/extensions/reference/api/commands#key-combination-requirements).
+
+Median low-end memory added by the extension was **87.21 MiB** with the worker running and **6.63 MiB** after it suspended. The three active samples were 87.21, 86.12 and 92.09 MiB. Median first run took 465 ms and the card appeared in 198 ms. [Raw memory samples](../../../extension/test/artifacts/phase07/av/vault/memory-budget.json).
+
+| Command | Coverage |
+| --- | --- |
+| `npm --prefix extension run test:chrome` | Chrome Stable 158.0.8127.88, four native locale and theme combinations, 19 onboarding workflows, 524 scoped design checks and 544 axe scans. |
+| `npm --prefix extension test` and `npm --prefix wallet test -- --maxWorkers=2 --testTimeout=25000 --hookTimeout=25000` | 50 extension tests and 182 wallet tests. |
+| `npm --prefix extension run test:design` | 56 desktop design checks and 84 axe and reflow checks. |
+| `npm --prefix extension run test:browser -- en-US`, `-- de-DE`, `-- owner` | 42, 41 and 16 workflows. The locale runs each covered 259 axe and 244 design checks. Owner covered 380 axe and 280 design checks. |
+| `npm --prefix extension run test:tour -- en-US`, `-- de-DE`, `-- firefox` | Eight onboarding workflows per Chromium language and three in Firefox. |
+| `npm --prefix extension run test:firefox` | Six vault workflows, 28 provider checks, one isolated-world check and 34 axe scans. |
+| `npm --prefix extension run test:owner` | 96 cases, 218 axe scans and 144 design checks, including the three-profile memory budget. |
+| `npm --prefix wallet run test:browser` | Six desktop renderer workflows, 138 axe scans and 92 design checks. |
+| `npm --prefix extension run test:model` | One setup workflow and 51 score groups. The confirmation run warmed up in 1.94 s. |
+| `node extension/test/site-reference.mjs /home/roux/Documents/bleib/site extension/test/artifacts/phase07/av/site-parity` | Eight computed-style comparisons by locale, theme and desktop width. |
+
+Extension and wallet type checks and wallet lint passed. The axe scans reported zero violations.
+
+The final Chrome gate exited successfully. Across 24 provider and desktop combinations, the slowest card appeared in 156.1 ms, the slowest insertion took 37.3 ms, and composer layout shift was zero. [Chrome timings](../../../extension/test/artifacts/phase07/av/chrome/moment-timings.json).
+
+The [AV board](../../../extension/test/artifacts/phase07/av/index.html) includes the [site comparison](../../../extension/test/artifacts/phase07/av/site-parity/index.html) and [48 visually reviewed Chrome captures](../../../extension/test/artifacts/phase07/av/av-review/index.html) of the empty, typing, saved and sensitive sheet states and the on and off switches. The per-component sources and live-card differences are recorded in the [design spec](../../../docs/design/apple-spec.md#run-av--site-controls-and-tell-bleib).
