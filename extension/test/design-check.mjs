@@ -128,7 +128,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         buttonStyle.style.minBlockSize = 'var(--form-popup-height)';
         if (style.minBlockSize !== reference.minBlockSize || style.backdropFilter !== 'none') found(control, 'form popup must use the compact form style');
         buttonStyle.style.minBlockSize = 'var(--button-height)';
-      } else if (control.matches('.draft-warning-dismiss')) {
+      } else if (control.matches('.draft-warning-dismiss, .quiet-action')) {
         buttonStyle.style.minBlockSize = 'var(--target)';
         if (style.minBlockSize !== reference.minBlockSize || style.backdropFilter !== 'none' || !control.matches('.plain')) {
           found(control, 'draft warning dismissal must use the quiet text style');

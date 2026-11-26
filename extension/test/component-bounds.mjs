@@ -23,6 +23,7 @@ export function componentBounds(surface = document.body) {
       icon.matches('.request-card > .owner-icon') ? '--target-accessory' :
       icon.matches('.encryption-note .owner-icon, .widget-privacy .owner-icon, .receipt-withheld .owner-icon') ? '--compact-glyph' :
       icon.matches('.file-selection .tick') ? '--target-accessory' :
+      icon.matches('.chat-add .chat-title .tick') ? '--owner-glyph' :
       icon.matches('.tick') ? '--button-icon-size' :
       icon.matches('.pill .symbol') ? '--memory-pill-icon' :
       icon.matches('.owner-icon') ? '--owner-glyph' : '--symbol-size';

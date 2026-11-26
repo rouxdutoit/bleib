@@ -1,11 +1,10 @@
 import { preserveHeight } from './ui/position';
-import { complete, completeButton } from './ui/button-state';
-import { closeGlyph, mark } from './ui/icons';
+import { closeGlyph, drawTick, mark } from './ui/icons';
 import { symbolPill } from './ui/forms';
 import { chatPanel as card, notification } from './ui/layout';
 import { providerGlyph } from './ui/provider-glyph';
 import { copy, language } from './copy';
-import { actions, button, element, iconButton } from './ui/elements';
+import { actions, button, element, iconButton, quietButton } from './ui/elements';
 import { menuButton } from './ui/menu';
 import { isSlot, slotLabels } from '../../wallet/src/slots';
 import type { SuggestedPill } from './messages';
@@ -42,11 +41,13 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   pills.classList.add('share-details');
   const skip = button(copy.notNow, dismiss);
   skip.classList.add('plain');
-  const justOnce = completeButton(copy.justOnce, copy.added, async () => activate('once', justOnce));
-  const always = completeButton(copy.alwaysAdd, copy.alwaysOn, async () => activate('introduce', always));
+  const justOnce = button(copy.justOnce, () => activate('once', justOnce), true);
+  const always = button(copy.alwaysAdd, () => activate('introduce', always), true);
+  const control = button(copy.add, () => activate('once', control), true);
+  for (const action of [justOnce, always, control]) action.classList.add('share-confirm');
   const back = button(copy.cancel, () => { alwaysStep = false; refresh(); more.trigger.focus(); });
   back.classList.add('plain');
-  const footer = actions(skip, justOnce, back, always);
+  const footer = actions(skip, justOnce, control, back, always);
   footer.classList.add('share-footer');
   const more = menuButton(language === 'de' ? 'Mehr' : 'More', [{ label: copy.alwaysFor(provider), run: () => {
     alwaysStep = true;
@@ -56,33 +57,33 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   more.root.classList.add('share-consent-more');
   const scope = element('p', '', 'secondary share-scope');
   const exact = element('p', '', 'share-exact');
-  const control = completeButton(copy.add, copy.added, async () => activate('once', control));
   const completion = element('div', '', 'share-completion');
-  completion.setAttribute('role', 'status');
-  const shell = card(copy.shareTitle, more.root, scope, exact, control, pills, footer, completion);
+  const shell = card(copy.shareTitle, more.root, scope, exact, pills, footer, completion);
+  shell.classList.add('chat-add');
   shell.classList.toggle('share-consent', first);
   const title = shell.querySelector('h2')!;
+  title.setAttribute('aria-live', 'polite');
+  const caption = title.querySelector('.chat-title-text')!;
   if (first) title.firstElementChild?.replaceWith(providerGlyph(provider));
   let busy = false;
   let finished = false;
   let alwaysStep = false;
 
   function done({ remove, firstMessage }: AddedDetail, winner: HTMLButtonElement) {
+    const keyboard = winner.matches(':focus-visible');
     finished = true;
     preserveHeight(shell);
-    winner.hidden = false;
-    complete(winner);
-    for (const item of [always, control, footer]) if (item !== winner && !item.contains(winner)) item.hidden = true;
     title.removeAttribute('aria-description');
     title.removeAttribute('title');
-    if (footer.contains(winner)) {
-      footer.hidden = false;
-      for (const item of footer.children) if (item !== winner) (item as HTMLElement).hidden = true;
-    }
+    title.firstElementChild?.replaceWith(drawTick());
+    title.classList.add('done');
+    caption.textContent = copy.added;
     more.root.hidden = scope.hidden = exact.hidden = true;
-    pills.hidden = true;
-    completion.replaceChildren(...(firstMessage ? [element('p', firstMessage, 'secondary')] : []), button(copy.undo, remove));
-    completion.setAttribute('aria-label', winner === always ? copy.alwaysOn : copy.added);
+    pills.hidden = footer.hidden = true;
+    const undo = quietButton(copy.undo, remove);
+    const summary = winner === always ? copy.alwaysOn : firstMessage;
+    completion.replaceChildren(...(summary ? [element('p', summary, 'secondary')] : []), actions(undo));
+    if (keyboard) undo.focus({ preventScroll: true });
   }
 
   async function activate(choice: Choice, winner: HTMLButtonElement) {
@@ -111,7 +112,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     justOnce.disabled = control.disabled = !items.length;
     scope.hidden = !canAlways;
     scope.textContent = alwaysStep ? copy.ordinaryScope(provider) : copy.exactFor(provider);
-    title.querySelector('.chat-title-text')!.textContent = alwaysStep ? copy.alwaysFor(provider).slice(0, -1).trimEnd() : copy.shareTitle;
+    caption.textContent = alwaysStep ? copy.alwaysFor(provider).slice(0, -1).trimEnd() : copy.shareTitle;
     exact.hidden = !canAlways;
     exact.textContent = canAlways ? `${copy.aboutMe}: ${items.map(item => item.detail).join(' · ')}` : '';
   }
@@ -134,7 +135,8 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   }
   refresh();
   return {
-    card: shell, control,
+    card: shell,
+    focusResult: () => completion.querySelector('button')?.focus({ preventScroll: true }),
     done: (result: AddedDetail) => done(result, control),
     shortcut: () => activate('once', justOnce.hidden ? control : justOnce),
     hint({ shortcut, privacy: showPrivacy }: ShareHint) {

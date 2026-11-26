@@ -424,7 +424,7 @@ async function quietFill(t, site, width, color) {
   await add.waitFor();
   assert.equal(await editor.evaluate(el => el.value ?? el.innerText), original);
   await add.click();
-  await chat.getByRole('button', { name: t.added, exact: true }).waitFor();
+  await chat.getByRole('heading', { name: t.added, exact: true }).waitFor();
   assert.equal(await chat.locator('main').getAttribute('data-provider-memory'), 'off');
   const combined = await editor.evaluate(el => el.value ?? el.innerText);
   assert.ok(combined.endsWith(original));
@@ -533,7 +533,7 @@ async function shareOffer(t, locale, color) {
   if (command?.shortcut) await chat.locator('aside button[aria-keyshortcuts]:visible').first().waitFor();
   else assert.equal(await add.getAttribute('aria-keyshortcuts'), null);
   await add.press('Enter');
-  const completed = chat.getByRole('button', { name: t.added, exact: true });
+  const completed = chat.getByRole('heading', { name: t.added, exact: true });
   assert.equal(await completed.locator('.tick path').getAttribute('pathLength'), '1');
   assert.equal((await daemon.wallet.receipts()).length, before + 1);
   const [receipt] = await daemon.wallet.receipts();
@@ -613,11 +613,12 @@ async function automaticAndShortcut(t, locale) {
   await first.getByRole('menuitem').press('Enter');
   const action = first.getByRole('button', { name: mode, exact: true });
   await action.waitFor();
-  const before = await action.boundingBox();
+  const before = await first.locator('aside .chat-card').boundingBox();
   await action.press('Enter');
-  const done = first.getByRole('button', { name: t.alwaysOn, exact: true });
+  const done = first.getByRole('heading', { name: t.added, exact: true });
   await done.waitFor();
-  assert.deepEqual(await done.boundingBox(), before);
+  await first.getByText(t.alwaysOn, { exact: true }).waitFor();
+  assert.deepEqual(await first.locator('aside .chat-card').boundingBox(), before);
   assert.equal(await done.locator('.tick path').getAttribute('pathLength'), '1');
   for (const color of ['light', 'dark']) await screenshot(first, locale, color, 'always-on');
   await first.close();
@@ -648,7 +649,7 @@ async function automaticAndShortcut(t, locale) {
   await mixedDraft.pressSequentially(draft);
   await mixed.getByRole('button', { name: t.remove, exact: true }).waitFor();
   await addAction(mixed, t).press('Enter');
-  await mixed.getByRole('button', { name: t.added, exact: true }).waitFor();
+  await mixed.getByRole('heading', { name: t.added, exact: true }).waitFor();
   const lines = (await mixedDraft.innerText()).split('\n');
   assert.equal(lines.length, 2);
   assert.match(lines[0], /^(?:About me|Über mich): .+ · .+/u);
@@ -683,7 +684,7 @@ async function automaticAndShortcut(t, locale) {
     const tab = (await chrome.tabs.query({})).find(item => item.url === href);
     await chrome.tabs.sendMessage(tab.id, { action: 'add-shortcut', href }, { frameId: 0 });
   }, address);
-  await shortcut.getByRole('button', { name: t.added, exact: true }).waitFor();
+  await shortcut.getByRole('heading', { name: t.added, exact: true }).waitFor();
   assert.equal((await daemon.wallet.grants()).agents.find(item => item.browserSite === 'claude').automatic, false);
   await shortcut.close();
   flows += 4;
@@ -1447,7 +1448,7 @@ async function firefoxFixtures() {
     await editor.pressSequentially('Plan a weekend in Lisbon');
     await chat.bringToFront();
     await addAction(chat, t).click();
-    await chat.getByRole('button', { name: t.added, exact: true }).waitFor().catch(async error => {
+    await chat.getByRole('heading', { name: t.added, exact: true }).waitFor().catch(async error => {
       throw new Error(`Firefox share: ${await chat.locator('aside').innerText()} | ${await editor.innerText()} | ${JSON.stringify(await chat.evaluate(() => window.events.slice(-4)))}`, { cause: error });
     });
     assert.match(await editor.innerText(), /^About me: .+\nPlan a weekend in Lisbon$/u);

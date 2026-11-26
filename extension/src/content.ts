@@ -288,8 +288,8 @@ function initialize(signal: AbortSignal, muted: boolean) {
       return;
     }
     const firstMessage = result.first ? language === 'de'
-      ? `${providers[site].name} hat genau die Angaben für diese Nachricht.`
-      : `${providers[site].name} got just enough for this message.` : undefined;
+      ? `${providers[site].name} weiß jetzt genau genug.`
+      : `${providers[site].name} knows just enough. Nothing more.` : undefined;
     const offer = shareCard(pills, Boolean(result.first), providers[site].name, async (include, mode) => {
       const outcome = await release(include, mode);
       if (!outcome) return;
@@ -301,16 +301,14 @@ function initialize(signal: AbortSignal, muted: boolean) {
           if (!remove) return;
           controls.replaceChildren(offer.card);
           offer.done({ remove, firstMessage });
-          offer.control.focus();
+          offer.focusResult();
           if (tour.practice()) offer.card.append(actions(tour.continued()));
-          else brief(offer.card, editor);
         }, dismiss);
         return;
       }
       const remove = insertChoice(editor, expected, outcome);
       if (!remove) return;
       if (tour.practice()) offer.card.append(actions(tour.continued()));
-      else brief(offer.card, editor);
       return { remove, firstMessage };
     }, index => {
       const removed = pills.find(item => item.index === index);
@@ -405,6 +403,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
     if (tour.blocking()) { void tour.paint(); return; }
     shortcutDraft = undefined;
     if (insertion) positionChip();
+    if (event.isTrusted && controls.querySelector('.chat-add .done')) controls.replaceChildren();
     if (awaitingDraft) resting();
     if (!event.isTrusted) return;
     clearTimeout(timer);

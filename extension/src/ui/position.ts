@@ -18,7 +18,9 @@ export function placeComposerBanner(banner: HTMLElement, editor?: HTMLElement) {
   banner.style.removeProperty('--anchor-inline');
   banner.removeAttribute('data-no-room');
   if (!editor) return;
-  const composer = editor.getBoundingClientRect();
+  const container = editor.closest('form[data-type="unified-composer"], fieldset, rich-textarea');
+  const outer = container?.getBoundingClientRect();
+  const composer = outer?.width && outer.height ? outer : editor.getBoundingClientRect();
   const bounds = banner.getBoundingClientRect();
   const style = getComputedStyle(banner);
   const edge = parseFloat(style.right) || 0;

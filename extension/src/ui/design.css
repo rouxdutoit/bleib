@@ -424,15 +424,18 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); }
 }
 .chat-card:has(> .complete-action) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .chat-card > :not(.chat-title, .complete-action) { grid-column: 1 / -1; }
-.card.chat-card.share-consent { grid-template-columns: minmax(0, 1fr) auto; padding: var(--space-3); border-radius: var(--radius-panel); background: var(--cell); }
-.share-consent .chat-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
-.share-consent .chat-title-text { color: var(--label); }
+.card.chat-card.chat-add { grid-template-columns: minmax(0, 1fr) auto; padding: var(--space-3); border-radius: var(--radius-panel); background: var(--cell); }
+.chat-add .chat-title { --symbol-size: var(--owner-glyph); font: var(--type-headline); letter-spacing: var(--track-headline); }
+.chat-add .chat-title-text { color: var(--label); }
+.chat-add .chat-title .tick { inline-size: var(--owner-glyph); block-size: var(--owner-glyph); color: var(--bleib); }
 .share-consent .chat-title > .owner-icon { flex: none; inline-size: var(--owner-glyph); block-size: var(--owner-glyph); }
-.chat-card.share-consent .pill { background: var(--fill); }
+.chat-card.chat-add .pill, .chat-card.share-consent .pill { background: var(--fill); }
+.chat-card .actions.share-details { gap: var(--space-2); min-block-size: var(--target); }
 .share-scope { font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 .share-consent > .share-consent-more { grid-column: 2; justify-self: end; }
-.share-consent .share-footer { justify-content: end; margin-block-start: var(--space-1); }
+.chat-add .share-footer { justify-content: end; margin-block-start: var(--space-1); }
 .share-exact { white-space: pre-wrap; overflow-wrap: anywhere; }
+.quiet-action { min-block-size: var(--target); padding: var(--space-1) var(--space-2); font: var(--type-body); font-weight: var(--weight-medium); letter-spacing: var(--track-body); }
 .surface:has(.draft-warning) { inline-size: min(var(--draft-warning-width), calc(100vw - 2 * var(--space-3))); }
 .draft-warning .draft-warning-actions { margin: 0; }
 .draft-warning-dismiss { justify-self: start; min-block-size: var(--target); padding: var(--space-1) var(--button-inline-inset); }
@@ -504,7 +507,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); }
 @starting-style { .done .tick path { stroke-dashoffset: 1; } }
 .chat-saved .tick { color: var(--bleib); }
 .share-completion:empty { display: none; }
-.share-completion { justify-self: start; }
+.share-completion { display: grid; justify-self: start; gap: var(--space-2); }
 .save-details { justify-content: space-between; }
 .notification.chat-card { background: var(--card); }
 .save-offer .actions { min-block-size: var(--button-height); }

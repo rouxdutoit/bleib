@@ -21,6 +21,7 @@ const dir = fileURLToPath(new URL('..', import.meta.url));
 const output = process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/ap/after');
 const stable = process.env.BLEIB_REAL_CHROME === '1';
 const nativeClipboard = process.env.BLEIB_NATIVE_CLIPBOARD_DRIVER;
+const axDaily = process.env.BLEIB_AX_DAILY;
 const matrix = process.env.BLEIB_AP_QUICK !== '1';
 const reflow = process.env.BLEIB_AP_REFLOW === '1';
 const capturePrefixes = (process.env.BLEIB_AP_CAPTURE ?? '').split(',').filter(Boolean);
@@ -100,7 +101,7 @@ const server = createServer((request, response) => {
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;
-const suite = process.env.BLEIB_AX_FIRST_SHARE === '1' ? 'ax' : nativeClipboard ? 'fixture' : stable ? 'chrome-stable' : firefox ? 'firefox' : reflow ? 'vault' : process.argv.find(value => value === 'en-US' || value === 'de-DE') ?? 'fixture';
+const suite = axDaily || process.env.BLEIB_AX_FIRST_SHARE === '1' ? 'ax' : nativeClipboard ? 'fixture' : stable ? 'chrome-stable' : firefox ? 'firefox' : reflow ? 'vault' : process.argv.find(value => value === 'en-US' || value === 'de-DE') ?? 'fixture';
 const buildEnv = { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: suite };
 let base;
 
@@ -184,7 +185,7 @@ async function firstAdd(owner, ai, locale) {
   await capture(ai, locale, 'ap-first-add', 'aside .chat-card', 'providers');
   assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, 0);
   await add.click();
-  await byName(ai, t('Added', 'Hinzugefügt')).waitFor();
+  await ai.getByRole('heading', { name: t('Added', 'Hinzugefügt'), exact: true }).waitFor();
   const receipts = await command(owner, { action: 'verify-receipts' });
   assert.equal(receipts.value.count, 1);
   assert.match(await ai.getByRole('textbox', { name: 'Message' }).textContent(), /About me|Über mich/u);
@@ -571,7 +572,7 @@ async function firefoxTour() {
     if (index === 0) {
       await byName(ai, 'Show what bleib can add').click();
       await byName(ai, 'Add just this once').click();
-      await byName(ai, 'Added').waitFor();
+      await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
       assert.match(await composer.textContent(), /^About me:/u);
       await byName(ai, 'Continue tour').click();
     }
@@ -704,7 +705,8 @@ async function dailyMoments(owner, locale) {
   await mkdir(join(output, 'guard'), { recursive: true });
   const seating = await command(owner, { action: 'new-memory', body: t('I prefer aisle seats', 'Ich bevorzuge einen Gangplatz'), sensitive: false });
   assert.equal(seating.state, 'owner_ok');
-  for (const site of places) for (const color of ['light', 'dark']) for (const [width, height] of desktopSizes) {
+  const sizes = axDaily ? [...desktopSizes, [360, 800]] : desktopSizes;
+  for (const site of places) for (const color of ['light', 'dark']) for (const [width, height] of sizes) {
     const ai = await context.newPage();
     await ai.emulateMedia({ colorScheme: color });
     await ai.setViewportSize({ width, height });
@@ -723,7 +725,7 @@ async function dailyMoments(owner, locale) {
         else if (event.isTrusted) stats.last = performance.now();
       }, true);
       document.addEventListener('click', event => {
-        if (event.composedPath().some(node => node instanceof Element && node.matches('button.complete-action'))) stats.accept = performance.now();
+        if (event.composedPath().some(node => node instanceof Element && node.matches('button.share-confirm'))) stats.accept = performance.now();
       }, true);
       new PerformanceObserver(entries => {
         for (const entry of entries.getEntries()) if (entry.sources.some(source =>
@@ -747,7 +749,11 @@ async function dailyMoments(owner, locale) {
       throw new Error(`No add control in ${locale} ${color} ${site} ${width}. ${await ai.locator('aside').innerText()}`, { cause: error });
     });
     const card = ai.locator('aside .chat-card');
-    const composition = await editor.boundingBox();
+    const composition = await editor.evaluate(editor => {
+      const parent = editor.closest('form[data-type="unified-composer"], fieldset, rich-textarea');
+      const outer = parent?.getBoundingClientRect();
+      return (outer?.width && outer.height ? outer : editor.getBoundingClientRect()).toJSON();
+    });
     const overlay = await card.boundingBox();
     const send = await ai.locator('#provider-send').boundingBox();
     const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -757,7 +763,8 @@ async function dailyMoments(owner, locale) {
     const id = `${locale}-${color}-${site}-${width}`;
     await ai.screenshot({ path: join(output, 'moments', id + '-offer.png') });
     await add.click();
-    await byName(ai, t('Added', 'Hinzugefügt')).waitFor();
+    await ai.getByRole('heading', { name: t('Added', 'Hinzugefügt'), exact: true }).waitFor();
+    assert.deepEqual(await card.boundingBox(), overlay, 'Confirmation keeps its position and size');
     assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, before + 1);
     const stat = await ai.evaluate(() => window.aq);
     const cardMs = stat.visible - stat.last;
@@ -773,6 +780,10 @@ async function dailyMoments(owner, locale) {
     const undo = byName(ai, t('Undo', 'Rückgängig'));
     await undo.click();
     assert.equal(await editor.innerText(), question);
+    if (axDaily === '10') {
+      await ai.close();
+      continue;
+    }
     const saved = t('I prefer cold tea', 'Ich mag eiskalten Tee');
     await editor.press('ControlOrMeta+a');
     await editor.press('Backspace');
@@ -789,6 +800,21 @@ async function dailyMoments(owner, locale) {
     assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, checkpoint.value.count);
     await ai.close();
   }
+}
+
+async function startDailyFixture(page, locale) {
+  const t = (en, de) => locale === 'de-DE' ? de : en;
+  await byName(page, t('Skip', 'Überspringen')).click();
+  await page.getByRole('navigation').waitFor();
+  const options = await context.newPage();
+  await options.goto(base + '/options.html');
+  await byName(options, t('Allow bleib to read drafts', 'Lesen von Entwürfen erlauben')).click();
+  await byName(options, t('Open your bleib', 'Dein bleib öffnen')).waitFor();
+  await options.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length > 0);
+  await options.close();
+  const seed = await command(page, { action: 'new-memory', body: t('I am vegetarian', 'Ich esse vegan'), sensitive: false });
+  assert.equal(seed.state, 'owner_ok');
+  await dailyMoments(page, locale);
 }
 
 async function importEdges(owner) {
@@ -839,6 +865,12 @@ try {
     context.setDefaultTimeout(10_000);
     await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     const page = await openOwner(locale);
+    if (axDaily) {
+      await startDailyFixture(page, locale);
+      await branded.close();
+      branded = context = undefined;
+      continue;
+    }
     await capture(page, locale, 'ap-provider-picker');
     const run = primary ? [primary] : places;
     for (const [index, site] of run.entries()) await provider(page, locale, site, index === 0);

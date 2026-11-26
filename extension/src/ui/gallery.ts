@@ -1,5 +1,5 @@
 import { selectionList, splitView } from './split-view';
-import { actions, button, element, iconButton, link } from './elements';
+import { actions, button, element, iconButton, link, quietButton } from './elements';
 import { complete, completeButton } from './button-state';
 import { showChatSheet, showDialog } from './dialog';
 import { providerGlyph } from './provider-glyph';
@@ -54,7 +54,7 @@ function buttonStates() {
     button(text('Undo', 'Rückgängig'), () => {}),
   );
   reference.id = 'button-reference';
-  return [actions(bordered, prominent), actions(plain, disabled, loading), actions(save, done), reference];
+  return [actions(bordered, prominent), actions(plain, disabled, loading), actions(save, done, quietButton(text('Undo', 'Rückgängig'), () => {})), reference];
 }
 
 function formStates() {

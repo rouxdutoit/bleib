@@ -261,8 +261,8 @@ async function lowEndCard(browser, page, end) {
   const latency = await chat.evaluate(() => window.cardLatency);
   assert.ok(Number.isFinite(latency) && latency < 300, `Card took ${latency} ms`);
   const draft = await adb.innerText();
-  await chat.getByRole('button', { name: 'Just this once', exact: true }).click();
-  await chat.getByRole('button', { name: 'Added', exact: true }).waitFor();
+  await chat.getByRole('button', { name: 'Add just this once', exact: true }).click();
+  await chat.getByRole('heading', { name: 'Added', exact: true }).waitFor();
   assert.match(await adb.innerText(), /^About me: .+\nPlan a weekend in Lisbon$/u);
   const receipt = (await command(page, { action: 'receipts', offset: 0 })).items[0];
   assert.equal(receipt.purpose, 'Lisbon weekend');
@@ -290,7 +290,7 @@ async function lowEndCard(browser, page, end) {
   await command(page, { action: 'unlock', passphrase: phrase });
   await command(page, { action: 'approve', id: approval.id, choice: 'once' });
   await chat.getByRole('button', { name: 'Check Again', exact: true }).click();
-  await chat.getByRole('button', { name: 'Added', exact: true }).waitFor();
+  await chat.getByRole('heading', { name: 'Added', exact: true }).waitFor();
   assert.equal((await command(page, { action: 'verify-receipts' })).count, 2);
   assert.equal((await command(page, { action: 'summary' })).agents, 1);
   const latest = (await command(page, { action: 'receipts', offset: 0 })).items[0];

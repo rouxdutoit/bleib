@@ -34,6 +34,12 @@ export function actions(...children: HTMLElement[]) {
   return row;
 }
 
+export function quietButton(title: string, action: () => void | Promise<void>) {
+  const control = button(title, action);
+  control.classList.add('plain', 'quiet-action');
+  return control;
+}
+
 export function link(title: string, href: string, external = false, appearance: 'button' | 'text' = 'button') {
   const control = element('a', title, appearance === 'button' ? 'action' : '');
   control.href = href;
