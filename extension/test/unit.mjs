@@ -953,3 +953,15 @@ test('bleib.dev can learn only installation and version, through one exact messa
     assert.equal(installationReply(request, { ...sender, ...source }, '0.9.0'), undefined);
   }
 });
+
+test('app connection commands use the selected app and this browser ID', async () => {
+  const { appConnectCommand } = await ts('mcp-command');
+  for (const app of ['claude-desktop', 'claude-code', 'codex', 'cursor', 'gemini']) {
+    assert.equal(appConnectCommand(app, false, 'abcdefghijklmnopabcdefghijklmnop'),
+      `npx @bleib/wallet connect ${app} --browser chrome --extension-id abcdefghijklmnopabcdefghijklmnop`);
+    assert.equal(appConnectCommand(app, true, 'bleib@bleib.dev'),
+      `npx @bleib/wallet connect ${app} --browser firefox --extension-id bleib@bleib.dev`);
+  }
+  assert.equal(appConnectCommand('cursor', false, 'bleib@bleib.dev'), undefined);
+  assert.equal(appConnectCommand('cursor', true, 'another@extension.test'), undefined);
+});

@@ -66,6 +66,52 @@ async function ownerPictures(page, prefix, state) {
   }
 }
 
+async function siteInstallation(browser, id) {
+  const site = await browser.context.newPage();
+  await site.route('https://bleib.dev/fin-fixture', route => route.fulfill({ contentType: 'text/html', body: '<title>Installation fixture</title>' }));
+  try {
+    await site.goto('https://bleib.dev/fin-fixture');
+    const responses = await site.evaluate(async extensionId => {
+      const request = message => new Promise(resolve => {
+        chrome.runtime.sendMessage(extensionId, message, result => {
+          void chrome.runtime.lastError;
+          resolve(result ?? null);
+        });
+      });
+      return Promise.all([
+        request({ type: 'bleib-installed' }), request({ type: 'wallet' }),
+        request({ type: 'bleib-installed', action: 'open' }), request({ action: 'setup-status' }),
+      ]);
+    }, id);
+    assert.deepEqual(responses, [{ installed: true, version: '0.9.0' }, null, null, null]);
+  } finally { await site.close(); }
+}
+
+async function appCommand(owner, locale, id, prefix) {
+  const de = locale.startsWith('de');
+  const group = owner.locator('.grouped-list').filter({ has: owner.getByRole('heading', { name: de ? 'App verbinden' : 'Connect an app', exact: true }) });
+  const apps = [['Claude Desktop', 'claude-desktop'], ['Claude Code', 'claude-code'], ['Codex CLI', 'codex'], ['Cursor', 'cursor'], ['Gemini CLI', 'gemini']];
+  assert.deepEqual(await group.getByRole('button').allTextContents(), apps.map(([name]) => name));
+  for (const [name, app] of apps) {
+    await group.getByRole('button', { name, exact: true }).click();
+    const sheet = owner.getByRole('dialog', { name, exact: true });
+    assert.equal(await sheet.locator('[data-copy-command]').textContent(),
+      `npx @bleib/wallet connect ${app} --browser chrome --extension-id ${id}`);
+    assert.equal(await sheet.getByText('Pilot', { exact: true }).count(), 1);
+    if (app === 'claude-desktop') {
+      await ownerPictures(owner, prefix, 'connect-app');
+      await checkDesktopDesign(owner, 'Connect an app ' + locale);
+      await owner.setViewportSize({ width: 360, height: 800 });
+      assert.ok(await sheet.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+      const { violations } = await new AxeBuilder({ page: owner }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+      assert.deepEqual(violations.map(item => item.id), []);
+      await owner.setViewportSize({ width: 1280, height: 800 });
+    }
+    await owner.keyboard.press('Escape');
+    await sheet.waitFor({ state: 'detached' });
+  }
+}
+
 async function settingsPanes(owner, locale, prefix) {
   const german = locale.startsWith('de');
   const name = german ? 'Einstellungen' : 'Settings';
@@ -188,6 +234,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await owner.waitForLoadState();
     await checkFreshGrants(owner);
     const prefix = locale + '-' + color;
+    if (i === 0 && color === 'light') await siteInstallation(browser, id);
     const opened = await nativePopup(browser, worker, base, prefix + '-popup-setup');
     assert.equal(await opened.read('document.documentElement.lang'), i ? 'de' : 'en');
     assert.ok(await opened.read(`Array.from(document.querySelectorAll('button')).some(item => /Set up bleib|bleib einrichten/u.test(item.textContent))`));
@@ -260,6 +307,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await owner.getByRole('button', { name: i ? 'KI und Programme' : 'AIs and tools', exact: true }).click();
     await owner.getByRole('button', { name: i ? 'ChatGPT · Zugriff erlauben' : 'ChatGPT · Allow access', exact: true }).waitFor();
     await ownerPictures(owner, prefix, 'site-settings');
+    await appCommand(owner, locale, id, prefix);
     const sitePanel = await browser.context.newPage();
     await sitePanel.goto(base + '/popup.html');
     await sitePanel.setViewportSize({ width: 344, height: 600 });

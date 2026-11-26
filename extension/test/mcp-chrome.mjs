@@ -83,10 +83,18 @@ async function pair(browser, page, base, t, code, client) {
   await page.goto(base + '/owner.html#ais');
   const permissions = () => page.evaluate(() => chrome.permissions.contains({ permissions: ['nativeMessaging'] }));
   assert.equal(await permissions(), false);
-  await page.getByRole('button', { name: t('Connect an app', 'App verbinden'), exact: true }).click();
+  const apps = page.locator('.grouped-list').filter({ has: page.getByRole('heading', { name: t('Connect an app', 'App verbinden'), exact: true }) });
+  await apps.getByRole('button', { name: client, exact: true }).click();
   const dialog = page.getByRole('dialog');
   const worker = browser.context.serviceWorkers()[0] ?? await browser.context.waitForEvent('serviceworker');
   await verifySheet(page, dialog, browser, worker);
+  const id = new URL(base).hostname;
+  const command = dialog.locator('[data-copy-command]');
+  assert.equal(await command.textContent(),
+    `npx @bleib/wallet connect ${client === 'Cursor' ? 'cursor' : 'claude-code'} --browser chrome --extension-id ${id}`);
+  const copy = dialog.getByRole('button', { name: t('Copy command', 'Befehl kopieren'), exact: true });
+  await copy.click();
+  await dialog.getByRole('button', { name: t('Copied', 'Kopiert'), exact: true }).waitFor();
   await dialog.getByLabel(t('Connection code', 'Verbindungscode')).fill(code);
   await dialog.getByRole('button', { name: t('Connect ' + client, client + ' verbinden'), exact: true }).click();
   await delay(650);
@@ -95,7 +103,7 @@ async function pair(browser, page, base, t, code, client) {
   await until(async () => !await dialog.isVisible() || await close.isVisible(), 'Native messaging permission did not complete');
   if (await close.isVisible()) await close.click();
   assert.equal(await permissions(), true);
-  await page.getByRole('button', { name: new RegExp(client) }).waitFor();
+  await apps.getByRole('button', { name: new RegExp(client) }).waitFor();
   // Chrome binds newly granted optional APIs in the next worker context.
   await restartWorker(browser, page, base);
 }
@@ -173,8 +181,8 @@ async function run(locale) {
     await browser.context.route(/^https?:\/\//u, route => route.abort());
     const pendingConfig = join(root, '.claude.json');
     if (tool === 'claude-code') await writeFile(pendingConfig, '{"fixture":"preserved","mcpServers":{"other":{"command":"untouched"}}}');
-    const code = await installMcp(tool, { profile: browser.profile }, root, bridge);
     const id = await browser.install(resolve(directory, 'dist/chrome'));
+    const code = await installMcp(tool, { profile: browser.profile, extensionId: id }, root, bridge);
     assert.equal(id, pilotChromeId);
     const base = 'chrome-extension://' + id;
     const config = JSON.parse(await readFile(tool === 'cursor' ? join(root, '.cursor', 'mcp.json') : pendingConfig, 'utf8'));
@@ -193,6 +201,9 @@ async function run(locale) {
     const worker = browser.context.serviceWorkers()[0] ?? await browser.context.waitForEvent('serviceworker');
     const path = await until(() => readEndpoint(bridge).catch(() => undefined), 'Chrome did not start the native host');
     assert.equal(state(await status()), 'ready');
+    const appRows = owner.locator('.grouped-list').filter({ has: owner.getByRole('heading', { name: t('Connect an app', 'App verbinden'), exact: true }) });
+    await appRows.getByRole('button', { name: new RegExp(name + '.*' + t('Connected', 'Verbunden'), 'i') }).waitFor();
+
     cases++;
 
     await owner.locator('.sidebar-lock').click();
@@ -305,6 +316,6 @@ async function run(locale) {
 }
 
 await mkdir(cache, { recursive: true, mode: 0o700 });
-execFileSync(process.execPath, ['build.mjs'], { cwd: directory, env: { ...process.env, BLEIB_MCP_PILOT: '1' }, stdio: 'inherit' });
+execFileSync(process.execPath, ['build.mjs'], { cwd: directory, env: { ...process.env, BLEIB_MODEL: '' }, stdio: 'inherit' });
 for (const locale of ['en-US', 'de-DE']) await run(locale);
 console.log(JSON.stringify({ cases, axeScans: audits }));

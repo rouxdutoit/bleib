@@ -398,6 +398,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     const item = (await mcp.pending()).find(request => request.id === message.id);
     return item ? openWallet('approvals', item.id) : reply('invalid');
   }
+  if (ownerTab && message.action === 'mcp-connections') return { state: 'ready', value: await mcp.connections() };
   if (ownerTab && message.action === 'mcp-connect') {
     const result = await mcp.pair(message.code);
     await mcp.refresh().catch(() => {});

@@ -4,6 +4,7 @@ import {
 } from '../../wallet/src/mcp-protocol';
 import type { ToolReply } from '../../wallet/src/domain';
 import type { WalletCore } from '../../wallet/src/wallet-core';
+import { appConnectionsKey } from './mcp-command';
 import { reply } from './messages';
 import { memoryStorage, type BrowserVault } from './vault-session';
 
@@ -112,15 +113,29 @@ export class McpBridge {
     }).catch(() => {}).finally(() => { this.queued--; });
   }
 
+  async connections() {
+    if (!this.vault.activeNow() || !await chrome.permissions.contains(mcpPermission)) return {};
+    return ((await memoryStorage.get(appConnectionsKey))[appConnectionsKey] ?? {}) as Record<string, string>;
+  }
+
+  private async rememberConnection(name: string, id: string) {
+    const seen = await this.connections();
+    if (seen[name] !== id) await memoryStorage.set({ [appConnectionsKey]: { ...seen, [name]: id } });
+  }
+
   private async handle(envelope: McpEnvelope, epoch: number): Promise<McpReply> {
     const wallet = await this.vault.ready();
     const generation = this.vault.backupGeneration();
     if (!wallet || !generation || !(await this.vault.recovery())?.ready) return { state: 'locked' };
-    const key = await wallet.mcpKey(envelope.recipient);
-    if (!key) return { state: 'denied' };
+    const app = await wallet.mcpKey(envelope.recipient);
+    if (!app) return { state: 'denied' };
+    const { key } = app;
     const packet = mcpPacket.safeParse(await openMcp(envelope, key, envelope.recipient).catch(() => undefined));
     if (!packet.success || !await takeNonce(envelope, packet.data.expires) || epoch !== this.epoch()) return { state: 'denied' };
     const result: ToolReply = await run(wallet, key, generation, packet.data.request);
+    if (result.state !== 'denied' && result.state !== 'locked' && this.vault.activeNow() && epoch === this.epoch()) {
+      await this.rememberConnection(app.name, app.id);
+    }
     if (result.state === 'approval_required' && result.fresh) await this.refresh().catch(() => {});
     const sealed = await sealMcp(result, key, envelope.recipient, envelope.nonce);
     return this.vault.activeNow() && this.vault.backupGeneration() === generation ? sealed : { state: 'locked' };

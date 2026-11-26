@@ -471,7 +471,9 @@ export class WalletCore {
   mcpKey(recipient: string) {
     return this.serial(() => {
       for (const agent of this.#state?.agents.values() ?? []) {
-        if (agent.mcpKey && !agent.revoked && equal(recipientId(agent.mcpKey), recipient)) return agent.mcpKey;
+        if (agent.mcpKey && !agent.revoked && equal(recipientId(agent.mcpKey), recipient)) {
+          return { key: agent.mcpKey, id: agent.id, name: agent.name };
+        }
       }
     });
   }

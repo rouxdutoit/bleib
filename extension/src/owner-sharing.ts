@@ -1,4 +1,4 @@
-import { appApproval, connectApp } from './mcp-view';
+import { appApproval, connectApps } from './mcp-view';
 import { siteAccessView } from './site-access-view';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
 import type { VaultStatus } from './vault-onboarding';
@@ -175,8 +175,8 @@ export async function ais(view: OwnerView) {
   rows.append(...agents.map(ai => AI(view, ai, ai.browserSite !== undefined && paused.has(ai.browserSite))));
   if (!agents.length) rows.append(rowContent(element('div'), ownerIcon('smart_toy'), textPair(copy.noAIs)));
   const connected = rowList(copy.connectedAIs, rows);
-  if (!desktop) connected.append(actions(connectApp(view)));
   stage.append(connected);
+  if (!desktop) stage.append(await connectApps(view, agents));
   if (!desktop && !FIXTURE_ORIGIN) stage.append(siteAccessView(view.language));
   if (grants.length) {
     const permission = button(copy.accessDecisions, () => {
