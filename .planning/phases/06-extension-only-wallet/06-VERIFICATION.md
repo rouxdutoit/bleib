@@ -180,6 +180,17 @@ The default Chromium bundle passed all three automated limits. The fixture disab
 | First run | [Create your bleib](screenshots/en-US-first-run.png) | [Dein bleib erstellen](screenshots/de-DE-first-run.png) |
 | First backup | [Save backup and recovery kit](screenshots/en-US-first-backup.png) | [Sicherung und Wiederherstellungspaket speichern](screenshots/de-DE-first-backup.png) |
 
+## Run AR permission verification · 26 November 2026
+
+Branded Google Chrome Stable 158.0.8127.88 returned these English installation warnings through its [manifest warning API](https://developer.chrome.com/docs/extensions/reference/api/management#method-getPermissionWarningsByManifest). The before manifest uses the three required hosts from AQ.
+
+| Before | After |
+| --- | --- |
+| Read and change your data on chatgpt.com, claude.ai, and gemini.google.com | |
+| Manage your downloads | Manage your downloads |
+
+Fresh production profiles started with zero provider grants and zero provider scripts. The native Chrome prompt was denied once, then accepted once per provider. The test checked the browser grants and the persisted registration after each choice. Updating an unpacked copy from the required-host manifest to the optional-host manifest kept the three existing browser grants and consent. Removing one grant removed that origin from the registration and removed bleib's controls from the open fixture. Removing all grants removed the registration. The wallet still checks the live top-level tab, composer, provider, consent, and recipient scope before release. The [Chrome permissions API](https://developer.chrome.com/docs/extensions/reference/api/permissions) owns the browser grant.
+
 ## Deferred release qualification
 
 - Signed Chrome Web Store and Firefox Add-ons installation, upgrade, browser reset, eviction, true disk exhaustion and abrupt browser or power loss.

@@ -11,7 +11,7 @@ import { actions, button, element, link } from './ui/elements';
 import { draft, emptyDraft, prependDraft, undoPrefix } from './insert';
 import { fromExtension, reply, reportUrl, send, type Reply } from './messages';
 import { isMemorySettings, memoryGuide, memoryState } from './memory-guide';
-import { onConsentWithdrawn, providerTextAccess } from './provider-consent';
+import { onConsentWithdrawn } from './provider-consent';
 import { importTourContent, insertTourDraft } from './import-tour-content';
 import { destination, providers, surface } from './providers';
 
@@ -154,7 +154,7 @@ function initialize(signal: AbortSignal) {
     const result = await request('capture', { note, draft: original });
     if (result.state === 'quiet' && lastCapture === note) lastCapture = '';
     const route = destination(at);
-    if (!route || await providerTextAccess(route.site) !== 'allowed' || !sameDraft(editor, original, at)) return;
+    if (!route || (await send({ action: 'chat-access-status' })).state !== 'allowed' || !sameDraft(editor, original, at)) return;
     if (result.state === 'saved' && result.id) {
       const saved = savedCard(note, result.kind, async () => {
         const outcome = await request('undo-save', { id: result.id });
@@ -206,7 +206,7 @@ function initialize(signal: AbortSignal) {
     if (filled || !route || original === attempted || original.length < 3 || original.length > 500) return;
     attempted = original;
     const result = await request('quiet-fill', { request: original, language });
-    if (await providerTextAccess(route.site) !== 'allowed' || !sameDraft(editor, original, at)) {
+    if ((await send({ action: 'chat-access-status' })).state !== 'allowed' || !sameDraft(editor, original, at)) {
       if (attempted === original) attempted = '';
       if (result.ticket && location.href === at && !signal.aborted) {
         void request('quiet-choice', { ticket: result.ticket, mode: 'cancel', include: [] });
@@ -251,7 +251,7 @@ function initialize(signal: AbortSignal) {
     const release = async (include: number[], mode: string) => {
       if (!matches() || activeOffer?.ticket !== ticket) { resting(); return; }
       const outcome = await choose(mode, include);
-      if (await providerTextAccess(site) !== 'allowed' || !matches() || activeOffer?.ticket !== ticket) return;
+      if ((await send({ action: 'chat-access-status' })).state !== 'allowed' || !matches() || activeOffer?.ticket !== ticket) return;
       return outcome;
     };
     let pills = result.pills!.filter(item => !dismissed.get(scope)?.has(keyOf(item)));
@@ -430,8 +430,8 @@ function initialize(signal: AbortSignal) {
 
   const onMessage: Parameters<typeof chrome.runtime.onMessage.addListener>[0] = (message, sender, respond) => {
     if (!fromExtension(sender) || sender.tab) return;
-    void providerTextAccess().then(async access => {
-      if (access !== 'allowed' || signal.aborted) return respond({ ok: false });
+    void send({ action: 'chat-access-status' }).then(async access => {
+      if (access.state !== 'allowed' || signal.aborted) return respond({ ok: false });
       if (message?.action === 'add-shortcut' && message.href === href && href === location.href) {
         if (shortcutAdd) await shortcutAdd();
         else if (page.state === 'chat') {
@@ -518,10 +518,21 @@ function initialize(signal: AbortSignal) {
   paint();
 }
 
-const lifetime = new AbortController();
-const stopWatching = onConsentWithdrawn(() => lifetime.abort());
-lifetime.signal.addEventListener('abort', stopWatching, { once: true });
-void providerTextAccess().then(access => {
-  if (access === 'allowed' && !lifetime.signal.aborted && destination(location.href)) initialize(lifetime.signal);
-  else lifetime.abort();
-}, () => lifetime.abort());
+let lifetime: AbortController | undefined;
+async function startControls() {
+  if (lifetime && !lifetime.signal.aborted) return;
+  const route = destination(location.href);
+  if (!route) return;
+  const active = new AbortController();
+  lifetime = active;
+  const stopWatching = onConsentWithdrawn(() => active.abort(), route.site);
+  active.signal.addEventListener('abort', stopWatching, { once: true });
+  try {
+    const access = await send({ action: 'chat-access-status' });
+    if (access.state === 'allowed' && !active.signal.aborted) initialize(active.signal);
+    else active.abort();
+  } catch { active.abort(); }
+}
+const isolated = globalThis as typeof globalThis & { bleibStartControls?: () => Promise<void> };
+if (!isolated.bleibStartControls) isolated.bleibStartControls = startControls;
+void isolated.bleibStartControls();

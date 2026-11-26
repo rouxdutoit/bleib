@@ -1,19 +1,38 @@
-import type { Site } from './providers';
+import { destination, providers, sites, type Site } from './providers';
 
-const consentKey = 'providerTextConsentV1';
+export const consentKey = 'providerTextConsentV1';
 const scriptId = 'bleib-providers';
+const revisionKey = 'providerPermissionsChanged';
 let syncing = Promise.resolve();
+
+export function sitePattern(site: Site) {
+  return FIXTURE_ORIGIN ? `${new URL(FIXTURE_ORIGIN).protocol}//${new URL(FIXTURE_ORIGIN).hostname}/*` : providers[site].origin + '/*';
+}
+
+// Call directly from the button handler before waiting on any other API.
+export async function requestSite(site: Site) {
+  try { return await chrome.permissions.request({ origins: [sitePattern(site)] }); }
+  catch { return false; }
+}
 
 export async function providerTextAccess(site?: Site) {
   const mute = site && `muted:${site}`;
   const prefs = await chrome.storage.local.get(mute ? [consentKey, mute] : consentKey);
   if (prefs[consentKey] !== true) return 'consent_required';
+  if (site && chrome.permissions && !await chrome.permissions.contains({ origins: [sitePattern(site)] })) return 'consent_required';
   return mute && prefs[mute] ? 'quiet' : 'allowed';
 }
 
-export function onConsentWithdrawn(stop: () => void) {
+export function onConsentWithdrawn(stop: () => void, site?: Site) {
   const listener: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
-    if (area === 'local' && changes[consentKey] && changes[consentKey].newValue !== true) stop();
+    if (area !== 'local') return;
+    if (changes[consentKey] && changes[consentKey].newValue !== true) stop();
+    else if (site && changes[revisionKey]) {
+      // Content scripts cannot access chrome.permissions. The worker checks the sender.
+      chrome.runtime.sendMessage({ action: 'chat-access-status' }, answer => {
+        if (chrome.runtime.lastError || answer?.state !== 'allowed') stop();
+      });
+    }
   };
   chrome.storage.onChanged.addListener(listener);
   return () => chrome.storage.onChanged.removeListener(listener);
@@ -26,19 +45,49 @@ export function syncProviderScripts(choice?: boolean) {
 }
 
 async function applyConsent(choice?: boolean) {
-  if (choice === false) await chrome.storage.local.remove(consentKey);
-  const allowed = choice ?? (await providerTextAccess() === 'allowed');
+  if (choice !== undefined) {
+    if (choice) await chrome.storage.local.set({ [consentKey]: true });
+    else await chrome.storage.local.remove(consentKey);
+  }
+  const allowed = await providerTextAccess() === 'allowed';
+  const origins = allowed ? (await chrome.permissions.getAll()).origins ?? [] : [];
+  const matches = [...new Set(sites.map(sitePattern))].filter(pattern => origins.includes(pattern));
   const filter = { ids: [scriptId] };
-  const registered = (await chrome.scripting.getRegisteredContentScripts(filter)).length > 0;
-  if (allowed && !registered) await chrome.scripting.registerContentScripts([{
-    id: scriptId, matches: chrome.runtime.getManifest().host_permissions, js: ['content.js'],
-    runAt: 'document_idle', persistAcrossSessions: true,
-  }]);
-  if (!allowed && registered) await chrome.scripting.unregisterContentScripts(filter);
+  const [current] = await chrome.scripting.getRegisteredContentScripts(filter);
+  if (current && !matches.length) await chrome.scripting.unregisterContentScripts(filter);
+  else if (matches.length && (!current || current.matches?.sort().join() !== matches.sort().join())) {
+    const script = { id: scriptId, matches, js: ['content.js'], runAt: 'document_idle' as const, persistAcrossSessions: true };
+    if (current) await chrome.scripting.updateContentScripts([script]);
+    else await chrome.scripting.registerContentScripts([script]);
+  }
   if (choice === false) {
     const keys = Object.keys(await chrome.storage.session.get()).filter(key => key.startsWith('fill:'));
     if (keys.length) await chrome.storage.session.remove(keys);
   }
-  if (choice === true) await chrome.storage.local.set({ [consentKey]: true });
   return allowed;
+}
+
+export async function grantSite(site: Site) {
+  if (!await chrome.permissions.contains({ origins: [sitePattern(site)] })) return false;
+  await chrome.storage.local.remove(`muted:${site}`);
+  await syncProviderScripts(true);
+  // Registration covers future navigations. Existing tabs need one isolated-world injection.
+  for (const tab of await chrome.tabs.query({ url: sitePattern(site) })) {
+    if (tab.id !== undefined && !tab.incognito && tab.url && destination(tab.url)?.site === site) {
+      try { await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] }); }
+      catch { /* Restricted or navigated tabs get the registered script on their next load. */ }
+    }
+  }
+  return true;
+}
+
+export async function providerPermissionsChanged() {
+  try { await syncProviderScripts(); }
+  finally { await chrome.storage.local.set({ [revisionKey]: crypto.randomUUID() }); }
+}
+
+export function permissionExplanation(site: Site, language: 'en' | 'de') {
+  const name = providers[site].name;
+  return language === 'de' ? `Erlaube bleib, deine Entwürfe in ${name} auf diesem Gerät zu prüfen.` :
+    `Let bleib check your ${name} drafts on this device.`;
 }

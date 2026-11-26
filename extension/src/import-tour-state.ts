@@ -2,7 +2,7 @@ import { reply, type Reply } from './messages';
 import { destination, providers, sites, type Site } from './providers';
 import { exportGuides } from './export-guide-data';
 import { downloadQuery, matchesExport } from './export-download';
-import { providerTextAccess, syncProviderScripts } from './provider-consent';
+import { grantSite, providerTextAccess } from './provider-consent';
 import { memorySettingsUrl, isMemorySettings } from './memory-guide';
 
 const tourKey = 'importTourV1';
@@ -108,11 +108,7 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
     if (action === 'tour-official') return requestExport(message.site, here, language);
     if (action === 'tour-start') {
       const site = message.site;
-      if (await providerTextAccess() !== 'allowed' && message.allow !== true) return reply('consent_required');
-      if (message.allow === true) {
-        await syncProviderScripts(true);
-        await store.remove(`muted:${site}`);
-      }
+      if (message.allow === true && !await grantSite(site)) return reply('consent_required');
       if (await providerTextAccess(site) !== 'allowed') return reply('consent_required');
       const tab = (await chrome.tabs.create({ url: 'about:blank', active: true, ...(!FIREFOX && { openerTabId: here }),
         windowId: sender.tab?.windowId, index: sender.tab ? sender.tab.index + 1 : undefined })).id;

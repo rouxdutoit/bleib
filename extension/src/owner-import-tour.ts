@@ -1,3 +1,4 @@
+import { permissionExplanation, requestSite } from './provider-consent';
 import { exclusiveAnswer } from '../../wallet/src/guided-answers';
 import { providerCopy } from './copy';
 import { importReply, importLimit } from './import-format';
@@ -47,8 +48,8 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
         }
         if (result.state === 'consent_required') {
           const copy = providerCopy(view.language);
-          intro.textContent = [copy.consentRead, copy.consentLocal].join(' ');
-          output.replaceChildren(button(t('Allow chat access', 'Zugriff auf Chats erlauben'), () => start(true), true));
+          intro.textContent = FIXTURE_ORIGIN ? [copy.consentRead, copy.consentLocal].join(' ') : permissionExplanation(site, view.language);
+          output.replaceChildren(button(t('Allow chat access', 'Zugriff auf Chats erlauben'), async () => { if (await requestSite(site)) await start(true); }, true));
           return;
         }
         view.report(result, output);

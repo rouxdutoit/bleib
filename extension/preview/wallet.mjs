@@ -79,6 +79,8 @@ export function makeDemo(state, navigate) {
       case 'setup-status': return { state: props().phase === 'ready' ? 'ready' : 'setup_required', value: { unlocked: props().unlocked } };
       case 'popup-search': return ok(entries.filter(entry => entry.title.toLowerCase().includes(message.query.toLowerCase())));
       case 'popup-memory': return ok(entries.find(entry => entry.id === message.id)?.body);
+      case 'chat-access-status': return { state: state.phase === 'consent' ? 'consent_required' : 'allowed' };
+      case 'provider-prepare': return { state: 'ready' };
       case 'consent-status': return { state: state.phase === 'consent' ? 'consent_required' : 'consent_granted' };
       case 'consent-accept': state.phase = 'ready'; return { state: 'consent_granted' };
       case 'tour-exports': return ok({});

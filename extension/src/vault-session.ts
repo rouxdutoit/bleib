@@ -242,7 +242,11 @@ export class BrowserVault {
     const marker = await this.recovery();
     if (!marker?.ready) return { state: 'backup_required' } as const;
     const account = recipient && sha256(canonical([recipient, container])).slice(0, 32);
-    const credential = base64url(authenticate(this.active.identity, canonical([site, account, container, marker.consentScope])));
+    const key = `providerScope:${site}`;
+    const siteScope = (await chrome.storage.local.get(key))[key] as string | undefined;
+    const scope = siteScope ? [site, account, container, marker.consentScope, siteScope] : [site, account, container, marker.consentScope];
+    if (!this.active) return { state: 'locked' } as const;
+    const credential = base64url(authenticate(this.active.identity, canonical(scope)));
     const result = await this.wallet.browserCredentialFor(site, credential, account);
     if (result.state !== 'ready') return { state: result.state };
     return { state: 'ready' as const, credential, generation: this.active.generation, wallet: this.wallet };

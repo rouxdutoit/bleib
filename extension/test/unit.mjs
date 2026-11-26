@@ -9,6 +9,14 @@ async function ts(name) {
   return import(`data:text/javascript,${encodeURIComponent(code)}`);
 }
 
+async function bundle(name, define = {}) {
+  const built = await build({
+    entryPoints: [new URL(`../src/${name}.ts`, import.meta.url).pathname], bundle: true,
+    format: 'esm', write: false, define,
+  });
+  return import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].contents).toString('base64')}`);
+}
+
 import { session } from '../../.github/scripts/extension-watch.mjs';
 
 const { candidateFact } = await ts('detect');
@@ -220,7 +228,8 @@ test('quiet filling preserves a multiline draft and Undo refuses to overwrite la
 test('both production manifests use only the three site grants and bundled code', async () => {
   for (const browser of ['chrome', 'firefox']) {
     const manifest = JSON.parse(await readFile(new URL(`../dist/${browser}/manifest.json`, import.meta.url)));
-    assert.deepEqual(manifest.host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
+    assert.equal(manifest.host_permissions, undefined);
+    assert.deepEqual(manifest.optional_host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
     assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads']);
     assert.equal(manifest.content_scripts, undefined);
     assert.equal(manifest.commands['add-details'].suggested_key.default, 'Alt+Shift+U');
@@ -361,12 +370,16 @@ test('packages a dedicated owner document with only local assets for both browse
 test('provider consent serializes registration, withdrawal and re-consent', async t => {
   const settings = { 'muted:claude': true };
   const calls = [];
-  let registered = false;
+  let registered;
+  let origins = [];
   const listeners = new Set();
   const previousChrome = globalThis.chrome;
   t.after(() => { globalThis.chrome = previousChrome; });
   globalThis.chrome = {
-    runtime: { getManifest: () => ({ host_permissions: ['https://claude.ai/*'] }) },
+    permissions: {
+      getAll: async () => ({ origins }),
+      contains: async ({ origins: needed }) => needed.every(origin => origins.includes(origin)),
+    },
     storage: {
       local: {
         get: async keys => Object.fromEntries([keys].flat().map(key => [key, settings[key]])),
@@ -384,26 +397,46 @@ test('provider consent serializes registration, withdrawal and re-consent', asyn
       onChanged: { addListener: listener => listeners.add(listener), removeListener: listener => listeners.delete(listener) },
     },
     scripting: {
-      getRegisteredContentScripts: async () => registered ? [{ id: 'bleib-providers' }] : [],
-      registerContentScripts: async () => { calls.push('register'); registered = true; },
-      unregisterContentScripts: async () => { calls.push('unregister'); registered = false; },
+      getRegisteredContentScripts: async () => registered ? [registered] : [],
+      registerContentScripts: async ([script]) => { calls.push('register'); registered = script; },
+      updateContentScripts: async ([script]) => { calls.push('update'); registered = script; },
+      unregisterContentScripts: async () => { calls.push('unregister'); registered = undefined; },
     },
   };
-  const { onConsentWithdrawn, providerTextAccess, syncProviderScripts } = await ts('provider-consent');
+  const { onConsentWithdrawn, providerTextAccess, syncProviderScripts } = await bundle('provider-consent', { FIXTURE_ORIGIN: '""' });
   let stopped = 0;
   const unsubscribe = onConsentWithdrawn(() => stopped++);
   assert.equal(await syncProviderScripts(), false);
   assert.deepEqual(calls, []);
+  await syncProviderScripts(true);
+  assert.equal(registered, undefined);
+  assert.equal(await providerTextAccess('chatgpt'), 'consent_required');
+  const chatgpt = 'https://chatgpt.com/*';
+  const claude = 'https://claude.ai/*';
+  const gemini = 'https://gemini.google.com/*';
+  origins = [chatgpt];
+  assert.equal(await syncProviderScripts(), true);
+  assert.deepEqual(registered.matches, [chatgpt]);
+  assert.equal(registered.persistAcrossSessions, true);
+  assert.equal(await providerTextAccess('claude'), 'consent_required');
+  origins = [chatgpt, claude, gemini];
+  await syncProviderScripts();
+  assert.deepEqual([...registered.matches].sort(), [...origins].sort());
+  origins = [claude, gemini];
+  assert.equal(await providerTextAccess('chatgpt'), 'consent_required');
+  await syncProviderScripts();
+  assert.deepEqual([...registered.matches].sort(), [...origins].sort());
   const changing = [syncProviderScripts(true), syncProviderScripts(false), syncProviderScripts()];
   assert.deepEqual(await Promise.all(changing), [true, false, false]);
   assert.equal(stopped, 1);
   assert.equal(await providerTextAccess('chatgpt'), 'consent_required');
-  assert.equal(registered, false);
+  assert.equal(registered, undefined);
   unsubscribe();
+  origins = [chatgpt, claude];
   assert.equal(await syncProviderScripts(true), true);
   assert.equal(await providerTextAccess('chatgpt'), 'allowed');
   assert.equal(await providerTextAccess('claude'), 'quiet');
-  assert.deepEqual(calls, ['register', 'unregister', 'clear bindings', 'register']);
+  assert.deepEqual(calls, ['register', 'update', 'update', 'unregister', 'clear bindings', 'register']);
 });
 
 test('Firefox declares the data categories covered by draft processing and sharing', async () => {

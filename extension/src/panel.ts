@@ -1,3 +1,4 @@
+import { siteAccessView } from './site-access-view';
 import { watchToolbarAppearance } from './toolbar-appearance';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { field, input, searchField } from './ui/forms';
@@ -94,6 +95,7 @@ async function popup(initialized: boolean, unlocked: boolean) {
   const search = unlocked ? memorySearch(output) : undefined;
   const module = card(title, ...(search ? [search.root] : []), output, list);
   module.classList.add('glass');
+  if (!FIXTURE_ORIGIN && initialized) module.append(siteAccessView(language, true));
   app.append(module);
   search?.control.focus();
   performance.mark('bleib-popup-interactive');
@@ -120,7 +122,8 @@ async function options() {
   const output = status();
   const prefs = element('section', '', 'card');
   prefs.append(element('h2', copy.siteSettings));
-  for (const site of sites) {
+  if (!FIXTURE_ORIGIN) prefs.append(siteAccessView(language));
+  else for (const site of sites) {
     const toggle = input('', 'checkbox');
     toggle.checked = !(await chrome.storage.local.get(`muted:${site}`))[`muted:${site}`];
     toggle.addEventListener('change', async event => {
@@ -227,7 +230,7 @@ async function openPanel() {
   const initialized = state?.state === 'ready';
   const unlocked = initialized && (state.value as { unlocked?: boolean })?.unlocked === true;
   const showPanel = () => popupPage ? popup(initialized, unlocked) : options();
-  if (current.state === 'consent_granted') return showPanel();
+  if (!FIXTURE_ORIGIN || current.state === 'consent_granted') return showPanel();
   const output = status();
   const needsSetup = popupPage && !initialized;
   if (current.state !== 'consent_required') output.textContent = copy.unavailable;

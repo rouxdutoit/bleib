@@ -5,7 +5,7 @@ import { relevance } from '../../wallet/src/local-memory';
 import { sha256 } from '../../wallet/src/primitives';
 import type { ChatScope } from './chat-scope';
 import { fromExtension, reply, type Binding, type Reply } from './messages';
-import { providerTextAccess, syncProviderScripts } from './provider-consent';
+import { grantSite, providerPermissionsChanged, providerTextAccess, sitePattern, syncProviderScripts } from './provider-consent';
 import { destination, providers, sites, type Site } from './providers';
 import { withProofDerivation } from './vault-crypto';
 import { VaultOwner } from './vault-owner';
@@ -219,6 +219,16 @@ async function popupMemory(message: Record<string, unknown>): Promise<Reply> {
   return { state: 'owner_ok', value: matches.slice(0, 5).map(({ id, title }) => ({ id, title })) };
 }
 
+const popupSiteKey = 'popupSiteRequest';
+async function openRequestedSite(site: Site) {
+  const { [popupSiteKey]: pending } = await memoryStorage.get(popupSiteKey);
+  if (pending?.site !== site || pending.expires <= Date.now()) return reply('changed');
+  if (!await grantSite(site)) return reply('consent_required');
+  await memoryStorage.remove(popupSiteKey);
+  await chrome.tabs.create({ url: providers[site].origin + providers[site].chat });
+  return reply('opened');
+}
+
 async function settings(message: Record<string, unknown>, options: boolean): Promise<Reply> {
   switch (message.action) {
     case 'setup-status': {
@@ -230,6 +240,20 @@ async function settings(message: Record<string, unknown>, options: boolean): Pro
     case 'status': return reply((await vault.ready()) ? 'ready' : 'locked');
     case 'wallet': return openWallet();
     case 'access': return openWallet('ais');
+    case 'provider-prepare': {
+      const site = message.site as Site;
+      if (options || !sites.includes(site)) return reply('denied');
+      await memoryStorage.set({ [popupSiteKey]: { site, expires: Date.now() + 2 * 60_000 } });
+      return reply('ready');
+    }
+    case 'provider-finish':
+      return !options && sites.includes(message.site as Site) ? openRequestedSite(message.site as Site) : reply('denied');
+    case 'provider-open': {
+      const site = message.site as Site;
+      if (!sites.includes(site) || await providerTextAccess(site) !== 'allowed') return reply('consent_required');
+      await chrome.tabs.create({ url: providers[site].origin + providers[site].chat });
+      return reply('opened');
+    }
     case 'enable':
       if (!options || !sites.includes(message.site as Site)) return reply('invalid');
       await storage.set({ [`muted:${message.site}`]: message.enabled !== true });
@@ -263,13 +287,24 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     await chrome.runtime.openOptionsPage();
     return reply('opened');
   }
-  if (panel && message.action === 'consent-accept') {
-    await syncProviderScripts(true);
-    return reply('consent_granted');
+  if ((panel || ownerTab) && message.action === 'consent-accept') {
+    const site = message.site as Site;
+    if (sites.includes(site)) return reply(await grantSite(site) ? 'consent_granted' : 'consent_required');
+    if (FIXTURE_ORIGIN && panel) {
+      await syncProviderScripts(true);
+      return reply('consent_granted');
+    }
+    return reply('invalid');
+  }
+  if ((options || ownerTab) && message.action === 'provider-remove' && sites.includes(message.site as Site)) {
+    const origins = [sitePattern(message.site as Site)];
+    await chrome.permissions.remove({ origins });
+    await syncProviderScripts();
+    return reply(await chrome.permissions.contains({ origins }) ? 'unchanged' : 'updated');
   }
   if ((options || ownerTab) && message.action === 'consent-withdraw') {
     tickets.clear();
-    await chrome.storage.session.remove('importTourV1');
+    await chrome.storage.session.remove(['importTourV1', popupSiteKey]);
     await syncProviderScripts(false);
     await vault.renewConsent();
     return reply('consent_required');
@@ -280,8 +315,9 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if (ownerTab) return withProofDerivation(FIREFOX ? deriveInWorker : derive,
     () => owner.handle(message, `${sender.tab!.id}:${sender.documentId ?? ''}`));
   if (panel && !options && ['popup-search', 'popup-memory'].includes(String(message.action))) return popupMemory(message);
-  if (panel && await providerTextAccess() === 'allowed') return settings(message, options);
-  if (panel && ['wallet', 'access', 'import-start', 'setup-status'].includes(String(message.action))) return settings(message, options);
+  if (panel && FIXTURE_ORIGIN && !['wallet', 'access', 'import-start', 'setup-status'].includes(String(message.action)) &&
+      await providerTextAccess() !== 'allowed') return reply('consent_required');
+  if (panel) return settings(message, options);
   if (await providerTextAccess() !== 'allowed') return reply('consent_required');
   if (!owned) return chatMessage(message, sender, url.href);
   if (url.pathname === '/fill.html') return fillMessage(message, url);
@@ -293,6 +329,7 @@ function interruptRelease(message: Record<string, unknown>, sender: chrome.runti
   const page = sender.url.split('#')[0]?.split('?')[0];
   const owns = page === chrome.runtime.getURL('owner.html') && sender.tab?.id !== undefined;
   const options = page === chrome.runtime.getURL('options.html');
+  if ((owns || options) && message.action === 'provider-remove') releaseGeneration++;
   if ((owns || options) && message.action === 'consent-withdraw') {
     releaseGeneration++;
     return storage.remove('providerTextConsentV1');
@@ -318,8 +355,18 @@ function dispatch(message: Record<string, unknown>, sender: chrome.runtime.Messa
   });
 }
 
+async function chatAccessStatus(sender: chrome.runtime.MessageSender) {
+  if (!fromExtension(sender) || sender.frameId !== 0 || !sender.url || sender.tab?.id === undefined || sender.tab.incognito) return reply('denied');
+  const route = destination(sender.url);
+  if (!route || sender.origin && sender.origin !== new URL(sender.url).origin ||
+      (await chrome.tabs.get(sender.tab.id)).url !== sender.url) return reply('denied');
+  return reply(await providerTextAccess(route.site));
+}
+
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  void dispatch(message, sender).then(respond);
+  // This read-only check also serves content while the worker awaits an exact-draft response.
+  if (message?.action === 'chat-access-status') void chatAccessStatus(sender).then(respond, () => respond(reply('denied')));
+  else void dispatch(message, sender).then(respond);
   return true;
 });
 
@@ -379,6 +426,22 @@ chrome.commands.onCommand.addListener((command, tab) => {
     if (active?.id === undefined || !active.url || !destination(active.url)) return;
     await chrome.tabs.sendMessage(active.id, { action: 'add-shortcut', href: active.url }, { frameId: 0 });
   })().catch(() => {});
+});
+
+chrome.permissions.onRemoved.addListener(({ origins }) => {
+  releaseGeneration++;
+  tickets.clear();
+  const scopes = Object.fromEntries(sites.filter(site => origins?.includes(sitePattern(site)))
+    .map(site => [`providerScope:${site}`, crypto.randomUUID()]));
+  const changed = storage.set(scopes);
+  queue = queue.then(async () => { await changed; await providerPermissionsChanged(); }).catch(() => {});
+});
+chrome.permissions.onAdded.addListener(({ origins }) => {
+  queue = queue.then(async () => {
+    const { [popupSiteKey]: pending } = await memoryStorage.get(popupSiteKey);
+    if (sites.includes(pending?.site) && origins?.includes(sitePattern(pending.site))) await openRequestedSite(pending.site);
+    await providerPermissionsChanged();
+  }).catch(() => {});
 });
 
 chrome.downloads.onChanged.addListener(delta => { void watchExport(delta)?.catch(() => {}); });

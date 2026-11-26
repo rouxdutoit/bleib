@@ -1,3 +1,4 @@
+import { siteAccessView } from './site-access-view';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
 import type { VaultStatus } from './vault-onboarding';
 import type { Approval, Destination, Entry, Kind } from '../../wallet/src/domain';
@@ -180,6 +181,7 @@ export async function ais(view: OwnerView) {
     }
     stage.append(permission);
   }
+  if (!desktop && !FIXTURE_ORIGIN) stage.append(siteAccessView(view.language));
   await alwaysAdd(view);
   await tools(view);
   await advanced(view, agents);

@@ -20,6 +20,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 }, { once: true });
 Object.assign(window.chrome ??= {}, {
+  permissions: { contains: async () => true, request: async () => true },
   runtime: {
     id: 'bleib-preview', getURL: path => new URL(path, location.origin).href,
     sendMessage(message, callback) {
