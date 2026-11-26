@@ -3,7 +3,7 @@ import { inspectDraft } from './draft-secrets';
 import { writeInScope } from './composer-release';
 import { currentRecipient, matchesChat, observeAccount, type ChatScope } from './chat-scope';
 import { chatShadow } from './ui/shadow';
-import { composerAnchor, composerFrame, placeComposerChip, guideOutline } from './ui/position';
+import { composerAnchor, composerFrame, placeComposerChip, guideOutline, leaveRoomForAsk } from './ui/position';
 import { chatTells } from './ui/chat-tells';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { receiptPopover } from './ui/receipt-popover';
@@ -162,19 +162,21 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   function positionControls() {
     positionBanner();
-    positionChip();
     tour.position();
   }
 
   function positionBanner() {
     const frame = page.state === 'chat' && controls.querySelector('.chat-card') ? composerFrame(page.editor) : undefined;
     anchor.place(frame);
+    positionChip();
   }
 
   function positionChip() {
-    composerControl.hidden = !insertion || !draft(insertion.editor).startsWith(insertion.prefix);
-    if (!composerControl.hidden && insertion) placeComposerChip(composerControl, insertion.editor,
-      controls.hasAttribute('data-composer-attached') ? controls : undefined);
+    const ask = controls.hasAttribute('data-composer-attached') && !controls.hasAttribute('data-no-room')
+      ? controls.querySelector<HTMLElement>(':scope > .chat-card') ?? undefined : undefined;
+    const editor = insertion && draft(insertion.editor).startsWith(insertion.prefix) ? insertion.editor : undefined;
+    placeComposerChip(composerControl, shadow, editor, ask);
+    leaveRoomForAsk(tells.region, ask, editor && !ask ? composerControl : undefined);
   }
 
   function sameDraft(editor: HTMLElement, original: string, at: string) {
@@ -703,6 +705,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   window.addEventListener('popstate', paint, { signal });
   const bannerSize = new ResizeObserver(positionControls);
   bannerSize.observe(controls);
+  bannerSize.observe(tells.region);
   window.addEventListener('scroll', positionControls, { signal, capture: true });
   window.addEventListener('resize', positionControls, { signal });
   signal.addEventListener('abort', () => {

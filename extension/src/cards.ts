@@ -116,7 +116,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   function refresh() {
     const items = [...selected.values()];
     const everyday = items.length > 0 && items.every(item => !item.privateDetail && item.detail);
-    const canAlways = canIntroduce && everyday;
+    const canAlways = first && canIntroduce && everyday;
     const showExact = everyday && (first || !canIntroduce || alwaysStep);
     if (!canAlways) alwaysStep = false;
     always.hidden = back.hidden = !alwaysStep;

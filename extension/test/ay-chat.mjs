@@ -18,6 +18,22 @@ export async function expectComposerAsk(page, selector) {
   assert.ok(bounds.sendClear && bounds.width <= 0, JSON.stringify(bounds));
 }
 
+export async function expectSeparateChatOverlays(page) {
+  const issues = await page.locator('aside.surface:not(.chat-tells)').evaluate(controls => {
+    const root = controls.getRootNode();
+    const boxes = [...root.querySelectorAll('aside.surface > .chat-card, .composer-control, .chat-receipt-tell:popover-open')]
+      .filter(node => node.checkVisibility({ visibilityProperty: true }));
+    return boxes.flatMap((node, i) => boxes.slice(i + 1).flatMap(other => {
+      const a = node.getBoundingClientRect(), b = other.getBoundingClientRect();
+      if (node.contains(other)) return b.left >= a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom
+        ? [] : ['The About me row extends beyond the card'];
+      return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+        ? [`${node.className} intersects ${other.className}`] : [];
+    }));
+  });
+  assert.deepEqual(issues, []);
+}
+
 export async function expectTopRight(page, selector, width) {
   const box = await page.locator(selector).boundingBox();
   assert.ok(box && box.y >= 0 && box.y <= 12.5 && Math.abs(width - box.x - box.width - 12) < 0.5, JSON.stringify(box));

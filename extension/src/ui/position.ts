@@ -50,11 +50,26 @@ export function composerAnchor(banner: HTMLElement) {
   return { proxy, place, disconnect: () => observer.disconnect() };
 }
 
-export function placeComposerChip(chip: HTMLElement, editor: HTMLElement, ask?: HTMLElement) {
-  const bounds = composerFrame(editor).getBoundingClientRect();
-  chip.hidden = bounds.bottom <= 0 || bounds.top >= innerHeight;
+export function placeComposerChip(chip: HTMLElement, home: ShadowRoot, editor?: HTMLElement, ask?: HTMLElement) {
+  const bounds = editor && composerFrame(editor).getBoundingClientRect();
+  const visible = Boolean(bounds && bounds.bottom > 0 && bounds.top < innerHeight);
+  const parent = visible && ask ? ask : home;
+  if (chip.parentNode !== parent) parent.append(chip);
+  chip.hidden = !visible;
+  if (!visible || !bounds || ask) return;
   const frame = chip.getBoundingClientRect();
-  setPoint(chip, Math.max(0, Math.min(bounds.top, ask?.getBoundingClientRect().top ?? bounds.top) - frame.height), Math.max(0, Math.min(bounds.left, innerWidth - frame.width)));
+  setPoint(chip, Math.max(0, bounds.top - frame.height), Math.max(0, Math.min(bounds.left, innerWidth - frame.width)));
+}
+
+export function leaveRoomForAsk(tells: HTMLElement, ask?: HTMLElement, chip?: HTMLElement) {
+  const notice = tells.firstElementChild?.getBoundingClientRect();
+  const obstructed = notice && [ask, chip].some(node => {
+    if (!node || getComputedStyle(node).visibility !== 'visible') return false;
+    const bounds = node.getBoundingClientRect();
+    return bounds.width > 0 && bounds.height > 0 && bounds.top < notice.bottom && bounds.bottom > notice.top &&
+      bounds.left < notice.right && bounds.right > notice.left;
+  });
+  tells.toggleAttribute('data-ask-has-priority', Boolean(obstructed));
 }
 
 export function duration(node: HTMLElement, token: '--notification-time' | '--typeahead-time' | '--busy-delay') {

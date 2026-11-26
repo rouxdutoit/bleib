@@ -10,7 +10,7 @@ import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
-import { checkAYRules, checkAYTells, expectAYBadge, expectComposerAsk, expectTopRight } from './ay-chat.mjs';
+import { checkAYRules, checkAYTells, expectAYBadge, expectComposerAsk, expectSeparateChatOverlays, expectTopRight } from './ay-chat.mjs';
 import { checkLearnedRule } from './chrome-dev2.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { checkDesktopDesign, desktopChecksPassed, desktopSizes } from './design-check.mjs';
@@ -804,6 +804,7 @@ async function dailyMoments(owner, locale) {
     assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, before);
     const id = `${locale}-${color}-${site}-${width}`;
     await expectComposerAsk(ai, 'aside:not(.chat-tells) > .chat-card');
+    await expectSeparateChatOverlays(ai);
     if (width === 1280 && !axDaily) {
       await editor.evaluate(node => { node.style.minHeight = 'calc(5lh + 8px)'; });
       await card.evaluate(node => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -817,6 +818,7 @@ async function dailyMoments(owner, locale) {
     await ai.getByRole('heading', { name: t('Added', 'Hinzugefügt'), exact: true }).waitFor();
     const tell = await ai.locator('.chat-tells > .chat-card').boundingBox();
     assert.ok(tell.y < composition.y && width - (tell.x + tell.width) <= 16, 'Confirmation appears at the top right');
+    await expectSeparateChatOverlays(ai);
     assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, before + 1);
     const stat = await ai.evaluate(() => window.aq);
     const cardMs = stat.visible - stat.last;
@@ -860,6 +862,20 @@ async function dailyMoments(owner, locale) {
       await activity.screenshot({ path: join(output, 'moments', id + '-activity.png') });
       await activity.close();
       if (axDaily === '14') { await ai.close(); continue; }
+    }
+    if (!axDaily) {
+      const original = await editor.innerText();
+      const sample = 'ghp_' + createHash('sha256').update(id + ' overlap fixture').digest('hex').slice(0, 36);
+      await editor.press('End');
+      await ai.keyboard.insertText(' ' + sample);
+      const combined = ai.locator('.draft-warning > .composer-control');
+      await combined.waitFor();
+      await expectComposerAsk(ai, '.draft-warning');
+      await expectSeparateChatOverlays(ai);
+      await ai.screenshot({ path: join(output, 'moments', id + '-chip-and-ask.png') });
+      for (let step = 0; step <= sample.length; step++) await editor.press('Backspace');
+      await combined.waitFor({ state: 'detached' });
+      assert.equal(await editor.innerText(), original);
     }
     const addedPills = ai.locator('.share-completion .pill-remove');
     const originalText = await editor.innerText();
