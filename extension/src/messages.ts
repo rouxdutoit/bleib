@@ -17,6 +17,7 @@ export type Reply = {
   automaticIndices?: number[];
   first?: boolean;
   undo?: string;
+  receipt_id?: string;
   count?: number;
   ticket?: string;
   grant_request_id?: string;

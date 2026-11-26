@@ -31,6 +31,7 @@ watchToolbarAppearance();
 const app = document.querySelector<HTMLElement>('#app')!;
 let current: Route = 'your';
 let selected: string | undefined;
+let receiptLink: string | undefined;
 let settingsDetail: SettingsPane | undefined;
 let unlocked = false;
 let recoveryKit: string | undefined;
@@ -51,9 +52,11 @@ function readRoute() {
   if (location.hash) showImport = false;
   if (desktop) return;
   const [page, target] = location.hash.slice(1).split('/');
-  current = page === 'activity' ? 'receipts' : page === 'ais' ? 'settings' : routes.includes(page as Route) ? page as Route : 'your';
+  current = page === 'activity' || page === 'receipt' ? 'receipts' : page === 'ais' ? 'settings' : routes.includes(page as Route) ? page as Route : 'your';
   settingsDetail = page === 'ais' ? 'ais' : page === 'settings' ? settingsPane(target) : undefined;
-  selected = (current === 'approvals' || current === 'receipts') && target && /^[a-f0-9-]{36}$/.test(target) ? target : undefined;
+  const id = target && /^[a-f0-9-]{36}$/.test(target) ? target : undefined;
+  receiptLink = page === 'receipt' ? id : undefined;
+  selected = (page === 'approvals' || page === 'receipts') ? id : undefined;
 }
 
 function brand() {
@@ -85,6 +88,7 @@ function localePicker(view: OwnerView) {
 function navigate(route: Route, id?: string) {
   if (!desktop) history.replaceState(null, '', route === 'your' ? 'owner.html' : `#${route}${id ? '/' + id : ''}`);
   current = route;
+  receiptLink = undefined;
   settingsDetail = undefined;
   selected = id;
   return render();
@@ -271,7 +275,7 @@ async function render() {
     }
     case 'review': stage.append(actions(button(copy.approvals, () => navigate('approvals')))); await review(view); break;
     case 'approvals': stage.append(element('h1', copy.approvals, 'pane-title')); await approvals(view, selected, vault); break;
-    case 'receipts': await receipts(view, vault, selected); break;
+    case 'receipts': await receipts(view, vault, selected, receiptLink, () => navigate('receipts')); break;
     case 'settings': await settings(view, localePicker(view), {
       pane: settingsDetail, open: openSettings, back: backToSettings,
     }, vault); break;

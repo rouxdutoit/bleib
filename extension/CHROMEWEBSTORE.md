@@ -36,6 +36,7 @@ Store artwork is the transparent bleib mark in `assets/128.png`. The 96 px art a
 
 ## Version history
 
+- 0.1.0 work in progress, Run AX. Use the site’s BleibCard for chat feedback, undo individual details from their pills, and open the committed receipt directly from a draft. Receipt details are available after a person asks to see them in the same permitted chat.
 - 0.1.0 work in progress, Run AV. Use the site’s switches and give Add a focused writing sheet for saving memories on the device.
 - 0.1.0 work in progress, Run AU. Polish provider access in the popup, scrolling through categories, and the import review title. Reduce working memory used by the extension.
 

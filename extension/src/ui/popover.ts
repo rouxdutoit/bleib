@@ -29,7 +29,7 @@ export function anchoredPopover(className: string, role: 'menu' | 'dialog', labe
   return { panel, native, isOpen, show, hide };
 }
 
-export function popoverButton(label: string, content: HTMLElement[]) {
+export function popoverButton(label: string, content: HTMLElement[], open?: () => void) {
   const root = element('div', '', 'menu-anchor');
   const popover = anchoredPopover('card popover-panel', 'dialog', label);
   const sync = () => trigger.setAttribute('aria-expanded', String(popover.isOpen()));
@@ -40,6 +40,7 @@ export function popoverButton(label: string, content: HTMLElement[]) {
       popover.show(trigger);
       sync();
       popover.panel.focus();
+      open?.();
     }
   });
   trigger.setAttribute('aria-controls', popover.panel.id);

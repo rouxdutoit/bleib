@@ -23,7 +23,7 @@ const storage = chrome.storage.local;
 const vault = new BrowserVault();
 const owner = new VaultOwner(vault);
 type Target = ChatScope & { tab: number; site: Site; container?: string; documentId?: string };
-type Ticket = { key: string; expires: number; draft?: string; afterAutomatic?: string; approval?: string };
+type Ticket = { key: string; expires: number; draft?: string; afterAutomatic?: string; approval?: string; receipt?: true };
 const tickets = new Map<string, Ticket>();
 let releaseGeneration = 0;
 
@@ -42,10 +42,10 @@ async function walletRequest(request: Record<string, unknown>, target: Target): 
   return runBrowserCore(wallet, parsed.data);
 }
 
-async function openWallet(section = '', approval?: string) {
-  if (approval && !identifier.test(approval)) return reply('invalid');
+async function openWallet(section = '', id?: string) {
+  if (id && (!identifier.test(id) || !['approvals', 'receipt'].includes(section))) return reply('invalid');
   await chrome.tabs.create({ url: chrome.runtime.getURL('owner.html' +
-    (approval ? `#approvals/${approval}` : section ? `#${section}` : '')) });
+    (section ? `#${section}${id ? '/' + id : ''}` : '')) });
   return reply('opened');
 }
 
@@ -94,6 +94,25 @@ function scopedTicket(value: unknown, target: Target) {
   if (item?.expires && item.expires > Date.now() && item.key === targetKey(target)) return item;
 }
 
+function rememberReceipt(id: string | undefined, target: Target) {
+  if (!id || !identifier.test(id)) return;
+  remember(id, target);
+  tickets.get(id)!.receipt = true;
+}
+
+async function chatReceipt(target: Target, id: unknown, action: unknown) {
+  if (typeof id !== 'string' || !scopedTicket(id, target)?.receipt || !await activeChat(target, 'chat-check')) return reply('stale');
+  if (action === 'receipt-open') return openWallet('receipt', id);
+  const generation = releaseGeneration;
+  const wallet = await vault.ready();
+  if (!wallet) return reply('locked');
+  const allowed = () => generation === releaseGeneration && vault.activeNow();
+  const [receipt] = await wallet.receipts(id, allowed);
+  if (!receipt || receipt.browser_site !== target.site || !await activeChat(target, 'chat-check', {}, generation) || !allowed()) return reply('stale');
+  return { state: 'ready', value: { time: receipt.time, kinds: receipt.kinds,
+    ...(action === 'receipt-exact' && { exact: receipt.content }) } };
+}
+
 function scope(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string): Target | undefined {
   const tab = sender.tab?.id;
   if (sender.frameId !== 0 || tab === undefined || typeof message.href !== 'string' ||
@@ -120,6 +139,7 @@ async function choice(message: Record<string, unknown>, target: Target) {
   if (result.state !== 'released') return result;
   if (generation !== releaseGeneration || !await vault.ready() || !await activeChat(target, 'chat-check', { draft }, generation) || generation !== releaseGeneration || !vault.activeNow()) return reply('released_but_changed');
   if (result.undo) remember(result.undo, target);
+  rememberReceipt(result.receipt_id, target);
   if (mode === 'automatic') item.afterAutomatic = sha256(result.content + '\n' + draft);
   else tickets.delete(message.ticket as string);
   return result;
@@ -162,10 +182,14 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'undo-add':
       return scopedTicket(message.ticket, target) ? walletRequest({ action: 'undo-add', ticket: message.ticket }, target) : reply('stale');
     case 'quiet-choice': return choice(message, target);
+    case 'receipt-meta':
+    case 'receipt-open':
+    case 'receipt-exact': return chatReceipt(target, message.id, message.action);
     case 'approval':
       return typeof message.id === 'string' && [...tickets.values()].some(item => item.approval === message.id && item.key === targetKey(target))
         ? openWallet('approvals', message.id) : reply('invalid');
     case 'wallet': return openWallet();
+    case 'activity': return openWallet('receipts');
     case 'suggestions': return openWallet('review');
     case 'fill':
       return typeof message.target === 'string' && identifier.test(message.target) && await activeChat(target, 'chat-check')
@@ -204,7 +228,8 @@ async function release(binding: Binding, key: string, ticket: unknown) {
   if (result.state !== 'released' || typeof result.content !== 'string') return result;
   await memoryStorage.remove(key);
   if (generation !== releaseGeneration || !await vault.ready() || generation !== releaseGeneration || !await activeChat(binding, 'insert', { target: binding.target,
-    content: result.content + '\n' + binding.question, original: binding.question }, generation)) return reply('released_but_changed');
+    content: result.content + '\n' + binding.question, original: binding.question, receipt: result.receipt_id }, generation)) return reply('released_but_changed');
+  rememberReceipt(result.receipt_id, binding);
   await chrome.tabs.update(binding.tab, { active: true }).catch(() => undefined);
   return reply('inserted');
 }

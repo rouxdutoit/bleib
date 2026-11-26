@@ -4,6 +4,7 @@ import { currentRecipient, matchesChat } from './chat-scope';
 import { chatShadow } from './ui/shadow';
 import { placeComposerBanner, placeComposerChip, duration, guideOutline } from './ui/position';
 import { cardPills } from './ui/bleib-card';
+import { receiptPopover } from './ui/receipt-popover';
 import { aboutMeChip, pill, savedCard, shareCard } from './cards';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { chatPanel as card, status } from './ui/layout';
@@ -331,7 +332,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
           const remove = insertChoice(editor, expected, reply, include);
           if (!remove) return;
           controls.replaceChildren(offer.card);
-          offer.done({ remove, firstMessage });
+          offer.done({ remove, firstMessage, receipt: reply.receipt_id ? receiptAction(reply.receipt_id, site) : undefined });
           offer.focusResult();
           if (tour.practice()) offer.card.append(actions(tour.continued()));
         }, dismiss);
@@ -340,7 +341,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
       const remove = insertChoice(editor, expected, outcome, include);
       if (!remove) return;
       if (tour.practice()) offer.card.append(actions(tour.continued()));
-      return { remove, firstMessage };
+      return { remove, firstMessage, receipt: outcome.receipt_id ? receiptAction(outcome.receipt_id, site) : undefined };
     }, index => {
       const removed = pills.find(item => item.index === index);
       if (removed) rememberDismissal([keyOf(removed)]);
@@ -408,17 +409,43 @@ function initialize(signal: AbortSignal, muted: boolean) {
     const parts = result.content.startsWith(copy.aboutMe + ': ') ? result.content.slice(copy.aboutMe.length + 2).split(' · ') : [];
     const newParts: InsertedPart[] = parts.length === indices.length ? parts.map(text => ({ text })) : [];
     const selectable = (!previous || previous.parts) && newParts.length;
-    const added = showChip(editor, prefix, tickets, selectable ? [...(previous?.parts ?? []), ...newParts] : undefined);
+    const added = showChip(editor, prefix, tickets, result.receipt_id, selectable ? [...(previous?.parts ?? []), ...newParts] : undefined);
     return (index: number) => {
       const part = newParts[indices.indexOf(index)];
       return part ? removeInserted(added, part) : false;
     };
   }
 
-  function showChip(editor: HTMLElement, prefix: string, tickets: string[], parts?: InsertedPart[]) {
+  function receiptAction(id: string, site: keyof typeof providers, compact = false) {
+    const t = (en: string, de: string) => language === 'de' ? de : en;
+    const provider = providers[site].name;
+    return receiptPopover({
+      button: compact ? t('Receipt', 'Beleg') : t('View receipt', 'Beleg ansehen'),
+      title: t('Added for ' + provider, 'Für ' + provider + ' hinzugefügt'),
+      loading: t('Opening receipt…', 'Beleg wird geöffnet …'),
+      unavailable: t('Open Activity to see this receipt.', 'Öffne deine Aktivitäten, um den Beleg zu sehen.'),
+      state: t('Added to your draft', 'In deinen Entwurf eingefügt'),
+      exact: t('What was added', 'Was hinzugefügt wurde'),
+      activity: t('Open Activity', 'Aktivitäten öffnen'),
+    }, async () => {
+      const result = await request('receipt-meta', { id });
+      if (result.state !== 'ready') return;
+      const meta = result.value as { time: string; kinds: string[] };
+      return { date: new Date(meta.time).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }),
+        destination: provider, pills: [...new Set(meta.kinds)].map(kind => pill('', kind)) };
+    }, async () => {
+      const result = await request('receipt-exact', { id });
+      if (result.state === 'ready') return (result.value as { exact: string }).exact;
+    }, async () => {
+      if ((await request('receipt-open', { id })).state !== 'opened') await request('activity');
+    });
+  }
+
+  function showChip(editor: HTMLElement, prefix: string, tickets: string[], receipt?: string, parts?: InsertedPart[]) {
     const added: Insertion = { editor, prefix, tickets, parts };
     insertion = added;
-    composerControl.replaceChildren(aboutMeChip(() => { removeInserted(added); }));
+    const site = destination(href)?.site;
+    composerControl.replaceChildren(aboutMeChip(() => { removeInserted(added); }, receipt && site ? receiptAction(receipt, site, true) : undefined));
     positionChip();
     return added;
   }
@@ -498,7 +525,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
     editing = false;
     filled = ok;
     if (ok) {
-      showChip(editor, prefix, []);
+      showChip(editor, prefix, [], typeof message.receipt === 'string' ? message.receipt : undefined);
       controls.replaceChildren();
     }
     return ok;

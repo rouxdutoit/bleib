@@ -26,16 +26,16 @@ export function savedCard(text: string, kind: string | undefined,
   return shell;
 }
 
-export function aboutMeChip(remove: () => void) {
+export function aboutMeChip(remove: () => void, receipt?: HTMLElement) {
   const close = iconButton(copy.removeDraft, closeGlyph(), remove);
   close.classList.add('close');
   const chip = element('span', '', 'chip');
-  chip.append(mark(), element('span', copy.aboutMe), close);
+  chip.append(mark(), element('span', copy.aboutMe), ...(receipt ? [receipt] : []), close);
   return chip;
 }
 
 type Choice = 'once' | 'introduce';
-type AddedDetail = { remove: (index: number) => boolean; firstMessage?: string };
+type AddedDetail = { remove: (index: number) => boolean; receipt?: HTMLElement; firstMessage?: string };
 type ShareHint = { shortcut?: string; privacy?: boolean };
 
 export function shareCard(suggestions: SuggestedPill[], first: boolean, provider: string,
@@ -73,7 +73,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   let finished = false;
   let alwaysStep = false;
 
-  function done({ remove, firstMessage }: AddedDetail, winner: HTMLButtonElement) {
+  function done({ remove, firstMessage, receipt }: AddedDetail, winner: HTMLButtonElement) {
     const keyboard = winner.matches(':focus-visible');
     finished = true;
     preserveHeight(shell);
@@ -96,7 +96,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
       });
     }
     const summary = winner === always ? copy.alwaysOn : firstMessage;
-    completion.replaceChildren(added, ...(summary ? [element('p', summary, 'secondary')] : []));
+    completion.replaceChildren(added, ...(summary ? [element('p', summary, 'secondary')] : []), ...(receipt ? [receipt] : []));
     if (keyboard) added.querySelector('button')?.focus({ preventScroll: true });
   }
 

@@ -5,7 +5,7 @@ import type { Kind, Receipt } from '../../wallet/src/domain';
 import type { Wallet } from '../../wallet/src/wallet';
 import { actions, button, element } from './ui/elements';
 import { factLabel } from './fact-labels';
-import { dialog, doneAction, kindLabel, kindPill, paginate, type OwnerView } from './owner-controls';
+import { dialog, doneAction, kindLabel, kindPill, paginate, type OwnerView, type Page } from './owner-controls';
 import { radioGroup, alert, description, symbolPill } from './ui/forms';
 import { ownerIcon, providerIcon } from './ui/layout';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
@@ -27,8 +27,16 @@ export function exportButton(view: OwnerView, file: FileAction, title: string, d
   }, !trigger);
 }
 
-export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: string) {
+export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: string, id?: string, back?: () => Promise<void>) {
   const { stage, copy } = view;
+  if (id) {
+    const result = await ownerCall({ action: 'receipts', id, offset: 0 });
+    if (!stage.isConnected || !view.report(result)) return;
+    const receipt = (result.value as Page<Receipt>).items[0];
+    if (back) stage.append(actions(button(view.language === 'de' ? 'Alle Aktivitäten' : 'All activity', back)));
+    if (receipt) stage.append(receiptCard(view, receipt));
+    return;
+  }
   const result = await ownerCall({ action: 'summary' });
   if (!view.report(result)) return;
   const toolbar = actions(exportButton(view, 'export-receipts', copy.exportReceipts, copy.exported, vault),

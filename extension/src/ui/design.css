@@ -542,6 +542,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); }
 .memory-steps li + li { margin-block-start: var(--space-1); }
 .composer-control { position: fixed; inset: var(--anchor-block) auto auto var(--anchor-inline); color: var(--ink); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 .composer-control .chip { min-block-size: calc(var(--target-accessory) + var(--space-1)); }
+.composer-control .chip:has(.receipt-popover) { padding-block: 0; }
 
 label { font: var(--type-subhead); letter-spacing: var(--track-subhead); font-weight: var(--weight-semibold); }
 label > span { display: block; margin-block-end: var(--space-2); }
@@ -1077,6 +1078,11 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   max-inline-size: calc(100vw - 2 * var(--space-3));
 }
 .popover-panel { inline-size: var(--floating-width); }
+.receipt-popover .popover-panel { padding: 0; border: 0; max-block-size: var(--dialog-max-height); overflow: auto; color: var(--ink); }
+.receipt-popover .popover-panel[popover] { position-area: none; }
+.receipt-peek { display: grid; gap: var(--bleib-card-gap); }
+.receipt-peek summary { min-block-size: var(--target-accessory); cursor: pointer; }
+.receipt-popover .bleib-card > .quiet-action { justify-self: start; }
 .anchored-popover[popover] {
   position: fixed;
   margin: 0;

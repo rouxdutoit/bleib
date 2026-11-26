@@ -11,6 +11,7 @@ import { ownerSymbol } from './owner-symbols';
 import { closeGlyph, mark, materialSymbol } from './icons';
 import { chatPanel, detailHeading, disclosureRow, emptyState, listRows, ownerIcon, panel, rowContent, rowList, status, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
+import { receiptPopover } from './receipt-popover';
 import { guideOutline, placeGuideOutline } from './position';
 import { contextMenu, menuButton } from './menu';
 
@@ -147,12 +148,20 @@ function displayStates() {
   const recipient = chatPanel(text('Only these details go into this ChatGPT draft.', 'Nur diese Angaben kommen in deinen Entwurf bei ChatGPT.'));
   recipient.classList.add('share-consent');
   recipient.querySelector('h2')?.append(providerGlyph('ChatGPT'));
+  const receipt = receiptPopover({
+    button: text('View receipt', 'Beleg ansehen'), title: text('Added for ChatGPT', 'Für ChatGPT hinzugefügt'),
+    loading: text('Opening receipt…', 'Beleg wird geöffnet …'),
+    unavailable: text('Open Activity to see this receipt.', 'Öffne deine Aktivitäten, um den Beleg zu sehen.'),
+    state: text('Added to your draft', 'In deinen Entwurf eingefügt'),
+    exact: text('What was added', 'Was hinzugefügt wurde'), activity: text('Open Activity', 'Aktivitäten öffnen'),
+  }, async () => ({ destination: 'ChatGPT', date: '09:12', pills: [symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')] }),
+  async () => text('About me: aisle seats', 'Über mich: einen Gangplatz'), async () => {});
   const backDemo = detailHeading(text('Backup and recovery', 'Sicherung und Wiederherstellung'), {
       label: text('Back to Settings', 'Zurück zu den Einstellungen'), run() {},
     });
   const exampleTitle = backDemo.querySelector('h1');
   if (exampleTitle) exampleTitle.setAttribute('role', 'presentation');
-  return [backDemo, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), banner, recipient,
+  return [backDemo, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), banner, recipient, receipt,
     emptyState(text('No matching memories.', 'Keine passenden Erinnerungen.')),
     progress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
   ];
