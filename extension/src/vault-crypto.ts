@@ -46,7 +46,8 @@ async function wrappingKey(proof: Uint8Array<ArrayBuffer>, salt: Uint8Array<Arra
 
 export function phraseBytes(passphrase: string) {
   const bytes = utf8(passphrase);
-  if (passphrase.length < 12 || bytes.length > 1024) throw new UserError('passphrase_length');
+  if (passphrase.length < 12) throw new UserError('passphrase_length');
+  if (bytes.length > 1024) throw new UserError('passphrase_too_long');
   return bytes;
 }
 

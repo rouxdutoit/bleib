@@ -94,7 +94,7 @@ async function localWallet(locale, target) {
       await axe(ownerTab, `owner empty ${locale}`, width, color);
       await ownerTab.screenshot({ path: join(artifacts, 'owner', `${locale}-${color}-memory-nudge-${width}.png`) });
     }
-    await ownerTab.locator('.memory-nudge button.plain').click();
+    await ownerTab.locator('.guidance-tip .tip-dismiss').click();
     for (const [width, height] of reviewSizes) for (const color of ['light', 'dark']) {
       await ownerTab.setViewportSize({ width, height });
       await axe(ownerTab, `owner empty with nudge dismissed ${locale}`, width, color);

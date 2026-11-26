@@ -434,14 +434,6 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   const options = owned && url.pathname === '/options.html';
   const panel = options || owned && url.pathname === '/popup.html';
   const ownerTab = owned && url.pathname === '/owner.html' && sender.tab?.id !== undefined;
-  if (message.action === 'toolbar-appearance' && (ownerTab || panel) && !FIREFOX && typeof message.dark === 'boolean') {
-    const { toolbarDark } = await storage.get('toolbarDark');
-    if (toolbarDark !== message.dark) {
-      await applyToolbarAppearance(message.dark);
-      await storage.set({ toolbarDark: message.dark });
-    }
-    return reply('updated');
-  }
   if (typeof message.action === 'string' && message.action.startsWith('tour-')) {
     if (!['tour-exports', 'tour-export-dismiss', 'tour-clear', 'tour-open-export'].includes(message.action) &&
         (!await vault.ready() || !(await vault.recovery())?.ready)) return reply('owner_locked');
@@ -603,17 +595,6 @@ if (!FIREFOX) chrome.runtime.onConnect.addListener(port => {
   serveProof(port, (message, derive) => dispatch(message, sender, derive));
 });
 
-async function applyToolbarAppearance(dark: boolean) {
-  const path = Object.fromEntries([16, 19, 32, 38].map(size => [size, `icons/${size}${dark ? '-light' : ''}.png`]));
-  await chrome.action.setIcon({ path });
-}
-
-async function restoreToolbarAppearance() {
-  if (FIREFOX) return;
-  const { toolbarDark } = await storage.get('toolbarDark');
-  if (typeof toolbarDark === 'boolean') await applyToolbarAppearance(toolbarDark);
-}
-
 async function restoreProviderScripts() {
   await syncProviderScripts();
 }
@@ -639,7 +620,6 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 });
 chrome.runtime.onStartup.addListener(() => {
   void startBackupAlarm().catch(() => {});
-  void restoreToolbarAppearance().catch(error => console.error('bleib could not restore its toolbar mark', error));
   void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
 });
 

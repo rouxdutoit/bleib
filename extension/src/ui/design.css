@@ -893,7 +893,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   font: var(--type-display-number); letter-spacing: var(--track-display-number);
   font-variant-numeric: tabular-nums; margin-inline-end: var(--space-1);
 }
-.owner .receipt-filters { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.owner .receipt-filters { display: flex; align-items: center; flex-wrap: wrap; gap: var(--action-gap); }
+.review-split[data-empty] { grid-template-columns: minmax(0, 1fr); }
+.review-split[data-empty] > .split-detail { display: none; }
 .activity-switchers { display: flex; align-items: center; flex-wrap: wrap; gap: var(--action-gap); }
 .activity-switchers .search-field { inline-size: min(100%, var(--memory-list-width)); }
 .activity-inspector .receipt-card .group-rows .secondary { min-inline-size: 0; text-align: end; }
@@ -1312,14 +1314,17 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   background: var(--fill);
   border-radius: var(--radius-control);
 }
+.segmented legend { position: absolute; clip-path: inset(50%); }
+.segmented .filter-pill, .segmented .filter-pill span {
+  min-block-size: var(--target-accessory);
+}
 .segmented .filter-pill span {
   border-color: transparent;
   border-radius: var(--radius-control);
   background: transparent;
 }
 .segmented input:checked + span {
-  background: var(--card);
-  box-shadow: inset 0 0 0 var(--rule) var(--focus);
+  background: var(--selection-fill); color: var(--selection-ink);
 }
 
 @supports (appearance: base-select) {

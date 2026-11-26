@@ -51,8 +51,8 @@ export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: st
     } },
   ], view.language === 'de' ? 'Mehr' : 'More', 'form');
   stage.querySelector('.owner-toolbar')?.append(more.root);
-  stage.append(weeklyWidget(view, result.value as Summary));
   await receiptList(view, memory);
+  stage.append(weeklyWidget(view, result.value as Summary));
   await changeHistory(view);
 }
 
@@ -82,7 +82,7 @@ function weeklyWidget({ copy, language }: OwnerView, summary: Summary) {
   const privacy = element('p', '', 'widget-privacy secondary');
   privacy.append(ownerIcon(summary.hostedHealth ? 'favorite' : 'lock'), document.createTextNode(
     summary.hostedHealth ? (hasBrowserDrafts ? copy.healthReview : copy.healthShared) : summary.healthKnown ? copy.healthStayed : copy.healthReview));
-  card.append(heading, total, privacy);
+  card.append(heading, total, ...(facts > 0 ? [privacy] : []));
   return card;
 }
 

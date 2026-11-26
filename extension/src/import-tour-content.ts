@@ -32,6 +32,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   let draftDeadline = 0;
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
   let newTabRequested = false;
+  let completedPractice = false;
 
   const t = (en: string, de: string) => current?.language === 'de' ? de : en;
   async function skipTour(next = false) {
@@ -165,7 +166,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
         actions(button(t('Turn off', 'Ausschalten'), async () => { await sendTour('settings'); }, true),
           button(t('Not now', 'Nicht jetzt'), async () => { await sendTour('continue'); })),
         actions(link(t(`Delete what ${name} saved…`, `Löschen, was ${name} gespeichert hat …`), memorySettingsUrl(site), true, 'text'), skip()));
-    } else if (current.stage === 'practice') {
+    } else if (current.stage === 'practice' && !completedPractice) {
       card(t('Now try it: ask anything.', 'Probier es aus: Frag, was du möchtest.'),
         element('p', t('bleib can bring the way you like answers to your other AIs, too.', 'bleib kann deine Antwortvorlieben auch zu deinen anderen KI-Diensten mitnehmen.')),
         actions(button(t('Show what bleib can add', 'Zeig, was bleib hinzufügen kann'), async () => {
@@ -194,7 +195,10 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   }
   signal.addEventListener('abort', () => { clearTimeout(draftTimer); mark(); }, { once: true });
   return {
-    paint, skip, continued: () => skip(t('Continue tour', 'Tour fortsetzen'), true),
+    paint, skip, continued: () => {
+      completedPractice = true;
+      return skip(t('Continue tour', 'Tour fortsetzen'), true);
+    },
     position: () => {
       placeGuideOutline(outline, marked);
       if (marked && !outline.hidden) placePopover(controls, marked);

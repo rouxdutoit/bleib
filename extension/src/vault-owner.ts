@@ -205,7 +205,7 @@ export class VaultOwner {
         try {
           await this.vault.setup(passphraseAccess(phrase(message.passphrase)), restoreData(message.backup, message.kit));
         } catch (error) {
-          if (error instanceof UserError && ['passphrase_length', 'storage_full', 'vault_exists'].includes(error.message)) throw error;
+          if (error instanceof UserError && ['passphrase_length', 'passphrase_too_long', 'storage_full', 'vault_exists'].includes(error.message)) throw error;
           throw new UserError('restore_failed');
         }
         return ok();

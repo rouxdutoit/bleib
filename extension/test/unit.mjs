@@ -412,13 +412,14 @@ test('packages a dedicated owner document with only local assets for both browse
   for (const browser of ['chrome', 'firefox']) {
     const root = new URL(`../dist/${browser}/`, import.meta.url);
     const page = await readFile(new URL('owner.html', root), 'utf8');
-    assert.match(page, /script-src 'self'/);
+    assert.doesNotMatch(page, /frame-ancestors/iu);
     assert.match(page, /<script defer src="owner\.js"><\/script>/);
     assert.match(page, /href="design\.css"/);
     assert.doesNotMatch(page, /(?:src|href)="https?:/);
     const manifest = JSON.parse(await readFile(new URL('manifest.json', root), 'utf8'));
     assert.match(manifest.content_security_policy.extension_pages, /frame-ancestors 'none'/);
     assert.notEqual(manifest.action.default_popup, 'owner.html');
+    assert.equal(manifest.web_accessible_resources, undefined);
   }
 });
 
@@ -914,7 +915,7 @@ test('store builds exclude the browser preview and its shim', async () => {
   }
 });
 
-test('store builds use the transparent bleib mark at every declared icon size', async () => {
+test('store builds use the yellow bleib app icon at every declared icon size', async () => {
   const { readFile } = await import('node:fs/promises');
   const sizes = [16, 19, 32, 38, 48, 96, 128];
   for (const name of ['chrome', 'firefox']) {
@@ -923,18 +924,14 @@ test('store builds use the transparent bleib mark at every declared icon size', 
     for (const size of sizes) {
       assert.equal(manifest.icons[String(size)], `icons/${size}.png`);
       assert.equal(manifest.action.default_icon[String(size)], `icons/${size}.png`);
-      for (const suffix of ['', '-light']) {
-        const png = await readFile(new URL(`icons/${size}${suffix}.png`, root));
-        assert.equal(png.readUInt32BE(16), size);
-        assert.equal(png.readUInt32BE(20), size);
-        assert.equal(png[25], 6, 'RGBA PNG with alpha');
-      }
+      const { PNG } = await import('pngjs');
+      const png = PNG.sync.read(await readFile(new URL(`icons/${size}.png`, root)));
+      assert.equal(png.width, size);
+      assert.equal(png.height, size);
+      const tile = (size >>> 1) * 4;
+      assert.deepEqual([...png.data.subarray(tile, tile + 4)], [246, 231, 154, 255]);
     }
-    if (name === 'firefox') {
-      assert.deepEqual(manifest.action.theme_icons.filter(icon => icon.size === 16), [{
-        size: 16, light: 'icons/16-light.png', dark: 'icons/16.png',
-      }]);
-    }
+    assert.equal(manifest.action.theme_icons, undefined);
     for (const file of ['owner', 'popup', 'options', 'fill']) {
       assert.match(await readFile(new URL(`${file}.html`, root), 'utf8'), /rel="icon"[^>]*icons\/32\.png/u);
     }

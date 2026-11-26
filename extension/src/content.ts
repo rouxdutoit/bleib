@@ -300,11 +300,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     }
     if (result.state === 'suggested' && result.ticket && result.pills?.length) {
       await offerChoice(route.site, editor, original, at, recipient, result);
-      if (tour.practice()) {
-        controls.querySelector('.chat-card')?.append(element('p', language === 'de'
-          ? '„Hinzufügen“ gilt für diese Nachricht.'
-          : 'Add is for this message.', 'secondary'), actions(tour.skip()));
-      }
     } else if (['locked', 'backup_required', 'storage_lost', 'storage_full'].includes(result.state)) {
       show(statusText(result.state), button(copy.wallet, async () => { await request('wallet'); }));
     }

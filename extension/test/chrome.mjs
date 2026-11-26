@@ -36,6 +36,28 @@ async function waitFor(read, message, timeout = 6000) {
   throw new Error(message);
 }
 
+function watchExtensionConsole(context) {
+  const messages = [];
+  context.on('console', message => {
+    if (['error', 'warning'].includes(message.type())) messages.push({
+      url: message.location().url || message.page()?.url(), text: message.text(),
+    });
+  });
+  context.on('page', page => page.on('pageerror', error => messages.push({ url: page.url(), text: error.message })));
+  return base => messages.filter(item => item.url?.startsWith(base + '/'));
+}
+
+async function checkExtensionPages(browser, base, consoleProblems) {
+  for (const file of ['owner', 'popup', 'options', 'fill']) {
+    const page = await browser.context.newPage();
+    try {
+      await page.goto(base + '/' + file + '.html');
+      await page.locator('main#app > *').first().waitFor();
+    } finally { await page.close(); }
+  }
+  assert.deepEqual(consoleProblems(base), [], 'Extension pages and service worker report no warnings or errors');
+}
+
 async function nativePopup(browser, worker, base, name) {
   await worker.evaluate(() => chrome.action.openPopup());
   const command = await attachPopup(browser.protocol, base + '/popup.html');
@@ -83,6 +105,23 @@ async function setupMenu(owner, prefix, german) {
   assert.equal(await menu.locator('button svg').count(), 2);
   await ownerPictures(owner, prefix, 'other-options');
   await owner.keyboard.press('Escape');
+}
+
+async function checkEmptyActivity(owner, prefix, german) {
+  const nav = owner.getByRole('navigation');
+  await nav.getByRole('link', { name: german ? 'Aktivität' : 'Activity', exact: true }).click();
+  await owner.locator('.receipt-filters .menu-trigger').first().waitFor();
+  const sizes = await owner.locator('.receipt-filters :is(.segmented, .menu-trigger)').evaluateAll(items => items.map(item => {
+    const box = item.getBoundingClientRect();
+    return [box.height, box.y + box.height / 2];
+  }));
+  assert.equal(sizes.length, 3);
+  assert.ok(sizes.every(([height, centre]) => Math.abs(height - sizes[0][0]) <= 0.5 && Math.abs(centre - sizes[0][1]) <= 0.5),
+    JSON.stringify(sizes));
+  assert.equal(await owner.locator('.activity-inspector .empty-state:visible').count(), 1);
+  assert.equal(await owner.locator('.weekly-widget .widget-privacy').count(), 0);
+  await ownerPictures(owner, prefix, 'activity-empty');
+  await nav.getByRole('link', { name: german ? 'Dein bleib' : 'Your bleib', exact: true }).click();
 }
 
 async function ownerPictures(page, prefix, state) {
@@ -248,6 +287,7 @@ await mkdir(output, { recursive: true });
 await checkStableAutomatic(resolve(dir, 'dist/chrome'), output, waitFor);
 for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['light', 'dark']) {
   const browser = await brandedChrome(locale, color);
+  const consoleProblems = watchExtensionConsole(browser.context);
   try {
     const version = await browser.protocol.send('Browser.getVersion');
     assert.match(version.product, /^Chrome\//u);
@@ -305,6 +345,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await skip.click();
     await owner.locator('.owner-window .owner-nav').waitFor();
     await ownerPictures(owner, prefix, 'owner');
+    await checkEmptyActivity(owner, prefix, i === 1);
     await automaticFolder(owner, worker, i === 1, name => ownerPictures(owner, prefix, name));
     await settingsPanes(owner, locale, prefix);
     const panel = await browser.context.newPage();
@@ -368,6 +409,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await libraryRepairs(owner, locale, prefix);
     await checkChatSheet(owner, locale, state => ownerPictures(owner, prefix, state));
     await checkWorkingRules(owner, locale, state => ownerPictures(owner, prefix, state));
+    await checkExtensionPages(browser, base, consoleProblems);
     console.log(JSON.stringify({ locale, color, popupInteractiveMs: active.interactive, lockedPopupInteractiveMs: locked.interactive }));
     console.log(JSON.stringify({ browser: version.product, locale, color, popup: opened.metrics, install: true, passkey: true }));
   } finally { await browser.close(); }

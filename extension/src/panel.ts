@@ -2,7 +2,6 @@ import { PreviewSession } from './preview-session';
 import { consentKey } from './provider-consent';
 import { appRequestCard, watchAppRequests } from './mcp-view';
 import { siteAccessPopup, siteAccessView } from './site-access-view';
-import { watchToolbarAppearance } from './toolbar-appearance';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { field, inlineProgress, input, searchField } from './ui/forms';
 import { brandLockup } from './ui/brand';
@@ -16,7 +15,6 @@ import { memoryGuide } from './memory-guide';
 import { providers, sites, type Site } from './providers';
 
 document.documentElement.lang = language;
-watchToolbarAppearance();
 const app = document.querySelector<HTMLElement>('#app')!;
 
 function action(type: string, title: string, output: HTMLElement, values?: Record<string, unknown>, primary = false) {

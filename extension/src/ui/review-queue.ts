@@ -35,7 +35,8 @@ export function reviewQueue(label: string, details: string, backLabel: string, e
   return { root: split.root, update(items: QueueItem[]) {
     rows = [];
     list.replaceChildren();
-    detail.replaceChildren(emptyState(empty));
+    detail.replaceChildren();
+    split.root.toggleAttribute('data-empty', !items.length);
     split.showDetail(false);
     if (!items.length) { list.append(emptyState(empty)); selected = undefined; return; }
     open = (index: number) => {

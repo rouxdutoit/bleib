@@ -26,35 +26,27 @@
     const setup = await send({ action: 'vault-create', passphrase: phrase });
     check(setup?.state === 'owner_ok', 'Setup: ' + setup?.state + ' ' + setup?.value);
     check(setup.value.kit.includes('Recovery key:'), 'Recovery kit');
-    const archive = await send({ action: 'owner-file', file: 'backup' });
-    check(archive?.state === 'owner_ok', 'Backup: ' + archive?.state);
-    check(atob(archive.value.data).startsWith('age-encryption.org/v1'), 'Encrypted backup format');
-    const { ticket, data } = archive.value;
-    const bytes = Uint8Array.from(atob(data), value => value.charCodeAt(0));
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
-    check((await send({ action: 'vault-backup-bind', ticket, url })).state === 'owner_ok', 'Bind backup download');
-    check((await send({ action: 'vault-backup-confirm', ticket, downloadId: 0 })).state === 'invalid', 'Reject missing download');
-    check(!(await send({ action: 'vault-status' })).value.backupAt, 'No backup date before download');
-    // Skip the native chooser in the headless fixture and use the real downloads API.
-    const downloadId = await chrome.downloads.download({ url, filename: 'fixture-backup.age', saveAs: false });
-    for (let index = 0; index < 50; index++) {
-      const [item] = await browser.downloads.search({ id: downloadId });
-      if (item?.state === 'complete') break;
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
-    check((await send({ action: 'vault-backup-confirm', ticket, downloadId })).state === 'invalid', 'Reject missing recovery kit download');
-    const kitUrl = URL.createObjectURL(new Blob([setup.value.kit], { type: 'text/plain' }));
+    const { kit } = setup.value;
+    const recovery = await send({ action: 'vault-recovery-start', kit });
+    check(recovery?.state === 'owner_ok', 'Start recovery: ' + recovery?.state);
+    const { ticket } = recovery.value;
+    const kitUrl = URL.createObjectURL(new Blob([kit], { type: 'text/plain' }));
     check((await send({ action: 'vault-recovery-bind', ticket, url: kitUrl })).state === 'owner_ok', 'Bind recovery kit download');
+    check((await send({ action: 'vault-recovery-confirm', ticket, downloadId: 0 })).state === 'invalid', 'Reject missing recovery download');
     const kitDownloadId = await chrome.downloads.download({ url: kitUrl, filename: 'fixture-kit.txt', saveAs: false });
     for (let index = 0; index < 50; index++) {
       const [item] = await browser.downloads.search({ id: kitDownloadId });
       if (item?.state === 'complete') break;
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    check((await send({ action: 'vault-backup-confirm', ticket, downloadId, kitDownloadId })).state === 'owner_ok', 'Backup confirmation');
-    check((await browser.downloads.search({ id: downloadId })).length === 0, 'Download history erased');
-    URL.revokeObjectURL(url);
+    check((await send({ action: 'vault-recovery-confirm', ticket, downloadId: kitDownloadId })).state === 'owner_ok', 'Recovery confirmation');
     URL.revokeObjectURL(kitUrl);
+    check((await send({ action: 'vault-status' })).value.phase === 'ready', 'Ready after the kit download');
+    check(!(await send({ action: 'vault-status' })).value.backupAt, 'Backup is optional after setup');
+    check((await browser.downloads.search({ id: kitDownloadId })).length === 0, 'Download history erased');
+    const archive = await send({ action: 'owner-file', file: 'backup', passphrase: phrase });
+    check(archive?.state === 'owner_ok', 'Backup: ' + archive?.state);
+    check(atob(archive.value.data).startsWith('age-encryption.org/v1'), 'Encrypted backup format');
     check((await command({ action: 'lock' })).state === 'owner_ok', 'Lock');
     check(!(await command({ action: 'owner-status' })).value.unlocked, 'Locked session');
     check((await command({ action: 'unlock', passphrase: phrase })).state === 'owner_ok', 'Passphrase unlock');

@@ -49,7 +49,7 @@ With existing draft access, the extension can offer to save a repeated everyday 
 ## Files to upload
 
 - **Package** Use `dist/store/bleib-0.9.3-chrome-web-store.zip`. The separate `chrome-pilot` archive is for unpacked installs.
-- **Store icon** Use the [128 × 128 PNG](assets/128.png). Its 96 px mark is centred on a transparent canvas.
+- **Store icon** Use the [128 × 128 PNG](assets/128.png). The centred ink mark sits on bleib yellow with rounded corners.
 - **Screenshots and promo artwork** Use the [artwork directory](store/art/). Upload the five numbered PNGs for each matching locale. Upload `promo-small-440x280.png` and `promo-large-1400x560.png` where the dashboard offers those fields. [Image requirements](https://developer.chrome.com/docs/webstore/images).
 - **Support** `support@bleib.dev`. **Homepage** [bleib.dev](https://bleib.dev/).
 

@@ -1,5 +1,4 @@
 import { appAskAction, watchAppRequests } from './mcp-view';
-import { watchToolbarAppearance } from './toolbar-appearance';
 import { primeVault } from './vault-db';
 import { setModelHostUnlocked } from './model-host';
 import { offerPasskey } from './passkey';
@@ -30,7 +29,6 @@ import { chatTells } from './ui/chat-tells';
 const routes = ['your', 'review', 'approvals', 'receipts', 'settings'] as const;
 const sections = ['your', 'review', 'receipts', 'settings'] as const;
 type Route = typeof routes[number];
-watchToolbarAppearance();
 const app = document.querySelector<HTMLElement>('#app')!;
 let current: Route = 'your';
 let selected: string | undefined;
@@ -243,9 +241,6 @@ async function render() {
   const names = { your: copy.your, review: copy.review,
     receipts: view.language === 'de' ? 'Aktivität' : 'Activity', settings: copy.settings };
   const section = current === 'approvals' ? 'review' : current;
-  const railTitle = element('div', '', 'owner-nav-heading');
-  if (current === 'your') railTitle.append(element('h1', copy.your, 'pane-title'));
-  nav.append(railTitle);
   for (const route of sections) {
     const run = () => navigate(route);
     const navItem = desktop ? button(names[route], run) : routeLink(names[route], route === 'your' ? 'owner.html' : '#' + route, run);

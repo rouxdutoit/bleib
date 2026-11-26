@@ -10,9 +10,10 @@ const { version } = JSON.parse(await readFile('package.json', 'utf8'));
 const pilotKey = (await readFile('assets/chrome-pilot-key.txt', 'utf8')).trim();
 const release = process.argv.includes('--release');
 const icons = Object.fromEntries(sizes.map(size => [size, `icons/${size}.png`]));
-const themeIcons = sizes.map(size => ({ size, light: `icons/${size}-light.png`, dark: icons[size] }));
-const favicon = '<link rel="icon" href="icons/32.png" sizes="32x32"><link rel="icon" href="icons/32-light.png" sizes="32x32" media="(prefers-color-scheme: dark)">';
+const favicon = '<link rel="icon" href="icons/32.png" sizes="32x32">';
 const csp = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const policy = csp.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self';");
+const metaPolicy = policy.replace("; frame-ancestors 'none'", "");
 const granite = release || process.env.BLEIB_DESKTOP_OWNER || process.env.BLEIB_PREVIEW === '1' ||
   process.env.BLEIB_FIXTURE_SUITE === 'firefox' ? undefined : await graniteBundle();
 const modelDefines = model => ({
@@ -28,7 +29,6 @@ async function browser(target, folder, fixtureOrigin = '') {
   const model = !release && target === 'chrome' ? granite : undefined;
   const gallery = folder === 'ui-dev';
   const siteMarker = target === 'firefox' && folder !== 'preview';
-  const policy = csp.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self';");
   const manifest = {
     manifest_version: 3, name: 'bleib', version,
     default_locale: 'en',
@@ -38,7 +38,7 @@ async function browser(target, folder, fixtureOrigin = '') {
     incognito: 'not_allowed',
     content_security_policy: { extension_pages: policy },
     commands: { 'add-details': { suggested_key: { default: 'Alt+Shift+U' }, description: '__MSG_addDetails__' } },
-    action: { default_popup: 'popup.html', default_icon: icons, ...(target === 'firefox' ? { theme_icons: themeIcons } : {}) },
+    action: { default_popup: 'popup.html', default_icon: icons },
     options_ui: { page: 'options.html', open_in_tab: true }, icons,
     ...(target === 'firefox' ? {
       background: { scripts: ['background.js'] },
@@ -79,10 +79,10 @@ async function browser(target, folder, fixtureOrigin = '') {
     cp('assets/fonts', `${outdir}/fonts`, { recursive: true }),
     cp('src/ui/design.css', `${outdir}/design.css`),
     cp('src/owner-icons', `${outdir}/owner-icons`, { recursive: true }),
-    writeFile(`${outdir}/owner.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>
+    writeFile(`${outdir}/owner.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${metaPolicy}"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>
 `),
     ...(gallery ? [writeFile(`${outdir}/ui-gallery.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="ui/gallery.js"></script></head><body class="owner"><main id="app"></main></body></html>\n`)] : []),
-    ...sizes.flatMap(size => ['', '-light'].map(theme => cp(`assets/${size}${theme}.png`, `${outdir}/icons/${size}${theme}.png`))),
+    ...sizes.map(size => cp(`assets/${size}.png`, `${outdir}/icons/${size}.png`)),
     ...['popup', 'options', 'fill'].map(surface => writeFile(`${outdir}/${surface}.html`,
       `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="panel.js"></script></head><body class="${surface}"><main id="app"></main></body></html>\n`)),
   ]);
