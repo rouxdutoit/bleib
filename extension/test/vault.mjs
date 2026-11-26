@@ -948,7 +948,8 @@ async function idleMemory(browser, suspendWorker = false) {
     await cdp.send('ServiceWorker.stopAllWorkers');
     await cdp.detach();
   }
-  await delay(2500);
+  // Give Chromium time to reclaim the closed document's allocations before sampling.
+  await delay(7500);
   const samples = [];
   for (let count = 0; count < 3; count++) {
     samples.push(await pss(browser));
@@ -1018,6 +1019,7 @@ try {
     const chromium = context.browser().version();
     const result = await warmVault(context, run);
     const active = await idleMemory(context);
+    assert.ok(context.serviceWorkers().some(worker => worker.url().endsWith('/background.js')), 'Budget sample needs the active extension worker');
     const suspended = await idleMemory(context, true);
     await context.close();
     const baseline = await plainMemory(run);
