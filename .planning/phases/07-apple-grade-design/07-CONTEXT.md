@@ -17,3 +17,5 @@ Run AN uses the approved bleib.dev capsule for push buttons across the extension
 Run AP keeps setup through backup and recovery, then opens with a provider import. The tour teaches drafting, reviewing and using imported memories. Provider replies enter review through the person's Copy and Paste or a file choice. Remaining preferences are offered once after the tour. [Run notes](../../../docs/design/ap-onboarding.md).
 
 Run AT keeps the extension-origin passkey RP. Record the virtual-authenticator and Chrome profile-store observations separately, and leave any web RP change for a founder decision after a signed physical-manager check.
+
+Run AU uses native horizontal scrolling with edge fades for the category pills. Keep the popup's provider route in the existing action list and put import review guidance in the sheet subtitle. Measure idle memory as the median of three matched Linux browser runs and keep synthetic Argon2 calibration in a separate process. Production passphrase proofs still use the short-lived proof worker.

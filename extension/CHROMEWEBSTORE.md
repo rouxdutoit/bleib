@@ -32,9 +32,11 @@ Save everyday preferences with Undo and review private details before keeping th
 
 The encrypted wallet, private items, search and receipts stay on the device. The person can send a draft through their AI site and choose where to save their exports. Provider pages can read a detail once it is inserted in their composer. Draft access is opt-in for each site. The draft check runs in the browser. It keeps no detected values in the wallet, receipts, or logs. An explicit exception is remembered as a salted hash for the browser session. Optional folder backups write encrypted copies only to the folder the person chooses. The first disclosure to each AI and sensitive disclosures require a decision. bleib has no analytics or hosted wallet.
 
-Store artwork is the transparent bleib mark in `assets/128.png`. The 96 px art area is centred within the 128 px PNG. Toolbar artwork also includes a light-ink variant. Use the verified AT Settings and draft-warning screenshots, alongside the popup captures. Submission, listing and privacy-policy publication are separate release work. [Chrome Web Store image requirements](https://developer.chrome.com/docs/webstore/images).
+Store artwork is the transparent bleib mark in `assets/128.png`. The 96 px art area is centred within the 128 px PNG. Toolbar artwork also includes a light-ink variant. Use the AU popup, memory list and import review captures, alongside Settings and the draft warning. Submission, listing and privacy-policy publication are separate release work. [Chrome Web Store image requirements](https://developer.chrome.com/docs/webstore/images).
 
 ## Version history
+
+- 0.1.0 work in progress, Run AU. Polish provider access in the popup, scrolling through categories, and the import review title. Reduce working memory used by the extension.
 
 - 0.1.0 work in progress, Run AT. Open backup, privacy and other settings in their own panes. Keep draft warnings compact beside the draft.
 
