@@ -309,6 +309,7 @@ test('Edge listings and artwork meet Partner Center upload limits', async () => 
     const image = await readFile(new URL(file, store));
     assert.equal(image.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', file);
     assert.deepEqual([image.readUInt32BE(16), image.readUInt32BE(20)], [width, height], file);
+    assert.deepEqual([...image.subarray(24, 26)], [8, 2], `${file} should be a 24-bit PNG without alpha`);
   }
 });
 

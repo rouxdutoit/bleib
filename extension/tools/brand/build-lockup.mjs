@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { create } from 'fontkit';
 import { Resvg } from '@resvg/resvg-js';
+import { PNG } from 'pngjs';
 import woff2 from 'wawoff2';
 
 const root = fileURLToPath(new URL('../../..', import.meta.url));
@@ -70,7 +71,8 @@ function art(wide, height) {
   const y = (height - markHeight * factor) / 2;
   const markup = svg(wide, height, `<rect width="${wide}" height="${height}" fill="${inks['-yellow']}"/>` +
     `<g transform="translate(${x} ${y}) scale(${factor})">${lockup}</g>`, inks['']);
-  return new Resvg(markup).render().asPng();
+  const rendered = new Resvg(markup).render();
+  return PNG.sync.write({ width: wide, height, data: rendered.pixels }, { colorType: 2 });
 }
 
 for (const [kind, wide, height] of [['large', 1400, 560], ['small', 440, 280]]) {

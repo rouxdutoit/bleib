@@ -34,6 +34,7 @@
     "esbuild": "0.28.2",
     "fontkit": "2.0.4",
     "playwright": "1.65.1",
+    "pngjs": "7.0.0",
     "typescript": "5.9.3",
     "wawoff2": "2.0.1",
     "web-ext": "10.8.0"
