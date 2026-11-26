@@ -253,7 +253,7 @@ async function lowEndCard(browser, page, end) {
       if (!shadow) return;
       observer.disconnect();
       new MutationObserver(() => {
-        if (shadow.querySelector('aside .share-details')) window.cardLatency = performance.now() - window.lastTyping;
+        if (shadow.querySelector('aside .chat-ask-info .bleib-card-pills')) window.cardLatency = performance.now() - window.lastTyping;
       }).observe(shadow, { childList: true, subtree: true });
     });
     observer.observe(document, { childList: true, subtree: true });

@@ -127,10 +127,10 @@ export async function checkAYRules({ context, origin, output, locale, byName, t 
       const offer = page.locator('aside:not(.chat-tells) > .chat-add');
       await offer.waitFor().catch(error => { throw new Error(`No task suggestions for ${locale} ${site} ${color}`, { cause: error }); });
       await expectComposerAsk(page, 'aside:not(.chat-tells) > .chat-add');
-      if (site === 'claude') assert.equal(await offer.locator('.share-details > li').count(), 2);
-      assert.match(await offer.locator('.share-details').innerText(), detail, `${locale} ${site}`);
-      assert.equal(await byName(page, t('Add', 'Hinzufügen')).or(byName(page, t('Add just this once', 'Einmal hinzufügen'))).count(), 1);
-      if (site !== 'claude') assert.equal(await byName(page, t('Add just this once', 'Einmal hinzufügen')).count(), 1);
+      if (site === 'claude') assert.equal(await offer.locator('.chat-ask-info .bleib-card-pills > li').count(), 2);
+      assert.match(await offer.locator('.chat-ask-info .bleib-card-pills').innerText(), detail, `${locale} ${site}`);
+      assert.equal(await byName(page, t('Add', 'Hinzufügen')).count(), 1);
+      if (site !== 'claude') assert.equal(await offer.getAttribute('data-first-share'), '');
       await page.screenshot({ path: join(output, 'moments', `${locale}-${color}-${site}-1280-task-rule.png`) });
       if (site === 'gemini' && color === 'light') await speedGate(context, page, locale, cases.map(([, draft]) => draft));
     } finally { await page.close(); }

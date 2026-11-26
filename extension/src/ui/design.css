@@ -622,7 +622,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .done .tick path { stroke-dashoffset: 0; }
 @starting-style { .done .tick path { stroke-dashoffset: 1; } }
 .save-footer { justify-content: end; margin-block-start: var(--space-1); }
-.save-exact { overflow-wrap: anywhere; white-space: pre-wrap; }
+.save-exact, .share-exact { overflow-wrap: anywhere; white-space: pre-wrap; }
 .memory-steps { margin: 0; padding-inline-start: var(--space-6); }
 .memory-steps li + li { margin-block-start: var(--space-1); }
 .chat-tells[data-ask-has-priority] { visibility: hidden; }
