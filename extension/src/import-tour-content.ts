@@ -146,6 +146,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     previousState = current.stage;
     if (current.stage === 'sent') {
       review = button(t('Review the answer', 'Antwort ansehen'), async () => { await sendTour('review'); }, true);
+      review.classList.add('soft-disabled');
       review.disabled = page.state === 'chat' && draft(page.editor) === original;
       card(current.returning ? t('Send the import request.', 'Sende die Anfrage zum Import.') :
         t('bleib wrote this for you. Press Send.', 'bleib hat das für dich geschrieben. Drücke auf Senden.'),

@@ -2,7 +2,7 @@ import { memoryCategory, type MemoryCategory } from '../../wallet/src/memory-ass
 import { cleanFact, relevance } from '../../wallet/src/local-memory';
 import { actions, button, element, iconButton } from './ui/elements';
 import { categoryPill, searchField } from './ui/forms';
-import { plusGlyph } from './ui/icons';
+import { downChevron, plusGlyph } from './ui/icons';
 import { emptyState, ownerIcon, rowContent, textPair } from './ui/layout';
 import { contextMenu, menuButton, type MenuEntry } from './ui/menu';
 import { selectionList, splitView } from './ui/split-view';
@@ -51,15 +51,21 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   search.control.setAttribute('aria-keyshortcuts', 'Meta+F Control+F');
   const order = element('div');
   const pillRegion = element('div', '', 'category-pill-region');
+  const previousCategory = iconButton(t('Previous categories', 'Vorherige Kategorien'), downChevron(), () => scrollCategories(-1));
+  previousCategory.classList.add('category-scroll', 'category-previous', 'plain');
+  const nextCategory = iconButton(t('More categories', 'Weitere Kategorien'), downChevron(), () => scrollCategories(1));
+  nextCategory.classList.add('category-scroll', 'category-next', 'plain');
+  const rail = element('div', '', 'category-rail');
   pillRegion.append(pills);
-  filters.append(pillRegion, order);
+  rail.append(previousCategory, pillRegion, nextCategory);
+  filters.append(rail);
   const nudge = localNudge(view, options.nudge);
-  const duplicates = element('div', '', 'memory-nudge');
+  const duplicates = element('div', '', 'duplicate-nudge');
   const reviewDuplicates = button(t('Review duplicate memories', 'Doppelte Erinnerungen prüfen'), options.review);
   reviewDuplicates.classList.add('plain');
   duplicates.append(reviewDuplicates);
   duplicates.hidden = true;
-  const tools = actions(search.root, newButton);
+  const tools = actions(search.root, newButton, order);
   tools.classList.add('memory-column-toolbar');
   const entry = element('div', '', 'memory-composer-host');
   header.append(tools, entry, filters, duplicates, nudge);
@@ -82,7 +88,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       ...sorting.map(([value, label]) => ({ label, checked: sort === value, run: () => { sort = value; rerender(true); } })),
       'separator', { heading: t('Show', 'Anzeigen') },
       ...viewing.map(([value, label]) => ({ label, checked: filter === value, run: () => { filter = value; rerender(true); } })),
-    ], t('Sort and view', 'Sortierung und Ansicht'));
+    ], t('Sort and view', 'Sortierung und Ansicht'), 'form');
     order.replaceChildren(menu.root);
     if (focus) menu.trigger.focus();
   }
@@ -112,11 +118,27 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
 
   function fadePills() {
     const frame = pills.getBoundingClientRect();
-    pillRegion.classList.toggle('has-more-pills', pills.scrollLeft + pills.clientWidth < pills.scrollWidth - 1);
+    const atStart = pills.scrollLeft <= 1;
+    const atEnd = pills.scrollLeft + pills.clientWidth >= pills.scrollWidth - 1;
+    pillRegion.classList.toggle('has-more-pills', !atEnd);
+    previousCategory.disabled = atStart;
+    nextCategory.disabled = atEnd;
+    rail.toggleAttribute('data-overflow', pills.scrollWidth > pills.clientWidth);
+
     for (const item of pills.children) {
       const box = item.getBoundingClientRect();
       item.toggleAttribute('data-partial', box.left < frame.left - 0.5 || box.right > frame.right + 0.5);
     }
+  }
+  function scrollCategories(direction: number) {
+    const frame = pills.getBoundingClientRect();
+    const list = [...pills.children];
+    const pending = (direction > 0 ? list : list.reverse()).find(item => {
+      const bounds = item.getBoundingClientRect();
+      return direction > 0 ? bounds.right > frame.right + 1 : bounds.left < frame.left - 1;
+    });
+    pending?.scrollIntoView({ inline: direction > 0 ? 'start' : 'end', block: 'nearest' });
+    fadePills();
   }
   pills.addEventListener('focusin', event => {
     if (!(event.target instanceof HTMLButtonElement)) return;

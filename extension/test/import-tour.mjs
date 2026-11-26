@@ -224,12 +224,13 @@ async function provider(page, locale, site, first) {
   const reviewAnswer = byName(ai, t('Review the answer', 'Antwort ansehen'));
   assert.equal(await reviewAnswer.isEnabled(), false);
   assert.equal(await ai.locator('aside .chat-card button.primary').count(), 1);
+  assert.equal(await reviewAnswer.evaluate(button => getComputedStyle(button).opacity), '1');
+  await capture(ai, locale, 'ap-prompt-' + site, 'aside .chat-card', 'providers');
   const more = byName(ai, t('More import options', 'Weitere Importoptionen'));
   await more.press('ArrowDown');
   await ai.getByRole('menuitem', { name: t('Get everything', 'Alles mitnehmen') }).waitFor();
   await ai.getByRole('menuitem', { name: t('Skip tour', 'Tour überspringen') }).waitFor();
   await ai.keyboard.press('Escape');
-  await capture(ai, locale, 'ap-prompt-' + site, 'aside .chat-card', 'providers');
   await ai.locator('#provider-send').click();
   const answer = {
     format: 'bleib-import', version: 1, source: site, language: de ? 'de' : 'en',

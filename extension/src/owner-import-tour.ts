@@ -137,7 +137,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
     }, true);
     reply.addEventListener('input', () => { if (reply.value.trim() && primary !== check) changePrimary(check); });
     primary = button(t('Paste answer', 'Antwort einfügen'), async () => {
-      const access = { permissions: ['clipboardRead'] };
+      const access: chrome.permissions.Permissions = { permissions: ['clipboardRead'] };
       const request = !pasteAllowed;
       try {
         if (request && !await chrome.permissions.request(access)) throw new Error('Clipboard access declined');

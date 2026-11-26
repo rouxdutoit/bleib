@@ -81,6 +81,9 @@ async function libraryRepairs(owner, locale, prefix) {
   assert.ok(rows.includes('travel') && rows.includes('food') && rows.includes('work'));
   assert.ok(await rail.evaluate(item => item.scrollWidth > item.clientWidth));
   await ownerPictures(owner, prefix, 'as-pills-start');
+  const next = owner.getByRole('button', { name: de ? 'Weitere Kategorien' : 'More categories', exact: true });
+  await next.click();
+  assert.ok(await rail.evaluate(area => area.scrollLeft > 0));
   await all.press('End');
   assert.equal(await rail.locator('[data-category]').last().evaluate(pill => {
     const box = pill.getBoundingClientRect();
