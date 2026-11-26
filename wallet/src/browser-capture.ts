@@ -5,7 +5,7 @@ export const servings = /^(?:(?:I|We) (?:usually )?cook for (?:one|two|three|fou
 const regularSeatChoice = /^(?:I always (?:book|choose) (?:(?:an?|the) )?(?:aisle|window) seat|Ich (?:buche|wähle) immer einen? (?:Gang|Fenster)platz)[.!]?$/iu;
 const workStyle = /^(?:I prefer (?:brief meeting agendas|short status updates)|Ich bevorzuge (?:kurze Tagesordnungen|kurze Statusberichte))[.!]?$/iu;
 const formatPreference = /^(?:I prefer (?:(?:metric|imperial) units|(?:English|German) (?:replies|answers))|Ich bevorzuge (?:(?:metrische|imperiale) Einheiten|(?:englische|deutsche) Antworten))[.!]?$/iu;
-const ordinaryBrowserPreference = /^(?:I prefer (?:budget hotels|short answers|long answers)|Ich bevorzuge (?:günstige Hotels|kurze Antworten|lange Antworten))[.!]?$/iu;
+const ordinaryBrowserPreference = /^(?:I prefer (?:budget hotels|short answers|long answers)|Ich bevorzuge (?:günstige Hotels|kurze Antworten|lange Antworten)|I (?:like|love|prefer) spicy (?:food|meals)|Ich (?:mag|liebe) (?:scharfes Essen|es scharf))[.!]?$/iu;
 const guidedReplyStyles = /^(?:I prefer (?:detailed answers|answers of moderate length|a (?:casual|neutral|formal) tone in answers)|I write to AIs in (?:English|German|French|Spanish|Italian)|Ich bevorzuge (?:Antworten mittlerer Länge|ausführliche Antworten|einen (?:lockeren|neutralen|förmlichen) Ton in Antworten)|Ich schreibe auf (?:Englisch|Deutsch|Französisch|Spanisch|Italienisch) mit KI)[.!]?$/iu;
 const privateKinds: [Kind, RegExp][] = [
   ['credentials', /\b(?:password|passphrase|api key|access token|recovery code|passwort|kennwort|zugangsdaten)\b/iu],

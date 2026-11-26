@@ -15,17 +15,19 @@ import { browserCredential, browserFactParts, browserReceiptPurpose, browserSite
 
 import { alwaysAddCandidate, alwaysAddLimit, suggestBrowser, revalidateSuggestion } from './browser-suggestions.js';
 import { type LocalPicker, memorySlot, pickerAbstains, templateSlot } from './picker.js';
-import { isSlot } from './slots.js';
+import { isSlot, slotLabels } from './slots.js';
 import { highConfidence, learnChoices, type Observation } from './picker-learning.js';
 
 import { applyGuidedImport, importDetails, planGuidedImport, settleImport, undoImport, type GuidedSelection, type GuidedSource, type ImportUndo, type ProviderDetail } from './provider-import.js';
+
+import { taskAbstains, type TaskPick } from './task-rules.js';
 
 const tenMinutes = 10 * 60 * 1000;
 const grantLifetime = 90 * 24 * 60 * 60 * 1000;
 const maxPendingPerAgent = 20;
 const maxPendingProposals = 256;
 const browserPurpose = 'Insert context into a chat draft';
-type BrowserOffer = { agentId: string; ask: Ask; projection: Preview; observations: Observation[]; expires: number;
+type BrowserOffer = { agentId: string; ask: Ask; projection: Preview; observations: Observation[]; tasks: Map<string, TaskPick>; expires: number;
   approval?: { include: string; id: string; pinned: Set<string> }; removed: Set<number>; automatic: number[]; first: boolean; pinned: Set<string>; privateEntries: Set<string> };
 type BrowserPreview = { agentId: string; ask: Ask; request: string; fingerprint: string; expires: number };
 
@@ -708,7 +710,7 @@ export class WalletCore {
       const now = this.now();
       const picker = this.picker.ready();
       let scores;
-      if (picker && !pickerAbstains(input.request)) {
+      if (picker && !pickerAbstains(input.request) && !taskAbstains(input.request)) {
         try { scores = await picker.needs(input.request, input.language ?? 'en'); }
         catch { this.picker.failed(); }
       }
@@ -716,7 +718,7 @@ export class WalletCore {
       this.startSlotMigration(store);
       const first = Boolean(agent.browserRecipientUnknown) || !this.hasReleasedTo(store, agent.id);
       const automaticEnabled = !first && this.isAutomatic(store, agent, now);
-      const { projection, privateEntries, scored, pinned } = await suggestBrowser(store, ask, now, scores,
+      const { projection, privateEntries, scored, pinned, tasks } = await suggestBrowser(store, ask, now, scores,
         first || automaticEnabled, entry => this.pinFor(entry, agent), input.site);
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' } as const;
       const consent = this.consent(store, agent, ask, projection, now, undefined, true);
@@ -739,7 +741,7 @@ export class WalletCore {
         !privateEntries.has(ref.id) && this.autoCandidate(store, agent, ref.id, observations[index]!, ask.language) ? [index] : []) : [];
       const autoSelection = subsetBrowserProjection(projection, candidates, ask.language, privateEntries);
       const automatic = candidates.length && this.hasAutomaticGrants(store, agent, ask, autoSelection, now) ? candidates : [];
-      const offer: BrowserOffer = { agentId: agent.id, ask, projection, observations, expires: now + tenMinutes,
+      const offer: BrowserOffer = { agentId: agent.id, ask, projection, observations, tasks, expires: now + tenMinutes,
         removed: new Set(), first, pinned, automatic, privateEntries };
       this.#browserOffers.set(ticket, offer);
       const facts = browserFactParts(projection.content);
@@ -832,7 +834,7 @@ export class WalletCore {
       const expected = subsetBrowserProjection(offer.projection, include, offer.ask.language, offer.privateEntries);
       // The rendered projection applies the more protective policy to all details of the same kind.
       expected.sensitiveKinds = expected.releasedKinds.filter(kind => expected.sensitiveKinds.includes(kind));
-      const projection = await revalidateSuggestion(store, offer.ask, expected, now, offer.pinned, input.site);
+      const projection = await revalidateSuggestion(store, offer.ask, expected, now, offer.pinned, input.site, offer.tasks);
       if (!projection?.content || previewKey(projection) !== previewKey(expected)) return { state: 'stale' } as const;
       const ask = offer.ask;
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' } as const;
@@ -871,7 +873,17 @@ export class WalletCore {
 
   private async releaseChoice(store: Store, agent: Agent, ticket: string, offer: BrowserOffer, projection: Preview, consent: Consent,
     include: number[], mode: 'add' | 'once' | 'introduce' | 'automatic', now: number) {
-    const receipt = this.makeReceipt(store, agent, offer.ask, projection, consent.grants, now, store.lastReceipt);
+    const explanations = new Map<string, string[]>();
+    for (const ref of projection.entries) {
+      const task = offer.tasks.get(ref.id);
+      if (!task) continue;
+      const slots = explanations.get(task.label) ?? [];
+      slots.push(slotLabels[task.slot][offer.ask.language ?? 'en']);
+      explanations.set(task.label, slots);
+    }
+    const explanation = [...explanations].map(([label, slots]) => label + ' → ' + slots.join(', ')).join(' · ');
+    const purpose = explanation.length <= 240 ? explanation : explanation.slice(0, 239).trimEnd() + '…';
+    const receipt = this.makeReceipt(store, agent, offer.ask, projection, consent.grants, now, store.lastReceipt, undefined, undefined, purpose);
     const introduced = { destination: agent.destination.value, time: new Date(now).toISOString() };
     await store.commit({ receipts: [receipt], grants: this.usedGrants(consent.grants, projection, now),
       ...(mode === 'introduce' ? { agents: [{ ...agent, introduced }] } : {}),
@@ -1072,7 +1084,7 @@ export class WalletCore {
   }
 
   private makeReceipt(store: Store, agent: Agent, ask: Ask, projection: Preview, grants: Map<Kind, Grant>, now: number,
-    previous: string | null, observed?: ObservedDestination, outboundDigest?: string): Receipt {
+    previous: string | null, observed?: ObservedDestination, outboundDigest?: string, browserWhy?: string): Receipt {
     const grantIds = projection.releasedKinds.map(kind => grants.get(kind)!.id);
     const body: Omit<Receipt, 'hash'> = {
       receipt_id: randomUUID(), time: new Date(now).toISOString(), agent: agent.name, agent_id: agent.id,
@@ -1080,7 +1092,7 @@ export class WalletCore {
       ...(agent.browserSite ? { browser_site: agent.browserSite } : {}),
       provider: observed?.provider ?? agent.destination.provider, model: observed?.model ?? agent.destination.model,
       ...(observed ? { destination_host: new URL(observed.origin).host, outbound_digest: outboundDigest } : {}),
-      purpose: agent.browserSite ? browserReceiptPurpose(agent.browserSite, ask.question, ask.language) : ask.purpose,
+      purpose: agent.browserSite ? browserWhy || browserReceiptPurpose(agent.browserSite, ask.question, ask.language) : ask.purpose,
       kinds: projection.releasedKinds, grant_id: grantIds[0] ?? 'nothing-released',
       not_shared_kinds: kinds.filter(kind => !projection.releasedKinds.includes(kind) &&
         [...store.entries.values()].some(entry => !entry.supersededBy && entry.kind === kind)),

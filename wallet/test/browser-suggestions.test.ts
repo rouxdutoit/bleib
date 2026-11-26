@@ -263,3 +263,19 @@ it('restricts alternative imported preferences to their own provider during prev
   const after = await offer(query, 'gemini');
   expect(after).toMatchObject({ state: 'suggested', pills: [expect.objectContaining({ detail: expect.stringMatching(/short/u) })] });
 });
+
+it('keeps deterministic-only suggestions behind consent and explains only what was released', async () => {
+  scores = [];
+  const first = await offer('Plan a weekend in London.');
+  if (first.state !== 'suggested') throw new Error('Expected trip suggestions.');
+  expect(first.pills).toHaveLength(2);
+  expect(first.automaticIndices).toEqual([]);
+  await expect(pick(first.ticket, [0], 'automatic')).resolves.toMatchObject({ state: 'stale' });
+  expect(await wallet.receipts()).toEqual([]);
+  await expect(pick(first.ticket, [0], 'introduce')).resolves.toMatchObject({ state: 'released' });
+  const [receipt] = await wallet.receipts();
+  expect(receipt?.purpose).toMatch(/^Trip planning → seat on a plane/u);
+  expect(receipt?.purpose).not.toMatch(/food|London/u);
+  const next = await offer('Plan a weekend in London.');
+  expect(next).toMatchObject({ state: 'suggested', first: false, automaticIndices: [] });
+});

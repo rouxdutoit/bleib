@@ -9,6 +9,8 @@ export interface Picker {
 
 const rules: [Slot, RegExp][] = [
   ['travel.seat', /^(?:(?:i prefer|i always (?:choose|book)|ich bevorzuge|ich (?:buche|wähle|nehme) (?:im flieger )?immer) )?(?:an? |einen? )?(?:aisle seats?|window seats?|gangplatz|fensterplatz)$/iu],
+  ['work.role', /^(?:i (?:am|work as) an? |i['’]m an? |ich (?:bin|arbeite als) )(?:product designer|software (?:developer|engineer)|teacher|nurse|accountant|projektmanager(?:in)?|produktdesigner(?:in)?|softwareentwickler(?:in)?|lehrer(?:in)?|pflegefachkraft|buchhalter(?:in)?)$/iu],
+  ['food.cuisine', /^(?:i (?:like|love|prefer) spicy (?:food|meals)|ich (?:mag|liebe) (?:scharfes essen|es scharf))$/iu],
   ['food.diet', /^(?:(?:i am|i['’]m|ich esse|ich bin) (?:a )?)?(?:vegetarian|vegan|vegetarisch|vegetarier(?:in)?|veganer(?:in)?)$/iu],
   ['food.drink', /^(?:i (?:prefer|like) (?:mint|green|black|jasmine) tea|ich (?:bevorzuge|mag) (?:grünen|schwarzen) tee)$/iu],
   ['food.servings', /^(?:(?:i|we) (?:usually )?cook for (?:one|two|three|four|[1-8])|(?:ich koche|wir kochen) (?:meistens |normalerweise )?für (?:eine person|zwei|drei|vier|[1-8]))$/iu],
