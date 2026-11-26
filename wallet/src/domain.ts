@@ -77,6 +77,8 @@ export interface Agent {
   browserSite?: BrowserSite;
   browserCredentialVersion?: 2;
   mcpKey?: string;
+  mcpRuleHook?: true;
+  mcpFileSync?: string;
   browserConsentWithdrawn?: true;
   browserRecipientUnknown?: true;
   memoryChoices?: Partial<Record<MemoryCategory, ChoiceHistory>>;
@@ -162,7 +164,7 @@ export interface Receipt {
 export type ActivityReceipt = Receipt & { insertion?: 'confirmed' | 'unconfirmed' };
 export type ToolReply =
   | { state: 'locked' | 'denied' | 'unavailable' }
-  | { state: 'no_match'; constraints?: string[] }
+  | { state: 'no_match'; constraints?: string[]; ruleOffer?: true }
   | { state: 'ready'; agent: string; destination: string; kinds: readonly Kind[] }
   | { state: 'approval_required'; grant_request_id: string; fresh?: boolean }
   | { state: 'released'; receipt_id: string; content: string; constraints?: string[] }

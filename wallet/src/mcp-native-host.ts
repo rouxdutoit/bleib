@@ -1,7 +1,9 @@
 import { createServer, type Socket } from 'node:net';
+import { homedir } from 'node:os';
 import { endpointId, privateConnector, publishEndpoint, socketPath } from './mcp-endpoint.js';
 import { encodeNativeFrame, NativeFrames } from './native-frames.js';
-import { mcpEnvelope, mcpReply } from './mcp-protocol.js';
+import { mcpEnvelope, mcpReply, nativeRuleUpdate } from './mcp-protocol.js';
+import { syncManagedRuleFile } from './rules-file.js';
 
 const browserReplyTimeout = 12_000;
 const maxPeers = 16;
@@ -12,7 +14,7 @@ function trustedCaller(caller: string, args: string[]) {
     (process.platform === 'win32' ? args.length === 2 && /^--parent-window=\d+$/u.test(args[1]!) : args.length === 1);
 }
 
-export async function serveMcpNativeHost(root: string, caller: string, args: string[]) {
+export async function serveMcpNativeHost(root: string, caller: string, args: string[], home = homedir()) {
   if (!trustedCaller(caller, args)) throw new Error('Invalid browser caller');
   await privateConnector(root);
   const id = endpointId();
@@ -53,9 +55,24 @@ export async function serveMcpNativeHost(root: string, caller: string, args: str
     server.close();
   };
   const parser = new NativeFrames();
+  let updates = Promise.resolve();
+  let connected = true;
+  let writing = 0;
   process.stdin.on('data', bytes => {
     try {
       parser.push(bytes, value => {
+        const control = nativeRuleUpdate.safeParse(value);
+        if (control.success) {
+          if (writing >= 8) return;
+          writing++;
+          const { id, client, content } = control.data;
+          updates = updates.then(async () => {
+            if (!connected) return;
+            const outcome = await syncManagedRuleFile(client, home, content).catch(() => 'failed');
+            if (connected) process.stdout.write(encodeNativeFrame({ type: 'working-rule-file-done', id, outcome }));
+          }).catch(() => {}).finally(() => { writing--; });
+          return;
+        }
         const { request, reply } = value as { request?: string; reply?: unknown };
         const peer = request && pending.get(request);
         if (!peer || !request) return;
@@ -66,6 +83,9 @@ export async function serveMcpNativeHost(root: string, caller: string, args: str
       close();
     }
   });
+  process.stdin.on('end', () => { connected = false; });
+  process.stdin.on('error', () => { connected = false; });
+  process.stdout.on('error', () => { connected = false; });
   process.stdin.on('end', close);
   process.stdin.on('error', close);
   process.stdout.on('error', close);
@@ -75,6 +95,7 @@ export async function serveMcpNativeHost(root: string, caller: string, args: str
       server.listen(path, resolve);
     });
     await publishEndpoint(root, id);
+    process.stdout.write(encodeNativeFrame({ type: 'working-rule-file-ready' }));
   } catch (error) {
     close();
     throw error;

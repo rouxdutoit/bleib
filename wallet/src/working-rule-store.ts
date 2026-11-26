@@ -16,7 +16,7 @@ export async function putWorkingRule(store: JournalStore, text: string, meta: Ru
     x_working_rule: meta }, { id, title, kind, sensitive, updated, created }));
 }
 
-export async function workingRulesFor(store: JournalStore, now: number, target: RuleAudience, projects: string[], limit?: number) {
+export async function workingRulesFor(store: JournalStore, now: number, target: RuleAudience, projects: string[], limit?: number, localFile = false) {
   const latest = new Map<string, { revision: number; edition?: string }>();
   const candidates = [];
   for (const entry of store.entries.values()) {
@@ -31,13 +31,14 @@ export async function workingRulesFor(store: JournalStore, now: number, target: 
     const meta = entry.workingRule;
     if (entry.kind !== workingRulesKind || !meta || entry.supersededBy || entry.ownerOnly || meta.disabled ||
         meta.target !== 'all' && meta.target !== target || meta.project && !projects.includes(ruleScopeKey(meta.project))) continue;
+    if (localFile && (meta.pack || meta.project || entry.sensitive || store.privateKinds.has(workingRulesKind))) continue;
     if (meta.pack) {
       const current = latest.get(packKey(meta));
       if (current?.revision !== meta.pack.revision || current.edition !== meta.pack.edition) continue;
     }
     if (target === 'chat' && (entry.sensitive || store.privateKinds.has(workingRulesKind))) continue;
     const text = (await activeMemory(store, entry, now))?.trim();
-    if (text && (target !== 'chat' || !ruleFlag(text, false))) candidates.push({ text, meta, item: entry });
+    if (text && (!localFile && target !== 'chat' || !ruleFlag(text, false))) candidates.push({ text, meta, item: entry });
   }
   return pickWorkingRules(candidates, target, projects, limit);
 }
@@ -47,8 +48,8 @@ export function packKey(meta: RuleMeta) {
   return JSON.stringify([pack.publisher, pack.name, pack.signer, meta.project && ruleScopeKey(meta.project)]);
 }
 
-export async function projectWorkingRules(store: JournalStore, now: number, projects: string[], target: RuleAudience): Promise<Preview> {
-  const { picked } = await workingRulesFor(store, now, target, projects);
+export async function projectWorkingRules(store: JournalStore, now: number, projects: string[], target: RuleAudience, localFile = false): Promise<Preview> {
+  const { picked } = await workingRulesFor(store, now, target, projects, undefined, localFile);
   return {
     content: picked.map(rule => '- ' + rule.text).join('\n'),
     entries: picked.map(({ item }) => ({ id: item.id, version: item.version })),

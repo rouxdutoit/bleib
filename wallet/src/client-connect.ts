@@ -129,6 +129,14 @@ async function writeConfig(path: string, root: string, digest: string, after: st
   }
 }
 
+export async function updateClientJson(root: string, file: string, update: (settings: Record<string, unknown>) => boolean) {
+  const path = join(root, file);
+  const before = await snapshot(path, root);
+  const settings: unknown = JSON.parse(before.bytes?.toString('utf8') ?? '{}');
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new UserError('Review the existing app settings first.');
+  if (update(settings as Record<string, unknown>)) await writeConfig(path, root, before.digest, JSON.stringify(settings, null, 2) + '\n');
+}
+
 export async function writeExtensionClient(client: McpClient, command: string, args: string[], root = homedir(),
   extensionServer: 'bleib-extension' | 'bleib-edge' = 'bleib-extension') {
   if (client === 'codex') {

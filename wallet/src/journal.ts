@@ -5,6 +5,7 @@ import { canonical, equal, sha256 } from './domain.js';
 import { authenticate, base64url, journalKey, macHex } from './primitives.js';
 import type { Rule } from './policy.js';
 import type { PickerLearning } from './picker-learning.js';
+import type { LearningRecord } from './rule-learning.js';
 import type { Agent, Approval, Entry, Grant, Pairing, Proposal, Receipt, MemoryChange, Kind } from './domain.js';
 
 export interface Change {
@@ -28,6 +29,7 @@ export interface Change {
   reviewShownAt?: number;
   privateKinds?: Kind[];
   pickerLearning?: PickerLearning;
+  ruleLearning?: LearningRecord[];
 }
 export interface Transaction { sequence: number; previous: string | null; change: Change; receiptCheckpoint?: true }
 
@@ -66,6 +68,7 @@ export abstract class JournalStore {
   reviewShownAt = 0;
   privateKinds = new Set<Kind>();
   pickerLearning: PickerLearning = {};
+  ruleLearning: LearningRecord[] = [];
   lastReceipt: string | null = null;
   #proposalEntries = new Map<string, string>();
   #deleted = new Map<string, { entries: Entry[]; expires: number }>();
@@ -104,9 +107,9 @@ export abstract class JournalStore {
     const { entries, receipts, proposals, privateKinds, rules, insertedBrowserReceipts } = parseBackup(await openBackup(this.identity, ciphertext));
     const restored = [];
     for (const { entry, markdown } of entries) {
-      const { sourceId, kind, title, sensitive, ownerOnly, alwaysAdd, slot, captureSlot, supersededBy, category, addedAt, reviewedAt } = entry;
+      const { sourceId, kind, title, sensitive, ownerOnly, alwaysAdd, slot, captureSlot, supersededBy, category, addedAt, reviewedAt, workingRule } = entry;
       restored.push(await this.putEntry({ sourceId, kind, title, sensitive, ownerOnly, alwaysAdd, slot, captureSlot, supersededBy,
-        id: entry.id, version: entry.version, category, addedAt, reviewedAt }, markdown));
+        id: entry.id, version: entry.version, category, addedAt, reviewedAt, workingRule }, markdown));
     }
     await this.commit({ entries: restored, receipts, proposals, privateKinds, rules, insertedBrowserReceipts });
   }
@@ -163,6 +166,7 @@ export abstract class JournalStore {
     for (const event of change.memoryChanges ?? []) this.memoryChanges.set(event.id, event);
     if (change.privateKinds) this.privateKinds = new Set(change.privateKinds);
     if (change.pickerLearning) this.pickerLearning = change.pickerLearning;
+    if (change.ruleLearning) this.ruleLearning = change.ruleLearning;
     if (change.reviewShownAt !== undefined) this.reviewShownAt = change.reviewShownAt;
     for (const id of change.removedProposals ?? []) {
       this.proposals.delete(id);
@@ -218,7 +222,8 @@ export abstract class JournalStore {
       proposals, proposalEntries: [...this.#proposalEntries].filter(([, entryId]) => !remove.has(entryId))
         .map(([proposalId, entryId]) => ({ proposalId, entryId })),
       memoryChanges: [...this.memoryChanges.values()].filter(event => !remove.has(event.entry.id) && !remove.has(event.previous?.id ?? '')),
-      receipts: [...this.receipts.values()], insertedBrowserReceipts: [...this.insertedBrowserReceipts], pickerLearning: this.pickerLearning, reviewShownAt: this.reviewShownAt, privateKinds: [...this.privateKinds],
+      receipts: [...this.receipts.values()], insertedBrowserReceipts: [...this.insertedBrowserReceipts], pickerLearning: this.pickerLearning,
+      ruleLearning: this.ruleLearning, reviewShownAt: this.reviewShownAt, privateKinds: [...this.privateKinds],
     } satisfies Change;
   }
 

@@ -89,6 +89,17 @@ export async function writeRuleFile(path: string, before: Awaited<ReturnType<typ
   }
 }
 
+export async function syncManagedRuleFile(client: CodingClient, home: string, content: string) {
+  if (Buffer.byteLength(content) > 1800) throw new UserError('Use a shorter set of rules.');
+  const file = ruleFilePath(client, await realpath(home));
+  const before = await readRuleFile(file);
+  const original = before?.text ?? '';
+  const updated = replaceRuleBlock(original, content || undefined, !before && client === 'cursor');
+  if (updated === original) return 'unchanged';
+  await writeRuleFile(file, before, updated);
+  return 'written';
+}
+
 function safeLine(text: string) {
   return text.replace(/[\p{Cc}\p{Cf}]/gu, '');
 }

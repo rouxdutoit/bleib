@@ -31,6 +31,7 @@ Usage: bleib [--home <directory>] <command>
                                         Create a one-time pairing code
   connect <client> [--browser chrome|edge|firefox] [--extension-id <id>] [--rotate-key]
                                         Connect an AI app to the browser extension
+                                        Add --learn-rules to install an opt-in prompt hook
                                         Edge requires --extension-id <id>
   connect                               Redeem a pairing code for an agent credential
   sync <client> [--project <path>] [--remove] [--browser chrome|edge|firefox]
@@ -86,7 +87,7 @@ async function main(argv: string[]) {
       home: { type: 'string' }, background: { type: 'boolean' }, 'recovery-kit': { type: 'string' }, 'idle-minutes': { type: 'string' },
       destination: { type: 'string' }, 'browser-profile': { type: 'string' }, 'via-proxy': { type: 'string' }, paired: { type: 'boolean' },
       model: { type: 'string' }, browser: { type: 'string' }, 'extension-id': { type: 'string' }, 'rotate-key': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
-      project: { type: 'string' }, remove: { type: 'boolean' },
+      project: { type: 'string' }, remove: { type: 'boolean' }, 'learn-rules': { type: 'boolean' },
     },
   });
   const [command, first, second] = positionals;
@@ -151,7 +152,7 @@ async function main(argv: string[]) {
     case 'connect': {
       if (first) {
         const code = await installMcp(first, { browser: values.browser, extensionId: values['extension-id'],
-          profile: values['browser-profile'], rotate: values['rotate-key'] });
+          profile: values['browser-profile'], rotate: values['rotate-key'], learnRules: values['learn-rules'] });
         console.log('Open bleib → Settings → AIs → Connect an app and paste this code:\n' + code);
         break;
       }

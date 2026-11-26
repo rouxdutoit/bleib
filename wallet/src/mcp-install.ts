@@ -7,7 +7,8 @@ import { promisify } from 'node:util';
 import { writeExtensionClient } from './client-connect.js';
 import { UserError } from './domain.js';
 import { connectorHome, privateConnector } from './mcp-endpoint.js';
-import { mcpClientSchema, mcpHost, pilotChromeId, type McpBrowser } from './mcp-protocol.js';
+import { codingClient, mcpClientSchema, mcpHost, pilotChromeId, type McpBrowser } from './mcp-protocol.js';
+import { installPromptHook } from './prompt-hooks.js';
 
 const firefoxId = 'bleib@bleib.dev';
 const exec = promisify(execFile);
@@ -60,7 +61,7 @@ async function registerHost(root: string, runtime: string, browser: McpBrowser, 
     name: mcpHost, description: 'Connect bleib to local AI apps', path, type: 'stdio',
     ...(browser === 'firefox' ? { allowed_extensions: [caller] } : { allowed_origins: [caller] }),
   }, null, 2) + '\n';
-  await replaceFile(path, launcher([process.execPath, runtime, 'host', root, caller], windows), 0o700);
+  await replaceFile(path, launcher([process.execPath, runtime, 'host', root, caller, '--managed-home', home], windows), 0o700);
   if (windows) {
     const file = join(root, browser + '.json');
     await replaceFile(file, manifest, 0o600);
@@ -90,11 +91,12 @@ async function connectionKey(path: string, rotate: boolean) {
 }
 
 export async function installMcp(clientInput: string, options: {
-  browser?: string; extensionId?: string; profile?: string; rotate?: boolean;
+  browser?: string; extensionId?: string; profile?: string; rotate?: boolean; learnRules?: boolean;
 } = {}, home = homedir(), connector?: string) {
   const parsed = mcpClientSchema.safeParse(clientInput);
   if (!parsed.success) throw new UserError('Choose claude-desktop, claude-code, codex, cursor or gemini.');
   const client = parsed.data;
+  const hook = options.learnRules ? codingClient.parse(client) : undefined;
   const browser = options.browser ?? 'chrome';
   if (browser !== 'chrome' && browser !== 'edge' && browser !== 'firefox') {
     throw new UserError('Choose Chrome, Edge or Firefox.');
@@ -116,5 +118,6 @@ export async function installMcp(clientInput: string, options: {
   await registerHost(root, runtime, browser, id, home, options.profile);
   await writeExtensionClient(client, process.execPath, [runtime, 'stdio', root, client], home,
     browser === 'edge' ? 'bleib-edge' : undefined);
+  if (hook) await installPromptHook(hook, home, runtime, root);
   return `bleib:${client}:${await connectionKey(join(root, client + '.key'), options.rotate === true)}`;
 }

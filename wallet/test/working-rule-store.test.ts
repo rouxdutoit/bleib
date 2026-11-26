@@ -107,3 +107,42 @@ it('stages reviewed files with secret values redacted and excludes coding rules 
     language: 'en', request: 'Write a reply to this message.' });
   expect(offer).toMatchObject({ state: 'suggested', pills: [{ detail: 'Copy: Use plain words.' }] });
 });
+
+it('learns across sources, asks once and never persists the candidate text before approval', async () => {
+  expect(await wallet.observeMcpRule(key, 'Use human language', 'first')).toEqual({ state: 'denied' });
+  const app = (await wallet.grants()).agents.find(item => item.name === 'Claude Code')!;
+  await wallet.configureMcpRules(app.id, { learn: true, sync: false }, () => true);
+  expect(await wallet.observeBrowserRule('Schreib in natürlicher Sprache', 'chat-one', 'tab-one')).toBeUndefined();
+  expect(await wallet.observeMcpRule(key, 'Use human language', 'other-chat')).toMatchObject({ ruleOffer: true });
+  const offer = (await wallet.pendingRuleOffer())!;
+  expect(await wallet.memoryIndex()).toEqual([]);
+  expect(await wallet.receipts()).toEqual([]);
+  expect(await wallet.decideRuleOffer(offer.ticket, 'some other tab')).toMatchObject({ state: 'stale' });
+  expect(await wallet.decideRuleOffer(offer.ticket, 'popup')).toMatchObject({ state: 'dismissed' });
+  expect(await wallet.observeBrowserRule('Always write in plain language', 'chat-three', 'tab-three')).toBeUndefined();
+  const second = (await wallet.observeBrowserRule('Always avoid bullet points', 'chat-three', 'tab-three'))!;
+  expect(await wallet.decideRuleOffer(second.ticket, 'tab-three', 'Never use bullet points')).toMatchObject({ state: 'saved' });
+  expect(await wallet.decideRuleOffer(second.ticket, 'tab-three', undefined, true)).toMatchObject({ state: 'undone' });
+  expect(await wallet.memoryIndex()).toEqual([]);
+});
+
+it('prepares consented local updates after unlock without scoped, private or team text', async () => {
+  const save = await wallet.saveWorkingRule('Use human language.', { target: 'all' });
+  await wallet.saveWorkingRule('Design: Follow the team width.', { target: 'coding', project });
+  await wallet.saveWorkingRule('Use plain language on example.dev.', { target: 'coding' });
+  expect(await wallet.workingRuleFiles({})).toEqual([]);
+  const app = (await wallet.grants()).agents.find(item => item.name === 'Claude Code')!;
+  await wallet.configureMcpRules(app.id, { learn: false, sync: true }, () => true);
+  const [file] = await wallet.workingRuleFiles({});
+  expect(file).toMatchObject({ name: 'Claude Code', content: '- Use human language.' });
+  expect((await wallet.receipts())[0]).toMatchObject({ working_rules: { tool: 'Claude Code', count: 1 } });
+  const seen = { [app.id]: file!.digest };
+  expect(await wallet.workingRuleFiles(seen)).toEqual([]);
+  await wallet.saveWorkingRule('Write in plain language.', { target: 'all' }, save.id, 1);
+  await wallet.lock();
+  expect(await wallet.workingRuleFiles(seen)).toEqual([]);
+  await wallet.unlock('synthetic working rules wallet');
+  expect((await wallet.workingRuleFiles(seen))[0]).toMatchObject({ content: '- Write in plain language.' });
+  await wallet.markPrivateKinds(['working-rules']);
+  expect((await wallet.workingRuleFiles(seen))[0]).toMatchObject({ content: '' });
+});

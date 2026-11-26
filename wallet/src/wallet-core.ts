@@ -2,6 +2,7 @@ import { byteLength, randomUUID } from './primitives.js';
 import { connectionCode, mcpClients, recipientId } from './mcp-protocol.js';
 import { importRuleRows, parsePersonalRule, ruleFlag, ruleScopeKey, workingRulesKind, type RuleFields, type RuleRow, type RuleScope } from './working-rules.js';
 import { packKey, projectWorkingRules, putWorkingRule, workingConflict } from './working-rule-store.js';
+import { learnInstruction, ruleCandidate, sameInstruction } from './rule-learning.js';
 import { askSchema, kindSchema, proposeSchema } from './request-schema.js';
 import { canonical, credentialPattern, destination, equal, kinds, normalize, secret, sensitiveKind, sha256, UserError } from './domain.js';
 import type { ActivityReceipt, Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, Scope, ToolReply } from './domain.js';
@@ -131,6 +132,8 @@ export class WalletCore {
   #confirmedCaptureUndo = new Map<string, { agentId: string; id: string; expires: number }>();
   #importUndo = new Map<string, ImportUndo>();
   #workingImports = new Map<string, { name: string; rows: RuleRow[]; expires: number; pending: boolean }>();
+  #ruleOffers = new Map<string, { text: string; scope: string; expires: number }>();
+  #ruleUndo = new Map<string, { id: string; scope: string; expires: number }>();
   #tidyUndo = new Map<string, { rows: Entry[]; deleted: Set<string>; reviewedAt: number; expires: number }>();
   #deletionUndo = new Map<string, { entry: Entry; expires: number }>();
   #queue = Promise.resolve();
@@ -221,6 +224,8 @@ export class WalletCore {
     this.#tidyUndo.clear();
     this.#importUndo.clear();
     this.#workingImports.clear();
+    this.#ruleOffers.clear();
+    this.#ruleUndo.clear();
     this.options.onLock?.();
   }
 
@@ -457,7 +462,7 @@ export class WalletCore {
     });
   }
 
-  connectMcp(code: string, authorize: OwnerGuard) {
+  connectMcp(code: string, authorize: OwnerGuard, options?: { learn?: boolean; sync?: boolean }) {
     const [, client, key] = connectionCode.parse(code);
     const name = mcpClients[client];
     return this.owner(async store => {
@@ -467,7 +472,9 @@ export class WalletCore {
       const ids = new Set(replaced.map(agent => agent.id));
       await store.commit({
         agents: [...replaced.map(agent => ({ ...agent, mcpKey: undefined, revoked: true })),
-          { id: randomUUID(), name, destination: destination(`third-party:${name}`), credentialHash: hash, revoked: false, mcpKey: key }],
+          { id: randomUUID(), name, destination: destination(`third-party:${name}`), credentialHash: hash, revoked: false, mcpKey: key,
+            ...(client !== 'claude-desktop' && options?.learn && { mcpRuleHook: true as const }),
+            ...(client !== 'claude-desktop' && options?.sync && { mcpFileSync: new Date(this.now()).toISOString() }) }],
         approvals: [...store.approvals.values()].filter(item => ids.has(item.agentId) && !item.decided)
           .map(item => ({ ...item, decided: true })),
       });
@@ -482,6 +489,15 @@ export class WalletCore {
         }
       }
     });
+  }
+
+  configureMcpRules(id: string, options: { learn: boolean; sync: boolean }, authorize: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const agent = store.agents.get(id);
+      if (!agent?.mcpKey || agent.revoked || agent.name === mcpClients['claude-desktop']) throw new UserError('Connect a coding tool first.');
+      await store.commit({ agents: [{ ...agent, mcpRuleHook: options.learn ? true : undefined,
+        mcpFileSync: options.sync ? agent.mcpFileSync ?? new Date(now).toISOString() : undefined }] });
+    }, authorize);
   }
 
   private withAgent<T>(credential: string, action: (state: Store, agent: Agent) => Promise<T> | T, site?: BrowserSite) {
@@ -500,6 +516,81 @@ export class WalletCore {
     return this.withAgent<ToolReply>(credential, (_state, agent) => ({
       state: 'ready', agent: agent.name, destination: agent.destination.value, kinds,
     }));
+  }
+
+  private async noticeRule(store: Store, draft: string, session: string, scope: string) {
+    if (store.privateKinds.has(workingRulesKind)) return;
+    const candidate = ruleCandidate(draft);
+    if (!candidate) return;
+    const now = this.now();
+    const learning = learnInstruction(store.ruleLearning, candidate, store.projectionProof('working rule session', session), now, randomUUID);
+    if (!learning) return;
+    await store.commit({ ruleLearning: learning.rows });
+    if (!learning.offered) return;
+    for (const entry of store.entries.values()) {
+      if (!entry.workingRule || entry.workingRule.disabled || entry.workingRule.project || entry.supersededBy) continue;
+      const saved = ruleCandidate(splitMarkdown(await store.readEntry(entry)).body.trim());
+      if (saved && sameInstruction(saved, candidate)) return;
+    }
+    this.pruneRuleOffers(now);
+    const ticket = randomUUID();
+    if (this.#ruleOffers.size >= 8) this.#ruleOffers.delete(this.#ruleOffers.keys().next().value!);
+    this.#ruleOffers.set(ticket, { text: candidate.text, scope, expires: now + tenMinutes });
+    return { ticket, text: candidate.text };
+  }
+
+  private pruneRuleOffers(now: number) {
+    for (const [id, offer] of this.#ruleOffers) if (offer.expires <= now) this.#ruleOffers.delete(id);
+    for (const [id, undo] of this.#ruleUndo) if (undo.expires <= now) this.#ruleUndo.delete(id);
+  }
+
+  observeBrowserRule(draft: string, session: string, scope: string) {
+    return this.serial(() => this.#state && this.noticeRule(this.#state, draft, session, scope));
+  }
+
+  observeMcpRule(credential: string, draft: string, session: string) {
+    return this.withAgent<ToolReply>(credential, async (store, agent) => {
+      if (!agent.mcpRuleHook) return { state: 'denied' };
+      const offered = await this.noticeRule(store, draft, agent.id + ':' + session, 'popup');
+      return { state: 'no_match', ...(offered && { ruleOffer: true }) };
+    });
+  }
+
+  pendingRuleOffer() {
+    return this.serial(() => {
+      this.pruneRuleOffers(this.now());
+      const offer = [...this.#ruleOffers].find(([, item]) => item.scope === 'popup');
+      return this.#state && offer ? { ticket: offer[0], text: offer[1].text } : undefined;
+    });
+  }
+
+  decideRuleOffer(ticket: string, scope: string, edited?: string, undo = false) {
+    return this.serial(async () => {
+      const store = this.#state;
+      const now = this.now();
+      this.pruneRuleOffers(now);
+      if (!store) return { state: 'locked' };
+      if (undo) {
+        const saved = this.#ruleUndo.get(ticket);
+        if (!saved || saved.scope !== scope || store.entries.get(saved.id)?.version !== 1) return { state: 'stale' };
+        await store.commit({ deletions: [{ id: saved.id, expires: now }] });
+        this.#ruleUndo.delete(ticket);
+        return { state: 'undone' };
+      }
+      if (this.#ruleOffers.get(ticket)?.scope !== scope) return { state: 'stale' };
+      if (edited === undefined) {
+        this.#ruleOffers.delete(ticket);
+        return { state: 'dismissed' };
+      }
+      const candidate = ruleCandidate(edited);
+      if (!candidate || store.privateKinds.has(workingRulesKind)) return { state: 'invalid' };
+      const entry = await putWorkingRule(store, candidate.text, { target: 'all' }, now);
+      await store.commit({ entries: [entry] });
+      this.#ruleOffers.delete(ticket);
+      if (this.#ruleUndo.size >= 8) this.#ruleUndo.delete(this.#ruleUndo.keys().next().value!);
+      this.#ruleUndo.set(ticket, { id: entry.id, scope, expires: now + tenMinutes });
+      return { state: 'saved', text: candidate.text, id: entry.id, version: entry.version };
+    });
   }
 
   ask(credential: string, input: Ask, mcpSession?: string) {
@@ -543,6 +634,39 @@ export class WalletCore {
     if (scope.mode === 'remove') return Promise.resolve({ content: 'Remove the bleib block from the local rules file.',
       entries: [], releasedKinds: [workingRulesKind], sensitiveKinds: [] });
     return projectWorkingRules(store, now, scope.projects, agent.name === mcpClients['claude-desktop'] ? 'desktop' : 'coding');
+  }
+
+  workingRuleFiles(seen: Readonly<Record<string, string>>) {
+    return this.serial(async () => {
+      const store = this.#state;
+      if (!store) return [];
+      const now = this.now();
+      const eligible = [...store.agents.values()].filter(agent => !agent.revoked && agent.mcpKey && agent.mcpFileSync);
+      if (!eligible.length) return [];
+      const projection = await projectWorkingRules(store, now, [], 'coding', true);
+      const updates = [];
+      for (const agent of eligible) {
+        const client = Object.entries(mcpClients).find(([, name]) => name === agent.name)?.[0];
+        if (!client || client === 'claude-desktop') continue;
+        const ask: Ask = { purpose: 'Update the local working rules file', kinds: [workingRulesKind] };
+        const allowed = !projection.sensitiveKinds.length && !blocked(store.rules.values(), agent, ask);
+        const content = allowed ? projection.content : '';
+        const digest = sha256(content);
+        if (seen[agent.id] === digest) continue;
+        if (content) {
+          const id = 'working-file:' + agent.id;
+          const priorGrant = store.grants.get(id);
+          if (priorGrant?.revoked && Date.parse(priorGrant.decidedAt ?? '') >= Date.parse(agent.mcpFileSync ?? '')) continue;
+          const grant: Grant = { ...scopeFor(agent, workingRulesKind, ask.purpose), id,
+            duration: 'automatic', sensitive: false, lastUsed: now, decidedAt: agent.mcpFileSync, revoked: false };
+          const receipt = this.makeReceipt(store, agent, ask, projection, new Map([[workingRulesKind, grant]]), now, store.lastReceipt,
+            undefined, undefined, undefined, undefined, { tool: agent.name, count: projection.entries.length });
+          await store.commit({ grants: [grant], receipts: [receipt] });
+        }
+        updates.push({ client, id: agent.id, name: agent.name, digest, content });
+      }
+      return this.live() ? updates : [];
+    });
   }
 
   mcpWorkingRules(credential: string, input: NonNullable<Approval['workingRules']> & { operation?: string }, generation: string) {
@@ -1968,6 +2092,7 @@ export class WalletCore {
         (grant.duration !== 'once' || (grant.consumePreview?.expires ?? 0) > now));
       const agents = [...store.agents.values()].filter(agent => !agent.revoked).map(agent => ({
         id: agent.id, name: agent.name, destination: agent.destination, browserSite: agent.browserSite, mcp: Boolean(agent.mcpKey),
+        mcpRuleHook: Boolean(agent.mcpRuleHook), mcpFileSync: Boolean(agent.mcpFileSync),
         automatic: this.isAutomatic(store, agent, now) || grants.some(grant =>
           !agent.browserSite && grant.agentId === agent.id && grant.destination === agent.destination.value && grant.duration === 'always' &&
           !grant.sensitive && !sensitiveKind(grant.kind) && !store.privateKinds.has(grant.kind)),

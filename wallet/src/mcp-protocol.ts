@@ -2,6 +2,7 @@ import * as z from 'zod';
 import { askSchema, proposeSchema } from './request-schema.js';
 import { base64url, sha256 } from './primitives.js';
 import { ruleFileLimit, ruleScope } from './working-rules.js';
+import { learningDraftLimit } from './rule-learning.js';
 
 export const mcpHost = 'dev.bleib.mcp';
 export const pilotChromeId = 'nnipflgljfkimiemoooapbdcldpidiep';
@@ -29,8 +30,17 @@ export const mcpRequest = z.discriminatedUnion('action', [
     projects: z.array(z.string().regex(/^[0-9a-f]{64}$/u)).max(4), project: z.string().max(100).regex(/^[^\p{Cc}\p{Cf}<>]*$/u).optional(),
     operation: z.uuid().optional() }),
   z.strictObject({ action: z.literal('working-rules-import'), name: z.string().max(120), text: z.string().max(ruleFileLimit), project: ruleScope.optional() }),
+  z.strictObject({ action: z.literal('working-rule-observation'), draft: z.string().min(1).max(learningDraftLimit), session: z.string().regex(/^[a-f0-9]{64}$/u) }),
 ]);
 export type McpRequest = z.infer<typeof mcpRequest>;
+
+const updateId = z.uuid();
+export const nativeRuleUpdate = z.strictObject({ type: z.literal('working-rule-file'), id: updateId,
+  client: codingClient, content: z.string().max(1800) });
+export const nativeRuleStatus = z.union([
+  z.strictObject({ type: z.literal('working-rule-file-ready') }),
+  z.strictObject({ type: z.literal('working-rule-file-done'), id: updateId, outcome: z.enum(['written', 'unchanged', 'failed']) }),
+]);
 
 const nonceSchema = z.base64url().length(16);
 const digest = z.string().regex(/^[0-9a-f]{64}$/u);
