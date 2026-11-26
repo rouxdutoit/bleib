@@ -28,7 +28,9 @@ export async function checkOwnerDesign(surface) {
       if (frame.querySelector(':scope > header') || frame.querySelector('.owner-toolbar')) problem(frame, 'repeats the window header');
       if (box && innerWidth >= 720 && (!same(box.top, 0) || !same(box.bottom, innerHeight))) problem(sidebar, 'sidebar does not fill the window');
       if (!sidebar?.querySelector('.sidebar-lock')) problem(frame, 'needs Lock in the sidebar');
-      const centers = find('.memory-column-toolbar :is(input, button)').filter(node => !node.matches('.search-clear')).map(node => {
+      const toolbarControls = find('.memory-column-toolbar :is(input, button)').filter(node =>
+        !node.matches('.search-clear') && !node.closest('[role="menu"]'));
+      const centers = toolbarControls.map(node => {
         const { top, height } = node.getBoundingClientRect();
         return top + height / 2;
       });
