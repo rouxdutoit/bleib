@@ -1,9 +1,11 @@
+import { appApproval, connectApp } from './mcp-view';
 import { siteAccessView } from './site-access-view';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
 import type { VaultStatus } from './vault-onboarding';
 import type { Approval, Destination, Entry, Kind } from '../../wallet/src/domain';
 import type { BrowserConnections } from '../../wallet/src/browser-connections';
 import type { Wallet } from '../../wallet/src/wallet';
+import { bleibCard } from './ui/bleib-card';
 import { actions, button, element } from './ui/elements';
 import { kindLabels } from './owner-copy';
 import { dialog, doneAction, kindLabel, kindPill, kindSymbol, paginate,
@@ -59,6 +61,8 @@ function approvalTitle(view: OwnerView, item: Approval) {
 
 export function approvalCard(view: OwnerView, item: Approval, vault?: VaultStatus) {
   const { copy } = view;
+  if (item.mcp) return bleibCard(copy.share(item.agentName),
+    actions(button(copy.show, () => appApproval(view, item, vault), true)));
   const card = section(approvalTitle(view, item), element('p', item.ownerTask ?? item.ask.purpose, 'request-purpose'),
     element('p', item.sensitiveKinds.length ? copy.sharingPrivacy : copy.firstShare, 'secondary'),
     actions(button(copy.show, () => approvalDialog(view, item, vault), true)));
@@ -68,6 +72,7 @@ export function approvalCard(view: OwnerView, item: Approval, vault?: VaultStatu
 }
 
 function approvalDialog(view: OwnerView, item: Approval, vault?: VaultStatus) {
+  if (item.mcp) return appApproval(view, item, vault);
   const { copy } = view;
   const isPrivate = item.sensitiveKinds.length > 0;
   const shell = dialog(view, approvalTitle(view, item), modal => {
@@ -166,7 +171,9 @@ export async function ais(view: OwnerView) {
   const rows = element('div', '', 'group-rows');
   rows.append(...agents.map(ai => AI(view, ai, ai.browserSite !== undefined && paused.has(ai.browserSite))));
   if (!agents.length) rows.append(rowContent(element('div'), ownerIcon('smart_toy'), textPair(copy.noAIs)));
-  stage.append(rowList(copy.connectedAIs, rows));
+  const connected = rowList(copy.connectedAIs, rows);
+  if (!desktop) connected.append(actions(connectApp(view)));
+  stage.append(connected);
   if (!desktop && !FIXTURE_ORIGIN) stage.append(siteAccessView(view.language));
   if (grants.length) {
     const permission = button(copy.accessDecisions, () => {

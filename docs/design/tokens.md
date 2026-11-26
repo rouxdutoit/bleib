@@ -104,7 +104,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--removable-inset` | `calc(var(--target-accessory) + var(--space-1))` |
 | `--field-inset` | `var(--space-3)` |
 | `--field-block-inset` | `var(--space-1)` |
-| `--symbol-size` | `1em` |
+| `--symbol-size` | `1em`, `calc(var(--space-8) * 80 / 90)` |
 | `--disclosure-open-angle` | `135deg` |
 | `--disclosure-angle` | `45deg` |
 | `--reading-length` | `67ch` |

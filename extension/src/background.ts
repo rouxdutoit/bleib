@@ -1,3 +1,4 @@
+import { McpBridge } from './mcp-bridge';
 import { draftExceptions, draftExceptionsKey } from './draft-exceptions';
 import { isBackupAlarm, scheduledBackup, startBackupAlarm } from './folder-backup';
 import { browserCommand } from '../../wallet/src/browser-memory';
@@ -26,6 +27,7 @@ type Target = ChatScope & { tab: number; site: Site; container?: string; documen
 type Ticket = { key: string; expires: number; draft?: string; afterAutomatic?: string; approval?: string; receipt?: true };
 const tickets = new Map<string, Ticket>();
 let releaseGeneration = 0;
+const mcp = new McpBridge(vault, serialize, () => releaseGeneration);
 
 const targetKey = ({ tab, href, document, recipient, documentId, container }: Target) =>
   JSON.stringify([tab, href, document, recipient, documentId, container]);
@@ -353,8 +355,24 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if ((panel || ownerTab) && message.action === 'consent-status') {
     return reply(await syncProviderScripts() ? 'consent_granted' : 'consent_required');
   }
-  if (ownerTab) return withProofDerivation(FIREFOX ? deriveInWorker : derive,
-    () => owner.handle(message, `${sender.tab!.id}:${sender.documentId ?? ''}`));
+  if ((panel || ownerTab) && message.action === 'mcp-pending') return { state: 'ready', value: await mcp.pending() };
+  if ((panel || ownerTab) && message.action === 'mcp-open') {
+    const item = (await mcp.pending()).find(request => request.id === message.id);
+    return item ? openWallet('approvals', item.id) : reply('invalid');
+  }
+  if (ownerTab && message.action === 'mcp-connect') {
+    const result = await mcp.pair(message.code);
+    await mcp.refresh().catch(() => {});
+    return result;
+  }
+  if (ownerTab) {
+    const result = await withProofDerivation(FIREFOX ? deriveInWorker : derive,
+      () => owner.handle(message, `${sender.tab!.id}:${sender.documentId ?? ''}`));
+    const command = message.command as { action?: string } | undefined;
+    if (result.state === 'owner_ok' && message.action === 'owner' &&
+        ['approve', 'revoke', 'lock', 'delete-all'].includes(command?.action ?? '')) await mcp.refresh().catch(() => {});
+    return result;
+  }
   if (panel && !options && ['popup-search', 'popup-memory'].includes(String(message.action))) return popupMemory(message);
   if (panel && FIXTURE_ORIGIN && !['wallet', 'access', 'import-start', 'setup-status'].includes(String(message.action)) &&
       await providerTextAccess() !== 'allowed') return reply('consent_required');
@@ -380,17 +398,21 @@ function interruptRelease(message: Record<string, unknown>, sender: chrome.runti
     return storage.set({ [`muted:${message.site}`]: true });
   }
   const command = message.command as { action?: string } | undefined;
-  if (owns && (message.action === 'vault-delete-all' ||
-      message.action === 'owner' && ['lock', 'delete-all'].includes(command?.action ?? ''))) releaseGeneration++;
+  if (owns && (['vault-delete-all', 'mcp-connect'].includes(String(message.action)) ||
+      message.action === 'owner' && ['lock', 'delete-all', 'revoke'].includes(command?.action ?? ''))) releaseGeneration++;
 }
 
 // Serialize lifecycle changes with routed wallet actions. Content messages never refresh unlock.
 let queue = Promise.resolve();
+function serialize<T>(task: () => Promise<T>) {
+  const run = queue.then(task);
+  queue = run.then(() => {}, () => {});
+  return run;
+}
+
 function dispatch(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, derive?: DeriveKey) {
   const interrupted = interruptRelease(message, sender);
-  const run = queue.then(async () => { await interrupted; return routeMessage(message, sender, derive); });
-  queue = run.then(() => {}, () => {});
-  return run.catch(error => {
+  return serialize(async () => { await interrupted; return routeMessage(message, sender, derive); }).catch(error => {
     const known = error instanceof UserError && /^[a-z_]+$/.test(error.message);
     return reply(known ? error.message : error instanceof UserError ? 'request_failed' : 'unavailable');
   });
@@ -473,9 +495,21 @@ chrome.commands.onCommand.addListener((command, tab) => {
 
 if (!FIREFOX) chrome.alarms?.onAlarm.addListener(({ name }) => {
   if (isBackupAlarm(name)) queue = queue.then(() => scheduledBackup(vault)).catch(() => {});
+  else void serialize(() => mcp.alarm(name)).catch(() => {});
 });
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'session' && changes.vaultUnlock?.oldValue && !changes.vaultUnlock.newValue) {
+    void serialize(() => mcp.refresh()).catch(() => {});
+  }
+});
+void mcp.start().catch(() => {});
 
-chrome.permissions.onRemoved.addListener(({ origins }) => {
+chrome.permissions.onRemoved.addListener(({ origins, permissions }) => {
+  if (permissions?.includes('nativeMessaging')) {
+    releaseGeneration++;
+    mcp.stop();
+    void serialize(() => mcp.refresh()).catch(() => {});
+  }
   const affected = sites.filter(site => origins?.includes(sitePattern(site)));
   if (!affected.length) return;
   releaseGeneration++;
@@ -484,7 +518,8 @@ chrome.permissions.onRemoved.addListener(({ origins }) => {
   const changed = storage.set(scopes);
   queue = queue.then(async () => { await changed; await providerPermissionsChanged(); }).catch(() => {});
 });
-chrome.permissions.onAdded.addListener(({ origins }) => {
+chrome.permissions.onAdded.addListener(({ origins, permissions }) => {
+  if (permissions?.includes('nativeMessaging')) void mcp.start().catch(() => {});
   if (!sites.some(site => origins?.includes(sitePattern(site)))) return;
   queue = queue.then(async () => {
     const pending = (await memoryStorage.get(popupSiteKey))[popupSiteKey] as PendingSiteRequest | undefined;

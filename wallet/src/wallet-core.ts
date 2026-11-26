@@ -463,7 +463,6 @@ export class WalletCore {
         approvals: [...store.approvals.values()].filter(item => ids.has(item.agentId) && !item.decided)
           .map(item => ({ ...item, decided: true })),
       });
-      return name;
     }, authorize);
   }
 

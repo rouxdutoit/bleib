@@ -17,7 +17,8 @@ export const connectionCode = z.string().max(80).transform(text => text.trim().s
 
 export const mcpRequest = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('status') }),
-  z.strictObject({ action: z.literal('ask'), input: askSchema.refine(input => new Set(input.kinds).size <= 2) }),
+  z.strictObject({ action: z.literal('ask'), input: askSchema.refine(input => new Set(input.kinds).size <= 2 &&
+    !/[\p{Cc}\p{Cf}]/u.test(input.question ?? '')) }),
   z.strictObject({ action: z.literal('propose'), input: proposeSchema }),
 ]);
 export type McpRequest = z.infer<typeof mcpRequest>;

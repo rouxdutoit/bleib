@@ -2,6 +2,7 @@ import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import { resolve } from 'node:path';
 
+const pilotKey = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvk1UV4HSYJXG4/toBXBfPUtdlb9HuGMpF5cSLZjM0y88gsi2szr+g7xpdGUZfnjHvCb05ysBbSKT1g88p9pDaB4DZBmP0Yl4FIODsDPDMJiLZWdm5GIODb3NVIi19GtI2tKMjQcS81oXAbUNVZwAnLvc0L99hK2shXJlD6/qymyk+niU5JawYu7DvUuvoah172Sq8mPsX5u34rdV38RFQ5cIVwikstZlv9sMEYaNHRsu7g606mVEp5D8VuRIg8VBvKWYE0Z0UEneJ40i8I9NH4q0/f5LjLBBYN/W1gwruxVo9tFj/asNewRAsTNY25GDZ2zXCTEvN9LJb9d83jNR8QIDAQAB';
 const sites = ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*'];
 const sizes = [16, 19, 32, 38, 48, 96, 128];
 const icons = Object.fromEntries(sizes.map(size => [size, `icons/${size}.png`]));
@@ -23,7 +24,8 @@ async function browser(target, folder, fixtureOrigin = '') {
     default_locale: 'en',
     description: '__MSG_extensionDescription__',
     permissions: ['storage', 'scripting', 'unlimitedStorage', 'downloads', ...(target === 'chrome' ? ['alarms'] : [])], ...(fixtureOrigin ? { host_permissions: matches } : { optional_host_permissions: matches }),
-    ...(target === 'chrome' ? { optional_permissions: ['clipboardRead'] } : {}),
+    optional_permissions: ['nativeMessaging', ...(target === 'chrome' ? ['clipboardRead'] : [])],
+    ...(target === 'chrome' && process.env.BLEIB_MCP_PILOT === '1' ? { key: pilotKey } : {}),
     incognito: 'not_allowed',
     content_security_policy: { extension_pages: policy },
     commands: { 'add-details': { suggested_key: { default: 'Alt+Shift+U' }, description: '__MSG_addDetails__' } },

@@ -58,7 +58,8 @@ function createMcp(ops: AgentOperations, extension = false) {
     description: 'Call first to check wallet availability and your connection.',
   }, async () => format(await safe(ops.status)));
   server.registerTool('bleib_context_request', {
-    description: 'Ask for brief matching excerpts. State the specific purpose. If a proxy reference is returned, preserve it as tool-result text.',
+    description: extension ? 'Ask for one or two kinds of matching details for a specific task.'
+      : 'Ask for brief matching excerpts. State the specific purpose. If a proxy reference is returned, preserve it as tool-result text.',
     inputSchema: askSchema,
   }, async (input, extra) => {
     const result = await safe(() => ops.ask(input));

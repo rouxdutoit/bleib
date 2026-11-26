@@ -867,6 +867,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   border-radius: var(--radius-panel); background: var(--card); color: var(--ink); box-shadow: var(--shadow);
 }
 .owner dialog::backdrop { background: var(--backdrop); }
+.mcp-approval:modal { overscroll-behavior: contain; }
+.mcp-approval::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .owner dialog:not(.chat-sheet) .card { padding: var(--space-6); border: 0; }
 .owner dialog.chat-sheet {
   inline-size: min(calc(100vw - 2 * var(--space-3)), var(--chat-window-width));
@@ -1390,6 +1392,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   background: var(--card); border-block-end: var(--rule) solid var(--line);
 }
 .owner-toolbar .detail-heading { min-inline-size: 0; }
+.owner-toolbar > .mcp-ask,
 .owner-toolbar > .menu-anchor:last-child { margin-inline-start: auto; }
 .owner .review-split {
   min-block-size: min(var(--dialog-max-height), calc(100dvh - var(--toolbar-height) - 2 * var(--panel-inset)));
@@ -1458,7 +1461,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
     padding-inline: var(--window-gutter);
     margin-block-end: calc(var(--panel-inset) - var(--section-gap));
   }
-  .owner-window > .workspace > .compact-owner-toolbar { display: none; }
+  .owner-window > .workspace > .compact-owner-toolbar:not(:has(.mcp-ask:not([hidden]))) { display: none; }
 }
 @media (max-width: 44.999em) {
   .owner #app.owner-window { inline-size: 100%; padding: 0; }

@@ -269,6 +269,8 @@ export class VaultOwner {
     if (!wallet) return reply('owner_locked');
     if ((cmd.action === 'guided-import-preview' || cmd.action === 'guided-import-save') &&
         !(await this.vault.recovery())?.ready) return reply('backup_required');
+    if (cmd.action === 'approve' && cmd.choice === 'always' &&
+        !(await wallet.approvals()).some(item => item.id === cmd.id && item.mcp)) return reply('denied');
     if (cmd.action === 'approve' && !cmd.passphrase && cmd.choice !== 'no') {
       const root = await this.root();
       if (!root.wrappers.passphrase) {

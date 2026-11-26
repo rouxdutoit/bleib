@@ -235,7 +235,7 @@ test('quiet filling preserves a multiline draft and Undo refuses to overwrite la
   assert.equal(editor.value, original);
 });
 
-test('both production manifests use only the three site grants and bundled code', async () => {
+test('production manifests keep the three site grants and optional native messaging', async () => {
   const proofSignature = (await readFile(new URL('../node_modules/argon2-browser/dist/argon2-simd.wasm', import.meta.url)))
     .subarray(0, 48).toString('base64');
   for (const browser of ['chrome', 'firefox']) {
@@ -244,7 +244,7 @@ test('both production manifests use only the three site grants and bundled code'
     assert.deepEqual(manifest.optional_host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
     assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', ...(browser === 'chrome' ? ['alarms'] : [])]);
     assert.equal(manifest.description, '__MSG_extensionDescription__');
-    assert.deepEqual(manifest.optional_permissions, browser === 'chrome' ? ['clipboardRead'] : undefined);
+    assert.deepEqual(manifest.optional_permissions, ['nativeMessaging', ...(browser === 'chrome' ? ['clipboardRead'] : [])]);
     assert.equal(manifest.content_scripts, undefined);
     assert.equal(manifest.commands['add-details'].suggested_key.default, 'Alt+Shift+U');
     assert.equal(manifest.commands['add-details'].description, '__MSG_addDetails__');
@@ -265,9 +265,12 @@ test('both production manifests use only the three site grants and bundled code'
     assert.doesNotMatch(manifest.content_security_policy.extension_pages, /'unsafe-eval'/);
     const content = await readFile(new URL(`../dist/${browser}/content.js`, import.meta.url), 'utf8');
     assert.match(content, /mode:\s*["']closed["']/u);
+    assert.doesNotMatch(content, /sendNativeMessage|connectNative/);
     for (const file of ['background.js', 'owner.js', 'panel.js']) {
       const bundle = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url), 'utf8');
-      assert.doesNotMatch(bundle, /sendNativeMessage|connectNative|bleibOwnerReply/);
+      assert.doesNotMatch(bundle, /sendNativeMessage|bleibOwnerReply/);
+      if (file === 'background.js') assert.match(bundle, /connectNative/);
+      else assert.doesNotMatch(bundle, /connectNative/);
       assert.doesNotMatch(bundle, /bleibFixtureOwner/);
       assert.ok(!bundle.includes(proofSignature), `Only the proof worker should include Argon2 in ${file}`);
     }
