@@ -274,6 +274,13 @@ async function settings(message: Record<string, unknown>, options: boolean): Pro
     case 'status': return reply((await vault.ready()) ? 'ready' : 'locked');
     case 'wallet': return openWallet();
     case 'access': return openWallet('ais');
+    case 'owner-settings': return openWallet('settings');
+    case 'popup-site': {
+      if (options) return reply('denied');
+      const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      const site = active?.url && destination(active.url)?.site;
+      return site ? { state: 'ready', site } : reply('quiet');
+    }
     case 'provider-prepare': {
       const site = message.site as Site;
       if (options || !sites.includes(site)) return reply('denied');

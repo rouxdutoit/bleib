@@ -3,9 +3,10 @@ import { watchToolbarAppearance } from './toolbar-appearance';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { field, input, searchField } from './ui/forms';
 import { mark } from './ui/icons';
-import { ownerIcon, panel as card, status } from './ui/layout';
+import { notification, ownerIcon, panel as card, rowContent, status, textPair } from './ui/layout';
+import { duration } from './ui/position';
 import { copy, language, statusText } from './copy';
-import { actions, button, buttonIconLabel, buttonLabel, element } from './ui/elements';
+import { actions, button, buttonLabel, element } from './ui/elements';
 import { send } from './messages';
 import { memoryGuide } from './memory-guide';
 import { providers, sites, type Site } from './providers';
@@ -31,22 +32,30 @@ function memorySearch(output: HTMLElement) {
   root.append(search.root, results);
   let revision = 0;
   let timer: ReturnType<typeof setTimeout>;
+  let loading: ReturnType<typeof setTimeout>;
   let matches: { id: string; title: string }[] = [];
   const copyMemory = async ({ id }: { id: string }) => {
+    const version = revision;
     const result = await send({ action: 'popup-memory', id });
+    if (version !== revision || !root.isConnected) return;
     try {
       if (result.state !== 'owner_ok' || typeof result.value !== 'string') throw new Error();
       await navigator.clipboard.writeText(result.value);
-      output.textContent = de ? 'Erinnerung kopiert.' : 'Memory copied.';
+      output.replaceChildren(notification(de ? 'Erinnerung kopiert.' : 'Memory copied.'));
     } catch { output.textContent = de ? 'Öffne dein bleib, um zu kopieren.' : 'Open your bleib to copy.'; }
   };
   async function refresh(query: string, version: number) {
+    loading = setTimeout(() => {
+      if (version === revision && root.isConnected) results.replaceChildren(status(de ? 'Erinnerungen werden gesucht …' : 'Looking for memories…'));
+    }, duration(root, '--busy-delay'));
     const result = await send({ action: 'popup-search', query, language });
-    if (version !== revision || result.state !== 'owner_ok') return;
+    if (version !== revision || !root.isConnected) return;
+    clearTimeout(loading);
+    if (result.state !== 'owner_ok') { results.replaceChildren(); return; }
     matches = result.value as typeof matches;
     results.replaceChildren(...matches.map(memory => {
       const control = button(memory.title, () => copyMemory(memory));
-      control.replaceChildren(buttonLabel(memory.title));
+      control.replaceChildren(buttonLabel(memory.title), element('span', de ? 'Kopieren' : 'Copy', 'secondary'));
       control.setAttribute('aria-label', (de ? 'Kopieren: ' : 'Copy: ') + memory.title);
       return control;
     }));
@@ -57,6 +66,7 @@ function memorySearch(output: HTMLElement) {
     matches = [];
     results.replaceChildren();
     clearTimeout(timer);
+    clearTimeout(loading);
     if (search.control.value.trim()) timer = setTimeout(() => { void refresh(search.control.value, version); }, 45);
   });
   search.control.addEventListener('keydown', event => {
@@ -64,58 +74,79 @@ function memorySearch(output: HTMLElement) {
     if (event.key === 'ArrowDown' && matches.length) {
       event.preventDefault();
       results.querySelector('button')?.focus();
+    } else if (event.key === 'Escape' && search.control.value) {
+      event.preventDefault();
+      search.control.value = '';
+      search.control.dispatchEvent(new Event('input', { bubbles: true }));
     } else if (event.key === 'Enter' && search.control.value.trim()) {
       event.preventDefault();
       void (async () => {
-        if (!matches.length) {
-          clearTimeout(timer);
-          await refresh(search.control.value, ++revision);
-        }
-        if (matches[0]) await copyMemory(matches[0]);
+        const query = search.control.value;
+        clearTimeout(timer);
+        const version = ++revision;
+        if (!matches.length) { clearTimeout(loading); await refresh(query, version); }
+        if (version === revision && matches[0]) await copyMemory(matches[0]);
       })();
     }
+  });
+  results.addEventListener('keydown', event => {
+    if (!['ArrowUp', 'ArrowDown', 'Escape'].includes(event.key) || !(event.target instanceof HTMLButtonElement)) return;
+    event.preventDefault();
+    const rows = [...results.querySelectorAll('button')];
+    const index = rows.indexOf(event.target);
+    const next = event.key === 'ArrowDown' ? rows[index + 1] : event.key === 'ArrowUp' ? rows[index - 1] : undefined;
+    (next ?? search.control).focus();
   });
   return { root, control: search.control };
 }
 
 async function popup(initialized: boolean, unlocked: boolean) {
-  const output = status();
+  const de = language === 'de';
+  const output = element('div', '', 'popup-feedback');
+  output.setAttribute('aria-live', 'polite');
   const title = element('h1', '', 'module-title');
   title.append(mark(), document.createTextNode('bleib'));
   const list = element('div', '', 'module-list');
-  const shortcuts = [
-    [action('wallet', initialized ? copy.wallet : setupTitle, output), 'lock'],
-    [action('import-start', copy.bring, output), 'badge'],
-    [button(copy.setup, async () => { await chrome.runtime.openOptionsPage(); }), 'tune'],
-  ] as const;
-  for (const [control, icon] of shortcuts) {
-    buttonIconLabel(control, ownerIcon(icon));
-    list.append(control);
+  const module = card(title);
+  module.classList.add('popup-module');
+  app.replaceChildren(module);
+  if (!unlocked) {
+    const line = initialized ? (de ? 'Dein bleib ist gesperrt.' : 'Your bleib is locked.') :
+      (de ? 'Richte dein bleib fertig ein.' : 'Finish setting up your bleib.');
+    module.append(element('p', line), actions(action('wallet', initialized ? copy.wallet : setupTitle, output, undefined, true)), output);
+    performance.mark('bleib-popup-interactive');
+    return;
   }
-  const search = unlocked ? memorySearch(output) : undefined;
-  const module = card(title, ...(search ? [search.root] : []), output, list);
-  module.classList.add('glass');
-  if (!FIXTURE_ORIGIN && initialized) list.append(...siteAccessPopup(language));
-  app.append(module);
-  search?.control.focus();
+  const shortcuts = [
+    ['wallet', copy.wallet, 'lock'],
+    ['import-start', copy.bring, 'badge'],
+    ['owner-settings', copy.setup, 'tune'],
+  ] as const;
+  for (const [route, label, icon] of shortcuts) {
+    list.append(rowContent(action(route, '', output), ownerIcon(icon), textPair(label)));
+  }
+  const search = memorySearch(output);
+  if (!FIXTURE_ORIGIN) list.append(...siteAccessPopup(language));
+  module.append(search.root, output, list);
+  search.control.focus();
   performance.mark('bleib-popup-interactive');
   const waiting = (await send({ action: 'tour-exports' })).value as Partial<Record<Site, { arrived?: boolean }>> | undefined;
   const site = waiting && sites.find(site => waiting[site]);
   if (site) {
-    const de = language === 'de';
     const name = providers[site].name;
     const label = waiting[site]?.arrived ? (de ? `Dein Export von ${name} ist da.` : `Your ${name} export is here.`) :
       (de ? `Dein Export von ${name} steht noch aus` : `Waiting for your ${name} export`);
-    const notice = element('div', '', 'stack');
-    notice.append(element('p', label, 'secondary'), actions(
-      action('tour-open-export', de ? 'Export hinzufügen' : 'Add your export', output, { site }),
-      button(de ? 'Ausblenden' : 'Dismiss', async () => {
+    const dismiss = button(de ? 'Ausblenden' : 'Dismiss', async () => {
         if ((await send({ action: 'tour-export-dismiss', site })).state === 'owner_ok') notice.remove();
-      })));
+      });
+    dismiss.classList.add('plain');
+    const notice = notification(label, actions(dismiss,
+      action('tour-open-export', de ? 'Export hinzufügen' : 'Add your export', output, { site }, waiting[site]?.arrived === true)));
     module.append(notice);
   }
   const result = await send({ action: 'review-status' });
-  output.textContent ||= result.count ? copy.weekly(result.count) : result.week ? copy.week(result.week.agents, result.week.facts, result.week.privacy) : statusText(result.state);
+  if (module.isConnected && !output.hasChildNodes()) output.textContent = result.count ? copy.weekly(result.count) :
+    result.week ? copy.week(result.week.agents, result.week.facts, result.week.privacy) : '';
 }
 
 async function options() {
@@ -256,3 +287,6 @@ async function openPanel() {
 }
 
 void openPanel();
+if (document.body.classList.contains('popup')) chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'session' && changes.vaultUnlock?.oldValue && !changes.vaultUnlock.newValue) void popup(true, false);
+});

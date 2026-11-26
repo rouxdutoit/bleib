@@ -1,7 +1,7 @@
 import { send } from './messages';
 import { permissionExplanation, providerTextAccess, requestSite } from './provider-consent';
 import { providers, sites, type Site } from './providers';
-import { actions, button, buttonIconLabel, element } from './ui/elements';
+import { actions, button, element, quietButton } from './ui/elements';
 import { listRows, ownerIcon, providerIcon, rowContent, rowList, status, textPair } from './ui/layout';
 
 async function allow(site: Site) {
@@ -15,32 +15,68 @@ export function siteAccessPopup(language: 'en' | 'de') {
   const options = element('div', '', 'popup-provider-options');
   options.id = 'popup-provider-access';
   options.hidden = true;
-  const toggle = button(t('Use bleib with an AI', 'bleib mit einer KI nutzen'), () => {
+  const choose = element('div', '', 'popup-provider-options');
+  const rows = element('div', '', 'popup-provider-rows');
+  const label = t('Use bleib with an AI', 'bleib mit einer KI nutzen');
+  const toggle = rowContent(button('', async () => {
     options.hidden = !options.hidden;
     toggle.setAttribute('aria-expanded', String(!options.hidden));
-    if (options.hidden) {
-      choose.replaceChildren();
-      result.textContent = '';
+    if (options.hidden) clear();
+    else {
+      const current = (await send({ action: 'popup-site' })).site;
+      if (!options.hidden && current) await select(current);
     }
-  });
-  buttonIconLabel(toggle, ownerIcon('smart_toy'));
+  }), ownerIcon('smart_toy'), textPair(label));
   toggle.setAttribute('aria-expanded', 'false');
   toggle.setAttribute('aria-controls', options.id);
-  const choose = element('div', '', 'popup-provider-options');
-  options.append(actions(...sites.map(site => button(providers[site].name, async () => {
+  let revision = 0;
+  const clear = () => {
+    revision++;
+    choose.replaceChildren();
     result.textContent = '';
+    for (const row of rows.querySelectorAll('button')) row.setAttribute('aria-pressed', 'false');
+  };
+  async function select(site: Site) {
+    const tick = ++revision;
+    result.textContent = '';
+    for (const row of rows.querySelectorAll('button')) row.setAttribute('aria-pressed', String(row.dataset.site === site));
     if (await providerTextAccess(site) === 'allowed') {
-      await send({ action: 'provider-open', site });
+      if (tick !== revision || options.hidden) return;
+      choose.replaceChildren(element('p', t('Access allowed.', 'Zugriff erlaubt.')),
+        actions(quietButton(t('Manage access', 'Zugriff verwalten'), async () => { await send({ action: 'access' }); }),
+          button(t('Open ' + providers[site].name, providers[site].name + ' öffnen'), async () => { await send({ action: 'provider-open', site }); })));
       return;
     }
-    if ((await send({ action: 'provider-prepare', site })).state !== 'ready' || options.hidden) return;
+    if ((await send({ action: 'provider-prepare', site })).state !== 'ready' || options.hidden || tick !== revision) return;
     const grant = button(t('Allow access', 'Zugriff erlauben'), async () => {
       if (await requestSite(site)) await send({ action: 'provider-finish', site });
       else result.textContent = t('You can allow access later.', 'Du kannst den Zugriff später erlauben.');
-    });
-    choose.replaceChildren(element('p', permissionExplanation(site, language)), grant);
-    grant.focus();
-  }))), choose, result);
+    }, true);
+    choose.replaceChildren(element('p', permissionExplanation(site, language)),
+      actions(quietButton(t('Back', 'Zurück'), () => { clear(); rows.querySelector('button')?.focus(); }), grant));
+  }
+  for (const site of sites) {
+    const choice = rowContent(button('', () => select(site)), providerIcon(site), textPair(providers[site].name));
+    choice.dataset.site = site;
+    choice.setAttribute('aria-pressed', 'false');
+    rows.append(choice);
+  }
+  rows.addEventListener('keydown', event => {
+    const choices = [...rows.querySelectorAll('button')];
+    const index = choices.indexOf(event.target as HTMLButtonElement);
+    const next = event.key === 'ArrowDown' ? index + 1 : event.key === 'ArrowUp' ? index - 1 : undefined;
+    if (index < 0 || next === undefined) return;
+    event.preventDefault();
+    choices[(next + choices.length) % choices.length]?.focus();
+  });
+  options.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (choose.hasChildNodes()) { clear(); rows.querySelector('button')?.focus(); }
+      else { options.hidden = true; toggle.setAttribute('aria-expanded', 'false'); toggle.focus(); }
+    }
+  });
+  options.append(rows, choose, result);
   return [toggle, options];
 }
 

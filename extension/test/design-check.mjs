@@ -119,9 +119,9 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         }
         return;
       }
-      const labelWeight = control.matches('.owner-window .owner-nav .nav-item') ? expected['weight-semibold'] : expected['weight-medium'];
+      const labelWeight = control.matches('.owner-window .owner-nav .nav-item, .popup .owner-cell') ? expected['weight-semibold'] : expected['weight-medium'];
       if (style.fontWeight !== labelWeight) found(control, 'button label weight ' + style.fontWeight);
-      if (control.matches('.owner-cell, .nav-item, .menu-item, .category-pill')) return;
+      if (control.matches('.owner-cell, .nav-item, .menu-item, .category-pill, .popup-search-results button')) return;
       if (control.matches('.pill-remove')) {
         const pill = control.closest('.bleib-card-pills .pill');
         const size = pixels('bleib-card-remove');

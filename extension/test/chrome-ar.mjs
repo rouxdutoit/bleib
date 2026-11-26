@@ -60,7 +60,7 @@ export async function automaticFolder(page, worker, german, picture) {
   const t = (en, de) => german ? de : en;
   const nav = page.locator('.owner-nav');
   const backup = page.locator('[data-settings-pane="backup"]');
-  await nav.getByRole('button', { name: t('Settings', 'Einstellungen'), exact: true }).click();
+  await nav.getByRole('link', { name: t('Settings', 'Einstellungen'), exact: true }).click();
   await page.getByRole('button', { name: t('Backup and recovery', 'Sicherung und Wiederherstellung'), exact: true }).click();
   const toggle = backup.getByRole('switch', { name: t('Automatic backup', 'Automatische Sicherung') });
   await toggle.waitFor();

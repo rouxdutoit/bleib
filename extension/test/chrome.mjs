@@ -247,6 +247,9 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await sites.click();
     await sitePanel.getByRole('button', { name: 'ChatGPT', exact: true }).click();
     await sitePanel.getByRole('button', { name: i ? 'Zugriff erlauben' : 'Allow access', exact: true }).waitFor();
+    assert.equal(await sitePanel.locator('.popup-provider-rows [aria-pressed=true]').innerText(), 'ChatGPT');
+    await sitePanel.getByRole('button', { name: 'ChatGPT', exact: true }).press('ArrowDown');
+    assert.equal(await sitePanel.locator('.popup-provider-rows :focus').innerText(), 'Claude');
     checkPopup(await sitePanel.evaluate(popupMetrics));
     assert.deepEqual(await sitePanel.locator('body').evaluate(componentBounds), []);
     await sitePanel.screenshot({ path: resolve(output, prefix + '-popup-site-permission.png') });

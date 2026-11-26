@@ -58,7 +58,7 @@ export function preserveHeight(node: HTMLElement) {
   node.style.setProperty('--preserved-height', node.getBoundingClientRect().height + 'px');
 }
 
-export function duration(node: HTMLElement, token: '--notification-time' | '--typeahead-time') {
+export function duration(node: HTMLElement, token: '--notification-time' | '--typeahead-time' | '--busy-delay') {
   const value = getComputedStyle(node).getPropertyValue(token).trim();
   return parseFloat(value) * (value.endsWith('ms') ? 1 : 1000);
 }
