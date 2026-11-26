@@ -30,7 +30,7 @@ Working rules use a separate approval for each paired app. Project rules also re
 
 ## Prompt hooks and managed files
 
-Prompt learning needs two choices. `connect --learn-rules` installs the local hook. The app's connection settings in bleib authorize observations from that paired key. The hook reads only the submitted text and the conversation identifier from stdin. It screens locally and forwards eligible observations in the authenticated native envelope. It opens no transcript and returns no text to the model. The browser keeps only encrypted matching features and conversation fingerprints before a person saves a rule. A pending suggestion lives in memory and clears on lock. Each matched instruction can be offered once per wallet.
+Prompt learning needs two choices. `connect --learn-rules` installs the local hook. The app's connection settings in bleib authorize observations from that paired key. The hook checks that its authorization is still active before reading stdin. It uses only the submitted text and the conversation identifier. It screens locally and forwards eligible observations in the authenticated native envelope. It opens no transcript and returns no text to the model. The browser keeps only encrypted matching features and conversation fingerprints before a person saves a rule. A pending suggestion lives in memory and clears on lock. Each matched instruction can be offered once per wallet.
 
 | App | Hook event | User configuration |
 | --- | --- | --- |

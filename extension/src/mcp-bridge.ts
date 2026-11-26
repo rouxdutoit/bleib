@@ -35,6 +35,7 @@ function run(wallet: WalletCore, key: string, generation: string, request: McpRe
     case 'propose': return wallet.propose(key, request.input);
     case 'working-rules': return wallet.mcpWorkingRules(key, request, generation);
     case 'working-rules-import': return wallet.requestWorkingImport(key, request.name, request.text, request.project);
+    case 'working-rule-hook-status': return wallet.mcpRuleHookStatus(key);
     case 'working-rule-observation': return wallet.observeMcpRule(key, request.draft, request.session);
   }
 }

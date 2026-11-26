@@ -111,9 +111,11 @@ it('stages reviewed files with secret values redacted and excludes coding rules 
 });
 
 it('learns across sources, asks once and never persists the candidate text before approval', async () => {
+  expect(await wallet.mcpRuleHookStatus(key)).toEqual({ state: 'denied' });
   expect(await wallet.observeMcpRule(key, 'Use human language', 'first')).toEqual({ state: 'denied' });
   const app = (await wallet.grants()).agents.find(item => item.name === 'Claude Code')!;
   await wallet.configureMcpRules(app.id, { learn: true, sync: false }, () => true);
+  expect(await wallet.mcpRuleHookStatus(key)).toEqual({ state: 'no_match' });
   expect(await wallet.observeBrowserRule('Schreib in natürlicher Sprache', 'chat-one', 'tab-one')).toBeUndefined();
   expect(await wallet.observeMcpRule(key, 'Use human language', 'other-chat')).toMatchObject({ ruleOffer: true });
   const offer = (await wallet.pendingRuleOffer())!;
@@ -126,6 +128,8 @@ it('learns across sources, asks once and never persists the candidate text befor
   expect(await wallet.decideRuleOffer(second.ticket, 'tab-three', 'Never use bullet points')).toMatchObject({ state: 'saved' });
   expect(await wallet.decideRuleOffer(second.ticket, 'tab-three', undefined, true)).toMatchObject({ state: 'undone' });
   expect(await wallet.memoryIndex()).toEqual([]);
+  await wallet.configureMcpRules(app.id, { learn: false, sync: false }, () => true);
+  expect(await wallet.mcpRuleHookStatus(key)).toEqual({ state: 'denied' });
 });
 
 it('prepares consented local updates after unlock without scoped, private or team text', async () => {

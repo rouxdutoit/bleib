@@ -30,6 +30,7 @@ export const mcpRequest = z.discriminatedUnion('action', [
     projects: z.array(z.string().regex(/^[0-9a-f]{64}$/u)).max(4), project: z.string().max(100).regex(/^[^\p{Cc}\p{Cf}<>]*$/u).optional(),
     operation: z.uuid().optional() }),
   z.strictObject({ action: z.literal('working-rules-import'), name: z.string().max(120), text: z.string().max(ruleFileLimit), project: ruleScope.optional() }),
+  z.strictObject({ action: z.literal('working-rule-hook-status') }),
   z.strictObject({ action: z.literal('working-rule-observation'), draft: z.string().min(1).max(learningDraftLimit), session: z.string().regex(/^[a-f0-9]{64}$/u) }),
 ]);
 export type McpRequest = z.infer<typeof mcpRequest>;

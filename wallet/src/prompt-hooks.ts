@@ -51,6 +51,7 @@ export async function captureHookPrompt(root: string, clientName: string) {
   const client = codingClient.safeParse(clientName);
   if (!client.success) return;
   try {
+    if ((await extensionRequest(root, client.data, { action: 'working-rule-hook-status' }, 400)).state !== 'no_match') return;
     const chunks: Buffer[] = [];
     let size = 0;
     for await (const chunk of process.stdin) {
@@ -59,7 +60,7 @@ export async function captureHookPrompt(root: string, clientName: string) {
       chunks.push(chunk);
     }
     const observation = readHookObservation(client.data, JSON.parse(Buffer.concat(chunks).toString('utf8')));
-    if (observation) await extensionRequest(root, client.data, observation, 600);
+    if (observation) await extensionRequest(root, client.data, observation, 400);
   } catch {
     // A missing browser, expired session or malformed hook must never interrupt Send.
   } finally {

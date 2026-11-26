@@ -556,6 +556,11 @@ export class WalletCore {
     });
   }
 
+  mcpRuleHookStatus(credential: string) {
+    return this.withAgent<ToolReply>(credential, (store, agent) =>
+      agent.mcpKey && agent.mcpRuleHook && !store.privateKinds.has(workingRulesKind) ? { state: 'no_match' } : { state: 'denied' });
+  }
+
   pendingRuleOffer() {
     return this.serial(() => {
       this.pruneRuleOffers(this.now());
