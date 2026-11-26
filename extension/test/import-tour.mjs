@@ -276,11 +276,7 @@ async function provider(page, locale, site, first) {
   assert.equal(await ai.locator('aside > .chat-card button.primary').count(), 1);
   assert.equal(await reviewAnswer.evaluate(button => getComputedStyle(button).opacity), '1');
   await capture(ai, locale, 'ap-prompt-' + site, 'aside > .chat-card', 'providers');
-  const more = byName(ai, t('More import options', 'Mehr Importoptionen'));
-  await more.press('ArrowDown');
-  await ai.getByRole('menuitem', { name: t('Get everything', 'Alles mitnehmen') }).waitFor();
-  await ai.getByRole('menuitem', { name: t('Skip tour', 'Tour überspringen') }).waitFor();
-  await ai.keyboard.press('Escape');
+  await byName(ai, t('Skip tour', 'Tour überspringen')).waitFor();
   await ai.locator('#provider-send').click();
   const answer = {
     format: 'bleib-import', version: 1, source: site, language: de ? 'de' : 'en',
@@ -375,7 +371,7 @@ async function provider(page, locale, site, first) {
   await ai.locator('.guide-outline:visible').waitFor();
   await capture(ai, locale, 'ap-highlight-' + site, 'aside > .chat-card', 'providers');
   await memory.click();
-  await byName(ai, t('Off', 'Aus')).waitFor();
+  await ai.locator('.tour-card').getByRole('status').filter({ hasText: t('Off', 'Aus') }).waitFor();
   await capture(ai, locale, 'ap-off-' + site, 'aside > .chat-card', 'providers');
   await byName(ai, t('Continue', 'Weiter')).click();
   if (first) {
@@ -1253,10 +1249,9 @@ async function importEdges(owner) {
     assert.match(await editor.innerText(), /bleib-import/u);
     assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
     await ai.screenshot({ path: join(output, 'providers', `en-US-light-import-${mode}-${site}.png`) });
-    const more = byName(ai, 'More import options');
-    await more.click();
-    await ai.getByRole('menuitem', { name: 'Skip tour', exact: true }).click();
-    await more.waitFor({ state: 'hidden' });
+    const skip = byName(ai, 'Skip tour');
+    await skip.click();
+    await skip.waitFor({ state: 'hidden' });
     await owner.getByRole('navigation').waitFor();
     await ai.close();
     if (ai !== first) await first.close();

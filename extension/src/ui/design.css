@@ -513,7 +513,8 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .guidance-tip > h2 { font: var(--type-body); font-weight: var(--weight-semibold); letter-spacing: var(--track-body); }
 .guidance-tip > :is(h2, p) { margin: 0; }
 .guidance-tip > p, .guidance-tip > .quiet-action { grid-column: 2 / -1; justify-self: start; }
-.guidance-tip .tip-dismiss { padding: 0; min-block-size: var(--target-accessory); }
+.tip-dismiss { padding: 0; min-block-size: var(--target-accessory); }
+.tour-card .tip-dismiss { margin-inline-start: auto; flex: none; }
 .chat-tells > .bleib-card, .tour-card { animation: chat-tell-enter var(--fade) var(--ease); }
 @keyframes chat-tell-enter {
   from { opacity: 0; transform: translateY(calc(-1 * var(--space-2))); }
@@ -1310,6 +1311,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 
 .segmented {
+  block-size: var(--form-popup-height);
+  align-content: center;
   padding: var(--space-1);
   background: var(--fill);
   border-radius: var(--radius-control);

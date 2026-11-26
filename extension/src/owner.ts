@@ -238,6 +238,7 @@ async function render() {
   lock.prepend(ownerSymbol('lock'));
   const nav = element('nav', '', 'owner-nav');
   nav.setAttribute('aria-label', copy.navigation);
+  nav.append(element('div', '', 'owner-nav-heading'));
   const names = { your: copy.your, review: copy.review,
     receipts: view.language === 'de' ? 'Aktivität' : 'Activity', settings: copy.settings };
   const section = current === 'approvals' ? 'review' : current;

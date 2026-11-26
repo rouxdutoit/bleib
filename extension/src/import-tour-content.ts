@@ -1,14 +1,13 @@
 import { exportGuides } from './export-guide-data';
 import { importPrompt } from './import-format';
 import { draft, emptyDraft, insertDraft } from './insert';
-import { memoryGuide, memorySettingsUrl, memoryState, memorySwitches } from './memory-guide';
+import { memoryGuide, memoryState, memorySwitches } from './memory-guide';
 import { send } from './messages';
 import { destination, providers, surface, visible, type Site } from './providers';
-import { actions, button, element, link } from './ui/elements';
+import { actions, button, element, iconButton } from './ui/elements';
 import { chatPanel, status } from './ui/layout';
 import { placeGuideOutline, placePopover } from './ui/position';
-import { menuButton } from './ui/menu';
-import { complete, completeButton } from './ui/button-state';
+import { closeGlyph, drawTick } from './ui/icons';
 
 type Tour = { stage: string; language: 'en' | 'de'; example?: string; returning?: boolean };
 const sendTour = (action: string, args: Record<string, unknown> = {}) => send({ action: 'tour-' + action, ...args });
@@ -42,14 +41,11 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     reset();
   }
   const skip = (label = t('Skip tour', 'Tour überspringen'), next = false) => button(label, () => skipTour(next));
-  async function full() {
-    if ((await sendTour('full')).state === 'opened' && current && destination(location.href)?.site === 'gemini') {
-      current.stage = 'export';
-      await paintStage('gemini');
-    }
-  }
-  const show = (node: HTMLElement) => {
+  const show = (node: HTMLElement, dismiss = () => skipTour(true), label = t('Skip tour', 'Tour überspringen')) => {
     node.classList.add('tour-card');
+    const close = iconButton(label, closeGlyph(), dismiss);
+    close.classList.add('plain', 'tip-dismiss');
+    node.querySelector('h2')?.append(close);
     controls.replaceChildren(node);
   };
   const card = (title: string, ...nodes: HTMLElement[]) => show(chatPanel(title, ...nodes));
@@ -83,17 +79,18 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     mark(active.length === 1 ? active[0] : undefined);
     if (previousState === state) return;
     previousState = state;
-    const done = completeButton(t('Done', 'Fertig'), t('Off', 'Aus'), async () => {
+    const done = button(t('Continue', 'Weiter'), async () => {
       await sendTour('continue', { off: memoryState(site) === 'off' });
-    });
+    }, true);
     if (state === 'off') {
-      complete(done);
       const name = providers[site].name;
+      const notice = element('p', '', 'setup-success done');
+      notice.setAttribute('role', 'status');
+      notice.append(drawTick(), element('span', t('Off', 'Aus')));
       card(t(`${name} doesn't keep new memories anymore.`, `${name} merkt sich nichts Neues mehr.`),
-        element('p', t('Your bleib does, so do you.', 'Dein bleib behält deine Erinnerungen, und du auch.')), actions(
-        done, button(t('Continue', 'Weiter'), async () => { await sendTour('continue', { off: true }); })));
-    } else show(memoryGuide(site, state, true, current?.language,
-      undefined, actions(...(state === 'unknown' ? [done] : []), skip()), true));
+        notice, actions(done));
+    } else show(memoryGuide(site, state, true, current?.language, undefined, actions(done), true));
+
   }
 
   async function paintStage(site: Site) {
@@ -117,10 +114,9 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
         const next = signIn ? 'sign-in' : expired ? 'slow' : 'loading';
         if (previousState === next) return;
         previousState = next;
-        if (signIn) card(t('Sign in, and bleib will pick up from here.', 'Melde dich an. Danach macht bleib hier weiter.'),
-          actions(skip(t('Choose another AI', 'Andere KI wählen'), true), skip()));
+        if (signIn) card(t('Sign in, and bleib will pick up from here.', 'Melde dich an. Danach macht bleib hier weiter.'));
         else if (expired) card(t('The message box didn’t open.', 'Das Nachrichtenfeld hat sich nicht geöffnet.'),
-          actions(button(t('Try again', 'Erneut versuchen'), () => location.reload(), true), skip()));
+          actions(button(t('Try again', 'Erneut versuchen'), () => location.reload(), true)));
         else card(t(`Opening a chat in ${name}…`, `bleib öffnet einen Chat in ${name} …`));
         return;
       }
@@ -128,7 +124,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
           document.querySelector('[data-testid="temporary-chat-button"][aria-pressed="true"], [aria-label="Temporary chat"][aria-pressed="true"], [aria-label="Incognito chat"][aria-pressed="true"]')) {
         if (previousState === 'normal') return;
         previousState = 'normal';
-        card(t('Open a regular new chat to continue.', 'Öffne einen neuen normalen Chat, um fortzufahren.'), actions(skip()));
+        card(t('Open a regular new chat to continue.', 'Öffne einen neuen normalen Chat, um fortzufahren.'));
         return;
       }
       const example = current.stage === 'example';
@@ -141,7 +137,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
         }
         if (previousState === 'occupied') return;
         previousState = 'occupied';
-        card(t('Your draft is still here.', 'Dein Entwurf ist noch da.'), actions(skip(t('Choose another AI', 'Andere KI wählen'), true), skip()));
+        card(t('Your draft is still here.', 'Dein Entwurf ist noch da.'));
         return;
       }
       if ((await sendTour('drafted')).state !== 'owner_ok' || signal.aborted) return;
@@ -156,22 +152,18 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       card(current.returning ? t('Send the import request.', 'Sende die Anfrage zum Import.') :
         t('bleib wrote this for you. Press Send.', 'bleib hat das für dich geschrieben. Drücke auf Senden.'),
         element('p', t('Copy the answer when it’s ready, then review it in bleib.', 'Kopiere die fertige Antwort und prüfe sie dann in bleib.')),
-        actions(review, menuButton(t('More', 'Mehr'), [
-          { label: t('Get everything', 'Alles mitnehmen'), run: full },
-          { label: t('Skip tour', 'Tour überspringen'), run: () => skipTour() },
-        ], t('More import options', 'Mehr Importoptionen'), 'plain').root));
+        actions(review));
     } else if (current.stage === 'memory') {
-      card(t(`Your memories are in bleib. Turn off ${name}’s Memory?`, `Deine Erinnerungen sind in bleib. Memory in ${name} ausschalten?`),
+      const notice = chatPanel(t(`Your memories are in bleib. Turn off ${name}’s Memory?`, `Deine Erinnerungen sind in bleib. Memory in ${name} ausschalten?`),
         element('p', t(`Saved memories stay in ${name} until you remove them in its settings.`, `Gespeicherte Erinnerungen bleiben in ${name}, bis du sie dort in den Einstellungen entfernst.`)),
-        actions(button(t('Turn off', 'Ausschalten'), async () => { await sendTour('settings'); }, true),
-          button(t('Not now', 'Nicht jetzt'), async () => { await sendTour('continue'); })),
-        actions(link(t(`Delete what ${name} saved…`, `Löschen, was ${name} gespeichert hat …`), memorySettingsUrl(site), true, 'text'), skip()));
+        actions(button(t('Turn off', 'Ausschalten'), async () => { await sendTour('settings'); }, true)));
+      show(notice, async () => { await sendTour('continue'); }, t('Not now', 'Nicht jetzt'));
     } else if (current.stage === 'practice' && !completedPractice) {
       card(t('Now try it: ask anything.', 'Probier es aus: Frag, was du möchtest.'),
         element('p', t('bleib can bring the way you like answers to your other AIs, too.', 'bleib kann deine Antwortvorlieben auch zu deinen anderen KI-Diensten mitnehmen.')),
         actions(button(t('Show what bleib can add', 'Zeig, was bleib hinzufügen kann'), async () => {
           if (page.state === 'chat') await offer(page.editor, draft(page.editor));
-        }, true), skip(t('Continue', 'Weiter'), true)));
+        }, true)));
     }
   }
 

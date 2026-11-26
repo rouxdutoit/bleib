@@ -18,8 +18,8 @@ FILES = {
     'owner-icons/LICENSE.txt', 'owner-icons/claude-color.svg',
     'owner-icons/gemini.svg', 'owner-icons/openai.svg',
 } | {
-    f'icons/{size}{theme}.png'
-    for size in (16, 19, 32, 38, 48, 96, 128) for theme in ('', '-light')
+    f'icons/{size}.png'
+    for size in (16, 19, 32, 38, 48, 96, 128)
 }
 ARCHIVES = (
     ('chrome', 'chrome-web-store', '.zip'),
