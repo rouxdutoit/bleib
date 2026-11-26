@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { componentBounds } from './component-bounds.mjs';
+import { checkDesktopDesign } from './design-check.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { attachPopup, brandedChrome } from './chrome-session.mjs';
-import { automaticFolder, checkFreshGrants, checkLowEndDetector, checkNativeSitePrompts, checkPasskeyMetrics, checkPermissionUpgrade, checkWebRPEvaluation, instrumentPasskeysAndFolder } from './chrome-ar.mjs';
+import { automaticFolder, checkFreshGrants, checkLowEndDetector, checkNativeSitePrompts, checkPasskeyMetrics, checkStoredPasskey, checkPermissionUpgrade, checkWebRPEvaluation, instrumentPasskeysAndFolder } from './chrome-ar.mjs';
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
@@ -54,6 +55,43 @@ async function ownerPictures(page, prefix, state) {
   for (const [width, height] of [[1280, 800], [1440, 900]]) {
     await page.setViewportSize({ width, height });
     await page.screenshot({ path: resolve(output, `${prefix}-${state}-${width}.png`), animations: 'disabled' });
+  }
+}
+
+async function settingsPanes(owner, locale, prefix) {
+  const german = locale.startsWith('de');
+  const name = german ? 'Einstellungen' : 'Settings';
+  const nav = owner.locator('.owner-nav').getByRole('button', { name, exact: true });
+  const form = owner.locator('.settings-form');
+  await nav.click();
+  await form.locator('[data-settings-link="backup"]').waitFor();
+  assert.equal(await owner.title(), name + ' — bleib');
+  await ownerPictures(owner, prefix, 'settings-overview');
+  for (const route of ['suggestions', 'backup', 'export', 'providerMemory', 'unlockMethods', 'chatAccess']) {
+    const row = form.locator(`[data-settings-link="${route}"]`);
+    await row.press('Enter');
+    const pane = owner.locator(`[data-settings-pane="${route}"]`);
+    await pane.locator('.grouped-list').first().waitFor();
+    assert.equal(await nav.getAttribute('aria-current'), 'page');
+    assert.equal(await pane.locator('details').count(), 0);
+    assert.equal(await owner.locator('h1.pane-title').evaluate(node => node === document.activeElement), true);
+    await ownerPictures(owner, prefix, 'settings-' + route);
+    await checkDesktopDesign(owner, `Settings ${locale} ${route}`);
+    await owner.setViewportSize({ width: 360, height: 800 });
+    assert.ok(await pane.evaluate(node => node.scrollWidth <= node.clientWidth + 1), route + ' should fit at 360 px');
+    await owner.setViewportSize({ width: 1280, height: 800 });
+    if (route === 'suggestions') await owner.goBack();
+    else await owner.getByRole('button', { name: german ? 'Zurück zu Einstellungen' : 'Back to Settings', exact: true }).click();
+    await row.waitFor();
+    await row.evaluate(node => new Promise((resolve, reject) => {
+      const deadline = performance.now() + 2000;
+      function check() {
+        if (document.activeElement === node) resolve();
+        else if (performance.now() > deadline) reject(new Error('Settings did not restore row focus'));
+        else requestAnimationFrame(check);
+      }
+      check();
+    }));
   }
 }
 
@@ -148,6 +186,8 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await create.click({ timeout: 10000 });
     await owner.getByRole('button', { name: backup[i], exact: true }).waitFor({ timeout: 12000 });
     await checkPasskeyMetrics(owner, cdp, authenticatorId, id, i === 1);
+    await checkStoredPasskey(browser, output, prefix);
+    await owner.bringToFront();
     await ownerPictures(owner, prefix, 'passkey');
     await owner.getByRole('button', { name: backup[i], exact: true }).click();
     const kit = owner.getByRole('button', { name: i ? 'Paket speichern' : 'Save Recovery Kit', exact: true });
@@ -165,6 +205,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await owner.locator('.owner-window .owner-nav').waitFor();
     await ownerPictures(owner, prefix, 'owner');
     await automaticFolder(owner, worker, i === 1, name => ownerPictures(owner, prefix, name));
+    await settingsPanes(owner, locale, prefix);
     const panel = await browser.context.newPage();
     await panel.goto(base + '/popup.html');
     const consent = panel.getByRole('button', { name: i ? 'Lesen von Entwürfen erlauben' : 'Allow bleib to read drafts', exact: true }).first();

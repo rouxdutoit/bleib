@@ -41,18 +41,36 @@ export async function checkPasskeyMetrics(page, cdp, authenticatorId, id, german
   assert.equal(keys.credentials[0].rpId, 'chrome-extension://' + id);
 }
 
+export async function checkStoredPasskey(browser, output, prefix) {
+  const manager = await browser.context.newPage();
+  try {
+    await manager.goto('chrome://password-manager/passwords');
+    await manager.locator('password-manager-app').getByRole('heading', { level: 2 }).first().waitFor();
+    const passkeys = await manager.evaluate(() => new Promise(resolve => {
+      chrome.passwordsPrivate.getSavedPasswordList(entries => resolve(entries.filter(entry => entry.isPasskey).length));
+    }));
+    assert.equal(passkeys, 0, 'CDP virtual credentials live in the virtual authenticator, separately from the profile store');
+    await manager.setViewportSize({ width: 1280, height: 800 });
+    await manager.screenshot({ path: join(output, prefix + '-chrome-passkeys-1280.png'), animations: 'disabled' });
+    console.log(JSON.stringify({ chromePasswordManager: prefix, virtualCredentialListed: false, profilePasskeys: passkeys }));
+  } finally { await manager.close(); }
+}
+
 export async function automaticFolder(page, worker, german, picture) {
   const t = (en, de) => german ? de : en;
   const nav = page.locator('.owner-nav');
+  const backup = page.locator('[data-settings-pane="backup"]');
   await nav.getByRole('button', { name: t('Settings', 'Einstellungen'), exact: true }).click();
-  await page.getByText(t('Backup and recovery', 'Sicherung und Wiederherstellung'), { exact: true }).click();
+  await page.getByRole('button', { name: t('Backup and recovery', 'Sicherung und Wiederherstellung'), exact: true }).click();
+  const toggle = backup.getByRole('switch', { name: t('Automatic backup', 'Automatische Sicherung') });
+  await toggle.waitFor();
+  await picture('backup-folder-off');
   const label = t('Back up automatically', 'Automatisch sichern');
-  await page.getByRole('button', { name: label, exact: true }).click();
+  await toggle.click();
   const sheet = page.getByRole('dialog', { name: label });
   await sheet.waitFor();
   await picture('backup-folder-confirm');
-  const primary = sheet.getByRole('button', { name: label, exact: true });
-  await primary.click();
+  await sheet.getByRole('button', { name: label, exact: true }).click();
   await sheet.getByRole('button', { name: t('Backed up', 'Gesichert'), exact: true }).waitFor();
   await picture('backup-folder-saved');
   const files = await page.evaluate(async () => {
@@ -68,11 +86,12 @@ export async function automaticFolder(page, worker, german, picture) {
   assert.match(files[0].name, /^bleib-.*\.age$/u);
   assert.match(files[0].header, /^age-encryption\.org\/v1/u);
   await page.reload();
-  await page.locator('.owner-nav').getByRole('button', { name: t('Settings', 'Einstellungen'), exact: true }).click();
-  await page.getByText(t('Backup and recovery', 'Sicherung und Wiederherstellung'), { exact: true }).click();
-  await page.getByText(t('Automatic backups are on.', 'Automatische Sicherungen sind aktiv.'), { exact: true }).waitFor();
+  await backup.getByText('ar-test', { exact: true }).waitFor();
+  const timestamp = backup.getByText(german ? /^Ein · Letzte Sicherung/u : /^On · Last backup/u);
+  await timestamp.waitFor();
+  assert.equal(await toggle.isChecked(), true);
   await picture('backup-folder-active');
-  const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  const audit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   assert.deepEqual(audit.violations.map(item => item.id), []);
   await worker.evaluate(() => {
     globalThis.restoreFolderPermissionCheck = FileSystemHandle.prototype.queryPermission;
@@ -80,15 +99,20 @@ export async function automaticFolder(page, worker, german, picture) {
   });
   try {
     await page.reload();
-    await page.locator('.owner-nav').getByRole('button', { name: t('Settings', 'Einstellungen'), exact: true }).click();
-    await page.getByText(t('Backup and recovery', 'Sicherung und Wiederherstellung'), { exact: true }).click();
-    await page.getByText(t('Backup paused. Choose the folder again.', 'Sicherung pausiert. Wähle den Ordner erneut.'), { exact: true }).waitFor();
+    await backup.getByText(t('Backup paused. Choose the folder again.', 'Sicherung pausiert. Wähle den Ordner erneut.'), { exact: true }).waitFor();
     await picture('backup-folder-paused');
   } finally {
     await worker.evaluate(() => { FileSystemHandle.prototype.queryPermission = globalThis.restoreFolderPermissionCheck; });
   }
-  await page.getByRole('button', { name: t('Turn off automatic backup', 'Automatische Sicherung ausschalten'), exact: true }).click();
-  await page.getByRole('button', { name: label, exact: true }).waitFor();
+  await toggle.click();
+  await backup.getByText(t('No folder chosen', 'Kein Ordner ausgewählt'), { exact: true }).waitFor();
+  assert.equal(await toggle.isChecked(), false);
+  const restoreLabel = t('Restore from Backup…', 'Aus Sicherung wiederherstellen …');
+  await backup.getByRole('button', { name: restoreLabel, exact: true }).click();
+  const restore = page.getByRole('dialog');
+  await restore.getByText(german ? /neuen Browserprofil/u : /fresh browser profile/u).waitFor();
+  await picture('backup-restore-help');
+  await page.keyboard.press('Escape');
 }
 
 const hosts = ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*'];

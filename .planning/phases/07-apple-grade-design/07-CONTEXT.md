@@ -15,3 +15,5 @@ Run AL reviews the owner renderer against public macOS System Settings and Passw
 Run AN uses the approved bleib.dev capsule for push buttons across the extension, desktop owner and chat surfaces. Keep the site’s medium label, colour and press behaviour. Align 14 px button glyphs to the label’s optical centre. Use the shared macOS patterns for navigation, list rows and menus.
 
 Run AP keeps setup through backup and recovery, then opens with a provider import. The tour teaches drafting, reviewing and using imported memories. Provider replies enter review through the person's Copy and Paste or a file choice. Remaining preferences are offered once after the tour. [Run notes](../../../docs/design/ap-onboarding.md).
+
+Run AT keeps the extension-origin passkey RP. Record the virtual-authenticator and Chrome profile-store observations separately, and leave any web RP change for a founder decision after a signed physical-manager check.

@@ -5,7 +5,7 @@ import { readDesign } from './design-tokens.mjs';
 
 const artifacts = fileURLToPath(new URL('artifacts/phase07/', import.meta.url));
 const root = resolve(process.argv[2] ?? join(artifacts, 'aq'));
-const run = ['AR', 'AS'].includes(root.split('/').at(-1)?.toUpperCase()) ? root.split('/').at(-1).toUpperCase() : 'AQ';
+const run = ['AR', 'AS', 'AT'].includes(root.split('/').at(-1)?.toUpperCase()) ? root.split('/').at(-1).toUpperCase() : 'AQ';
 const cache = process.env.TMPDIR ?? '/home/roux/.cache/bleib-codex-tmp';
 const comparisons = {
   'memories': ['Passwords for Mac', 'passwords.png'], 'memory-detail': ['Passwords for Mac', 'passwords.png'],
@@ -39,10 +39,14 @@ for (const [key, pictures] of groups) {
         before = join(artifacts, 'ap/after', basename(dirname(file)), name);
       }
     }
-    const reference = comparisons[label];
+    if (run === 'AT') {
+      const oldName = name.replace(/-settings-(?:overview|backup|suggestions|export|providerMemory|unlockMethods|chatAccess)-/u, '-backup-folder-active-');
+      before = join(artifacts, 'ar/chrome', key.startsWith('chrome/guard/') ? join('guard', name) : oldName);
+    }
+    const reference = comparisons[label] ?? (run === 'AT' && label.startsWith('settings-') ? comparisons.settings : undefined);
     const referencePath = reference && join(cache, 'apple-ref', reference[1]);
     views.push(`<details><summary>${escape(name.replace(/\.png$/u, ''))}</summary><div class="board-pair">${[
-      await exists(before) ? figure(relative(root, before), run === 'AS' ? 'Before AS' : 'AO') : '',
+      await exists(before) ? figure(relative(root, before), run === 'AT' ? 'AR' : run === 'AS' ? 'Before AS' : 'AO') : '',
       figure(file, run),
       referencePath && await exists(referencePath) ? figure(pathToFileURL(referencePath).href, reference[0] + ' · local reference') : '',
     ].join('')}</div></details>`);
