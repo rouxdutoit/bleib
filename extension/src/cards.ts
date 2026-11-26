@@ -37,7 +37,9 @@ type Choice = 'once' | 'introduce';
 type AddedDetail = { remove: (index: number) => boolean; receipt?: HTMLElement; firstMessage?: string };
 type ShareHint = { shortcut?: string; privacy?: boolean };
 
-export function shareCard(suggestions: SuggestedPill[], first: boolean, provider: string, canIntroduce: boolean,
+export function shareCard(suggestions: SuggestedPill[], first: boolean, provider: string, { canIntroduce, hasInsertion }: {
+  canIntroduce: boolean; hasInsertion: boolean;
+},
   add: (indices: number[], choice: Choice) => Promise<AddedDetail | undefined>, remove: (index: number) => void, dismiss: () => void, notify: (card: HTMLElement) => void) {
   const selected = new Map(suggestions.map(item => [item.index, item]));
   const pills = cardPills();
@@ -50,18 +52,18 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   for (const action of [justOnce, always, control]) action.classList.add('share-confirm');
   const back = button(copy.cancel, () => { alwaysStep = false; refresh(); more.trigger.focus(); });
   back.classList.add('plain');
-  const footer = actions(skip, justOnce, control, back, always);
-  footer.classList.add('share-footer');
   const more = menuButton(language === 'de' ? 'Mehr' : 'More', [{ label: copy.alwaysFor(provider), run: () => {
     alwaysStep = true;
     refresh();
     back.focus();
   } }], copy.moreShare, 'form');
   more.root.classList.add('share-consent-more');
+  const footer = actions(...(first ? [] : [more.root]), skip, justOnce, control, back, always);
+  footer.classList.add('share-footer');
   const scope = element('p', '', 'secondary share-scope');
   const exact = element('p', '', 'share-exact');
   const completion = element('div', '', 'share-completion');
-  const shell = card(copy.shareTitle, more.root, scope, exact, pills, footer, completion);
+  const shell = card(copy.shareTitle, ...(first ? [more.root] : []), scope, exact, pills, footer, completion);
   shell.classList.add('chat-add');
   shell.classList.toggle('share-consent', first);
   const title = shell.querySelector('h2')!;
@@ -116,7 +118,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   function refresh() {
     const items = [...selected.values()];
     const everyday = items.length > 0 && items.every(item => !item.privateDetail && item.detail);
-    const canAlways = first && canIntroduce && everyday;
+    const canAlways = canIntroduce && !hasInsertion && everyday;
     const showExact = everyday && (first || !canIntroduce || alwaysStep);
     if (!canAlways) alwaysStep = false;
     always.hidden = back.hidden = !alwaysStep;

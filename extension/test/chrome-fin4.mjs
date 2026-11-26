@@ -206,6 +206,10 @@ export async function checkStableAutomatic(dist, output, waitFor) {
     await type(work);
     // One automatic kind must not turn on another one.
     await expectAsk(work);
+    // A later fresh draft still lets the person opt in for an additional kind.
+    const followup = await optIn();
+    assert.deepEqual(followup.kinds, ['work']);
+    assert.equal(followup.decisions[0].mode, 'once');
     cases++;
     await open(sites.chatgpt);
     await command({ action: 'always-add', id: otherKind, enabled: false, version: 1 });

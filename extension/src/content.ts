@@ -384,7 +384,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const firstMessage = result.first ? language === 'de'
       ? `${providers[site].name} weiß jetzt genau genug.`
       : `${providers[site].name} knows just enough. Nothing more.` : undefined;
-    const offer = shareCard(pills, Boolean(result.first), providers[site].name, stableAccount(recipient), async (include, mode) => {
+    const offer = shareCard(pills, Boolean(result.first), providers[site].name, {
+      canIntroduce: stableAccount(recipient), hasInsertion: filled,
+    }, async (include, mode) => {
       const outcome = await release(include, mode);
       if (!outcome) return;
       if (outcome.state === 'approval_required' && outcome.grant_request_id) {
