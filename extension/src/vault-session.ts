@@ -10,6 +10,7 @@ import { readRoot, vaultPersistence, type VaultRoot } from './vault-db';
 import { unwrap, type Wrappers } from './vault-crypto';
 import { PasskeyActions } from './vault-passkey-actions';
 import type { Site } from './providers';
+import { passkeyRp } from './passkey-rp';
 
 type Session = { id: string; identity: string; expires: number; generation: string; viaRecovery?: boolean };
 const sessionKey = 'vaultUnlock';
@@ -59,7 +60,7 @@ export class BrowserVault {
     const { passkey, passphrase } = root.wrappers;
     return { phase: marker?.ready ? 'ready' : 'recovery', unlocked: Boolean(unlocked),
       storagePersistence, backupAt: marker?.backupAt, passphrase: Boolean(passphrase), viaRecovery: this.recovered(),
-      passkey: passkey && { id: passkey.id, evaluation: passkey.evaluation, algorithm: passkey.algorithm, publicKey: passkey.publicKey } };
+      passkey: passkey && { id: passkey.id, rpId: passkey.rpId, evaluation: passkey.evaluation, algorithm: passkey.algorithm, publicKey: passkey.publicKey } };
   }
 
   private async activate(id: string, identity: string, expires = Date.now() + life, generation?: string, viaRecovery = false) {
@@ -163,9 +164,12 @@ export class BrowserVault {
       if (!key) throw new UserError('passkey_failed');
       const prf = await readProof();
       try {
-        const identity = await unwrap(root.recipient, key.envelope, prf.slice(), { ...key, vaultId: root.id, rp: location.origin })
+        const identity = await unwrap(root.recipient, key.envelope, prf.slice(), { ...key, vaultId: root.id, rp: passkeyRp(key) })
           .catch(() => { throw new UserError('passkey_failed'); });
-        if (use) await use(passkeyAccess({ id: key.id, evaluation: key.evaluation, algorithm: key.algorithm, publicKey: key.publicKey }, prf));
+        if (use) {
+          const { id, rpId, evaluation, algorithm, publicKey } = key;
+          await use(passkeyAccess({ id, rpId, evaluation, algorithm, publicKey }, prf));
+        }
         return identity;
       } finally { prf.fill(0); }
     });

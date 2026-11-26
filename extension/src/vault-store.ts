@@ -2,6 +2,7 @@ import { generateIdentity, identityToRecipient, recoveryText, seal, unseal } fro
 import { canonical, equal, sha256, UserError, type Entry } from '../../wallet/src/domain';
 import { JournalStore, receiptHeadSchema, type Change, type Transaction } from '../../wallet/src/journal';
 import { phraseBytes, unwrap, wrap, type RegisteredPasskey, type Wrappers } from './vault-crypto';
+import { passkeyRp } from './passkey-rp';
 import { equalsRoot, readFile, readHistory, readRoot, upgradeEnvelope, writeVault, type VaultHistory, type VaultRoot } from './vault-db';
 
 const vaultLimit = 16 * 1024 ** 2;
@@ -11,7 +12,7 @@ export const passphraseAccess = (passphrase: string): WrapAccess => async (ident
   ({ passphrase: await wrap(identity, recipient, phraseBytes(passphrase)) });
 export const passkeyAccess = (passkey: RegisteredPasskey, prf: Uint8Array<ArrayBuffer>): WrapAccess =>
   async (identity, recipient, vaultId) => ({
-    passkey: { ...passkey, envelope: await wrap(identity, recipient, prf, { ...passkey, vaultId, rp: location.origin }) },
+    passkey: { ...passkey, envelope: await wrap(identity, recipient, prf, { ...passkey, vaultId, rp: passkeyRp(passkey) }) },
   });
 
 const recoveryKey = /^AGE-SECRET-KEY-1[A-Z0-9]{58}$/u;

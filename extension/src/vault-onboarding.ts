@@ -123,7 +123,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean,
   }, output, result => { onCreate((result.value as { kit: string }).kit); });
   const open = () => {
     output.textContent = '';
-    if (passkeyOffered) display(copy.setupPasskey, copy.passkeyHelp, output, setupActions(passkey, alternatives.root));
+    if (passkeyOffered) display(copy.setupPasskey, copy.passkeyHelp, element('p', copy.passkeyDomainHelp), output, setupActions(passkey, alternatives.root));
     else choosePhrase();
   };
   open();

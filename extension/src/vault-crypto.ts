@@ -5,7 +5,7 @@ import type { DeriveKey } from './vault-proof';
 
 export type Envelope = { version?: 2 | 3; salt: Uint8Array<ArrayBuffer>; iv: Uint8Array<ArrayBuffer>; ciphertext: Uint8Array<ArrayBuffer> };
 export type PasskeyAlgorithm = -7 | -257;
-export type RegisteredPasskey = { id: string; evaluation: number[]; algorithm?: PasskeyAlgorithm; publicKey?: number[] };
+export type RegisteredPasskey = { id: string; evaluation: number[]; rpId?: 'bleib.dev'; algorithm?: PasskeyAlgorithm; publicKey?: number[] };
 export type Passkey = RegisteredPasskey & { envelope: Envelope };
 export type Wrappers = { passphrase: Envelope; passkey?: Passkey } | { passphrase?: undefined; passkey: Passkey };
 type Binding = RegisteredPasskey & { vaultId: string; rp: string };

@@ -1,6 +1,7 @@
 import { base64url, sha256, utf8 } from '../../wallet/src/primitives';
 import { canonical, UserError } from '../../wallet/src/domain';
 import type { PasskeyAlgorithm, RegisteredPasskey } from './vault-crypto';
+import { passkeyOrigin, passkeyRp } from './passkey-rp';
 
 export const passkeyChallengeLifetime = 120_000;
 
@@ -25,11 +26,11 @@ export function credentialId(value: unknown): value is string {
 export function checkClientData(bytes: BufferSource, challenge: Uint8Array, type: 'get' | 'create') {
   const data = JSON.parse(new TextDecoder().decode(bytes));
   if (data.type !== `webauthn.${type}` || data.crossOrigin === true ||
-      data.challenge !== base64url(challenge) || data.origin !== location.origin) throw new UserError('passkey_failed');
+      data.challenge !== base64url(challenge) || data.origin !== passkeyOrigin()) throw new UserError('passkey_failed');
 }
 
-export async function checkAuthenticatorData(data: Uint8Array) {
-  const rp = new Uint8Array(await crypto.subtle.digest('SHA-256', utf8(location.origin)));
+export async function checkAuthenticatorData(data: Uint8Array, key: RegisteredPasskey) {
+  const rp = new Uint8Array(await crypto.subtle.digest('SHA-256', utf8(passkeyRp(key))));
   if (data.length < 37 || !rp.every((byte, index) => byte === data[index]) || (data[32]! & 5) !== 5) {
     throw new UserError('passkey_failed');
   }
@@ -79,7 +80,7 @@ export async function verifyAssertion(key: RegisteredPasskey, challenge: Uint8Ar
     const client = passkeyBytes(value.clientData, 1, 4096);
     const data = passkeyBytes(value.authenticatorData, 37, 4096);
     checkClientData(client, challenge, 'get');
-    await checkAuthenticatorData(data);
+    await checkAuthenticatorData(data, key);
     const clientHash = new Uint8Array(await crypto.subtle.digest('SHA-256', client));
     const signed = new Uint8Array(data.length + clientHash.length);
     signed.set(data);

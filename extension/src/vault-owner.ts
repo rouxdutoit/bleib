@@ -84,21 +84,18 @@ export class VaultOwner {
   private async changeAccess(message: Record<string, unknown>, caller: string) {
     const root = await this.unlockedRoot();
     const { passphrase, passkey } = root.wrappers;
+    const migrating = message.action === 'vault-passkey-migrate';
+    if (migrating && (!passkey?.publicKey || passkey.rpId)) return reply('invalid');
     if (message.action === 'vault-remove-passkey' && !passphrase ||
         message.action === 'vault-remove-passphrase' && !passkey?.publicKey) return reply('last_unlock_method');
-    const identity = message.action === 'vault-remove-passphrase'
+    const identity = migrating || message.action === 'vault-remove-passphrase'
       ? await this.provePasskey(root, message, caller) : await this.verifyOwner(root, message, caller, true);
     if (!this.vault.activeNow()) throw new UserError('owner_locked');
     switch (message.action) {
       case 'vault-passkey-enroll': {
-        const { key, prf } = await registeredPasskey(message);
-        try {
-          await this.vault.changeAccess(root, identity, async current => ({
-            ...current.wrappers, ...await passkeyAccess(key, prf)(identity, current.recipient, current.id),
-          }));
-        } finally { prf.fill(0); }
-        break;
+        return this.enroll(root, identity, message);
       }
+      case 'vault-passkey-migrate': return this.enroll(root, identity, message);
       case 'vault-set-passphrase':
         if (passphrase) return reply('invalid');
         await this.vault.changeAccess(root, identity, async current => ({
@@ -114,6 +111,17 @@ export class VaultOwner {
         await this.vault.changeAccess(root, identity, async () => ({ passkey }));
     }
     return ok();
+  }
+
+  private async enroll(root: VaultRoot, identity: string, message: Record<string, unknown>) {
+    const { key, prf } = await registeredPasskey(message);
+    try {
+      if (!this.vault.activeNow()) return reply('owner_locked');
+      await this.vault.changeAccess(root, identity, async current => ({
+        ...current.wrappers, ...await passkeyAccess(key, prf)(identity, current.recipient, current.id),
+      }));
+      return ok();
+    } finally { prf.fill(0); }
   }
 
   private async passkeyUnlock(message: Record<string, unknown>, caller: string) {
@@ -229,13 +237,13 @@ export class VaultOwner {
         await this.vault.unlockRecovery(message.kit);
         return ok();
       case 'vault-passkey-challenge': {
-        if (FIREFOX) return reply('invalid');
         const unlock = message.unlock === true;
         const root = unlock ? await this.root() : await this.unlockedRoot();
         return ok(await this.vault.passkeys.start(caller, message.digest, root, unlock ? undefined : this.vault.backupGeneration()));
       }
-      case 'vault-passkey-unlock': return FIREFOX ? reply('invalid') : this.passkeyUnlock(message, caller);
+      case 'vault-passkey-unlock': return this.passkeyUnlock(message, caller);
       case 'vault-passkey-enroll':
+      case 'vault-passkey-migrate':
       case 'vault-set-passphrase':
       case 'vault-remove-passkey':
       case 'vault-remove-passphrase': return this.changeAccess(message, caller);

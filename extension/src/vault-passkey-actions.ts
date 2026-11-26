@@ -3,6 +3,7 @@ import { randomBytes } from '../../wallet/src/primitives';
 import { actionDigest, credentialId, passkeyAlgorithm, passkeyBytes, passkeyChallengeLifetime, passkeyPublicKey, verifyAssertion } from './passkey-proof';
 import type { RegisteredPasskey } from './vault-crypto';
 import type { VaultRoot } from './vault-db';
+import { passkeyDomain } from './passkey-rp';
 
 type Challenge = { bytes: number[]; digest: string; id: string; generation?: string; expires: number };
 type Pending = Record<string, Challenge>;
@@ -68,8 +69,8 @@ export class PasskeyActions {
 
 export async function registeredPasskey(message: Record<string, unknown>) {
   const data = message.key as Partial<RegisteredPasskey> | undefined;
-  if (FIREFOX || !credentialId(data?.id) || !passkeyAlgorithm(data.algorithm)) throw new UserError('passkey_failed');
-  const key = { id: data.id, evaluation: [...passkeyBytes(data.evaluation, 32)], algorithm: data.algorithm,
+  if (!credentialId(data?.id) || data.rpId !== passkeyDomain || !passkeyAlgorithm(data.algorithm)) throw new UserError('passkey_failed');
+  const key: RegisteredPasskey = { id: data.id, rpId: passkeyDomain, evaluation: [...passkeyBytes(data.evaluation, 32)], algorithm: data.algorithm,
     publicKey: [...passkeyPublicKey(data.publicKey, data.algorithm)] };
   const prf = await verifyAssertion(key, passkeyBytes(message.registrationChallenge, 32), message.registration);
   return { key, prf };

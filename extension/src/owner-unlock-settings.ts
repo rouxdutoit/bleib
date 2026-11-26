@@ -3,23 +3,25 @@ import { dialog, doneAction, type OwnerView } from './owner-controls';
 import { alert, field } from './ui/forms';
 import { formGroup, textPair } from './ui/layout';
 import { dialogSignal, newPassphrase, ownerVerification } from './owner-proof-view';
-import { canUsePasskey, registerAndUse } from './passkey';
+import { canRegisterPasskey, canUsePasskey, registerAndUse } from './passkey';
 import { vaultCopy } from './vault-copy';
 import type { VaultStatus } from './vault-onboarding';
 import { menuButton } from './ui/menu';
 
-type Change = 'vault-passkey-enroll' | 'vault-set-passphrase' | 'vault-remove-passkey' | 'vault-remove-passphrase';
+type Change = 'vault-passkey-enroll' | 'vault-passkey-migrate' | 'vault-set-passphrase' | 'vault-remove-passkey' | 'vault-remove-passphrase';
 
 function changeMethod(view: OwnerView, vault: VaultStatus, action: Change, title: string, done: string) {
   return () => { dialog(view, title, shell => {
     const signal = dialogSignal(shell);
-    const method = action === 'vault-remove-passphrase' ? 'passkey' : vault.viaRecovery ? 'recovery' : undefined;
+    const migration = action === 'vault-passkey-migrate';
+    const enroll = migration || action === 'vault-passkey-enroll';
+    const method = migration || action === 'vault-remove-passphrase' ? 'passkey' : vault.viaRecovery ? 'recovery' : undefined;
     const output = alert();
     const proof = ownerVerification(view, vault, method, signal, output);
     const passphrase = action === 'vault-set-passphrase' ? newPassphrase() : undefined;
     const save = doneAction(view, title, done, async () => {
       if (!proof.valid() || passphrase && !passphrase.reportValidity()) return { state: 'cancelled' };
-      if (action === 'vault-passkey-enroll') return registerAndUse({ action }, proof.run, signal);
+      if (enroll) return registerAndUse({ action }, proof.run, signal);
       if (!passphrase) return proof.run({ action });
       const pending = proof.run({ action, newPassphrase: passphrase.value });
       passphrase.value = '';
@@ -28,9 +30,15 @@ function changeMethod(view: OwnerView, vault: VaultStatus, action: Change, title
       shell.addEventListener('close', () => void view.reload(), { once: true });
       for (const input of shell.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, .file-picker button')) input.disabled = true;
     });
-    const body = [...(passphrase ? [field(vaultCopy(view.language).newPassphrase, passphrase)] : []), ...proof.controls, output];
+    const body = [...(enroll ? [element('p', vaultCopy(view.language).passkeyDomainHelp)] : []),
+      ...(passphrase ? [field(vaultCopy(view.language).newPassphrase, passphrase)] : []), ...proof.controls, output];
     return { body, primary: save };
   }); };
+}
+
+export function offerPasskeyMove(view: OwnerView, vault: VaultStatus) {
+  const copy = vaultCopy(view.language);
+  changeMethod(view, vault, 'vault-passkey-migrate', copy.movePasskey, copy.enrolled)();
 }
 
 export function unlockMethods(view: OwnerView, vault: VaultStatus) {
@@ -40,7 +48,12 @@ export function unlockMethods(view: OwnerView, vault: VaultStatus) {
   const rows: [HTMLElement, HTMLElement][] = [
     [textPair(view.language === 'de' ? 'Aktuell' : 'Current method'), element('span', label, 'secondary')],
   ];
-  if (canUsePasskey) rows.push([textPair('Passkey'), change('vault-passkey-enroll', vault.passkey ? copy.replacePasskey : copy.enroll, copy.enrolled)]);
+  if (canRegisterPasskey) {
+    const legacy = vault.passkey?.publicKey && !vault.passkey.rpId;
+    rows.push([textPair('Passkey'), legacy
+      ? button(copy.movePasskey, () => offerPasskeyMove(view, vault))
+      : change('vault-passkey-enroll', vault.passkey ? copy.replacePasskey : copy.enroll, copy.enrolled)]);
+  }
   if (!vault.passphrase) rows.push([textPair(view.copy.passphrase), change('vault-set-passphrase', copy.addPassphrase, copy.passphraseAdded)]);
   if (vault.passkey && vault.passphrase) {
     const more = view.language === 'de' ? 'Mehr' : 'More';

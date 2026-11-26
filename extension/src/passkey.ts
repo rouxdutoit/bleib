@@ -2,12 +2,15 @@ import { randomBytes } from '../../wallet/src/primitives';
 import { actionDigest, checkAuthenticatorData, checkClientData, passkeyAlgorithm, passkeyChallengeLifetime, type Assertion } from './passkey-proof';
 import { ownerMessage } from './owner-transport';
 import type { RegisteredPasskey } from './vault-crypto';
+import { passkeyDomain, requestPasskeyPermission } from './passkey-rp';
 
-export const canUsePasskey = !FIREFOX && typeof PublicKeyCredential !== 'undefined' &&
+const browserVersion = Number(/(?:Firefox|Chrome)\/(\d+)/u.exec(navigator.userAgent)?.[1]);
+export const canUsePasskey = (!FIREFOX || browserVersion >= 150) && typeof PublicKeyCredential !== 'undefined' &&
   typeof navigator.credentials?.get === 'function' && typeof navigator.credentials?.create === 'function';
+export const canRegisterPasskey = canUsePasskey && browserVersion >= (FIREFOX ? 150 : 122);
 
 export async function offerPasskey() {
-  if (!canUsePasskey) return false;
+  if (!canRegisterPasskey) return false;
   const api = PublicKeyCredential as typeof PublicKeyCredential & {
     getClientCapabilities?: () => Promise<Record<string, boolean>>;
   };
@@ -28,8 +31,10 @@ function decode(id: string) {
   return Uint8Array.from(atob(id.replaceAll('-', '+').replaceAll('_', '/')), character => character.charCodeAt(0));
 }
 
-async function assertion({ id, evaluation }: RegisteredPasskey, challenge: Uint8Array<ArrayBuffer>, signal?: AbortSignal): Promise<Assertion> {
+async function assertion(key: RegisteredPasskey, challenge: Uint8Array<ArrayBuffer>, signal?: AbortSignal): Promise<Assertion> {
+  const { id, evaluation, rpId } = key;
   const publicKey: PublicKeyCredentialRequestOptions & { hints: string[] } = { challenge, hints: ['client-device'], timeout: passkeyChallengeLifetime, userVerification: 'required',
+    rpId,
     allowCredentials: [{ id: decode(id), type: 'public-key' }],
     extensions: { prf: { eval: { first: new Uint8Array(evaluation) } } },
   };
@@ -42,18 +47,18 @@ async function assertion({ id, evaluation }: RegisteredPasskey, challenge: Uint8
     output && new Uint8Array(output.buffer, output.byteOffset, output.byteLength);
   try {
     checkClientData(clientDataJSON, challenge, 'get');
-    await checkAuthenticatorData(new Uint8Array(authenticatorData));
+    await checkAuthenticatorData(new Uint8Array(authenticatorData), key);
     if (bytes?.byteLength !== 32) throw new Error('Passkey cannot unlock local data');
     return { id, clientData: [...new Uint8Array(clientDataJSON)], authenticatorData: [...new Uint8Array(authenticatorData)],
       signature: [...new Uint8Array(signature)], prf: [...bytes] };
   } finally { bytes?.fill(0); }
 }
 
-async function register(signal?: AbortSignal) {
+async function register(signal?: AbortSignal): Promise<RegisteredPasskey> {
   const challenge = randomBytes(32);
   const evaluation = randomBytes(32);
   const options: PublicKeyCredentialCreationOptions & { hints: string[] } = {
-    challenge, hints: ['client-device'], rp: { name: 'bleib' },
+    challenge, hints: ['client-device'], rp: { id: passkeyDomain, name: 'bleib' },
     user: { id: randomBytes(32), name: 'bleib', displayName: document.documentElement.lang === 'de' ? 'Dein bleib' : 'Your bleib' },
     pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
     authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' }, timeout: 45_000,
@@ -71,11 +76,14 @@ async function register(signal?: AbortSignal) {
   const publicKey = credential.response.getPublicKey();
   const algorithm = credential.response.getPublicKeyAlgorithm();
   if (!prf?.enabled || !publicKey || !passkeyAlgorithm(algorithm)) throw new Error('Passkey cannot unlock local data');
-  return { id: credential.id, evaluation: [...evaluation], algorithm, publicKey: [...new Uint8Array(publicKey)] };
+  const key: RegisteredPasskey = { id: credential.id, rpId: passkeyDomain, evaluation: [...evaluation], algorithm, publicKey: [...new Uint8Array(publicKey)] };
+  await checkAuthenticatorData(new Uint8Array(credential.response.getAuthenticatorData()), key);
+  return key;
 }
 
 export async function registerAndUse(message: Record<string, unknown>, send = ownerMessage, signal?: AbortSignal) {
   try {
+    if (!await requestPasskeyPermission() || signal?.aborted) return { state: 'cancelled' };
     const key = await register(signal);
     const challenge = randomBytes(32);
     const registration = await assertion(key, challenge, signal);
@@ -91,6 +99,7 @@ export async function registerAndUse(message: Record<string, unknown>, send = ow
 
 export async function passkeyAction(passkey: RegisteredPasskey, message: Record<string, unknown>, signal?: AbortSignal) {
   try {
+    if (passkey.rpId && !await requestPasskeyPermission()) return { state: 'cancelled' };
     let challenge = randomBytes(32);
     const legacy = !passkey.publicKey && message.action === 'vault-passkey-unlock';
     if (!legacy) {
