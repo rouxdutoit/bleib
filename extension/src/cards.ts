@@ -1,10 +1,11 @@
 import { preserveHeight } from './ui/position';
-import { closeGlyph, drawTick, mark } from './ui/icons';
+import { closeGlyph, mark } from './ui/icons';
 import { symbolPill } from './ui/forms';
-import { chatPanel as card, notification } from './ui/layout';
+import { chatPanel as card } from './ui/layout';
 import { providerGlyph } from './ui/provider-glyph';
 import { copy, language } from './copy';
-import { actions, button, element, iconButton, quietButton } from './ui/elements';
+import { actions, button, element, iconButton } from './ui/elements';
+import { appendCardPill, cardPills, pillRemove } from './ui/bleib-card';
 import { menuButton } from './ui/menu';
 import { isSlot, slotLabels } from '../../wallet/src/slots';
 import type { SuggestedPill } from './messages';
@@ -15,11 +16,14 @@ export function pill(fact: string, kind?: string, explicit?: { text: string; sym
   return symbolPill(detail.text, detail.symbol);
 }
 
-export function savedCard(text: string, kind: string | undefined, undo?: () => Promise<void>) {
-  const row = actions(pill(text, kind));
-  if (undo) row.append(button(copy.undo, undo));
-  row.classList.add('save-details');
-  return notification(undo ? copy.savedTo : copy.alreadySaved, row);
+export function savedCard(text: string, kind: string | undefined,
+  undo?: () => Promise<void>) {
+  const memory = pill(text, kind);
+  if (undo) pillRemove(memory, copy.undo, undo);
+  const shell = card(undo ? copy.savedTo : copy.alreadySaved, cardPills(memory));
+  shell.classList.add('chat-saved');
+  shell.querySelector('h2')?.setAttribute('aria-live', 'polite');
+  return shell;
 }
 
 export function aboutMeChip(remove: () => void) {
@@ -31,13 +35,13 @@ export function aboutMeChip(remove: () => void) {
 }
 
 type Choice = 'once' | 'introduce';
-type AddedDetail = { remove: () => void; firstMessage?: string };
+type AddedDetail = { remove: (index: number) => boolean; firstMessage?: string };
 type ShareHint = { shortcut?: string; privacy?: boolean };
 
 export function shareCard(suggestions: SuggestedPill[], first: boolean, provider: string,
   add: (indices: number[], choice: Choice) => Promise<AddedDetail | undefined>, remove: (index: number) => void, dismiss: () => void) {
   const selected = new Map(suggestions.map(item => [item.index, item]));
-  const pills = actions();
+  const pills = cardPills();
   pills.classList.add('share-details');
   const skip = button(copy.notNow, dismiss);
   skip.classList.add('plain');
@@ -64,7 +68,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   const title = shell.querySelector('h2')!;
   title.setAttribute('aria-live', 'polite');
   const caption = title.querySelector('.chat-title-text')!;
-  if (first) title.firstElementChild?.replaceWith(providerGlyph(provider));
+  if (first) title.append(providerGlyph(provider));
   let busy = false;
   let finished = false;
   let alwaysStep = false;
@@ -75,15 +79,25 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     preserveHeight(shell);
     title.removeAttribute('aria-description');
     title.removeAttribute('title');
-    title.firstElementChild?.replaceWith(drawTick());
     title.classList.add('done');
     caption.textContent = copy.added;
     more.root.hidden = scope.hidden = exact.hidden = true;
     pills.hidden = footer.hidden = true;
-    const undo = quietButton(copy.undo, remove);
+    title.querySelector('.owner-icon')?.remove();
+    const added = cardPills();
+    for (const item of selected.values()) {
+      const detail = factLabel(item.detail ?? '', item.kind, language, true);
+      const node = pill('', item.kind, detail);
+      const row = appendCardPill(added, node);
+      pillRemove(node, copy.undoDetail(detail.text), () => {
+        if (!remove(item.index)) return;
+        row.remove();
+        added.querySelector('button')?.focus({ preventScroll: true });
+      });
+    }
     const summary = winner === always ? copy.alwaysOn : firstMessage;
-    completion.replaceChildren(...(summary ? [element('p', summary, 'secondary')] : []), actions(undo));
-    if (keyboard) undo.focus({ preventScroll: true });
+    completion.replaceChildren(added, ...(summary ? [element('p', summary, 'secondary')] : []));
+    if (keyboard) added.querySelector('button')?.focus({ preventScroll: true });
   }
 
   async function activate(choice: Choice, winner: HTMLButtonElement) {
@@ -122,16 +136,14 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     if (item.privateDetail) detail.text = copy.asksFirst(detail.text);
     const node = pill('', item.kind, detail);
     if (item.slot && isSlot(item.slot)) node.title = slotLabels[item.slot][language];
-    const close = iconButton(copy.removeSuggestion(detail.text), closeGlyph(), () => {
+    const row = appendCardPill(pills, node);
+    pillRemove(node, copy.removeSuggestion(detail.text), () => {
       selected.delete(item.index);
-      node.remove();
+      row.remove();
       refresh();
       (pills.querySelector('button') ?? (control.disabled ? skip : first ? justOnce : control)).focus();
       remove(item.index);
     });
-    close.classList.add('close', 'remove-pill');
-    node.append(close);
-    pills.append(node);
   }
   refresh();
   return {

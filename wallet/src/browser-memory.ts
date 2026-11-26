@@ -26,7 +26,7 @@ export const browserCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('connection'), request: credential }),
   z.strictObject({ action: z.literal('status'), credential }),
   z.strictObject({ action: z.literal('propose'), credential, site, note, capture: z.literal('offer').optional(), ticket: credential.optional() }),
-  z.strictObject({ action: z.literal('undo-save'), credential, site, id: z.string().uuid() }),
+  z.strictObject({ action: z.literal('undo-save'), credential, site, id: z.string().uuid(), ticket: credential.optional() }),
   z.strictObject({ action: z.literal('quiet'), credential, site, request: z.string().trim().min(3).max(500), language: z.enum(['en', 'de']).optional(), offer: z.literal(true).optional() }),
   z.strictObject({ action: z.literal('pick'), credential, site, ticket: credential,
     include: z.array(z.number().int().min(0).max(5)).max(6),

@@ -1,4 +1,5 @@
-import { drawTick, mark, materialSymbol, type SymbolName } from './icons';
+import { drawTick, materialSymbol, type SymbolName } from './icons';
+import { bleibCard } from './bleib-card';
 import { button, element } from './elements';
 
 const providerIcons: Record<string, string> = {
@@ -127,13 +128,7 @@ export function ownerFrame(app: HTMLElement, navigation: HTMLElement, content: H
   app.replaceChildren(navigation, content);
 }
 
-export function chatPanel(title: string, ...children: HTMLElement[]) {
-  const heading = element('h2', '', 'chat-title');
-  heading.append(mark(), element('span', title, 'chat-title-text'));
-  const shell = panel(heading, ...children);
-  shell.classList.add('chat-card');
-  return shell;
-}
+export const chatPanel = bleibCard;
 
 export function notification(title: string, ...children: HTMLElement[]) {
   const shell = chatPanel(title, ...children);

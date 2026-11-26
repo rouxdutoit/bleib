@@ -121,6 +121,7 @@ export class WalletCore {
   #browserPreviews = new Map<string, BrowserPreview>();
   #scopedApprovals = new Set<string>();
   #captureOffers = new Map<string, { agentId: string; digest: string; expires: number }>();
+  #confirmedCaptureUndo = new Map<string, { agentId: string; id: string; expires: number }>();
   #importUndo = new Map<string, ImportUndo>();
   #tidyUndo = new Map<string, { rows: Entry[]; deleted: Set<string>; reviewedAt: number; expires: number }>();
   #deletionUndo = new Map<string, { entry: Entry; expires: number }>();
@@ -207,6 +208,7 @@ export class WalletCore {
     this.#browserOffers.clear();
     this.#addUndo.clear();
     this.#captureOffers.clear();
+    this.#confirmedCaptureUndo.clear();
     this.#deletionUndo.clear();
     this.#tidyUndo.clear();
     this.#importUndo.clear();
@@ -970,7 +972,7 @@ export class WalletCore {
       const offer = this.#captureOffers.get(ticket);
       if (!offer || offer.agentId !== captureBy || offer.expires <= now || offer.digest !== digest) return { state: 'stale' } as const;
       this.#captureOffers.delete(ticket);
-      return this.saveCaptured(store, captureBy, note, assessment, true);
+      return this.saveConfirmedCapture(store, captureBy, note, assessment, now);
     }
     const protectedSlot = assessment.slot && [...store.entries.values()].some(entry => replacementSlot(entry) === assessment.slot &&
       !entry.supersededBy && (entry.sensitive || entry.ownerOnly || entry.version !== 1 || !entry.automaticCapture));
@@ -988,17 +990,37 @@ export class WalletCore {
     return this.owner(async store => this.captureFact(store, 'owner', note, ticket), authorize);
   }
 
+  private async saveConfirmedCapture(store: Store, captureBy: string, note: string, assessment: ReturnType<typeof assessFact>, now: number) {
+    const result = await this.saveCaptured(store, captureBy, note, assessment, true);
+    if (result.state !== 'saved' || captureBy === 'owner' || !this.live()) return result;
+    for (const [key, item] of this.#confirmedCaptureUndo) if (item.expires <= now) this.#confirmedCaptureUndo.delete(key);
+    if (this.#confirmedCaptureUndo.size >= 256) this.#confirmedCaptureUndo.delete(this.#confirmedCaptureUndo.keys().next().value!);
+    const undo = secret();
+    this.#confirmedCaptureUndo.set(undo, { agentId: captureBy, id: result.id, expires: now + tenMinutes });
+    return { ...result, undo };
+  }
+
   undoOwnerCapture(id: string, authorize?: OwnerGuard) {
     return this.owner(store => this.undoCaptured(store, 'owner', id), authorize);
   }
 
   undoCapture(input: Extract<BrowserCommand, { action: 'undo-save' }>) {
-    return this.withAgent(input.credential, (store, agent) => this.undoCaptured(store, agent.id, input.id), input.site);
+    return this.withAgent(input.credential, async (store, agent) => {
+      if (!input.ticket) return this.undoCaptured(store, agent.id, input.id);
+      const confirmed = this.#confirmedCaptureUndo.get(input.ticket);
+      if (!confirmed || confirmed.expires <= this.now() || confirmed.agentId !== agent.id || confirmed.id !== input.id) {
+        return { state: 'stale' } as const;
+      }
+      const result = await this.undoCaptured(store, agent.id, input.id, true);
+      if (result.state === 'undone') this.#confirmedCaptureUndo.delete(input.ticket);
+      return result;
+    }, input.site);
   }
 
-  private async undoCaptured(store: Store, captureBy: string, id: string) {
+  private async undoCaptured(store: Store, captureBy: string, id: string, confirmed = false) {
     const entry = store.entries.get(id);
-    if (!entry || entry.captureAgentId !== captureBy || (!entry.automaticCapture && captureBy !== 'owner') ||
+    if (!entry || (confirmed ? !entry.ownerOnly || !entry.sensitive :
+        entry.captureAgentId !== captureBy || (!entry.automaticCapture && captureBy !== 'owner')) ||
         entry.version !== 1 || entry.supersededBy) {
       return { state: 'stale' } as const;
     }

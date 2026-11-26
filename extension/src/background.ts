@@ -142,11 +142,13 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       const result = await walletRequest({ action: 'propose', note: message.note, capture: 'offer', ticket: message.ticket }, target);
       if (result.ticket) remember(result.ticket, target);
       if (result.id) remember(result.id, target);
+      if (result.undo) remember(result.undo, target);
       return result;
     }
     case 'undo-save':
-      return scopedTicket(message.id, target)
-        ? walletRequest({ action: 'undo-save', id: message.id }, target) : reply('stale');
+      return scopedTicket(message.id, target) && (!message.ticket || scopedTicket(message.ticket, target)) &&
+          await activeChat(target, 'chat-check')
+        ? walletRequest({ action: 'undo-save', id: message.id, ticket: message.ticket }, target) : reply('stale');
     case 'quiet-fill': {
       if (typeof message.request !== 'string' || !await activeChat(target, 'chat-check', { draft: message.request })) return reply('changed');
       const result = await walletRequest({ action: 'quiet', request: message.request, language: message.language, offer: true }, target);

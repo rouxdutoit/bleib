@@ -3,6 +3,7 @@ import { basename, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const source = fileURLToPath(new URL('../../docs/design/blueprints/', import.meta.url));
+const decisions = join(source, '00-founder-decisions.md');
 const output = resolve(process.argv[2] ?? fileURLToPath(new URL('artifacts/phase07/ax/', import.meta.url)));
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const page = (title, body) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)}</title>
@@ -40,8 +41,10 @@ for (const name of (await readdir(source)).filter(file => /^(?:0[1-9]|1[0-6])-.*
     return `<figure><a href="${link}"><img src="${link}" alt="${caption}" loading="lazy"></a><figcaption>${caption}</figcaption></figure>`;
   });
   const filename = name.replace(/\.md$/u, '.html');
-  const body = `<p><a href="index.html">All blueprints</a> · <a href="${pathToFileURL(blueprint).href}">Full blueprint</a> · <a href="${pathToFileURL(join(source, '00-founder-decisions.md')).href}">Founder decisions</a></p>
-<main><section><h2>Blueprint anatomy</h2><pre>${escape(anatomy(spec))}</pre></section>
+  const body = `<p><a href="index.html">All blueprints</a> · <a href="${pathToFileURL(blueprint).href}">Full blueprint</a> · <a href="${pathToFileURL(decisions).href}">Founder decisions</a></p>
+<main><section><h2>Blueprint anatomy</h2>
+<p>The founder decisions take precedence. Decision 6 uses the website’s BleibCard and a × on each removable pill. Decision 7 keeps the site’s switch styling at a 36 × 16 px desktop size.</p>
+<pre>${escape(anatomy(spec))}</pre></section>
 <section><h2>Real Chrome captures</h2>${pictures.join('\n') || '<p>Awaiting verified Chrome captures.</p>'}</section></main>`;
   await writeFile(join(output, filename), page(title, body));
   index.push(`<li><a href="${filename}">${escape(title)}</a> <small>${files.length} captures</small></li>`);

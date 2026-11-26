@@ -120,13 +120,12 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--menu-item-inset` | `var(--space-2)` |
 | `--menu-item-height` | `var(--target-accessory)` |
 | `--setup-action-gap` | `var(--space-6)` |
-| `--switch-width` | `51px` |
-| `--switch-height` | `31px` |
-| `--switch-thumb` | `27px` |
+| `--switch-width` | `36px` |
+| `--switch-height` | `16px` |
+| `--switch-thumb` | `12px` |
 | `--switch-knob` | `var(--switch-thumb)` |
 | `--switch-pad` | `2px` |
-| `--switch-on-inset` | `22px` |
-| `--switch-travel` | `calc(var(--switch-on-inset) - var(--switch-pad))` |
+| `--switch-travel` | `calc(var(--switch-width) - var(--switch-thumb) - 2 * var(--switch-pad))` |
 | `--switch-checked-fill` | `var(--ok)` |
 | `--switch-knob-color` | `#fff` |
 | `--switch-shadow` | `0 3px 8px rgb(0 0 0 / .15), 0 1px 1px rgb(0 0 0 / .16)` |
@@ -150,6 +149,16 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--composer-fade` | `400ms` |
 | `--radius-chat-card` | `14px` |
 | `--chat-facts-gap` | `6px` |
+| `--bleib-card-gap` | `var(--space-2)` |
+| `--bleib-card-inset` | `var(--divider-inset)` |
+| `--bleib-card-leading` | `var(--space-3)` |
+| `--bleib-card-radius` | `var(--button-icon-size)` |
+| `--bleib-card-tile` | `22px` |
+| `--bleib-card-tile-radius` | `var(--chat-facts-gap)` |
+| `--bleib-card-mark` | `var(--space-3)` |
+| `--bleib-card-remove` | `var(--space-4)` |
+| `--bleib-card-remove-gap` | `var(--rule)` |
+| `--bleib-card-remove-symbol` | `11px` |
 | `--tick-lag` | `120ms` |
 | `--chat-sheet-motion` | `280ms` |
 | `--notification-time` | `6000ms` |
@@ -197,7 +206,11 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--label` | `#000000`, `#ffffff` |
 | `--label-2` | `rgb(60 60 67 / 0.6)`, `rgb(235 235 245 / 0.6)` |
 | `--hairline` | `rgb(60 60 67 / 0.16)`, `rgb(84 84 88 / 0.45)` |
-| `--fill` | `rgb(118 118 128 / 0.12)`, `rgb(118 118 128 / 0.24)` |
+| `--fill-rgb` | `118 118 128` |
+| `--fill-weight` | `12%`, `24%` |
+| `--fill` | `rgb(var(--fill-rgb) / var(--fill-weight))` |
+| `--bleib-card-fill` | `color-mix(in srgb, var(--cell), rgb(var(--fill-rgb)) var(--fill-weight))` |
+| `--bleib-card-secondary` | `color-mix(in srgb, var(--label-2), var(--label) 27%)`, `var(--label-2)` |
 | `--ok` | `#34c759`, `#30d158` |
 | `--btn` | `#0a0a0a`, `#f6e79a` |
 | `--btn-ink` | `#ffffff`, `#0a0a0a` |

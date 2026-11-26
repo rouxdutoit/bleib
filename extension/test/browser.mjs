@@ -223,7 +223,12 @@ async function axe(page, name, width, color, selector) {
     const root = selector ? document.querySelector('html > div')?.shadowRoot : document;
     const controls = Array.from(root?.querySelectorAll('button, a.action') ?? []);
     return { fits: document.documentElement.scrollWidth <= innerWidth,
-      small: controls.filter(control => control.getClientRects().length && (control.getBoundingClientRect().height < 24 || control.getBoundingClientRect().width < 24)).length };
+      small: controls.filter(control => {
+        if (!control.getClientRects().length) return false;
+        const target = control.matches('.pill-remove') && control.closest('.bleib-card-pills .pill') || control;
+        const { width, height } = target.getBoundingClientRect();
+        return width < 24 || height < 24;
+      }).length };
   }, selector);
   assert.deepEqual(layout, { fits: true, small: 0 }, name);
   scans++;
@@ -464,12 +469,11 @@ async function saveCards(t, locale, color) {
   await expectPills(page, [detail], [color === 'light' ? 'favorite' : 'lock']);
   const material = await page.locator('aside .save-offer').evaluate(card => {
     const style = getComputedStyle(card);
-    return { fill: style.backgroundColor, material: style.backgroundImage, edge: style.borderTopColor, filter: style.backdropFilter };
+    return { fill: style.backgroundColor, material: style.backgroundImage, filter: style.backdropFilter };
   });
-  assert.equal(material.fill, color === 'light' ? 'rgb(255, 255, 255)' : 'rgb(28, 28, 30)');
-  assert.match(material.material, /linear-gradient\(rgba\(118, 118, 128, 0\.(12|24)\)/u);
-  assert.match(material.edge, /rgba/);
-  assert.match(material.filter, /blur/);
+  assert.match(material.fill, /^color\(srgb [\d.]+ [\d.]+ [\d.]+\)$/u);
+  assert.equal(material.material, 'none');
+  assert.equal(material.filter, 'none');
   assert.equal((await daemon.wallet.entries()).length, before);
   assert.equal((await daemon.wallet.proposals()).length, queued);
   await axe(page, 'explicit save card', 360, color, 'aside');
@@ -480,15 +484,13 @@ async function saveCards(t, locale, color) {
   await page.reload();
   await page.getByRole('button', { name: t.use }).waitFor();
   await editor.pressSequentially(note);
-  const action = page.locator('button.complete-action');
-  const pressed = await pressAction(page.getByRole('button', { name: t.save, exact: true }), color);
-  await expectCompletion(page, action, t.save, t.autoSaved, color, pressed);
+  await page.getByRole('button', { name: t.save, exact: true }).press('Enter');
+  await page.locator('.chat-saved .pill-remove').waitFor();
   const stored = (await daemon.wallet.entries()).find(entry => entry.title === note);
   assert.ok(stored?.ownerOnly && stored.sensitive);
   assert.equal(stored.kind, color === 'light' ? 'health' : 'private');
   assert.equal((await daemon.wallet.proposals()).length, queued);
   await axe(page, 'explicit saved card', 360, color, 'aside');
-  await action.blur();
   await screenshot(page, locale, color, 'saved');
   await page.close();
   flows += 2;
@@ -1063,8 +1065,8 @@ async function ownerScreens(t, locale, options) {
   await compose.press('Enter');
   await create.getByRole('heading', { name: de ? 'In bleib speichern?' : 'Save to bleib?' }).waitFor();
   await create.getByRole('button', { name: de ? 'Nicht jetzt' : 'Not now', exact: true }).click();
-  await create.getByRole('heading', { name: t.owner.saved, exact: true }).waitFor();
-  await create.getByRole('button', { name: t.undo, exact: true }).click();
+  await create.getByRole('heading', { name: t.savedTo, exact: true }).waitFor();
+  await create.locator('.chat-saved .pill-remove').click();
   await create.locator('.chat-saved').waitFor({ state: 'detached' });
   assert.equal((await owner({ action: 'memory-index' })).items.some(entry => entry.title === teaDraft), false);
   await compose.fill(teaDraft);

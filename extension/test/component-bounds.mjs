@@ -16,7 +16,8 @@ export function componentBounds(surface = document.body) {
   };
   for (const icon of [...surface.querySelectorAll('svg, img.provider-icon')].filter(live)) {
     const box = icon.getBoundingClientRect();
-    const token = icon.matches('.button-icon') ? '--button-icon-size' :
+    const token = icon.matches('.pill-remove .button-icon') ? '--bleib-card-remove-symbol' :
+      icon.matches('.button-icon') ? '--button-icon-size' :
       icon.matches('.composer-send svg') ? '--composer-icon' :
       icon.matches('.search-field .owner-icon') ? '--search-glyph' :
       icon.matches('.lock-card > .owner-icon, .sharing-dialog > .card > .owner-icon') ? '--space-8' :

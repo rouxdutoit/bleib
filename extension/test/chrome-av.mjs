@@ -67,7 +67,7 @@ export async function checkChatSheet(page, locale, photo) {
   await ask.getByRole('button', { name: t('Save', 'Speichern'), exact: true }).click();
   await ask.waitFor({ state: 'detached' });
   assert.ok(await has(sensitive));
-  const undo = row => row.getByRole('button', { name: t('Undo', 'Rückgängig'), exact: true });
+  const undo = row => row.locator('.pill-remove');
   await undo(saved.last()).click();
   await page.waitForFunction(() => document.querySelectorAll('.chat-saved').length === 1);
   assert.equal(await has(sensitive), false);

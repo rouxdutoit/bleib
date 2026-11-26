@@ -5,9 +5,9 @@ import type { OwnerView } from './owner-controls';
 import { actions, button, element } from './ui/elements';
 import { alert } from './ui/forms';
 import { chatPanel } from './ui/layout';
+import { cardPills, pillRemove } from './ui/bleib-card';
 import { chatComposer } from './ui/chat-composer';
 import { showChatSheet, showDialog } from './ui/dialog';
-import { drawTick } from './ui/icons';
 
 type Saved = { state: 'saved'; id: string; kind?: string; replaced?: { id: string; text: string } };
 type Offer = { state: 'confirm_save'; ticket: string; kind?: string };
@@ -61,39 +61,41 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
       try { await capture(turn, note, ticket); finish(); }
       finally { later.disabled = busy = false; }
     }, true);
-    const card = chatPanel(t('Save to bleib?', 'In bleib speichern?'), pill(note, kind), actions(keep, later));
+    later.classList.add('plain');
+    const footer = actions(later, keep);
+    footer.classList.add('save-footer');
+    const card = chatPanel(t('Save to bleib?', 'In bleib speichern?'), cardPills(pill(note, kind)), footer);
     turn.replies.append(card);
   }
 
   function renderSaved(turn: Turn) {
     const previous = turn.replies.querySelector('.chat-saved');
     if (!turn.saved.length) { previous?.remove(); return; }
-    const pills = actions(...turn.saved.map(({ note, outcome }) => pill(note, outcome.kind)));
+    const pills = cardPills(...turn.saved.map(item => {
+      const memory = pill(item.note, item.outcome.kind);
+      pillRemove(memory, copy.undo + ': ' + item.note, () => undo(turn, item));
+      return memory;
+    }));
     const replacements = turn.saved.flatMap(({ outcome }) => outcome.replaced
       ? [element('p', t(`Replaced: ${outcome.replaced.text}`, `Ersetzt: ${outcome.replaced.text}`), 'secondary')] : []);
-    const saved = chatPanel(copy.saved, pills, ...replacements, actions(button(copy.undo, () => undo(turn))));
+    const saved = chatPanel(t('Saved to bleib', 'In bleib gespeichert'), pills, ...replacements);
     saved.classList.add('chat-saved');
-    const headline = saved.querySelector('.chat-title');
-    headline?.firstElementChild?.replaceWith(drawTick());
-    headline?.classList.add('done');
     if (previous) previous.replaceWith(saved);
     else turn.replies.prepend(saved);
   }
 
-  async function undo(turn: Turn) {
+  async function undo(turn: Turn, item: Turn['saved'][number]) {
     if (busy) return;
     busy = true;
     try {
-      for (const item of turn.saved.slice().reverse()) {
-        const result = await ownerCall({ action: 'undo-capture-memory', id: item.outcome.id });
-        if (!view.report(result, output)) continue;
-        if ((result.value as { state: string }).state !== 'undone') {
-          output.textContent = t('That memory has changed since you saved it.', 'Diese Erinnerung hat sich seit dem Speichern geändert.');
-          continue;
-        }
-        kept.delete(item.outcome.id);
-        turn.saved.splice(turn.saved.indexOf(item), 1);
+      const result = await ownerCall({ action: 'undo-capture-memory', id: item.outcome.id });
+      if (!view.report(result, output)) return;
+      if ((result.value as { state: string }).state !== 'undone') {
+        output.textContent = t('That memory has changed since you saved it.', 'Diese Erinnerung hat sich seit dem Speichern geändert.');
+        return;
       }
+      kept.delete(item.outcome.id);
+      turn.saved.splice(turn.saved.indexOf(item), 1);
       renderSaved(turn);
       if (stage.isConnected) composer.draft.focus();
     } finally { busy = false; }

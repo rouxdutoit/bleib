@@ -65,11 +65,11 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
           fonts.add([style.fontSize, style.lineHeight, weight, style.letterSpacing === 'normal' ? '0px' : style.letterSpacing].join('/'));
         }
       }
-      if (/^--(?:space-|action-gap|section-gap|panel-inset|group-inset|row-(?:gap|inset)|field-(?:block-)?inset|divider-inset|menu-(?:item-)?inset|setup-action-gap|button-(?:block-inset|inline-inset|gap)|memory-pill-(?:gap|inline-end)|chat-facts-gap|focus-width|rule|removable-inset)/u.test(name)) {
+      if (/^--(?:space-|action-gap|section-gap|panel-inset|group-inset|row-(?:gap|inset)|field-(?:block-)?inset|divider-inset|menu-(?:item-)?inset|setup-action-gap|button-(?:block-inset|inline-inset|gap)|memory-pill-(?:gap|inline-end)|chat-facts-gap|bleib-card-(?:gap|leading|inset)|focus-width|rule|removable-inset)/u.test(name)) {
         probe.style.paddingTop = value;
         spacing.add(style.paddingTop);
       }
-      if (/^--(?:target|row-height|menu-item-height|button-height|composer-send|memory-(?:search|row)-height)/u.test(name)) {
+      if (/^--(?:target|row-height|menu-item-height|button-height|composer-send|bleib-card-remove$|memory-(?:search|row)-height)/u.test(name)) {
         probe.style.width = value;
         measures.add(parseFloat(style.width));
       }
@@ -121,6 +121,18 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       }
       if (style.fontWeight !== expected['weight-medium']) found(control, 'button label weight ' + style.fontWeight);
       if (control.matches('.owner-cell, .nav-item, .menu-item, .category-pill')) return;
+      if (control.matches('.pill-remove')) {
+        const pill = control.closest('.bleib-card-pills .pill');
+        const size = pixels('bleib-card-remove');
+        const icon = control.querySelector('svg');
+        const glyph = pixels('bleib-card-remove-symbol');
+        if (!pill || !control.getAttribute('aria-label') || control.offsetWidth !== size || control.offsetHeight !== size ||
+            icon?.getBoundingClientRect().width !== glyph || icon?.getBoundingClientRect().height !== glyph ||
+            Math.min(pill.offsetWidth, pill.offsetHeight) < pixels('target-accessory')) {
+          found(control, 'pill undo must use its website glyph and a full pill hit target');
+        }
+        return;
+      }
       const compact = control.matches('.close, .import-remove, .search-clear, .memory-add, .detail-back');
       const iconOnly = compact || control.dataset.ui === 'icon-button';
       if (iconOnly && !control.getAttribute('aria-label')?.trim()) found(control, 'icon button needs an accessible name');
@@ -176,11 +188,35 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       if (node.matches('[role=switch]')) {
         const track = node.nextElementSibling;
         const knob = track && getComputedStyle(track, '::after');
-        if (!node.matches('input[type=checkbox]') || !node.closest('label[data-ui=switch]') ||
+        const label = node.closest('label[data-ui=switch]');
+        const row = label?.closest('.owner-cell');
+        if (!node.matches('input[type=checkbox]') || !label || label.offsetHeight < pixels('target') ||
+            row && row.offsetHeight < pixels('row-height-single') ||
             !track?.matches('.switch-track') || track.offsetWidth !== parseFloat(expected['switch-width']) ||
             track.offsetHeight !== parseFloat(expected['switch-height']) || knob.width !== expected['switch-knob'] ||
             knob.height !== expected['switch-knob'] || knob.top !== expected['switch-pad'] || knob.left !== expected['switch-pad']) {
-          found(node, 'switch must use the native library control at site geometry');
+          found(node, 'switch must use the native library 36 × 16 px desktop control and site styling');
+        }
+      }
+      if (node.matches('.chat-card, .notification')) {
+        const title = node.querySelector(':scope > .chat-title');
+        const tile = title?.querySelector(':scope > .bleib-card-mark');
+        const headline = title && getComputedStyle(title);
+        const pills = [...node.querySelectorAll('.bleib-card-pills')];
+        const expectedInset = pixels('bleib-card-inset') + 'px';
+        if (node.dataset.ui !== 'bleib-card' || !tile || !tile.querySelector('svg.brand-mark') ||
+            tile.offsetWidth !== pixels('bleib-card-tile') || tile.offsetHeight !== pixels('bleib-card-tile') ||
+            computed.paddingTop !== expectedInset || computed.paddingRight !== expectedInset || computed.paddingBottom !== expectedInset ||
+            parseFloat(computed.paddingLeft) !== pixels('bleib-card-leading') ||
+            parseFloat(computed.borderRadius) !== pixels('bleib-card-radius') || parseFloat(computed.gap) !== pixels('bleib-card-gap') ||
+            headline.fontSize !== '13px' || headline.lineHeight !== '18px' || headline.fontWeight !== '400' ||
+            pills.some(list => parseFloat(getComputedStyle(list).gap) !== pixels('chat-facts-gap') ||
+              [...list.children].some(row => row.tagName !== 'LI' || !row.querySelector(':scope > .pill[data-ui=pill]')))) {
+          found(node, 'notification must use the website BleibCard geometry');
+        }
+        if ([...node.querySelectorAll('button')].some(control => !control.matches('.pill-remove') &&
+            /^(Undo|Rückgängig)(?:$|:)/u.test(control.getAttribute('aria-label') || control.textContent))) {
+          found(node, 'Undo belongs on its pill');
         }
       }
       if (node.matches('.site-composer') && (computed.minHeight !== reference.minBlockSize ||
@@ -205,7 +241,8 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         const hit = wrapper ? wrapper.getBoundingClientRect() : target;
         const proseLink = node.matches('a:not(.action)');
         if (node.matches('button, .action')) checkButton(node, computed);
-        if (!proseLink && !node.matches('.site-composer textarea') && (Math.floor(hit.width + 0.1) < Math.min(...measures) || Math.floor(hit.height + 0.1) < Math.min(...measures))) {
+        if (!proseLink && !node.matches('.site-composer textarea, .pill-remove') &&
+            (Math.floor(hit.width + 0.1) < pixels('target-accessory') || Math.floor(hit.height + 0.1) < pixels('target-accessory'))) {
           found(node, 'hit target ' + Math.round(hit.width) + ' × ' + Math.round(hit.height));
         }
         if (node.matches('button, .action, input:not([type=checkbox], [type=radio]), select')) {

@@ -183,5 +183,7 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
         ['insertLineBreak', 'insertParagraph'].includes(type) ? '\n' : event.data;
       before = { text, type, payload, selection: draftSelection(editor) };
     },
-    shiftPrefix: (before: string, prefix: string) => provenance.shiftPrefix(before, prefix) };
+    shiftPrefix: (before: string, prefix: string) => provenance.shiftPrefix(before, prefix),
+    changePrefix: (before: string, oldPrefix: string, newPrefix: string, after: string) =>
+      provenance.replaceRange(before, after, 0, oldPrefix.length, newPrefix, false) };
 }

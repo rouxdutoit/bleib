@@ -777,9 +777,17 @@ async function dailyMoments(owner, locale) {
     assert.deepEqual(audit.violations.map(item => item.id), []);
     scans++;
     await ai.screenshot({ path: join(output, 'moments', id + '-added.png') });
-    const undo = byName(ai, t('Undo', 'Rückgängig'));
-    await undo.click();
+    const addedPills = ai.locator('.share-completion .pill-remove');
+    const originalText = await editor.innerText();
+    assert.equal(await addedPills.count(), 2);
+    await addedPills.first().click();
+    const remaining = await editor.innerText();
+    assert.equal(remaining.split(' · ').length, 1);
+    assert.ok(originalText.includes(remaining.split(': ')[1].split('\n')[0]));
+    assert.ok(remaining.endsWith(question));
+    await addedPills.first().click();
     assert.equal(await editor.innerText(), question);
+    const undo = byName(ai, t('Undo', 'Rückgängig'));
     if (axDaily === '10') {
       await ai.close();
       continue;
@@ -791,6 +799,38 @@ async function dailyMoments(owner, locale) {
     await ai.getByRole('heading', { name: t('Saved to bleib', 'In bleib gespeichert'), exact: true }).waitFor();
     await ai.screenshot({ path: join(output, 'moments', id + '-saved.png') });
     await undo.click();
+    if (axDaily === '11') {
+      const note = t('I have diabetes.', 'Ich habe Diabetes.');
+      const contains = async () => (await command(owner, { action: 'memory-index' })).value.items.some(item => item.title === note);
+      await editor.press('ControlOrMeta+a');
+      await editor.press('Backspace');
+      await editor.pressSequentially(note);
+      const offer = ai.locator('.save-offer');
+      await offer.waitFor();
+      assert.equal(await offer.locator('.save-exact').textContent(), note);
+      assert.equal(await contains(), false);
+      await ai.screenshot({ path: join(output, 'moments', id + '-save-ask.png') });
+      await offer.getByRole('button', { name: t('Not now', 'Jetzt nicht'), exact: true }).press('Escape');
+      await offer.waitFor({ state: 'detached' });
+      assert.equal(await contains(), false);
+      await ai.reload();
+      await ai.locator('aside > button').waitFor();
+      await editor.pressSequentially(note);
+      await offer.getByRole('button', { name: t('Save', 'Speichern'), exact: true }).press('Enter');
+      const done = ai.locator('.chat-saved');
+      await done.waitFor();
+      assert.ok(await contains());
+      const accessible = await new AxeBuilder({ page: ai }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+      assert.deepEqual(accessible.violations.map(item => item.id), []);
+      scans++;
+      await ai.screenshot({ path: join(output, 'moments', id + '-private-saved.png') });
+      await done.locator('.pill-remove').press('Enter');
+      await done.waitFor({ state: 'detached' });
+      assert.equal(await contains(), false);
+      assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
+      await ai.close();
+      continue;
+    }
     assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
     moments.push({ site, locale, color, width, cardMs: Math.round(cardMs * 10) / 10,
       insertMs: Math.round(insertMs * 10) / 10, composerShift: shift });

@@ -1,3 +1,4 @@
+import { cardPills, pillRemove } from './bleib-card';
 import { selectionList, splitView } from './split-view';
 import { actions, button, element, iconButton, link, quietButton } from './elements';
 import { complete, completeButton } from './button-state';
@@ -139,11 +140,13 @@ function displayStates() {
     iconButton(text('Remove answer', 'Antwort entfernen'), closeGlyph(), () => {}));
   summaryRow.append(rowContent(element('div'), null, textPair(text('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')), commands));
   summary.append(summaryRow);
-  const banner = chatPanel(text('Saved to bleib', 'In bleib gespeichert'), actions(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')));
-  banner.classList.add('glass', 'notification');
+  const detail = symbolPill(text('Aisle seat', 'Gangplatz'), 'flight');
+  pillRemove(detail, text('Undo', 'Rückgängig'), () => { detail.closest('li')?.remove(); });
+  const banner = chatPanel(text('Saved to bleib', 'In bleib gespeichert'), cardPills(detail));
+  banner.classList.add('notification');
   const recipient = chatPanel(text('Only these details go into this ChatGPT draft.', 'Nur diese Angaben kommen in deinen Entwurf bei ChatGPT.'));
   recipient.classList.add('share-consent');
-  recipient.querySelector('h2')?.firstElementChild?.replaceWith(providerGlyph('ChatGPT'));
+  recipient.querySelector('h2')?.append(providerGlyph('ChatGPT'));
   const backDemo = detailHeading(text('Backup and recovery', 'Sicherung und Wiederherstellung'), {
       label: text('Back to Settings', 'Zurück zu den Einstellungen'), run() {},
     });

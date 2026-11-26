@@ -3,6 +3,7 @@ import { inspectDraft } from './draft-secrets';
 import { currentRecipient, matchesChat } from './chat-scope';
 import { chatShadow } from './ui/shadow';
 import { placeComposerBanner, placeComposerChip, duration, guideOutline } from './ui/position';
+import { cardPills } from './ui/bleib-card';
 import { aboutMeChip, pill, savedCard, shareCard } from './cards';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { chatPanel as card, status } from './ui/layout';
@@ -10,7 +11,7 @@ import { copy, language, statusText } from './copy';
 import { TypedDraft } from './typed-draft';
 import { candidateFact } from './detect';
 import { actions, button, element, link } from './ui/elements';
-import { draft, emptyDraft, prependDraft, undoPrefix } from './insert';
+import { draft, emptyDraft, prependDraft, replaceDraftRange, undoPrefix } from './insert';
 import { fromExtension, reply, reportUrl, send, type Reply } from './messages';
 import { isMemorySettings, memoryGuide, memoryState } from './memory-guide';
 import { onConsentWithdrawn } from './provider-consent';
@@ -18,6 +19,8 @@ import { importTourContent, insertTourDraft } from './import-tour-content';
 import { destination, providers, surface } from './providers';
 
 type Target = { id: string; href: string; editor: HTMLElement };
+type InsertedPart = { text: string };
+type Insertion = { editor: HTMLElement; prefix: string; tickets: string[]; parts?: InsertedPart[] };
 
 function initialize(signal: AbortSignal, muted: boolean) {
   const initialRoute = destination(location.href)!;
@@ -55,7 +58,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
   let awaitingDraft = false;
   let shortcutAdd: (() => Promise<void>) | undefined;
   let shortcutDraft: { editor: HTMLElement; text: string; at: string } | undefined;
-  let insertion: { editor: HTMLElement; prefix: string; tickets: string[] } | undefined;
+  let insertion: Insertion | undefined;
   let activeOffer: { ticket: string; at: string } | undefined;
   let dismissOffer: (() => Promise<void>) | undefined;
   const dismissed = new Map<string, Set<string>>();
@@ -157,7 +160,11 @@ function initialize(signal: AbortSignal, muted: boolean) {
   }
 
   function sameDraft(editor: HTMLElement, original: string, at: string) {
-    if (signal.aborted || location.href !== at || href !== at || draft(editor) !== original) return false;
+    return draft(editor) === original && sameEditor(editor, at);
+  }
+
+  function sameEditor(editor: HTMLElement, at: string) {
+    if (signal.aborted || location.href !== at || href !== at) return false;
     const current = surface(destination(at));
     return current.state === 'chat' && current.editor === editor;
   }
@@ -171,12 +178,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
     const route = destination(at);
     if (!route || (await send({ action: 'chat-access-status' })).state !== 'allowed' || !sameDraft(editor, original, at)) return;
     if (result.state === 'saved' && result.id) {
-      const saved = savedCard(note, result.kind, async () => {
-        const outcome = await request('undo-save', { id: result.id });
-        if (location.href === at && !signal.aborted) show(statusText(outcome.state), button(copy.use, manualFill));
-      });
-      controls.replaceChildren(saved);
-      brief(saved, editor);
+      showSaved(editor, note, result, at);
     } else if (result.state === 'duplicate') {
       const saved = savedCard(note, result.kind);
       controls.replaceChildren(saved);
@@ -188,23 +190,52 @@ function initialize(signal: AbortSignal, muted: boolean) {
     }
   }
 
+  function showSaved(editor: HTMLElement, note: string, result: Reply, at: string) {
+    const id = result.id;
+    const saved = savedCard(note, result.kind, id ? async () => {
+      if (!sameEditor(editor, at)) return;
+      const outcome = await request('undo-save', { id, ticket: result.undo });
+      if (!saved.isConnected || !sameEditor(editor, at)) return;
+      if (outcome.state === 'undone') {
+        dismissSave(editor);
+        show(copy.undone, button(copy.use, manualFill));
+      } else saved.append(status(statusText(outcome.state)));
+    } : undefined);
+    controls.replaceChildren(saved);
+    if (!id) brief(saved, editor);
+    positionBanner();
+    return saved;
+  }
+
+  function dismissSave(editor: HTMLElement) {
+    resting();
+    editor.focus({ preventScroll: true });
+  }
+
   function confirmSave(editor: HTMLElement, original: string, note: string, ticket: string, kind: string | undefined, at: string) {
-    const save = completeButton(copy.save, copy.autoSaved, async () => {
+    const save = button(copy.save, async () => {
       if (!sameDraft(editor, original, at)) return resting();
       skip.disabled = true;
       const result = await request('capture', { note, ticket, draft: original });
       if (!save.isConnected || !sameDraft(editor, original, at)) return;
-      if (result.state !== 'saved' && result.state !== 'duplicate') return show(statusText(result.state));
+      skip.disabled = false;
+      if (result.state !== 'saved' && result.state !== 'duplicate') {
+        error.textContent = statusText(result.state);
+        return;
+      }
       awaitingDraft = false;
-      complete(save);
-      skip.remove();
-      title.textContent = copy.savedTo;
-      brief(offer, editor);
-    });
-    const skip = button(copy.notNow, () => { resting(); editor.focus(); });
-    const offer = card(copy.saveTitle, save, actions(pill(note, kind), skip));
+      const saved = showSaved(editor, note, result, at);
+      saved.querySelector('button')?.focus({ preventScroll: true });
+    }, true);
+    const skip = button(copy.notNow, () => dismissSave(editor));
+    skip.classList.add('plain');
+    const footer = actions(skip, save);
+    footer.classList.add('save-footer');
+    const exact = element('p', note, 'save-exact');
+    exact.dir = 'auto';
+    const error = status('');
+    const offer = card(copy.saveTitle, cardPills(pill(note, kind)), exact, footer, error);
     offer.classList.add('save-offer');
-    const title = offer.querySelector('.chat-title-text')!;
     offer.querySelector('h2')?.setAttribute('aria-live', 'polite');
     awaitingDraft = true;
     controls.replaceChildren(offer);
@@ -275,7 +306,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
       const auto = result.automaticIndices;
       const outcome = await release(auto, 'automatic');
       if (!outcome) return;
-      if (outcome.state !== 'released' || !insertChoice(editor, expected, outcome)) {
+      if (outcome.state !== 'released' || !insertChoice(editor, expected, outcome, auto)) {
         resting();
         return;
       }
@@ -297,7 +328,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
         shortcutAdd = undefined;
         showApproval(outcome.grant_request_id, () => release(include, mode), reply => {
           if (!matches()) return;
-          const remove = insertChoice(editor, expected, reply);
+          const remove = insertChoice(editor, expected, reply, include);
           if (!remove) return;
           controls.replaceChildren(offer.card);
           offer.done({ remove, firstMessage });
@@ -306,7 +337,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
         }, dismiss);
         return;
       }
-      const remove = insertChoice(editor, expected, outcome);
+      const remove = insertChoice(editor, expected, outcome, include);
       if (!remove) return;
       if (tour.practice()) offer.card.append(actions(tour.continued()));
       return { remove, firstMessage };
@@ -345,7 +376,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
     controls.querySelector<HTMLButtonElement>('button')?.focus();
   }
 
-  function insertChoice(editor: HTMLElement, original: string, result: Reply) {
+  function insertChoice(editor: HTMLElement, original: string, result: Reply, indices: number[]) {
     awaitingDraft = false;
     shortcutAdd = undefined;
     dismissOffer = undefined;
@@ -374,27 +405,51 @@ function initialize(signal: AbortSignal, muted: boolean) {
     }
     if (!previous) privacy.shiftPrefix(original, prefix);
     const tickets = [...(previous?.tickets ?? []), ...(result.undo ? [result.undo] : [])];
-    return showChip(editor, prefix, tickets);
+    const parts = result.content.startsWith(copy.aboutMe + ': ') ? result.content.slice(copy.aboutMe.length + 2).split(' · ') : [];
+    const newParts: InsertedPart[] = parts.length === indices.length ? parts.map(text => ({ text })) : [];
+    const selectable = (!previous || previous.parts) && newParts.length;
+    const added = showChip(editor, prefix, tickets, selectable ? [...(previous?.parts ?? []), ...newParts] : undefined);
+    return (index: number) => {
+      const part = newParts[indices.indexOf(index)];
+      return part ? removeInserted(added, part) : false;
+    };
   }
 
-  function showChip(editor: HTMLElement, prefix: string, tickets: string[]) {
-    const added = { editor, prefix, tickets };
+  function showChip(editor: HTMLElement, prefix: string, tickets: string[], parts?: InsertedPart[]) {
+    const added: Insertion = { editor, prefix, tickets, parts };
     insertion = added;
-    const remove = () => {
-      if (insertion !== added || page.state !== 'chat' || page.editor !== editor || location.href !== href) return;
-      const current = draft(editor);
-      editing = true;
-      const restored = current.startsWith(prefix) && undoPrefix(editor, current.slice(prefix.length), prefix);
-      editing = false;
-      if (restored) for (const ticket of tickets) void request('undo-add', { ticket });
+    composerControl.replaceChildren(aboutMeChip(() => { removeInserted(added); }));
+    positionChip();
+    return added;
+  }
+
+  function removeInserted(added: Insertion, part?: InsertedPart) {
+    const { editor, prefix, tickets, parts } = added;
+    if (insertion !== added || page.state !== 'chat' || page.editor !== editor || location.href !== href) return false;
+    if (part && !parts?.includes(part)) return false;
+    const current = draft(editor);
+    if (!current.startsWith(prefix)) return false;
+    const rest = part ? parts!.filter(item => item !== part) : [];
+    const revised = rest.length ? copy.aboutMe + ': ' + rest.map(item => item.text).join(' · ') + '\n' : '';
+    editing = true;
+    const restored = revised
+      ? replaceDraftRange(editor, current, 0, prefix.length - 1, revised.slice(0, -1))
+      : undoPrefix(editor, current.slice(prefix.length), prefix);
+    editing = false;
+    if (!restored) return false;
+    privacy.changePrefix(current, prefix, revised, draft(editor));
+    if (!rest.length) {
+      for (const ticket of tickets) void request('undo-add', { ticket });
       insertion = undefined;
       positionChip();
       resting();
-      show(restored ? copy.draftRemoved : copy.changed, button(copy.use, manualFill));
-    };
-    composerControl.replaceChildren(aboutMeChip(remove));
-    positionChip();
-    return remove;
+      show(copy.draftRemoved, button(copy.use, manualFill));
+    } else {
+      added.parts = rest;
+      added.prefix = revised;
+      positionControls();
+    }
+    return true;
   }
 
   function onInput(event: Event) {
@@ -486,6 +541,7 @@ function initialize(signal: AbortSignal, muted: boolean) {
     if (!event.isTrusted || page.state !== 'chat' || event.target !== page.editor || event.isComposing) return;
     if (event.key === 'Escape' && privacy.dismiss()) return;
     if (event.key === 'Escape' && dismissOffer) { void dismissOffer(); return; }
+    if (event.key === 'Escape' && controls.querySelector('.save-offer, .chat-saved')) { dismissSave(page.editor); return; }
     if (event.altKey && event.shiftKey && event.key === 'ArrowDown' && (dismissOffer || privacy.visible()) && !controls.hasAttribute('data-no-room')) {
       event.preventDefault();
       controls.querySelector<HTMLButtonElement>('button:not([hidden]):not(:disabled)')?.focus({ preventScroll: true });
@@ -495,7 +551,13 @@ function initialize(signal: AbortSignal, muted: boolean) {
     typed.key(event.key, draft(page.editor), Date.now(), event.ctrlKey || event.metaKey || event.altKey);
   }, listening);
   controls.addEventListener('keydown', event => {
-    if (!event.isTrusted || event.defaultPrevented || !dismissOffer && !privacy.visible()) return;
+    if (!event.isTrusted || event.defaultPrevented) return;
+    if (event.key === 'Escape' && page.state === 'chat' && controls.querySelector('.save-offer, .chat-saved')) {
+      event.preventDefault();
+      dismissSave(page.editor);
+      return;
+    }
+    if (!dismissOffer && !privacy.visible()) return;
     if (event.key === 'Escape') { event.preventDefault(); if (!privacy.dismiss()) void dismissOffer?.(); return; }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     const choices = [...controls.querySelectorAll<HTMLButtonElement>('button')].filter(item => !item.disabled && item.getClientRects().length);

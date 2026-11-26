@@ -157,9 +157,10 @@ try {
       checks++;
     }
     if (language === 'en' && colorScheme === 'light' && width === 1280) {
-      const drift = await page.addStyleTag({ content: '.switch-track::after { width: 25px; } .site-composer { border-radius: 18px; }' });
+      const drift = await page.addStyleTag({ content: '.switch-track::after { width: 25px; } .site-composer { border-radius: 18px; } .bleib-card { padding: 4px; }' });
       await assert.rejects(checkDesktopDesign(page, 'site geometry drift'), error =>
-        /switch must use/u.test(error.message) && /composer must match/u.test(error.message));
+        /switch must use/u.test(error.message) && /composer must match/u.test(error.message) &&
+        /notification must use the website BleibCard/u.test(error.message));
       await drift.evaluate(node => node.remove());
     }
     await page.screenshot({ path: file.replace(/\.png$/u, '-chat.png') });

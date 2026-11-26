@@ -15,7 +15,7 @@ let root: string;
 let daemon: Awaited<ReturnType<typeof startDaemon>>;
 let credential: string;
 let now: number;
-type Reply = { state: string; id: string; count: number; content: string; grant_request_id: string; request: string; code: string; url: string; ticket: string };
+type Reply = { state: string; id: string; count: number; content: string; grant_request_id: string; request: string; code: string; url: string; ticket: string; undo: string };
 const ipc = (value: unknown) => {
   const input = value as Record<string, unknown>;
   return callBrowser(join(root, 'wallet'), { ...input, ...(typeof input.credential === 'string'
@@ -126,6 +126,29 @@ it('keeps sensitive captures private and limits review reminders to once a week'
   expect(await daemon.wallet.entries()).toHaveLength(1);
   expect((await daemon.wallet.entry((await daemon.wallet.entries())[0]!.id)).body).toBe('I moved to Munich');
   expect((await daemon.wallet.memoryChanges())[0]!.action).toBe('superseded');
+});
+
+it('only undoes an explicit private capture with its live bound ticket', async () => {
+  const note = 'I have asthma.';
+  const request = { action: 'propose', credential, site: 'chatgpt', note, capture: 'offer' };
+  const offer = await ipc(request);
+  expect(offer.state).toBe('confirm_save');
+  expect(await daemon.wallet.entries()).toHaveLength(0);
+  const saved = await ipc({ ...request, ticket: offer.ticket });
+  expect(saved).toMatchObject({ state: 'saved', undo: expect.any(String) });
+  const undo = { action: 'undo-save', credential, site: 'chatgpt', id: saved.id };
+  expect(await ipc(undo)).toEqual({ state: 'stale' });
+  expect(await ipc({ ...undo, ticket: offer.ticket })).toEqual({ state: 'stale' });
+  expect(await ipc({ ...undo, ticket: saved.undo, site: 'claude' })).toEqual({ state: 'stale' });
+  expect(await daemon.wallet.entries()).toMatchObject([{ id: saved.id, sensitive: true, ownerOnly: true }]);
+  expect(await ipc({ ...undo, ticket: saved.undo })).toEqual({ state: 'undone' });
+  expect(await ipc({ ...undo, ticket: saved.undo })).toEqual({ state: 'stale' });
+  expect(await daemon.wallet.entries()).toHaveLength(0);
+  const another = await ipc(request);
+  const expiring = await ipc({ ...request, ticket: another.ticket });
+  now += 600_001;
+  expect(await ipc({ ...undo, id: expiring.id, ticket: expiring.undo })).toEqual({ state: 'stale' });
+  expect(await daemon.wallet.entries()).toMatchObject([{ id: expiring.id, sensitive: true }]);
 });
 
 it('connects a browser once after independent owner approval and binds it to its caller', async () => {

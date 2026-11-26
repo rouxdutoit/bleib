@@ -125,14 +125,13 @@
   --menu-item-inset: var(--space-2);
   --menu-item-height: var(--target-accessory);
   --setup-action-gap: var(--space-6);
-  /* .toggle in site/src/styles/global.css. */
-  --switch-width: 51px;
-  --switch-height: 31px;
-  --switch-thumb: 27px;
+  /* System Settings track size with .toggle styling from site/src/styles/global.css. */
+  --switch-width: 36px;
+  --switch-height: 16px;
+  --switch-thumb: 12px;
   --switch-knob: var(--switch-thumb);
   --switch-pad: 2px;
-  --switch-on-inset: 22px;
-  --switch-travel: calc(var(--switch-on-inset) - var(--switch-pad));
+  --switch-travel: calc(var(--switch-width) - var(--switch-thumb) - 2 * var(--switch-pad));
   --switch-checked-fill: var(--ok);
   --switch-knob-color: #fff;
   --switch-shadow: 0 3px 8px rgb(0 0 0 / .15), 0 1px 1px rgb(0 0 0 / .16);
@@ -157,7 +156,18 @@
   --composer-fade: 400ms;
   /* BleibCard.astro and DrawTick.astro on the site. */
   --radius-chat-card: 14px;
+  /* BleibCard.astro on the site. */
   --chat-facts-gap: 6px;
+  --bleib-card-gap: var(--space-2);
+  --bleib-card-inset: var(--divider-inset);
+  --bleib-card-leading: var(--space-3);
+  --bleib-card-radius: var(--button-icon-size);
+  --bleib-card-tile: 22px;
+  --bleib-card-tile-radius: var(--chat-facts-gap);
+  --bleib-card-mark: var(--space-3);
+  --bleib-card-remove: var(--space-4);
+  --bleib-card-remove-gap: var(--rule);
+  --bleib-card-remove-symbol: 11px;
   --tick-lag: 120ms;
   --chat-sheet-motion: 280ms;
   --notification-time: 6000ms;
@@ -208,7 +218,11 @@
   --label: #000000;
   --label-2: rgb(60 60 67 / 0.6);
   --hairline: rgb(60 60 67 / 0.16);
-  --fill: rgb(118 118 128 / 0.12);
+  --fill-rgb: 118 118 128;
+  --fill-weight: 12%;
+  --fill: rgb(var(--fill-rgb) / var(--fill-weight));
+  --bleib-card-fill: color-mix(in srgb, var(--cell), rgb(var(--fill-rgb)) var(--fill-weight));
+  --bleib-card-secondary: color-mix(in srgb, var(--label-2), var(--label) 27%);
   --ok: #34c759;
   --btn: #0a0a0a;
   --btn-ink: #ffffff;
@@ -252,7 +266,8 @@
     --label: #ffffff;
     --label-2: rgb(235 235 245 / 0.6);
     --hairline: rgb(84 84 88 / 0.45);
-    --fill: rgb(118 118 128 / 0.24);
+    --fill-weight: 24%;
+    --bleib-card-secondary: var(--label-2);
     --ok: #30d158;
     --chat-window-shadow: none;
     --btn: #f6e79a;
@@ -412,24 +427,21 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); }
   text-align: start;
 }
 .surface:empty { display: none; }
-.surface.quiet:not(:has(.card)) { inline-size: max-content; max-inline-size: calc(100vw - 2 * var(--space-3)); }
-.surface:has(.card) { inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3))); }
+.surface.quiet:not(:has(.card, .bleib-card)) { inline-size: max-content; max-inline-size: calc(100vw - 2 * var(--space-3)); }
+.surface:has(.card, .bleib-card) { inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3))); }
 .surface > .status { padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--cell); }
-.surface .card { max-block-size: inherit; overflow: auto; overscroll-behavior: contain; }
-.card.chat-card {
-  min-block-size: var(--preserved-height); align-content: start; gap: var(--space-2);
-  padding: var(--divider-inset) var(--divider-inset) var(--divider-inset) var(--space-3);
-  border-radius: var(--radius-chat-card); corner-shape: round;
-  background: linear-gradient(var(--fill), var(--fill)), var(--cell);
+.surface :is(.card, .bleib-card) { max-block-size: inherit; overflow: auto; overscroll-behavior: contain; }
+.bleib-card {
+  display: grid; min-inline-size: 0; min-block-size: var(--preserved-height); align-content: start; gap: var(--bleib-card-gap);
+  padding: var(--bleib-card-inset) var(--bleib-card-inset) var(--bleib-card-inset) var(--bleib-card-leading);
+  border-radius: var(--bleib-card-radius); corner-shape: round;
+  background: var(--bleib-card-fill);
 }
+.bleib-card > .status:empty { display: none; }
 .chat-card:has(> .complete-action) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .chat-card > :not(.chat-title, .complete-action) { grid-column: 1 / -1; }
-.card.chat-card.chat-add { grid-template-columns: minmax(0, 1fr) auto; padding: var(--space-3); border-radius: var(--radius-panel); background: var(--cell); }
-.chat-add .chat-title { --symbol-size: var(--owner-glyph); font: var(--type-headline); letter-spacing: var(--track-headline); }
-.chat-add .chat-title-text { color: var(--label); }
-.chat-add .chat-title .tick { inline-size: var(--owner-glyph); block-size: var(--owner-glyph); color: var(--bleib); }
-.share-consent .chat-title > .owner-icon { flex: none; inline-size: var(--owner-glyph); block-size: var(--owner-glyph); }
-.chat-card.chat-add .pill, .chat-card.share-consent .pill { background: var(--fill); }
+.share-consent { grid-template-columns: minmax(0, 1fr) auto; }
+.share-consent .chat-title > .owner-icon { flex: none; inline-size: var(--compact-glyph); block-size: var(--compact-glyph); }
 .chat-card .actions.share-details { gap: var(--space-2); min-block-size: var(--target); }
 .share-scope { font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 .share-consent > .share-consent-more { grid-column: 2; justify-self: end; }
@@ -439,8 +451,24 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); }
 .surface:has(.draft-warning) { inline-size: min(var(--draft-warning-width), calc(100vw - 2 * var(--space-3))); }
 .draft-warning .draft-warning-actions { margin: 0; }
 .draft-warning-dismiss { justify-self: start; min-block-size: var(--target); padding: var(--space-1) var(--button-inline-inset); }
-.chat-title { display: flex; align-items: center; gap: var(--space-2); font: var(--type-site-foot); letter-spacing: var(--track-site-foot); }
-.chat-title-text { min-inline-size: 0; color: var(--on-card-muted); }
+.bleib-card .chat-title { display: flex; align-items: center; gap: var(--bleib-card-gap); margin: 0; min-inline-size: 0; font: var(--type-site-foot); letter-spacing: var(--track-site-foot); }
+.chat-title-text { min-inline-size: 0; color: var(--bleib-card-secondary); text-wrap: balance; }
+.bleib-card-mark { display: grid; flex: none; place-items: center; inline-size: var(--bleib-card-tile); block-size: var(--bleib-card-tile); border-radius: var(--bleib-card-tile-radius); background: var(--brand-ink); color: var(--bleib); }
+.bleib-card-mark .brand-mark { --symbol-size: var(--bleib-card-mark); color: inherit; }
+.bleib-card-pills { display: flex; flex-wrap: wrap; gap: var(--chat-facts-gap); padding: 0; margin: 0; list-style: none; }
+.bleib-card-pills > li { min-inline-size: 0; max-inline-size: 100%; }
+.bleib-card .pill { background: var(--cell); }
+.bleib-card .pill .symbol { color: var(--label-2); }
+.bleib-card .pill:has(.pill-remove) { padding-inline-end: var(--chat-facts-gap); }
+.pill > .pill-remove {
+  display: grid; place-items: center; flex: none; padding: 0; margin-inline-start: var(--bleib-card-remove-gap);
+  inline-size: var(--bleib-card-remove); min-inline-size: var(--bleib-card-remove); min-block-size: var(--bleib-card-remove); border-radius: var(--capsule);
+  background: var(--fill); color: var(--label-2); backdrop-filter: none;
+}
+.pill-remove-visual { display: grid; place-items: center; }
+.pill-remove .button-icon { inline-size: var(--bleib-card-remove-symbol); block-size: var(--bleib-card-remove-symbol); }
+.pill-remove::after { content: ""; position: absolute; inset: 0; }
+.pill > .pill-remove:hover { background: var(--button-secondary-hover); }
 .chat-card :is(button, .action), .composer-control button { white-space: nowrap; }
 .brand-mark {
   flex: none;
@@ -505,12 +533,10 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); }
 }
 .done .tick path { stroke-dashoffset: 0; }
 @starting-style { .done .tick path { stroke-dashoffset: 1; } }
-.chat-saved .tick { color: var(--bleib); }
 .share-completion:empty { display: none; }
 .share-completion { display: grid; justify-self: start; gap: var(--space-2); }
-.save-details { justify-content: space-between; }
-.notification.chat-card { background: var(--card); }
-.save-offer .actions { min-block-size: var(--button-height); }
+.save-footer { justify-content: end; margin-block-start: var(--space-1); }
+.save-exact { overflow-wrap: anywhere; white-space: pre-wrap; }
 .memory-steps { margin: 0; padding-inline-start: var(--space-6); }
 .memory-steps li + li { margin-block-start: var(--space-1); }
 .composer-control { position: fixed; inset: var(--anchor-block) auto auto var(--anchor-inline); color: var(--ink); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
