@@ -72,7 +72,7 @@ async function browser(target, folder, fixtureOrigin = '') {
   }
   await Promise.all([
     writeFile(`${outdir}/manifest.json`, JSON.stringify(manifest, null, 2) + '\n'),
-    ...(release ? [cp('../LICENSE', `${outdir}/LICENSE`)] : []),
+    ...(release ? [cp('../LICENSE', `${outdir}/LICENSE`), cp('assets/SUPPORT.txt', `${outdir}/SUPPORT.txt`)] : []),
     cp('node_modules/argon2-browser/LICENSE', `${outdir}/LICENSE-argon2-browser`),
     cp('assets/LICENSE-argon2-reference', `${outdir}/LICENSE-argon2-reference`),
     cp('picker', `${outdir}/picker`, { recursive: true, filter: path => !release || !path.endsWith('/README.md') }),

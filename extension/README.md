@@ -39,7 +39,7 @@ The fixture runners use disposable profiles and local pages. They use the instal
 
 The optional desktop wallet has its own transport and build. See [wallet setup](../wallet/docs/setup.md).
 
-Contact [hello@bleib.dev](mailto:hello@bleib.dev) for help, [privacy@bleib.dev](mailto:privacy@bleib.dev) about privacy, or [security@bleib.dev](mailto:security@bleib.dev) to report a security issue.
+Contact [support@bleib.dev](mailto:support@bleib.dev) for help, [privacy@bleib.dev](mailto:privacy@bleib.dev) about privacy, or [security@bleib.dev](mailto:security@bleib.dev) to report a security issue.
 
 The Firefox listing declares the kinds of information in drafts and approved details. Drafts are processed by bleib on this device. When you allow a share, only the approved details are added to your draft on the AI site.
 

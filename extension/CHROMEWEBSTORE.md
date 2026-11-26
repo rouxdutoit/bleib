@@ -47,7 +47,7 @@ Disclose the following even when processing takes place on the device. [Chrome W
 - **Package** Use `dist/store/bleib-0.9.0-chrome-web-store.zip`. The separate `chrome-pilot` archive is for unpacked installs.
 - **Store icon** Use the [128 × 128 PNG](assets/128.png). Its 96 px mark is centred on a transparent canvas.
 - **Screenshots and promo artwork** Use the [artwork directory](store/art/). Upload the five numbered PNGs for each matching locale. Upload `promo-small.png` and `promo-marquee.png` where the dashboard offers those fields. [Image requirements](https://developer.chrome.com/docs/webstore/images).
-- **Support** `hello@bleib.dev`. **Homepage** [bleib.dev](https://bleib.dev/).
+- **Support** `support@bleib.dev`. **Homepage** [bleib.dev](https://bleib.dev/).
 
 Follow the [release checklist](../docs/release-checklist.md) for signing, review and publication. See the [changelog](CHANGELOG.md) for version history.
 

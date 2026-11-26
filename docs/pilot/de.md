@@ -40,7 +40,7 @@ bleib hat kein Tracking. Deine Erinnerungen und Belege bleiben verschlüsselt au
 
 Nach den fünf Aufgaben kannst du die [kurzen Feedbackfragen](feedback-de.md) beantworten. Wenn du uns freiwillig bei der Auswertung echter Entwürfe helfen möchtest, findest du hier die [separaten Fragen zur Datenspende](real-drafts-de.md).
 
-Kontakt für die Testphase `[Support-Adresse]`
+Wenn du in der Testphase Hilfe brauchst, schreib an [support@bleib.dev](mailto:support@bleib.dev).
 
 ## Fragen für die Gespräche
 

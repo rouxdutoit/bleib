@@ -16,4 +16,4 @@ bleib kann alltägliche Vorlieben aus deinen Entwürfen speichern. Das kannst du
 
 Vor dem Abschicken kann bleib dich auf ein mögliches Geheimnis hinweisen und dir einen Platzhalter anbieten. Dein bleib, der Entwurfscheck und der Import bleiben auf deinem Gerät. In Firefox am Computer entsperrst du dein bleib mit einer Passphrase. Bewahre die verschlüsselte Sicherung und das Wiederherstellungspaket auf, damit du dein bleib in einem anderen Profil öffnen kannst.
 
-**Datenschutz** [Datenschutz in der App](https://bleib.dev/de/datenschutz/app/). **Hilfe** `hello@bleib.dev`.
+**Datenschutz** [Datenschutz in der App](https://bleib.dev/de/datenschutz/app/). **Hilfe** `support@bleib.dev`.

@@ -6,6 +6,8 @@
 
 **Category** Productivity → Workflow & Planning
 
+**Support** `support@bleib.dev`
+
 **Single purpose** Keep your AI memories on this device and add the relevant details you allow to drafts in ChatGPT, Claude and Gemini.
 
 ## Detailed description

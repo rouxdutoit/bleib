@@ -2,6 +2,8 @@
 
 Production target **desktop Firefox 140.0 or later**. Add-on ID `bleib@bleib.dev`. Licence `AGPL-3.0-or-later`. Use the [English listing](AMO-EN.md) and [German listing](AMO-DE.md). Firefox stores its own signing identity for this ID. Use the unsigned `.xpi` as the input to AMO and attach the matching source ZIP to the same version.
 
+For support, email [support@bleib.dev](mailto:support@bleib.dev).
+
 ## Build from the source ZIP
 
 Reproduced on Linux x86-64 using Node.js `24.22.2`, npm `11.19.1` and Python `3.14.4` (standard library only). From the extracted root run:

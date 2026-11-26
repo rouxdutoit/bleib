@@ -11,7 +11,7 @@ VERSION = json.loads(Path('package.json').read_text())['version']
 FILES = {
     'manifest.json', 'background.js', 'content.js', 'panel.js', 'owner.js',
     'vault-proof-worker.js', 'design.css', 'popup.html', 'options.html',
-    'fill.html', 'owner.html', 'LICENSE', 'LICENSE-argon2-browser', 'LICENSE-argon2-reference',
+    'fill.html', 'owner.html', 'LICENSE', 'LICENSE-argon2-browser', 'LICENSE-argon2-reference', 'SUPPORT.txt',
     '_locales/en/messages.json', '_locales/de/messages.json',
     'picker/save-static.bin', 'picker/request-static.bin',
     'fonts/OFL.txt', 'fonts/inter-latin-variable.woff2',
@@ -68,6 +68,7 @@ def check_archives():
         assert built == expected, f'Unexpected build files in {root}: {sorted(built ^ expected)}'
         with ZipFile(path) as archive:
             assert archive.namelist() == sorted(browser_files(browser)), f'Unexpected files in {path}'
+            assert archive.read('SUPPORT.txt') == Path('assets/SUPPORT.txt').read_bytes()
             for name in expected:
                 assert archive.read(name) == release_file(browser, label, name), name
                 if name.endswith('.js'):

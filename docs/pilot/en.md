@@ -40,7 +40,7 @@ bleib has no tracking. Your memories and receipts stay encrypted on your device.
 
 Use the [short feedback form](feedback-en.md) after trying the five steps. If you want to help us understand how suggestions work on real drafts, see the separate [optional draft questions](real-drafts-en.md).
 
-Pilot support contact `[pilot support address]`
+For help during the pilot, email [support@bleib.dev](mailto:support@bleib.dev).
 
 ## Interview prompts
 

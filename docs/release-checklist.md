@@ -5,12 +5,13 @@ The release run prepares unsigned packages and copy for 0.9.0. Track acceptance 
 ## Before distributing the pilot
 
 - [ ] **Build** Record the candidate commit, the package and source ZIP hashes, and the results of `npm --prefix extension run package` and `npm --prefix extension run test:package`. Check the regenerated token reference on the integrated candidate and rerun type, unit and offline browser checks.
-- [ ] **Founder** Fill the support placeholder in the [English pilot kit](pilot/en.md) and [German pilot kit](pilot/de.md). Give participants the keyed Chrome pilot ZIP. Use temporary Firefox only for supervised tests until a signed pilot archive is available.
+- [ ] **Founder** Give participants the keyed Chrome pilot ZIP and the [English pilot kit](pilot/en.md) or [German pilot kit](pilot/de.md). Use temporary Firefox only for supervised tests until a signed pilot archive is available.
 - [ ] **Founder** Decide whether to run the voluntary draft study. Use the questions in the pilot kit and agree on a private intake channel, access and retention before taking excerpts.
 - [ ] **Founder** Recruit 20 people across English and German who use at least two supported AIs. Record the week 1, 2 and 4 interviews by participant code in the [pilot results](pilot/results.md). The pilot targets are 12 of 20 preferring the result and 8 of 20 using bleib unprompted in week two.
 
 ## Before store review
 
+- [ ] **Founder** Confirm support@bleib.dev receives mail (send a test) before submitting.
 - [ ] **Founder** Coordinate with Claude to integrate AX/AY, Granite, release, MCP and the separate review as applicable. Review the candidate and have the agreed release changes merged to `main`.
 - [ ] **Build** Set the public version and changelog after the pilot. Rebuild the store archives and the matching AMO source ZIP from the final candidate commit. Reproduce the unsigned XPI from the source ZIP and record its hash. Refresh the artwork if the shipped UI changed.
 - [ ] **Build** Compare the final manifest, runtime behavior and listing disclosures after integration, including the picker and any changed permissions. Check that the English and German extension privacy pages are live and describe the shipped behavior. [English](https://bleib.dev/privacy/app/) · [German](https://bleib.dev/de/datenschutz/app/).
@@ -31,4 +32,4 @@ The release run prepares unsigned packages and copy for 0.9.0. Track acceptance 
 ## Public release
 
 - [ ] **Founder** Fill the dashboards from [Chrome’s submission sheet](../extension/CHROMEWEBSTORE.md) and [Firefox’s review notes](../extension/store/AMO-SOURCE.md). Choose desktop platforms and add both locales. In Chrome, switch to Public and use deferred publishing when submitting for review. In AMO, attach the matching source ZIP and click **Submit Version** when ready to go live, since the listing can become public after validation. [Chrome publication](https://developer.chrome.com/docs/webstore/publish) · [AMO listed submissions](https://extensionworkshop.com/documentation/publish/submitting-an-add-on/).
-- [ ] **Founder** Publish the approved Chrome listing, verify both public installs and replace the pilot store-link placeholders. Confirm the support contact and the linked policy are reachable.
+- [ ] **Founder** Publish the approved Chrome listing, verify both public installs and replace the pilot store-link placeholders. Confirm the linked policy is reachable.

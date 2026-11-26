@@ -6,6 +6,8 @@
 
 **Kategorie** Produktivität → Arbeitsabläufe und Planung
 
+**Hilfe** `support@bleib.dev`
+
 **Einziger Zweck** Bewahre deine Erinnerungen auf deinem Gerät auf und füge passende, von dir freigegebene Angaben in Entwürfe bei ChatGPT, Claude und Gemini ein.
 
 ## Ausführliche Beschreibung
