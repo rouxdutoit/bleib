@@ -79,7 +79,7 @@ const labels = {
   'en-US': {
     other: 'Other Options', back: 'Back', passkey: 'Continue with passkey', fallback: 'Use a passphrase instead', passkeyError: /passkey setup didn’t finish/u, passkeyUnlock: 'Unlock with a passkey', openKit: 'Open with recovery kit',
     passkeyHelp: 'Confirm it’s you, for example with your device PIN.', cancel: 'Cancel',
-    create: 'Create your bleib', recovery: 'Save your recovery kit', kit: 'Save Recovery Kit',
+    create: 'Create your bleib', kit: 'Save Recovery Kit',
     archive: 'Save Backup', ack: 'I saved both files', restore: 'Restore your bleib',
     storage: 'Your browser protects your bleib when it frees up space.',
     chooseBackup: 'Choose Encrypted Backup…', chooseKit: 'Choose Recovery Kit…',
@@ -89,7 +89,7 @@ const labels = {
   'de-DE': {
     other: 'Weitere Optionen', back: 'Zurück', passkey: 'Mit Passkey fortfahren', fallback: 'Passphrase verwenden', passkeyError: /Einrichtung des Passkeys nicht abgeschlossen/u, passkeyUnlock: 'Mit Passkey entsperren', openKit: 'Mit Wiederherstellungspaket öffnen',
     passkeyHelp: 'Bestätige, dass du es bist, zum Beispiel mit deiner Geräte-PIN.', cancel: 'Abbrechen',
-    create: 'Dein bleib erstellen', recovery: 'Speichere das Paket',
+    create: 'Dein bleib erstellen',
     kit: 'Paket speichern', archive: 'Sicherung speichern',
     ack: 'Ich habe beide Dateien gespeichert', restore: 'Dein bleib wiederherstellen',
     storage: 'Dein Browser behält dein bleib, wenn er Speicherplatz freigibt.',
@@ -526,7 +526,8 @@ async function passkeyFallback(browser, locale, cancel = false) {
   }
   await page.getByLabel('Passphrase', { exact: true }).fill(phrase);
   await page.getByRole('button', { name: t.create, exact: true }).click();
-  await page.getByRole('heading', { name: t.recovery, exact: true }).waitFor();
+  await page.getByRole('navigation').waitFor();
+  assert.equal((await owner(page, { action: 'vault-status' })).value.kitSaved, false);
   assert.deepEqual(Object.keys((await rawRoot(page)).wrappers), ['passphrase']);
   cases++;
 }
@@ -759,10 +760,12 @@ async function passkeyOwnerActions(flow) {
   await erase.getByLabel('Type DELETE EVERYTHING', { exact: true }).fill('DELETE EVERYTHING');
   await erase.getByRole('button', { name: 'Delete everything', exact: true }).click();
   await page.getByRole('button', { name: 'Unlock with a passkey', exact: true }).click();
-  await page.getByRole('heading', { name: labels['en-US'].recovery, exact: true }).waitFor();
+  await page.getByRole('navigation').waitFor();
   assert.notEqual((await rawRoot(page)).recipient, recipient);
   assert.equal((await command(page, { action: 'verify-receipts' })).count, 0);
-  assert.equal((await owner(page, { action: 'vault-status' })).value.backupAt, undefined);
+  const reset = (await owner(page, { action: 'vault-status' })).value;
+  assert.equal(reset.kitSaved, false);
+  assert.equal(reset.backupAt, undefined);
   cases++;
 }
 
