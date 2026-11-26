@@ -1068,6 +1068,24 @@ async function reviewFixture(page, locale) {
   await capture(page, locale, 'review-duplicate');
   await page.locator('.status-banner .pill-remove').press('Enter');
   assert.equal((await command(page, { action: 'memory-index' })).value.items.length, 4);
+  const privateMemory = t('I have asthma.', 'Ich habe Asthma.');
+  assert.equal((await command(page, { action: 'import-provider-export', provider: 'Claude',
+    entries: [{ content: privateMemory, source: 'memory' }] })).state, 'owner_ok');
+  assert.equal((await command(page, { action: 'memory-index' })).value.items.length, 4);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.reload();
+  await split.locator('.memory-choice').filter({ hasText: /^Claude ·/u }).click();
+  await byName(split.locator('.split-detail'), t('Review', 'Überprüfen')).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.locator('.import-sensitive > summary').press('Enter');
+  const privateRow = sheet.locator('.import-private li').filter({ hasText: privateMemory });
+  const save = byName(privateRow, t('Save privately', 'Privat speichern'));
+  await save.waitFor();
+  assert.equal(await sheet.getByRole('button', { name: /Keep all|Alle behalten/u }).count(), 0);
+  await capture(page, locale, 'review-private-import');
+  await save.click();
+  await sheet.getByRole('heading', { name: t('Saved privately', 'Privat gespeichert'), exact: true }).waitFor();
+  assert.equal((await command(page, { action: 'memory-index' })).value.items.find(item => item.title === privateMemory)?.privateEntry, true);
   flows++;
 }
 
