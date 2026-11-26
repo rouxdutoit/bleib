@@ -103,12 +103,16 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       'padding:var(--button-block-inset) var(--button-inline-inset);gap:var(--button-gap);width:var(--button-icon-size)';
     surface.append(buttonStyle);
     const reference = getComputedStyle(buttonStyle);
+    const pixels = token => {
+      const value = expected[token];
+      return parseFloat(value) * (value.endsWith('rem') ? parseFloat(getComputedStyle(document.documentElement).fontSize) : 1);
+    };
     const buttonMetrics = ['fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'borderTopLeftRadius',
       'minBlockSize', 'paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight', 'columnGap'];
     const checkButton = (control, style) => {
       if (control.matches('.composer-send')) {
         const icon = control.querySelector('svg');
-        if (control.offsetHeight !== parseFloat(expected['composer-send']) || control.offsetWidth !== control.offsetHeight ||
+        if (control.offsetHeight !== pixels('composer-send') || control.offsetWidth !== control.offsetHeight ||
             style.borderTopLeftRadius !== expected['radius-round'] || !control.getAttribute('aria-label') || !icon ||
             getComputedStyle(icon).width !== expected['composer-icon'] || getComputedStyle(icon).height !== expected['composer-icon']) {
           found(control, 'composer send button must match the site');
@@ -180,7 +184,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         }
       }
       if (node.matches('.site-composer') && (computed.minHeight !== reference.minBlockSize ||
-          computed.borderTopLeftRadius !== expected['radius-composer'] || computed.gap !== expected['composer-gap'] ||
+          parseFloat(computed.borderTopLeftRadius) !== pixels('radius-composer') || parseFloat(computed.gap) !== pixels('composer-gap') ||
           computed.padding !== '8px 8px 8px 16px' || !node.querySelector('textarea + .composer-send'))) {
         found(node, 'composer must match the site geometry');
       }

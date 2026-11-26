@@ -6,6 +6,8 @@ Read [the project scope](.planning/PROJECT.md) and the current phase's CONTEXT b
 
 Every view starts from the Apple app it corresponds to. Only colours, our buttons and pills, and words change.
 
+Every surface has a [blueprint](docs/design/blueprints/README.md). Build from it in the listed order and write a blueprint before adding a new surface. [Founder decisions](docs/design/blueprints/00-founder-decisions.md) take precedence over the surface blueprints. Apply the [cross-surface rules](docs/design/blueprints/00-rules.md) throughout.
+
 > How do we help the user to the maximum, while staying out of their way to make their experience more private, safer and better.
 
 > Anything we want to do, if the answer is 'we can do it for the user' we should basically be doing it.
@@ -16,6 +18,7 @@ Every view starts from the Apple app it corresponds to. Only colours, our button
 - Before building a component or screen, look in `extension/src/ui/`, then check browser-native controls, then maintained MIT or Apache-2.0 libraries. Build new only when none fits and record why in `docs/design/apple-spec.md`.
 - Use the public Apple HIG and macOS 27 as the desktop reference with bleib colours. Use installed system typography where available. Keep Apple kits, bundled Apple fonts and Apple symbols out of this cross-platform product.
 - Every new component belongs in the shared library with a developer gallery entry and automated checks.
+- Keep one trailing primary action, aligned rows and stable feedback. Use native sheets and guarded cancellation, return focus, and keep chat overlays clear of the editor and Send. Verify each surface in Chrome in English and German, light and dark, at both desktop sizes and at 360 px. Check keyboard use, zoom, reduced motion and forced colours.
 - Do as much as possible for the user, on the device: automate, pre-fill and suggest; the person confirms or corrects with one tap and can undo. Everything else follows Apple.
 
 ## Code

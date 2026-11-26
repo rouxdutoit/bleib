@@ -1,0 +1,25 @@
+# Cross-surface UI rules
+
+Use the macOS 27 Golden Gate patterns in these blueprints with bleib’s site components and `design.css` palette. Values are CSS px at a 16 px root. [macOS 27 release notes](https://support.apple.com/en-us/127257) · [WWDC26, Mac design changes](https://developer.apple.com/videos/play/wwdc2026/102/?time=1405) · [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/)
+
+1. **Window.** Join the 56 px toolbar to the 208 px sidebar. Lead with navigation and one title. Trail with view controls and search. Keep reading surfaces opaque, and give floating material an opaque fallback. Chrome and the OS supply outer frame controls.
+2. **Actions.** Use at most one approved 44 px primary capsule, trailing in a toolbar or footer. Lead with Cancel or Back. Stack in DOM order on narrow screens. Put row-specific Settings commands in the row and rare actions in More.
+3. **Rows.** Align glyphs, leading labels, secondary lines and trailing values or accessories. Use 40/48 px minimum for one/two lines. Grow with copy and zoom. Use 13/16 body and semibold row titles, 12/15 metadata, 17/22 pane titles and 22/26 sheet titles.
+4. **Overlays.** Use menus for choices, anchored popovers for context, sheets for window-scoped tasks and alerts for consequential decisions. Use `dialog.showModal()` and guarded `cancel`. Keep the footer visible and restore focus on close. Chat overlays leave the editor and Send clear. Browser or OS controls handle access and files.
+5. **Keys.** Tab follows reading order, arrows move within groups, Return activates focus or a safe form default, and Escape dismisses the innermost layer. Preserve native editing and IME. Give icon actions names and keyboard equivalents. Menus have checkmarks, type-ahead and focus return.
+6. **Assistance.** Prefill locally and preselect reversible choices. Ask for private or uncertain saves and disclosures. Scope sharing to the AI, text and purpose, with receipt before disclosure. The person presses Send, grants access, changes provider Memory and confirms deletes.
+7. **Feedback.** Keep geometry stable. Write errors where they happened and announce success once from a mounted polite status. Keep a real Undo available while valid. On lock clear private DOM, transient state and pending responses.
+8. **Verification.** Reuse `extension/src/ui/`. Put new primitives in the library and gallery. Check EN/DE and light/dark at 360/1280/1440 px, 200% zoom, keyboard, screen reader, reduced motion and forced colors. Exercise the native Chrome popup and the provider fixtures.
+
+## Design file additions
+
+Add these shared values to the existing scale and regenerate the token reference.
+
+| Proposed token | Value and use |
+| --- | --- |
+| `--radius-window` | `1.25rem` (20 px), approved inset site window |
+| `--type-section-label` | `var(--weight-semibold) .75rem/1.25 var(--font-ui)` (12/15, 600) |
+| `--owner-pane-width` | `calc(var(--memory-list-width) + var(--memory-detail-width))` (1024 px at desktop) |
+| `--composer-radius`, `--composer-send-size`, `--composer-gap` | `1.375rem`, `1.75rem`, `.625rem` (22, 28, 10 px), approved composer |
+| `--switch-width`, `--switch-height`, `--switch-thumb`, `--switch-on-inset` | 51, 31, 27, 22 px, approved site switch. Reuse `--switch-pad` at 2 px and add `--switch-checked-fill` as the site’s `--ok` colors (#34c759 light, #30d158 dark). **In progress.** |
+| `--busy-delay` | 200 ms visual progress threshold. |

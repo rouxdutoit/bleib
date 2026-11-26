@@ -21,6 +21,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--type-subhead` | `var(--type-body)` |
 | `--type-display-number` | `var(--type-large-title)` |
 | `--type-footnote` | `var(--weight-regular) .75rem/1.25 var(--font-ui)` |
+| `--type-section-label` | `var(--weight-semibold) .75rem/1.25 var(--font-ui)` |
 | `--type-site-body` | `var(--weight-regular) 17px/22px var(--font-ui)` |
 | `--type-site-foot` | `var(--weight-regular) 13px/18px var(--font-ui)` |
 | `--type-button` | `var(--weight-medium) .9375rem/1.5 var(--font-ui)` |
@@ -34,6 +35,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--track-subhead` | `var(--track-body)` |
 | `--track-display-number` | `var(--track-large-title)` |
 | `--track-footnote` | `0` |
+| `--track-section-label` | `var(--track-footnote)` |
 | `--track-site-body` | `-.025em` |
 | `--track-site-foot` | `-.006em` |
 | `--track-button` | `-.01em` |
@@ -53,6 +55,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--radius-control` | `.5rem` |
 | `--radius-group` | `.75rem` |
 | `--radius-panel` | `1rem` |
+| `--radius-window` | `1.25rem` |
 | `--capsule` | `999px` |
 | `--rule` | `1px` |
 | `--guide-block` | `0px` |
@@ -82,6 +85,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--memory-row-height` | `var(--button-height)` |
 | `--memory-search-height` | `2.25rem` |
 | `--memory-detail-width` | `42rem` |
+| `--owner-pane-width` | `calc(var(--memory-list-width) + var(--memory-detail-width))` |
 | `--split-compact` | `0`, `1` |
 | `--search-glyph` | `var(--owner-glyph)` |
 | `--form-popup-height` | `var(--target)` |
@@ -118,23 +122,28 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--setup-action-gap` | `var(--space-6)` |
 | `--switch-width` | `51px` |
 | `--switch-height` | `31px` |
-| `--switch-knob` | `27px` |
+| `--switch-thumb` | `27px` |
+| `--switch-knob` | `var(--switch-thumb)` |
 | `--switch-pad` | `2px` |
-| `--switch-travel` | `20px` |
+| `--switch-on-inset` | `22px` |
+| `--switch-travel` | `calc(var(--switch-on-inset) - var(--switch-pad))` |
+| `--switch-checked-fill` | `var(--ok)` |
 | `--switch-knob-color` | `#fff` |
 | `--switch-shadow` | `0 3px 8px rgb(0 0 0 / .15), 0 1px 1px rgb(0 0 0 / .16)` |
 | `--switch-time` | `700ms` |
 | `--switch-pressed-scale` | `.92` |
 | `--chat-window-width` | `38rem` |
-| `--radius-chat-window` | `20px` |
+| `--radius-chat-window` | `var(--radius-window)` |
 | `--chat-window-shadow` | `0 30px 80px -30px rgb(10 10 10 / .32), 0 2px 6px rgb(10 10 10 / .06)`, `none` |
 | `--chat-zoom-start` | `.96` |
 | `--radius-chat-bubble` | `18px` |
 | `--chat-bubble-width` | `80%` |
-| `--radius-composer` | `22px` |
+| `--composer-radius` | `1.375rem` |
+| `--radius-composer` | `var(--composer-radius)` |
 | `--radius-round` | `50%` |
-| `--composer-gap` | `10px` |
-| `--composer-send` | `28px` |
+| `--composer-gap` | `.625rem` |
+| `--composer-send-size` | `1.75rem` |
+| `--composer-send` | `var(--composer-send-size)` |
 | `--composer-icon` | `18px` |
 | `--composer-draft-max` | `9rem` |
 | `--composer-backdrop` | `blur(8px)`, `none` |
@@ -147,6 +156,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--typeahead-time` | `500ms` |
 | `--progress-diameter` | `var(--space-4)` |
 | `--progress-period` | `800ms` |
+| `--busy-delay` | `200ms` |
 | `--full-turn` | `1turn` |
 | `--anchor-block` | `auto` |
 | `--anchor-inline` | `auto` |
