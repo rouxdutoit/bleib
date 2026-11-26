@@ -226,7 +226,7 @@ async function provider(page, locale, site, first) {
   assert.equal(await ai.locator('aside .chat-card button.primary').count(), 1);
   assert.equal(await reviewAnswer.evaluate(button => getComputedStyle(button).opacity), '1');
   await capture(ai, locale, 'ap-prompt-' + site, 'aside .chat-card', 'providers');
-  const more = byName(ai, t('More import options', 'Weitere Importoptionen'));
+  const more = byName(ai, t('More import options', 'Mehr Importoptionen'));
   await more.press('ArrowDown');
   await ai.getByRole('menuitem', { name: t('Get everything', 'Alles mitnehmen') }).waitFor();
   await ai.getByRole('menuitem', { name: t('Skip tour', 'Tour überspringen') }).waitFor();

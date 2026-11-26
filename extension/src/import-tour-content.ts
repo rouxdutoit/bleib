@@ -154,7 +154,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
         actions(review, menuButton(t('More', 'Mehr'), [
           { label: t('Get everything', 'Alles mitnehmen'), run: full },
           { label: t('Skip tour', 'Tour überspringen'), run: () => skipTour() },
-        ], t('More import options', 'Weitere Importoptionen'), 'plain').root));
+        ], t('More import options', 'Mehr Importoptionen'), 'plain').root));
     } else if (current.stage === 'memory') {
       card(t(`Your memories are in bleib. Turn off ${name}’s Memory?`, `Deine Erinnerungen sind in bleib. Memory in ${name} ausschalten?`),
         element('p', t(`Saved memories stay in ${name} until you remove them in its settings.`, `Gespeicherte Erinnerungen bleiben in ${name}, bis du sie dort in den Einstellungen entfernst.`)),
