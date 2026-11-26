@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { desktopDialog } from './keyring.js';
+import { installMcp } from './mcp-install.js';
 import { desktop } from './desktop.js';
 import { readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -28,6 +29,8 @@ Usage: bleib [--home <directory>] <command>
   import openclaw|hermes <workspace>      Import workspace notes
   pair <agent> --destination <place> [--model <name>] [--via-proxy openai|anthropic]
                                         Create a one-time pairing code
+  connect <client> [--browser chrome|firefox] [--extension-id <id>] [--rotate-key]
+                                        Connect an AI app to the browser extension
   connect                               Redeem a pairing code for an agent credential
   setup <client> [--paired]             Print a client config. Enter a credential with --paired
   ui                                    Open the desktop app
@@ -81,7 +84,7 @@ async function main(argv: string[]) {
     args: argv, allowPositionals: true, options: {
       home: { type: 'string' }, background: { type: 'boolean' }, 'recovery-kit': { type: 'string' }, 'idle-minutes': { type: 'string' },
       destination: { type: 'string' }, 'browser-profile': { type: 'string' }, 'via-proxy': { type: 'string' }, paired: { type: 'boolean' },
-      model: { type: 'string' }, help: { type: 'boolean', short: 'h' },
+      model: { type: 'string' }, browser: { type: 'string' }, 'extension-id': { type: 'string' }, 'rotate-key': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     },
   });
   const [command, first, second] = positionals;
@@ -145,6 +148,12 @@ async function main(argv: string[]) {
       break;
     }
     case 'connect': {
+      if (first) {
+        const code = await installMcp(first, { browser: values.browser, extensionId: values['extension-id'],
+          profile: values['browser-profile'], rotate: values['rotate-key'] });
+        console.log('Open bleib → Settings → AIs → Connect an app and paste this code:\n' + code);
+        break;
+      }
       const code = await prompt(async ask => (await ask('Pairing code: ')).trim());
       const result = await callOwner(home, { action: 'redeem', code }) as { credential: string; proxy?: ProxyProtocol };
       console.log(JSON.stringify(settings(home, walletOrigin(home), result.credential, result.proxy), null, 2));

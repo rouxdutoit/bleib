@@ -1,0 +1,105 @@
+import { execFile } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { writeExtensionClient } from './client-connect.js';
+import { UserError } from './domain.js';
+import { connectorHome, privateConnector } from './mcp-endpoint.js';
+import { mcpClientSchema, mcpHost, pilotChromeId } from './mcp-protocol.js';
+
+const firefoxId = 'bleib@bleib.dev';
+const exec = promisify(execFile);
+
+function manifestPaths(browser: string, home: string, profile?: string) {
+  if (profile) return [join(resolve(profile), 'NativeMessagingHosts', mcpHost + '.json')];
+  const mac = process.platform === 'darwin';
+  const config = mac ? join(home, 'Library', 'Application Support')
+    : resolve(process.env.XDG_CONFIG_HOME || join(home, '.config'));
+  if (browser === 'firefox') {
+    const directory = mac ? join(config, 'Mozilla', 'NativeMessagingHosts') : join(home, '.mozilla', 'native-messaging-hosts');
+    return [join(directory, mcpHost + '.json')];
+  }
+  const paths = mac ? ['Google/Chrome', 'Google/ChromeForTesting', 'Chromium']
+    : ['google-chrome', 'google-chrome-for-testing', 'chromium'];
+  return paths.map(path => join(config, path, 'NativeMessagingHosts', mcpHost + '.json'));
+}
+
+async function replaceFile(path: string, content: Uint8Array | string, mode: number) {
+  const temp = path + '.' + randomUUID();
+  try {
+    await writeFile(temp, content, { flag: 'wx', mode });
+    await rename(temp, path);
+  } finally {
+    await rm(temp, { force: true });
+  }
+}
+
+function launcher(command: string[], windows: boolean) {
+  if (windows) {
+    if (command.some(value => /["%!^\r\n]/u.test(value))) throw new UserError('Choose an installation path supported by Windows command files.');
+    return `@echo off\r\n${command.map(value => '"' + value + '"').join(' ')} %*\r\n`;
+  }
+  return '#!/bin/sh\nexec ' + command.map(value => "'" + value.replaceAll("'", "'\\''") + "'").join(' ') + ' "$@"\n';
+}
+
+async function registerHost(root: string, runtime: string, browser: string, id: string, home: string, profile?: string) {
+  const windows = process.platform === 'win32';
+  const caller = browser === 'chrome' ? `chrome-extension://${id}/` : id;
+  const path = join(root, browser + (windows ? '.cmd' : '-host'));
+  const manifest = JSON.stringify({
+    name: mcpHost, description: 'Connect bleib to local AI apps', path, type: 'stdio',
+    ...(browser === 'chrome' ? { allowed_origins: [caller] } : { allowed_extensions: [caller] }),
+  }, null, 2) + '\n';
+  await replaceFile(path, launcher([process.execPath, runtime, 'host', root, caller], windows), 0o700);
+  if (windows) {
+    const file = join(root, browser + '.json');
+    const vendor = browser === 'chrome' ? 'Google\\Chrome' : 'Mozilla';
+    await replaceFile(file, manifest, 0o600);
+    await exec('reg.exe', ['ADD', `HKCU\\Software\\${vendor}\\NativeMessagingHosts\\${mcpHost}`, '/ve', '/t', 'REG_SZ', '/d', file, '/f']);
+    return;
+  }
+  for (const file of manifestPaths(browser, home, profile)) {
+    await mkdir(dirname(file), { recursive: true });
+    await replaceFile(file, manifest, 0o600);
+  }
+}
+
+async function connectionKey(path: string, rotate: boolean) {
+  const key = randomBytes(32).toString('base64url');
+  if (rotate) await replaceFile(path, key, 0o600);
+  else {
+    try { await writeFile(path, key, { flag: 'wx', mode: 0o600 }); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
+  }
+  const stat = await lstat(path);
+  if (!stat.isFile() || stat.size !== 43 || (process.getuid && (stat.uid !== process.getuid() || (stat.mode & 0o077)))) {
+    throw new UserError('The connection key file must be private.');
+  }
+  const stored = await readFile(path, 'utf8');
+  if (!/^[A-Za-z0-9_-]{43}$/u.test(stored)) throw new UserError('The connection key is invalid.');
+  return stored;
+}
+
+export async function installMcp(clientInput: string, options: {
+  browser?: string; extensionId?: string; profile?: string; rotate?: boolean;
+} = {}, home = homedir(), root = connectorHome()) {
+  const parsed = mcpClientSchema.safeParse(clientInput);
+  if (!parsed.success) throw new UserError('Choose claude-desktop, claude-code, codex, cursor or gemini.');
+  const client = parsed.data;
+  const browser = options.browser ?? 'chrome';
+  const id = options.extensionId ?? (browser === 'firefox' ? firefoxId : pilotChromeId);
+  if (browser !== 'chrome' && browser !== 'firefox' || (browser === 'chrome' ? !/^[a-p]{32}$/u.test(id) : id !== firefoxId)) {
+    throw new UserError('Choose Chrome or Firefox and enter the extension ID shown by the browser.');
+  }
+  if (options.profile && (browser !== 'chrome' || process.platform === 'win32')) {
+    throw new UserError('A custom browser directory is available for Chrome on Linux and macOS.');
+  }
+  await privateConnector(root);
+  const runtime = join(root, 'connector.cjs');
+  await replaceFile(runtime, await readFile(new URL('./mcp-runtime.cjs', import.meta.url)), 0o600);
+  await registerHost(root, runtime, browser, id, home, options.profile);
+  await writeExtensionClient(client, process.execPath, [runtime, 'stdio', root, client], home);
+  return `bleib:${client}:${await connectionKey(join(root, client + '.key'), options.rotate === true)}`;
+}

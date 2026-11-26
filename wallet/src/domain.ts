@@ -74,6 +74,7 @@ export interface Agent {
   revoked: boolean;
   browserSite?: BrowserSite;
   browserCredentialVersion?: 2;
+  mcpKey?: string;
   browserConsentWithdrawn?: true;
   browserRecipientUnknown?: true;
   memoryChoices?: Partial<Record<MemoryCategory, ChoiceHistory>>;
@@ -108,6 +109,7 @@ export interface Approval extends Preview {
   ownerTask?: string;
   browserSuggestion?: true;
   browserScoped?: true;
+  mcp?: true;
   needed: Kind[];
   request: string;
   fingerprint: string;

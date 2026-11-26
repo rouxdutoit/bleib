@@ -1,9 +1,12 @@
 import { lstat, readFile, mkdir, open, rename, rm, realpath } from 'node:fs/promises';
-import { dirname, join, resolve, relative, delimiter } from 'node:path';
+import { dirname, join, resolve, relative, delimiter, isAbsolute, sep } from 'node:path';
 import { homedir } from 'node:os';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { parseDocument } from 'yaml';
 import { clientName, clients, setupSnippet } from './setup.js';
+import type { McpClient } from './mcp-protocol.js';
 import { sha256, UserError } from './domain.js';
 
 const names = { 'claude-desktop': 'Claude Desktop', 'claude-code': 'Claude Code', cursor: 'Cursor', openclaw: 'OpenClaw', hermes: 'Hermes' };
@@ -14,8 +17,9 @@ async function configFile(client: ReturnType<typeof clientName>, root: string) {
 }
 
 async function snapshot(path: string, root: string) {
-  const parts = relative(root, path).split('/');
-  if (parts.includes('..')) throw new UserError('The client configuration must be in your home directory.');
+  const tail = relative(root, path);
+  const parts = tail.split(sep);
+  if (isAbsolute(tail) || parts.includes('..')) throw new UserError('The client configuration must be in your home directory.');
   let current = root;
   for (const part of parts) {
     current = join(current, part);
@@ -52,8 +56,8 @@ export async function installedClients(root = homedir(), executablePaths = (proc
   return detected;
 }
 
-function merged(client: ReturnType<typeof clientName>, before: string, snippet: string) {
-  const route = client === 'openclaw' ? ['mcp', 'servers', 'bleib'] : [client === 'hermes' ? 'mcp_servers' : 'mcpServers', 'bleib'];
+function merged(client: ReturnType<typeof clientName> | 'gemini', before: string, snippet: string, name = 'bleib') {
+  const route = client === 'openclaw' ? ['mcp', 'servers', name] : [client === 'hermes' ? 'mcp_servers' : 'mcpServers', name];
   if (client === 'hermes') {
     const document = parseDocument(before || '{}', { uniqueKeys: true });
     const source = parseDocument(snippet);
@@ -79,8 +83,11 @@ function merged(client: ReturnType<typeof clientName>, before: string, snippet: 
     target = target[key] as Record<string, unknown>;
     value = value[key] as Record<string, unknown>;
   }
-  if (Object.hasOwn(target, 'bleib')) throw new UserError('Review the existing bleib client configuration first.');
-  target.bleib = value.bleib;
+  if (Object.hasOwn(target, name)) {
+    if (name === 'bleib-extension' && JSON.stringify(target[name]) === JSON.stringify(value[name])) return before;
+    throw new UserError('Review the existing bleib client configuration first.');
+  }
+  target[name] = value[name];
   return JSON.stringify(document, null, 2) + '\n';
 }
 
@@ -92,8 +99,13 @@ export async function writeClientConnection(client: ReturnType<typeof clientName
   if (before.digest !== digest) throw new UserError('The client configuration changed while you were reviewing it.');
   const snippet = setupSnippet(client, settings.home, settings.origin, settings.credential, settings.executable, settings.cli).snippet;
   const after = merged(client, before.bytes?.toString('utf8') ?? '', snippet);
+  await writeConfig(path, root, digest, after);
+}
+
+async function writeConfig(path: string, root: string, digest: string, after: string) {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  if ((await realpath(dirname(path))) !== root && !(await realpath(dirname(path))).startsWith(root + '/')) throw new UserError('The client configuration directory changed.');
+  const actual = await realpath(dirname(path));
+  if (actual !== dirname(path)) throw new UserError('The client configuration directory changed.');
   const lock = await open(path + '.bleib-lock', 'wx', 0o600).catch(error => {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new UserError('Another bleib connection is being saved.');
     throw error;
@@ -105,11 +117,42 @@ export async function writeClientConnection(client: ReturnType<typeof clientName
     try { await handle.writeFile(after); await handle.sync(); } finally { await handle.close(); }
     if ((await snapshot(path, root)).digest !== digest) throw new UserError('The client configuration changed before saving.');
     await rename(temp, path);
-    const directory = await open(dirname(path), 'r');
-    try { await directory.sync(); } finally { await directory.close(); }
+    if (process.platform !== 'win32') {
+      const directory = await open(dirname(path), 'r');
+      try { await directory.sync(); } finally { await directory.close(); }
+    }
   } finally {
     await lock.close();
     await rm(path + '.bleib-lock', { force: true });
     await rm(temp, { force: true });
   }
+}
+
+const extensionServer = 'bleib-extension';
+export async function writeExtensionClient(client: McpClient, command: string, args: string[], root = homedir()) {
+  if (client === 'codex') {
+    const exec = promisify(execFile);
+    const binary = process.platform === 'win32' ? 'codex.exe' : 'codex';
+    const existing = await exec(binary, ['mcp', 'get', extensionServer, '--json']).catch(() => undefined);
+    if (existing) {
+      const current = JSON.parse(existing.stdout) as { transport?: { command: string; args: string[] } };
+      if (current.transport?.command === command && JSON.stringify(current.transport.args) === JSON.stringify(args)) return;
+      throw new UserError('Review the existing bleib client configuration first.');
+    }
+    try { await exec(binary, ['mcp', 'add', extensionServer, '--', command, ...args]); }
+    catch { throw new UserError('Codex could not save the MCP server; install Codex CLI and try again.'); }
+    return;
+  }
+  const home = await realpath(root);
+  let path: string;
+  if (client === 'claude-desktop' && process.platform === 'win32') {
+    path = join(process.env.APPDATA ?? join(home, 'AppData', 'Roaming'), 'Claude', 'claude_desktop_config.json');
+  } else if (client === 'gemini') path = join(home, '.gemini', 'settings.json');
+  else path = await configFile(client, home);
+  const current = await snapshot(path, home);
+  const entry = { command, args, ...(client === 'claude-code' && { type: 'stdio' }) };
+  const source = JSON.stringify({ mcpServers: { [extensionServer]: entry } });
+  const before = current.bytes?.toString('utf8') ?? '';
+  const after = merged(client, before, source, extensionServer);
+  if (before !== after) await writeConfig(path, home, current.digest, after);
 }
