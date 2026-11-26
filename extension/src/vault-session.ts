@@ -72,7 +72,8 @@ export class BrowserVault {
     this.active = { id, identity, expires, generation: generation ?? crypto.randomUUID(), viaRecovery };
     try {
       await trusted;
-      await memoryStorage.set({ [sessionKey]: this.active });
+      // Have the built-in picker ready for the first draft after unlock or a background restart.
+      await Promise.all([memoryStorage.set({ [sessionKey]: this.active }), this.picker.load()]);
     } catch (error) {
       await this.lock();
       throw error;

@@ -93,7 +93,9 @@ export function setModelHostUnlocked(ready: boolean) {
   unlocked = ready;
   if (!ready || !smarterSuggestions()) { disconnect(); return; }
   if (port) return;
-  const connection = chrome.runtime.connect({ name: modelChannel });
+  let connection: chrome.runtime.Port;
+  try { connection = chrome.runtime.connect({ name: modelChannel }); }
+  catch { return; }
   port = connection;
   const host = new DeviceModel(connection);
   connection.onDisconnect.addListener(() => {

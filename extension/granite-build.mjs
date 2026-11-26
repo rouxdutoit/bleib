@@ -44,8 +44,12 @@ export async function packageGranite(outdir, { source, config }) {
     ...runtimeFiles.map(name => cp(join('node_modules/onnxruntime-web/dist', name), join(assets, name))),
     cp('../wallet/picker/LICENSE-ONNXRUNTIME', join(assets, 'LICENSE-ONNXRUNTIME')),
     cp('node_modules/@huggingface/tokenizers/LICENSE', join(assets, 'LICENSE-TOKENIZERS')),
-    build({ entryPoints: ['src/picker-worker.ts'], bundle: true, minify: true, format: 'esm', target: 'chrome116', outdir,
-      conditions: ['onnxruntime-web-use-extern-wasm'], nodePaths: [resolve('node_modules')],
-      alias: { 'granite-encoder': join(source, 'encoder.mjs') }, define: { GRANITE_ENCODER_PATH: JSON.stringify(config.encoder) } }),
+    buildGraniteWorker('src/picker-worker.ts', outdir, { source, config }),
   ]);
+}
+
+export function buildGraniteWorker(entry, outdir, { source, config }) {
+  return build({ entryPoints: [entry], bundle: true, minify: true, format: 'esm', target: 'chrome116', outdir,
+    conditions: ['onnxruntime-web-use-extern-wasm'], nodePaths: [resolve('node_modules')],
+    alias: { 'granite-encoder': join(source, 'encoder.mjs') }, define: { GRANITE_ENCODER_PATH: JSON.stringify(config.encoder) } });
 }

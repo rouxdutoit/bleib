@@ -19,3 +19,5 @@ Run AP keeps setup through backup and recovery, then opens with a provider impor
 Run AT keeps the extension-origin passkey RP. Record the virtual-authenticator and Chrome profile-store observations separately, and leave any web RP change for a founder decision after a signed physical-manager check.
 
 Run AU uses native horizontal scrolling with edge fades for the category pills. Keep the popup's provider route in the existing action list and put import review guidance in the sheet subtitle. Measure settled idle memory as the median of three matched Linux browser runs, with layout audits and synthetic Argon2 calibration in separate browser profiles. Production passphrase proofs still use the short-lived proof worker.
+
+Run AZ keeps Granite in the optional Chrome package behind Smarter suggestions. Apply the sealed thresholds after selecting eligible memories and keep Granite scores out of automatic sharing. After the parallel AY work integrates, rerun the combined demo and task-rule checks. [Run AZ verification](07-AZ-VERIFICATION.md).

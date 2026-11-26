@@ -106,6 +106,7 @@ async function scan(page) {
 }
 async function picture(page, locale, name) {
   if (!auditLayout) return;
+  const viewport = page.viewportSize();
   for (const [width, height] of reviewSizes) {
     await page.setViewportSize({ width, height });
     for (const colorScheme of ['light', 'dark']) {
@@ -139,6 +140,7 @@ async function picture(page, locale, name) {
         path: join(artifacts, `${locale}-${colorScheme}-${name}-${width}.png`) });
     }
   }
+  if (viewport) await page.setViewportSize(viewport);
 }
 
 async function download(page, name, path, controls = page) {

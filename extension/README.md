@@ -31,4 +31,32 @@ Contact [hello@bleib.dev](mailto:hello@bleib.dev) for help, [privacy@bleib.dev](
 
 The Firefox listing declares the kinds of information in drafts and approved details. Drafts are processed by bleib on this device. When you allow a share, only the approved details are added to your draft on the AI site.
 
-The default build uses the packaged hashed-subword picker. To build the experimental Chromium MiniLM tier, use `BLEIB_MINILM=1 npm run build`. It uses a dedicated worker in the owner tab and falls back when the owner tab is closed or the device misses the warm-up or response budget. `BLEIB_NANO=1` additionally enables evaluation of Chrome’s built-in model when the browser reports that it is already available.
+### Optional Chrome model
+
+The default Chrome and Firefox packages use the built-in hashed picker and task rules. The optional Chrome build adds IBM Granite Embedding Multilingual R2 97M A (12 layers, int8, 96 tokens). It starts only after you turn on **Smarter suggestions** under **Settings → Suggestions**, while the owner tab and wallet are open. A dedicated worker runs locally on devices where Chrome reports at least 8 GB of memory. Lock, closing the owner tab or eight idle seconds release the worker. The built-in picker serves drafts during loading and takes over if the worker is unavailable, startup plus first inference exceeds four seconds, or a reply takes over 150 ms.
+
+Fetch the pinned bundle into a cache outside the repository. These commands download the three LFS objects directly.
+
+```sh
+cache="$HOME/.cache/bleib-codex-tmp/granite"
+commit=aaaada9618297bc73f4b995011379138e0370cf9
+bundle=granite-97m-a-int8-96
+mkdir -p "$cache"
+git init --bare "$cache/models.git"
+git --git-dir="$cache/models.git" fetch --depth=1 https://github.com/rouxdutoit/bleib.git models
+git --git-dir="$cache/models.git" archive "$commit" "$bundle" | tar -x -C "$cache"
+(
+  set -eu
+  cd "$cache/$bundle"
+  for name in onnx/model_dynamic.onnx request-int8.onnx save-int8.onnx; do
+    curl --fail --location --retry 3 \
+      "https://media.githubusercontent.com/media/rouxdutoit/bleib/$commit/$bundle/$name" -o "$name"
+  done
+  sha256sum -c SHA256SUMS
+)
+BLEIB_MODEL=granite npm run build
+```
+
+The optional build verifies the pinned checksum manifest and all 19 bundle files before packaging. Set `BLEIB_GRANITE_DIR` to use another cache location. `BLEIB_MINILM=1` selects the same Granite build for one release. Run `npm run test:model` with Chrome Stable installed to check the packaged worker offline.
+
+The optional package includes IBM attribution and the Apache-2.0 licence in `picker/granite/THIRD-PARTY.md` and `picker/granite/UPSTREAM-LICENSE.txt`, alongside the ONNX Runtime and Hugging Face Tokenizers licences. The Granite scores use sealed floors of 0.82 and 0.94 after the wallet filters eligible memories. These scores qualify for reviewed suggestions. Existing sharing permissions and receipt handling apply to every share.

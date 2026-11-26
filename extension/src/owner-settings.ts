@@ -150,8 +150,8 @@ function smarterSuggestionsRow(view: OwnerView) {
   const { language } = view;
   const label = words(language, 'Smarter suggestions', 'Passendere Vorschläge');
   const explanation = words(language,
-    'Uses Granite on your device with 8 GB of RAM or more and switches to the built-in picker if startup takes over 4 seconds.',
-    'Granite läuft auf deinem Gerät ab 8 GB RAM. Dauert der Start länger als 4 Sekunden, übernimmt die eingebaute Auswahl.');
+    'On devices with 8 GB of RAM or more, starts in about 3 seconds and uses about 600 MB of extra memory in Chrome.',
+    'Auf Geräten ab 8 GB RAM startet das Modell in etwa 3 Sekunden und braucht in Chrome rund 600 MB zusätzlichen Arbeitsspeicher.');
   const toggle = input('', 'checkbox');
   const description = textPair(label, explanation);
   const detail = description.querySelector('.secondary')!;
