@@ -1,4 +1,4 @@
-import { assessBrowserCapture } from './browser-memory.js';
+import { assessBrowserCapture } from './browser-capture.js';
 import { sensitiveKind, type Agent, type Entry, type Kind } from './domain.js';
 import { templateSlot } from './picker.js';
 import { cleanFact, relevance } from './local-memory.js';

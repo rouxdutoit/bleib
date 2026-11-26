@@ -1,6 +1,7 @@
 import { randomUUID, sha256 } from './primitives.js';
 import { canonical, sensitiveKind, UserError, type Entry, type Kind, type Proposal } from './domain.js';
-import { assessBrowserCapture, type BrowserSite } from './browser-memory.js';
+import { assessBrowserCapture } from './browser-capture.js';
+import type { BrowserSite } from './browser-memory.js';
 import { cleanFact } from './local-memory.js';
 import { formatMemory, splitMarkdown } from './memory.js';
 import { classifyMemory, type MemoryApp } from './paste.js';

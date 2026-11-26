@@ -1,7 +1,8 @@
 import { constants } from 'node:fs';
 import { lstat, open, readdir, realpath, stat } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
-import { kindSchema, sensitiveKind, sha256, UserError } from './domain.js';
+import { kindSchema } from './request-schema.js';
+import { sensitiveKind, sha256, UserError } from './domain.js';
 import { missing } from './store.js';
 import { maxMemoryBytes, splitMarkdown, type ImportDialect } from './memory.js';
 

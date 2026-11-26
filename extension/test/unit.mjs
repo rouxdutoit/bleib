@@ -824,6 +824,15 @@ test('download matching requires completed provider-specific names, verified ori
   }
 });
 
+test('owner UI and background bundles stay within their byte budgets', async () => {
+  for (const browser of ['chrome', 'firefox']) {
+    for (const [file, maximum] of [['owner.js', 400 * 1024], ['background.js', 900 * 1024]]) {
+      const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
+      assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
+    }
+  }
+});
+
 test('store builds exclude the browser preview and its shim', async () => {
   const { readdir } = await import('node:fs/promises');
   for (const build of ['chrome', 'firefox']) {

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { createBackup, openBackup } from './backup.js';
 import { parseBackup, type BackupContents } from './backup-records.js';
 import { canonical, equal, sha256 } from './domain.js';

@@ -5,7 +5,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isInitializeRequest, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { askSchema, credentialPattern, equal, proposeSchema, sha256 } from './domain.js';
+import { askSchema, proposeSchema } from './request-schema.js';
+import { credentialPattern, equal, sha256 } from './domain.js';
 import type { Ask, Proposed, ToolReply } from './domain.js';
 import { json, jsonBody } from './http.js';
 import type { Wallet } from './wallet.js';

@@ -1,4 +1,5 @@
-import { canonical, kindSchema, normalize, sha256, UserError } from './domain.js';
+import { kindSchema } from './request-schema.js';
+import { canonical, normalize, sha256, UserError } from './domain.js';
 import type { Agent, Ask, Kind } from './domain.js';
 
 const phrase = (input: string) => normalize(input).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

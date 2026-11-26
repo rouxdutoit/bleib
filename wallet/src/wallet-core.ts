@@ -1,8 +1,6 @@
 import { byteLength, randomUUID } from './primitives.js';
-import {
-  askSchema, canonical, credentialPattern, destination, equal, kinds, kindSchema, normalize,
-  proposeSchema, secret, sensitiveKind, sha256, UserError,
-} from './domain.js';
+import { askSchema, kindSchema, proposeSchema } from './request-schema.js';
+import { canonical, credentialPattern, destination, equal, kinds, normalize, secret, sensitiveKind, sha256, UserError } from './domain.js';
 import type { Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, Scope, ToolReply } from './domain.js';
 import { availableToProvider, formatMemory, maxMemoryBytes, project, splitMarkdown, type ImportDialect } from './memory.js';
 import type { JournalStore as Store } from './journal.js';
@@ -12,7 +10,8 @@ import { exportReceipts } from './receipt-export.js';
 import { summarize } from './summary.js';
 import { effectiveChoice, learnedChoice, memoryCategory, memoryDefaults, observeChoice, privateMemory, tidySuggestions, type MemoryCategory, type SharingChoice } from './memory-assistance.js';
 import { assessFact, cleanFact } from './local-memory.js';
-import { assessBrowserCapture, browserCredential, browserFactParts, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
+import { assessBrowserCapture } from './browser-capture.js';
+import { browserCredential, browserFactParts, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
 
 import { alwaysAddCandidate, alwaysAddLimit, suggestBrowser, revalidateSuggestion } from './browser-suggestions.js';
 import { type LocalPicker, memorySlot, pickerAbstains, templateSlot } from './picker.js';

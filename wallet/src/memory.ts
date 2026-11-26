@@ -1,6 +1,6 @@
 import { relevance, safeExcerpt } from './local-memory.js';
 import { parse, stringify } from 'yaml';
-import { z } from 'zod';
+import * as z from 'zod';
 import { normalize, sensitiveKind, UserError } from './domain.js';
 import type { BrowserSite } from './browser-memory.js';
 import type { Ask, Entry, Kind, Preview } from './domain.js';

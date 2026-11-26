@@ -1,7 +1,8 @@
 import { byteLength } from './primitives.js';
-import { z } from 'zod';
+import * as z from 'zod';
 import { pairingCode } from './browser-memory.js';
-import { credentialPattern, kindSchema, UserError } from './domain.js';
+import { kindSchema } from './request-schema.js';
+import { credentialPattern, UserError } from './domain.js';
 import type { WalletCore } from './wallet-core.js';
 
 const passphrase = z.string().max(1024);

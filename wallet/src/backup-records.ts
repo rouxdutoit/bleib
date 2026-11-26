@@ -1,7 +1,8 @@
 import { byteLength } from './primitives.js';
-import { z } from 'zod';
+import * as z from 'zod';
 import { backupLimit } from './backup.js';
-import { captureSlots, canonical, kindSchema, sha256, UserError } from './domain.js';
+import { kindSchema } from './request-schema.js';
+import { captureSlots, canonical, sha256, UserError } from './domain.js';
 import { maxMemoryBytes, splitMarkdown } from './memory.js';
 
 const id = z.uuid();
