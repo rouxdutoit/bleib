@@ -249,9 +249,7 @@ test('production manifests scope the AI site grants and the optional passkey hos
     assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', ...(browser === 'chrome' ? ['alarms'] : [])]);
     assert.equal(manifest.description, '__MSG_extensionDescription__');
     assert.deepEqual(manifest.optional_permissions, ['nativeMessaging', ...(browser === 'chrome' ? ['clipboardRead'] : [])]);
-    assert.deepEqual(manifest.content_scripts, browser === 'firefox' ? [{
-      matches: ['https://bleib.dev/*'], js: ['site-installation-marker.js'], run_at: 'document_start', all_frames: false,
-    }] : undefined);
+    assert.equal(manifest.content_scripts, undefined);
     assert.equal(manifest.commands['add-details'].suggested_key.default, 'Alt+Shift+U');
     assert.equal(manifest.commands['add-details'].description, '__MSG_addDetails__');
     for (const locale of ['de', 'en']) {
@@ -744,6 +742,43 @@ test('design tokens are defined and their generated reference is current', async
   await checkTokenDocs();
   const { checkStyleOwnership } = await import('./design-check.mjs');
   await checkStyleOwnership();
+});
+
+test('Firefox installs the site marker only with the optional passkey grant', async () => {
+  const { outputFiles } = await build({ entryPoints: [new URL('../src/site-marker-registration.ts', import.meta.url).pathname],
+    bundle: true, platform: 'node', format: 'esm', write: false });
+  const { syncSiteMarker } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+  const existing = globalThis.chrome;
+  let allowed = false;
+  let registered = [];
+  globalThis.chrome = {
+    permissions: { contains: async ({ origins }) => {
+      assert.deepEqual(origins, ['https://bleib.dev/*']);
+      return allowed;
+    } },
+    scripting: {
+      getRegisteredContentScripts: async ({ ids }) => registered.filter(script => ids.includes(script.id)),
+      registerContentScripts: async scripts => { registered.push(...scripts); },
+      unregisterContentScripts: async ({ ids }) => { registered = registered.filter(script => !ids.includes(script.id)); },
+    },
+  };
+  try {
+    await syncSiteMarker();
+    assert.deepEqual(registered, []);
+    allowed = true;
+    await syncSiteMarker();
+    await syncSiteMarker();
+    assert.deepEqual(registered, [{
+      id: 'bleib-installation-marker', matches: ['https://bleib.dev/*'], js: ['site-installation-marker.js'],
+      runAt: 'document_start', allFrames: false, persistAcrossSessions: true,
+    }]);
+    allowed = false;
+    await syncSiteMarker();
+    assert.deepEqual(registered, []);
+  } finally {
+    if (existing === undefined) delete globalThis.chrome;
+    else globalThis.chrome = existing;
+  }
 });
 
 test('passkey assertions verify the pinned key, challenge, origin, RP and user verification', async () => {

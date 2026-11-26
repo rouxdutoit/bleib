@@ -44,8 +44,6 @@ async function browser(target, folder, fixtureOrigin = '') {
     options_ui: { page: 'options.html', open_in_tab: true }, icons,
     ...(target === 'firefox' ? {
       background: { scripts: ['background.js'] },
-      ...(siteMarker ? { content_scripts: [{ matches: [installationSite], js: ['site-installation-marker.js'],
-        run_at: 'document_start', all_frames: false }] } : {}),
       browser_specific_settings: { gecko: {
         id: 'bleib@bleib.dev', strict_min_version: '140.0',
         data_collection_permissions: { required: [

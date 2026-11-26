@@ -13,6 +13,8 @@ import { sha256 } from '../../wallet/src/primitives';
 import type { ChatScope } from './chat-scope';
 import { fromExtension, reply, type Binding, type Reply } from './messages';
 import { grantSite, providerPermissionsChanged, providerTextAccess, sitePattern, syncProviderScripts } from './provider-consent';
+import { passkeyOriginPermission } from './passkey-rp';
+import { syncSiteMarker } from './site-marker-registration';
 import { destination, providers, sites, type Site } from './providers';
 import { withProofDerivation } from './vault-crypto';
 import { VaultOwner } from './vault-owner';
@@ -597,6 +599,7 @@ if (!FIREFOX) chrome.runtime.onConnect.addListener(port => {
 
 async function restoreProviderScripts() {
   await syncProviderScripts();
+  if (FIREFOX) await serialize(syncSiteMarker);
 }
 
 async function openFirstSetup(reason: string) {
@@ -648,6 +651,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 void mcp.start().catch(() => {});
 
 chrome.permissions.onRemoved.addListener(({ origins, permissions }) => {
+  if (FIREFOX && origins?.includes(passkeyOriginPermission)) void serialize(syncSiteMarker).catch(() => {});
   if (permissions?.includes('nativeMessaging')) {
     invalidateReleases();
     mcp.stop();
@@ -665,6 +669,7 @@ chrome.permissions.onRemoved.addListener(({ origins, permissions }) => {
   queue = queue.then(async () => { await changed; await providerPermissionsChanged(); }).catch(() => {});
 });
 chrome.permissions.onAdded.addListener(({ origins, permissions }) => {
+  if (FIREFOX && origins?.includes(passkeyOriginPermission)) void serialize(syncSiteMarker).catch(() => {});
   if (permissions?.includes('nativeMessaging')) void mcp.start().catch(() => {});
   if (!sites.some(site => origins?.includes(sitePattern(site)))) return;
   queue = queue.then(async () => {

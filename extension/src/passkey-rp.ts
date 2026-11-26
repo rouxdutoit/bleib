@@ -2,7 +2,7 @@ import { sha256 } from '../../wallet/src/primitives';
 import type { RegisteredPasskey } from './vault-crypto';
 
 export const passkeyDomain = 'bleib.dev';
-const originPermission = `https://${passkeyDomain}/*`;
+export const passkeyOriginPermission = `https://${passkeyDomain}/*`;
 
 export function passkeyOrigin() {
   if (!FIREFOX) return location.origin;
@@ -15,7 +15,7 @@ export function passkeyOrigin() {
 export const passkeyRp = (key: RegisteredPasskey) => key.rpId ?? location.origin;
 
 export async function requestPasskeyPermission() {
-  const permission = { origins: [originPermission] };
+  const permission = { origins: [passkeyOriginPermission] };
   try {
     // A continuation can reuse an existing grant after a hardware prompt consumes activation.
     if (navigator.userActivation?.isActive === false) return await chrome.permissions.contains(permission);

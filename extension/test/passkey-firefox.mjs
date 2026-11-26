@@ -71,6 +71,14 @@ async function exercise(syntheticPrf) {
     assert.ok((stored.value ?? stored).some(credential => (credential.rpId ?? credential.rpID) === 'bleib.dev'), 'Stored RP');
     assert.equal(result.registrationPRF, true);
     assert.equal(result.assertionPRFBytes, 32);
+    if (syntheticPrf) {
+      const site = await context.newPage();
+      const landing = 'https://bleib.dev/installation-fixture';
+      await site.route(landing, route => route.fulfill({ contentType: 'text/html', body: '<title>Installation fixture</title>' }));
+      await site.goto(landing);
+      await site.waitForFunction(() => document.documentElement.dataset.bleibInstalled === 'true');
+      await site.close();
+    }
     console.log(JSON.stringify({ browser: 'Firefox ' + context.browser().version(), syntheticPrf, ...result }));
   } finally {
     driver.close();

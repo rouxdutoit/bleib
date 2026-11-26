@@ -18,6 +18,8 @@
     check(['Choose a passphrase', 'Open your bleib with a passkey'].includes(heading()), 'First-run offers an available unlock method');
     await scan();
     check(!(await chrome.scripting.getRegisteredContentScripts()).length, 'Chat scripts need prior consent');
+    const origins = (await browser.permissions.getAll()).origins;
+    check(!origins.includes('https://bleib.dev/*'), 'Passkey site access requires a separate grant');
     const before = await send({ action: 'vault-status' });
     check(before.value?.phase === 'new', 'Initial status: ' + JSON.stringify(before));
     check(before.value.storagePersistence === 'persistent', 'Persistent extension storage');

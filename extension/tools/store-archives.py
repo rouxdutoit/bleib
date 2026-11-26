@@ -95,7 +95,7 @@ def check_archives():
                 assert manifest['externally_connectable'] == {'matches': ['https://bleib.dev/*']}
                 assert 'content_scripts' not in manifest
             if browser == 'firefox':
-                assert manifest['content_scripts'][0]['matches'] == ['https://bleib.dev/*']
+                assert 'content_scripts' not in manifest
                 assert 'externally_connectable' not in manifest
                 gecko = manifest['browser_specific_settings']['gecko']
                 assert (gecko['id'], gecko['strict_min_version']) == ('bleib@bleib.dev', '140.0')

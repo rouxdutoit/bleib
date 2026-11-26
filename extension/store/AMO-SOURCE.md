@@ -4,7 +4,7 @@ Production target **desktop Firefox 140.0 or later**. Add-on ID `bleib@bleib.dev
 
 For support, email [support@bleib.dev](mailto:support@bleib.dev).
 
-The optional `https://bleib.dev/*` grant is requested when you choose a passkey in Firefox 150 or later. It lets Firefox save and use the passkey under bleib.dev. Credential checks run inside the extension. The existing installation marker on bleib.dev is separate and reveals no wallet state. Passphrase remains available.
+The optional `https://bleib.dev/*` grant is requested when you choose a passkey in Firefox 150 or later. It lets Firefox save and use the passkey under bleib.dev. Credential checks run inside the extension. After the grant, the existing installation marker on bleib.dev only tells the site that the extension is installed. Passphrase remains available.
 
 ## Build from the source ZIP
 
