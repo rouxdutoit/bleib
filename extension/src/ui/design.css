@@ -83,6 +83,10 @@
   --memory-search-height: 2.25rem;
   --memory-detail-width: 42rem;
   --split-compact: 0;
+  --search-glyph: var(--owner-glyph);
+  --form-popup-height: var(--target);
+  --form-popup-inset: var(--space-2);
+  --checkbox-glyph: var(--space-4);
   --memory-pill-gap: .3125rem;
   --memory-pill-inline-end: .625rem;
   --memory-pill-icon: var(--button-icon-size);
@@ -332,6 +336,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); }
 .popup main { padding: var(--space-2); max-block-size: var(--popup-max-height); overflow: auto; }
 .popup .card { overflow-wrap: normal; word-break: normal; }
 .popup h1 { font: var(--type-headline); letter-spacing: var(--track-headline); }
+.popup .module-list > button { backdrop-filter: none; }
 .popup .glass { border-radius: var(--radius-panel); }
 .module-title { display: flex; align-items: center; gap: var(--space-3); font: var(--type-title-2); letter-spacing: var(--track-title-2); }
 .module-list { display: grid; gap: var(--button-gap); }
@@ -604,7 +609,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .tool-row { min-block-size: var(--row-height-single); }
 .owner .tool-row h3 { flex: 1; font: var(--type-callout); letter-spacing: var(--track-callout); }
 
-.owner .owner-icon:where(:not(.button-icon)) { display: block; flex: none; inline-size: var(--owner-glyph); block-size: var(--owner-glyph); }
+.owner-icon:where(:not(.button-icon)) { display: block; flex: none; inline-size: var(--owner-glyph); block-size: var(--owner-glyph); }
 .owner .owner-icon[data-symbol="favorite"] { color: var(--health); }
 @media (prefers-color-scheme: dark) {
   .owner .provider-icon:is([data-brand="openai"], [data-brand="gemini"]) { filter: invert(1); }
@@ -805,6 +810,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .language-menu { margin-inline-start: auto; }
 .menu-anchor { position: relative; }
 .menu-trigger { white-space: nowrap; }
+.menu-trigger.form-popup {
+  min-block-size: var(--form-popup-height);
+  padding: var(--space-1) var(--form-popup-inset);
+  background: var(--fill);
+  backdrop-filter: none;
+}
 .menu-items {
   inline-size: max-content;
   min-inline-size: var(--menu-width);
@@ -866,9 +877,13 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .menu-separator { margin: var(--menu-inset) var(--menu-item-inset); border-block-start: var(--rule) solid var(--line); }
 
 .search-field { display: flex; align-items: center; position: relative; }
-.search-field .owner-icon { position: absolute; inset-inline-start: var(--space-3); color: var(--label-2); }
+.search-field .owner-icon {
+  position: absolute; inset-inline-start: var(--space-3); color: var(--label-2);
+  inline-size: var(--search-glyph); block-size: var(--search-glyph); pointer-events: none;
+}
 .workspace > .search-field { inline-size: min(100%, var(--search-width)); }
 .search-field input {
+  inline-size: 100%; min-inline-size: 0;
   padding-inline-start: var(--space-10);
   background: var(--card);
 }
@@ -909,7 +924,20 @@ progress { max-inline-size: 100%; accent-color: var(--btn); }
 :where(.empty-state, .notification) { display: grid; gap: var(--action-gap); }
 .checkbox { display: flex; align-items: center; gap: var(--action-gap); min-block-size: var(--target-accessory); }
 .checkbox span { margin: 0; }
-.checkbox input { inline-size: var(--target-accessory); block-size: var(--target-accessory); margin: 0; }
+.checkbox input {
+  inline-size: var(--checkbox-glyph); block-size: var(--checkbox-glyph); margin: 0; flex: none;
+  accent-color: var(--bleib);
+}
+.import-review-sheet > .card {
+  display: flex; flex-direction: column; align-items: stretch;
+  max-block-size: calc(var(--dialog-max-height) - 2 * var(--rule));
+}
+.import-review-scroll { min-block-size: 0; overflow: auto; }
+.import-review-sheet > .card > h2 { font: var(--type-title); letter-spacing: var(--track-title); }
+.import-review-row > .cell-copy .checkbox { flex: 1; min-inline-size: 0; min-block-size: var(--row-height-single); overflow-wrap: anywhere; }
+.import-review-row > .actions { justify-content: end; }
+.import-review-row > .cell-copy .checkbox span { min-inline-size: 0; }
+.import-review-extra { padding: var(--space-2) var(--row-inset) var(--space-3); }
 [aria-invalid="true"] { outline: var(--rule) solid var(--danger); }
 .gallery-title { grid-column: 1 / -1; }
 @media (min-width: 68em) {
@@ -981,8 +1009,10 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   gap: var(--space-1);
   overflow-x: auto;
   scrollbar-width: none;
+  scroll-padding-inline: var(--space-1);
   padding: var(--space-1);
 }
+.category-pill[data-partial]:not(:focus) { opacity: 0; }
 .category-pill {
   padding: 0;
   min-block-size: var(--target);
@@ -1090,11 +1120,11 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 .memory-list-header > .memory-filters, .memory-list-header > .memory-nudge { padding-inline: var(--space-3); }
 .category-pill-region { position: relative; flex: 1; min-inline-size: 0; }
-.category-pill-region.has-more-pills:not(:focus-within)::after {
+.category-pill-region.has-more-pills::after {
   content: "";
   position: absolute;
   inset: 0 0 0 auto;
-  inline-size: var(--space-4);
+  inline-size: var(--space-2);
   background: linear-gradient(to right, transparent, var(--cell));
   pointer-events: none;
 }

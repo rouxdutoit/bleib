@@ -78,6 +78,10 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--memory-search-height` | `2.25rem` |
 | `--memory-detail-width` | `42rem` |
 | `--split-compact` | `0`, `1` |
+| `--search-glyph` | `var(--owner-glyph)` |
+| `--form-popup-height` | `var(--target)` |
+| `--form-popup-inset` | `var(--space-2)` |
+| `--checkbox-glyph` | `var(--space-4)` |
 | `--memory-pill-gap` | `.3125rem` |
 | `--memory-pill-inline-end` | `.625rem` |
 | `--memory-pill-icon` | `var(--button-icon-size)` |

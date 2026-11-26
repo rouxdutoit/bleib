@@ -45,12 +45,13 @@ function menuItem(entry: Entry, dismiss: () => void, sub: (items: Entry[]) => vo
   return control;
 }
 
-export function menuButton(label: string, entries: Entry[], accessibleName = label) {
+export function menuButton(label: string, entries: Entry[], accessibleName = label, variant?: 'form' | 'plain') {
   const root = element('div', '', 'menu-anchor');
   const popover = anchoredPopover('menu-items', 'menu', accessibleName);
   const { panel } = popover;
   const trigger = button(label, event => popover.isOpen() ? close(true) : open(false, trigger, event.detail > 0));
   trigger.classList.add('menu-trigger');
+  if (variant) trigger.classList.add(variant === 'form' ? 'form-popup' : 'plain');
   buttonIconLabel(trigger, downChevron(), true);
   trigger.setAttribute('aria-label', accessibleName);
   trigger.setAttribute('aria-haspopup', 'menu');

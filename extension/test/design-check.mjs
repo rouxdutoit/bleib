@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { componentBounds } from './component-bounds.mjs';
 import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join, relative } from 'node:path';
@@ -37,6 +38,8 @@ export async function checkStyleOwnership() {
 }
 
 export async function checkDesktopDesign(page, name, selector = 'body') {
+  const layout = await page.locator(selector).evaluate(componentBounds);
+  assert.deepEqual(layout, [], name + ' component bounds');
   const issues = await page.locator(selector).evaluate((surface, tokens) => {
     const root = surface.getRootNode();
     const guideIssues = [...root.querySelectorAll('.guide-outline:not([hidden])')].filter(node => {
@@ -108,7 +111,11 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       const compact = control.matches('.close, .import-remove, .search-clear, .memory-add');
       const iconOnly = compact || control.dataset.ui === 'icon-button';
       if (iconOnly && !control.getAttribute('aria-label')?.trim()) found(control, 'icon button needs an accessible name');
-      if (!compact) {
+      if (control.matches('.form-popup')) {
+        buttonStyle.style.minBlockSize = 'var(--form-popup-height)';
+        if (style.minBlockSize !== reference.minBlockSize || style.backdropFilter !== 'none') found(control, 'form popup must use the compact form style');
+        buttonStyle.style.minBlockSize = 'var(--button-height)';
+      } else if (!compact) {
         for (const name of buttonMetrics) {
           if (style[name] !== reference[name]) found(control, `button ${name} ${style[name]} expected ${reference[name]}`);
         }

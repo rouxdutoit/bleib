@@ -44,6 +44,9 @@ try {
       const mutation = await page.addStyleTag({ content: '#buttons .primary { font-size: 19px; padding-left: 7px; background: red; }' });
       await assert.rejects(checkDesktopDesign(page, 'intentional fixture drift'), /intentional fixture drift/u);
       await mutation.evaluate(node => node.remove());
+      const oversized = await page.addStyleTag({ content: '.search-field .owner-icon { inline-size: 300px; block-size: 300px; }' });
+      await assert.rejects(checkDesktopDesign(page, 'oversized search glyph'), /component bounds/u);
+      await oversized.evaluate(node => node.remove());
       const backing = await page.addStyleTag({ content: '.owner .row-symbol { background: var(--bleib); }' });
       await assert.rejects(checkDesktopDesign(page, 'symbol backing fixture'), /symbol has a backing shape/u);
       await backing.evaluate(node => node.remove());

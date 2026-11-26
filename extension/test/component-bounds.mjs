@@ -1,0 +1,55 @@
+export function componentBounds(surface = document.body) {
+  const issues = [];
+  const live = node => node.getClientRects().length && getComputedStyle(node).visibility === 'visible' &&
+    !node.closest('[hidden], details:not([open]) :not(summary, summary *)');
+  const outside = (box, frame) => box.left < frame.left - 1 || box.right > frame.right + 1 ||
+    box.top < frame.top - 1 || box.bottom > frame.bottom + 1;
+  const label = node => node.getAttribute('aria-label') || node.getAttribute('data-symbol') ||
+    node.getAttribute('class') || node.tagName;
+  const cap = (icon, token) => {
+    const sample = document.createElement('span');
+    sample.style.cssText = 'position:absolute;visibility:hidden;padding:0;border:0;margin:0;width:var(' + token + ')';
+    icon.parentElement.append(sample);
+    const size = sample.getBoundingClientRect().width;
+    sample.remove();
+    return size;
+  };
+  for (const icon of [...surface.querySelectorAll('svg, img.provider-icon')].filter(live)) {
+    const box = icon.getBoundingClientRect();
+    const token = icon.matches('.button-icon') ? '--button-icon-size' :
+      icon.matches('.search-field .owner-icon') ? '--search-glyph' :
+      icon.matches('.lock-card > .owner-icon') ? '--space-8' :
+      icon.matches('.request-card > .owner-icon, .sharing-dialog > .card > .owner-icon') ? '--target-accessory' :
+      icon.matches('.encryption-note .owner-icon, .widget-privacy .owner-icon, .receipt-withheld .owner-icon') ? '--compact-glyph' :
+      icon.matches('.file-selection .tick') ? '--target-accessory' :
+      icon.matches('.category-pill .symbol') ? '--memory-pill-icon' :
+      icon.matches('.owner-icon') ? '--owner-glyph' : '--symbol-size';
+    const size = cap(icon, token);
+    const maxHeight = icon.matches('.brand-mark') ? size * 90 / 80 : size;
+    if (icon.matches('.search-field .owner-icon') && (Math.abs(box.width - size) > 0.5 || Math.abs(box.height - size) > 0.5)) {
+      issues.push(`${label(icon)} must fill its search glyph token`);
+    }
+    if (box.width > size + 0.5 || box.height > maxHeight + 0.5) issues.push(`${label(icon)} exceeds ${token} (${box.width} × ${box.height})`);
+    const component = icon.closest('.search-field, button, .pill, .chat-title, .owner-cell');
+    if (component && outside(box, component.getBoundingClientRect())) issues.push(`${label(icon)} overflows its component`);
+  }
+  for (const box of [...surface.querySelectorAll('.search-field, .form-popup, .import-review-row, .category-pill:not([data-partial])')].filter(live)) {
+    const frame = box.getBoundingClientRect();
+    for (const child of [...box.children].filter(live)) {
+      if (outside(child.getBoundingClientRect(), frame)) issues.push(`${label(child)} overflows ${label(box)}`);
+    }
+  }
+  if (surface.matches('body.popup')) {
+    const frame = surface.getBoundingClientRect();
+    for (const node of [...surface.querySelectorAll('*')].filter(live)) {
+      if (node instanceof SVGElement && node.tagName !== 'svg') continue;
+      const box = node.getBoundingClientRect();
+      if (box.width > frame.width + 1 || box.height > frame.height + 1 ||
+          box.left < frame.left - 1 || box.right > frame.right + 1) issues.push(`${label(node)} overflows the action popup`);
+    }
+    for (const row of [...surface.querySelectorAll('.module-list > button')].filter(live)) {
+      if (getComputedStyle(row).backdropFilter !== 'none') issues.push(`${label(row)} blurs the action popup`);
+    }
+  }
+  return issues;
+}
