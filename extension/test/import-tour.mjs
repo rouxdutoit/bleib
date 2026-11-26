@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 import { checkAYRules, checkAYTells, expectAYBadge, expectComposerAsk, expectTopRight } from './ay-chat.mjs';
+import { checkLearnedRule } from './chrome-dev2.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { checkDesktopDesign, desktopChecksPassed, desktopSizes } from './design-check.mjs';
 import { brandedChrome } from './chrome-session.mjs';
@@ -1254,6 +1255,14 @@ try {
     context.setDefaultTimeout(10_000);
     await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     const page = await openOwner(locale);
+    if (stable && process.env.BLEIB_DEV2_ONLY === '1') {
+      await prepareDailyFixture(page, locale);
+      await checkLearnedRule({ context, origin, locale, capture });
+      await branded.close();
+      branded = context = undefined;
+      flows++;
+      continue;
+    }
     if (storeCapture) {
       await prepareDailyFixture(page, locale);
       await storeCapture.captureStoreScreens(page, locale, { context, origin, output, command });
@@ -1288,7 +1297,11 @@ try {
     await page.getByRole('dialog').waitFor();
     await page.keyboard.press('Escape');
     if (process.env.BLEIB_AX_FIRST_SHARE === '1') await protectedConsent(page, locale, run[0]);
-    else if (stable && !axOwner) { await compactSharing(page, locale); await dailyMoments(page, locale); }
+    else if (stable && !axOwner) {
+      await compactSharing(page, locale);
+      await dailyMoments(page, locale);
+      await checkLearnedRule({ context, origin, locale, capture });
+    }
     if (stable && !axOwner && locale === 'en-US' && process.env.BLEIB_AX_FIRST_SHARE !== '1') await importEdges(page);
     // A new file fixture starts without imported preferences so every question can be visited.
     if (!primary) {

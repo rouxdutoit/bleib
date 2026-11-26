@@ -11,6 +11,7 @@ import { actions, button, element } from './ui/elements';
 import { alert, field, input, symbolPill } from './ui/forms';
 import { listRows, notification, ownerIcon, rowContent, rowList, textPair } from './ui/layout';
 import type { VaultStatus } from './vault-onboarding';
+import { ruleOfferKey, workingRuleAsk, type RuleOffer } from './working-rule-ask';
 
 type Pending = { id: string; agentName: string; expires: number };
 
@@ -21,7 +22,14 @@ async function pending() {
 
 export async function appRequestCard(language: 'en' | 'de') {
   const [item] = await pending();
-  if (!item) return;
+  if (!item) {
+    const { value } = await send({ action: 'working-rule-pending' });
+    if (!value) return;
+    const root = element('div');
+    root.append(workingRuleAsk(language, value as RuleOffer, fields => send({ action: 'working-rule-choice', ...fields }),
+      card => root.replaceChildren(...(card ? [card] : []))).card);
+    return root;
+  }
   const de = language === 'de';
   const output = alert();
   return notification(de ? `${item.agentName} fragt nach Erinnerungen.` : `${item.agentName} is asking for memories.`,
@@ -34,7 +42,7 @@ export async function appRequestCard(language: 'en' | 'de') {
 
 export function watchAppRequests(update: () => void) {
   const listener: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
-    if (area === 'session' && changes.mcpPendingChanged) update();
+    if (area === 'session' && (changes.mcpPendingChanged || changes[ruleOfferKey])) update();
   };
   chrome.storage.onChanged.addListener(listener);
 }
@@ -58,7 +66,7 @@ export function appAskAction(view: OwnerView, vault?: VaultStatus) {
   return { control, refresh };
 }
 
-type PairedApp = { id: string; name: string; mcp: boolean };
+type PairedApp = { id: string; name: string; mcp: boolean; mcpRuleHook?: boolean; mcpFileSync?: boolean };
 
 export async function connectApps(view: OwnerView, paired: PairedApp[]) {
   const de = view.language === 'de';
@@ -68,7 +76,7 @@ export async function connectApps(view: OwnerView, paired: PairedApp[]) {
   for (const [client, name] of Object.entries(mcpClients) as [McpClient, string][]) {
     const status = element('span', '', 'cell-status');
     states.set(name, status);
-    const control = button('', () => connectApp(view, client, name));
+    const control = button('', () => connectApp(view, client, name, paired.find(app => app.mcp && app.name === name)));
     control.setAttribute('aria-haspopup', 'dialog');
     const item = element('li');
     item.append(rowContent(control, ownerIcon('smart_toy'), textPair(name), status));
@@ -107,7 +115,7 @@ export async function connectApps(view: OwnerView, paired: PairedApp[]) {
   return group;
 }
 
-function connectApp(view: OwnerView, client: McpClient, name: string) {
+function connectApp(view: OwnerView, client: McpClient, name: string, paired?: PairedApp) {
   const de = view.language === 'de';
   const browser = appConnectBrowser(FIREFOX, navigator);
   const command = appConnectCommand(client, browser, chrome.runtime.id);
@@ -118,20 +126,31 @@ function connectApp(view: OwnerView, client: McpClient, name: string) {
     code.autocomplete = 'off';
     const output = alert();
     const codeField = field(de ? 'Verbindungscode' : 'Connection code', code);
-    const copy = copyPill(command, {
+    const learn = input('', 'checkbox');
+    const sync = input('', 'checkbox');
+    learn.checked = paired?.mcpRuleHook ?? false;
+    sync.checked = paired ? Boolean(paired.mcpFileSync) : true;
+    const coding = codingClient.safeParse(client).success;
+    const commandSlot = element('div');
+    const commandLabel = {
       badge: 'Pilot', copy: de ? 'Befehl kopieren' : 'Copy command',
       copied: de ? 'Kopiert' : 'Copied', failed: de ? 'Befehl konnte nicht kopiert werden.' : 'Couldn’t copy the command.',
-    });
-    const sync = codingClient.safeParse(client).success ? copyPill(`npx @bleib/wallet sync ${client} --browser ${browser}`, {
-      badge: 'Pilot', copy: de ? 'Abgleichbefehl kopieren' : 'Copy sync command',
-      copied: de ? 'Kopiert' : 'Copied', failed: de ? 'Befehl konnte nicht kopiert werden.' : 'Couldn’t copy the command.',
-    }) : undefined;
-    if (sync) sync.dataset.ruleSync = '';
+    };
+    const updateCommand = () => commandSlot.replaceChildren(...(!paired || !coding || learn.checked && !paired.mcpRuleHook
+      ? [copyPill(command + (learn.checked ? ' --learn-rules' : ''), commandLabel)] : []));
+    updateCommand();
+    learn.addEventListener('change', updateCommand);
+    const settings = coding ? paired : undefined;
     let connected = false;
-    const confirm = button(de ? `${name} verbinden` : `Connect ${name}`, async () => {
+    const confirm = button(settings ? view.copy.save : de ? `${name} verbinden` : `Connect ${name}`, async () => {
       if (connected) {
         modal.close();
         await view.reload();
+        return;
+      }
+      if (settings) {
+        const result = await send({ action: 'mcp-rule-settings', id: settings.id, learn: learn.checked, sync: sync.checked });
+        if (view.report(result, output)) { modal.close(); await view.reload(); }
         return;
       }
       const parsed = connectionCode.safeParse(code.value);
@@ -147,7 +166,7 @@ function connectApp(view: OwnerView, client: McpClient, name: string) {
           return;
         }
         if (!modal.open) return;
-        const result = await send({ action: 'mcp-connect', code: parsed.data.join(':') });
+        const result = await send({ action: 'mcp-connect', code: parsed.data.join(':'), learn: learn.checked, sync: sync.checked });
         code.value = '';
         if (view.report(result, output)) {
           if ((result.value as { restart?: boolean } | undefined)?.restart) {
@@ -166,12 +185,15 @@ function connectApp(view: OwnerView, client: McpClient, name: string) {
       } finally { confirm.disabled = code.readOnly = false; }
     }, true);
     return {
-      subtitle: de ? 'Der Befehl verbindet die App mit diesem Browser und gibt dir einen Code.' :
+      subtitle: settings ? undefined : de ? 'Der Befehl verbindet die App mit diesem Browser und gibt dir einen Code.' :
         'The command connects this app to this browser and gives you a code.',
-      body: [copy, element('p', de ? 'Füge den Code aus dem Terminal hier ein.' : 'Paste the code from your terminal here.'), codeField,
-        ...(sync ? [element('p', de ? 'Deine Arbeitsregeln folgen dir nach deiner Freigabe automatisch.' :
-          'Your working rules follow you automatically after approval.'),
-        element('p', de ? 'Mit diesem Befehl kannst du sie auch in einer Datei speichern.' : 'Use this command to sync them to a file.'), sync] : []), output],
+      body: [...(coding ? [field(de ? 'Wiederholte Arbeitsregeln erkennen' : 'Notice repeated working rules', learn, 'checkbox'),
+        element('p', de ? 'bleib prüft deine Nachrichten auf diesem Gerät. Gespeichert werden nur Regeln, die du bestätigst.' :
+          'bleib checks your prompts on this device and saves only the rules you approve.', 'secondary'),
+        field(de ? 'Alltagsregeln in der lokalen Datei aktuell halten' : 'Keep everyday rules current in the local file', sync, 'checkbox'),
+        element('p', de ? 'Die App kann diese Kopie auch lesen, wenn dein bleib gesperrt ist.' :
+          'The app can read this copy while your bleib is locked.', 'secondary')] : []), commandSlot,
+        ...(!settings ? [element('p', de ? 'Füge den Code aus dem Terminal hier ein.' : 'Paste the code from your terminal here.'), codeField] : []), output],
       primary: confirm,
     };
   });

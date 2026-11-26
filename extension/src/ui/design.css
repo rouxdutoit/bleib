@@ -507,6 +507,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .bleib-card-mark .brand-mark { --symbol-size: var(--bleib-card-mark); color: inherit; }
 .bleib-card-pills { display: flex; flex-wrap: wrap; gap: var(--chat-facts-gap); padding: 0; margin: 0; list-style: none; }
 .bleib-card-pills > li { min-inline-size: 0; max-inline-size: 100%; }
+.bleib-card-pills input.pill[data-ui=pill] { max-inline-size: 100%; border-radius: var(--capsule); background: var(--cell); }
 .bleib-card .pill { background: var(--cell); }
 .bleib-card .pill .symbol { color: var(--label-2); }
 .bleib-card .pill:has(.pill-remove) { padding-inline-end: var(--chat-facts-gap); }

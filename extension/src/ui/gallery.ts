@@ -7,7 +7,7 @@ import { confirmEditedMemory, showChatSheet, showDialog } from './dialog';
 import { providerGlyph } from './provider-glyph';
 import { chatComposer } from './chat-composer';
 import { filePicker } from './file-picker';
-import { alert, field, inlineProgress, input, password, progress, radioGroup, searchField, categoryPill, select, symbolPill } from './forms';
+import { alert, editablePill, field, inlineProgress, input, password, progress, radioGroup, searchField, categoryPill, select, symbolPill } from './forms';
 import { ownerSymbol } from './owner-symbols';
 import { closeGlyph, mark, materialSymbol } from './icons';
 import { chatPanel, detailHeading, disclosureRow, emptyState, listRows, ownerIcon, ownerToolbar, panel, rowContent, rowList, status, textPair, windowLayout } from './layout';
@@ -182,11 +182,9 @@ function displayStates() {
     badge: 'Pilot', copy: text('Copy command', 'Befehl kopieren'), copied: text('Copied', 'Kopiert'),
     failed: text('Couldn’t copy the command.', 'Befehl konnte nicht kopiert werden.'),
   });
-  const syncCommand = copyPill('npx @bleib/wallet sync claude-code --browser chrome', {
-    badge: 'Pilot', copy: text('Copy sync command', 'Abgleichbefehl kopieren'), copied: text('Copied', 'Kopiert'),
-    failed: text('Couldn’t copy the command.', 'Befehl konnte nicht kopiert werden.'),
-  });
-  return [toolbar, backDemo, appCommand, syncCommand, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), banner, recipient, receipt, pair,
+  const learned = chatPanel(text('Make it a working rule?', 'Als Arbeitsregel merken?'),
+    cardPills(editablePill(text('Use plain words.', 'Schreib verständlich.'), text('Suggested rule', 'Vorgeschlagene Regel'), 180)));
+  return [toolbar, backDemo, appCommand, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), banner, learned, recipient, receipt, pair,
     emptyState(text('No matching memories.', 'Keine passenden Erinnerungen.')),
     inlineProgress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
   ];

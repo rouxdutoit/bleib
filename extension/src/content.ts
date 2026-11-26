@@ -20,6 +20,8 @@ import { isMemorySettings, memoryGuide, memoryState } from './memory-guide';
 import { onConsentWithdrawn } from './provider-consent';
 import { importTourContent, insertTourDraft } from './import-tour-content';
 import { destination, providers, surface } from './providers';
+import { ruleCandidate } from '../../wallet/src/rule-learning';
+import { workingRuleAsk, type RuleOffer } from './working-rule-ask';
 
 type Target = { id: string; href: string; editor: HTMLElement };
 type InsertedPart = { text: string };
@@ -32,7 +34,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const muteChanged: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
     if (area === 'local' && changes[mutedKey]) {
       muted = changes[mutedKey].newValue === true;
-      if (muted) { clearTimeout(timer); privacy.reset(); tells.clear(); }
+      if (muted) { clearTimeout(timer); clearTimeout(ruleTimer); privacy.reset(); tells.clear(); }
     }
     if (area !== 'local' || document.hidden || muted) return;
     const exports = changes.waitingExportsV1 as { oldValue?: Record<string, { arrived?: boolean }>; newValue?: Record<string, { arrived?: boolean }> } | undefined;
@@ -66,6 +68,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let page: ReturnType<typeof surface> = { state: 'paused' };
   let target: Target | undefined;
   let timer: ReturnType<typeof setTimeout>;
+  let ruleTimer: ReturnType<typeof setTimeout>;
   let repaint: ReturnType<typeof setTimeout> | undefined;
   let editing = false;
   let filled = false;
@@ -138,6 +141,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const changed = href !== location.href || next.state !== page.state ||
       next.state === 'chat' && page.state === 'chat' && next.editor !== page.editor;
     if (changed) {
+      clearTimeout(ruleTimer);
       tells.clear();
       href = location.href;
       page = next;
@@ -181,6 +185,26 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (signal.aborted || location.href !== at || href !== at) return false;
     const current = surface(destination(at));
     return current.state === 'chat' && current.editor === editor;
+  }
+
+  async function offerWorkingRule(editor: HTMLElement, original: string, at: string) {
+    if (muted || activeOffer || awaitingDraft || privacy.visible() || tour.blocking() || !sameDraft(editor, original, at)) return;
+    const result = await request('working-rule-observe', { draft: original });
+    if (result.state !== 'suggested' || activeOffer || awaitingDraft || privacy.visible() || !sameDraft(editor, original, at)) return;
+    const ask = workingRuleAsk(language, result.value as RuleOffer, fields => request('working-rule-choice', fields), done => {
+      const showing = ask.card.isConnected;
+      if (showing) {
+        const focused = ask.card.contains(shadow.activeElement);
+        resting();
+        if (focused && sameEditor(editor, at)) editor.focus({ preventScroll: true });
+      }
+      if (done && sameEditor(editor, at)) tells.show(done, 'saved');
+      else if (!showing) tells.clear();
+    });
+    awaitingDraft = true;
+    dismissOffer = ask.dismiss;
+    controls.replaceChildren(ask.card);
+    positionBanner();
   }
 
   async function saveFact(editor: HTMLElement, note: string, at: string) {
@@ -537,6 +561,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (awaitingDraft) resting();
     if (!event.isTrusted) return;
     clearTimeout(timer);
+    clearTimeout(ruleTimer);
     const editor = page.editor;
     if (!(event instanceof InputEvent)) return;
     privacy.input(editor, event);
@@ -553,7 +578,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (text === undefined) return;
       const fact = candidateFact(text);
       if (fact) void saveFact(editor, fact, at);
-      else void quietFill(editor, text, at);
+      else {
+        void quietFill(editor, text, at);
+        if (ruleCandidate(text)) ruleTimer = setTimeout(() => { void offerWorkingRule(editor, text, at); }, 500);
+      }
     }, 115);
   }
 
@@ -679,6 +707,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   window.addEventListener('resize', positionControls, { signal });
   signal.addEventListener('abort', () => {
     clearTimeout(timer);
+    clearTimeout(ruleTimer);
     clearTimeout(repaint);
     observer.disconnect();
     bannerSize.disconnect();

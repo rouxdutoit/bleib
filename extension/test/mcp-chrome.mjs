@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
@@ -16,6 +18,7 @@ import { recipientId, sealMcp, pilotChromeId } from '../../wallet/dist/mcp-proto
 import { encodeNativeFrame, NativeFrames } from '../../wallet/dist/native-frames.js';
 import { attachPopup, brandedChrome } from './chrome-session.mjs';
 import { checkClaudeInstructions } from './claude-code-mcp.mjs';
+import { ruleFilePath } from '../../wallet/dist/rules-file.js';
 
 const directory = fileURLToPath(new URL('..', import.meta.url));
 const cache = process.env.BLEIB_MCP_TMP ?? join(homedir(), '.cache', 'bleib-codex-tmp', 'mcp');
@@ -99,6 +102,7 @@ async function pair(browser, page, base, t, code, client) {
   const copy = dialog.getByRole('button', { name: t('Copy command', 'Befehl kopieren'), exact: true });
   await copy.click();
   await dialog.getByRole('button', { name: t('Copied', 'Kopiert'), exact: true }).waitFor();
+  if (client === 'Claude Code') await dialog.getByLabel('Notice repeated working rules', { exact: true }).check();
   await dialog.getByLabel(t('Connection code', 'Verbindungscode')).fill(code);
   await dialog.getByRole('button', { name: t('Connect ' + client, client + ' verbinden'), exact: true }).click();
   await delay(650);
@@ -190,7 +194,8 @@ async function run(locale) {
     const pendingConfig = join(root, '.claude.json');
     if (tool === 'claude-code') await writeFile(pendingConfig, '{"fixture":"preserved","mcpServers":{"other":{"command":"untouched"}}}');
     const id = await browser.install(resolve(directory, 'dist/chrome'));
-    const code = await installMcp(tool, { browser: browserType, profile: browser.profile, extensionId: id }, root, bridge);
+    const code = await installMcp(tool, { browser: browserType, profile: browser.profile, extensionId: id, learnRules: tool === 'claude-code' }, root, bridge);
+    if (tool === 'cursor') await assert.rejects(readFile(join(root, '.cursor', 'hooks.json')), { code: 'ENOENT' });
     assert.equal(id, pilotChromeId);
     const base = 'chrome-extension://' + id;
     const config = JSON.parse(await readFile(tool === 'cursor' ? join(root, '.cursor', 'mcp.json') : pendingConfig, 'utf8'));
@@ -309,6 +314,17 @@ async function run(locale) {
 
     const text = t('Design: Use compact controls.', 'Design: Nutze kompakte Bedienelemente.');
     assert.equal((await command(owner, { action: 'working-rule-save', text, fields: { target: 'coding' } })).state, 'owner_ok');
+    const managed = ruleFilePath(tool, root);
+    const ruleFile = () => readFile(managed, 'utf8').catch(() => '');
+    const content = await until(async () => {
+      const file = await ruleFile();
+      return file.includes('- ' + text) && file;
+    }, 'A rule change did not update the app file');
+    await owner.getByText(t(`Updated in ${name}.`, `In ${name} aktualisiert.`), { exact: true }).waitFor();
+    if (process.env.BLEIB_ARTIFACTS) await owner.screenshot({ path: join(process.env.BLEIB_ARTIFACTS, `${locale}-dev2-updated.png`) });
+    await assert.rejects(directRequest(restarted, { type: 'working-rule-file', id: randomUUID(), client: tool, content: '- Unauthorized change' }));
+    assert.equal(await ruleFile(), content);
+    cases++;
     const rules = () => sdk.callTool({ name: 'bleib_working_rules' });
     const request = await rules();
     assert.equal(state(request), 'approval_required');
@@ -338,6 +354,32 @@ async function run(locale) {
     if (tool === 'claude-code' && process.env.BLEIB_CLAUDE_CODE) {
       await checkClaudeInstructions(process.env.BLEIB_CLAUDE_CODE, workspace, root, entry, text);
       console.log('Claude Code included the approved MCP rules in its offline model request');
+      cases++;
+    }
+
+    await owner.locator('.sidebar-lock').click();
+    await owner.locator('.owner-nav').waitFor({ state: 'detached' });
+    const note = '# Outside the block\n';
+    await writeFile(managed, note + content.replace('- ' + text, '- Old rule.'));
+    await delay(200);
+    assert.match(await ruleFile(), /Old rule/u);
+    await unlock(owner, t);
+    await until(async () => await ruleFile() === note + content, 'Unlock did not reconcile the managed block');
+    cases++;
+    if (tool === 'claude-code') {
+      const configuration = JSON.parse(await readFile(join(root, '.claude', 'settings.json'), 'utf8'));
+      assert.match(configuration.hooks.UserPromptSubmit[0].hooks[0].command, /prompt-hook/u);
+      for (const [session, text] of [['one', 'Use human language'], ['two', 'Write in plain language']]) {
+        const child = spawn(process.execPath, [join(bridge, 'connector.cjs'), 'prompt-hook', bridge, tool], { stdio: ['pipe', 'ignore', 'ignore'] });
+        const exited = once(child, 'exit');
+        child.stdin.end(JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: session, prompt: text }));
+        assert.deepEqual(await exited, [0, null]);
+      }
+      await worker.evaluate(() => chrome.action.openPopup());
+      const popup = await attachPopup(browser.protocol, base + '/popup.html');
+      await until(async () => (await popup('Runtime.evaluate', { expression: 'Boolean(document.querySelector(".working-rule-ask"))', returnByValue: true })).result.value,
+        'The opted-in hook did not offer the rule in the popup');
+      await popup('Runtime.evaluate', { expression: 'window.close()' });
       cases++;
     }
 

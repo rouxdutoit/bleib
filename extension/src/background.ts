@@ -3,6 +3,7 @@ import { ComposerReleases } from './composer-release';
 import { appConnectionsKey } from './mcp-command';
 import { McpBridge } from './mcp-bridge';
 import { draftExceptions, draftExceptionsKey } from './draft-exceptions';
+import { learningDraftLimit } from '../../wallet/src/rule-learning';
 import { isBackupAlarm, scheduledBackup, startBackupAlarm } from './folder-backup';
 import { browserCommand } from '../../wallet/src/browser-memory';
 import { runBrowserCore } from '../../wallet/src/browser-route';
@@ -227,6 +228,17 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       if (result.undo) remember(result.undo, target);
       return result;
     }
+    case 'working-rule-observe': {
+      if (typeof message.draft !== 'string' || message.draft.length > learningDraftLimit ||
+          !await activeChat(target, 'chat-check', { draft: message.draft })) return reply('changed');
+      const { pathname } = new URL(href);
+      const fresh = ['/', '/new', '/new/', '/app', '/app/'].includes(pathname);
+      const session = JSON.stringify([site, target.container, target.recipient, pathname, fresh ? target.document : undefined]);
+      const value = await (await vault.ready())?.observeBrowserRule(message.draft, session, targetKey(target));
+      return value ? { state: 'suggested', value } : reply('quiet');
+    }
+    case 'working-rule-choice':
+      return await activeChat(target, 'chat-check') ? ruleChoice(message, targetKey(target)) : reply('changed');
     case 'undo-save':
       return scopedTicket(message.id, target) && (!message.ticket || scopedTicket(message.ticket, target)) &&
           await activeChat(target, 'chat-check')
@@ -270,6 +282,19 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
         ? createBinding(target, message.target) : reply('denied');
     default: return reply('denied');
   }
+}
+
+async function ruleChoice(message: Record<string, unknown>, scope: string): Promise<Reply> {
+  if (typeof message.ticket !== 'string' || !identifier.test(message.ticket) ||
+      !['save', 'dismiss', 'undo'].includes(String(message.mode)) ||
+      message.mode === 'save' && (typeof message.text !== 'string' || message.text.length > 180)) return reply('invalid');
+  const wallet = await vault.ready();
+  if (!wallet) return reply('locked');
+  const result = await wallet.decideRuleOffer(message.ticket, scope,
+    message.mode === 'save' ? message.text as string : undefined, message.mode === 'undo');
+  if (result.state === 'saved' || result.state === 'undone') await mcp.syncRules().catch(() => {});
+  if (scope === 'popup' && ['saved', 'dismissed'].includes(result.state)) await mcp.updateBadge().catch(() => {});
+  return { state: result.state, value: result };
 }
 
 async function fillMessage(message: Record<string, unknown>, senderUrl: URL) {
@@ -445,22 +470,31 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     return reply(await syncProviderScripts() ? 'consent_granted' : 'consent_required');
   }
   if ((panel || ownerTab) && message.action === 'mcp-pending') return { state: 'ready', value: await mcp.pending() };
+  if (panel && !options && message.action === 'working-rule-pending') {
+    return { state: 'ready', value: await (await vault.ready())?.pendingRuleOffer() };
+  }
+  if (panel && !options && message.action === 'working-rule-choice') return ruleChoice(message, 'popup');
   if ((panel || ownerTab) && message.action === 'mcp-open') {
     const item = (await mcp.pending()).find(request => request.id === message.id);
     return item ? openWallet('approvals', item.id) : reply('invalid');
   }
   if (ownerTab && message.action === 'mcp-connections') return { state: 'ready', value: await mcp.connections() };
   if (ownerTab && message.action === 'mcp-connect') {
-    const result = await mcp.pair(message.code);
+    const result = await mcp.pair(message.code, message.learn === true, message.sync === true);
     await mcp.refresh().catch(() => {});
     return result;
   }
+  if (ownerTab && message.action === 'mcp-rule-settings') return mcp.settings(message.id, message.learn === true, message.sync === true);
   if (ownerTab) {
     const result = await withProofDerivation(FIREFOX ? deriveInWorker : derive,
       () => owner.handle(message, `${sender.tab!.id}:${sender.documentId ?? ''}`));
     const command = message.command as { action?: string } | undefined;
     if (result.state === 'owner_ok' && message.action === 'owner' &&
         ['approve', 'revoke', 'lock', 'delete-all'].includes(command?.action ?? '')) await mcp.refresh().catch(() => {});
+    if (result.state === 'owner_ok' && message.action === 'owner' && ['working-rule-save', 'working-rule-enabled', 'working-rules-import',
+      'delete', 'undo-delete', 'undo-import', 'mark-private', 'save-rule', 'remove-rule', 'revoke'].includes(command?.action ?? '')) {
+      await mcp.syncRules().catch(() => {});
+    }
     return result;
   }
   if (panel && !options && ['popup-search', 'popup-memory'].includes(String(message.action))) return popupMemory(message);
@@ -616,6 +650,9 @@ if (!FIREFOX) chrome.alarms?.onAlarm.addListener(({ name }) => {
   else void serialize(() => mcp.alarm(name)).catch(() => {});
 });
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'session' && changes.vaultUnlock?.newValue && !changes.vaultUnlock.oldValue) {
+    void serialize(() => mcp.syncRules(true)).catch(() => {});
+  }
   if (area === 'session' && changes.vaultUnlock?.oldValue && !changes.vaultUnlock.newValue) {
     composerReleases.invalidate();
     void serialize(() => mcp.refresh()).catch(() => {});

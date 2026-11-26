@@ -24,6 +24,8 @@ import { importDialog } from './owner-import';
 import { sites, type Site } from './providers';
 import { importAnswer, importPicker } from './owner-import-tour';
 import { desktop, endSession, ownerCall, ownerMessage } from './owner-transport';
+import { ruleUpdatesKey } from './working-rule-ask';
+import { chatTells } from './ui/chat-tells';
 
 const routes = ['your', 'review', 'approvals', 'receipts', 'settings'] as const;
 const sections = ['your', 'review', 'receipts', 'settings'] as const;
@@ -346,7 +348,19 @@ async function start() {
   const status = await ownerCall({ action: 'owner-status' });
   unlocked = status.state === 'owner_ok' && (status.value as { unlocked: boolean })?.unlocked === true;
   await render();
-  if (!desktop) watchAppRequests(() => { void refreshAppAsk?.(); });
+  if (!desktop) {
+    watchAppRequests(() => { void refreshAppAsk?.(); });
+    const tells = chatTells(language() === 'de' ? 'bleib-Mitteilungen' : 'bleib notifications', new AbortController().signal, () => {});
+    document.body.append(tells.region);
+    window.addEventListener('pagehide', tells.clear);
+    chrome.storage.onChanged.addListener((changes, area) => {
+      const update = changes[ruleUpdatesKey]?.newValue as { names?: string[] } | undefined;
+      if (area !== 'session' || !unlocked || !update?.names?.length) return;
+      const locale = language();
+      const names = new Intl.ListFormat(locale).format(update.names);
+      tells.show(notification(locale === 'de' ? `In ${names} aktualisiert.` : `Updated in ${names}.`));
+    });
+  }
   if (status.state === 'offline' || status.state === 'host_missing') info.textContent = language() === 'de' ? deutsch.offline : english.offline;
   window.setInterval(() => { void checkLock(); }, 3000);
   document.addEventListener('visibilitychange', async () => {

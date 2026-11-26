@@ -99,10 +99,14 @@ async function appCommand(owner, locale, id, prefix) {
     const sheet = owner.getByRole('dialog', { name, exact: true });
     assert.equal(await sheet.locator('[data-copy-command]').first().textContent(),
       `npx @bleib/wallet connect ${app} --browser chrome --extension-id ${id}`);
-    assert.equal(await sheet.getByText('Pilot', { exact: true }).count(), app === 'claude-desktop' ? 1 : 2);
+    assert.equal(await sheet.getByText('Pilot', { exact: true }).count(), 1);
     if (app !== 'claude-desktop') {
-      assert.equal(await sheet.locator('[data-rule-sync] [data-copy-command]').textContent(),
-        `npx @bleib/wallet sync ${app} --browser chrome`);
+      const learning = sheet.getByRole('checkbox', { name: de ? 'Wiederholte Arbeitsregeln erkennen' : 'Notice repeated working rules' });
+      assert.equal(await learning.isChecked(), false);
+      assert.equal(await sheet.getByRole('checkbox', { name: de ? 'Alltagsregeln in der lokalen Datei aktuell halten' : 'Keep everyday rules current in the local file' }).isChecked(), true);
+      await learning.check();
+      assert.match(await sheet.locator('[data-copy-command]').textContent(), / --learn-rules$/u);
+      await learning.uncheck();
       if (app === 'claude-code') await ownerPictures(owner, prefix, 'working-rules-connect');
     }
     if (app === 'claude-desktop') {

@@ -88,6 +88,17 @@ export function symbolPill(label: string, symbol?: SymbolName) {
   return pill;
 }
 
+export function editablePill(text: string, label: string, maximum: number) {
+  const edit = input(text, 'text', maximum);
+  edit.size = text.length;
+  edit.dir = 'auto';
+  edit.autocomplete = 'off';
+  edit.classList.add('pill');
+  edit.dataset.ui = 'pill';
+  edit.setAttribute('aria-label', label);
+  return edit;
+}
+
 
 export function progress(label: string, value?: number) {
   const control = element('progress');

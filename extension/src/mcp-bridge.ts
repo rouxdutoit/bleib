@@ -1,5 +1,5 @@
 import {
-  connectionCode, mcpEnvelope, mcpHost, mcpPacket, openMcp, packetLifetime, sealMcp,
+  connectionCode, mcpEnvelope, mcpHost, mcpPacket, nativeRuleStatus, openMcp, packetLifetime, sealMcp,
   type McpEnvelope, type McpReply, type McpRequest,
 } from '../../wallet/src/mcp-protocol';
 import type { ToolReply } from '../../wallet/src/domain';
@@ -7,6 +7,7 @@ import type { WalletCore } from '../../wallet/src/wallet-core';
 import { appConnectionsKey } from './mcp-command';
 import { reply } from './messages';
 import { memoryStorage, type BrowserVault } from './vault-session';
+import { ruleOfferKey, ruleUpdatesKey } from './working-rule-ask';
 
 const mcpPermission: chrome.permissions.Permissions = { permissions: ['nativeMessaging'] };
 const mcpPendingChanged = 'mcpPendingChanged';
@@ -34,6 +35,7 @@ function run(wallet: WalletCore, key: string, generation: string, request: McpRe
     case 'propose': return wallet.propose(key, request.input);
     case 'working-rules': return wallet.mcpWorkingRules(key, request, generation);
     case 'working-rules-import': return wallet.requestWorkingImport(key, request.name, request.text, request.project);
+    case 'working-rule-observation': return wallet.observeMcpRule(key, request.draft, request.session);
   }
 }
 
@@ -41,11 +43,16 @@ export class McpBridge {
   private port?: chrome.runtime.Port;
   private starting = false;
   private queued = 0;
+  private fileWriter = false;
+  private synced: Record<string, string> = {};
+  private writing = new Map<string, { agent: string; digest: string; name: string }>();
+  private written = new Set<string>();
+  private fileDirty = false;
 
   constructor(private vault: BrowserVault, private enqueue: (task: () => Promise<void>) => Promise<void>,
     private epoch: () => number) {}
 
-  async pair(code: unknown) {
+  async pair(code: unknown, learn: boolean, sync: boolean) {
     const parsed = connectionCode.safeParse(code);
     if (!parsed.success) return reply('mcp_invalid_code');
     const wallet = await this.vault.ready();
@@ -53,11 +60,26 @@ export class McpBridge {
     if (!await chrome.permissions.contains(mcpPermission)) return reply('mcp_permission');
     // Chrome can grant the permission while a live worker still lacks the API binding.
     const restart = typeof chrome.runtime.connectNative !== 'function';
-    await wallet.connectMcp(parsed.data.join(':'), () => this.vault.activeNow());
+    await wallet.connectMcp(parsed.data.join(':'), () => this.vault.activeNow(), { learn, sync });
     await chrome.storage.local.set({ [enabledKey]: true });
     if (restart && !FIREFOX) await this.retry();
     else if (!restart) await this.start();
+    await this.syncRules();
     return { state: 'owner_ok', value: { restart } };
+  }
+
+  async settings(id: unknown, learn: boolean, sync: boolean) {
+    if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/u.test(id)) return reply('invalid');
+    const wallet = await this.vault.ready();
+    if (!wallet || !await chrome.permissions.contains(mcpPermission)) return reply('owner_locked');
+    await wallet.configureMcpRules(id, { learn, sync }, () => this.vault.activeNow());
+    await this.syncRules().catch(() => {});
+    return reply('owner_ok');
+  }
+
+  async updateBadge() {
+    const waiting = (await this.pending()).length || Boolean(await (await this.vault.ready())?.pendingRuleOffer());
+    await chrome.action.setBadgeText({ text: waiting ? '•' : '' });
   }
 
   async start() {
@@ -73,6 +95,7 @@ export class McpBridge {
         void chrome.runtime.lastError;
         if (this.port !== port) return;
         this.port = undefined;
+        this.resetWriter();
         if (!FIREFOX) void this.retry().catch(() => {});
       });
       port.onMessage.addListener(value => this.receive(port, value));
@@ -89,6 +112,7 @@ export class McpBridge {
   stop() {
     const port = this.port;
     this.port = undefined;
+    this.resetWriter();
     port?.disconnect();
     if (!FIREFOX) void chrome.alarms.clear(reconnect).catch(() => {});
   }
@@ -98,7 +122,58 @@ export class McpBridge {
     if (name === consentExpiry) await this.refresh();
   }
 
+  private resetWriter() {
+    this.fileWriter = false;
+    this.synced = {};
+    this.writing.clear();
+    this.written.clear();
+    this.fileDirty = false;
+  }
+
+  async syncRules(recheck = false) {
+    if (recheck) this.synced = {};
+    const port = this.port;
+    const epoch = this.epoch();
+    if (!port || !this.fileWriter || !await chrome.permissions.contains(mcpPermission)) return;
+    if (this.writing.size) { this.fileDirty = true; return; }
+    const wallet = await this.vault.ready();
+    if (!wallet || !(await this.vault.recovery())?.ready) return;
+    const files = await wallet.workingRuleFiles(this.synced);
+    if (!this.vault.activeNow() || this.port !== port || epoch !== this.epoch()) return;
+    for (const file of files) {
+      const id = crypto.randomUUID();
+      this.writing.set(id, { agent: file.id, name: file.name, digest: file.digest });
+      try { port.postMessage({ type: 'working-rule-file', id, client: file.client, content: file.content }); }
+      catch { this.writing.delete(id); }
+    }
+  }
+
+  private async fileStatus(port: chrome.runtime.Port, status: ReturnType<typeof nativeRuleStatus.parse>) {
+    if (port !== this.port) return;
+    if (status.type === 'working-rule-file-ready') {
+      this.fileWriter = true;
+      await this.syncRules();
+      return;
+    }
+    const item = this.writing.get(status.id);
+    if (!item) return;
+    this.writing.delete(status.id);
+    if (status.outcome !== 'failed') this.synced[item.agent] = item.digest;
+    if (status.outcome === 'written') this.written.add(item.name);
+    if (this.writing.size) return;
+    if (this.written.size) {
+      await memoryStorage.set({ [ruleUpdatesKey]: { names: [...this.written], at: Date.now() } });
+      this.written.clear();
+    }
+    if (this.fileDirty) { this.fileDirty = false; await this.syncRules(); }
+  }
+
   private receive(port: chrome.runtime.Port, value: unknown) {
+    const status = nativeRuleStatus.safeParse(value);
+    if (status.success) {
+      void this.enqueue(() => this.fileStatus(port, status.data)).catch(() => {});
+      return;
+    }
     if (this.queued >= maxQueued) return;
     const parsed = mcpEnvelope.safeParse(value);
     if (!parsed.success) return;
@@ -135,6 +210,10 @@ export class McpBridge {
     const packet = mcpPacket.safeParse(await openMcp(envelope, key, envelope.recipient).catch(() => undefined));
     if (!packet.success || !await takeNonce(envelope, packet.data.expires) || epoch !== this.epoch()) return { state: 'denied' };
     const result: ToolReply = await run(wallet, key, generation, packet.data.request);
+    if (packet.data.request.action === 'working-rule-observation' && result.state === 'no_match' && result.ruleOffer) {
+      await memoryStorage.set({ [ruleOfferKey]: crypto.randomUUID() });
+      await this.updateBadge();
+    }
     if (result.state !== 'denied' && result.state !== 'locked' && this.vault.activeNow() && epoch === this.epoch()) {
       await this.rememberConnection(app.name, app.id);
     }
@@ -151,7 +230,7 @@ export class McpBridge {
 
   async refresh() {
     const pending = await this.pending();
-    await chrome.action.setBadgeText({ text: pending.length ? '•' : '' });
+    await this.updateBadge();
     await memoryStorage.set({ [mcpPendingChanged]: crypto.randomUUID() });
     if (!FIREFOX && pending.length) await chrome.alarms.create(consentExpiry, { when: Math.min(...pending.map(item => item.expires)) });
   }

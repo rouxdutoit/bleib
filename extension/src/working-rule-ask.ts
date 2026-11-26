@@ -1,0 +1,54 @@
+import { complete, completeButton } from './ui/button-state';
+import { bleibCard, cardPills, pillRemove } from './ui/bleib-card';
+import { actions, button } from './ui/elements';
+import { editablePill, symbolPill } from './ui/forms';
+import { status } from './ui/layout';
+import type { Reply } from './messages';
+
+export type RuleOffer = { ticket: string; text: string };
+export const ruleUpdatesKey = 'working-rule-files-updated';
+export const ruleOfferKey = 'working-rule-offer-changed';
+
+export function workingRuleAsk(language: 'en' | 'de', offer: RuleOffer, decide: (request: Record<string, unknown>) => Promise<Reply>,
+  replace: (card?: HTMLElement) => void) {
+  const t = (en: string, de: string) => language === 'de' ? de : en;
+  const edit = editablePill(offer.text, t('Suggested rule', 'Vorgeschlagene Regel'), 180);
+  const hint = status('');
+  const finish = async (mode: 'save' | 'dismiss' | 'undo') => decide({ ticket: offer.ticket, mode,
+    ...(mode === 'save' && { text: edit.value }) });
+  const dismiss = async () => { if ((await finish('dismiss')).state === 'dismissed') replace(); };
+  const skip = button(t('Not now', 'Nicht jetzt'), dismiss);
+  skip.classList.add('plain');
+  let saving = false;
+  const approve = async () => {
+    if (saving) return;
+    saving = true;
+    let result: Reply;
+    try { result = await finish('save'); }
+    finally { saving = false; }
+    if (result.state !== 'saved') {
+      hint.textContent = result.state === 'invalid' ? t('Use a short everyday rule.', 'Schreib eine kurze Regel für den Alltag.')
+        : t('Open your bleib and try again.', 'Öffne dein bleib und versuch es noch mal.');
+      return;
+    }
+    complete(save);
+    const detail = symbolPill((result.value as { text: string }).text, 'checklist');
+    pillRemove(detail, t('Undo saved rule', 'Regel rückgängig machen'), async () => {
+      if ((await finish('undo')).state === 'undone') replace();
+    });
+    replace(bleibCard(t('Saved to bleib', 'In bleib gespeichert'), cardPills(detail)));
+  };
+  const save = completeButton(t('Save rule', 'Regel speichern'), t('Saved', 'Gespeichert'), approve);
+  const footer = actions(skip, save);
+  footer.classList.add('save-footer');
+  const card = bleibCard(t('You often say this. Make it a rule for all your AIs?', 'Das sagst du öfter. Soll das für alle deine KIs gelten?'),
+    cardPills(edit), footer, hint);
+  card.classList.add('working-rule-ask');
+  card.querySelector('h2')?.setAttribute('aria-live', 'polite');
+  edit.addEventListener('keydown', event => {
+    if (!event.isTrusted || event.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Escape') { event.stopPropagation(); void dismiss(); }
+    if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); void approve(); }
+  });
+  return { card, dismiss };
+}
