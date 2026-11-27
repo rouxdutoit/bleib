@@ -1,8 +1,12 @@
-import type { SymbolName } from './icons';
+import { markGlyph, type SymbolName } from './icons';
 import { ownerIcon } from './layout';
 
+// Your bleib is the app itself, so wherever it is a destination it carries the bleib mark as a sidebar glyph.
+export const markSymbols = {
+  your: 'bleib',
+} as const;
+
 export const ownerSymbols = {
-  your: 'collections_bookmark',
   review: 'checklist',
   approvals: 'inbox',
   ais: 'forum',
@@ -20,8 +24,14 @@ export const ownerSymbols = {
   lock: 'lock',
 } as const satisfies Record<string, SymbolName>;
 
-export function ownerSymbol(role: keyof typeof ownerSymbols) {
-  const icon = ownerIcon(ownerSymbols[role]);
+export function markIcon() {
+  const icon = markGlyph();
+  icon.classList.add('owner-icon');
+  return icon;
+}
+
+export function ownerSymbol(role: keyof typeof ownerSymbols | keyof typeof markSymbols) {
+  const icon = role === 'your' ? markIcon() : ownerIcon(ownerSymbols[role]);
   icon.dataset.ownerSymbol = role;
   return icon;
 }

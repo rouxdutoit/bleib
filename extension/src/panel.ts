@@ -7,7 +7,7 @@ import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { field, inlineProgress, input, searchField } from './ui/forms';
 import { brandLockup } from './ui/brand';
 import { detailHeading, notification, ownerIcon, panel as card, rowContent, status, textPair } from './ui/layout';
-import { mark } from './ui/icons';
+import { markIcon } from './ui/owner-symbols';
 import { showTip } from './ui/tips';
 import { tipContents, tipRules } from './tip-catalog';
 import { duration } from './ui/position';
@@ -128,8 +128,7 @@ async function popup(initialized: boolean, unlocked: boolean) {
     return;
   }
   // Open your bleib carries the app's own mark, as the Passwords menu-bar window opens Passwords.
-  const appGlyph = mark();
-  appGlyph.classList.add('owner-icon');
+  const appGlyph = markIcon();
   const shortcuts = [
     ['wallet', copy.wallet, appGlyph],
     ['import-start', copy.bring, ownerIcon('badge')],
@@ -200,8 +199,7 @@ async function chatFillRow(list: HTMLElement, output: HTMLElement) {
   const found = await send({ action: 'popup-site' });
   const site = found.state === 'ready' ? found.site as Site | undefined : undefined;
   if (!site || await providerTextAccess(site) !== 'allowed' || !list.isConnected) return;
-  const glyph = mark();
-  glyph.classList.add('owner-icon');
+  const glyph = markIcon();
   const fill = button('', async () => {
     const result = await send({ action: 'popup-chat-fill' });
     if (result.state === 'opened') window.close();
