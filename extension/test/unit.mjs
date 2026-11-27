@@ -276,7 +276,7 @@ test('production manifests require the passkey host and keep AI sites optional',
     assert.equal(manifest.update_url, undefined);
     assert.deepEqual(manifest.host_permissions, ['https://bleib.dev/*']);
     assert.deepEqual(manifest.optional_host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
-    assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', ...(browser === 'chrome' ? ['alarms'] : [])]);
+    assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', ...(browser === 'chrome' ? ['alarms'] : [])]);
     assert.equal(manifest.description, '__MSG_extensionDescription__');
     assert.deepEqual(manifest.optional_permissions, ['nativeMessaging', ...(browser === 'chrome' ? ['clipboardRead'] : [])]);
     assert.equal(manifest.content_scripts, undefined);
