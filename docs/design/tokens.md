@@ -298,6 +298,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--bleib-card-fill` | `var(--tell-fill)` |
 | `--bleib-card-secondary` | `var(--notice-secondary)` |
 | `--ok` | `#34c759`, `#30d158` |
+| `--check-ok` | `#248a3d`, `#30d158` |
+| `--caution` | `#c93400`, `#ff9f0a` |
 | `--btn` | `#0a0a0a`, `#f6e79a`, `var(--notice-ink)` |
 | `--btn-ink` | `#ffffff`, `#0a0a0a` |
 | `--btn2` | `rgb(0 0 0 / .06)`, `rgb(255 255 255 / .12)`, `var(--cell)` |

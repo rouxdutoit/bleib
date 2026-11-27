@@ -22,6 +22,7 @@ import { guideOutline, placeGuideOutline } from './position';
 import { contextMenu, menuButton } from './menu';
 import { sidebarKeys, sidebarRow, sidebarSection, type SidebarItem } from './sidebar';
 import { setupActions, setupPanel, setupStep } from './setup';
+import { checkRow, removableRow } from './settings-rows';
 import { chatTells } from './chat-tells';
 import { heightScale, measure, palette, radiusScale, refreshMeasures, spaceScale, spec, typeScale, useAppearance, watchMeasures,
   type Appearance } from './gallery-sheet';
@@ -603,6 +604,24 @@ function variantStates() {
   return [rtl, long];
 }
 
+// Passwords' Never Saved list (a trailing − per row) and Security Recommendations (a tick or warning, Fix… on the rows
+// that need it), as Settings → Suggestions and Setup Check use them.
+function settingsListStates() {
+  const removable = listRows();
+  const site = removableRow(ownerIcon('forum'), 'claude.ai', text('Not suggested', 'Wird nicht vorgeschlagen'),
+    text('Remove claude.ai', 'claude.ai entfernen'), () => { site.remove(); });
+  const kind = removableRow(ownerIcon('restaurant'), text('Food', 'Essen'), text('Not suggested', 'Wird nicht vorgeschlagen'),
+    text('Remove Food', 'Essen entfernen'), () => { kind.remove(); });
+  removable.append(site, kind);
+  const checks = listRows();
+  checks.append(checkRow(true, text('Done', 'Erledigt'), text('ChatGPT allowed', 'ChatGPT erlaubt')),
+    checkRow(false, text('Needs attention', 'Braucht Aufmerksamkeit'), text('Recovery kit saved', 'Wiederherstellungspaket gesichert'),
+      text('Not saved yet', 'Noch nicht gesichert'), button(text('Fix…', 'Beheben …'), () => {})));
+  const lists = element('div', '', 'grouped-form');
+  lists.append(rowList(text('Exceptions', 'Ausnahmen'), removable), rowList(text('Backup and Recovery', 'Sicherung und Wiederherstellung'), checks));
+  return [lists];
+}
+
 function guidanceStates() {
   const outline = guideOutline();
   const control = button(text('Show the Guide', 'Hinweis zeigen'), () => {
@@ -621,6 +640,7 @@ group('fields', text('Fields and Selection', 'Felder und Auswahl'), ...formState
 group('menus', text('Menus and Popovers', 'Menüs und Einblendungen'), ...menuStates());
 group('dialogs', text('Sheets, Alerts and Files', 'Dialoge, Warnungen und Dateien'), ...sheetStates());
 group('display', text('Lists and Status', 'Listen und Status'), ...displayStates(), ...guidanceStates());
+group('settings-lists', text('Exceptions and Checks', 'Ausnahmen und Prüfungen'), ...settingsListStates());
 group('tips', text('Tips', 'Tipps'), ...tipStates());
 group('pills', text('Pills', 'Pills'), ...pillStates());
 group('sidebar', text('Sidebar', 'Seitenleiste'), sidebarState());

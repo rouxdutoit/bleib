@@ -338,6 +338,9 @@
   --bleib-card-fill: var(--tell-fill);
   --bleib-card-secondary: var(--notice-secondary);
   --ok: #34c759;
+  /* Setup Check's ok and warn symbols: macOS's accessible systemGreen and systemOrange, 3:1 or better on a group. */
+  --check-ok: #248a3d;
+  --caution: #c93400;
   --btn: #0a0a0a;
   --btn-ink: #ffffff;
   --btn2: rgb(0 0 0 / .06);
@@ -393,6 +396,8 @@
     --fill-hover-weight: 32%;
     --fill-pressed-weight: 36%;
     --ok: #30d158;
+    --check-ok: #30d158;
+    --caution: #ff9f0a;
     --switch-edge: rgb(255 255 255 / .16);
     --chat-window-shadow: none;
     --btn: #f6e79a;
@@ -2175,3 +2180,15 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   .review-split .split-detail { padding-inline: var(--space-4); }
   .owner-window > .split-workspace > .receipt-filters { padding-inline: var(--space-4); }
 }
+
+/* Settings lists added with the competitor lessons (L4, L7): removable rows and checks. Kept as one block for merges. */
+.owner .check-state[data-state="ok"] { color: var(--check-ok); }
+.owner .check-state[data-state="warn"] { color: var(--caution); }
+.owner .owner-cell > .row-remove {
+  display: grid; place-items: center; flex: none; inline-size: var(--control-height); min-block-size: var(--control-height); padding: 0;
+  border-radius: var(--radius-round); background: var(--fill); backdrop-filter: none;
+}
+@media (forced-colors: active) {
+  .owner .check-state { color: CanvasText; }
+}
+
