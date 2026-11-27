@@ -153,7 +153,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         buttonStyle.style.minBlockSize = 'var(--button-height)';
         return;
       }
-      const compact = control.matches('.close, .import-remove, .search-clear, .memory-add, .detail-back, .tip-dismiss');
+      const compact = control.matches('.close, .import-remove, .search-clear, .memory-add, .detail-back, .tip-dismiss, .disclosure-toggle');
       const iconOnly = compact || control.dataset.ui === 'icon-button';
       if (iconOnly && !control.getAttribute('aria-label')?.trim()) found(control, 'icon button needs an accessible name');
       if (control.matches('.form-popup, .settings-form .owner-cell > :is(button, .action)')) {
