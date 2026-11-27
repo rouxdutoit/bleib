@@ -2,27 +2,36 @@
 
 **Extension name** bleib
 
-**Short description** An AI memory wallet for ChatGPT, Claude and Gemini. Keep your memories on your device and choose what each AI gets.
+**Short description** Own your AI memory. Bring it in from ChatGPT, Claude and Gemini, turn their memory off, and keep yours encrypted on your device.
 
 ## Description
 
-Tell your AIs who you are once. bleib keeps it on your device and gives each chat just enough.
+Own your AI memory. bleib keeps what your AIs know about you encrypted on your device, and you decide what’s remembered.
 
-bleib is an AI memory wallet for ChatGPT, Claude and Gemini in Microsoft Edge. Keep the details you often repeat, such as how you like answers written, and bring them to your next chat.
+ChatGPT, Claude and Gemini each keep their own memory of you, in their own accounts. bleib gives you one memory for all three in Microsoft Edge, and it belongs to you.
 
-Import memories from a file you choose or an answer you copy. You can add a memory yourself or let bleib save a clear everyday preference from your draft. You can undo each one. For private or unclear details, you decide what to keep.
+Bring it in. Import what ChatGPT, Claude and Gemini remember about you, from a file you choose or an answer you copy. Add a memory yourself, or let bleib keep a clear everyday preference from your draft. You can undo each one. Anything private or unclear waits for your yes.
 
-When bleib suggests an About me line, you choose what to add to that draft. After you’ve added the same category twice in the same account and workspace, bleib offers Always add. If you choose it, bleib adds that category of everyday details for you while you stay in the same account and workspace. You always press Send yourself. The site can read the added details as soon as they appear in its message box. Activity shows a receipt for each addition. Before you send, bleib can also flag a likely secret and offer to replace it with a placeholder.
+Turn their memory off. Once your memories are in your bleib, bleib opens each AI’s memory settings and shows you the switch. You turn it off yourself, and bleib checks that it’s really off. Turning off isn’t deleting: what that AI already saved stays in your account there until you delete it in its settings. bleib never deletes anything for you.
 
-Your memories, draft checks and imports are handled on your device. Keep an encrypted backup and a recovery kit so you can restore your bleib in another browser profile. You can also connect a supported desktop AI app through an optional local connector and decide what it may receive.
+Just enough, with a receipt. In a new chat, bleib suggests the details that fit, like your aisle seat for a trip. You choose what to add, and the first share with each AI always asks. After you’ve added the same kind of detail twice in the same account and workspace, bleib offers Always add for those everyday details. Private details, like health notes, ask every time. Every share leaves a receipt in Activity, so you see exactly what each AI got. You always press Send yourself. The site can read what bleib adds as soon as it’s in your message box.
 
-When you repeat an instruction, bleib can offer to keep it as a working rule. You can bring in a rules file, share approved rules with a connected coding tool, and have bleib keep that tool’s local rules file up to date while your bleib is unlocked.
+A warning before you send. If your draft looks like it holds a secret, such as an API key, bleib tells you and offers a placeholder instead.
+
+Encrypted on your device. Your bleib, the before-you-send check and your imports stay on your device. No bleib server holds your memory. Keep an encrypted backup and a recovery kit so you can restore your bleib in another browser profile.
+
+You can also connect an AI app on your computer, such as a coding tool, and decide what it may receive, including the working rules you approve.
+
+Works in the EU. No account, no tracking. For Microsoft Edge 116 or later on a computer. bleib is also available for Firefox.
+
+Free and open source. The site, the wallet and the docs are on GitHub, and the extension’s code joins them with its first public release.
 
 ## Search terms
 
+- own your AI memory
 - AI memory wallet
-- local AI memory
 - ChatGPT memory
 - Claude memory
 - Gemini saved info
-- private AI drafts
+- turn off AI memory
+- private AI memory

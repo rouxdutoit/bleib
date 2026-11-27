@@ -2,7 +2,7 @@
 
 **Name** bleib
 
-**Short description** An AI memory wallet for ChatGPT, Claude and Gemini. Keep your memories on your device and choose what each AI gets.
+**Short description** Own your AI memory. Bring it in from ChatGPT, Claude and Gemini, turn their memory off, and keep yours encrypted on your device.
 
 **Category** Productivity → Workflow & Planning
 
@@ -12,14 +12,22 @@
 
 ## Detailed description
 
-Tell your AIs who you are once. bleib keeps it on your device and gives each chat just enough.
+Own your AI memory. bleib keeps what your AIs know about you encrypted on your device, and you decide what’s remembered.
 
-bleib is an AI memory wallet for ChatGPT, Claude and Gemini. Keep the details you use often in one place, so you can start a new chat without explaining them all over again.
+ChatGPT, Claude and Gemini each keep their own memory of you, in their own accounts. bleib gives you one memory for all three, and it belongs to you.
 
-Bring in memories from an export or an answer you choose to copy. Add a memory yourself, or let bleib save a clear everyday preference from a draft. You can undo each one. Decide what to keep when a detail is private or unclear.
+Bring it in. Import what ChatGPT, Claude and Gemini remember about you, from an export or an answer you copy. Add a memory yourself, or let bleib keep a clear everyday preference from your draft. You can undo each one. Anything private or unclear waits for your yes.
 
-In a new chat, bleib suggests relevant details for an About me line. You choose what to add, and the first share with each AI always asks. After you’ve added the same category twice in the same account and workspace, bleib offers Always add, so it can add those everyday details for you. bleib always asks before adding private details. Whenever bleib adds a detail, you can see what went into the draft in Activity. The AI site can read it before you press Send.
+Turn their memory off. Once your memories are in your bleib, bleib opens each AI’s memory settings and shows you the switch. You turn it off yourself, and bleib checks that it’s really off. Turning off isn’t deleting: what that AI already saved stays in your account there until you delete it in its settings. bleib never deletes anything for you.
 
-The before-you-send check can spot likely secrets, such as an API key, and offer to replace them. Your bleib, the before-you-send check and your imports stay on your device. Save an encrypted backup and recovery kit so you can bring your bleib to a new browser profile.
+Just enough, with a receipt. In a new chat, bleib suggests the details that fit, like your aisle seat for a trip. You choose what to add, and the first share with each AI always asks. After you’ve added the same kind of detail twice in the same account and workspace, bleib offers Always add for those everyday details. Private details, like health notes, ask every time. Every share leaves a receipt in Activity, so you see exactly what each AI got. The AI site can read what bleib adds as soon as it’s in your message, before you press Send.
 
-When you repeat an instruction, bleib can offer to keep it as a working rule. You can bring in a rules file, share approved rules with a connected coding tool, and have bleib keep that tool’s local rules file up to date while your bleib is unlocked.
+A warning before you send. If your draft looks like it holds a secret, such as an API key, bleib tells you and offers a placeholder instead.
+
+Encrypted on your device. Your bleib, the before-you-send check and your imports stay on your device. No bleib server holds your memory. Save an encrypted backup and recovery kit, and you can bring your bleib to a new browser profile.
+
+You can also connect an AI app on your computer, such as a coding tool, and decide what it may receive, including the working rules you approve.
+
+Works in the EU. No account, no tracking. For Chrome and Edge 116 or later and Firefox 140 or later, on a computer.
+
+Free and open source. The site, the wallet and the docs are on GitHub, and the extension’s code joins them with its first public release.
