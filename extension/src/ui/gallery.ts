@@ -175,10 +175,11 @@ function displayStates() {
   pillRemove(detail, text('Undo', 'Rückgängig'), () => { detail.closest('li')?.remove(); });
   const banner = chatPanel(text('Saved to bleib', 'In bleib gespeichert'), cardPills(detail));
   banner.classList.add('notification');
-  const ask = chatAsk(text('Add to your message?', 'Zum Entwurf hinzufügen?'), text('Not Now', 'Jetzt nicht'),
-    () => { ask.row.hidden = true; });
+  // The compact add ask (Safari AutoFill): no trailing ×; the last pill's × dismisses it, as Escape does.
+  const ask = chatAsk(text('Add to your message?', 'Zum Entwurf hinzufügen?'), undefined, () => { ask.row.hidden = true; });
+  ask.row.setAttribute('aria-description', text('Remove to dismiss.', 'Zum Schließen entfernen.'));
   const example = symbolPill(text('Aisle seat', 'Gangplatz'), 'flight');
-  pillRemove(example, text('Remove aisle seat', 'Gangplatz entfernen'), () => { example.closest('li')?.remove(); });
+  pillRemove(example, text('Leave out Aisle seat', 'Gangplatz weglassen'), () => { ask.row.hidden = true; });
   ask.info.append(cardPills(example));
   ask.addAction(askButton(text('Add', 'Hinzufügen'), () => { ask.row.hidden = true; }, true));
   const receipt = receiptPopover({

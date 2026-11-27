@@ -31,10 +31,13 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   add: (indices: number[], choice: Choice) => Promise<AddedDetail | undefined>, remove: (index: number) => void,
   dismiss: () => void, notify: (card: HTMLElement) => void) {
   const selected = new Map(suggestions.map(item => [item.index, item]));
-  const { row, info, close, addAction } = chatAsk(copy.shareTitle, copy.notNow, dismiss);
+  // Safari AutoFill: no trailing ×. Each pill's × leaves a detail out, the last one dismisses the ask, and so does Escape.
+  const { row, info, addAction } = chatAsk(copy.shareTitle, undefined, dismiss);
   row.classList.add('chat-add');
   row.toggleAttribute('data-first-share', first);
-  row.setAttribute('aria-description', copy.exactFor(provider));
+  let privacyNote = '';
+  const describe = () => row.setAttribute('aria-description', [copy.exactFor(provider), privacyNote,
+    selected.size === 1 ? copy.removeToDismiss : ''].filter(Boolean).join(' '));
   const pills = cardPills();
   const addOnce = askButton(copy.add, () => activate('once', addOnce), true);
   const always = askButton(copy.alwaysAdd, () => activate('introduce', always));
@@ -76,7 +79,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   async function activate(choice: Choice, winner: HTMLButtonElement) {
     if (!row.isConnected || busy || completion || !selected.size || winner.hidden || winner.disabled) return;
     busy = true;
-    const buttons = [always, addOnce, close, ...pills.querySelectorAll('button')].filter(item => item !== winner);
+    const buttons = [always, addOnce, ...pills.querySelectorAll('button')].filter(item => item !== winner);
     for (const item of buttons) item.disabled = true;
     try {
       const result = await add([...selected.keys()], choice);
@@ -91,6 +94,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     const items = [...selected.values()];
     always.hidden = !canIntroduce || first || !items.length || !items.every(item => item.canAlwaysAdd);
     addOnce.disabled = !items.length;
+    describe();
   }
 
   for (const item of suggestions) {
@@ -101,10 +105,12 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     if (exact) node.title = exact;
     const entry = appendCardPill(pills, node);
     pillRemove(node, copy.removeSuggestion(detail.text), () => {
+      // Leaving out the last detail is "Not Now": the ask goes, and this draft is not asked about again.
+      if (selected.size === 1) { dismiss(); return; }
       selected.delete(item.index);
       entry.remove();
       refresh();
-      (pills.querySelector('button') ?? (addOnce.disabled ? close : addOnce)).focus();
+      (pills.querySelector('button') ?? addOnce).focus();
       remove(item.index);
     });
   }
@@ -115,7 +121,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     done: (result: AddedDetail) => done(result, addOnce),
     shortcut: () => activate('once', addOnce),
     hint({ shortcut, privacy }: ShareHint) {
-      if (privacy && !completion) row.setAttribute('aria-description', copy.exactFor(provider) + ' ' + copy.privateInBleib);
+      if (privacy && !completion) { privacyNote = copy.privateInBleib; describe(); }
       if (!shortcut) return;
       const keys = shortcut.replaceAll(' ', '').replace('⌥', 'Alt+').replace('⇧', 'Shift+').replace('⌘', 'Meta+');
       addOnce.title = copy.shortcut(shortcut);

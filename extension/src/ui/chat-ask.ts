@@ -4,8 +4,9 @@ import { mark } from './icons';
 
 type Action = () => void | Promise<void>;
 
-// The row leads with the bleib mark, or with another symbol where the ask is a warning (P2-18).
-export function chatAsk(label: string, dismissLabel: string, dismiss: Action, visibleLabel = false, leading: SVGSVGElement = mark()) {
+// The row leads with the bleib mark, or with another symbol where the ask is a warning (P2-18). An ask made of
+// removable pills has no trailing × (`dismissLabel` undefined): each pill has its own, and Escape dismisses the ask.
+export function chatAsk(label: string, dismissLabel: string | undefined, dismiss: Action, visibleLabel = false, leading: SVGSVGElement = mark()) {
   const row = element('div', '', 'chat-ask chat-card');
   row.dataset.ui = 'chat-ask';
   row.setAttribute('role', 'group');
@@ -13,13 +14,15 @@ export function chatAsk(label: string, dismissLabel: string, dismiss: Action, vi
   const heading = element('h2', label, visibleLabel ? 'chat-ask-label' : 'chat-ask-label-hidden');
   if (visibleLabel) heading.title = label;
   const info = element('div', '', 'chat-ask-info');
-  const close = noticeClose(dismissLabel, dismiss);
-  close.title = dismissLabel;
-  close.classList.add('chat-ask-dismiss');
+  const close = dismissLabel === undefined ? undefined : noticeClose(dismissLabel, dismiss);
+  if (close && dismissLabel) {
+    close.title = dismissLabel;
+    close.classList.add('chat-ask-dismiss');
+  }
   if (visibleLabel) info.append(heading);
   if (leading.dataset.symbol) leading.classList.add('symbol', 'chat-ask-symbol');
-  row.append(leading, ...(!visibleLabel ? [heading] : []), info, close);
-  return { row, heading, info, close, addAction(control: HTMLElement) { close.before(control); } };
+  row.append(leading, ...(!visibleLabel ? [heading] : []), info, ...(close ? [close] : []));
+  return { row, heading, info, close, addAction(control: HTMLElement) { if (close) close.before(control); else row.append(control); } };
 }
 
 // Safari AutoFill's key at the field: the only resting bleib control, shown while the composer is focused and empty.

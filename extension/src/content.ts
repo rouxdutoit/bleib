@@ -199,6 +199,19 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     }, parameters, actions).then(node => { if (node?.isConnected && card.isConnected) release = tells.hold(); });
   }
 
+  // Lets go of the add ask's ticket, which belongs to the old draft, but leaves the row on screen until the
+  // new draft has been checked.
+  function holdAsk() {
+    const offer = activeOffer;
+    activeOffer = undefined;
+    if (offer?.at === location.href) void request('quiet-choice', { ticket: offer.ticket, mode: 'cancel', include: [] });
+    awaitingDraft = false;
+    shortcutAdd = undefined;
+    dismissOffer = undefined;
+    const held = controls.querySelector<HTMLElement>(':scope > .chat-add');
+    if (held) { held.setAttribute('data-refreshing', ''); held.inert = true; }
+  }
+
   function resting() {
     controls.lang = language;
     const offer = activeOffer;
@@ -665,7 +678,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         event instanceof InputEvent && event.isComposing) return;
     if (tour.blocking()) { void tour.paint(); return; }
     shortcutDraft = undefined;
-    if (awaitingDraft) resting();
+    // Typing on keeps the add ask where it is: it is checked again for the new draft and changes in place, or goes
+    // quietly if nothing fits. Only its own × or Escape count as "Not Now".
+    if (awaitingDraft) {
+      if (event.isTrusted && event instanceof InputEvent && !emptyDraft(page.editor) && controls.querySelector(':scope > .chat-add')) holdAsk();
+      else resting();
+    }
     if (!event.isTrusted) return;
     clearTimeout(timer);
     clearTimeout(ruleTimer);
@@ -675,20 +693,25 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const typedHere = typed.input(draft(editor), event.data, event.inputType, Date.now());
     const at = href;
     timer = setTimeout(async () => {
-      const current = surface(destination(location.href));
-      if (location.href !== at || current.state !== 'chat' || current.editor !== editor ||
-          page.state !== 'chat' || page.editor !== editor) return;
-      if (!codeSeen && looksLikeCode(draft(editor))) { codeSeen = true; void recordTipEvent('chat-code'); }
-      const secret = await privacy.check(editor, () => !signal.aborted && href === location.href && href === at &&
-        page.state === 'chat' && page.editor === editor && editor.isConnected);
-      if (secret || !typedHere) return;
-      const text = typed.read(draft(editor), Date.now());
-      if (text === undefined) return;
-      const fact = candidateFact(text);
-      if (fact) void saveFact(editor, fact, at);
-      else {
-        void quietFill(editor, text, at);
-        if (ruleCandidate(text)) ruleTimer = setTimeout(() => { void offerWorkingRule(editor, text, at); }, 500);
+      try {
+        const current = surface(destination(location.href));
+        if (location.href !== at || current.state !== 'chat' || current.editor !== editor ||
+            page.state !== 'chat' || page.editor !== editor) return;
+        if (!codeSeen && looksLikeCode(draft(editor))) { codeSeen = true; void recordTipEvent('chat-code'); }
+        const secret = await privacy.check(editor, () => !signal.aborted && href === location.href && href === at &&
+          page.state === 'chat' && page.editor === editor && editor.isConnected);
+        if (secret || !typedHere) return;
+        const text = typed.read(draft(editor), Date.now());
+        if (text === undefined) return;
+        const fact = candidateFact(text);
+        if (fact) void saveFact(editor, fact, at);
+        else {
+          if (ruleCandidate(text)) ruleTimer = setTimeout(() => { void offerWorkingRule(editor, text, at); }, 500);
+          await quietFill(editor, text, at);
+        }
+      } finally {
+        // A held ask that the new draft did not replace goes now.
+        if (controls.querySelector(':scope > [data-refreshing]')) resting();
       }
     }, 115);
   }

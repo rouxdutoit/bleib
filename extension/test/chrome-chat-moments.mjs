@@ -211,9 +211,25 @@ export async function chatMoments({ color, locale, output, found }) {
       await editor.pressSequentially('P');
       await waitShadow('.composer-use', true);
 
-      // The first ask in each AI is its first share.
+      // The first ask in each AI is its first share. Like AutoFill it has no trailing ×: each pill's × leaves a
+      // detail out, and typing on keeps the ask in place.
       const shift = await typeAsk(say.query, '.chat-ask.chat-add');
+      const askShape = await inShadow(`function (root) {
+        const ask = root.querySelector('.chat-ask.chat-add');
+        if (!ask) return null;
+        return { close: ask.querySelectorAll(':scope > .chat-ask-dismiss').length,
+          names: [...ask.querySelectorAll('.pill-remove')].map(node => node.getAttribute('aria-label')) };
+      }`);
+      const leaveOut = locale === 'de-DE' ? /^\S.* weglassen$/u : /^Leave out \S/u;
+      if (askShape.close || !askShape.names.length || !askShape.names.every(name => leaveOut.test(name)))
+        shift.push('the add ask is not pills with their own ×: ' + JSON.stringify(askShape));
       await capture('ask', shift);
+      let gaps = 0;
+      const watch = (async () => { for (let i = 0; i < 40; i++) { if (!await inShadow('function (root) { return root.querySelector(".chat-ask.chat-add") ? true : null; }')) gaps++; await delay(20); } })();
+      await editor.pressSequentially(locale === 'de-DE' ? ' bitte' : ' please');
+      await watch;
+      await waitShadow('.chat-ask.chat-add:not([data-refreshing])');
+      if (gaps) (found[`${color} ${locale} ${site} ask`] ??= []).push(`typing on hid the ask ${gaps} times`);
       await clickShadow('.chat-add .share-confirm');
       await waitShadow('.chat-tells > .bleib-card');
       await capture('added');
@@ -237,8 +253,24 @@ export async function chatMoments({ color, locale, output, found }) {
           } else {
             await typeAsk(say.query, '.chat-ask.chat-add .share-always:not([hidden])');
             await capture('always-add');
+            // Escape dismisses the whole ask.
+            await chat.keyboard.press('Escape');
+            await waitShadow('.chat-ask.chat-add', true);
           }
         }
+        // Leaving out the last pill is Not Now: the ask goes and does not come back for this draft.
+        await chat.reload();
+        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+        await typeAsk(say.query, '.chat-ask.chat-add');
+        for (let i = 0; i < 8 && await inShadow('function (root) { return root.querySelector(".chat-add .pill-remove") ? true : null; }'); i++) {
+          await clickShadow('.chat-add .pill-remove');
+          await delay(150);
+        }
+        await waitShadow('.chat-ask.chat-add', true);
+        await editor.pressSequentially('!');
+        await delay(900);
+        if (await inShadow('function (root) { return root.querySelector(".chat-ask.chat-add") ? true : null; }'))
+          (found[`${color} ${locale} ${site} ask`] ??= []).push('the ask came back after its last pill was left out');
         await chat.reload();
         await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
       }

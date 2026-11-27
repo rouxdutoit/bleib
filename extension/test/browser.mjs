@@ -541,8 +541,9 @@ async function shareOffer(t, locale, color) {
   assert.equal((await daemon.wallet.receipts()).length, before);
   await axe(chat, 'share offer', 360, color, 'aside');
   await screenshot(chat, locale, color, 'share-offer');
-  const skip = chat.getByRole('button', { name: t.skip, exact: true });
-  await skip.press('Enter');
+  // The add ask has no trailing ×: Escape in the message box dismisses it (decision 9).
+  assert.equal(await card.getByRole('button', { name: t.skip, exact: true }).count(), 0);
+  await editor.press('Escape');
   await card.waitFor({ state: 'detached' });
   assert.equal(await editor.innerText(), task);
   assert.equal((await daemon.wallet.receipts()).length, before);
@@ -550,7 +551,7 @@ async function shareOffer(t, locale, color) {
   await bleibReady(chat);
   await editor.pressSequentially(task);
   await expectPillsAfterRender(chat, t, locale);
-  const vegan = locale === 'en-US' ? 'Remove Vegetarian' : 'Vegan entfernen';
+  const vegan = locale === 'en-US' ? 'Leave out Vegetarian' : 'Vegan weglassen';
   await chat.getByRole('button', { name: vegan, exact: true }).press('Enter');
   await expectPills(chat, [locale === 'en-US' ? 'Aisle seat' : 'Gangplatz'], ['airline_seat']);
   assert.equal(await chat.locator('aside pre').count(), 0);
@@ -594,7 +595,7 @@ async function providerDesignMatrix(t, locale) {
       await axe(chat, site + ' composer card', 360, color, 'aside');
       await screenshot(chat, locale, color, site + '-offer');
     }
-    await chat.getByRole('button', { name: t.skip, exact: true }).press('Enter');
+    await chat.getByRole('textbox', { name: 'Message' }).press('Escape');
     await chat.close();
 
     const quiet = await capture(t, de ? 'Ich mag eiskalten Tee' : 'I prefer cold tea',

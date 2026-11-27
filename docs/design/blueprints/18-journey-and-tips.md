@@ -59,7 +59,7 @@ Teach each feature at the moment it becomes useful, never up front, with TipKit:
 ## In-page controls the tips point at
 
 - **Use from bleib** (`composerUse`): a 28 px yellow tile with the black mark, 8 px above the composer's leading edge, only while the composer is focused and empty. Manual fill is also in the popup (“Use from bleib in this chat”) and on Alt+Shift+U with an empty draft. It replaces the resting bottom-right capsule (P1-11).
-- **The compact ask** (`chatAsk`): one 40 px row; the before-you-send row leads with the warning symbol and keeps Replace and ×, with Not a secret and Send anyway in the 24 px … menu (P2-18). The locked state is the same row with Unlock.
+- **The compact ask** (`chatAsk`): one 40 px row with no trailing ×; each pill's × leaves a detail out and the last one dismisses the ask, as Escape does. The before-you-send row leads with the warning symbol and keeps Replace and its ×, with Not a secret and Send anyway in the 24 px … menu (P2-18). The locked state is the same row with Unlock and ×.
 - **Tells** (`chatTells`): top centre, one at a time, about 6 s, paused by hover, focus or a tip about them.
 
 ## Verification
