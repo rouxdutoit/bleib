@@ -137,6 +137,7 @@ async function popup(initialized: boolean, unlocked: boolean) {
   for (const [route, label, icon] of shortcuts) {
     list.append(rowContent(action(route, '', output), icon, textPair(label)));
   }
+  void chatFillRow(list, output);
   const search = memorySearch(output);
   const main = element('div', '', 'popup-main');
   if (!FIXTURE_ORIGIN) {
@@ -184,6 +185,22 @@ async function popup(initialized: boolean, unlocked: boolean) {
   const result = await send({ action: 'review-status' });
   if (module.isConnected && !output.hasChildNodes()) output.textContent = result.count ? copy.weekly(result.count) :
     result.week ? copy.week(result.week.agents, result.week.facts, result.week.privacy) : '';
+}
+
+// Use from bleib in this chat leads the rows while the active tab is a chat bleib may read, as Passwords' AutoFill entry.
+async function chatFillRow(list: HTMLElement, output: HTMLElement) {
+  const found = await send({ action: 'popup-site' });
+  const site = found.state === 'ready' ? found.site as Site | undefined : undefined;
+  if (!site || await providerTextAccess(site) !== 'allowed' || !list.isConnected) return;
+  const glyph = mark();
+  glyph.classList.add('owner-icon');
+  const fill = button('', async () => {
+    const result = await send({ action: 'popup-chat-fill' });
+    if (result.state === 'opened') window.close();
+    else output.textContent = statusText(result.state);
+  });
+  const label = language === 'de' ? 'In diesem Chat aus bleib einfügen' : 'Use from bleib in this chat';
+  list.prepend(rowContent(fill, glyph, textPair(label)));
 }
 
 // The site-access subview replaces the popup's main rows and puts a 32 px Back in the header (Passwords menu bar).

@@ -1,5 +1,4 @@
-import { actions, button, element, iconButton } from './elements';
-import { closeGlyph } from './icons';
+import { actions, button, element } from './elements';
 
 type DialogContent = HTMLElement[] | { body: HTMLElement[]; primary?: HTMLButtonElement; subtitle?: string;
   initialFocus?: 'title'; cancel?: HTMLButtonElement; alternatives?: HTMLButtonElement[]; footer?: HTMLElement };
@@ -111,16 +110,15 @@ export function confirmDiscard(shell: HTMLDialogElement, labels: {
   return warning;
 }
 
-export function showChatSheet(stage: HTMLElement, title: string, closeLabel: string, doneLabel: string,
+// A sheet has one dismissal: Done, trailing (P1-12). Escape and a click outside still close it.
+export function showChatSheet(stage: HTMLElement, title: string, doneLabel: string,
   contents: HTMLElement[], dismissed: () => void | Promise<void>) {
   const { shell, heading } = labelledDialog(title, 'chat-sheet');
   const close = () => requestDialogClose(shell);
-  const x = iconButton(closeLabel, closeGlyph(), close);
-  x.classList.add('close', 'plain');
   const done = button(doneLabel, close);
   done.classList.add('plain');
   const header = element('header', '', 'chat-sheet-header');
-  header.append(x, heading, done);
+  header.append(heading, done);
   shell.append(header, ...contents);
   if ('closedBy' in HTMLDialogElement.prototype) shell.setAttribute('closedby', 'any');
   else {

@@ -92,7 +92,7 @@ try {
       assert.equal(await material.evaluate(node => getComputedStyle(node).backdropFilter), 'none');
       await page.emulateMedia({ contrast: 'no-preference' });
     }
-    const menu = page.locator('.menu-trigger');
+    const menu = page.locator('.menu-trigger:not(.more-menu, .add-menu)');
     await menu.click();
     await page.getByRole('menu').waitFor();
     assert.equal(await page.getByRole('menu').evaluate(panel => [...panel.querySelectorAll('button')].some(item =>

@@ -1,5 +1,5 @@
 import { button, buttonIconLabel, element } from './elements';
-import { downChevron, materialSymbol, type SymbolName } from './icons';
+import { downChevron, materialSymbol, plusGlyph, type SymbolName } from './icons';
 import { duration } from './position';
 import { anchoredPopover } from './popover';
 
@@ -51,14 +51,23 @@ function menuItem(entry: Entry, dismiss: () => void, sub: (items: Entry[]) => vo
   return control;
 }
 
-export function menuButton(label: string, entries: Entry[], accessibleName = label, variant?: 'form' | 'plain') {
+// `more` is the 24 px "…" accessory (AppKit's action button); `add` is the 28 px + in a composer's leading slot.
+export function menuButton(label: string, entries: Entry[], accessibleName = label, variant?: 'form' | 'plain' | 'more' | 'add') {
   const root = element('div', '', 'menu-anchor');
   const popover = anchoredPopover('menu-items', 'menu', accessibleName);
   const { panel } = popover;
   const trigger = button(label, event => popover.isOpen() ? close(true) : open(false, trigger, event.detail > 0));
   trigger.classList.add('menu-trigger');
-  if (variant) trigger.classList.add(variant === 'form' ? 'form-popup' : 'plain');
-  buttonIconLabel(trigger, downChevron(), true);
+  if (variant === 'more' || variant === 'add') {
+    trigger.replaceChildren(variant === 'more' ? materialSymbol('more_horiz') : plusGlyph());
+    trigger.firstElementChild!.classList.add('button-icon');
+    trigger.classList.add('plain', variant === 'more' ? 'more-menu' : 'add-menu');
+    trigger.dataset.ui = 'icon-button';
+    trigger.title = accessibleName;
+  } else {
+    if (variant) trigger.classList.add(variant === 'form' ? 'form-popup' : 'plain');
+    buttonIconLabel(trigger, downChevron(), true);
+  }
   trigger.setAttribute('aria-label', accessibleName);
   trigger.setAttribute('aria-haspopup', 'menu');
   trigger.setAttribute('aria-expanded', 'false');

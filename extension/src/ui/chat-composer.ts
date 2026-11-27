@@ -5,7 +5,8 @@ export function sendsDraft(event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'isCo
   return event.key === 'Enter' && !event.shiftKey && !event.isComposing;
 }
 
-export function chatComposer(label: string, sendLabel: string, send: (text: string) => Promise<void>, maximum = 2400) {
+// `leading` takes the composer's leading slot, as Messages' + (a 28 px menu button).
+export function chatComposer(label: string, sendLabel: string, send: (text: string) => Promise<void>, maximum = 2400, leading?: HTMLElement) {
   const form = element('form', '', 'site-composer');
   const draft = element('textarea');
   draft.rows = 1;
@@ -38,6 +39,6 @@ export function chatComposer(label: string, sendLabel: string, send: (text: stri
       enable();
     }
   });
-  form.append(draft, submit);
+  form.append(...(leading ? [leading] : []), draft, submit);
   return { form, draft, clear() { draft.value = ''; enable(); } };
 }

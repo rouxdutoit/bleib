@@ -56,7 +56,7 @@ async function setup(page) {
 
 async function draft(chat, origin, text) {
   await chat.goto(origin + '/claude/new');
-  await chat.getByRole('button', { name: 'Use from bleib' }).waitFor();
+  await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
   await chat.getByRole('textbox', { name: 'Message' }).pressSequentially(text);
   await chat.getByRole('heading', { name: 'Add to your message?' }).waitFor();
 }

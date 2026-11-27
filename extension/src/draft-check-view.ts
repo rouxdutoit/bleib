@@ -6,6 +6,8 @@ import { askButton, chatAsk, shortAskLabel } from './ui/chat-ask';
 import { chatPanel, notification } from './ui/layout';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { symbolPill } from './ui/forms';
+import { materialSymbol } from './ui/icons';
+import { menuButton } from './ui/menu';
 
 const words: Record<SecretKind, [string, string, string, string]> = {
   token: ['Possible API key', 'Möglicher API-Schlüssel', 'API key', 'API-Schlüssel'],
@@ -124,8 +126,6 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
         return true;
       };
       const leave = () => { if (dismissKind?.()) editor.focus({ preventScroll: true }); };
-      const skip = askButton(t('Send anyway', 'Trotzdem senden'), leave);
-      skip.setAttribute('aria-description', t('Keeps the draft as written.', 'Dein Entwurf bleibt unverändert.'));
       const ignore = async () => {
         const key = digest ?? await hash(secret);
         if (!valid()) return;
@@ -175,11 +175,14 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
         present(showing, true);
       }, true);
       replace.setAttribute('aria-label', t('Replace with placeholder', 'Durch Platzhalter ersetzen'));
-      const ask = chatAsk(title, t('Not now', 'Jetzt nicht'), leave, true);
+      // The row keeps Replace and ×; the rarer answers wait in the … menu, led by a warning symbol (P2-18).
+      const ask = chatAsk(title, t('Not now', 'Jetzt nicht'), leave, true, materialSymbol('warning'));
       shortAskLabel(ask.heading, t(englishLabel, germanLabel) + '?');
-      if (language === 'de') shortAskLabel(skip, 'Trotzdem');
-      ask.info.append(askButton(t('Not a secret', 'Nicht geheim'), ignore));
-      ask.addAction(skip);
+      const more = menuButton('', [
+        { label: t('Not a secret', 'Nicht geheim'), run: ignore },
+        { label: t('Send anyway', 'Trotzdem senden'), run: leave },
+      ], t('More options', 'Weitere Optionen'), 'more');
+      ask.addAction(more.root);
       ask.addAction(replace);
       showing = ask.row;
       showing.classList.add('draft-warning');

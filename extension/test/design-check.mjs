@@ -130,6 +130,28 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         }
         return;
       }
+      // bleib's round icon accessories: Use from bleib at the composer and the composer's + are 28 px (the site's send size),
+      // the ask row's … is 24 px; each carries one centred glyph and a name.
+      if (control.matches('.composer-use, .add-menu, .more-menu')) {
+        const tokenSize = token => {
+          const sample = document.createElement('span');
+          sample.style.cssText = `position:absolute;visibility:hidden;inline-size:var(--${token})`;
+          control.append(sample);
+          const size = sample.getBoundingClientRect().width;
+          sample.remove();
+          return size;
+        };
+        const size = tokenSize(control.matches('.more-menu') ? 'target-accessory' : 'composer-send-size');
+        const height = control.matches('.more-menu') ? tokenSize('chat-ask-button-height') : size;
+        const glyph = tokenSize(control.matches('.composer-use') ? 'chat-ask-mark' : 'compact-glyph');
+        const icon = control.querySelector('svg')?.getBoundingClientRect();
+        const box = control.getBoundingClientRect();
+        if (box.width !== size || box.height !== height || !control.getAttribute('aria-label') || !icon || Math.abs(icon.width - glyph) > 0.01 ||
+            Math.abs(icon.left + icon.width / 2 - box.left - box.width / 2) > 0.5 || Math.abs(icon.top + icon.height / 2 - box.top - box.height / 2) > 0.5) {
+          found(control, `icon accessory must use its own size, glyph and name (${box.width} × ${box.height}, glyph ${icon?.width})`);
+        }
+        return;
+      }
       const labelWeight = control.matches('.owner-window .owner-nav .nav-item, .popup .owner-cell') ? expected['weight-semibold'] :
         control.matches('.menu-item') ? expected['weight-regular'] : expected['weight-medium'];
       if (style.fontWeight !== labelWeight) found(control, 'button label weight ' + style.fontWeight);
@@ -242,7 +264,8 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       }
       if (node.matches('.site-composer') && (computed.minHeight !== footerReference.minBlockSize ||
           parseFloat(computed.borderTopLeftRadius) !== pixels('radius-composer') || parseFloat(computed.gap) !== pixels('composer-gap') ||
-          computed.padding !== '8px 8px 8px 16px' || !node.querySelector('textarea + .composer-send'))) {
+          computed.padding !== (node.querySelector(':scope > .menu-anchor:first-child') ? '8px' : '8px 8px 8px 16px') ||
+          !node.querySelector('textarea + .composer-send'))) {
         found(node, 'composer must match the site geometry');
       }
       const colourSurface = node.matches('body, .card, .glass, .chip, .pill, .owner-nav, dialog, button, .action, input, select, textarea');

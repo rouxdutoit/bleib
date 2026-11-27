@@ -181,6 +181,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--chat-tell-inset` | `var(--space-3)` |
 | `--tell-fill` | `var(--bleib)` |
 | `--tell-ink` | `var(--brand-ink)` |
+| `--tell-fill-hover` | `color-mix(in srgb, var(--tell-fill), var(--tell-ink) 6%)` |
 | `--notice-secondary` | `rgb(0 0 0 / .62)` |
 | `--notice-pill` | `rgb(255 255 255 / .55)` |
 | `--notice-pill-edge` | `rgb(0 0 0 / .08)` |

@@ -453,6 +453,16 @@ async function settings(message: Record<string, unknown>, options: boolean): Pro
       const site = active?.url && destination(active.url)?.site;
       return site ? { state: 'ready', site } : reply('quiet');
     }
+    // Use from bleib in this chat: the popup's route to manual fill in the active chat.
+    case 'popup-chat-fill': {
+      if (options) return reply('denied');
+      const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      const site = active?.url && destination(active.url)?.site;
+      if (!site || active.id === undefined || active.incognito) return reply('quiet');
+      if (await providerTextAccess(site) !== 'allowed') return reply('consent_required');
+      const response = await chrome.tabs.sendMessage(active.id, { action: 'manual-fill', href: active.url }, { frameId: 0 }).catch(() => undefined) as { ok?: boolean } | undefined;
+      return reply(response?.ok ? 'opened' : 'changed');
+    }
     case 'provider-prepare': {
       const site = message.site as Site;
       if (options || !sites.includes(site)) return reply('denied');

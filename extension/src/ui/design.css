@@ -192,6 +192,7 @@
   --chat-tell-inset: var(--space-3);
   --tell-fill: var(--bleib);
   --tell-ink: var(--brand-ink);
+  --tell-fill-hover: color-mix(in srgb, var(--tell-fill), var(--tell-ink) 6%);
   /* Every notification, ask and tip is bleib yellow with black ink in both themes (founder item 20). */
   --notice-secondary: rgb(0 0 0 / .62);
   --notice-pill: rgb(255 255 255 / .55);
@@ -594,6 +595,22 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
   box-shadow: var(--shadow);
 }
 .chat-ask > .brand-mark { --symbol-size: var(--chat-ask-mark); }
+.chat-ask > .chat-ask-symbol { --symbol-size: var(--chat-ask-mark); color: var(--ink); }
+/* The … is the ask's 24 px accessory, as tall as the row's other controls and shaped like its ×. */
+.chat-ask .more-menu { flex: none; inline-size: var(--target-accessory); min-inline-size: var(--target-accessory); min-block-size: var(--chat-ask-button-height); padding: 0; }
+:is(.more-menu, .add-menu) .button-icon { inline-size: var(--compact-glyph); block-size: var(--compact-glyph); }
+.menu-trigger.add-menu {
+  inline-size: var(--composer-send-size); min-inline-size: var(--composer-send-size); min-block-size: var(--composer-send-size);
+  padding: 0; border-radius: var(--capsule); background: var(--fill);
+}
+/* Use from bleib at the focused, empty composer: the 28 px yellow app tile with the black mark (AutoFill's key). */
+.composer-use {
+  display: grid; place-items: center; inline-size: var(--composer-send-size); block-size: var(--composer-send-size);
+  min-block-size: var(--composer-send-size); padding: 0; border-radius: var(--capsule);
+  background: var(--tell-fill); color: var(--tell-ink); box-shadow: var(--shadow); backdrop-filter: none;
+}
+.composer-use:hover { background: var(--tell-fill-hover); }
+.composer-use > .brand-mark { --symbol-size: var(--chat-ask-mark); color: inherit; }
 .chat-ask-label {
   margin: 0; font: var(--type-site-foot); letter-spacing: var(--track-site-foot);
   font-weight: var(--weight-semibold); white-space: nowrap;
@@ -1072,7 +1089,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 .chat-sheet-header { display: flex; align-items: center; gap: var(--space-2); }
 .chat-sheet-header > button:last-child { margin-inline-start: auto; }
-.chat-sheet-header > .close { padding: 0; inline-size: var(--target); min-block-size: var(--target); }
 .chat-sheet-header h2 { font: var(--type-title); letter-spacing: var(--track-title); }
 .chat-transcript { display: grid; gap: var(--space-3); overflow: auto; min-block-size: 0; }
 .chat-transcript:empty, .chat-replies:empty { display: none; }
@@ -1113,6 +1129,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   letter-spacing: var(--track-site-body);
   field-sizing: content;
 }
+.site-composer:has(> .menu-anchor:first-child) { padding-inline-start: var(--space-2); }
 .site-composer textarea:focus-visible { outline: none; }
 .site-composer:has(textarea:focus-visible) { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
 .site-composer .composer-send:hover:not(:disabled) { background: var(--label); }
@@ -1315,8 +1332,17 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 .chat-tells:has(.chat-receipt-tell:popover-open) { visibility: hidden; }
 .receipt-peek { display: grid; gap: var(--bleib-card-gap); }
-.receipt-peek summary { min-block-size: var(--target-accessory); cursor: pointer; }
+.receipt-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-2); margin: 0; }
+.receipt-line > .secondary { font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.receipt-disclosure { justify-self: start; justify-content: start; gap: var(--space-2); }
+.receipt-disclosure .chevron { margin: 0; transition: transform var(--fade) var(--ease); }
+.receipt-disclosure[aria-expanded="true"] .chevron { transform: rotate(var(--disclosure-open-angle)); }
+.receipt-peek > .save-exact { margin: 0; }
+/* The title takes focus when the popover opens, so the ring never outlines the whole card (P1-10). */
+.receipt-popover .popover-panel:focus, .receipt-popover .chat-title:focus { outline: none; }
 .receipt-popover .bleib-card > .quiet-action { justify-self: start; }
+/* A popover inside a chat surface must not inherit the surface's composer point; only the fallback sets its own. */
+.anchored-popover { --anchor-block: auto; --anchor-inline: auto; }
 .anchored-popover[popover] {
   position: fixed;
   margin: 0;

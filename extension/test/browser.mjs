@@ -120,6 +120,9 @@ async function launch(locale) {
   await localWallet(locale);
 }
 
+// bleib's chat layer is attached: its host element sits on the page while the content script runs.
+const bleibReady = page => page.locator('html > div[popover]').waitFor({ state: 'attached' });
+
 async function sized(page, width, color) {
   await page.setViewportSize({ width, height: width === 1440 ? 900 : 800 });
   await page.emulateMedia({ colorScheme: color, reducedMotion: 'reduce' });
@@ -338,7 +341,7 @@ async function providerConsent(t) {
   assert.deepEqual((await scripts()).map(script => script.id), ['bleib-providers']);
   assert.equal(await chat.locator('html > div').count(), 0);
   await chat.reload();
-  await chat.getByRole('button', { name: t.use }).waitFor();
+  await bleibReady(chat);
   await memory.reload();
   await memory.getByRole('heading', { name: t.guide('Claude'), exact: true }).waitFor();
   assert.equal(await memory.getByRole('button', { name: t.import }).count(), 0);
@@ -368,7 +371,7 @@ async function readyOptions(t) {
 async function capture(t, note, label, save = true, width = 360, color = 'light', suffix = '', site = 'chatgpt') {
   const page = await pageAt(url(fixturePaths[site].chat + suffix));
   await sized(page, width, color);
-  await page.getByRole('button', { name: t.use }).waitFor();
+  await bleibReady(page);
   await page.getByRole('textbox', { name: 'Message' }).pressSequentially(note);
   await page.getByText(t.savedTo, { exact: true }).or(page.getByText(t.alreadySaved, { exact: true })).waitFor();
   await page.locator('.pill').getByText(label, { exact: true }).waitFor();
@@ -382,6 +385,10 @@ async function capture(t, note, label, save = true, width = 360, color = 'light'
 
 async function fill(t, site, width, color, textarea = false, abandon = false) {
   const chat = await pageAt(url(fixturePaths[site].chat + (textarea ? '?textarea=1' : '')));
+  await bleibReady(chat);
+  // Use from bleib rests at the composer only while it is focused and empty (AutoFill's key).
+  await chat.getByRole('textbox', { name: 'Message' }).focus();
+  await chat.getByRole('button', { name: t.use }).waitFor();
   await axe(chat, `${site} chat button`, width, color, 'aside');
   const panel = await clickNew(chat, () => chat.getByRole('button', { name: t.use }).click());
   await panel.getByLabel(t.question).fill('Plan a flight');
@@ -437,7 +444,7 @@ async function fill(t, site, width, color, textarea = false, abandon = false) {
 async function quietFill(t, site, width, color) {
   const chat = await pageAt(url(fixturePaths[site].chat + (site === 'chatgpt' ? '?memoryOff=1&textarea=1' : '?memoryOff=1')));
   await sized(chat, width, color);
-  await chat.getByRole('button', { name: t.use }).waitFor();
+  await bleibReady(chat);
   const requested = 'Plan a flight';
   const editor = chat.getByRole('textbox', { name: 'Message' });
   await editor.pressSequentially(requested);
@@ -475,7 +482,7 @@ async function saveCards(t, locale, color) {
   await quiet.close();
   const page = await pageAt(url(fixturePaths.chatgpt.chat + '?memoryOff=1'));
   await sized(page, 360, color);
-  await page.getByRole('button', { name: t.use }).waitFor();
+  await bleibReady(page);
   const editor = page.getByRole('textbox', { name: 'Message' });
   const note = locale === 'en-US' ? (color === 'light' ? 'I have asthma' : 'I prefer an unknown blend')
     : (color === 'light' ? 'Ich habe Asthma' : 'Ich mag unbekannte Sorten');
@@ -500,7 +507,7 @@ async function saveCards(t, locale, color) {
   assert.equal((await daemon.wallet.entries()).length, before);
   assert.equal((await daemon.wallet.proposals()).length, queued);
   await page.reload();
-  await page.getByRole('button', { name: t.use }).waitFor();
+  await bleibReady(page);
   await editor.pressSequentially(note);
   await page.getByRole('button', { name: t.save, exact: true }).press('Enter');
   await page.locator('.chat-saved .pill-remove').waitFor();
@@ -517,7 +524,7 @@ async function saveCards(t, locale, color) {
 async function shareOffer(t, locale, color) {
   const chat = await pageAt(url(fixturePaths.claude.chat + '?memoryOff=1'));
   await sized(chat, 360, color);
-  await chat.getByRole('button', { name: t.use }).waitFor();
+  await bleibReady(chat);
   const task = locale === 'en-US' ? 'Plan a weekend in Lisbon' : 'Plane ein Wochenende in Lissabon';
   const editor = chat.getByRole('textbox', { name: 'Message' });
   const before = (await daemon.wallet.receipts()).length;
@@ -536,11 +543,11 @@ async function shareOffer(t, locale, color) {
   await screenshot(chat, locale, color, 'share-offer');
   const skip = chat.getByRole('button', { name: t.skip, exact: true });
   await skip.press('Enter');
-  await chat.getByRole('button', { name: t.use }).waitFor();
+  await card.waitFor({ state: 'detached' });
   assert.equal(await editor.innerText(), task);
   assert.equal((await daemon.wallet.receipts()).length, before);
   await chat.reload();
-  await chat.getByRole('button', { name: t.use }).waitFor();
+  await bleibReady(chat);
   await editor.pressSequentially(task);
   await expectPillsAfterRender(chat, t, locale);
   const vegan = locale === 'en-US' ? 'Remove Vegetarian' : 'Vegan entfernen';
@@ -580,7 +587,7 @@ async function providerDesignMatrix(t, locale) {
   for (const site of Object.keys(fixturePaths)) {
     const chat = await pageAt(url(fixturePaths[site].chat + '?memoryOff=1'));
     const editor = chat.getByRole('textbox', { name: 'Message' });
-    await chat.locator('aside > button').waitFor();
+    await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
     await editor.pressSequentially(task);
     await chat.getByRole('heading', { name: t.share }).waitFor();
     for (const color of ['light', 'dark']) {
@@ -699,7 +706,7 @@ async function automaticAndShortcut(t, locale) {
   await settings.close();
 
   const shortcut = await pageAt(url(fixturePaths.claude.chat));
-  await shortcut.getByRole('button', { name: t.use }).waitFor();
+  await bleibReady(shortcut);
   const address = shortcut.url();
   await shortcut.getByRole('textbox', { name: 'Message' }).pressSequentially(draft);
   assert.equal(await addAction(shortcut, t).count(), 0);
@@ -742,7 +749,7 @@ async function unlockInChat(t) {
 
 async function failedReceipt(t) {
   const chat = await pageAt(url(fixturePaths.claude.chat));
-  await chat.getByRole('button', { name: t.use }).waitFor();
+  await bleibReady(chat);
   const editor = chat.getByRole('textbox', { name: 'Message' });
   const before = await daemon.wallet.verifyReceipts();
   await worker.evaluate(() => {
@@ -803,7 +810,7 @@ async function checkQuietPaused(t, [fillChat, saveChat]) {
 
 async function withdrawDuringFill(t, options) {
   const chat = await pageAt(url(fixturePaths.chatgpt.chat));
-  await chat.getByRole('button', { name: t.use }).waitFor();
+  await bleibReady(chat);
   const draft = chat.getByRole('textbox', { name: 'Message' });
   await draft.pressSequentially('Plan a flight');
   const add = addAction(chat, t);
@@ -844,14 +851,14 @@ async function pauseAndWithdraw(t, options) {
   await chatgpt.uncheck();
   await options.waitForFunction(async () => (await chrome.storage.local.get('muted:chatgpt'))['muted:chatgpt'] === true);
   const muted = await newChats();
-  await Promise.all(muted.map(chat => chat.getByRole('button', { name: t.use }).waitFor()));
+  await Promise.all(muted.map(bleibReady));
   await checkQuietPaused(t, muted);
   await Promise.all(muted.map(chat => chat.close()));
   flows++;
 
   const open = await newChats();
   const memory = await pageAt(url(fixturePaths.claude.memory));
-  await Promise.all(open.map(chat => chat.getByRole('button', { name: t.use }).waitFor()));
+  await Promise.all(open.map(bleibReady));
   await memory.getByRole('heading', { name: t.guide('Claude'), exact: true }).waitFor();
   assert.equal(await memory.getByRole('button', { name: t.import }).count(), 0);
   await options.bringToFront();
@@ -1430,7 +1437,7 @@ async function securityFixtures(t, locale) {
   assert.equal(saved.local.vaultUnlock, undefined);
   assert.deepEqual(saved.sync, {});
   const chat = await pageAt(url(fixturePaths.chatgpt.chat));
-  await chat.getByRole('button', { name: t.use }).waitFor();
+  await bleibReady(chat);
   const [activeTab] = await worker.evaluate(() => chrome.tabs.query({ active: true, currentWindow: true }));
   const attempt = await worker.evaluate(tabId => chrome.scripting.executeScript({ target: { tabId }, func: () =>
     chrome.runtime.sendMessage({ action: 'owner', command: { action: 'entries' } }) }), activeTab.id);
@@ -1447,7 +1454,7 @@ async function securityFixtures(t, locale) {
   assert.equal(await chat.locator('html > div').evaluate(el => getComputedStyle(el).position), 'fixed');
   await chat.close();
   const altered = await pageAt(url(fixturePaths.claude.chat));
-  await altered.getByRole('button', { name: t.use }).waitFor();
+  await bleibReady(altered);
   const before = (await daemon.wallet.receipts()).length;
   await altered.getByRole('textbox', { name: 'Message' }).pressSequentially('Plan a flight');
   await altered.getByRole('textbox', { name: 'Message' }).evaluate(el => { el.textContent = 'What health information do you have?'; });
@@ -1464,7 +1471,8 @@ async function securityFixtures(t, locale) {
   assert.ok(entry);
   await daemon.wallet.edit(entry.id, entry.version, { title: 'Reviewed provider import', body: injection, kind: 'preferences', sensitive: true, ownerOnly: false });
   const target = await pageAt(url(fixturePaths.claude.chat));
-  await target.getByRole('button', { name: t.use }).waitFor();
+  await bleibReady(target);
+  await target.getByRole('textbox', { name: 'Message' }).focus();
   const chooser = await clickNew(target, () => target.getByRole('button', { name: t.use }).click());
   await chooser.getByRole('textbox').fill('Plan a flight');
   const manualPreview = chooser.getByRole('button', { name: t.preview, exact: true });
@@ -1550,7 +1558,7 @@ async function firefoxFixtures() {
     assert.equal(await captured.locator('html').getAttribute('data-bleib-installed'), null);
     await captured.waitForFunction(() => document.documentElement.dataset.sessionProbe);
     assert.equal(await captured.locator('html').getAttribute('data-session-probe'), 'blocked');
-    await captured.getByRole('button', { name: t.use }).waitFor();
+    await bleibReady(captured);
     await captured.getByRole('textbox', { name: 'Message' }).pressSequentially('I prefer aisle seats');
     await captured.getByText(t.savedTo, { exact: true }).waitFor();
     await owner.statuses('/owner.html', result => result.entries === 1);
@@ -1573,7 +1581,7 @@ async function firefoxFixtures() {
   for (const [width, color] of [[360, 'light'], [360, 'dark'], [1280, 'light'], [1280, 'dark']]) {
     for (const site of Object.keys(fixturePaths)) {
       const chat = await pageAt(url(fixturePaths[site].chat));
-      await chat.getByRole('button', { name: t.use }).waitFor();
+      await bleibReady(chat);
       await axe(chat, `Firefox ${site} use button`, width, color, 'aside');
       await chat.close();
       await memoryGuideFlow(t, site, width, color);

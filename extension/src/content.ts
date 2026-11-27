@@ -1,6 +1,6 @@
 import { recordTipEvent, showTip } from './ui/tips';
 import { tipContents, tipRules } from './tip-catalog';
-import { askButton, chatAsk } from './ui/chat-ask';
+import { askButton, chatAsk, composerUse } from './ui/chat-ask';
 import { draftCheck, isSendControl } from './draft-check-view';
 import { inspectDraft } from './draft-secrets';
 import { writeInScope } from './composer-release';
@@ -8,7 +8,7 @@ import { currentRecipient, matchesChat, observeAccount, type ChatScope } from '.
 import { chatShadow } from './ui/shadow';
 import { composerAnchor, composerFrame, guideOutline, leaveRoomForAsk } from './ui/position';
 import { chatTells } from './ui/chat-tells';
-import { cardPills, pillRemove } from './ui/bleib-card';
+import { cardPills, exactPill, pillRemove } from './ui/bleib-card';
 import { receiptPopover } from './ui/receipt-popover';
 import { pill, savedCard, shareCard } from './cards';
 import { complete, completeButton } from './ui/button-state';
@@ -92,6 +92,19 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const request = (action: string, values: Record<string, unknown> = {}) =>
     signal.aborted ? Promise.resolve(reply('consent_required')) : send({ action, href: location.href, document: documentKey, recipient: currentRecipient(), ...values });
 
+  // Manual fill rests at the composer only while it is focused and empty; the popup and Alt+Shift+U reach it too.
+  const use = composerUse(copy.use, 'Alt+Shift+U', async () => { await manualFill(); });
+  const editorFocused = () => page.state === 'chat' && (document.activeElement === page.editor || page.editor.contains(document.activeElement));
+  function syncUse() {
+    const resting = !controls.firstElementChild || controls.firstElementChild === use && controls.childElementCount === 1;
+    const wanted = page.state === 'chat' && resting && !tour.blocking() && emptyDraft(page.editor) &&
+      (editorFocused() || shadow.activeElement === use);
+    if (wanted === use.isConnected) return;
+    if (wanted) controls.replaceChildren(use);
+    else use.remove();
+    positionBanner();
+  }
+
   const tour = importTourContent(controls, outline, signal, (editor, text) => {
     editing = true;
     try { return insertTourDraft(editor, text); } finally { editing = false; }
@@ -112,18 +125,29 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     else resting();
   }, () => scopeOf(href), request);
 
-  // A locked bleib offers Unlock in place and runs the same draft again once it opens, so nothing is retyped.
+  // A locked bleib offers Unlock in place, in the compact ask row, and runs the same draft again once it opens,
+  // so nothing is retyped.
   function walletUnavailable(state: string, resume: () => Promise<void>) {
     if (state !== 'locked') {
       show(statusText(state), button(copy.wallet, async () => { await request('wallet'); }));
       return;
     }
     resumeAfterUnlock = resume;
-    const unlock = button(copy.unlock, async () => {
+    const editor = page.state === 'chat' ? page.editor : undefined;
+    const dismiss = async () => {
+      resumeAfterUnlock = undefined;
+      resting();
+      editor?.focus({ preventScroll: true });
+    };
+    const ask = chatAsk(copy.lockedChat, copy.notNow, dismiss, true);
+    ask.row.classList.add('chat-locked');
+    ask.addAction(askButton(copy.unlock, async () => {
       const result = await request('unlock-from-chat');
       if (result.state === 'ready') await resumeNow();
-    }, true);
-    show(copy.lockedChat, unlock);
+    }, true));
+    controls.replaceChildren(ask.row);
+    dismissOffer = dismiss;
+    positionBanner();
   }
 
   async function resumeNow() {
@@ -151,17 +175,20 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (route && isMemorySettings(route)) {
       observedMemory = document.hidden ? undefined : memoryState(route.site);
       controls.replaceChildren(memoryGuide(route.site, observedMemory));
-    } else if (page.state === 'chat') controls.replaceChildren(button(copy.use, manualFill));
-    else {
+    } else if (page.state === 'chat') {
+      controls.replaceChildren();
+      syncUse();
+    } else {
       show(copy.paused, link(copy.report, reportUrl, true));
     }
   }
 
   async function manualFill() {
-    if (page.state !== 'chat' || !emptyDraft(page.editor)) return show(copy.changed);
+    if (page.state !== 'chat' || !emptyDraft(page.editor)) { show(copy.changed); return false; }
     target = { id: crypto.randomUUID(), href, editor: page.editor };
     const result = await request('fill', { target: target.id });
     if (result.state !== 'opened') show(statusText(result.state));
+    return result.state === 'opened';
   }
 
   function paint() {
@@ -196,7 +223,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   function positionBanner() {
-    const frame = page.state === 'chat' && controls.querySelector('.chat-card') ? composerFrame(page.editor) : undefined;
+    const frame = page.state === 'chat' && controls.querySelector('.chat-card, .composer-use') ? composerFrame(page.editor) : undefined;
     anchor.place(frame);
     const ask = controls.hasAttribute('data-composer-attached') && !controls.hasAttribute('data-no-room')
       ? controls.querySelector<HTMLElement>(':scope > .chat-card') ?? undefined : undefined;
@@ -307,10 +334,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     skip.classList.add('plain');
     const footer = actions(skip, save);
     footer.classList.add('save-footer');
-    const exact = element('p', note, 'save-exact');
-    exact.dir = 'auto';
     const error = status('');
-    const offer = card(copy.saveTitle, cardPills(pill(note, kind)), exact, footer, error);
+    const offer = card(copy.saveTitle, cardPills(exactPill(pill(note, kind), note)), footer, error);
     offer.classList.add('save-offer');
     offer.querySelector('h2')?.setAttribute('aria-live', 'polite');
     awaitingDraft = true;
@@ -661,8 +686,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (!fromExtension(sender) || sender.tab) return;
     void send({ action: 'chat-access-status' }).then(async access => {
       if (access.state !== 'allowed' || signal.aborted) return respond({ ok: false });
+      if (message?.action === 'manual-fill' && message.href === href && href === location.href) {
+        return respond({ ok: await manualFill() });
+      }
       if (message?.action === 'add-shortcut' && message.href === href && href === location.href) {
         if (shortcutAdd) await shortcutAdd();
+        else if (page.state === 'chat' && emptyDraft(page.editor)) await manualFill();
         else if (page.state === 'chat') {
           const text = typed.read(draft(page.editor), Date.now());
           if (text && !candidateFact(text) && !filled) {
@@ -746,6 +775,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       page.state === 'chat' && page.editor === editor && editor.isConnected);
   }, listening);
   document.addEventListener('input', onInput, listening);
+  document.addEventListener('input', syncUse, listening);
+  document.addEventListener('focusin', syncUse, listening);
+  document.addEventListener('focusout', event => { if (event.relatedTarget !== host) queueMicrotask(syncUse); }, listening);
+  controls.addEventListener('focusout', () => queueMicrotask(syncUse), { signal });
   document.addEventListener('compositionend', onInput, listening);
   document.addEventListener('visibilitychange', paint, { signal });
   document.addEventListener('change', () => { if (isMemorySettings(destination(location.href))) paint(); }, listening);

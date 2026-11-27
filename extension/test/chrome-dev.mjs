@@ -17,6 +17,9 @@ export async function checkWorkingRules(page, locale, photo) {
   const openTell = () => page.locator('.memory-add').click();
   const done = tell.getByRole('button', { name: t('Done', 'Fertig'), exact: true });
   await openTell();
+  // One dismissal (Done) and the rules menu in the composer's leading slot (P1-12).
+  assert.deepEqual(await tell.locator('.chat-sheet-header button').evaluateAll(nodes => nodes.map(node => node.textContent)), [t('Done', 'Fertig')]);
+  assert.ok(await more.evaluate(node => node.closest('.site-composer')?.firstElementChild === node.closest('.menu-anchor')));
   await more.press('Enter');
   await page.getByRole('menuitem', { name: t('Add a working rule…', 'Arbeitsregel hinzufügen …'), exact: true }).press('Enter');
   const editor = page.getByRole('dialog', { name: t('Add a working rule', 'Arbeitsregel hinzufügen'), exact: true });

@@ -1109,6 +1109,13 @@ test('tips follow their rules: events, counts, invalidation, one display and a p
   assert.equal(tipEligible(rules[3], state, now, { protect: true }), true, 'background-paced tips can repeat');
 });
 
+test('a receipt shows each purpose task once, as a pill, and leaves the details to the kind pills', async () => {
+  const { purposeTasks } = await bundle('ui/receipt-popover');
+  assert.deepEqual(purposeTasks('Trip planning → seat on a plane, diet · Dinner → diet · Trip planning → seat'), ['Trip planning', 'Dinner']);
+  assert.deepEqual(purposeTasks(''), []);
+  assert.deepEqual(purposeTasks(undefined), []);
+});
+
 test('tip events are serialized into the local store and Reset tips clears them', async () => {
   const { useTipStore, recordTipEvent, resetTips, emptyTipState } = await bundle('ui/tips');
   let saved = emptyTipState();

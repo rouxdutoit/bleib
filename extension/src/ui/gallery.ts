@@ -5,7 +5,7 @@ import { selectionList, splitView } from './split-view';
 import { actions, button, element, iconButton, link, quietButton } from './elements';
 import { complete, completeButton } from './button-state';
 import { confirmEditedMemory, showChatSheet, showDialog } from './dialog';
-import { askButton, chatAsk } from './chat-ask';
+import { askButton, chatAsk, composerUse } from './chat-ask';
 import { chatComposer } from './chat-composer';
 import { filePicker } from './file-picker';
 import { alert, editablePill, field, inlineProgress, input, password, progress, radioGroup, searchField, categoryPill, select, symbolPill } from './forms';
@@ -124,9 +124,11 @@ function sheetStates() {
   });
   const chat = button(text('Open composer', 'Eingabe öffnen'), () => {
     const reply = status();
+    const more = menuButton('', [{ label: text('Add a working rule…', 'Arbeitsregel hinzufügen …'), symbol: 'checklist', run() {} }],
+      text('More', 'Mehr'), 'add');
     const composer = chatComposer(text('Tell bleib something about you…', 'Erzähl bleib etwas über dich …'),
-      text('Send', 'Senden'), async value => { reply.textContent = value; composer.clear(); });
-    const dialog = showChatSheet(content, text('Tell bleib', 'Erzähl bleib'), cancel, text('Done', 'Fertig'),
+      text('Send', 'Senden'), async value => { reply.textContent = value; composer.clear(); }, undefined, more.root);
+    const dialog = showChatSheet(content, text('Tell bleib', 'Erzähl bleib'), text('Done', 'Fertig'),
       [reply, composer.form], () => {});
     dialog.addEventListener('cancel', event => { event.preventDefault(); dialog.close(); });
   });
@@ -181,7 +183,8 @@ function displayStates() {
     unavailable: text('Open Activity to see this receipt.', 'Öffne deine Aktivitäten, um den Beleg zu sehen.'),
     state: text('Added to your draft', 'In deinen Entwurf eingefügt'),
     exact: text('What was added', 'Was hinzugefügt wurde'), activity: text('Open Activity', 'Aktivitäten öffnen'),
-  }, async () => ({ destination: 'ChatGPT', date: '09:12', pills: [symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')] }),
+  }, async () => ({ destination: 'ChatGPT', date: '09:12', why: text('Trip planning → seat on a plane', 'Reiseplanung → Sitzplatz im Flugzeug'),
+    pills: [symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')] }),
   async () => text('About me: aisle seats', 'Über mich: einen Gangplatz'), async () => {});
   const backDemo = detailHeading(text('Backup and recovery', 'Sicherung und Wiederherstellung'), {
       label: text('Back to Settings', 'Zurück zu den Einstellungen'), run() {},
@@ -207,7 +210,14 @@ function displayStates() {
   const nudge = nudgeRow(text('Duplicate memories', 'Doppelte Erinnerungen'), button(text('Review', 'Prüfen'), () => {}));
   const learned = chatPanel(text('Make it a working rule?', 'Als Arbeitsregel merken?'),
     cardPills(editablePill(text('Use plain words.', 'Schreib verständlich.'), text('Suggested rule', 'Vorgeschlagene Regel'), 180)));
-  return [toolbar, backDemo, appCommand, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), emptyGroup, nudge, banner, learned, ask.row, receipt, pair,
+  const use = composerUse(text('Use from bleib', 'Aus bleib einfügen'), 'Alt+Shift+U', () => {});
+  // The before-you-send row: a warning symbol, Replace and ×, with the rarer answers in the 24 px … menu.
+  const guard = chatAsk(text('Possible API key', 'Möglicher API-Schlüssel'), text('Not now', 'Jetzt nicht'),
+    () => { guard.row.hidden = true; }, true, materialSymbol('warning'));
+  guard.addAction(menuButton('', [{ label: text('Not a secret', 'Nicht geheim'), run() {} },
+    { label: text('Send anyway', 'Trotzdem senden'), run() {} }], text('More options', 'Weitere Optionen'), 'more').root);
+  guard.addAction(askButton(text('Replace', 'Ersetzen'), () => {}, true));
+  return [toolbar, backDemo, appCommand, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), emptyGroup, nudge, banner, learned, ask.row, guard.row, use, receipt, pair,
     emptyState(text('No matching memories.', 'Keine passenden Erinnerungen.')),
     inlineProgress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
   ];

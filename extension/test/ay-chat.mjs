@@ -131,7 +131,7 @@ export async function checkAYRules({ context, origin, output, locale, byName, t 
       await page.emulateMedia({ colorScheme: color });
       await page.goto(origin + fixturePaths[site].chat + '?memoryOff=1&freshRecipient=1');
       const box = page.getByRole('textbox', { name: 'Message' });
-      await page.locator('aside > button').waitFor();
+      await page.locator('html > div[popover]').waitFor({ state: 'attached' });
       await typeDraft(context, page, box, question);
       const offer = page.locator('aside:not(.chat-tells) > .chat-add');
       await offer.waitFor().catch(error => { throw new Error(`No task suggestions for ${locale} ${site} ${color}`, { cause: error }); });

@@ -362,7 +362,7 @@ async function run(color) {
       }
       throw new Error('Missing ' + selector);
     };
-    await waitShadow('button');
+    await waitShadow('aside');
     await chat.getByRole('textbox', { name: 'Message' }).pressSequentially('Plan a weekend in Lisbon');
     await waitShadow('.chat-ask');
     await delay(300);

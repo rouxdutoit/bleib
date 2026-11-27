@@ -3,7 +3,8 @@ import { closeGlyph, mark } from './icons';
 
 type Action = () => void | Promise<void>;
 
-export function chatAsk(label: string, dismissLabel: string, dismiss: Action, visibleLabel = false) {
+// The row leads with the bleib mark, or with another symbol where the ask is a warning (P2-18).
+export function chatAsk(label: string, dismissLabel: string, dismiss: Action, visibleLabel = false, leading: SVGSVGElement = mark()) {
   const row = element('div', '', 'chat-ask chat-card');
   row.dataset.ui = 'chat-ask';
   row.setAttribute('role', 'group');
@@ -15,8 +16,23 @@ export function chatAsk(label: string, dismissLabel: string, dismiss: Action, vi
   close.title = dismissLabel;
   close.classList.add('plain', 'chat-ask-dismiss');
   if (visibleLabel) info.append(heading);
-  row.append(mark(), ...(!visibleLabel ? [heading] : []), info, close);
-  return { row, heading, info, close, addAction(control: HTMLButtonElement) { close.before(control); } };
+  if (leading.dataset.symbol) leading.classList.add('symbol', 'chat-ask-symbol');
+  row.append(leading, ...(!visibleLabel ? [heading] : []), info, close);
+  return { row, heading, info, close, addAction(control: HTMLElement) { close.before(control); } };
+}
+
+// Safari AutoFill's key at the field: the only resting bleib control, shown while the composer is focused and empty.
+// Pressing it keeps the caret in the provider's editor.
+export function composerUse(label: string, shortcut: string, action: Action) {
+  const control = button('', action);
+  control.classList.add('composer-use');
+  control.dataset.ui = 'composer-use';
+  control.setAttribute('aria-label', label);
+  control.setAttribute('aria-keyshortcuts', shortcut);
+  control.title = label;
+  control.append(mark());
+  control.addEventListener('pointerdown', event => event.preventDefault());
+  return control;
 }
 
 export function askButton(label: string, action: Action, prominent = false) {

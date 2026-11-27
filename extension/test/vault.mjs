@@ -257,7 +257,7 @@ async function lowEndCard(browser, page, end) {
     observer.observe(document, { childList: true, subtree: true });
   });
   await chat.goto(origin + '/claude/new');
-  await chat.getByRole('button', { name: 'Use from bleib' }).waitFor();
+  await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
   const adb = chat.getByRole('textbox', { name: 'Message' });
   await adb.pressSequentially('Plan a weekend in Lisbon');
   await chat.getByRole('heading', { name: 'Add to your message?' }).waitFor();
@@ -631,6 +631,7 @@ async function sensitivePasskeyApproval(page) {
   const chat = await browser.newPage();
   await chat.goto(origin + fixturePaths.claude.chat);
   await chat.bringToFront();
+  await chat.getByRole('textbox', { name: 'Message' }).focus();
   const [panel] = await Promise.all([browser.waitForEvent('page'), chat.getByRole('button', { name: 'Use from bleib' }).click()]);
   await panel.getByLabel('What are you asking your AI?').fill('Asthma');
   await panel.getByRole('button', { name: 'Preview', exact: true }).click();

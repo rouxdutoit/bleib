@@ -222,6 +222,7 @@ async function protectedConsent(owner, locale, site) {
   assert.equal(written.state, 'owner_ok');
   const ai = await context.newPage();
   await ai.goto(origin + fixturePaths[site].chat);
+  await ai.getByRole('textbox', { name: 'Message' }).focus();
   const [panel] = await Promise.all([context.waitForEvent('page'), byName(ai, t('Use from bleib', 'Aus bleib einfügen')).click()]);
   await panel.getByRole('textbox').fill('Asthma');
   await byName(panel, 'Preview').or(byName(panel, 'Vorschau')).click();
@@ -674,13 +675,18 @@ async function draftGuard(ai, editor, prefix) {
   assert.ok(await editor.evaluate(node => document.activeElement === node));
   const notice = ai.locator('aside:not(.chat-tells) > .chat-card');
   assert.equal(await notice.locator('.primary').count(), 1);
-  const keep = byName(ai, t('Send anyway', 'Trotzdem senden'));
-  assert.equal(await notice.locator(':scope > .brand-mark').count(), 1);
+  // Replace and × stay in the row; Not a secret and Send anyway wait in the 24 px … menu, led by a warning symbol (P2-18).
+  const more = byName(ai, t('More options', 'Weitere Optionen'));
+  const menuItem = name => ai.getByRole('menuitem', { name, exact: true });
+  const keep = { async click() { await more.click(); await menuItem(t('Send anyway', 'Trotzdem senden')).click(); } };
+  assert.equal(await notice.locator(':scope > .chat-ask-symbol[data-symbol="warning"]').count(), 1);
+  assert.equal(await notice.locator(':scope > .brand-mark').count(), 0);
+  assert.equal((await more.boundingBox()).width, 24);
   const card = await notice.boundingBox();
-  for (const action of [keep, replace]) {
+  for (const action of [more, replace]) {
     const bounds = await action.boundingBox();
     assert.ok(bounds && bounds.x >= card.x && bounds.x + bounds.width <= card.x + card.width);
-    assert.ok(await action.evaluate(control => control.parentElement.matches('.chat-ask')),
+    assert.ok(await action.evaluate(control => control.closest('.chat-ask-info') === null && control.closest('.chat-card').matches('.chat-ask')),
       'Decision buttons stay outside the scroll area');
   }
   const send = await ai.locator('#provider-send').boundingBox();
@@ -703,7 +709,8 @@ async function draftGuard(ai, editor, prefix) {
   await editor.press('End');
   await ai.locator('#provider-send').focus();
   await warning.waitFor();
-  const exception = byName(ai, t('Not a secret', 'Nicht geheim'));
+  await more.press('Enter');
+  const exception = menuItem(t('Not a secret', 'Nicht geheim'));
   await exception.waitFor();
   await exception.press('Enter');
   await warning.waitFor({ state: 'detached' });
@@ -723,7 +730,7 @@ async function draftGuard(ai, editor, prefix) {
     assert.ok(stored.draftExceptionsV1.digests.some(value => /^[a-f0-9]{64}$/u.test(value)));
     assert.ok(!JSON.stringify(stored).includes(token));
     await ai.reload();
-    await ai.locator('aside > button').waitFor();
+    await ai.locator('html > div[popover]').waitFor({ state: 'attached' });
     await editor.focus();
     await ai.keyboard.insertText(token);
     await ai.waitForTimeout(160);
@@ -764,7 +771,7 @@ async function dailyMoments(owner, locale) {
     assert.equal(await sendControl.isDisabled(), true);
     assert.equal(await sendControl.locator('svg[aria-hidden="true"]').count(), 1);
     await ai.bringToFront();
-    await ai.locator('aside > button').waitFor();
+    await ai.locator('html > div[popover]').waitFor({ state: 'attached' });
     if (axDaily === '12') {
       await draftGuard(ai, editor, `${locale}-${color}-${site}-${width}`);
       assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, before);
@@ -935,7 +942,9 @@ async function dailyMoments(owner, locale) {
       await editor.pressSequentially(note);
       const offer = ai.locator('.save-offer');
       await offer.waitFor();
-      assert.equal(await offer.locator('.save-exact').textContent(), note);
+      // The fact shows once: the exact sentence is the pill's tooltip and accessible name (decision 2, P2-18).
+      assert.equal(await offer.locator('.save-exact').count(), 0);
+      assert.equal(await offer.locator('.pill').getAttribute('title'), note);
       await expectComposerAsk(ai, '.save-offer');
       assert.equal(await contains(), false);
       await ai.screenshot({ path: join(output, 'moments', id + '-save-ask.png') });
@@ -943,7 +952,7 @@ async function dailyMoments(owner, locale) {
       await offer.waitFor({ state: 'detached' });
       assert.equal(await contains(), false);
       await ai.reload();
-      await ai.locator('aside > button').waitFor();
+      await ai.locator('html > div[popover]').waitFor({ state: 'attached' });
       await editor.pressSequentially(note);
       await offer.getByRole('button', { name: t('Save', 'Speichern'), exact: true }).press('Enter');
       const done = ai.locator('.chat-saved');
@@ -1163,7 +1172,7 @@ async function activityFixture(page, locale) {
     const ai = await context.newPage();
     await ai.goto(origin + fixturePaths[site].chat + '?memoryOff=1');
     await ai.bringToFront();
-    await ai.locator('aside > button').waitFor();
+    await ai.locator('html > div[popover]').waitFor({ state: 'attached' });
     const editor = ai.getByRole('textbox', { name: 'Message' });
     await editor.pressSequentially(t('Plan a weekend in Lisbon', 'Plane ein Wochenende in Lissabon'));
     await byName(ai, t('Add', 'Hinzufügen')).press('Enter');

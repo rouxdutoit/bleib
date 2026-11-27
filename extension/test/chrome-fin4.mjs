@@ -85,7 +85,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
       editor = chat.getByRole('textbox', { name: 'Message' });
     };
     const type = async (text = query) => {
-      await waitFor(() => control('button', 'Use from bleib'), 'Missing chat controls');
+      await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
       await editor.pressSequentially(text);
     };
     const expectAsk = async (text = query) => {

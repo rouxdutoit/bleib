@@ -29,6 +29,17 @@ export function appendCardPill(list: HTMLElement, pill: HTMLElement) {
   return row;
 }
 
+// Decision 2: a fact shows once. The pill carries the short label; the exact sentence is its tooltip and accessible name.
+export function exactPill(pill: HTMLElement, exact: string) {
+  if (!exact) return pill;
+  pill.title = exact;
+  for (const child of pill.children) child.setAttribute('aria-hidden', 'true');
+  const spoken = element('span', exact, 'chat-ask-label-hidden');
+  spoken.dir = 'auto';
+  pill.append(spoken);
+  return pill;
+}
+
 export function pillRemove(pill: HTMLElement, label: string, run: () => void | Promise<void>) {
   let running = false;
   const apply = async () => {

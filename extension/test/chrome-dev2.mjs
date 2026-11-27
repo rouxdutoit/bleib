@@ -12,7 +12,7 @@ export async function checkLearnedRule({ context, origin, locale, capture }) {
   async function type(site, value) {
     await page.goto(origin + fixturePaths[site].chat + '?memoryOff=1');
     await page.bringToFront();
-    await page.locator('aside > button').waitFor();
+    await page.locator('html > div[popover]').waitFor({ state: 'attached' });
     await composer.pressSequentially(value);
   }
   try {
