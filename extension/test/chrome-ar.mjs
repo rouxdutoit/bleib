@@ -63,7 +63,7 @@ export async function automaticFolder(page, worker, german, picture) {
   const backup = page.locator('[data-settings-pane="backup"]');
   await nav.getByRole('link', { name: t('Settings', 'Einstellungen'), exact: true }).click();
   await page.getByRole('button', { name: t('Backup and Recovery', 'Sicherung und Wiederherstellung'), exact: true }).click();
-  const toggle = backup.getByRole('switch', { name: t('Automatic backup', 'Automatische Sicherung') });
+  const toggle = backup.getByRole('switch', { name: t('Automatic Backups', 'Automatische Sicherungen') });
   await toggle.waitFor();
   await picture('backup-folder-off');
   await backup.getByRole('button', { name: t('Set Up Protection', 'Schutz einrichten'), exact: true }).click();
@@ -137,7 +137,7 @@ export async function automaticFolder(page, worker, german, picture) {
   const restoreLabel = t('Restore from Backup…', 'Aus Sicherung wiederherstellen …');
   await backup.getByRole('button', { name: restoreLabel, exact: true }).click();
   const restore = page.getByRole('dialog');
-  await restore.getByText(german ? /neuen Browserprofil/u : /fresh browser profile/u).waitFor();
+  await restore.getByText(german ? /neuen Browserprofil/u : /new browser profile/u).waitFor();
   await picture('backup-restore-help');
   await page.keyboard.press('Escape');
 }

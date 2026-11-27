@@ -314,7 +314,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
       const field = await extensions.locator('extensions-detail-view #description').innerText();
       const expected = await workerDescription(browser.context, id);
       assert.equal(field, expected);
-      assert.match(field, i ? /^Dein KI-Gedächtnis/u : /^An AI memory wallet/u);
+      assert.match(field, i ? /^Dein KI-Gedächtnis/u : /^Own your AI memory/u);
       await extensions.screenshot({ path: resolve(output, locale + '-' + color + '-chrome-extensions.png') });
       await extensions.close();
     }

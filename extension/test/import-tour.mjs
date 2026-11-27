@@ -394,7 +394,7 @@ async function provider(page, locale, site, first) {
   await ai.locator('.guide-outline:visible').waitFor();
   await capture(ai, locale, 'ap-highlight-' + site, 'aside > .chat-card', 'providers');
   await memory.click();
-  await ai.locator('.tour-card').getByRole('status').filter({ hasText: t('Off', 'Aus') }).waitFor();
+  await ai.locator('.tour-card').getByRole('status').filter({ hasText: t('Your bleib does, so do you.', 'Dein bleib behält sie – und du auch.') }).waitFor();
   await capture(ai, locale, 'ap-off-' + site, 'aside > .chat-card', 'providers');
   await byName(ai, t('Continue', 'Weiter')).click();
   if (first) {
@@ -427,7 +427,7 @@ async function importChecklist(sheet, locale, provider) {
   const t = (en, de) => locale === 'de-DE' ? de : en;
   const row = sheet.locator('.import-checklist-row').filter({ hasText: provider });
   await row.locator('.tick').waitFor();
-  assert.match(await row.textContent(), t(/\d+ memor(?:y|ies) added/u, /\d+ Erinnerung(?:en)? hinzugefügt/u));
+  assert.match(await row.textContent(), t(/\d+ in your bleib/u, /\d+ in deinem bleib/u));
   await sheet.page().waitForTimeout(300);
   assert.equal(await row.getByRole('link').count(), 0, 'Memory is already off there');
   for (const name of brands) {
@@ -638,7 +638,7 @@ async function firefoxTour() {
     await toggle.waitFor();
     assert.equal(await toggle.getAttribute('aria-checked'), 'true');
     await toggle.click();
-    await ai.locator('.tour-card').getByRole('status').filter({ hasText: 'Off' }).waitFor();
+    await ai.locator('.tour-card').getByRole('status').filter({ hasText: 'Your bleib does, so do you.' }).waitFor();
     await audit();
     await byName(ai, 'Continue').click();
     if (index === 0) {
@@ -841,6 +841,8 @@ async function dailyMoments(owner, locale) {
       document.addEventListener('click', event => {
         if (event.composedPath().some(node => node instanceof Element && node.matches('button.share-confirm'))) stats.accept = performance.now();
       }, true);
+      // Tab adds without a click (L4), so the key press is the acceptance.
+      document.addEventListener('keydown', event => { if (event.key === 'Tab' && event.isTrusted) stats.accept = performance.now(); }, true);
       new PerformanceObserver(entries => {
         for (const entry of entries.getEntries()) if (entry.sources.some(source =>
           source.node === host || host.contains(source.node))) stats.shifts.push([entry.startTime, entry.value]);
@@ -891,12 +893,9 @@ async function dailyMoments(owner, locale) {
       await editor.evaluate(node => node.style.removeProperty('min-height'));
     }
     await ai.screenshot({ path: join(output, 'moments', id + '-offer.png') });
-    if (width === 360) {
-      for (let step = 0; step < 8 && !await add.evaluate(node => node.getRootNode().activeElement === node); step++)
-        await ai.keyboard.press('Tab');
-      assert.ok(await add.evaluate(node => node.getRootNode().activeElement === node), 'Tab reaches Add from the provider editor');
-      await ai.keyboard.press('Enter');
-    } else await add.click();
+    // L4: with the ask showing and the caret in the composer, Tab adds what Add would, as Bitwarden's inline menu does.
+    if (width === 360) await ai.keyboard.press('Tab');
+    else await add.click();
     await ai.getByRole('heading', { name: t('Added', 'Hinzugefügt'), exact: true }).waitFor();
     const tell = await ai.locator('.chat-tells > .chat-card').boundingBox();
     assert.ok(tell.y < composition.y && Math.abs(width - (2 * tell.x + tell.width)) < 1, 'Confirmation appears at the top centre');

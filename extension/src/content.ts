@@ -611,9 +611,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     void chatTip('chat-ask-shown', ['always-add', 'first-card'], id =>
       id === 'always-add' ? always ? askTip(offer.card, always) : undefined : askTip(offer.card, add), {},
       { 'sharing-defaults': async () => { await request('open-place', { place: 'defaults' }); } });
-    void request('share-hint').then(hint => {
-      if (hint.state === 'ready' && offer.card.isConnected) offer.hint(hint.value as Parameters<typeof offer.hint>[0]);
-    });
     if (cycling || shortcutDraft?.editor === editor && shortcutDraft.text === original && shortcutDraft.at === at) {
       shortcutDraft = undefined;
       await addByKey();
