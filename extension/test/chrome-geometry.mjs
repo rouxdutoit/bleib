@@ -256,7 +256,7 @@ async function run(color) {
       (found[`${color} library-360`] ??= []).push('the narrow library needs one category pop-up and no pills');
     }
     await categories.click();
-    await page.getByRole('menu', { name: /^Kind, / }).waitFor();
+    await page.getByRole('menu', { name: /^Category, / }).waitFor();
     await measure(page, 'library-360-categories', color);
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 1280, height: 800 });

@@ -411,7 +411,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await owner.locator('.owner-window .owner-nav').waitFor();
     if (i === 0 && color === 'light') await checkLowEndDetector(browser, output);
     await owner.locator('.owner-nav').getByRole('link', { name: i ? 'Einstellungen' : 'Settings', exact: true }).click();
-    await owner.getByRole('button', { name: i ? 'KI und Programme' : 'AIs and Tools', exact: true }).click();
+    await owner.getByRole('button', { name: i ? 'KIs und Programme' : 'AIs and Tools', exact: true }).click();
     await owner.getByRole('button', { name: i ? 'ChatGPT · Zugriff erlauben' : 'ChatGPT · Allow Access', exact: true }).waitFor();
     await ownerPictures(owner, prefix, 'site-settings');
     await appCommand(owner, locale, id, prefix);

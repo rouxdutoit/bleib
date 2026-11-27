@@ -306,7 +306,7 @@ async function lowEndCard(browser, page, end) {
     document.querySelector('[data-fixture-recipient]').dataset.fixtureRecipient = 'account-after-authorization';
   }, { once: true }));
   await chat.getByRole('button', { name: 'Add', exact: true }).click();
-  await chat.getByText('The draft changed after your receipt was written, so bleib stopped.', { exact: true }).waitFor();
+  await chat.getByText('Your message changed while bleib was adding details, so it stopped. Check Activity.', { exact: true }).waitFor();
   assert.equal(await adb.innerText(), draft);
   const interrupted = (await command(page, { action: 'receipts', offset: 0 })).items[0];
   assert.equal(interrupted.insertion, 'unconfirmed');

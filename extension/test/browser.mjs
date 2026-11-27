@@ -313,7 +313,7 @@ const labels = {
     use: 'Aus bleib einfügen',
     preview: 'Vorschau', check: 'Erneut prüfen', approval: 'In deinem bleib prüfen',
     insert: 'Hinzufügen', import: 'In bleib importieren',
-    paused: /bleib pausiert hier/, changed: /leeren Chatentwurf/, status: /wartet jetzt auf deine Prüfung/,
+    paused: /bleib pausiert hier/, changed: /Leere dein Nachrichtenfeld/, status: /wartet jetzt auf deine Prüfung/,
   },
 };
 
@@ -1104,7 +1104,7 @@ async function ownerScreens(t, locale, options) {
       const requests = page.locator('.review-split .split-list .grouped-list').filter({ hasText: name });
       await requests.locator('.memory-choice').first().click();
     } };
-    if (name === (de ? 'KI und Programme' : 'AIs and Tools')) return { async click() {
+    if (name === (de ? 'KIs und Programme' : 'AIs and Tools')) return { async click() {
       await page.locator('nav').getByRole('link', { name: t.owner.settings, exact: true }).click();
       await control(name).click();
     } };
@@ -1304,12 +1304,12 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1280, height: 800 });
 
-  await nav(de ? 'KI und Programme' : 'AIs and Tools').click();
+  await nav(de ? 'KIs und Programme' : 'AIs and Tools').click();
   const aiRow = page.locator('.ai-settings-row').filter({ has: page.getByText('Claude', { exact: true }) }).first();
   await aiRow.waitFor();
   const browserSwitch = options.getByRole('switch', { name: 'Gemini', exact: true });
   await browserSwitch.uncheck();
-  await nav(de ? 'KI und Programme' : 'AIs and Tools').click();
+  await nav(de ? 'KIs und Programme' : 'AIs and Tools').click();
   const gemini = page.locator('.ai-settings-row').filter({ has: page.getByText('Gemini', { exact: true }) });
   const paused = gemini.getByText(de ? 'Pausiert' : 'Paused', { exact: true });
   await paused.first().waitFor();
