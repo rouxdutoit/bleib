@@ -16,6 +16,8 @@ import { prepareKit } from './store.js';
 import { installBrowserHost, serveBrowserHost } from './native-host.js';
 import { restoreBackupFile } from './owner-files.js';
 import { importWorkingRules, syncWorkingRules } from './working-rule-cli.js';
+import { codingClient } from './mcp-protocol.js';
+import { skillFolderPath } from './skill-folder.js';
 
 const help = `bleib — a local wallet for what you share with your AI
 
@@ -36,8 +38,10 @@ Usage: bleib [--home <directory>] <command>
   connect                               Redeem a pairing code for an agent credential
   sync <client> [--project <path>] [--remove] [--browser chrome|edge|firefox]
                                         Review and update a local working rules file
-  import-rules <file> [--project <path>] [--browser chrome|edge|firefox]
-                                        Review a rules file in the browser wallet
+                                        and the bleib-rules skill
+  import-rules <file>|--skills [--project <path>] [--browser chrome|edge|firefox]
+                                        Review a rules file, SKILL.md or skill zip in the
+                                        browser wallet. --skills reads the skill folders
   setup <client> [--paired]             Print a client config. Enter a credential with --paired
   ui                                    Open the desktop app
   restore <backup-file> <kit-file>       Restore an encrypted backup in a new bleib
@@ -87,7 +91,7 @@ async function main(argv: string[]) {
       home: { type: 'string' }, background: { type: 'boolean' }, 'recovery-kit': { type: 'string' }, 'idle-minutes': { type: 'string' },
       destination: { type: 'string' }, 'browser-profile': { type: 'string' }, 'via-proxy': { type: 'string' }, paired: { type: 'boolean' },
       model: { type: 'string' }, browser: { type: 'string' }, 'extension-id': { type: 'string' }, 'rotate-key': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
-      project: { type: 'string' }, remove: { type: 'boolean' }, 'learn-rules': { type: 'boolean' },
+      project: { type: 'string' }, remove: { type: 'boolean' }, 'learn-rules': { type: 'boolean' }, skills: { type: 'boolean' },
     },
   });
   const [command, first, second] = positionals;
@@ -154,6 +158,8 @@ async function main(argv: string[]) {
         const code = await installMcp(first, { browser: values.browser, extensionId: values['extension-id'],
           profile: values['browser-profile'], rotate: values['rotate-key'], learnRules: values['learn-rules'] });
         console.log('Open bleib → Settings → AIs → Connect an app and paste this code:\n' + code);
+        const skill = codingClient.safeParse(first).success ? skillFolderPath(codingClient.parse(first), '~') : undefined;
+        if (skill) console.log('With automatic file updates on, bleib also keeps the skill in ' + skill + ' current.');
         break;
       }
       const code = await prompt(async ask => (await ask('Pairing code: ')).trim());

@@ -84,6 +84,15 @@ function fallback(text: string): ImportFact[] {
   return facts;
 }
 
+// A pasted answer comes from the AI the tour opened, so a reply with only the three groups needs no header.
+// That lets the prompt ask for less; exported files keep the full header.
+function withHeader(value: unknown, site: Site) {
+  const data = record(value);
+  const keys = Object.keys(data);
+  if (!keys.length || !keys.every(key => (groups as readonly string[]).includes(key))) return value;
+  return { format: 'bleib-import', version: 1, source: site, language: 'en', about: [], preferences: [], memories: [], ...data };
+}
+
 export function importReply(text: string, site: Site) {
   bounded(text);
   const blocks = [...text.matchAll(/^\x60{3}(?:[a-z][a-z0-9_-]*)?[ \t]*\r?\n([\s\S]*?)^\x60{3}[ \t]*$/gimu)];
@@ -92,7 +101,7 @@ export function importReply(text: string, site: Site) {
   if (candidate.startsWith('{')) {
     let parsed: unknown;
     try { parsed = JSON.parse(candidate); } catch { return fallback(candidate); }
-    return envelope(parsed, site).facts;
+    return envelope(withHeader(parsed, site), site).facts;
   }
   return fallback(candidate);
 }

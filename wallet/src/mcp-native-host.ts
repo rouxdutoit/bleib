@@ -2,11 +2,20 @@ import { createServer, type Socket } from 'node:net';
 import { homedir } from 'node:os';
 import { endpointId, privateConnector, publishEndpoint, socketPath } from './mcp-endpoint.js';
 import { encodeNativeFrame, NativeFrames } from './native-frames.js';
-import { mcpEnvelope, mcpReply, nativeRuleUpdate } from './mcp-protocol.js';
+import { mcpEnvelope, mcpReply, nativeRuleFiles, nativeRuleUpdate, type CodingClient } from './mcp-protocol.js';
 import { syncManagedRuleFile } from './rules-file.js';
+import { syncClientSkill } from './skill-folder.js';
 
 const browserReplyTimeout = 12_000;
 const maxPeers = 16;
+
+// The managed block decides the outcome; the skill folder is best effort, so a folder bleib does not own never blocks it.
+export async function syncRuleFiles(client: CodingClient, home: string, content: string, skill?: string) {
+  const block = await syncManagedRuleFile(client, home, content).catch(() => 'failed' as const);
+  if (skill === undefined || block === 'failed') return block;
+  const folder = await syncClientSkill(client, home, skill).catch(() => 'failed' as const);
+  return folder === 'written' ? 'written' : block;
+}
 
 function trustedCaller(caller: string, args: string[]) {
   if (caller === 'bleib@bleib.dev') return args.length === 2 && args[1] === caller;
@@ -61,14 +70,16 @@ export async function serveMcpNativeHost(root: string, caller: string, args: str
   process.stdin.on('data', bytes => {
     try {
       parser.push(bytes, value => {
-        const control = nativeRuleUpdate.safeParse(value);
-        if (control.success) {
+        const update = nativeRuleFiles.safeParse(value).data ?? nativeRuleUpdate.safeParse(value).data;
+        if (update) {
           if (writing >= 8) return;
           writing++;
-          const { id, client, content } = control.data;
+          const { id, client, content } = update;
+          // Only Claude Code reads ~/.claude/skills, so its skill may carry the same rules as its CLAUDE.md block.
+          const skill = 'skill' in update ? update.skill : client === 'claude-code' ? content : undefined;
           updates = updates.then(async () => {
             if (!connected) return;
-            const outcome = await syncManagedRuleFile(client, home, content).catch(() => 'failed');
+            const outcome = await syncRuleFiles(client, home, content, skill);
             if (connected) process.stdout.write(encodeNativeFrame({ type: 'working-rule-file-done', id, outcome }));
           }).catch(() => {}).finally(() => { writing--; });
           return;
@@ -95,6 +106,7 @@ export async function serveMcpNativeHost(root: string, caller: string, args: str
       server.listen(path, resolve);
     });
     await publishEndpoint(root, id);
+    process.stdout.write(encodeNativeFrame({ type: 'working-rule-skills-ready' }));
     process.stdout.write(encodeNativeFrame({ type: 'working-rule-file-ready' }));
   } catch (error) {
     close();

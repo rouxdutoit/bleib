@@ -11,9 +11,10 @@ Updated 26 November 2026 for pilot version `0.9.4`. The package supplies the nam
 | `scripting` | Registers draft controls only on supported AI sites the person allows and removes the registration when access is withdrawn. |
 | `unlimitedStorage` | Allows the encrypted wallet and its receipts to grow and restores larger wallets without the normal browser quota interrupting a write. |
 | `downloads` | Saves requested backup, recovery kit and export files, verifies that the setup downloads completed, and recognises a matching provider archive after the person starts that export. |
+| `idle` | Locks bleib as soon as the device’s screen locks, as the system keychain does. bleib reads only the locked state and never records activity. Separately, bleib locks itself after 15 minutes without use. |
 | `alarms` | Checks whether an enabled Chrome folder backup is due. Only the unlocked wallet can write an encrypted backup to the chosen folder. |
-| `nativeMessaging` | Lets bleib exchange requests with the local connector after the person sets up an AI app. Each app starts with Ask. Approved details and their receipts follow the wallet’s privacy rules. |
-| `clipboardRead` (optional) | Reads text only when the person chooses **Paste answer** during import. Access is released after the read. |
+| `nativeMessaging` (optional) | Lets bleib exchange requests with the local connector after the person sets up an AI app. Each app starts with Ask. Approved details and their receipts follow the wallet’s privacy rules. |
+| `clipboardRead` (optional) | Reads text only when the person chooses **Paste answer** during import. Access is asked once per import checklist and handed back when the checklist ends. |
 | `https://chatgpt.com/*` (optional) | Checks drafts on recognised ChatGPT chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the ChatGPT draft and helps the person navigate ChatGPT’s Memory and export controls. |
 | `https://claude.ai/*` (optional) | Checks drafts on recognised Claude chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the Claude draft and helps the person navigate Claude’s Memory and export controls. |
 | `https://gemini.google.com/*` (optional) | Checks drafts on recognised Gemini chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the Gemini draft and helps the person navigate Gemini’s Memory and export controls. |

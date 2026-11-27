@@ -55,6 +55,14 @@ const seat = /^(?:i prefer|ich bevorzuge) (?:an? |einen? )?(aisle seats?|window 
 const residence = /^(?:i (?:live in|moved to)|ich (?:wohne (?:jetzt )?in|bin nach)) ([\p{L}][\p{L} -]{1,60})(?: gezogen)?[.!]?$/iu;
 const everyday = /^(?:(?:i (?:prefer|like|love|avoid|always choose)|my (?:preferred|favorite|favourite) (?:tea|coffee|drink|food|seat|format) is|ich (?:bevorzuge|mag|meide)) [\p{L}\p{N}][\p{L}\p{N} ,’'–-]{2,96}|i(?: am|['’]m) (?:a )?(?:vegetarian|vegan)|ich (?:bin|esse) (?:vegetarier(?:in)?|veganer(?:in)?|vegetarisch|vegan))[.!]?$/iu;
 
+// The site promises that everyday diet and drink choices save quietly, so these closed forms count as ordinary.
+const diet = /^(?:i(?: am|['’]m) (?:a )?(?:vegetarian|vegan|pescatarian)|i (?:eat|cook) (?:vegetarian|vegan|pescatarian)|i (?:don['’]t|do not|never) eat meat|ich (?:bin|esse|koche) (?:vegetarier(?:in)?|veganer(?:in)?|pescetarier(?:in)?|vegetarisch|vegan|pescetarisch)|ich esse kein fleisch)[.!]?$/iu;
+const drinkValue = '(?:(?:green|black|mint|peppermint|chamomile|oolong|jasmine|herbal|iced|decaf) tea|tea|(?:black |decaf |iced )?coffee|decaf|espresso|cappuccino|flat whites?|lattes?|oat milk|soy milk|sparkling water|still water)';
+const getränk = '(?:(?:grünen|schwarzen|kalten) tee|tee|(?:schwarzen |entkoffeinierten )?kaffee|espresso|cappuccino|hafermilch|sojamilch|sprudelwasser|stilles wasser)';
+const drinks = new RegExp(`^(?:my (?:preferred|favorite|favourite) (?:drink|tea|coffee) is (?:an? )?${drinkValue}|i (?:only |usually |mostly )?drink ${drinkValue}|i (?:take|drink|like) my (?:coffee|tea) (?:black|with (?:oat |soy )?milk|without sugar)|i (?:prefer|like|love) (?:an? )?${drinkValue}|ich trinke (?:nur |meistens |gern |am liebsten )?${getränk}|ich trinke meinen (?:kaffee|tee) (?:schwarz|mit (?:hafer|soja)?milch|ohne zucker)|ich (?:bevorzuge|mag) ${getränk}|mein lieblingsgetränk ist ${getränk})[.!]?$`, 'iu');
+// German says where it likes to sit with gern or lieber rather than a verb of preference.
+const germanSeat = /^ich sitze (?:gern|gerne|lieber|am liebsten) am (?:fenster|gang)[.!]?$/iu;
+
 const ordinaryValues = /^(?:(?:aisle|window) seats?|(?:green|black|mint|peppermint|chamomile|oolong|jasmine|cold|hot|iced|decaf|herbal) tea|tea|coffee|dark chocolate|quiet (?:hotels|rooms)|rail travel|train travel|metric units|short answers|grünen? tee|eiskalten? tee|tee|kaffee|einen? gangplatz|einen? fensterplatz|gangplatz|fensterplatz|kurze antworten)$/iu;
 
 function ordinaryPreference(content: string) {
@@ -65,10 +73,11 @@ function ordinaryPreference(content: string) {
 export function assessFact(content: string): { kind: Kind; automatic: boolean; slot?: CaptureSlot } {
   if (content.length > 240 || /[\p{Cc}\p{Cf}]/u.test(content)) return { kind: 'private', automatic: false };
   if (residence.test(content)) return { kind: 'location', automatic: false, slot: 'residence' };
-  const automatic = !sensitive.test(content) && !transient.test(content) &&
-    everyday.test(content) && ordinaryPreference(content) && primary(content).some(topic => ['travel', 'drink', 'food', 'format'].includes(topic));
+  const closed = diet.test(content) || drinks.test(content) || germanSeat.test(content);
+  const automatic = !sensitive.test(content) && !transient.test(content) && (closed ||
+    everyday.test(content) && ordinaryPreference(content) && primary(content).some(topic => ['travel', 'drink', 'food', 'format'].includes(topic)));
   return { kind: automatic ? 'preferences' : 'private', automatic,
-    ...(seat.test(content) ? { slot: 'seat' } : /^(?:i prefer .*tea|my (?:preferred|favorite|favourite) tea is .+|ich bevorzuge .*tee)[.!]?$/iu.test(content) ? { slot: 'tea' } : {}) };
+    ...(seat.test(content) || germanSeat.test(content) ? { slot: 'seat' } : /^(?:i prefer .*tea|my (?:preferred|favorite|favourite) tea is .+|ich bevorzuge .*tee)[.!]?$/iu.test(content) ? { slot: 'tea' } : {}) };
 }
 
 export function safeExcerpt(line: string, kind: Kind) {

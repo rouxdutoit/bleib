@@ -87,6 +87,19 @@ test('browser capture quietly saves only closed preferences and requests confirm
   assert.equal(candidateFact('I preferentially select seats'), undefined);
 });
 
+test('everyday diet and drink choices save quietly in English and German, as the site promises', () => {
+  for (const note of ["I'm vegetarian.", 'I am pescatarian', 'I eat vegan', 'I don’t eat meat', 'I only drink decaf.', 'I take my coffee black',
+    'My favorite drink is oolong tea.', 'I prefer oat milk', 'Ich bin Vegetarierin.', 'Ich esse kein Fleisch', 'Ich trinke meinen Kaffee schwarz',
+    'Ich trinke nur entkoffeinierten Kaffee', 'Ich sitze gern am Fenster.', 'Ich sitze lieber am Gang']) {
+    assert.equal(candidateFact(note), note, note);
+    assert.equal(assessBrowserCapture(note).automatic, true, note);
+  }
+  for (const note of ['I don’t drink alcohol', 'I eat gluten-free', 'I drink coffee with my doctor', 'Ich trinke keinen Alkohol', 'I drink tea today']) {
+    assert.equal(assessBrowserCapture(note).automatic, false, note);
+  }
+  assert.equal(candidateFact('I eat pasta a lot'), undefined);
+});
+
 test('pills use fixed labels for both stored facts and browser projections, in either language', () => {
   for (const [stored, projected, en, de, symbol] of [
     ['I always book an aisle seat', 'an aisle seat', 'Aisle seat', 'Gangplatz', 'airline_seat'],
@@ -894,6 +907,11 @@ for (const site of ['chatgpt', 'claude', 'gemini']) for (const language of ['en'
     assert.deepEqual(importReply('Here you go.\n' + block('{}') + '\n\n' + block(json) + '\nThanks!', site), output);
     assert.deepEqual(importReply(`Here you go.\n- ${de ? 'Vorliebe' : 'preference'}: ${preference}\n${memory}\nDone.`, site), output);
     assert.deepEqual(importReply('Here you go.\n--\n', site), []);
+    // A pasted answer may leave out the header; the tour already knows the AI. Files still need it.
+    const short = JSON.stringify({ preferences: envelope.preferences, memories: envelope.memories });
+    assert.deepEqual(importReply(block(short), site), output);
+    assert.throws(() => importFile(short, site));
+    assert.throws(() => importReply(block(JSON.stringify({ memories: [memory], hidden: true })), site));
     assert.throws(() => importReply(block(json.replace('bleib-import', 'some-import')), site));
     assert.throws(() => importReply(block(JSON.stringify({ ...envelope, hidden: true })), site));
     assert.throws(() => importReply(block(json.replace(memory, '<script>alert(1)</script>')), site));
@@ -1256,4 +1274,57 @@ test('the import checklist keeps its progress in storage until it is finished or
   assert.equal(checklist.readChecklist(store, sites), undefined);
   checklist.clearChecklist(store);
   assert.equal(checklist.readChecklist(store, sites), undefined, 'Done or Skip ends it');
+});
+
+test('the MCP bridge forwards the shared skill only to a host that announced skills', async t => {
+  const previousChrome = globalThis.chrome;
+  t.after(() => { globalThis.chrome = previousChrome; });
+  const session = {};
+  const area = values => ({
+    get: async keys => Object.fromEntries([keys].flat().map(key => [key, values[key]])),
+    set: async more => Object.assign(values, more),
+  });
+  let host;
+  globalThis.chrome = {
+    permissions: { contains: async () => true },
+    storage: { local: area({ mcpEnabled: true }), session: area(session) },
+    alarms: { clear: async () => true, create: async () => {} },
+    action: { setBadgeText: async () => {} },
+    runtime: {
+      connectNative: () => {
+        host = { sent: [], listeners: [], postMessage: frame => host.sent.push(frame), disconnect() {},
+          onDisconnect: { addListener() {} }, onMessage: { addListener: listener => host.listeners.push(listener) } };
+        return host;
+      },
+    },
+  };
+  const { McpBridge } = await bundle('mcp-bridge', { FIREFOX: 'false', FIXTURE_ORIGIN: '""', GRANITE_ENABLED: 'false', GRANITE_FLOORS: '[]' });
+  const file = { client: 'codex', id: 'codex-agent', name: 'Codex CLI', digest: 'one', content: '- Rule.', skill: '- Rule.' };
+  const wallet = { workingRuleFiles: async seen => seen[file.id] === file.digest ? [] : [file] };
+  const vault = { ready: async () => wallet, activeNow: () => true };
+  const tasks = [];
+  const settle = async () => { while (tasks.length) await tasks.shift(); };
+  const from = (bridge, frame) => { for (const listener of host.listeners) listener(frame); return settle(); };
+  const connect = async () => {
+    const bridge = new McpBridge(vault, task => { const run = task(); tasks.push(run); return run; }, () => 1);
+    await bridge.start();
+    return bridge;
+  };
+
+  const legacy = await connect();
+  await from(legacy, { type: 'working-rule-file-ready' });
+  assert.deepEqual(host.sent.map(({ id, ...frame }) => frame), [{ type: 'working-rule-file', client: 'codex', content: '- Rule.' }]);
+  legacy.stop();
+
+  const current = await connect();
+  await from(current, { type: 'working-rule-skills-ready' });
+  await from(current, { type: 'working-rule-file-ready' });
+  assert.deepEqual(host.sent.map(({ id, ...frame }) => frame),
+    [{ type: 'working-rule-files', client: 'codex', content: '- Rule.', skill: '- Rule.' }]);
+  await from(current, { type: 'working-rule-file-done', id: host.sent[0].id, outcome: 'written' });
+  assert.deepEqual(session['working-rule-files-updated'].names, ['Codex CLI']);
+  file.digest = 'two';
+  await current.syncRules();
+  assert.equal(host.sent.at(-1).type, 'working-rule-files');
+  current.stop();
 });

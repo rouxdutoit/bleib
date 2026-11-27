@@ -109,6 +109,15 @@ it('deduplicates, supersedes explicit preferences, and undoes without erasing di
   expect((await daemon.wallet.receipts())[0]!.content).toContain('aisle');
 });
 
+it('saves everyday diet and drink choices quietly and asks first for alcohol and dietary health', async () => {
+  for (const note of ["I'm vegetarian.", 'My favorite drink is oolong tea.', 'I only drink decaf.', 'Ich trinke meinen Kaffee schwarz.']) {
+    expect(await capture(note), note).toMatchObject({ state: 'saved' });
+  }
+  expect(await capture('I don’t drink alcohol')).toMatchObject({ state: 'queued' });
+  expect(await capture('I eat gluten-free')).toMatchObject({ state: 'queued' });
+  expect(await daemon.wallet.entries()).toHaveLength(4);
+});
+
 it('keeps sensitive captures private and limits review reminders to once a week', async () => {
   expect(await capture('I live in Berlin')).toMatchObject({ state: 'queued', count: 1 });
   expect(await ipc({ action: 'review-status', credential })).toMatchObject({ count: 1 });
