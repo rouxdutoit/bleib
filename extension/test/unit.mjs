@@ -1160,6 +1160,7 @@ test('Lock bleib is one browser key, shown as the browser reports it', async () 
   assert.match(background, /if \(command === 'lock'\) void serialize\(lockNow\)/u, 'the key locks from any tab');
   assert.match(background, /contexts: \['action'\]/u, 'Lock bleib is in the toolbar icon menu');
   assert.match(background, /menuItemId === lockMenu\) void serialize\(lockNow\)/u);
+  assert.match(background, /chrome\.contextMenus\.onClicked\.addListener\(lockMenuClicked\)/u);
   assert.match(background, /message\.action === 'lock-now'\) \{\n    await lockNow\(\);/u, 'the popup locks');
 });
 

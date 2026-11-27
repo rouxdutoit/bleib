@@ -152,6 +152,7 @@ async function lockNow() {
 // Lock bleib in the toolbar icon's own menu (right-click), next to Chrome's Pin and Manage Extension. It is greyed out
 // while bleib is locked, as a Mac menu item that does not apply is.
 const lockMenu = 'lock';
+let lockMenuEnabled = false;
 function showLockMenu() {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({ id: lockMenu, title: chrome.i18n.getMessage('lockBleib'), contexts: ['action'], enabled: false },
@@ -159,7 +160,11 @@ function showLockMenu() {
   });
 }
 function updateLockMenu(enabled: boolean) {
+  lockMenuEnabled = enabled;
   chrome.contextMenus.update(lockMenu, { enabled }, () => { void chrome.runtime.lastError; });
+}
+function lockMenuClicked({ menuItemId }: { menuItemId: string | number }) {
+  if (menuItemId === lockMenu) void serialize(lockNow).catch(() => {});
 }
 
 async function createBinding(target: Target, editor: string) {
@@ -755,7 +760,7 @@ chrome.runtime.onStartup.addListener(() => {
   void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
 });
 
-chrome.commands.onCommand.addListener((command, tab) => {
+function keyCommand(command: string, tab?: chrome.tabs.Tab) {
   if (command === 'lock') void serialize(lockNow).catch(() => {});
   if (command !== 'add-details') return;
   void (async () => {
@@ -763,7 +768,11 @@ chrome.commands.onCommand.addListener((command, tab) => {
     if (active?.id === undefined || !active.url || !destination(active.url)) return;
     await chrome.tabs.sendMessage(active.id, { action: 'add-shortcut', href: active.url }, { frameId: 0 });
   })().catch(() => {});
-});
+}
+chrome.commands.onCommand.addListener(keyCommand);
+// Headless Chrome delivers neither browser keys nor the toolbar icon's menu, so fixture builds let the real-Chrome
+// tests press them through the same handlers.
+if (FIXTURE_ORIGIN) Object.assign(globalThis, { bleibBrowserEvents: { command: keyCommand, menu: lockMenuClicked, menuEnabled: () => lockMenuEnabled } });
 
 if (!FIREFOX) chrome.alarms?.onAlarm.addListener(({ name }) => {
   if (isBackupAlarm(name)) queue = queue.then(() => scheduledBackup(vault)).catch(() => {});
@@ -825,9 +834,7 @@ chrome.permissions.onAdded.addListener(({ origins, permissions }) => {
 chrome.idle?.onStateChanged.addListener(state => {
   if (state === 'locked') void serialize(async () => { if ((await vault.lockSettings()).withDevice) await lockNow(); }).catch(() => {});
 });
-chrome.contextMenus.onClicked.addListener(({ menuItemId }) => {
-  if (menuItemId === lockMenu) void serialize(lockNow).catch(() => {});
-});
+chrome.contextMenus.onClicked.addListener(lockMenuClicked);
 chrome.windows.onRemoved.addListener(id => {
   void memoryStorage.get(unlockReturnKey).then(async stored => {
     if ((stored[unlockReturnKey] as UnlockReturn | undefined)?.window === id) await memoryStorage.remove(unlockReturnKey);
