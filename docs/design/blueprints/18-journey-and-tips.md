@@ -13,6 +13,19 @@ Teach each feature at the moment it becomes useful, never up front, with TipKit:
 - **Protection is paced by the background** (decision 12): `needs-protection` and the capture reply's `suggestProtection` allow at most one automatic offer a day across surfaces, and the protect rules only add the one-at-a-time lock. The background's triggers are decision 12's (first import, third saved memory or first private memory), which stand in for “about five memories or three days”.
 - **Private by design.** Events are counts and first times only. The coding signal (`looksLikeCode`) counts code-like drafts; no draft text is stored.
 
+## Anatomy
+
+A tip is TipKit's `TipView` (macOS 27) in bleib yellow, with the yellow-card profile's colours (`--notice-*` in `design.css`):
+
+- **Symbol** (16 px lightbulb) at the leading edge, centred on the title's first line.
+- **Title** in the headline style (13/16, semibold), wrapping under itself.
+- **Message** in the secondary colour (`--notice-secondary`) directly under the title, with no gap beyond the line.
+- **Actions**, when a tip has them, as text buttons in a row below a hairline (`--notice-hairline`), in the action colour (`--notice-action`) at normal weight, never bold, aligned with the title.
+- **Close** at the top trailing edge, centred on the title's first line: the same 18 px circle × as every pill (`.notice-x`), named “Close tip” (“Tipp schließen”).
+- **Insets** 12 px on every side (`--tip-inset`).
+
+The popover variant adds the shadow and the arrow at its control; the inline variant is the same card in place. `test/geometry.mjs` measures each shown tip: symmetric insets, symbol and × on the title's first line, message under the title, a hairline above the actions and plain-weight actions.
+
 ## The journey
 
 | Moment | What bleib does | What the person learns |

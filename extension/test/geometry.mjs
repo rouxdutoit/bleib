@@ -109,6 +109,37 @@ export function geometryIssues(root = document) {
     if (Math.abs(end - top) > tolerance) issues.push(`${name(close)}: the × is ${end.toFixed(2)} px from the pill's end but ${top.toFixed(2)} px from its top`);
   }
 
+  // TipKit's TipView: symmetric insets, the symbol and × on the title's first line, the message straight under the
+  // title, and plain-weight actions after a hairline.
+  for (const tip of all('.guidance-tip').filter(live)) {
+    const style = getComputedStyle(tip);
+    const insets = [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(px);
+    if (Math.max(...insets) - Math.min(...insets) > tolerance) issues.push(`${name(tip)}: tip insets ${insets.join(' / ')} are not symmetric`);
+    const title = tip.querySelector(':scope > h2');
+    const message = tip.querySelector(':scope > p');
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    const first = range.getClientRects()[0];
+    const titleBox = box(title);
+    const lineHeight = px(getComputedStyle(title).lineHeight);
+    const line = { top: titleBox.top, bottom: titleBox.top + lineHeight };
+    if (!first) continue;
+    for (const part of [tip.querySelector(':scope > .symbol'), tip.querySelector(':scope > .tip-dismiss')].filter(Boolean)) {
+      const offset = centre(box(part).top, box(part).bottom) - centre(line.top, line.bottom);
+      if (Math.abs(offset) > tolerance) issues.push(`${name(tip)}: ${part.matches('.symbol') ? 'the symbol' : 'the ×'} is ${offset.toFixed(2)} px off the title's first line`);
+    }
+    if (message && Math.abs(box(message).top - titleBox.bottom) > tolerance) issues.push(`${name(tip)}: the message is ${(box(message).top - titleBox.bottom).toFixed(2)} px below the title`);
+    const row = tip.querySelector(':scope > .tip-actions');
+    if (row) {
+      if (px(getComputedStyle(row).borderTopWidth) <= 0) issues.push(`${name(tip)}: the actions have no hairline above them`);
+      for (const action of row.querySelectorAll('button')) {
+        if (getComputedStyle(action).fontWeight !== '400') issues.push(`${name(action)}: a tip action is not plain weight`);
+      }
+      const bottom = textBox(row);
+      if (bottom && Math.abs(box(tip).bottom - px(style.paddingBottom) - bottom.bottom) > 2) issues.push(`${name(tip)}: the actions do not end at the tip's inset`);
+    }
+  }
+
   // Rows and toolbars: controls side by side share one height, one centre line and one type size.
   const rows = all('.owner-toolbar, .memory-column-toolbar, .nudge-row, .receipt-filters, .actions, .setup-actions, .sheet-actions, .alert-actions, .chat-ask, .row-accessory, .owner-cell')
     .filter(live);
