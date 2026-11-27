@@ -106,6 +106,39 @@ def check_source_archive():
         print(f'Checked source archive: {path}')
 
 
+# Promises the site and listings make that the package itself can prove (see reviews/promises.md).
+NETWORK = re.compile(rb'sendBeacon|WebSocket|XMLHttpRequest|importScripts|new Function\(|[^\w.$]eval\(|EventSource')
+JUSTIFIED = (Path('CHROMEWEBSTORE.md'), Path('store/edge/EDGE-SUBMISSION.md'))
+
+
+def check_promises(browser, archive, manifest):
+    chrome = browser == 'chrome'
+    assert manifest['permissions'] == ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle'] + (['alarms'] if chrome else [])
+    assert manifest['optional_permissions'] == ['nativeMessaging'] + (['clipboardRead'] if chrome else [])
+    assert manifest['incognito'] == 'not_allowed'
+    assert manifest['commands']['add-details']['suggested_key'] == {'default': 'Alt+Shift+U'}
+    policy = manifest['content_security_policy']['extension_pages']
+    assert "connect-src 'self';" in policy and "script-src 'self' 'wasm-unsafe-eval';" in policy, policy
+    assert 'web_accessible_resources' not in manifest
+    assert not any(name.startswith('picker/granite/') or name.endswith('.onnx') for name in archive.namelist()), 'Store builds ship no model'
+    if not chrome:
+        assert 'gecko_android' not in manifest['browser_specific_settings']
+    for name in archive.namelist():
+        if name.endswith('.js'):
+            code = archive.read(name)
+            assert not NETWORK.search(code), f'{name} can reach the network or load remote code'
+            assert code.count(b'fetch(') == code.count(b'fetch(chrome.runtime.getURL('), f'{name} fetches something outside the package'
+    if chrome:
+        entries = manifest['permissions'] + manifest['optional_permissions'] + manifest['host_permissions'] + manifest['optional_host_permissions']
+        optional = set(manifest['optional_permissions'] + manifest['optional_host_permissions'])
+        for document in JUSTIFIED:
+            text = document.read_text()
+            for entry in entries:
+                row = re.search(rf'^\| `{re.escape(entry)}`( \(optional\))? \|', text, re.M)
+                assert row, f'{document} does not justify {entry}'
+                assert bool(row.group(1)) == (entry in optional), f'{document} marks {entry} wrongly as required or optional'
+
+
 def check_archives():
     for browser, label, suffix in ARCHIVES:
         path = archive_path(label, suffix)
@@ -123,6 +156,7 @@ def check_archives():
                     assert not re.search(rb'bleibFixtureOwner|bleibPreviewOwner|http://127\.0\.0\.1|http://localhost:4400', archive.read(name)), name
             manifest = json.loads(archive.read('manifest.json'))
             assert manifest['version'] == VERSION
+            check_promises(browser, archive, manifest)
             assert 'update_url' not in manifest
             for field in ('name', 'short_name', 'description'):
                 assert 'chrome' not in manifest.get(field, '').casefold(), field

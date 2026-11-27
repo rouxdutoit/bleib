@@ -28,9 +28,10 @@ Keep a local memory wallet and let people add relevant details they approve to d
 | `scripting` | Registers draft controls only on a supported site after the user grants access. Removes registration when they revoke access. |
 | `unlimitedStorage` | Lets the encrypted wallet, receipts and local restore data exceed the browser’s ordinary storage quota. |
 | `downloads` | Saves and checks requested backups, recovery kits and exports. After the user starts a provider export, it recognises the matching completed archive. |
+| `idle` | Locks bleib as soon as the device’s screen locks, as the system keychain does. bleib reads only the locked state and never records activity. Separately, bleib locks itself after 15 minutes without use. |
 | `alarms` | Checks whether an enabled encrypted folder backup is due and schedules local connector retries and request expiry. |
 | `nativeMessaging` (optional) | Connects a local AI app only when requested. The app starts with Ask. The native host relays encrypted messages and the browser wallet applies the sharing rules. |
-| `clipboardRead` (optional) | Reads text when the person selects **Paste answer** for an import. bleib releases the permission after that read. |
+| `clipboardRead` (optional) | Reads text when the person selects **Paste answer** for an import. bleib asks once per import checklist and releases the permission when the checklist ends. |
 | `https://chatgpt.com/*` (optional) | Checks user drafts on recognised ChatGPT pages on-device for suggestions, preferences and likely secrets. Inserts approved text and guides user-initiated import and Memory controls. |
 | `https://claude.ai/*` (optional) | Checks user drafts on recognised Claude pages on-device for suggestions, preferences and likely secrets. Inserts approved text and guides user-initiated import and Memory controls. |
 | `https://gemini.google.com/*` (optional) | Checks user drafts on recognised Gemini pages on-device for suggestions, preferences and likely secrets. Inserts approved text and guides user-initiated import and Memory controls. |
