@@ -17,6 +17,15 @@ function labelledDialog(title: string, appearance = '') {
   return { shell, heading };
 }
 
+// A sheet title can carry one small pill, such as Pilot, on its own line (System Settings badges).
+export function titleAccessory(shell: HTMLDialogElement, accessory: HTMLElement) {
+  const heading = shell.querySelector('.sheet-title');
+  if (!heading) return;
+  const row = element('div', '', 'sheet-title-row');
+  heading.replaceWith(row);
+  row.append(heading, accessory);
+}
+
 export function showDialog(stage: HTMLElement, title: string, build: (shell: HTMLDialogElement) => DialogContent, closeLabel: string) {
   const { shell, heading } = labelledDialog(title);
   const body = element('div', '', 'card');

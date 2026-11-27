@@ -117,6 +117,9 @@ async function run(color) {
       await page.locator(`[data-settings-pane="${pane}"] .grouped-list`).first().waitFor();
       await measure(page, 'settings-' + pane, color);
       if (pane === 'ais') {
+        await page.locator('.workspace').evaluate(pane => pane.scrollTo(0, pane.scrollHeight));
+        await measure(page, 'settings-ais-end', color);
+        await page.locator('.workspace').evaluate(pane => pane.scrollTo(0, 0));
         await page.locator('[data-settings-pane="ais"] button').filter({ hasText: 'Claude Code' }).click();
         await page.locator('dialog[open] [data-copy-command]').waitFor();
         await measure(page, 'connect-app', color);

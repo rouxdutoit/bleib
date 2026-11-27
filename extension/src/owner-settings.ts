@@ -15,7 +15,7 @@ import { button, element, link } from './ui/elements';
 import { memorySettingsUrl, memorySteps } from './memory-guide';
 import { dialog, doneAction, kindLabel, type OwnerView } from './owner-controls';
 import { alert, input, switchField } from './ui/forms';
-import { chevron, disclosureRow, formGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { chevron, disclosureRow, formGroup, placeholderGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { deleteEverything } from './owner-memories';
 import { ais } from './owner-sharing';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
@@ -136,15 +136,17 @@ async function chatAccess(view: OwnerView) {
     const result = await ownerMessage({ action: 'consent-withdraw' });
     return result.state === 'consent_required' ? { state: 'owner_ok' } : result;
   }, output, () => { const hint = pair.querySelector('.secondary'); if (hint) hint.textContent = copy.accessOff; });
+  // A row's command is a regular control; the window's one primary belongs to a footer.
+  stop.classList.remove('primary');
   return [formGroup(copy.privacySettings, [[pair, manage]]), siteAccessView(language),
-    ...(allowed ? [formGroup(words(language, 'Turn off access', 'Zugriff ausschalten'), [[textPair(copy.accessOff), stop]])] : []), output];
+    ...(allowed ? [formGroup(words(language, 'Turn off access', 'Zugriff ausschalten'), [[textPair(copy.chatAccess), stop]])] : []), output];
 }
 
 type Defaults = Awaited<ReturnType<typeof sharingDefaults>>;
 
 function defaultsForm(view: OwnerView, defaults: Defaults, title: string) {
   const active = defaults.filter(item => item.active);
-  if (!active.length) return formGroup(title, [[textPair(words(view.language, 'No sharing defaults yet.', 'Du hast noch keine Standards fürs Teilen.')), element('span')]]);
+  if (!active.length) return placeholderGroup(title, words(view.language, 'No sharing defaults yet.', 'Du hast noch keine Standards fürs Teilen.'));
   return formGroup(title, active.map(item => {
     const clear = doneAction(view, words(view.language, 'Remove default', 'Standard entfernen'), view.copy.saved,
       () => ownerCall({ action: 'sharing-default', agent: item.id, kind: item.kind, choice: null }));

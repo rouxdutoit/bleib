@@ -9,7 +9,8 @@ import { ownerCall } from './owner-transport';
 import { bleibCard, cardPills } from './ui/bleib-card';
 import { actions, button, element } from './ui/elements';
 import { alert, field, input, symbolPill } from './ui/forms';
-import { listRows, notification, ownerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { listRows, notification, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { titleAccessory } from './ui/dialog';
 import type { VaultStatus } from './vault-onboarding';
 import { ruleOfferKey, workingRuleAsk, type RuleOffer } from './working-rule-ask';
 
@@ -79,7 +80,7 @@ export async function connectApps(view: OwnerView, paired: PairedApp[]) {
     const control = button('', () => connectApp(view, client, name, paired.find(app => app.mcp && app.name === name)));
     control.setAttribute('aria-haspopup', 'dialog');
     const item = element('li');
-    item.append(rowContent(control, ownerIcon('smart_toy'), textPair(name), status));
+    item.append(rowContent(control, providerIcon(name), textPair(name), status));
     rows.append(item);
   }
 
@@ -120,7 +121,7 @@ function connectApp(view: OwnerView, client: McpClient, name: string, paired?: P
   const browser = appConnectBrowser(FIREFOX, navigator);
   const command = appConnectCommand(client, browser, chrome.runtime.id);
   if (!command) return;
-  dialog(view, name, modal => {
+  const sheet = dialog(view, name, modal => {
     const code = input('', 'password', 80);
     code.required = true;
     code.autocomplete = 'off';
@@ -133,7 +134,7 @@ function connectApp(view: OwnerView, client: McpClient, name: string, paired?: P
     const coding = codingClient.safeParse(client).success;
     const commandSlot = element('div');
     const commandLabel = {
-      badge: 'Pilot', copy: de ? 'Befehl kopieren' : 'Copy command',
+      copy: de ? 'Befehl kopieren' : 'Copy command',
       copied: de ? 'Kopiert' : 'Copied', failed: de ? 'Befehl konnte nicht kopiert werden.' : 'Couldn’t copy the command.',
     };
     const updateCommand = () => commandSlot.replaceChildren(...(!paired || !coding || learn.checked && !paired.mcpRuleHook
@@ -197,6 +198,7 @@ function connectApp(view: OwnerView, client: McpClient, name: string, paired?: P
       primary: confirm,
     };
   });
+  titleAccessory(sheet, symbolPill('Pilot'));
 }
 
 export function appApproval(view: OwnerView, item: Approval, vault?: VaultStatus) {

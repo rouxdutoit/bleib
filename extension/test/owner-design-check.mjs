@@ -91,8 +91,9 @@ export async function checkOwnerDesign(surface) {
     for (const group of find('.grouped-list')) {
       const heading = group.querySelector(':scope > .group-heading');
       const rows = group.querySelector(':scope > .group-rows');
-      if (!heading || !rows || heading.nextElementSibling !== rows ||
-          heading.getBoundingClientRect().bottom > rows.getBoundingClientRect().top ||
+      // A heading is optional (System Settings groups a lone drill-down row without one), but sits above the rows.
+      if (!rows || heading && (heading.nextElementSibling !== rows ||
+          heading.getBoundingClientRect().bottom > rows.getBoundingClientRect().top) ||
           getComputedStyle(group).backgroundColor !== transparent) {
         problem(group, 'section heading must sit above the rounded rows');
         continue;
@@ -115,7 +116,7 @@ export async function checkOwnerDesign(surface) {
         }
         const normalize = text => text.trim().toLocaleLowerCase(document.documentElement.lang);
         const secondary = label.querySelector(':scope > .secondary');
-        if (secondary && secondary.textContent.split('·').some(text => normalize(text) === normalize(heading.textContent))) {
+        if (heading && secondary && secondary.textContent.split('·').some(text => normalize(text) === normalize(heading.textContent))) {
           problem(cell, 'secondary text must not repeat the section heading');
         }
         const start = label.getBoundingClientRect().left;

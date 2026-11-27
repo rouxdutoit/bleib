@@ -32,6 +32,7 @@
   --type-button: var(--weight-medium) .9375rem/1.4 var(--font-ui);
   /* One control size for rows, toolbars, pop-ups and segmented controls (macOS regular, 13 pt). */
   --type-control: var(--weight-medium) .8125rem/1.230769 var(--font-ui);
+  --type-code: var(--weight-regular) .8125rem/1.230769 var(--font-mono);
   --track-large-title: .008em;
   --track-title: -.012em;
   --track-title-2: -.026em;
@@ -1762,3 +1763,14 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .split-view[data-empty] .memory-list-header > .library-tip { padding-inline: var(--window-gutter); }
 .owner .locked-value { display: inline-flex; align-items: center; gap: var(--space-1); }
 .owner .locked-value > .owner-icon { inline-size: var(--compact-glyph); block-size: var(--compact-glyph); }
+/* A command to copy scrolls on one line inside its pill; Copy sits inside, trailing. */
+.copy-pill {
+  display: flex; align-items: center; gap: var(--action-gap); min-inline-size: 0;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); border-radius: var(--capsule); background: var(--fill);
+}
+.copy-pill > code {
+  flex: 1; min-inline-size: 0; white-space: pre; overflow-x: auto; scrollbar-width: none;
+  font: var(--type-code);
+}
+.copy-pill > button { flex: none; }
+.sheet-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--action-gap); }

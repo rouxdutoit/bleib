@@ -3,7 +3,7 @@ import { memoryCategory, type MemoryCategory, type SharingChoice } from '../../w
 import { actions, button, element } from './ui/elements';
 import { alert, field, input, switchField, symbolPill } from './ui/forms';
 import { cardPills, pillRemove } from './ui/bleib-card';
-import { formGroup, lockedValue, ownerIcon, textPair } from './ui/layout';
+import { formGroup, lockedValue, ownerIcon, placeholderGroup, textPair } from './ui/layout';
 import { confirmEditedMemory } from './ui/dialog';
 import { menuButton } from './ui/menu';
 import { dialog, kindLabel, kindPill, kindSymbol, type OwnerView } from './owner-controls';
@@ -79,9 +79,7 @@ export function changeSharing(view: OwnerView, entry: MemoryDetail, agent: strin
 function sharingPanel(view: OwnerView, entry: MemoryDetail, update: Updated) {
   const { language } = view;
   const title = words(language, 'Shared with', 'Geteilt mit');
-  if (!entry.choices.length) return formGroup(title, [[
-    textPair(words(language, 'No AIs connected.', 'Du hast noch keine KI verbunden.')), element('span'),
-  ]]);
+  if (!entry.choices.length) return placeholderGroup(title, words(language, 'No AIs connected.', 'Du hast noch keine KI verbunden.'));
   const label = (choice: SharingChoice) => choice === 'always' ? words(language, 'Always add', 'Immer hinzufügen') :
     words(language, 'Ask each time', 'Jedes Mal fragen');
   return formGroup(title, entry.choices.map(ai => {
@@ -111,7 +109,7 @@ function historyPanel(view: OwnerView, entry: MemoryDetail, receipts: () => Prom
   const rows: [HTMLElement, HTMLElement][] = values.map(([label, value]) => [textPair(label), element('span', value, 'secondary')]);
   for (const receipt of entry.history) rows.push([textPair(receipt.agent), element('span', formatDate(receipt.time, language), 'secondary')]);
   if (entry.history.length) rows.push([textPair(view.copy.receipts), button(words(language, 'View', 'Ansehen'), receipts)]);
-  if (!rows.length) rows.push([textPair(words(language, 'No activity yet.', 'Noch keine Aktivität.')), element('span')]);
+  if (!rows.length) return placeholderGroup(words(language, 'History', 'Verlauf'), words(language, 'No activity yet.', 'Noch keine Aktivität.'));
   return formGroup(words(language, 'History', 'Verlauf'), rows);
 }
 

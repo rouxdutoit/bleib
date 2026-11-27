@@ -2,7 +2,7 @@ import { send } from './messages';
 import { permissionExplanation, providerTextAccess, requestSite } from './provider-consent';
 import { providers, sites, type Site } from './providers';
 import { actions, button, element, quietButton } from './ui/elements';
-import { listRows, ownerIcon, providerIcon, rowContent, rowList, status, textPair } from './ui/layout';
+import { groupFooter, listRows, ownerIcon, providerIcon, rowContent, rowList, status, textPair } from './ui/layout';
 
 async function allow(site: Site) {
   if (!await requestSite(site)) return false;
@@ -85,6 +85,9 @@ export function siteAccessView(language: 'en' | 'de') {
   const result = status();
   const rows = listRows();
   const group = rowList(t('Chat access by site', 'Chat-Zugriff pro Website'), rows);
+  // The explanation is said once for the group; each row shows only its state.
+  group.append(groupFooter(t('Let bleib check your drafts in these AIs on this device.',
+    'Erlaube bleib, deine Entwürfe in diesen KIs auf diesem Gerät zu prüfen.')));
   async function render() {
     const states = await Promise.all(sites.map(site => providerTextAccess(site)));
     rows.replaceChildren(...sites.map((site, index) => {
@@ -98,8 +101,7 @@ export function siteAccessView(language: 'en' | 'de') {
       });
       action.setAttribute('aria-label', name + ' · ' + label);
       const item = element('li');
-      item.append(rowContent(element('div'), providerIcon(name), textPair(name,
-        allowed ? t('Access allowed', 'Zugriff erlaubt') : permissionExplanation(site, language)), action));
+      item.append(rowContent(element('div'), providerIcon(name), textPair(name, allowed ? t('On', 'Ein') : t('Off', 'Aus')), action));
       return item;
     }));
   }

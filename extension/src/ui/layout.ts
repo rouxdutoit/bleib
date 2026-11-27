@@ -4,7 +4,7 @@ import { button, element } from './elements';
 
 const providerIcons: Record<string, string> = {
   chatgpt: 'openai', openai: 'openai', claude: 'claude-color', anthropic: 'claude-color', gemini: 'gemini',
-  'claude desktop': 'claude-color', 'claude code': 'claude-color',
+  'claude desktop': 'claude-color', 'claude code': 'claude-color', 'codex cli': 'openai', 'gemini cli': 'gemini',
 };
 
 export function ownerIcon(symbol: SymbolName) {
@@ -16,7 +16,8 @@ export function ownerIcon(symbol: SymbolName) {
 export function providerIcon(name: string, provider?: string | null) {
   const source = [name, provider].map(value => value?.toLowerCase()).find(value =>
     value && Object.hasOwn(providerIcons, value));
-  if (!source) return ownerIcon('smart_toy');
+  // Apps without a mark of their own get a neutral symbol: a terminal for coding tools, a robot otherwise.
+  if (!source) return ownerIcon(name.toLowerCase() === 'cursor' ? 'terminal' : 'smart_toy');
   const image = element('img', '', 'owner-icon provider-icon');
   image.alt = '';
   image.src = `owner-icons/${providerIcons[source]}.svg`;
@@ -112,6 +113,14 @@ export function placeholderRow(text: string) {
   const cell = element('div', '', 'owner-cell placeholder-row');
   cell.append(element('span', text, 'secondary'));
   return cell;
+}
+
+export function placeholderGroup(title: string, text: string) {
+  const rows = listRows();
+  const item = element('li');
+  item.append(placeholderRow(text));
+  rows.append(item);
+  return rowList(title, rows);
 }
 
 // A group's explanation sits once under its rows, on the row text inset.

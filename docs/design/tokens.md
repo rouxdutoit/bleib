@@ -26,6 +26,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--type-site-foot` | `var(--weight-regular) 13px/18px var(--font-ui)` |
 | `--type-button` | `var(--weight-medium) .9375rem/1.4 var(--font-ui)` |
 | `--type-control` | `var(--weight-medium) .8125rem/1.230769 var(--font-ui)` |
+| `--type-code` | `var(--weight-regular) .8125rem/1.230769 var(--font-mono)` |
 | `--track-large-title` | `.008em` |
 | `--track-title` | `-.012em` |
 | `--track-title-2` | `-.026em` |

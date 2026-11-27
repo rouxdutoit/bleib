@@ -11,7 +11,7 @@ import { kindLabels } from './owner-copy';
 import { dialog, doneAction, kindLabel, kindPill, kindSymbol, paginate,
   type OwnerView, type Page } from './owner-controls';
 import { alert, description, field, input, password, section, select, switchField } from './ui/forms';
-import { ownerIcon, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { chevron, groupFooter, ownerIcon, placeholderRow, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { desktop, ownerCall } from './owner-transport';
 import { providerTextAccess } from './provider-consent';
 import { sites, type Site } from './providers';
@@ -171,26 +171,37 @@ export async function ais(view: OwnerView) {
   const paused = agents.some(ai => ai.browserSite) ? await pausedSites() : new Set<Site>();
   const rows = element('div', '', 'group-rows');
   rows.append(...agents.map(ai => AI(view, ai, ai.browserSite !== undefined && paused.has(ai.browserSite))));
-  if (!agents.length) rows.append(rowContent(element('div'), ownerIcon('smart_toy'), textPair(copy.noAIs)));
+  if (!agents.length) rows.append(placeholderRow(copy.noAIs));
   const connected = rowList(copy.connectedAIs, rows);
+  // What stays private and what an AI may keep is said once, under the AIs it is about.
+  connected.append(groupFooter(copy.alwaysAsk + ' ' + copy.providerMayKeep));
   stage.append(connected);
   if (!desktop) stage.append(await connectApps(view, agents));
   if (!desktop && !FIXTURE_ORIGIN) stage.append(siteAccessView(view.language));
   if (grants.length) {
-    const permission = button(copy.accessDecisions, () => {
+    stage.append(navigationGroup(copy.accessDecisions, 'key', () => {
       dialog(view, copy.accessDecisions, () => grants.map(grant => {
         const name = agents.find(ai => ai.id === grant.agentId)?.name ?? '';
         const output = alert();
         return actions(element('span', name), kindPill(view, grant.kind), doneAction(view, copy.remove, copy.reviewed,
           () => ownerCall({ action: 'revoke', target: grant.id }), output), output);
       }));
-    });
-    stage.append(actions(permission));
+    }));
   }
   await alwaysAdd(view);
   await tools(view);
   await advanced(view, agents);
-  if (stage.isConnected) stage.append(element('p', copy.alwaysAsk, 'secondary'), element('p', copy.providerMayKeep, 'secondary'));
+}
+
+// A drill-down is a row with a chevron in its own group, as in System Settings, never a loose link.
+function navigationGroup(title: string, symbol: Parameters<typeof ownerIcon>[0], open: () => void) {
+  const control = rowContent(button('', open), ownerIcon(symbol), textPair(title), chevron());
+  control.setAttribute('aria-haspopup', 'dialog');
+  const rows = element('div', '', 'group-rows');
+  rows.append(control);
+  const group = element('section', '', 'grouped-list');
+  group.append(rows);
+  return group;
 }
 
 async function alwaysAdd(view: OwnerView) {
@@ -198,10 +209,10 @@ async function alwaysAdd(view: OwnerView) {
   const rows = element('div', '', 'group-rows');
   const more = element('div');
   const group = rowList(copy.alwaysAdd, rows);
-  group.append(element('p', copy.alwaysAddExplain, 'secondary'), more);
+  group.append(groupFooter(copy.alwaysAddExplain), more);
   view.stage.append(group);
   await paginate<Entry>(view, more, offset => ({ action: 'always-add-entries', offset }), entries => {
-    if (!entries.length) rows.append(rowContent(element('div'), ownerIcon('lightbulb'), textPair(copy.alwaysAddEmpty)));
+    if (!entries.length) rows.append(placeholderRow(copy.alwaysAddEmpty));
     for (const entry of entries) {
       const control = input('', 'checkbox');
       control.checked = Boolean(entry.alwaysAdd);
@@ -287,9 +298,9 @@ async function advanced(view: OwnerView, agents: Grants['agents']) {
   const { copy } = view;
   const [list, kinds] = await Promise.all([ownerCall({ action: 'rules' }), ownerCall({ action: 'private-kinds' })]);
   if (!view.report(list) || !view.report(kinds) || !view.stage.isConnected) return;
-  view.stage.append(actions(button(copy.advanced, () => {
+  view.stage.append(navigationGroup(copy.advanced, 'settings', () => {
     dialog(view, copy.advanced, () => [kindSettings(view, kinds.value as Kind[]), ruleSettings(view, list.value as Rule[], agents)]);
-  })));
+  }));
 }
 
 function kindSettings(view: OwnerView, kinds: Kind[]) {
