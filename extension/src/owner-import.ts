@@ -2,7 +2,7 @@ import { recordImported } from './tip-catalog';
 import type { ImportSummary } from '../../wallet/src/provider-import';
 import type { Kind } from '../../wallet/src/domain';
 import { actions, button, element, link } from './ui/elements';
-import { memoryGuide } from './memory-guide';
+import { memoryGuide, memorySettingsUrl } from './memory-guide';
 import { dialog, doneAction, kindPill, paginate, type OwnerView } from './owner-controls';
 import { alert, field, section, select, symbolPill } from './ui/forms';
 import { cardPills, pillRemove } from './ui/bleib-card';
@@ -123,8 +123,18 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
       confirmation.append(notice);
       form.hidden = true;
       finished();
-      finish.append(confirmation, review, memoryGuide(site(), 'unknown', true, view.language, desktop
-        ? async () => { view.report(await ownerMessage({ action: 'memory-settings', site: site() })); } : undefined));
+      // Founder: once the memories are in, switching off that AI's Memory is the next step, one tap away in the footer.
+      // The guide's steps stay in the sheet, and the AI's settings page shows the same guide.
+      const footer = shell.querySelector('.sheet-actions');
+      footer?.querySelector('button')?.classList.replace('primary', 'plain');
+      const name = providers[site()].name;
+      const switchLabel = de ? `Memory in ${name} ausschalten` : `Switch Off Memory in ${name}`;
+      const switchOff = desktop
+        ? button(switchLabel, async () => { view.report(await ownerMessage({ action: 'memory-settings', site: site() })); }, true)
+        : link(switchLabel, memorySettingsUrl(site()), true);
+      switchOff.classList.add('primary');
+      footer?.append(switchOff);
+      finish.append(confirmation, review, memoryGuide(site(), 'unknown', true, view.language, undefined, undefined, true));
       notice.focus();
       if (summary.sensitive) await importReview(view, summary.id, review);
       shell.addEventListener('close', () => void view.reload(), { once: true });

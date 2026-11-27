@@ -9,7 +9,7 @@ const tourKey = 'importTourV1';
 const waitingKey = 'waitingExportsV1';
 const choicesKey = 'importTourChoicesV1';
 const duration = 40 * 60_000;
-type Stage = 'draft' | 'sent' | 'review' | 'memory' | 'settings' | 'example' | 'practice' | 'export';
+type Stage = 'draft' | 'sent' | 'review' | 'settings' | 'example' | 'practice' | 'export';
 type Tour = { site: Site; stage: Stage; tab: number; owner: number; language: 'en' | 'de'; expires: number; example?: string; returning?: boolean; checklist?: boolean; retried?: boolean };
 type Waiting = Partial<Record<Site, { requestedAt: number; arrived?: true }>>;
 
@@ -117,7 +117,7 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
       return tourMove({ site, stage: 'draft', tab, owner: here, language, expires: 0, returning, checklist: message.checklist === true }, 'draft', chat(site));
     }
   }
-  // The import checklist offers to turn off each AI's Memory until bleib has seen it off.
+  // The import checklist offers to switch off each AI's Memory until bleib has seen it off.
   if (action === 'tour-memory-choices' && (owner || panel)) return { state: 'owner_ok', value: (await store.get(choicesKey))[choicesKey] ?? {} };
   if (action === 'tour-memory-off' && !owner && !panel && sender.url) {
     const at = destination(sender.url);
@@ -130,7 +130,12 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
   if (owner) {
     if (here !== tour.owner) return reply('denied');
     if (action === 'tour-owner') return { state: 'owner_ok', value: { site: tour.site, stage: tour.stage } };
-    if (action === 'tour-memory' && tour.stage === 'review') return tourMove(tour, 'memory', chat(tour.site));
+    // Switch Off Memory in the review goes straight to that AI's Memory settings, where the guide waits; Not Now carries on.
+    if (action === 'tour-memory' && tour.stage === 'review') {
+      if (message.later !== true) return tourMove(tour, 'settings', memorySettingsUrl(tour.site));
+      await recordMemoryChoice(tour.site, 'later');
+      return beginExample(tour, tour.example);
+    }
     if (action === 'tour-example-type' && tour.stage === 'review') {
       const example = exampleType(message.example);
       await session.set({ [tourKey]: { ...tour, example } });
@@ -172,9 +177,8 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
     else return reply('stale');
     return reply('owner_ok');
   }
-  if (action === 'tour-settings' && normal && tour.stage === 'memory') return tourMove(tour, 'settings', memorySettingsUrl(tour.site));
   if (action === 'tour-full' && (normal || signIn) && ['draft', 'sent'].includes(tour.stage)) return requestExport(tour.site, tour.owner, tour.language, tour.tab);
-  if (action === 'tour-continue' && (normal && tour.stage === 'memory' || isMemorySettings(at) && tour.stage === 'settings')) {
+  if (action === 'tour-continue' && isMemorySettings(at) && tour.stage === 'settings') {
     await recordMemoryChoice(tour.site, message.off === true ? 'off' : message.off === false ? 'done' : 'later');
     return beginExample(tour, tour.example);
   }

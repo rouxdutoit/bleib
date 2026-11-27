@@ -379,15 +379,14 @@ async function provider(page, locale, site, first) {
   await capture(page, locale, 'ap-review-' + site);
   const save = byName(page, t('Save to bleib', 'In bleib speichern'));
   if (await save.count()) await save.click();
-  const next = byName(page, t('Continue', 'Weiter'));
+  const brand = brands[places.indexOf(site)];
+  const switchOff = t(`Switch Off Memory in ${brand}`, `Memory in ${brand} ausschalten`);
+  const next = byName(page, switchOff);
   await next.waitFor();
-  // A committed save leaves one way forward: Continue, and no Cancel (blueprint 15).
-  assert.deepEqual(await page.getByRole('dialog').locator('.sheet-actions button:visible').allTextContents(), [t('Continue', 'Weiter')]);
+  // A committed save has no Cancel: switching off this AI's Memory is the primary next step, Not Now the other (founder).
+  assert.deepEqual(await page.getByRole('dialog').locator('.sheet-actions button:visible').allTextContents(), [t('Not Now', 'Nicht jetzt'), switchOff]);
   await capture(page, locale, 'ap-saved-' + site);
   await next.click();
-  await byName(ai, t('Turn Off', 'Ausschalten')).waitFor();
-  await capture(ai, locale, 'ap-turn-off-' + site, 'aside > .chat-card', 'providers');
-  await byName(ai, t('Turn Off', 'Ausschalten')).click();
   const memory = ai.getByRole('switch').last();
   await memory.waitFor();
   assert.equal(await memory.getAttribute('aria-checked'), 'true');
@@ -633,7 +632,6 @@ async function firefoxTour() {
     await audit();
     await ai.locator('#provider-send').click();
     await review.click();
-    await byName(ai, 'Turn Off').click();
     const toggle = ai.getByRole('switch').last();
     await toggle.waitFor();
     assert.equal(await toggle.getAttribute('aria-checked'), 'true');

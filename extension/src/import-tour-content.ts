@@ -156,11 +156,6 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
         t('bleib wrote this for you. Press Send.', 'bleib hat das für dich geschrieben. Drück auf Senden.'),
         element('p', t('Copy the answer when it’s ready, then come back to your bleib.', 'Kopiere die Antwort, sobald sie fertig ist, und komm dann zurück zu deinem bleib.')),
         actions(review));
-    } else if (current.stage === 'memory') {
-      const notice = chatPanel(t(`Your memories are in your bleib. Turn off ${name}’s Memory?`, `Deine Erinnerungen sind in deinem bleib. Memory in ${name} ausschalten?`),
-        element('p', t(`Saved memories stay in ${name} until you remove them in its settings.`, `Gespeicherte Erinnerungen bleiben in ${name}, bis du sie dort in den Einstellungen entfernst.`)),
-        actions(button(t('Turn Off', 'Ausschalten'), async () => { await sendTour('settings'); }, true)));
-      show(notice, async () => { await sendTour('continue'); }, t('Not Now', 'Nicht jetzt'));
     } else if (current.stage === 'practice' && !completedPractice) {
       card(t('Now try it: ask anything.', 'Probier es aus: Frag, was du möchtest.'),
         element('p', t('bleib can bring the way you like answers to your other AIs, too.', 'bleib kann deine Antwortvorlieben auch zu deinen anderen KIs mitnehmen.')),

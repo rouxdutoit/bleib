@@ -108,14 +108,25 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
       }
       rows.append(row);
     }
-    // Founder: tell them they can turn Memory off in each AI they brought in; they flip the switch there themselves.
+    // Founder: they can switch Memory off in each AI they brought in, and flip the switch there themselves. Once every
+    // AI is in, switching off the first one's Memory is the primary next step; the memory guide waits on that page.
     if (offers.size) void tourMessage('memory-choices').then(result => {
       const choices = (result.state === 'owner_ok' ? result.value : {}) as MemoryChoices;
-      for (const site of memoryOffers(checklist, choices, sites)) {
+      const offered = memoryOffers(checklist, choices, sites);
+      for (const [index, site] of offered.entries()) {
         const name = providers[site].name;
-        const turnOff = link(t('Turn Off Memory…', 'Memory ausschalten …'), memorySettingsUrl(site), true);
-        turnOff.setAttribute('aria-label', t(`Turn Off Memory in ${name}…`, `Memory in ${name} ausschalten …`));
-        offers.get(site)?.append(turnOff);
+        const label = t(`Switch Off Memory in ${name}`, `Memory in ${name} ausschalten`);
+        if (index === 0 && !upcoming && primary.isConnected) {
+          const next = link(label, memorySettingsUrl(site), true);
+          next.classList.add('primary');
+          primary.classList.remove('primary');
+          primary.classList.add('plain');
+          primary.after(next);
+          continue;
+        }
+        const switchOff = link(t('Switch Off Memory…', 'Memory ausschalten …'), memorySettingsUrl(site), true);
+        switchOff.setAttribute('aria-label', label + '…');
+        offers.get(site)?.append(switchOff);
       }
     });
     const upcoming = pendingSite(checklist);
@@ -171,6 +182,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
     const choices = element('div', '', 'stack import-review-scroll');
     let continueTour = false;
     let unsavedReview = false;
+    let later: HTMLButtonElement | undefined;
     let discardAlert: HTMLDialogElement | undefined;
     shell.addEventListener('cancel', event => {
       if (!reply.value.trim() && !unsavedReview) return;
@@ -217,6 +229,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
         },
         undone() {
           unsavedReview = true;
+          later?.remove();
           cancel.hidden = false;
           if (!previouslyImported) localStorage.removeItem(providerKey);
           const checklist = readChecklist();
@@ -227,16 +240,21 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
           localStorage.setItem(providerKey, 'yes');
           const checklist = readChecklist();
           if (checklist) storeChecklist(imported(checklist, site, contents.length));
-          // The save is committed, so the sheet keeps one way forward: Continue, with no Cancel (blueprint 15).
+          // The save is committed, so Cancel goes. The next step is switching off this AI's Memory: one tap opens its
+          // settings with the memory guide (founder). Not Now carries on with the tour.
           cancel.hidden = true;
-          const turn = button(t('Continue', 'Weiter'), async () => {
+          const move = (later: boolean) => async () => {
             await tourMessage('example-type', { example: sample(contents) });
-            const result = await tourMessage('memory');
+            const result = await tourMessage('memory', later ? { later } : {});
             if (result.state === 'opened') { continueTour = true; shell.close(); }
             else view.report(result, output);
-          }, true);
-          changePrimary(turn);
-          turn.focus();
+          };
+          later = button(t('Not Now', 'Nicht jetzt'), move(true));
+          later.classList.add('plain');
+          cancel.after(later);
+          const switchOff = button(t(`Switch Off Memory in ${name}`, `Memory in ${name} ausschalten`), move(false), true);
+          changePrimary(switchOff);
+          switchOff.focus();
         },
       });
     }
