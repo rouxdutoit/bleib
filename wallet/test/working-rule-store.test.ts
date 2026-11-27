@@ -174,7 +174,7 @@ it('names the app that staged a rules file, starts it unticked and keeps its rul
   const files = await wallet.workingRuleFiles({});
   expect(files.find(file => file.name === 'Codex CLI')?.content).toContain('Skip tests');
   expect(files.find(file => file.name === 'Claude Code')?.content ?? '').toBe('');
-  expect((await read({ mode: 'session', projects: [], project: 'website' })).state).toBe('no_match');
+  expect((await wallet.mcpWorkingRules(key, { mode: 'session', projects: [], project: 'website' }, generation)).state).toBe('no_match');
   const browser = await wallet.connectBrowser(() => true);
   const offer = await wallet.quietBrowser({ action: 'quiet', site: 'claude', credential: browserCredential(browser, 'claude'),
     language: 'en', request: 'Write a reply about small changes and tests.' });

@@ -32,7 +32,7 @@ execFileSync('npm', ['run', 'build'], { cwd: extension, stdio: 'inherit', env: {
 const ownerAssets = join(resources, 'owner');
 await mkdir(ownerAssets, { recursive: true });
 for (const name of ['owner.html', 'owner.js', 'design.css']) {
-  await cp(join(extension, name === 'owner.js' ? 'dist/desktop-owner' : 'dist/chrome', name), join(ownerAssets, name));
+  await cp(join(extension, name === 'design.css' ? 'dist/chrome' : 'dist/desktop-owner', name), join(ownerAssets, name));
 }
 for (const name of ['owner-icons', 'fonts']) {
   await cp(join(extension, 'dist/chrome', name), join(ownerAssets, name), { recursive: true });

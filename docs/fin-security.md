@@ -43,3 +43,17 @@ Existing pilot passkeys can still unlock under the extension RP. The move requir
 Creating your bleib opens the wallet. Before saving both files, memories live only on this device unless an encrypted backup has been saved independently. Losing the passkey or forgetting the passphrase before saving the recovery kit can mean starting over. The kit can open the existing wallet if its browser storage remains. Recovering from lost browser storage also requires an encrypted backup.
 
 Offer Protect your bleib after the first import, third saved memory or first private memory, whichever comes first. Settings → Backup and recovery is always available. The popup can remind once per week. A shared one-day limit keeps automatic offers from stacking. The sheet keeps the existing verified folder backup or Save As flow. Confirm the recovery kit download by ID, same extension Blob URL, owner document, wallet generation and a short-lived ticket. The backup download cannot confirm the kit.
+
+## APPLY · Idle lock and unlocking from chat
+
+The browser wallet now locks after 15 minutes without use instead of 15 minutes after unlock. Only trusted keyboard or pointer input on a bleib surface counts as use: the owner window, the toolbar popup, bleib's own controls in a chat, and typing in the message box of an AI the person has allowed. Each surface reports at most twice a minute. Polling, timers, background sync and scripts on a provider page can't create trusted events, so they never extend the session. The deadline lives in session storage, which the browser clears when it quits, and the wallet core never outlives it. bleib also locks as soon as the operating system reports the screen locked (`idle` permission, which shows no install warning).
+
+When an ask finds bleib locked, its card offers **Unlock**. That opens a small bleib unlock window with the usual passkey or passphrase proof. The chat page never sees a proof or a secret. After unlocking, bleib closes the window, returns to the same chat tab and runs the ask again for the draft that is still in the message box. Nothing is inserted until the person chooses Add, as before.
+
+Residual risk: someone who uses the unlocked browser within 15 minutes can still reach the wallet, as before. Turning on the device lock closes that gap.
+
+## APPLY · Rules from connected apps
+
+A rules file or a repeated-prompt offer from a connected app names that app in Review and in the card. Rows start unticked. Saved rows carry the app's ID and reach only that app's session rules and local file. They never reach chat AIs or other tools until the person edits them. An app's own sighting proves no repetition, because it chooses its session identifier. An offer needs either a sighting the person typed in the browser or a second app sighting at least 10 minutes after the first. Unsigned packs say Unsigned instead of Team.
+
+SEC-02 is still open: the apex `bleib.dev` RP lets any bleib.dev origin, or an extension with bleib.dev access, ask for the wallet's PRF after one ordinary prompt if it also holds a copy of the profile's stored PRF input. The PRF input isn't secret against profile theft. Move new credentials to a dedicated `keys.bleib.dev` RP and send `Permissions-Policy: publickey-credentials-get=(), publickey-credentials-create=()` from the website. Both need the founder's decision on the RP (founder test item 1).

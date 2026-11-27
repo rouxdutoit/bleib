@@ -13,7 +13,9 @@ const icons = Object.fromEntries(sizes.map(size => [size, `icons/${size}.png`]))
 const favicon = '<link rel="icon" href="icons/32.png" sizes="32x32">';
 const csp = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const policy = csp.replace("script-src 'self';", "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self';");
+// Extension pages take their policy from the manifest; only the desktop owner, which has no manifest, carries a meta policy.
 const metaPolicy = policy.replace("; frame-ancestors 'none'", "");
+const ownerPage = meta => `<!doctype html><html lang="en"><head><meta charset="utf-8">${meta ? `<meta http-equiv="Content-Security-Policy" content="${metaPolicy}">` : ''}<meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>\n`;
 const granite = release || process.env.BLEIB_DESKTOP_OWNER || process.env.BLEIB_PREVIEW === '1' ||
   process.env.BLEIB_FIXTURE_SUITE === 'firefox' ? undefined : await graniteBundle();
 const modelDefines = model => ({
@@ -33,7 +35,7 @@ async function browser(target, folder, fixtureOrigin = '') {
     manifest_version: 3, name: 'bleib', version,
     default_locale: 'en',
     description: '__MSG_extensionDescription__',
-    permissions: ['storage', 'scripting', 'unlimitedStorage', 'downloads', ...(target === 'chrome' ? ['alarms'] : [])],
+    permissions: ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', ...(target === 'chrome' ? ['alarms'] : [])],
     ...(fixtureOrigin ? { host_permissions: process.env.BLEIB_TEST_PASSKEY_RP === '1' ? [...matches, installationSite] : matches } : {}),
     optional_host_permissions: fixtureOrigin ? [installationSite] : [...matches, installationSite],
     optional_permissions: ['nativeMessaging', ...(target === 'chrome' ? ['clipboardRead'] : [])],
@@ -79,8 +81,7 @@ async function browser(target, folder, fixtureOrigin = '') {
     cp('assets/fonts', `${outdir}/fonts`, { recursive: true }),
     cp('src/ui/design.css', `${outdir}/design.css`),
     cp('src/owner-icons', `${outdir}/owner-icons`, { recursive: true }),
-    writeFile(`${outdir}/owner.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${metaPolicy}"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="owner.js"></script></head><body class="owner"><main id="app"></main></body></html>
-`),
+    writeFile(`${outdir}/owner.html`, ownerPage(false)),
     ...(gallery ? [writeFile(`${outdir}/ui-gallery.html`, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>bleib</title>${favicon}<link rel="stylesheet" href="design.css"><script defer src="ui/gallery.js"></script></head><body class="owner"><main id="app"></main></body></html>\n`)] : []),
     ...sizes.map(size => cp(`assets/${size}.png`, `${outdir}/icons/${size}.png`)),
     ...['popup', 'options', 'fill'].map(surface => writeFile(`${outdir}/${surface}.html`,
@@ -93,8 +94,9 @@ if (release) {
 } else if (process.env.BLEIB_DESKTOP_OWNER) {
   const owner = 'dist/desktop-owner';
   await mkdir(owner, { recursive: true });
-  await Promise.all(['owner.html', 'design.css', 'fonts', 'owner-icons', 'icons'].map(name =>
+  await Promise.all(['design.css', 'fonts', 'owner-icons', 'icons'].map(name =>
     cp(`dist/chrome/${name}`, `${owner}/${name}`, { recursive: true })));
+  await writeFile(`${owner}/owner.html`, ownerPage(true));
   await build({
     entryPoints: ['src/owner.ts'], bundle: true, minifySyntax: true, format: 'iife', target: 'es2022',
     loader: { '.svg': 'text' },

@@ -1,3 +1,4 @@
+import { watchActivity } from './vault-activity';
 import { appAskAction, watchAppRequests } from './mcp-view';
 import { primeVault } from './vault-db';
 import { setModelHostUnlocked } from './model-host';
@@ -343,6 +344,7 @@ async function start() {
   unlocked = status.state === 'owner_ok' && (status.value as { unlocked: boolean })?.unlocked === true;
   await render();
   if (!desktop) {
+    watchActivity(document, () => ownerMessage({ action: 'vault-activity' }));
     watchAppRequests(() => { void refreshAppAsk?.(); });
     const tells = chatTells(language() === 'de' ? 'bleib-Mitteilungen' : 'bleib notifications', new AbortController().signal, () => {});
     document.body.append(tells.region);

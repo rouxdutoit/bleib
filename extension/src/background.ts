@@ -80,11 +80,60 @@ async function walletRequest(request: Record<string, unknown>, target: Target): 
   return runBrowserCore(wallet, parsed.data);
 }
 
+// One bleib window, as with Passwords: bring an open owner tab forward instead of adding another.
+async function ownerTab() {
+  if (!chrome.runtime.getContexts) return;
+  const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.TAB] }).catch(() => []);
+  return contexts.find(context => context.tabId >= 0 && context.documentUrl?.split('#')[0] === chrome.runtime.getURL('owner.html') &&
+    !context.incognito);
+}
+
 async function openWallet(section = '', id?: string) {
   if (id && (!identifier.test(id) || !['approvals', 'receipt'].includes(section))) return reply('invalid');
-  await chrome.tabs.create({ url: chrome.runtime.getURL('owner.html' +
-    (section ? `#${section}${id ? '/' + id : ''}` : '')) });
+  const url = chrome.runtime.getURL('owner.html' + (section ? `#${section}${id ? '/' + id : ''}` : ''));
+  const open = await ownerTab();
+  if (!open) {
+    await chrome.tabs.create({ url });
+    return reply('opened');
+  }
+  await chrome.tabs.update(open.tabId, { active: true, ...(open.documentUrl !== url && { url }) });
+  await chrome.windows.update(open.windowId, { focused: true }).catch(() => {});
   return reply('opened');
+}
+
+// Unlock from chat opens a small unlock window, then returns to the chat so its ask runs again.
+const unlockReturnKey = 'unlockReturn';
+type UnlockReturn = { tab: number; window?: number };
+
+async function unlockFromChat(target: Target) {
+  if (await vault.ready()) return reply('ready');
+  const saved = (await memoryStorage.get(unlockReturnKey))[unlockReturnKey] as UnlockReturn | undefined;
+  const existing = saved?.window !== undefined && await chrome.windows.get(saved.window).catch(() => undefined);
+  if (existing && existing.id !== undefined) {
+    await memoryStorage.set({ [unlockReturnKey]: { tab: target.tab, window: existing.id } satisfies UnlockReturn });
+    await chrome.windows.update(existing.id, { focused: true });
+    return reply('opened');
+  }
+  const created = await chrome.windows.create({ url: chrome.runtime.getURL('owner.html#unlock'), type: 'popup', width: 480, height: 600 });
+  await memoryStorage.set({ [unlockReturnKey]: { tab: target.tab, window: created?.id } satisfies UnlockReturn });
+  return reply('opened');
+}
+
+async function returnAfterUnlock() {
+  const saved = (await memoryStorage.get(unlockReturnKey))[unlockReturnKey] as UnlockReturn | undefined;
+  if (!saved || !await vault.ready()) return;
+  await memoryStorage.remove(unlockReturnKey);
+  if (saved.window !== undefined) await chrome.windows.remove(saved.window).catch(() => {});
+  const tab = await chrome.tabs.get(saved.tab).catch(() => undefined);
+  if (!tab?.id) return;
+  await chrome.tabs.update(tab.id, { active: true });
+  await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  void chrome.tabs.sendMessage(tab.id, { action: 'vault-unlocked' }, { frameId: 0 }).catch(() => {});
+}
+
+async function lockNow() {
+  invalidateReleases();
+  await owner.handle({ action: 'owner', command: { action: 'lock' } }, 'system');
 }
 
 async function createBinding(target: Target, editor: string) {
@@ -278,6 +327,8 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       return typeof message.id === 'string' && [...tickets.values()].some(item => item.approval === message.id && item.key === targetKey(target))
         ? openWallet('approvals', message.id) : reply('invalid');
     case 'wallet': return openWallet();
+    case 'unlock-from-chat': return await activeChat(target, 'chat-check') ? unlockFromChat(target) : reply('changed');
+    case 'vault-activity': return reply(await vault.touch() ? 'ready' : 'locked');
     case 'protect-wallet': return await activeChat(target, 'chat-check') ? openWallet('protect') : reply('denied');
     case 'activity': return openWallet('receipts');
     case 'suggestions': return openWallet('review');
@@ -390,7 +441,7 @@ async function settings(message: Record<string, unknown>, options: boolean): Pro
       return { state: 'ready', value: { unlocked: Boolean(await vault.ready()) } };
     }
     case 'review-status': return (await vault.ready())?.browserOverview() ?? reply('locked');
-    case 'import-start': return openWallet('review');
+    case 'import-start': return openWallet('bring');
     case 'status': return reply((await vault.ready()) ? 'ready' : 'locked');
     case 'wallet': return openWallet();
     case 'access': return openWallet('ais');
@@ -470,6 +521,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if ((panel || ownerTab) && message.action === 'consent-status') {
     return reply(await syncProviderScripts() ? 'consent_granted' : 'consent_required');
   }
+  if ((ownerTab || panel && !options) && message.action === 'vault-activity') return reply(await vault.touch() ? 'ready' : 'locked');
   if ((panel || ownerTab) && message.action === 'mcp-pending') return { state: 'ready', value: await mcp.pending() };
   if (panel && !options && message.action === 'working-rule-pending') {
     return { state: 'ready', value: await (await vault.ready())?.pendingRuleOffer() };
@@ -642,6 +694,7 @@ if (!FIREFOX) chrome.alarms?.onAlarm.addListener(({ name }) => {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'session' && changes.vaultUnlock?.newValue && !changes.vaultUnlock.oldValue) {
     void serialize(() => mcp.syncRules(true)).catch(() => {});
+    void serialize(returnAfterUnlock).catch(() => {});
   }
   if (area === 'session' && changes.vaultUnlock?.oldValue && !changes.vaultUnlock.newValue) {
     composerReleases.invalidate();
@@ -676,6 +729,16 @@ chrome.permissions.onAdded.addListener(({ origins, permissions }) => {
     const pending = (await memoryStorage.get(popupSiteKey))[popupSiteKey] as PendingSiteRequest | undefined;
     if (pending && sites.includes(pending.site) && origins?.includes(sitePattern(pending.site))) await openRequestedSite(pending.site);
     await providerPermissionsChanged();
+  }).catch(() => {});
+});
+
+// Lock with the device, as the keychain does when the screen locks.
+chrome.idle?.onStateChanged.addListener(state => {
+  if (state === 'locked') void serialize(lockNow).catch(() => {});
+});
+chrome.windows.onRemoved.addListener(id => {
+  void memoryStorage.get(unlockReturnKey).then(async stored => {
+    if ((stored[unlockReturnKey] as UnlockReturn | undefined)?.window === id) await memoryStorage.remove(unlockReturnKey);
   }).catch(() => {});
 });
 

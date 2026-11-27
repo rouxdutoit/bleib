@@ -42,7 +42,8 @@ function start() {
 }
 
 async function localWallet(locale, target) {
-  ownerTab = target ?? await pageAt(base + '/owner.html');
+  // The query keeps this helper tab apart from the owner tab bleib brings forward.
+  ownerTab = target ?? await pageAt(base + '/owner.html?harness');
   const request = message => ownerTab.evaluate(message => window.bleibFixtureOwner(message), message);
   owner = async command => {
     const response = await request({ action: 'owner', command });
@@ -106,6 +107,7 @@ async function launch(locale) {
   const profile = join(temp, locale);
   context = await chromium.launchPersistentContext(profile, {
     headless: true, channel: 'chromium', locale, reducedMotion: 'reduce',
+    ...(process.env.BLEIB_CHROMIUM && { executablePath: process.env.BLEIB_CHROMIUM }),
     args: [`--disable-extensions-except=${unpacked}`, `--load-extension=${unpacked}`],
   });
   context.setDefaultTimeout(8000);
@@ -240,9 +242,22 @@ async function pageAt(address) {
   await page.goto(address);
   return page;
 }
+// bleib brings an open owner tab forward instead of opening another, so accept either.
 const clickNew = async (page, action) => {
   await page.bringToFront();
-  const [next] = await Promise.all([context.waitForEvent('page', { timeout: 8000 }), action()]);
+  const known = new Map(context.pages().map(item => [item, item.url()]));
+  const created = context.waitForEvent('page', { timeout: 8000 }).catch(() => undefined);
+  await action();
+  const reused = (async () => {
+    for (let waited = 0; waited < 8000; waited += 50) {
+      const owners = [...known].filter(([item]) => !item.isClosed() && item !== ownerTab && /\/owner\.html(?:#|$)/u.test(item.url()));
+      const moved = owners.find(([item, address]) => item.url() !== address);
+      if (moved || waited >= 1500 && owners.length) return (moved ?? owners[0])[0];
+      await setTimeout(50);
+    }
+  })();
+  const next = await Promise.race([created, reused]);
+  assert.ok(next, 'bleib opened or brought forward a page');
   await next.waitForLoadState();
   return next;
 };
@@ -698,6 +713,30 @@ async function automaticAndShortcut(t, locale) {
   assert.equal((await daemon.wallet.grants()).agents.find(item => item.browserSite === 'claude').automatic, false);
   await shortcut.close();
   flows += 4;
+}
+
+// A locked bleib unlocks from the ask in a small window, returns to the chat and asks again for the same draft.
+async function unlockInChat(t) {
+  await daemon.wallet.lock();
+  const chat = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
+  const draft = 'Plan a weekend in Lisbon';
+  const editor = chat.getByRole('textbox', { name: 'Message' });
+  await editor.pressSequentially(draft);
+  const unlock = chat.getByRole('button', { name: t.owner.unlock, exact: true });
+  await unlock.waitFor();
+  const opened = context.waitForEvent('page');
+  await unlock.click();
+  const sheet = await opened;
+  assert.match(sheet.url(), /\/owner\.html#unlock$/u);
+  await sheet.getByLabel(t.owner.pass, { exact: true }).first().fill(passphrase);
+  const closed = sheet.waitForEvent('close');
+  await sheet.getByRole('button', { name: t.owner.unlock, exact: true }).press('Enter');
+  await closed;
+  await addAction(chat, t).or(chat.locator('.chat-tells .pill-remove')).first().waitFor();
+  assert.ok((await editor.innerText()).endsWith(draft));
+  assert.equal((await daemon.wallet.ownerStatus()).unlocked, true);
+  await chat.close();
+  flows++;
 }
 
 async function failedReceipt(t) {
@@ -1548,6 +1587,7 @@ try {
       const seat = await capture(t, locale === 'en-US' ? 'I prefer aisle seats' : 'Ich bevorzuge einen Gangplatz', locale === 'en-US' ? 'Aisle seat' : 'Gangplatz');
       await seat.close();
       await automaticAndShortcut(t, locale);
+      await unlockInChat(t);
       await fill(t, 'gemini', 360, 'dark');
       await context.close();
       context = undefined;
@@ -1591,6 +1631,7 @@ try {
     await providerDesignMatrix(t, locale);
     console.log(`Chromium ${locale} first-share Automatic and shortcut`);
     await automaticAndShortcut(t, locale);
+    await unlockInChat(t);
     for (const [width, color] of [[360, 'light'], [360, 'dark'], [1280, 'light'], [1280, 'dark']]) {
       console.log(`Chromium ${locale} ${width}px ${color}`);
       await axe(options, 'options', width, color);

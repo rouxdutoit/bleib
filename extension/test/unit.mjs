@@ -246,7 +246,7 @@ test('production manifests scope the AI site grants and the optional passkey hos
     assert.equal(manifest.update_url, undefined);
     assert.equal(manifest.host_permissions, undefined);
     assert.deepEqual(manifest.optional_host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://bleib.dev/*']);
-    assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', ...(browser === 'chrome' ? ['alarms'] : [])]);
+    assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', ...(browser === 'chrome' ? ['alarms'] : [])]);
     assert.equal(manifest.description, '__MSG_extensionDescription__');
     assert.deepEqual(manifest.optional_permissions, ['nativeMessaging', ...(browser === 'chrome' ? ['clipboardRead'] : [])]);
     assert.equal(manifest.content_scripts, undefined);
@@ -411,6 +411,7 @@ test('packages a dedicated owner document with only local assets for both browse
     const root = new URL(`../dist/${browser}/`, import.meta.url);
     const page = await readFile(new URL('owner.html', root), 'utf8');
     assert.doesNotMatch(page, /frame-ancestors/iu);
+    assert.doesNotMatch(page, /http-equiv/iu, 'the manifest carries the page policy');
     assert.match(page, /<script defer src="owner\.js"><\/script>/);
     assert.match(page, /href="design\.css"/);
     assert.doesNotMatch(page, /(?:src|href)="https?:/);
@@ -1057,4 +1058,19 @@ test('app connection commands use the selected app and this browser ID', async (
   assert.equal(appConnectCommand('cursor', 'chrome', 'bleib@bleib.dev'), undefined);
   assert.equal(appConnectCommand('cursor', 'edge', ''), undefined);
   assert.equal(appConnectCommand('cursor', 'firefox', 'another@extension.test'), undefined);
+});
+
+test('only trusted input on a bleib surface keeps the wallet open, at most twice a minute', async () => {
+  const { activityReporter, activityInterval } = await ts('vault-activity');
+  let reports = 0;
+  const note = activityReporter(async () => { reports++; });
+  note({ isTrusted: false });
+  assert.equal(reports, 0);
+  note({ isTrusted: true });
+  note({ isTrusted: true });
+  assert.equal(reports, 1);
+  assert.equal(activityInterval, 30_000);
+  const source = await readFile(new URL('../src/background.ts', import.meta.url), 'utf8');
+  assert.match(source, /state === 'locked'\) void serialize\(lockNow\)/u, 'bleib locks when the device locks');
+  assert.match(await readFile(new URL('../build.mjs', import.meta.url), 'utf8'), /'downloads', 'idle'/u);
 });

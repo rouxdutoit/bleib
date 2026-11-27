@@ -14,9 +14,13 @@ import { passkeyRp } from './passkey-rp';
 
 type Session = { id: string; identity: string; expires: number; generation: string; viaRecovery?: boolean };
 const sessionKey = 'vaultUnlock';
+// The moving idle deadline has its own key, so pages that watch unlock and lock never see ordinary use.
+const idleKey = 'vaultIdle';
+type IdleDeadline = { generation: string; expires: number };
 const throttleKey = 'vaultProofThrottle';
 const markersKey = 'vaultRecovery';
-const life = 15 * 60_000;
+// bleib locks after 15 minutes without real use, when the device locks, or when the browser quits.
+export const idleLife = 15 * 60_000;
 const kitKey = /^Recovery key: (AGE-SECRET-KEY-1[A-Z0-9]{58})\r?$/mu;
 export const recoveryIdentity = (kit: unknown) => typeof kit === 'string' && kit.length <= 8192 ? kitKey.exec(kit)?.[1] : undefined;
 
@@ -38,12 +42,12 @@ export class BrowserVault {
     unlock: async () => { throw new UserError('proof_failed'); },
     verify: async passphrase => { await this.provePassphrase(passphrase); },
     recoveryKit: async () => { throw new UserError('unavailable'); },
-  }, { idleMs: life, absoluteMs: life, picker: this.picker, acknowledgeBrowserWrites: true, kindScopedBrowserAutomatic: true, onLock: () => {
+  }, { idleMs: idleLife, absoluteMs: idleLife, picker: this.picker, acknowledgeBrowserWrites: true, kindScopedBrowserAutomatic: true, onLock: () => {
     if (!this.active) return;
     closeModels();
     this.picker.release();
     this.active = undefined;
-    void Promise.all([memoryStorage.remove(sessionKey), this.passkeys.clear()]).catch(() => {});
+    void Promise.all([memoryStorage.remove([sessionKey, idleKey]), this.passkeys.clear()]).catch(() => {});
   } });
 
   async recovery() {
@@ -66,7 +70,7 @@ export class BrowserVault {
       passkey: passkey && { id: passkey.id, rpId: passkey.rpId, evaluation: passkey.evaluation, algorithm: passkey.algorithm, publicKey: passkey.publicKey } };
   }
 
-  private async activate(id: string, identity: string, expires = Date.now() + life, generation?: string, viaRecovery = false) {
+  private async activate(id: string, identity: string, expires = Date.now() + idleLife, generation?: string, viaRecovery = false) {
     // Resuming after a worker restart preserves the generation and its outstanding proof.
     if (generation === undefined) await this.lock();
     else await this.closeSession();
@@ -83,6 +87,17 @@ export class BrowserVault {
       throw error;
     }
     return this.wallet;
+  }
+
+  // Moves the idle deadline after trusted input on a bleib surface.
+  async touch() {
+    if (!await this.ready() || !this.active) return false;
+    const expires = Date.now() + idleLife;
+    if (expires - this.active.expires < 1000) return true;
+    this.active = { ...this.active, expires };
+    await memoryStorage.set({ [idleKey]: { generation: this.active.generation, expires } satisfies IdleDeadline });
+    await this.wallet.extend(expires);
+    return true;
   }
 
   activeNow() {
@@ -105,8 +120,11 @@ export class BrowserVault {
       await this.lock();
       throw new UserError('storage_lost');
     }
-    const saved = (await memoryStorage.get(sessionKey))[sessionKey] as Session | undefined;
-    if (!saved) return;
+    const stored = await memoryStorage.get([sessionKey, idleKey]);
+    const session = stored[sessionKey] as Session | undefined;
+    if (!session) return;
+    const idle = stored[idleKey] as IdleDeadline | undefined;
+    const saved = idle?.generation === session.generation ? { ...session, expires: Math.max(session.expires, idle.expires) } : session;
     if (saved.expires <= Date.now()) {
       await this.lock();
       return;
@@ -123,7 +141,7 @@ export class BrowserVault {
     this.active = undefined;
     closeModels();
     this.picker.release();
-    await memoryStorage.remove(sessionKey);
+    await memoryStorage.remove([sessionKey, idleKey]);
     await this.wallet.lock();
   }
 

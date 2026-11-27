@@ -1,3 +1,4 @@
+import { watchActivity } from './vault-activity';
 import { PreviewSession } from './preview-session';
 import { consentKey } from './provider-consent';
 import { appRequestCard, watchAppRequests } from './mcp-view';
@@ -352,6 +353,7 @@ async function openPanel() {
 
 void openPanel();
 if (document.body.classList.contains('popup')) watchAppRequests(() => { void refreshAppRequest?.(); });
+if (document.body.classList.contains('popup')) watchActivity(document, () => send({ action: 'vault-activity' }));
 if (document.body.classList.contains('popup')) chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'session' && changes.vaultUnlock?.oldValue && !changes.vaultUnlock.newValue) void popup(true, false);
 });

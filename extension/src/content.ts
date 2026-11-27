@@ -23,6 +23,7 @@ import { importTourContent, insertTourDraft } from './import-tour-content';
 import { destination, providers, surface } from './providers';
 import { ruleCandidate } from '../../wallet/src/rule-learning';
 import { workingRuleAsk, type RuleOffer } from './working-rule-ask';
+import { activityReporter } from './vault-activity';
 
 type Target = { id: string; href: string; editor: HTMLElement };
 type InsertedPart = { text: string };
@@ -79,6 +80,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let insertion: Insertion | undefined;
   let activeOffer: { ticket: string; at: string } | undefined;
   let dismissOffer: (() => Promise<void>) | undefined;
+  let resumeAfterUnlock: (() => Promise<void>) | undefined;
   const dismissed = new Map<string, Set<string>>();
   const scopeOf = (at: string) => {
     const { origin, pathname } = new URL(at);
@@ -107,6 +109,28 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (node.parentElement === tells.region) tells.clear();
     else resting();
   }, () => scopeOf(href), request);
+
+  // A locked bleib offers Unlock in place and runs the same draft again once it opens, so nothing is retyped.
+  function walletUnavailable(state: string, resume: () => Promise<void>) {
+    if (state !== 'locked') {
+      show(statusText(state), button(copy.wallet, async () => { await request('wallet'); }));
+      return;
+    }
+    resumeAfterUnlock = resume;
+    const unlock = button(copy.unlock, async () => {
+      const result = await request('unlock-from-chat');
+      if (result.state === 'ready') await resumeNow();
+    }, true);
+    show(copy.lockedChat, unlock);
+  }
+
+  async function resumeNow() {
+    const resume = resumeAfterUnlock;
+    resumeAfterUnlock = undefined;
+    if (!resume || signal.aborted) return;
+    resting();
+    await resume();
+  }
 
   function resting() {
     controls.lang = language;
@@ -141,6 +165,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (changed) {
       clearTimeout(ruleTimer);
       tells.clear();
+      resumeAfterUnlock = undefined;
       href = location.href;
       page = next;
       target = undefined;
@@ -217,7 +242,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     } else if (result.state === 'confirm_save' && result.ticket) {
       confirmSave(editor, original, note, result.ticket, result.kind, at);
     } else if (['locked', 'backup_required', 'storage_lost', 'storage_full'].includes(result.state)) {
-      show(statusText(result.state), button(copy.wallet, async () => { await request('wallet'); }));
+      lastCapture = '';
+      walletUnavailable(result.state, () => saveFact(editor, draft(editor).trim(), at));
     }
   }
 
@@ -306,7 +332,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (result.state === 'suggested' && result.ticket && result.pills?.length) {
       await offerChoice(route.site, editor, original, at, recipient, result);
     } else if (['locked', 'backup_required', 'storage_lost', 'storage_full'].includes(result.state)) {
-      show(statusText(result.state), button(copy.wallet, async () => { await request('wallet'); }));
+      if (attempted === original) attempted = '';
+      walletUnavailable(result.state, () => quietFill(editor, draft(editor), at));
     }
     if (shortcutDraft?.editor === editor && shortcutDraft.text === original) shortcutDraft = undefined;
   }
@@ -632,6 +659,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         }
         return respond({ ok: true });
       }
+      if (message?.action === 'vault-unlocked') {
+        // Answer first: the worker sends this while it holds its queue, and the ask needs that queue.
+        respond({ ok: true });
+        return void resumeNow();
+      }
       if (message?.action === 'chat-check') {
         const current = surface(destination(location.href));
         const ok = matchesChat(message, documentKey) && current.state === 'chat' &&
@@ -650,8 +682,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true,
     attributeFilter: ['class', 'hidden', 'aria-hidden', 'aria-checked', 'aria-label', 'aria-labelledby', 'contenteditable', 'disabled', 'readonly'] });
   const listening = { capture: true, signal };
+  const noteActivity = activityReporter(() => request('vault-activity'));
+  host.addEventListener('pointerdown', noteActivity, { capture: true, signal });
   document.addEventListener('keydown', event => {
     if (!event.isTrusted || page.state !== 'chat' || event.target !== page.editor || event.isComposing) return;
+    if (!muted) noteActivity(event);
     if (event.key === 'Escape' && privacy.dismiss()) return;
     if (event.key === 'Escape' && dismissOffer) { void dismissOffer(); return; }
     if (event.key === 'Escape' && controls.querySelector('.save-offer')) { dismissSave(page.editor); return; }

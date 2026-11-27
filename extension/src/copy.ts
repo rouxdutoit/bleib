@@ -30,6 +30,7 @@ const en = {
   consentWithdraw: 'Stop reading my chats',
   consent_required: 'Open bleib Settings to allow access to drafts.',
   locked: 'Unlock your bleib and try again.',
+  lockedChat: 'bleib is locked.', unlock: 'Unlock',
 
 
   denied: 'Check the sharing permissions in your bleib.',
@@ -77,6 +78,7 @@ const de: typeof en = {
   consentWithdraw: 'Meine Chats nicht mehr lesen',
   consent_required: 'Erlaube den Zugriff auf Entwürfe in den bleib-Einstellungen.',
   locked: 'Entsperre dein bleib und versuch es noch einmal.',
+  lockedChat: 'bleib ist gesperrt.', unlock: 'Entsperren',
 
 
   denied: 'Prüfe in deinem bleib, was du zum Teilen freigegeben hast.',

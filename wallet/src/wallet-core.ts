@@ -254,6 +254,15 @@ export class WalletCore {
     });
   }
 
+  // The browser keeps the idle deadline; each real use moves it, and the wallet never outlives it.
+  extend(deadline: number) {
+    return this.serial(() => {
+      if (!this.#state || deadline <= this.now()) return;
+      this.#absoluteDeadline = deadline;
+      this.touch();
+    });
+  }
+
   private live() {
     return !!this.#state && this.#deadline > this.now();
   }
