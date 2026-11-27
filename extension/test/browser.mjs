@@ -131,6 +131,8 @@ async function sized(page, width, color) {
 async function screenshot(page, locale, color, name, selector = 'aside > .chat-card', designScope = selector) {
   await mkdir(artifacts, { recursive: true });
   const original = page.viewportSize();
+  // Measure resting states: a pointer left over a control would show its hover fill.
+  await page.mouse.move(0, 0);
   try {
     for (const [width] of reviewSizes) {
       await sized(page, width, color);
@@ -167,7 +169,8 @@ async function assertCompactControls(page) {
 }
 
 async function expectPills(page, texts, symbols) {
-  assert.deepEqual(await page.locator('aside .pill > span').allTextContents(), texts);
+  // The visible label only; the exact sentence is spoken text (decision 2: never shown twice).
+  assert.deepEqual(await page.locator('aside .pill > span:not(.chat-ask-label-hidden)').allTextContents(), texts);
   assert.deepEqual(await page.locator('aside .pill svg[data-symbol]').evaluateAll(images => images.map(image => [
     image.dataset.symbol, image.getAttribute('aria-hidden'), image.getAttribute('focusable'),
     image.getAttribute('viewBox'), image.querySelectorAll('path').length,
@@ -505,7 +508,8 @@ async function saveCards(t, locale, color) {
     const style = getComputedStyle(card);
     return { fill: style.backgroundColor, material: style.backgroundImage, filter: style.backdropFilter };
   });
-  assert.match(material.fill, /^color\(srgb [\d.]+ [\d.]+ [\d.]+\)$/u);
+  // Every notification card is opaque bleib yellow in both themes (founder item 20).
+  assert.equal(material.fill, 'rgb(246, 231, 154)');
   assert.equal(material.material, 'none');
   assert.equal(material.filter, 'none');
   assert.equal((await daemon.wallet.entries()).length, before);
