@@ -1,5 +1,5 @@
 import type { Kind } from './domain.js';
-import { assessFact } from './local-memory.js';
+import { assessFact, foods } from './local-memory.js';
 
 export const servings = /^(?:(?:I|We) (?:usually )?cook for (?:one|two|three|four|[1-8])|(?:Ich koche|Wir kochen) (?:meistens |normalerweise )?für (?:eine Person|zwei|drei|vier|[1-8]))[.!]?$/iu;
 const regularSeatChoice = /^(?:I always (?:book|choose) (?:(?:an?|the) )?(?:aisle|window) seat|Ich (?:buche|wähle) immer einen? (?:Gang|Fenster)platz)[.!]?$/iu;
@@ -7,6 +7,8 @@ const workStyle = /^(?:I prefer (?:brief meeting agendas|short status updates)|I
 const formatPreference = /^(?:I prefer (?:(?:metric|imperial) units|(?:English|German) (?:replies|answers))|Ich bevorzuge (?:(?:metrische|imperiale) Einheiten|(?:englische|deutsche) Antworten))[.!]?$/iu;
 const ordinaryBrowserPreference = /^(?:I prefer (?:budget hotels|short answers|long answers)|Ich bevorzuge (?:günstige Hotels|kurze Antworten|lange Antworten)|I (?:like|love|prefer) spicy (?:food|meals)|Ich (?:mag|liebe) (?:scharfes Essen|es scharf))[.!]?$/iu;
 const guidedReplyStyles = /^(?:I prefer (?:detailed answers|answers of moderate length|a (?:casual|neutral|formal) tone in answers)|I write to AIs in (?:English|German|French|Spanish|Italian)|Ich bevorzuge (?:Antworten mittlerer Länge|ausführliche Antworten|einen (?:lockeren|neutralen|förmlichen) Ton in Antworten)|Ich schreibe auf (?:Englisch|Deutsch|Französisch|Spanisch|Italienisch) mit KI)[.!]?$/iu;
+// A short like or dislike of a food is a preference the person confirms before it is saved: "I love anchovies".
+const taste = /^(?:I (?:really )?(?:like|love|enjoy|prefer|hate|dislike|avoid|can['’]t stand|don['’]t (?:like|eat))|Ich (?:mag|liebe|esse gern|hasse|meide|esse kein\p{L}*))\s[\p{L} ,’'-]{2,60}[.!]?$/iu;
 const privateKinds: [Kind, RegExp][] = [
   ['credentials', /\b(?:password|passphrase|api key|access token|recovery code|passwort|kennwort|zugangsdaten)\b/iu],
   ['health', /\b(?:asthma|diabetes|health|doctor|allerg\p{L}*|therapy|medication|gesundheit|arzt|therapie|medikament\p{L}*)\b/iu],
@@ -25,5 +27,6 @@ export function assessBrowserCapture(content: string): ReturnType<typeof assessF
   if (regularSeatChoice.test(content)) return { kind: 'preferences' as const, automatic: true, slot: 'seat' };
   if (formatPreference.test(content) || ordinaryBrowserPreference.test(content) || guidedReplyStyles.test(content)) return { kind: 'preferences' as const, automatic: true };
   const matches = privateKinds.filter(([, pattern]) => pattern.test(content));
+  if (!matches.length && taste.test(content) && foods.test(content)) return { kind: 'preferences' as const, automatic: false };
   return { kind: matches.length === 1 ? matches[0]![0] : 'private' as const, automatic: false };
 }

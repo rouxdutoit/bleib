@@ -1,6 +1,13 @@
 import { element, submitButton } from './elements';
 import { sendArrow } from './icons';
 
+// Whether focus last moved by Tab, so the composer can show its ring for keyboard focus only.
+let tabbing = false;
+if (typeof document !== 'undefined') {
+  document.addEventListener('keydown', event => { if (event.key === 'Tab') tabbing = true; }, true);
+  document.addEventListener('pointerdown', () => { tabbing = false; }, true);
+}
+
 export function sendsDraft(event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'isComposing'>) {
   return event.key === 'Enter' && !event.shiftKey && !event.isComposing;
 }
@@ -20,6 +27,8 @@ export function chatComposer(label: string, sendLabel: string, send: (text: stri
   submit.setAttribute('aria-label', sendLabel);
   submit.append(sendArrow());
   submit.disabled = true;
+  draft.addEventListener('focus', () => form.toggleAttribute('data-keyboard-focus', tabbing));
+  draft.addEventListener('blur', () => form.removeAttribute('data-keyboard-focus'));
   const enable = () => { submit.disabled = draft.readOnly || !draft.value.trim(); };
   draft.addEventListener('input', enable);
   draft.addEventListener('keydown', event => {

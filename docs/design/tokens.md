@@ -165,6 +165,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--composer-draft-max` | `9rem` |
 | `--composer-backdrop` | `blur(8px)`, `none` |
 | `--composer-fade` | `400ms` |
+| `--composer-focus` | `color-mix(in srgb, var(--focus) 40%, transparent)` |
 | `--radius-chat-card` | `14px` |
 | `--chat-facts-gap` | `6px` |
 | `--bleib-card-gap` | `var(--space-2)` |

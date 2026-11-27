@@ -14,6 +14,20 @@ it('prefills bilingual categories and protects sensitive or unknown details', ()
   expect(privateMemory({ kind: 'health', sensitive: false }, new Set())).toBe(true);
 });
 
+it('files food likes and dislikes under Food in English and German', () => {
+  const foods = ['I love anchovies.', 'I like olives.', 'I hate coriander.', "I don't like mushrooms.", 'I prefer sushi.',
+    'Ich liebe Sardellen.', 'Ich mag Oliven.', 'Ich mag keinen Koriander.', 'Ich hasse Pilze.', 'Ich mag Käse.'];
+  for (const title of foods) expect(memoryCategory({ kind: 'preferences', title }), title).toBe('food');
+  for (const title of ['I prefer short answers.', 'I prefer an aisle seat.', 'Ich mag kurze Antworten.', 'I like ricepaper lamps.']) {
+    expect(memoryCategory({ kind: 'preferences', title }), title).not.toBe('food');
+  }
+  // Tell bleib saves these as preferences once confirmed, which the category then files under Food; a health detail stays private.
+  for (const note of ['I love anchovies', 'Ich liebe Sardellen', 'I hate coriander.', 'Ich mag keine Oliven.']) {
+    expect(memoryDefaults(note), note).toEqual({ kind: 'preferences', sensitive: true });
+  }
+  expect(memoryDefaults('I avoid fish because of my allergy').kind).toBe('health');
+});
+
 it('uses the same categories for imported and saved memories', () => {
   const preferences = [
     ['I am vegetarian.', 'food'], ['Ich esse vegetarisch.', 'food'],

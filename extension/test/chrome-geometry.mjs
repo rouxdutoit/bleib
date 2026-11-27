@@ -261,6 +261,18 @@ async function run(color) {
     await page.getByRole('button', { name: 'New memory', exact: true }).click();
     await page.locator('dialog[open]').waitFor();
     await measure(page, 'tell-bleib', color);
+    // Messages' field: no ring when the sheet opens; a food like is saved as Food and shown as the memory itself.
+    const tell = page.locator('dialog.chat-sheet');
+    const ring = await tell.locator('.site-composer').evaluate(node => getComputedStyle(node).outlineStyle);
+    if (ring !== 'none') (found[`${color} tell-bleib`] ??= []).push('the composer shows a ring on open');
+    await tell.locator('textarea').fill('I love anchovies');
+    await tell.locator('textarea').press('Enter');
+    await tell.getByRole('button', { name: 'Save', exact: true }).click();
+    const saved = tell.locator('.chat-saved .pill');
+    await saved.waitFor();
+    const pill = await saved.evaluate(node => ({ text: node.textContent.trim(), symbol: node.querySelector('.symbol')?.dataset.symbol }));
+    if (pill.text !== 'Anchovies' || pill.symbol !== 'restaurant') (found[`${color} tell-bleib-saved`] ??= []).push('the saved pill reads ' + JSON.stringify(pill));
+    await measure(page, 'tell-bleib-saved', color);
     await page.keyboard.press('Escape');
     await protect(page, color);
     // A new passkey ends on the founder's success moment (decision 4); the lock then offers it first.

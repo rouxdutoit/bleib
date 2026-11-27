@@ -1,4 +1,5 @@
 import { pill } from './cards';
+import { memoryLabel } from './memory-label';
 import { memoryStatements } from './detect';
 import { ownerCall } from './owner-transport';
 import type { OwnerView } from './owner-controls';
@@ -38,6 +39,13 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
   const composer = chatComposer(t('Tell bleib something about you…', 'Erzähl bleib etwas über dich …'),
     t('Send', 'Senden'), submit, undefined, more.root);
 
+  // Each reply shows the memory itself with its category's symbol, as the site's card does.
+  const memoryPill = (note: string, kind?: string) => {
+    const memory = pill('', kind, memoryLabel(note, kind, view.language));
+    if (memory.textContent !== note) memory.title = note;
+    return memory;
+  };
+
   async function capture(turn: Turn, note: string, ticket?: string) {
     const result = await ownerCall({ action: 'capture-memory', note, ticket });
     if (!view.report(result, output)) return;
@@ -74,7 +82,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     later.classList.add('plain');
     const footer = actions(later, keep);
     footer.classList.add('save-footer');
-    const card = chatPanel(t('Save to bleib?', 'In bleib speichern?'), cardPills(pill(note, kind)), footer);
+    const card = chatPanel(t('Save to bleib?', 'In bleib speichern?'), cardPills(memoryPill(note, kind)), footer);
     turn.replies.append(card);
   }
 
@@ -82,7 +90,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     const previous = turn.replies.querySelector('.chat-saved');
     if (!turn.saved.length) { previous?.remove(); return; }
     const pills = cardPills(...turn.saved.map(item => {
-      const memory = pill(item.note, item.outcome.kind);
+      const memory = memoryPill(item.note, item.outcome.kind);
       pillRemove(memory, copy.undo + ': ' + item.note, () => undo(turn, item));
       return memory;
     }));

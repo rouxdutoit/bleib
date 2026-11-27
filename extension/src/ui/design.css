@@ -178,6 +178,7 @@
   --composer-draft-max: 9rem;
   --composer-backdrop: blur(8px);
   --composer-fade: 400ms;
+  --composer-focus: color-mix(in srgb, var(--focus) 40%, transparent);
   /* BleibCard.astro and DrawTick.astro on the site. */
   --radius-chat-card: 14px;
   /* BleibCard.astro on the site. */
@@ -1184,7 +1185,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-sheet-header { display: flex; align-items: center; gap: var(--space-2); }
 .chat-sheet-header > button:last-child { margin-inline-start: auto; }
 .chat-sheet-header h2 { font: var(--type-title); letter-spacing: var(--track-title); }
-.chat-transcript { display: grid; gap: var(--space-3); overflow: auto; min-block-size: 0; }
+/* Messages' rhythm: every bubble and reply 8 px apart, each as wide as its words. */
+.chat-transcript { display: grid; gap: var(--space-2); overflow: auto; min-block-size: 0; }
 .chat-transcript:empty, .chat-replies:empty { display: none; }
 .chat-bubble {
   justify-self: end;
@@ -1224,8 +1226,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   field-sizing: content;
 }
 .site-composer:has(> .menu-anchor:first-child) { padding-inline-start: var(--space-2); }
+/* Messages' field: a hairline capsule that stays quiet while you type. Only focus reached with the keyboard shows a
+   soft ring, never focus bleib places on open. */
 .site-composer textarea:focus-visible { outline: none; }
-.site-composer:has(textarea:focus-visible) { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
+.site-composer[data-keyboard-focus] { outline: var(--focus-width) solid var(--composer-focus); outline-offset: var(--rule); }
 .site-composer .composer-send:hover:not(:disabled) { background: var(--label); }
 .site-composer .composer-send {
   display: grid;

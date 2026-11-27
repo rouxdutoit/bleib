@@ -109,6 +109,23 @@ test('pills use fixed labels for both stored facts and browser projections, in e
   }
 });
 
+test('Tell bleib shows the memory itself with its category symbol, and food likes are Food', async () => {
+  const { memoryLabel } = await bundle('memory-label', { FIXTURE_ORIGIN: '""', FIREFOX: 'false' });
+  for (const [note, en, de, symbol] of [
+    ['I love anchovies', 'Anchovies', 'Anchovies', 'restaurant'],
+    ['Ich liebe Sardellen.', 'Sardellen', 'Sardellen', 'restaurant'],
+    ['I like olives.', 'Olives', 'Olives', 'restaurant'],
+    ['I hate coriander.', 'I hate coriander.', 'I hate coriander.', 'restaurant'],
+    ['Ich mag keine Oliven.', 'Ich mag keine Oliven.', 'Ich mag keine Oliven.', 'restaurant'],
+    ['I prefer aisle seats.', 'Aisle seat', 'Gangplatz', 'flight'],
+  ]) {
+    const { kind } = assessBrowserCapture(note);
+    assert.deepEqual(memoryLabel(note, kind, 'en'), { text: en, symbol }, note);
+    assert.deepEqual(memoryLabel(note, kind, 'de'), { text: de, symbol }, note);
+  }
+  assert.notEqual(memoryLabel('I love anchovies', 'preferences', 'en').text, 'Preferences');
+});
+
 test('unrecognized facts fall back to localized kind labels without exposing the source text', () => {
   for (const [kind, en, de, symbol] of [
     ['health', 'Health', 'Gesundheit', 'favorite'],

@@ -36,6 +36,21 @@ export function relevance(request: string, line: string, kind: Kind) {
   return terms.some(term => !ignored.has(term) && new RegExp(`(?:^|[^\\p{L}\\p{N}])${term}(?:$|[^\\p{L}\\p{N}])`, 'iu').test(line));
 }
 
+// Foods and dishes people like or avoid, in English and German, so "I love anchovies" files under Food.
+// It chooses a category and the kind of a food like; what an AI receives is chosen elsewhere.
+export const foods = new RegExp('(?<![\\p{L}\\p{N}])(?:' + [
+  'anchov(?:y|ies)', 'olives?', 'coriander', 'cilantro', 'mushrooms?', 'garlic', 'onions?', 'cheese', 'tomato(?:es)?', 'avocados?',
+  'sushi', 'pizza', 'pasta', 'noodles', 'rice', 'bread', 'fish', 'seafood', 'shellfish', 'shrimps?', 'prawns?', 'salmon', 'tuna',
+  'oysters?', 'meat', 'beef', 'pork', 'chicken', 'lamb', 'eggs?', 'tofu', 'curry', 'chil(?:l)?i(?:es)?', 'spinach', 'broccoli',
+  'aubergines?', 'eggplants?', 'peanuts?', 'nuts', 'cake', 'desserts?', 'sweets', 'ice cream', 'fruit', 'berries', 'salads?',
+  'soups?', 'breakfast', 'lunch', 'snacks?', 'cuisine', 'dish(?:es)?', 'ginger', 'basil', 'liquorice', 'licorice', 'marzipan',
+  'capers', 'pickles', 'mayo(?:nnaise)?', 'mustard',
+  'sardellen', 'oliven', 'koriander', 'pilze', 'champignons', 'knoblauch', 'zwiebeln', 'käse', 'tomaten', 'nudeln', 'reis', 'brot',
+  'fisch', 'meeresfrüchte', 'garnelen', 'lachs', 'thunfisch', 'austern', 'fleisch', 'rindfleisch', 'schweinefleisch', 'hähnchen',
+  'huhn', 'lamm', 'eier', 'spinat', 'brokkoli', 'auberginen?', 'erdnüsse', 'nüsse', 'kuchen', 'nachtisch', 'süßigkeiten', 'obst',
+  'beeren', 'salate?', 'suppen?', 'frühstück', 'mittagessen', 'ingwer', 'basilikum', 'lakritz', 'kapern', 'gurken', 'senf',
+].join('|') + ')(?![\\p{L}\\p{N}])', 'iu');
+
 const seat = /^(?:i prefer|ich bevorzuge) (?:an? |einen? )?(aisle seats?|window seats?|gangplatz|fensterplatz)[.!]?$/iu;
 const residence = /^(?:i (?:live in|moved to)|ich (?:wohne (?:jetzt )?in|bin nach)) ([\p{L}][\p{L} -]{1,60})(?: gezogen)?[.!]?$/iu;
 const everyday = /^(?:(?:i (?:prefer|like|love|avoid|always choose)|my (?:preferred|favorite|favourite) (?:tea|coffee|drink|food|seat|format) is|ich (?:bevorzuge|mag|meide)) [\p{L}\p{N}][\p{L}\p{N} ,’'–-]{2,96}|i(?: am|['’]m) (?:a )?(?:vegetarian|vegan)|ich (?:bin|esse) (?:vegetarier(?:in)?|veganer(?:in)?|vegetarisch|vegan))[.!]?$/iu;
