@@ -339,6 +339,22 @@ async function run(color) {
     await popup.goto(base + '/popup.html');
     await popup.locator('main#app > *').first().waitFor();
     await measure(popup, 'popup', color);
+    // Menu rows (Passwords' menu-bar window): the control height, one symbol column, a full-width highlight; the
+    // search is the quiet fill capsule with no edge, also while typing.
+    const menuRows = await popup.evaluate(() => {
+      const rows = [...document.querySelectorAll('.popup-main > .module-list > .owner-cell:not(.popup-promoted)')];
+      const module = document.querySelector('.popup-module').getBoundingClientRect();
+      const search = document.querySelector('.search-field input');
+      search.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+      const style = getComputedStyle(search);
+      return { heights: [...new Set(rows.map(row => row.getBoundingClientRect().height))],
+        icons: [...new Set(rows.map(row => Math.round(row.querySelector('.row-symbol').getBoundingClientRect().left)))],
+        edges: [...new Set(rows.map(row => Math.round(row.getBoundingClientRect().left - module.left)))],
+        searchEdge: style.borderTopWidth !== '0px' || style.boxShadow !== 'none' || style.outlineStyle !== 'none' && document.activeElement === search };
+    });
+    if (JSON.stringify(menuRows.heights) !== '[32]' || menuRows.icons.length !== 1 || JSON.stringify(menuRows.edges) !== '[6]' || menuRows.searchEdge) {
+      (found[`${color} popup`] ??= []).push('popup menu rows or search: ' + JSON.stringify(menuRows));
+    }
     await popup.close();
     // While no AI is allowed the popup promotes Use bleib with an AI; its subview replaces the rows and fits 600 px in German too.
     const quiet = Object.fromEntries(['chatgpt', 'claude', 'gemini'].map(site => ['muted:' + site, true]));

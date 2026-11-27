@@ -6,7 +6,7 @@ Use macOS 27 Setup Assistant → Transfer Information to This Mac for picking a 
 
 ## Anatomy and actions
 
-Use [Setup](07-setup.md) geometry for the first page, [the sheet](15-sheets-alerts-menus.md) for owner steps, and the nonmodal anchor below for provider steps. Keep one promoted action per step. The checklist remembers the selected providers and shows completion as each one returns. Like Migration Assistant's list, it lives in local storage, not the tab, so it survives closing the browser until the person presses Done or Skip; closing the sheet keeps it. It reopens with its progress from Review → Import → Bring from an AI… and from the popup's Import My Memories row, which shows “1 of 3 imported”.
+Use [Setup](07-setup.md) geometry for the first page, [the sheet](15-sheets-alerts-menus.md) for owner steps, and the nonmodal anchor below for provider steps. Keep one promoted action per step. The checklist remembers the selected providers and shows completion as each one returns. Like Migration Assistant's list, it lives in local storage, not the tab, so it survives closing the browser until the person presses Done or Skip; closing the sheet keeps it. It reopens with its progress from Review → Import → Bring from an AI… and from the popup's Import Memories row, which shows “1 of 3 imported”.
 
 Creating your bleib opens the wallet. Import is available from Review and the toolbar popup. The first completed import can offer Protect your bleib if the sheet still has work to do. [Founder decision 12](00-founder-decisions.md)
 

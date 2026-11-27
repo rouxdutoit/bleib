@@ -165,11 +165,15 @@ export function searchField(label: string, maximum = 120, clearLabel?: string) {
     control.addEventListener('input', () => { clear.hidden = !control.value; });
     root.append(clear);
   }
-  function focusForSearch() {
+  // A search field stays the quiet fill capsule while you type in it: the ring shows only when Tab brings you there,
+  // never for the focus the window gives it on open or a click into it.
+  function quiet() {
     control.dataset.initialFocus = '';
-    const controller = new AbortController();
-    const restore = () => { delete control.dataset.initialFocus; controller.abort(); };
-    for (const event of ['keydown', 'blur']) control.addEventListener(event, restore, { signal: controller.signal });
+    control.addEventListener('blur', () => { delete control.dataset.initialFocus; }, { once: true });
+  }
+  control.addEventListener('pointerdown', quiet);
+  function focusForSearch() {
+    quiet();
     control.focus({ preventScroll: true });
   }
   return { root, control, focusForSearch };

@@ -40,6 +40,13 @@ function render() {
   globalThis.bleibPreviewState = { phase: state, mode, locale: form.locale.value, theme: form.theme.value };
   frame.width = form.width.value;
   frame.height = frame.width === '1440' ? 900 : 800;
+  // The toolbar popup is a popover, so it is judged at its real size: --popup-width by --popup-max-height.
+  if (route.startsWith('/popup.html')) {
+    const root = getComputedStyle(document.documentElement);
+    const rem = parseFloat(root.fontSize);
+    frame.width = String(parseFloat(root.getPropertyValue('--popup-width')) * rem);
+    frame.height = String(parseFloat(root.getPropertyValue('--popup-max-height')) * rem);
+  }
   frame.style.colorScheme = form.theme.value;
   const replacement = frame.cloneNode(false);
   const target = new URL(route, location.origin);

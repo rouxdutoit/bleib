@@ -131,7 +131,8 @@ async function popup(initialized: boolean, unlocked: boolean) {
   const appGlyph = markIcon();
   const shortcuts = [
     ['wallet', copy.wallet, appGlyph],
-    ['import-start', copy.bring, ownerIcon('badge')],
+    // SF Symbols' tray.and.arrow.down for import: outlined, like the other symbols in the column.
+    ['import-start', copy.bring, ownerIcon('inbox')],
     ['owner-settings', copy.setup, ownerIcon('tune')],
   ] as const;
   // An unfinished import checklist reopens from here with its progress (Migration Assistant keeps its list).
@@ -156,7 +157,8 @@ async function popup(initialized: boolean, unlocked: boolean) {
   }
   const requests = element('div');
   requests.hidden = true;
-  main.append(requests, search.root, output, list);
+  const summary = element('p', '', 'popup-status');
+  main.append(requests, search.root, summary, output, list);
   module.append(main);
   refreshAppRequest = async () => {
     const request = await appRequestCard(language);
@@ -190,7 +192,7 @@ async function popup(initialized: boolean, unlocked: boolean) {
     }, { passphrase: protection?.value === 'passphrase' }), { mount: node => main.append(node) }, { protect: protection?.state === 'tip' });
   }
   const result = await send({ action: 'review-status' });
-  if (module.isConnected && !output.hasChildNodes()) output.textContent = result.count ? copy.weekly(result.count) :
+  if (module.isConnected) summary.textContent = result.count ? copy.weekly(result.count) :
     result.week ? copy.week(result.week.agents, result.week.facts, result.week.privacy) : '';
 }
 

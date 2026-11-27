@@ -559,8 +559,23 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .popup :is(.popup-main, .popup-subview) { display: grid; gap: var(--space-3); min-inline-size: 0; }
 .popup .popup-header { display: flex; align-items: center; min-block-size: var(--target); }
 .popup .popup-header .pane-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
+/* The popup's commands are menu rows, as in Passwords' menu-bar window and a Safari extension popover: the control
+   height, one symbol column on the content edge, regular labels, and the menu's full-width highlight inset by
+   --menu-inset from the popover's edge. */
+.popup .popup-main > .module-list { gap: 0; margin-inline: calc(var(--menu-inset) - var(--space-4)); }
+.popup .popup-main > .module-list > .owner-cell {
+  min-block-size: var(--control-height); padding-block: 0; padding-inline: calc(var(--space-4) - var(--menu-inset));
+  border-radius: var(--radius-menu-item); font: var(--type-body); letter-spacing: var(--track-body);
+}
+.popup .popup-main > .module-list > .owner-cell:not(:disabled):is(:hover, :focus-visible, [data-state=hover], [data-state=focus]) {
+  background: var(--selection-fill); color: var(--selection-ink); outline: none;
+}
+.popup .popup-main > .module-list > .owner-cell .secondary { color: inherit; }
+/* The week's line is quiet secondary text under the search. */
+.popup .popup-status { margin: 0; color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.popup .popup-status:empty { display: none; }
 /* While no AI is allowed, Use bleib with an AI leads as one 44 px row on the group fill. */
-.popup .module-list > .owner-cell.popup-promoted { min-block-size: var(--target-large); background: var(--owner-group); }
+.popup .popup-main > .module-list > .owner-cell.popup-promoted { min-block-size: var(--target-large); background: var(--owner-group); }
 .chevron {
   flex: none;
   inline-size: var(--chevron-size);

@@ -1042,7 +1042,7 @@ async function prepareDailyFixture(page, locale) {
   const options = await context.newPage();
   await options.goto(base + '/options.html');
   await byName(options, t('Allow bleib to Read Drafts', 'Lesen von Entwürfen erlauben')).click();
-  await byName(options, t('Open Your bleib', 'Dein bleib öffnen')).waitFor();
+  await byName(options, t('Open bleib', 'Dein bleib öffnen')).waitFor();
   await options.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length > 0);
   await options.close();
   const seed = await command(page, { action: 'new-memory', body: t('I am vegetarian', 'Ich esse vegan'), sensitive: false });

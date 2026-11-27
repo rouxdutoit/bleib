@@ -288,7 +288,7 @@ const labels = {
       withdraw: 'Withdraw access', language: 'Language', recovery: 'Open with Recovery Kit' },
     guide: name => `Turn off Memory in ${name}?`, imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => `Memory looks ${state} in ${name}.`, checkMemory: name => `Check in ${name}`,
     share: 'Add to your message?', once: 'Add just this once', alwaysOn: 'Always on', private: 'Private details stay in your bleib.',
-    undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open Your bleib', ready: 'Your bleib is ready.',
+    undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open bleib', ready: 'Your bleib is ready.',
     consent: 'Allow bleib to Read Drafts', local: 'bleib processes the text it reads on this device.',
     consentFill: 'When you allow it, bleib can add short facts about you to your draft before you send it.',
     withdraw: 'Stop Reading My Chats',
@@ -945,7 +945,7 @@ async function importExport(t, locale, site, width, color, opener) {
   const de = locale === 'de-DE';
   const strings = importLabels[de ? 'de' : 'en'];
   const page = opener ? await clickNew(opener, () => opener.getByRole('button', {
-    name: de ? 'Meine Erinnerungen mitnehmen' : 'Import My Memories', exact: true,
+    name: de ? 'Meine Erinnerungen mitnehmen' : 'Import Memories', exact: true,
   }).click()) : await pageAt(base + '/owner.html#review');
   await unlockOwner(page, t);
   if (opener) {

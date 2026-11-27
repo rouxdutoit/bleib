@@ -13,12 +13,12 @@ const en = {
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Your bleib has shared nothing this week.'
     : `${agents} ${agents === 1 ? 'AI' : 'AIs'} saw ${facts} ${facts === 1 ? 'thing' : 'things'}. ${privacy === 'ordinary' ? 'Nothing sensitive.' : 'Review your receipts for details.'}`,
   weekly: (count: number) => `${count} memories are ready to review in your bleib.`,
-  bring: 'Import My Memories',
+  bring: 'Import Memories',
   undone: 'Undone.', removeDraft: 'Remove About me from draft', draftRemoved: 'Removed from your draft. The chat site may already have read it.',
 
   review: 'Review in Your bleib', use: 'Use from bleib',
   paused: 'bleib paused here: the page changed.', report: 'Report a Page Change',
-  setup: 'Settings', wallet: 'Open Your bleib', ready: 'Your bleib is ready.',
+  setup: 'Settings', wallet: 'Open bleib', ready: 'Your bleib is ready.',
   backup_required: 'Save your recovery kit to start using your bleib.',
   storage_lost: 'Open your bleib to restore your memories from a backup.',
   storage_full: 'Your bleib is out of space.',
