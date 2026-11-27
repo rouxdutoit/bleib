@@ -86,9 +86,9 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       const name = providers[site].name;
       const notice = element('p', '', 'setup-success done');
       notice.setAttribute('role', 'status');
-      notice.append(drawTick(), element('span', t('Off', 'Aus')));
-      card(t(`${name} doesn't keep new memories anymore.`, `${name} merkt sich nichts Neues mehr.`),
-        notice, actions(done));
+      // Decision 4: the founder's line, split as the headline and the ticked line.
+      notice.append(drawTick(), element('span', t('Your bleib does, so do you.', 'Dein bleib behält sie – und du auch.')));
+      card(t(`${name} doesn’t keep your memories anymore.`, `${name} behält deine Erinnerungen nicht mehr.`), notice, actions(done));
     } else show(memoryGuide(site, state, true, current?.language, undefined, actions(done), true));
 
   }
@@ -116,7 +116,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
         previousState = next;
         if (signIn) card(t('Sign in, and bleib will pick up from here.', 'Melde dich an. Danach macht bleib hier weiter.'));
         else if (expired) card(t('The message box didn’t open.', 'Das Nachrichtenfeld hat sich nicht geöffnet.'),
-          actions(button(t('Try again', 'Erneut versuchen'), () => location.reload(), true)));
+          actions(button(t('Try again', 'Noch einmal versuchen'), () => location.reload(), true)));
         else card(t(`Opening a chat in ${name}…`, `bleib öffnet einen Chat in ${name} …`));
         return;
       }
@@ -146,21 +146,21 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     }
     previousState = current.stage;
     if (current.stage === 'sent') {
-      review = button(t('Review the answer', 'Antwort ansehen'), async () => { await sendTour('review'); }, true);
+      review = button(t('Review the answer', 'Antwort prüfen'), async () => { await sendTour('review'); }, true);
       review.classList.add('soft-disabled');
       review.disabled = page.state === 'chat' && draft(page.editor) === original;
-      card(current.returning ? t('Send the import request.', 'Sende die Anfrage zum Import.') :
-        t('bleib wrote this for you. Press Send.', 'bleib hat das für dich geschrieben. Drücke auf Senden.'),
-        element('p', t('Copy the answer when it’s ready, then review it in bleib.', 'Kopiere die fertige Antwort und prüfe sie dann in bleib.')),
+      card(current.returning ? t(`Press Send to ask ${name}.`, `Drück auf Senden, um ${name} zu fragen.`) :
+        t('bleib wrote this for you. Press Send.', 'bleib hat das für dich geschrieben. Drück auf Senden.'),
+        element('p', t('Copy the answer when it’s ready, then come back to your bleib.', 'Kopiere die Antwort, sobald sie fertig ist, und komm dann zurück zu deinem bleib.')),
         actions(review));
     } else if (current.stage === 'memory') {
-      const notice = chatPanel(t(`Your memories are in bleib. Turn off ${name}’s Memory?`, `Deine Erinnerungen sind in bleib. Memory in ${name} ausschalten?`),
+      const notice = chatPanel(t(`Your memories are in your bleib. Turn off ${name}’s Memory?`, `Deine Erinnerungen sind in deinem bleib. Memory in ${name} ausschalten?`),
         element('p', t(`Saved memories stay in ${name} until you remove them in its settings.`, `Gespeicherte Erinnerungen bleiben in ${name}, bis du sie dort in den Einstellungen entfernst.`)),
         actions(button(t('Turn off', 'Ausschalten'), async () => { await sendTour('settings'); }, true)));
       show(notice, async () => { await sendTour('continue'); }, t('Not now', 'Nicht jetzt'));
     } else if (current.stage === 'practice' && !completedPractice) {
       card(t('Now try it: ask anything.', 'Probier es aus: Frag, was du möchtest.'),
-        element('p', t('bleib can bring the way you like answers to your other AIs, too.', 'bleib kann deine Antwortvorlieben auch zu deinen anderen KI-Diensten mitnehmen.')),
+        element('p', t('bleib can bring the way you like answers to your other AIs, too.', 'bleib kann deine Antwortvorlieben auch zu deinen anderen KIs mitnehmen.')),
         actions(button(t('Show what bleib can add', 'Zeig, was bleib hinzufügen kann'), async () => {
           if (page.state === 'chat') await offer(page.editor, draft(page.editor));
         }, true)));

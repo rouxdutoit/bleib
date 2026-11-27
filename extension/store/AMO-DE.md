@@ -10,9 +10,11 @@
 
 ## Beschreibung
 
-bleib ist eine digitale Brieftasche für dein KI-Gedächtnis, ein AI memory wallet für ChatGPT, Claude und Gemini. Sammle Angaben, die du oft brauchst, übernimm Erinnerungen aus einer Datei oder einer kopierten Antwort und nimm sie mit in den nächsten Chat.
+Erzähl deinen KIs einmal, wer du bist. bleib behält es auf deinem Gerät und gibt jedem Chat genau so viel wie nötig.
 
-bleib kann alltägliche Vorlieben aus deinen Entwürfen speichern. Das kannst du rückgängig machen. Bei privaten oder unklaren Angaben entscheidest du selbst. Wenn bleib dir eine „Über mich“-Zeile vorschlägt, wählst du die Angaben aus. Beim ersten Teilen mit jeder KI und bei sensiblen Angaben fragt bleib nach. Passende Alltagsangaben kannst du automatisch ergänzen lassen. Unter „Aktivität“ findest du zu jeder Freigabe einen Beleg. Die Chatseite kann die eingefügten Angaben schon vor dem Abschicken lesen.
+bleib ist dein KI-Gedächtnis für ChatGPT, Claude und Gemini – auf deinem Gerät, in deiner Hand. Sammle Angaben, die du oft brauchst, übernimm Erinnerungen aus einer Datei oder einer kopierten Antwort und nimm sie mit in den nächsten Chat.
+
+bleib kann alltägliche Vorlieben aus deinen Entwürfen speichern. Das kannst du rückgängig machen. Bei privaten oder unklaren Angaben entscheidest du selbst. Wenn bleib dir eine „Über mich“-Zeile vorschlägt, wählst du die Angaben aus. Beim ersten Teilen mit jeder KI und bei privaten Angaben fragt bleib nach. Hast du dieselbe Kategorie zweimal im selben Konto und Arbeitsbereich hinzugefügt, bietet bleib „Immer hinzufügen“ an, damit es diese Alltagsangaben für dich ergänzt. Unter „Aktivität“ findest du zu jeder Freigabe einen Beleg. Die Chatseite kann die eingefügten Angaben schon vor dem Abschicken lesen.
 
 Vor dem Abschicken kann bleib dich auf ein mögliches Geheimnis hinweisen und dir einen Platzhalter anbieten. Dein bleib, der Entwurfscheck und der Import bleiben auf deinem Gerät. Öffne dein bleib mit einer Passphrase oder ab Firefox 150 mit einem passenden Passkey. Bewahre die verschlüsselte Sicherung und das Wiederherstellungspaket auf, damit du dein bleib in einem anderen Profil öffnen kannst.
 

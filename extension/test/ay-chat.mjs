@@ -64,7 +64,7 @@ export async function checkAYTells({ context, ai, editor, id, width, output, t }
     await editor.pressSequentially(value);
   };
   const tells = ai.locator('.chat-tells > .bleib-card');
-  const saved = t('Saved to bleib', 'In bleib gespeichert');
+  const saved = t('Saved. It’s yours now.', 'Gespeichert. Jetzt gehört es dir.');
   const captures = [
     t('I prefer cold tea', 'Ich mag eiskalten Tee'),
     t('I like dark chocolate', 'Ich bevorzuge englische Antworten'),
@@ -121,7 +121,7 @@ export async function checkAYTells({ context, ai, editor, id, width, output, t }
 export async function checkAYRules({ context, origin, output, locale, byName, t }) {
   const cases = [
     ['gemini', t('Plan a weekend in Lisbon for me.', 'Plane ein Wochenende in Lissabon für mich.'), t(/aisle|vegetarian/iu, /Gangplatz|vegan|vegetarisch/iu)],
-    ['claude', t('Write a cover letter for this job.', 'Schreib ein Anschreiben für diese Stelle.'), t(/Ask first|Private/i, /Erst fragen|Privat/i)],
+    ['claude', t('Write a cover letter for this job.', 'Schreib ein Anschreiben für diese Stelle.'), t(/Ask each time|Private/i, /Jedes Mal fragen|Privat/i)],
     ['chatgpt', t('What should I cook tonight?', 'Was soll ich heute Abend kochen?'), t(/spicy|cook for two/i, /scharf|für zwei/i)],
   ];
   for (const [site, question, detail] of cases) for (const color of ['light', 'dark']) {

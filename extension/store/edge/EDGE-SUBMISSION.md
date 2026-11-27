@@ -28,6 +28,7 @@ Keep a local memory wallet and let people add relevant details they approve to d
 | `scripting` | Registers draft controls only on a supported site after the user grants access. Removes registration when they revoke access. |
 | `unlimitedStorage` | Lets the encrypted wallet, receipts and local restore data exceed the browser’s ordinary storage quota. |
 | `downloads` | Saves and checks requested backups, recovery kits and exports. After the user starts a provider export, it recognises the matching completed archive. |
+| `idle` | Locks bleib as soon as the device’s screen locks, as the system keychain does. bleib reads only the locked state and never records activity. Separately, bleib locks itself after 15 minutes without use. |
 | `alarms` | Checks whether an enabled encrypted folder backup is due and schedules local connector retries and request expiry. |
 | `nativeMessaging` (optional) | Connects a local AI app only when requested. The app starts with Ask. The native host relays encrypted messages and the browser wallet applies the sharing rules. |
 | `clipboardRead` (optional) | Reads text when the person selects **Paste answer** for an import. bleib releases the permission after that read. |
@@ -58,7 +59,7 @@ Disclose these types the extension can handle, including on-device processing.
 | User activity | Yes. Draft edits and suggestion choices are processed locally to make the extension work. No analytics or keystroke logs. |
 | Website content | Yes. bleib reads the draft on a site the person has enabled. Imports are files or copied text the person provides. |
 
-Confirm the limited-use certifications. bleib uses information for the stated purpose, does not sell it or transfer it to advertisers, and does not use it for lending or creditworthiness. The wallet is encrypted in the browser. Permitted details become visible to the AI provider when inserted into its composer, even before Send. Everyday kinds the person chose may be added automatically after an approved first share and while the account and workspace hints agree. An automatic receipt stores a hashed account hint. A connected AI app can receive details under the person's sharing choices and may forward them. No bleib server receives the wallet or drafts.
+Confirm the limited-use certifications. bleib uses information for the stated purpose, does not sell it or transfer it to advertisers, and does not use it for lending or creditworthiness. The wallet is encrypted in the browser. Permitted details become visible to the AI provider when inserted into its composer, even before Send. Always add is offered only after two confirmed one-time additions of the same category in the same account and workspace. Everyday categories the person chose may then be added automatically while the account and workspace hints agree. An automatic receipt stores a hashed account hint. A connected AI app can receive details under the person's sharing choices and may forward them. No bleib server receives the wallet or drafts.
 
 ### Privacy policy
 

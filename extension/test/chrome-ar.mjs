@@ -71,10 +71,10 @@ export async function automaticFolder(page, worker, german, picture) {
   await protection.waitFor();
   await picture('protection-kit');
   const footer = protection.locator('.sheet-actions');
-  const kit = footer.getByRole('button', { name: t('Save Recovery Kit', 'Paket speichern'), exact: true });
+  const kit = footer.getByRole('button', { name: t('Save Recovery Kit', 'Wiederherstellungspaket speichern'), exact: true });
   const [download] = await Promise.all([page.waitForEvent('download'), kit.click()]);
   assert.match(await readFile(await download.path(), 'utf8'), /^bleib recovery kit/u);
-  await protection.getByText(t('Recovery kit saved', 'Paket gespeichert'), { exact: true }).waitFor();
+  await protection.getByText(t('Recovery kit saved', 'Wiederherstellungspaket gespeichert'), { exact: true }).waitFor();
   // The kit's passkey proof covers the folder backup, so choosing the folder starts it without a second ceremony.
   await protection.getByRole('button', { name: t('Choose…', 'Auswählen …'), exact: true }).click();
   const label = t('Back up automatically', 'Automatisch sichern');
