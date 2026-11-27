@@ -1,5 +1,5 @@
 // Competitor lessons in real Chrome on the offline provider fixtures: the readable export (L1), each tab's status and
-// keystroke latency with bleib on and off (L3), and the ask's keys and sticky exclusions (L4).
+// keystroke latency with bleib on and off (L3), the ask's keys and sticky exclusions (L4) and the setup check (L7).
 // node test/chrome-lessons.mjs   BLEIB_LATENCY_ROUNDS sets the typing rounds per site and mode.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -243,6 +243,18 @@ async function exclusions({ send }, context) {
   results.push('L4 exclusions stick, are honoured by the ask, list in Settings and undo');
 }
 
+async function setupCheck({ send }) {
+  const check = await send({ action: 'setup-check' });
+  assert.equal(check.state, 'ready');
+  const rows = Object.fromEntries(check.value.map(row => [row.id, row]));
+  for (const site of ['chatgpt', 'claude', 'gemini']) assert.equal(rows[`ai:${site}`].state, 'ok', site);
+  assert.deepEqual(rows['page-recognised'], { id: 'page-recognised', state: 'warn', fix: 'report-page', sites: ['gemini'] });
+  assert.equal(rows['recovery-kit'].state, 'warn');
+  assert.equal(rows['backup-recent'].state, 'warn');
+  assert.equal(rows['lock-timer'].state, 'ok');
+  results.push('L7 setup check rows answer the owner window');
+}
+
 // Types realistic drafts with word pauses long enough for bleib's checks to run between keys, alternating
 // bleib on and off so both see the same machine load.
 async function typeRound(page) {
@@ -309,6 +321,7 @@ try {
     await popupStatus(bleib, on);
     await keys(bleib, on.context);
     await exclusions(bleib, on.context);
+    await setupCheck(bleib);
   }
   if (!process.argv.includes('--no-latency')) await latency(on.context, off.context);
   if (!process.argv.includes('--only-latency')) await refusedExport(bleib);

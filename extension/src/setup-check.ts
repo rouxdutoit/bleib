@@ -1,0 +1,64 @@
+import { reply, reportUrl, type Reply } from './messages';
+import type { Site } from './providers';
+
+// L7: one Settings screen of ticks, like System Settings' checks. Each row is ok or warn and names the action that
+// fixes it, so a warn row links straight to its fix.
+export type SetupFix = 'allow-ai' | 'resume-ai' | 'report-page' | 'save-recovery-kit' | 'back-up-now' | 'fix-backup-folder' | 'lock-settings';
+export type SetupRowId = `ai:${Site}` | 'ai-access' | 'page-recognised' | 'recovery-kit' | 'backup-recent' | 'lock-timer';
+export type SetupRow = { id: SetupRowId; state: 'ok' | 'warn'; fix: SetupFix; site?: Site; sites?: Site[] };
+
+export type SetupInput = {
+  // providerTextAccess per AI: 'allowed', 'quiet' (paused by the person) or 'consent_required'.
+  access: Record<Site, string>;
+  // The last time bleib looked at each AI's chat page, whether it found the composer.
+  recognition: Partial<Record<Site, { recognised: boolean }>>;
+  kitSaved: boolean;
+  backupAt?: number;
+  folder?: { issue?: string };
+  idleMinutes: number;
+  lockWithDevice: boolean;
+  now: number;
+};
+
+const day = 24 * 60 * 60_000;
+// A week, like Time Machine's "no backup for N days" warning, matched to the weekly protection reminder.
+export const backupFreshFor = 7 * day;
+
+export function setupRows(input: SetupInput): SetupRow[] {
+  const sites = Object.keys(input.access) as Site[];
+  // Only AIs the person has allowed or paused get a row; an AI they never chose is not a problem to fix.
+  const chosen = sites.filter(site => input.access[site] === 'allowed' || input.access[site] === 'quiet');
+  const ais: SetupRow[] = chosen.length
+    ? chosen.map(site => input.access[site] === 'allowed' ? { id: `ai:${site}`, state: 'ok', fix: 'allow-ai', site }
+      : { id: `ai:${site}`, state: 'warn', fix: 'resume-ai', site })
+    : [{ id: 'ai-access', state: 'warn', fix: 'allow-ai' }];
+  const changed = chosen.filter(site => input.recognition[site]?.recognised === false);
+  const backupFresh = input.backupAt !== undefined && input.now - input.backupAt < backupFreshFor;
+  return [
+    ...ais,
+    { id: 'page-recognised', state: changed.length ? 'warn' : 'ok', fix: 'report-page', ...(changed.length && { sites: changed }) },
+    { id: 'recovery-kit', state: input.kitSaved ? 'ok' : 'warn', fix: 'save-recovery-kit' },
+    input.folder?.issue ? { id: 'backup-recent', state: 'warn', fix: 'fix-backup-folder' }
+      : { id: 'backup-recent', state: backupFresh ? 'ok' : 'warn', fix: 'back-up-now' },
+    { id: 'lock-timer', state: input.idleMinutes > 0 && input.idleMinutes <= 60 && input.lockWithDevice ? 'ok' : 'warn', fix: 'lock-settings' },
+  ];
+}
+
+// Where each fix lives in the owner window; report-page opens the public report form instead.
+export const setupFixSection: Record<Exclude<SetupFix, 'report-page'>, string> = {
+  'allow-ai': 'ais', 'resume-ai': 'ais', 'save-recovery-kit': 'protect', 'back-up-now': 'protect',
+  'fix-backup-folder': 'protect', 'lock-settings': 'settings',
+};
+
+const fixes: readonly string[] = ['allow-ai', 'resume-ai', 'report-page', 'save-recovery-kit', 'back-up-now', 'fix-backup-folder', 'lock-settings'];
+
+// From the popup, a fix opens its place in the owner window, or the report form for a changed page.
+export async function runSetupFix(fix: unknown, open: (section: string) => Promise<Reply>,
+  openUrl: (url: string) => Promise<unknown>): Promise<Reply> {
+  if (!fixes.includes(fix as string)) return reply('invalid');
+  if (fix === 'report-page') {
+    await openUrl(reportUrl);
+    return reply('opened');
+  }
+  return open(setupFixSection[fix as Exclude<SetupFix, 'report-page'>]);
+}

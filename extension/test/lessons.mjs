@@ -206,6 +206,47 @@ test('L3: the page reporter sends one message when recognition settles, and igno
   assert.deepEqual(sent, [true, false, true]);
 });
 
+test('L7: the setup check gives one ok or warn row per item, each with the action that fixes it', async () => {
+  const { setupRows, setupFixSection } = await bundle('setup-check');
+  const now = Date.UTC(2026, 10, 27);
+  const healthy = {
+    access: { chatgpt: 'allowed', claude: 'allowed', gemini: 'consent_required' }, recognition: { chatgpt: { recognised: true } },
+    kitSaved: true, backupAt: now - 2 * 86_400_000, idleMinutes: 15, lockWithDevice: true, now,
+  };
+  const rows = setupRows(healthy);
+  assert.deepEqual(rows.map(row => [row.id, row.state, row.fix]), [
+    ['ai:chatgpt', 'ok', 'allow-ai'], ['ai:claude', 'ok', 'allow-ai'], ['page-recognised', 'ok', 'report-page'],
+    ['recovery-kit', 'ok', 'save-recovery-kit'], ['backup-recent', 'ok', 'back-up-now'], ['lock-timer', 'ok', 'lock-settings'],
+  ]);
+  const troubled = setupRows({ ...healthy, access: { chatgpt: 'allowed', claude: 'quiet', gemini: 'consent_required' },
+    recognition: { chatgpt: { recognised: false }, gemini: { recognised: false } }, kitSaved: false,
+    backupAt: now - 8 * 86_400_000, lockWithDevice: false });
+  assert.deepEqual(troubled.filter(row => row.state === 'warn').map(row => [row.id, row.fix, row.sites]), [
+    ['ai:claude', 'resume-ai', undefined], ['page-recognised', 'report-page', ['chatgpt']],
+    ['recovery-kit', 'save-recovery-kit', undefined], ['backup-recent', 'back-up-now', undefined], ['lock-timer', 'lock-settings', undefined],
+  ]);
+  assert.deepEqual(setupRows({ ...healthy, access: { chatgpt: 'consent_required', claude: 'consent_required', gemini: 'consent_required' } })
+    .slice(0, 1), [{ id: 'ai-access', state: 'warn', fix: 'allow-ai' }], 'no AI chosen yet is one row, not three');
+  assert.equal(setupRows({ ...healthy, backupAt: undefined }).find(row => row.id === 'backup-recent').state, 'warn');
+  assert.deepEqual(setupRows({ ...healthy, folder: { issue: 'permission' } }).find(row => row.id === 'backup-recent'),
+    { id: 'backup-recent', state: 'warn', fix: 'fix-backup-folder' });
+  for (const row of troubled) assert.ok(row.fix === 'report-page' || setupFixSection[row.fix], row.fix);
+});
+
+test('L7: a fix from the popup opens its place in the owner window and refuses unknown actions', async () => {
+  const { runSetupFix } = await bundle('setup-check');
+  const opened = [];
+  const urls = [];
+  const open = async section => { opened.push(section); return { state: 'opened' }; };
+  const openUrl = async url => { urls.push(url); };
+  assert.deepEqual(await runSetupFix('back-up-now', open, openUrl), { state: 'opened' });
+  assert.deepEqual(await runSetupFix('resume-ai', open, openUrl), { state: 'opened' });
+  assert.deepEqual(await runSetupFix('report-page', open, openUrl), { state: 'opened' });
+  assert.deepEqual(await runSetupFix('https://example.org', open, openUrl), { state: 'invalid' });
+  assert.deepEqual(opened, ['protect', 'ais']);
+  assert.match(urls[0], /^https:\/\/github\.com\/rouxdutoit\/bleib\/issues\/new/u);
+});
+
 test('L3: draft reads after an edit wait for the paint, and anything that reads the draft settles them first, in order', async () => {
   const { afterPaint } = await bundle('after-paint');
   let scheduled;

@@ -23,6 +23,8 @@ import { serveProof } from './vault-proof-port';
 import { handleTour, watchExport } from './import-tour-state';
 import { askExclusionFromChat, askPreferenceReply, askPreferencesKey, loadAskPreferences, quietOnSite, withoutExcludedKinds } from './ask-preferences';
 import { forgetTab, pushStatuses, recordPage, statusFor } from './tab-status-service';
+import { setupCheck } from './setup-check-service';
+import { runSetupFix } from './setup-check';
 import { BrowserVault, memoryStorage } from './vault-session';
 
 const life = 10 * 60_000;
@@ -567,6 +569,8 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if ((ownerTab || panel) && ['ask-preferences', 'ask-preference-change'].includes(String(message.action))) {
     return askPreferenceReply(message);
   }
+  if ((ownerTab || panel) && message.action === 'setup-check') return setupCheck(vault);
+  if (panel && !options && message.action === 'setup-fix') return runSetupFix(message.fix, section => openWallet(section), url => chrome.tabs.create({ url }));
   if (ownerTab && message.action === 'mcp-connections') return { state: 'ready', value: await mcp.connections() };
   if (ownerTab && message.action === 'mcp-connect') {
     const result = await mcp.pair(message.code, message.learn === true, message.sync === true);
