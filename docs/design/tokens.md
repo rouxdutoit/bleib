@@ -70,6 +70,9 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--guide-block` | `0px` |
 | `--guide-inline` | `0px` |
 | `--focus-width` | `2px` |
+| `--focus-ring-width` | `.09375rem` |
+| `--focus-ring-offset` | `var(--rule)` |
+| `--focus-row-inset` | `var(--space-1)` |
 | `--readable` | `43rem` |
 | `--form-width` | `48rem` |
 | `--search-width` | `30rem` |
