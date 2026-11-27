@@ -87,6 +87,19 @@ test('browser capture quietly saves only closed preferences and requests confirm
   assert.equal(candidateFact('I preferentially select seats'), undefined);
 });
 
+test('everyday diet and drink choices save quietly in English and German, as the site promises', () => {
+  for (const note of ["I'm vegetarian.", 'I am pescatarian', 'I eat vegan', 'I don’t eat meat', 'I only drink decaf.', 'I take my coffee black',
+    'My favorite drink is oolong tea.', 'I prefer oat milk', 'Ich bin Vegetarierin.', 'Ich esse kein Fleisch', 'Ich trinke meinen Kaffee schwarz',
+    'Ich trinke nur entkoffeinierten Kaffee', 'Ich sitze gern am Fenster.', 'Ich sitze lieber am Gang']) {
+    assert.equal(candidateFact(note), note, note);
+    assert.equal(assessBrowserCapture(note).automatic, true, note);
+  }
+  for (const note of ['I don’t drink alcohol', 'I eat gluten-free', 'I drink coffee with my doctor', 'Ich trinke keinen Alkohol', 'I drink tea today']) {
+    assert.equal(assessBrowserCapture(note).automatic, false, note);
+  }
+  assert.equal(candidateFact('I eat pasta a lot'), undefined);
+});
+
 test('pills use fixed labels for both stored facts and browser projections, in either language', () => {
   for (const [stored, projected, en, de, symbol] of [
     ['I always book an aisle seat', 'an aisle seat', 'Aisle seat', 'Gangplatz', 'airline_seat'],
