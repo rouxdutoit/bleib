@@ -63,6 +63,26 @@ async function setupStep(page, name, color, loaded = false) {
   if (issues.length) (found[`${color} ${name}`] ??= []).push(...issues);
 }
 
+// An import that conflicts with a saved memory shows the comparison as plain lines under its row (P1-15).
+async function importConflict(page, color) {
+  await page.locator('.owner-toolbar').getByRole('button', { name: 'Import', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Import a data export', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Import a data export' });
+  const file = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
+    about: [], preferences: ['I prefer long answers.'], memories: ['I prefer window seats.'] });
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), sheet.getByRole('button', { name: 'Downloaded file', exact: true }).click()]);
+  await chooser.setFiles({ name: 'bleib-import.json', mimeType: 'application/json', buffer: Buffer.from(file) });
+  await sheet.getByRole('button', { name: 'Import memories', exact: true }).click();
+  const conflict = sheet.getByLabel('I prefer window seats.', { exact: true });
+  await conflict.check();
+  await measure(page, 'import-conflict', color);
+  const nested = await sheet.locator('.import-review-extra').evaluateAll(nodes => nodes.flatMap(node =>
+    [...node.querySelectorAll('ul, li, .card, section')].map(child => child.tagName + '.' + child.className)));
+  if (nested.length) (found[`${color} import-conflict`] ??= []).push('the conflict nests ' + nested.join(', '));
+  await page.keyboard.press('Escape');
+  await sheet.waitFor({ state: 'detached' });
+}
+
 async function owner(command, page) {
   const reply = await page.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), command);
   assert.equal(reply.state, 'owner_ok', command.action);
@@ -160,6 +180,7 @@ async function run(color) {
         await page.setViewportSize({ width: 360, height: 800 });
         await measure(page, 'review-360', color);
         await page.setViewportSize({ width: 1280, height: 800 });
+        await importConflict(page, color);
       }
     }
     for (const pane of ['backup', 'suggestions', 'chatAccess', 'unlockMethods', 'providerMemory', 'ais']) {

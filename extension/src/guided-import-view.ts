@@ -7,7 +7,7 @@ import { ownerCall } from './owner-transport';
 import { actions, element } from './ui/elements';
 import { listRows, notification, rowContent, rowList } from './ui/layout';
 import { cardPills, pillRemove } from './ui/bleib-card';
-import { alert, field, input, section, symbolPill } from './ui/forms';
+import { alert, field, input, symbolPill } from './ui/forms';
 
 type ReviewRow = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[]; conflictSites: (string | null)[] };
 type Plan = { revision: string; rows: ReviewRow[] };
@@ -103,16 +103,15 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     const extra = element('div', '', 'import-review-extra');
     const replace = input('', 'checkbox');
     if (row.conflicts.length) {
-      const previous = element('ul');
-      previous.append(...row.conflicts.map(content => element('li', content)));
+      // The comparison is plain secondary text under the row, as Passwords shows a duplicate; no card inside the group.
       replace.disabled = !check.checked;
       const carrySeparately = provider !== 'bleib' && row.conflictSites.every(site => site && site !== provider.toLowerCase());
-      extra.append(section(t('Already in your bleib', 'Schon in deinem bleib'), previous,
-        ...(!carrySeparately ? [] : [element('p', t('Keep both to use different preferences for each AI.',
-          'Behalte beide, wenn du unterschiedliche Vorlieben für die KI-Dienste möchtest.'), 'secondary')]),
-        field(t('Replace the existing memory', 'Bisherige Erinnerung ersetzen'), replace, 'checkbox')));
+      extra.append(...[...new Set(row.conflicts)].map(content => secondaryLine(t(`Already in your bleib: ${content}`, `Schon in deinem bleib: ${content}`))),
+        ...(!carrySeparately ? [] : [secondaryLine(t('Keep both to use different preferences for each AI.',
+          'Behalte beide, wenn du unterschiedliche Vorlieben für die KI-Dienste möchtest.'))]),
+        field(t('Replace the existing memory', 'Bisherige Erinnerung ersetzen'), replace, 'checkbox'));
     } else if (row.choiceNeeded) {
-      extra.append(element('p', t('This differs from another answer. Choose what to keep.', 'Eine andere Angabe widerspricht dieser. Wähle aus, was du behalten möchtest.'), 'secondary'));
+      extra.append(secondaryLine(t('This differs from another answer. Choose what to keep.', 'Eine andere Angabe widerspricht dieser. Wähle aus, was du behalten möchtest.')));
     }
     const update = () => {
       replace.disabled = !check.checked;
@@ -134,4 +133,10 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   if (!options.compact && itemsToCheck) list.prepend(element('p', t(`${itemsToCheck} to check`, `${itemsToCheck} zum Prüfen`), 'secondary'));
   root.append(list, ...(!options.primary ? [actions(summary)] : []), saved);
   options.primary?.(summary);
+}
+
+function secondaryLine(text: string) {
+  const line = element('p', text, 'secondary');
+  line.dir = 'auto';
+  return line;
 }

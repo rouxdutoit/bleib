@@ -380,6 +380,8 @@ async function provider(page, locale, site, first) {
   if (await save.count()) await save.click();
   const next = byName(page, t('Continue', 'Weiter'));
   await next.waitFor();
+  // A committed save leaves one way forward: Continue, and no Cancel (blueprint 15).
+  assert.deepEqual(await page.getByRole('dialog').locator('.sheet-actions button:visible').allTextContents(), [t('Continue', 'Weiter')]);
   await capture(page, locale, 'ap-saved-' + site);
   await next.click();
   await byName(ai, t('Turn off', 'Ausschalten')).waitFor();

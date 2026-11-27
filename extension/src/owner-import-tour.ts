@@ -12,7 +12,7 @@ import { providers, sites, type Site } from './providers';
 import { setupActions, setupStep } from './vault-onboarding';
 import { actions, button, element, quietButton } from './ui/elements';
 import { alert, field, input } from './ui/forms';
-import { confirmDiscard } from './ui/dialog';
+import { confirmDiscard, requestDialogClose } from './ui/dialog';
 import { notification, ownerIcon, providerIcon, listRows } from './ui/layout';
 import { drawTick } from './ui/icons';
 import { complete, completeButton } from './ui/button-state';
@@ -211,6 +211,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
         },
         undone() {
           unsavedReview = true;
+          cancel.hidden = false;
           if (!previouslyImported) localStorage.removeItem(providerKey);
           const checklist = readChecklist();
           if (checklist) { delete checklist.done[site]; storeChecklist(checklist); }
@@ -220,8 +221,8 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
           localStorage.setItem(providerKey, 'yes');
           const checklist = readChecklist();
           if (checklist) { checklist.done[site] = contents.length; storeChecklist(checklist); }
-          // The save is committed, so the sheet keeps one way forward.
-          shell.querySelector<HTMLElement>('.sheet-actions > button.plain')?.setAttribute('hidden', '');
+          // The save is committed, so the sheet keeps one way forward: Continue, with no Cancel (blueprint 15).
+          cancel.hidden = true;
           const turn = button(t('Continue', 'Weiter'), async () => {
             await tourMessage('example-type', { example: sample(contents) });
             const result = await tourMessage('memory');
@@ -268,13 +269,15 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       }
     }, true);
     primary.autofocus = true;
+    const cancel = button(view.copy.cancel, () => requestDialogClose(shell));
+    cancel.classList.add('plain');
     shell.addEventListener('close', () => {
       reply.value = '';
       choices.replaceChildren();
       if (!continueTour) void tourMessage('clear');
       leave();
     }, { once: true });
-    return { body: [output, input, manual, choices], primary,
+    return { body: [output, input, manual, choices], primary, cancel,
       subtitle: t('Keep what’s right.', 'Behalte, was stimmt.') };
   });
   sheet.classList.add('import-review-sheet');

@@ -1423,7 +1423,13 @@ progress { max-inline-size: 100%; accent-color: var(--btn); }
 .import-review-row > .cell-copy .checkbox { flex: 1; min-inline-size: 0; min-block-size: var(--row-height-single); overflow-wrap: anywhere; }
 .import-review-row > .actions { justify-content: end; }
 .import-review-row > .cell-copy .checkbox span { min-inline-size: 0; }
-.import-review-extra { padding: var(--space-2) var(--row-inset) var(--space-3); }
+/* Conflict lines and Replace sit on the row's text edge, past its checkbox. */
+.import-review-extra {
+  display: grid; justify-items: start; gap: var(--space-1);
+  padding: 0 var(--row-inset) var(--space-3) calc(var(--row-inset) + var(--checkbox-glyph) + var(--action-gap));
+}
+.owner .import-review-extra > .secondary { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); overflow-wrap: anywhere; }
+.import-review-extra > .checkbox { margin-block-start: var(--space-1); }
 [aria-invalid="true"] { outline: var(--rule) solid var(--danger); }
 .gallery-title { grid-column: 1 / -1; }
 @media (min-width: 68em) {
