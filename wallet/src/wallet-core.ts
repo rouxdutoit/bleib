@@ -117,8 +117,12 @@ export type WalletOptions = {
   routes?: Partial<Record<ProxyProtocol, Omit<ObservedDestination, 'model'>>>;
 };
 
+// Timers overflow past 2^31 - 1 ms and fire at once. A longer deadline (the browser's "Never") wakes early and finds
+// nothing to lock, since every action checks the deadline itself.
+const longestTimer = 2 ** 31 - 1;
+
 function schedule(callback: () => void, delay: number) {
-  const timer = setTimeout(callback, delay);
+  const timer = setTimeout(callback, Math.min(delay, longestTimer));
   if (typeof timer !== 'number') timer.unref();
   return timer;
 }
