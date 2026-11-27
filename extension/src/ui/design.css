@@ -1301,6 +1301,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .menu-items:focus { outline: none; }
 @supports (position-area: block-end) {
   .menu-items[popover] { position-area: block-end span-inline-end; }
+  /* A tip extends toward the trailing side and flips only when it would leave the window, so it never covers the sidebar. */
+  .tip-popover[popover] { position-area: block-end span-inline-end; }
 }
 .menu-items button {
   display: grid;
@@ -1369,7 +1371,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   background: transparent;
 }
 .segmented input:checked + span {
-  background: var(--selection-fill); color: var(--selection-ink);
+  /* The selected segment is a fill, never an outline that reads as a focus ring. */
+  background: var(--selection-fill); color: var(--selection-ink); box-shadow: none;
 }
 
 @supports (appearance: base-select) {

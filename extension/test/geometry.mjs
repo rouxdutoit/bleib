@@ -125,6 +125,11 @@ export function geometryIssues(root = document) {
     }
   }
 
+  // A selected segment is a fill, never an outline that reads as a focus ring.
+  for (const segment of all('.segmented input:checked + span').filter(live)) {
+    if (getComputedStyle(segment).boxShadow !== 'none') issues.push(`${name(segment)}: the selected segment draws an outline`);
+  }
+
   // Focus rings are for the keyboard: nothing shows one before a key is pressed.
   for (const node of all(':focus-visible:not(input, textarea, [contenteditable])')) {
     const style = getComputedStyle(node);

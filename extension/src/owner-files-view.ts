@@ -204,7 +204,7 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
       view: receiptCard(view, receipt), icon: () => providerIcon(receipt.agent, receipt.provider),
     })), { header: summary, footer: next === null ? undefined : actions(more) });
     if (!receipts.length && (agent || kind || memory)) {
-      queue.root.querySelector('.split-list')?.append(button(t('Clear filters', 'Filter zurücksetzen'), async () => {
+      queue.root.querySelector('.split-list .empty-state')?.append(button(t('Clear filters', 'Filter zurücksetzen'), async () => {
         agent = kind = memory = undefined;
         await refresh();
       }));
