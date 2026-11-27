@@ -11,12 +11,12 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--weight-medium` | `500` |
 | `--weight-semibold` | `600` |
 | `--weight-bold` | `700` |
-| `--type-large-title` | `var(--weight-bold) 1.625rem/1.230769 var(--font-ui)` |
-| `--type-title` | `var(--weight-bold) 1.375rem/1.181818 var(--font-ui)` |
+| `--type-large-title` | `var(--weight-bold) 1.625rem/1.2307693 var(--font-ui)` |
+| `--type-title` | `var(--weight-bold) 1.375rem/1.1818182 var(--font-ui)` |
 | `--type-title-2` | `var(--weight-bold) 1.0625rem/1.294118 var(--font-ui)` |
-| `--type-instructions` | `var(--weight-regular) .9375rem/1.333333 var(--font-ui)` |
-| `--type-body` | `var(--weight-regular) .8125rem/1.230769 var(--font-ui)` |
-| `--type-headline` | `var(--weight-semibold) .8125rem/1.230769 var(--font-ui)` |
+| `--type-instructions` | `var(--weight-regular) .9375rem/1.3333334 var(--font-ui)` |
+| `--type-body` | `var(--weight-regular) .8125rem/1.2307693 var(--font-ui)` |
+| `--type-headline` | `var(--weight-semibold) .8125rem/1.2307693 var(--font-ui)` |
 | `--type-callout` | `var(--type-body)` |
 | `--type-subhead` | `var(--type-body)` |
 | `--type-display-number` | `var(--type-large-title)` |
@@ -24,9 +24,9 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--type-section-label` | `var(--weight-semibold) .75rem/1.25 var(--font-ui)` |
 | `--type-site-body` | `var(--weight-regular) 17px/22px var(--font-ui)` |
 | `--type-site-foot` | `var(--weight-regular) 13px/18px var(--font-ui)` |
-| `--type-button` | `var(--weight-medium) .875rem/1.428571 var(--font-ui)` |
-| `--type-control` | `var(--weight-medium) .8125rem/1.230769 var(--font-ui)` |
-| `--type-code` | `var(--weight-regular) .8125rem/1.230769 var(--font-mono)` |
+| `--type-button` | `var(--weight-medium) .875rem/1.4285715 var(--font-ui)` |
+| `--type-control` | `var(--weight-medium) .8125rem/1.2307693 var(--font-ui)` |
+| `--type-code` | `var(--weight-regular) .8125rem/1.2307693 var(--font-mono)` |
 | `--track-large-title` | `.008em` |
 | `--track-title` | `-.012em` |
 | `--track-title-2` | `-.026em` |
