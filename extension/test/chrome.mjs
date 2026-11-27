@@ -13,6 +13,7 @@ import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { checkChatSheet } from './chrome-av.mjs';
 import { checkStableAutomatic } from './chrome-fin4.mjs';
 import { checkWorkingRules } from './chrome-dev.mjs';
+import { skipFirstImport } from './first-import.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const { version: releaseVersion } = JSON.parse(await readFile(resolve(dir, 'package.json'), 'utf8'));
@@ -340,6 +341,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
       execFileSync(permissionDriver, ['allow']);
     }
     await owner.locator('.owner-nav').waitFor({ timeout: 15000 });
+    await skipFirstImport(owner);
     await checkPasskeyMetrics(owner, cdp, authenticatorId, i === 1);
     const health = await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' }));
     assert.equal(health.value.kitSaved, false);

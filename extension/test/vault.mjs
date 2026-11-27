@@ -13,6 +13,7 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from './design-check.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
+import { skipFirstImport } from './first-import.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const root = await mkdtemp(join(tmpdir(), 'bleib-vault-test-'));
@@ -39,7 +40,7 @@ async function command(page, cmd) {
 }
 async function launch(profile, locale = 'en-US', extension = true) {
   const args = extension ? [...flags, `--disable-extensions-except=${unpacked}`, `--load-extension=${unpacked}`] : flags;
-  const browser = await chromium.launchPersistentContext(profile, { channel: 'chromium', headless: true, locale, reducedMotion: 'reduce', args });
+  const browser = await chromium.launchPersistentContext(profile, { channel: 'chromium', ...(process.env.BLEIB_CHROMIUM && { executablePath: process.env.BLEIB_CHROMIUM }), headless: true, locale, reducedMotion: 'reduce', args });
   browser.setDefaultTimeout(8000);
   await browser.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   return browser;
@@ -527,6 +528,7 @@ async function passkeyFallback(browser, locale, cancel = false) {
   await page.getByLabel('Passphrase', { exact: true }).fill(phrase);
   await page.getByRole('button', { name: t.create, exact: true }).click();
   await page.getByRole('navigation').waitFor();
+  await skipFirstImport(page);
   assert.equal((await owner(page, { action: 'vault-status' })).value.kitSaved, false);
   assert.deepEqual(Object.keys((await rawRoot(page)).wrappers), ['passphrase']);
   cases++;
@@ -918,7 +920,13 @@ async function migratePilotPasskey(browser) {
   await page.goto(new URL('owner.html', (await background(browser)).url()).href);
   await page.waitForFunction(() => typeof window.bleibFixtureOwner === 'function');
   assert.equal((await owner(page, { action: 'vault-create', passphrase: phrase })).state, 'owner_ok');
-  const { value: { kit } } = await owner(page, { action: 'vault-recovery-kit', passphrase: phrase });
+  const { value: { kit, protectTicket } } = await owner(page, { action: 'vault-recovery-kit', passphrase: phrase, protect: true });
+  // The Protect sheet's one-time ticket opens exactly one backup without a second proof, and never another.
+  assert.notEqual((await owner(page, { action: 'owner-file', file: 'export-all', language: 'en', protectTicket })).state, 'owner_ok');
+  const { value: { kit: again, protectTicket: fresh } } = await owner(page, { action: 'vault-recovery-kit', passphrase: phrase, protect: true });
+  assert.equal(again, kit);
+  assert.equal((await owner(page, { action: 'owner-file', file: 'backup', language: 'en', protectTicket: fresh })).state, 'owner_ok');
+  assert.notEqual((await owner(page, { action: 'owner-file', file: 'backup', language: 'en', protectTicket: fresh })).state, 'owner_ok');
   const cdp = await browser.newCDPSession(page);
   const authenticatorId = await authenticator(page, cdp);
   await seedLegacyRoot(page, /Recovery key: (\S+)/u.exec(kit)[1], true);
@@ -1012,7 +1020,8 @@ async function deferredProtection(browser, reason) {
   await picture(page, 'en-US', 'protection-kit');
   await download(page, 'Save Recovery Kit', join(root, 'protection-kit.txt'), sheet);
   await sheet.getByText('Recovery kit saved', { exact: true }).waitFor();
-  await input.fill(phrase);
+  // The kit's proof covers the backup step, so the sheet asks for the passphrase once.
+  assert.equal(await input.count(), 0);
   const bytes = await download(page, 'Create encrypted backup', join(root, 'protection-backup.age'), sheet);
   assert.match(bytes.toString(), /^age-encryption.org\/v1/u);
   await sheet.getByText('Backup verified', { exact: true }).waitFor();

@@ -1,6 +1,6 @@
 import { watchActivity } from './vault-activity';
 import { PreviewSession } from './preview-session';
-import { consentKey } from './provider-consent';
+import { consentKey, providerTextAccess } from './provider-consent';
 import { appRequestCard, watchAppRequests } from './mcp-view';
 import { siteAccessPopup, siteAccessView } from './site-access-view';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
@@ -131,7 +131,14 @@ async function popup(initialized: boolean, unlocked: boolean) {
     list.append(rowContent(action(route, '', output), ownerIcon(icon), textPair(label)));
   }
   const search = memorySearch(output);
-  if (!FIXTURE_ORIGIN) list.append(...siteAccessPopup(language));
+  if (!FIXTURE_ORIGIN) {
+    const access = siteAccessPopup(language);
+    list.append(...access);
+    // Until an AI is allowed bleib does nothing in chats, so that row comes first.
+    void Promise.all(sites.map(site => providerTextAccess(site))).then(states => {
+      if (!states.includes('allowed') && list.isConnected) list.prepend(...access);
+    });
+  }
   const requests = element('div');
   requests.hidden = true;
   module.append(requests, search.root, output, list);

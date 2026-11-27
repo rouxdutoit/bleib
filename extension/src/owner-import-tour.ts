@@ -1,10 +1,11 @@
-import { permissionExplanation, requestSite } from './provider-consent';
+import { permissionExplanation, requestSite, sitePattern } from './provider-consent';
+import { protectWallet } from './owner-protection';
+import type { VaultStatus } from './vault-onboarding';
 import { exclusiveAnswer } from '../../wallet/src/guided-answers';
 import { providerCopy } from './copy';
 import { importReply, importLimit } from './import-format';
 import { showGuidedReview } from './guided-import-view';
 import { importDialog } from './owner-import';
-import { askQuestions } from './onboarding-questions-view';
 import { ownerMessage } from './owner-transport';
 import { dialog, type OwnerView } from './owner-controls';
 import { providers, sites, type Site } from './providers';
@@ -20,7 +21,7 @@ import { complete, completeButton } from './ui/button-state';
 const translate = (view: OwnerView) => (en: string, de: string) => view.language === 'de' ? de : en;
 export const tourMessage = (action: string, values: Record<string, unknown> = {}) => ownerMessage({ action: 'tour-' + action, ...values });
 const importedKey = 'importedProvidersV1';
-const questionsKey = 'importQuestionsSeenV1';
+const protectOfferedKey = 'importProtectOfferedV1';
 const pinnedKey = 'pinCoachSeenV1';
 
 const checklistKey = 'bleib-import-checklist';
@@ -33,6 +34,12 @@ function readChecklist(): Checklist | undefined {
 
 function storeChecklist(checklist: Checklist) {
   sessionStorage.setItem(checklistKey, JSON.stringify(checklist));
+}
+
+// Paste access is asked once for the whole checklist and handed back when it ends.
+const clipboard: chrome.permissions.Permissions = { permissions: ['clipboardRead'] };
+function releaseClipboard() {
+  if (!FIREFOX) void chrome.permissions.remove(clipboard).catch(() => false);
 }
 
 export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => void | Promise<void>, next = false) {
@@ -54,6 +61,7 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
     const pending = () => checklist.selected.find(site => checklist.done[site] === undefined && !checklist.skipped.includes(site));
     const after = button(t('Skip', 'Überspringen'), async () => {
       sessionStorage.removeItem(checklistKey);
+      releaseClipboard();
       close();
       if (mount) await skip?.();
     });
@@ -71,6 +79,8 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
         row.append(element('span', checklist.skipped.includes(site) ? t(`${name} · Skipped`, `${name} · Übersprungen`) : name));
       } else {
         const control = input('', 'checkbox');
+        // Every AI starts chosen, as Migration Assistant does; unticking is the reversible choice.
+        control.checked = true;
         selection.set(site, control);
         row.append(field(name, control, 'checkbox'));
         control.addEventListener('change', () => { primary.disabled = ![...selection.values()].some(item => item.checked); });
@@ -84,11 +94,14 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
     const primary = button(existing ? upcoming ? t('Continue', 'Weiter') : t('Done', 'Fertig') : t('Start', 'Starten'), async () => {
       if (!existing) checklist.selected = sites.filter(site => selection.get(site)?.checked);
       const site = pending();
+      // One browser prompt covers every chosen AI. It must start before any other await in this click.
+      const granted = site ? chrome.permissions.request({ origins: [...new Set(checklist.selected.map(sitePattern))] }).catch(() => false) : undefined;
       if (!site) {
         sessionStorage.removeItem(checklistKey);
+        releaseClipboard();
         close();
         if (mount) await skip?.();
-        else await finish(view);
+        else await finish(view, Object.values(checklist.done).some(count => (count ?? 0) > 0));
         return;
       }
       const start = async (allow = false) => {
@@ -110,9 +123,8 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
           primary.remove();
         } else view.report(result, output);
       };
-      await start();
+      await start(await granted === true);
     }, true);
-    primary.disabled = !existing;
     return { body: [intro, rows, output], primary, after };
   };
   if (mount) {
@@ -165,6 +177,13 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
         discard: t('Discard', 'Verwerfen'),
       }, () => shell.close());
     });
+    // A paste anywhere in the open sheet reviews the answer, with no permission needed.
+    shell.addEventListener('paste', event => {
+      const text = event.clipboardData?.getData('text/plain');
+      if (!event.isTrusted || event.target === reply || choices.hasChildNodes() || !text?.trim()) return;
+      event.preventDefault();
+      void review(text).catch(() => { output.textContent = t('bleib couldn’t read that reply.', 'bleib konnte die Antwort nicht lesen.'); });
+    });
     let pasteAllowed = FIREFOX;
     if (!FIREFOX) void (async () => {
       try {
@@ -185,6 +204,11 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       output.textContent = '';
       await showGuidedReview(view, choices, providers[site].name, facts.map(item => item.content), {
         groups: facts.map(item => item.group), primary: changePrimary,
+        skipped() {
+          unsavedReview = false;
+          shell.close();
+          if (readChecklist()) importPicker(view, undefined, undefined, true);
+        },
         undone() {
           unsavedReview = true;
           if (!previouslyImported) localStorage.removeItem(providerKey);
@@ -196,6 +220,8 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
           localStorage.setItem(providerKey, 'yes');
           const checklist = readChecklist();
           if (checklist) { checklist.done[site] = contents.length; storeChecklist(checklist); }
+          // The save is committed, so the sheet keeps one way forward.
+          shell.querySelector<HTMLElement>('.sheet-actions > button.plain')?.setAttribute('hidden', '');
           const turn = button(t('Continue', 'Weiter'), async () => {
             await tourMessage('example-type', { example: sample(contents) });
             const result = await tourMessage('memory');
@@ -222,16 +248,16 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
     });
     reply.addEventListener('input', () => { if (reply.value.trim() && primary !== check) changePrimary(check); });
     primary = button(t('Paste answer', 'Antwort einfügen'), async () => {
-      const access: chrome.permissions.Permissions = { permissions: ['clipboardRead'] };
       const request = !pasteAllowed;
       try {
-        if (request && !await chrome.permissions.request(access)) throw new Error('Clipboard access declined');
+        if (request && !await chrome.permissions.request(clipboard)) throw new Error('Clipboard access declined');
+        pasteAllowed = true;
         let text: string;
         try {
           if (!shell.open || !document.hasFocus()) return;
           text = await navigator.clipboard.readText();
         }
-        finally { if (!FIREFOX) await chrome.permissions.remove(access); }
+        finally { if (!readChecklist()) releaseClipboard(); }
         if (shell.open && document.hasFocus()) await review(text);
       } catch {
         if (!shell.open) return;
@@ -254,26 +280,31 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
   sheet.classList.add('import-review-sheet');
 }
 
-async function finish(view: OwnerView) {
+// Import ends where Protect your bleib begins: one offer, once, if anything was brought in.
+async function offerProtection(view: OwnerView, imported: boolean) {
+  if (!imported || localStorage.getItem(protectOfferedKey)) return;
+  const status = await ownerMessage({ action: 'vault-status' });
+  const vault = status.value as VaultStatus | undefined;
+  if (status.state !== 'owner_ok' || !vault?.unlocked || vault.kitSaved && vault.backupAt) return;
+  localStorage.setItem(protectOfferedKey, 'yes');
+  protectWallet(view, vault);
+}
+
+async function finish(view: OwnerView, imported: boolean) {
   const t = translate(view);
-  const questions = () => {
-    if (!localStorage.getItem(questionsKey)) {
-      localStorage.setItem(questionsKey, 'yes');
-      void askQuestions(view, true);
-    }
-  };
+  const next = () => { void offerProtection(view, imported); };
   if (localStorage.getItem(pinnedKey) || typeof chrome.action.getUserSettings !== 'function') {
-    questions();
+    next();
     return;
   }
   const settings = await chrome.action.getUserSettings().catch(() => undefined);
   if (settings?.isOnToolbar !== false) {
     if (settings?.isOnToolbar === true) localStorage.setItem(pinnedKey, 'yes');
-    questions();
+    next();
     return;
   }
   dialog(view, t('Pin bleib so it’s one click away', 'Hefte bleib an, damit du es mit einem Klick öffnest'), shell => {
-    const open = () => { localStorage.setItem(pinnedKey, 'yes'); shell.close(); questions(); };
+    const open = () => { localStorage.setItem(pinnedKey, 'yes'); shell.close(); next(); };
     const report = alert();
     const done = completeButton(t('Done', 'Fertig'), t('Pinned', 'Angeheftet'), async () => {
       const result = await chrome.action.getUserSettings().catch(() => undefined);

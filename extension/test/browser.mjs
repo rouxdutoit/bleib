@@ -13,6 +13,7 @@ import { fixture, fixturePaths } from './fixtures.mjs';
 import { checkDesktopDesign, desktopChecksPassed, reviewSizes } from './design-check.mjs';
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { launchFirefox } from './firefox.mjs';
+import { skipFirstImport } from './first-import.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const passphrase = 'synthetic wallet test passphrase';
@@ -86,6 +87,7 @@ async function localWallet(locale, target) {
   await ownerTab.getByLabel('Passphrase', { exact: true }).first().fill(passphrase);
   await create.click();
   await ownerTab.getByRole('navigation').waitFor();
+  await skipFirstImport(ownerTab);
   if (selected && ['owner', locale].includes(selected)) {
     await ownerTab.getByText(de ? 'Wähle eine Erinnerung' : 'Select a memory', { exact: true }).waitFor();
     for (const [width, height] of reviewSizes) for (const color of ['light', 'dark']) {
@@ -912,6 +914,15 @@ async function importExport(t, locale, site, width, color, opener) {
     name: de ? 'Meine Erinnerungen mitnehmen' : 'Import my memories', exact: true,
   }).click()) : await pageAt(base + '/owner.html#review');
   await unlockOwner(page, t);
+  if (opener) {
+    // Import my memories opens the import picker itself, not the Review queue.
+    const picker = page.getByRole('dialog', { name: de ? 'Nimm mit, was deine KIs wissen' : 'Bring what your AIs know' });
+    await picker.waitFor();
+    await page.keyboard.press('Escape');
+    await picker.waitFor({ state: 'hidden' });
+    await page.evaluate(() => { location.hash = 'review'; });
+    await unlockOwner(page, t);
+  }
   await page.locator('.owner-toolbar').getByRole('button', { name: 'Import', exact: true }).press('Enter');
   await page.getByRole('menuitem', { name: strings.start, exact: true }).click();
   const modal = page.getByRole('dialog');

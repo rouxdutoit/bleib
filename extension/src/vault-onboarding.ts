@@ -11,6 +11,9 @@ import { filePicker } from './ui/file-picker';
 import { mark } from './ui/icons';
 import { requestVaultPersistence, type vaultPersistence } from './vault-db';
 
+// Set when a new bleib is created, so the first unlocked view goes straight to bringing memories in.
+export const firstImportKey = 'bleib-first-import';
+
 export type VaultStatus = { phase: 'new' | 'ready' | 'storage_lost'; unlocked: boolean;
   storagePersistence: Awaited<ReturnType<typeof vaultPersistence>>;
   kitSaved?: boolean; backupAt?: number; passphrase?: boolean; viaRecovery?: boolean; passkey?: import('./vault-crypto').RegisteredPasskey };
@@ -100,7 +103,9 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
     const form = withPhrase(copy.create, proof => [field(view.copy.passphrase, proof)], async passphrase => {
       await requestVaultPersistence();
       const reply = await ownerMessage({ action: 'vault-create', passphrase });
-      if (view.report(reply, output)) await view.reload();
+      if (!view.report(reply, output)) return;
+      sessionStorage.setItem(firstImportKey, '1');
+      await view.reload();
     }, undefined, passkeyOffered ? back : alternatives.root);
     output.textContent = failed ? copy.passkeySetupFailed : '';
     display(copy.proofTitle, copy.firstProof, output, form);
@@ -112,7 +117,10 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
         await requestVaultPersistence();
         return ownerMessage(message);
       });
-      if (result.state === 'owner_ok') return result;
+      if (result.state === 'owner_ok') {
+        sessionStorage.setItem(firstImportKey, '1');
+        return result;
+      }
       // A lost reply can follow a committed setup. Resume it before offering the passphrase.
       const status = await ownerMessage({ action: 'vault-status' });
       if ((status.value as VaultStatus | undefined)?.phase === 'ready') await view.reload();

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
+import { skipFirstImport } from './first-import.mjs';
 
 const sites = {
   chatgpt: 'https://chatgpt.com/', claude: 'https://claude.ai/new', gemini: 'https://gemini.google.com/app?authuser=0',
@@ -24,6 +25,7 @@ async function setup(owner) {
   await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
   await owner.getByRole('button', { name: 'Create your bleib', exact: true }).click();
   await owner.locator('.owner-nav').waitFor();
+  await skipFirstImport(owner);
 }
 
 export async function checkStableAutomatic(dist, output, waitFor) {

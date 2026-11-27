@@ -28,7 +28,8 @@ function statusText(language: OwnerView['language'], state?: BackupState) {
 }
 
 export function automaticBackupControl(view: OwnerView, vault?: VaultStatus,
-  inline?: { sheet: HTMLDialogElement; primary: (button: HTMLButtonElement) => void; done: () => void | Promise<void> }) {
+  inline?: { sheet: HTMLDialogElement; primary: (button: HTMLButtonElement) => void; done: () => void | Promise<void>;
+    ticket?: () => string | undefined }) {
   if (FIREFOX || !picker) return [];
   const t = (en: string, de: string) => words(view.language, en, de);
   const label = t('Automatic backup', 'Automatische Sicherung');
@@ -73,6 +74,13 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus,
       if (!group.isConnected) return;
       const token = crypto.randomUUID();
       await folderChoice({ directory, token, expires: Date.now() + 10 * 60_000 });
+      if (!group.isConnected) return;
+      // Inside Protect your bleib the kit's proof already covers this step, so the backup starts at once.
+      const ticket = inline?.ticket?.();
+      if (ticket) {
+        const result = await ownerMessage({ action: 'vault-folder-configure', token, protectTicket: ticket });
+        if (result.state === 'owner_ok') { await inline!.done(); return; }
+      }
       if (group.isConnected) confirmFolder(token, directory.name);
     } catch (error) {
       if (!(error instanceof DOMException) || error.name !== 'AbortError') output.textContent = t('Couldn’t open that folder.', 'Der Ordner ließ sich nicht öffnen.');

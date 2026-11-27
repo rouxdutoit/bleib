@@ -6,7 +6,7 @@ import { canRegisterPasskey, offerPasskey } from './passkey';
 import { offerPasskeyMove } from './owner-unlock-settings';
 import { tip } from './ui/tip';
 import { vaultUnlockControls } from './vault-lock-view';
-import { welcome, type VaultStatus } from './vault-onboarding';
+import { firstImportKey, welcome, type VaultStatus } from './vault-onboarding';
 import { protectWallet } from './owner-protection';
 import { vaultCopy, vaultError } from './vault-copy';
 import { actions, button, element, routeLink } from './ui/elements';
@@ -276,6 +276,11 @@ async function render() {
       protectWallet(view, vault);
     }
     if (route === 'tour-skipped') history.replaceState(null, '', 'owner.html');
+    if (sessionStorage.getItem(firstImportKey) && vault && current === 'your') {
+      sessionStorage.removeItem(firstImportKey);
+      view.banner(view.language === 'de' ? 'Das war’s. Dein bleib gehört dir, nur dir.' : 'That’s it. Your bleib is yours, and only yours.');
+      importPicker(view);
+    }
     const exportSite = route.startsWith('export-') && sites.includes(route.slice(7) as Site) ? route.slice(7) as Site : undefined;
     if (exportSite) {
       importDialog(view, exportSite, true);

@@ -34,7 +34,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   let sort: Sort = 'recent';
   let entries: MemoryIndex[] = [];
   const remind = desktop ? [] : await exportReminder(view);
-  let showingTip: 'add' | 'protect' | 'try' | undefined;
+  let showingTip: 'add' | 'protect' | 'try' | 'none' | undefined;
   let protection: HTMLElement | undefined;
   let selected: string | undefined;
   let detail: ReturnType<typeof memoryDetailView> | undefined;
@@ -171,10 +171,11 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   function refreshRows() {
     const activeId = document.activeElement instanceof HTMLButtonElement ? document.activeElement.dataset.memory : undefined;
     const items = filtered();
-    const nextTip = !entries.length ? 'add' : protection ? 'protect' : 'try';
+    // Try it in a chat retires once bleib has added something in a chat.
+    const nextTip = !entries.length ? 'add' : protection ? 'protect' : entries.some(entry => entry.lastUsed) ? 'none' : 'try';
     if (showingTip !== nextTip) {
       showingTip = nextTip;
-      const suggestion = nextTip === 'add' ? addTip : nextTip === 'protect' ? protection : tryTip;
+      const suggestion = nextTip === 'add' ? addTip : nextTip === 'protect' ? protection : nextTip === 'try' ? tryTip : undefined;
       tips.replaceChildren(...(suggestion ? [suggestion] : []));
     }
     if (selected && !items.some(item => item.id === selected) && !detail?.isEditing()) clearDetail();
@@ -324,7 +325,8 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       entries = [...accumulated];
       if (accumulated.length === page.items.length && !id) rerender();
     } while (offset !== null);
-    if (options.protect && entries.length && !protection) {
+    // Ask only when the offer can be seen: a sheet on top would use it up unseen.
+    if (options.protect && entries.length && !protection && !document.querySelector('dialog[open]')) {
       const result = await ownerMessage({ action: 'needs-protection' });
       if (!stage.isConnected || ticket !== indexVersion) return;
       if (result.state === 'tip') protection = protectionTip(language, result.value === 'passphrase', options.protect);
@@ -341,11 +343,13 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     rerender();
     if (id) await select(id, reveal);
     const titles = entries.map(item => cleanFact(item.title));
-    if (new Set(titles).size === titles.length) { duplicates.hidden = true; nudge.hidden = tips.hasChildNodes(); return; }
+    // Without chat access bleib does nothing in the AIs, so that nudge outranks every tip.
+    const tipCovers = tips.hasChildNodes() && options.nudge?.key !== 'provider-access';
+    if (new Set(titles).size === titles.length) { duplicates.hidden = true; nudge.hidden = tipCovers; return; }
     const tidy = await ownerCall({ action: 'tidy-memories' });
     if (ticket !== indexVersion || !stage.isConnected) return;
     duplicates.hidden = tidy.state !== 'owner_ok' || !(tidy.value as { type: string }[]).some(item => item.type === 'duplicate');
-    nudge.hidden = !duplicates.hidden || tips.hasChildNodes();
+    nudge.hidden = !duplicates.hidden || tipCovers;
   }
 
   function compose() {

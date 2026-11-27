@@ -12,7 +12,9 @@ import { alert, field, input, section, symbolPill } from './ui/forms';
 type ReviewRow = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[]; conflictSites: (string | null)[] };
 type Plan = { revision: string; rows: ReviewRow[] };
 type Saved = ImportSummary & { canUndo: boolean };
-type Options = { compact?: boolean; groups?: ImportFact['group'][]; primary?: (control: HTMLButtonElement) => void; saved(summary: Saved, contents: string[]): void; undone?: () => void };
+type Options = { compact?: boolean; groups?: ImportFact['group'][]; primary?: (control: HTMLButtonElement) => void; saved(summary: Saved, contents: string[]): void; undone?: () => void;
+  // With nothing ticked the trailing button reads Done and finishes the step instead of sitting disabled.
+  skipped?: () => void };
 
 export async function showGuidedReview(view: OwnerView, root: HTMLElement, provider: GuidedSource, facts: string[], options: Options) {
   const de = view.language === 'de';
@@ -26,7 +28,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   const list = element('div', '', 'stack');
   const saved = element('div', '', 'stack');
   const summary = doneAction(view, t('Save to bleib', 'In bleib speichern'), view.copy.saved, async () => {
-    if (!selection.size) return { state: 'cancelled' };
+    if (!selection.size) { options.skipped?.(); return { state: 'cancelled' }; }
     const result = await ownerCall({ action: 'guided-import-save', provider, facts, revision, selection: [...selection.values()] });
     if (result.state !== 'review_changed') return result;
     await showGuidedReview(view, root, provider, facts, options);
@@ -66,6 +68,11 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     options.saved({ id: '', found: facts.length, kept: 0, sensitive: 0, merged: facts.length, canUndo: false }, []);
     return;
   }
+  const saveLabel = summary.querySelector('.action-label');
+  const choose = () => {
+    if (!options.skipped) { summary.disabled = !selection.size; return; }
+    if (saveLabel) saveLabel.textContent = selection.size ? t('Save to bleib', 'In bleib speichern') : t('Done', 'Fertig');
+  };
   const groups = new Map<ImportFact['group'], HTMLElement>();
   const sections = new Map<ImportFact['group'], HTMLElement>();
   const labels = {
@@ -111,7 +118,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
       replace.disabled = !check.checked;
       if (!check.checked) { replace.checked = false; selection.delete(row.index); }
       else selection.set(row.index, { index: row.index, replace: replace.checked });
-      summary.disabled = !selection.size;
+      choose();
     };
     check.addEventListener('change', update);
     replace.addEventListener('change', update);
@@ -122,7 +129,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     const section = sections.get(group);
     if (section) list.append(section);
   }
-  summary.disabled = !selection.size;
+  choose();
   const itemsToCheck = rows.filter(row => row.sensitive || row.choiceNeeded).length;
   if (!options.compact && itemsToCheck) list.prepend(element('p', t(`${itemsToCheck} to check`, `${itemsToCheck} zum Prüfen`), 'secondary'));
   root.append(list, ...(!options.primary ? [actions(summary)] : []), saved);

@@ -164,6 +164,8 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
         actions(button(t('Show what bleib can add', 'Zeig, was bleib hinzufügen kann'), async () => {
           if (page.state === 'chat') await offer(page.editor, draft(page.editor));
         }, true)));
+      // Show the ask at once, as AutoFill does when the field gets focus; the button stays for a retry.
+      if (page.state === 'chat') void offer(page.editor, draft(page.editor));
     }
   }
 

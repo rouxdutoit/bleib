@@ -19,6 +19,7 @@ import { encodeNativeFrame, NativeFrames } from '../../wallet/dist/native-frames
 import { attachPopup, brandedChrome } from './chrome-session.mjs';
 import { checkClaudeInstructions } from './claude-code-mcp.mjs';
 import { ruleFilePath } from '../../wallet/dist/rules-file.js';
+import { skipFirstImport } from './first-import.mjs';
 
 const directory = fileURLToPath(new URL('..', import.meta.url));
 const cache = process.env.BLEIB_MCP_TMP ?? join(homedir(), '.cache', 'bleib-codex-tmp', 'mcp');
@@ -77,6 +78,7 @@ async function prepare(page, t) {
   await passphrase.fill(phrase);
   await page.getByRole('button', { name: t('Create your bleib', 'Dein bleib erstellen'), exact: true }).click();
   await page.locator('.owner-nav').waitFor();
+  await skipFirstImport(page);
   for (const [kind, body] of [['preferences', tea], ['preferences', 'I prefer aisle seats.'], ['health', asthma]]) {
     assert.equal((await command(page, { action: 'new-memory', body, kind, sensitive: kind === 'health' })).state, 'owner_ok');
   }

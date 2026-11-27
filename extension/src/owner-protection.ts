@@ -9,6 +9,7 @@ import { drawTick } from './ui/icons';
 import { protectionTitle } from './ui/tip';
 import { vaultCopy } from './vault-copy';
 import { downloadFile, saveKit } from './vault-files';
+import { ownerMessage } from './owner-transport';
 import type { VaultStatus } from './vault-onboarding';
 
 export function protectWallet(view: OwnerView, initial: VaultStatus) {
@@ -23,6 +24,9 @@ export function protectWallet(view: OwnerView, initial: VaultStatus) {
     const actions = (primary?: HTMLButtonElement) => footer.replaceChildren(close, ...(primary ? [primary] : []));
     const proofMethod = initial.viaRecovery ? 'recovery' : undefined;
     let { kitSaved, backupAt } = initial;
+    // The kit's proof returns a one-time ticket, so the backup step needs no second verification.
+    let protectTicket: string | undefined;
+    const takeTicket = () => { const ticket = protectTicket; protectTicket = undefined; return ticket; };
     const completed = (title: string) => {
       const line = element('p', '', 'setup-success done');
       line.append(drawTick(), element('span', title));
@@ -35,7 +39,7 @@ export function protectWallet(view: OwnerView, initial: VaultStatus) {
       if (backupAt) steps.append(completed(view.copy.backupDone));
       if (kitSaved && backupAt) return;
       if (kitSaved) {
-        const automatic = automaticBackupControl(view, initial, { sheet, primary: actions, done: async () => {
+        const automatic = automaticBackupControl(view, initial, { sheet, primary: actions, ticket: takeTicket, done: async () => {
           backupAt = Date.now();
           refresh();
           close.focus();
@@ -44,12 +48,15 @@ export function protectWallet(view: OwnerView, initial: VaultStatus) {
       }
       const output = alert();
       const proof = ownerVerification(view, initial, proofMethod, signal, output);
+      const ticket = kitSaved ? takeTicket() : undefined;
       const label = kitSaved ? view.copy.backup : copy.saveRecovery;
       const done = kitSaved ? view.copy.backupDone : copy.kitSaved;
       const action = doneAction(view, label, done, async () => {
-        if (kitSaved) return downloadFile('backup', view.language, proof.run);
-        const result = await proof.run({ action: 'vault-recovery-kit' });
-        return result.state === 'owner_ok' ? saveKit(result.value as { kit: string; ticket: string }) : result;
+        if (kitSaved) return downloadFile('backup', view.language, ticket ? message => ownerMessage({ ...message, protectTicket: ticket }) : proof.run);
+        const result = await proof.run({ action: 'vault-recovery-kit', protect: true });
+        if (result.state !== 'owner_ok') return result;
+        protectTicket = (result.value as { protectTicket?: string }).protectTicket;
+        return saveKit(result.value as { kit: string; ticket: string });
       }, output, () => {
         if (!sheet.open) return;
         if (kitSaved) backupAt = Date.now();
@@ -57,7 +64,7 @@ export function protectWallet(view: OwnerView, initial: VaultStatus) {
         refresh();
         (steps.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)') ?? close).focus();
       });
-      steps.append(...proof.controls, output);
+      steps.append(...(ticket ? [] : proof.controls), output);
       actions(action);
     }
     refresh();

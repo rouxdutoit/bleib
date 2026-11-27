@@ -169,11 +169,33 @@ async function openOwner(locale) {
   return page;
 }
 
+// bleib brings an open owner tab forward instead of adding one, so accept a moved tab or a new one.
+async function ownerAfter(action) {
+  const before = new Map(context.pages().map(item => [item, item.url()]));
+  const created = context.waitForEvent('page', { timeout: 10_000 }).then(page => ({ page, reused: false }), () => undefined);
+  await action();
+  const moved = (async () => {
+    for (let waited = 0; waited < 10_000; waited += 50) {
+      const found = [...before].find(([item, url]) => !item.isClosed() && item.url() !== url && /\/owner\.html/u.test(item.url()));
+      if (found) return { page: found[0], reused: true };
+      await delay(50);
+    }
+  })();
+  const result = await Promise.race([created, moved]);
+  assert.ok(result, 'bleib opened or brought forward its window');
+  return result;
+}
+
+async function leaveOwner({ page, reused }) {
+  if (reused) await page.goto(base + '/owner.html');
+  else await page.close();
+}
+
 const command = (page, command) => page.evaluate(command => window.bleibFixtureOwner({ action: 'owner', command }), command);
 
 async function firstAdd(owner, ai, locale) {
   const t = (en, de) => locale === 'de-DE' ? de : en;
-  await byName(ai, t('Show what bleib can add', 'Zeig, was bleib hinzufügen kann')).click();
+  // The ask appears as soon as the example is in the draft; no button press is needed.
   const add = byName(ai, t('Add', 'Hinzufügen'));
   await add.waitFor();
   const ask = ai.locator('aside > [data-first-share]');
@@ -207,7 +229,8 @@ async function protectedConsent(owner, locale, site) {
   await byName(panel, 'Preview').or(byName(panel, 'Vorschau')).click();
   const request = byName(panel, t('Review in your bleib', 'In deinem bleib prüfen'));
   await request.waitFor();
-  const [decision] = await Promise.all([context.waitForEvent('page'), request.click()]);
+  const opened = await ownerAfter(() => request.click());
+  const decision = opened.page;
   const alert = decision.getByRole('alertdialog');
   const exact = alert.locator('pre');
   await exact.waitFor();
@@ -217,7 +240,7 @@ async function protectedConsent(owner, locale, site) {
   await capture(decision, locale, 'ax-protected-consent');
   await decision.keyboard.press('Escape');
   await alert.waitFor({ state: 'hidden' });
-  await decision.close();
+  await leaveOwner(opened);
   await panel.close();
   await ai.close();
 }
@@ -227,17 +250,21 @@ async function provider(page, locale, site, first) {
   const t = (en, german) => de ? german : en;
   const provider = brands[places.indexOf(site)];
   const picker = byName(page.getByRole('dialog'), t('Continue', 'Weiter'));
-  const allow = byName(page, t('Allow chat access', 'Zugriff auf Chats erlauben'));
+  const start = byName(page, t('Start', 'Starten'));
   if (first) {
+    // Every AI starts chosen; Start asks for all their site access at once and opens the first AI.
     const selected = primary ? [provider] : brands;
-    for (const name of selected) await page.getByRole('checkbox', { name, exact: true }).check();
-    await byName(page, t('Start', 'Starten')).click();
-    await allow.waitFor();
+    for (const name of brands) {
+      const box = page.getByRole('checkbox', { name, exact: true });
+      assert.equal(await box.isChecked(), true);
+      await box.setChecked(selected.includes(name));
+    }
+    assert.equal(await start.isDisabled(), false);
     await capture(page, locale, 'ap-chat-access');
   }
   const opened = context.waitForEvent('page');
   const started = performance.now();
-  await (first ? allow : picker).click();
+  await (first ? start : picker).click();
   const ai = await opened;
   await ai.waitForURL(origin + fixturePaths[site].chat);
   const composer = ai.getByRole('textbox', { name: 'Message' });
@@ -259,9 +286,10 @@ async function provider(page, locale, site, first) {
     const tabs = await chrome.tabs.query({});
     const first = tabs.find(tab => tab.url === ownerUrl);
     const next = tabs.find(tab => tab.url === aiUrl);
-    return Boolean(first && next && next.active && first.windowId === next.windowId && next.index === first.index + 1);
+    return Boolean(first && next && next.active && first.windowId === next.windowId && next.index === first.index + 1) ||
+      JSON.stringify(tabs.map(({ url, index, active, windowId }) => ({ url, index, active, windowId })));
   }, { ownerUrl: page.url(), aiUrl: ai.url() });
-  assert.equal(tabPosition, true, site + ' opens in an adjacent front tab');
+  assert.equal(tabPosition, true, site + ' opens in an adjacent front tab: ' + page.url());
   timings.push({ locale, site, readyMs, actionsBeforeSend: first ? 2 : 1 });
   assert.match(await composer.textContent(), /bleib-import/u);
   assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
@@ -311,7 +339,7 @@ async function provider(page, locale, site, first) {
     }
     await page.locator('.import-review-row').first().waitFor();
     assert.equal(await page.evaluate(() => window.asClipboardReads), 1);
-    assert.equal(await page.evaluate(() => chrome.permissions.contains({ permissions: ['clipboardRead'] })), false);
+    // The fixture grants the web clipboard, so no extension permission is needed; any paste access ends with the checklist.
   } else {
     await byName(page, t('Paste manually', 'Manuell einfügen')).click();
     await page.getByLabel(t('Paste the answer you copied', 'Füge die kopierte Antwort ein')).fill(JSON.stringify(answer));
@@ -369,7 +397,8 @@ async function provider(page, locale, site, first) {
   await capture(ai, locale, 'ap-off-' + site, 'aside > .chat-card', 'providers');
   await byName(ai, t('Continue', 'Weiter')).click();
   if (first) {
-    await ai.getByText(t('Now try it: ask anything.', 'Probier es aus: Frag, was du möchtest.'), { exact: true }).waitFor();
+    // The example draft shows bleib's ask at once instead of the coach line and its button.
+    await byName(ai, t('Add', 'Hinzufügen')).waitFor();
     assert.match(await composer.textContent(), /What should I cook tonight|Was soll ich heute Abend kochen/u);
     await capture(ai, locale, 'ap-try-' + site, 'aside > .chat-card', 'providers');
     await firstAdd(page, ai, locale);
@@ -450,24 +479,26 @@ async function exportsGuide(page, locale, site) {
   flows++;
 }
 
+// Import ends with one Protect your bleib offer, not a questionnaire.
 async function skipImportedQuestions(page, locale) {
   const t = (en, de) => locale === 'de-DE' ? de : en;
   await page.getByRole('navigation').waitFor();
-  await page.evaluate(() => { localStorage.removeItem('importQuestionsSeenV1'); location.hash = 'next-ai'; });
+  await page.evaluate(() => { location.hash = 'next-ai'; });
   const sheet = page.getByRole('dialog');
   await byName(sheet, t('Done', 'Fertig')).click();
   const notNow = byName(sheet, t('Not now', 'Nicht jetzt'));
-  const food = sheet.getByRole('heading', { name: t('Food', 'Essen'), exact: true });
-  await notNow.or(food).waitFor();
+  const protect = page.getByRole('dialog', { name: t('Protect your bleib', 'Dein bleib schützen') });
+  await notNow.or(protect).first().waitFor();
   if (await notNow.isVisible()) {
     await capture(page, locale, 'ap-pin');
     await notNow.click();
   }
-  await food.waitFor();
-  assert.equal(await sheet.getByRole('heading', { name: t('How AIs should answer', 'Wie KI antworten soll'), exact: true }).count(), 0);
-  assert.equal(await sheet.getByRole('heading', { name: t('How you eat', 'Wie du dich ernährst'), exact: true }).count(), 0);
-  await capture(page, locale, 'ap-import-prefilled');
+  await protect.waitFor();
+  assert.equal(await page.getByRole('heading', { name: t('Food', 'Essen'), exact: true }).count(), 0);
+  await capture(page, locale, 'ap-import-protect');
   await page.keyboard.press('Escape');
+  await protect.waitFor({ state: 'hidden' });
+  await page.waitForFunction(async () => !await chrome.permissions.contains({ permissions: ['clipboardRead'] }));
   flows++;
 }
 
@@ -570,7 +601,6 @@ async function firefoxTour() {
     await audit();
     await byName(ai, 'Continue').click();
     if (index === 0) {
-      await byName(ai, 'Show what bleib can add').click();
       await byName(ai, 'Add').click();
       await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
       assert.match(await composer.textContent(), /^About me:/u);
@@ -847,14 +877,16 @@ async function dailyMoments(owner, locale) {
       assert.ok(await view.evaluate(node => node.getRootNode().activeElement === node));
       await view.click();
       const chip = peek;
-      const [activity] = await Promise.all([context.waitForEvent('page'), chip.getByRole('button', { name: t('Open Activity', 'Aktivitäten öffnen') }).click()]);
+      const opened = await ownerAfter(() => chip.getByRole('button', { name: t('Open Activity', 'Aktivitäten öffnen') }).click());
+      const activity = opened.page;
       await activity.waitForURL(/#receipt\/[0-9a-f-]{36}$/u);
       await activity.emulateMedia({ colorScheme: color });
       await activity.setViewportSize({ width, height });
       await activity.locator('.receipt-card').waitFor();
       assert.equal(await activity.locator('.receipt-card').count(), 1);
       await activity.screenshot({ path: join(output, 'moments', id + '-activity.png') });
-      await activity.close();
+      await leaveOwner(opened);
+      await ai.bringToFront();
       if (axDaily === '14') { await ai.close(); continue; }
     }
     if (!axDaily) {
@@ -1223,7 +1255,7 @@ async function importEdges(owner) {
     await owner.evaluate(() => sessionStorage.removeItem('bleib-import-checklist'));
     await owner.goto(base + '/owner.html?fixture-edge=' + mode + '#bring');
     await owner.bringToFront();
-    await owner.getByRole('checkbox', { name: brands[places.indexOf(site)], exact: true }).check();
+    for (const name of brands) await owner.getByRole('checkbox', { name, exact: true }).setChecked(name === brands[places.indexOf(site)]);
     const label = byName(owner, 'Start');
     mockModes.set(site, mode);
     const existing = new Set(context.pages());
@@ -1261,7 +1293,7 @@ try {
       branded = await brandedChrome(locale, 'light', !nativeClipboard);
       context = branded.context;
       await branded.install(ext);
-    } else context = await chromium.launchPersistentContext(join(profile, locale), { channel: 'chromium', headless: true, locale,
+    } else context = await chromium.launchPersistentContext(join(profile, locale), { channel: 'chromium', ...(process.env.BLEIB_CHROMIUM && { executablePath: process.env.BLEIB_CHROMIUM }), headless: true, locale,
       reducedMotion: 'reduce', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
     context.setDefaultTimeout(10_000);
     await context.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());

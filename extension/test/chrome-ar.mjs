@@ -9,6 +9,7 @@ import { build } from 'esbuild';
 import AxeBuilder from '@axe-core/playwright';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture } from './fixtures.mjs';
+import { skipFirstImport } from './first-import.mjs';
 
 export async function instrumentPasskeysAndFolder(context) {
   await context.addInitScript(() => {
@@ -74,12 +75,9 @@ export async function automaticFolder(page, worker, german, picture) {
   const [download] = await Promise.all([page.waitForEvent('download'), kit.click()]);
   assert.match(await readFile(await download.path(), 'utf8'), /^bleib recovery kit/u);
   await protection.getByText(t('Recovery kit saved', 'Paket gespeichert'), { exact: true }).waitFor();
+  // The kit's passkey proof covers the folder backup, so choosing the folder starts it without a second ceremony.
   await protection.getByRole('button', { name: t('Choose…', 'Auswählen …'), exact: true }).click();
   const label = t('Back up automatically', 'Automatisch sichern');
-  const activate = footer.getByRole('button', { name: label, exact: true });
-  await activate.waitFor();
-  await picture('backup-folder-confirm');
-  await activate.click();
   await protection.getByText(t('Backup verified', 'Sicherung geprüft'), { exact: true }).waitFor();
   await picture('protection-completed');
   const protectionAudit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
@@ -222,6 +220,7 @@ export async function checkNativeSitePrompts(dist, output, waitFor, driver) {
     await state.getByLabel('Passphrase', { exact: true }).first().fill('Synthetic permission fixture passphrase');
     await state.getByRole('button', { name: 'Create your bleib', exact: true }).click();
     await state.locator('.owner-nav').waitFor();
+    await skipFirstImport(state);
     const panel = await browser.context.newPage();
     await panel.goto(base + '/popup.html');
     await panel.getByRole('button', { name: 'Use bleib with an AI', exact: true }).click();
