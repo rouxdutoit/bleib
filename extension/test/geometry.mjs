@@ -104,7 +104,7 @@ export function geometryIssues(root = document) {
     if (Math.abs(middle - centre(outer.top, outer.bottom)) > tolerance) issues.push(`${name(close)}: the × is ${(middle - centre(outer.top, outer.bottom)).toFixed(2)} px off its pill's centre`);
     if (line && Math.abs(middle - centre(line.top, line.bottom)) > tolerance) issues.push(`${name(close)}: the × is ${(middle - centre(line.top, line.bottom)).toFixed(2)} px off its pill's text line`);
     // The × sits in the pill's rounded end: as far from the end as from the top and bottom.
-    const end = outer.right - circle.right;
+    const end = getComputedStyle(pill).direction === 'rtl' ? circle.left - outer.left : outer.right - circle.right;
     const top = circle.top - outer.top;
     if (Math.abs(end - top) > tolerance) issues.push(`${name(close)}: the × is ${end.toFixed(2)} px from the pill's end but ${top.toFixed(2)} px from its top`);
   }
@@ -270,7 +270,7 @@ export function geometryIssues(root = document) {
     if (edges(look) || look.boxShadow !== 'none') issues.push(`${name(control)}: the pill draws an edge or ring`);
     if (ringed(pill) && !control.matches('[data-state=focus]') && !(control.matches(':focus-visible') && window.bleibKeyboardUsed)) issues.push(`${name(control)}: the pill shows a focus ring without keyboard use`);
     const selected = control.getAttribute('aria-pressed') === 'true';
-    const fills = (selected ? ['var(--selection-fill)', 'var(--selection-fill-hover)'] : ['var(--fill)', 'var(--fill-hover)'])
+    const fills = (selected ? ['var(--selection-fill)', 'var(--selection-fill-hover)', 'var(--selection-fill-pressed)'] : ['var(--fill)', 'var(--fill-hover)', 'var(--fill-pressed)'])
       .map(value => resolve(control, 'background-color', value));
     if (!fills.includes(look.backgroundColor)) issues.push(`${name(control)}: the ${selected ? 'selected' : 'unselected'} pill fill is ${look.backgroundColor}`);
     if (selected && look.color !== resolve(control, 'color', 'var(--selection-ink)')) issues.push(`${name(control)}: the selected pill text is ${look.color}`);

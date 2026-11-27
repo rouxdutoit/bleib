@@ -155,8 +155,8 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       }
       // macOS 27 sidebars: regular rows and the heavier weight only on the selected row.
       // On yellow, Add and Replace are the site's Add at weight 600, and a tip's actions are plain text (TipKit).
-      const labelWeight = control.matches('.owner-window .owner-nav .nav-item[aria-current=page], .popup .owner-cell, .chat-ask .primary') ? expected['weight-semibold'] :
-        control.matches('.menu-item, .owner-window .owner-nav .nav-item, .tip-action') ? expected['weight-regular'] : expected['weight-medium'];
+      const labelWeight = control.matches(':is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current=page], .popup .owner-cell, .chat-ask .primary') ? expected['weight-semibold'] :
+        control.matches('.menu-item, :is(.owner-window, .gallery-sidebar) .owner-nav .nav-item, .tip-action') ? expected['weight-regular'] : expected['weight-medium'];
       if (style.fontWeight !== labelWeight) found(control, 'button label weight ' + style.fontWeight);
       if (control.matches('.owner-cell, .nav-item, .menu-item, .category-pill, .popup-search-results button')) return;
       // Every × on a card, ask or tip is the site's 18 px circle with its 12 px cross centred, a name, and a 28 px hit area.

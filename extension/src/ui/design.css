@@ -328,6 +328,9 @@
   /* One step darker for a pointer over a filled control (macOS secondary fill). */
   --fill-hover-weight: 16%;
   --fill-hover: rgb(var(--fill-rgb) / var(--fill-hover-weight));
+  /* Pressed takes one more step (macOS system fill), so a pressed pill darkens rather than fades. */
+  --fill-pressed-weight: 20%;
+  --fill-pressed: rgb(var(--fill-rgb) / var(--fill-pressed-weight));
   --bleib-card-fill: var(--tell-fill);
   --bleib-card-secondary: var(--notice-secondary);
   --ok: #34c759;
@@ -338,6 +341,7 @@
   --selection-fill: var(--bleib);
   --selection-ink: var(--brand-ink);
   --selection-fill-hover: color-mix(in srgb, var(--selection-fill), var(--selection-ink) var(--hover-ink-mix));
+  --selection-fill-pressed: color-mix(in srgb, var(--selection-fill), var(--selection-ink) calc(2 * var(--hover-ink-mix)));
   /* bleib's accent for sidebar symbols: the brand yellow, deepened in light mode to keep 3:1 on the sidebar. */
   --sidebar-glyph: #806600;
   --focus: #0a0a0a;
@@ -383,6 +387,7 @@
     --hairline: rgb(84 84 88 / 0.45);
     --fill-weight: 24%;
     --fill-hover-weight: 32%;
+    --fill-pressed-weight: 36%;
     --shelf-chevron-lift: 14%;
     --ok: #30d158;
     --switch-edge: rgb(255 255 255 / .16);
@@ -494,13 +499,13 @@ button:disabled { cursor: default; }
 button[aria-busy="true"]:not(.done) { cursor: wait; }
 button:disabled, button[aria-busy="true"]:not(.done) { opacity: var(--dimmed-opacity); }
 @media (hover: hover) {
-  :is(button, .action):where(:not(.owner-cell, .nav-item, .menu-item, .close, .category-pill, :disabled, .done)):hover {
+  :is(button, .action):where(:not(.owner-cell, .nav-item, .menu-item, .close, .category-pill, :disabled, .done)):is(:hover, [data-state=hover]) {
     background-color: var(--button-secondary-hover);
   }
-  :is(button, .action).primary:not(:disabled, .done):hover { background-color: var(--button-primary-hover); }
-  :is(button, .action).plain:not(:disabled, .done):hover { background-color: var(--button-plain-hover); }
+  :is(button, .action).primary:not(:disabled, .done):is(:hover, [data-state=hover]) { background-color: var(--button-primary-hover); }
+  :is(button, .action).plain:not(:disabled, .done):is(:hover, [data-state=hover]) { background-color: var(--button-plain-hover); }
 }
-:is(button, .action):active:not(:disabled, .done) { opacity: var(--button-pressed-opacity); }
+:is(button, .action):is(:active, [data-state=pressed]):not(:disabled, .done, .category-pill) { opacity: var(--button-pressed-opacity); }
 
 /* Inline alignment follows each font's baseline, cap height and x-height. */
 .button-icon {
@@ -631,13 +636,13 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 }
 .notice-x::after { content: ""; position: absolute; inset: calc((var(--notice-x) - var(--notice-x-target)) / 2); border-radius: var(--radius-round); }
 .notice-x > .cross-glyph { display: block; inline-size: var(--notice-x-glyph); block-size: var(--notice-x-glyph); }
-.notice-x:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
-.pill > .notice-x { margin: calc(-1 * var(--rule)) 0 calc(-1 * var(--rule)) var(--bleib-card-remove-gap); }
+.notice-x:is(:focus-visible, [data-state=focus]) { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
+.pill > .notice-x { margin-block: calc(-1 * var(--rule)); margin-inline: var(--bleib-card-remove-gap) 0; }
 :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x { background: var(--notice-x-fill); color: var(--notice-x-ink); }
-:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:active:not(:disabled) { background: var(--notice-x-active); opacity: 1; }
+:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:is(:active, [data-state=pressed]):not(:disabled) { background: var(--notice-x-active); opacity: 1; }
 @media (hover: hover) {
-  .notice-x:not(:disabled):hover { background: var(--button-secondary-hover); }
-  :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:not(:disabled):hover { background: var(--notice-x-hover); }
+  .notice-x:not(:disabled):is(:hover, [data-state=hover]) { background: var(--button-secondary-hover); }
+  :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:not(:disabled):is(:hover, [data-state=hover]) { background: var(--notice-x-hover); }
 }
 .surface:has(> .tour-card) { z-index: var(--z-provider); }
 /* TipKit's TipView (macOS 27), in bleib yellow: the symbol and the × sit on the title's first line, the message follows
@@ -916,15 +921,16 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 .switch-control input:checked + .switch-track { background: var(--switch-checked-fill); }
 .switch-control input:checked + .switch-track::after { transform: translateX(var(--switch-travel)); }
-.switch-control input:active + .switch-track::after { scale: var(--switch-pressed-scale); }
-.switch-control input:focus-visible + .switch-track {
+.switch-control input:is(:active, [data-state=pressed]) + .switch-track::after { scale: var(--switch-pressed-scale); }
+.switch-control input:is(:focus-visible, [data-state=focus]) + .switch-track {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-width);
 }
 .switch-control input:disabled + .switch-track { opacity: var(--dimmed-opacity); }
 .switch-control input:disabled { cursor: default; }
 .owner-cell > .check:has(.switch-control) { padding-block: var(--space-1); }
-:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
+/* [data-state=hover|pressed|focus] draws a state at rest for the component gallery, with the same values as the real state. */
+:is(:focus-visible, [data-state=focus]) { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
 [data-quiet-focus]:focus-visible { outline: none; }
 [hidden] { display: none !important; }
 @media (forced-colors: active) {
@@ -1023,7 +1029,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .group-rows > * + *::before {
   content: "";
   position: absolute;
-  inset: 0 var(--divider-inset) auto var(--row-text-inset);
+  /* Logical insets, so the rule starts at the label in a right-to-left layout too. */
+  inset-block: 0 auto;
+  inset-inline: var(--row-text-inset) var(--divider-inset);
   border-block-start: var(--rule) solid var(--line);
   pointer-events: none;
 }
@@ -1097,16 +1105,14 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .filter-pills legend { padding: 0; margin-block-end: var(--space-1); font: var(--type-footnote); letter-spacing: var(--track-footnote); font-weight: var(--weight-semibold); color: var(--muted); }
 .filter-pill { display: grid; align-items: center; position: relative; min-inline-size: var(--target); max-inline-size: 100%; }
 .filter-pill input { position: absolute; inset: 0; margin: 0; inline-size: 100%; block-size: 100%; opacity: 0; cursor: pointer; }
+/* Radio pills share the counted pill's look: the quiet fill, bleib yellow when chosen, never an edge or inset ring. */
 .filter-pill span, .owner .filter-categories > summary {
   display: flex; align-items: center; justify-content: center; min-block-size: var(--target);
-  background: var(--card); color: var(--muted); border: var(--rule) solid var(--owner-border);
+  background: var(--fill); color: var(--label); border: 0;
   border-radius: var(--capsule); padding: var(--space-1) var(--space-3); margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); font-weight: var(--weight-semibold); overflow-wrap: anywhere;
 }
-.filter-pill input:checked + span {
-  background: var(--tray); color: var(--ink); border-color: var(--focus);
-  box-shadow: inset 0 0 0 var(--rule) var(--focus);
-}
-.filter-pill input:focus-visible + span { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
+.filter-pill input:checked + span { background: var(--selection-fill); color: var(--selection-ink); box-shadow: none; }
+.filter-pill input:is(:focus-visible, [data-state=focus]) + span { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
 .owner .filter-categories { min-inline-size: 0; max-inline-size: 100%; }
 .owner .filter-categories[open] { flex: 1 0 100%; }
 .owner .filter-categories > summary { display: list-item; inline-size: fit-content; padding-inline: var(--space-3); }
@@ -1315,7 +1321,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .grant-row { margin-block: var(--space-1); }
 
 @media (hover: hover) {
-  .owner :is(button.owner-cell, summary.owner-cell):not([aria-pressed=true]):hover { background: var(--control); }
+  .owner :is(button.owner-cell, summary.owner-cell):not([aria-pressed=true]):is(:hover, [data-state=hover]) { background: var(--control); }
   .owner .owner-nav button:not([aria-current]):hover { background: var(--card); }
 }
 @media (max-width: 400px) {
@@ -1618,6 +1624,43 @@ progress { max-inline-size: 100%; accent-color: var(--btn); }
 .gallery-title { grid-column: 1 / -1; }
 /* A list column specimen at Your bleib's list width, on the list's own surface. */
 .gallery-column { inline-size: min(100%, var(--memory-list-width)); background: var(--cell); border-radius: var(--radius-group); overflow: hidden; }
+/* The components sheet (ui/gallery.ts): specimens with live measurements, the token scales and the state grid. */
+.gallery-wide { grid-column: 1 / -1; }
+.gallery-appearance { flex: none; }
+.gallery-subhead { margin-block-start: var(--space-2); }
+.gallery-spec { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); min-inline-size: 0; }
+.gallery-spec > button { justify-self: start; }
+.gallery-measure { margin: 0; color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); font-variant-numeric: tabular-nums; }
+.gallery-measure[data-match="false"] { color: var(--danger); }
+.gallery-tokens { display: grid; gap: var(--space-3); }
+.gallery-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-4); }
+.gallery-bar { block-size: var(--space-2); border-radius: var(--capsule); background: var(--label-2); }
+.gallery-box { inline-size: var(--space-16); border-radius: var(--radius-control); background: var(--fill); }
+.gallery-corner { inline-size: var(--space-16); block-size: var(--space-10); background: var(--fill); }
+.gallery-swatch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--floating-width)), 1fr)); gap: var(--space-3); }
+.gallery-theme {
+  display: grid; align-content: start; gap: var(--space-2); padding: var(--space-4);
+  border-radius: var(--radius-group); background: var(--cell); color: var(--ink); box-shadow: inset 0 0 0 var(--rule) var(--hairline);
+}
+.gallery-swatch { display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; }
+.gallery-chip {
+  flex: none; inline-size: var(--target); block-size: var(--target-accessory);
+  border-radius: var(--radius-segment); box-shadow: inset 0 0 0 var(--rule) var(--hairline);
+}
+.gallery-states {
+  display: grid; grid-template-columns: max-content repeat(5, minmax(var(--menu-width), 1fr)); gap: var(--space-3);
+  align-items: center; overflow-x: auto; padding: calc(2 * var(--focus-width));
+}
+.gallery-state { display: flex; min-inline-size: 0; }
+.gallery-state > .search-field { flex: 1; }
+.gallery-state-label { margin: 0; font: var(--type-headline); letter-spacing: var(--track-headline); }
+.gallery-variant { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-group); background: var(--owner-group); }
+.gallery-sidebar > .owner-nav {
+  grid-template-columns: minmax(0, 1fr); align-content: start; inline-size: min(100%, var(--nav-width));
+  margin: 0; padding: var(--space-3); border: 0; border-radius: var(--radius-group); background: var(--owner-sidebar); backdrop-filter: none;
+}
+.gallery-sidebar .owner-nav .nav-item { flex-direction: row; }
+.surface.chat-tells.gallery-static { position: static; inset: auto; margin: 0; z-index: auto; inline-size: min(100%, var(--floating-width)); max-block-size: none; }
 @media (min-width: 68em) {
   .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }
@@ -1721,12 +1764,14 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .category-pill .pill { border: 0; box-shadow: none; outline: 0; }
 .category-pill[aria-pressed="true"] .pill { background: var(--selection-fill); color: var(--selection-ink); }
 .category-pill[aria-pressed="true"] .symbol { color: inherit; }
-.category-pill:focus-visible { outline: none; }
-.category-pill:focus-visible .pill { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
+.category-pill:is(:focus-visible, [data-state=focus]) { outline: none; }
+.category-pill:is(:focus-visible, [data-state=focus]) .pill { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
 @media (hover: hover) {
-  .category-pill:not(:disabled):hover .pill { background: var(--fill-hover); }
-  .category-pill[aria-pressed="true"]:not(:disabled):hover .pill { background: var(--selection-fill-hover); }
+  .category-pill:not(:disabled):is(:hover, [data-state=hover]) .pill { background: var(--fill-hover); }
+  .category-pill[aria-pressed="true"]:not(:disabled):is(:hover, [data-state=hover]) .pill { background: var(--selection-fill-hover); }
 }
+.category-pill:not(:disabled):is(:active, [data-state=pressed]) .pill { background: var(--fill-pressed); }
+.category-pill[aria-pressed="true"]:not(:disabled):is(:active, [data-state=pressed]) .pill { background: var(--selection-fill-pressed); }
 .pill-count { color: var(--muted); font-variant-numeric: tabular-nums; }
 .category-pill[aria-pressed="true"] .pill-count { color: var(--notice-secondary); }
 .menu-heading { padding: var(--space-1) var(--menu-item-inset); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
@@ -1829,16 +1874,16 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 .owner .owner-nav-heading .pane-title { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
 /* macOS 27 sidebar: regular rows, the heavier weight only on the selected row, symbols in the accent colour. */
-.owner-window .owner-nav .nav-item {
+:is(.owner-window, .gallery-sidebar) .owner-nav .nav-item {
   position: relative; display: flex; align-items: center; justify-content: start; min-block-size: var(--row-height-single);
   padding: var(--space-1) var(--space-3); gap: var(--row-gap); border-radius: var(--radius-control); backdrop-filter: none;
   background: transparent; color: var(--ink); text-align: start; font: var(--type-body); letter-spacing: var(--track-body);
 }
-.owner-window .owner-nav .nav-item .owner-icon { color: var(--sidebar-glyph); }
-.owner-window .owner-nav .nav-item[aria-current="page"] {
+:is(.owner-window, .gallery-sidebar) .owner-nav .nav-item .owner-icon { color: var(--sidebar-glyph); }
+:is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current="page"] {
   background: var(--selection-fill); color: var(--selection-ink); font-weight: var(--weight-semibold);
 }
-.owner-window .owner-nav .nav-item[aria-current="page"] .owner-icon { color: currentColor; }
+:is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current="page"] .owner-icon { color: currentColor; }
 .compact-owner-menu { display: none; }
 .compact-owner-menu .menu-trigger { inline-size: var(--target-large); padding-inline: 0; }
 .owner .owner-window .grouped-list .group-rows { background: var(--owner-group); }
@@ -1930,8 +1975,8 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .shelf-end svg, .category-pill-region:dir(rtl) .shelf-start svg { scale: -1 1; }
 .category-pill-region:dir(rtl) .shelf-end svg { scale: none; }
 @media (hover: hover) {
-  .category-pill-region:hover.has-previous-pills > .shelf-start,
-  .category-pill-region:hover.has-more-pills > .shelf-end { visibility: visible; opacity: 1; }
+  .category-pill-region:is(:hover, [data-state=hover]).has-previous-pills > .shelf-start,
+  .category-pill-region:is(:hover, [data-state=hover]).has-more-pills > .shelf-end { visibility: visible; opacity: 1; }
 }
 .split-detail { padding: 0; }
 .memory-detail-content { padding: var(--panel-inset) var(--window-gutter); margin-inline: 0; }

@@ -1,4 +1,5 @@
-import { actions, button, element, submitButton } from './ui/elements';
+import { button, element, submitButton } from './ui/elements';
+import { setupActions, setupPanel, setupStep } from './ui/setup';
 import { menuButton } from './ui/menu';
 import { doneAction, type OwnerView } from './owner-controls';
 import { alert, field } from './ui/forms';
@@ -8,8 +9,9 @@ import { ownerMessage } from './owner-transport';
 import { fileBase64 } from './vault-files';
 import { vaultCopy } from './vault-copy';
 import { filePicker } from './ui/file-picker';
-import { mark } from './ui/icons';
 import { requestVaultPersistence, type vaultPersistence } from './vault-db';
+
+export { setupActions, setupPanel, setupStep };
 
 // Set when a new bleib is created, so the first unlocked view goes straight to bringing memories in.
 export const firstImportKey = 'bleib-first-import';
@@ -17,17 +19,6 @@ export const firstImportKey = 'bleib-first-import';
 export type VaultStatus = { phase: 'new' | 'ready' | 'storage_lost'; unlocked: boolean;
   storagePersistence: Awaited<ReturnType<typeof vaultPersistence>>;
   kitSaved?: boolean; backupAt?: number; passphrase?: boolean; viaRecovery?: boolean; passkey?: import('./vault-crypto').RegisteredPasskey };
-
-// One Setup Assistant page: the mark and title, a body that scrolls on short screens,
-// and the footer with the trailing primary in the same place on every step (blueprint 07).
-export function setupStep(panel: HTMLElement, title: string, body: HTMLElement[], footer: HTMLElement, form?: HTMLFormElement) {
-  const content = element('div', '', 'setup-body');
-  content.append(...body);
-  const header = setupHeading(title);
-  panel.setAttribute('aria-labelledby', header.querySelector('h1')!.id);
-  if (form) form.replaceChildren(content, footer);
-  panel.replaceChildren(header, form ?? content, ...(form ? [] : [footer]));
-}
 
 function phraseForm(title: string, run: (passphrase: string) => Promise<void>, canSubmit?: () => boolean) {
   const passphrase = newPassphrase();
@@ -72,26 +63,6 @@ function restoreForm(view: OwnerView, back?: HTMLElement) {
   const files = element('div', '', 'restore-files');
   files.append(archive.root, kit.root);
   return { form, body: [files, field(view.copy.passphrase, passphrase), output], footer: setupActions(submit, back) };
-}
-
-let headingCount = 0;
-function setupHeading(title: string) {
-  const header = element('div', '', 'setup-title');
-  const heading = element('h1', title);
-  heading.id = `setup-title-${++headingCount}`;
-  heading.tabIndex = -1;
-  header.append(mark(), heading);
-  return header;
-}
-
-export function setupPanel() {
-  return element('section', '', 'card setup-flow');
-}
-
-export function setupActions(primary: HTMLElement, secondary?: HTMLElement) {
-  const row = actions(...(secondary ? [secondary, primary] : [primary]));
-  row.classList.add('setup-actions');
-  return row;
 }
 
 export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean) {

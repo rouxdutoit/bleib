@@ -123,12 +123,15 @@ async function ownerIssues(surface) {
         if (heading && secondary && secondary.textContent.split('·').some(text => normalize(text) === normalize(heading.textContent))) {
           problem(cell, 'secondary text must not repeat the section heading');
         }
-        const start = label.getBoundingClientRect().left;
+        // Rows read from their start edge: the left, or the right in a right-to-left layout.
+        const rtl = getComputedStyle(cell).direction === 'rtl';
+        const start = rtl ? label.getBoundingClientRect().right : label.getBoundingClientRect().left;
         leading ??= start;
         if (!same(leading, start)) problem(cell, 'row label does not align with its group');
         if (index && !wrapper.previousElementSibling?.hidden) {
           const inset = parseFloat(getComputedStyle(wrapper, '::before').insetInlineStart);
-          if (!same(wrapper.getBoundingClientRect().left + inset, start)) problem(cell, 'separator does not start at the label');
+          const edge = rtl ? wrapper.getBoundingClientRect().right - inset : wrapper.getBoundingClientRect().left + inset;
+          if (!same(edge, start)) problem(cell, 'separator does not start at the label');
         }
       }
     }

@@ -21,6 +21,10 @@ import { comparison } from './comparison';
 import { guideOutline, placeGuideOutline } from './position';
 import { contextMenu, menuButton } from './menu';
 import { pillShelf } from './pill-shelf';
+import { setupActions, setupPanel, setupStep } from './setup';
+import { chatTells } from './chat-tells';
+import { heightScale, measure, palette, radiusScale, refreshMeasures, spaceScale, spec, typeScale, useAppearance, watchMeasures,
+  type Appearance } from './gallery-sheet';
 
 const german = new URLSearchParams(location.search).get('language') === 'de';
 const text = (en: string, de: string) => german ? de : en;
@@ -29,11 +33,27 @@ const app = document.querySelector<HTMLElement>('#app')!;
 const toolbar = element('header', '', 'app-header');
 const brand = element('div', '', 'owner-logo');
 brand.append(brandLockup());
-toolbar.append(brand, link(german ? 'English' : 'Deutsch', german ? '?' : '?language=de'));
+// Appearance: the system's, or light or dark from design.css's own token blocks.
+const params = new URLSearchParams(location.search);
+const appearance = radioGroup(text('Appearance', 'Erscheinungsbild'), 'appearance',
+  [['system', text('System', 'System')], ['light', text('Light', 'Hell')], ['dark', text('Dark', 'Dunkel')]], true);
+appearance.classList.add('gallery-appearance');
+const chosen = (params.get('appearance') ?? 'system') as Appearance;
+for (const option of appearance.querySelectorAll('input')) option.checked = option.value === chosen;
+appearance.addEventListener('change', event => {
+  const value = (event.target as HTMLInputElement).value as Appearance;
+  useAppearance(document.documentElement, value);
+  params.set('appearance', value);
+  history.replaceState(null, '', '?' + params);
+});
+useAppearance(document.documentElement, chosen);
+const language = link(german ? 'English' : 'Deutsch', '?' + new URLSearchParams({ ...Object.fromEntries(params), language: german ? 'en' : 'de' }));
+const headerControls = actions(appearance, language);
+toolbar.append(brand, headerControls);
 const content = element('div', '', 'workspace gallery-grid');
 const nav = element('nav', '', 'owner-nav');
 nav.setAttribute('aria-label', text('Component groups', 'Komponenten'));
-const title = element('h1', text('Component gallery', 'Komponentenübersicht'));
+const title = element('h1', text('Components', 'Komponenten'));
 title.classList.add('gallery-title');
 content.append(title);
 
@@ -43,6 +63,42 @@ function group(id: string, name: string, ...children: HTMLElement[]) {
   section.id = id;
   content.append(section);
   nav.append(link(name, '#' + id));
+  return section;
+}
+
+const height = text('Height', 'Höhe');
+const width = text('Width', 'Breite');
+const heading = (name: string) => element('h3', name, 'gallery-subhead');
+
+// Tokens: the type scale and hierarchy, spacing, control heights, corners and colours, light and dark side by side.
+function tokenSheet() {
+  const types: [string, string][] = [['large-title', text('Large Title', 'Großer Titel')], ['title', text('Title', 'Titel')],
+    ['title-2', text('Title 2', 'Titel 2')], ['instructions', text('Instructions', 'Anleitung')], ['headline', text('Headline', 'Überschrift')],
+    ['body', text('Body', 'Fließtext')], ['control', text('Control', 'Bedienelement')], ['button', text('Large Button', 'Große Taste')],
+    ['footnote', text('Footnote', 'Fußnote')], ['section-label', text('Section Label', 'Abschnitt')], ['code', 'npx @bleib/wallet'],
+    ['site-body', text('Site Body', 'Website-Text')], ['site-foot', text('Site Footnote', 'Website-Fußnote')]];
+  const colours = ['--page', '--tray', '--card', '--cell', '--owner-sidebar', '--owner-group', '--ink', '--muted', '--label', '--label-2',
+    '--label-3', '--hairline', '--fill', '--fill-hover', '--btn', '--btn-ink', '--btn2', '--focus', '--selection-fill', '--sidebar-glyph',
+    '--ok', '--health', '--danger', '--bleib'];
+  const notice = ['--tell-fill', '--notice-ink', '--notice-title', '--notice-symbol', '--notice-pill', '--notice-control',
+    '--notice-x-fill', '--notice-hairline'];
+  const card = () => chatPanel(text('Saved to bleib', 'In bleib gespeichert'), cardPills(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')));
+  const sideBySide = (...columns: HTMLElement[]) => {
+    const row = element('div', '', 'gallery-swatch-grid');
+    row.append(...columns);
+    return row;
+  };
+  return [
+    heading(text('Type', 'Schrift')), typeScale(types),
+    heading(text('Spacing', 'Abstände')), spaceScale(['--space-1', '--space-2', '--space-3', '--space-4', '--space-5', '--space-6', '--space-8', '--space-10', '--space-12', '--space-16']),
+    heading(text('Control Heights', 'Höhen der Bedienelemente')), heightScale(['--target-accessory', '--control-height', '--target-capsule', '--row-height-single',
+      '--chat-ask-height', '--target-large', '--row-height', '--toolbar-height']),
+    heading(text('Corner Radii', 'Eckenradien')), radiusScale(['--radius-segment', '--radius-menu-item', '--radius-control', '--radius-group',
+      '--radius-chat-card', '--radius-sheet-body', '--radius-panel', '--radius-window', '--capsule']),
+    heading(text('Colours', 'Farben')), sideBySide(palette(text('Light', 'Hell'), 'light', colours), palette(text('Dark', 'Dunkel'), 'dark', colours)),
+    heading(text('Notification Card', 'Mitteilungskarte')),
+    sideBySide(palette(text('Light', 'Hell'), 'light', notice, card()), palette(text('Dark', 'Dunkel'), 'dark', notice, card())),
+  ];
 }
 
 function buttonStates() {
@@ -63,7 +119,16 @@ function buttonStates() {
     button(text('Undo', 'Rückgängig'), () => {}),
   );
   reference.id = 'button-reference';
-  return [actions(bordered, prominent), actions(plain, disabled, loading), actions(save, done, quietButton(text('Undo', 'Rückgängig'), () => {})), reference];
+  const destructive = button(text('Delete', 'Löschen'), () => {});
+  destructive.classList.add('destructive');
+  const large = actions(button(text('Not Now', 'Jetzt nicht'), () => {}), button(text('Back Up', 'Sichern'), () => {}, true));
+  large.classList.add('footer-actions');
+  const icon = iconButton(text('Add', 'Hinzufügen'), plusGlyph(), () => {});
+  return [actions(bordered, prominent), actions(plain, disabled, loading), actions(save, done, quietButton(text('Undo', 'Rückgängig'), () => {}), destructive), reference,
+    spec(actions(button(text('Regular', 'Normal'), () => {}), icon), measure(() => bordered, '--control-height', 'height', height),
+      measure(() => bordered, '--control-inline-inset', 'inset', text('Inset', 'Innenabstand'))),
+    spec(large, measure(() => large.lastElementChild, '--button-height', 'height', height),
+      measure(() => large.lastElementChild, '--button-inline-inset', 'inset', text('Inset', 'Innenabstand')))];
 }
 
 function formStates() {
@@ -78,16 +143,22 @@ function formStates() {
   invalid.setAttribute('aria-invalid', 'true');
   const message = alert();
   message.textContent = text('Enter a longer name.', 'Gib einen längeren Namen ein.');
+  const name = input();
+  const search = searchField(text('Search memories', 'Erinnerungen suchen'));
+  const regular = switchField(text('Automatic backup', 'Automatische Sicherung'), primary, true, 'regular');
+  const mini = field(text('Automatic', 'Automatisch'), toggle);
+  const segmented = radioGroup(text('When', 'Zeitraum'), 'when', [['week', text('This week', 'Diese Woche')], ['all', text('All time', 'Gesamt')]], true);
   return [
-    field(text('Name', 'Name'), input()), field(text('Passphrase', 'Passphrase'), password()),
-    searchField(text('Search memories', 'Erinnerungen suchen')).root,
-    switchField(text('Automatic backup', 'Automatische Sicherung'), primary, true, 'regular'),
-    field(text('Automatic', 'Automatisch'), toggle), field(text('Language', 'Sprache'), selectField),
+    spec(field(text('Name', 'Name'), name), measure(() => name, '--target', 'height', height)), field(text('Passphrase', 'Passphrase'), password()),
+    spec(search.root, measure(() => search.control, '--memory-search-height', 'height', height)),
+    spec(regular, measure(() => regular.querySelector('.switch-track'), '--switch-regular-width', 'width', width)),
+    spec(mini, measure(() => mini.querySelector('.switch-track'), '--switch-mini-width', 'width', width)),
+    spec(field(text('Language', 'Sprache'), selectField), measure(() => selectField, '--target', 'height', height)),
     field(text('Private', 'Privat'), input('', 'checkbox')),
     field(text('Always private', 'Immer privat'), disabledToggle),
     field(text('Show receipts', 'Belege anzeigen'), input('', 'checkbox'), 'checkbox'),
     radioGroup(text('Show', 'Anzeigen'), 'show', [['all', text('All', 'Alle')], ['private', text('Private', 'Privat')]]),
-    radioGroup(text('When', 'Zeitraum'), 'when', [['week', text('This week', 'Diese Woche')], ['all', text('All time', 'Gesamt')]], true),
+    spec(segmented, measure(() => segmented, '--form-popup-height', 'height', height)),
     field(text('Long name', 'Langer Name'), invalid), message,
   ];
 }
@@ -107,7 +178,9 @@ function menuStates() {
   const popover = popoverButton(text('About Receipts', 'Über Belege'), [
     element('p', text('A receipt shows what an AI received.', 'Im Beleg steht, was eine KI erhalten hat.')),
   ]);
-  return [options.root, hint, output, popover];
+  return [spec(options.root, measure(() => options.trigger, '--control-height', 'height', height),
+    measure(() => [...document.querySelectorAll('.menu-items .menu-item')].find(item => item.checkVisibility()), '--menu-item-height', 'height',
+      text('Open menu item', 'Menüeintrag geöffnet'))), hint, output, popover];
 }
 
 function sheetStates() {
@@ -153,7 +226,13 @@ function sheetStates() {
   // Focus bleib moves on load answers Return without a ring until the keyboard is used.
   const quiet = button(text('Default Button', 'Standardtaste'), () => {});
   const focusQuiet = button(text('Focus Quietly', 'Leise fokussieren'), () => focusQuietly(quiet));
-  return [actions(sheet, destructive, chat, dirty, moment), successMoment(text('Backed up.', 'Gesichert.'),
+  const open = (selector: string) => () => document.querySelector(selector);
+  return [actions(sheet, destructive, chat, dirty, moment),
+    spec(element('p', text('Open a sheet or alert to measure it.', 'Öffne einen Dialog, um ihn zu messen.'), 'secondary'),
+      measure(open('.owner dialog[open]:not(.alert-panel, .chat-sheet)'), '--sheet-width', 'width', text('Sheet', 'Dialog')),
+      measure(open('.owner dialog.alert-panel[open]'), '--alert-width', 'width', text('Alert', 'Warnung')),
+      measure(open('.owner dialog.chat-sheet[open]'), '--chat-window-width', 'width', text('Composer', 'Eingabe'))),
+    successMoment(text('Backed up.', 'Gesichert.'),
     text('Lose the laptop, keep the memories.', 'Laptop weg, Erinnerungen da.')), actions(focusQuiet, quiet)];
 }
 
@@ -223,8 +302,19 @@ function displayStates() {
   guard.addAction(menuButton('', [{ label: text('Not a Secret', 'Nicht geheim'), run() {} },
     { label: text('Send Anyway', 'Trotzdem senden'), run() {} }], text('More options', 'Weitere Optionen'), 'more').root);
   guard.addAction(askButton(text('Replace', 'Ersetzen'), () => {}, true));
-  return [toolbar, backDemo, appCommand, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), emptyGroup, nudge, banner, learned, ask.row, guard.row, use, receipt, pair,
-    emptyState(text('No matching memories.', 'Keine passenden Erinnerungen.')),
+  const settingsRows = rowList(text('Settings', 'Einstellungen'), rows);
+  const empty = emptyState(text('No matching memories.', 'Keine passenden Erinnerungen.'));
+  return [spec(toolbar, measure(() => toolbar, '--toolbar-height', 'height', height)), backDemo, appCommand,
+    spec(settingsRows, measure(() => settingsRows.querySelector('.owner-cell'), '--row-height', 'height', text('Row', 'Zeile')),
+      measure(() => settingsRows.querySelector('.group-rows'), '--radius-group', 'radius', text('Corner', 'Ecke'))),
+    rowList(text('Your answers', 'Deine Antworten'), summary), emptyGroup, nudge,
+    spec(banner, measure(() => banner, '--bleib-card-radius', 'radius', text('Corner', 'Ecke')),
+      measure(() => banner.querySelector('.bleib-card-mark'), '--bleib-card-tile', 'width', text('Tile', 'Kachel'))), learned,
+    spec(ask.row, measure(() => ask.row, '--chat-ask-height', 'height', height),
+      measure(() => ask.row.querySelector('.chat-ask-button'), '--chat-ask-button-height', 'height', text('Button', 'Taste')),
+      measure(() => ask.row.querySelector('.notice-x'), '--notice-x', 'width', '×')),
+    guard.row, spec(use, measure(() => use, '--composer-send-size', 'width', width)), receipt, pair,
+    spec(empty, measure(() => empty, '--space-4', 'gap', text('Gap', 'Abstand'))),
     inlineProgress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
   ];
 }
@@ -263,7 +353,12 @@ function libraryToolbar(direction: 'ltr' | 'rtl' = 'ltr', initial = 'all') {
   column.dir = direction;
   column.dataset.sample = direction === 'rtl' ? 'library-toolbar-rtl' : 'library-toolbar';
   column.append(header);
-  return column;
+  if (direction === 'rtl') return column;
+  return spec(column, measure(() => tools, '--toolbar-height', 'height', text('Toolbar', 'Symbolleiste')),
+    measure(() => search.control, '--memory-search-height', 'height', text('Search', 'Suche')),
+    measure(() => add, '--memory-toolbar-icon-target', 'width', text('New', 'Neu')),
+    measure(() => shelf.pills.querySelector('.category-pill'), '--target', 'height', text('Pill target', 'Pill-Ziel')),
+    measure(() => shelf.pills.querySelector('.pill'), '--memory-pill-gap', 'gap', text('Pill gap', 'Pill-Abstand')));
 }
 
 function splitStates() {
@@ -319,7 +414,139 @@ function tipStates() {
     await showTip(rules, 'activity', content, { anchor: above, above: true });
   });
   void showTip(rules, 'library', content, { mount: node => inline.replaceChildren(node) });
-  return [inline, actions(anchor, above)];
+  return [spec(inline, measure(() => inline.querySelector('.guidance-tip'), '--tip-inset', 'inset', text('Inset', 'Innenabstand'))), actions(anchor, above)];
+}
+
+function pillStates() {
+  const plain = symbolPill(text('Aisle seat', 'Gangplatz'), 'flight');
+  const counted = categoryPill(text('Food', 'Essen'), 5, false, () => {}, 'restaurant');
+  const selected = categoryPill(text('All', 'Alle'), 24, true, () => {});
+  const removable = symbolPill(text('Window seat', 'Fensterplatz'), 'flight');
+  pillRemove(removable, text('Undo', 'Rückgängig'), () => {});
+  const card = chatPanel(text('Added to your message', 'Zu deiner Nachricht hinzugefügt'), cardPills(removable));
+  const row = actions(selected, counted, plain);
+  return [spec(row, measure(() => plain, '--memory-pill-gap', 'gap', text('Gap', 'Abstand')),
+    measure(() => counted, '--target', 'height', text('Target', 'Ziel'))),
+  spec(card, measure(() => removable.querySelector('.notice-x'), '--notice-x', 'width', '×'))];
+}
+
+// macOS 27 sidebar: regular rows, the selected row in bleib yellow at the heavier weight, symbols in the accent.
+function sidebarState() {
+  const holder = element('div', '', 'gallery-sidebar');
+  const sidebar = element('nav', '', 'owner-nav');
+  sidebar.setAttribute('aria-label', text('Example sidebar', 'Beispiel-Seitenleiste'));
+  const routes = [['your', text('Your bleib', 'Dein bleib')], ['review', text('Review', 'Prüfen')], ['receipts', text('Activity', 'Aktivität')],
+    ['settings', text('Settings', 'Einstellungen')]] as const;
+  for (const [route, name] of routes) {
+    const item = button(name, () => {
+      for (const other of sidebar.querySelectorAll('.nav-item')) other.removeAttribute('aria-current');
+      item.setAttribute('aria-current', 'page');
+    });
+    item.classList.add('nav-item');
+    item.prepend(ownerSymbol(route));
+    if (route === 'your') item.setAttribute('aria-current', 'page');
+    sidebar.append(item);
+  }
+  holder.append(sidebar);
+  return spec(holder, measure(() => sidebar, '--nav-width', 'width', width),
+    measure(() => sidebar.querySelector('.nav-item'), '--row-height-single', 'height', text('Row', 'Zeile')));
+}
+
+// A tell: the yellow card at the top of a chat, held here so it stays.
+function tellState() {
+  const tells = chatTells(text('bleib tells', 'bleib-Hinweise'), new AbortController().signal, () => {});
+  tells.region.classList.add('gallery-static');
+  const pill = symbolPill(text('Short answers', 'Kurze Antworten'), 'tune');
+  pillRemove(pill, text('Undo', 'Rückgängig'), () => {});
+  const card = chatPanel(text('Added to your message', 'Zu deiner Nachricht hinzugefügt'), cardPills(pill));
+  tells.show(card);
+  tells.hold();
+  return spec(tells.region, measure(() => card, '--bleib-card-radius', 'radius', text('Corner', 'Ecke')));
+}
+
+function setupState() {
+  const setup = setupPanel();
+  const back = button(text('Back', 'Zurück'), () => {});
+  back.classList.add('plain');
+  setupStep(setup, text('Protect Your bleib', 'Schütze dein bleib'), [
+    element('p', text('Save a recovery kit so you can always open your bleib.', 'Sichere ein Wiederherstellungspaket, damit du dein bleib immer öffnen kannst.')),
+  ], setupActions(button(text('Continue', 'Fortfahren'), () => {}, true), back));
+  return spec(setup, measure(() => setup, '--proof-width', 'width', width), measure(() => setup, '--setup-height', 'height', height));
+}
+
+// Every control in each state, drawn at rest with [data-state], which design.css maps to the real state's values.
+function stateGrid() {
+  const states = [['default', text('Default', 'Standard')], ['hover', text('Hover', 'Zeiger darüber')], ['pressed', text('Pressed', 'Gedrückt')],
+    ['focus', text('Focus', 'Fokus')], ['disabled', text('Disabled', 'Deaktiviert')]] as const;
+  const kinds: [string, () => [HTMLElement, HTMLButtonElement | HTMLInputElement]][] = [
+    [text('Secondary', 'Sekundär'), () => { const control = button(text('Options', 'Optionen'), () => {}); return [control, control]; }],
+    [text('Primary', 'Primär'), () => { const control = button(text('Continue', 'Fortfahren'), () => {}, true); return [control, control]; }],
+    [text('Plain', 'Schlicht'), () => { const control = button(text('Cancel', 'Abbrechen'), () => {}); control.classList.add('plain'); return [control, control]; }],
+    [text('Pop-up', 'Aufklappmenü'), () => {
+      const menu = menuButton(text('Name', 'Name'), [{ label: text('Name', 'Name'), checked: true, run() {} }], text('Sort by', 'Sortieren nach'), 'form');
+      return [menu.root, menu.trigger];
+    }],
+    [text('Pill', 'Pill'), () => { const control = categoryPill(text('Food', 'Essen'), 5, false, () => {}, 'restaurant'); return [control, control]; }],
+    [text('Selected pill', 'Ausgewählte Pill'), () => { const control = categoryPill(text('All', 'Alle'), 24, true, () => {}); return [control, control]; }],
+    [text('Search', 'Suche'), () => { const field = searchField(text('Search', 'Suchen')); return [field.root, field.control]; }],
+    [text('Switch', 'Schalter'), () => {
+      const control = input('', 'checkbox');
+      control.checked = true;
+      return [switchField(text('Automatic', 'Automatisch'), control, false), control];
+    }],
+  ];
+  const grid = element('div', '', 'gallery-states');
+  grid.append(element('span'), ...states.map(([, label]) => element('p', label, 'gallery-measure')));
+  for (const [label, make] of kinds) {
+    grid.append(element('p', label, 'gallery-state-label'));
+    for (const [state] of states) {
+      const [node, control] = make();
+      if (state === 'disabled') control.disabled = true;
+      else if (state !== 'default') control.dataset.state = state;
+      const cell = element('div', '', 'gallery-state');
+      cell.append(node);
+      grid.append(cell);
+    }
+  }
+  return grid;
+}
+
+// Right to left, and German at its longest: the same components keep their geometry.
+function variantStates() {
+  const rtl = element('div', '', 'gallery-variant');
+  rtl.dir = 'rtl';
+  const rtlRows = listRows();
+  for (const [symbol, name, detail] of [['flight', text('I prefer aisle seats.', 'Ich mag Gangplätze.'), text('Travel', 'Reisen')],
+    ['restaurant', text('I like dark chocolate.', 'Ich mag dunkle Schokolade.'), text('Food', 'Essen')]] as const) {
+    const item = element('li');
+    item.append(rowContent(element('div'), ownerIcon(symbol), textPair(name, detail)));
+    rtlRows.append(item);
+  }
+  const ask = chatAsk(text('Add to your message?', 'Zu deiner Nachricht hinzufügen?'), undefined, () => {});
+  ask.info.append(cardPills(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')));
+  ask.addAction(askButton(text('Add', 'Hinzufügen'), () => {}, true));
+  rtl.append(heading(text('Right to Left', 'Rechts nach links')), actions(button(text('Cancel', 'Abbrechen'), () => {}), button(text('Continue', 'Fortfahren'), () => {}, true)),
+    searchField(text('Search memories', 'Erinnerungen suchen')).root, rowList(text('Memories', 'Erinnerungen'), rtlRows), ask.row,
+    radioGroup(text('Show', 'Anzeigen'), 'rtl-show', [['all', text('All', 'Alle')], ['private', text('Private', 'Privat')]], true));
+
+  const long = element('div', '', 'gallery-variant');
+  long.lang = 'de';
+  const longToggle = input('', 'checkbox');
+  longToggle.checked = true;
+  const shelf = pillShelf({ group: 'Kategorie', previous: 'Vorherige Kategorien', next: 'Weitere Kategorien' });
+  shelf.show([categoryPill('Alle', 31, true, () => {}), categoryPill('Gesundheitsinformationen', 4, false, () => {}, 'favorite'),
+    categoryPill('Wie KIs mit mir arbeiten sollen', 3, false, () => {}, 'checklist')], 'all');
+  const germanAsk = chatAsk('Zu deiner Nachricht hinzufügen?', undefined, () => {});
+  const germanPill = symbolPill('Gangplatz bei Langstreckenflügen', 'flight');
+  pillRemove(germanPill, 'Gangplatz bei Langstreckenflügen weglassen', () => {});
+  germanAsk.info.append(cardPills(germanPill));
+  germanAsk.addAction(askButton('Hinzufügen', () => {}, true));
+  const footer = actions(button('Wiederherstellungspaket auswählen …', () => {}), button('Automatische Sicherung einschalten', () => {}, true));
+  footer.classList.add('footer-actions');
+  long.append(heading('Lange deutsche Bezeichnungen'), footer, shelf.root,
+    switchField('Automatische Sicherung auf allen Geräten', longToggle), germanAsk.row,
+    emptyState('Keine passenden Erinnerungen gefunden.'));
+  return [rtl, long];
 }
 
 function guidanceStates() {
@@ -333,6 +560,7 @@ function guidanceStates() {
   return [actions(control), outline];
 }
 
+group('tokens', text('Tokens', 'Tokens'), ...tokenSheet()).classList.add('gallery-wide');
 group('toolbar', text('Your bleib Toolbar', 'Symbolleiste in Dein bleib'), libraryToolbar(), libraryToolbar('rtl', 'travel'));
 group('buttons', text('Buttons', 'Tasten'), ...buttonStates());
 group('fields', text('Fields and Selection', 'Felder und Auswahl'), ...formStates());
@@ -340,5 +568,13 @@ group('menus', text('Menus and Popovers', 'Menüs und Einblendungen'), ...menuSt
 group('dialogs', text('Sheets, Alerts and Files', 'Dialoge, Warnungen und Dateien'), ...sheetStates());
 group('display', text('Lists and Status', 'Listen und Status'), ...displayStates(), ...guidanceStates());
 group('tips', text('Tips', 'Tipps'), ...tipStates());
+group('pills', text('Pills', 'Pills'), ...pillStates());
+group('sidebar', text('Sidebar', 'Seitenleiste'), sidebarState());
+group('tells', text('Tells', 'Hinweise oben'), tellState());
+group('setup', text('Setup Assistant', 'Einrichtungsassistent'), setupState());
 group('split-example', text('Split View', 'Geteilte Ansicht'), splitStates());
+group('states', text('States', 'Zustände'), stateGrid()).classList.add('gallery-wide');
+group('variants', text('Right to Left and Long German', 'Rechts nach links und lange Bezeichnungen'), ...variantStates()).classList.add('gallery-wide');
 windowLayout(app, toolbar, nav, content);
+watchMeasures();
+refreshMeasures();

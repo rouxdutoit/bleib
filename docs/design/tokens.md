@@ -291,6 +291,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--fill` | `rgb(var(--fill-rgb) / var(--fill-weight))` |
 | `--fill-hover-weight` | `16%`, `32%` |
 | `--fill-hover` | `rgb(var(--fill-rgb) / var(--fill-hover-weight))` |
+| `--fill-pressed-weight` | `20%`, `36%` |
+| `--fill-pressed` | `rgb(var(--fill-rgb) / var(--fill-pressed-weight))` |
 | `--bleib-card-fill` | `var(--tell-fill)` |
 | `--bleib-card-secondary` | `var(--notice-secondary)` |
 | `--ok` | `#34c759`, `#30d158` |
@@ -301,6 +303,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--selection-fill` | `var(--bleib)` |
 | `--selection-ink` | `var(--brand-ink)` |
 | `--selection-fill-hover` | `color-mix(in srgb, var(--selection-fill), var(--selection-ink) var(--hover-ink-mix))` |
+| `--selection-fill-pressed` | `color-mix(in srgb, var(--selection-fill), var(--selection-ink) calc(2 * var(--hover-ink-mix)))` |
 | `--sidebar-glyph` | `#806600`, `var(--bleib)` |
 | `--focus` | `#0a0a0a`, `#f6e79a`, `var(--notice-ink)` |
 | `--health` | `#ff2d55`, `#ff375f` |
