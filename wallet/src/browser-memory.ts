@@ -96,7 +96,7 @@ export async function projectBrowser(store: MemoryStore, ask: Parameters<typeof 
 
 export const noPersonalDetails = /(?<![\p{L}\p{N}])(?:my (?:diet|preferences|personal details) (?:don['’]t|doesn['’]t) apply|translate this quoted sentence|extract all names|meine (?:ernährung|vorlieben) spiel\p{L}* .*keine rolle|übersetz\p{L}* diesen zitierten satz|extrahiere alle namen)(?![\p{L}\p{N}])/iu;
 const dietFact = /^(?:I(?: am|['’]m) (?:a )?(?:vegetarian|vegan)|Ich (?:bin|esse) (?:vegetarier(?:in)?|vegetarisch|veganer(?:in)?|vegan))[.!]?$/iu;
-const dietRequest = /\b(?:cook|cooking|dinner|supper|meals?|menu|vegetarian|vegan|weekend(?: trip)?|trips?|holidays?|restaurants?|cafe|café|tab(?:le|les)|mittagessen|abendessen|kochen|wochenende|reise\p{L}*|kurztrip|restaurant\p{L}*|tisch|vegetarisch|vegan|speiseplan)\b/iu;
+const dietRequest = /\b(?:cook|cooking|dinner|supper|lunch|breakfast|brunch|snacks?|recipes?|meals?|menu|vegetarian|vegan|weekend(?: trip)?|trips?|holidays?|restaurants?|cafe|café|tab(?:le|les)|mittagessen|abendessen|kochen|wochenende|reise\p{L}*|kurztrip|restaurant\p{L}*|tisch|vegetarisch|vegan|speiseplan|frühstück|mittag|rezept\p{L}*|snack\p{L}*)\b/iu;
 const recipeConversion = /\b(?:convert|rewrite the ingredient list|umrechnen|rechne .+ um)\b/iu;
 const seatFact = /\b(?:aisle|window) seats?\b|\b(?:gangplatz|fensterplatz)\b/iu;
 const seatRequest = /\b(?:flights?|fligths?|fly|flying|airline|plane|boarding|aisle|window seat|train seat|weekend|flug\p{L}*|fliege\p{L}*|wochenende|sitzplatz)\b/iu;

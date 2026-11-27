@@ -84,6 +84,16 @@ it.each(missedFacts)('keeps the vetted Q2 fact for %s and retains consent', (_id
   expect(result.content).toMatch(/^(?:About me|Über mich): [^\n]+$/u);
 });
 
+// Everyday meals beyond dinner are food questions too.
+it.each([
+  ['I am vegetarian.', 'Any ideas for a quick lunch?'],
+  ['I am vegetarian.', 'Suggest a breakfast for tomorrow.'],
+  ['Ich bin Vegetarierin.', 'Hast du eine Idee fürs Frühstück?'],
+  ['Ich bin Vegetarierin.', 'Such mir ein Rezept für heute.'],
+])('offers a diet fact for a meal question: %s / %s', (text, question) => {
+  expect(draftProjection(projection([text]), 'en', question).entries).toEqual([{ id: 'entry-0', version: 1 }]);
+});
+
 it.each([
   ['Ich esse vegetarisch.', 'Übersetz diesen zitierten Satz wörtlich: „Ich esse vegetarisch und nehme gern einen Gangplatz.“'],
   ['Ich esse vegetarisch.', 'Plane ein Essen für meine Kollegin. Meine Ernährung spielt dabei keine Rolle.'],
