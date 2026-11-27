@@ -1118,3 +1118,56 @@ test('tip events are serialized into the local store and Reset tips clears them'
   await resetTips();
   assert.deepEqual(saved, emptyTipState());
 });
+
+test('the MCP bridge forwards the shared skill only to a host that announced skills', async t => {
+  const previousChrome = globalThis.chrome;
+  t.after(() => { globalThis.chrome = previousChrome; });
+  const session = {};
+  const area = values => ({
+    get: async keys => Object.fromEntries([keys].flat().map(key => [key, values[key]])),
+    set: async more => Object.assign(values, more),
+  });
+  let host;
+  globalThis.chrome = {
+    permissions: { contains: async () => true },
+    storage: { local: area({ mcpEnabled: true }), session: area(session) },
+    alarms: { clear: async () => true, create: async () => {} },
+    action: { setBadgeText: async () => {} },
+    runtime: {
+      connectNative: () => {
+        host = { sent: [], listeners: [], postMessage: frame => host.sent.push(frame), disconnect() {},
+          onDisconnect: { addListener() {} }, onMessage: { addListener: listener => host.listeners.push(listener) } };
+        return host;
+      },
+    },
+  };
+  const { McpBridge } = await bundle('mcp-bridge', { FIREFOX: 'false', FIXTURE_ORIGIN: '""', GRANITE_ENABLED: 'false', GRANITE_FLOORS: '[]' });
+  const file = { client: 'codex', id: 'codex-agent', name: 'Codex CLI', digest: 'one', content: '- Rule.', skill: '- Rule.' };
+  const wallet = { workingRuleFiles: async seen => seen[file.id] === file.digest ? [] : [file] };
+  const vault = { ready: async () => wallet, activeNow: () => true };
+  const tasks = [];
+  const settle = async () => { while (tasks.length) await tasks.shift(); };
+  const from = (bridge, frame) => { for (const listener of host.listeners) listener(frame); return settle(); };
+  const connect = async () => {
+    const bridge = new McpBridge(vault, task => { const run = task(); tasks.push(run); return run; }, () => 1);
+    await bridge.start();
+    return bridge;
+  };
+
+  const legacy = await connect();
+  await from(legacy, { type: 'working-rule-file-ready' });
+  assert.deepEqual(host.sent.map(({ id, ...frame }) => frame), [{ type: 'working-rule-file', client: 'codex', content: '- Rule.' }]);
+  legacy.stop();
+
+  const current = await connect();
+  await from(current, { type: 'working-rule-skills-ready' });
+  await from(current, { type: 'working-rule-file-ready' });
+  assert.deepEqual(host.sent.map(({ id, ...frame }) => frame),
+    [{ type: 'working-rule-files', client: 'codex', content: '- Rule.', skill: '- Rule.' }]);
+  await from(current, { type: 'working-rule-file-done', id: host.sent[0].id, outcome: 'written' });
+  assert.deepEqual(session['working-rule-files-updated'].names, ['Codex CLI']);
+  file.digest = 'two';
+  await current.syncRules();
+  assert.equal(host.sent.at(-1).type, 'working-rule-files');
+  current.stop();
+});

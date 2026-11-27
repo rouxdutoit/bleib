@@ -19,6 +19,7 @@ import { encodeNativeFrame, NativeFrames } from '../../wallet/dist/native-frames
 import { attachPopup, brandedChrome } from './chrome-session.mjs';
 import { checkClaudeInstructions } from './claude-code-mcp.mjs';
 import { ruleFilePath } from '../../wallet/dist/rules-file.js';
+import { skillFolderPath } from '../../wallet/dist/skill-folder.js';
 import { skipFirstImport } from './first-import.mjs';
 
 const directory = fileURLToPath(new URL('..', import.meta.url));
@@ -318,6 +319,11 @@ async function run(locale) {
       return file.includes('- ' + text) && file;
     }, 'A rule change did not update the app file');
     await owner.getByText(t(`Updated in ${name}.`, `In ${name} aktualisiert.`), { exact: true }).waitFor();
+    const skillFolder = skillFolderPath(tool, root);
+    if (skillFolder) {
+      await until(async () => (await readFile(join(skillFolder, 'SKILL.md'), 'utf8').catch(() => '')).includes('- ' + text),
+        'A rule change did not update the bleib-rules skill');
+    }
     if (process.env.BLEIB_ARTIFACTS) await owner.screenshot({ path: join(process.env.BLEIB_ARTIFACTS, `${locale}-dev2-updated.png`) });
     await assert.rejects(directRequest(restarted, { type: 'working-rule-file', id: randomUUID(), client: tool, content: '- Unauthorized change' }));
     assert.equal(await ruleFile(), content);

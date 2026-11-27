@@ -1,5 +1,5 @@
 import {
-  connectionCode, mcpEnvelope, mcpHost, mcpPacket, nativeRuleStatus, openMcp, packetLifetime, sealMcp,
+  connectionCode, mcpEnvelope, mcpHost, mcpPacket, nativeRuleStatus, nativeSkillReady, openMcp, packetLifetime, sealMcp,
   type McpEnvelope, type McpReply, type McpRequest,
 } from '../../wallet/src/mcp-protocol';
 import type { ToolReply } from '../../wallet/src/domain';
@@ -45,6 +45,8 @@ export class McpBridge {
   private starting = false;
   private queued = 0;
   private fileWriter = false;
+  // A host that announces skills also keeps ~/.agents/skills/bleib-rules current for Codex and Gemini CLI.
+  private skillWriter = false;
   private synced: Record<string, string> = {};
   private writing = new Map<string, { agent: string; digest: string; name: string }>();
   private written = new Set<string>();
@@ -125,6 +127,7 @@ export class McpBridge {
 
   private resetWriter() {
     this.fileWriter = false;
+    this.skillWriter = false;
     this.synced = {};
     this.writing.clear();
     this.written.clear();
@@ -144,7 +147,10 @@ export class McpBridge {
     for (const file of files) {
       const id = crypto.randomUUID();
       this.writing.set(id, { agent: file.id, name: file.name, digest: file.digest });
-      try { port.postMessage({ type: 'working-rule-file', id, client: file.client, content: file.content }); }
+      const frame = this.skillWriter
+        ? { type: 'working-rule-files', id, client: file.client, content: file.content, skill: file.skill }
+        : { type: 'working-rule-file', id, client: file.client, content: file.content };
+      try { port.postMessage(frame); }
       catch { this.writing.delete(id); }
     }
   }
@@ -170,6 +176,14 @@ export class McpBridge {
   }
 
   private receive(port: chrome.runtime.Port, value: unknown) {
+    if (nativeSkillReady.safeParse(value).success) {
+      void this.enqueue(async () => {
+        if (port !== this.port) return;
+        this.skillWriter = true;
+        this.synced = {};
+      }).catch(() => {});
+      return;
+    }
     const status = nativeRuleStatus.safeParse(value);
     if (status.success) {
       void this.enqueue(() => this.fileStatus(port, status.data)).catch(() => {});
