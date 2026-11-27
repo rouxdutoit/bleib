@@ -79,9 +79,14 @@ export async function checkAYTells({ context, ai, editor, id, width, output, t }
     });
   }
   await expectTopCentre(ai, '.chat-tells > .bleib-card', width);
-  const pillLines = await tells.locator('.bleib-card-pills > li').evaluateAll(rows =>
-    new Set(rows.map(row => row.getBoundingClientRect().top)).size);
-  assert.equal(pillLines, 1, 'Merged tells keep the headline and a single row of pills');
+  // Pills wrap rather than clip, so every pill's × (its undo) stays inside the card (P1-13).
+  const pillLayout = await tells.locator('.bleib-card').evaluate(card => {
+    const frame = card.getBoundingClientRect();
+    const rows = [...card.querySelectorAll('.bleib-card-pills > li')].map(row => row.getBoundingClientRect().top);
+    const undos = [...card.querySelectorAll('.pill-remove')].map(control => control.getBoundingClientRect());
+    return { lines: new Set(rows).size, inside: undos.every(box => box.left >= frame.left && box.right <= frame.right && box.bottom <= frame.bottom) };
+  });
+  assert.ok(pillLayout.lines <= 2 && pillLayout.inside, 'Merged tells keep every pill and its undo visible: ' + JSON.stringify(pillLayout));
   await ai.screenshot({ path: join(output, 'moments', id + '-three-saved.png') });
   const worker = context.serviceWorkers()[0];
   await expectAYBadge(context, ai);
