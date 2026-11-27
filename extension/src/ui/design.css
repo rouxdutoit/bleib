@@ -1445,6 +1445,8 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   display: flex; flex-direction: column; gap: 0; padding: 0; block-size: 100dvh; overflow: hidden;
 }
 .owner-window > .split-workspace > * { flex: none; }
+.owner #app.owner-window > .split-workspace > .owner-toolbar { margin-block-end: 0; }
+.owner .owner-window .split-list .group-rows.selection-list { background: transparent; }
 .owner-window > .split-workspace > .split-view { flex: 1; min-block-size: 0; }
 .owner-window .split-list, .owner-window .split-detail { min-block-size: 0; }
 .owner-window .split-detail { overflow: auto; }
@@ -1583,9 +1585,10 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   background: var(--card); border-block-end: var(--rule) solid var(--line);
 }
 .owner-toolbar .detail-heading { min-inline-size: 0; }
-.owner-toolbar > .mcp-ask,
-.owner-toolbar > .menu-anchor:last-child { margin-inline-start: auto; }
-.review-split .split-list { display: grid; align-content: start; grid-template-rows: none; gap: var(--space-3); padding: var(--space-3); overflow: auto; }
+/* Everything after the title is the trailing segment, in source order. */
+.owner-toolbar > .detail-heading { margin-inline-end: auto; }
+/* Review and Activity lists share Your bleib's list insets and rows. */
+.review-split .split-list { display: grid; align-content: start; grid-template-rows: none; gap: var(--space-3); padding: var(--space-2); overflow: auto; }
 .review-split .split-detail { padding: var(--panel-inset) var(--window-gutter); }
 .review-split .split-detail > .card { max-inline-size: var(--memory-detail-width); padding: 0; }
 .review-split .split-detail .card:not(.empty-state) > h2 { font: var(--type-title); letter-spacing: var(--track-title); }

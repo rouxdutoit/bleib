@@ -1,5 +1,5 @@
 import type { MemoryCategory, SharingChoice, TidySuggestion } from '../../wallet/src/memory-assistance';
-import { words } from './memory-library-copy';
+import { formatDate, words } from './memory-library-copy';
 import { ownerCall } from './owner-transport';
 import { actions, button, element } from './ui/elements';
 import { alert, input, section, symbolPill } from './ui/forms';
@@ -72,7 +72,7 @@ export async function reviewAssistance(view: OwnerView, root: HTMLElement) {
     panel.dataset.reviewGroup = 'other';
     root.append(panel);
   }
-  if (safe.length > 1) root.append(actions(button(t(`Merge ${safe.length} duplicate groups…`, `${safe.length} doppelte Gruppen zusammenführen …`), () => {
+  if (safe.length > 1) root.append(actions(button(t(`Merge ${safe.length} duplicates…`, `${safe.length} Duplikate zusammenführen …`), () => {
     showDialog(view.stage, t('Merge duplicates?', 'Doppelte Erinnerungen zusammenführen?'), shell => ({
       body: [comparison(safe.map(item => ({ label: t('What you’ll keep', 'Was du behältst'), text: item.entries[0]!.body })))],
       primary: button(t('Merge', 'Zusammenführen'), async () => { if (await apply(safe, 'merge', true)) shell.close(); }, true),
@@ -84,7 +84,7 @@ export async function reviewAssistance(view: OwnerView, root: HTMLElement) {
         t('Is this still current?', 'Stimmt das noch?');
     const preview = comparison(suggestion.entries.map(({ body, entry }, index) => ({
       text: body, label: [index ? t('Earlier', 'Früher') : t('Most recent', 'Zuletzt'),
-        entry.addedAt && new Date(entry.addedAt).toLocaleDateString(language)].filter(Boolean).join(' · '),
+        entry.addedAt && formatDate(entry.addedAt, language)].filter(Boolean).join(' · '),
     })));
     const retain = button(t('Keep both', 'Beide behalten'), async () => { await apply([suggestion], 'keep'); });
     retain.classList.add('plain');
@@ -109,12 +109,16 @@ export async function reviewAssistance(view: OwnerView, root: HTMLElement) {
     }
     const discard = button(copy.delete, async () => { await apply([suggestion], 'discard'); });
     discard.classList.add('destructive');
-    const kept = suggestion.safe ? [element('h3', t('What you’ll keep', 'Was du behältst')),
-      element('p', suggestion.entries[0]!.body, 'comparison-text')] : [];
+    const kept = suggestion.safe ? [comparison([{ label: t('What you’ll keep', 'Was du behältst'), text: suggestion.entries[0]!.body }])] : [];
     const panel = section(title, preview, ...kept, ...(suggestion.type === 'conflict' ? [choices] : []),
       actions(suggestion.type === 'stale' ? discard : retain, decision));
     panel.classList.add('tidy-suggestion');
     panel.dataset.reviewGroup = suggestion.type;
+    // Like Photos → Duplicates, a duplicate's row shows the memory itself and how many copies there are.
+    if (suggestion.type === 'duplicate') {
+      panel.dataset.reviewTitle = suggestion.entries[0]!.body.trim().split(/\r?\n/u)[0]!;
+      panel.dataset.reviewDetail = t(`${suggestion.entries.length} copies`, `${suggestion.entries.length} Kopien`);
+    }
     root.append(panel);
   }
   root.append(output);

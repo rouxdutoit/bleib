@@ -66,13 +66,13 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
     { label: copy.pasteMemory, run: () => pasteMemory(view) },
     { label: importRuleTitle(view), run: () => importWorkingRulesView(view) },
   ], 'Import', 'form');
-  stage.querySelector('.owner-toolbar')?.append(controls.root);
+  const toolbar = stage.querySelector('.owner-toolbar');
+  toolbar?.append(controls.root);
   const pending = element('div');
   const assistance = element('div');
-  const assistActions = actions();
   pending.hidden = assistance.hidden = true;
   stage.classList.add('split-workspace');
-  stage.append(assistActions, queue.root, pending, assistance);
+  stage.append(queue.root, pending, assistance);
   const result = await ownerCall({ action: 'review-seen' });
   if (!stage.isConnected || !view.report(result)) return;
   void recordTipEvent('visit-review').then(() => showTip(tipRules, 'review', tipContents(language), { anchor: controls.trigger }));
@@ -83,8 +83,8 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
   ]);
   if (!stage.isConnected || !view.report(approvals) || !view.report(proposals)) return;
   const describe = (group: string, card: HTMLElement): QueueItem => ({
-    group, title: card.querySelector('h2')?.textContent ?? group,
-    detail: card.querySelector('.secondary')?.textContent ?? undefined, view: card,
+    group, title: card.dataset.reviewTitle ?? card.querySelector('h2')?.textContent ?? group,
+    detail: card.dataset.reviewDetail ?? card.querySelector('.secondary')?.textContent ?? undefined, view: card,
   });
   const requested = (approvals.value as Page<Approval>).items.map(item =>
     describe(copy.approvals, approvalCard(view, item, vault)));
@@ -124,7 +124,11 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
     const extras = Object.fromEntries(['conflict', 'duplicate', 'stale', 'other'].map(kind => [
       kind, [...assistance.querySelectorAll<HTMLElement>(`[data-review-group="${kind}"]`)],
     ]));
-    assistActions.replaceChildren(...assistance.querySelectorAll<HTMLElement>(':scope > .actions > button'));
+    // Bulk commands such as Merge {n} duplicates… sit in the toolbar's trailing segment, before Import (Photos).
+    for (const command of toolbar?.querySelectorAll('.review-bulk') ?? []) command.remove();
+    const bulk = [...assistance.querySelectorAll<HTMLElement>(':scope > .actions > button')];
+    for (const command of bulk) command.classList.add('review-bulk');
+    controls.root.before(...bulk);
     queue.update([...requested, ...imported, ...workingImports,
       ...extras.conflict!.map(card => describe(t('Contradictions', 'Widersprüche'), card)),
       ...extras.duplicate!.map(card => describe(t('Duplicates', 'Doppelte Erinnerungen'), card)),

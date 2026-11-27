@@ -275,7 +275,7 @@ async function libraryRepairs(owner, locale, prefix) {
   await suggestion.waitFor();
   await suggestion.click();
   const duplicates = owner.locator('.review-split .split-list .memory-choice').filter({
-    hasText: de ? 'Doppelte Erinnerungen' : 'Duplicate memories',
+    hasText: de ? 'Kopien' : 'copies',
   });
   await duplicates.nth(1).waitFor();
   assert.equal(await duplicates.count(), 2);

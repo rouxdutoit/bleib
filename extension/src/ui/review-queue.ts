@@ -58,6 +58,7 @@ export function reviewQueue(label: string, details: string, backLabel: string, e
       let group = groups.get(item.group);
       if (!group) {
         group = listRows();
+        group.classList.add('selection-list');
         groups.set(item.group, group);
         list.append(rowList(item.group, group));
       }
