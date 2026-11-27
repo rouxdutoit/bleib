@@ -83,7 +83,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     }));
     const replacements = turn.saved.flatMap(({ outcome }) => outcome.replaced
       ? [element('p', t(`Replaced: ${outcome.replaced.text}`, `Ersetzt: ${outcome.replaced.text}`), 'secondary')] : []);
-    const saved = chatPanel(t('Saved to bleib', 'In bleib gespeichert'), pills, ...replacements);
+    const saved = chatPanel(t('Saved. It’s yours now.', 'Gespeichert. Jetzt gehört es dir.'), pills, ...replacements);
     saved.classList.add('chat-saved');
     if (previous) previous.replaceWith(saved);
     else turn.replies.prepend(saved);

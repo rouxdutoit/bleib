@@ -64,7 +64,7 @@ export async function checkAYTells({ context, ai, editor, id, width, output, t }
     await editor.pressSequentially(value);
   };
   const tells = ai.locator('.chat-tells > .bleib-card');
-  const saved = t('Saved to bleib', 'In bleib gespeichert');
+  const saved = t('Saved. It’s yours now.', 'Gespeichert. Jetzt gehört es dir.');
   const captures = [
     t('I prefer cold tea', 'Ich mag eiskalten Tee'),
     t('I like dark chocolate', 'Ich bevorzuge englische Antworten'),

@@ -264,7 +264,7 @@ const clickNew = async (page, action) => {
 };
 
 const labels = {
-  'en-US': { autoSaved: 'Saved', savedTo: 'Saved to bleib', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', skip: 'Not now',
+  'en-US': { autoSaved: 'Saved', savedTo: 'Saved. It’s yours now.', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', skip: 'Not now',
     add: 'Add', added: 'Added', allowed: 'Allowed', automatic: 'Automatic',
     owner: { unlock: 'Unlock', pass: 'Passphrase', your: 'Your bleib', review: 'Review', allow: 'Allow Once',
       auto: 'Allow and turn on Automatic', keep: 'Keep', edit: 'Edit', discard: 'Discard', discarded: 'Discarded',
@@ -282,7 +282,7 @@ const labels = {
     import: 'Import into bleib', paused: /bleib paused here/,
     changed: /Return to an empty chat draft/, status: /Added to your review queue/,
   },
-  'de-DE': { autoSaved: 'Gespeichert', savedTo: 'In bleib gespeichert', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', skip: 'Jetzt nicht',
+  'de-DE': { autoSaved: 'Gespeichert', savedTo: 'Gespeichert. Jetzt gehört es dir.', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', skip: 'Jetzt nicht',
     add: 'Hinzufügen', added: 'Hinzugefügt', allowed: 'Erlaubt', automatic: 'Automatisch',
     owner: { unlock: 'Entsperren', pass: 'Passphrase', your: 'Dein bleib', review: 'Überprüfen', allow: 'Einmal erlauben',
       auto: 'Erlauben und automatisch teilen', keep: 'Behalten', edit: 'Bearbeiten', discard: 'Verwerfen', discarded: 'Verworfen',

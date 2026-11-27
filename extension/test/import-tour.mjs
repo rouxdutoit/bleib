@@ -924,7 +924,7 @@ async function dailyMoments(owner, locale) {
     await editor.press('ControlOrMeta+a');
     await editor.press('Backspace');
     await editor.pressSequentially(saved);
-    await ai.getByRole('heading', { name: t('Saved to bleib', 'In bleib gespeichert'), exact: true }).waitFor();
+    await ai.getByRole('heading', { name: t('Saved. It’s yours now.', 'Gespeichert. Jetzt gehört es dir.'), exact: true }).waitFor();
     await ai.screenshot({ path: join(output, 'moments', id + '-saved.png') });
     await undo.click();
     if (axDaily === '11' || !axDaily && width === 1280) {

@@ -1,5 +1,5 @@
 const en = {
-  undo: 'Undo', undoDetail: (detail: string) => 'Undo: ' + detail, autoSaved: 'Saved', savedTo: 'Saved to bleib', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', notNow: 'Not now',
+  undo: 'Undo', undoDetail: (detail: string) => 'Undo: ' + detail, autoSaved: 'Saved', savedTo: 'Saved. It’s yours now.', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', notNow: 'Not now',
   add: 'Add', added: 'Added', allowed: 'Allowed', aboutMe: 'About me',
   shareTitle: 'Add to your message?', alwaysAdd: 'Always add', alwaysOn: 'Always on',
   ordinaryScope: (name: string) => `Allow bleib to add these kinds of details in this ${name} account. It still asks about private details.`,
@@ -47,7 +47,7 @@ const en = {
   pageLabel: 'bleib controls', previewLabel: 'Exact draft text',
 };
 const de: typeof en = {
-  undo: 'Rückgängig', undoDetail: (detail: string) => 'Rückgängig: ' + detail, autoSaved: 'Gespeichert', savedTo: 'In bleib gespeichert', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', notNow: 'Jetzt nicht',
+  undo: 'Rückgängig', undoDetail: (detail: string) => 'Rückgängig: ' + detail, autoSaved: 'Gespeichert', savedTo: 'Gespeichert. Jetzt gehört es dir.', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', notNow: 'Jetzt nicht',
   add: 'Hinzufügen', added: 'Hinzugefügt', allowed: 'Erlaubt', aboutMe: 'Über mich',
   shareTitle: 'Zum Entwurf hinzufügen?', alwaysAdd: 'Immer hinzufügen', alwaysOn: 'Immer an',
   ordinaryScope: (name: string) => `bleib darf Angaben dieser Art in diesem ${name}-Konto hinzufügen. Bei Privatem fragt bleib jedes Mal.`,
