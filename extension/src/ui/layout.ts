@@ -100,6 +100,13 @@ export function nudgeRow(text: string, ...controls: HTMLElement[]) {
   return row;
 }
 
+// A fixed value that cannot change: a small lock and the value, in place of a control.
+export function lockedValue(text: string) {
+  const value = element('span', '', 'secondary locked-value');
+  value.append(ownerIcon('lock'), element('span', text));
+  return value;
+}
+
 // An empty group says so in one quiet line with no symbol, as System Settings does.
 export function placeholderRow(text: string) {
   const cell = element('div', '', 'owner-cell placeholder-row');

@@ -1760,3 +1760,5 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 /* With one column, the band and its tip sit on the window gutter like every other pane. */
 .split-view[data-empty] .memory-column-toolbar { padding-inline: var(--window-gutter); }
 .split-view[data-empty] .memory-list-header > .library-tip { padding-inline: var(--window-gutter); }
+.owner .locked-value { display: inline-flex; align-items: center; gap: var(--space-1); }
+.owner .locked-value > .owner-icon { inline-size: var(--compact-glyph); block-size: var(--compact-glyph); }

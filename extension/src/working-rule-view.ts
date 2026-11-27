@@ -2,7 +2,7 @@ import { isRuleFile, ruleFileLimit, type RuleFields, type RuleMeta, type RuleRow
 import { dialog, doneAction, type OwnerView } from './owner-controls';
 import type { MemoryDetail } from './memory-library-copy';
 import { ownerCall } from './owner-transport';
-import { button, element } from './ui/elements';
+import { actions, button, element } from './ui/elements';
 import { alert, field, input, select, switchField, symbolPill } from './ui/forms';
 import { filePicker } from './ui/file-picker';
 import { cardPills, pillRemove } from './ui/bleib-card';
@@ -26,7 +26,8 @@ function projectFields(view: OwnerView, value?: RuleMeta['project']) {
   return { read, controls: [field(t('Project type', 'Projektart'), kind), field(t('Project (optional)', 'Projekt (freiwillig)'), address)] };
 }
 
-export function editWorkingRule(view: OwnerView, entry: MemoryDetail | undefined, updated: (id?: string) => void | Promise<void>) {
+export function editWorkingRule(view: OwnerView, entry: MemoryDetail | undefined, updated: (id?: string) => void | Promise<void>,
+  remove?: () => void) {
   const t = wording(view);
   dialog(view, entry ? t('Edit working rule', 'Arbeitsregel bearbeiten') : t('Add a working rule', 'Arbeitsregel hinzufügen'), shell => {
     const text = element('textarea', entry?.body ?? '');
@@ -48,7 +49,11 @@ export function editWorkingRule(view: OwnerView, entry: MemoryDetail | undefined
       } finally { keep.disabled = false; }
     }, true);
     const cancel = button(view.copy.cancel, () => shell.close());
-    return { body: [field(t('Rule', 'Regel'), text), field(t('Applies to', 'Gilt für'), target), ...project.controls, output], primary: keep, cancel };
+    // Delete lives at the bottom of Edit, as in Passwords, never in the read view (decision 3).
+    const erase = remove ? button(view.copy.delete, () => { shell.close(); remove(); }) : undefined;
+    erase?.classList.add('destructive');
+    return { body: [field(t('Rule', 'Regel'), text), field(t('Applies to', 'Gilt für'), target), ...project.controls,
+      ...(erase ? [actions(erase)] : []), output], primary: keep, cancel };
   });
 }
 

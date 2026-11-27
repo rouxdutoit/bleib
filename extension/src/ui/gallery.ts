@@ -12,7 +12,7 @@ import { alert, editablePill, field, inlineProgress, input, password, progress, 
 import { ownerSymbol } from './owner-symbols';
 import { closeGlyph, materialSymbol } from './icons';
 import { brandLockup } from './brand';
-import { chatPanel, detailHeading, disclosureRow, emptyState, groupFooter, listRows, nudgeRow, ownerIcon, ownerToolbar, panel, placeholderRow, rowContent, rowList,
+import { chatPanel, detailHeading, disclosureRow, emptyState, groupFooter, listRows, lockedValue, nudgeRow, ownerIcon, ownerToolbar, panel, placeholderRow, rowContent, rowList,
   status, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
 import { receiptPopover } from './receipt-popover';
@@ -144,7 +144,8 @@ function sheetStates() {
 function displayStates() {
   const rows = element('div', '', 'group-rows');
   const row = disclosureRow(textPair(text('Opening your bleib', 'So öffnest du dein bleib'), 'Passphrase'), ownerSymbol('unlockMethods'));
-  rows.append(rowContent(element('div'), ownerSymbol('language'), textPair(text('Language', 'Sprache'))));
+  rows.append(rowContent(element('div'), ownerSymbol('language'), textPair(text('Language', 'Sprache'))),
+    rowContent(element('div'), ownerIcon('favorite'), textPair(text('Private', 'Privat')), lockedValue(text('Always private', 'Immer privat'))));
   row.append(element('p', text('Change in Settings.', 'Ändere das in den Einstellungen.'), 'disclosure-body'));
   rows.append(row);
   const summary = listRows();

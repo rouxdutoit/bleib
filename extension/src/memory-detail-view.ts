@@ -3,7 +3,7 @@ import { memoryCategory, type MemoryCategory, type SharingChoice } from '../../w
 import { actions, button, element } from './ui/elements';
 import { alert, field, input, switchField, symbolPill } from './ui/forms';
 import { cardPills, pillRemove } from './ui/bleib-card';
-import { formGroup, ownerIcon, textPair } from './ui/layout';
+import { formGroup, lockedValue, ownerIcon, textPair } from './ui/layout';
 import { confirmEditedMemory } from './ui/dialog';
 import { menuButton } from './ui/menu';
 import { dialog, kindLabel, kindPill, kindSymbol, type OwnerView } from './owner-controls';
@@ -137,10 +137,12 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
   discard.classList.add('destructive');
   const titleRow = element('div', '', 'memory-detail-heading');
   titleRow.append(ownerIcon(kindSymbol(memoryCategory(entry))), title);
-  const privacySwitch = switchField(copy.private, privacy, false);
+  // A kind that is always private shows a lock and its value, not a switch that cannot move (blueprint 02).
+  const privacyControl = () => entry.fixedPrivacy ? lockedValue(words(language, 'Always private', 'Immer privat'))
+    : switchField(copy.private, privacy, false);
   const info = formGroup(words(language, 'Details', 'Details'), [
     [textPair(copy.kind), categoryMenu(view, memoryCategory(entry), category => changeMemory(view, entry, { category }, update, output))],
-    [textPair(copy.private, entry.fixedPrivacy ? words(language, 'Always private', 'Immer privat') : undefined), privacySwitch],
+    [textPair(copy.private), privacyControl()],
   ]);
   let beforeLeave: (() => Promise<boolean>) | undefined;
   let confirmation: Promise<boolean> | undefined;
@@ -148,15 +150,14 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
     beforeLeave = undefined;
     tools.replaceChildren(backButton, ...(!entry.workingRule?.pack ? [editButton] : []));
     if (entry.workingRule) {
-      root.replaceChildren(titleRow, ...workingRuleDetails(view, entry, update), historyPanel(view, entry, receipts),
-        ...(!entry.workingRule.pack ? [actions(discard)] : []));
+      root.replaceChildren(titleRow, ...workingRuleDetails(view, entry, update), historyPanel(view, entry, receipts));
       return;
     }
     root.replaceChildren(titleRow, info, sharingPanel(view, entry, update), historyPanel(view, entry, receipts), output);
   };
   const edit = () => {
     if (entry.workingRule) {
-      if (!entry.workingRule.pack) editWorkingRule(view, entry, update);
+      if (!entry.workingRule.pack) editWorkingRule(view, entry, update, () => removeMemory(view, entry, update));
       return;
     }
     if (beforeLeave) return;
@@ -210,7 +211,8 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
     tools.replaceChildren(cancel, save);
     const form = element('div', '', 'memory-detail-section memory-inline-editor');
     form.append(field(copy.entry, body), formGroup(words(language, 'Details', 'Details'), [
-      [textPair(copy.kind), category], [textPair(copy.private), switchField(copy.private, sensitive, false)],
+      [textPair(copy.kind), category], [textPair(copy.private), entry.fixedPrivacy
+        ? lockedValue(words(language, 'Always private', 'Immer privat')) : switchField(copy.private, sensitive, false)],
     ]), output, actions(discard));
     form.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.isComposing) return;

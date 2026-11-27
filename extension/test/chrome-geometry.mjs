@@ -100,6 +100,10 @@ async function run(color) {
       await page.locator('.memory-choice').filter({ hasText: title }).click();
       await page.locator('.memory-detail-title').filter({ hasText: title }).waitFor();
       await measure(page, name, color);
+      // A read view has no Delete (decision 3) and no switch that cannot move (blueprint 02).
+      const stray = await page.locator('.memory-detail-content').evaluate(root =>
+        [...root.querySelectorAll('.destructive, input:disabled')].map(node => node.outerHTML.slice(0, 80)));
+      if (stray.length) (found[`${color} ${name}`] ??= []).push(...stray.map(html => 'read view shows ' + html));
     }
     const nav = page.locator('.owner-nav');
     for (const [link, name] of [['Review', 'review'], ['Activity', 'activity'], ['Settings', 'settings']]) {
