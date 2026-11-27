@@ -204,7 +204,10 @@ function setupView(stage: HTMLElement, version: number): OwnerView {
         return false;
       }
       const text = copy[reply.state as keyof typeof copy];
-      (output ?? info).textContent = vaultError(lang, reply.state) ?? (typeof text === 'string' ? text : copy.unavailable);
+      const target = output ?? info;
+      target.textContent = vaultError(lang, reply.state) ?? (typeof text === 'string' ? text : copy.unavailable);
+      // Full storage names Backup and Recovery, so the line carries the button that opens it.
+      if (reply.state === 'storage_full' && !desktop) target.append(' ', button(copy.backupLabel, () => openSettings('backup')));
       return false;
     },
     banner(message, extra) { if (revision === version) showBanner(message, extra); },

@@ -1086,10 +1086,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner button.owner-cell .cell-copy strong { font-weight: var(--weight-medium); }
 .owner .cell-copy .secondary { font-weight: var(--weight-regular); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 .owner .cell-status { color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); font-weight: var(--weight-semibold); text-align: end; max-inline-size: var(--cell-status-max); }
-.owner .disclosure-row[open] > summary .chevron { transform: rotate(var(--disclosure-open-angle)); }
-.owner .disclosure-row > summary { list-style: none; font-weight: var(--weight-regular); }
-.owner .disclosure-row > summary::-webkit-details-marker { display: none; }
-.owner .disclosure-body { padding: var(--space-1) var(--space-4) var(--space-4); }
 .owner .tool-row { min-block-size: var(--row-height-single); }
 .owner .tool-row h3 { flex: 1; font: var(--type-callout); letter-spacing: var(--track-callout); }
 

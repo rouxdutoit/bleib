@@ -293,6 +293,10 @@ async function run(color) {
         await importConflict(page, color);
       }
     }
+    // How Your bleib Opens is a navigation row showing today's method, and one click opens its pane.
+    const method = await page.locator('[data-settings-link="unlockMethods"]').evaluate(row =>
+      [row.tagName, row.querySelector('.row-accessory .secondary')?.textContent, Boolean(row.querySelector('.chevron'))]);
+    if (JSON.stringify(method) !== '["BUTTON","Passphrase",true]') (found[`${color} settings`] ??= []).push('How Your bleib Opens row: ' + JSON.stringify(method));
     for (const pane of ['backup', 'suggestions', 'chatAccess', 'unlockMethods', 'providerMemory', 'ais']) {
       await page.locator(`[data-settings-link="${pane}"]`).click();
       await page.locator(`[data-settings-pane="${pane}"] .grouped-list`).first().waitFor();
@@ -414,6 +418,18 @@ async function run(color) {
     if (JSON.stringify(menuRows.heights) !== '[32]' || menuRows.icons.length !== 1 || JSON.stringify(menuRows.edges) !== '[6]' || menuRows.searchEdge) {
       (found[`${color} popup`] ??= []).push('popup menu rows or search: ' + JSON.stringify(menuRows));
     }
+    // No dead ends: another surface opens the exact place it names, in one click, in the one bleib window.
+    for (const [place, hash, ready] of [['defaults', '#settings/defaults', '[data-settings-pane="defaults"] .grouped-list'],
+      ['unlockMethods', '#settings/unlockMethods', '[data-settings-pane="unlockMethods"] .grouped-list'],
+      ['working-rules', '#your/working-rules', '.owner-nav .nav-item[data-key="working-rules"][aria-current="page"]']]) {
+      const reply = await popup.evaluate(place => chrome.runtime.sendMessage({ action: 'open-place', place }), place);
+      await page.waitForURL(url => url.hash === hash).catch(() => {});
+      const arrived = reply.state === 'opened' && new URL(page.url()).hash === hash &&
+        await page.locator(ready).first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+      if (!arrived) (found[`${color} one-click-${place}`] ??= []).push(`open-place ${place} answered ${reply.state} at ${page.url()}`);
+    }
+    if ((await popup.evaluate(() => chrome.runtime.sendMessage({ action: 'open-place', place: '../owner' }))).state !== 'invalid')
+      (found[`${color} one-click`] ??= []).push('open-place accepts an unknown place');
     await popup.close();
     // While no AI is allowed the popup promotes Use bleib with an AI; its subview replaces the rows and fits 600 px in German too.
     const quiet = Object.fromEntries(['chatgpt', 'claude', 'gemini'].map(site => ['muted:' + site, true]));

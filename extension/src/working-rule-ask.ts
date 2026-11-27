@@ -10,8 +10,9 @@ export type RuleOffer = { ticket: string; text: string; explicit?: boolean; from
 export const ruleUpdatesKey = 'working-rule-files-updated';
 export const ruleOfferKey = 'working-rule-offer-changed';
 
+// `unlock` opens bleib's unlock window and runs `retry` once it is open, so a locked save is one click away.
 export function workingRuleAsk(language: 'en' | 'de', offer: RuleOffer, decide: (request: Record<string, unknown>) => Promise<Reply>,
-  replace: (card?: HTMLElement) => void) {
+  replace: (card?: HTMLElement) => void, unlock: (retry: () => Promise<void>) => Promise<void>) {
   const t = (en: string, de: string) => language === 'de' ? de : en;
   const edit = editablePill(offer.text, t('Suggested rule', 'Vorgeschlagene Regel'), 180);
   const hint = status('');
@@ -27,9 +28,14 @@ export function workingRuleAsk(language: 'en' | 'de', offer: RuleOffer, decide: 
     let result: Reply;
     try { result = await finish('save'); }
     finally { saving = false; }
+    if (result.state === 'locked') {
+      hint.textContent = t('bleib is locked.', 'bleib ist gesperrt.');
+      footer.replaceChildren(skip, button(t('Unlock and Save', 'Entsperren und speichern'), () => unlock(approve), true));
+      return;
+    }
     if (result.state !== 'saved') {
       hint.textContent = result.state === 'invalid' ? t('Use a short everyday rule.', 'Schreib eine kurze Regel für den Alltag.')
-        : t('Open your bleib and try again.', 'Öffne dein bleib und versuch es noch mal.');
+        : t('bleib couldn’t save this rule. Try again.', 'bleib konnte die Regel nicht speichern. Versuch es noch mal.');
       return;
     }
     complete(save);

@@ -13,7 +13,7 @@ Overview in this order:
 | Group | Rows in order |
 | --- | --- |
 | General | Language with a checked pop-up showing Device language / English / Deutsch, then Suggestions, AIs and tools. |
-| Your data | Backup and recovery, Export, How your bleib opens where browser-wallet methods apply. |
+| Your data | Backup and recovery, Export, How your bleib opens where browser-wallet methods apply; its row shows today's method (Passkey or Passphrase) before the chevron, as Touch ID & Password does. |
 | Privacy | Chat Access, Switch Off Their Memory (“Memory der KIs ausschalten”; switch, not turn, and no “provider”), Sharing Defaults where present. |
 | (no heading) | Delete Everything alone in its own group, destructive ink, opening an alert. The isolated red row needs no label. |
 

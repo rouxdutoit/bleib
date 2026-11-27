@@ -141,13 +141,17 @@ export function groupFooter(text: string) {
   return footer;
 }
 
-export function disclosureRow(label: HTMLElement, icon: HTMLElement | SVGSVGElement, trailing?: HTMLElement) {
-  const details = element('details', '', 'disclosure-row');
-  const accessory = element('span', '', 'row-accessory');
-  if (trailing) accessory.append(trailing);
-  accessory.append(chevron());
-  details.append(rowContent(element('summary'), icon, label, accessory));
-  return details;
+// A row that goes somewhere: its current value, if any, then the trailing chevron, and the whole row opens the place
+// where it changes (System Settings). A row never only reveals an instruction to go there.
+export function navigationRow(label: HTMLElement, icon: HTMLElement | SVGSVGElement | null, open: () => void | Promise<void>, value?: string) {
+  let trailing: HTMLElement = chevron();
+  if (value) {
+    trailing = element('span', '', 'row-accessory');
+    trailing.append(element('span', value, 'secondary'), chevron());
+  }
+  const row = rowContent(button('', open), icon, label, trailing);
+  row.classList.add('navigation-row');
+  return row;
 }
 
 export function panel(...children: HTMLElement[]) {

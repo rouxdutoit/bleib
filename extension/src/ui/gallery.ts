@@ -12,7 +12,7 @@ import { alert, editablePill, field, inlineProgress, input, password, progress, 
 import { ownerSymbol } from './owner-symbols';
 import { closeGlyph, materialSymbol, plusGlyph } from './icons';
 import { brandLockup } from './brand';
-import { chatPanel, detailHeading, disclosureRow, emptyState, groupFooter, listRows, lockedValue, nudgeRow, ownerIcon, ownerToolbar, panel, placeholderRow, rowContent, rowList,
+import { chatPanel, detailHeading, emptyState, groupFooter, listRows, lockedValue, navigationRow, nudgeRow, ownerIcon, ownerToolbar, panel, placeholderRow, rowContent, rowList,
   showMoment, status, successMoment, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
 import { focusQuietly } from './focus';
@@ -250,10 +250,13 @@ function sheetStates() {
 
 function displayStates() {
   const rows = element('div', '', 'group-rows');
-  const row = disclosureRow(textPair(text('Opening your bleib', 'So öffnest du dein bleib'), 'Passphrase'), ownerSymbol('unlockMethods'));
+  // A setting's row goes where it changes in one click (System Settings), never to a line saying where that is.
+  const opened = status();
+  const row = navigationRow(textPair(text('How Your bleib Opens', 'So öffnest du dein bleib')), ownerSymbol('unlockMethods'),
+    () => { opened.textContent = text('Opens Settings, How Your bleib Opens.', 'Öffnet Einstellungen, So öffnest du dein bleib.'); }, 'Passphrase');
   rows.append(rowContent(element('div'), ownerSymbol('language'), textPair(text('Language', 'Sprache'))),
-    rowContent(element('div'), ownerIcon('favorite'), textPair(text('Private', 'Privat')), lockedValue(text('Always private', 'Immer privat'))));
-  row.append(element('p', text('Change in Settings.', 'Ändere das in den Einstellungen.'), 'disclosure-body'));
+    rowContent(element('div'), ownerIcon('favorite'), textPair(text('Private', 'Privat'),
+      text('bleib asks before any AI sees it.', 'bleib fragt, bevor eine KI es sieht.')), lockedValue(text('Always private', 'Immer privat'))));
   rows.append(row);
   const summary = listRows();
   summary.classList.add('text-rows');
@@ -318,7 +321,7 @@ function displayStates() {
   const empty = emptyState(text('No matching memories.', 'Keine passenden Erinnerungen.'));
   return [spec(toolbar, measure(() => toolbar, '--toolbar-height', 'height', height)), backDemo, appCommand,
     spec(settingsRows, measure(() => settingsRows.querySelector('.owner-cell'), '--row-height', 'height', text('Row', 'Zeile')),
-      measure(() => settingsRows.querySelector('.group-rows'), '--radius-group', 'radius', text('Corner', 'Ecke'))),
+      measure(() => settingsRows.querySelector('.group-rows'), '--radius-group', 'radius', text('Corner', 'Ecke'))), opened,
     rowList(text('Your answers', 'Deine Antworten'), summary), emptyGroup, nudge,
     spec(banner, measure(() => banner, '--bleib-card-radius', 'radius', text('Corner', 'Ecke')),
       measure(() => banner.querySelector('.bleib-card-mark'), '--bleib-card-tile', 'width', text('Tile', 'Kachel'))), learned,

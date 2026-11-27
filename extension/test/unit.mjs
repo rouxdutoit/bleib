@@ -1208,6 +1208,35 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   assert.equal(en['first-card'].message, 'Remove any detail you don’t want. Nothing is sent until you press Send.');
 });
 
+// No dead ends (founder, 27 Nov): copy that names a place comes with the one button that opens it.
+test('tips and status lines that name a place open it in one click', async () => {
+  const { tipContents } = await bundle('tip-catalog', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
+  const { placeRoute, settingsPanes } = await bundle('bleib-places');
+  // Directions: an instruction to go somewhere and act there ("turn it off in Settings", "change it in your bleib").
+  const directions = /\b(?:turn|change|open|find|manage|allow|remove|check)\b[^.]*\b(?:in|from) (?:bleib )?(?:Settings|your bleib)\b|\bOpen (?:bleib )?Settings\b|\bChange in\b|\bGo to\b|Einstellungen|kannst du sie in deinem bleib/iu;
+  for (const language of ['en', 'de']) {
+    const handlers = new Proxy({}, { get: () => () => {} });
+    for (const [id, content] of Object.entries(tipContents(language, handlers))) {
+      assert.doesNotMatch(content.title + ' ' + content.message, directions, `${language} ${id} gives directions instead of a button`);
+    }
+    const contents = tipContents(language, { 'sharing-defaults': () => {}, 'working-rules': () => {} });
+    assert.ok(contents['always-add'].action && contents['working-rule'].action, 'Always add and working rule tips open their place');
+  }
+  assert.equal(placeRoute('defaults'), 'settings/defaults');
+  assert.equal(placeRoute('unlockMethods'), 'settings/unlockMethods');
+  assert.equal(placeRoute('working-rules'), 'your/working-rules');
+  for (const place of ['', 'settings', '../owner', 'javascript:alert(1)', undefined, 3]) assert.equal(placeRoute(place), undefined, String(place));
+  assert.ok(settingsPanes.includes('chatAccess') && settingsPanes.includes('defaults'));
+  const statuses = await bundle('copy', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
+  for (const state of ['consent_required', 'denied', 'locked', 'storage_lost', 'storage_full', 'backup_required']) {
+    const place = statuses.statusPlace(state);
+    assert.ok(place?.label && place.action, state + ' carries a button');
+    if (place.action === 'open-place') assert.ok(placeRoute(place.values.place), state + ' opens a real place');
+    assert.doesNotMatch(statuses.statusText(state), directions, state);
+  }
+  assert.equal(statuses.statusPlace('ready'), undefined);
+});
+
 test('only the count of code-like drafts is noted for the Connect an app tip', async () => {
   const { looksLikeCode } = await ts('detect');
   assert.equal(looksLikeCode('```js\nconsole.log(1)\n```'), true);

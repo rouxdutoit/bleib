@@ -29,7 +29,7 @@ export async function appRequestCard(language: 'en' | 'de') {
     if (!value) return;
     const root = element('div');
     root.append(workingRuleAsk(language, value as RuleOffer, fields => send({ action: 'working-rule-choice', ...fields }),
-      card => root.replaceChildren(...(card ? [card] : []))).card);
+      card => root.replaceChildren(...(card ? [card] : [])), async () => { await send({ action: 'wallet' }); }).card);
     return root;
   }
   const de = language === 'de';

@@ -11,7 +11,7 @@ import { markIcon } from './ui/owner-symbols';
 import { showTip } from './ui/tips';
 import { tipContents, tipRules } from './tip-catalog';
 import { duration } from './ui/position';
-import { copy, language, statusText } from './copy';
+import { copy, language, statusPlace, statusText } from './copy';
 import { actions, button, buttonLabel, element } from './ui/elements';
 import { send } from './messages';
 import { memoryGuide } from './memory-guide';
@@ -21,10 +21,19 @@ import { progress, readChecklist } from './import-checklist';
 document.documentElement.lang = language;
 const app = document.querySelector<HTMLElement>('#app')!;
 
+// A status line that names a place ends in the button that opens it.
+function report(output: HTMLElement, state: string, text = statusText(state)) {
+  const place = statusPlace(state);
+  output.replaceChildren(document.createTextNode(text + (place ? ' ' : '')), ...(place ? [button(place.label, async () => {
+    const result = await send({ action: place.action, ...place.values });
+    if (result.state === 'opened') window.close();
+  })] : []));
+}
+
 function action(type: string, title: string, output: HTMLElement, values?: Record<string, unknown>, primary = false) {
   return button(title, async () => {
     const result = await send({ action: type, ...values });
-    if (result.state !== 'opened') output.textContent = statusText(result.state);
+    if (result.state !== 'opened') report(output, result.state);
   }, primary);
 }
 
@@ -49,7 +58,7 @@ function memorySearch(output: HTMLElement) {
       if (result.state !== 'owner_ok' || typeof result.value !== 'string') throw new Error();
       await navigator.clipboard.writeText(result.value);
       output.replaceChildren(notification(de ? 'Erinnerung kopiert.' : 'Memory copied.'));
-    } catch { output.textContent = de ? 'Öffne dein bleib, um zu kopieren.' : 'Open your bleib to copy.'; }
+    } catch { report(output, 'locked', de ? 'Öffne dein bleib, um zu kopieren.' : 'Open your bleib to copy.'); }
   };
   async function refresh(query: string, version: number) {
     loading = setTimeout(() => {
@@ -205,7 +214,7 @@ async function chatFillRow(list: HTMLElement, output: HTMLElement) {
   const fill = button('', async () => {
     const result = await send({ action: 'popup-chat-fill' });
     if (result.state === 'opened') window.close();
-    else output.textContent = statusText(result.state);
+    else report(output, result.state);
   });
   const label = language === 'de' ? 'In diesem Chat aus bleib einfügen' : 'Use from bleib in this chat';
   list.prepend(rowContent(fill, glyph, textPair(label)));
@@ -271,7 +280,7 @@ async function options() {
     prefs, actions(action('import-start', copy.bring, output), action('access', copy.access, output), withdraw),
     element('p', copy.sharingRules, 'secondary'), ...sites.map(site => memoryGuide(site)));
   const result = await send({ action: 'status' });
-  output.textContent = statusText(result.state);
+  report(output, result.state);
 }
 
 function fillForm() {
@@ -295,7 +304,7 @@ function exactDraft(content: string, name: string, ticket: string, output: HTMLE
       window.close();
     } else if (insert.isConnected) {
       clearPreview();
-      output.textContent = statusText(result.state);
+      report(output, result.state);
     }
   });
   return { label, content: [label, element('p', copy.fillCopy(name)), draft, actions(insert)] };
@@ -307,7 +316,7 @@ async function fill() {
   const info = await send({ action: 'destination' });
   app.classList.add('stack');
   if (!info.site || !sites.includes(info.site)) {
-    output.textContent = statusText(info.state);
+    report(output, info.state);
     const title = element('h1');
     title.append(brandLockup());
     app.append(card(title, output, actions(cancel)));
@@ -341,7 +350,7 @@ async function fill() {
       expiry = setTimeout(invalidate, result.previewUntil - Date.now());
       watchPreview(version, result.ticket, result.previewUntil);
     } else {
-      output.textContent = statusText(result.state);
+      report(output, result.state);
     }
   }
 
