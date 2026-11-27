@@ -201,6 +201,9 @@ async function ownerIssues(surface) {
           (!overview && form.querySelector('[data-settings-link]'))) {
         problem(form, 'settings must open in a separate pane');
       }
+      // System Settings: the isolated red Delete Everything group has no heading, and rows say "switch", never "provider".
+      if (overview && form.querySelector('.grouped-list:has(.destructive) > .group-heading')) problem(form, 'Delete Everything must stand without a heading');
+      if (overview && /provider|anbieter/iu.test(form.textContent)) problem(form, 'settings rows must not say provider');
       if (!overview && !form.querySelector('.grouped-list') && form.dataset.settingsPane !== 'ais') {
         problem(form, 'settings details must use grouped rows');
       }
@@ -217,7 +220,17 @@ async function ownerIssues(surface) {
         if (!same(list.getBoundingClientRect().width, width)) problem(list, 'list must fill the content pane');
       }
       for (const form of find('.grouped-form')) {
-        if (!same(form.getBoundingClientRect().width, Math.min(width, formLimit))) problem(form, 'form must use the readable limit');
+        // Settings centres one readable column in the pane, as System Settings does (--settings-width).
+        const gauge = document.createElement('span');
+        gauge.style.cssText = 'display:block;inline-size:var(--form-width)';
+        form.append(gauge);
+        const limit = form.matches('.settings-form') ? gauge.getBoundingClientRect().width : formLimit;
+        gauge.remove();
+        const box = form.getBoundingClientRect();
+        if (!same(box.width, Math.min(width, limit))) problem(form, 'form must use the readable limit');
+        if (form.matches('.settings-form') && innerWidth >= 720 && !same(box.left + box.width / 2, rect.left + rect.width / 2)) {
+          problem(form, 'settings content must be centred in its pane');
+        }
       }
     }
     return issues;

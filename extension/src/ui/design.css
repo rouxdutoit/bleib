@@ -87,6 +87,8 @@
   --focus-row-inset: var(--space-1);
   --readable: 43rem;
   --form-width: 48rem;
+  /* System Settings centres its pane's content in a readable column. */
+  --settings-width: var(--memory-detail-width);
   --search-width: 30rem;
   --sheet-width: 32rem;
   --floating-width: 23rem;
@@ -1996,7 +1998,9 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
     margin-block-end: calc(var(--panel-inset) - var(--section-gap));
   }
   .owner-window > .workspace > .compact-owner-toolbar:not(:has(.mcp-ask:not([hidden]))) { display: none; }
+  .owner-window > .workspace:not(.split-workspace) > .settings-form.grouped-form { margin-inline: auto; }
 }
+.settings-form { --form-width: var(--settings-width); }
 @media (max-width: 44.999em) {
   .owner #app.owner-window { inline-size: 100%; padding: 0; }
   .owner-window > .owner-nav { display: none; }

@@ -75,6 +75,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--focus-row-inset` | `var(--space-1)` |
 | `--readable` | `43rem` |
 | `--form-width` | `48rem` |
+| `--settings-width` | `var(--memory-detail-width)` |
 | `--search-width` | `30rem` |
 | `--sheet-width` | `32rem` |
 | `--floating-width` | `23rem` |

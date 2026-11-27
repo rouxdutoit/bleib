@@ -257,6 +257,7 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
   privacy.append(row('chatAccess'), row('providerMemory'), ...(defaults.some(item => item.active) ? [row('defaults')] : []));
   const eraseGroup = element('div', '', 'group-rows');
   eraseGroup.append(erase);
+  // Delete Everything stands alone in its own group, in red, with no heading (System Settings' Erase).
   form.append(rowList(words(language, 'General', 'Allgemein'), general), rowList(copy.data, files), rowList(copy.privacySettings, privacy),
-    rowList(words(language, 'Delete', 'Löschen'), eraseGroup));
+    rowList('', eraseGroup));
 }
