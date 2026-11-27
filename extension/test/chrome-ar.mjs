@@ -78,7 +78,9 @@ export async function automaticFolder(page, worker, german, picture) {
   // The kit's passkey proof covers the folder backup, so choosing the folder starts it without a second ceremony.
   await protection.getByRole('button', { name: t('Choose…', 'Auswählen …'), exact: true }).click();
   const label = t('Back up automatically', 'Automatisch sichern');
-  await protection.getByText(t('Backup verified', 'Sicherung geprüft'), { exact: true }).waitFor();
+  // A finished sheet is the founder's success moment with one Done (decision 4).
+  await protection.getByRole('heading', { name: t('Backed up.', 'Gesichert.'), exact: true }).waitFor();
+  assert.deepEqual(await protection.locator('.sheet-actions button').allTextContents(), [t('Done', 'Fertig')]);
   await picture('protection-completed');
   const protectionAudit = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   assert.deepEqual(protectionAudit.violations.map(item => item.id), []);

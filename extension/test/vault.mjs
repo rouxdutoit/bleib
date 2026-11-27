@@ -1024,7 +1024,7 @@ async function deferredProtection(browser, reason) {
   assert.equal(await input.count(), 0);
   const bytes = await download(page, 'Create encrypted backup', join(root, 'protection-backup.age'), sheet);
   assert.match(bytes.toString(), /^age-encryption.org\/v1/u);
-  await sheet.getByText('Backup verified', { exact: true }).waitFor();
+  await sheet.getByRole('heading', { name: 'Backed up.', exact: true }).waitFor();
   await picture(page, 'en-US', 'protection-completed');
   await page.keyboard.press('Escape');
   const status = (await owner(page, { action: 'vault-status' })).value;
