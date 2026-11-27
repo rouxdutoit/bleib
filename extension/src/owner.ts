@@ -33,6 +33,7 @@ import { importAnswer, importPicker } from './owner-import-tour';
 import { desktop, endSession, ownerCall, ownerMessage } from './owner-transport';
 import { ruleUpdatesKey } from './working-rule-ask';
 import { chatTells } from './ui/chat-tells';
+import { showWhatsNew } from './owner-whats-new';
 
 const routes = ['your', 'review', 'approvals', 'receipts', 'settings'] as const;
 const sections = ['your', 'review', 'receipts', 'settings'] as const;
@@ -442,6 +443,7 @@ async function start() {
     const tells = chatTells(language() === 'de' ? 'bleib-Mitteilungen' : 'bleib notifications', new AbortController().signal, () => {});
     document.body.append(tells.region);
     window.addEventListener('pagehide', tells.clear);
+    if (unlocked) void showWhatsNew(language(), tells.show, route => { location.hash = '#' + route; });
     chrome.storage.onChanged.addListener((changes, area) => {
       const update = changes[ruleUpdatesKey]?.newValue as { names?: string[] } | undefined;
       if (area !== 'session' || !unlocked || !update?.names?.length) return;

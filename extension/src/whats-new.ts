@@ -9,13 +9,13 @@ export type WhatsNewEntry = {
   version: string;
   kind: 'default-changed' | 'new';
   text: { en: string; de: string };
-  // The owner window section where it can be changed.
+  // The owner window route where it can be changed, such as settings/suggestions (owner.html#settings/suggestions).
   settings?: string;
 };
 
 // Add an entry with every release that changes a default or adds something bleib does by itself.
 export const whatsNew: readonly WhatsNewEntry[] = [
-  { id: 'tab-adds', version: '0.9.5', kind: 'new', settings: 'settings', text: {
+  { id: 'tab-adds', version: '0.9.5', kind: 'new', settings: 'settings/suggestions', text: {
     en: 'New: Tab adds bleib’s suggestion while it’s showing. Change in Settings.',
     de: 'Neu: Tab fügt bleibs Vorschlag hinzu, solange er angezeigt wird. Ändern in den Einstellungen.',
   } },

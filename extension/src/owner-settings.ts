@@ -26,6 +26,7 @@ import { setSmarterSuggestions, smarterSuggestions } from './model-host';
 import { settingsPanes, type SettingsPane } from './bleib-places';
 import { suggestionPreferences } from './owner-suggestions';
 import { readSetupCheck, setupCheckPane, setupCheckValue } from './owner-setup-check';
+import { whatsNewPane } from './owner-whats-new';
 
 export type { SettingsPane };
 
@@ -41,7 +42,7 @@ function labels(view: OwnerView) {
     suggestions: copy.learning, backup: copy.backupLabel, export: copy.exportLabel,
     providerMemory: copy.memory, unlockMethods: vaultCopy(language).unlockMethods,
     chatAccess: copy.chatAccess, defaults: words(language, 'Sharing Defaults', 'Voreinstellungen zum Teilen'),
-    ais: copy.ais, setupCheck: words(language, 'Setup Check', 'Einrichtungscheck'),
+    ais: copy.ais, setupCheck: words(language, 'Setup Check', 'Einrichtungscheck'), whatsNew: words(language, 'What’s New', 'Neuigkeiten'),
   };
 }
 
@@ -193,6 +194,13 @@ function smarterSuggestionsRow(view: OwnerView) {
   return [description, switchField(label, toggle, false, 'regular')] as const;
 }
 
+// A What's New entry names an owner route; a Settings pane opens in place, with Back to Settings.
+function openRoute(navigation: Navigation, route: string) {
+  const pane = route.startsWith('settings/') ? settingsPane(route.slice('settings/'.length)) : undefined;
+  if (pane) void navigation.open(pane);
+  else location.hash = '#' + route;
+}
+
 async function contents(view: OwnerView, pane: SettingsPane, navigation: Navigation, vault?: VaultStatus): Promise<HTMLElement[]> {
   const { copy, language } = view;
   switch (pane) {
@@ -228,6 +236,7 @@ async function contents(view: OwnerView, pane: SettingsPane, navigation: Navigat
     case 'chatAccess': return chatAccess(view);
     case 'defaults': return [defaultsForm(view, await sharingDefaults(view), labels(view).defaults)];
     case 'setupCheck': return setupCheckPane(view, vault, navigation.open);
+    case 'whatsNew': return whatsNewPane(view, route => openRoute(navigation, route));
     default: return [];
   }
 }
@@ -264,7 +273,10 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
   privacy.append(row('chatAccess'), row('providerMemory'), ...(defaults.some(item => item.active) ? [row('defaults')] : []));
   const eraseGroup = element('div', '', 'group-rows');
   eraseGroup.append(erase);
+  // About, as System Settings → General → About: what changed in each version.
+  const about = element('div', '', 'group-rows');
+  if (!desktop) about.append(row('whatsNew', 'Version ' + chrome.runtime.getManifest().version));
   // Delete Everything stands alone in its own group, in red, with no heading (System Settings' Erase).
   form.append(rowList(words(language, 'General', 'Allgemein'), general), rowList(copy.data, files), rowList(copy.privacySettings, privacy),
-    rowList('', eraseGroup));
+    ...(desktop ? [] : [rowList(words(language, 'About', 'Über'), about)]), rowList('', eraseGroup));
 }

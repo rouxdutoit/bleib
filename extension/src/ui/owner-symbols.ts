@@ -23,6 +23,7 @@ export const ownerSymbols = {
   delete: 'delete',
   lock: 'lock',
   setupCheck: 'check_circle',
+  whatsNew: 'info',
 } as const satisfies Record<string, SymbolName>;
 
 export function markIcon() {

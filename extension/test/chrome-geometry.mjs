@@ -422,6 +422,7 @@ async function run(color) {
     for (const [place, hash, ready] of [['defaults', '#settings/defaults', '[data-settings-pane="defaults"] .grouped-list'],
       ['unlockMethods', '#settings/unlockMethods', '[data-settings-pane="unlockMethods"] .grouped-list'],
       ['setupCheck', '#settings/setupCheck', '[data-settings-pane="setupCheck"] .grouped-list'],
+      ['whatsNew', '#settings/whatsNew', '[data-settings-pane="whatsNew"] .grouped-list'],
       ['working-rules', '#your/working-rules', '.owner-nav .nav-item[data-key="working-rules"][aria-current="page"]']]) {
       const reply = await popup.evaluate(place => chrome.runtime.sendMessage({ action: 'open-place', place }), place);
       await page.waitForURL(url => url.hash === hash).catch(() => {});
