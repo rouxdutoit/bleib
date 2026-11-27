@@ -1777,3 +1777,5 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 .copy-pill > button { flex: none; }
 .sheet-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--action-gap); }
+/* An empty status or confirmation slot under a group takes no room, so every group keeps the same rhythm. */
+.owner .grouped-list > :empty:not(.group-rows) { display: none; }

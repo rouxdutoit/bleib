@@ -61,9 +61,11 @@ export function detailHeading(title: string, back?: { label: string; run(): void
   return header;
 }
 
+// An empty title leaves the group without a heading, as System Settings does for a lone status row.
 export function rowList(title: string, rows: HTMLElement) {
   const group = element('section', '', 'grouped-list');
-  group.append(element('h2', title, 'group-heading'), rows);
+  if (title) group.append(element('h2', title, 'group-heading'));
+  group.append(rows);
   return group;
 }
 

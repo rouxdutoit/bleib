@@ -99,7 +99,7 @@ export async function automaticFolder(page, worker, german, picture) {
   assert.match(files[0].header, /^age-encryption\.org\/v1/u);
   await page.reload();
   await backup.getByText('ar-test', { exact: true }).waitFor();
-  const timestamp = backup.getByText(german ? /^Ein · Letzte Sicherung/u : /^On · Last backup/u);
+  const timestamp = backup.getByText(german ? /^Letzte Sicherung/u : /^Last backup/u);
   await timestamp.waitFor();
   assert.equal(await toggle.isChecked(), true);
   await picture('backup-folder-active');

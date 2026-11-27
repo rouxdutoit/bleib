@@ -6,7 +6,7 @@ import { ownerMessage } from './owner-transport';
 import { button, element } from './ui/elements';
 import { alert, input, switchField } from './ui/forms';
 import { formGroup, textPair } from './ui/layout';
-import { words } from './memory-library-copy';
+import { formatDateTime, words } from './memory-library-copy';
 import type { VaultStatus } from './vault-onboarding';
 
 const picker = (window as Window & { showDirectoryPicker?: (options: { mode: 'readwrite'; id: string }) => Promise<Directory> }).showDirectoryPicker;
@@ -17,14 +17,13 @@ function statusText(language: OwnerView['language'], state?: BackupState) {
   if (state?.issue === 'permission') return t('Backup paused. Choose the folder again.', 'Sicherung pausiert. Wähle den Ordner erneut.');
   if (state?.issue === 'space') return t('Backup paused. Free some space in the folder.', 'Sicherung pausiert. Schaffe Platz im Ordner.');
   if (state?.issue) return t('The last backup could not be verified.', 'Die letzte Sicherung ließ sich nicht prüfen.');
-  if (!state?.active) return t('Off', 'Aus');
-  if (!state.last) return t('On', 'Ein');
+  // The switch already says On or Off; the line only adds what the switch can't.
+  if (!state?.active || !state.last) return '';
   const saved = new Date(state.last);
   const today = saved.toDateString() === new Date().toDateString();
   const time = new Intl.DateTimeFormat(language, { timeStyle: 'short' }).format(saved);
-  if (today) return t(`On · Last backup today at ${time}`, `Ein · Letzte Sicherung heute um ${time}`);
-  const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(saved);
-  return t(`On · Last backup ${date}`, `Ein · Letzte Sicherung ${date}`);
+  if (today) return t(`Last backup today at ${time}`, `Letzte Sicherung heute um ${time}`);
+  return t(`Last backup ${formatDateTime(saved.getTime(), language)}`, `Letzte Sicherung ${formatDateTime(saved.getTime(), language)}`);
 }
 
 export function automaticBackupControl(view: OwnerView, vault?: VaultStatus,

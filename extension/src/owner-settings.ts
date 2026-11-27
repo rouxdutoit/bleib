@@ -15,7 +15,8 @@ import { button, element, link } from './ui/elements';
 import { memorySettingsUrl, memorySteps } from './memory-guide';
 import { dialog, doneAction, kindLabel, type OwnerView } from './owner-controls';
 import { alert, input, switchField } from './ui/forms';
-import { chevron, formGroup, listRows, placeholderGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { chevron, formGroup, groupFooter, listRows, placeholderGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { formatDateTime } from './memory-library-copy';
 import { deleteEverything } from './owner-memories';
 import { ais } from './owner-sharing';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
@@ -70,7 +71,7 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
   const { copy, language } = view;
   const t = (en: string, de: string) => words(language, en, de);
   const backUp = t('Back Up Now', 'Jetzt sichern');
-  const kit = t('Save Recovery Kit…', 'Wiederherstellungspaket sichern …');
+  const kit = t('Save Recovery Kit…', 'Sichern …');
   const restore = t('Restore from Backup…', 'Aus Sicherung wiederherstellen …');
   const restoreHint = desktop ? copy.restoreExplain : t(
     'Open bleib in a fresh browser profile and choose Restore a backup. Have your encrypted backup and recovery kit ready.',
@@ -79,21 +80,23 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
     dialog(view, copy.restore, () => [element('p', restoreHint)]);
   });
   const automatic = vault ? automaticBackupControl(view, vault) : [];
-  const last = vault?.backupAt ? new Date(vault.backupAt).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }) : undefined;
+  const last = vault?.backupAt ? formatDateTime(vault.backupAt, language) : undefined;
+  const files = formGroup(t('Backup files', 'Sicherungsdateien'), [
+    [textPair(t('Encrypted backup', 'Verschlüsselte Sicherung'), last ? t('Last verified ' + last, 'Zuletzt geprüft ' + last) : undefined),
+      exportButton(view, 'backup', copy.backup, copy.backupDone, vault, backUp)],
+    [textPair(t('Recovery kit', 'Wiederherstellungspaket')), desktop
+      ? doneAction(view, kit, copy.reviewed, () => ownerMessage({ action: 'show-kit' }))
+      : recoveryControl(view, kit, vault)],
+  ]);
+  if (vault && !automatic.length) files.append(groupFooter(backupReminder(view, vault.backupAt)));
+  // Read top to bottom like Time Machine: what still needs doing, where backups go, the files, then restore.
   return [
     ...(vault && (!vault.kitSaved || !vault.backupAt)
-      ? [formGroup(protectionTitle(language), [[textPair(t('Save a recovery kit and an encrypted backup.',
+      ? [formGroup('', [[textPair(protectionTitle(language), t('Save a recovery kit and an encrypted backup.',
         'Speichere ein Wiederherstellungspaket und eine verschlüsselte Sicherung.')),
       button(t('Set up protection', 'Schutz einrichten'), () => protectWallet(view, vault))]])] : []),
     ...automatic,
-    formGroup(t('Backup files', 'Sicherungsdateien'), [
-      [textPair(t('Encrypted backup', 'Verschlüsselte Sicherung'), last ? t('Last verified ' + last, 'Zuletzt geprüft ' + last) : undefined),
-        exportButton(view, 'backup', copy.backup, copy.backupDone, vault, backUp)],
-      [textPair(t('Recovery kit', 'Wiederherstellungspaket')), desktop
-        ? doneAction(view, kit, copy.reviewed, () => ownerMessage({ action: 'show-kit' }))
-        : recoveryControl(view, kit, vault)],
-    ]),
-    ...(vault && !automatic.length ? [backupReminder(view, vault.backupAt)] : []),
+    files,
     formGroup(t('Restore', 'Wiederherstellen'), [
       [textPair(t('Restore on another profile', 'In einem anderen Profil wiederherstellen')), restoreControl],
     ]),

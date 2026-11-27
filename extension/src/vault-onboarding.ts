@@ -139,7 +139,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
 
 export function backupReminder(view: OwnerView, at: number | undefined) {
   const copy = vaultCopy(view.language);
-  if (!at) return element('p', copy.noBackup, 'secondary');
+  if (!at) return copy.noBackup;
   const days = Math.max(0, Math.floor((Date.now() - at) / 86_400_000));
-  return element('p', copy.backupAgo(days) + (days >= 7 ? '. ' + copy.backupDue : ''), 'secondary');
+  return copy.backupAgo(days) + (days >= 7 ? '. ' + copy.backupDue : '');
 }
