@@ -11,6 +11,8 @@ import { unwrap, type Wrappers } from './vault-crypto';
 import { PasskeyActions } from './vault-passkey-actions';
 import type { Site } from './providers';
 import { passkeyRp } from './passkey-rp';
+import { lockDeadline, noTimer, type LockSettings } from './lock-settings';
+import { forgetIdentity, keepIdentity, keptIdentity, readLockSettings, saveLockSettings } from './lock-store';
 
 type Session = { id: string; identity: string; expires: number; generation: string; viaRecovery?: boolean };
 const sessionKey = 'vaultUnlock';
@@ -19,8 +21,8 @@ const idleKey = 'vaultIdle';
 type IdleDeadline = { generation: string; expires: number };
 const throttleKey = 'vaultProofThrottle';
 const markersKey = 'vaultRecovery';
-// bleib locks after 15 minutes without real use, when the device locks, or when the browser quits.
-export const idleLife = 15 * 60_000;
+// bleib locks after the chosen idle time (ten minutes unless the person chose otherwise), when the device locks, and
+// when the browser quits; "Never" alone survives a restart (lock-store.ts).
 const kitKey = /^Recovery key: (AGE-SECRET-KEY-1[A-Z0-9]{58})\r?$/mu;
 export const recoveryIdentity = (kit: unknown) => typeof kit === 'string' && kit.length <= 8192 ? kitKey.exec(kit)?.[1] : undefined;
 
@@ -38,17 +40,42 @@ export class BrowserVault {
   readonly passkeys = new PasskeyActions(trusted.then(() => memoryStorage));
   private active?: Session;
   private readonly picker = new LocalPicker(openPicker);
+  // The browser owns the deadline: the wallet locks exactly when the deadline it was last given passes.
   private wallet = new WalletCore('', {
     unlock: async () => { throw new UserError('proof_failed'); },
     verify: async passphrase => { await this.provePassphrase(passphrase); },
     recoveryKit: async () => { throw new UserError('unavailable'); },
-  }, { idleMs: idleLife, absoluteMs: idleLife, picker: this.picker, acknowledgeBrowserWrites: true, kindScopedBrowserAutomatic: true, onLock: () => {
+  }, { idleMs: noTimer, absoluteMs: noTimer, picker: this.picker, acknowledgeBrowserWrites: true, kindScopedBrowserAutomatic: true, onLock: () => {
     if (!this.active) return;
     closeModels();
     this.picker.release();
     this.active = undefined;
-    void Promise.all([memoryStorage.remove([sessionKey, idleKey]), this.passkeys.clear()]).catch(() => {});
+    void Promise.all([memoryStorage.remove([sessionKey, idleKey]), this.passkeys.clear(), forgetIdentity()]).catch(() => {});
   } });
+  private policy?: LockSettings;
+  private restoreTried = false;
+
+  async lockSettings() {
+    return this.policy ??= await readLockSettings();
+  }
+
+  // A new choice applies at once: a shorter timer counts from now, and Never keeps or forgets the sealed identity.
+  async changeLockSettings(next: LockSettings) {
+    await saveLockSettings(next);
+    this.policy = next;
+    const unlocked = Boolean(await this.ready()) && this.active;
+    if (!unlocked) {
+      await forgetIdentity();
+      return next;
+    }
+    const expires = lockDeadline(next.after, Date.now());
+    this.active = { ...unlocked, expires };
+    await memoryStorage.set({ [sessionKey]: this.active, [idleKey]: { generation: unlocked.generation, expires } satisfies IdleDeadline });
+    await this.wallet.extend(expires);
+    if (next.after === 'never') await keepIdentity(unlocked.id, unlocked.identity, unlocked.viaRecovery === true);
+    else await forgetIdentity();
+    return next;
+  }
 
   async recovery() {
     return (await chrome.storage.local.get(markersKey))[markersKey] as Recovery | undefined;
@@ -70,10 +97,12 @@ export class BrowserVault {
       passkey: passkey && { id: passkey.id, rpId: passkey.rpId, evaluation: passkey.evaluation, algorithm: passkey.algorithm, publicKey: passkey.publicKey } };
   }
 
-  private async activate(id: string, identity: string, expires = Date.now() + idleLife, generation?: string, viaRecovery = false) {
+  private async activate(id: string, identity: string, deadline?: number, generation?: string, viaRecovery = false) {
     // Resuming after a worker restart preserves the generation and its outstanding proof.
     if (generation === undefined) await this.lock();
     else await this.closeSession();
+    const { after } = await this.lockSettings();
+    const expires = deadline ?? lockDeadline(after, Date.now());
     const store = await BrowserStore.resume(identity, id);
     await this.wallet.resume(store, expires);
     if (!(await this.wallet.ownerStatus()).unlocked) throw new UserError('owner_locked');
@@ -82,6 +111,7 @@ export class BrowserVault {
       await trusted;
       // Have the built-in picker ready for the first draft after unlock or a background restart.
       await Promise.all([memoryStorage.set({ [sessionKey]: this.active }), this.picker.load()]);
+      if (generation === undefined && after === 'never') await keepIdentity(id, identity, viaRecovery);
     } catch (error) {
       await this.lock();
       throw error;
@@ -92,7 +122,7 @@ export class BrowserVault {
   // Moves the idle deadline after trusted input on a bleib surface.
   async touch() {
     if (!await this.ready() || !this.active) return false;
-    const expires = Date.now() + idleLife;
+    const expires = lockDeadline((await this.lockSettings()).after, Date.now());
     if (expires - this.active.expires < 1000) return true;
     this.active = { ...this.active, expires };
     await memoryStorage.set({ [idleKey]: { generation: this.active.generation, expires } satisfies IdleDeadline });
@@ -122,7 +152,7 @@ export class BrowserVault {
     }
     const stored = await memoryStorage.get([sessionKey, idleKey]);
     const session = stored[sessionKey] as Session | undefined;
-    if (!session) return;
+    if (!session) return this.restoreKept();
     const idle = stored[idleKey] as IdleDeadline | undefined;
     const saved = idle?.generation === session.generation ? { ...session, expires: Math.max(session.expires, idle.expires) } : session;
     if (saved.expires <= Date.now()) {
@@ -137,6 +167,24 @@ export class BrowserVault {
     }
   }
 
+  // After a browser restart with Never chosen, the sealed identity opens bleib again, once per worker start.
+  private async restoreKept() {
+    if (this.restoreTried) return;
+    this.restoreTried = true;
+    if ((await this.lockSettings()).after !== 'never') return;
+    const [kept, root] = await Promise.all([keptIdentity(), readRoot()]);
+    if (!kept) return;
+    if (root?.id !== kept.id) {
+      await forgetIdentity();
+      return;
+    }
+    try { return await this.activate(kept.id, kept.identity, undefined, undefined, kept.viaRecovery); }
+    catch {
+      await this.lock();
+      return undefined;
+    }
+  }
+
   private async closeSession() {
     this.active = undefined;
     closeModels();
@@ -147,7 +195,7 @@ export class BrowserVault {
 
   async lock() {
     try { await this.closeSession(); }
-    finally { await this.passkeys.clear(); }
+    finally { await Promise.all([this.passkeys.clear(), forgetIdentity()]); }
   }
 
   private async verify<T>(work: () => Promise<T>) {
