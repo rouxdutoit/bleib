@@ -20,9 +20,15 @@ export async function checkChatSheet(page, locale, photo) {
   await add.press('Control+n');
   await draft.waitFor();
   assert.ok(await active(draft));
+  // Reading order: Done, then the composer's + menu, then the draft.
+  const more = sheet.locator('.site-composer .menu-trigger');
   await draft.press('Shift+Tab');
+  assert.ok(await active(more));
+  await more.press('Shift+Tab');
   assert.ok(await active(done));
   await done.press('Tab');
+  assert.ok(await active(more));
+  await more.press('Tab');
   assert.ok(await active(draft));
   assert.equal(await send.isEnabled(), false);
   assert.deepEqual(await sheet.evaluate(dialog => {

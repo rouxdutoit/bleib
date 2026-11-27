@@ -234,6 +234,15 @@ async function axe(page, name, width, color, selector) {
         if (!control.getClientRects().length) return false;
         const target = control.matches('.pill-remove') && control.closest('.bleib-card-pills .pill') || control;
         const { width, height } = target.getBoundingClientRect();
+        // A notice × draws an 18 px circle inside its invisible --notice-x-target hit area.
+        if (control.matches('.notice-x')) {
+          const probe = document.createElement('span');
+          probe.style.cssText = 'position:absolute;inline-size:var(--notice-x-target)';
+          control.append(probe);
+          const hit = probe.getBoundingClientRect().width;
+          probe.remove();
+          return hit < 24;
+        }
         return width < 24 || height < 24;
       }).length };
   }, selector);
