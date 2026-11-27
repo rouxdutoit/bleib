@@ -17,7 +17,7 @@ Updated 26 November 2026 for pilot version `0.9.4`. The package supplies the nam
 | `https://chatgpt.com/*` (optional) | Checks drafts on recognised ChatGPT chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the ChatGPT draft and helps the person navigate ChatGPT’s Memory and export controls. |
 | `https://claude.ai/*` (optional) | Checks drafts on recognised Claude chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the Claude draft and helps the person navigate Claude’s Memory and export controls. |
 | `https://gemini.google.com/*` (optional) | Checks drafts on recognised Gemini chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the Gemini draft and helps the person navigate Gemini’s Memory and export controls. |
-| `https://bleib.dev/*` (optional) | Requested when a person chooses a passkey so the browser can save and use it under bleib.dev. Passkey setup runs in the extension and sends no wallet contents to the site. |
+| `https://bleib.dev/*` | Passkeys use bleib.dev as their relying party, so the browser can save and use the passkey under bleib.dev and the person's password manager offers it. Access is granted at install so passkey setup never stops at a permission prompt. Passkey work runs in the extension and sends no wallet contents to the site. |
 
 **Remote code** Select **No**. The package contains its executable code, WebAssembly for local vault proof and the default on-device picker. Chrome opens provider pages for chat and user-requested import or provider settings.
 

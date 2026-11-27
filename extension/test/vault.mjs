@@ -1202,7 +1202,7 @@ async function plainMemory(run) {
 async function verify() {
   await mkdir(artifacts, { recursive: true });
   execFileSync('npm', ['run', 'build'], { cwd: resolve(dir, '../wallet'), stdio: 'inherit' });
-  execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: suite, BLEIB_TEST_PASSKEY_RP: '1' }, stdio: 'inherit' });
+  execFileSync(process.execPath, ['build.mjs'], { cwd: dir, env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: suite }, stdio: 'inherit' });
   const argon2id4xMilliseconds = await calibrateKdf();
   if (!budgetOnly) {
     context = await launch(join(root, 'layout-audit'));

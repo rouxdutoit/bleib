@@ -141,7 +141,8 @@ export async function checkFreshGrants(page) {
     origins: (await chrome.permissions.getAll()).origins ?? [],
     scripts: await chrome.scripting.getRegisteredContentScripts(),
   }));
-  assert.deepEqual(result, { origins: [], scripts: [] });
+  // Passkeys need bleib.dev from install; every AI site stays optional until asked for.
+  assert.deepEqual(result, { origins: ['https://bleib.dev/*'], scripts: [] });
 }
 
 export async function checkPermissionUpgrade(dist, output, waitFor) {
@@ -161,7 +162,7 @@ export async function checkPermissionUpgrade(dist, output, waitFor) {
     const before = await warningTexts(legacy, last);
     const after = await warningTexts(legacy, next);
     assert.deepEqual(before, ['Read and change your data on chatgpt.com, claude.ai, and gemini.google.com', 'Manage your downloads']);
-    assert.deepEqual(after, ['Manage your downloads']);
+    assert.deepEqual(after, ['Read and change your data on bleib.dev', 'Manage your downloads']);
     await legacy.evaluate(async () => {
       await chrome.storage.local.set({ providerTextConsentV1: true });
       await chrome.runtime.sendMessage({ action: 'consent-status' });
@@ -176,7 +177,9 @@ export async function checkPermissionUpgrade(dist, output, waitFor) {
     });
     const matches = async expected => {
       const state = await scope();
-      return [state.grants, state.matches].every(items => items.sort().join() === [...expected].sort().join());
+      // The required bleib.dev grant stays alongside whichever AI sites are approved.
+      return state.grants.sort().join() === [...expected, 'https://bleib.dev/*'].sort().join() &&
+        state.matches.sort().join() === [...expected].sort().join();
     };
     await waitFor(() => matches(hosts), 'Upgrade did not keep approved hosts');
     // Serve the real production origins from local fixtures. Browser network stays offline.
@@ -287,10 +290,6 @@ export async function checkWebRPEvaluation(dist, output) {
   const browser = await brandedChrome();
   try {
     await cp(dist, path, { recursive: true });
-    const file = join(path, 'manifest.json');
-    const manifest = JSON.parse(await readFile(file, 'utf8'));
-    manifest.host_permissions = ['https://bleib.dev/*'];
-    await writeFile(file, JSON.stringify(manifest));
     const id = await browser.install(path);
     const origin = 'chrome-extension://' + id;
     const page = await browser.context.newPage();

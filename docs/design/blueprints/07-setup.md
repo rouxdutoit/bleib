@@ -10,7 +10,7 @@ Use the 448 × 400 px desktop assistant with a stable footer. Other Options and 
 
 | Step | Content |
 | --- | --- |
-| Create with passkey | Continue with passkey opens the browser’s optional permission prompt for bleib.dev, with a line explaining why. Other Options has a key for passphrase and a recovery symbol for Restore. A successful create opens the wallet directly. |
+| Create with passkey | Continue with passkey goes straight to the browser’s passkey sheet; bleib.dev access is granted at install. Other Options has a key for passphrase and a recovery symbol for Restore. A successful create opens the wallet directly. |
 | Create with passphrase | Only this screen asks for the new passphrase. The instruction reads “Use at least 12 characters.” The existing internal input limit remains. |
 | Restore | Choose the encrypted archive and matching recovery kit and set a new passphrase. Keep the existing restore checks. |
 

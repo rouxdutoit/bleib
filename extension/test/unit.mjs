@@ -235,7 +235,7 @@ test('quiet filling preserves a multiline draft and Undo refuses to overwrite la
   assert.equal(editor.value, original);
 });
 
-test('production manifests scope the AI site grants and the optional passkey host', async () => {
+test('production manifests require the passkey host and keep AI sites optional', async () => {
   const proofSignature = (await readFile(new URL('../node_modules/argon2-browser/dist/argon2-simd.wasm', import.meta.url)))
     .subarray(0, 48).toString('base64');
   for (const browser of ['chrome', 'firefox']) {
@@ -244,8 +244,8 @@ test('production manifests scope the AI site grants and the optional passkey hos
     if (manifest.short_name) assert.doesNotMatch(manifest.short_name, /chrome/iu);
     assert.doesNotMatch(manifest.description, /chrome/iu);
     assert.equal(manifest.update_url, undefined);
-    assert.equal(manifest.host_permissions, undefined);
-    assert.deepEqual(manifest.optional_host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*', 'https://bleib.dev/*']);
+    assert.deepEqual(manifest.host_permissions, ['https://bleib.dev/*']);
+    assert.deepEqual(manifest.optional_host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
     assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', ...(browser === 'chrome' ? ['alarms'] : [])]);
     assert.equal(manifest.description, '__MSG_extensionDescription__');
     assert.deepEqual(manifest.optional_permissions, ['nativeMessaging', ...(browser === 'chrome' ? ['clipboardRead'] : [])]);
@@ -745,7 +745,7 @@ test('design tokens are defined and their generated reference is current', async
   await checkStyleOwnership();
 });
 
-test('Firefox installs the site marker only with the optional passkey grant', async () => {
+test('Firefox keeps the site marker only while the bleib.dev grant is in place', async () => {
   const { outputFiles } = await build({ entryPoints: [new URL('../src/site-marker-registration.ts', import.meta.url).pathname],
     bundle: true, platform: 'node', format: 'esm', write: false });
   const { syncSiteMarker } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);

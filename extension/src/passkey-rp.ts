@@ -14,11 +14,13 @@ export function passkeyOrigin() {
 
 export const passkeyRp = (key: RegisteredPasskey) => key.rpId ?? location.origin;
 
+// bleib.dev is a required host, granted at install. Both browsers let a person
+// withdraw it later, so a withdrawn grant is asked for again from the click.
 export async function requestPasskeyPermission() {
   const permission = { origins: [passkeyOriginPermission] };
   try {
-    // A continuation can reuse an existing grant after a hardware prompt consumes activation.
-    if (navigator.userActivation?.isActive === false) return await chrome.permissions.contains(permission);
+    if (await chrome.permissions.contains(permission)) return true;
+    if (navigator.userActivation?.isActive === false) return false;
     return await chrome.permissions.request(permission);
   }
   catch { return false; }

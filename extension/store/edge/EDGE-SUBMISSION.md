@@ -34,7 +34,7 @@ Keep a local memory wallet and let people add relevant details they approve to d
 | `https://chatgpt.com/*` (optional) | Checks user drafts on recognised ChatGPT pages on-device for suggestions, preferences and likely secrets. Inserts approved text and guides user-initiated import and Memory controls. |
 | `https://claude.ai/*` (optional) | Checks user drafts on recognised Claude pages on-device for suggestions, preferences and likely secrets. Inserts approved text and guides user-initiated import and Memory controls. |
 | `https://gemini.google.com/*` (optional) | Checks user drafts on recognised Gemini pages on-device for suggestions, preferences and likely secrets. Inserts approved text and guides user-initiated import and Memory controls. |
-| `https://bleib.dev/*` (optional) | Requested when a person chooses a passkey so the browser can save and use it under bleib.dev. Passkey setup runs in the extension and sends no wallet contents to the site. |
+| `https://bleib.dev/*` | Passkeys use bleib.dev as their relying party, so the browser can save and use the passkey under bleib.dev. Access is granted at install so passkey setup never stops at a permission prompt. Passkey setup runs in the extension and sends no wallet contents to the site. |
 
 The `externally_connectable` entry limits the installation and version check to the top-level page on `https://bleib.dev`. It exposes no wallet information or actions.
 

@@ -36,8 +36,9 @@ async function browser(target, folder, fixtureOrigin = '') {
     default_locale: 'en',
     description: '__MSG_extensionDescription__',
     permissions: ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', ...(target === 'chrome' ? ['alarms'] : [])],
-    ...(fixtureOrigin ? { host_permissions: process.env.BLEIB_TEST_PASSKEY_RP === '1' ? [...matches, installationSite] : matches } : {}),
-    optional_host_permissions: fixtureOrigin ? [installationSite] : [...matches, installationSite],
+    // Passkeys use bleib.dev as their relying party, so its access is granted at install and never prompts mid-ceremony.
+    host_permissions: fixtureOrigin ? [...matches, installationSite] : [installationSite],
+    ...(!fixtureOrigin ? { optional_host_permissions: matches } : {}),
     optional_permissions: ['nativeMessaging', ...(target === 'chrome' ? ['clipboardRead'] : [])],
     incognito: 'not_allowed',
     content_security_policy: { extension_pages: policy },

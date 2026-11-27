@@ -3,8 +3,8 @@ import { passkeyOriginPermission } from './passkey-rp';
 const id = 'bleib-installation-marker';
 
 export async function syncSiteMarker() {
-  // Firefox can grant static content-script origins at install. Register this
-  // marker only once the user has granted the separate optional passkey origin.
+  // Firefox lets a person withdraw the bleib.dev host grant, so the marker
+  // follows that grant instead of shipping as a static content script.
   const filter = { ids: [id] };
   const [current] = await chrome.scripting.getRegisteredContentScripts(filter);
   const allowed = await chrome.permissions.contains({ origins: [passkeyOriginPermission] });

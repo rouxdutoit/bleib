@@ -336,11 +336,8 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await setupMenu(owner, prefix, i === 1);
     const expected = await setupMetrics(owner, create);
     assert.equal(expected.actionHeight, 44);
+    // bleib.dev is granted at install, so creating the passkey opens no browser prompt.
     await create.click({ timeout: 10000 });
-    if (permissionDriver) {
-      await delay(750);
-      execFileSync(permissionDriver, ['allow']);
-    }
     await owner.locator('.owner-nav').waitFor({ timeout: 15000 });
     await skipFirstImport(owner);
     await checkPasskeyMetrics(owner, cdp, authenticatorId, i === 1);
@@ -360,6 +357,12 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await skip.waitFor();
     await ownerPictures(owner, prefix, 'ready');
     await owner.getByRole('checkbox', { name: 'ChatGPT', exact: true }).check();
+    // The browser-owned site prompt has no driver on a headless display. Stand in for
+    // a person who declines it once, which exercises the "Allow chat access" fallback.
+    await owner.evaluate(() => {
+      const request = chrome.permissions.request;
+      chrome.permissions.request = async () => { chrome.permissions.request = request; return false; };
+    });
     await owner.getByRole('button', { name: i ? 'Starten' : 'Start', exact: true }).click();
     await owner.getByRole('button', { name: i ? 'Zugriff auf Chats erlauben' : 'Allow chat access', exact: true }).waitFor();
     await ownerPictures(owner, prefix, 'site-permission');

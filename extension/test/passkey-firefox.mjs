@@ -88,7 +88,7 @@ async function exercise(syntheticPrf) {
 
 try {
   execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit', env: {
-    ...process.env, BLEIB_FIXTURE_SUITE: 'firefox', BLEIB_FIXTURE_ORIGIN: 'http://127.0.0.1:1', BLEIB_TEST_PASSKEY_RP: '1',
+    ...process.env, BLEIB_FIXTURE_SUITE: 'firefox', BLEIB_FIXTURE_ORIGIN: 'http://127.0.0.1:1',
   } });
   await exercise(false);
   await exercise(true);
