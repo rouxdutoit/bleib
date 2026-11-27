@@ -62,6 +62,9 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--radius-group` | `.75rem` |
 | `--radius-panel` | `1rem` |
 | `--radius-window` | `1.25rem` |
+| `--radius-sheet-body` | `calc(var(--radius-panel) - var(--rule))` |
+| `--radius-segment` | `calc(var(--radius-control) - var(--space-1))` |
+| `--radius-menu-item` | `var(--radius-menu-item)` |
 | `--capsule` | `999px` |
 | `--rule` | `1px` |
 | `--guide-block` | `0px` |

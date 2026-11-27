@@ -137,6 +137,34 @@ export function geometryIssues(root = document) {
     if (style.outlineStyle !== 'none' && px(style.outlineWidth) > 0 && !window.bleibKeyboardUsed)
       issues.push(`${name(node)}: shows a focus ring without keyboard use`);
   }
+  // Concentric corners (macOS 27): a rounded child set in from a rounded parent by an even, small inset takes the
+  // parent's radius minus that inset. Capsules and circles keep their own shape.
+  const radius = node => px(getComputedStyle(node).borderTopLeftRadius);
+  // Only drawn corners count: a fill, an edge or a shadow.
+  const drawn = node => {
+    const style = getComputedStyle(node);
+    return !/^(?:transparent|rgba\(0, 0, 0, 0\))$/u.test(style.backgroundColor) || px(style.borderTopWidth) > 0 || style.boxShadow !== 'none';
+  };
+  const rounded = node => {
+    if (!drawn(node)) return false;
+    const r = radius(node);
+    const { width, height } = box(node);
+    return r > 0 && r < Math.min(width, height) / 2 - 0.5;
+  };
+  for (const child of all('*').filter(live).filter(rounded)) {
+    let parent = child.parentElement ?? (child.parentNode instanceof ShadowRoot ? child.parentNode.host : null);
+    while (parent && !(radius(parent) > 0 && drawn(parent))) parent = parent.parentElement;
+    if (!parent || !live(parent)) continue;
+    const outer = box(parent);
+    const inner = box(child);
+    const style = getComputedStyle(parent);
+    const dx = inner.left - outer.left - px(style.borderLeftWidth);
+    const dy = inner.top - outer.top - px(style.borderTopWidth);
+    if (dx < 0 || dy < 0 || dx > 12.5 || Math.abs(dx - dy) > 0.5) continue;
+    const expected = radius(parent) - dx;
+    if (expected > 0 && Math.abs(radius(child) - expected) > 1)
+      issues.push(`${name(child)}: corner ${radius(child)} px is not concentric with its parent (${radius(parent)} − ${dx.toFixed(1)} = ${expected.toFixed(1)} px)`);
+  }
   // macOS 27 hides menu item icons: commands are text-led, and only a check or a key equivalent sits beside a label.
   for (const item of all('[role=menu] :is([role=menuitem], [role=menuitemradio])').filter(live)) {
     if (item.querySelector('svg, img')) issues.push(`${name(item)}: a menu command shows a symbol`);

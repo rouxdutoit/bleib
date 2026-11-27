@@ -71,6 +71,10 @@
   --radius-group: .75rem;
   --radius-panel: 1rem;
   --radius-window: 1.25rem;
+  /* Concentric corners: a child set in from a rounded parent takes its radius less the inset (macOS 27). */
+  --radius-sheet-body: calc(var(--radius-panel) - var(--rule));
+  --radius-segment: calc(var(--radius-control) - var(--space-1));
+  --radius-menu-item: var(--radius-menu-item);
   --capsule: 999px;
   --rule: 1px;
   --guide-block: 0px;
@@ -1063,6 +1067,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .mcp-approval:modal { overscroll-behavior: contain; }
 .mcp-approval::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .owner dialog:not(.chat-sheet) .card { padding: var(--space-6); border: 0; }
+/* The sheet's body fills it, so its corners follow the sheet's inner edge (concentric). */
+.owner dialog:not(.chat-sheet) > .card { border-radius: var(--radius-sheet-body); }
 .owner dialog.chat-sheet {
   inline-size: min(calc(100vw - 2 * var(--space-3)), var(--chat-window-width));
   border-radius: var(--radius-chat-window);
@@ -1346,6 +1352,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 .popover-panel { inline-size: var(--floating-width); }
 .receipt-popover .popover-panel { padding: 0; border: 0; max-block-size: var(--dialog-max-height); overflow: auto; color: var(--ink); }
+/* The panel only carries the site's card, edge to edge, so it takes the card's corner. */
+.receipt-popover .popover-panel { border-radius: var(--radius-chat-card); }
 .receipt-popover .popover-panel[popover] { position-area: none; }
 .receipt-popover .popover-panel.chat-receipt-tell {
   position: fixed;
@@ -1394,7 +1402,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   padding: 0 var(--menu-item-inset);
   background: transparent;
   backdrop-filter: none;
-  border-radius: calc(var(--radius-group) - var(--menu-inset));
+  border-radius: var(--radius-menu-item);
   font: var(--type-body);
   letter-spacing: var(--track-body);
   text-align: start;
@@ -1447,7 +1455,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   padding-block: 0;
   font: var(--type-control); letter-spacing: var(--track-control);
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-segment);
   background: transparent;
 }
 .segmented input:checked + span {
@@ -1460,7 +1468,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   ::picker(select) {
     border: var(--rule) solid var(--glass-edge);
     padding: var(--menu-inset);
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-group);
     background: var(--glass);
     box-shadow: var(--shadow);
     backdrop-filter: var(--glass-filter);
@@ -1468,7 +1476,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   select option {
     min-block-size: var(--menu-item-height);
     padding: var(--space-1) var(--menu-item-inset);
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-menu-item);
   }
   select option:is(:hover, :focus-visible) { background: var(--tray); }
 }
