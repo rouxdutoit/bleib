@@ -1,7 +1,8 @@
 import { byteLength, randomUUID } from './primitives.js';
 import { connectionCode, mcpClients, recipientId } from './mcp-protocol.js';
-import { importRuleRows, parsePersonalRule, ruleFlag, ruleScopeKey, workingRulesKind, type RuleFields, type RuleRow, type RuleScope } from './working-rules.js';
-import { packKey, projectWorkingRules, putWorkingRule, sharedRuleContent, workingConflict } from './working-rule-store.js';
+import { parsePersonalRule, ruleFlag, ruleScopeKey, workingRulesKind, type RuleFields, type RuleRow, type RuleScope } from './working-rules.js';
+import { importRuleFile } from './skill-file.js';
+import { packKey, projectWorkingRules, putWorkingRule, sharedRuleContent, workingConflict, workingRulesFor } from './working-rule-store.js';
 import { learnInstruction, ruleCandidate, sameInstruction } from './rule-learning.js';
 import { askSchema, kindSchema, proposeSchema } from './request-schema.js';
 import { canonical, credentialPattern, destination, equal, kinds, normalize, secret, sensitiveKind, sha256, UserError } from './domain.js';
@@ -1658,7 +1659,7 @@ export class WalletCore {
 
   private workingImport(name: string, text: string, project: RuleScope | undefined, now: number, agent?: AppSource) {
     return this.ruleInput(async () => {
-      const rows = await importRuleRows(name, text, project);
+      const rows = await importRuleFile(name, text, project);
       if (!rows.length) throw new Error('Empty rules file');
       const token = secret();
       for (const [id, record] of this.#workingImports) if (record.expires <= now) this.#workingImports.delete(id);
@@ -1680,6 +1681,15 @@ export class WalletCore {
 
   prepareWorkingImport(name: string, text: string, project: RuleScope | undefined, authorize?: OwnerGuard) {
     return this.owner((_store, now) => this.workingImport(name, text, project, now), authorize);
+  }
+
+  // Rules the person may export to a chat app's own settings or skills: everyday, unscoped, not private and not app-only.
+  exportableWorkingRules(authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      if (store.privateKinds.has(workingRulesKind)) return [];
+      const { picked } = await workingRulesFor(store, now, 'chat', [], Number.MAX_SAFE_INTEGER, true);
+      return picked.map(rule => rule.text);
+    }, authorize);
   }
 
   pendingWorkingImports(authorize?: OwnerGuard) {

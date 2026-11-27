@@ -6,7 +6,9 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { secret } from '../src/domain.js';
 import { encodeNativeFrame, NativeFrames } from '../src/native-frames.js';
+import { rulesSkillZip, trimmedInstructions } from '../src/skill-export.js';
 import { parseSkill } from '../src/skill-file.js';
+import { readSkillZip } from '../src/skill-zip.js';
 import { prepareKit } from '../src/store.js';
 import { Wallet } from '../src/wallet.js';
 
@@ -66,6 +68,20 @@ it('returns the skill content with an approved manual sync and an empty one for 
     .toMatchObject({ state: 'released', content: '- Use human language.', skill: '- Use human language.' });
   const session = await wallet.mcpWorkingRules(codexKey, { mode: 'session', projects: [] }, 'generation');
   expect(session).not.toHaveProperty('skill');
+});
+
+it('gives the extension everyday rules to export as a zip or trimmed instructions', async () => {
+  await wallet.saveWorkingRule('Use human language.', { target: 'all' });
+  await wallet.saveWorkingRule('Writing: Use a warm tone.', { target: 'chat' });
+  await wallet.saveWorkingRule('Testing: Run the focused tests.', { target: 'coding' });
+  await wallet.saveWorkingRule('Design: Follow the team width.', { target: 'chat', project: { kind: 'workspace', value: 'Studio' } });
+  const rules = await wallet.exportableWorkingRules();
+  expect(rules).toEqual(['Use human language.', 'Writing: Use a warm tone.']);
+  const [skill] = await readSkillZip(rulesSkillZip(rules));
+  expect(parseSkill(skill!.text, 'bleib-rules').body).toContain('- Use human language.\n- Writing: Use a warm tone.\n');
+  expect(trimmedInstructions(rules, 'chatgpt-free').included).toBe(2);
+  await wallet.markPrivateKinds(['working-rules']);
+  expect(await wallet.exportableWorkingRules()).toEqual([]);
 });
 
 function startHost(managed: string, connector: string) {

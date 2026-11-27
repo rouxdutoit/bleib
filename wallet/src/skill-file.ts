@@ -1,6 +1,7 @@
 import { parse, stringify } from 'yaml';
 import * as z from 'zod';
 import { UserError } from './domain.js';
+import { importRuleRows, type RuleScope } from './working-rules.js';
 
 // agentskills.io: lowercase letters, digits and single inner hyphens, at most 64 characters.
 const skillNamePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
@@ -73,4 +74,14 @@ export function rulesSkillRevision(text: string) {
 
 export function rulesFromContent(content: string) {
   return content.split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(2));
+}
+
+// A SKILL.md is checked as a skill before its body is reviewed like any other rules file. The YAML reader stays
+// out of working-rules.ts so the owner window, which only needs `isRuleFile`, does not bundle it.
+export async function importRuleFile(name: string, text: string, project?: RuleScope) {
+  if (/^SKILL\.md$/iu.test(name)) {
+    // bleib writes this skill itself, so importing it would only loop the same rules back.
+    if (parseSkill(text).name === rulesSkillName) throw new UserError('This skill already comes from your bleib.');
+  }
+  return importRuleRows(name, text, project);
 }

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { parseSkill, renderRulesSkill, renderSkill, rulesSkillRevision } from '../src/skill-file.js';
-import { importRuleRows, isRuleFile } from '../src/working-rules.js';
+import { importRuleFile, parseSkill, renderRulesSkill, renderSkill, rulesSkillRevision } from '../src/skill-file.js';
+import { isRuleFile } from '../src/working-rules.js';
 
 const skill = (front: string, body = '- Use plain words.\n') => '---\n' + front + '\n---\n' + body;
 
@@ -62,11 +62,11 @@ it('refuses rules or descriptions that could break the file', () => {
 it('imports a skill body through the rule review and skips bleib-rules', async () => {
   expect(isRuleFile('SKILL.md')).toBe(true);
   const text = skill('name: house-style\ndescription: House style.', '# Copy\n- Use plain words.\n- GitHub token: ghp_M7K4dfT9nYaqE3bH8Xrv6Q2C5Pnm0uLAZ18s\n');
-  const rows = await importRuleRows('SKILL.md', text);
+  const rows = await importRuleFile('SKILL.md', text);
   expect(rows.map(row => [row.text, row.flag])).toEqual([['Copy: Use plain words.', undefined], ['', 'secret']]);
   expect(rows[0]!.meta).toEqual({ target: 'coding' });
   expect(JSON.stringify(rows)).not.toMatch(/house-style|House style/u);
-  await expect(importRuleRows('SKILL.md', renderRulesSkill('- Use plain words.', 1))).rejects.toThrow('bleib');
-  await expect(importRuleRows('SKILL.md', '- no frontmatter')).rejects.toThrow();
-  await expect(importRuleRows('SKILL.md', skill('name: big\ndescription: d', 'x'.repeat(25_000)))).rejects.toThrow('24 KiB');
+  await expect(importRuleFile('SKILL.md', renderRulesSkill('- Use plain words.', 1))).rejects.toThrow('bleib');
+  await expect(importRuleFile('SKILL.md', '- no frontmatter')).rejects.toThrow();
+  await expect(importRuleFile('SKILL.md', skill('name: big\ndescription: d', 'x'.repeat(25_000)))).rejects.toThrow('24 KiB');
 });

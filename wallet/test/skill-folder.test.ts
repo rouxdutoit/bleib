@@ -3,8 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { combineSkills, scanSkillFolders, skillFolderPath, syncClientSkill, syncSkillFolder } from '../src/skill-folder.js';
-import { parseSkill } from '../src/skill-file.js';
-import { importRuleRows } from '../src/working-rules.js';
+import { importRuleFile, parseSkill } from '../src/skill-file.js';
 
 let root: string;
 const skillText = (name: string, body = '- Use plain words.\n') => '---\nname: ' + name + '\ndescription: ' + name + ' rules\n---\n' + body;
@@ -96,7 +95,7 @@ it('combines found skills into one review without bleib-rules', async () => {
   const combined = combineSkills(skills);
   expect(combined).toMatchObject({ included: ['house-style', 'testing'], left: [] });
   expect(parseSkill(combined.text).name).toBe('imported-skills');
-  expect((await importRuleRows('SKILL.md', combined.text)).map(row => row.text)).toEqual(['Copy: Use plain words.', 'testing: Run the focused tests.']);
+  expect((await importRuleFile('SKILL.md', combined.text)).map(row => row.text)).toEqual(['Copy: Use plain words.', 'testing: Run the focused tests.']);
   expect(combineSkills([skills[0]!]).text).toBe(skills[0]!.text);
   const big = combineSkills([...skills, { text: skillText('long', 'x'.repeat(24_500)) }], 24_576);
   expect(big.left).toEqual(['long']);

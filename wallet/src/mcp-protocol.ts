@@ -38,11 +38,11 @@ export type McpRequest = z.infer<typeof mcpRequest>;
 const updateId = z.uuid();
 export const nativeRuleUpdate = z.strictObject({ type: z.literal('working-rule-file'), id: updateId,
   client: codingClient, content: z.string().max(rulesDeliveryLimit) });
-// Hosts that also keep the bleib-rules skill announce it first; older extensions ignore the unknown frame
-// and keep sending `working-rule-file`, and older hosts never see `working-rule-files`.
+// Hosts that also keep the bleib-rules skill announce it before `working-rule-file-ready`. Extensions that do not
+// know the frame ignore it and keep sending `working-rule-file`; older hosts never receive `working-rule-files`.
+export const nativeSkillReady = z.strictObject({ type: z.literal('working-rule-skills-ready') });
 export const nativeRuleFiles = nativeRuleUpdate.extend({ type: z.literal('working-rule-files'), skill: z.string().max(rulesDeliveryLimit) });
 export const nativeRuleStatus = z.union([
-  z.strictObject({ type: z.literal('working-rule-skills-ready') }),
   z.strictObject({ type: z.literal('working-rule-file-ready') }),
   z.strictObject({ type: z.literal('working-rule-file-done'), id: updateId, outcome: z.enum(['written', 'unchanged', 'failed']) }),
 ]);

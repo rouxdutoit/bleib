@@ -43,6 +43,7 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('working-rules-preview'), name: z.string().max(120), text: z.string().max(ruleFileLimit), project: ruleScope.optional() }),
   z.strictObject({ action: z.literal('working-rules-import'), token, selected: z.array(z.int().nonnegative()).max(120) }),
   z.strictObject({ action: z.literal('working-rules-pending') }),
+  z.strictObject({ action: z.literal('working-rules-export') }),
   z.strictObject({ action: z.literal('capture-memory'), note: z.string().trim().min(2).max(240), ticket: token.optional() }),
   z.strictObject({ action: z.literal('undo-capture-memory'), id }),
   z.strictObject({ action: z.literal('new-memory'), body: z.string().trim().min(2).max(8000), kind: kindSchema.optional(), category: projectedCategory.optional(), sensitive: z.boolean() }),
@@ -148,6 +149,7 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
     case 'working-rules-preview': return wallet.prepareWorkingImport(cmd.name, cmd.text, cmd.project, allowed);
     case 'working-rules-import': return wallet.saveWorkingImport(cmd.token, cmd.selected, allowed);
     case 'working-rules-pending': return wallet.pendingWorkingImports(allowed);
+    case 'working-rules-export': return wallet.exportableWorkingRules(allowed);
     case 'capture-memory': return wallet.captureOwner(cmd.note, cmd.ticket, allowed);
     case 'undo-capture-memory': return wallet.undoOwnerCapture(cmd.id, allowed);
     case 'new-memory': return wallet.newMemory(cmd.body, cmd.kind, cmd.sensitive, cmd.category, allowed);
