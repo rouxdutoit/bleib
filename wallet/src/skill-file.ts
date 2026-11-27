@@ -1,7 +1,7 @@
 import { parse, stringify } from 'yaml';
 import * as z from 'zod';
 import { UserError } from './domain.js';
-import { importRuleRows, type RuleScope } from './working-rules.js';
+import { importRuleRows, ruleFileLimit, type RuleScope } from './working-rules.js';
 
 // agentskills.io: lowercase letters, digits and single inner hyphens, at most 64 characters.
 const skillNamePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
@@ -84,4 +84,21 @@ export async function importRuleFile(name: string, text: string, project?: RuleS
     if (parseSkill(text).name === rulesSkillName) throw new UserError('This skill already comes from your bleib.');
   }
   return importRuleRows(name, text, project);
+}
+
+// Several skills enter one review as a single valid SKILL.md, one section per skill, so none is pushed out of Review.
+export function combineSkills(skills: readonly { text: string }[], limit = ruleFileLimit) {
+  const usable = skills.map(skill => ({ text: skill.text, ...parseSkill(skill.text) })).filter(skill => skill.name !== rulesSkillName);
+  if (usable.length === 1) return { text: usable[0]!.text, included: [usable[0]!.name], left: [] as string[] };
+  const wrap = (body: string) => renderSkill({ name: 'imported-skills', description: 'Working rules found in other skills.', body });
+  const included: string[] = [];
+  const left: string[] = [];
+  let body = '';
+  for (const skill of usable) {
+    const section = '\n## ' + skill.name + '\n\n' + skill.body.trim() + '\n';
+    if (new TextEncoder().encode(wrap(body + section)).length > limit) { left.push(skill.name); continue; }
+    body += section;
+    included.push(skill.name);
+  }
+  return { text: included.length ? wrap(body) : '', included, left };
 }

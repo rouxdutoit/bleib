@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { combineSkills, scanSkillFolders, skillFolderPath, syncClientSkill, syncSkillFolder } from '../src/skill-folder.js';
-import { importRuleFile, parseSkill } from '../src/skill-file.js';
+import { scanSkillFolders, skillFolderPath, syncClientSkill, syncSkillFolder } from '../src/skill-folder.js';
+import { combineSkills, importRuleFile, parseSkill } from '../src/skill-file.js';
 
 let root: string;
 const skillText = (name: string, body = '- Use plain words.\n') => '---\nname: ' + name + '\ndescription: ' + name + ' rules\n---\n' + body;

@@ -10,8 +10,8 @@ import { codingClient, codingClients, type CodingClient, type McpBrowser, type M
 import { isRuleFile, ruleFileLimit } from './working-rules.js';
 import { managedDiff, readRuleFile, replaceRuleBlock, ruleFilePath, writeRuleFile } from './rules-file.js';
 import { workingProject } from './working-rule-project.js';
-import { applySkillPlan, combineSkills, planSkillFolder, scanSkillFolders, skillDiff, skillFolderPath } from './skill-folder.js';
-import { parseSkill, rulesSkillName } from './skill-file.js';
+import { applySkillPlan, planSkillFolder, scanSkillFolders, skillDiff, skillFolderPath } from './skill-folder.js';
+import { combineSkills, parseSkill, rulesSkillName } from './skill-file.js';
 import { readSkillZip, skillZipLimits } from './skill-zip.js';
 import { UserError } from './domain.js';
 

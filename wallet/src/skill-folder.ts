@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { UserError } from './domain.js';
 import type { CodingClient } from './mcp-protocol.js';
 import { readRuleFile, writeRuleFile } from './rules-file.js';
-import { isSkillFolderName, parseSkill, renderRulesSkill, renderSkill, rulesFromContent, rulesSkillBody, rulesSkillName, rulesSkillRevision } from './skill-file.js';
+import { isSkillFolderName, parseSkill, renderRulesSkill, rulesFromContent, rulesSkillBody, rulesSkillName, rulesSkillRevision } from './skill-file.js';
 import { ruleFileLimit } from './working-rules.js';
 
 // Claude Code reads only `.claude/skills`. Codex reads `.agents/skills`, which Gemini CLI also reads.
@@ -93,21 +93,4 @@ export async function scanSkillFolders(home: string, project?: string) {
     }
   }
   return { found, skipped };
-}
-
-// Several skills enter one review as a single valid SKILL.md, one section per skill, so none is pushed out of Review.
-export function combineSkills(skills: readonly { text: string }[], limit = ruleFileLimit) {
-  const usable = skills.map(skill => ({ text: skill.text, ...parseSkill(skill.text) })).filter(skill => skill.name !== rulesSkillName);
-  if (usable.length === 1) return { text: usable[0]!.text, included: [usable[0]!.name], left: [] as string[] };
-  const wrap = (body: string) => renderSkill({ name: 'imported-skills', description: 'Working rules found in other skills.', body });
-  const included: string[] = [];
-  const left: string[] = [];
-  let body = '';
-  for (const skill of usable) {
-    const section = '\n## ' + skill.name + '\n\n' + skill.body.trim() + '\n';
-    if (new TextEncoder().encode(wrap(body + section)).length > limit) { left.push(skill.name); continue; }
-    body += section;
-    included.push(skill.name);
-  }
-  return { text: included.length ? wrap(body) : '', included, left };
 }
