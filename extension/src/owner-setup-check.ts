@@ -10,6 +10,7 @@ import { button, link } from './ui/elements';
 import { formGroup, groupFooter, listRows, rowList, textPair } from './ui/layout';
 import { checkRow } from './ui/settings-rows';
 import type { VaultStatus } from './vault-onboarding';
+import { lockSummary, lockWarning } from './lock-settings-view';
 
 // L7, Settings → Setup Check: one grouped list of checks, as System Settings' Privacy & Security checks and Passwords'
 // Security Recommendations show them. A row that needs something names the button that does it.
@@ -39,7 +40,7 @@ function title(row: SetupRow, t: T) {
     case 'page-recognised': return t('Chat pages recognised', 'Chatseiten erkannt');
     case 'recovery-kit': return t('Recovery kit saved', 'Wiederherstellungspaket gesichert');
     case 'backup-recent': return t('Backed up this week', 'Diese Woche gesichert');
-    case 'lock-timer': return t('Locks after 15 minutes and with the device', 'Sperrt nach 15 Minuten und mit dem Gerät');
+    case 'lock-timer': return row.lock ? lockSummary(row.lock, t) : t('Locks automatically', 'Sperrt automatisch');
     default: {
       const name = providers[row.site!].name;
       return t(`${name} allowed`, `${name} erlaubt`);
@@ -61,6 +62,7 @@ function detail(row: SetupRow, view: OwnerView, vault: VaultStatus | undefined, 
   if (row.id === 'ai-access') return t('No AI is allowed yet.', 'Noch ist keine KI erlaubt.');
   if (row.id === 'recovery-kit') return t('Not saved yet', 'Noch nicht gesichert');
   if (row.id.startsWith('ai:')) return t('Paused', 'Pausiert');
+  if (row.id === 'lock-timer' && row.lock) return lockWarning(row.lock, t);
   return undefined;
 }
 
@@ -92,8 +94,8 @@ function fixControl(row: SetupRow, view: OwnerView, vault: VaultStatus | undefin
     case 'back-up-now': return vault && (!vault.backupAt || !vault.kitSaved)
       ? button(fix, () => protectWallet(view, vault)) : button(fix, () => open('backup'));
     case 'fix-backup-folder': return button(fix, () => open('backup'));
-    // The lock timer and device lock are fixed by bleib; a browser without an idle signal has nothing to change here.
-    case 'lock-settings': return undefined;
+    // Lock Automatically and the device switch live in How Your bleib Opens; a browser without an idle signal has no fix.
+    case 'lock-settings': return row.lock?.deviceSignal === false && row.lock.after !== 'never' ? undefined : button(fix, () => open('unlockMethods'));
   }
 }
 

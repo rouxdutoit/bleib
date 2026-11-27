@@ -4,7 +4,8 @@ import { kindLabels } from './owner-copy';
 import { kindSymbol, type OwnerView } from './owner-controls';
 import { words } from './memory-library-copy';
 import { providers, type Site } from './providers';
-import { button } from './ui/elements';
+import { button, element } from './ui/elements';
+import { commandKey, type KeyEquivalent } from './lock-keys';
 import { alert, input, switchField } from './ui/forms';
 import { formGroup, listRows, ownerIcon, placeholderGroup, providerIcon, rowList, textPair } from './ui/layout';
 import { removableRow } from './ui/settings-rows';
@@ -28,7 +29,27 @@ function exclusionIcon(item: Exclusion) {
   return ownerIcon(isKind(item.id) ? kindSymbol(item.id) : 'tune');
 }
 
-function tabGroup(view: OwnerView, enabled: boolean, output: HTMLElement) {
+type Keys = { lock?: KeyEquivalent; add?: KeyEquivalent };
+
+// The browser's own shortcuts page is where a command's key changes; Firefox opens its Add-ons shortcut list.
+function changeShortcuts(view: OwnerView) {
+  const open = FIREFOX ? (chrome.commands as { openShortcutSettings?: () => Promise<void> }).openShortcutSettings?.bind(chrome.commands)
+    : () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
+  return open ? button(words(view.language, 'Change Shortcuts…', 'Kurzbefehle ändern …'), async () => { await open(); }) : undefined;
+}
+
+// Each browser command with the key it has today, as System Settings → Keyboard Shortcuts lists them.
+function shortcutRows(view: OwnerView, keys: Keys): [HTMLElement, HTMLElement][] {
+  const t = (en: string, de: string) => words(view.language, en, de);
+  const key = (equivalent?: KeyEquivalent) => element('span', equivalent?.label ?? t('None', 'Keiner'), 'secondary');
+  const change = changeShortcuts(view);
+  return [[textPair(t('Lock bleib', 'bleib sperren')), key(keys.lock)],
+    [textPair(t('Add Suggested Details', 'Vorgeschlagene Angaben hinzufügen')), key(keys.add)],
+    ...change ? [[textPair(t('Keyboard Shortcuts', 'Tastaturkurzbefehle'), t('Your browser keeps them for all your extensions.',
+      'Dein Browser verwaltet sie für alle Erweiterungen.')), change] as [HTMLElement, HTMLElement]] : []];
+}
+
+function tabGroup(view: OwnerView, enabled: boolean, output: HTMLElement, keys: Keys) {
   const t = (en: string, de: string) => words(view.language, en, de);
   const label = t('Tab Adds Suggestions', 'Tab fügt Vorschläge hinzu');
   const toggle = input('', 'checkbox');
@@ -43,8 +64,11 @@ function tabGroup(view: OwnerView, enabled: boolean, output: HTMLElement) {
     }
     toggle.disabled = false;
   });
-  return formGroup(t('Keyboard', 'Tastatur'), [[textPair(label, t('While a suggestion shows, Tab adds it to your message.',
-    'Solange ein Vorschlag angezeigt wird, fügt Tab ihn deiner Nachricht hinzu.')), switchField(label, toggle, false)]]);
+  const group = formGroup(t('Keyboard', 'Tastatur'), [[textPair(label, t('While a suggestion shows, Tab adds it to your message.',
+    'Solange ein Vorschlag angezeigt wird, fügt Tab ihn deiner Nachricht hinzu.')), switchField(label, toggle, false)],
+  ...shortcutRows(view, keys)]);
+  group.dataset.keyboard = '';
+  return group;
 }
 
 function exceptionsGroup(view: OwnerView, exclusions: readonly Exclusion[], output: HTMLElement, changed: (reply: Reply) => void) {
@@ -90,7 +114,8 @@ export async function suggestionPreferences(view: OwnerView): Promise<HTMLElemen
   };
   const positionOf = (group: HTMLElement) =>
     Math.max(0, [...group.querySelectorAll('.row-remove')].indexOf(document.activeElement as Element));
-  root.push(tabGroup(view, preferences.tabAdds, output));
+  const [lock, add] = await Promise.all([commandKey('lock'), commandKey('add-details')]);
+  root.push(tabGroup(view, preferences.tabAdds, output, { lock, add }));
   root.push(exceptionsGroup(view, preferences.exclusions, output, result => show(result, positionOf(root[1]!))));
   root.push(output);
   return root;

@@ -5,6 +5,7 @@ import { protectionTitle } from './tip-catalog';
 import { sharingDefaults } from './memory-review';
 import { words } from './memory-library-copy';
 import { unlockMethods } from './owner-unlock-settings';
+import { lockGroup } from './lock-settings-view';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
 import { exportButton } from './owner-files-view';
 import { backupReminder, type VaultStatus } from './vault-onboarding';
@@ -235,7 +236,7 @@ async function contents(view: OwnerView, pane: SettingsPane, navigation: Navigat
     case 'export': return [formGroup(copy.exportLabel, [[textPair(copy.exportExplain),
       exportButton(view, 'export-all', copy.exportAll, copy.exported, vault, copy.exportAll)]])];
     case 'providerMemory': return providerMemory(view);
-    case 'unlockMethods': return vault ? [unlockMethods(view, vault)] : [];
+    case 'unlockMethods': return vault ? [unlockMethods(view, vault), ...desktop ? [] : [await lockGroup(view)]] : [];
     case 'chatAccess': return chatAccess(view);
     case 'defaults': return [defaultsForm(view, await sharingDefaults(view), labels(view).defaults)];
     case 'setupCheck': return setupCheckPane(view, vault, navigation.open);
