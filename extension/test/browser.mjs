@@ -634,8 +634,22 @@ async function providerDesignMatrix(t, locale) {
 async function expectPillsAfterRender(page, t, locale) {
   await page.getByRole('heading', { name: t.share }).waitFor();
   const pills = page.locator('aside .chat-ask-info .pill');
-  assert.equal(await pills.evaluateAll(nodes => nodes.every(node =>
-    node.offsetTop === nodes[0].offsetTop && node.scrollWidth <= node.clientWidth)), true);
+  // One line, each label whole, and every visible part (symbol, label, the × circle) inside its pill. The ×'s 28 px hit
+  // area is invisible and may reach past the pill's end; the spoken exact sentence never adds width.
+  assert.equal(await pills.evaluateAll(nodes => nodes.every(node => {
+    const box = node.getBoundingClientRect();
+    const label = node.querySelector(':scope > span:not(.chat-ask-label-hidden)');
+    const spoken = node.querySelector(':scope > .chat-ask-label-hidden');
+    const inside = [...node.children].filter(child => child !== spoken).every(child => {
+      const part = child.getBoundingClientRect();
+      return part.left >= box.left - 0.5 && part.right <= box.right + 0.5 && part.top >= box.top - 0.5 && part.bottom <= box.bottom + 0.5;
+    });
+    const width = node.scrollWidth;
+    spoken?.remove();
+    const silent = node.scrollWidth;
+    if (spoken) node.append(spoken);
+    return node.offsetTop === nodes[0].offsetTop && label.scrollWidth <= label.clientWidth && inside && width === silent;
+  })), true);
   await expectPills(page, locale === 'en-US' ? ['Aisle seat', 'Vegetarian'] : ['Gangplatz', 'Vegan'], ['airline_seat', 'eco']);
 }
 
