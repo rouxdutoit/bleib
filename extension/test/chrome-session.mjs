@@ -36,6 +36,24 @@ export async function brandedChrome(locale = 'en-US', colorScheme = 'light', hea
   }
 }
 
+// chrome://extensions shows an Errors button for anything in Chrome's extension error console.
+export async function developerMode(context) {
+  const page = await context.newPage();
+  try {
+    await page.goto('chrome://extensions/');
+    await page.evaluate(() => chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }));
+  } finally { await page.close(); }
+}
+
+export async function extensionErrors(context, id) {
+  const page = await context.newPage();
+  try {
+    await page.goto('chrome://extensions/?id=' + id);
+    return await page.evaluate(id => new Promise(resolve => chrome.developerPrivate.getExtensionInfo(id, info =>
+      resolve([...info.manifestErrors, ...info.runtimeErrors].map(item => item.message)))), id);
+  } finally { await page.close(); }
+}
+
 export async function attachPopup(protocol, url) {
   const matches = (await protocol.send('Target.getTargets')).targetInfos.filter(target => target.url === url && !target.attached);
   if (matches.length !== 1) throw new Error('Expected one native action popup');

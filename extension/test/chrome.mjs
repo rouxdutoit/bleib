@@ -7,7 +7,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { attachPopup, brandedChrome } from './chrome-session.mjs';
+import { attachPopup, brandedChrome, developerMode, extensionErrors } from './chrome-session.mjs';
 import { automaticFolder, checkFreshGrants, checkLowEndDetector, checkNativeSitePrompts, checkPasskeyMetrics, checkStoredPasskey, checkPermissionUpgrade, checkWebRPEvaluation, instrumentPasskeysAndFolder } from './chrome-ar.mjs';
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { checkChatSheet } from './chrome-av.mjs';
@@ -301,6 +301,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     const version = await browser.protocol.send('Browser.getVersion');
     assert.match(version.product, /^Chrome\//u);
     await instrumentPasskeysAndFolder(browser.context);
+    await developerMode(browser.context);
     const id = await browser.install(resolve(dir, 'dist/chrome'));
     const base = 'chrome-extension://' + id;
     {
@@ -432,6 +433,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await checkChatSheet(owner, locale, state => ownerPictures(owner, prefix, state));
     await checkWorkingRules(owner, locale, state => ownerPictures(owner, prefix, state));
     await checkExtensionPages(browser, base, consoleProblems);
+    assert.deepEqual(await extensionErrors(browser.context, id), [], 'chrome://extensions shows no Errors button after a full run');
     console.log(JSON.stringify({ locale, color, popupInteractiveMs: active.interactive, lockedPopupInteractiveMs: locked.interactive }));
     console.log(JSON.stringify({ browser: version.product, locale, color, popup: opened.metrics, install: true, passkey: true }));
   } finally { await browser.close(); }

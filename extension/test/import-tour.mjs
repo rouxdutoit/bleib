@@ -14,7 +14,7 @@ import { checkAYRules, checkAYTells, expectAYBadge, expectComposerAsk, expectSep
 import { checkLearnedRule } from './chrome-dev2.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { checkDesktopDesign, desktopChecksPassed, desktopSizes } from './design-check.mjs';
-import { brandedChrome } from './chrome-session.mjs';
+import { brandedChrome, developerMode, extensionErrors } from './chrome-session.mjs';
 import { launchFirefox } from './firefox.mjs';
 
 const places = ['chatgpt', 'claude', 'gemini'];
@@ -99,6 +99,7 @@ const suite = stable ? 'chrome-' + randomBytes(6).toString('hex')
   : process.argv.find(value => value === 'en-US' || value === 'de-DE') ?? 'fixture';
 const buildEnv = { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: suite };
 let base;
+let extensionId;
 
 async function capture(page, locale, name, selector = 'body', folder = 'owner') {
   if (capturePrefixes.length && !capturePrefixes.some(prefix => name.startsWith(prefix))) return;
@@ -1292,7 +1293,8 @@ try {
     if (stable) {
       branded = await brandedChrome(locale, 'light', !nativeClipboard);
       context = branded.context;
-      await branded.install(ext);
+      await developerMode(context);
+      extensionId = await branded.install(ext);
     } else context = await chromium.launchPersistentContext(join(profile, locale), { channel: 'chromium', ...(process.env.BLEIB_CHROMIUM && { executablePath: process.env.BLEIB_CHROMIUM }), headless: true, locale,
       reducedMotion: 'reduce', args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
     context.setDefaultTimeout(10_000);
@@ -1348,7 +1350,11 @@ try {
       for (const site of places) await exportsGuide(page, locale, site);
     }
     if (stable && !axOwner && locale === 'en-US' && process.env.BLEIB_AX_FIRST_SHARE !== '1') await importEdges(page);
-    if (branded) { await branded.close(); branded = undefined; }
+    if (branded) {
+      assert.deepEqual(await extensionErrors(context, extensionId), [], 'chrome://extensions shows no Errors button after the tour');
+      await branded.close();
+      branded = undefined;
+    }
     else await context.close();
     context = undefined;
     driver?.close();
