@@ -136,6 +136,10 @@
   --disclosure-open-angle: 135deg;
   --disclosure-angle: 45deg;
   --reading-length: 67ch;
+  /* Shares of a row: a trailing status, an identity pill and a settings row's control never take more. */
+  --cell-status-max: 40%;
+  --identity-pill-max: 45%;
+  --settings-control-max: 60%;
   --dialog-max-height: 90dvh;
   --lock-top-responsive: 9vh;
   --window-gutter-responsive: 4vw;
@@ -218,7 +222,9 @@
   --chat-tell-inset: var(--space-3);
   --tell-fill: var(--bleib);
   --tell-ink: var(--brand-ink);
-  --tell-fill-hover: color-mix(in srgb, var(--tell-fill), var(--tell-ink) 6%);
+  /* A yellow surface under the pointer takes this much of its ink. */
+  --hover-ink-mix: 6%;
+  --tell-fill-hover: color-mix(in srgb, var(--tell-fill), var(--tell-ink) var(--hover-ink-mix));
   /* The yellow-card profile from site/src/components/BleibCard.astro: every notification, ask and tip is bleib yellow
      with black ink, in light and dark mode alike (founder item 20). */
   --notice-ink: #0a0a0a;
@@ -269,6 +275,7 @@
   --anchor-inline: auto;
   /* Set by the tip engine: where a popover tip's arrow meets its control. */
   --tip-arrow: 50%;
+  --tip-arrow-angle: 45deg;
   --preserved-height: 0;
   --chevron-size: .45rem;
   --chevron-optical-inset: calc(var(--button-icon-size) / 4);
@@ -284,7 +291,9 @@
   --button-font-features: "ss01", "cv11";
   --button-icon-align: calc(.5ex + .04em - var(--button-icon-size) / 2);
   --button-plain-hover: color-mix(in srgb, var(--ink) 7%, transparent);
-  --button-primary-hover: color-mix(in srgb, var(--btn) 84%, white);
+  --button-primary-mix: 84%;
+  --button-primary-lift: #fff;
+  --button-primary-hover: color-mix(in srgb, var(--btn) var(--button-primary-mix), var(--button-primary-lift));
   --button-secondary-hover: color-mix(in srgb, var(--btn2), var(--btn2-ink) 7%);
   --button-colour-time: 200ms;
   --button-opacity-time: 100ms;
@@ -327,7 +336,7 @@
   --btn2-ink: #0a0a0a;
   --selection-fill: var(--bleib);
   --selection-ink: var(--brand-ink);
-  --selection-fill-hover: color-mix(in srgb, var(--selection-fill), var(--selection-ink) 6%);
+  --selection-fill-hover: color-mix(in srgb, var(--selection-fill), var(--selection-ink) var(--hover-ink-mix));
   /* bleib's accent for sidebar symbols: the brand yellow, deepened in light mode to keep 3:1 on the sidebar. */
   --sidebar-glyph: #806600;
   --focus: #0a0a0a;
@@ -596,8 +605,8 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
   --label-2: var(--notice-symbol); --muted: var(--notice-secondary); --on-card-muted: var(--notice-secondary);
   --cell: var(--notice-pill); --fill: var(--notice-pill); --line: var(--notice-hairline); --hairline: var(--notice-hairline);
   --btn: var(--notice-ink); --btn-ink: var(--tell-fill); --btn2: var(--notice-control); --btn2-ink: var(--notice-ink);
-  --button-plain-hover: var(--notice-control); --button-secondary-hover: color-mix(in srgb, var(--notice-control), var(--notice-ink) 6%);
-  --button-primary-hover: color-mix(in srgb, var(--notice-ink) 84%, white);
+  --button-plain-hover: var(--notice-control); --button-secondary-hover: color-mix(in srgb, var(--notice-control), var(--notice-ink) var(--hover-ink-mix));
+  --button-primary-hover: color-mix(in srgb, var(--notice-ink) var(--button-primary-mix), var(--button-primary-lift));
   --focus: var(--notice-ink); --selection-fill: var(--notice-ink); --selection-ink: var(--tell-fill);
   background: var(--tell-fill); color: var(--notice-ink);
 }
@@ -663,7 +672,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .tip-popover > .guidance-tip { position: relative; box-shadow: var(--shadow); }
 .tip-popover > .guidance-tip::before {
   content: ""; position: absolute; inset-block-start: calc(var(--space-3) / -2); left: clamp(var(--space-4), var(--tip-arrow), calc(100% - var(--space-4)));
-  inline-size: var(--space-3); block-size: var(--space-3); translate: -50% 0; rotate: 45deg; border-radius: var(--focus-width); background: inherit;
+  inline-size: var(--space-3); block-size: var(--space-3); translate: -50% 0; rotate: var(--tip-arrow-angle); border-radius: var(--focus-width); background: inherit;
 }
 .tip-popover.tip-above > .guidance-tip::before { inset-block: auto calc(var(--space-3) / -2); }
 .queue-tip:empty { display: none; }
@@ -1031,7 +1040,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .cell-copy strong { font: var(--type-callout); letter-spacing: var(--track-callout);  font-weight: var(--weight-semibold); }
 .owner button.owner-cell .cell-copy strong { font-weight: var(--weight-medium); }
 .owner .cell-copy .secondary { font-weight: var(--weight-regular); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
-.owner .cell-status { color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); font-weight: var(--weight-semibold); text-align: end; max-inline-size: 40%; }
+.owner .cell-status { color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); font-weight: var(--weight-semibold); text-align: end; max-inline-size: var(--cell-status-max); }
 .owner .disclosure-row[open] > summary .chevron { transform: rotate(var(--disclosure-open-angle)); }
 .owner .disclosure-row > summary { list-style: none; font-weight: var(--weight-regular); }
 .owner .disclosure-row > summary::-webkit-details-marker { display: none; }
@@ -1312,7 +1321,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   :root, :host { --row-inset: var(--space-3); --row-gap: var(--space-2); }
   .owner .receipt-tools { justify-content: flex-start; }
   .owner .cell-copy strong { font: var(--type-subhead); letter-spacing: var(--track-subhead); font-weight: var(--weight-semibold); }
-  .owner .card-identity > .pill { max-inline-size: 45%; }
+  .owner .card-identity > .pill { max-inline-size: var(--identity-pill-max); }
 }
 @media (forced-colors: active) {
   .owner .owner-nav button[aria-current="page"] {
@@ -1840,7 +1849,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .detail-back .chevron { transform: rotate(calc(var(--disclosure-angle) + var(--full-turn) / 2)); }
 .settings-form .owner-cell > :last-child:not(.cell-copy, .chevron) { flex-shrink: 0; }
 .settings-form .owner-cell > :is(button, .action) {
-  max-inline-size: 60%;
+  max-inline-size: var(--settings-control-max);
   min-block-size: var(--form-popup-height);
   padding: var(--space-1) var(--form-popup-inset);
   backdrop-filter: none;

@@ -7,6 +7,7 @@ import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 import { checkDesktopDesign, checkStyleOwnership, reviewSizes } from './design-check.mjs';
 import { checkTokenDocs } from './design-tokens.mjs';
+import { checkDesignRules } from './design-rules.mjs';
 import { crossInkIssues } from './cross-ink.mjs';
 import { geometryIssues } from './geometry.mjs';
 import { checkPillShelf } from './pill-shelf.mjs';
@@ -15,6 +16,7 @@ const extension = fileURLToPath(new URL('..', import.meta.url));
 const artifacts = process.env.BLEIB_ARTIFACTS ?? resolve(extension, 'test/artifacts/phase07/ak/after/gallery');
 await checkStyleOwnership();
 await checkTokenDocs();
+await checkDesignRules();
 execFileSync(process.execPath, ['build.mjs'], { cwd: extension, env: { ...process.env, BLEIB_UI_GALLERY: '1' } });
 for (const target of ['chrome', 'firefox']) {
   await assert.rejects(access(resolve(extension, 'dist', target, 'ui-gallery.html')), { code: 'ENOENT' });

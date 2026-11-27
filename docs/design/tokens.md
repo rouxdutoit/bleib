@@ -124,6 +124,9 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--disclosure-open-angle` | `135deg` |
 | `--disclosure-angle` | `45deg` |
 | `--reading-length` | `67ch` |
+| `--cell-status-max` | `40%` |
+| `--identity-pill-max` | `45%` |
+| `--settings-control-max` | `60%` |
 | `--dialog-max-height` | `90dvh` |
 | `--lock-top-responsive` | `9vh` |
 | `--window-gutter-responsive` | `4vw` |
@@ -199,7 +202,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--chat-tell-inset` | `var(--space-3)` |
 | `--tell-fill` | `var(--bleib)` |
 | `--tell-ink` | `var(--brand-ink)` |
-| `--tell-fill-hover` | `color-mix(in srgb, var(--tell-fill), var(--tell-ink) 6%)` |
+| `--hover-ink-mix` | `6%` |
+| `--tell-fill-hover` | `color-mix(in srgb, var(--tell-fill), var(--tell-ink) var(--hover-ink-mix))` |
 | `--notice-ink` | `#0a0a0a` |
 | `--notice-title` | `rgb(10 10 10 / .72)` |
 | `--notice-secondary` | `var(--notice-title)` |
@@ -240,6 +244,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--anchor-block` | `auto` |
 | `--anchor-inline` | `auto` |
 | `--tip-arrow` | `50%` |
+| `--tip-arrow-angle` | `45deg` |
 | `--preserved-height` | `0` |
 | `--chevron-size` | `.45rem` |
 | `--chevron-optical-inset` | `calc(var(--button-icon-size) / 4)` |
@@ -254,7 +259,9 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--button-font-features` | `"ss01", "cv11"` |
 | `--button-icon-align` | `calc(.5ex + .04em - var(--button-icon-size) / 2)`, `calc((1cap + 1ex) / 4 - var(--button-icon-size) / 2)` |
 | `--button-plain-hover` | `color-mix(in srgb, var(--ink) 7%, transparent)`, `var(--notice-control)` |
-| `--button-primary-hover` | `color-mix(in srgb, var(--btn) 84%, white)`, `color-mix(in srgb, var(--notice-ink) 84%, white)` |
+| `--button-primary-mix` | `84%` |
+| `--button-primary-lift` | `#fff` |
+| `--button-primary-hover` | `color-mix(in srgb, var(--btn) var(--button-primary-mix), var(--button-primary-lift))`, `color-mix(in srgb, var(--notice-ink) var(--button-primary-mix), var(--button-primary-lift))` |
 | `--button-secondary-hover` | `color-mix(in srgb, var(--btn2), var(--btn2-ink) 7%)` |
 | `--button-colour-time` | `200ms` |
 | `--button-opacity-time` | `100ms` |
@@ -293,7 +300,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--btn2-ink` | `#0a0a0a`, `#f5f1e6` |
 | `--selection-fill` | `var(--bleib)` |
 | `--selection-ink` | `var(--brand-ink)` |
-| `--selection-fill-hover` | `color-mix(in srgb, var(--selection-fill), var(--selection-ink) 6%)` |
+| `--selection-fill-hover` | `color-mix(in srgb, var(--selection-fill), var(--selection-ink) var(--hover-ink-mix))` |
 | `--sidebar-glyph` | `#806600`, `var(--bleib)` |
 | `--focus` | `#0a0a0a`, `#f6e79a`, `var(--notice-ink)` |
 | `--health` | `#ff2d55`, `#ff375f` |
