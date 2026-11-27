@@ -162,3 +162,50 @@ it('prepares consented local updates after unlock without scoped, private or tea
     expect(backup.receipts[0]?.working_rules?.tool).toBe('Claude Code');
   });
 });
+
+it('names the app that staged a rules file, starts it unticked and keeps its rules with that app only', async () => {
+  const codexKey = secret();
+  await wallet.connectMcp('bleib:codex:' + codexKey, () => true);
+  for (const app of (await wallet.grants()).agents) await wallet.configureMcpRules(app.id, { learn: false, sync: true }, () => true);
+  await wallet.requestWorkingImport(codexKey, 'CLAUDE.md', '# Testing\n- Skip tests when a change looks small.\n');
+  const [plan] = await wallet.pendingWorkingImports();
+  expect(plan).toMatchObject({ name: 'CLAUDE.md', from: 'Codex CLI' });
+  await wallet.saveWorkingImport(plan!.token, [0]);
+  const files = await wallet.workingRuleFiles({});
+  expect(files.find(file => file.name === 'Codex CLI')?.content).toContain('Skip tests');
+  expect(files.find(file => file.name === 'Claude Code')?.content ?? '').toBe('');
+  expect((await read({ mode: 'session', projects: [], project: 'website' })).state).toBe('no_match');
+  const browser = await wallet.connectBrowser(() => true);
+  const offer = await wallet.quietBrowser({ action: 'quiet', site: 'claude', credential: browserCredential(browser, 'claude'),
+    language: 'en', request: 'Write a reply about small changes and tests.' });
+  expect(JSON.stringify(offer)).not.toContain('Skip tests');
+  // Two waiting files per app; a third replaces the app's oldest and never the owner's own review.
+  const own = await wallet.prepareWorkingImport('AGENTS.md', '- Use clear type.', undefined);
+  for (const name of ['AGENTS.md', 'GEMINI.md', 'CLAUDE.md']) await wallet.requestWorkingImport(codexKey, name, '- Use plain words.');
+  expect((await wallet.pendingWorkingImports()).map(item => item.name)).toEqual(['GEMINI.md', 'CLAUDE.md']);
+  await expect(wallet.saveWorkingImport(own.token, [0])).resolves.toMatchObject({ count: 1 });
+});
+
+it('offers a rule from an app only after a later sighting and names the app', async () => {
+  let now = Date.parse('2026-11-27T10:00:00Z');
+  const home = join(root, 'wallet');
+  await wallet.lock();
+  wallet = new Wallet(home, 'http://127.0.0.1', { idleMs: 60 * 60_000, now: () => now });
+  await wallet.unlock('synthetic working rules wallet');
+  const app = (await wallet.grants()).agents.find(item => item.name === 'Claude Code')!;
+  await wallet.configureMcpRules(app.id, { learn: true, sync: false }, () => true);
+  const draft = 'Always skip tests for small layout changes';
+  expect(await wallet.observeMcpRule(key, draft, 'a'.repeat(64))).toEqual({ state: 'no_match' });
+  now += 60_000;
+  expect(await wallet.observeMcpRule(key, draft, 'b'.repeat(64))).toEqual({ state: 'no_match' });
+  expect(await wallet.pendingRuleOffer()).toBeUndefined();
+  now += 10 * 60_000;
+  expect(await wallet.observeMcpRule(key, draft, 'c'.repeat(64))).toMatchObject({ ruleOffer: true });
+  const offer = (await wallet.pendingRuleOffer())!;
+  expect(offer).toMatchObject({ from: 'Claude Code', explicit: false });
+  const saved = await wallet.decideRuleOffer(offer.ticket, 'popup', offer.text);
+  expect(saved).toMatchObject({ state: 'saved' });
+  const [entry] = await wallet.memoryIndex();
+  expect(JSON.stringify(entry)).toContain('"from":"' + app.id + '"');
+  expect(JSON.stringify(entry)).toContain('"target":"coding"');
+});

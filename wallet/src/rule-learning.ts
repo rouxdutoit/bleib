@@ -20,7 +20,9 @@ const meaning = [
 
 type Feature = readonly [number, number];
 export type RuleCandidate = { text: string; explicit: boolean; family?: (typeof meaning)[number][0]; negative: boolean; features: Feature[] };
-export type LearningRecord = Omit<RuleCandidate, 'text' | 'explicit'> & { id: string; sessions: string[]; at: number; offered?: true };
+export type LearningRecord = Omit<RuleCandidate, 'text' | 'explicit'> & { id: string; sessions: string[]; at: number; offered?: true; trusted?: true };
+// A connected app chooses its own session hashes, so its observations count as repetition only with time between them.
+export const appRepeatGap = 10 * 60_000;
 
 export function ruleCandidate(draft: string): RuleCandidate | undefined {
   if (draft.length > learningDraftLimit || pickerAbstains(draft) || inspectDraft(draft).length || unsafe.test(draft) ||
@@ -48,13 +50,16 @@ export function sameInstruction(left: Pick<RuleCandidate, 'family' | 'negative' 
   return right.features.reduce((sum, [index, weight]) => sum + weight * (features.get(index) ?? 0), 0) >= 0.86;
 }
 
-export function learnInstruction(history: readonly LearningRecord[], candidate: RuleCandidate, session: string, now: number, id: () => string) {
+export function learnInstruction(history: readonly LearningRecord[], candidate: RuleCandidate, session: string, now: number, id: () => string, fromApp = false) {
   const kept = history.filter(row => row.offered || row.at > now - recent);
   const previous = kept.find(row => sameInstruction(row, candidate));
-  if (previous?.offered || previous?.sessions.includes(session) && !candidate.explicit || !previous && kept.length >= maxRules) return;
+  if (previous?.offered || !fromApp && previous?.sessions.includes(session) && !candidate.explicit || !previous && kept.length >= maxRules) return;
   const { family, negative, features } = candidate;
-  const repeated = Boolean(previous && !previous.sessions.includes(session));
-  const row: LearningRecord = { family, negative, features, id: previous?.id ?? id(), sessions: [session], at: now,
-    ...(repeated || candidate.explicit ? { offered: true } : {}) };
-  return { rows: [...kept.filter(item => item !== previous), row], offered: row.offered === true };
+  // An app's explicit lead or new session hash proves nothing; a trusted browser sighting or a later sighting does.
+  const offered = fromApp ? Boolean(previous && (previous.trusted || now - previous.at >= appRepeatGap))
+    : Boolean(previous && !previous.sessions.includes(session)) || candidate.explicit;
+  const trusted = !fromApp || previous?.trusted;
+  const row: LearningRecord = { family, negative, features, id: previous?.id ?? id(), sessions: [session],
+    at: fromApp && !offered ? previous?.at ?? now : now, ...(offered ? { offered: true } : {}), ...(trusted ? { trusted: true } : {}) };
+  return { rows: [...kept.filter(item => item !== previous), row], offered };
 }

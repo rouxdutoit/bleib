@@ -13,7 +13,8 @@ export const ruleScope = z.strictObject({ kind: z.enum(['folder', 'remote', 'wor
 export const ruleFields = z.strictObject({ target: z.enum(['all', 'coding', 'chat']), project: ruleScope.optional(), topic: topic.optional() });
 const origin = z.strictObject({ name: bounded(100), publisher: bounded(100), revision: z.int().positive(),
   signer: digest.optional(), edition: digest.optional() });
-export const ruleMeta = ruleFields.extend({ pack: origin.optional(), disabled: z.literal(true).optional() });
+// `from` names the connected app that sent the rule; only that app receives it until the owner edits it.
+export const ruleMeta = ruleFields.extend({ pack: origin.optional(), disabled: z.literal(true).optional(), from: bounded(100).optional() });
 const packSchema = z.strictObject({
   format: z.literal('bleib-rules'), version: z.literal(1), ...origin.omit({ signer: true, edition: true }).shape,
   project: ruleScope.optional(),

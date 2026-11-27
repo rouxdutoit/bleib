@@ -64,6 +64,7 @@ const ruleLearning = z.strictObject({
   id, family: z.enum(['apple-design', 'human-copy', 'no-bullets', 'real-chrome']).optional(), negative: z.boolean(),
   features: z.array(z.tuple([z.int().min(0).max(8191), z.number().min(0).max(1)]).readonly()).max(1024),
   sessions: z.array(z.base64url().length(43)).max(1), at: z.int().nonnegative(), offered: z.literal(true).optional(),
+  trusted: z.literal(true).optional(),
 });
 
 const receipt = z.strictObject({

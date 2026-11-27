@@ -69,19 +69,25 @@ export function workingRuleDetails(view: OwnerView, entry: MemoryDetail, updated
   const library = formGroup(workingRuleTitle(view), [
     [textPair(t('Enabled', 'Aktiv')), switchField(t('Enabled', 'Aktiv'), enabled, false)],
     ...(rule.pack ? [[textPair(t('Source', 'Herkunft')),
-      element('span', t('Team', 'Team') + ' · ' + rule.pack.publisher + ' · ' + rule.pack.name + ' · v' + rule.pack.revision, 'secondary')] as const] : []),
+      element('span', (rule.pack.signer ? t('Team', 'Team') : t('Unsigned', 'Unsigniert')) + ' · ' + rule.pack.publisher + ' · ' + rule.pack.name + ' · v' + rule.pack.revision, 'secondary')] as const] : []),
   ]);
   const use = formGroup(t('Where this rule applies', 'Wo diese Regel gilt'), [
     [textPair(t('Applies to', 'Gilt für')), element('span', targetName(view, rule.target), 'secondary')],
     [textPair(t('Project', 'Projekt')), element('span', rule.project?.value ?? t('All projects', 'Alle Projekte'), 'secondary')],
   ]);
+  if (rule.from) library.append(element('p', t('Only the app that sent this rule uses it. Edit it to use it everywhere.',
+    'Nur die App, die diese Regel geschickt hat, nutzt sie. Bearbeite sie, um sie überall zu nutzen.'), 'secondary'));
   if (entry.workingConflict) library.append(element('p', t('Your personal rule takes precedence.', 'Deine persönliche Regel hat Vorrang.'), 'secondary'));
   if (entry.privateEntry) library.append(element('p', t('Private. bleib asks before sharing.', 'Privat. bleib fragt vor dem Teilen.'), 'secondary'));
   library.append(output);
   return [library, use];
 }
 
-export type WorkingImportReview = { name: string; token: string; rows: RuleRow[] };
+// `from` is the connected app that staged the file; its rules start unticked and only reach that app.
+export type WorkingImportReview = { name: string; token: string; rows: RuleRow[]; from?: string };
+
+export const ruleImportSource = (view: OwnerView, plan: WorkingImportReview) =>
+  plan.from ? wording(view)(`${plan.from} sent ${plan.name}`, `${plan.from} hat ${plan.name} geschickt`) : plan.name;
 
 function ruleReview(view: OwnerView, plan: WorkingImportReview, host: HTMLElement, footer: HTMLElement, shell: HTMLDialogElement, changed: () => void) {
   const t = wording(view);
@@ -89,7 +95,7 @@ function ruleReview(view: OwnerView, plan: WorkingImportReview, host: HTMLElemen
   const list = listRows();
   list.classList.add('text-rows');
   const output = alert();
-  const keep = doneAction(view, t('Save to bleib', 'In bleib speichern'), view.copy.saved, async () =>
+  const keep = doneAction(view, plan.from ? t(`Add to ${plan.from}`, `Zu ${plan.from} hinzufügen`) : t('Save to bleib', 'In bleib speichern'), view.copy.saved, async () =>
     ownerCall({ action: 'working-rules-import', token: plan.token, selected: [...selected] }), output, result => {
     const { count, id, canUndo } = result.value as { count: number; id: string; canUndo: boolean };
     changed();
@@ -108,7 +114,7 @@ function ruleReview(view: OwnerView, plan: WorkingImportReview, host: HTMLElemen
   for (const [index, rule] of plan.rows.entries()) {
     const check = input('', 'checkbox');
     check.disabled = rule.flag === 'secret' || rule.flag === 'project';
-    check.checked = !rule.flag;
+    check.checked = !rule.flag && !plan.from;
     if (check.checked) selected.add(index);
     const label = rule.flag === 'secret' ? t('Secret left out', 'Geheimnis ausgelassen') : rule.text;
     const qualifier = rule.flag === 'reference' ? t('Check this path or address', 'Pfad oder Adresse prüfen')
@@ -128,7 +134,9 @@ function ruleReview(view: OwnerView, plan: WorkingImportReview, host: HTMLElemen
     list.append(item);
   }
   keep.disabled = !selected.size;
-  host.replaceChildren(rowList(workingRuleTitle(view), list), output);
+  const intro = plan.from ? [element('p', t(`Tick the rules you want ${plan.from} to follow. Only ${plan.from} gets them.`,
+    `Wähle die Regeln, denen ${plan.from} folgen soll. Nur ${plan.from} bekommt sie.`), 'secondary')] : [];
+  host.replaceChildren(...intro, rowList(workingRuleTitle(view), list), output);
   const cancel = button(view.copy.cancel, () => shell.close());
   cancel.classList.add('plain');
   footer.replaceChildren(cancel, keep);
@@ -136,7 +144,8 @@ function ruleReview(view: OwnerView, plan: WorkingImportReview, host: HTMLElemen
 
 export function importWorkingRulesView(view: OwnerView, supplied?: File | WorkingImportReview, changed = () => { void view.reload(); }) {
   const t = wording(view);
-  dialog(view, t('Import working rules', 'Arbeitsregeln importieren'), shell => {
+  const title = supplied && !(supplied instanceof File) && supplied.from ? ruleImportSource(view, supplied) : t('Import working rules', 'Arbeitsregeln importieren');
+  dialog(view, title, shell => {
     const host = element('div', '', 'stack');
     const footer = element('div');
     shell.addEventListener('close', () => { if (changedAfterReview) changed(); }, { once: true });

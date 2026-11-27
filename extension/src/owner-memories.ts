@@ -14,7 +14,7 @@ import { approvalCard } from './owner-sharing';
 import { menuButton } from './ui/menu';
 import { reviewQueue, type QueueItem } from './ui/review-queue';
 import { endSession, ownerCall } from './owner-transport';
-import { importRuleTitle, importWorkingRulesView, type WorkingImportReview } from './working-rule-view';
+import { importRuleTitle, importWorkingRulesView, ruleImportSource, type WorkingImportReview } from './working-rule-view';
 
 export function deleteEverything(view: OwnerView, vault?: VaultStatus) {
   const { copy } = view;
@@ -88,7 +88,7 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
   const workingImports = (ruleImports.state === 'owner_ok' ? ruleImports.value as WorkingImportReview[] : []).map(plan => {
     const title = t('Working rules', 'Arbeitsregeln');
     const card = element('div', '', 'stack');
-    card.append(element('h2', title), element('p', plan.name, 'secondary'),
+    card.append(element('h2', title), element('p', ruleImportSource(view, plan), 'secondary'),
       actions(button(t('Review rules', 'Regeln prüfen'), () => importWorkingRulesView(view, plan), true)));
     return describe(title, card);
   });

@@ -5,7 +5,8 @@ import { editablePill, symbolPill } from './ui/forms';
 import { status } from './ui/layout';
 import type { Reply } from './messages';
 
-export type RuleOffer = { ticket: string; text: string };
+// `from` names the app whose prompts produced the offer; `explicit` means the person asked for a rule outright.
+export type RuleOffer = { ticket: string; text: string; explicit?: boolean; from?: string };
 export const ruleUpdatesKey = 'working-rule-files-updated';
 export const ruleOfferKey = 'working-rule-offer-changed';
 
@@ -41,7 +42,11 @@ export function workingRuleAsk(language: 'en' | 'de', offer: RuleOffer, decide: 
   const save = completeButton(t('Save rule', 'Regel speichern'), t('Saved', 'Gespeichert'), approve);
   const footer = actions(skip, save);
   footer.classList.add('save-footer');
-  const card = bleibCard(t('You often say this. Make it a rule for all your AIs?', 'Das sagst du öfter. Soll das für alle deine KIs gelten?'),
+  const title = offer.from ? t(`You often tell ${offer.from} this. Make it a rule for ${offer.from}?`,
+    `Das sagst du ${offer.from} öfter. Soll das eine Regel für ${offer.from} werden?`)
+    : offer.explicit ? t('Make this a rule for all your AIs?', 'Soll das eine Regel für alle deine KIs werden?')
+    : t('You often say this. Make it a rule for all your AIs?', 'Das sagst du öfter. Soll das für alle deine KIs gelten?');
+  const card = bleibCard(title,
     cardPills(edit), footer, hint);
   card.classList.add('working-rule-ask');
   card.querySelector('h2')?.setAttribute('aria-live', 'polite');
