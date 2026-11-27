@@ -174,7 +174,7 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
         showing.classList.add('draft-warning');
         present(showing, true);
       }, true);
-      replace.setAttribute('aria-label', t('Replace with placeholder', 'Durch Platzhalter ersetzen'));
+      replace.setAttribute('aria-label', t('Replace with Placeholder', 'Durch Platzhalter ersetzen'));
       // The row keeps Replace and ×; the rarer answers wait in the … menu, led by a warning symbol (P2-18).
       const ask = chatAsk(title, t('Not Now', 'Jetzt nicht'), leave, true, materialSymbol('warning'));
       shortAskLabel(ask.heading, t(englishLabel, germanLabel) + '?');

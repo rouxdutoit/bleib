@@ -40,8 +40,8 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     mark();
     reset();
   }
-  const skip = (label = t('Skip tour', 'Tour überspringen'), next = false) => button(label, () => skipTour(next));
-  const show = (node: HTMLElement, dismiss = () => skipTour(true), label = t('Skip tour', 'Tour überspringen')) => {
+  const skip = (label = t('Skip Tour', 'Tour überspringen'), next = false) => button(label, () => skipTour(next));
+  const show = (node: HTMLElement, dismiss = () => skipTour(true), label = t('Skip Tour', 'Tour überspringen')) => {
     node.classList.add('tour-card');
     const close = iconButton(label, closeGlyph(), dismiss);
     close.classList.add('plain', 'tip-dismiss');
@@ -191,7 +191,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   return {
     paint, skip, continued: () => {
       completedPractice = true;
-      return skip(t('Continue tour', 'Tour fortsetzen'), true);
+      return skip(t('Continue Tour', 'Tour fortsetzen'), true);
     },
     position: () => {
       placeGuideOutline(outline, marked);

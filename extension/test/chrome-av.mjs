@@ -39,7 +39,7 @@ export async function checkChatSheet(page, locale, photo) {
   await photo('av-chat-typing');
   const confirmation = page.getByRole('alertdialog');
   await page.keyboard.press('Escape');
-  await confirmation.getByRole('button', { name: t('Keep writing', 'Weiterschreiben') }).click();
+  await confirmation.getByRole('button', { name: t('Keep Writing', 'Weiterschreiben') }).click();
   assert.equal(await draft.inputValue(), note);
   assert.ok(await active(draft));
   await page.mouse.click(20, 20);

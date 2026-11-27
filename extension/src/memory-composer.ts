@@ -159,7 +159,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     confirmation = confirmDiscard(sheet, {
       title: t('Discard this draft?', 'Diesen Entwurf verwerfen?'),
       detail: t('Anything still waiting to be saved will be discarded.', 'Alles, was noch nicht gespeichert ist, wird verworfen.'),
-      keep: t('Keep writing', 'Weiterschreiben'),
+      keep: t('Keep Writing', 'Weiterschreiben'),
       discard: t('Discard', 'Verwerfen'),
     }, () => sheet.close());
   });

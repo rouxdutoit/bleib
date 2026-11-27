@@ -140,7 +140,7 @@ function sheetStates() {
     await confirmEditedMemory(content, {
       title: text('Save your changes?', 'Deine Änderungen speichern?'),
       detail: text('You changed this memory.', 'Du hast diese Erinnerung geändert.'),
-      keep: text('Keep editing', 'Weiter bearbeiten'),
+      keep: text('Keep Editing', 'Weiter bearbeiten'),
       discard: text('Discard Changes', 'Änderungen verwerfen'),
       save: text('Save', 'Speichern'),
     }, async () => true);

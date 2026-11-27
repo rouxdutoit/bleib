@@ -22,7 +22,7 @@ export async function checkWorkingRules(page, locale, photo) {
   assert.ok(await more.evaluate(node => node.closest('.site-composer')?.firstElementChild === node.closest('.menu-anchor')));
   await more.press('Enter');
   await page.getByRole('menuitem', { name: t('Add a Working Rule…', 'Arbeitsregel hinzufügen …'), exact: true }).press('Enter');
-  const editor = page.getByRole('dialog', { name: t('Add a working rule', 'Arbeitsregel hinzufügen'), exact: true });
+  const editor = page.getByRole('dialog', { name: t('Add a Working Rule', 'Arbeitsregel hinzufügen'), exact: true });
   await editor.getByRole('textbox', { name: t('Rule', 'Regel'), exact: true }).fill(text);
   await editor.getByLabel(t('Applies to', 'Gilt für')).selectOption('coding');
   await photo('working-rule-edit');
@@ -36,7 +36,7 @@ export async function checkWorkingRules(page, locale, photo) {
   await openTell();
   await more.press('Enter');
   await page.getByRole('menuitem', { name: t('Import working rules…', 'Arbeitsregeln importieren …'), exact: true }).press('Enter');
-  const sheet = page.getByRole('dialog', { name: t('Import working rules', 'Arbeitsregeln importieren'), exact: true });
+  const sheet = page.getByRole('dialog', { name: t('Import Working Rules', 'Arbeitsregeln importieren'), exact: true });
   await sheet.locator('input[type=file]').setInputFiles({ name: 'AGENTS.md', mimeType: 'text/markdown',
     buffer: Buffer.from('# Copy\n- Use human words.\n- ' + privateFixture) });
   await sheet.getByRole('button', { name: t('Review Rules', 'Regeln prüfen'), exact: true }).click();

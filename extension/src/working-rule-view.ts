@@ -29,7 +29,7 @@ function projectFields(view: OwnerView, value?: RuleMeta['project']) {
 export function editWorkingRule(view: OwnerView, entry: MemoryDetail | undefined, updated: (id?: string) => void | Promise<void>,
   remove?: () => void) {
   const t = wording(view);
-  dialog(view, entry ? t('Edit working rule', 'Arbeitsregel bearbeiten') : t('Add a working rule', 'Arbeitsregel hinzufügen'), shell => {
+  dialog(view, entry ? t('Edit Working Rule', 'Arbeitsregel bearbeiten') : t('Add a Working Rule', 'Arbeitsregel hinzufügen'), shell => {
     const text = element('textarea', entry?.body ?? '');
     text.rows = 4;
     text.maxLength = 500;
@@ -149,7 +149,7 @@ function ruleReview(view: OwnerView, plan: WorkingImportReview, host: HTMLElemen
 
 export function importWorkingRulesView(view: OwnerView, supplied?: File | WorkingImportReview, changed = () => { void view.reload(); }) {
   const t = wording(view);
-  const title = supplied && !(supplied instanceof File) && supplied.from ? ruleImportSource(view, supplied) : t('Import working rules', 'Arbeitsregeln importieren');
+  const title = supplied && !(supplied instanceof File) && supplied.from ? ruleImportSource(view, supplied) : t('Import Working Rules', 'Arbeitsregeln importieren');
   dialog(view, title, shell => {
     const host = element('div', '', 'stack');
     const footer = element('div');
@@ -160,7 +160,7 @@ export function importWorkingRulesView(view: OwnerView, supplied?: File | Workin
       review(supplied);
     } else {
       const output = alert();
-      const file = filePicker(t('Choose rules file…', 'Regeldatei auswählen …'), '.md,.mdc,.cursorrules,.json', undefined,
+      const file = filePicker(t('Choose Rules File…', 'Regeldatei auswählen …'), '.md,.mdc,.cursorrules,.json', undefined,
         t('You can also drop a rules file here.', 'Du kannst auch eine Regeldatei hierher ziehen.'));
       const project = projectFields(view);
       const inspect = button(t('Review Rules', 'Regeln prüfen'), async () => {

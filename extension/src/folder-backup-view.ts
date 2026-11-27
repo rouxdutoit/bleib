@@ -57,7 +57,7 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
     status.textContent = statusText(view.language, current);
     const name = folder.querySelector('.secondary');
     if (name) name.textContent = current?.name ?? t('No folder chosen', 'Kein Ordner ausgewählt');
-    pick.textContent = current?.issue === 'permission' ? t('Choose again…', 'Erneut auswählen …') : t('Choose…', 'Auswählen …');
+    pick.textContent = current?.issue === 'permission' ? t('Choose Again…', 'Erneut auswählen …') : t('Choose…', 'Auswählen …');
   }
 
   async function choose() {
@@ -77,7 +77,7 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
   }
 
   function confirmFolder(token: string, name?: string) {
-    const title = t('Back up automatically', 'Automatisch sichern');
+    const title = t('Back Up Automatically', 'Automatisch sichern');
     const confirm = (shell: HTMLDialogElement) => {
       const proof = ownerVerification(view, vault, vault?.viaRecovery ? 'recovery' : undefined, dialogSignal(shell));
       const notice = alert();

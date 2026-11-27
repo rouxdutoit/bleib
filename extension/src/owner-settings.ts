@@ -155,7 +155,7 @@ async function chatAccess(view: OwnerView) {
   // A row's command is a regular control; the window's one primary belongs to a footer.
   stop.classList.remove('primary');
   return [formGroup(copy.privacySettings, [[pair, manage]]), siteAccessView(language),
-    ...(allowed ? [formGroup(words(language, 'Turn off access', 'Zugriff ausschalten'), [[textPair(copy.chatAccess), stop]])] : []), output];
+    ...(allowed ? [formGroup(words(language, 'Turn Off Access', 'Zugriff ausschalten'), [[textPair(copy.chatAccess), stop]])] : []), output];
 }
 
 type Defaults = Awaited<ReturnType<typeof sharingDefaults>>;

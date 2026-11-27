@@ -147,7 +147,7 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
     if (onMemory()) {
       const source = memorySources?.find(item => item.id === memory);
       const selected = source ? symbolPill(source.title ?? kindLabel(view, source.kind)) : undefined;
-      if (selected) pillRemove(selected, t('Clear memory filter', 'Erinnerungsfilter löschen'), async () => {
+      if (selected) pillRemove(selected, t('Clear Memory Filter', 'Erinnerungsfilter löschen'), async () => {
         memory = undefined;
         if (!desktop) history.replaceState(null, '', '#receipts');
         await refresh();

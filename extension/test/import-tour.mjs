@@ -209,7 +209,7 @@ async function firstAdd(owner, ai, locale) {
   assert.equal(receipts.value.count, 1);
   assert.match(await ai.getByRole('textbox', { name: 'Message' }).textContent(), /About me|Über mich/u);
   assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
-  const continued = byName(ai, t('Continue tour', 'Tour fortsetzen'));
+  const continued = byName(ai, t('Continue Tour', 'Tour fortsetzen'));
   await continued.focus();
   await capture(ai, locale, 'ap-first-added', '.chat-tells > .chat-card', 'providers');
   await continued.click();
@@ -297,7 +297,7 @@ async function provider(page, locale, site, first) {
   assert.equal(await ai.locator('aside > .chat-card button.primary').count(), 1);
   assert.equal(await reviewAnswer.evaluate(button => getComputedStyle(button).opacity), '1');
   await capture(ai, locale, 'ap-prompt-' + site, 'aside > .chat-card', 'providers');
-  await byName(ai, t('Skip tour', 'Tour überspringen')).waitFor();
+  await byName(ai, t('Skip Tour', 'Tour überspringen')).waitFor();
   await ai.locator('#provider-send').click();
   const answer = {
     format: 'bleib-import', version: 1, source: site, language: de ? 'de' : 'en',
@@ -355,7 +355,7 @@ async function provider(page, locale, site, first) {
   }), 1);
   const subtitle = dialog.getByText(t('Keep what’s right.', 'Behalte, was stimmt.'), { exact: true });
   assert.equal(await subtitle.getAttribute('id'), await dialog.getAttribute('aria-describedby'));
-  assert.equal(await dialog.getByRole('button', { name: t('Skip tour', 'Tour überspringen'), exact: true }).count(), 0);
+  assert.equal(await dialog.getByRole('button', { name: t('Skip Tour', 'Tour überspringen'), exact: true }).count(), 0);
   assert.equal(await dialog.getByRole('button', { name: t('Close', 'Schließen'), exact: true }).count(), 0);
   assert.equal(await dialog.locator('.sheet-actions button').count(), 2);
   assert.equal(await dialog.locator('.sheet-actions .primary').count(), 1);
@@ -605,7 +605,7 @@ async function firefoxTour() {
       await byName(ai, 'Add').click();
       await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
       assert.match(await composer.textContent(), /^About me:/u);
-      await byName(ai, 'Continue tour').click();
+      await byName(ai, 'Continue Tour').click();
     }
     await firefoxStatus(result => (result.completed ?? 0) >= index + 1);
     await ai.close();
@@ -655,7 +655,7 @@ async function draftGuard(ai, editor, prefix) {
   const t = (en, deText) => de ? deText : en;
   const token = 'ghp_' + createHash('sha256').update(prefix).digest('hex').slice(0, 36);
   const warning = ai.getByRole('heading', { name: t('Possible API key', 'Möglicher API-Schlüssel'), exact: true });
-  const replace = byName(ai, t('Replace with placeholder', 'Durch Platzhalter ersetzen'));
+  const replace = byName(ai, t('Replace with Placeholder', 'Durch Platzhalter ersetzen'));
   await editor.evaluate((node, secret) => {
     node.textContent = secret;
     node.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: secret }));
@@ -1074,10 +1074,10 @@ async function libraryFixture(page, locale) {
   await input.press('Escape');
   const alert = page.getByRole('alertdialog');
   await alert.waitFor();
-  assert.ok(await alert.getByRole('button', { name: t('Keep editing', 'Weiter bearbeiten'), exact: true }).evaluate(node => node === document.activeElement));
+  assert.ok(await alert.getByRole('button', { name: t('Keep Editing', 'Weiter bearbeiten'), exact: true }).evaluate(node => node === document.activeElement));
   await capture(page, locale, 'memory-dirty-edit');
   await page.setViewportSize({ width: 1280, height: 800 });
-  await alert.getByRole('button', { name: t('Keep editing', 'Weiter bearbeiten'), exact: true }).click();
+  await alert.getByRole('button', { name: t('Keep Editing', 'Weiter bearbeiten'), exact: true }).click();
   assert.equal(await input.inputValue(), modified);
   await input.press('ControlOrMeta+Enter');
   await page.getByRole('heading', { name: modified, exact: true }).waitFor();
@@ -1250,7 +1250,7 @@ async function dialogFixture(page, locale) {
   const sheet = page.locator('dialog.chat-sheet');
   await sheet.locator('textarea').fill(t('I prefer coffee', 'Ich trinke gern Kaffee'));
   await page.keyboard.press('Escape');
-  const keep = byName(warning, t('Keep writing', 'Weiterschreiben'));
+  const keep = byName(warning, t('Keep Writing', 'Weiterschreiben'));
   await keep.waitFor();
   assert.ok(await keep.evaluate(node => node === document.activeElement));
   await capture(page, locale, 'composer-discard-alert');
@@ -1283,7 +1283,7 @@ async function importEdges(owner) {
     assert.match(await editor.innerText(), /bleib-import/u);
     assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
     await ai.screenshot({ path: join(output, 'providers', `en-US-light-import-${mode}-${site}.png`) });
-    const skip = byName(ai, 'Skip tour');
+    const skip = byName(ai, 'Skip Tour');
     await skip.click();
     await skip.waitFor({ state: 'hidden' });
     await owner.getByRole('navigation').waitFor();

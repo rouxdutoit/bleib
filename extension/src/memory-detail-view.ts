@@ -194,7 +194,7 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
       confirmation ??= confirmEditedMemory(view.stage, {
         title: words(language, 'Save your changes?', 'Deine Änderungen speichern?'),
         detail: words(language, 'You changed this memory.', 'Du hast diese Erinnerung geändert.'),
-        keep: words(language, 'Keep editing', 'Weiter bearbeiten'),
+        keep: words(language, 'Keep Editing', 'Weiter bearbeiten'),
         discard: words(language, 'Discard Changes', 'Änderungen verwerfen'),
         save: copy.save,
       }, submit).finally(() => { confirmation = undefined; });

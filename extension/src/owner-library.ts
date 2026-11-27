@@ -276,7 +276,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     const rule = value.workingRule;
     const menu = menuButton(t('Memory actions', 'Aktionen für die Erinnerung'), rule ? [
       ...(rule.pack ? [] : [edit]), copyValue, {
-        label: rule.disabled ? t('Turn on rule', 'Regel einschalten') : t('Turn off rule', 'Regel ausschalten'),
+        label: rule.disabled ? t('Turn On Rule', 'Regel einschalten') : t('Turn Off Rule', 'Regel ausschalten'),
         run: async () => {
           if (view.report(await ownerCall({ action: 'working-rule-enabled', id: value.id, version: value.version, enabled: Boolean(rule.disabled) }))) {
             await refresh(value.id);
@@ -285,7 +285,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       }, ...(rule.pack ? [] : ['separator', erase] as const),
     ] : [
       edit, copyValue,
-      { label: value.fixedPrivacy ? t('Always private', 'Immer privat') :
+      { label: value.fixedPrivacy ? t('Always Private', 'Immer privat') :
         value.privateEntry ? t('Mark as Not Private', 'Als nicht privat markieren') : t('Mark as Private', 'Als privat markieren'),
         disabled: value.fixedPrivacy, run: () => changeMemory(view, value,
           { sensitive: !value.privateEntry, ownerOnly: false }, refresh) },

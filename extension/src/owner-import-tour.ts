@@ -173,7 +173,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       discardAlert = confirmDiscard(shell, {
         title: t('Discard this import?', 'Diesen Import verwerfen?'),
         detail: t('The answer hasn’t been saved to your bleib.', 'Die Antwort wurde noch nicht in deinem bleib gespeichert.'),
-        keep: t('Keep reviewing', 'Weiter prüfen'),
+        keep: t('Keep Reviewing', 'Weiter prüfen'),
         discard: t('Discard', 'Verwerfen'),
       }, () => shell.close());
     });

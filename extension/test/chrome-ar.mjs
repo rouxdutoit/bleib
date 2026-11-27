@@ -85,7 +85,7 @@ export async function automaticFolder(page, worker, german, picture) {
   await picture('backup-folder-confirm');
   // The kit's passkey proof covers the folder backup, so backing up needs no second ceremony.
   await footer.getByRole('button', { name: t('Back Up Automatically', 'Automatisch sichern'), exact: true }).click();
-  const label = t('Back up automatically', 'Automatisch sichern');
+  const label = t('Back Up Automatically', 'Automatisch sichern');
   // A finished sheet is the founder's success moment with one Done (decision 4).
   await protection.getByRole('heading', { name: t('Backed up.', 'Gesichert.'), exact: true }).waitFor();
   assert.deepEqual(await protection.locator('.sheet-actions button').allTextContents(), [t('Done', 'Fertig')]);

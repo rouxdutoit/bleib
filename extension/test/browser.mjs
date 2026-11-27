@@ -1137,7 +1137,7 @@ async function ownerScreens(t, locale, options) {
   await page.keyboard.press('Escape');
   await healthRow.click({ button: 'right' });
   await page.getByRole('menu', { name: de ? 'Aktionen für die Erinnerung' : 'Memory actions' }).waitFor();
-  assert.equal(await page.getByRole('menuitem', { name: de ? 'Immer privat' : 'Always private', exact: true }).isDisabled(), true);
+  assert.equal(await page.getByRole('menuitem', { name: de ? 'Immer privat' : 'Always Private', exact: true }).isDisabled(), true);
   await photo('memory-context');
   await page.keyboard.press('Escape');
   await page.locator('.memory-add').press('Enter');
