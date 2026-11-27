@@ -91,7 +91,7 @@ function placement(root, state) {
     const row = root.querySelector('.draft-warning.chat-ask');
     const more = row.querySelector('.more-menu');
     if (!row.querySelector(':scope > .chat-ask-symbol[data-symbol="warning"]') || row.querySelector(':scope > .brand-mark')) issues.push('the warning does not lead with its symbol');
-    if (!more || rect(more).width !== 24 || rect(more).height !== rect(row.querySelector('.chat-ask-dismiss')).height) issues.push('the … menu is not the 24 px accessory beside ×');
+    if (!more || rect(more).width !== 24 || rect(more).height !== 24 || rect(row.querySelector('.chat-ask-dismiss')).height !== 18) issues.push('the … menu is not the 24 px accessory beside the 18 px ×');
     const visible = [...row.querySelectorAll('button')].filter(node => node.checkVisibility() && !node.closest('[popover]'));
     if (visible.length !== 3) issues.push(`the warning row shows ${visible.length} buttons, not Replace, … and ×`);
   }

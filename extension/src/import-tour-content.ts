@@ -4,10 +4,11 @@ import { draft, emptyDraft, insertDraft } from './insert';
 import { memoryGuide, memoryState, memorySwitches } from './memory-guide';
 import { send } from './messages';
 import { destination, providers, surface, visible, type Site } from './providers';
-import { actions, button, element, iconButton } from './ui/elements';
+import { actions, button, element } from './ui/elements';
 import { chatPanel, status } from './ui/layout';
 import { placeGuideOutline, placePopover } from './ui/position';
-import { closeGlyph, drawTick } from './ui/icons';
+import { drawTick } from './ui/icons';
+import { noticeClose } from './ui/bleib-card';
 
 type Tour = { stage: string; language: 'en' | 'de'; example?: string; returning?: boolean };
 const sendTour = (action: string, args: Record<string, unknown> = {}) => send({ action: 'tour-' + action, ...args });
@@ -43,8 +44,8 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   const skip = (label = t('Skip Tour', 'Tour überspringen'), next = false) => button(label, () => skipTour(next));
   const show = (node: HTMLElement, dismiss = () => skipTour(true), label = t('Skip Tour', 'Tour überspringen')) => {
     node.classList.add('tour-card');
-    const close = iconButton(label, closeGlyph(), dismiss);
-    close.classList.add('plain', 'tip-dismiss');
+    const close = noticeClose(label, dismiss);
+    close.classList.add('tip-dismiss');
     node.querySelector('h2')?.append(close);
     controls.replaceChildren(node);
   };

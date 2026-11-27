@@ -300,6 +300,18 @@ export function closeGlyph() {
   return image;
 }
 
+// The site's geometric ×: two strokes crossing at the exact centre of a square box, so its ink sits dead centre
+// in its circle at any scale (site/src/components/BleibCard.astro).
+export function crossGlyph() {
+  const { image } = svg('0 0 12 12', 'M3 3l6 6M9 3l-6 6');
+  image.classList.add('cross-glyph');
+  image.setAttribute('fill', 'none');
+  image.setAttribute('stroke', 'currentColor');
+  image.setAttribute('stroke-width', '1.6');
+  image.setAttribute('stroke-linecap', 'round');
+  return image;
+}
+
 export function sidebarGlyph() {
   const { image, path } = svg('0 0 24 24', 'M3 6h18v12H3z M9 6v12');
   path.classList.add('button-stroke');

@@ -113,7 +113,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--removable-inset` | `calc(var(--target-accessory) + var(--space-1))` |
 | `--field-inset` | `var(--space-3)` |
 | `--field-block-inset` | `var(--space-1)` |
-| `--symbol-size` | `1em`, `calc(var(--space-8) * 80 / 90)` |
+| `--symbol-size` | `1em`, `var(--tip-glyph)`, `calc(var(--space-8) * 80 / 90)` |
 | `--disclosure-open-angle` | `135deg` |
 | `--disclosure-angle` | `45deg` |
 | `--reading-length` | `67ch` |
@@ -171,31 +171,56 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--bleib-card-inset` | `var(--divider-inset)` |
 | `--bleib-card-leading` | `var(--space-3)` |
 | `--bleib-card-radius` | `var(--button-icon-size)` |
-| `--bleib-card-tile` | `22px` |
-| `--bleib-card-tile-radius` | `var(--chat-facts-gap)` |
+| `--bleib-card-tile` | `var(--notice-tile)` |
+| `--bleib-card-tile-radius` | `var(--notice-tile-radius)` |
 | `--bleib-card-mark` | `var(--space-3)` |
-| `--bleib-card-remove` | `var(--space-4)` |
+| `--bleib-card-remove` | `var(--notice-x)` |
 | `--bleib-card-remove-gap` | `var(--rule)` |
-| `--bleib-card-remove-symbol` | `11px` |
+| `--bleib-card-remove-symbol` | `var(--notice-x-glyph)` |
 | `--tick-lag` | `120ms` |
 | `--chat-sheet-motion` | `280ms` |
 | `--notification-time` | `6000ms` |
 | `--chat-ask-height` | `var(--space-10)` |
-| `--chat-ask-button-height` | `calc(var(--space-6) + var(--space-1))` |
+| `--chat-ask-button-height` | `var(--target-accessory)` |
 | `--chat-ask-mark` | `var(--space-4)` |
 | `--chat-ask-radius` | `var(--radius-group)` |
-| `--chat-ask-inset` | `var(--space-1)` |
+| `--chat-ask-inset` | `calc((var(--chat-ask-height) - var(--chat-ask-button-height)) / 2)` |
+| `--chat-ask-close-inset` | `calc((var(--chat-ask-height) - var(--notice-x)) / 2)` |
 | `--chat-ask-gap` | `var(--space-1)` |
 | `--chat-anchor-gap` | `var(--space-2)` |
 | `--chat-tell-inset` | `var(--space-3)` |
 | `--tell-fill` | `var(--bleib)` |
 | `--tell-ink` | `var(--brand-ink)` |
 | `--tell-fill-hover` | `color-mix(in srgb, var(--tell-fill), var(--tell-ink) 6%)` |
-| `--notice-secondary` | `rgb(0 0 0 / .62)` |
-| `--notice-pill` | `rgb(255 255 255 / .55)` |
-| `--notice-pill-edge` | `rgb(0 0 0 / .08)` |
-| `--notice-control` | `rgb(0 0 0 / .08)` |
+| `--notice-ink` | `#0a0a0a` |
+| `--notice-title` | `rgb(10 10 10 / .72)` |
+| `--notice-secondary` | `var(--notice-title)` |
+| `--notice-symbol` | `rgb(10 10 10 / .62)` |
+| `--notice-symbol-size` | `14px` |
+| `--notice-tile` | `22px` |
+| `--notice-tile-radius` | `6px` |
+| `--notice-pill` | `rgb(255 255 255 / .85)` |
+| `--notice-pill-block` | `4px` |
+| `--notice-pill-start` | `8px` |
+| `--notice-pill-end` | `10px` |
+| `--notice-pill-end-removable` | `4px` |
+| `--notice-control` | `rgb(10 10 10 / .08)` |
+| `--notice-x` | `18px` |
+| `--notice-x-glyph` | `12px` |
+| `--notice-x-stroke` | `1.6` |
+| `--notice-x-fill` | `rgb(10 10 10 / .14)` |
+| `--notice-x-hover` | `rgb(10 10 10 / .20)` |
+| `--notice-x-active` | `rgb(10 10 10 / .26)` |
+| `--notice-x-ink` | `rgb(10 10 10 / .85)` |
+| `--notice-x-target` | `28px` |
+| `--notice-primary-block` | `3px` |
+| `--notice-primary-inline` | `12px` |
+| `--notice-action` | `var(--notice-ink)` |
+| `--notice-hairline` | `rgb(10 10 10 / .14)` |
+| `--tip-inset` | `var(--space-3)` |
 | `--tip-glyph` | `var(--space-4)` |
+| `--tip-title-line` | `var(--space-4)` |
+| `--notice-edit-max` | `20rem` |
 | `--typeahead-time` | `500ms` |
 | `--progress-diameter` | `var(--space-4)` |
 | `--progress-period` | `800ms` |
@@ -221,7 +246,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--button-font-features` | `"ss01", "cv11"` |
 | `--button-icon-align` | `calc(.5ex + .04em - var(--button-icon-size) / 2)`, `calc((1cap + 1ex) / 4 - var(--button-icon-size) / 2)` |
 | `--button-plain-hover` | `color-mix(in srgb, var(--ink) 7%, transparent)`, `var(--notice-control)` |
-| `--button-primary-hover` | `color-mix(in srgb, var(--btn) 84%, white)`, `color-mix(in srgb, var(--tell-ink) 84%, white)` |
+| `--button-primary-hover` | `color-mix(in srgb, var(--btn) 84%, white)`, `color-mix(in srgb, var(--notice-ink) 84%, white)` |
 | `--button-secondary-hover` | `color-mix(in srgb, var(--btn2), var(--btn2-ink) 7%)` |
 | `--button-colour-time` | `200ms` |
 | `--button-opacity-time` | `100ms` |
@@ -238,12 +263,12 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--tray` | `#efdc7e`, `#121212` |
 | `--card` | `#ffffff`, `#181818` |
 | `--cell` | `#ffffff`, `#1c1c1e`, `var(--notice-pill)` |
-| `--ink` | `#0a0a0a`, `#f5f1e6`, `var(--tell-ink)` |
+| `--ink` | `#0a0a0a`, `#f5f1e6`, `var(--notice-ink)` |
 | `--ink-rgb` | `10 10 10`, `245 241 230` |
 | `--muted` | `rgb(var(--ink-rgb) / 0.68)` |
 | `--on-card-muted` | `rgb(10 10 10 / 0.6)`, `rgb(245 241 230 / 0.66)` |
 | `--label` | `#000000`, `#ffffff` |
-| `--label-2` | `rgb(60 60 67 / 0.6)`, `rgb(235 235 245 / 0.6)`, `var(--notice-secondary)` |
+| `--label-2` | `rgb(60 60 67 / 0.6)`, `rgb(235 235 245 / 0.6)`, `var(--notice-symbol)` |
 | `--hairline` | `rgb(60 60 67 / 0.16)`, `rgb(84 84 88 / 0.45)` |
 | `--fill-rgb` | `118 118 128` |
 | `--fill-weight` | `12%`, `24%` |
@@ -251,14 +276,14 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--bleib-card-fill` | `var(--tell-fill)` |
 | `--bleib-card-secondary` | `var(--notice-secondary)` |
 | `--ok` | `#34c759`, `#30d158` |
-| `--btn` | `#0a0a0a`, `#f6e79a`, `var(--tell-ink)` |
+| `--btn` | `#0a0a0a`, `#f6e79a`, `var(--notice-ink)` |
 | `--btn-ink` | `#ffffff`, `#0a0a0a` |
 | `--btn2` | `rgb(0 0 0 / .06)`, `rgb(255 255 255 / .12)`, `var(--cell)` |
 | `--btn2-ink` | `#0a0a0a`, `#f5f1e6` |
 | `--selection-fill` | `var(--bleib)` |
 | `--selection-ink` | `var(--brand-ink)` |
 | `--sidebar-glyph` | `#806600`, `var(--bleib)` |
-| `--focus` | `#0a0a0a`, `#f6e79a`, `var(--tell-ink)` |
+| `--focus` | `#0a0a0a`, `#f6e79a`, `var(--notice-ink)` |
 | `--health` | `#ff2d55`, `#ff375f` |
 | `--bleib` | `#f6e79a` |
 | `--brand-ink` | `#0a0a0a` |

@@ -66,11 +66,11 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
           fonts.add([style.fontSize, style.lineHeight, weight, style.letterSpacing === 'normal' ? '0px' : style.letterSpacing].join('/'));
         }
       }
-      if (/^--(?:space-|action-gap|section-gap|panel-inset|group-inset|row-(?:gap|inset)|field-(?:block-)?inset|divider-inset|menu-(?:item-)?inset|setup-action-gap|button-(?:block-inset|inline-inset|gap)|memory-pill-(?:gap|inline-end)|chat-facts-gap|bleib-card-(?:gap|leading|inset)|focus-width|rule|removable-inset)/u.test(name)) {
+      if (/^--(?:space-|action-gap|section-gap|panel-inset|group-inset|row-(?:gap|inset)|field-(?:block-)?inset|divider-inset|menu-(?:item-)?inset|setup-action-gap|button-(?:block-inset|inline-inset|gap)|memory-pill-(?:gap|inline-end)|chat-facts-gap|bleib-card-(?:gap|leading|inset)|notice-(?:pill-[a-z-]+|primary-[a-z]+)|tip-inset|focus-width|rule|removable-inset)/u.test(name)) {
         probe.style.paddingTop = value;
         spacing.add(style.paddingTop);
       }
-      if (/^--(?:target|control-height|row-height|menu-item-height|button-height|chat-ask-button-height|composer-send|bleib-card-remove$|memory-(?:search|row)-height)/u.test(name)) {
+      if (/^--(?:target|control-height|row-height|menu-item-height|button-height|chat-ask-button-height|composer-send|bleib-card-remove$|notice-x$|memory-(?:search|row)-height)/u.test(name)) {
         probe.style.width = value;
         measures.add(parseFloat(style.width));
       }
@@ -154,27 +154,38 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         return;
       }
       // macOS 27 sidebars: regular rows and the heavier weight only on the selected row.
-      const labelWeight = control.matches('.owner-window .owner-nav .nav-item[aria-current=page], .popup .owner-cell') ? expected['weight-semibold'] :
-        control.matches('.menu-item, .owner-window .owner-nav .nav-item') ? expected['weight-regular'] : expected['weight-medium'];
+      // On yellow, Add and Replace are the site's Add at weight 600, and a tip's actions are plain text (TipKit).
+      const labelWeight = control.matches('.owner-window .owner-nav .nav-item[aria-current=page], .popup .owner-cell, .chat-ask .primary') ? expected['weight-semibold'] :
+        control.matches('.menu-item, .owner-window .owner-nav .nav-item, .tip-action') ? expected['weight-regular'] : expected['weight-medium'];
       if (style.fontWeight !== labelWeight) found(control, 'button label weight ' + style.fontWeight);
       if (control.matches('.owner-cell, .nav-item, .menu-item, .category-pill, .popup-search-results button')) return;
-      if (control.matches('.pill-remove')) {
-        const pill = control.closest('.bleib-card-pills .pill');
-        const size = pixels('bleib-card-remove');
-        const icon = control.querySelector('svg');
-        const glyph = pixels('bleib-card-remove-symbol');
-        if (!pill || !control.getAttribute('aria-label') || control.offsetWidth !== size || control.offsetHeight !== size ||
-            icon?.getBoundingClientRect().width !== glyph || icon?.getBoundingClientRect().height !== glyph ||
-            Math.min(pill.offsetWidth, pill.offsetHeight) < pixels('target-accessory')) {
-          found(control, 'pill undo must use its website glyph and a full pill hit target');
+      // Every × on a card, ask or tip is the site's 18 px circle with its 12 px cross centred, a name, and a 28 px hit area.
+      if (control.matches('.notice-x')) {
+        const icon = control.querySelector('svg.cross-glyph');
+        const box = control.getBoundingClientRect();
+        const glyph = icon?.getBoundingClientRect();
+        const ink = icon?.querySelector('path')?.getBoundingClientRect();
+        const hit = getComputedStyle(control, '::after');
+        if (!control.getAttribute('aria-label') || box.width !== pixels('notice-x') || box.height !== pixels('notice-x') ||
+            !glyph || glyph.width !== pixels('notice-x-glyph') || glyph.height !== pixels('notice-x-glyph') || icon.getAttribute('viewBox') !== '0 0 12 12' ||
+            Math.abs(ink.left + ink.width / 2 - box.left - box.width / 2) > 0.5 || Math.abs(ink.top + ink.height / 2 - box.top - box.height / 2) > 0.5 ||
+            parseFloat(hit.width) < pixels('notice-x-target') || parseFloat(hit.height) < pixels('notice-x-target') ||
+            control.matches('.pill-remove') && !control.closest('.pill')) {
+          found(control, `× must be the site's circle with its centred cross and a full hit area (${box.width} × ${box.height}, glyph ${glyph?.width}, hit ${hit.width})`);
         }
         return;
       }
-      if (control.matches('.chat-ask-button, .chat-ask-dismiss')) {
+      if (control.matches('.chat-ask-button')) {
         buttonStyle.style.minBlockSize = 'var(--chat-ask-button-height)';
         if (style.minBlockSize !== footerReference.minBlockSize || style.backdropFilter !== 'none') found(control, 'chat ask must use its compact action size');
-        if (control.matches('.chat-ask-dismiss') && !control.getAttribute('aria-label')) found(control, 'chat ask dismissal needs an accessible name');
         buttonStyle.style.minBlockSize = 'var(--button-height)';
+        return;
+      }
+      if (control.matches('.tip-action')) {
+        if (style.minBlockSize !== expected['target-accessory'] && parseFloat(style.minBlockSize) !== pixels('target-accessory') ||
+            style.paddingLeft !== '0px' || style.paddingRight !== '0px' || style.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+          found(control, 'a tip action must be a text button');
+        }
         return;
       }
       const compact = control.matches('.close, .import-remove, .search-clear, .memory-add, .toolbar-lock, .detail-back, .tip-dismiss, .disclosure-toggle');
@@ -290,7 +301,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         const hit = wrapper ? wrapper.getBoundingClientRect() : target;
         const proseLink = node.matches('a:not(.action)');
         if (node.matches('button, .action')) checkButton(node, computed);
-        if (!proseLink && !node.matches('.site-composer textarea, .pill-remove') &&
+        if (!proseLink && !node.matches('.site-composer textarea, .notice-x') &&
             (Math.floor(hit.width + 0.1) < pixels('target-accessory') || Math.floor(hit.height + 0.1) < pixels('target-accessory'))) {
           found(node, 'hit target ' + Math.round(hit.width) + ' × ' + Math.round(hit.height));
         }

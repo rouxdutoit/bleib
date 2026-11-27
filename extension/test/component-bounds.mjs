@@ -19,7 +19,7 @@ export function componentBounds(surface = document.body) {
     const token = icon.matches('.brand-lockup') ? '--brand-lockup-width' :
       icon.matches('.chat-ask > .brand-mark, .chat-ask > .chat-ask-symbol, .composer-use > .brand-mark') ? '--chat-ask-mark' :
       icon.matches(':is(.more-menu, .add-menu) .button-icon') ? '--compact-glyph' :
-      icon.matches('.pill-remove .button-icon') ? '--bleib-card-remove-symbol' :
+      icon.matches('.notice-x .cross-glyph') ? '--notice-x-glyph' :
       icon.matches('.button-icon') ? '--button-icon-size' :
       icon.matches('.composer-send svg') ? '--composer-icon' :
       icon.matches('.search-field .owner-icon') ? '--search-glyph' :
@@ -58,8 +58,9 @@ export function componentBounds(surface = document.body) {
     if (frame.height > 44 || (limit && frame.width > limit + 0.5) ||
         row.getAttribute('role') !== 'group' || !row.getAttribute('aria-label') || mark?.getBoundingClientRect().width !== 16 ||
         row.querySelector('.receipt-popover, .composer-control, .menu-trigger:not(.more-menu)') ||
-        [...row.querySelectorAll('.more-menu')].some(more => more.getBoundingClientRect().width !== 24 ||
-          more.getBoundingClientRect().height !== row.querySelector('.chat-ask-dismiss')?.getBoundingClientRect().height) ||
+        [...row.querySelectorAll('.more-menu')].some(more => more.getBoundingClientRect().width !== cap(more, '--target-accessory') ||
+          more.getBoundingClientRect().height !== cap(more, '--chat-ask-button-height')) ||
+        [...row.querySelectorAll(':scope > .chat-ask-dismiss')].some(close => close.getBoundingClientRect().height !== cap(close, '--notice-x')) ||
         [...row.querySelectorAll(':scope > button')].some(button => outside(button.getBoundingClientRect(), frame))) {
       issues.push('compact chat ask must stay within 44 px and the composer width, with no receipt in the row');
     }

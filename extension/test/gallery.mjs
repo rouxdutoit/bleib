@@ -7,6 +7,8 @@ import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 import { checkDesktopDesign, checkStyleOwnership, reviewSizes } from './design-check.mjs';
 import { checkTokenDocs } from './design-tokens.mjs';
+import { crossInkIssues } from './cross-ink.mjs';
+import { geometryIssues } from './geometry.mjs';
 
 const extension = fileURLToPath(new URL('..', import.meta.url));
 const artifacts = process.env.BLEIB_ARTIFACTS ?? resolve(extension, 'test/artifacts/phase07/ak/after/gallery');
@@ -192,6 +194,25 @@ try {
     await page.getByRole('button', { name: language === 'en' ? 'Saved' : 'Gespeichert', exact: true }).waitFor();
     await context.close();
   }
+  // Every × (pill, ask, warning, tell and tip) is measured in pixels at 1× and 2×, light and dark (founder item 2).
+  let crosses = 0;
+  for (const colorScheme of ['light', 'dark']) for (const deviceScaleFactor of [1, 2]) {
+    const context = await browser.newContext({ colorScheme, deviceScaleFactor, viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    await page.goto(pathToFileURL(resolve(extension, 'dist/ui-dev/ui-gallery.html')).href);
+    await page.locator('.gallery-title').waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await page.getByRole('button', { name: 'Show Popover Tip', exact: true }).click();
+    await page.locator('.tip-popover:popover-open .tip-dismiss').waitFor();
+    const where = `${colorScheme} ${deviceScaleFactor}× `;
+    const { issues, measured } = await crossInkIssues(page, '.notice-x', where);
+    const placed = (await page.evaluate(`(${geometryIssues.toString()})()`)).filter(issue => issue.includes('×')).map(issue => where + issue);
+    assert.deepEqual([...issues, ...placed], [], 'Every × is centred in its circle');
+    assert.ok(measured >= 4, `measured ${measured} × circles`);
+    crosses += measured;
+    await context.close();
+  }
+  console.log(`Measured ${crosses} × circles in pixels at 1× and 2×.`);
 } finally {
   await browser.close();
 }

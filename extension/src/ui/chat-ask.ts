@@ -1,5 +1,6 @@
-import { button, element, iconButton, quietButton } from './elements';
-import { closeGlyph, mark } from './icons';
+import { noticeClose } from './bleib-card';
+import { button, element, quietButton } from './elements';
+import { mark } from './icons';
 
 type Action = () => void | Promise<void>;
 
@@ -12,9 +13,9 @@ export function chatAsk(label: string, dismissLabel: string, dismiss: Action, vi
   const heading = element('h2', label, visibleLabel ? 'chat-ask-label' : 'chat-ask-label-hidden');
   if (visibleLabel) heading.title = label;
   const info = element('div', '', 'chat-ask-info');
-  const close = iconButton(dismissLabel, closeGlyph(), dismiss);
+  const close = noticeClose(dismissLabel, dismiss);
   close.title = dismissLabel;
-  close.classList.add('plain', 'chat-ask-dismiss');
+  close.classList.add('chat-ask-dismiss');
   if (visibleLabel) info.append(heading);
   if (leading.dataset.symbol) leading.classList.add('symbol', 'chat-ask-symbol');
   row.append(leading, ...(!visibleLabel ? [heading] : []), info, close);

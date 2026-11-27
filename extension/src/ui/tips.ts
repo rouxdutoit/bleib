@@ -1,5 +1,6 @@
-import { button, element, iconButton } from './elements';
-import { closeGlyph, materialSymbol } from './icons';
+import { noticeClose } from './bleib-card';
+import { button, element } from './elements';
+import { materialSymbol } from './icons';
 import { anchoredPopover } from './popover';
 
 // A TipKit-style engine: tips teach a feature at the moment it becomes useful.
@@ -108,14 +109,18 @@ function tipView(rule: TipRule, content: TipContent, finish: (closed: boolean) =
   root.dataset.ui = 'tip';
   root.dataset.tip = rule.id;
   root.setAttribute('aria-label', content.title);
-  const dismiss = iconButton(content.close, closeGlyph(), () => finish(true));
-  dismiss.classList.add('plain', 'tip-dismiss');
-  root.append(materialSymbol('lightbulb'), element('h2', content.title), dismiss, element('p', content.message));
+  const dismiss = noticeClose(content.close, () => finish(true));
+  dismiss.classList.add('tip-dismiss');
+  const symbol = materialSymbol('lightbulb');
+  symbol.classList.add('symbol');
+  root.append(symbol, element('h2', content.title), dismiss, element('p', content.message));
   if (content.action) {
     const { label, run } = content.action;
     const control = button(label, async () => { finish(false); await run(); });
-    control.classList.add('plain', 'quiet-action');
-    root.append(control);
+    control.classList.add('plain', 'tip-action');
+    const row = element('div', '', 'tip-actions');
+    row.append(control);
+    root.append(row);
   }
   return root;
 }

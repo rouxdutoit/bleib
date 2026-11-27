@@ -186,32 +186,67 @@
   --bleib-card-inset: var(--divider-inset);
   --bleib-card-leading: var(--space-3);
   --bleib-card-radius: var(--button-icon-size);
-  --bleib-card-tile: 22px;
-  --bleib-card-tile-radius: var(--chat-facts-gap);
+  --bleib-card-tile: var(--notice-tile);
+  --bleib-card-tile-radius: var(--notice-tile-radius);
   --bleib-card-mark: var(--space-3);
-  --bleib-card-remove: var(--space-4);
+  --bleib-card-remove: var(--notice-x);
   --bleib-card-remove-gap: var(--rule);
-  --bleib-card-remove-symbol: 11px;
+  --bleib-card-remove-symbol: var(--notice-x-glyph);
   --tick-lag: 120ms;
   --chat-sheet-motion: 280ms;
   --notification-time: 6000ms;
   --chat-ask-height: var(--space-10);
-  --chat-ask-button-height: calc(var(--space-6) + var(--space-1));
+  /* The ask's controls are the site's Add capsule: 3 px above and below its 18 px line. */
+  --chat-ask-button-height: var(--target-accessory);
   --chat-ask-mark: var(--space-4);
   --chat-ask-radius: var(--radius-group);
-  --chat-ask-inset: var(--space-1);
+  /* The trailing control sits as far from the row's end as from its top and bottom, concentric with the corner. */
+  --chat-ask-inset: calc((var(--chat-ask-height) - var(--chat-ask-button-height)) / 2);
+  --chat-ask-close-inset: calc((var(--chat-ask-height) - var(--notice-x)) / 2);
   --chat-ask-gap: var(--space-1);
   --chat-anchor-gap: var(--space-2);
   --chat-tell-inset: var(--space-3);
   --tell-fill: var(--bleib);
   --tell-ink: var(--brand-ink);
   --tell-fill-hover: color-mix(in srgb, var(--tell-fill), var(--tell-ink) 6%);
-  /* Every notification, ask and tip is bleib yellow with black ink in both themes (founder item 20). */
-  --notice-secondary: rgb(0 0 0 / .62);
-  --notice-pill: rgb(255 255 255 / .55);
-  --notice-pill-edge: rgb(0 0 0 / .08);
-  --notice-control: rgb(0 0 0 / .08);
+  /* The yellow-card profile from site/src/components/BleibCard.astro: every notification, ask and tip is bleib yellow
+     with black ink, in light and dark mode alike (founder item 20). */
+  --notice-ink: #0a0a0a;
+  --notice-title: rgb(10 10 10 / .72);
+  --notice-secondary: var(--notice-title);
+  --notice-symbol: rgb(10 10 10 / .62);
+  --notice-symbol-size: 14px;
+  --notice-tile: 22px;
+  --notice-tile-radius: 6px;
+  /* Pills on yellow: no edge, fully round, 4 / 10 / 4 / 8. */
+  --notice-pill: rgb(255 255 255 / .85);
+  --notice-pill-block: 4px;
+  --notice-pill-start: 8px;
+  --notice-pill-end: 10px;
+  /* A removable pill ends 4 px after its ×, as above and below, so the circle sits centred in the pill's rounded end. */
+  --notice-pill-end-removable: 4px;
+  --notice-control: rgb(10 10 10 / .08);
+  /* Every × on yellow is one family: an 18 px circle with a 12 px geometric cross and a 28 px invisible hit area. */
+  --notice-x: 18px;
+  --notice-x-glyph: 12px;
+  --notice-x-stroke: 1.6;
+  --notice-x-fill: rgb(10 10 10 / .14);
+  --notice-x-hover: rgb(10 10 10 / .20);
+  --notice-x-active: rgb(10 10 10 / .26);
+  --notice-x-ink: rgb(10 10 10 / .85);
+  --notice-x-target: 28px;
+  /* Add and Replace: the black capsule with yellow text. */
+  --notice-primary-block: 3px;
+  --notice-primary-inline: 12px;
+  /* TipKit TipView on yellow: symmetric 12 px insets, actions as text buttons after a hairline. */
+  --notice-action: var(--notice-ink);
+  --notice-hairline: rgb(10 10 10 / .14);
+  --tip-inset: var(--space-3);
   --tip-glyph: var(--space-4);
+  /* The headline's line height, which the tip's symbol and × centre on. */
+  --tip-title-line: var(--space-4);
+  /* The editable rule pill grows with its text up to this width. */
+  --notice-edit-max: 20rem;
   --typeahead-time: 500ms;
   --progress-diameter: var(--space-4);
   --progress-period: 800ms;
@@ -536,23 +571,68 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
   inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3)));
   max-block-size: calc(100dvh - 2 * var(--chat-tell-inset));
 }
+/* The yellow-card profile: every bleib notification, ask and tip re-themes its controls to black ink on bleib yellow. */
 :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) {
-  --ink: var(--tell-ink); --label: var(--tell-ink); --brand-color: var(--tell-ink);
-  --label-2: var(--notice-secondary); --muted: var(--notice-secondary); --on-card-muted: var(--notice-secondary);
-  --cell: var(--notice-pill); --fill: var(--notice-pill); --line: var(--notice-pill-edge); --hairline: var(--notice-pill-edge);
-  --btn: var(--tell-ink); --btn-ink: var(--tell-fill); --btn2: var(--notice-control); --btn2-ink: var(--tell-ink);
-  --button-plain-hover: var(--notice-control); --button-secondary-hover: color-mix(in srgb, var(--notice-control), var(--tell-ink) 6%);
-  --button-primary-hover: color-mix(in srgb, var(--tell-ink) 84%, white);
-  --focus: var(--tell-ink); --selection-fill: var(--tell-ink); --selection-ink: var(--tell-fill);
-  background: var(--tell-fill); color: var(--tell-ink);
+  --ink: var(--notice-ink); --label: var(--notice-ink); --brand-color: var(--notice-ink);
+  --label-2: var(--notice-symbol); --muted: var(--notice-secondary); --on-card-muted: var(--notice-secondary);
+  --cell: var(--notice-pill); --fill: var(--notice-pill); --line: var(--notice-hairline); --hairline: var(--notice-hairline);
+  --btn: var(--notice-ink); --btn-ink: var(--tell-fill); --btn2: var(--notice-control); --btn2-ink: var(--notice-ink);
+  --button-plain-hover: var(--notice-control); --button-secondary-hover: color-mix(in srgb, var(--notice-control), var(--notice-ink) 6%);
+  --button-primary-hover: color-mix(in srgb, var(--notice-ink) 84%, white);
+  --focus: var(--notice-ink); --selection-fill: var(--notice-ink); --selection-ink: var(--tell-fill);
+  background: var(--tell-fill); color: var(--notice-ink);
 }
-:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .pill { box-shadow: inset 0 0 0 var(--rule) var(--notice-pill-edge); }
+/* Pills on yellow: white at 85 %, no edge, black text at weight 500, 4 / 10 / 4 / 8, fully round. */
+:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .pill {
+  padding: var(--notice-pill-block) var(--notice-pill-end) var(--notice-pill-block) var(--notice-pill-start);
+  border: 0; border-radius: var(--capsule); box-shadow: none; background: var(--notice-pill); color: var(--notice-ink);
+  font-weight: var(--weight-medium);
+}
+:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .pill .symbol {
+  inline-size: var(--notice-symbol-size); block-size: var(--notice-symbol-size); color: var(--notice-symbol);
+}
+.pill:has(> .notice-x) { padding-inline-end: var(--notice-pill-end-removable); }
+/* Every × is one family, as on bleib.dev: an 18 px circle with a geometric 12 px cross centred in it, and an invisible
+   28 px hit area around it. A pill's × gives back a pixel above and below so the pill keeps its text line's height. */
+.notice-x {
+  position: relative; display: grid; place-items: center; flex: none; padding: 0;
+  inline-size: var(--notice-x); block-size: var(--notice-x); min-inline-size: var(--notice-x); min-block-size: var(--notice-x);
+  border-radius: var(--radius-round); background: var(--fill); color: var(--label-2); backdrop-filter: none;
+  transition: background-color var(--button-colour-time) var(--ease);
+}
+.notice-x::after { content: ""; position: absolute; inset: calc((var(--notice-x) - var(--notice-x-target)) / 2); border-radius: var(--radius-round); }
+.notice-x > .cross-glyph { display: block; inline-size: var(--notice-x-glyph); block-size: var(--notice-x-glyph); }
+.notice-x:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
+.pill > .notice-x { margin: calc(-1 * var(--rule)) 0 calc(-1 * var(--rule)) var(--bleib-card-remove-gap); }
+:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x { background: var(--notice-x-fill); color: var(--notice-x-ink); }
+:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:active:not(:disabled) { background: var(--notice-x-active); opacity: 1; }
+@media (hover: hover) {
+  .notice-x:not(:disabled):hover { background: var(--button-secondary-hover); }
+  :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:not(:disabled):hover { background: var(--notice-x-hover); }
+}
 .surface:has(> .tour-card) { z-index: var(--z-provider); }
+/* TipKit's TipView (macOS 27), in bleib yellow: the symbol and the × sit on the title's first line, the message follows
+   directly in the secondary colour, and actions are text buttons in a row after a hairline. Insets are 12 px all round. */
 .guidance-tip {
-  display: grid; grid-template-columns: var(--tip-glyph) minmax(0, 1fr) auto;
-  align-items: center; gap: 0 var(--space-2); padding: var(--space-2) var(--space-2) var(--space-3) var(--space-3);
+  --symbol-size: var(--tip-glyph);
+  display: grid; grid-template-columns: var(--tip-glyph) minmax(0, 1fr) var(--notice-x);
+  align-items: start; gap: 0 var(--space-2); padding: var(--tip-inset);
   border-radius: var(--radius-group);
 }
+.guidance-tip > .symbol { grid-area: 1 / 1; margin-block-start: calc((var(--tip-title-line) - var(--tip-glyph)) / 2); color: var(--notice-ink); }
+.guidance-tip > h2 { grid-area: 1 / 2; margin: 0; font: var(--type-headline); letter-spacing: var(--track-headline); }
+.guidance-tip > .tip-dismiss { grid-area: 1 / 3; margin-block-start: calc((var(--tip-title-line) - var(--notice-x)) / 2); }
+.guidance-tip > p { grid-column: 2 / -1; margin: 0; color: var(--notice-secondary); font: var(--type-body); letter-spacing: var(--track-body); }
+.tip-actions {
+  grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4);
+  margin-block: var(--space-2) calc((var(--tip-title-line) - var(--target-accessory)) / 2);
+  padding-block-start: var(--space-1); border-block-start: var(--rule) solid var(--notice-hairline);
+}
+.tip-actions > .tip-action {
+  min-block-size: var(--target-accessory); padding: 0; background: transparent; backdrop-filter: none;
+  color: var(--notice-action); font: var(--type-body); letter-spacing: var(--track-body);
+}
+@media (hover: hover) { .tip-actions > .tip-action:not(:disabled):hover { background: transparent; text-decoration: underline; } }
 /* A popover tip is only its yellow card and an arrow at its control: no popover edge, no scroller, its own wrapping. */
 .tip-popover {
   inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3))); padding: 0; border: 0; background: transparent; box-shadow: none; backdrop-filter: none;
@@ -568,13 +648,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .tip-popover.tip-above > .guidance-tip::before { inset-block: auto calc(var(--space-3) / -2); }
 .queue-tip:empty { display: none; }
 .memory-list-header > .library-tip { padding-inline: var(--space-3); }
-.guidance-tip { --symbol-size: var(--tip-glyph); }
-.guidance-tip > .symbol { color: var(--ink); }
-.guidance-tip > h2 { font: var(--type-body); font-weight: var(--weight-semibold); letter-spacing: var(--track-body); }
-.guidance-tip > :is(h2, p) { margin: 0; }
-.guidance-tip > p, .guidance-tip > .quiet-action { grid-column: 2 / -1; justify-self: start; }
-.tip-dismiss { padding: 0; min-block-size: var(--target-accessory); }
-.tour-card .tip-dismiss { margin-inline-start: auto; flex: none; }
+.tour-card .tip-dismiss { margin-inline-start: auto; }
 .chat-tells > .bleib-card, .tour-card { animation: chat-tell-enter var(--fade) var(--ease); }
 .chat-tells > .bleib-card .bleib-card-pills { flex-wrap: wrap; }
 @keyframes chat-tell-enter {
@@ -607,11 +681,12 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .chat-ask {
   box-sizing: border-box;
   display: flex; align-items: center; position: relative;
-  block-size: var(--chat-ask-height); max-inline-size: 100%; gap: var(--chat-ask-gap);
+  block-size: var(--chat-ask-height); min-inline-size: 0; max-inline-size: 100%; gap: var(--chat-ask-gap);
   padding-inline: var(--space-2) var(--chat-ask-inset);
   border: 0; border-radius: var(--chat-ask-radius);
   box-shadow: var(--shadow);
 }
+.chat-ask:has(> .chat-ask-dismiss:last-child) { padding-inline-end: var(--chat-ask-close-inset); }
 .chat-ask > .brand-mark { --symbol-size: var(--chat-ask-mark); }
 .chat-ask > .chat-ask-symbol { --symbol-size: var(--chat-ask-mark); color: var(--ink); }
 /* The … is the ask's 24 px accessory, as tall as the row's other controls and shaped like its ×. */
@@ -630,8 +705,8 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .composer-use:hover { background: var(--tell-fill-hover); }
 .composer-use > .brand-mark { --symbol-size: var(--chat-ask-mark); color: inherit; }
 .chat-ask-label {
-  margin: 0; font: var(--type-site-foot); letter-spacing: var(--track-site-foot);
-  font-weight: var(--weight-semibold); white-space: nowrap;
+  margin: 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis;
+  font: var(--type-site-foot); letter-spacing: var(--track-site-foot); font-weight: var(--weight-semibold); white-space: nowrap;
 }
 .chat-ask-label-hidden {
   position: absolute; inset: 0; margin: 0; clip-path: inset(50%); pointer-events: none;
@@ -647,37 +722,29 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 }
 .chat-ask-info .bleib-card-pills { flex: none; flex-wrap: nowrap; }
 .chat-ask-info .pill { white-space: nowrap; }
-.chat-ask .chat-ask-button, .chat-ask .chat-ask-dismiss {
-  flex: none; min-block-size: var(--chat-ask-button-height); padding-block: 0;
+.chat-ask .chat-ask-button {
+  flex: none; min-block-size: var(--chat-ask-button-height); padding-block: 0; padding-inline: var(--space-2);
   font: var(--type-site-foot); font-weight: var(--weight-medium); letter-spacing: var(--track-site-foot);
 }
-.chat-ask .chat-ask-button { padding-inline: var(--space-2); }
-.chat-ask .chat-ask-dismiss { padding-inline: 0; }
-.chat-ask .pill > .pill-remove { background: transparent; }
-.chat-ask .pill > .pill-remove:hover { background: var(--button-secondary-hover); }
+/* Add and Replace are the site's Add: the black capsule with yellow text, 3 / 12, weight 600. */
+.chat-ask .chat-ask-button.primary {
+  padding: var(--notice-primary-block) var(--notice-primary-inline); font-weight: var(--weight-semibold);
+}
 .bleib-card .chat-title { display: flex; align-items: center; gap: var(--bleib-card-gap); margin: 0; min-inline-size: 0; font: var(--type-site-foot); letter-spacing: var(--track-site-foot); }
-.chat-title-text { min-inline-size: 0; color: var(--bleib-card-secondary); text-wrap: balance; }
+.chat-title-text { min-inline-size: 0; color: var(--notice-title); text-wrap: balance; }
+/* The app icon: bleib's black tile with the yellow mark, as on an iPhone notification. */
 .bleib-card-mark {
   display: grid; flex: none; place-items: center; inline-size: var(--bleib-card-tile); block-size: var(--bleib-card-tile);
-  border-radius: var(--bleib-card-tile-radius); background: var(--tell-fill); color: var(--tell-ink);
-  box-shadow: inset 0 0 0 var(--rule) var(--notice-pill-edge);
+  border-radius: var(--bleib-card-tile-radius); background: var(--notice-ink); color: var(--tell-fill);
 }
 .bleib-card-mark .brand-mark { --symbol-size: var(--bleib-card-mark); color: inherit; }
 .bleib-card-pills { display: flex; flex-wrap: wrap; gap: var(--chat-facts-gap); padding: 0; margin: 0; list-style: none; }
 .bleib-card-pills > li { min-inline-size: 0; max-inline-size: 100%; }
-.bleib-card-pills input.pill[data-ui=pill] { max-inline-size: 100%; border-radius: var(--capsule); background: var(--cell); }
-.bleib-card .pill { background: var(--cell); }
-.bleib-card .pill .symbol { color: var(--label-2); }
-.bleib-card .pill:has(.pill-remove) { padding-inline-end: var(--chat-facts-gap); }
-.pill > .pill-remove {
-  display: grid; place-items: center; flex: none; padding: 0; margin-inline-start: var(--bleib-card-remove-gap);
-  inline-size: var(--bleib-card-remove); min-inline-size: var(--bleib-card-remove); min-block-size: var(--bleib-card-remove); border-radius: var(--capsule);
-  background: var(--fill); color: var(--label-2); backdrop-filter: none;
+/* The editable rule pill is as wide as its words and grows as you type, up to its maximum. */
+.bleib-card-pills input.pill[data-ui=pill] {
+  field-sizing: content; inline-size: auto; min-inline-size: var(--target-accessory); max-inline-size: min(100%, var(--notice-edit-max));
+  min-block-size: var(--target-accessory);
 }
-.pill-remove-visual { display: grid; place-items: center; }
-.pill-remove .button-icon { inline-size: var(--bleib-card-remove-symbol); block-size: var(--bleib-card-remove-symbol); }
-.pill-remove::after { content: ""; position: absolute; inset: 0; }
-.pill > .pill-remove:hover { background: var(--button-secondary-hover); }
 .chat-card :is(button, .action) { white-space: nowrap; }
 .brand-mark {
   flex: none;

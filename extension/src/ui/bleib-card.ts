@@ -1,5 +1,5 @@
 import { element, iconButton } from './elements';
-import { closeGlyph, mark } from './icons';
+import { crossGlyph, mark } from './icons';
 
 const removal = new WeakMap<HTMLButtonElement, () => Promise<void>>();
 
@@ -47,14 +47,18 @@ export function pillRemove(pill: HTMLElement, label: string, run: () => void | P
     running = true;
     try { await run(); } finally { running = false; }
   };
-  const remove = iconButton(label, closeGlyph(), apply);
+  const remove = noticeClose(label, apply);
   removal.set(remove, apply);
-  const visual = element('span', '', 'pill-remove-visual');
-  visual.append(...remove.childNodes);
-  remove.append(visual);
   remove.classList.add('pill-remove');
   pill.append(remove);
   return remove;
+}
+
+// Every × on a bleib card, ask or tip: the site's 18 px circle with its geometric cross, named for what it does.
+export function noticeClose(label: string, run: () => void | Promise<void>) {
+  const close = iconButton(label, crossGlyph(), run);
+  close.classList.add('notice-x');
+  return close;
 }
 
 export function undoFromKeyboard(event: KeyboardEvent, banner: HTMLElement) {

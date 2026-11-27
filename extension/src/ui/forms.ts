@@ -97,6 +97,8 @@ export function editablePill(text: string, label: string, maximum: number) {
   edit.classList.add('pill');
   edit.dataset.ui = 'pill';
   edit.setAttribute('aria-label', label);
+  // Where field-sizing is not supported, the size attribute keeps the pill as wide as its words.
+  edit.addEventListener('input', () => { edit.size = Math.max(1, edit.value.length); });
   return edit;
 }
 

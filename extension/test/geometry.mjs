@@ -39,7 +39,7 @@ export function geometryIssues(root = document) {
 
   // Controls: symmetric padding, label or symbol centred in the control.
   const controls = all('button, .action, .pill, .chip, .menu-trigger, .segmented .filter-pill span, .nav-item').filter(live)
-    .filter(node => !node.matches('.owner-cell, .memory-choice, .menu-item, .category-pill, .pill-remove, .composer-send, .split-back'));
+    .filter(node => !node.matches('.owner-cell, .memory-choice, .menu-item, .category-pill, .notice-x, .composer-send, .split-back'));
   for (const control of controls) {
     const style = getComputedStyle(control);
     // Pills and pop-ups balance their ink optically, which the inset checks below measure instead.
@@ -78,6 +78,35 @@ export function geometryIssues(root = document) {
       const dx = centre(text.left, text.right) - centre(inner.left, inner.right);
       if (Math.abs(dx) > tolerance) issues.push(`${name(control)}: label is ${dx.toFixed(2)} px off the horizontal centre`);
     }
+  }
+
+  // Every × on a card, ask or tip (the site's 18 px circle): a geometric cross whose ink is centred in its circle, and a
+  // circle centred on its pill's text line and in the pill. Ink is the path's box; the cross is symmetric about it.
+  for (const close of all('.notice-x').filter(live)) {
+    const circle = box(close);
+    const glyph = close.querySelector('svg');
+    const path = glyph?.querySelector('path');
+    const view = glyph?.getAttribute('viewBox')?.split(/\s+/u).map(Number);
+    if (!path || getComputedStyle(glyph).display !== 'block' || !view || view[2] !== view[3]) {
+      issues.push(`${name(close)}: the × is not a block SVG cross in a square box`);
+      continue;
+    }
+    const ink = box(path);
+    const dx = centre(ink.left, ink.right) - centre(circle.left, circle.right);
+    const dy = centre(ink.top, ink.bottom) - centre(circle.top, circle.bottom);
+    if (Math.abs(dx) > tolerance || Math.abs(dy) > tolerance) issues.push(`${name(close)}: the × ink is ${dx.toFixed(2)}, ${dy.toFixed(2)} px off its circle's centre`);
+    const pill = close.parentElement;
+    if (!pill.matches('.pill')) continue;
+    const outer = box(pill);
+    const label = [...pill.children].find(child => child !== close && child.tagName === 'SPAN' && !child.matches('.chat-ask-label-hidden') && live(child));
+    const line = label && textBox(label);
+    const middle = centre(circle.top, circle.bottom);
+    if (Math.abs(middle - centre(outer.top, outer.bottom)) > tolerance) issues.push(`${name(close)}: the × is ${(middle - centre(outer.top, outer.bottom)).toFixed(2)} px off its pill's centre`);
+    if (line && Math.abs(middle - centre(line.top, line.bottom)) > tolerance) issues.push(`${name(close)}: the × is ${(middle - centre(line.top, line.bottom)).toFixed(2)} px off its pill's text line`);
+    // The × sits in the pill's rounded end: as far from the end as from the top and bottom.
+    const end = outer.right - circle.right;
+    const top = circle.top - outer.top;
+    if (Math.abs(end - top) > tolerance) issues.push(`${name(close)}: the × is ${end.toFixed(2)} px from the pill's end but ${top.toFixed(2)} px from its top`);
   }
 
   // Rows and toolbars: controls side by side share one height, one centre line and one type size.
