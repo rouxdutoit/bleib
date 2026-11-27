@@ -1,3 +1,4 @@
+import { isSkillZip } from './owner-skills';
 import { pill } from './cards';
 import { memoryLabel } from './memory-label';
 import { memoryStatements } from './detect';
@@ -154,8 +155,8 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     });
   sheet.classList.add('memory-composer');
   acceptFileDrop(sheet, file => {
-    if (!isRuleFile(file.name)) {
-      output.textContent = t('Choose a supported rules file.', 'Wähle eine passende Regeldatei.');
+    if (!isRuleFile(file.name) && !isSkillZip(file.name)) {
+      output.textContent = t('Choose a supported rules file or skill zip.', 'Wähle eine passende Regeldatei oder Skill-ZIP.');
       return;
     }
     importWorkingRulesView(view, file, () => { changed = true; });

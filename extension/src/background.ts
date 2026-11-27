@@ -24,6 +24,7 @@ import { handleTour, watchExport } from './import-tour-state';
 import { askExclusionFromChat, askPreferenceReply, askPreferencesKey, loadAskPreferences, quietOnSite, withoutExcludedKinds } from './ask-preferences';
 import { forgetTab, pushStatuses, recordPage, statusFor } from './tab-status-service';
 import { setupCheck } from './setup-check-service';
+import { skillReply } from './skill-service';
 import { runSetupFix } from './setup-check';
 import { recordInstall, whatsNewReply } from './whats-new';
 import { BrowserVault, memoryStorage } from './vault-session';
@@ -582,6 +583,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     return askPreferenceReply(message);
   }
   if ((ownerTab || panel) && message.action === 'setup-check') return setupCheck(vault);
+  if (ownerTab && ['skill-zip-preview', 'skill-zip-export', 'skill-instructions'].includes(String(message.action))) return skillReply(message);
   if ((ownerTab || panel) && ['whats-new', 'whats-new-dismiss', 'whats-new-list'].includes(String(message.action))) {
     return whatsNewReply(message, chrome.runtime.getManifest().version);
   }

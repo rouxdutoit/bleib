@@ -1,3 +1,4 @@
+import { appRulesGroup } from './owner-skills';
 import { appApproval, connectApps } from './mcp-view';
 import { siteAccessView } from './site-access-view';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
@@ -176,7 +177,7 @@ export async function ais(view: OwnerView) {
   // What stays private and what an AI may keep is said once, under the AIs it is about.
   connected.append(groupFooter(copy.alwaysAsk + ' ' + copy.providerMayKeep));
   stage.append(connected);
-  if (!desktop) stage.append(await connectApps(view, agents));
+  if (!desktop) stage.append(...await connectApps(view, agents), ...await appRulesGroup(view));
   if (!desktop && !FIXTURE_ORIGIN) stage.append(siteAccessView(view.language));
   if (grants.length) {
     stage.append(navigationGroup(copy.accessDecisions, 'key', () => {

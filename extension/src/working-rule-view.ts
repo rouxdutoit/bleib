@@ -7,6 +7,7 @@ import { alert, field, input, select, switchField, symbolPill } from './ui/forms
 import { filePicker } from './ui/file-picker';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { formGroup, listRows, notification, rowContent, rowList, textPair } from './ui/layout';
+import { isSkillZip, skillsLeftOut, skillZipRules } from './owner-skills';
 
 const wording = (view: OwnerView) => (en: string, de: string) => view.language === 'de' ? de : en;
 export const workingRuleTitle = (view: OwnerView) => wording(view)('How AIs should work with me', 'Wie KIs mit mir arbeiten sollen');
@@ -160,20 +161,27 @@ export function importWorkingRulesView(view: OwnerView, supplied?: File | Workin
       review(supplied);
     } else {
       const output = alert();
-      const file = filePicker(t('Choose Rules File…', 'Regeldatei auswählen …'), '.md,.mdc,.cursorrules,.json', undefined,
-        t('You can also drop a rules file here.', 'Du kannst auch eine Regeldatei hierher ziehen.'));
+      const file = filePicker(t('Choose Rules File…', 'Regeldatei auswählen …'), '.md,.mdc,.cursorrules,.json,.zip', undefined,
+        t('You can also drop a rules file, SKILL.md or skill zip here.', 'Du kannst auch eine Regeldatei, SKILL.md oder Skill-ZIP hierher ziehen.'));
       const project = projectFields(view);
       const inspect = button(t('Review Rules', 'Regeln prüfen'), async () => {
         const chosen = file.file ?? supplied;
-        if (!chosen || !isRuleFile(chosen.name) || chosen.size > ruleFileLimit) {
+        // A skill zip is checked by its own reader, which enforces the zip's limits.
+        const zip = chosen && isSkillZip(chosen.name);
+        if (!chosen || !zip && (!isRuleFile(chosen.name) || chosen.size > ruleFileLimit)) {
           output.textContent = chosen && isRuleFile(chosen.name) ? t('Choose a smaller rules file.', 'Wähle eine kleinere Regeldatei.')
-            : t('Choose a supported rules file up to 24 KiB.', 'Wähle eine passende Regeldatei bis 24 KiB.');
+            : t('Choose a supported rules file up to 24 KiB, or a skill zip.', 'Wähle eine passende Regeldatei bis 24 KiB oder eine Skill-ZIP.');
           return;
         }
         inspect.disabled = true;
         try {
-          const result = await ownerCall({ action: 'working-rules-preview', name: chosen.name, text: await chosen.text(), project: project.read() });
-          if (shell.open && view.report(result, output)) review(result.value as WorkingImportReview);
+          const skills = zip ? await skillZipRules(chosen, view.language) : undefined;
+          if (skills && 'error' in skills) { output.textContent = skills.error; return; }
+          const result = await ownerCall({ action: 'working-rules-preview', name: skills ? 'SKILL.md' : chosen.name,
+            text: skills ? skills.text : await chosen.text(), project: project.read() });
+          if (!shell.open || !view.report(result, output)) return;
+          review(result.value as WorkingImportReview);
+          if (skills?.left.length) host.prepend(element('p', skillsLeftOut(skills.left, view.language), 'secondary'));
         } catch { output.textContent = t('This file could not be read.', 'Diese Datei ließ sich nicht lesen.'); }
         finally { inspect.disabled = false; }
       }, true);

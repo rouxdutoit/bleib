@@ -173,7 +173,7 @@ async function appCommand(owner, locale, id, prefix) {
     if (app !== 'claude-desktop') {
       const learning = sheet.getByRole('checkbox', { name: de ? 'Wiederholte Arbeitsregeln erkennen' : 'Notice repeated working rules' });
       assert.equal(await learning.isChecked(), false);
-      assert.equal(await sheet.getByRole('checkbox', { name: de ? 'Alltagsregeln in der lokalen Datei aktuell halten' : 'Keep everyday rules current in the local file' }).isChecked(), true);
+      assert.equal(await sheet.getByRole('checkbox', { name: de ? 'Alltagsregeln in der lokalen Datei und im Skill aktuell halten' : 'Keep everyday rules current in the local file and skill' }).isChecked(), true);
       await learning.check();
       assert.match(await sheet.locator('[data-copy-command]').textContent(), / --learn-rules$/u);
       await learning.uncheck();

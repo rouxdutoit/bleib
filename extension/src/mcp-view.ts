@@ -10,7 +10,7 @@ import { ownerCall } from './owner-transport';
 import { bleibCard, cardPills } from './ui/bleib-card';
 import { actions, button, element } from './ui/elements';
 import { alert, field, input, symbolPill } from './ui/forms';
-import { listRows, notification, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { groupFooter, listRows, navigationRow, notification, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import type { VaultStatus } from './vault-onboarding';
 import { ruleOfferKey, workingRuleAsk, type RuleOffer } from './working-rule-ask';
 
@@ -69,6 +69,34 @@ export function appAskAction(view: OwnerView, vault?: VaultStatus) {
 
 type PairedApp = { id: string; name: string; mcp: boolean; mcpRuleHook?: boolean; mcpFileSync?: boolean };
 
+// Skills 2: the bleib-rules skill follows the same automatic-file-updates choice as the rules file, so each connected
+// coding app shows where its skill lives and opens the app's sheet to change it. Cursor has no skill folder.
+const skillFolders: Partial<Record<McpClient, string>> = {
+  'claude-code': '~/.claude/skills/bleib-rules', codex: '~/.agents/skills/bleib-rules', gemini: '~/.agents/skills/bleib-rules',
+};
+
+function skillRows(view: OwnerView, paired: PairedApp[]) {
+  const de = view.language === 'de';
+  const rows = listRows();
+  for (const [client, folder] of Object.entries(skillFolders) as [McpClient, string][]) {
+    const name = mcpClients[client];
+    const app = paired.find(item => item.mcp && item.name === name);
+    if (!app) continue;
+    const value = app.mcpFileSync ? (de ? 'Wird aktuell gehalten' : 'Kept up to date') : (de ? 'Aus' : 'Off');
+    const row = navigationRow(textPair(name, folder), providerIcon(name), () => connectApp(view, client, name, app), value);
+    row.setAttribute('aria-haspopup', 'dialog');
+    row.dataset.skillApp = client;
+    const item = element('li');
+    item.append(row);
+    rows.append(item);
+  }
+  if (!rows.childElementCount) return [];
+  const group = rowList('Skills', rows);
+  group.append(groupFooter(de ? 'Die App liest deine Alltagsregeln auch als Skill. Er folgt der Wahl für die lokale Datei.'
+    : 'The app also reads your everyday rules as a skill. It follows your choice for the local file.'));
+  return [group];
+}
+
 export async function connectApps(view: OwnerView, paired: PairedApp[]) {
   const de = view.language === 'de';
   const rows = listRows();
@@ -113,7 +141,7 @@ export async function connectApps(view: OwnerView, paired: PairedApp[]) {
       chrome.storage.onChanged.removeListener(listener);
     }, { once: true });
   }
-  return group;
+  return [group, ...skillRows(view, paired)];
 }
 
 function connectApp(view: OwnerView, client: McpClient, name: string, paired?: PairedApp) {
@@ -192,7 +220,7 @@ function connectApp(view: OwnerView, client: McpClient, name: string, paired?: P
       body: [...(coding ? [field(de ? 'Wiederholte Arbeitsregeln erkennen' : 'Notice repeated working rules', learn, 'checkbox'),
         element('p', de ? 'bleib prüft deine Nachrichten auf diesem Gerät. Gespeichert werden nur Regeln, die du bestätigst.' :
           'bleib checks your prompts on this device and saves only the rules you approve.', 'secondary'),
-        field(de ? 'Alltagsregeln in der lokalen Datei aktuell halten' : 'Keep everyday rules current in the local file', sync, 'checkbox'),
+        field(de ? 'Alltagsregeln in der lokalen Datei und im Skill aktuell halten' : 'Keep everyday rules current in the local file and skill', sync, 'checkbox'),
         element('p', de ? 'Die App kann diese Kopie auch lesen, wenn dein bleib gesperrt ist.' :
           'The app can read this copy while your bleib is locked.', 'secondary')] : []), commandSlot,
         ...(!settings ? [element('p', de ? 'Füge den Code aus dem Terminal hier ein.' : 'Paste the code from your terminal here.'), codeField] : []), output],

@@ -975,7 +975,9 @@ test('download matching requires completed provider-specific names, verified ori
 
 test('owner UI and background bundles stay within their byte budgets', async () => {
   for (const browser of ['chrome', 'firefox']) {
-    for (const [file, maximum] of [['owner.js', 400 * 1024], ['background.js', 900 * 1024]]) {
+    // The owner window grew by about 22 KB for the lessons and skills screens (readable export, suggestions, setup check,
+    // What's New, skills); their YAML and zip readers stay in the worker.
+    for (const [file, maximum] of [['owner.js', 440 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }
