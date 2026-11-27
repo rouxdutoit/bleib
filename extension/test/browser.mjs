@@ -970,7 +970,9 @@ async function importExport(t, locale, site, width, color, opener) {
   await modal.getByRole('button', { name: strings.find, exact: true }).click();
   await modal.getByRole('heading', { name: t.guide(providerNames[site]) }).waitFor();
   assert.equal(await modal.locator('.import-summary').count(), 1);
-  await modal.getByRole('button', { name: de ? 'Schließen' : 'Close', exact: true }).waitFor();
+  // The import is done, so the sheet's footer keeps one Done (blueprint 15).
+  await modal.getByRole('button', { name: de ? 'Fertig' : 'Done', exact: true }).waitFor();
+  assert.deepEqual(await modal.locator('.sheet-actions > button').allTextContents(), [de ? 'Fertig' : 'Done']);
   for (const appearance of ['light', 'dark']) {
     await screenshot(page, locale, appearance, 'import-' + site, 'dialog > .card');
     if (site === 'chatgpt') await screenshot(page, locale, appearance, 'import-summary', 'dialog > .card');
@@ -1288,7 +1290,7 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   assert.ok((await approval.locator('pre:visible').textContent()).includes(original.replace(/\.$/u, '')));
   await disclosure.press('Enter');
   await disclosure.press('Enter');
-  assert.equal(await approval.locator('.card > .owner-icon').getAttribute('data-symbol'), 'favorite');
+  assert.equal(await approval.locator('.sheet-header > .owner-icon').getAttribute('data-symbol'), 'favorite');
   assert.equal(await approval.getByRole('button', { name: t.owner.auto, exact: true }).count(), 0);
   await photo('sharing');
   const heart = approval.locator('.owner-icon[data-symbol="favorite"]');

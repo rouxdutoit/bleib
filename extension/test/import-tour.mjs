@@ -502,7 +502,7 @@ async function exportsGuide(page, locale, site) {
   if (await save.isVisible()) await save.click();
   await byName(sheet, t('Saved', 'Gespeichert')).or(already).first().waitFor();
   await capture(page, locale, 'ap-export-imported-' + site);
-  await byName(sheet, t('Close', 'Schließen')).click();
+  await byName(sheet.locator('.sheet-actions'), t('Done', 'Fertig')).click();
   await settings.close();
   flows++;
 }

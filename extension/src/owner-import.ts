@@ -40,6 +40,8 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
       ? view.language === 'de' ? 'Du kannst die Datei auch hierher ziehen.' : 'You can also drop the file here.'
       : undefined);
     const finish = element('div', '', 'stack');
+    // Once the file is in, the footer keeps one Done, as a finished sheet does (blueprint 15).
+    const finished = () => shell.querySelector('.sheet-actions')?.replaceChildren(button(view.language === 'de' ? 'Fertig' : 'Done', () => shell.close(), true));
     const refresh = () => {
       const steps = exportSteps(site(), view);
       instructions.replaceChildren(...(guided ? steps.slice(0, 1) : steps));
@@ -73,8 +75,9 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
               return { state: 'cancelled' };
             }
             if (!shell.open || !shell.isConnected) return { state: 'cancelled' };
-            form.hidden = importFile.hidden = true;
+            form.hidden = true;
             file.clear();
+            finished();
             await showGuidedReview(view, finish, providers[parsed.site].name, parsed.facts.map(item => item.content), {
               groups: parsed.facts.map(item => item.group),
               saved() { if (guided) void ownerMessage({ action: 'tour-export-dismiss', site: parsed.site }); },
@@ -119,8 +122,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
       });
       confirmation.append(notice);
       form.hidden = true;
-      // The task is done: the footer keeps one Done, as a finished sheet does (blueprint 15).
-      shell.querySelector('.sheet-actions')?.replaceChildren(button(view.language === 'de' ? 'Fertig' : 'Done', () => shell.close(), true));
+      finished();
       finish.append(confirmation, review, memoryGuide(site(), 'unknown', true, view.language, desktop
         ? async () => { view.report(await ownerMessage({ action: 'memory-settings', site: site() })); } : undefined));
       notice.focus();

@@ -1219,7 +1219,9 @@ dialog > .card > .sheet-actions { flex: none; }
 :is(.owner, .popup) dialog.alert-panel { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--alert-compact-width)); }
 :is(.owner, .popup) dialog.alert-panel.alert-wide { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--alert-width)); }
 :is(.owner, .popup) dialog.alert-panel > .card { padding: var(--space-5); }
-.alert-panel .sheet-header { justify-items: center; text-align: center; }
+.alert-panel .sheet-header, .alert-panel:not(.alert-wide) .sheet-body { justify-items: center; text-align: center; }
+/* With fields or a consent record in its body, an alert reads from the leading edge throughout. */
+.alert-panel.alert-wide .sheet-header { justify-items: start; text-align: start; }
 .alert-panel .alert-glyph { inline-size: var(--alert-glyph); block-size: var(--alert-glyph); color: var(--ink); }
 .alert-panel .sheet-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
 .alert-text { display: grid; gap: var(--space-1); }
