@@ -280,6 +280,9 @@
   --preserved-height: 0;
   --chevron-size: .45rem;
   --chevron-optical-inset: calc(var(--button-icon-size) / 4);
+  /* chevron.up.chevron.down (icons.ts popUpChevrons): its ink leaves 7.5 of 24 units empty at each side. */
+  --pop-up-chevron-inset: calc(var(--button-icon-size) * 7.5 / 24);
+  --pop-up-chevron-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a0a0a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 9 12 4.5 16.5 9M7.5 15 12 19.5 16.5 15'/%3E%3C/svg%3E");
   --dimmed-opacity: .64;
   /* Approved .btn, .btn-primary and .btn-secondary in site/src/styles/global.css. */
   --button-radius: var(--capsule);
@@ -399,6 +402,7 @@
     --selection-fill: var(--bleib);
     --sidebar-glyph: var(--bleib);
     --focus: #f6e79a;
+    --pop-up-chevron-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f5f1e6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 9 12 4.5 16.5 9M7.5 15 12 19.5 16.5 15'/%3E%3C/svg%3E");
     --health: #ff375f;
     --danger: #ff9b9e;
     --backdrop: rgb(0 0 0 / .57);
@@ -499,13 +503,13 @@ button:disabled { cursor: default; }
 button[aria-busy="true"]:not(.done) { cursor: wait; }
 button:disabled, button[aria-busy="true"]:not(.done) { opacity: var(--dimmed-opacity); }
 @media (hover: hover) {
-  :is(button, .action):where(:not(.owner-cell, .nav-item, .menu-item, .close, .category-pill, :disabled, .done)):is(:hover, [data-state=hover]) {
+  :is(button, .action):where(:not(.owner-cell, .nav-item, .menu-item, .close, .category-pill, .pop-up-face, :disabled, .done)):is(:hover, [data-state=hover]) {
     background-color: var(--button-secondary-hover);
   }
   :is(button, .action).primary:not(:disabled, .done):is(:hover, [data-state=hover]) { background-color: var(--button-primary-hover); }
   :is(button, .action).plain:not(:disabled, .done):is(:hover, [data-state=hover]) { background-color: var(--button-plain-hover); }
 }
-:is(button, .action):is(:active, [data-state=pressed]):not(:disabled, .done, .category-pill) { opacity: var(--button-pressed-opacity); }
+:is(button, .action):is(:active, [data-state=pressed]):not(:disabled, .done, .category-pill, .pop-up-face) { opacity: var(--button-pressed-opacity); }
 
 /* Inline alignment follows each font's baseline, cap height and x-height. */
 .button-icon {
@@ -853,7 +857,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 
 label { font: var(--type-subhead); letter-spacing: var(--track-subhead); font-weight: var(--weight-semibold); }
 label > span { display: block; margin-block-end: var(--space-2); }
-input:not([type=checkbox], [type=radio]), select, textarea, pre {
+input:not([type=checkbox], [type=radio]), textarea, pre {
   color: var(--label);
   background: var(--cell);
   border: var(--rule) solid var(--owner-border);
@@ -1447,6 +1451,35 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   background: var(--fill);
   backdrop-filter: none;
 }
+/* macOS 27 pop-up button: the current value on the quiet fill, no edge, and chevron.up.chevron.down centred on the
+   control at the trailing edge, set in so its ink sits as far from that edge as the title from the leading one. */
+.pop-up .button-line { display: inline-flex; align-items: center; }
+.pop-up .pop-up-chevrons { flex: none; vertical-align: middle; }
+select {
+  appearance: none;
+  /* As wide as its longest choice, as NSPopUpButton is, never stretched by a grid or a column. */
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  min-block-size: var(--form-popup-height);
+  padding-block: 0;
+  padding-inline: var(--form-popup-inset) calc(var(--form-popup-inset) - var(--pop-up-chevron-inset) + var(--button-icon-size) + var(--button-gap));
+  border: 0;
+  border-radius: var(--button-radius);
+  color: var(--btn2-ink);
+  background: var(--pop-up-chevron-image) no-repeat right calc(var(--form-popup-inset) - var(--pop-up-chevron-inset)) center / var(--button-icon-size) var(--button-icon-size), var(--fill);
+  font: var(--type-control);
+  font-feature-settings: var(--button-font-features);
+  letter-spacing: var(--track-control);
+  cursor: pointer;
+  transition: background-color var(--button-colour-time) var(--ease);
+}
+select:dir(rtl) { background-position: left calc(var(--form-popup-inset) - var(--pop-up-chevron-inset)) center, 0 0; }
+select:disabled { opacity: var(--dimmed-opacity); cursor: default; }
+select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-pressed-opacity); }
+@media (hover: hover) {
+  :is(select, .menu-trigger.form-popup):not(:disabled):is(:hover, [data-state=hover]) { background-color: var(--fill-hover); }
+}
+.pop-up-face, .pop-up-title > .pop-up-sizer { display: none; }
 .menu-items {
   inline-size: max-content;
   min-inline-size: min(var(--menu-trigger-width, var(--menu-width)), calc(100vw - 2 * var(--space-3)));
@@ -1579,8 +1612,24 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   background: var(--selection-fill); color: var(--selection-ink); box-shadow: none;
 }
 
+/* A customizable select draws its own face (forms.ts select): the title as wide as the longest choice, and the chevrons.
+   Its menu is the macOS menu that menu.ts draws: the same panel, rows and highlight. */
 @supports (appearance: base-select) {
   select, ::picker(select) { appearance: base-select; }
+  select:has(> .pop-up-face) { display: inline-flex; padding: 0; background: var(--fill); }
+  select:has(> .pop-up-face)::picker-icon { display: none; }
+  select > .pop-up-face {
+    display: flex; align-items: center; gap: var(--button-gap);
+    inline-size: 100%; min-block-size: var(--form-popup-height);
+    padding-block: 0;
+    padding-inline: var(--form-popup-inset) calc(var(--form-popup-inset) - var(--pop-up-chevron-inset));
+    border-radius: inherit;
+    color: inherit; background: transparent; backdrop-filter: none;
+    font: inherit; letter-spacing: inherit;
+  }
+  .pop-up-title { display: grid; flex: auto; justify-items: start; min-inline-size: 0; }
+  .pop-up-title > * { grid-area: 1 / 1; max-inline-size: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .pop-up-title > .pop-up-sizer { display: block; visibility: hidden; }
   ::picker(select) {
     border: var(--rule) solid var(--glass-edge);
     padding: var(--menu-inset);
@@ -1591,10 +1640,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   }
   select option {
     min-block-size: var(--menu-item-height);
-    padding: var(--space-1) var(--menu-item-inset);
+    padding: 0 var(--menu-item-inset);
     border-radius: var(--radius-menu-item);
+    font: var(--type-body);
+    letter-spacing: var(--track-body);
   }
-  select option:is(:hover, :focus-visible) { background: var(--tray); }
+  select option:is(:hover, :focus-visible) { background: var(--selection-fill); color: var(--selection-ink); outline: none; }
 }
 progress { max-inline-size: 100%; accent-color: var(--btn); }
 :where(.empty-state, .notification) { display: grid; gap: var(--action-gap); }
@@ -2028,6 +2079,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 /* Pop-ups: the chevron's drawing leaves a quarter of its box empty, so the trailing inset gives that back. */
 .menu-trigger { padding-inline-end: calc(var(--control-inline-inset) - var(--chevron-optical-inset)); }
 .menu-trigger.form-popup { padding-inline: var(--form-popup-inset) calc(var(--form-popup-inset) - var(--chevron-optical-inset)); }
+.menu-trigger.pop-up { padding-inline: var(--form-popup-inset) calc(var(--form-popup-inset) - var(--pop-up-chevron-inset)); }
 :is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions) > .menu-anchor > .menu-trigger {
   padding-inline-end: calc(var(--button-inline-inset) - var(--chevron-optical-inset));
 }

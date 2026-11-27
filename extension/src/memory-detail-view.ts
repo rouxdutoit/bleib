@@ -88,7 +88,7 @@ function sharingPanel(view: OwnerView, entry: MemoryDetail, update: Updated) {
       label: label(choice), checked: ai.choice === choice, disabled: choice === 'always' && !ai.allowed,
       run: () => changeSharing(view, entry, ai.id, choice, update),
     }));
-    const picker = menuButton(label(ai.choice), options, ai.name + ', ' + label(ai.choice), 'form');
+    const picker = menuButton(label(ai.choice), options, ai.name + ', ' + label(ai.choice), 'popup');
     return [textPair(ai.name), picker.root];
   }));
 }

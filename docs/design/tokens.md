@@ -248,6 +248,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--preserved-height` | `0` |
 | `--chevron-size` | `.45rem` |
 | `--chevron-optical-inset` | `calc(var(--button-icon-size) / 4)` |
+| `--pop-up-chevron-inset` | `calc(var(--button-icon-size) * 7.5 / 24)` |
+| `--pop-up-chevron-image` | `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a0a0a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 9 12 4.5 16.5 9M7.5 15 12 19.5 16.5 15'/%3E%3C/svg%3E")`, `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f5f1e6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 9 12 4.5 16.5 9M7.5 15 12 19.5 16.5 15'/%3E%3C/svg%3E")` |
 | `--dimmed-opacity` | `.64` |
 | `--button-radius` | `var(--capsule)` |
 | `--button-height` | `var(--target-capsule)` |

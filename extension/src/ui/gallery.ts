@@ -153,7 +153,8 @@ function formStates() {
     spec(search.root, measure(() => search.control, '--memory-search-height', 'height', height)),
     spec(regular, measure(() => regular.querySelector('.switch-track'), '--switch-regular-width', 'width', width)),
     spec(mini, measure(() => mini.querySelector('.switch-track'), '--switch-mini-width', 'width', width)),
-    spec(field(text('Language', 'Sprache'), selectField), measure(() => selectField, '--target', 'height', height)),
+    spec(field(text('Language', 'Sprache'), selectField), measure(() => selectField, '--form-popup-height', 'height', height),
+      measure(() => selectField.querySelector('.pop-up-chevrons'), '--button-icon-size', 'width', text('Chevrons', 'Winkel'))),
     field(text('Private', 'Privat'), input('', 'checkbox')),
     field(text('Always private', 'Immer privat'), disabledToggle),
     field(text('Show receipts', 'Belege anzeigen'), input('', 'checkbox'), 'checkbox'),
@@ -478,12 +479,21 @@ function setupState() {
 function stateGrid() {
   const states = [['default', text('Default', 'Standard')], ['hover', text('Hover', 'Zeiger darüber')], ['pressed', text('Pressed', 'Gedrückt')],
     ['focus', text('Focus', 'Fokus')], ['disabled', text('Disabled', 'Deaktiviert')]] as const;
-  const kinds: [string, () => [HTMLElement, HTMLButtonElement | HTMLInputElement]][] = [
+  const kinds: [string, () => [HTMLElement, HTMLButtonElement | HTMLInputElement | HTMLSelectElement]][] = [
     [text('Secondary', 'Sekundär'), () => { const control = button(text('Options', 'Optionen'), () => {}); return [control, control]; }],
     [text('Primary', 'Primär'), () => { const control = button(text('Continue', 'Fortfahren'), () => {}, true); return [control, control]; }],
     [text('Plain', 'Schlicht'), () => { const control = button(text('Cancel', 'Abbrechen'), () => {}); control.classList.add('plain'); return [control, control]; }],
     [text('Pop-up', 'Aufklappmenü'), () => {
-      const menu = menuButton(text('Name', 'Name'), [{ label: text('Name', 'Name'), checked: true, run() {} }], text('Sort by', 'Sortieren nach'), 'form');
+      const menu = menuButton(text('Name', 'Name'), [{ label: text('Name', 'Name'), checked: true, run() {} }], text('Sort by', 'Sortieren nach'), 'popup');
+      return [menu.root, menu.trigger];
+    }],
+    [text('Pop-up (select)', 'Aufklappmenü (Auswahl)'), () => {
+      const control = select([['en', 'English'], ['de', 'Deutsch']], 'en');
+      control.setAttribute('aria-label', text('Language', 'Sprache'));
+      return [control, control];
+    }],
+    [text('Pull-down', 'Ausklappmenü'), () => {
+      const menu = menuButton(text('View', 'Ansicht'), [{ label: text('Name', 'Name'), checked: true, run() {} }], text('Sort and view', 'Sortierung und Ansicht'), 'form');
       return [menu.root, menu.trigger];
     }],
     [text('Pill', 'Pill'), () => { const control = categoryPill(text('Food', 'Essen'), 5, false, () => {}, 'restaurant'); return [control, control]; }],
@@ -525,9 +535,12 @@ function variantStates() {
   const ask = chatAsk(text('Add to your message?', 'Zu deiner Nachricht hinzufügen?'), undefined, () => {});
   ask.info.append(cardPills(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')));
   ask.addAction(askButton(text('Add', 'Hinzufügen'), () => {}, true));
+  const rtlSelect = select([['system', text('System Language', 'Systemsprache')], ['en', 'English'], ['de', 'Deutsch']], 'system');
+  rtlSelect.setAttribute('aria-label', text('Language', 'Sprache'));
   rtl.append(heading(text('Right to Left', 'Rechts nach links')), actions(button(text('Cancel', 'Abbrechen'), () => {}), button(text('Continue', 'Fortfahren'), () => {}, true)),
     searchField(text('Search memories', 'Erinnerungen suchen')).root, rowList(text('Memories', 'Erinnerungen'), rtlRows), ask.row,
-    radioGroup(text('Show', 'Anzeigen'), 'rtl-show', [['all', text('All', 'Alle')], ['private', text('Private', 'Privat')]], true));
+    radioGroup(text('Show', 'Anzeigen'), 'rtl-show', [['all', text('All', 'Alle')], ['private', text('Private', 'Privat')]], true),
+    actions(rtlSelect, menuButton(text('Name', 'Name'), [{ label: text('Name', 'Name'), checked: true, run() {} }], text('Sort by', 'Sortieren nach'), 'popup').root));
 
   const long = element('div', '', 'gallery-variant');
   long.lang = 'de';
@@ -543,7 +556,9 @@ function variantStates() {
   germanAsk.addAction(askButton('Hinzufügen', () => {}, true));
   const footer = actions(button('Wiederherstellungspaket auswählen …', () => {}), button('Automatische Sicherung einschalten', () => {}, true));
   footer.classList.add('footer-actions');
-  long.append(heading('Lange deutsche Bezeichnungen'), footer, shelf.root,
+  const germanSelect = select([['local', 'Nur auf diesem Gerät'], ['provider', 'Bei einem Anbieter gehostet']], 'provider');
+  germanSelect.setAttribute('aria-label', 'Wo bleib arbeitet');
+  long.append(heading('Lange deutsche Bezeichnungen'), footer, shelf.root, germanSelect,
     switchField('Automatische Sicherung auf allen Geräten', longToggle), germanAsk.row,
     emptyState('Keine passenden Erinnerungen gefunden.'));
   return [rtl, long];

@@ -294,6 +294,16 @@ export function downChevron() {
   return image;
 }
 
+// SF Symbols' chevron.up.chevron.down: a pop-up button's indicator. Symmetric about its box's centre, so it sits on the
+// control's centre line; its ink spans 7.5–16.5 of 24, which `--pop-up-chevron-inset` gives back at the trailing edge.
+// design.css draws the same path for a select in a browser that cannot hold this SVG.
+export const popUpChevronPath = 'M7.5 9 12 4.5 16.5 9M7.5 15 12 19.5 16.5 15';
+export function popUpChevrons() {
+  const { image } = svg('0 0 24 24', popUpChevronPath);
+  image.classList.add('button-stroke', 'pop-up-chevrons');
+  return image;
+}
+
 // A shelf's scroll chevron: drawn centred in its box, pointing to the physical side it reveals.
 export function sideChevron(side: 'left' | 'right') {
   const { image } = svg('0 0 24 24', side === 'left' ? 'M14.5 6 8.5 12 14.5 18' : 'M9.5 6 15.5 12 9.5 18');

@@ -1257,3 +1257,18 @@ test('the import checklist keeps its progress in storage until it is finished or
   checklist.clearChecklist(store);
   assert.equal(checklist.readChecklist(store, sites), undefined, 'Done or Skip ends it');
 });
+
+test('every pop-up draws the same chevron.up.chevron.down', async () => {
+  const { popUpChevronPath } = await ts('ui/icons');
+  const css = await readFile(new URL('../src/ui/design.css', import.meta.url), 'utf8');
+  const images = [...css.matchAll(/--pop-up-chevron-image: url\("data:image\/svg\+xml,(.*?)"\);/gu)].map(([, data]) => decodeURIComponent(data));
+  assert.equal(images.length, 2, 'a light and a dark select fallback');
+  for (const image of images) assert.ok(image.includes(`d='${popUpChevronPath}'`), 'the select fallback draws the menu pop-up\'s path');
+  // The path is symmetric about the box's centre, so it sits on a control's centre line; its ink leaves the inset token's 7.5 units.
+  const points = popUpChevronPath.match(/[\d.]+ [\d.]+/gu).map(pair => pair.split(' ').map(Number));
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  assert.equal(Math.min(...ys) + Math.max(...ys), 24);
+  assert.deepEqual([Math.min(...xs), 24 - Math.max(...xs)], [7.5, 7.5]);
+  assert.match(css, /--pop-up-chevron-inset: calc\(var\(--button-icon-size\) \* 7\.5 \/ 24\);/u);
+});

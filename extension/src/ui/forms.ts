@@ -1,4 +1,4 @@
-import { closeGlyph, materialSymbol, type SymbolName } from './icons';
+import { closeGlyph, materialSymbol, popUpChevrons, type SymbolName } from './icons';
 import { ownerIcon } from './layout';
 import { button, element, iconButton } from './elements';
 
@@ -65,8 +65,22 @@ export function password() {
   return control;
 }
 
+// macOS's pop-up button over a native select, so the system keeps its keys, type-ahead and form value. Where the
+// browser draws a customizable select, the face shows the current value and the same up/down chevrons as
+// menuButton's pop-ups, and it is as wide as the longest choice, as NSPopUpButton is, so choosing never moves the row.
+// Any other browser ignores the face and draws its own select with the chevrons from design.css.
 export function select(choices: [string, string][], value: string) {
-  const control = element('select');
+  const control = element('select', '', 'pop-up');
+  const face = element('button', '', 'pop-up-face');
+  face.dataset.ui = 'pop-up';
+  const title = element('span', '', 'pop-up-title');
+  const sizers = choices.map(([, label]) => element('span', label, 'pop-up-sizer'));
+  for (const sizer of sizers) sizer.setAttribute('aria-hidden', 'true');
+  title.append(document.createElement('selectedcontent'), ...sizers);
+  const chevrons = popUpChevrons();
+  chevrons.classList.add('button-icon');
+  face.append(title, chevrons);
+  control.append(face);
   for (const [key, label] of choices) {
     const option = element('option', label);
     option.value = key;

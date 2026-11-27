@@ -36,10 +36,19 @@ export function geometryIssues(root = document) {
     return rect;
   };
   const centre = (a, b) => (a + b) / 2;
+  const resolve = (node, property, value) => {
+    const probe = document.createElement('span');
+    probe.style.cssText = `position:absolute;visibility:hidden;${property}:${value}`;
+    node.append(probe);
+    const result = getComputedStyle(probe)[property === 'background-color' ? 'backgroundColor' : property === 'color' ? 'color' : 'width'];
+    probe.remove();
+    return result;
+  };
+  const edges = style => ['Top', 'Right', 'Bottom', 'Left'].some(side => px(style[`border${side}Width`]) > 0 && style[`border${side}Style`] !== 'none');
 
   // Controls: symmetric padding, label or symbol centred in the control.
   const controls = all('button, .action, .pill, .chip, .menu-trigger, .segmented .filter-pill span, .nav-item').filter(live)
-    .filter(node => !node.matches('.owner-cell, .memory-choice, .menu-item, .category-pill, .notice-x, .composer-send, .split-back'));
+    .filter(node => !node.matches('.owner-cell, .memory-choice, .menu-item, .category-pill, .notice-x, .composer-send, .split-back, .pop-up-face'));
   for (const control of controls) {
     const style = getComputedStyle(control);
     // Pills and pop-ups balance their ink optically, which the inset checks below measure instead.
@@ -78,6 +87,41 @@ export function geometryIssues(root = document) {
       const dx = centre(text.left, text.right) - centre(inner.left, inner.right);
       if (Math.abs(dx) > tolerance) issues.push(`${name(control)}: label is ${dx.toFixed(2)} px off the horizontal centre`);
     }
+  }
+
+  // Pop-up buttons (macOS 27): a menu pop-up or a select. The title and chevron.up.chevron.down (never a ▼) sit on the
+  // control's centre line to ±0.5 px, the chevrons' ink sits as far from the trailing edge as the title from the leading
+  // one, and the control is the quiet fill with no edge. A pull-down keeps its single down chevron.
+  for (const control of all('.menu-trigger.form-popup, select').filter(live)) {
+    const outer = box(control);
+    const select = control.matches('select');
+    const face = select ? control.querySelector(':scope > .pop-up-face') : control;
+    const glyphs = face && live(face) ? [...face.querySelectorAll('svg')].filter(live) : [];
+    const pull = !select && !control.matches('.pop-up');
+    if (select && CSS.supports('appearance', 'base-select') && getComputedStyle(control, '::picker-icon').display !== 'none')
+      issues.push(`${name(control)}: the pop-up select draws the browser's ▼`);
+    if (!face || !live(face)) continue;
+    if (glyphs.length !== 1 || glyphs[0].matches('.pop-up-chevrons') === pull) {
+      issues.push(`${name(control)}: a ${pull ? 'pull-down needs one down chevron' : 'pop-up needs chevron.up.chevron.down'}`);
+      continue;
+    }
+    const style = getComputedStyle(control);
+    if (edges(style) || style.boxShadow !== 'none') issues.push(`${name(control)}: the pop-up draws an edge`);
+    const fills = ['var(--fill)', 'var(--fill-hover)', 'var(--fill-pressed)'].map(value => resolve(control.parentElement, 'background-color', value));
+    if (!fills.includes(style.backgroundColor)) issues.push(`${name(control)}: the pop-up is not on the quiet fill`);
+    const title = textBox(select ? control.querySelector('selectedcontent') ?? face : face);
+    const ink = box(glyphs[0].querySelector('path'));
+    if (!title) continue;
+    for (const [part, rect] of pull ? [['title', title]] : [['title', title], ['chevron', ink]]) {
+      const dy = centre(rect.top, rect.bottom) - centre(outer.top, outer.bottom);
+      if (Math.abs(dy) > tolerance) issues.push(`${name(control)}: the pop-up ${part} is ${dy.toFixed(2)} px off the vertical centre`);
+    }
+    // A pull-down's chevron sits on the title's x-height; the checks on every control above measure it.
+    if (pull) continue;
+    const rtl = style.direction === 'rtl';
+    const lead = rtl ? outer.right - title.right : title.left - outer.left;
+    const trail = rtl ? ink.left - outer.left : outer.right - ink.right;
+    if (Math.abs(lead - trail) > tolerance) issues.push(`${name(control)}: pop-up title inset ${lead.toFixed(2)} px against chevron inset ${trail.toFixed(2)} px`);
   }
 
   // Every × on a card, ask or tip (the site's 18 px circle): a geometric cross whose ink is centred in its circle, and a
@@ -230,15 +274,6 @@ export function geometryIssues(root = document) {
     if (item.querySelector('svg, img')) issues.push(`${name(item)}: a menu command shows a symbol`);
   }
   // Toolbar search (macOS 27) and counted pills: a fill and no edge, no ring but the keyboard's, the glyph centred.
-  const resolve = (node, property, value) => {
-    const probe = document.createElement('span');
-    probe.style.cssText = `position:absolute;visibility:hidden;${property}:${value}`;
-    node.append(probe);
-    const result = getComputedStyle(probe)[property === 'background-color' ? 'backgroundColor' : property === 'color' ? 'color' : 'width'];
-    probe.remove();
-    return result;
-  };
-  const edges = style => ['Top', 'Right', 'Bottom', 'Left'].some(side => px(style[`border${side}Width`]) > 0 && style[`border${side}Style`] !== 'none');
   const ringed = node => {
     const style = getComputedStyle(node);
     return style.outlineStyle !== 'none' && px(style.outlineWidth) > 0;

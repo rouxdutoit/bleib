@@ -103,7 +103,7 @@ function localePicker(view: OwnerView) {
       await view.reload();
       app.querySelector<HTMLElement>('.language-menu .menu-trigger')?.focus();
     },
-  })), view.copy.language + ', ' + currentLabel, 'form');
+  })), view.copy.language + ', ' + currentLabel, 'popup');
   picker.root.classList.add('language-menu');
   return picker.root;
 }

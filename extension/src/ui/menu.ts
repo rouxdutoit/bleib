@@ -1,5 +1,5 @@
 import { button, buttonIconLabel, element } from './elements';
-import { downChevron, materialSymbol, plusGlyph } from './icons';
+import { downChevron, materialSymbol, plusGlyph, popUpChevrons } from './icons';
 import { duration } from './position';
 import { anchoredPopover } from './popover';
 
@@ -55,7 +55,9 @@ function menuItem(entry: Entry, dismiss: () => void, sub: (items: Entry[]) => vo
 }
 
 // `more` is the 24 px "…" accessory (AppKit's action button); `add` is the 28 px + in a composer's leading slot.
-export function menuButton(label: string, entries: Entry[], accessibleName = label, variant?: 'form' | 'plain' | 'more' | 'add') {
+// `popup` is macOS's pop-up button: its title is the current value and it ends in the up/down chevrons, as a native
+// select does (forms.ts). `form` is a pull-down on the same fill: an action name such as View and one down chevron.
+export function menuButton(label: string, entries: Entry[], accessibleName = label, variant?: 'form' | 'popup' | 'plain' | 'more' | 'add') {
   const root = element('div', '', 'menu-anchor');
   const popover = anchoredPopover('menu-items', 'menu', accessibleName);
   const { panel } = popover;
@@ -68,8 +70,9 @@ export function menuButton(label: string, entries: Entry[], accessibleName = lab
     trigger.dataset.ui = 'icon-button';
     trigger.title = accessibleName;
   } else {
-    if (variant) trigger.classList.add(variant === 'form' ? 'form-popup' : 'plain');
-    buttonIconLabel(trigger, downChevron(), true);
+    if (variant) trigger.classList.add(variant === 'plain' ? 'plain' : 'form-popup');
+    if (variant === 'popup') trigger.classList.add('pop-up');
+    buttonIconLabel(trigger, variant === 'popup' ? popUpChevrons() : downChevron(), true);
   }
   trigger.setAttribute('aria-label', accessibleName);
   trigger.setAttribute('aria-haspopup', 'menu');

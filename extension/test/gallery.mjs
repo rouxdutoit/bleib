@@ -255,6 +255,18 @@ try {
       await drift.evaluate(node => node.remove());
       await page.mouse.move(0, 0);
     }
+    // Every pop-up, a select or a menu pop-up in each state, left to right and right to left: the title and the macOS
+    // up/down chevrons centred, equal insets, the quiet fill and no edge; a pull-down keeps its one down chevron.
+    const popUpIssue = issue => /pop-up|pull-down/u.test(issue);
+    assert.deepEqual((await measuredIssues()).filter(popUpIssue), [], where + 'pop-up buttons');
+    assert.ok(await page.locator('select:has(> .pop-up-face)').count() >= 8 && await page.locator('.menu-trigger.pop-up').count() >= 6);
+    if (colorScheme === 'light' && deviceScaleFactor === 1) {
+      const drift = await page.addStyleTag({ content: '.pop-up-chevrons { translate: 0 1px; } select { border: 1px solid gray; } select::picker-icon { display: block !important; }' });
+      const found = (await measuredIssues()).filter(popUpIssue);
+      assert.ok(found.some(issue => issue.includes('pop-up chevron is')) && found.some(issue => issue.includes('pop-up draws an edge')) &&
+        found.some(issue => issue.includes('browser\'s ▼')), 'the pop-up check catches a low chevron, an edge and the ▼');
+      await drift.evaluate(node => node.remove());
+    }
     assert.ok(measured >= 4, `measured ${measured} × circles`);
     crosses += measured;
     await context.close();

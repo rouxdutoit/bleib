@@ -162,12 +162,12 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
       { label: copy.anyAI, checked: !agent, run: () => { agent = undefined; return refresh(); } },
       ...(sources.value as [string, string][]).map(([id, name]) => ({ label: name, checked: id === agent,
         run: () => { agent = id; return refresh(); } })),
-    ], copy.who + ' · ' + (selected ?? copy.anyAI), 'form');
+    ], copy.who + ' · ' + (selected ?? copy.anyAI), 'popup');
     const byKind = menuButton(kind ? kindLabel(view, kind) : copy.anyKind, [
       { label: copy.anyKind, checked: !kind, run: () => { kind = undefined; return refresh(); } },
       ...kinds.map(value => ({ label: kindLabel(view, value), checked: kind === value,
         run: () => { kind = value; return refresh(); } })),
-    ], copy.kind + ' · ' + (kind ? kindLabel(view, kind) : copy.anyKind), 'form');
+    ], copy.kind + ' · ' + (kind ? kindLabel(view, kind) : copy.anyKind), 'popup');
     switchers.replaceChildren(byAI.root, byKind.root);
   }
 

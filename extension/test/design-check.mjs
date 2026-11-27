@@ -153,6 +153,17 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         }
         return;
       }
+      // A select's pop-up face fills its select, which carries the fill and the corner; geometry.mjs measures its title,
+      // chevrons and insets against the select, as it does a menu pop-up.
+      if (control.matches('.pop-up-face')) {
+        const select = control.parentElement;
+        const icon = control.querySelector(':scope > svg.pop-up-chevrons.button-icon')?.getBoundingClientRect();
+        if (!select.matches('select') || control.offsetHeight !== select.clientHeight || control.offsetWidth !== select.clientWidth ||
+            !icon || Math.abs(icon.width - pixels('compact-glyph')) > 0.01 || style.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+          found(control, 'a select pop-up face must fill its select and end in the 14 px chevrons');
+        }
+        return;
+      }
       // macOS 27 sidebars: regular rows and the heavier weight only on the selected row.
       // On yellow, Add and Replace are the site's Add at weight 600, and a tip's actions are plain text (TipKit).
       const labelWeight = control.matches(':is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current=page], .popup .owner-cell, .chat-ask .primary') ? expected['weight-semibold'] :
@@ -234,6 +245,8 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         baseline.style.inlineSize = 'calc((1cap + 1ex) / 4)';
         const opticalCentre = baselineY - baseline.getBoundingClientRect().width;
         baseline.remove();
+        // A pop-up's up/down chevrons centre on the control, as on macOS; geometry.mjs measures them there.
+        if (icon.matches('.pop-up-chevrons')) continue;
         if (Math.abs(box.top + box.height / 2 - opticalCentre) > 0.5) found(control, 'button icon optical centre differs by over 0.5 px');
       }
     };
