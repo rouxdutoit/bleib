@@ -1339,13 +1339,16 @@ async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, origi
   await sized(page, 1280, 'light');
   await healthRow.press('Enter');
   const literal = 'literal <script>window.untrustedExecuted = true</script>';
-  await detail.getByLabel(t.owner.memory, { exact: true }).fill(literal);
+  // Edit is a sheet over the window; Done is its default, so Command-Return saves from the field.
+  const editor = page.locator('dialog.memory-edit-sheet');
+  await editor.getByLabel(t.owner.memory, { exact: true }).fill(literal);
   await photo('edit');
-  await detail.getByRole('button', { name: (await page.locator('html').getAttribute('lang')) === 'de' ? 'Fertig' : 'Done', exact: true }).click();
+  await editor.getByLabel(t.owner.memory, { exact: true }).press('ControlOrMeta+Enter');
+  await editor.waitFor({ state: 'detached' });
   await detail.getByText(literal, { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => window.untrustedExecuted), undefined);
   await detail.getByRole('button', { name: t.owner.edit, exact: true }).click();
-  await detail.getByRole('button', { name: t.owner.delete, exact: true }).click();
+  await editor.getByRole('button', { name: t.owner.delete, exact: true }).click();
   const confirmation = page.locator('dialog.memory-delete');
   await confirmation.waitFor();
   await photo('memory-delete');

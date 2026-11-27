@@ -97,6 +97,9 @@
   --window-width: 78rem;
   --nav-width: 13rem;
   --alert-width: 25rem;
+  /* NSAlert's compact width (about 260 pt, apple-reference §13) for a plain decision; --alert-width when it has fields. */
+  --alert-compact-width: 16.25rem;
+  --alert-glyph: var(--space-8);
   --proof-width: 28rem;
   --setup-height: 25rem;
   --setup-footer-primary: 13rem;
@@ -1195,16 +1198,49 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .status-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .owner .status-banner:empty { display: none; }
 
-.owner dialog {
+:is(.owner, .popup) dialog {
   padding: 0; border: var(--rule) solid var(--owner-border); inline-size: min(calc(100vw - 2 * var(--space-3)), var(--sheet-width)); max-block-size: var(--dialog-max-height);
   border-radius: var(--radius-panel); background: var(--card); color: var(--ink); box-shadow: var(--shadow);
 }
-.owner dialog::backdrop { background: var(--backdrop); }
+:is(.owner, .popup) dialog::backdrop { background: var(--backdrop); }
+/* A window sheet (blueprint 15): fixed header, one scrolling body, fixed footer. The body keeps a focus ring's
+   width of room inside its scroll edge so a ring is never clipped. */
+:is(.owner, .popup) dialog:is(.sheet, .alert-panel) > .card {
+  display: flex; flex-direction: column; gap: var(--space-4);
+  max-block-size: calc(var(--dialog-max-height) - 2 * var(--rule));
+}
+.sheet-header { display: grid; flex: none; justify-items: start; gap: var(--space-2); min-inline-size: 0; }
+.sheet-header > * { margin: 0; }
+.sheet-body {
+  display: grid; flex: 1 1 auto; align-content: start; gap: var(--space-4); min-block-size: 0; min-inline-size: 0; overflow: auto;
+  margin: calc(-1 * var(--space-1)); padding: var(--space-1);
+}
+dialog > .card > .sheet-actions { flex: none; }
+.sheet-body:empty { display: none; }
+/* An alert's error line takes no room until it has something to say. */
+.alert-panel .sheet-body:not(:has(:not(:empty))) { display: none; }
+/* An alert is NSAlert: compact, centred, the app's mark over a short title and its consequence, equal buttons. */
+:is(.owner, .popup) dialog.alert-panel { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--alert-compact-width)); }
+:is(.owner, .popup) dialog.alert-panel.alert-wide { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--alert-width)); }
+:is(.owner, .popup) dialog.alert-panel > .card { padding: var(--space-5); }
+.alert-panel .sheet-header { justify-items: center; text-align: center; }
+.alert-panel .alert-glyph { inline-size: var(--alert-glyph); block-size: var(--alert-glyph); color: var(--ink); }
+.alert-panel .sheet-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
+.alert-text { display: grid; gap: var(--space-1); }
+.alert-text > p { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.alert-text > .alert-object { color: var(--ink); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.alert-panel .sheet-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.alert-panel .sheet-actions.alert-stacked { display: flex; flex-direction: column-reverse; }
+.alert-panel .sheet-actions > button { white-space: normal; }
+/* In a narrow window or the toolbar popup a sheet takes the full width, as an iPhone-size sheet does. */
+@media (max-width: 400px) {
+  :is(.owner, .popup) dialog.sheet { inline-size: 100vw; max-inline-size: 100vw; }
+}
 .mcp-approval:modal { overscroll-behavior: contain; }
 .mcp-approval::backdrop { overflow: hidden; overscroll-behavior: contain; }
-.owner dialog:not(.chat-sheet) .card { padding: var(--space-6); border: 0; }
+:is(.owner, .popup) dialog:not(.chat-sheet) .card { padding: var(--panel-inset); border: 0; }
 /* The sheet's body fills it, so its corners follow the sheet's inner edge (concentric). */
-.owner dialog:not(.chat-sheet) > .card { border-radius: var(--radius-sheet-body); }
+:is(.owner, .popup) dialog:not(.chat-sheet) > .card { border-radius: var(--radius-sheet-body); }
 .owner dialog.chat-sheet {
   inline-size: min(calc(100vw - 2 * var(--space-3)), var(--chat-window-width));
   border-radius: var(--radius-chat-window);
@@ -1328,7 +1364,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   }
   .chat-sheet .site-composer { margin-block-start: auto; }
 }
-.owner .dialog-dismiss { justify-content: end; }
 .sheet-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: var(--action-gap); }
 .owner .sheet-actions > button { white-space: nowrap; }
 .file-picker { display: grid; justify-items: start; gap: var(--space-2); min-inline-size: 0; }
@@ -1457,17 +1492,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 .owner .setup-flow p { font: var(--type-instructions); letter-spacing: var(--track-instructions); text-wrap: pretty; }
 
-.owner dialog.alert-panel { max-inline-size: var(--alert-width); }
-.owner dialog.sharing-proof { max-inline-size: var(--proof-width); }
-.owner .sharing-dialog > .card > .owner-icon { inline-size: var(--space-8); block-size: var(--space-8); }
+.owner dialog.alert-panel.sharing-proof { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--proof-width)); }
+.owner .sharing-dialog .sheet-header > .owner-icon { inline-size: var(--space-8); block-size: var(--space-8); }
 .owner .sharing-dialog pre { font: var(--type-instructions); letter-spacing: var(--track-instructions); overflow-wrap: anywhere; }
 .owner .sharing-dialog .sheet-actions > button.done { background: var(--bleib); color: var(--brand-ink); }
-.owner .alert-panel .card { gap: var(--space-3); }
-.owner .alert-panel h2 { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
 .owner .alert-actions { justify-content: end; }
 .owner .alert-actions > button.done { background: var(--bleib); color: var(--brand-ink); }
-.owner .alert-panel .dialog-dismiss { display: none; }
-.owner .alert-panel.decision-complete .dialog-dismiss { display: flex; }
 .owner .setting-choice { flex-wrap: wrap; }
 .owner .setting-choice .cell-copy { min-inline-size: max-content; }
 .owner .setting-choice .language-menu { min-inline-size: 0; }
@@ -1684,12 +1714,7 @@ progress { max-inline-size: 100%; accent-color: var(--btn); }
   inline-size: var(--checkbox-glyph); block-size: var(--checkbox-glyph); margin: 0; flex: none;
   accent-color: var(--bleib);
 }
-.import-review-sheet > .card {
-  display: flex; flex-direction: column; align-items: stretch;
-  max-block-size: calc(var(--dialog-max-height) - 2 * var(--rule));
-}
 .import-review-scroll { min-block-size: 0; overflow: auto; }
-.import-review-sheet > .card > h2 { font: var(--type-title); letter-spacing: var(--track-title); }
 .import-review-row > .cell-copy .checkbox { flex: 1; min-inline-size: 0; min-block-size: var(--row-height-single); overflow-wrap: anywhere; }
 .import-review-row > .actions { justify-content: end; }
 .import-review-row > .cell-copy .checkbox span { min-inline-size: 0; }
@@ -1855,7 +1880,6 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .memory-detail-content { display: grid; align-content: start; gap: var(--section-gap); max-inline-size: var(--memory-detail-width); }
 .owner h2.memory-detail-title { font: var(--type-large-title); letter-spacing: var(--track-large-title); }
 .memory-detail-title:focus { outline: none; }
-.memory-detail-section { display: grid; gap: var(--space-3); }
 .memory-detail-toolbar { justify-content: end; }
 .memory-detail-empty { margin-block: var(--space-12); text-align: center; }
 .memory-context:empty { display: none; }

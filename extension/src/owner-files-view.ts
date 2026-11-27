@@ -29,7 +29,7 @@ export function exportButton(view: OwnerView, file: FileAction, title: string, d
       const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
       const output = alert();
       const save = doneAction(view, title, done, () => downloadFile(file, view.language, proof.run), output);
-      return [...proof.controls, actions(save), output];
+      return { body: [...proof.controls, output], primary: save };
     });
   }, !trigger);
 }

@@ -4,7 +4,7 @@ import { cardPills, pillRemove } from './bleib-card';
 import { selectionList, splitView } from './split-view';
 import { actions, button, element, iconButton, link, quietButton } from './elements';
 import { complete, completeButton } from './button-state';
-import { confirmEditedMemory, showChatSheet, showDialog } from './dialog';
+import { confirmEditedMemory, requestDialogClose, showAlert, showChatSheet, showDialog } from './dialog';
 import { askButton, chatAsk, composerUse } from './chat-ask';
 import { chatComposer } from './chat-composer';
 import { filePicker } from './file-picker';
@@ -186,20 +186,31 @@ function menuStates() {
 
 function sheetStates() {
   const cancel = text('Cancel', 'Abbrechen');
-  const chooser = filePicker(text('Choose Recovery Kit…', 'Wiederherstellungspaket auswählen …'), '.txt');
+  const outcome = status();
+  outcome.classList.add('sheet-outcome');
+  // A task sheet: a field, Cancel and the default primary. Return in the field presses Export; Escape cancels.
   const sheet = button(text('Open Sheet', 'Dialog öffnen'), () => {
-    showDialog(content, text('Open Your bleib', 'Dein bleib öffnen'), dialog => ({
-      body: [element('p', text('Choose your recovery kit.', 'Wähle dein Wiederherstellungspaket.')), chooser.root],
-      primary: button(text('Done', 'Fertig'), () => dialog.close(), true),
-    }), cancel);
-  });
-  const destructive = button(text('Show Alert', 'Warnung anzeigen'), () => {
-    const dialog = showDialog(content, text('Delete this memory?', 'Diese Erinnerung löschen?'), shell => {
-      const remove = button(text('Delete', 'Löschen'), () => shell.close());
-      remove.classList.add('destructive');
-      return { body: [element('p', text('This removes one memory.', 'Damit löschst du eine Erinnerung.'))], primary: remove };
+    const shell = showDialog(content, text('Export Your bleib', 'Dein bleib exportieren'), dialog => {
+      const secret = password();
+      const chooser = filePicker(text('Choose Recovery Kit…', 'Wiederherstellungspaket auswählen …'), '.txt');
+      return {
+        subtitle: text('Confirm it’s you to download a copy of your memories.', 'Bestätige, dass du es bist, um eine Kopie deiner Erinnerungen zu laden.'),
+        body: [field(text('Passphrase', 'Passphrase'), secret), chooser.root],
+        primary: button(text('Export', 'Exportieren'), () => { outcome.textContent = text('Exported.', 'Exportiert.'); dialog.close(); }, true),
+      };
     }, cancel);
-    dialog.classList.add('alert-panel');
+    shell.addEventListener('cancel', () => { outcome.textContent = text('Cancelled.', 'Abgebrochen.'); });
+  });
+  // NSAlert for a destructive decision: the mark, the question, the object and its consequence; Cancel holds focus.
+  const destructive = button(text('Show Alert', 'Warnung anzeigen'), () => {
+    const shell = showAlert(content, text('Delete this memory?', 'Diese Erinnerung löschen?'), dialog => {
+      const remove = button(text('Delete', 'Löschen'), () => { outcome.textContent = text('Deleted.', 'Gelöscht.'); dialog.close(); });
+      remove.classList.add('destructive');
+      return { object: text('I prefer aisle seats.', 'Ich sitze am liebsten am Gang.'),
+        message: text('You can undo this from Your bleib.', 'Du kannst das in deinem bleib rückgängig machen.'),
+        cancel: button(cancel, () => requestDialogClose(dialog)), actions: [remove] };
+    });
+    shell.addEventListener('cancel', () => { outcome.textContent = text('Cancelled.', 'Abgebrochen.'); });
   });
   const chat = button(text('Open Composer', 'Eingabe öffnen'), () => {
     const reply = status();
@@ -228,10 +239,10 @@ function sheetStates() {
   const quiet = button(text('Default Button', 'Standardtaste'), () => {});
   const focusQuiet = button(text('Focus Quietly', 'Leise fokussieren'), () => focusQuietly(quiet));
   const open = (selector: string) => () => document.querySelector(selector);
-  return [actions(sheet, destructive, chat, dirty, moment),
+  return [actions(sheet, destructive, chat, dirty, moment), outcome,
     spec(element('p', text('Open a sheet or alert to measure it.', 'Öffne einen Dialog, um ihn zu messen.'), 'secondary'),
       measure(open('.owner dialog[open]:not(.alert-panel, .chat-sheet)'), '--sheet-width', 'width', text('Sheet', 'Dialog')),
-      measure(open('.owner dialog.alert-panel[open]'), '--alert-width', 'width', text('Alert', 'Warnung')),
+      measure(open('.owner dialog.alert-panel[open]'), '--alert-compact-width', 'width', text('Alert', 'Warnung')),
       measure(open('.owner dialog.chat-sheet[open]'), '--chat-window-width', 'width', text('Composer', 'Eingabe'))),
     successMoment(text('Backed up.', 'Gesichert.'),
     text('Lose the laptop, keep the memories.', 'Laptop weg, Erinnerungen da.')), actions(focusQuiet, quiet)];

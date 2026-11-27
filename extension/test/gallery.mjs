@@ -11,6 +11,7 @@ import { checkDesignRules } from './design-rules.mjs';
 import { crossInkIssues } from './cross-ink.mjs';
 import { geometryIssues } from './geometry.mjs';
 import { checkSidebar } from './sidebar.mjs';
+import { checkSheets } from './sheets.mjs';
 
 const extension = fileURLToPath(new URL('..', import.meta.url));
 const artifacts = process.env.BLEIB_ARTIFACTS ?? resolve(extension, 'test/artifacts/phase07/ak/after/gallery');
@@ -174,7 +175,7 @@ try {
     await page.screenshot({ path: file.replace(/\.png$/u, '-sheet.png'), fullPage: true });
     await page.keyboard.press('Escape');
     await page.locator('#dialogs button').nth(1).press('Enter');
-    await page.getByRole('dialog').waitFor();
+    await page.getByRole('alertdialog').waitFor();
     if (width !== 360) {
       await checkDesktopDesign(page, 'gallery destructive alert');
       checks++;
@@ -182,7 +183,7 @@ try {
     await axe(page);
     await page.screenshot({ path: file.replace(/\.png$/u, '-alert.png'), fullPage: true });
     await page.keyboard.press('Escape');
-    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    await page.getByRole('alertdialog').waitFor({ state: 'hidden' });
     const toggle = page.getByRole('switch').first();
     assert.equal(await toggle.isChecked(), true);
     await toggle.press('Space');
@@ -279,6 +280,8 @@ try {
   console.log(`Measured ${crosses} × circles in pixels at 1× and 2×.`);
   await checkSidebar(browser, pathToFileURL(resolve(extension, 'dist/ui-dev/ui-gallery.html')).href);
   console.log('The sidebar lists the categories with counts, one Tab stop, arrow keys and a folding section; the narrow pop-up lists them too.');
+  await checkSheets(browser, pathToFileURL(resolve(extension, 'dist/ui-dev/ui-gallery.html')).href);
+  console.log('Sheets and alerts: window inert, footer order, Tab kept inside, Return confirms, Escape cancels, focus returned.');
 } finally {
   await browser.close();
 }

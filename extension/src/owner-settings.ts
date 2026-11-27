@@ -62,7 +62,7 @@ function recoveryControl(view: OwnerView, label: string, vault?: VaultStatus) {
         const result = await proof.run({ action: 'vault-recovery-kit' });
         return result.state === 'owner_ok' ? saveKit(result.value as { kit: string; ticket: string }) : result;
       }, output, () => { shell.addEventListener('close', () => void view.reload(), { once: true }); });
-      return [...proof.controls, action, output];
+      return { body: [...proof.controls, output], primary: action };
     });
   });
 }
@@ -77,7 +77,7 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
     'Open bleib in a fresh browser profile and choose Restore a backup. Have your encrypted backup and recovery kit ready.',
     'Öffne bleib in einem neuen Browserprofil und wähle „Sicherung wiederherstellen“. Halte deine verschlüsselte Sicherung und das Wiederherstellungspaket bereit.');
   const restoreControl = button(restore, () => {
-    dialog(view, copy.restore, () => [element('p', restoreHint)]);
+    dialog(view, copy.restore, () => [element('p', restoreHint)], words(language, 'Done', 'Fertig'));
   });
   const automatic = vault ? automaticBackupControl(view, vault) : [];
   const last = vault?.backupAt ? formatDateTime(vault.backupAt, language) : undefined;

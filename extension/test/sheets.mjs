@@ -1,0 +1,117 @@
+// Sheets and alerts in real Chromium, on the components sheet (blueprint 15, macOS 27 sheets and NSAlert): the window
+// behind is inert, the footer trails Cancel then the default, Tab stays inside, Return presses the default from a
+// field, Escape cancels, and focus goes back to what opened it. In a narrow window a sheet takes the full width.
+import assert from 'node:assert/strict';
+
+const modalHit = dialog => dialog.evaluate(node => {
+  // The window's corner is outside the sheet; a pointer there lands on the sheet's backdrop, never on the window.
+  const hit = document.elementFromPoint(2, 2);
+  return { modal: node.matches(':modal'), covered: hit === node || node.contains(hit) };
+});
+
+const footer = dialog => dialog.locator('.sheet-actions > button:not([hidden])').evaluateAll(nodes => {
+  const row = nodes[0].parentElement.getBoundingClientRect();
+  return nodes.map(node => {
+    const box = node.getBoundingClientRect();
+    return { name: node.textContent.trim(), primary: node.classList.contains('primary'), left: box.left, right: box.right,
+      top: box.top, width: box.width, trailing: Math.round(row.right - box.right) };
+  });
+});
+
+const focusedName = page => page.evaluate(() => document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent.trim()
+  || document.activeElement?.tagName);
+
+export async function checkSheets(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  try {
+    await page.goto(url);
+    await page.locator('.gallery-title').waitFor();
+    const opener = page.getByRole('button', { name: 'Open Sheet', exact: true });
+    const outcome = page.locator('.sheet-outcome');
+
+    // Sheet: modal over an inert window, Cancel leading and the default trailing.
+    await opener.click();
+    const sheet = page.getByRole('dialog', { name: 'Export Your bleib' });
+    await sheet.waitFor();
+    assert.deepEqual(await modalHit(sheet), { modal: true, covered: true }, 'the window behind a sheet is inert');
+    const buttons = await footer(sheet);
+    assert.deepEqual(buttons.map(item => [item.name, item.primary]), [['Cancel', false], ['Export', true]], 'Cancel, then the default primary');
+    assert.ok(buttons[0].right <= buttons[1].left && buttons[0].top === buttons[1].top && buttons[1].trailing === 0,
+      'the footer trails on one line: ' + JSON.stringify(buttons));
+    assert.equal(await sheet.locator('.sheet-title').evaluate(node => getComputedStyle(node).fontSize), '22px');
+
+    // Tab stays inside: past the last control it comes back to the first, and Shift-Tab goes the other way.
+    await sheet.getByRole('button', { name: 'Export', exact: true }).focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await sheet.evaluate(node => node.contains(document.activeElement)), true, 'Tab stays in the sheet');
+    assert.equal(await page.evaluate(() => document.activeElement.matches('input[type=password]')), true, 'Tab wraps to the first field');
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await focusedName(page), 'Export', 'Shift-Tab wraps to the last control');
+
+    // Return in a field presses the default; focus returns to the opener.
+    await sheet.getByLabel('Passphrase', { exact: true }).fill('correct horse battery staple');
+    await sheet.getByLabel('Passphrase', { exact: true }).press('Enter');
+    await sheet.waitFor({ state: 'detached' });
+    assert.equal(await outcome.textContent(), 'Exported.', 'Return confirms');
+    assert.equal(await opener.evaluate(node => node === document.activeElement), true, 'focus returns to the opener');
+
+    // Escape cancels through the same request as Cancel, and focus returns.
+    await opener.press('Enter');
+    await sheet.waitFor();
+    await page.keyboard.press('Escape');
+    await sheet.waitFor({ state: 'detached' });
+    assert.equal(await outcome.textContent(), 'Cancelled.', 'Escape cancels');
+    assert.equal(await opener.evaluate(node => node === document.activeElement), true, 'focus returns after Escape');
+
+    // Alert: NSAlert's compact width, the mark, Cancel focused, equal buttons on one row, destructive never the default.
+    const alertOpener = page.getByRole('button', { name: 'Show Alert', exact: true });
+    await alertOpener.click();
+    const alert = page.getByRole('alertdialog', { name: 'Delete this memory?' });
+    await alert.waitFor();
+    assert.deepEqual(await modalHit(alert), { modal: true, covered: true }, 'the window behind an alert is inert');
+    const size = await alert.evaluate(node => {
+      const probe = document.createElement('span');
+      probe.style.inlineSize = 'var(--alert-compact-width)';
+      probe.style.display = 'block';
+      document.body.append(probe);
+      const expected = probe.getBoundingClientRect().width;
+      probe.remove();
+      return { width: node.getBoundingClientRect().width, expected, glyph: Boolean(node.querySelector('.alert-glyph')),
+        centred: getComputedStyle(node.querySelector('.sheet-header')).textAlign, described: node.getAttribute('aria-describedby') !== null };
+    });
+    assert.deepEqual(size, { width: size.expected, expected: size.expected, glyph: true, centred: 'center', described: true });
+    assert.equal(await focusedName(page), 'Cancel', 'an alert opens on Cancel');
+    const choices = await footer(alert);
+    assert.deepEqual(choices.map(item => item.name), ['Cancel', 'Delete']);
+    assert.ok(choices[0].top === choices[1].top && Math.abs(choices[0].width - choices[1].width) < 1, 'equal buttons on one row');
+    await page.keyboard.press('Enter');
+    await alert.waitFor({ state: 'detached' });
+    assert.equal(await outcome.textContent(), 'Cancelled.', 'Return on an alert is the safe answer');
+    assert.equal(await alertOpener.evaluate(node => node === document.activeElement), true, 'focus returns from the alert');
+    await alertOpener.press('Enter');
+    await alert.waitFor();
+    await alert.getByRole('button', { name: 'Delete', exact: true }).click();
+    await alert.waitFor({ state: 'detached' });
+    assert.equal(await outcome.textContent(), 'Deleted.');
+
+    // Three answers stack with the default on top and Cancel at the foot (NSAlert).
+    await page.getByRole('button', { name: 'Unsaved Memory', exact: true }).click();
+    const dirty = page.getByRole('alertdialog', { name: 'Save your changes?' });
+    await dirty.waitFor();
+    const stacked = await footer(dirty);
+    assert.deepEqual([...stacked].sort((a, b) => a.top - b.top).map(item => item.name), ['Save', 'Discard Changes', 'Keep Editing']);
+    await page.keyboard.press('Escape');
+    await dirty.waitFor({ state: 'detached' });
+
+    // In a narrow window, or the toolbar popup, the sheet takes the full width.
+    await page.setViewportSize({ width: 344, height: 600 });
+    await opener.click();
+    await sheet.waitFor();
+    assert.equal(await sheet.evaluate(node => Math.round(node.getBoundingClientRect().width)), 344, 'a narrow sheet is full width');
+    await page.keyboard.press('Escape');
+    await sheet.waitFor({ state: 'detached' });
+  } finally {
+    await context.close();
+  }
+}

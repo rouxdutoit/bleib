@@ -4,7 +4,7 @@ import { actions, button, element } from './ui/elements';
 import { alert, field, input, switchField, symbolPill } from './ui/forms';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { emptyGroup, formGroup, lockedValue, ownerIcon, placeholderGroup, textPair } from './ui/layout';
-import { confirmEditedMemory } from './ui/dialog';
+import { confirmEditedMemory, showAlert } from './ui/dialog';
 import { menuButton } from './ui/menu';
 import { dialog, kindLabel, kindSymbol, type OwnerView } from './owner-controls';
 import { kindLabels } from './owner-copy';
@@ -50,7 +50,7 @@ export function changeMemory(view: OwnerView, entry: MemoryDetail, patch: Partia
 export function removeMemory(view: OwnerView, entry: Entry, update: Updated) {
   if (entry.workingRule?.pack) return;
   const { copy, language } = view;
-  const shell = dialog(view, words(language, 'Delete this memory?', 'Diese Erinnerung löschen?'), dialog => {
+  const shell = showAlert(view.stage, words(language, 'Delete this memory?', 'Diese Erinnerung löschen?'), dialog => {
     const output = alert();
     const erase = button(copy.delete, async () => {
       const reply = await ownerCall({ action: 'delete', id: entry.id, version: entry.version });
@@ -69,12 +69,10 @@ export function removeMemory(view: OwnerView, entry: Entry, update: Updated) {
     });
     erase.classList.add('destructive');
     const cancel = button(copy.cancel, () => dialog.close());
-    cancel.autofocus = true;
-    return { body: [element('p', entry.title), output], primary: erase, cancel,
-      subtitle: words(language, 'You can undo this from Your bleib.', 'Du kannst das in deinem bleib rückgängig machen.') };
-  }, copy.cancel);
-  shell.classList.add('memory-delete', 'alert-panel', 'decision-complete');
-  shell.setAttribute('role', 'alertdialog');
+    return { object: entry.title, message: words(language, 'You can undo this from Your bleib.', 'Du kannst das in deinem bleib rückgängig machen.'),
+      body: [output], cancel, actions: [erase] };
+  });
+  shell.classList.add('memory-delete');
 }
 
 export function changeSharing(view: OwnerView, entry: MemoryDetail, agent: string, choice: SharingChoice | null, update: Updated) {
@@ -139,8 +137,6 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
   const editButton = button(copy.edit, () => edit());
   const tools = actions(backButton, editButton);
   tools.classList.add('memory-column-toolbar', 'memory-detail-toolbar');
-  const discard = button(copy.delete, () => removeMemory(view, entry, update));
-  discard.classList.add('destructive');
   const titleRow = element('div', '', 'memory-detail-heading');
   titleRow.append(ownerIcon(kindSymbol(memoryCategory(entry))), title);
   // A kind that is always private shows a lock and its value, never a switch that cannot move (blueprint 02).
@@ -160,6 +156,8 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
     }
     root.replaceChildren(titleRow, info, sharingPanel(view, entry), historyPanel(view, entry, receipts), output);
   };
+  // Edit is a sheet over the window (Passwords' Edit, macOS 27 sheets): the sentence, Details, who gets it and Delete at
+  // the foot of the form; Cancel and Done trail the footer. Leaving a changed sheet asks first.
   const edit = () => {
     if (entry.workingRule) {
       if (!entry.workingRule.pack) editWorkingRule(view, entry, update, () => removeMemory(view, entry, update));
@@ -169,7 +167,7 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
     const values = valuesOf(entry);
     const sharing: Choices = Object.fromEntries(entry.choices.map(ai => [ai.id, ai.choice]));
     const body = element('textarea', entry.body);
-    body.rows = 6;
+    body.rows = 4;
     const sensitive = input('', 'checkbox');
     sensitive.checked = entry.privateEntry;
     sensitive.disabled = entry.fixedPrivacy;
@@ -181,6 +179,9 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
     }));
     renderCategory();
     let writing = false;
+    let saved: string | undefined;
+    const changed = () => body.value !== entry.body || values.category !== memoryCategory(entry) || sensitive.checked !== entry.privateEntry ||
+      entry.choices.some(ai => sharing[ai.id] !== ai.choice);
     const submit = async (feedback: HTMLElement) => {
       if (writing) return false;
       const sentence = body.value.trim();
@@ -195,43 +196,54 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
         const result = await editMemory(entry, { ...values, title: sentence.split(/\r?\n/u)[0]!.slice(0, 120), body: sentence,
           sensitive: sensitive.checked, ownerOnly: sensitive.checked && entry.ownerOnly });
         if (!view.report(result, feedback)) return false;
+        saved = sentence;
         beforeLeave = undefined;
-        await update(entry.id);
-        view.banner(words(language, 'Saved to bleib', 'In bleib gespeichert'), cardPills(symbolPill(sentence, kindSymbol(values.category))));
         return true;
       } finally { writing = false; }
     };
-    beforeLeave = async () => {
-      if (writing) return false;
-      if (body.value === entry.body && values.category === memoryCategory(entry) && sensitive.checked === entry.privateEntry &&
-        entry.choices.every(ai => sharing[ai.id] === ai.choice)) return true;
-      confirmation ??= confirmEditedMemory(view.stage, {
+    const ask = () => {
+      confirmation ??= confirmEditedMemory(sheet, {
         title: words(language, 'Save your changes?', 'Deine Änderungen speichern?'),
         detail: words(language, 'You changed this memory.', 'Du hast diese Erinnerung geändert.'),
         keep: words(language, 'Keep Editing', 'Weiter bearbeiten'),
         discard: words(language, 'Discard Changes', 'Änderungen verwerfen'),
         save: copy.save,
-      }, submit).finally(() => { confirmation = undefined; });
+      }, submit).then(leave => {
+        if (leave) { beforeLeave = undefined; sheet.close(); }
+        return leave;
+      }).finally(() => { confirmation = undefined; });
       return confirmation;
     };
-    const exit = async () => {
-      if (await canLeave() && root.isConnected) { read(); editButton.focus(); }
-    };
-    const cancel = button(copy.cancel, exit);
-    cancel.classList.add('plain');
-    const save = button(words(language, 'Done', 'Fertig'), async () => { await submit(output); }, true);
-    tools.replaceChildren(cancel, save);
-    const form = element('div', '', 'memory-detail-section memory-inline-editor');
-    form.append(field(copy.entry, body), formGroup(words(language, 'Details', 'Details'), [
-      [textPair(copy.kind), category], [textPair(copy.private), entry.fixedPrivacy ? alwaysPrivate() : switchField(copy.private, sensitive, false)],
-    ]), ...(entry.choices.length ? [sharingPanel(view, entry, sharing)] : []), output, actions(discard));
-    form.addEventListener('keydown', event => {
-      if (event.defaultPrevented || event.isComposing) return;
-      if (event.key === 'Escape') { event.preventDefault(); void exit(); }
-      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void submit(output); }
+    beforeLeave = async () => !writing && (!changed() || ask());
+    const discard = button(copy.delete, () => removeMemory(view, entry, id => {
+      beforeLeave = undefined;
+      if (sheet.open) sheet.close();
+      return update(id);
+    }));
+    discard.classList.add('destructive');
+    const sheet = dialog(view, words(language, 'Edit Memory', 'Erinnerung bearbeiten'), shell => {
+      const output = alert();
+      const done = button(words(language, 'Done', 'Fertig'), async () => { if (await submit(output)) shell.close(); }, true);
+      const form = element('div', '', 'stack memory-editor');
+      form.append(field(copy.entry, body), formGroup(words(language, 'Details', 'Details'), [
+        [textPair(copy.kind), category], [textPair(copy.private), entry.fixedPrivacy ? alwaysPrivate() : switchField(copy.private, sensitive, false)],
+      ]), ...(entry.choices.length ? [sharingPanel(view, entry, sharing)] : []), output, actions(discard));
+      shell.addEventListener('cancel', event => {
+        if (writing || changed()) event.preventDefault();
+        if (!writing && changed()) void ask();
+      });
+      shell.addEventListener('close', () => {
+        beforeLeave = undefined;
+        if (saved === undefined) return;
+        const sentence = saved;
+        void update(entry.id).then(() => view.banner(words(language, 'Saved to bleib', 'In bleib gespeichert'),
+          cardPills(symbolPill(sentence, kindSymbol(values.category)))));
+      }, { once: true });
+      return { body: [form], primary: done };
     });
-    root.replaceChildren(form);
+    sheet.classList.add('memory-edit-sheet');
     body.focus();
+    body.setSelectionRange(body.value.length, body.value.length);
   };
   const canLeave = () => beforeLeave?.() ?? Promise.resolve(true);
   read();

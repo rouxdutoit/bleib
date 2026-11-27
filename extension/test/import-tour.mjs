@@ -664,7 +664,9 @@ async function compactSharing(owner, locale) {
   await shared.waitFor();
   assert.equal(await shared.locator('button, input').count(), 0);
   await owner.locator('.memory-detail-toolbar').getByRole('button', { name: de ? 'Bearbeiten' : 'Edit', exact: true }).click();
-  const chooser = owner.locator('.memory-inline-editor').getByRole('button', {
+  // Edit is a sheet over the window (macOS 27), opened from the read view's Edit.
+  const editor = owner.getByRole('dialog', { name: de ? 'Erinnerung bearbeiten' : 'Edit Memory', exact: true });
+  const chooser = editor.getByRole('button', {
     name: de ? 'ChatGPT, Jedes Mal fragen' : 'ChatGPT, Ask Each Time', exact: true,
   });
   await owner.bringToFront();
@@ -693,8 +695,10 @@ async function compactSharing(owner, locale) {
   await chooser.press('ArrowDown');
   assert.equal(await owner.getByRole('menuitemradio', { name: de ? 'Jedes Mal fragen' : 'Ask Each Time' }).getAttribute('aria-checked'), 'true');
   await owner.keyboard.press('Escape');
-  await owner.locator('.memory-detail-toolbar').getByRole('button', { name: de ? 'Abbrechen' : 'Cancel', exact: true }).click();
-  await owner.locator('.memory-detail-toolbar').getByRole('button', { name: de ? 'Bearbeiten' : 'Edit', exact: true }).waitFor();
+  await editor.getByRole('button', { name: de ? 'Abbrechen' : 'Cancel', exact: true }).click();
+  await editor.waitFor({ state: 'detached' });
+  const edit = owner.locator('.memory-detail-toolbar').getByRole('button', { name: de ? 'Bearbeiten' : 'Edit', exact: true });
+  assert.ok(await edit.evaluate(node => node === document.activeElement), 'Cancel returns focus to Edit');
 }
 
 async function draftGuard(ai, editor, prefix) {
@@ -1112,10 +1116,13 @@ async function libraryFixture(page, locale) {
   await capture(page, locale, 'memory-detail');
   await page.setViewportSize({ width: 1280, height: 800 });
   await row.press('Enter');
-  const input = page.locator('.memory-inline-editor textarea');
+  const editor = page.getByRole('dialog', { name: t('Edit Memory', 'Erinnerung bearbeiten'), exact: true });
+  const input = editor.locator('textarea');
   await input.waitFor();
   assert.equal(await input.inputValue(), dinner);
-  assert.equal(await page.locator('.memory-inline-editor :is(input[type=text], textarea)').count(), 1);
+  assert.equal(await editor.locator(':is(input[type=text], textarea)').count(), 1);
+  // Cancel leads the footer and Done, the default, trails it.
+  assert.deepEqual(await editor.locator('.sheet-actions > button').allTextContents(), [t('Cancel', 'Abbrechen'), t('Done', 'Fertig')]);
   await input.fill(modified);
   await capture(page, locale, 'memory-edit');
   await page.setViewportSize({ width: 1280, height: 800 });

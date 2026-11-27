@@ -84,6 +84,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--window-width` | `78rem` |
 | `--nav-width` | `13rem` |
 | `--alert-width` | `25rem` |
+| `--alert-compact-width` | `16.25rem` |
+| `--alert-glyph` | `var(--space-8)` |
 | `--proof-width` | `28rem` |
 | `--setup-height` | `25rem` |
 | `--setup-footer-primary` | `13rem` |

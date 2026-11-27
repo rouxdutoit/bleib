@@ -73,7 +73,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
               return { state: 'cancelled' };
             }
             if (!shell.open || !shell.isConnected) return { state: 'cancelled' };
-            form.hidden = true;
+            form.hidden = importFile.hidden = true;
             file.clear();
             await showGuidedReview(view, finish, providers[parsed.site].name, parsed.facts.map(item => item.content), {
               groups: parsed.facts.map(item => item.group),
@@ -119,6 +119,8 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
       });
       confirmation.append(notice);
       form.hidden = true;
+      // The task is done: the footer keeps one Done, as a finished sheet does (blueprint 15).
+      shell.querySelector('.sheet-actions')?.replaceChildren(button(view.language === 'de' ? 'Fertig' : 'Done', () => shell.close(), true));
       finish.append(confirmation, review, memoryGuide(site(), 'unknown', true, view.language, desktop
         ? async () => { view.report(await ownerMessage({ action: 'memory-settings', site: site() })); } : undefined));
       notice.focus();
@@ -126,9 +128,9 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
       shell.addEventListener('close', () => void view.reload(), { once: true });
     });
     const form = element('div', '', 'stack');
-    form.append(field(copy.from, provider), instructions, element('p', copy.exportLocal), file.root, actions(importFile));
-    return [form, output, finish];
-  }, copy.close);
+    form.append(field(copy.from, provider), instructions, element('p', copy.exportLocal), file.root);
+    return { body: [form, output, finish], primary: importFile };
+  }, copy.cancel);
 }
 
 type ReviewDetail = { id: string; content: string; kind: Kind; exportSource?: 'memory' | 'chat' };
