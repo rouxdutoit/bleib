@@ -682,9 +682,9 @@ async function passkeyOwnerActions(flow) {
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Back to Settings', exact: true }).click();
   await page.locator('[data-settings-link="export"]').click();
-  await page.getByRole('button', { name: 'Export everything', exact: true }).click();
+  await page.getByRole('button', { name: 'Export Everything', exact: true }).click();
   assert.equal(await dialog.getByLabel('Passphrase', { exact: true }).count(), 0);
-  const markdown = await download(page, 'Export everything', join(root, 'passkey-export.md'), dialog);
+  const markdown = await download(page, 'Export Everything', join(root, 'passkey-export.md'), dialog);
   assert.match(markdown.toString(), /^# bleib\n/u);
   await dialog.getByRole('button', { name: 'Exported', exact: true }).waitFor();
   await page.keyboard.press('Escape');
@@ -1025,7 +1025,7 @@ async function deferredProtection(browser, reason) {
   await sheet.getByText('Recovery kit saved', { exact: true }).waitFor();
   // The kit's proof covers the backup step, so the sheet asks for the passphrase once.
   assert.equal(await input.count(), 0);
-  const bytes = await download(page, 'Create encrypted backup', join(root, 'protection-backup.age'), sheet);
+  const bytes = await download(page, 'Create Encrypted Backup', join(root, 'protection-backup.age'), sheet);
   assert.match(bytes.toString(), /^age-encryption.org\/v1/u);
   await sheet.getByRole('heading', { name: 'Backed up.', exact: true }).waitFor();
   await picture(page, 'en-US', 'protection-completed');
@@ -1041,7 +1041,7 @@ async function deferredProtection(browser, reason) {
 async function browserArchive(page, identity, receipt, run) {
   await page.locator('nav').getByRole('link', { name: 'Settings' }).click();
   await page.getByText('Backup and Recovery', { exact: true }).click();
-  const title = 'Create encrypted backup';
+  const title = 'Create Encrypted Backup';
   await page.getByRole('button', { name: 'Back Up Now', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Passphrase', { exact: true }).fill(phrase);
@@ -1054,7 +1054,7 @@ async function browserArchive(page, identity, receipt, run) {
   await settingsRecoveryKit(page, identity);
   await page.getByRole('button', { name: 'Back to Settings', exact: true }).click();
   await page.locator('[data-settings-link="export"]').click();
-  const exportTitle = 'Export everything';
+  const exportTitle = 'Export Everything';
   await page.getByRole('button', { name: exportTitle, exact: true }).click();
   await dialog.getByLabel('Passphrase', { exact: true }).fill(phrase);
   const plaintext = await download(page, exportTitle, join(root, 'export.md'), dialog);
