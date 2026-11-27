@@ -12,7 +12,7 @@ import { alert, editablePill, field, inlineProgress, input, password, progress, 
 import { ownerSymbol } from './owner-symbols';
 import { closeGlyph, materialSymbol, plusGlyph } from './icons';
 import { brandLockup } from './brand';
-import { chatPanel, detailHeading, emptyState, groupFooter, listRows, lockedValue, navigationRow, nudgeRow, ownerIcon, ownerToolbar, panel, placeholderRow, rowContent, rowList,
+import { chatPanel, detailHeading, emptyState, formGroup, groupFooter, listRows, lockedValue, navigationRow, nudgeRow, ownerIcon, ownerToolbar, panel, placeholderRow, rowContent, rowList,
   showMoment, status, successMoment, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
 import { focusQuietly } from './focus';
@@ -171,7 +171,7 @@ function menuStates() {
     { label: text('Selected Group', 'Ausgewählte Gruppe'), checked: true, run: () => { output.textContent = text('Selected.', 'Ausgewählt.'); } },
     { label: text('Travel', 'Reisen'), checked: false, run: () => { output.textContent = text('Travel selected.', 'Reisen ausgewählt.'); } },
     'separator',
-    { label: text('Lock', 'Sperren'), shortcut: { label: '⌃⌘L', keys: 'Control+Meta+L' }, run: () => { output.textContent = text('Locked.', 'Gesperrt.'); } },
+    { label: text('Lock', 'Sperren'), shortcut: { label: 'Alt+Shift+L', keys: 'Alt+Shift+L' }, run: () => { output.textContent = text('Locked.', 'Gesperrt.'); } },
     { label: text('Unavailable', 'Nicht verfügbar'), disabled: true, run: () => {} },
     { label: text('Delete…', 'Löschen …'), destructive: true, run: () => { output.textContent = text('Delete selected.', 'Löschen gewählt.'); } },
   ]);
@@ -240,7 +240,18 @@ function sheetStates() {
   const quiet = button(text('Default Button', 'Standardtaste'), () => {});
   const focusQuiet = button(text('Focus Quietly', 'Leise fokussieren'), () => focusQuietly(quiet));
   const open = (selector: string) => () => document.querySelector(selector);
-  return [actions(sheet, destructive, chat, dirty, moment), outcome,
+  // Never lowers protection, so it asks first: the consequence only, Cancel holding focus, Keep Unlocked destructive.
+  const keepUnlocked = button(text('Keep Unlocked…', 'Entsperrt lassen …'), () => {
+    const shell = showAlert(content, text('Keep bleib unlocked?', 'bleib entsperrt lassen?'), dialog => {
+      const keep = button(text('Keep Unlocked', 'Entsperrt lassen'), () => { outcome.textContent = text('Always unlocked.', 'Immer entsperrt.'); dialog.close(); });
+      keep.classList.add('destructive');
+      return { message: text('Anyone who uses this browser can open your bleib and read your memories.',
+        'Wer diesen Browser nutzt, kann dein bleib öffnen und deine Erinnerungen lesen.'),
+      cancel: button(cancel, () => requestDialogClose(dialog)), actions: [keep] };
+    });
+    shell.addEventListener('cancel', () => { outcome.textContent = text('Cancelled.', 'Abgebrochen.'); });
+  });
+  return [actions(sheet, destructive, keepUnlocked, chat, dirty, moment), outcome,
     spec(element('p', text('Open a sheet or alert to measure it.', 'Öffne einen Dialog, um ihn zu messen.'), 'secondary'),
       measure(open('.owner dialog[open]:not(.alert-panel, .chat-sheet)'), '--sheet-width', 'width', text('Sheet', 'Dialog')),
       measure(open('.owner dialog.alert-panel[open]'), '--alert-compact-width', 'width', text('Alert', 'Warnung')),
@@ -294,6 +305,11 @@ function displayStates() {
   if (exampleTitle) exampleTitle.setAttribute('role', 'presentation');
   const toolbar = ownerToolbar(text('Settings', 'Einstellungen'), element('div'));
   toolbar.querySelector('h1')?.setAttribute('role', 'presentation');
+  // Lock ends the window toolbar, with the browser key in its tooltip (founder decision 14).
+  const lock = iconButton(text('Lock', 'Sperren'), materialSymbol('lock'), () => {});
+  lock.classList.add('plain', 'toolbar-lock');
+  lock.title = text('Lock bleib  Alt+Shift+L', 'bleib sperren  Alt+Shift+L');
+  toolbar.append(lock);
   const pair = comparison([
     { label: text('Earlier', 'Früher'), text: text('I am vegetarian.', 'Ich esse vegetarisch.') },
     { label: text('Most Recent', 'Zuletzt'), text: text('I eat fish now.', 'Ich esse jetzt Fisch.') },
@@ -617,8 +633,23 @@ function settingsListStates() {
   checks.append(checkRow(true, text('Done', 'Erledigt'), text('ChatGPT allowed', 'ChatGPT erlaubt')),
     checkRow(false, text('Needs attention', 'Braucht Aufmerksamkeit'), text('Recovery kit saved', 'Wiederherstellungspaket gesichert'),
       text('Not saved yet', 'Noch nicht gesichert'), button(text('Fix…', 'Beheben …'), () => {})));
+  // How Your bleib Opens → Lock: the checked "Lock after" pop-up, the device switch and, while Never is on, the footer.
+  let after = text('Never', 'Nie');
+  const lockAfter = element('div');
+  const choices = [text('After 10 Minutes', 'Nach 10 Minuten'), text('When the Browser Quits', 'Beim Beenden des Browsers'), text('Never', 'Nie')];
+  const renderLockAfter = () => lockAfter.replaceChildren(menuButton(after, choices.map(label => ({ label, checked: label === after,
+    run: () => { after = label; renderLockAfter(); lockAfter.querySelector('button')?.focus(); } })),
+  text('Lock Automatically', 'Automatisch sperren') + ', ' + after, 'popup').root);
+  renderLockAfter();
+  const device = text('Lock When Your Computer Locks', 'Sperren, wenn dein Computer gesperrt wird');
+  const deviceToggle = input('', 'checkbox');
+  deviceToggle.checked = true;
+  const lockSettings = formGroup(text('Lock', 'Sperren'), [[textPair(text('Lock Automatically', 'Automatisch sperren')), lockAfter],
+    [textPair(device), switchField(device, deviceToggle, false)]]);
+  lockSettings.append(groupFooter(text('Always unlocked, even after the browser restarts.', 'Immer entsperrt, auch nach einem Neustart des Browsers.')));
   const lists = element('div', '', 'grouped-form');
-  lists.append(rowList(text('Exceptions', 'Ausnahmen'), removable), rowList(text('Backup and Recovery', 'Sicherung und Wiederherstellung'), checks));
+  lists.append(rowList(text('Exceptions', 'Ausnahmen'), removable), rowList(text('Backup and Recovery', 'Sicherung und Wiederherstellung'), checks),
+    lockSettings);
   return [lists];
 }
 
@@ -640,7 +671,7 @@ group('fields', text('Fields and Selection', 'Felder und Auswahl'), ...formState
 group('menus', text('Menus and Popovers', 'Menüs und Einblendungen'), ...menuStates());
 group('dialogs', text('Sheets, Alerts and Files', 'Dialoge, Warnungen und Dateien'), ...sheetStates());
 group('display', text('Lists and Status', 'Listen und Status'), ...displayStates(), ...guidanceStates());
-group('settings-lists', text('Exceptions and Checks', 'Ausnahmen und Prüfungen'), ...settingsListStates());
+group('settings-lists', text('Exceptions, Checks and Lock', 'Ausnahmen, Prüfungen und Sperren'), ...settingsListStates());
 group('tips', text('Tips', 'Tipps'), ...tipStates());
 group('pills', text('Pills', 'Pills'), ...pillStates());
 group('sidebar', text('Sidebar', 'Seitenleiste'), sidebarState());
