@@ -74,7 +74,7 @@
   /* Concentric corners: a child set in from a rounded parent takes its radius less the inset (macOS 27). */
   --radius-sheet-body: calc(var(--radius-panel) - var(--rule));
   --radius-segment: calc(var(--radius-control) - var(--space-1));
-  --radius-menu-item: var(--radius-menu-item);
+  --radius-menu-item: calc(var(--radius-group) - var(--menu-inset));
   --capsule: 999px;
   --rule: 1px;
   --guide-block: 0px;
