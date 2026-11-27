@@ -246,7 +246,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     const rule = value.workingRule;
     const menu = menuButton(t('Memory actions', 'Aktionen für die Erinnerung'), rule ? [
       ...(rule.pack ? [] : [edit]), copyValue, {
-        label: rule.disabled ? t('Turn On Rule', 'Regel einschalten') : t('Turn Off Rule', 'Regel ausschalten'),
+        label: rule.disabled ? t('Switch On Rule', 'Regel einschalten') : t('Switch Off Rule', 'Regel ausschalten'),
         run: async () => {
           if (view.report(await ownerCall({ action: 'working-rule-enabled', id: value.id, version: value.version, enabled: Boolean(rule.disabled) }))) {
             await refresh(value.id);

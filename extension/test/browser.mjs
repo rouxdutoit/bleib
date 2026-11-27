@@ -286,7 +286,7 @@ const labels = {
       memory: 'Memory', cancel: 'Cancel', save: 'Save', saved: 'Saved', settings: 'Settings', receipts: 'Receipts',
       requests: 'Sharing Requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
       withdraw: 'Withdraw access', language: 'Language', recovery: 'Open with Recovery Kit' },
-    guide: name => `Turn off Memory in ${name}?`, imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => `Memory is ${state} in ${name}.`, checkMemory: name => `Check in ${name}`,
+    guide: name => `Switch off Memory in ${name}?`, imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => `Memory is ${state} in ${name}.`, checkMemory: name => `Check in ${name}`,
     share: 'Add to your message?', once: 'Add just this once', alwaysOn: 'Always add is on', private: 'Private details stay in your bleib.',
     undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open bleib', ready: 'Your bleib is ready.',
     consent: 'Allow bleib to Read Drafts', local: 'bleib processes the text it reads on this device.',
@@ -1413,7 +1413,7 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   const access = de ? 'Chat-Zugriff' : 'Chat Access';
   await control(access).press('Enter');
   const chatPane = page.locator('[data-settings-pane="chatAccess"]');
-  await chatPane.getByRole('button', { name: de ? 'Chat-Zugriff ausschalten' : 'Turn Off Chat Access', exact: true }).waitFor();
+  await chatPane.getByRole('button', { name: de ? 'Chat-Zugriff ausschalten' : 'Switch Off Chat Access', exact: true }).waitFor();
   await photo('settings-chat-access');
   await back.press('Enter');
   const alternate = locale === 'en-US' ? 'de' : 'en';
@@ -1449,8 +1449,8 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await unlockOwner(page, t);
   await nav(t.owner.settings).click();
   await control(access).click();
-  await chatPane.getByRole('button', { name: de ? 'Chat-Zugriff ausschalten' : 'Turn Off Chat Access', exact: true }).click();
-  await chatPane.getByRole('button', { name: de ? 'Zugriff ausgeschaltet' : 'Access turned off', exact: true }).waitFor();
+  await chatPane.getByRole('button', { name: de ? 'Chat-Zugriff ausschalten' : 'Switch Off Chat Access', exact: true }).click();
+  await chatPane.getByRole('button', { name: de ? 'Zugriff ausgeschaltet' : 'Access switched off', exact: true }).waitFor();
   assert.equal(await page.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length), 0);
   await photo('chat-access-off');
 }

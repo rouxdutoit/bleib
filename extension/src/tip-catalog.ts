@@ -99,7 +99,7 @@ export function tipContents(language: Language, actions: Actions = {}, options: 
       message: t('Replace puts a placeholder in your draft. Nothing is sent until you press Send.',
         'Ersetzen setzt einen Platzhalter in deinen Entwurf. Gesendet wird erst, wenn du auf Senden drückst.') },
     'always-add': { title: t('Always add, if you like', 'Immer hinzufügen, wenn du magst'),
-      message: t('bleib then adds these for you in this account, without asking. You can turn it off any time.',
+      message: t('bleib then adds these for you in this account, without asking. You can switch it off any time.',
         'Dann fügt bleib sie in diesem Konto ohne Nachfrage für dich hinzu. Du kannst das jederzeit ausschalten.'),
       action: action('sharing-defaults', t('Sharing Defaults', 'Voreinstellungen zum Teilen')) },
     'first-added': { title: t('Every add has a receipt', 'Jedes Hinzufügen hat einen Beleg'),

@@ -8,7 +8,7 @@ const settings = {
   // https://help.openai.com/en/articles/8590148-memory-in-chatgpt
   chatgpt: { path: '/#settings/Personalization', steps: [
     ['Open Memory under Personalization in Settings.', 'Öffne in den Einstellungen unter „Personalisierung“ den Punkt „Memory“.'],
-    ['Turn off Memory. If you see separate switches for saved memories and chat history, check that both are off.',
+    ['Switch off Memory. If you see separate switches for saved memories and chat history, check that both are off.',
       'Schalte „Memory“ aus. Wenn du getrennte Schalter für gespeicherte Erinnerungen und den Chatverlauf siehst, prüfe, ob beide aus sind.'],
   ] },
   // Anthropic links Your Claude to /settings/personalization in its account-level instructions.
@@ -16,14 +16,14 @@ const settings = {
   claude: { path: '/settings/personalization', steps: [
     ['Open Your Claude in Settings. In the older layout, look for Memory or Capabilities.',
       'Öffne „Dein Claude“ in den Einstellungen. In der älteren Ansicht findest du die Option unter „Memory“ oder „Funktionen“.'],
-    ['Turn off memory from chats. If Claude asks, choose Pause memory to keep your existing memories.',
+    ['Switch off memory from chats. If Claude asks, choose Pause memory to keep your existing memories.',
       'Schalte Erinnerungen aus Chats aus. Wenn Claude nachfragt, wähle „Memory pausieren“, damit deine bisherigen Erinnerungen erhalten bleiben.'],
   ] },
   // Google documents Settings > Personal Intelligence > Memory on the web.
   // https://support.google.com/gemini/answer/16598469?co=GENIE.Platform%3DDesktop&hl=en
   gemini: { path: '/personalization-settings', steps: [
     ['Open Personal Intelligence from the Settings menu.', 'Öffne „Personal Intelligence“ über das Einstellungsmenü.'],
-    ['Turn off Memory or Past Gemini chats.', 'Schalte „Memory“ oder „Frühere Gemini-Chats“ aus.'],
+    ['Switch off Memory or Past Gemini chats.', 'Schalte „Memory“ oder „Frühere Gemini-Chats“ aus.'],
   ] },
 } as const;
 
@@ -81,9 +81,9 @@ export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImp
   language: 'en' | 'de' = german ? 'de' : 'en', openInDesktop?: () => Promise<void>, extra?: HTMLElement, inSettings = false) {
   const de = language === 'de';
   const name = providers[site].name;
-  const title = de ? `Memory in ${name} ausschalten?` : `Turn off Memory in ${name}?`;
+  const title = de ? `Memory in ${name} ausschalten?` : `Switch off Memory in ${name}?`;
   const intro = element('p', de ? 'Wenn du die gewünschten Angaben behalten hast, kannst du Memory hier ausschalten.'
-    : 'Once you’ve kept the details you want, you can turn off Memory here.');
+    : 'Once you’ve kept the details you want, you can switch off Memory here.');
   const steps = element('ol', '', 'memory-steps');
   steps.append(...memorySteps(site, language).map(step => element('li', step)));
   const status = element('p', state === 'unknown'

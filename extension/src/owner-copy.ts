@@ -70,7 +70,7 @@ export const english = {
   learning: 'Suggestions', learningExplain: 'bleib learns from your choices on this device.', resetLearning: 'Reset What bleib Learned', learningReset: 'Reset',
   recovery: 'Show Recovery Kit', backupLabel: 'Backup and Recovery', data: 'Your data', privacySettings: 'Privacy',
   browserSettings: 'Manage Chat Access', consentExplain: 'Chat access lets bleib save memories and add them to drafts in this browser.',
-  chatAccess: 'Chat Access', disableChatAccess: 'Turn Off Chat Access', accessDisabled: 'Access turned off', accessOff: 'Chat access is off.',
+  chatAccess: 'Chat Access', disableChatAccess: 'Switch Off Chat Access', accessDisabled: 'Access switched off', accessOff: 'Chat access is off.',
   disconnectBrowsers: 'Disconnect All Browsers', browsersDisconnected: 'Browsers disconnected',
   disconnectBrowsersExplain: 'This stops sharing with every connected browser. To resume, approve each browser again.',
   memory: 'Switch Off Memory in Your AIs', language: 'Language', system: 'Device Language',
