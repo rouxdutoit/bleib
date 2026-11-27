@@ -2199,6 +2199,23 @@ export class WalletCore {
     }, authorize);
   }
 
+  // The readable export (L1): each live memory as the person wrote it, with its category, private flag and source.
+  readableMemories(authorize: OwnerGuard) {
+    return this.owner(async store => Promise.all([...store.entries.values()].filter(entry => !entry.supersededBy).map(async entry => {
+      const { metadata, body } = splitMarkdown(await store.readEntry(entry));
+      const source = metadata.source as { origin?: unknown; at?: unknown } | undefined;
+      const app = (metadata.x_import as { format?: unknown } | undefined)?.format ??
+        (entry.captureAgentId && store.agents.get(entry.captureAgentId)?.name);
+      const text = (value: unknown) => typeof value === 'string' && value ? value : undefined;
+      return {
+        id: entry.id, text: body.trim(), kind: entry.kind, category: memoryCategory(entry),
+        private: privateMemory(entry, store.privateKinds),
+        source: { origin: text(source?.origin) ?? 'user', app: text(app), at: text(source?.at) },
+        created: text(metadata.recorded_at ?? metadata.x_created), updated: text(metadata.updated),
+      };
+    })), authorize);
+  }
+
   backup(authorize: OwnerGuard, save: (value: Uint8Array) => Promise<void>) {
     return this.owner(async store => save(await store.backup()), authorize);
   }

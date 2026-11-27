@@ -52,6 +52,25 @@ async function approvalFor(credential: string, request = ask) {
   return pending.grant_request_id;
 }
 
+it('gives a readable export only after fresh proof, with each memory text, category, private flag and source', async () => {
+  const live = await entries();
+  await owner({ action: 'mark-private', kinds: ['health'] });
+  await expect(daemon.wallet.readableMemories(daemon.wallet.fresh(undefined))).rejects.toThrow('passphrase');
+  await expect(daemon.wallet.readableMemories(daemon.wallet.fresh('synthetic wrong passphrase'))).rejects.toThrow('could not unlock');
+  now += 1001;
+  const readable = await daemon.wallet.readableMemories(daemon.wallet.fresh(passphrase));
+  expect(readable).toHaveLength(live.length);
+  for (const memory of readable) {
+    const entry = live.find(item => item.id === memory.id)!;
+    expect(memory.text.length).toBeGreaterThan(0);
+    expect(memory.kind).toBe(entry.kind);
+    expect(memory.private).toBe(entry.sensitive || ['health', 'finances', 'relationships', 'location',
+      'contact', 'identity', 'credentials', 'private'].includes(entry.kind));
+    expect(memory.source.origin).toBe('import');
+    expect(memory.source.app).toBe('openclaw');
+  }
+});
+
 it('hides owner data until this tab unlocks and expires its session independently of the desktop', async () => {
   await expect(open({ action: 'owner-status' })).resolves.toEqual({ unlocked: false });
   const { session } = await open({ action: 'unlock', passphrase }) as { session: string };
