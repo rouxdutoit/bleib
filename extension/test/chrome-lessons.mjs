@@ -407,7 +407,8 @@ async function skillsViews({ owner, id, call }) {
   // The copied text is caught at the clipboard, so the test never reads the machine's clipboard.
   await owner.evaluate(() => { navigator.clipboard.writeText = async text => { window.bleibCopied = text; }; });
   await button(sheet, 'Copy Instructions for ChatGPT').click();
-  await sheet.getByText('Copied. Paste it into ChatGPT’s settings.', { exact: true }).waitFor();
+  await sheet.getByText('Copied. Paste it into ChatGPT’s settings.').waitFor();
+  assert.equal(await sheet.getByRole('link', { name: 'Open ChatGPT Settings' }).getAttribute('href'), 'https://chatgpt.com/#settings/Personalization');
   assert.equal(await owner.evaluate(() => window.bleibCopied), 'Follow these standing working rules on every task:\n- Answer in plain language.');
   await owner.keyboard.press('Escape');
   await sheet.waitFor({ state: 'detached' });

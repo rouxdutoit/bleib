@@ -81,7 +81,7 @@ function nextRevision() {
 
 function skillGroup(view: OwnerView, rules: readonly string[], t: T) {
   const output = alert();
-  const download = doneAction(view, t('Download Skill…', 'Skill laden …'), t('Downloaded', 'Geladen'), async () => {
+  const download = doneAction(view, t('Download Skill…', 'Skill herunterladen …'), t('Downloaded', 'Heruntergeladen'), async () => {
     const zip = await send({ action: 'skill-zip-export', rules, revision: nextRevision() });
     if (zip.state !== 'ready' || typeof zip.value !== 'string') return zip;
     const bytes = Uint8Array.from(atob(zip.value), character => character.charCodeAt(0));
@@ -125,18 +125,16 @@ function instructionsGroup(view: OwnerView, trimmed: Record<InstructionVendor, T
       try { await navigator.clipboard.writeText(text); }
       catch { result.textContent = t('Couldn’t copy the instructions.', 'Die Anweisungen ließen sich nicht kopieren.'); return; }
       const cap = new Intl.NumberFormat(view.language).format(limit);
-      result.textContent = omitted
-        ? t(`Copied. ${omitted} ${omitted === 1 ? 'rule didn’t' : 'rules didn’t'} fit in ${name}’s ${cap} characters.`,
-          `Kopiert. ${omitted} ${omitted === 1 ? 'Regel hat' : 'Regeln haben'} nicht in die ${cap} Zeichen von ${name} gepasst.`)
-        : t(`Copied. Paste it into ${name}’s settings.`, `Kopiert. Füge es in die Einstellungen von ${name} ein.`);
+      // The line names the app's settings, so it ends in the link that opens them (no dead ends).
+      const open = link(t(`Open ${name} Settings`, `Einstellungen von ${name} öffnen`), settingsLinks[site], true);
+      result.replaceChildren(omitted
+        ? t(`Copied. ${omitted} ${omitted === 1 ? 'rule didn’t' : 'rules didn’t'} fit in ${name}’s ${cap} characters. Paste it into its settings.`,
+          `Kopiert. ${omitted} ${omitted === 1 ? 'Regel hat' : 'Regeln haben'} nicht in die ${cap} Zeichen von ${name} gepasst. Füge es in die Einstellungen ein.`)
+        : t(`Copied. Paste it into ${name}’s settings.`, `Kopiert. Füge es in die Einstellungen von ${name} ein.`), ' ', open);
     });
     copy.setAttribute('aria-label', t(`Copy Instructions for ${name}`, `Anweisungen für ${name} kopieren`));
-    const open = link(t('Open Settings', 'Einstellungen öffnen'), settingsLinks[site], true);
-    open.setAttribute('aria-label', t(`Open ${name} Settings`, `Einstellungen von ${name} öffnen`));
-    const accessory = element('span', '', 'row-accessory');
-    accessory.append(copy, open);
     const item = element('li');
-    item.append(rowContent(element('div'), providerIcon(name), pair, accessory));
+    item.append(rowContent(element('div'), providerIcon(name), pair, copy));
     rows.append(item);
   }
   plan.addEventListener('change', () => { for (const [site, line] of fits) line.textContent = counts(site); });
