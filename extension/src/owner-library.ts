@@ -28,7 +28,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   const t = (en: string, de: string) => words(language, en, de);
   const split = splitView(t('Memory list', 'Erinnerungsliste'), t('Memory details', 'Details zur Erinnerung'));
   const header = element('div', '', 'memory-list-header');
-  const search = searchField(t('Search memories', 'Erinnerungen suchen'), 120, t('Clear search', 'Suche leeren'));
+  const search = searchField(t('Search memories', 'Erinnerungen suchen'), 120, t('Clear Search', 'Suche leeren'));
   const shelf = pillShelf({ group: copy.kind, previous: t('Previous Categories', 'Vorherige Kategorien'), next: t('More Categories', 'Weitere Kategorien') });
   let category: Category = 'all';
   let filter: Filter = 'all';
@@ -156,7 +156,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       const message = query ? t(`No results for “${search.control.value.trim()}”`, `Keine Ergebnisse für „${search.control.value.trim()}“`) :
         !entries.length ? copy.empty : t('No memories in this view.', 'In dieser Ansicht gibt es keine Erinnerungen.');
       const placeholder = emptyState(message);
-      if (query) placeholder.append(button(t('Clear search', 'Suche leeren'), () => {
+      if (query) placeholder.append(button(t('Clear Search', 'Suche leeren'), () => {
         search.control.value = '';
         search.control.dispatchEvent(new Event('input', { bubbles: true }));
         search.control.focus();
@@ -254,7 +254,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
         value.privateEntry ? t('Mark as Not Private', 'Als nicht privat markieren') : t('Mark as Private', 'Als privat markieren'),
         disabled: value.fixedPrivacy, run: () => changeMemory(view, value,
           { sensitive: !value.privateEntry, ownerOnly: false }, refresh) },
-      { label: t('Always Add for…', 'Immer hinzufügen für …'), submenu: value.choices.map(ai => ({
+      { label: t('Always Add For…', 'Immer hinzufügen für …'), submenu: value.choices.map(ai => ({
         label: ai.name, checked: ai.choice === 'always', disabled: ai.choice !== 'always' && !ai.allowed,
         run: () => changeSharing(view, value, ai.id, ai.choice === 'always' ? 'ask' : 'always', refresh),
       })), disabled: !value.choices.length },

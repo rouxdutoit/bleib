@@ -138,7 +138,7 @@ function formStates() {
   primary.checked = true;
   const disabledToggle = input('', 'checkbox');
   disabledToggle.checked = disabledToggle.disabled = true;
-  const selectField = select([['system', text('System language', 'Systemsprache')], ['en', 'English'], ['de', 'Deutsch']], 'system');
+  const selectField = select([['system', text('System Language', 'Systemsprache')], ['en', 'English'], ['de', 'Deutsch']], 'system');
   const invalid = input(text('Example', 'Beispiel'));
   invalid.setAttribute('aria-invalid', 'true');
   const message = alert();
@@ -322,7 +322,7 @@ function displayStates() {
 
 // Your bleib's list toolbar: macOS 27 search, View and New, then the counted category shelf that scrolls.
 function libraryToolbar(direction: 'ltr' | 'rtl' = 'ltr', initial = 'all') {
-  const search = searchField(text('Search memories', 'Erinnerungen suchen'), 120, text('Clear search', 'Suche leeren'));
+  const search = searchField(text('Search memories', 'Erinnerungen suchen'), 120, text('Clear Search', 'Suche leeren'));
   const view = menuButton(text('View', 'Ansicht'), [
     { heading: text('Sort by', 'Sortieren nach') },
     { label: text('Recently Added', 'Zuletzt hinzugefügt'), checked: true, run() {} },

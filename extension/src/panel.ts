@@ -33,7 +33,7 @@ const setupTitle = language === 'de' ? 'bleib einrichten' : 'Set up bleib';
 
 function memorySearch(output: HTMLElement) {
   const de = language === 'de';
-  const search = searchField(de ? 'Erinnerungen suchen' : 'Search memories', 120, de ? 'Suche leeren' : 'Clear search');
+  const search = searchField(de ? 'Erinnerungen suchen' : 'Search memories', 120, de ? 'Suche leeren' : 'Clear Search');
   const results = element('div', '', 'module-list popup-search-results');
   const root = element('div', '', 'stack');
   root.append(search.root, results);

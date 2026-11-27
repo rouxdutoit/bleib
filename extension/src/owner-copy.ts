@@ -70,7 +70,7 @@ export const english = {
   chatAccess: 'Chat Access', disableChatAccess: 'Turn Off Chat Access', accessDisabled: 'Access turned off', accessOff: 'Chat access is off.',
   disconnectBrowsers: 'Disconnect All Browsers', browsersDisconnected: 'Browsers disconnected',
   disconnectBrowsersExplain: 'This stops sharing with every connected browser. To resume, approve each browser again.',
-  memory: 'Turn Off Provider Memory', language: 'Language', system: 'Device language',
+  memory: 'Turn Off Provider Memory', language: 'Language', system: 'Device Language',
   rules: 'Rules', rule: 'Sharing rule', rulePreview: 'Review Rule', ruleConfirm: 'Save Rule', advanced: 'More Sharing Settings',
   blockAll: 'Keep this private', blockHosted: 'Share only on this device', onlyAI: 'Share only with one AI',
   budget: 'Set a budget', topic: 'For what', limit: 'Limit in euros',
