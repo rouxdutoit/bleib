@@ -233,12 +233,15 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         const knob = track && getComputedStyle(track, '::after');
         const label = node.closest('label[data-ui=switch]');
         const row = label?.closest('.owner-cell');
+        // HIG Toggles: mini in a grouped-form row, regular only for the primary setting.
+        const size = node.parentElement?.matches('.switch-control.regular') ? 'regular' : 'mini';
         if (!node.matches('input[type=checkbox]') || !label || label.offsetHeight < pixels('target') ||
             row && row.offsetHeight < pixels('row-height-single') ||
-            !track?.matches('.switch-track') || track.offsetWidth !== parseFloat(expected['switch-width']) ||
-            track.offsetHeight !== parseFloat(expected['switch-height']) || knob.width !== expected['switch-knob'] ||
-            knob.height !== expected['switch-knob'] || knob.top !== expected['switch-pad'] || knob.left !== expected['switch-pad']) {
-          found(node, 'switch must use the native library 36 × 16 px desktop control and site styling');
+            !track?.matches('.switch-track') || track.offsetWidth !== parseFloat(expected[`switch-${size}-width`]) ||
+            track.offsetHeight !== parseFloat(expected[`switch-${size}-height`]) || knob.width !== expected[`switch-${size}-thumb`] ||
+            knob.height !== expected[`switch-${size}-thumb`] || knob.top !== expected['switch-pad'] || knob.left !== expected['switch-pad'] ||
+            parseFloat(knob.width) + 2 * parseFloat(expected['switch-pad']) !== track.offsetHeight) {
+          found(node, `switch must use the native library macOS ${size} control and site styling`);
         }
       }
       if (node.matches('.chat-card:not(.chat-ask), .notification')) {

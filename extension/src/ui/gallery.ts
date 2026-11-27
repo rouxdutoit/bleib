@@ -8,7 +8,7 @@ import { confirmEditedMemory, showChatSheet, showDialog } from './dialog';
 import { askButton, chatAsk, composerUse } from './chat-ask';
 import { chatComposer } from './chat-composer';
 import { filePicker } from './file-picker';
-import { alert, editablePill, field, inlineProgress, input, password, progress, radioGroup, searchField, categoryPill, select, symbolPill } from './forms';
+import { alert, editablePill, field, inlineProgress, input, password, progress, radioGroup, searchField, categoryPill, select, switchField, symbolPill } from './forms';
 import { ownerSymbol } from './owner-symbols';
 import { closeGlyph, materialSymbol } from './icons';
 import { brandLockup } from './brand';
@@ -68,6 +68,8 @@ function buttonStates() {
 function formStates() {
   const toggle = input('', 'checkbox');
   toggle.checked = true;
+  const primary = input('', 'checkbox');
+  primary.checked = true;
   const disabledToggle = input('', 'checkbox');
   disabledToggle.checked = disabledToggle.disabled = true;
   const selectField = select([['system', text('System language', 'Systemsprache')], ['en', 'English'], ['de', 'Deutsch']], 'system');
@@ -78,6 +80,7 @@ function formStates() {
   return [
     field(text('Name', 'Name'), input()), field(text('Passphrase', 'Passphrase'), password()),
     searchField(text('Search memories', 'Erinnerungen suchen')).root,
+    switchField(text('Automatic backup', 'Automatische Sicherung'), primary, true, 'regular'),
     field(text('Automatic', 'Automatisch'), toggle), field(text('Language', 'Sprache'), selectField),
     field(text('Private', 'Privat'), input('', 'checkbox')),
     field(text('Always private', 'Immer privat'), disabledToggle),

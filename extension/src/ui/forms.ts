@@ -34,14 +34,15 @@ export function field(label: string, input: HTMLInputElement | HTMLTextAreaEleme
   return shell;
 }
 
-export function switchField(label: string, control: HTMLInputElement, showLabel = true) {
+// HIG Toggles: a mini switch for a single row in a grouped form, regular for the primary setting it governs.
+export function switchField(label: string, control: HTMLInputElement, showLabel = true, size: 'mini' | 'regular' = 'mini') {
   const shell = element('label', '', 'check');
   shell.dataset.ui = 'switch';
   control.setAttribute('role', 'switch');
   control.setAttribute('aria-label', label);
   const track = element('span', '', 'switch-track');
   track.setAttribute('aria-hidden', 'true');
-  const visual = element('span', '', 'switch-control');
+  const visual = element('span', '', size === 'regular' ? 'switch-control regular' : 'switch-control');
   visual.append(control, track);
   shell.append(visual);
   if (showLabel) shell.append(element('span', label));

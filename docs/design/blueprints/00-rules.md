@@ -21,5 +21,6 @@ Add these shared values to the existing scale and regenerate the token reference
 | `--type-section-label` | `var(--weight-semibold) .75rem/1.25 var(--font-ui)` (12/15, 600) |
 | `--owner-pane-width` | `calc(var(--memory-list-width) + var(--memory-detail-width))` (1024 px at desktop) |
 | `--composer-radius`, `--composer-send-size`, `--composer-gap` | `1.375rem`, `1.75rem`, `.625rem` (22, 28, 10 px), approved composer |
-| `--switch-width`, `--switch-height`, `--switch-thumb`, `--switch-on-inset` | 51, 31, 27, 22 px, approved site switch. Reuse `--switch-pad` at 2 px and add `--switch-checked-fill` as the site’s `--ok` colors (#34c759 light, #30d158 dark). **In progress.** |
+| `--switch-mini-width`, `--switch-mini-height`, `--switch-mini-thumb` | 36, 16, 12 px: macOS mini switch for a single grouped-form row (default `--switch-*`). |
+| `--switch-regular-width`, `--switch-regular-height`, `--switch-regular-thumb` | 48, 22, 18 px: macOS regular switch for the one primary setting of a pane. Both keep the site look, `--switch-pad` 2 px and `--switch-checked-fill` as the site’s `--ok` (#34c759 light, #30d158 dark). Measurement in `apple-spec.md`. |
 | `--busy-delay` | 200 ms visual progress threshold. |

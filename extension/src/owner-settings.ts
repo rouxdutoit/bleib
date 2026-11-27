@@ -187,7 +187,7 @@ function smarterSuggestionsRow(view: OwnerView) {
     try { setSmarterSuggestions(toggle.checked); }
     catch { toggle.checked = !toggle.checked; view.report({ state: 'unavailable' }); }
   });
-  return [description, switchField(label, toggle, false)] as const;
+  return [description, switchField(label, toggle, false, 'regular')] as const;
 }
 
 async function contents(view: OwnerView, pane: SettingsPane, vault?: VaultStatus): Promise<HTMLElement[]> {

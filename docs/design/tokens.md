@@ -128,9 +128,15 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--menu-item-inset` | `var(--space-2)` |
 | `--menu-item-height` | `var(--target-accessory)` |
 | `--setup-action-gap` | `var(--space-6)` |
-| `--switch-width` | `36px` |
-| `--switch-height` | `16px` |
-| `--switch-thumb` | `12px` |
+| `--switch-mini-width` | `36px` |
+| `--switch-mini-height` | `16px` |
+| `--switch-mini-thumb` | `12px` |
+| `--switch-regular-width` | `48px` |
+| `--switch-regular-height` | `22px` |
+| `--switch-regular-thumb` | `18px` |
+| `--switch-width` | `var(--switch-mini-width)`, `var(--switch-regular-width)` |
+| `--switch-height` | `var(--switch-mini-height)`, `var(--switch-regular-height)` |
+| `--switch-thumb` | `var(--switch-mini-thumb)`, `var(--switch-regular-thumb)` |
 | `--switch-knob` | `var(--switch-thumb)` |
 | `--switch-pad` | `2px` |
 | `--switch-travel` | `calc(var(--switch-width) - var(--switch-thumb) - 2 * var(--switch-pad))` |

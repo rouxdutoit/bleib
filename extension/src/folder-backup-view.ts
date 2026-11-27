@@ -36,7 +36,7 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
   const folder = textPair(t('Folder', 'Ordner'), t('No folder chosen', 'Kein Ordner ausgewählt'));
   const toggle = input('', 'checkbox');
   toggle.disabled = true;
-  const control = switchField(label, toggle, false);
+  const control = switchField(label, toggle, false, 'regular');
   const pick = button(t('Choose…', 'Auswählen …'), choose);
   const stateLabel = textPair(label);
   stateLabel.append(status);

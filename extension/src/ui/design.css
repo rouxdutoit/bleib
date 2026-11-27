@@ -135,10 +135,17 @@
   --menu-item-inset: var(--space-2);
   --menu-item-height: var(--target-accessory);
   --setup-action-gap: var(--space-6);
-  /* System Settings track size with .toggle styling from site/src/styles/global.css. */
-  --switch-width: 36px;
-  --switch-height: 16px;
-  --switch-thumb: 12px;
+  /* macOS 27 switch sizes with .toggle styling from site/src/styles/global.css (measurement in apple-spec.md).
+     Mini for a single row in a grouped form; regular for the one primary setting that leads a pane or group. */
+  --switch-mini-width: 36px;
+  --switch-mini-height: 16px;
+  --switch-mini-thumb: 12px;
+  --switch-regular-width: 48px;
+  --switch-regular-height: 22px;
+  --switch-regular-thumb: 18px;
+  --switch-width: var(--switch-mini-width);
+  --switch-height: var(--switch-mini-height);
+  --switch-thumb: var(--switch-mini-thumb);
   --switch-knob: var(--switch-thumb);
   --switch-pad: 2px;
   --switch-travel: calc(var(--switch-width) - var(--switch-thumb) - 2 * var(--switch-pad));
@@ -762,6 +769,13 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   display: block;
   inline-size: var(--switch-width);
   block-size: var(--switch-height);
+}
+.switch-control.regular {
+  --switch-width: var(--switch-regular-width);
+  --switch-height: var(--switch-regular-height);
+  --switch-thumb: var(--switch-regular-thumb);
+  --switch-knob: var(--switch-thumb);
+  --switch-travel: calc(var(--switch-width) - var(--switch-thumb) - 2 * var(--switch-pad));
 }
 .switch-control input {
   position: absolute;
