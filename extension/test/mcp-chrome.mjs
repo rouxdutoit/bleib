@@ -217,7 +217,7 @@ async function run(locale) {
 
     cases++;
 
-    await owner.locator('.sidebar-lock').click();
+    await owner.locator('.toolbar-lock').click();
     await owner.locator('.owner-nav').waitFor({ state: 'detached' });
     const locked = await ask(ordinary);
     assert.equal(state(locked), 'locked');
@@ -354,7 +354,7 @@ async function run(locale) {
       cases++;
     }
 
-    await owner.locator('.sidebar-lock').click();
+    await owner.locator('.toolbar-lock').click();
     await owner.locator('.owner-nav').waitFor({ state: 'detached' });
     const note = '# Outside the block\n';
     await writeFile(managed, note + content.replace('- ' + text, '- Old rule.'));

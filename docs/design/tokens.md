@@ -255,6 +255,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--btn2-ink` | `#0a0a0a`, `#f5f1e6` |
 | `--selection-fill` | `var(--bleib)` |
 | `--selection-ink` | `var(--brand-ink)` |
+| `--sidebar-glyph` | `#806600`, `var(--bleib)` |
 | `--focus` | `#0a0a0a`, `#f6e79a`, `var(--tell-ink)` |
 | `--health` | `#ff2d55`, `#ff375f` |
 | `--bleib` | `#f6e79a` |

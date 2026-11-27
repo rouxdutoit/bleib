@@ -152,8 +152,9 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         }
         return;
       }
-      const labelWeight = control.matches('.owner-window .owner-nav .nav-item, .popup .owner-cell') ? expected['weight-semibold'] :
-        control.matches('.menu-item') ? expected['weight-regular'] : expected['weight-medium'];
+      // macOS 27 sidebars: regular rows and the heavier weight only on the selected row.
+      const labelWeight = control.matches('.owner-window .owner-nav .nav-item[aria-current=page], .popup .owner-cell') ? expected['weight-semibold'] :
+        control.matches('.menu-item, .owner-window .owner-nav .nav-item') ? expected['weight-regular'] : expected['weight-medium'];
       if (style.fontWeight !== labelWeight) found(control, 'button label weight ' + style.fontWeight);
       if (control.matches('.owner-cell, .nav-item, .menu-item, .category-pill, .popup-search-results button')) return;
       if (control.matches('.pill-remove')) {

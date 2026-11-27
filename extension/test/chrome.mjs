@@ -386,7 +386,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     assert.equal(await active.read('getComputedStyle(document.activeElement).outlineStyle'), 'none',
       'Automatic search focus has no keyboard ring');
     await active.read('window.close()');
-    await owner.locator('.sidebar-lock').click();
+    await owner.locator('.toolbar-lock').click();
     await owner.locator('.owner-window').waitFor({ state: 'detached' });
     await ownerPictures(owner, prefix, 'lock-passkey');
     await checkDesktopDesign(owner, prefix + ' passkey lock');

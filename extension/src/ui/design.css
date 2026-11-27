@@ -274,6 +274,8 @@
   --btn2-ink: #0a0a0a;
   --selection-fill: var(--bleib);
   --selection-ink: var(--brand-ink);
+  /* bleib's accent for sidebar symbols: the brand yellow, deepened in light mode to keep 3:1 on the sidebar. */
+  --sidebar-glyph: #806600;
   --focus: #0a0a0a;
   --health: #ff2d55;
   --bleib: #f6e79a;
@@ -323,6 +325,7 @@
     --btn2: rgb(255 255 255 / .12);
     --btn2-ink: #f5f1e6;
     --selection-fill: var(--bleib);
+    --sidebar-glyph: var(--bleib);
     --focus: #f6e79a;
     --health: #ff375f;
     --danger: #ff9b9e;
@@ -1568,7 +1571,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   background: transparent;
   backdrop-filter: none;
 }
-.memory-add { inline-size: var(--memory-toolbar-icon-target); padding: 0; }
+.memory-add, .owner .owner-nav .toolbar-lock { inline-size: var(--memory-toolbar-icon-target); padding: 0; justify-content: center; }
 .category-pills {
   display: flex;
   align-items: center;
@@ -1603,7 +1606,10 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .menu-item .menu-icon { --symbol-size: var(--compact-glyph); }
 .menu-item .menu-icon .symbol { color: currentColor; }
 .menu-item .menu-label { grid-column: 3; }
-.menu-item .menu-submenu { grid-column: 4; }
+.menu-item :is(.menu-submenu, .menu-shortcut) { grid-column: 4; }
+.menu-shortcut { margin-inline-start: var(--space-4); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.menu-items button:not(:disabled):focus-visible .menu-shortcut,
+.menu-items:not([data-pointer-open]) button:not(:disabled):hover .menu-shortcut { color: inherit; }
 .menu-item .menu-icon { grid-column: 2; }
 .menu-item .menu-check { grid-column: 1; }
 .menu-submenu { margin-inline-start: var(--space-2); }
@@ -1689,17 +1695,23 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .memory-comparison > section { padding: var(--space-4); background: var(--owner-group); display: grid; gap: var(--space-2); }
 .owner .memory-comparison h3 { font: var(--type-section-label); letter-spacing: var(--track-section-label); }
 .comparison-text { font: var(--type-instructions); letter-spacing: var(--track-instructions); overflow-wrap: anywhere; white-space: pre-wrap; }
+/* The toolbar band over the sidebar: no title (founder item 11), only Lock trailing, as a toolbar item. */
 .owner-nav-heading {
-  min-block-size: var(--toolbar-height); display: flex; align-items: center; padding-inline: var(--space-3);
+  min-block-size: var(--toolbar-height); display: flex; align-items: center; justify-content: end; padding-inline: var(--space-3);
   margin-block-end: calc(-1 * var(--space-1));
 }
 .owner .owner-nav-heading .pane-title { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
+/* macOS 27 sidebar: regular rows, the heavier weight only on the selected row, symbols in the accent colour. */
 .owner-window .owner-nav .nav-item {
   position: relative; display: flex; align-items: center; justify-content: start; min-block-size: var(--row-height-single);
   padding: var(--space-1) var(--space-3); gap: var(--row-gap); border-radius: var(--radius-control); backdrop-filter: none;
-  background: transparent; color: var(--ink); text-align: start; font: var(--type-headline); letter-spacing: var(--track-headline);
+  background: transparent; color: var(--ink); text-align: start; font: var(--type-body); letter-spacing: var(--track-body);
 }
-.owner-window .owner-nav .nav-item[aria-current="page"] { background: var(--selection-fill); color: var(--selection-ink); }
+.owner-window .owner-nav .nav-item .owner-icon { color: var(--sidebar-glyph); }
+.owner-window .owner-nav .nav-item[aria-current="page"] {
+  background: var(--selection-fill); color: var(--selection-ink); font-weight: var(--weight-semibold);
+}
+.owner-window .owner-nav .nav-item[aria-current="page"] .owner-icon { color: currentColor; }
 .compact-owner-menu { display: none; }
 .compact-owner-menu .menu-trigger { inline-size: var(--target-large); padding-inline: 0; }
 .owner .owner-window .grouped-list .group-rows { background: var(--owner-group); }
@@ -1729,9 +1741,8 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
     inset-block-start: 0;
     block-size: 100dvh;
     padding-block-start: 0;
-    grid-template-rows: auto repeat(4, auto) 1fr auto;
+    grid-template-rows: auto repeat(4, auto) 1fr;
   }
-  .owner-window > .owner-nav .sidebar-lock { grid-row: -2; align-self: end; }
   .owner-window > .workspace { grid-row: 1; overflow: auto; padding: 0 0 var(--space-10); }
   .owner-window > .workspace:not(.split-workspace) > :not(.owner-toolbar, dialog) {
     margin-inline: var(--window-gutter);

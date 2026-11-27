@@ -18,7 +18,7 @@ Claude reviewed every blueprint against its Apple original. The Apple models are
 
    Each is a drawn yellow tick, one short headline and one line, at most.
 5. **Already decided, so keep:**
-   - **Navigation:** four sidebar items (Your bleib, Review, Activity, Settings), with Lock at the bottom of the sidebar.
+   - **Navigation:** four sidebar items (Your bleib, Review, Activity, Settings). Lock is a toolbar button (lock symbol) in the toolbar band over the sidebar, a Lock command with its key equivalent (⌃⌘L on a Mac, Ctrl+Shift+L elsewhere) in the navigation menu, and automatic locking. Never at the foot of the sidebar (HIG Sidebars: avoid critical actions at the bottom; corrected 27 Nov against macOS 27).
    - **Brand components from bleib.dev:** buttons, pills, the toggle, the composer and the window.
    - **Import:** bleib fills the prompt, the person presses Send and copies the answer, then "Paste answer". bleib never reads AI output by itself and never sends.
    - **Provider settings:** the person flips the provider's Memory switch themselves.

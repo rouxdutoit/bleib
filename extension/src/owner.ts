@@ -47,6 +47,19 @@ let locale = '';
 let refreshAppAsk: (() => Promise<void>) | undefined;
 let libraryShortcuts: ((event: KeyboardEvent) => void) | undefined;
 let libraryLeave: (() => Promise<boolean>) | undefined;
+let lockShortcut: (() => Promise<void>) | undefined;
+// Lock's key equivalent: Control-Command-L on a Mac, Control-Shift-L elsewhere.
+const mac = /Mac/u.test(navigator.platform);
+const lockKeys = mac ? { label: '⌃⌘L', keys: 'Control+Meta+L' } : { label: 'Ctrl+Shift+L', keys: 'Control+Shift+L' };
+function isLockKey(event: KeyboardEvent) {
+  return event.key.toLowerCase() === 'l' && event.ctrlKey && !event.altKey && (mac ? event.metaKey : event.shiftKey && !event.metaKey);
+}
+// On the document, so the key works wherever focus rests, as a menu key equivalent does.
+document.addEventListener('keydown', event => {
+  if (!unlocked || !lockShortcut || event.defaultPrevented || !isLockKey(event)) return;
+  event.preventDefault();
+  void lockShortcut();
+});
 app.addEventListener('keydown', event => {
   if (unlocked && flash?.isConnected && !app.querySelector('dialog[open]') &&
       (current === 'your' || current === 'review') && undoFromKeyboard(event, flash)) return;
@@ -193,6 +206,7 @@ async function hideMemories(reply?: Reply) {
 
 async function render() {
   libraryShortcuts = undefined;
+  lockShortcut = undefined;
   refreshAppAsk = undefined;
   libraryLeave = undefined;
   const version = ++revision;
@@ -238,11 +252,21 @@ async function render() {
   const lockWallet = async () => {
     if (view.report(await ownerCall({ action: 'lock' }))) await hideMemories();
   };
-  const lock = button(copy.lock, lockWallet);
-  lock.prepend(ownerSymbol('lock'));
+  lockShortcut = lockWallet;
+  // HIG Sidebars: nothing critical at the foot. Lock is a toolbar item over the sidebar, with a menu command and a key.
+  // The 18 px owner glyph, as the sidebar rows draw it, not the 14 px button glyph.
+  const lock = button('', lockWallet);
+  lock.dataset.ui = 'icon-button';
+  lock.setAttribute('aria-label', copy.lock);
+  lock.append(ownerSymbol('lock'));
+  lock.classList.add('plain', 'toolbar-lock');
+  lock.title = `${copy.lock} (${lockKeys.label})`;
+  lock.setAttribute('aria-keyshortcuts', lockKeys.keys);
   const nav = element('nav', '', 'owner-nav');
   nav.setAttribute('aria-label', copy.navigation);
-  nav.append(element('div', '', 'owner-nav-heading'));
+  const band = element('div', '', 'owner-nav-heading');
+  band.append(lock);
+  nav.append(band);
   const names = { your: copy.your, review: copy.review,
     receipts: view.language === 'de' ? 'Aktivität' : 'Activity', settings: copy.settings };
   const section = current === 'approvals' ? 'review' : current;
@@ -255,14 +279,12 @@ async function render() {
     if (route === section) navItem.setAttribute('aria-current', 'page');
     nav.append(navItem);
   }
-  lock.classList.add('nav-item', 'sidebar-lock');
-  nav.append(lock);
   stage.tabIndex = -1;
   stage.setAttribute('role', 'region');
   stage.setAttribute('aria-label', names[section]);
   const navigation = menuButton(copy.navigation, [
     ...sections.map(route => ({ label: names[route], checked: section === route, run: () => navigate(route) })),
-    'separator', { label: copy.lock, run: lockWallet },
+    'separator', { label: copy.lock, run: lockWallet, shortcut: lockKeys },
   ], copy.navigation);
   const title = current === 'settings' ? settingsTitle(view, settingsDetail) : current === 'approvals' ? copy.approvals : names[section];
   const back = current === 'settings' && settingsDetail ? {

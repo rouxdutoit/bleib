@@ -1095,7 +1095,7 @@ async function libraryFixture(page, locale) {
 async function lockFixture(page, locale) {
   const t = (en, german) => locale === 'de-DE' ? german : en;
   await byName(page, t('Skip', 'Überspringen')).click();
-  await page.locator('.sidebar-lock').click();
+  await page.locator('.toolbar-lock').click();
   const lock = page.locator('.lock-card');
   const passphrase = lock.locator('input[type=password]');
   await passphrase.waitFor();

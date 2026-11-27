@@ -11,7 +11,7 @@ import { launchFirefox } from './firefox.mjs';
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const temp = await mkdtemp(join(tmpdir(), 'bleib-firefox-passkey-'));
 const hash = text => createHash('sha256').update(text).digest('hex');
-const elements = { create: '.setup-actions .primary', lock: '.sidebar-lock', unlock: '.lock-card button.primary' };
+const elements = { create: '.setup-actions .primary', lock: '.toolbar-lock', unlock: '.lock-card button.primary' };
 
 async function readStage(driver, wanted) {
   for (let attempt = 0; attempt < 100; attempt++) {

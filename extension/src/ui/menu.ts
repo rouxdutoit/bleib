@@ -3,7 +3,9 @@ import { downChevron, materialSymbol, plusGlyph, type SymbolName } from './icons
 import { duration } from './position';
 import { anchoredPopover } from './popover';
 
-type Item = { label: string; symbol?: SymbolName; run?: () => void | Promise<void>; checked?: boolean; disabled?: boolean; destructive?: boolean; submenu?: Entry[] };
+// `shortcut` is the key equivalent shown trailing, as `{ label: '⌃⌘L', keys: 'Control+Meta+L' }`.
+type Item = { label: string; symbol?: SymbolName; run?: () => void | Promise<void>; checked?: boolean; disabled?: boolean; destructive?: boolean;
+  submenu?: Entry[]; shortcut?: { label: string; keys: string } };
 export type MenuEntry = Item | 'separator' | { heading: string };
 type Entry = MenuEntry;
 
@@ -37,6 +39,12 @@ function menuItem(entry: Entry, dismiss: () => void, sub: (items: Entry[]) => vo
   const check = element('span', entry.checked ? '✓' : '', 'menu-check');
   check.setAttribute('aria-hidden', 'true');
   control.append(check, image, element('span', entry.label, 'menu-label'));
+  if (entry.shortcut) {
+    control.setAttribute('aria-keyshortcuts', entry.shortcut.keys);
+    const keys = element('span', entry.shortcut.label, 'menu-shortcut');
+    keys.setAttribute('aria-hidden', 'true');
+    control.append(keys);
+  }
   if (entry.submenu) {
     control.setAttribute('aria-haspopup', 'menu');
     const arrow = element('span', '›', 'menu-submenu');

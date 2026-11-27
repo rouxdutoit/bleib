@@ -4,6 +4,11 @@ const map = await readFile(new URL('../src/ui/owner-symbols.ts', import.meta.url
 export const ownerSymbols = Object.fromEntries([...map.matchAll(/^  (\w+): '(\w+)',/gmu)].map(([, meaning, glyph]) => [meaning, glyph]));
 
 export async function checkOwnerDesign(surface) {
+  const owner = await surface.evaluate(body => body.classList.contains('owner'));
+  return [...await ownerIssues(surface), ...owner ? await surface.page().evaluate(sidebarIssues) : []];
+}
+
+async function ownerIssues(surface) {
   return surface.evaluate((body, symbols) => {
     if (!body.classList.contains('owner')) return [];
     const issues = [];
@@ -38,7 +43,6 @@ export async function checkOwnerDesign(surface) {
           !same(toolbar.getBoundingClientRect().top, 0)) {
         problem(toolbar, 'must use the shared toolbar height');
       }
-      if (!sidebar?.querySelector('.sidebar-lock')) problem(frame, 'needs Lock in the sidebar');
       const toolbarControls = find('.memory-column-toolbar :is(input, button)').filter(node =>
         !node.matches('.search-clear') && !node.closest('[role="menu"]'));
       const centers = toolbarControls.map(node => {
@@ -209,4 +213,55 @@ export async function checkOwnerDesign(surface) {
     }
     return issues;
   }, ownerSymbols);
+}
+
+// macOS 27 sidebar and Lock (HIG Sidebars, WWDC26 289). Runs inside the page, so the real-Chrome geometry gate uses it too.
+export function sidebarIssues() {
+  const issues = [];
+  const frame = document.querySelector('.owner-window');
+  const sidebar = frame?.querySelector('.owner-nav');
+  if (!frame || !sidebar) return issues;
+  const problem = (node, reason) => issues.push(`${(node.getAttribute('aria-label') || node.textContent.trim().slice(0, 44) || node.className)} ${reason}`);
+  const probe = document.createElement('span');
+  probe.style.width = 'var(--toolbar-height)';
+  probe.style.color = 'var(--card)';
+  sidebar.append(probe);
+  const toolbarHeight = parseFloat(getComputedStyle(probe).width);
+  const hover = getComputedStyle(probe).color;
+  probe.remove();
+  // Nothing critical at the foot: Lock is a toolbar item in the band over the sidebar, centred on the toolbar line, with a key.
+  const lock = sidebar.querySelector('.owner-nav-heading > .toolbar-lock');
+  if (!lock || lock.getAttribute('aria-keyshortcuts') === null) problem(frame, 'needs the Lock toolbar button with its shortcut');
+  else if (innerWidth >= 720) {
+    const { top, height, bottom } = lock.getBoundingClientRect();
+    if (Math.abs(top + height / 2 - toolbarHeight / 2) > 0.5) problem(lock, 'is off the toolbar centre line');
+    if (bottom > toolbarHeight) problem(lock, 'sits below the toolbar band');
+  }
+  if (sidebar.querySelector('.sidebar-lock')) problem(frame, 'Lock is back at the foot of the sidebar');
+  if (innerWidth < 720) return issues;
+  // Accent-tinted symbols keep 3:1 on the sidebar and the hovered row (WCAG 1.4.11); the selected ink keeps 4.5:1 (1.4.3).
+  const channels = value => {
+    const srgb = value.match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/u);
+    if (srgb) return srgb.slice(1, 4).map(Number);
+    return (value.match(/[\d.]+/gu) ?? []).slice(0, 3).map(part => Number(part) / 255);
+  };
+  const luminance = value => channels(value).map(part => part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, part, index) => sum + part * [0.2126, 0.7152, 0.0722][index], 0);
+  const contrast = (a, b) => {
+    const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (high + 0.05) / (low + 0.05);
+  };
+  const surface = getComputedStyle(sidebar).backgroundColor;
+  for (const item of sidebar.querySelectorAll('.nav-item')) {
+    const glyph = item.querySelector('.owner-icon');
+    const style = getComputedStyle(item);
+    const current = item.getAttribute('aria-current') === 'page';
+    if (current && contrast(style.color, style.backgroundColor) < 4.5) problem(item, 'selected sidebar ink is under 4.5:1');
+    const tint = glyph && getComputedStyle(glyph).color;
+    if (!current && tint && Math.min(contrast(tint, surface), contrast(tint, hover)) < 3) problem(item, 'sidebar symbol is under 3:1');
+    if (!current && tint === style.color) problem(item, 'sidebar symbol is not in the accent colour');
+    // Regular rows; the heavier weight only on the selected row.
+    if (style.fontWeight !== (current ? '600' : '400')) problem(item, `sidebar row weight is ${style.fontWeight}`);
+  }
+  return issues;
 }

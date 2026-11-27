@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { geometryIssues } from './geometry.mjs';
+import { sidebarIssues } from './owner-design-check.mjs';
 import { chatMoments } from './chrome-chat-moments.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
@@ -36,7 +37,7 @@ async function measure(page, name, color) {
     if (sidebarTitle) issues.push(`the sidebar shows the title "${sidebarTitle}"`);
     // A split pane never scrolls as a whole and never cuts off what it holds.
     if (clipped) issues.push('a split pane is taller than the window');
-    issues.push(...await page.evaluate(tipIssues));
+    issues.push(...await page.evaluate(tipIssues), ...await page.evaluate(sidebarIssues));
   }
   if (issues.length) found[`${color} ${name}`] = issues;
 }
@@ -276,7 +277,9 @@ async function run(color) {
     await measure(page, 'passkey-ready', color);
     await enroll.getByRole('button', { name: 'Done', exact: true }).click();
     await enroll.waitFor({ state: 'detached' });
-    await page.locator('.sidebar-lock').click();
+    // Lock is a toolbar button with a key equivalent (HIG Sidebars); light clicks it, dark uses Control-Shift-L.
+    if (color === 'dark') await page.keyboard.press('Control+Shift+L');
+    else await page.locator('.toolbar-lock').click();
     await page.getByRole('button', { name: 'Unlock with a passkey', exact: true }).waitFor();
     await measure(page, 'lock-passkey', color);
     // The lock footer is Setup Assistant's: the alternative leading and the unlock action trailing on one line.
