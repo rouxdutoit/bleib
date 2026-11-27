@@ -16,7 +16,11 @@ const states = {
   'Exact preview': ['/fill.html', 'ready'],
 };
 for (const [site, path] of Object.entries({ ChatGPT: '/chatgpt/', Claude: '/claude/new', Gemini: '/gemini/app' })) {
+  states[site + ' Use from bleib'] = [path, 'ready', 'focus'];
   states[site + ' suggestions'] = [path, 'ready', 'suggestion'];
+  states[site + ' added and receipt'] = [path, 'ready', 'added'];
+  states[site + ' locked ask'] = [path, 'ready', 'locked'];
+  states[site + ' working rule'] = [path, 'ready', 'rule'];
   states[site + ' save'] = [path, 'ready', 'save'];
   states[site + ' private save'] = [path, 'ready', 'private'];
   states[site + ' import coach'] = [path, 'ready', 'draft'];

@@ -7,6 +7,9 @@ import { spawn } from 'node:child_process';
 import { fixture } from '../test/fixtures.mjs';
 
 const project = fileURLToPath(new URL('..', import.meta.url));
+// BLEIB_PREVIEW_PORT runs a second preview beside another one (for example 54300–54399).
+const port = Number(process.env.BLEIB_PREVIEW_PORT ?? 4400);
+const origin = `http://localhost:${port}`;
 const files = join(project, 'dist/preview');
 const stream = new Set();
 const media = { '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml',
@@ -15,7 +18,7 @@ const media = { '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml
 function rebuild() {
   return new Promise((resolve, reject) => {
     const worker = spawn(process.execPath, ['build.mjs'], {
-      cwd: project, env: { ...process.env, BLEIB_PREVIEW: '1' }, stdio: 'inherit',
+      cwd: project, env: { ...process.env, BLEIB_PREVIEW: '1', BLEIB_PREVIEW_ORIGIN: origin }, stdio: 'inherit',
     });
     worker.on('error', reject);
     worker.on('exit', code => code === 0 ? resolve() : reject(new Error('Preview build failed')));
@@ -28,11 +31,11 @@ function scripts(html, content = '') {
 }
 
 const server = createServer(async (request, response) => {
-  if (!['localhost:4400', '127.0.0.1:4400'].includes(request.headers.host) || request.method !== 'GET') {
+  if (![`localhost:${port}`, `127.0.0.1:${port}`].includes(request.headers.host) || request.method !== 'GET') {
     response.writeHead(403).end();
     return;
   }
-  const url = new URL(request.url, 'http://localhost:4400');
+  const url = new URL(request.url, origin);
   if (url.pathname === '/_preview/reload') {
     response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
     response.write(': ready\n\n');
@@ -60,7 +63,7 @@ const server = createServer(async (request, response) => {
   }
 });
 await rebuild();
-server.listen(4400, '127.0.0.1', () => console.log('bleib preview at http://localhost:4400/'));
+server.listen(port, '127.0.0.1', () => console.log(`bleib preview at ${origin}/`));
 let debounce;
 let update = Promise.resolve();
 for (const path of ['src', 'preview', '../wallet/src']) {

@@ -412,7 +412,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   });
   const savedSelection = sessionStorage.getItem('bleib-selected-memory');
   await refresh(savedSelection ?? undefined, !split.isCompact());
-  if (FIXTURE_ORIGIN === 'http://localhost:4400') Object.assign(globalThis, { async bleibPreviewOwner(mode: string) {
+  if (/^http:\/\/localhost:\d+$/u.test(FIXTURE_ORIGIN)) Object.assign(globalThis, { async bleibPreviewOwner(mode: string) {
     const entry = entries[0];
     const row = list.querySelector<HTMLButtonElement>('.memory-choice');
     if (!entry || !row) return;

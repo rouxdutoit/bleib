@@ -107,7 +107,7 @@ if (release) {
     } }],
   });
 } else if (process.env.BLEIB_PREVIEW === '1') {
-  await browser('firefox', 'preview', 'http://localhost:4400');
+  await browser('firefox', 'preview', process.env.BLEIB_PREVIEW_ORIGIN ?? 'http://localhost:4400');
   await build({ entryPoints: ['preview/shim.mjs', 'preview/switcher.mjs'], bundle: true, format: 'iife',
     outdir: 'dist/preview/_preview' });
 } else if (process.env.BLEIB_UI_GALLERY === '1') {

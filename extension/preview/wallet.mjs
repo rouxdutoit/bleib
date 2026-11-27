@@ -8,6 +8,7 @@ export function makeDemo(state, navigate) {
   const de = state.locale === 'de-DE';
   const t = (en, german) => de ? german : en;
   const time = new Date().toISOString();
+  const added = t('About me: I am vegetarian.', 'Über mich: Ich esse vegetarisch.');
   const known = [
     [t('I prefer an aisle seat.', 'Ich bevorzuge einen Gangplatz.'), 'preferences', 'travel'],
     [t('I am vegetarian.', 'Ich esse vegetarisch.'), 'preferences', 'food'],
@@ -125,8 +126,17 @@ export function makeDemo(state, navigate) {
       case 'destination': return { state: 'ready', site: 'chatgpt' };
       case 'preview': return { state: 'preview', ticket: id(), content: t('About me: I am vegetarian.', 'Über mich: Ich esse vegetarisch.') };
       case 'insert': return { state: 'inserted' };
-      case 'quiet-fill': return { state: 'suggested', first: true, ticket: id(), pills: [{ index: 0, kind: 'preferences', detail: known[1][0] }] };
-      case 'quiet-choice': return { state: 'released', content: t('About me: I am vegetarian.', 'Über mich: Ich esse vegetarisch.'), undo: id() };
+      case 'quiet-fill': return state.mode === 'locked' ? { state: 'locked' }
+        : { state: 'suggested', first: true, ticket: id(), pills: [{ index: 0, kind: 'preferences', detail: known[1][0] }] };
+      case 'unlock-from-chat': state.mode = ''; return { state: 'ready' };
+      case 'quiet-choice': return { state: 'released', content: added, undo: id(), writeTicket: id() };
+      case 'claim-composer-release': return { state: 'released', content: added, writeUntil: Date.now() + 60_000, receipt_id: id() };
+      case 'receipt-meta': return { state: 'ready', value: { time, kinds: ['preferences'], purpose: t('Dinner → diet and food exclusions', 'Abendessen → Ernährung') } };
+      case 'receipt-exact': return { state: 'ready', value: { exact: added } };
+      case 'working-rule-observe': return state.mode === 'rule'
+        ? { state: 'suggested', value: { ticket: id(), text: t('Use plain words.', 'Schreib verständlich.') } } : { state: 'quiet' };
+      case 'working-rule-choice': return message.mode === 'save' ? { state: 'saved', value: { text: message.text } }
+        : { state: message.mode === 'undo' ? 'undone' : 'dismissed' };
       case 'capture': return state.mode === 'private' && !message.ticket
         ? { state: 'confirm_save', ticket: id(), kind: 'health' }
         : { state: 'saved', id: id(), kind: 'preferences' };
