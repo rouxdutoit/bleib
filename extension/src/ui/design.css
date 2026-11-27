@@ -1291,6 +1291,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .import-checklist { display: grid; }
 .import-checklist-row { display: flex; align-items: center; gap: var(--action-gap); min-block-size: var(--row-height-single); }
 .import-checklist-row > .checkbox { flex: 1; min-block-size: var(--row-height-single); }
+/* A started checklist: the AI's name and its count or state, then one trailing action (Import, Turn Off Memory…). */
+.import-checklist-row > .cell-copy { flex: 1; min-inline-size: 0; }
+.import-checklist-row > :is(button, .action) { flex: none; }
 .import-checklist-state { display: grid; place-items: center; flex: none; inline-size: var(--checkbox-glyph); block-size: var(--checkbox-glyph); }
 .import-checklist-state > .tick { inline-size: 100%; block-size: 100%; padding: var(--rule); border-radius: var(--radius-round); color: var(--brand-ink); background: var(--bleib); }
 .owner .import-checklist > * + *::before { inset-inline: calc(var(--checkbox-glyph) + var(--owner-glyph) + 2 * var(--action-gap)) 0; }

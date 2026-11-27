@@ -16,6 +16,7 @@ import { actions, button, buttonLabel, element } from './ui/elements';
 import { send } from './messages';
 import { memoryGuide } from './memory-guide';
 import { providers, sites, type Site } from './providers';
+import { progress, readChecklist } from './import-checklist';
 
 document.documentElement.lang = language;
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -134,8 +135,12 @@ async function popup(initialized: boolean, unlocked: boolean) {
     ['import-start', copy.bring, ownerIcon('badge')],
     ['owner-settings', copy.setup, ownerIcon('tune')],
   ] as const;
+  // An unfinished import checklist reopens from here with its progress (Migration Assistant keeps its list).
+  const checklist = readChecklist(localStorage, sites);
+  const imported = checklist && progress(checklist, sites);
+  const importDetail = imported ? (de ? `${imported.done} von ${imported.total} importiert` : `${imported.done} of ${imported.total} imported`) : undefined;
   for (const [route, label, icon] of shortcuts) {
-    list.append(rowContent(action(route, '', output), icon, textPair(label)));
+    list.append(rowContent(action(route, '', output), icon, textPair(label, route === 'import-start' ? importDetail : undefined)));
   }
   void chatFillRow(list, output);
   const search = memorySearch(output);

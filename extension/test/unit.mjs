@@ -1203,3 +1203,40 @@ test('tip events are serialized into the local store and Reset tips clears them'
   await resetTips();
   assert.deepEqual(saved, emptyTipState());
 });
+
+test('the import checklist keeps its progress in storage until it is finished or dismissed', async () => {
+  const checklist = await ts('import-checklist');
+  const sites = ['chatgpt', 'claude', 'gemini'];
+  const memory = new Map();
+  const store = { getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value), removeItem: key => memory.delete(key) };
+  let state = checklist.startChecklist(['chatgpt', 'claude']);
+  assert.equal(checklist.pendingSite(state), 'chatgpt');
+  state = checklist.begin(state, 'chatgpt');
+  state = checklist.imported(state, 'chatgpt', 12);
+  state = checklist.returned(state);
+  assert.equal(state.active, undefined);
+  assert.equal(checklist.pendingSite(state), 'claude', 'Claude is offered next, the same way');
+  // Leaving an AI's tour without saving counts as skipped; it stays one tap away and can be brought in later.
+  state = checklist.returned(checklist.begin(state, 'claude'));
+  assert.deepEqual(state.skipped, ['claude']);
+  assert.equal(checklist.pendingSite(state), undefined);
+  state = checklist.begin(state, 'gemini');
+  assert.deepEqual(state.selected, ['chatgpt', 'claude', 'gemini'], 'an AI left out at the start is offered later');
+  state = checklist.begin(state, 'claude');
+  assert.deepEqual(state.skipped, []);
+  state = checklist.imported(state, 'claude', 1);
+  assert.deepEqual(checklist.progress(state, sites), { done: 2, total: 3 });
+  // Each finished AI offers to turn its Memory off until bleib sees it off there.
+  assert.deepEqual(checklist.memoryOffers(state, { chatgpt: 'later' }, sites), ['chatgpt', 'claude']);
+  assert.deepEqual(checklist.memoryOffers(state, { chatgpt: 'off' }, sites), ['claude']);
+  state = checklist.undone(state, 'claude');
+  assert.equal(state.done.claude, undefined);
+  checklist.storeChecklist(store, state);
+  assert.deepEqual(checklist.readChecklist(store, sites), state, 'a new session reads the same progress');
+  store.setItem(checklist.checklistKey, JSON.stringify({ ...state, selected: ['chatgpt', 'evil'], done: { chatgpt: 3, evil: 1, claude: -1 }, active: 'evil' }));
+  assert.deepEqual(checklist.readChecklist(store, sites), { selected: ['chatgpt'], skipped: [], done: { chatgpt: 3 } }, 'stored values are checked');
+  store.setItem(checklist.checklistKey, '{');
+  assert.equal(checklist.readChecklist(store, sites), undefined);
+  checklist.clearChecklist(store);
+  assert.equal(checklist.readChecklist(store, sites), undefined, 'Done or Skip ends it');
+});

@@ -405,9 +405,36 @@ async function provider(page, locale, site, first) {
     await firstAdd(page, ai, locale);
   }
   await page.getByRole('dialog').getByRole('heading', { name: t('Bring What Your AIs Know', 'Nimm mit, was deine KIs wissen') }).waitFor();
+  await importChecklist(page.getByRole('dialog'), locale, provider);
+  if (first) {
+    // The checklist is kept in storage, not the tab: a new tab reopens it from Review → Import with the same progress.
+    const fresh = await context.newPage();
+    await fresh.goto(base + '/owner.html#review');
+    await fresh.getByRole('button', { name: 'Import', exact: true }).click();
+    await fresh.getByRole('menuitem', { name: t('Bring from an AI…', 'Von einer KI mitnehmen …') }).click();
+    await importChecklist(fresh.getByRole('dialog'), locale, provider);
+    await fresh.close();
+    await page.bringToFront();
+  }
   await capture(page, locale, 'ap-next-' + site);
   await ai.close();
   flows++;
+}
+
+// After an import its row shows the drawn tick and the count; Memory was switched off in the tour, so that AI offers
+// nothing more, and every AI not yet brought in is offered the same way, one tap each.
+async function importChecklist(sheet, locale, provider) {
+  const t = (en, de) => locale === 'de-DE' ? de : en;
+  const row = sheet.locator('.import-checklist-row').filter({ hasText: provider });
+  await row.locator('.tick').waitFor();
+  assert.match(await row.textContent(), t(/\d+ memor(?:y|ies) added/u, /\d+ Erinnerungen? hinzugefügt/u));
+  await sheet.page().waitForTimeout(300);
+  assert.equal(await row.getByRole('link').count(), 0, 'Memory is already off there');
+  for (const name of brands) {
+    const item = sheet.locator('.import-checklist-row').filter({ hasText: name });
+    if (await item.locator('.tick').count()) continue;
+    assert.equal(await byName(item, t(`Import from ${name}`, `Aus ${name} importieren`)).count(), 1);
+  }
 }
 
 async function dropFile(page, input, file, contents) {
@@ -1261,7 +1288,7 @@ async function dialogFixture(page, locale) {
 
 async function importEdges(owner) {
   for (const [site, mode] of [['chatgpt', 'slow'], ['claude', 'occupied'], ['gemini', 'signed-out']]) {
-    await owner.evaluate(() => sessionStorage.removeItem('bleib-import-checklist'));
+    await owner.evaluate(() => localStorage.removeItem('bleib-import-checklist-v2'));
     await owner.goto(base + '/owner.html?fixture-edge=' + mode + '#bring');
     await owner.bringToFront();
     for (const name of brands) await owner.getByRole('checkbox', { name, exact: true }).setChecked(name === brands[places.indexOf(site)]);

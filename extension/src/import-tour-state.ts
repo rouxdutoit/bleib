@@ -117,6 +117,14 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
       return tourMove({ site, stage: 'draft', tab, owner: here, language, expires: 0, returning, checklist: message.checklist === true }, 'draft', chat(site));
     }
   }
+  // The import checklist offers to turn off each AI's Memory until bleib has seen it off.
+  if (action === 'tour-memory-choices' && (owner || panel)) return { state: 'owner_ok', value: (await store.get(choicesKey))[choicesKey] ?? {} };
+  if (action === 'tour-memory-off' && !owner && !panel && sender.url) {
+    const at = destination(sender.url);
+    if (!at || !isMemorySettings(at) || await providerTextAccess(at.site) !== 'allowed') return reply('denied');
+    await recordMemoryChoice(at.site, 'off');
+    return reply('owner_ok');
+  }
   const tour = await getTour();
   if (!tour) return reply('stale');
   if (owner) {
@@ -167,12 +175,20 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
   if (action === 'tour-settings' && normal && tour.stage === 'memory') return tourMove(tour, 'settings', memorySettingsUrl(tour.site));
   if (action === 'tour-full' && (normal || signIn) && ['draft', 'sent'].includes(tour.stage)) return requestExport(tour.site, tour.owner, tour.language, tour.tab);
   if (action === 'tour-continue' && (normal && tour.stage === 'memory' || isMemorySettings(at) && tour.stage === 'settings')) {
-    const choices = (await store.get(choicesKey))[choicesKey] ?? {};
-    const selection = message.off === true ? 'off' : message.off === false ? 'done' : 'later';
-    await store.set({ [choicesKey]: { ...choices, [tour.site]: selection } });
+    await recordMemoryChoice(tour.site, message.off === true ? 'off' : message.off === false ? 'done' : 'later');
     return beginExample(tour, tour.example);
   }
   return reply('denied');
+}
+
+let choiceQueue = Promise.resolve();
+function recordMemoryChoice(site: Site, selection: 'off' | 'done' | 'later') {
+  const run = choiceQueue.then(async () => {
+    const choices = (await store.get(choicesKey))[choicesKey] ?? {};
+    await store.set({ [choicesKey]: { ...choices, [site]: selection } });
+  });
+  choiceQueue = run.catch(() => {});
+  return run;
 }
 
 function exampleType(value: unknown) {

@@ -9,11 +9,14 @@ import { importDialog } from './owner-import';
 import { ownerMessage } from './owner-transport';
 import { dialog, type OwnerView } from './owner-controls';
 import { providers, sites, type Site } from './providers';
+import { begin, clearChecklist, imported, memoryOffers, pendingSite, readChecklist as readStored, returned, startChecklist,
+  storeChecklist as storeStored, undone, type Checklist, type MemoryChoices } from './import-checklist';
+import { memorySettingsUrl } from './memory-guide';
 import { setupActions, setupStep } from './vault-onboarding';
-import { actions, button, element, quietButton } from './ui/elements';
+import { actions, button, element, link, quietButton } from './ui/elements';
 import { alert, field, input } from './ui/forms';
 import { confirmDiscard, requestDialogClose } from './ui/dialog';
-import { notification, ownerIcon, providerIcon, listRows } from './ui/layout';
+import { notification, ownerIcon, providerIcon, listRows, textPair } from './ui/layout';
 import { drawTick } from './ui/icons';
 import { complete, completeButton } from './ui/button-state';
 
@@ -24,17 +27,8 @@ const importedKey = 'importedProvidersV1';
 const protectOfferedKey = 'importProtectOfferedV1';
 const pinnedKey = 'pinCoachSeenV1';
 
-const checklistKey = 'bleib-import-checklist';
-type Checklist = { selected: Site[]; done: Partial<Record<Site, number>>; skipped: Site[]; active?: Site };
-
-function readChecklist(): Checklist | undefined {
-  const saved = sessionStorage.getItem(checklistKey);
-  return saved ? JSON.parse(saved) as Checklist : undefined;
-}
-
-function storeChecklist(checklist: Checklist) {
-  sessionStorage.setItem(checklistKey, JSON.stringify(checklist));
-}
+const readChecklist = () => readStored(localStorage, sites);
+const storeChecklist = (checklist: Checklist) => { storeStored(localStorage, checklist); };
 
 // Paste access is asked once for the whole checklist and handed back when it ends.
 const clipboard: chrome.permissions.Permissions = { permissions: ['clipboardRead'] };
@@ -45,10 +39,9 @@ function releaseClipboard() {
 export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => void | Promise<void>, next = false) {
   const t = translate(view);
   const title = t('Bring What Your AIs Know', 'Nimm mit, was deine KIs wissen');
-  const existing = readChecklist();
+  let existing = readChecklist();
   if (existing?.active && next) {
-    if (existing.done[existing.active] === undefined) existing.skipped.push(existing.active);
-    delete existing.active;
+    existing = returned(existing);
     storeChecklist(existing);
   }
   const body = (close: () => void) => {
@@ -57,16 +50,36 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
     const output = alert();
     const intro = element('p', t('Choose the AIs you want to bring into your bleib.', 'Wähle aus, was du in dein bleib mitnehmen möchtest.'));
     const selection = new Map<Site, HTMLInputElement>();
-    const checklist = existing ?? { selected: [], done: {}, skipped: [] };
-    const pending = () => checklist.selected.find(site => checklist.done[site] === undefined && !checklist.skipped.includes(site));
-    const after = button(t('Skip', 'Überspringen'), async () => {
-      sessionStorage.removeItem(checklistKey);
+    let checklist = existing ?? startChecklist([]);
+    const finish = async () => {
+      clearChecklist(localStorage);
       releaseClipboard();
       close();
       if (mount) await skip?.();
-    });
+    };
+    const after = button(t('Skip', 'Überspringen'), finish);
     after.classList.add('plain');
+    const start = async (site: Site, granted: Promise<boolean>, allow = false): Promise<void> => {
+      checklist = begin(checklist, site);
+      storeChecklist(checklist);
+      const result = await tourMessage('start', { site, language: view.language, allow: allow || await granted === true, checklist: true });
+      if (result.state === 'opened') {
+        close();
+        if (mount) await skip?.();
+      } else if (result.state === 'consent_required' && !allow) {
+        intro.textContent = FIXTURE_ORIGIN
+          ? [providerCopy(view.language).consentRead, providerCopy(view.language).consentLocal].join(' ')
+          : permissionExplanation(site, view.language);
+        const allowAccess = button(t('Allow Chat Access', 'Zugriff auf Chats erlauben'), async () => {
+          if (await requestSite(site)) await start(site, Promise.resolve(true), true);
+        }, true);
+        primary.replaceWith(allowAccess);
+      } else view.report(result, output);
+    };
+    // One browser prompt covers the AIs being brought in. It must start before any other await in the click.
+    const ask = (chosen: readonly Site[]) => chrome.permissions.request({ origins: [...new Set(chosen.map(sitePattern))] }).catch(() => false);
     // Migration Assistant's order: the checkbox (or the finished tick), the source's symbol, then its name.
+    const offers = new Map<Site, HTMLElement>();
     for (const site of sites) {
       const name = providers[site].name;
       const row = element('li', '', 'import-checklist-row');
@@ -74,9 +87,16 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
       if (existing) {
         const state = element('span', '', 'import-checklist-state done');
         if (count !== undefined) state.append(drawTick());
-        const label = count !== undefined ? t(`${name} · ${count} saved in your bleib`, `${name} · ${count} in deinem bleib gespeichert`)
-          : checklist.skipped.includes(site) ? t(`${name} · Skipped`, `${name} · Übersprungen`) : name;
-        row.append(state, providerIcon(site), element('span', label));
+        const detail = count !== undefined ? t(count === 1 ? '1 memory added' : `${count} memories added`,
+          count === 1 ? '1 Erinnerung hinzugefügt' : `${count} Erinnerungen hinzugefügt`)
+          : checklist.skipped.includes(site) ? t('Skipped', 'Übersprungen') : undefined;
+        row.append(state, providerIcon(site), textPair(name, detail));
+        if (count === undefined) {
+          // Every AI not yet brought in stays one tap away, as the first one was.
+          const bring = button(t('Import', 'Importieren'), () => start(site, ask([site])));
+          bring.setAttribute('aria-label', t(`Import from ${name}`, `Aus ${name} importieren`));
+          row.append(bring);
+        } else offers.set(site, row);
       } else {
         const control = input('', 'checkbox');
         // Every AI starts chosen, as Migration Assistant does; unticking is the reversible choice.
@@ -89,43 +109,30 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
       }
       rows.append(row);
     }
-    const upcoming = pending();
+    // Founder: tell them they can turn Memory off in each AI they brought in; they flip the switch there themselves.
+    if (offers.size) void tourMessage('memory-choices').then(result => {
+      const choices = (result.state === 'owner_ok' ? result.value : {}) as MemoryChoices;
+      for (const site of memoryOffers(checklist, choices, sites)) {
+        const name = providers[site].name;
+        const turnOff = link(t('Turn Off Memory…', 'Memory ausschalten …'), memorySettingsUrl(site), true);
+        turnOff.setAttribute('aria-label', t(`Turn Off Memory in ${name}…`, `Memory in ${name} ausschalten …`));
+        offers.get(site)?.append(turnOff);
+      }
+    });
+    const upcoming = pendingSite(checklist);
     if (existing) intro.textContent = upcoming
       ? `${existing.selected.indexOf(upcoming) + 1} ${t('of', 'von')} ${existing.selected.length}: ${providers[upcoming].name}`
       : t('Your memories are in bleib.', 'Deine Erinnerungen sind in bleib.');
     const primary = button(existing ? upcoming ? t('Continue', 'Weiter') : t('Done', 'Fertig') : t('Start', 'Starten'), async () => {
-      if (!existing) checklist.selected = sites.filter(site => selection.get(site)?.checked);
-      const site = pending();
-      // One browser prompt covers every chosen AI. It must start before any other await in this click.
-      const granted = site ? chrome.permissions.request({ origins: [...new Set(checklist.selected.map(sitePattern))] }).catch(() => false) : undefined;
+      if (!existing) checklist = startChecklist(sites.filter(site => selection.get(site)?.checked));
+      const site = pendingSite(checklist);
+      const granted = site ? ask(checklist.selected) : undefined;
       if (!site) {
-        sessionStorage.removeItem(checklistKey);
-        releaseClipboard();
-        close();
-        if (mount) await skip?.();
-        else await finish(view, Object.values(checklist.done).some(count => (count ?? 0) > 0));
+        await finish();
+        if (!mount) await finishTour(view, Object.values(checklist.done).some(count => (count ?? 0) > 0));
         return;
       }
-      const start = async (allow = false) => {
-        checklist.active = site;
-        storeChecklist(checklist);
-        const result = await tourMessage('start', { site, language: view.language, allow, checklist: true });
-        if (result.state === 'opened') {
-          close();
-          if (mount) await skip?.();
-        } else if (result.state === 'consent_required' && !allow) {
-          intro.textContent = FIXTURE_ORIGIN
-            ? [providerCopy(view.language).consentRead, providerCopy(view.language).consentLocal].join(' ')
-            : permissionExplanation(site, view.language);
-          primary.hidden = true;
-          const allowAccess = button(t('Allow Chat Access', 'Zugriff auf Chats erlauben'), async () => {
-            if (await requestSite(site)) await start(true);
-          }, true);
-          primary.after(allowAccess);
-          primary.remove();
-        } else view.report(result, output);
-      };
-      await start(await granted === true);
+      await start(site, granted!);
     }, true);
     return { body: [intro, rows, output], primary, after };
   };
@@ -214,13 +221,13 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
           cancel.hidden = false;
           if (!previouslyImported) localStorage.removeItem(providerKey);
           const checklist = readChecklist();
-          if (checklist) { delete checklist.done[site]; storeChecklist(checklist); }
+          if (checklist) storeChecklist(undone(checklist, site));
         },
         saved(_result, contents) {
           unsavedReview = false;
           localStorage.setItem(providerKey, 'yes');
           const checklist = readChecklist();
-          if (checklist) { checklist.done[site] = contents.length; storeChecklist(checklist); }
+          if (checklist) storeChecklist(imported(checklist, site, contents.length));
           // The save is committed, so the sheet keeps one way forward: Continue, with no Cancel (blueprint 15).
           cancel.hidden = true;
           const turn = button(t('Continue', 'Weiter'), async () => {
@@ -293,7 +300,7 @@ async function offerProtection(view: OwnerView, imported: boolean) {
   protectWallet(view, vault);
 }
 
-async function finish(view: OwnerView, imported: boolean) {
+async function finishTour(view: OwnerView, imported: boolean) {
   const t = translate(view);
   const next = () => { void offerProtection(view, imported); };
   if (localStorage.getItem(pinnedKey) || typeof chrome.action.getUserSettings !== 'function') {

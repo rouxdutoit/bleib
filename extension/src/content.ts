@@ -211,6 +211,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (route && isMemorySettings(route)) {
       observedMemory = document.hidden ? undefined : memoryState(route.site);
       controls.replaceChildren(memoryGuide(route.site, observedMemory));
+      // The import checklist stops offering "Turn Off Memory" once the person has switched it off here.
+      if (observedMemory === 'off') void send({ action: 'tour-memory-off' });
     } else if (page.state === 'chat') {
       controls.replaceChildren();
       syncUse();

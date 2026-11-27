@@ -10,6 +10,7 @@ import { requestDialogClose } from './ui/dialog';
 import { importDialog, pendingImportReviews } from './owner-import';
 import { askQuestions } from './onboarding-questions-view';
 import { importPicker } from './owner-import-tour';
+import { clearChecklist } from './import-checklist';
 import { approvalCard } from './owner-sharing';
 import { menuButton } from './ui/menu';
 import { recordTipEvent, showTip } from './ui/tips';
@@ -37,6 +38,8 @@ export function deleteEverything(view: OwnerView, vault?: VaultStatus) {
         return;
       }
       endSession();
+      // Nothing imported remains, so the import checklist starts over.
+      clearChecklist(localStorage);
       shell.close();
       await view.locked(copy.deleted);
     }, true);
