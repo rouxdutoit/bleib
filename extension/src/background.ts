@@ -21,6 +21,11 @@ import { VaultOwner } from './vault-owner';
 import { deriveInWorker, proofChannel, type DeriveKey } from './vault-proof';
 import { serveProof } from './vault-proof-port';
 import { handleTour, watchExport } from './import-tour-state';
+import { askExclusionFromChat, askPreferenceReply, askPreferencesKey, loadAskPreferences, quietOnSite, withoutExcludedKinds } from './ask-preferences';
+import { forgetTab, pushStatuses, recordPage, statusFor } from './tab-status-service';
+import { setupCheck } from './setup-check-service';
+import { runSetupFix } from './setup-check';
+import { recordInstall, whatsNewReply } from './whats-new';
 import { BrowserVault, memoryStorage } from './vault-session';
 
 const life = 10 * 60_000;
@@ -271,6 +276,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       return draftExceptions(message.action, message.digest);
     case 'capture': {
       if (message.ticket && !scopedTicket(message.ticket, target)) return reply('stale');
+      if (!message.ticket && quietOnSite(await loadAskPreferences(), site)) return reply('quiet');
       if (typeof message.note !== 'string' || typeof message.draft !== 'string' || message.draft.length > 1024 ||
           message.note !== message.draft.trim() || !await activeChat(target, 'chat-check', { draft: message.draft })) return reply('changed');
       const result = await walletRequest({ action: 'propose', note: message.note, capture: 'offer', ticket: message.ticket }, target);
@@ -281,6 +287,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
         ? { ...result, suggestProtection: true as const } : result;
     }
     case 'working-rule-observe': {
+      if (quietOnSite(await loadAskPreferences(), site)) return reply('quiet');
       if (typeof message.draft !== 'string' || message.draft.length > learningDraftLimit ||
           !await activeChat(target, 'chat-check', { draft: message.draft })) return reply('changed');
       const { pathname } = new URL(href);
@@ -297,13 +304,25 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
         ? walletRequest({ action: 'undo-save', id: message.id, ticket: message.ticket }, target) : reply('stale');
     case 'quiet-fill': {
       if (typeof message.request !== 'string') return reply('changed');
+      const preferences = await loadAskPreferences();
+      if (quietOnSite(preferences, site)) return reply('quiet');
       const check = await chatCheck(target, 'chat-check', { draft: message.request, accountCheck: true });
       if (!check) return reply('changed');
-      const result = await walletRequest({ action: 'quiet', request: message.request, language: message.language, offer: true,
+      const offered = await walletRequest({ action: 'quiet', request: message.request, language: message.language, offer: true,
         ...(!check.stableAccount && { confirmedOnly: true }) }, target);
+      const result = withoutExcludedKinds(offered, preferences);
+      // An offer left with nothing to ask about is let go at once, so its ticket never reaches the page.
+      if (offered.ticket && !result.ticket) await walletRequest({ action: 'pick', ticket: offered.ticket, include: [], mode: 'cancel' }, target);
       if (result.ticket) remember(result.ticket, target, message.request);
       return result;
     }
+    case 'ask-exclude': return askExclusionFromChat(site, message.change);
+    case 'whats-new':
+    case 'whats-new-dismiss': return whatsNewReply(message, chrome.runtime.getManifest().version);
+    case 'page-state':
+      await recordPage(target.tab, site, href, message.recognised === true);
+      return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready())))?.status };
+    case 'tab-status': return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready())))?.status };
     case 'share-hint': {
       const shortcut = (await chrome.commands.getAll()).find(command => command.name === 'add-details')?.shortcut;
       return { state: 'ready', value: { shortcut, privacy: await privacyHint() } };
@@ -449,6 +468,13 @@ async function settings(message: Record<string, unknown>, options: boolean): Pro
     case 'access': return openWallet('ais');
     case 'owner-settings': return openWallet('settings');
     case 'owner-backup': return openWallet('protect');
+    // L3: the active tab's status for the popup.
+    case 'popup-tab-status': {
+      if (options) return reply('denied');
+      const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      const result = active?.id !== undefined && !active.incognito && active.url ? await statusFor(active.id, active.url, Boolean(await vault.ready())) : undefined;
+      return result ? { state: 'ready', site: result.site, value: result.status } : reply('quiet');
+    }
     case 'popup-site': {
       if (options) return reply('denied');
       const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -543,6 +569,14 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     const item = (await mcp.pending()).find(request => request.id === message.id);
     return item ? openWallet('approvals', item.id) : reply('invalid');
   }
+  if ((ownerTab || panel) && ['ask-preferences', 'ask-preference-change'].includes(String(message.action))) {
+    return askPreferenceReply(message);
+  }
+  if ((ownerTab || panel) && message.action === 'setup-check') return setupCheck(vault);
+  if ((ownerTab || panel) && ['whats-new', 'whats-new-dismiss', 'whats-new-list'].includes(String(message.action))) {
+    return whatsNewReply(message, chrome.runtime.getManifest().version);
+  }
+  if (panel && !options && message.action === 'setup-fix') return runSetupFix(message.fix, section => openWallet(section), url => chrome.tabs.create({ url }));
   if (ownerTab && message.action === 'mcp-connections') return { state: 'ready', value: await mcp.connections() };
   if (ownerTab && message.action === 'mcp-connect') {
     const result = await mcp.pair(message.code, message.learn === true, message.sync === true);
@@ -680,8 +714,9 @@ async function openFirstSetup(reason: string) {
   await storage.set({ firstSetupOpened: true });
 }
 
-chrome.runtime.onInstalled.addListener(({ reason }) => {
+chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
   void startBackupAlarm().catch(() => {});
+  void recordInstall(reason, previousVersion, chrome.runtime.getManifest().version).catch(() => {});
   void openFirstSetup(reason).catch(error => console.error('bleib could not open setup', error));
   void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
 });
@@ -703,7 +738,15 @@ if (!FIREFOX) chrome.alarms?.onAlarm.addListener(({ name }) => {
   if (isBackupAlarm(name)) queue = queue.then(() => scheduledBackup(vault)).catch(() => {});
   else void serialize(() => mcp.alarm(name)).catch(() => {});
 });
+// L3: tabs hear about changes their page cannot see: lock, access, and the person's pauses and exclusions.
+function statusesChanged(changes: Record<string, chrome.storage.StorageChange>, area: string) {
+  const keys = Object.keys(changes);
+  return area === 'session' ? keys.includes('vaultUnlock')
+    : area === 'local' && keys.some(key => key === askPreferencesKey || key.startsWith('muted:') ||
+      ['providerTextConsentV1', 'providerPermissionsChanged'].includes(key));
+}
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (statusesChanged(changes, area)) void serialize(async () => pushStatuses(Boolean(await vault.ready().catch(() => undefined)))).catch(() => {});
   if (area === 'session' && changes.vaultUnlock?.newValue && !changes.vaultUnlock.oldValue) {
     void serialize(() => mcp.syncRules(true)).catch(() => {});
     void serialize(returnAfterUnlock).catch(() => {});
@@ -755,4 +798,7 @@ chrome.windows.onRemoved.addListener(id => {
 });
 
 chrome.downloads.onChanged.addListener(delta => { void watchExport(delta)?.catch(() => {}); });
-chrome.tabs.onRemoved.addListener(tab => { void memoryStorage.remove(tabAccountKey(tab)).catch(() => {}); });
+chrome.tabs.onRemoved.addListener(tab => {
+  void memoryStorage.remove(tabAccountKey(tab)).catch(() => {});
+  void forgetTab(tab).catch(() => {});
+});
