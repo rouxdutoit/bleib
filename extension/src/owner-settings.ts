@@ -15,7 +15,7 @@ import { button, element, link } from './ui/elements';
 import { memorySettingsUrl, memorySteps } from './memory-guide';
 import { dialog, doneAction, kindLabel, type OwnerView } from './owner-controls';
 import { alert, input, switchField } from './ui/forms';
-import { chevron, disclosureRow, formGroup, placeholderGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { chevron, formGroup, listRows, placeholderGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { deleteEverything } from './owner-memories';
 import { ais } from './owner-sharing';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
@@ -100,21 +100,34 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
   ];
 }
 
+// One row per provider; its steps open in place under that row instead of doubling the rows.
 function providerMemory(view: OwnerView) {
   const t = (en: string, de: string) => words(view.language, en, de);
-  const rows = element('div', '', 'group-rows');
+  const rows = listRows();
   for (const site of sites) {
     const { name } = providers[site];
     const label = t(`Check in ${name}`, `In ${name} prüfen`);
     const open = desktop ? button(label, async () => { view.report(await ownerMessage({ action: 'memory-settings', site })); })
       : link(label, memorySettingsUrl(site), true);
-    rows.append(rowContent(element('div'), providerIcon(name), textPair(name), open));
     const steps = element('ol', '', 'memory-steps');
+    steps.id = 'memory-steps-' + site;
+    steps.dataset.providerSteps = site;
+    steps.hidden = true;
     for (const step of memorySteps(site, view.language)) steps.append(element('li', step));
-    const help = disclosureRow(textPair(t('Steps for ' + name, 'Schritte für ' + name)), ownerSymbol('providerMemory'));
-    help.dataset.providerSteps = site;
-    help.append(steps);
-    rows.append(help);
+    const toggle = button('', () => {
+      steps.hidden = !steps.hidden;
+      toggle.setAttribute('aria-expanded', String(!steps.hidden));
+    });
+    toggle.classList.add('plain', 'disclosure-toggle');
+    toggle.setAttribute('aria-label', t('Steps for ' + name, 'Schritte für ' + name));
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-controls', steps.id);
+    toggle.append(chevron());
+    const accessory = element('span', '', 'row-accessory');
+    accessory.append(open, toggle);
+    const item = element('li');
+    item.append(rowContent(element('div'), providerIcon(name), textPair(name), accessory), steps);
+    rows.append(item);
   }
   return [rowList(t('Providers', 'KI-Dienste'), rows)];
 }

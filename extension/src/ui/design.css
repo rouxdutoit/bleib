@@ -1634,7 +1634,10 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   backdrop-filter: none;
 }
 .settings-form .owner-cell > :is(button, .action):not(.done, .primary) { background: var(--fill); }
-.settings-form [data-provider-steps] .memory-steps { padding-block: var(--space-2) var(--space-3); padding-inline: var(--space-8) var(--space-4); }
+.settings-form .memory-steps[data-provider-steps] { margin: 0; padding-block: 0 var(--space-3); padding-inline: calc(var(--row-text-inset) + var(--space-4)) var(--row-inset); }
+.disclosure-toggle { inline-size: var(--control-height); padding: 0; }
+.disclosure-toggle .chevron { margin: 0; }
+.disclosure-toggle[aria-expanded="true"] .chevron { transform: rotate(var(--disclosure-open-angle)); }
 @media (min-width: 45em) {
   .owner #app.owner-window { grid-template-rows: minmax(0, 1fr); block-size: 100dvh; }
   .owner-window > .owner-nav {

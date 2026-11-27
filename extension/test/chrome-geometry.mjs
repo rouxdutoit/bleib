@@ -116,6 +116,12 @@ async function run(color) {
       await page.locator(`[data-settings-link="${pane}"]`).click();
       await page.locator(`[data-settings-pane="${pane}"] .grouped-list`).first().waitFor();
       await measure(page, 'settings-' + pane, color);
+      if (pane === 'providerMemory') {
+        await page.locator('.disclosure-toggle').first().click();
+        await page.locator('[data-provider-steps]:not([hidden])').waitFor();
+        await page.mouse.move(0, 0);
+        await measure(page, 'settings-providerMemory-steps', color);
+      }
       if (pane === 'ais') {
         await page.locator('.workspace').evaluate(pane => pane.scrollTo(0, pane.scrollHeight));
         await measure(page, 'settings-ais-end', color);

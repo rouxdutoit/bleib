@@ -43,18 +43,18 @@ export function offerPasskeyMove(view: OwnerView, vault: VaultStatus) {
 
 export function unlockMethods(view: OwnerView, vault: VaultStatus) {
   const copy = vaultCopy(view.language);
-  const label = vault.passkey ? vault.passphrase ? copy.bothMethods : copy.passkeyOnly : copy.passphraseOnly;
   const change = (action: Change, title: string, done: string) => button(title, changeMethod(view, vault, action, title, done));
-  const rows: [HTMLElement, HTMLElement][] = [
-    [textPair(view.language === 'de' ? 'Aktuell' : 'Current method'), element('span', label, 'secondary')],
-  ];
-  if (canRegisterPasskey) {
+  // Each method is listed once; the ones that open your bleib today say "In use" (Touch ID & Password).
+  const inUse = (active: unknown) => active ? (view.language === 'de' ? 'Wird verwendet' : 'In use') : undefined;
+  const rows: [HTMLElement, HTMLElement][] = [];
+  if (canRegisterPasskey || vault.passkey) {
     const legacy = vault.passkey?.publicKey && !vault.passkey.rpId;
-    rows.push([textPair('Passkey'), legacy
+    rows.push([textPair('Passkey', inUse(vault.passkey)), !canRegisterPasskey ? element('span') : legacy
       ? button(copy.movePasskey, () => offerPasskeyMove(view, vault))
       : change('vault-passkey-enroll', vault.passkey ? copy.replacePasskey : copy.enroll, copy.enrolled)]);
   }
-  if (!vault.passphrase) rows.push([textPair(view.copy.passphrase), change('vault-set-passphrase', copy.addPassphrase, copy.passphraseAdded)]);
+  rows.push([textPair(view.copy.passphrase, inUse(vault.passphrase)), vault.passphrase ? element('span')
+    : change('vault-set-passphrase', copy.addPassphrase, copy.passphraseAdded)]);
   if (vault.passkey && vault.passphrase) {
     const more = view.language === 'de' ? 'Mehr' : 'More';
     const other = menuButton(more, [
