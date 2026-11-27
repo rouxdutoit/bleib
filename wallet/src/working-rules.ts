@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import { inspectDraft } from './draft-secrets.js';
 import { byteLength, sha256 } from './primitives.js';
+import { parseSkill, rulesSkillName } from './skill-file.js';
 
 export const workingRulesKind = 'working-rules' as const;
 export const ruleFileLimit = 24_576;
@@ -146,12 +147,18 @@ function row(text: string, meta: RuleMeta): RuleRow {
 }
 
 export function isRuleFile(name: string) {
-  return /^(?:CLAUDE\.md|AGENTS\.md|GEMINI\.md|\.cursorrules|[\w.-]{1,100}\.mdc|bleib-rules\.(?:json|md))$/iu.test(name);
+  return /^(?:CLAUDE\.md|AGENTS\.md|GEMINI\.md|SKILL\.md|\.cursorrules|[\w.-]{1,100}\.mdc|bleib-rules\.(?:json|md))$/iu.test(name);
 }
 
 export async function importRuleRows(name: string, text: string, project?: RuleScope) {
   if (!isRuleFile(name) || byteLength(text) > ruleFileLimit) throw new Error('Choose a supported rules file up to 24 KiB.');
   if (/^bleib-rules\.json$/iu.test(name)) return parsePack(text);
+  if (/^SKILL\.md$/iu.test(name)) {
+    const skill = parseSkill(text);
+    // bleib writes this skill itself, so importing it would only loop the same rules back.
+    if (skill.name === rulesSkillName) throw new Error('This skill already comes from your bleib.');
+    text = skill.body;
+  }
   const scope = project && normalizeRuleScope(project);
   const pack = /^bleib-rules\.md$/iu.test(name) ? /^# ([^\r\n]+)\r?\nPublisher: ([^\r\n]+)\r?\nVersion: (\d+)\r?\n/u.exec(text) : undefined;
   if (/^bleib-rules\.md$/iu.test(name) && !pack) throw new Error('The rule pack needs a name, publisher and version.');
