@@ -15,7 +15,7 @@
   try {
     const heading = () => document.querySelector('h1')?.textContent;
     for (let index = 0; index < 25 && !heading(); index++) await new Promise(resolve => setTimeout(resolve, 100));
-    check(['Choose a passphrase', 'Open your bleib with a passkey'].includes(heading()), 'First-run offers an available unlock method');
+    check(['Choose a passphrase', 'Create your bleib'].includes(heading()), 'First-run offers an available unlock method');
     await scan();
     check(!(await chrome.scripting.getRegisteredContentScripts()).length, 'Chat scripts need prior consent');
     const origins = (await browser.permissions.getAll()).origins;

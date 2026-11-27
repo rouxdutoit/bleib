@@ -268,36 +268,36 @@ const clickNew = async (page, action) => {
 
 const labels = {
   'en-US': { autoSaved: 'Saved', savedTo: 'Saved. It’s yours now.', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', skip: 'Not Now',
-    add: 'Add', added: 'Added', allowed: 'Allowed', automatic: 'Automatic',
+    add: 'Add', added: 'Added', allowed: 'Allowed', automatic: 'Always add',
     owner: { unlock: 'Unlock', pass: 'Passphrase', your: 'Your bleib', review: 'Review', allow: 'Allow Once',
       auto: 'Allow and turn on Automatic', keep: 'Keep', edit: 'Edit', discard: 'Discard', discarded: 'Discarded',
       memory: 'Memory', cancel: 'Cancel', save: 'Save', saved: 'Saved', settings: 'Settings', receipts: 'Receipts',
       requests: 'Sharing Requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
       withdraw: 'Withdraw access', language: 'Language', recovery: 'Open with Recovery Kit' },
     guide: name => `Turn off Memory in ${name}?`, imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => `Memory looks ${state} in ${name}.`, checkMemory: name => `Check in ${name}`,
-    share: 'Add to your message?', once: 'Add just this once', alwaysOn: 'Always on', private: 'Private details stay in your bleib.',
+    share: 'Add to your message?', once: 'Add just this once', alwaysOn: 'Always add is on', private: 'Private details stay in your bleib.',
     undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open Your bleib', ready: 'Your bleib is ready.',
     consent: 'Allow bleib to Read Drafts', local: 'bleib processes the text it reads on this device.',
     consentFill: 'When you allow it, bleib can add short facts about you to your draft before you send it.',
-    withdraw: 'Stop Reading My Chats',
+    withdraw: 'Stop Reading My Drafts',
     use: 'Use from bleib',
     preview: 'Preview', check: 'Check Again', approval: 'Review in Your bleib', insert: 'Add',
     import: 'Import into bleib', paused: /bleib paused here/,
-    changed: /Return to an empty chat draft/, status: /Added to your review queue/,
+    changed: /Clear your message, then open bleib again/, status: /Added to your review queue/,
   },
-  'de-DE': { autoSaved: 'Gespeichert', savedTo: 'Gespeichert. Jetzt gehört es dir.', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', skip: 'Jetzt nicht',
-    add: 'Hinzufügen', added: 'Hinzugefügt', allowed: 'Erlaubt', automatic: 'Automatisch',
+  'de-DE': { autoSaved: 'Gespeichert', savedTo: 'Gespeichert. Jetzt gehört es dir.', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', skip: 'Nicht jetzt',
+    add: 'Hinzufügen', added: 'Hinzugefügt', allowed: 'Erlaubt', automatic: 'Immer hinzufügen',
     owner: { unlock: 'Entsperren', pass: 'Passphrase', your: 'Dein bleib', review: 'Überprüfen', allow: 'Einmal erlauben',
       auto: 'Erlauben und automatisch teilen', keep: 'Behalten', edit: 'Bearbeiten', discard: 'Verwerfen', discarded: 'Verworfen',
       memory: 'Erinnerung', cancel: 'Abbrechen', save: 'Speichern', saved: 'Gespeichert', settings: 'Einstellungen', receipts: 'Belege',
       requests: 'Anfragen zum Teilen', disconnect: 'Trennen', lock: 'Sperren', delete: 'Löschen', restored: 'Wiederhergestellt',
       withdraw: 'Zugriff entziehen', language: 'Sprache', recovery: 'Mit Wiederherstellungspaket öffnen' },
     guide: name => `Memory in ${name} ausschalten?`, imported: 'Deine Erinnerungen sind in deinem bleib.', memoryStatus: (name, state) => `Memory sieht in ${name} ${state === 'on' ? 'eingeschaltet' : 'ausgeschaltet'} aus.`, checkMemory: name => `In ${name} prüfen`,
-    share: 'Zum Entwurf hinzufügen?', once: 'Einmal hinzufügen', alwaysOn: 'Immer an', private: 'Private Angaben bleiben in deinem bleib.',
+    share: 'Zu deiner Nachricht hinzufügen?', once: 'Einmal hinzufügen', alwaysOn: '„Immer hinzufügen“ ist an', private: 'Private Angaben bleiben in deinem bleib.',
     undo: 'Rückgängig', remove: '„Über mich“ aus Entwurf entfernen', question: 'Was möchtest du deine KI fragen?', open: 'Dein bleib öffnen', ready: 'Dein bleib ist bereit.',
     consent: 'Lesen von Entwürfen erlauben', local: 'bleib verarbeitet den gelesenen Text auf diesem Gerät.',
     consentFill: 'Wenn du es erlaubst, kann bleib kurze Angaben über dich in deinen Entwurf einfügen, bevor du ihn abschickst.',
-    withdraw: 'Meine Chats nicht mehr lesen',
+    withdraw: 'Meine Entwürfe nicht mehr lesen',
     use: 'Aus bleib einfügen',
     preview: 'Vorschau', check: 'Erneut prüfen', approval: 'In deinem bleib prüfen',
     insert: 'Hinzufügen', import: 'In bleib importieren',
@@ -700,10 +700,10 @@ async function automaticAndShortcut(t, locale) {
     .filter({ has: settings.getByText(t.automatic, { exact: true }) });
   await geminiRow.press('Enter');
   const row = settings.getByRole('dialog', { name: 'Gemini' });
-  const toggle = row.getByRole('switch', { name: locale === 'en-US' ? 'Share everyday details automatically' : 'Alltägliche Angaben automatisch teilen' });
+  const toggle = row.getByRole('switch', { name: locale === 'en-US' ? 'Always add everyday details' : 'Alltägliche Angaben immer hinzufügen' });
   await toggle.uncheck();
   await settings.locator('.ai-settings-row').filter({ hasText: 'Gemini' }).getByText(
-    locale === 'en-US' ? 'Asks first' : 'Fragt zuerst', { exact: true }).first().waitFor();
+    locale === 'en-US' ? 'Ask each time' : 'Jedes Mal fragen', { exact: true }).first().waitFor();
   await settings.close();
 
   const shortcut = await pageAt(url(fixturePaths.claude.chat));
@@ -763,7 +763,7 @@ async function failedReceipt(t) {
   try {
     await editor.pressSequentially('Plan a weekend in Lisbon');
     await addAction(chat, t).click();
-    await chat.getByText('bleib couldn’t finish this step.', { exact: true }).waitFor();
+    await chat.getByText('bleib couldn’t do that. Try again.', { exact: true }).waitFor();
     assert.equal(await editor.innerText(), 'Plan a weekend in Lisbon');
     assert.equal((await daemon.wallet.ownerStatus()).unlocked, false);
   } finally {
@@ -895,9 +895,9 @@ async function pauseAndWithdraw(t, options) {
 }
 
 const importLabels = {
-  en: { start: 'Import a Data Export', file: 'Downloaded file', find: 'Import Memories', undo: 'Undo import', review: 'Review sensitive memories', removeAll: 'Remove All', from: 'From',
+  en: { start: 'Import a Data Export', file: 'Downloaded file', find: 'Import Memories', undo: 'Undo import', review: 'Review private memories', removeAll: 'Remove All', from: 'From',
     memory: 'Saved memory in your export', chat: 'Your words in an exported chat', keep: 'Keep' },
-  de: { start: 'Datenexport importieren', file: 'Heruntergeladene Datei', find: 'Erinnerungen importieren', undo: 'Import rückgängig machen', review: 'Sensible Erinnerungen prüfen', removeAll: 'Alle entfernen', from: 'Von',
+  de: { start: 'Datenexport importieren', file: 'Heruntergeladene Datei', find: 'Erinnerungen importieren', undo: 'Import rückgängig machen', review: 'Private Erinnerungen prüfen', removeAll: 'Alle entfernen', from: 'Von',
     memory: 'Gespeicherte Erinnerung aus deinem Export', chat: 'Deine eigenen Worte aus einem exportierten Chat', keep: 'Behalten' },
 };
 const exportFixtures = {
@@ -918,11 +918,11 @@ async function importExport(t, locale, site, width, color, opener) {
   const de = locale === 'de-DE';
   const strings = importLabels[de ? 'de' : 'en'];
   const page = opener ? await clickNew(opener, () => opener.getByRole('button', {
-    name: de ? 'Meine Erinnerungen mitnehmen' : 'Import My Memories', exact: true,
+    name: de ? 'Erinnerungen mitnehmen' : 'Bring Your Memories', exact: true,
   }).click()) : await pageAt(base + '/owner.html#review');
   await unlockOwner(page, t);
   if (opener) {
-    // Import my memories opens the import picker itself, not the Review queue.
+    // Bring Your Memories opens the import picker itself, not the Review queue.
     const picker = page.getByRole('dialog', { name: de ? 'Nimm mit, was deine KIs wissen' : 'Bring What Your AIs Know' });
     await picker.waitFor();
     await page.keyboard.press('Escape');
@@ -1227,7 +1227,7 @@ async function ownerReceipts(page, t, photo, nav, de) {
   await filters.getByRole('button', { name: /All AIs|Alle KIs/ }).press('Enter');
   assert.equal(await page.getByRole('menuitemradio', { name: de ? 'Alle KIs' : 'All AIs', exact: true }).getAttribute('aria-checked'), 'true');
   await page.keyboard.press('Escape');
-  await filters.getByRole('button', { name: /All kinds|Alle Kategorien/ }).press('Enter');
+  await filters.getByRole('button', { name: /All categories|Alle Kategorien/ }).press('Enter');
   await page.getByRole('menuitemradio', { name: de ? 'Vorlieben' : 'Preferences', exact: true }).click();
   await listed.click();
   await exact.waitFor();

@@ -6,6 +6,8 @@ For support, email [support@bleib.dev](mailto:support@bleib.dev).
 
 The `https://bleib.dev/*` host permission is requested at install, because passkeys use bleib.dev as their relying party. It lets Firefox 150 or later save and use the passkey under bleib.dev. Credential checks run inside the extension. While the grant is in place, the installation marker on bleib.dev only tells the site that the extension is installed. If you withdraw the grant in Add-ons, bleib asks again when you choose a passkey. Passphrase remains available.
 
+The `idle` permission locks bleib as soon as the device’s screen locks. bleib reads only the locked state and never records activity. Separately, bleib locks itself after 15 minutes without use.
+
 ## Build from the source ZIP
 
 Reproduced on Linux x86-64 using Node.js `24.22.2`, npm `11.19.1` and Python `3.14.4` (standard library only). From the extracted root run:
@@ -30,7 +32,7 @@ The manifest’s `browser_specific_settings.gecko.data_collection_permissions.re
 | `personallyIdentifyingInfo`, `locationInfo`, `healthInfo`, `financialAndPaymentInfo` | Details in drafts, imports or memories. Sensitive details require explicit approval each time they are shared. |
 | `authenticationInfo` | Unlock handling and local likely-secret detection. The draft check offers replacement and does not transmit detected values. |
 
-bleib does not collect telemetry, crash reports, site-wide browsing history or a copy of a wallet. It performs its own processing locally. Each supported AI needs site access and draft access. The first share asks separately, including for Automatic. If authorised, the site can see the exact approved details as soon as they enter its composer. bleib does not send the message. [Mozilla data consent documentation](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/).
+bleib does not collect telemetry, crash reports, site-wide browsing history or a copy of a wallet. It performs its own processing locally. Each supported AI needs site access and draft access. The first share asks separately. Always add is offered only after two confirmed one-time additions of the same category in the same account and workspace. If authorised, the site can see the exact approved details as soon as they enter its composer. bleib does not send the message. [Mozilla data consent documentation](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/).
 
 ## Reviewer walkthrough
 

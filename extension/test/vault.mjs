@@ -91,7 +91,7 @@ const labels = {
     other: 'Weitere Optionen', back: 'Zurück', passkey: 'Mit Passkey fortfahren', fallback: 'Passphrase verwenden', passkeyError: /Einrichtung des Passkeys nicht abgeschlossen/u, passkeyUnlock: 'Mit Passkey entsperren', openKit: 'Mit Wiederherstellungspaket öffnen',
     passkeyHelp: 'Bestätige, dass du es bist, zum Beispiel mit deiner Geräte-PIN.', cancel: 'Abbrechen',
     create: 'Dein bleib erstellen',
-    kit: 'Paket speichern', archive: 'Sicherung speichern',
+    kit: 'Wiederherstellungspaket speichern', archive: 'Sicherung speichern',
     ack: 'Ich habe beide Dateien gespeichert', restore: 'Dein bleib wiederherstellen',
     storage: 'Dein Browser behält dein bleib, wenn er Speicherplatz freigibt.',
     chooseBackup: 'Verschlüsselte Sicherung auswählen …', chooseKit: 'Wiederherstellungspaket auswählen …',
@@ -940,7 +940,7 @@ async function migratePilotPasskey(browser) {
   await unlock.click();
   const offer = page.getByRole('button', { name: 'Move Passkey', exact: true });
   await offer.click();
-  const sheet = page.getByRole('dialog', { name: 'Move Your Passkey to bleib.dev' });
+  const sheet = page.getByRole('dialog', { name: 'Update Your Passkey' });
   await sheet.waitFor();
   await page.keyboard.press('Escape');
   assert.deepEqual((await rawRoot(page)).wrappers.passkey, original);
@@ -949,8 +949,8 @@ async function migratePilotPasskey(browser) {
   await page.getByRole('navigation').waitFor();
   await page.locator('[data-owner-route="settings"]').click();
   await page.locator('[data-settings-link="unlockMethods"]').click();
-  await page.getByRole('button', { name: 'Move Your Passkey to bleib.dev', exact: true }).click();
-  await sheet.getByRole('button', { name: 'Move Your Passkey to bleib.dev', exact: true }).click();
+  await page.getByRole('button', { name: 'Update Your Passkey', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Update Your Passkey', exact: true }).click();
   await sheet.getByRole('heading', { name: 'Passkey ready.', exact: true }).waitFor();
   await page.keyboard.press('Escape');
   const next = (await rawRoot(page)).wrappers.passkey;

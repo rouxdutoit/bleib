@@ -126,7 +126,7 @@ export async function checkAYTells({ context, ai, editor, id, width, output, t }
 export async function checkAYRules({ context, origin, output, locale, byName, t }) {
   const cases = [
     ['gemini', t('Plan a weekend in Lisbon for me.', 'Plane ein Wochenende in Lissabon für mich.'), t(/aisle|vegetarian/iu, /Gangplatz|vegan|vegetarisch/iu)],
-    ['claude', t('Write a cover letter for this job.', 'Schreib ein Anschreiben für diese Stelle.'), t(/Ask first|Private/i, /Erst fragen|Privat/i)],
+    ['claude', t('Write a cover letter for this job.', 'Schreib ein Anschreiben für diese Stelle.'), t(/Ask each time|Private/i, /Jedes Mal fragen|Privat/i)],
     ['chatgpt', t('What should I cook tonight?', 'Was soll ich heute Abend kochen?'), t(/spicy|cook for two/i, /scharf|für zwei/i)],
   ];
   for (const [site, question, detail] of cases) for (const color of ['light', 'dark']) {

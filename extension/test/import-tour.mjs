@@ -234,7 +234,7 @@ async function protectedConsent(owner, locale, site) {
   const exact = alert.locator('pre');
   await exact.waitFor();
   assert.ok((await exact.textContent()).includes(statement.slice(0, -1)));
-  const cancel = byName(alert, t('Not Now', 'Jetzt nicht'));
+  const cancel = byName(alert, t('Not Now', 'Nicht jetzt'));
   assert.ok(await cancel.evaluate(node => document.activeElement === node));
   await capture(decision, locale, 'ax-protected-consent');
   await decision.keyboard.press('Escape');
@@ -267,8 +267,8 @@ async function provider(page, locale, site, first) {
   const ai = await opened;
   await ai.waitForURL(origin + fixturePaths[site].chat);
   const composer = ai.getByRole('textbox', { name: 'Message' });
-  const coach = ai.getByText(first ? t('bleib wrote this for you. Press Send.', 'bleib hat das für dich geschrieben. Drücke auf Senden.') :
-    t('Send the import request.', 'Sende die Anfrage zum Import.'), { exact: true });
+  const coach = ai.getByText(first ? t('bleib wrote this for you. Press Send.', 'bleib hat das für dich geschrieben. Drück auf Senden.') :
+    t(`Press Send to ask ${provider}.`, `Drück auf Senden, um ${provider} zu fragen.`), { exact: true });
   await coach.waitFor();
   const readyMs = Math.round(performance.now() - started);
   const caret = await composer.evaluate(editor => {
@@ -292,7 +292,7 @@ async function provider(page, locale, site, first) {
   timings.push({ locale, site, readyMs, actionsBeforeSend: first ? 2 : 1 });
   assert.match(await composer.textContent(), /bleib-import/u);
   assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
-  const reviewAnswer = byName(ai, t('Review the Answer', 'Antwort ansehen'));
+  const reviewAnswer = byName(ai, t('Review the Answer', 'Antwort prüfen'));
   assert.equal(await reviewAnswer.isEnabled(), false);
   assert.equal(await ai.locator('aside > .chat-card button.primary').count(), 1);
   assert.equal(await reviewAnswer.evaluate(button => getComputedStyle(button).opacity), '1');
@@ -975,7 +975,7 @@ async function dailyMoments(owner, locale) {
       await expectComposerAsk(ai, '.save-offer');
       assert.equal(await contains(), false);
       await ai.screenshot({ path: join(output, 'moments', id + '-save-ask.png') });
-      await offer.getByRole('button', { name: t('Not Now', 'Jetzt nicht'), exact: true }).press('Escape');
+      await offer.getByRole('button', { name: t('Not Now', 'Nicht jetzt'), exact: true }).press('Escape');
       await offer.waitFor({ state: 'detached' });
       assert.equal(await contains(), false);
       await ai.reload();
@@ -1306,7 +1306,7 @@ async function importEdges(owner) {
       await first.getByRole('link', { name: 'Sign in', exact: true }).click();
     }
     const editor = ai.getByRole('textbox', { name: 'Message' });
-    await ai.getByText(/Send the import request|bleib wrote this for you/u).waitFor();
+    await ai.getByText(/Press Send to ask|bleib wrote this for you/u).waitFor();
     assert.match(await editor.innerText(), /bleib-import/u);
     assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
     await ai.screenshot({ path: join(output, 'providers', `en-US-light-import-${mode}-${site}.png`) });

@@ -295,7 +295,7 @@ async function run(locale) {
     await askButton.click();
     await sheet.getByText('I like espresso.', { exact: true }).waitFor();
     assert.equal(await sheet.getByLabel(t('Always add these kinds', 'Diese Kategorien immer hinzufügen')).count(), 0);
-    await sheet.getByRole('button', { name: t('Not Now', 'Jetzt nicht'), exact: true }).click();
+    await sheet.getByRole('button', { name: t('Not Now', 'Nicht jetzt'), exact: true }).click();
     await sheet.waitFor({ state: 'hidden' });
     cases++;
 
