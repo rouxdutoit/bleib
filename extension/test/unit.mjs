@@ -1109,8 +1109,58 @@ test('only trusted input on a bleib surface keeps the wallet open, at most twice
   assert.equal(reports, 1);
   assert.equal(activityInterval, 30_000);
   const source = await readFile(new URL('../src/background.ts', import.meta.url), 'utf8');
-  assert.match(source, /state === 'locked'\) void serialize\(lockNow\)/u, 'bleib locks when the device locks');
+  assert.match(source, /state === 'locked'\) void serialize\(async \(\) => \{ if \(\(await vault\.lockSettings\(\)\)\.withDevice\) await lockNow\(\)/u,
+    'bleib locks when the device locks, unless the person switched that off');
   assert.match(await readFile(new URL('../build.mjs', import.meta.url), 'utf8'), /'downloads', 'idle'/u);
+});
+
+test('Lock Automatically: ten minutes by default, each span idle-based, and only Never or no device lock warns', async () => {
+  const { defaultLock, lockSettings, lockDeadline, idleLimit, lockIsSafe, lockChoices, noTimer } = await ts('lock-settings');
+  // Installs that never chose, and stored values bleib does not know, follow the default: the old fifteen minutes is now ten.
+  assert.deepEqual(defaultLock, { after: '10', withDevice: true });
+  assert.deepEqual(lockSettings(undefined), defaultLock);
+  assert.deepEqual(lockSettings({ after: '15', withDevice: 'yes' }), defaultLock);
+  assert.deepEqual(lockSettings({ after: 'never', withDevice: false }), { after: 'never', withDevice: false });
+  assert.deepEqual(lockChoices, ['1', '5', '10', '30', '60', '240', 'quit', 'never']);
+  const now = Date.UTC(2026, 10, 28);
+  const spans = { 1: 60_000, 5: 300_000, 10: 600_000, 30: 1_800_000, 60: 3_600_000, 240: 14_400_000 };
+  for (const [after, span] of Object.entries(spans)) {
+    assert.equal(idleLimit(after), span);
+    assert.equal(lockDeadline(after, now), now + span);
+  }
+  for (const after of ['quit', 'never']) {
+    assert.equal(idleLimit(after), undefined);
+    assert.equal(lockDeadline(after, now), noTimer);
+  }
+  // Deadlines are stored as JSON, which turns Infinity into null.
+  assert.equal(JSON.parse(JSON.stringify(noTimer)), noTimer);
+  assert.equal(lockIsSafe(defaultLock, true), true);
+  assert.equal(lockIsSafe({ after: 'quit', withDevice: true }, true), true);
+  assert.equal(lockIsSafe({ after: 'never', withDevice: true }, true), false);
+  assert.equal(lockIsSafe({ after: '10', withDevice: false }, true), false);
+  assert.equal(lockIsSafe(defaultLock, false), false);
+});
+
+test('Lock bleib is one browser key, shown as the browser reports it', async () => {
+  globalThis.navigator ??= { platform: 'Linux' };
+  const { keyEquivalent, isPageLockKey, lockTooltip } = await ts('lock-keys');
+  assert.deepEqual(keyEquivalent('Alt+Shift+L'), { label: 'Alt+Shift+L', keys: 'Alt+Shift+L' });
+  assert.deepEqual(keyEquivalent('⌥⇧L'), { label: '⌥⇧L', keys: 'Alt+Shift+L' });
+  assert.deepEqual(keyEquivalent('MacCtrl+Shift+L'), { label: 'MacCtrl+Shift+L', keys: 'Control+Shift+L' });
+  assert.equal(keyEquivalent(''), undefined, 'a key the person removed shows no shortcut');
+  assert.equal(lockTooltip('en', keyEquivalent('⌥⇧L')), 'Lock bleib  ⌥⇧L');
+  assert.equal(lockTooltip('de'), 'bleib sperren');
+  // Option changes event.key on a Mac, so the desktop owner matches the physical key.
+  assert.equal(isPageLockKey({ code: 'KeyL', key: 'Ò', altKey: true, shiftKey: true, ctrlKey: false, metaKey: false }), true);
+  assert.equal(isPageLockKey({ code: 'KeyL', key: 'L', altKey: false, shiftKey: true, ctrlKey: true, metaKey: false }), false);
+  const manifest = await readFile(new URL('../build.mjs', import.meta.url), 'utf8');
+  assert.match(manifest, /lock: \{ suggested_key: \{ default: 'Alt\+Shift\+L' \}, description: '__MSG_lockBleib__' \}/u);
+  assert.match(manifest, /'idle', 'contextMenus'/u, 'the toolbar icon menu needs contextMenus, which shows no install warning');
+  const background = await readFile(new URL('../src/background.ts', import.meta.url), 'utf8');
+  assert.match(background, /if \(command === 'lock'\) void serialize\(lockNow\)/u, 'the key locks from any tab');
+  assert.match(background, /contexts: \['action'\]/u, 'Lock bleib is in the toolbar icon menu');
+  assert.match(background, /menuItemId === lockMenu\) void serialize\(lockNow\)/u);
+  assert.match(background, /message\.action === 'lock-now'\) \{\n    await lockNow\(\);/u, 'the popup locks');
 });
 
 test('tips follow their rules: events, counts, invalidation, one display and a per-surface cooldown', async () => {

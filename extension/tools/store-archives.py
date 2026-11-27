@@ -113,10 +113,13 @@ JUSTIFIED = (Path('CHROMEWEBSTORE.md'), Path('store/edge/EDGE-SUBMISSION.md'))
 
 def check_promises(browser, archive, manifest):
     chrome = browser == 'chrome'
-    assert manifest['permissions'] == ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle'] + (['alarms'] if chrome else [])
+    assert manifest['permissions'] == ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus'] + (['alarms'] if chrome else [])
     assert manifest['optional_permissions'] == ['nativeMessaging'] + (['clipboardRead'] if chrome else [])
     assert manifest['incognito'] == 'not_allowed'
     assert manifest['commands']['add-details']['suggested_key'] == {'default': 'Alt+Shift+U'}
+    assert manifest['commands']['lock']['suggested_key'] == {'default': 'Alt+Shift+L'}
+    # Chrome ignores suggested keys past the fourth.
+    assert sum('suggested_key' in command for command in manifest['commands'].values()) <= 4
     policy = manifest['content_security_policy']['extension_pages']
     assert "connect-src 'self';" in policy and "script-src 'self' 'wasm-unsafe-eval';" in policy, policy
     assert 'web_accessible_resources' not in manifest
