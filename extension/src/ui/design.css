@@ -673,9 +673,13 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .tip-popover {
   inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3))); padding: 0; border: 0; background: transparent; box-shadow: none; backdrop-filter: none;
   overflow: visible; white-space: normal; text-align: start;
+  /* Its own ink, so a tip placed inside a provider's page never inherits the page's text colour. */
+  color: var(--notice-ink);
 }
 .anchored-popover.tip-popover[popover] { margin-block-start: var(--space-2); }
 .anchored-popover.tip-popover.tip-above[popover] { margin-block: 0 var(--space-2); }
+/* At a chat ask the popover clears the whole row, so only its arrow reaches down to the control it teaches. */
+.chat-ask .anchored-popover.tip-popover.tip-above[popover] { margin-block: 0 calc(var(--chat-ask-inset) + var(--space-2)); }
 .tip-popover > .guidance-tip { position: relative; box-shadow: var(--shadow); }
 .tip-popover > .guidance-tip::before {
   content: ""; position: absolute; inset-block-start: calc(var(--space-3) / -2); left: clamp(var(--space-4), var(--tip-arrow), calc(100% - var(--space-4)));
@@ -1541,8 +1545,8 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
   .menu-items[popover] { position-area: block-end span-inline-end; }
   /* A tip extends toward the trailing side and stays below its control, so its arrow always points up at it. */
   .tip-popover[popover] { position-area: block-end span-inline-end; position-try-fallbacks: flip-inline; }
-  /* Over a chat ask the tip opens upward, so it never covers the composer or Send. */
-  .tip-popover.tip-above[popover] { position-area: block-start span-inline-end; }
+  /* Over a chat ask the tip opens upward, centred on the control it teaches and kept inside the window. */
+  .tip-popover.tip-above[popover] { position-area: block-start; position-try-fallbacks: block-start span-inline-end, block-start span-inline-start; }
 }
 .menu-items button {
   display: grid;

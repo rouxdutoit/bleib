@@ -1143,6 +1143,9 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   state.events['chat-ask-shown'] = 1;
   assert.equal(chat('first-card', 'always-add'), 'first-card', 'the first ask teaches Add and ×');
   assert.equal(chat('first-saved'), undefined, 'a moment never presents another moment’s tip');
+  const used = structuredClone(state);
+  used.events['chat-ask-used'] = 1;
+  assert.equal(nextTip(tipRules, used, 'chat', now, onlyTips('first-card')), undefined, 'any first use of the ask retires its tip');
   state.events['always-add-offered'] = 1;
   assert.equal(chat('first-card', 'always-add'), 'always-add', 'the first Always add offer is taught where it appears');
   state.events['always-add-chosen'] = 1;
@@ -1199,6 +1202,10 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   const [en, de] = ['en', 'de'].map(language => tipContents(language));
   for (const { id } of tipRules) assert.notEqual(en[id].message, de[id].message, id);
   assert.ok(!Object.values(de).some(content => /\b(Sie|Ihr|Ihre)\b/u.test(content.title + content.message)), 'German tips use du');
+  // A tip's sentences name what to do, never a symbol such as × (founder, 27 Nov).
+  for (const content of [...Object.values(en), ...Object.values(de)]) assert.doesNotMatch(content.title + content.message, /[×✕⌫]/u, content.title);
+  assert.equal(en['first-card'].title, 'Add it to your message');
+  assert.equal(en['first-card'].message, 'Remove any detail you don’t want. Nothing is sent until you press Send.');
 });
 
 test('only the count of code-like drafts is noted for the Connect an app tip', async () => {

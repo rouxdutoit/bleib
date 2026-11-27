@@ -182,10 +182,14 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     return recorded.then(() => showTip(tipRules, 'chat', tipContents(language, actions), place, { ...onlyTips(...ids), ...parameters }));
   }
 
-  // An ask sits on the composer, so its tip opens upward over the whole ask, its arrow at the control it teaches;
-  // inline, it stacks above the ask.
+  // An ask sits on the composer, so its tip is a TipKit popover anchored to the control it teaches, opening upward
+  // with its arrow at that control; it never covers the composer, the typed text or Send. Using the ask in any way
+  // (a pill's ×, Add, Escape) retires it, as TipKit's invalidate(reason: .actionPerformed). Inline, it stacks above the ask.
   function askTip(ask: HTMLElement, target: HTMLElement): TipPresentation {
-    return { anchor: ask, target, above: true, compact: node => { if (ask.isConnected) { ask.before(node); positionBanner(); } } };
+    const used = () => { void tipActionPerformed('chat-ask-used'); };
+    ask.addEventListener('pointerdown', used, { once: true, capture: true });
+    ask.addEventListener('keydown', used, { once: true, capture: true });
+    return { anchor: target, above: true, compact: node => { if (ask.isConnected) { ask.before(node); positionBanner(); } } };
   }
 
   // A tell's tip opens below the whole tell with its arrow at the control it teaches, so it never covers anything in
