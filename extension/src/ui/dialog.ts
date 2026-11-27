@@ -1,7 +1,9 @@
-import { actions, button, element } from './elements';
+import { button, element, pressButton } from './elements';
+import { markGlyph } from './icons';
 
-type DialogContent = HTMLElement[] | { body: HTMLElement[]; primary?: HTMLButtonElement; subtitle?: string;
+type SheetContent = { body: HTMLElement[]; primary?: HTMLButtonElement; subtitle?: string;
   initialFocus?: 'title'; cancel?: HTMLButtonElement; alternatives?: HTMLButtonElement[]; footer?: HTMLElement };
+type DialogContent = HTMLElement[] | SheetContent;
 
 export function requestDialogClose(shell: HTMLDialogElement) {
   if (typeof shell.requestClose === 'function') shell.requestClose();
@@ -34,39 +36,137 @@ export function describeDialog(shell: HTMLDialogElement, text: string) {
   description.hidden = !text;
 }
 
-export function showDialog(stage: HTMLElement, title: string, build: (shell: HTMLDialogElement) => DialogContent, closeLabel: string) {
-  const { shell, heading } = labelledDialog(title);
-  const body = element('div', '', 'card');
-  const close = button(closeLabel, () => requestDialogClose(shell));
-  const content = build(shell);
-  if (Array.isArray(content)) {
-    const dismiss = actions(close);
-    dismiss.classList.add('dialog-dismiss');
-    body.append(heading, ...content, dismiss);
-  } else {
-    if (content.initialFocus === 'title') {
-      heading.tabIndex = -1;
-      heading.autofocus = true;
-      heading.classList.add('dialog-initial-title');
+const tabbable = 'button, [href], input, select, textarea, summary, [tabindex]';
+
+// The controls Tab visits inside a sheet, in order; a radio group is one stop, at its checked choice.
+function tabStops(shell: HTMLDialogElement) {
+  return [...shell.querySelectorAll<HTMLElement>(tabbable)].filter(node => node.tabIndex >= 0 &&
+    !node.matches(':disabled') && node.checkVisibility() && !node.closest('[inert], [popover]:not(:popover-open)') &&
+    !(node instanceof HTMLInputElement && node.type === 'radio' && !node.checked &&
+      shell.querySelector(`input[type=radio][name="${CSS.escape(node.name)}"]:checked`)));
+}
+
+// Return presses the default button unless the focused control uses Return itself: a button, link, menu, pop-up or
+// multi-line field. Command-Return presses it from anywhere, a multi-line field included (Mail, Notes).
+function returnConfirms(event: KeyboardEvent) {
+  if (event.key !== 'Enter' || event.isComposing || event.shiftKey || event.altKey || event.defaultPrevented) return false;
+  if (event.metaKey || event.ctrlKey) return true;
+  const target = event.target instanceof Element ? event.target : undefined;
+  if (!target || target.closest('button, a, select, textarea, summary, [contenteditable], [role^=menu], [role=combobox]')) return false;
+  return !(target instanceof HTMLInputElement) || !['file', 'button', 'submit', 'reset', 'color', 'range'].includes(target.type);
+}
+
+// The window behind a sheet is inert (showModal), Tab stays inside it, Return confirms, Escape cancels through the
+// same guarded request as Cancel, and focus goes back to what opened the sheet, or to the pane title if that is gone.
+function present(stage: HTMLElement, shell: HTMLDialogElement, defaultButton: () => HTMLButtonElement | null | undefined) {
+  const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : undefined;
+  shell.addEventListener('keydown', event => {
+    if (event.key === 'Tab' && !event.defaultPrevented) {
+      const stops = tabStops(shell);
+      const edge = event.shiftKey ? stops[0] : stops.at(-1);
+      if (stops.length && (document.activeElement === edge || !shell.contains(document.activeElement))) {
+        event.preventDefault();
+        (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
+      }
+      return;
     }
-    const footer = content.footer ?? element('div');
-    footer.classList.add('sheet-actions');
-    close.classList.add('plain');
-    if (!content.footer) footer.append(content.cancel ?? close, ...(content.alternatives ?? []), ...(content.primary ? [content.primary] : []));
-    body.append(heading);
-    if (content.subtitle) {
-      const subtitle = element('p', content.subtitle, 'secondary');
-      subtitle.id = `description-${heading.id}`;
-      shell.setAttribute('aria-describedby', subtitle.id);
-      body.append(subtitle);
-    }
-    body.append(...content.body, footer);
-  }
-  shell.append(body);
-  shell.addEventListener('close', () => shell.remove(), { once: true });
+    if (!returnConfirms(event)) return;
+    const target = defaultButton();
+    if (!target || target.disabled || target.hasAttribute('aria-disabled') || !target.checkVisibility()) return;
+    if (pressButton(target, event)) event.preventDefault();
+  });
+  shell.addEventListener('close', () => {
+    queueMicrotask(() => {
+      const focus = document.activeElement;
+      if (focus && focus !== document.body && !shell.contains(focus)) return;
+      const fallback = stage.isConnected ? stage.querySelector<HTMLElement>('.pane-title, h1[tabindex]') : null;
+      (opener?.isConnected ? opener : fallback)?.focus({ preventScroll: true });
+    });
+  }, { once: true });
   stage.append(shell);
   shell.showModal();
   return shell;
+}
+
+// The default button: the footer's one primary, or a lone dismissal. A destructive action is never the default.
+function footerDefault(footer: HTMLElement) {
+  const safe = (node: Element) => !node.matches('.destructive, .destructive-fill');
+  const primary = [...footer.querySelectorAll<HTMLButtonElement>('button.primary')].filter(safe).at(-1);
+  const only = [...footer.querySelectorAll<HTMLButtonElement>('button')];
+  return primary ?? (only.length === 1 && safe(only[0]!) ? only[0] : null);
+}
+
+// One window sheet (blueprint 15): title and description in a fixed header, one scrolling body, and a fixed footer
+// trailing Cancel then the default primary.
+export function showDialog(stage: HTMLElement, title: string, build: (shell: HTMLDialogElement) => DialogContent, closeLabel: string) {
+  const { shell, heading } = labelledDialog(title, 'sheet');
+  const card = element('div', '', 'card');
+  const header = element('header', '', 'sheet-header');
+  const close = button(closeLabel, () => requestDialogClose(shell));
+  close.classList.add('plain');
+  const built = build(shell);
+  const content: SheetContent = Array.isArray(built) ? { body: built } : built;
+  if (content.initialFocus === 'title') {
+    heading.tabIndex = -1;
+    heading.autofocus = true;
+    heading.classList.add('dialog-initial-title');
+  }
+  header.append(heading);
+  if (content.subtitle) {
+    const subtitle = element('p', content.subtitle, 'secondary');
+    subtitle.id = `description-${heading.id}`;
+    shell.setAttribute('aria-describedby', subtitle.id);
+    header.append(subtitle);
+  }
+  const body = element('div', '', 'sheet-body');
+  body.append(...content.body);
+  const footer = content.footer ?? element('div');
+  footer.classList.add('sheet-actions');
+  if (!content.footer) footer.append(content.cancel ?? close, ...(content.alternatives ?? []), ...(content.primary ? [content.primary] : []));
+  card.append(header, body, footer);
+  shell.append(card);
+  shell.addEventListener('close', () => shell.remove(), { once: true });
+  return present(stage, shell, () => footerDefault(footer));
+}
+
+type AlertContent = { message?: string; object?: string; body?: HTMLElement[]; cancel: HTMLButtonElement;
+  actions: HTMLButtonElement[]; wide?: boolean };
+
+// An alert is NSAlert: the app's mark, a sentence-style title, the consequence and the exact object, then Cancel
+// leading and the action trailing on one row (three buttons stack, the default on top). Focus starts on Cancel, so
+// Return and Escape are both safe. `wide` makes room for typed confirmation and proof fields.
+export function showAlert(stage: HTMLElement, title: string, build: (shell: HTMLDialogElement) => AlertContent) {
+  const { shell, heading } = labelledDialog(title, 'alert-panel');
+  shell.setAttribute('role', 'alertdialog');
+  const card = element('div', '', 'card');
+  const header = element('header', '', 'sheet-header');
+  const content = build(shell);
+  if (content.wide) shell.classList.add('alert-wide');
+  const mark = markGlyph();
+  mark.classList.add('owner-icon', 'alert-glyph');
+  header.append(mark, heading);
+  const lines = [content.object, content.message].filter((line): line is string => Boolean(line));
+  if (lines.length) {
+    const description = element('div', '', 'alert-text');
+    description.id = `description-${heading.id}`;
+    for (const line of lines) {
+      const text = element('p', line, line === content.object ? 'alert-object' : 'secondary');
+      text.dir = 'auto';
+      description.append(text);
+    }
+    shell.setAttribute('aria-describedby', description.id);
+    header.append(description);
+  }
+  const body = element('div', '', 'sheet-body');
+  body.append(...content.body ?? []);
+  const footer = element('div', '', 'sheet-actions');
+  footer.append(content.cancel, ...content.actions);
+  if (content.actions.length > 1) footer.classList.add('alert-stacked');
+  content.cancel.autofocus = true;
+  card.append(header, body, footer);
+  shell.append(card);
+  shell.addEventListener('close', () => shell.remove(), { once: true });
+  return present(stage, shell, () => footerDefault(footer));
 }
 
 export function confirmEditedMemory(stage: HTMLElement, labels: {
@@ -74,22 +174,19 @@ export function confirmEditedMemory(stage: HTMLElement, labels: {
 }, save: (output: HTMLElement) => Promise<boolean>) {
   return new Promise<boolean>(resolve => {
     let leave = false;
-    const shell = showDialog(stage, labels.title, dialog => {
+    const shell = showAlert(stage, labels.title, dialog => {
       const output = element('p', '', 'notice');
       output.setAttribute('role', 'alert');
       const discard = button(labels.discard, () => { leave = true; dialog.close(); });
       discard.classList.add('destructive');
       const keep = button(labels.keep, () => requestDialogClose(dialog));
-      keep.autofocus = true;
       const commit = button(labels.save, async () => {
         if (!await save(output)) return;
         leave = true;
         dialog.close();
       }, true);
-      return { body: [output], subtitle: labels.detail, cancel: keep, primary: commit, alternatives: [discard] };
-    }, labels.keep);
-    shell.classList.add('alert-panel');
-    shell.setAttribute('role', 'alertdialog');
+      return { message: labels.detail, body: [output], cancel: keep, actions: [discard, commit] };
+    });
     shell.addEventListener('close', () => resolve(leave), { once: true });
   });
 }
@@ -97,20 +194,17 @@ export function confirmEditedMemory(stage: HTMLElement, labels: {
 export function confirmDiscard(shell: HTMLDialogElement, labels: {
   title: string; detail: string; keep: string; discard: string;
 }, discard: () => void) {
-  const warning = showDialog(shell, labels.title, dialog => {
+  return showAlert(shell, labels.title, dialog => {
     const keep = button(labels.keep, () => requestDialogClose(dialog));
-    keep.classList.add('plain');
-    keep.autofocus = true;
-    const remove = button(labels.discard, () => { dialog.close(); discard(); }, true);
-    remove.classList.add('destructive-fill');
-    return { body: [], subtitle: labels.detail, cancel: keep, primary: remove };
-  }, labels.keep);
-  warning.classList.add('alert-panel');
-  warning.setAttribute('role', 'alertdialog');
-  return warning;
+    const remove = button(labels.discard, () => { dialog.close(); discard(); });
+    remove.classList.add('destructive');
+    return { message: labels.detail, cancel: keep, actions: [remove] };
+  });
 }
 
-// A sheet has one dismissal: Done, trailing (P1-12). Escape and a click outside still close it.
+// Tell bleib keeps its chat design (a header with Done, the conversation and the composer) and the behaviour of every
+// sheet. Its one dismissal is Done, trailing (P1-12); Escape and a click outside also close it. Return belongs to the
+// composer, which sends.
 export function showChatSheet(stage: HTMLElement, title: string, doneLabel: string,
   contents: HTMLElement[], dismissed: () => void | Promise<void>) {
   const { shell, heading } = labelledDialog(title, 'chat-sheet');
@@ -135,7 +229,5 @@ export function showChatSheet(stage: HTMLElement, title: string, doneLabel: stri
     void dismissed();
     void Promise.allSettled(shell.getAnimations().map(animation => animation.finished)).then(() => shell.remove());
   }, { once: true });
-  stage.append(shell);
-  shell.showModal();
-  return shell;
+  return present(stage, shell, () => null);
 }

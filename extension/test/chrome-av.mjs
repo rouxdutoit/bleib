@@ -20,9 +20,15 @@ export async function checkChatSheet(page, locale, photo) {
   await add.press('Control+n');
   await draft.waitFor();
   assert.ok(await active(draft));
+  // Reading order: Done, then the composer's + menu, then the draft.
+  const more = sheet.locator('.site-composer .menu-trigger');
   await draft.press('Shift+Tab');
+  assert.ok(await active(more));
+  await more.press('Shift+Tab');
   assert.ok(await active(done));
   await done.press('Tab');
+  assert.ok(await active(more));
+  await more.press('Tab');
   assert.ok(await active(draft));
   assert.equal(await send.isEnabled(), false);
   assert.deepEqual(await sheet.evaluate(dialog => {
@@ -94,7 +100,10 @@ export async function checkChatSheet(page, locale, photo) {
   await sheet.waitFor({ state: 'hidden' });
   await page.locator('.memory-detail-title').filter({ hasText: note }).waitFor();
   assert.ok(await active(add));
-  const privacy = page.getByRole('switch', { name: t('Private', 'Privat'), exact: true });
+  // Passwords model: the read view states Private as text; the switch lives in the Edit sheet.
+  await page.locator('.memory-detail-toolbar').getByRole('button', { name: t('Edit', 'Bearbeiten'), exact: true }).click();
+  const edit = page.getByRole('dialog', { name: t('Edit Memory', 'Erinnerung bearbeiten'), exact: true });
+  const privacy = edit.getByRole('switch', { name: t('Private', 'Privat'), exact: true });
   await privacy.waitFor();
   assert.equal(await privacy.isChecked(), false);
   await photo('av-switch-off');
@@ -102,4 +111,8 @@ export async function checkChatSheet(page, locale, photo) {
   await privacy.locator('xpath=..').locator('input:checked').waitFor({ state: 'attached' });
   await photo('av-switch-on');
   await checkDesktopDesign(page, `${locale} memory privacy switch`);
+  await privacy.press('Space');
+  assert.equal(await privacy.isChecked(), false);
+  await page.keyboard.press('Escape');
+  await edit.waitFor({ state: 'hidden' });
 }

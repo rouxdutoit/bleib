@@ -74,7 +74,7 @@ async function importConflict(page, color) {
   const sheet = page.getByRole('dialog', { name: 'Import a Data Export' });
   const file = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
     about: [], preferences: ['I prefer long answers.'], memories: ['I prefer window seats.'] });
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), sheet.getByRole('button', { name: 'Downloaded file', exact: true }).click()]);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), sheet.getByRole('button', { name: 'Downloaded File', exact: true }).click()]);
   await chooser.setFiles({ name: 'bleib-import.json', mimeType: 'application/json', buffer: Buffer.from(file) });
   await sheet.getByRole('button', { name: 'Import Memories', exact: true }).click();
   const conflict = sheet.getByLabel('I prefer window seats.', { exact: true });
@@ -128,6 +128,45 @@ function tipIssues() {
     .filter(node => node.checkVisibility() && node.getBoundingClientRect().height > 0);
   if (bands.length > 1) issues.push(`${bands.length} bands sit above the list`);
   return issues;
+}
+
+// Every sheet's footer: Cancel leading, the one default primary trailing, on one line at desktop widths.
+async function sheetFooter(sheet, color, name) {
+  const footer = await sheet.locator('.sheet-actions > button:not([hidden])').evaluateAll(nodes => nodes.map(node => {
+    const box = node.getBoundingClientRect();
+    return { name: (node.querySelector('.action-label') ?? node).textContent.trim(), primary: node.classList.contains('primary'), top: box.top,
+      trailing: Math.round(node.parentElement.getBoundingClientRect().right - box.right) };
+  }));
+  const last = footer.at(-1);
+  if (footer[0]?.name !== 'Cancel' || !last?.primary || last.trailing !== 0 || footer.some(item => item.top !== footer[0].top))
+    (found[`${color} ${name}`] ??= []).push('the footer reads ' + JSON.stringify(footer));
+}
+
+// Edit opens a sheet over the window (macOS 27); Delete in it asks with NSAlert, which opens on Cancel.
+async function sheets(page, color) {
+  await page.locator('.memory-choice').filter({ hasText: 'I prefer aisle seats.' }).click();
+  await page.locator('.memory-detail-toolbar').getByRole('button', { name: 'Edit', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit Memory', exact: true });
+  await editor.locator('textarea').waitFor();
+  await measure(page, 'memory-edit-sheet', color);
+  await sheetFooter(editor, color, 'memory-edit-sheet');
+  await editor.getByRole('button', { name: 'Delete', exact: true }).click();
+  const remove = page.getByRole('alertdialog', { name: 'Delete this memory?', exact: true });
+  await remove.waitFor();
+  await measure(page, 'memory-delete-alert', color);
+  if (!await remove.getByRole('button', { name: 'Cancel', exact: true }).evaluate(node => node === document.activeElement))
+    (found[`${color} memory-delete-alert`] ??= []).push('the alert does not open on Cancel');
+  await remove.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await remove.waitFor({ state: 'detached' });
+  if (!await editor.getByRole('button', { name: 'Delete', exact: true }).evaluate(node => node === document.activeElement))
+    (found[`${color} memory-delete-alert`] ??= []).push('Cancel does not return focus to Delete');
+  await page.setViewportSize({ width: 360, height: 800 });
+  await measure(page, 'memory-edit-sheet-360', color);
+  const width = await editor.evaluate(node => node.getBoundingClientRect().width);
+  if (width !== 360) (found[`${color} memory-edit-sheet-360`] ??= []).push(`the narrow sheet is ${width} px wide`);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.keyboard.press('Escape');
+  await editor.waitFor({ state: 'detached' });
 }
 
 async function owner(command, page) {
@@ -207,7 +246,24 @@ async function run(color) {
     await measure(page, 'library', color);
     await page.setViewportSize({ width: 360, height: 800 });
     await measure(page, 'library-360', color);
+    // Without a sidebar the categories are one pop-up button, never a row of pills (founder decision, 27 Nov).
+    // The selected memory fills a 360 px window, so Back leads to the list first.
+    const backToList = page.locator('.memory-detail-toolbar .split-back');
+    if (await backToList.isVisible()) await backToList.click();
+    const categories = page.locator('.category-popup .menu-trigger.pop-up');
+    await categories.waitFor();
+    if (await categories.count() !== 1 || await page.locator('.category-pill, .category-pills').count()) {
+      (found[`${color} library-360`] ??= []).push('the narrow library needs one category pop-up and no pills');
+    }
+    await categories.click();
+    await page.getByRole('menu', { name: /^Kind, / }).waitFor();
+    await measure(page, 'library-360-categories', color);
+    await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 1280, height: 800 });
+    // At desktop widths the sidebar lists them under Your bleib and the list column has no pop-up.
+    if (await page.locator('.owner-nav .sidebar-children .nav-item').count() < 2 || await categories.isVisible()) {
+      (found[`${color} library`] ??= []).push('the sidebar must list the categories and the list column must not');
+    }
     await page.getByRole('button', { name: 'Sort and view', exact: true }).click();
     await page.getByRole('menu', { name: 'Sort and view' }).waitFor();
     await measure(page, 'library-view-menu', color);
@@ -216,11 +272,14 @@ async function run(color) {
       await page.locator('.memory-choice').filter({ hasText: title }).click();
       await page.locator('.memory-detail-title').filter({ hasText: title }).waitFor();
       await measure(page, name, color);
-      // A read view has no Delete (decision 3) and no switch that cannot move (blueprint 02).
-      const stray = await page.locator('.memory-detail-content').evaluate(root =>
-        [...root.querySelectorAll('.destructive, input:disabled')].map(node => node.outerHTML.slice(0, 80)));
+      // A read view has no Delete (decision 3) and no switch that cannot move (blueprint 02); a memory is read-only until
+      // Edit (Passwords), so its Details are plain text: no pill, switch or pop-up. A working rule keeps its Enabled switch.
+      const stray = await page.locator('.memory-detail-content').evaluate((root, memory) =>
+        [...root.querySelectorAll('.destructive, input:disabled' + (memory ? ', section.grouped-list:first-of-type :is(button, input, .pill)' : ''))]
+          .map(node => node.outerHTML.slice(0, 80)), name === 'library-private');
       if (stray.length) (found[`${color} ${name}`] ??= []).push(...stray.map(html => 'read view shows ' + html));
     }
+    await sheets(page, color);
     const nav = page.locator('.owner-nav');
     for (const [link, name] of [['Review', 'review'], ['Activity', 'activity'], ['Settings', 'settings']]) {
       await nav.getByRole('link', { name: link, exact: true }).click();
@@ -234,6 +293,10 @@ async function run(color) {
         await importConflict(page, color);
       }
     }
+    // How Your bleib Opens is a navigation row showing today's method, and one click opens its pane.
+    const method = await page.locator('[data-settings-link="unlockMethods"]').evaluate(row =>
+      [row.tagName, row.querySelector('.row-accessory .secondary')?.textContent, Boolean(row.querySelector('.chevron'))]);
+    if (JSON.stringify(method) !== '["BUTTON","Passphrase",true]') (found[`${color} settings`] ??= []).push('How Your bleib Opens row: ' + JSON.stringify(method));
     for (const pane of ['backup', 'suggestions', 'chatAccess', 'unlockMethods', 'providerMemory', 'ais']) {
       await page.locator(`[data-settings-link="${pane}"]`).click();
       await page.locator(`[data-settings-pane="${pane}"] .grouped-list`).first().waitFor();
@@ -243,6 +306,16 @@ async function run(color) {
         await page.locator('[data-provider-steps]:not([hidden])').waitFor();
         await page.mouse.move(0, 0);
         await measure(page, 'settings-providerMemory-steps', color);
+      }
+      if (pane === 'backup') {
+        // Back Up Now asks for proof in a sheet: the field, then Cancel and the default trailing.
+        await page.getByRole('button', { name: 'Back Up Now', exact: true }).click();
+        const backup = page.locator('dialog.sheet[open]');
+        await backup.getByLabel('Passphrase', { exact: true }).waitFor();
+        await measure(page, 'backup-sheet', color);
+        await sheetFooter(backup, color, 'backup-sheet');
+        await page.keyboard.press('Escape');
+        await backup.waitFor({ state: 'detached' });
       }
       if (pane === 'ais') {
         await page.locator('.workspace').evaluate(pane => pane.scrollTo(0, pane.scrollHeight));
@@ -257,6 +330,15 @@ async function run(color) {
       await page.goBack();
       await page.locator('[data-settings-link="backup"]').waitFor();
     }
+    // Delete Everything is NSAlert at its wide size for the typed confirmation, opening on Cancel.
+    await page.getByRole('button', { name: 'Delete Everything', exact: true }).click();
+    const erase = page.getByRole('alertdialog', { name: 'Delete everything in your bleib?' });
+    await erase.waitFor();
+    await measure(page, 'delete-everything-alert', color);
+    if (!await erase.getByRole('button', { name: 'Cancel', exact: true }).evaluate(node => node === document.activeElement))
+      (found[`${color} delete-everything-alert`] ??= []).push('the alert does not open on Cancel');
+    await page.keyboard.press('Escape');
+    await erase.waitFor({ state: 'detached' });
     await nav.getByRole('link', { name: 'Your bleib', exact: true }).click();
     await page.getByRole('button', { name: 'New memory', exact: true }).click();
     await page.locator('dialog[open]').waitFor();
@@ -320,6 +402,34 @@ async function run(color) {
     await popup.goto(base + '/popup.html');
     await popup.locator('main#app > *').first().waitFor();
     await measure(popup, 'popup', color);
+    // Menu rows (Passwords' menu-bar window): the control height, one symbol column, a full-width highlight; the
+    // search is the quiet fill capsule with no edge, also while typing.
+    const menuRows = await popup.evaluate(() => {
+      const rows = [...document.querySelectorAll('.popup-main > .module-list > .owner-cell:not(.popup-promoted)')];
+      const module = document.querySelector('.popup-module').getBoundingClientRect();
+      const search = document.querySelector('.search-field input');
+      search.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+      const style = getComputedStyle(search);
+      return { heights: [...new Set(rows.map(row => row.getBoundingClientRect().height))],
+        icons: [...new Set(rows.map(row => Math.round(row.querySelector('.row-symbol').getBoundingClientRect().left)))],
+        edges: [...new Set(rows.map(row => Math.round(row.getBoundingClientRect().left - module.left)))],
+        searchEdge: style.borderTopWidth !== '0px' || style.boxShadow !== 'none' || style.outlineStyle !== 'none' && document.activeElement === search };
+    });
+    if (JSON.stringify(menuRows.heights) !== '[32]' || menuRows.icons.length !== 1 || JSON.stringify(menuRows.edges) !== '[6]' || menuRows.searchEdge) {
+      (found[`${color} popup`] ??= []).push('popup menu rows or search: ' + JSON.stringify(menuRows));
+    }
+    // No dead ends: another surface opens the exact place it names, in one click, in the one bleib window.
+    for (const [place, hash, ready] of [['defaults', '#settings/defaults', '[data-settings-pane="defaults"] .grouped-list'],
+      ['unlockMethods', '#settings/unlockMethods', '[data-settings-pane="unlockMethods"] .grouped-list'],
+      ['working-rules', '#your/working-rules', '.owner-nav .nav-item[data-key="working-rules"][aria-current="page"]']]) {
+      const reply = await popup.evaluate(place => chrome.runtime.sendMessage({ action: 'open-place', place }), place);
+      await page.waitForURL(url => url.hash === hash).catch(() => {});
+      const arrived = reply.state === 'opened' && new URL(page.url()).hash === hash &&
+        await page.locator(ready).first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+      if (!arrived) (found[`${color} one-click-${place}`] ??= []).push(`open-place ${place} answered ${reply.state} at ${page.url()}`);
+    }
+    if ((await popup.evaluate(() => chrome.runtime.sendMessage({ action: 'open-place', place: '../owner' }))).state !== 'invalid')
+      (found[`${color} one-click`] ??= []).push('open-place accepts an unknown place');
     await popup.close();
     // While no AI is allowed the popup promotes Use bleib with an AI; its subview replaces the rows and fits 600 px in German too.
     const quiet = Object.fromEntries(['chatgpt', 'claude', 'gemini'].map(site => ['muted:' + site, true]));

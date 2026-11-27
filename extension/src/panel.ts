@@ -7,11 +7,11 @@ import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { field, inlineProgress, input, searchField } from './ui/forms';
 import { brandLockup } from './ui/brand';
 import { detailHeading, notification, ownerIcon, panel as card, rowContent, status, textPair } from './ui/layout';
-import { mark } from './ui/icons';
+import { markIcon } from './ui/owner-symbols';
 import { showTip } from './ui/tips';
 import { tipContents, tipRules } from './tip-catalog';
 import { duration } from './ui/position';
-import { copy, language, statusText } from './copy';
+import { copy, language, statusPlace, statusText } from './copy';
 import { actions, button, buttonLabel, element } from './ui/elements';
 import { send } from './messages';
 import { memoryGuide } from './memory-guide';
@@ -21,10 +21,19 @@ import { progress, readChecklist } from './import-checklist';
 document.documentElement.lang = language;
 const app = document.querySelector<HTMLElement>('#app')!;
 
+// A status line that names a place ends in the button that opens it.
+function report(output: HTMLElement, state: string, text = statusText(state)) {
+  const place = statusPlace(state);
+  output.replaceChildren(document.createTextNode(text + (place ? ' ' : '')), ...(place ? [button(place.label, async () => {
+    const result = await send({ action: place.action, ...place.values });
+    if (result.state === 'opened') window.close();
+  })] : []));
+}
+
 function action(type: string, title: string, output: HTMLElement, values?: Record<string, unknown>, primary = false) {
   return button(title, async () => {
     const result = await send({ action: type, ...values });
-    if (result.state !== 'opened') output.textContent = statusText(result.state);
+    if (result.state !== 'opened') report(output, result.state);
   }, primary);
 }
 
@@ -33,7 +42,7 @@ const setupTitle = language === 'de' ? 'bleib einrichten' : 'Set up bleib';
 
 function memorySearch(output: HTMLElement) {
   const de = language === 'de';
-  const search = searchField(de ? 'Erinnerungen suchen' : 'Search memories', 120, de ? 'Suche leeren' : 'Clear search');
+  const search = searchField(de ? 'Erinnerungen suchen' : 'Search memories', 120, de ? 'Suche leeren' : 'Clear Search');
   const results = element('div', '', 'module-list popup-search-results');
   const root = element('div', '', 'stack');
   root.append(search.root, results);
@@ -49,7 +58,7 @@ function memorySearch(output: HTMLElement) {
       if (result.state !== 'owner_ok' || typeof result.value !== 'string') throw new Error();
       await navigator.clipboard.writeText(result.value);
       output.replaceChildren(notification(de ? 'Erinnerung kopiert.' : 'Memory copied.'));
-    } catch { output.textContent = de ? 'Öffne dein bleib, um zu kopieren.' : 'Open your bleib to copy.'; }
+    } catch { report(output, 'locked', de ? 'Öffne dein bleib, um zu kopieren.' : 'Open your bleib to copy.'); }
   };
   async function refresh(query: string, version: number) {
     loading = setTimeout(() => {
@@ -128,11 +137,11 @@ async function popup(initialized: boolean, unlocked: boolean) {
     return;
   }
   // Open your bleib carries the app's own mark, as the Passwords menu-bar window opens Passwords.
-  const appGlyph = mark();
-  appGlyph.classList.add('owner-icon');
+  const appGlyph = markIcon();
   const shortcuts = [
     ['wallet', copy.wallet, appGlyph],
-    ['import-start', copy.bring, ownerIcon('badge')],
+    // SF Symbols' tray.and.arrow.down for import: outlined, like the other symbols in the column.
+    ['import-start', copy.bring, ownerIcon('inbox')],
     ['owner-settings', copy.setup, ownerIcon('tune')],
   ] as const;
   // An unfinished import checklist reopens from here with its progress (Migration Assistant keeps its list).
@@ -157,7 +166,8 @@ async function popup(initialized: boolean, unlocked: boolean) {
   }
   const requests = element('div');
   requests.hidden = true;
-  main.append(requests, search.root, output, list);
+  const summary = element('p', '', 'popup-status');
+  main.append(requests, search.root, summary, output, list);
   module.append(main);
   refreshAppRequest = async () => {
     const request = await appRequestCard(language);
@@ -191,7 +201,7 @@ async function popup(initialized: boolean, unlocked: boolean) {
     }, { passphrase: protection?.value === 'passphrase' }), { mount: node => main.append(node) }, { protect: protection?.state === 'tip' });
   }
   const result = await send({ action: 'review-status' });
-  if (module.isConnected && !output.hasChildNodes()) output.textContent = result.count ? copy.weekly(result.count) :
+  if (module.isConnected) summary.textContent = result.count ? copy.weekly(result.count) :
     result.week ? copy.week(result.week.agents, result.week.facts, result.week.privacy) : '';
 }
 
@@ -200,12 +210,11 @@ async function chatFillRow(list: HTMLElement, output: HTMLElement) {
   const found = await send({ action: 'popup-site' });
   const site = found.state === 'ready' ? found.site as Site | undefined : undefined;
   if (!site || await providerTextAccess(site) !== 'allowed' || !list.isConnected) return;
-  const glyph = mark();
-  glyph.classList.add('owner-icon');
+  const glyph = markIcon();
   const fill = button('', async () => {
     const result = await send({ action: 'popup-chat-fill' });
     if (result.state === 'opened') window.close();
-    else output.textContent = statusText(result.state);
+    else report(output, result.state);
   });
   const label = language === 'de' ? 'In diesem Chat aus bleib einfügen' : 'Use from bleib in this chat';
   list.prepend(rowContent(fill, glyph, textPair(label)));
@@ -271,7 +280,7 @@ async function options() {
     prefs, actions(action('import-start', copy.bring, output), action('access', copy.access, output), withdraw),
     element('p', copy.sharingRules, 'secondary'), ...sites.map(site => memoryGuide(site)));
   const result = await send({ action: 'status' });
-  output.textContent = statusText(result.state);
+  report(output, result.state);
 }
 
 function fillForm() {
@@ -295,7 +304,7 @@ function exactDraft(content: string, name: string, ticket: string, output: HTMLE
       window.close();
     } else if (insert.isConnected) {
       clearPreview();
-      output.textContent = statusText(result.state);
+      report(output, result.state);
     }
   });
   return { label, content: [label, element('p', copy.fillCopy(name)), draft, actions(insert)] };
@@ -307,7 +316,7 @@ async function fill() {
   const info = await send({ action: 'destination' });
   app.classList.add('stack');
   if (!info.site || !sites.includes(info.site)) {
-    output.textContent = statusText(info.state);
+    report(output, info.state);
     const title = element('h1');
     title.append(brandLockup());
     app.append(card(title, output, actions(cancel)));
@@ -341,7 +350,7 @@ async function fill() {
       expiry = setTimeout(invalidate, result.previewUntil - Date.now());
       watchPreview(version, result.ticket, result.previewUntil);
     } else {
-      output.textContent = statusText(result.state);
+      report(output, result.state);
     }
   }
 

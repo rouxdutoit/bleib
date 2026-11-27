@@ -40,7 +40,8 @@ async function browser(target, folder, fixtureOrigin = '') {
   await mkdir(`${outdir}/icons`, { recursive: true });
   const matches = fixtureOrigin ? ['http://127.0.0.1/*'] : sites;
   const model = !release && target === 'chrome' ? granite : undefined;
-  const gallery = folder === 'ui-dev';
+  // The components sheet ships only in the developer gallery build and the local preview, never in a store build.
+  const gallery = folder === 'ui-dev' || folder === 'preview';
   const siteMarker = target === 'firefox' && folder !== 'preview';
   const manifest = {
     manifest_version: 3, name: 'bleib', version,

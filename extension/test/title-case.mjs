@@ -1,7 +1,15 @@
 // English buttons, menu items, toolbar titles and sheet titles use title-style capitalisation, as on the Mac
 // (HIG Menus and Notifications; Apple Support alert buttons). Body, tips, alerts and notifications keep
 // sentence case, and German is unchanged. Runs inside the page; returns a list of problems.
+// `root` may be a selector: then only that surface is checked, wherever it sits (a provider page's own labels are not bleib's).
 export function titleCaseIssues(root = document) {
+  if (typeof root === 'string') {
+    // Playwright's `:visible` is not CSS: it picks the visible match.
+    const visible = root.endsWith(':visible');
+    const selector = root.replace(/:visible$/u, '');
+    const roots = [document, ...[...document.querySelectorAll('*')].map(node => node.shadowRoot).filter(Boolean)];
+    root = roots.flatMap(scope => [...scope.querySelectorAll(selector)]).find(node => !visible || node.checkVisibility()) ?? document;
+  }
   // Articles, conjunctions and prepositions of four letters or fewer may stay lowercase; a verb's particle
   // ("Set Up", "Turn Off") may be capitalised, so these words are accepted either way.
   const minor = new Set(['a', 'an', 'the', 'and', 'but', 'or', 'nor', 'for', 'so', 'yet', 'as', 'at', 'by', 'in', 'of',
@@ -36,7 +44,7 @@ export function titleCaseIssues(root = document) {
   const controls = all('button, a.action, [role=menuitem], [role=menuitemradio]').filter(live).filter(english)
     // Rows, pills, switches and values show content or a current choice, not a command.
     .filter(node => !node.matches('.owner-cell, .memory-choice, .pill, .chip, .category-pill, .nav-item, .filter-pill, [role=switch], ' +
-      '.form-popup, .pill-remove, .composer-send, .split-back') && !node.closest('.bleib-card-pills, .memory-list, .chat-ask-pills'));
+      '.form-popup, .pill-remove, .composer-send, .split-back, [data-name]') && !node.closest('.bleib-card-pills, .memory-list, .chat-ask-pills'));
   for (const control of controls) {
     const text = label(control);
     if (text && text.length <= 48) check(control, text, control.matches('[role^=menuitem]') ? 'menu item' : 'button');

@@ -94,6 +94,12 @@ async function ownerIssues(surface) {
 
     for (const group of find('.grouped-list')) {
       const heading = group.querySelector(':scope > .group-heading');
+      // An empty record section is its heading and one secondary line, with no box (Passwords).
+      if (group.matches('.empty-group')) {
+        if (!heading || group.children.length !== 2 || !group.lastElementChild.matches('p.group-empty') ||
+            getComputedStyle(group.lastElementChild).backgroundColor !== transparent) problem(group, 'empty section must be its heading and one unboxed line');
+        continue;
+      }
       const rows = group.querySelector(':scope > .group-rows');
       // A heading is optional (System Settings groups a lone drill-down row without one), but sits above the rows.
       if (!rows || heading && (heading.nextElementSibling !== rows ||
@@ -123,12 +129,15 @@ async function ownerIssues(surface) {
         if (heading && secondary && secondary.textContent.split('·').some(text => normalize(text) === normalize(heading.textContent))) {
           problem(cell, 'secondary text must not repeat the section heading');
         }
-        const start = label.getBoundingClientRect().left;
+        // Rows read from their start edge: the left, or the right in a right-to-left layout.
+        const rtl = getComputedStyle(cell).direction === 'rtl';
+        const start = rtl ? label.getBoundingClientRect().right : label.getBoundingClientRect().left;
         leading ??= start;
         if (!same(leading, start)) problem(cell, 'row label does not align with its group');
         if (index && !wrapper.previousElementSibling?.hidden) {
           const inset = parseFloat(getComputedStyle(wrapper, '::before').insetInlineStart);
-          if (!same(wrapper.getBoundingClientRect().left + inset, start)) problem(cell, 'separator does not start at the label');
+          const edge = rtl ? wrapper.getBoundingClientRect().right - inset : wrapper.getBoundingClientRect().left + inset;
+          if (!same(edge, start)) problem(cell, 'separator does not start at the label');
         }
       }
     }
@@ -192,6 +201,9 @@ async function ownerIssues(surface) {
           (!overview && form.querySelector('[data-settings-link]'))) {
         problem(form, 'settings must open in a separate pane');
       }
+      // System Settings: the isolated red Delete Everything group has no heading, and rows say "switch", never "provider".
+      if (overview && form.querySelector('.grouped-list:has(.destructive) > .group-heading')) problem(form, 'Delete Everything must stand without a heading');
+      if (overview && /provider|anbieter/iu.test(form.textContent)) problem(form, 'settings rows must not say provider');
       if (!overview && !form.querySelector('.grouped-list') && form.dataset.settingsPane !== 'ais') {
         problem(form, 'settings details must use grouped rows');
       }
@@ -208,7 +220,17 @@ async function ownerIssues(surface) {
         if (!same(list.getBoundingClientRect().width, width)) problem(list, 'list must fill the content pane');
       }
       for (const form of find('.grouped-form')) {
-        if (!same(form.getBoundingClientRect().width, Math.min(width, formLimit))) problem(form, 'form must use the readable limit');
+        // Settings centres one readable column in the pane, as System Settings does (--settings-width).
+        const gauge = document.createElement('span');
+        gauge.style.cssText = 'display:block;inline-size:var(--form-width)';
+        form.append(gauge);
+        const limit = form.matches('.settings-form') ? gauge.getBoundingClientRect().width : formLimit;
+        gauge.remove();
+        const box = form.getBoundingClientRect();
+        if (!same(box.width, Math.min(width, limit))) problem(form, 'form must use the readable limit');
+        if (form.matches('.settings-form') && innerWidth >= 720 && !same(box.left + box.width / 2, rect.left + rect.width / 2)) {
+          problem(form, 'settings content must be centred in its pane');
+        }
       }
     }
     return issues;

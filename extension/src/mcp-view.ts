@@ -28,7 +28,7 @@ export async function appRequestCard(language: 'en' | 'de') {
     if (!value) return;
     const root = element('div');
     root.append(workingRuleAsk(language, value as RuleOffer, fields => send({ action: 'working-rule-choice', ...fields }),
-      card => root.replaceChildren(...(card ? [card] : []))).card);
+      card => root.replaceChildren(...(card ? [card] : [])), async () => { await send({ action: 'wallet' }); }).card);
     return root;
   }
   const de = language === 'de';
@@ -134,7 +134,7 @@ function connectApp(view: OwnerView, client: McpClient, name: string, paired?: P
     const coding = codingClient.safeParse(client).success;
     const commandSlot = element('div');
     const commandLabel = {
-      copy: de ? 'Befehl kopieren' : 'Copy Command',
+      copy: de ? 'Kopieren' : 'Copy',
       copied: de ? 'Kopiert' : 'Copied', failed: de ? 'Befehl konnte nicht kopiert werden.' : 'Couldn’t copy the command.',
     };
     const updateCommand = () => commandSlot.replaceChildren(...(!paired || !coding || learn.checked && !paired.mcpRuleHook

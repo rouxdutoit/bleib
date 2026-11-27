@@ -23,6 +23,7 @@
     "design:icons": "node preview/generate-icons.mjs",
     "design:tokens": "node test/design-tokens.mjs",
     "test:design": "node test/gallery.mjs",
+    "test:preview-gallery": "node test/preview-gallery.mjs",
     "package": "node package.mjs",
     "test:package": "python3 tools/store-archives.py --check",
     "brand:build": "node tools/brand/build-lockup.mjs",

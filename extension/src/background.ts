@@ -27,6 +27,7 @@ import { setupCheck } from './setup-check-service';
 import { runSetupFix } from './setup-check';
 import { recordInstall, whatsNewReply } from './whats-new';
 import { BrowserVault, memoryStorage } from './vault-session';
+import { placeRoute } from './bleib-places';
 
 const life = 10 * 60_000;
 const identifier = /^[0-9a-f-]{36}$/u;
@@ -104,6 +105,12 @@ async function openWallet(section = '', id?: string) {
   await chrome.tabs.update(open.tabId, { active: true, ...(open.documentUrl !== url && { url }) });
   await chrome.windows.update(open.windowId, { focused: true }).catch(() => {});
   return reply('opened');
+}
+
+// A tip or status line takes the person to the exact place it names, in one click.
+function openPlace(place: unknown) {
+  const route = placeRoute(place);
+  return route ? openWallet(route) : reply('invalid');
 }
 
 // Unlock from chat opens a small unlock window, then returns to the chat so its ask runs again.
@@ -346,6 +353,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       return typeof message.id === 'string' && [...tickets.values()].some(item => item.approval === message.id && item.key === targetKey(target))
         ? openWallet('approvals', message.id) : reply('invalid');
     case 'wallet': return openWallet();
+    case 'open-place': return openPlace(message.place);
     // The import nudge for an AI not yet imported opens the import picker.
     case 'import-start': return await activeChat(target, 'chat-check') ? openWallet('bring') : reply('denied');
     case 'unlock-from-chat': return await activeChat(target, 'chat-check') ? unlockFromChat(target) : reply('changed');
@@ -466,6 +474,7 @@ async function settings(message: Record<string, unknown>, options: boolean): Pro
     case 'status': return reply((await vault.ready()) ? 'ready' : 'locked');
     case 'wallet': return openWallet();
     case 'access': return openWallet('ais');
+    case 'open-place': return openPlace(message.place);
     case 'owner-settings': return openWallet('settings');
     case 'owner-backup': return openWallet('protect');
     // L3: the active tab's status for the popup.
@@ -597,7 +606,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     return result;
   }
   if (panel && !options && ['popup-search', 'popup-memory'].includes(String(message.action))) return popupMemory(message);
-  if (panel && FIXTURE_ORIGIN && !['wallet', 'access', 'import-start', 'setup-status'].includes(String(message.action)) &&
+  if (panel && FIXTURE_ORIGIN && !['wallet', 'access', 'open-place', 'import-start', 'setup-status'].includes(String(message.action)) &&
       await providerTextAccess() !== 'allowed') return reply('consent_required');
   if (panel) return settings(message, options);
   if (await providerTextAccess() !== 'allowed') return reply('consent_required');

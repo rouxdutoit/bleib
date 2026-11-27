@@ -13,19 +13,32 @@ export function element<K extends keyof HTMLElementTagNameMap>(tag: K, content =
   return node;
 }
 
+const presses = new WeakMap<HTMLButtonElement, (event: MouseEvent) => Promise<void>>();
+
 export function button(title: string, action: (event: MouseEvent) => void | Promise<void>, primary = false) {
   const control = element('button', title, primary ? 'primary' : '');
   control.type = 'button';
-  control.addEventListener('click', async event => {
-    if (!useClick(event) || control.disabled || control.hasAttribute('aria-disabled') || control.hasAttribute('aria-busy')) return;
+  const run = async (event: MouseEvent) => {
+    if (control.disabled || control.hasAttribute('aria-disabled') || control.hasAttribute('aria-busy')) return;
     control.setAttribute('aria-busy', 'true');
     try {
       await action(event);
     } finally {
       control.removeAttribute('aria-busy');
     }
-  });
+  };
+  presses.set(control, run);
+  control.addEventListener('click', async event => { if (useClick(event)) await run(event); });
   return control;
+}
+
+// Return on a sheet presses its default button (HIG Buttons). A script click is untrusted and ignored, so the
+// sheet's own trusted keydown runs the button's action directly; it returns false for a button bleib didn't make.
+export function pressButton(control: HTMLButtonElement, event: KeyboardEvent) {
+  const run = presses.get(control);
+  if (!run || !event.isTrusted) return false;
+  void run(new MouseEvent('click'));
+  return true;
 }
 
 export function actions(...children: HTMLElement[]) {

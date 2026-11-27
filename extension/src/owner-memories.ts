@@ -6,7 +6,7 @@ import { actions, button, element } from './ui/elements';
 import { dialog, doneAction, kindLabel, kindPill, type OwnerView, type Page } from './owner-controls';
 import { alert, field, input, select } from './ui/forms';
 import { providerIcon } from './ui/layout';
-import { requestDialogClose } from './ui/dialog';
+import { requestDialogClose, showAlert } from './ui/dialog';
 import { importDialog, pendingImportReviews } from './owner-import';
 import { askQuestions } from './onboarding-questions-view';
 import { importPicker } from './owner-import-tour';
@@ -21,7 +21,7 @@ import { importRuleTitle, importWorkingRulesView, ruleImportSource, type Working
 
 export function deleteEverything(view: OwnerView, vault?: VaultStatus) {
   const { copy } = view;
-  const modal = dialog(view, copy.deleteAll, shell => {
+  showAlert(view.stage, copy.deleteAll, shell => {
     const typed = input();
     typed.autocomplete = 'off';
     const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
@@ -50,12 +50,8 @@ export function deleteEverything(view: OwnerView, vault?: VaultStatus) {
     shell.addEventListener('change', update);
     shell.addEventListener('close', () => { typed.value = ''; }, { once: true });
     const cancel = button(copy.cancel, () => requestDialogClose(shell));
-    cancel.classList.add('plain');
-    cancel.autofocus = true;
-    return { subtitle: copy.deleteExplain, body: [field(copy.deleteType, typed), ...proof.controls, output], cancel, primary: erase };
+    return { message: copy.deleteExplain, body: [field(copy.deleteType, typed), ...proof.controls, output], cancel, actions: [erase], wide: true };
   });
-  modal.classList.add('alert-panel');
-  modal.setAttribute('role', 'alertdialog');
 }
 
 export async function review(view: OwnerView, vault?: VaultStatus) {
@@ -185,7 +181,7 @@ function editProposal(view: OwnerView, item: Proposal) {
       action: 'decide-proposal', id: item.id, choice: 'save',
       edit: { title: title.value, content: body.value, kind: kind.value as Kind },
     }), output, () => { shell.addEventListener('close', () => void view.reload(), { once: true }); });
-    return [field(copy.title, title), field(copy.entry, body), field(copy.kind, kind), actions(save), output];
+    return { body: [field(copy.title, title), field(copy.entry, body), field(copy.kind, kind), output], primary: save };
   });
 }
 
@@ -199,6 +195,6 @@ function pasteMemory(view: OwnerView) {
     const save = doneAction(view, copy.save, copy.saved, () => ownerCall({
       action: 'paste', provider: provider.value as 'ChatGPT' | 'Claude' | 'Gemini', body: body.value,
     }), output, () => { body.value = ''; shell.addEventListener('close', () => void view.reload(), { once: true }); });
-    return [field(copy.from, provider), field(copy.pasteMemory, body), actions(save), output];
+    return { body: [field(copy.from, provider), field(copy.pasteMemory, body), output], primary: save };
   });
 }

@@ -131,6 +131,8 @@ async function sized(page, width, color) {
 async function screenshot(page, locale, color, name, selector = 'aside > .chat-card', designScope = selector) {
   await mkdir(artifacts, { recursive: true });
   const original = page.viewportSize();
+  // Measure resting states: a pointer left over a control would show its hover fill.
+  await page.mouse.move(0, 0);
   try {
     for (const [width] of reviewSizes) {
       await sized(page, width, color);
@@ -167,7 +169,8 @@ async function assertCompactControls(page) {
 }
 
 async function expectPills(page, texts, symbols) {
-  assert.deepEqual(await page.locator('aside .pill > span').allTextContents(), texts);
+  // The visible label only; the exact sentence is spoken text (decision 2: never shown twice).
+  assert.deepEqual(await page.locator('aside .pill > span:not(.chat-ask-label-hidden)').allTextContents(), texts);
   assert.deepEqual(await page.locator('aside .pill svg[data-symbol]').evaluateAll(images => images.map(image => [
     image.dataset.symbol, image.getAttribute('aria-hidden'), image.getAttribute('focusable'),
     image.getAttribute('viewBox'), image.querySelectorAll('path').length,
@@ -234,6 +237,15 @@ async function axe(page, name, width, color, selector) {
         if (!control.getClientRects().length) return false;
         const target = control.matches('.pill-remove') && control.closest('.bleib-card-pills .pill') || control;
         const { width, height } = target.getBoundingClientRect();
+        // A notice × draws an 18 px circle inside its invisible --notice-x-target hit area.
+        if (control.matches('.notice-x')) {
+          const probe = document.createElement('span');
+          probe.style.cssText = 'position:absolute;inline-size:var(--notice-x-target)';
+          control.append(probe);
+          const hit = probe.getBoundingClientRect().width;
+          probe.remove();
+          return hit < 24;
+        }
         return width < 24 || height < 24;
       }).length };
   }, selector);
@@ -276,7 +288,7 @@ const labels = {
       withdraw: 'Withdraw access', language: 'Language', recovery: 'Open with Recovery Kit' },
     guide: name => `Turn off Memory in ${name}?`, imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => `Memory is ${state} in ${name}.`, checkMemory: name => `Check in ${name}`,
     share: 'Add to your message?', once: 'Add just this once', alwaysOn: 'Always add is on', private: 'Private details stay in your bleib.',
-    undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open Your bleib', ready: 'Your bleib is ready.',
+    undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open bleib', ready: 'Your bleib is ready.',
     consent: 'Allow bleib to Read Drafts', local: 'bleib processes the text it reads on this device.',
     consentFill: 'When you allow it, bleib can add short facts about you to your draft before you send it.',
     withdraw: 'Stop Reading My Drafts',
@@ -496,7 +508,8 @@ async function saveCards(t, locale, color) {
     const style = getComputedStyle(card);
     return { fill: style.backgroundColor, material: style.backgroundImage, filter: style.backdropFilter };
   });
-  assert.match(material.fill, /^color\(srgb [\d.]+ [\d.]+ [\d.]+\)$/u);
+  // Every notification card is opaque bleib yellow in both themes (founder item 20).
+  assert.equal(material.fill, 'rgb(246, 231, 154)');
   assert.equal(material.material, 'none');
   assert.equal(material.filter, 'none');
   assert.equal((await daemon.wallet.entries()).length, before);
@@ -621,8 +634,22 @@ async function providerDesignMatrix(t, locale) {
 async function expectPillsAfterRender(page, t, locale) {
   await page.getByRole('heading', { name: t.share }).waitFor();
   const pills = page.locator('aside .chat-ask-info .pill');
-  assert.equal(await pills.evaluateAll(nodes => nodes.every(node =>
-    node.offsetTop === nodes[0].offsetTop && node.scrollWidth <= node.clientWidth)), true);
+  // One line, each label whole, and every visible part (symbol, label, the × circle) inside its pill. The ×'s 28 px hit
+  // area is invisible and may reach past the pill's end; the spoken exact sentence never adds width.
+  assert.equal(await pills.evaluateAll(nodes => nodes.every(node => {
+    const box = node.getBoundingClientRect();
+    const label = node.querySelector(':scope > span:not(.chat-ask-label-hidden)');
+    const spoken = node.querySelector(':scope > .chat-ask-label-hidden');
+    const inside = [...node.children].filter(child => child !== spoken).every(child => {
+      const part = child.getBoundingClientRect();
+      return part.left >= box.left - 0.5 && part.right <= box.right + 0.5 && part.top >= box.top - 0.5 && part.bottom <= box.bottom + 0.5;
+    });
+    const width = node.scrollWidth;
+    spoken?.remove();
+    const silent = node.scrollWidth;
+    if (spoken) node.append(spoken);
+    return node.offsetTop === nodes[0].offsetTop && label.scrollWidth <= label.clientWidth && inside && width === silent;
+  })), true);
   await expectPills(page, locale === 'en-US' ? ['Aisle seat', 'Vegetarian'] : ['Gangplatz', 'Vegan'], ['airline_seat', 'eco']);
 }
 
@@ -895,7 +922,7 @@ async function pauseAndWithdraw(t, options) {
 }
 
 const importLabels = {
-  en: { start: 'Import a Data Export', file: 'Downloaded file', find: 'Import Memories', undo: 'Undo import', review: 'Review private memories', removeAll: 'Remove All', from: 'From',
+  en: { start: 'Import a Data Export', file: 'Downloaded File', find: 'Import Memories', undo: 'Undo import', review: 'Review private memories', removeAll: 'Remove All', from: 'From',
     memory: 'Saved memory in your export', chat: 'Your words in an exported chat', keep: 'Keep' },
   de: { start: 'Datenexport importieren', file: 'Heruntergeladene Datei', find: 'Erinnerungen importieren', undo: 'Import rückgängig machen', review: 'Private Erinnerungen prüfen', removeAll: 'Alle entfernen', from: 'Von',
     memory: 'Gespeicherte Erinnerung aus deinem Export', chat: 'Deine eigenen Worte aus einem exportierten Chat', keep: 'Behalten' },
@@ -943,7 +970,9 @@ async function importExport(t, locale, site, width, color, opener) {
   await modal.getByRole('button', { name: strings.find, exact: true }).click();
   await modal.getByRole('heading', { name: t.guide(providerNames[site]) }).waitFor();
   assert.equal(await modal.locator('.import-summary').count(), 1);
-  await modal.getByRole('button', { name: de ? 'Schließen' : 'Close', exact: true }).waitFor();
+  // The import is done, so the sheet's footer keeps one Done (blueprint 15).
+  await modal.getByRole('button', { name: de ? 'Fertig' : 'Done', exact: true }).waitFor();
+  assert.deepEqual(await modal.locator('.sheet-actions > button').allTextContents(), [de ? 'Fertig' : 'Done']);
   for (const appearance of ['light', 'dark']) {
     await screenshot(page, locale, appearance, 'import-' + site, 'dialog > .card');
     if (site === 'chatgpt') await screenshot(page, locale, appearance, 'import-summary', 'dialog > .card');
@@ -963,7 +992,7 @@ async function importExport(t, locale, site, width, color, opener) {
     await modal.locator('.import-private').waitFor({ state: 'detached' });
     assert.deepEqual((await daemon.wallet.entries()).map(entry => entry.id), entries);
   } else if (site === 'claude') {
-    assert.equal(await modal.getByRole('button', { name: /Keep all|Alle behalten/u }).count(), 0);
+    assert.equal(await modal.getByRole('button', { name: /Keep all|Alle behalten/iu }).count(), 0);
     await row.getByRole('button', { name: de ? 'Privat speichern' : 'Save Privately', exact: true }).click();
     await modal.getByRole('heading', { name: de ? 'Privat gespeichert' : 'Saved privately', exact: true }).waitFor();
     assert.ok((await daemon.wallet.entries()).some(entry => entry.title === expectExport.claude && entry.sensitive));
@@ -1028,6 +1057,9 @@ async function ownerScreenData(locale) {
     await fill(tFor(locale), 'gemini', 360, 'light');
   }
   const chat = await pageAt(url(fixturePaths.claude.chat));
+  await bleibReady(chat);
+  // Use from bleib rests at the composer only while it is focused and empty.
+  await chat.getByRole('textbox', { name: 'Message' }).focus();
   await chat.getByRole('button', { name: tFor(locale).use }).waitFor();
   const panel = await clickNew(chat, () => chat.getByRole('button', { name: tFor(locale).use }).click());
   await panel.getByLabel(tFor(locale).question).fill('Asthma');
@@ -1100,12 +1132,13 @@ async function ownerScreens(t, locale, options) {
   assert.equal(await page.locator('.memory-detail-toolbar').getByRole('button', { name: t.owner.edit, exact: true }).count(), 1);
   assert.equal(await control(de ? 'Alles löschen' : 'Delete Everything').count(), 0);
   await photo('memories');
-  const food = page.locator('.category-pills .category-pill').filter({ hasText: de ? 'Essen' : 'Food' });
+  const categories = page.locator('.owner-nav .sidebar-children');
+  const food = categories.locator('.nav-item').filter({ hasText: de ? 'Essen' : 'Food' });
   await food.click();
   await tea.waitFor();
-  assert.equal(await page.locator('.category-pills .category-pill[aria-pressed="true"]').filter({ hasText: de ? 'Essen' : 'Food' }).count(), 1);
+  assert.equal(await categories.locator('.nav-item[aria-current="page"]').filter({ hasText: de ? 'Essen' : 'Food' }).count(), 1);
   await photo('memory-category');
-  await page.locator('.category-pills .category-pill').first().click();
+  await categories.locator('.nav-item').first().click();
   const search = page.getByRole('searchbox');
   await search.fill(de ? 'Flug' : 'flights');
   await page.locator('.memory-row').filter({ hasText: /aisle|Gangplatz/u }).first().waitFor();
@@ -1120,11 +1153,11 @@ async function ownerScreens(t, locale, options) {
   await photo('memory-no-results');
   await page.locator('.search-clear').click();
   await healthRow.waitFor();
-  const categories = await page.locator('.category-pills').evaluate(pills => [...pills.querySelectorAll('button')].map(item => item.dataset.category));
+  const shown = await categories.evaluate(rows => [...rows.querySelectorAll('.nav-item')].map(item => item.dataset.key));
   const present = await page.locator('.memory-choice').evaluateAll(rows => [...new Set(rows.map(row => row.dataset.kind))]);
   const expectedCategories = ['all', ...present.filter(kind => kind !== 'private')];
   if ((await owner({ action: 'memory-index' })).items.some(entry => entry.privateEntry)) expectedCategories.push('private');
-  assert.deepEqual(categories.sort(), expectedCategories.sort());
+  assert.deepEqual(shown.sort(), expectedCategories.sort());
   const ordinary = page.locator('.memory-row').filter({ hasText: /I am vegetarian|Ich esse vegan/u }).first();
   if (await ordinary.count()) {
     await ordinary.click({ button: 'right' });
@@ -1195,14 +1228,17 @@ async function ownerAssistances(page, t, photo, nav, de) {
   const row = (title, german) => page.locator('.review-split .memory-choice').filter({ hasText: de ? german : title }).first();
   const duplicate = page.locator('.review-split .split-detail .tidy-suggestion');
   const offer = page.locator('.review-split .split-detail .learned-default-offer');
-  await row('Duplicate memories', 'Doppelte Erinnerungen').click();
+  // Review lists duplicates as Photos does: the memory itself and how many copies, under the Duplicates group.
+  const chocolate = () => row('I like dark chocolate', 'I like dark chocolate').filter({ hasText: de ? '2 Kopien' : '2 copies' });
+  await chocolate().click();
   await duplicate.waitFor();
+  assert.equal(await duplicate.locator('h2').first().textContent(), de ? 'Doppelte Erinnerungen' : 'Duplicate memories');
   await photo('duplicate-review');
   await duplicate.getByRole('button', { name: de ? 'Zusammenführen' : 'Merge', exact: true }).click();
   await duplicate.waitFor({ state: 'detached' });
   await page.locator('.status-banner .pill-remove').press('Enter');
   await page.locator('.status-banner').getByText(t.owner.restored, { exact: true }).waitFor();
-  await row('Duplicate memories', 'Doppelte Erinnerungen').waitFor();
+  await chocolate().waitFor();
   await row('Use this choice by default?', 'Diese Einstellung als Standard verwenden?').click();
   await offer.waitFor().catch(async error => {
     throw new Error(await page.locator('.review-split').innerText(), { cause: error });
@@ -1227,7 +1263,7 @@ async function ownerReceipts(page, t, photo, nav, de) {
   await filters.getByRole('button', { name: /All AIs|Alle KIs/ }).press('Enter');
   assert.equal(await page.getByRole('menuitemradio', { name: de ? 'Alle KIs' : 'All AIs', exact: true }).getAttribute('aria-checked'), 'true');
   await page.keyboard.press('Escape');
-  await filters.getByRole('button', { name: /All categories|Alle Kategorien/ }).press('Enter');
+  await filters.getByRole('button', { name: /All Categories|Alle Kategorien/ }).press('Enter');
   await page.getByRole('menuitemradio', { name: de ? 'Vorlieben' : 'Preferences', exact: true }).click();
   await listed.click();
   await exact.waitFor();
@@ -1254,7 +1290,7 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   assert.ok((await approval.locator('pre:visible').textContent()).includes(original.replace(/\.$/u, '')));
   await disclosure.press('Enter');
   await disclosure.press('Enter');
-  assert.equal(await approval.locator('.card > .owner-icon').getAttribute('data-symbol'), 'favorite');
+  assert.equal(await approval.locator('.sheet-header > .owner-icon').getAttribute('data-symbol'), 'favorite');
   assert.equal(await approval.getByRole('button', { name: t.owner.auto, exact: true }).count(), 0);
   await photo('sharing');
   const heart = approval.locator('.owner-icon[data-symbol="favorite"]');
@@ -1305,13 +1341,16 @@ async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, origi
   await sized(page, 1280, 'light');
   await healthRow.press('Enter');
   const literal = 'literal <script>window.untrustedExecuted = true</script>';
-  await detail.getByLabel(t.owner.memory, { exact: true }).fill(literal);
+  // Edit is a sheet over the window; Done is its default, so Command-Return saves from the field.
+  const editor = page.locator('dialog.memory-edit-sheet');
+  await editor.getByLabel(t.owner.memory, { exact: true }).fill(literal);
   await photo('edit');
-  await detail.getByRole('button', { name: (await page.locator('html').getAttribute('lang')) === 'de' ? 'Fertig' : 'Done', exact: true }).click();
+  await editor.getByLabel(t.owner.memory, { exact: true }).press('ControlOrMeta+Enter');
+  await editor.waitFor({ state: 'detached' });
   await detail.getByText(literal, { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => window.untrustedExecuted), undefined);
   await detail.getByRole('button', { name: t.owner.edit, exact: true }).click();
-  await detail.getByRole('button', { name: t.owner.delete, exact: true }).click();
+  await editor.getByRole('button', { name: t.owner.delete, exact: true }).click();
   const confirmation = page.locator('dialog.memory-delete');
   await confirmation.waitFor();
   await photo('memory-delete');

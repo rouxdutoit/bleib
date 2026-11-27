@@ -14,12 +14,12 @@ export const importRuleTitle = (view: OwnerView) => wording(view)('Import workin
 
 function targetName(view: OwnerView, target: RuleMeta['target']) {
   const t = wording(view);
-  return { all: t('All tools', 'Alle Programme'), coding: t('Coding tools', 'Programme zum Programmieren'), chat: t('Chat AIs', 'Chat-KIs') }[target];
+  return { all: t('All Tools', 'Alle Programme'), coding: t('Coding Tools', 'Programme zum Programmieren'), chat: t('Chat AIs', 'Chat-KIs') }[target];
 }
 
 function projectFields(view: OwnerView, value?: RuleMeta['project']) {
   const t = wording(view);
-  const kind = select([['folder', t('Folder', 'Ordner')], ['remote', t('Git remote', 'Git-Adresse')],
+  const kind = select([['folder', t('Folder', 'Ordner')], ['remote', t('Git Remote', 'Git-Adresse')],
     ['workspace', t('Workspace', 'Arbeitsbereich')]], value?.kind ?? 'folder');
   const address = input(value?.value ?? '', 'text', 350);
   const read = () => address.value.trim() ? { kind: kind.value as NonNullable<RuleFields['project']>['kind'], value: address.value.trim() } : undefined;

@@ -10,7 +10,7 @@ import { focusLockDefault, vaultUnlockControls } from './vault-lock-view';
 import { firstImportKey, setupActions, setupPanel, welcome, type VaultStatus } from './vault-onboarding';
 import { protectWallet } from './owner-protection';
 import { vaultCopy, vaultError } from './vault-copy';
-import { button, element, iconButton, routeLink } from './ui/elements';
+import { button, element, iconButton } from './ui/elements';
 import { materialSymbol } from './ui/icons';
 import type { Reply } from './messages';
 import { deutsch, english } from './owner-copy';
@@ -22,6 +22,8 @@ import { approvals } from './owner-sharing';
 import { receipts } from './owner-files-view';
 import { settings, settingsPane, settingsTitle, type SettingsPane } from './owner-settings';
 import { menuButton } from './ui/menu';
+import { sidebarKeys, sidebarRow, sidebarSection } from './ui/sidebar';
+import { categoryHref, categoryItems, categoryKey, indexEntries, type Category } from './owner-categories';
 import { undoFromKeyboard } from './ui/bleib-card';
 import { ownerSymbol } from './ui/owner-symbols';
 import { notification, ownerFrame, ownerIcon, ownerToolbar, founderLine, showMoment } from './ui/layout';
@@ -40,6 +42,12 @@ let current: Route = 'your';
 let selected: string | undefined;
 let receiptLink: string | undefined;
 let settingsDetail: SettingsPane | undefined;
+// Your bleib's selected category, kept in the URL; the sidebar lists the categories under Your bleib.
+let category: Category = 'all';
+let categoryCache: ReturnType<typeof categoryItems> | undefined;
+let categoryRows: ReturnType<typeof sidebarSection> | undefined;
+let categoryChoose: ((key: Category) => void) | undefined;
+const categoriesFolded = 'bleib-sidebar-categories-folded';
 let unlocked = false;
 let revision = 0;
 let info: HTMLElement;
@@ -86,6 +94,7 @@ function readRoute() {
   const id = target && /^[a-f0-9-]{36}$/.test(target) ? target : undefined;
   receiptLink = page === 'receipt' ? id : undefined;
   selected = (page === 'approvals' || page === 'receipts') ? id : undefined;
+  category = current === 'your' && page === 'your' ? categoryKey(target) ?? 'all' : 'all';
 }
 
 function localePicker(view: OwnerView) {
@@ -103,19 +112,32 @@ function localePicker(view: OwnerView) {
       await view.reload();
       app.querySelector<HTMLElement>('.language-menu .menu-trigger')?.focus();
     },
-  })), view.copy.language + ', ' + currentLabel, 'form');
+  })), view.copy.language + ', ' + currentLabel, 'popup');
   picker.root.classList.add('language-menu');
   return picker.root;
 }
 
 async function navigate(route: Route, id?: string) {
   if (libraryLeave && !await libraryLeave()) return;
-  if (!desktop) history.replaceState(null, '', route === 'your' ? 'owner.html' : `#${route}${id ? '/' + id : ''}`);
+  if (route === 'your') category = categoryKey(id) ?? 'all';
+  if (!desktop) history.replaceState(null, '', route === 'your' ? categoryHref(category) : `#${route}${id ? '/' + id : ''}`);
   current = route;
   receiptLink = undefined;
   settingsDetail = route === 'settings' ? settingsPane(id) : undefined;
   selected = id;
   return render();
+}
+
+// A category row opens that category in Your bleib: in place when the library is showing, else by navigating there.
+function chooseCategory(key: Category) {
+  if (current === 'your' && categoryChoose) categoryChoose(key);
+  else void navigate('your', key);
+}
+
+function showCategories(items: ReturnType<typeof categoryItems>) {
+  categoryCache = items;
+  categoryRows?.show(items.map(item => ({ ...item, href: desktop ? undefined : categoryHref(item.key) })),
+    current === 'your' ? category : undefined, key => chooseCategory(key as Category));
 }
 
 async function openSettings(pane: SettingsPane, remember = true) {
@@ -182,7 +204,10 @@ function setupView(stage: HTMLElement, version: number): OwnerView {
         return false;
       }
       const text = copy[reply.state as keyof typeof copy];
-      (output ?? info).textContent = vaultError(lang, reply.state) ?? (typeof text === 'string' ? text : copy.unavailable);
+      const target = output ?? info;
+      target.textContent = vaultError(lang, reply.state) ?? (typeof text === 'string' ? text : copy.unavailable);
+      // Full storage names Backup and Recovery, so the line carries the button that opens it.
+      if (reply.state === 'storage_full' && !desktop) target.append(' ', button(copy.backupLabel, () => openSettings('backup')));
       return false;
     },
     banner(message, extra) { if (revision === version) showBanner(message, extra); },
@@ -197,6 +222,7 @@ async function hideMemories(reply?: Reply) {
   if (GRANITE_ENABLED) setModelHostUnlocked(false);
   endSession();
   sessionStorage.removeItem('bleib-selected-memory');
+  categoryCache = undefined;
   unlocked = false;
   await render();
   if (reply) {
@@ -210,6 +236,8 @@ async function render() {
   lockShortcut = undefined;
   refreshAppAsk = undefined;
   libraryLeave = undefined;
+  categoryChoose = undefined;
+  categoryRows = undefined;
   const version = ++revision;
   const stage = element('div', '', 'workspace');
   const view = setupView(stage, version);
@@ -269,14 +297,29 @@ async function render() {
     receipts: view.language === 'de' ? 'Aktivität' : 'Activity', settings: copy.settings };
   const section = current === 'approvals' ? 'review' : current;
   for (const route of sections) {
-    const run = () => navigate(route);
-    const navItem = desktop ? button(names[route], run) : routeLink(names[route], route === 'your' ? 'owner.html' : '#' + route, run);
-    navItem.classList.add('nav-item');
+    const navItem = sidebarRow(names[route], ownerSymbol(route), () => navigate(route), desktop ? undefined : route === 'your' ? 'owner.html' : '#' + route);
     navItem.dataset.ownerRoute = route;
-    navItem.prepend(ownerSymbol(route));
-    if (route === section) navItem.setAttribute('aria-current', 'page');
-    nav.append(navItem);
+    if (route !== 'your') {
+      if (route === section) navItem.setAttribute('aria-current', 'page');
+      nav.append(navItem);
+      continue;
+    }
+    // Your bleib folds out into its categories, as Passwords lists All, Passkeys and Codes in its sidebar.
+    const de = view.language === 'de';
+    categoryRows = sidebarSection(navItem, de ? 'Kategorien' : 'Categories',
+      { show: de ? 'Kategorien einblenden' : 'Show Categories', hide: de ? 'Kategorien ausblenden' : 'Hide Categories' },
+      localStorage.getItem(categoriesFolded) !== '1', open => {
+        if (open) localStorage.removeItem(categoriesFolded);
+        else localStorage.setItem(categoriesFolded, '1');
+      });
+    categoryRows.select(section === 'your' ? category : undefined);
+    nav.append(categoryRows.root);
   }
+  if (categoryCache) showCategories(categoryCache);
+  else if (current !== 'your') void indexEntries(view).then(entries => {
+    if (entries && revision === version) showCategories(categoryItems(view, entries));
+  });
+  sidebarKeys(nav);
   stage.tabIndex = -1;
   stage.setAttribute('role', 'region');
   stage.setAttribute('aria-label', names[section]);
@@ -340,6 +383,17 @@ async function render() {
         }
       }
       if (revision === version) await memories(view, { review: () => navigate('review'), receipts: id => navigate('receipts', id), nudge,
+        categories: {
+          selected: category,
+          show(items, key) {
+            category = key;
+            // The URL changes only when the category does, so a tab's address never moves on its own.
+            const shown = location.hash.startsWith('#your/') ? location.hash.slice('#your/'.length) : 'all';
+            if (!desktop && current === 'your' && shown !== key) history.replaceState(null, '', categoryHref(key));
+            showCategories(items);
+          },
+          listen(choose) { categoryChoose = choose; },
+        },
         protect: vault && (!vault.kitSaved || !vault.backupAt) ? () => protectWallet(view, vault) : undefined,
         shortcuts: handler => { libraryShortcuts = handler; }, guard: handler => { libraryLeave = handler; } });
       break;

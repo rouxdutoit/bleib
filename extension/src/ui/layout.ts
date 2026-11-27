@@ -125,6 +125,15 @@ export function placeholderGroup(title: string, text: string) {
   return rowList(title, rows);
 }
 
+// An empty section of a record reads in one secondary line under its heading, with no box around one line (Passwords).
+export function emptyGroup(title: string, text: string) {
+  const group = element('section', '', 'grouped-list empty-group');
+  const line = element('p', text, 'group-empty');
+  line.dir = 'auto';
+  group.append(element('h2', title, 'group-heading'), line);
+  return group;
+}
+
 // A group's explanation sits once under its rows, on the row text inset.
 export function groupFooter(text: string) {
   const footer = element('p', text, 'group-footer');
@@ -132,13 +141,17 @@ export function groupFooter(text: string) {
   return footer;
 }
 
-export function disclosureRow(label: HTMLElement, icon: HTMLElement | SVGSVGElement, trailing?: HTMLElement) {
-  const details = element('details', '', 'disclosure-row');
-  const accessory = element('span', '', 'row-accessory');
-  if (trailing) accessory.append(trailing);
-  accessory.append(chevron());
-  details.append(rowContent(element('summary'), icon, label, accessory));
-  return details;
+// A row that goes somewhere: its current value, if any, then the trailing chevron, and the whole row opens the place
+// where it changes (System Settings). A row never only reveals an instruction to go there.
+export function navigationRow(label: HTMLElement, icon: HTMLElement | SVGSVGElement | null, open: () => void | Promise<void>, value?: string) {
+  let trailing: HTMLElement = chevron();
+  if (value) {
+    trailing = element('span', '', 'row-accessory');
+    trailing.append(element('span', value, 'secondary'), chevron());
+  }
+  const row = rowContent(button('', open), icon, label, trailing);
+  row.classList.add('navigation-row');
+  return row;
 }
 
 export function panel(...children: HTMLElement[]) {

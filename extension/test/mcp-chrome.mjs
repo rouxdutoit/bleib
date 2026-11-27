@@ -97,9 +97,11 @@ async function pair(browser, page, base, t, code, client) {
   const command = dialog.locator('[data-copy-command]').first();
   assert.equal(await command.textContent(),
     `npx @bleib/wallet connect ${client === 'Cursor' ? 'cursor' : 'claude-code'} --browser ${browserType} --extension-id ${id}`);
-  const copy = dialog.getByRole('button', { name: t('Copy Command', 'Befehl kopieren'), exact: true });
+  const copy = dialog.getByRole('button', { name: t('Copy', 'Kopieren'), exact: true });
   await copy.click();
-  await dialog.getByRole('button', { name: t('Copied', 'Kopiert'), exact: true }).waitFor();
+  // The glyph turns into the yellow tick and "Copied" is announced.
+  await dialog.locator('.copy-command.done').waitFor();
+  await dialog.locator('.copy-announce').getByText(t('Copied', 'Kopiert'), { exact: true }).waitFor();
   if (client === 'Claude Code') await dialog.getByLabel('Notice repeated working rules', { exact: true }).check();
   await dialog.getByLabel(t('Connection code', 'Verbindungscode')).fill(code);
   await dialog.getByRole('button', { name: t('Connect ' + client, client + ' verbinden'), exact: true }).click();

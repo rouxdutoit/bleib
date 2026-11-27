@@ -1162,6 +1162,9 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   state.events['chat-ask-shown'] = 1;
   assert.equal(chat('first-card', 'always-add'), 'first-card', 'the first ask teaches Add and ×');
   assert.equal(chat('first-saved'), undefined, 'a moment never presents another moment’s tip');
+  const used = structuredClone(state);
+  used.events['chat-ask-used'] = 1;
+  assert.equal(nextTip(tipRules, used, 'chat', now, onlyTips('first-card')), undefined, 'any first use of the ask retires its tip');
   state.events['always-add-offered'] = 1;
   assert.equal(chat('first-card', 'always-add'), 'always-add', 'the first Always add offer is taught where it appears');
   state.events['always-add-chosen'] = 1;
@@ -1218,6 +1221,39 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   const [en, de] = ['en', 'de'].map(language => tipContents(language));
   for (const { id } of tipRules) assert.notEqual(en[id].message, de[id].message, id);
   assert.ok(!Object.values(de).some(content => /\b(Sie|Ihr|Ihre)\b/u.test(content.title + content.message)), 'German tips use du');
+  // A tip's sentences name what to do, never a symbol such as × (founder, 27 Nov).
+  for (const content of [...Object.values(en), ...Object.values(de)]) assert.doesNotMatch(content.title + content.message, /[×✕⌫]/u, content.title);
+  assert.equal(en['first-card'].title, 'Add it to your message');
+  assert.equal(en['first-card'].message, 'Remove any detail you don’t want. Nothing is sent until you press Send.');
+});
+
+// No dead ends (founder, 27 Nov): copy that names a place comes with the one button that opens it.
+test('tips and status lines that name a place open it in one click', async () => {
+  const { tipContents } = await bundle('tip-catalog', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
+  const { placeRoute, settingsPanes } = await bundle('bleib-places');
+  // Directions: an instruction to go somewhere and act there ("turn it off in Settings", "change it in your bleib").
+  const directions = /\b(?:turn|change|open|find|manage|allow|remove|check)\b[^.]*\b(?:in|from) (?:bleib )?(?:Settings|your bleib)\b|\bOpen (?:bleib )?Settings\b|\bChange in\b|\bGo to\b|Einstellungen|kannst du sie in deinem bleib/iu;
+  for (const language of ['en', 'de']) {
+    const handlers = new Proxy({}, { get: () => () => {} });
+    for (const [id, content] of Object.entries(tipContents(language, handlers))) {
+      assert.doesNotMatch(content.title + ' ' + content.message, directions, `${language} ${id} gives directions instead of a button`);
+    }
+    const contents = tipContents(language, { 'sharing-defaults': () => {}, 'working-rules': () => {} });
+    assert.ok(contents['always-add'].action && contents['working-rule'].action, 'Always add and working rule tips open their place');
+  }
+  assert.equal(placeRoute('defaults'), 'settings/defaults');
+  assert.equal(placeRoute('unlockMethods'), 'settings/unlockMethods');
+  assert.equal(placeRoute('working-rules'), 'your/working-rules');
+  for (const place of ['', 'settings', '../owner', 'javascript:alert(1)', undefined, 3]) assert.equal(placeRoute(place), undefined, String(place));
+  assert.ok(settingsPanes.includes('chatAccess') && settingsPanes.includes('defaults'));
+  const statuses = await bundle('copy', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
+  for (const state of ['consent_required', 'denied', 'locked', 'storage_lost', 'storage_full']) {
+    const place = statuses.statusPlace(state);
+    assert.ok(place?.label && place.action, state + ' carries a button');
+    if (place.action === 'open-place') assert.ok(placeRoute(place.values.place), state + ' opens a real place');
+    assert.doesNotMatch(statuses.statusText(state), directions, state);
+  }
+  assert.equal(statuses.statusPlace('ready'), undefined);
 });
 
 test('only the count of code-like drafts is noted for the Connect an app tip', async () => {
@@ -1328,4 +1364,19 @@ test('the MCP bridge forwards the shared skill only to a host that announced ski
   await current.syncRules();
   assert.equal(host.sent.at(-1).type, 'working-rule-files');
   current.stop();
+});
+
+test('every pop-up draws the same chevron.up.chevron.down', async () => {
+  const { popUpChevronPath } = await ts('ui/icons');
+  const css = await readFile(new URL('../src/ui/design.css', import.meta.url), 'utf8');
+  const images = [...css.matchAll(/--pop-up-chevron-image: url\("data:image\/svg\+xml,(.*?)"\);/gu)].map(([, data]) => decodeURIComponent(data));
+  assert.equal(images.length, 2, 'a light and a dark select fallback');
+  for (const image of images) assert.ok(image.includes(`d='${popUpChevronPath}'`), 'the select fallback draws the menu pop-up\'s path');
+  // The path is symmetric about the box's centre, so it sits on a control's centre line; its ink leaves the inset token's 7.5 units.
+  const points = popUpChevronPath.match(/[\d.]+ [\d.]+/gu).map(pair => pair.split(' ').map(Number));
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  assert.equal(Math.min(...ys) + Math.max(...ys), 24);
+  assert.deepEqual([Math.min(...xs), 24 - Math.max(...xs)], [7.5, 7.5]);
+  assert.match(css, /--pop-up-chevron-inset: calc\(var\(--button-icon-size\) \* 7\.5 \/ 24\);/u);
 });

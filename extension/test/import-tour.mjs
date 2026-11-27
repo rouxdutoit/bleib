@@ -427,7 +427,7 @@ async function importChecklist(sheet, locale, provider) {
   const t = (en, de) => locale === 'de-DE' ? de : en;
   const row = sheet.locator('.import-checklist-row').filter({ hasText: provider });
   await row.locator('.tick').waitFor();
-  assert.match(await row.textContent(), t(/\d+ memor(?:y|ies) added/u, /\d+ Erinnerungen? hinzugefügt/u));
+  assert.match(await row.textContent(), t(/\d+ memor(?:y|ies) added/u, /\d+ Erinnerung(?:en)? hinzugefügt/u));
   await sheet.page().waitForTimeout(300);
   assert.equal(await row.getByRole('link').count(), 0, 'Memory is already off there');
   for (const name of brands) {
@@ -458,7 +458,7 @@ async function exportsGuide(page, locale, site) {
   await page.evaluate(() => { history.replaceState(null, '', 'owner.html'); });
   await page.evaluate(site => { location.hash = 'export-' + site; }, site);
   const sheet = page.getByRole('dialog');
-  const open = byName(sheet, t('Open export settings', 'Export-Einstellungen öffnen'));
+  const open = byName(sheet, t('Open Export Settings', 'Export-Einstellungen öffnen'));
   await open.waitFor();
   await capture(page, locale, 'ap-export-steps-' + site);
   const opened = context.waitForEvent('page');
@@ -502,7 +502,7 @@ async function exportsGuide(page, locale, site) {
   if (await save.isVisible()) await save.click();
   await byName(sheet, t('Saved', 'Gespeichert')).or(already).first().waitFor();
   await capture(page, locale, 'ap-export-imported-' + site);
-  await byName(sheet, t('Close', 'Schließen')).click();
+  await byName(sheet.locator('.sheet-actions'), t('Done', 'Fertig')).click();
   await settings.close();
   flows++;
 }
@@ -511,21 +511,34 @@ async function exportsGuide(page, locale, site) {
 async function skipImportedQuestions(page, locale) {
   const t = (en, de) => locale === 'de-DE' ? de : en;
   await page.getByRole('navigation').waitFor();
+  // The end of an import offers Protect your bleib once (decision 12): if an earlier import already made that offer, none comes now.
+  const protectOffered = await page.evaluate(() => localStorage.getItem('importProtectOfferedV1') === 'yes');
   await page.evaluate(() => { location.hash = 'next-ai'; });
   const sheet = page.getByRole('dialog');
   await byName(sheet, t('Done', 'Fertig')).click();
   const notNow = byName(sheet, t('Not Now', 'Nicht jetzt'));
   const protect = page.getByRole('dialog', { name: t('Protect Your bleib', 'Dein bleib schützen') });
-  await notNow.or(protect).first().waitFor();
-  if (await notNow.isVisible()) {
+  await notNow.or(protect).first().waitFor({ timeout: protectOffered ? 3000 : 10_000 }).catch(error => { if (!protectOffered) throw error; });
+  // The pin sheet's Not Now, never the Protect sheet's own.
+  if (!await protect.isVisible() && await notNow.isVisible()) {
     await capture(page, locale, 'ap-pin');
     await notNow.click();
   }
-  await protect.waitFor();
+  if (!protectOffered) {
+    await protect.waitFor().catch(async error => {
+      const state = await page.evaluate(async () => ({ vault: (await window.bleibFixtureOwner({ action: 'vault-status' })).value,
+        checklist: await chrome.storage.local.get(null).then(all => Object.fromEntries(Object.entries(all).filter(([key]) => /checklist|tour/iu.test(key)))),
+        offered: localStorage.getItem('importProtectOfferedV1') }));
+      throw new Error('No Protect your bleib after the import: ' + JSON.stringify(state), { cause: error });
+    });
+    await capture(page, locale, 'ap-import-protect');
+    await page.keyboard.press('Escape');
+    await protect.waitFor({ state: 'hidden' });
+  } else {
+    await page.waitForTimeout(500);
+    assert.equal(await protect.count(), 0, 'The end of an import offers Protect your bleib once');
+  }
   assert.equal(await page.getByRole('heading', { name: t('Food', 'Essen'), exact: true }).count(), 0);
-  await capture(page, locale, 'ap-import-protect');
-  await page.keyboard.press('Escape');
-  await protect.waitFor({ state: 'hidden' });
   await page.waitForFunction(async () => !await chrome.permissions.contains({ permissions: ['clipboardRead'] }));
   flows++;
 }
@@ -537,7 +550,7 @@ async function questions(page, locale) {
   await page.getByRole('navigation').getByRole('link', { name: t('Review', 'Überprüfen'), exact: true }).click();
   await byName(page, 'Import').click();
   await page.getByRole('menuitem', { name: t('Add Your Preferences', 'Vorlieben hinzufügen') }).click();
-  await sheet.getByRole('heading', { name: t('How AIs should answer', 'Wie KI antworten soll'), exact: true }).waitFor();
+  await sheet.getByRole('heading', { name: t('How AIs should answer', 'Wie KIs antworten sollen'), exact: true }).waitFor();
   await capture(page, locale, 'ap-question-1');
   await byName(sheet, t('Short', 'Kurz')).click();
   await byName(sheet, t('Edit Short', 'Kurz bearbeiten')).click();
@@ -646,7 +659,14 @@ async function compactSharing(owner, locale) {
   await owner.getByRole('navigation').getByRole('link', { name: de ? 'Dein bleib' : 'Your bleib', exact: true }).click();
   const memory = owner.locator('.memory-choice').filter({ hasText: de ? 'Ich esse vegetarisch.' : 'I am vegetarian.' });
   await memory.click();
-  const chooser = owner.locator('.memory-detail-content').getByRole('button', {
+  // Passwords' model: the detail reads as text until Edit, where each AI's choice is a pop-up applied with Done.
+  const shared = owner.locator('.memory-detail-content .grouped-list').filter({ hasText: de ? 'Geteilt mit' : 'Shared with' });
+  await shared.waitFor();
+  assert.equal(await shared.locator('button, input').count(), 0);
+  await owner.locator('.memory-detail-toolbar').getByRole('button', { name: de ? 'Bearbeiten' : 'Edit', exact: true }).click();
+  // Edit is a sheet over the window (macOS 27), opened from the read view's Edit.
+  const editor = owner.getByRole('dialog', { name: de ? 'Erinnerung bearbeiten' : 'Edit Memory', exact: true });
+  const chooser = editor.getByRole('button', {
     name: de ? 'ChatGPT, Jedes Mal fragen' : 'ChatGPT, Ask Each Time', exact: true,
   });
   await owner.bringToFront();
@@ -675,6 +695,10 @@ async function compactSharing(owner, locale) {
   await chooser.press('ArrowDown');
   assert.equal(await owner.getByRole('menuitemradio', { name: de ? 'Jedes Mal fragen' : 'Ask Each Time' }).getAttribute('aria-checked'), 'true');
   await owner.keyboard.press('Escape');
+  await editor.getByRole('button', { name: de ? 'Abbrechen' : 'Cancel', exact: true }).click();
+  await editor.waitFor({ state: 'detached' });
+  const edit = owner.locator('.memory-detail-toolbar').getByRole('button', { name: de ? 'Bearbeiten' : 'Edit', exact: true });
+  assert.ok(await edit.evaluate(node => node === document.activeElement), 'Cancel returns focus to Edit');
 }
 
 async function draftGuard(ai, editor, prefix) {
@@ -899,7 +923,7 @@ async function dailyMoments(owner, locale) {
       await expectTopCentre(ai, '.chat-receipt-tell:popover-open', width);
       if (width === 1280 && !axDaily) await expectAYBadge(context, ai);
       await ai.screenshot({ path: join(output, 'moments', id + '-receipt.png') });
-      await peek.locator('summary').press('Enter');
+      await peek.locator('.receipt-disclosure').press('Enter');
       const disclosed = await editor.innerText();
       await peek.getByText(disclosed.split('\n')[0], { exact: true }).waitFor();
       if (width !== 360) await checkDesktopDesign(ai, id + ' receipt preview', '.chat-receipt-tell:popover-open');
@@ -907,7 +931,7 @@ async function dailyMoments(owner, locale) {
       assert.deepEqual(receiptAudit.violations.map(item => item.id), []);
       scans++;
       await ai.screenshot({ path: join(output, 'moments', id + '-receipt-exact.png') });
-      await peek.locator('summary').press('Escape');
+      await peek.locator('.receipt-disclosure').press('Escape');
       assert.ok(await view.evaluate(node => node.getRootNode().activeElement === node));
       await view.click();
       const chip = peek;
@@ -932,7 +956,7 @@ async function dailyMoments(owner, locale) {
       await warning.waitFor();
       await expectComposerAsk(ai, '.draft-warning.chat-ask');
       await expectSeparateChatOverlays(ai);
-      assert.equal(await ai.locator('.composer-control, .chat-ask .receipt-popover, .chat-ask .menu-trigger').count(), 0);
+      assert.equal(await ai.locator('.composer-control, .chat-ask .receipt-popover, .chat-ask .menu-trigger:not(.more-menu)').count(), 0);
       await ai.screenshot({ path: join(output, 'moments', id + '-insert-and-ask.png') });
       for (let step = 0; step <= sample.length; step++) await editor.press('Backspace');
       await warning.waitFor({ state: 'detached' });
@@ -1022,7 +1046,7 @@ async function prepareDailyFixture(page, locale) {
   const options = await context.newPage();
   await options.goto(base + '/options.html');
   await byName(options, t('Allow bleib to Read Drafts', 'Lesen von Entwürfen erlauben')).click();
-  await byName(options, t('Open Your bleib', 'Dein bleib öffnen')).waitFor();
+  await byName(options, t('Open bleib', 'Dein bleib öffnen')).waitFor();
   await options.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length > 0);
   await options.close();
   const seed = await command(page, { action: 'new-memory', body: t('I am vegetarian', 'Ich esse vegan'), sensitive: false });
@@ -1087,14 +1111,18 @@ async function libraryFixture(page, locale) {
   assert.equal(await title.textContent(), dinner);
   assert.equal(await page.locator('.memory-original').count(), 0);
   assert.equal(await page.locator('.memory-detail-content .destructive').count(), 0);
-  assert.equal(await page.locator('.category-pills button[tabindex="0"]').count(), 1);
+  // The sidebar, categories included, is one Tab stop.
+  assert.equal(await page.locator('.owner-nav .nav-item[tabindex="0"]').count(), 1);
   await capture(page, locale, 'memory-detail');
   await page.setViewportSize({ width: 1280, height: 800 });
   await row.press('Enter');
-  const input = page.locator('.memory-inline-editor textarea');
+  const editor = page.getByRole('dialog', { name: t('Edit Memory', 'Erinnerung bearbeiten'), exact: true });
+  const input = editor.locator('textarea');
   await input.waitFor();
   assert.equal(await input.inputValue(), dinner);
-  assert.equal(await page.locator('.memory-inline-editor :is(input[type=text], textarea)').count(), 1);
+  assert.equal(await editor.locator(':is(input[type=text], textarea)').count(), 1);
+  // Cancel leads the footer and Done, the default, trails it.
+  assert.deepEqual(await editor.locator('.sheet-actions > button').allTextContents(), [t('Cancel', 'Abbrechen'), t('Done', 'Fertig')]);
   await input.fill(modified);
   await capture(page, locale, 'memory-edit');
   await page.setViewportSize({ width: 1280, height: 800 });

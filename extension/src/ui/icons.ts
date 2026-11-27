@@ -276,6 +276,27 @@ export function mark() {
   return image;
 }
 
+// The bleib mark as a sidebar symbol: the brand's speech-bubble box outlined at the weight of the regular Rounded
+// glyphs beside it, its edge line stroked and its eyes filled. The box centres the ink (x 40, y 45) and gives it the
+// optical height of a Material glyph at --owner-glyph, so it sits on the row's centre line at 1x and 2x.
+const markOutline = 'M34.2 4.4C37.8 2.3 42.2 2.3 45.8 4.4L68.4 17.4C74.3 20.8 78 27.2 78 34V55.5C78 62.3 74.3 68.6 68.4 72L45 85.5C41.4 87.6 37 87.6 33.4 85.5L29 83 17 86.2C14.8 86.8 12.8 84.6 13.5 82.5L16 75.5 11.6 73C5.7 69.6 2 63.3 2 56.5V35C2 28.2 5.7 21.9 11.6 18.5Z';
+const markEdge = 'M65 29.2 38.8 44.3V74';
+const markEyes = 'M49.4 46.2C47.2 47.5 46 49.8 46 52.3V59.3C46 61.8 48.7 63.3 50.8 62.1 53 60.8 54.2 58.5 54.2 56V49C54.2 46.5 51.5 45 49.4 46.2ZM64.1 37.7C61.9 39 60.7 41.3 60.7 43.8V50.8C60.7 53.3 63.4 54.8 65.5 53.6 67.7 52.3 68.9 50 68.9 47.5V40.5C68.9 38 66.2 36.5 64.1 37.7Z';
+export function markGlyph() {
+  const { image, path } = svg('-12 -7 104 104', markOutline + markEdge);
+  image.dataset.symbol = 'bleib';
+  image.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '8.5');
+  path.setAttribute('stroke-linejoin', 'round');
+  path.setAttribute('stroke-linecap', 'round');
+  const eyes = document.createElementNS(namespace, 'path');
+  eyes.setAttribute('d', markEyes);
+  eyes.setAttribute('fill', 'currentColor');
+  image.append(eyes);
+  return image;
+}
+
 export function drawTick() {
   const { image, path } = svg('0 0 24 24', 'M5.5 12.5 10 17 18.5 7.5');
   image.classList.add('tick');
@@ -290,6 +311,23 @@ export function sendArrow() {
 // Lifted half a unit: a down chevron's weight sits at its point, so the geometric centre reads low beside a label.
 export function downChevron() {
   const { image } = svg('0 0 24 24', 'M6 8.5 12 14.5 18 8.5');
+  image.classList.add('button-stroke');
+  return image;
+}
+
+// SF Symbols' chevron.up.chevron.down: a pop-up button's indicator. Symmetric about its box's centre, so it sits on the
+// control's centre line; its ink spans 7.5–16.5 of 24, which `--pop-up-chevron-inset` gives back at the trailing edge.
+// design.css draws the same path for a select in a browser that cannot hold this SVG.
+export const popUpChevronPath = 'M7.5 9 12 4.5 16.5 9M7.5 15 12 19.5 16.5 15';
+export function popUpChevrons() {
+  const { image } = svg('0 0 24 24', popUpChevronPath);
+  image.classList.add('button-stroke', 'pop-up-chevrons');
+  return image;
+}
+
+// A shelf's scroll chevron: drawn centred in its box, pointing to the physical side it reveals.
+export function sideChevron(side: 'left' | 'right') {
+  const { image } = svg('0 0 24 24', side === 'left' ? 'M14.5 6 8.5 12 14.5 18' : 'M9.5 6 15.5 12 9.5 18');
   image.classList.add('button-stroke');
   return image;
 }
@@ -309,6 +347,13 @@ export function crossGlyph() {
   image.setAttribute('stroke', 'currentColor');
   image.setAttribute('stroke-width', '1.6');
   image.setAttribute('stroke-linecap', 'round');
+  return image;
+}
+
+// SF Symbols' doc.on.doc, drawn: a page in front of the corner of another.
+export function copyGlyph() {
+  const { image, path } = svg('0 0 24 24', 'M4 10.5A2.5 2.5 0 0 1 6.5 8h7a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 4 17.5zM8 8V6.5A2.5 2.5 0 0 1 10.5 4h7A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H16');
+  path.classList.add('button-stroke');
   return image;
 }
 

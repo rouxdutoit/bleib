@@ -19,7 +19,7 @@ const en = {
 
   review: 'Review in Your bleib', use: 'Use from bleib',
   paused: 'bleib paused here: the page changed.', report: 'Report a Page Change',
-  setup: 'Settings', wallet: 'Open Your bleib', ready: 'Your bleib is ready.',
+  setup: 'Settings', wallet: 'Open bleib', ready: 'Your bleib is ready.',
   storage_lost: 'Open your bleib to restore your memories from a backup.',
   storage_full: 'Your bleib is out of space.',
   consentTitle: 'Allow bleib to read your drafts?',
@@ -28,12 +28,12 @@ const en = {
   consentFill: 'When you allow it, bleib can add short facts about you to your draft before you send it.',
   consentAllow: 'Allow bleib to Read Drafts',
   consentWithdraw: 'Stop Reading My Drafts',
-  consent_required: 'Open bleib Settings to allow access to drafts.',
+  consent_required: 'bleib can’t read drafts yet.', allowAccess: 'Allow Access',
   locked: 'Unlock your bleib and try again.',
   lockedChat: 'bleib is locked.', unlock: 'Unlock',
 
 
-  denied: 'Check the sharing permissions in your bleib.',
+  denied: 'Sharing isn’t allowed for this yet.',
   invalid: 'Check the information and try again.', unavailable: 'bleib couldn’t do that. Try again.',
   stale: 'This preview has expired. Preview again.', no_match: 'There are no matching details to share.',
   changed: 'Clear your message, then open bleib again.',
@@ -76,12 +76,12 @@ const de: typeof en = {
   consentFill: 'Wenn du es erlaubst, kann bleib kurze Angaben über dich in deinen Entwurf einfügen, bevor du ihn abschickst.',
   consentAllow: 'Lesen von Entwürfen erlauben',
   consentWithdraw: 'Meine Entwürfe nicht mehr lesen',
-  consent_required: 'Erlaube den Zugriff auf Entwürfe in den bleib-Einstellungen.',
+  consent_required: 'bleib darf noch keine Entwürfe lesen.', allowAccess: 'Zugriff erlauben',
   locked: 'Entsperre dein bleib und versuch es noch einmal.',
   lockedChat: 'bleib ist gesperrt.', unlock: 'Entsperren',
 
 
-  denied: 'Prüfe in deinem bleib, was du zum Teilen freigegeben hast.',
+  denied: 'Das Teilen ist dafür noch nicht freigegeben.',
   invalid: 'Prüfe deine Angaben und versuch es noch einmal.', unavailable: 'Das hat nicht geklappt. Versuch es noch einmal.',
   stale: 'Die Vorschau ist abgelaufen. Öffne sie noch einmal.', no_match: 'Es gibt keine passenden Angaben zum Teilen.',
   changed: 'Leere dein Nachrichtenfeld und öffne bleib dann noch einmal.',
@@ -98,6 +98,14 @@ export const german = /^de\b/i.test(navigator.language);
 export const providerCopy = (language: 'en' | 'de') => language === 'de' ? de : en;
 export const copy = providerCopy(german ? 'de' : 'en');
 export const language = german ? 'de' : 'en';
+
+// A status that names a place carries the one button that goes there, never only directions.
+export function statusPlace(state: string): { label: string; action: string; values?: Record<string, unknown> } | undefined {
+  if (state === 'consent_required') return { label: copy.allowAccess, action: 'open-place', values: { place: 'chatAccess' } };
+  if (state === 'denied') return { label: copy.access, action: 'open-place', values: { place: 'ais' } };
+  if (['locked', 'storage_lost', 'storage_full'].includes(state)) return { label: state === 'locked' ? copy.unlock : copy.wallet, action: 'wallet' };
+  return undefined;
+}
 
 export function statusText(state: string) {
   const value = Object.hasOwn(copy, state) && copy[state as keyof typeof copy];

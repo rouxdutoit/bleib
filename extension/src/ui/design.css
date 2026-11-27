@@ -15,12 +15,13 @@
   --weight-medium: 500;
   --weight-semibold: 600;
   --weight-bold: 700;
-  --type-large-title: var(--weight-bold) 1.625rem/1.230769 var(--font-ui);
-  --type-title: var(--weight-bold) 1.375rem/1.181818 var(--font-ui);
+  /* Line heights are rounded up, so each line is a whole number of pixels rather than 1/64 px short. */
+  --type-large-title: var(--weight-bold) 1.625rem/1.2307693 var(--font-ui);
+  --type-title: var(--weight-bold) 1.375rem/1.1818182 var(--font-ui);
   --type-title-2: var(--weight-bold) 1.0625rem/1.294118 var(--font-ui);
-  --type-instructions: var(--weight-regular) .9375rem/1.333333 var(--font-ui);
-  --type-body: var(--weight-regular) .8125rem/1.230769 var(--font-ui);
-  --type-headline: var(--weight-semibold) .8125rem/1.230769 var(--font-ui);
+  --type-instructions: var(--weight-regular) .9375rem/1.3333334 var(--font-ui);
+  --type-body: var(--weight-regular) .8125rem/1.2307693 var(--font-ui);
+  --type-headline: var(--weight-semibold) .8125rem/1.2307693 var(--font-ui);
   --type-callout: var(--type-body);
   --type-subhead: var(--type-body);
   --type-display-number: var(--type-large-title);
@@ -29,10 +30,10 @@
   --type-site-body: var(--weight-regular) 17px/22px var(--font-ui);
   --type-site-foot: var(--weight-regular) 13px/18px var(--font-ui);
   /* 14/20 keeps the half-leading whole (3 px) and the 8 px block inset whole, so labels centre exactly in the 36 px capsule. */
-  --type-button: var(--weight-medium) .875rem/1.428571 var(--font-ui);
+  --type-button: var(--weight-medium) .875rem/1.4285715 var(--font-ui);
   /* One control size for rows, toolbars, pop-ups and segmented controls (macOS regular, 13 pt). */
-  --type-control: var(--weight-medium) .8125rem/1.230769 var(--font-ui);
-  --type-code: var(--weight-regular) .8125rem/1.230769 var(--font-mono);
+  --type-control: var(--weight-medium) .8125rem/1.2307693 var(--font-ui);
+  --type-code: var(--weight-regular) .8125rem/1.2307693 var(--font-mono);
   --track-large-title: .008em;
   --track-title: -.012em;
   --track-title-2: -.026em;
@@ -80,8 +81,14 @@
   --guide-block: 0px;
   --guide-inline: 0px;
   --focus-width: 2px;
+  /* macOS's keyboard focus ring: thin, just outside a control; on a row it is drawn inside, rounded, so it never boxes the row. */
+  --focus-ring-width: .09375rem;
+  --focus-ring-offset: var(--rule);
+  --focus-row-inset: var(--space-1);
   --readable: 43rem;
   --form-width: 48rem;
+  /* System Settings centres its pane's content in a readable column. */
+  --settings-width: var(--memory-detail-width);
   --search-width: 30rem;
   --sheet-width: 32rem;
   --floating-width: 23rem;
@@ -90,6 +97,9 @@
   --window-width: 78rem;
   --nav-width: 13rem;
   --alert-width: 25rem;
+  /* NSAlert's compact width (about 260 pt, apple-reference §13) for a plain decision; --alert-width when it has fields. */
+  --alert-compact-width: 16.25rem;
+  --alert-glyph: var(--space-8);
   --proof-width: 28rem;
   --setup-height: 25rem;
   --setup-footer-primary: 13rem;
@@ -115,6 +125,7 @@
   --memory-pill-inline-end: .625rem;
   --memory-pill-icon: var(--button-icon-size);
   --memory-toolbar-icon-target: var(--control-height);
+  --sidebar-indent: var(--space-4);
   --owner-glyph: 1.125rem;
   --row-inset: var(--space-4);
   --row-gap: var(--space-3);
@@ -127,6 +138,10 @@
   --disclosure-open-angle: 135deg;
   --disclosure-angle: 45deg;
   --reading-length: 67ch;
+  /* Shares of a row: a trailing status, an identity pill and a settings row's control never take more. */
+  --cell-status-max: 40%;
+  --identity-pill-max: 45%;
+  --settings-control-max: 60%;
   --dialog-max-height: 90dvh;
   --lock-top-responsive: 9vh;
   --window-gutter-responsive: 4vw;
@@ -209,7 +224,9 @@
   --chat-tell-inset: var(--space-3);
   --tell-fill: var(--bleib);
   --tell-ink: var(--brand-ink);
-  --tell-fill-hover: color-mix(in srgb, var(--tell-fill), var(--tell-ink) 6%);
+  /* A yellow surface under the pointer takes this much of its ink. */
+  --hover-ink-mix: 6%;
+  --tell-fill-hover: color-mix(in srgb, var(--tell-fill), var(--tell-ink) var(--hover-ink-mix));
   /* The yellow-card profile from site/src/components/BleibCard.astro: every notification, ask and tip is bleib yellow
      with black ink, in light and dark mode alike (founder item 20). */
   --notice-ink: #0a0a0a;
@@ -260,9 +277,13 @@
   --anchor-inline: auto;
   /* Set by the tip engine: where a popover tip's arrow meets its control. */
   --tip-arrow: 50%;
+  --tip-arrow-angle: 45deg;
   --preserved-height: 0;
   --chevron-size: .45rem;
   --chevron-optical-inset: calc(var(--button-icon-size) / 4);
+  /* chevron.up.chevron.down (icons.ts popUpChevrons): its ink leaves 7.5 of 24 units empty at each side. */
+  --pop-up-chevron-inset: calc(var(--button-icon-size) * 7.5 / 24);
+  --pop-up-chevron-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a0a0a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 9 12 4.5 16.5 9M7.5 15 12 19.5 16.5 15'/%3E%3C/svg%3E");
   --dimmed-opacity: .64;
   /* Approved .btn, .btn-primary and .btn-secondary in site/src/styles/global.css. */
   --button-radius: var(--capsule);
@@ -275,7 +296,9 @@
   --button-font-features: "ss01", "cv11";
   --button-icon-align: calc(.5ex + .04em - var(--button-icon-size) / 2);
   --button-plain-hover: color-mix(in srgb, var(--ink) 7%, transparent);
-  --button-primary-hover: color-mix(in srgb, var(--btn) 84%, white);
+  --button-primary-mix: 84%;
+  --button-primary-lift: #fff;
+  --button-primary-hover: color-mix(in srgb, var(--btn) var(--button-primary-mix), var(--button-primary-lift));
   --button-secondary-hover: color-mix(in srgb, var(--btn2), var(--btn2-ink) 7%);
   --button-colour-time: 200ms;
   --button-opacity-time: 100ms;
@@ -300,10 +323,18 @@
   --on-card-muted: rgb(10 10 10 / 0.6);
   --label: #000000;
   --label-2: rgb(60 60 67 / 0.6);
+  /* Placeholder text, as macOS's tertiary label. */
+  --label-3: rgb(60 60 67 / 0.3);
   --hairline: rgb(60 60 67 / 0.16);
   --fill-rgb: 118 118 128;
   --fill-weight: 12%;
   --fill: rgb(var(--fill-rgb) / var(--fill-weight));
+  /* One step darker for a pointer over a filled control (macOS secondary fill). */
+  --fill-hover-weight: 16%;
+  --fill-hover: rgb(var(--fill-rgb) / var(--fill-hover-weight));
+  /* Pressed takes one more step (macOS system fill), so a pressed pill darkens rather than fades. */
+  --fill-pressed-weight: 20%;
+  --fill-pressed: rgb(var(--fill-rgb) / var(--fill-pressed-weight));
   --bleib-card-fill: var(--tell-fill);
   --bleib-card-secondary: var(--notice-secondary);
   --ok: #34c759;
@@ -313,6 +344,8 @@
   --btn2-ink: #0a0a0a;
   --selection-fill: var(--bleib);
   --selection-ink: var(--brand-ink);
+  --selection-fill-hover: color-mix(in srgb, var(--selection-fill), var(--selection-ink) var(--hover-ink-mix));
+  --selection-fill-pressed: color-mix(in srgb, var(--selection-fill), var(--selection-ink) calc(2 * var(--hover-ink-mix)));
   /* bleib's accent for sidebar symbols: the brand yellow, deepened in light mode to keep 3:1 on the sidebar. */
   --sidebar-glyph: #806600;
   --focus: #0a0a0a;
@@ -354,8 +387,11 @@
     --cell: #1c1c1e;
     --label: #ffffff;
     --label-2: rgb(235 235 245 / 0.6);
+    --label-3: rgb(235 235 245 / 0.3);
     --hairline: rgb(84 84 88 / 0.45);
     --fill-weight: 24%;
+    --fill-hover-weight: 32%;
+    --fill-pressed-weight: 36%;
     --ok: #30d158;
     --switch-edge: rgb(255 255 255 / .16);
     --chat-window-shadow: none;
@@ -366,6 +402,7 @@
     --selection-fill: var(--bleib);
     --sidebar-glyph: var(--bleib);
     --focus: #f6e79a;
+    --pop-up-chevron-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f5f1e6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 9 12 4.5 16.5 9M7.5 15 12 19.5 16.5 15'/%3E%3C/svg%3E");
     --health: #ff375f;
     --danger: #ff9b9e;
     --backdrop: rgb(0 0 0 / .57);
@@ -466,13 +503,13 @@ button:disabled { cursor: default; }
 button[aria-busy="true"]:not(.done) { cursor: wait; }
 button:disabled, button[aria-busy="true"]:not(.done) { opacity: var(--dimmed-opacity); }
 @media (hover: hover) {
-  :is(button, .action):where(:not(.owner-cell, .nav-item, .menu-item, .close, :disabled, .done)):hover {
+  :is(button, .action):where(:not(.owner-cell, .nav-item, .menu-item, .close, .category-pill, .pop-up-face, :disabled, .done)):is(:hover, [data-state=hover]) {
     background-color: var(--button-secondary-hover);
   }
-  :is(button, .action).primary:not(:disabled, .done):hover { background-color: var(--button-primary-hover); }
-  :is(button, .action).plain:not(:disabled, .done):hover { background-color: var(--button-plain-hover); }
+  :is(button, .action).primary:not(:disabled, .done):is(:hover, [data-state=hover]) { background-color: var(--button-primary-hover); }
+  :is(button, .action).plain:not(:disabled, .done):is(:hover, [data-state=hover]) { background-color: var(--button-plain-hover); }
 }
-:is(button, .action):active:not(:disabled, .done) { opacity: var(--button-pressed-opacity); }
+:is(button, .action):is(:active, [data-state=pressed]):not(:disabled, .done, .category-pill, .pop-up-face) { opacity: var(--button-pressed-opacity); }
 
 /* Inline alignment follows each font's baseline, cap height and x-height. */
 .button-icon {
@@ -525,8 +562,23 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .popup :is(.popup-main, .popup-subview) { display: grid; gap: var(--space-3); min-inline-size: 0; }
 .popup .popup-header { display: flex; align-items: center; min-block-size: var(--target); }
 .popup .popup-header .pane-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
+/* The popup's commands are menu rows, as in Passwords' menu-bar window and a Safari extension popover: the control
+   height, one symbol column on the content edge, regular labels, and the menu's full-width highlight inset by
+   --menu-inset from the popover's edge. */
+.popup .popup-main > .module-list { gap: 0; margin-inline: calc(var(--menu-inset) - var(--space-4)); }
+.popup .popup-main > .module-list > .owner-cell {
+  min-block-size: var(--control-height); padding-block: 0; padding-inline: calc(var(--space-4) - var(--menu-inset));
+  border-radius: var(--radius-menu-item); font: var(--type-body); letter-spacing: var(--track-body);
+}
+.popup .popup-main > .module-list > .owner-cell:not(:disabled):is(:hover, :focus-visible, [data-state=hover], [data-state=focus]) {
+  background: var(--selection-fill); color: var(--selection-ink); outline: none;
+}
+.popup .popup-main > .module-list > .owner-cell .secondary { color: inherit; }
+/* The week's line is quiet secondary text under the search. */
+.popup .popup-status { margin: 0; color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.popup .popup-status:empty { display: none; }
 /* While no AI is allowed, Use bleib with an AI leads as one 44 px row on the group fill. */
-.popup .module-list > .owner-cell.popup-promoted { min-block-size: var(--target-large); background: var(--owner-group); }
+.popup .popup-main > .module-list > .owner-cell.popup-promoted { min-block-size: var(--target-large); background: var(--owner-group); }
 .chevron {
   flex: none;
   inline-size: var(--chevron-size);
@@ -578,8 +630,8 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
   --label-2: var(--notice-symbol); --muted: var(--notice-secondary); --on-card-muted: var(--notice-secondary);
   --cell: var(--notice-pill); --fill: var(--notice-pill); --line: var(--notice-hairline); --hairline: var(--notice-hairline);
   --btn: var(--notice-ink); --btn-ink: var(--tell-fill); --btn2: var(--notice-control); --btn2-ink: var(--notice-ink);
-  --button-plain-hover: var(--notice-control); --button-secondary-hover: color-mix(in srgb, var(--notice-control), var(--notice-ink) 6%);
-  --button-primary-hover: color-mix(in srgb, var(--notice-ink) 84%, white);
+  --button-plain-hover: var(--notice-control); --button-secondary-hover: color-mix(in srgb, var(--notice-control), var(--notice-ink) var(--hover-ink-mix));
+  --button-primary-hover: color-mix(in srgb, var(--notice-ink) var(--button-primary-mix), var(--button-primary-lift));
   --focus: var(--notice-ink); --selection-fill: var(--notice-ink); --selection-ink: var(--tell-fill);
   background: var(--tell-fill); color: var(--notice-ink);
 }
@@ -603,13 +655,13 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 }
 .notice-x::after { content: ""; position: absolute; inset: calc((var(--notice-x) - var(--notice-x-target)) / 2); border-radius: var(--radius-round); }
 .notice-x > .cross-glyph { display: block; inline-size: var(--notice-x-glyph); block-size: var(--notice-x-glyph); }
-.notice-x:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
-.pill > .notice-x { margin: calc(-1 * var(--rule)) 0 calc(-1 * var(--rule)) var(--bleib-card-remove-gap); }
+.notice-x:is(:focus-visible, [data-state=focus]) { outline: var(--focus-ring-width) solid var(--focus); outline-offset: var(--focus-ring-offset); }
+.pill > .notice-x { margin-block: calc(-1 * var(--rule)); margin-inline: var(--bleib-card-remove-gap) 0; }
 :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x { background: var(--notice-x-fill); color: var(--notice-x-ink); }
-:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:active:not(:disabled) { background: var(--notice-x-active); opacity: 1; }
+:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:is(:active, [data-state=pressed]):not(:disabled) { background: var(--notice-x-active); opacity: 1; }
 @media (hover: hover) {
-  .notice-x:not(:disabled):hover { background: var(--button-secondary-hover); }
-  :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:not(:disabled):hover { background: var(--notice-x-hover); }
+  .notice-x:not(:disabled):is(:hover, [data-state=hover]) { background: var(--button-secondary-hover); }
+  :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:not(:disabled):is(:hover, [data-state=hover]) { background: var(--notice-x-hover); }
 }
 .surface:has(> .tour-card) { z-index: var(--z-provider); }
 /* TipKit's TipView (macOS 27), in bleib yellow: the symbol and the × sit on the title's first line, the message follows
@@ -622,7 +674,8 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 }
 .guidance-tip > .symbol { grid-area: 1 / 1; margin-block-start: calc((var(--tip-title-line) - var(--tip-glyph)) / 2); color: var(--notice-ink); }
 .guidance-tip > h2 { grid-area: 1 / 2; margin: 0; font: var(--type-headline); letter-spacing: var(--track-headline); }
-.guidance-tip > .tip-dismiss { grid-area: 1 / 3; margin-block-start: calc((var(--tip-title-line) - var(--notice-x)) / 2); }
+/* The × gives back the pixel it stands out above and below the title's line, so the message follows the title directly. */
+.guidance-tip > .tip-dismiss { grid-area: 1 / 3; margin-block: calc((var(--tip-title-line) - var(--notice-x)) / 2); }
 .guidance-tip > p { grid-column: 2 / -1; margin: 0; color: var(--notice-secondary); font: var(--type-body); letter-spacing: var(--track-body); }
 .tip-actions {
   grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4);
@@ -638,13 +691,17 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .tip-popover {
   inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3))); padding: 0; border: 0; background: transparent; box-shadow: none; backdrop-filter: none;
   overflow: visible; white-space: normal; text-align: start;
+  /* Its own ink, so a tip placed inside a provider's page never inherits the page's text colour. */
+  color: var(--notice-ink);
 }
 .anchored-popover.tip-popover[popover] { margin-block-start: var(--space-2); }
 .anchored-popover.tip-popover.tip-above[popover] { margin-block: 0 var(--space-2); }
+/* At a chat ask the popover clears the whole row, so only its arrow reaches down to the control it teaches. */
+.chat-ask .anchored-popover.tip-popover.tip-above[popover] { margin-block: 0 calc(var(--chat-ask-inset) + var(--space-2)); }
 .tip-popover > .guidance-tip { position: relative; box-shadow: var(--shadow); }
 .tip-popover > .guidance-tip::before {
   content: ""; position: absolute; inset-block-start: calc(var(--space-3) / -2); left: clamp(var(--space-4), var(--tip-arrow), calc(100% - var(--space-4)));
-  inline-size: var(--space-3); block-size: var(--space-3); translate: -50% 0; rotate: 45deg; border-radius: var(--focus-width); background: inherit;
+  inline-size: var(--space-3); block-size: var(--space-3); translate: -50% 0; rotate: var(--tip-arrow-angle); border-radius: var(--focus-width); background: inherit;
 }
 .tip-popover.tip-above > .guidance-tip::before { inset-block: auto calc(var(--space-3) / -2); }
 .queue-tip:empty { display: none; }
@@ -709,8 +766,9 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
   margin: 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis;
   font: var(--type-site-foot); letter-spacing: var(--track-site-foot); font-weight: var(--weight-semibold); white-space: nowrap;
 }
+/* Spoken only: clipped to nothing, and its overflow hidden so a long exact sentence never makes a pill or the ask scroll. */
 .chat-ask-label-hidden {
-  position: absolute; inset: 0; margin: 0; clip-path: inset(50%); pointer-events: none;
+  position: absolute; inset: 0; margin: 0; overflow: hidden; clip-path: inset(50%); pointer-events: none;
 }
 .chat-ask-info {
   display: flex; align-items: center; min-inline-size: 0; gap: var(--chat-ask-gap);
@@ -819,7 +877,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 
 label { font: var(--type-subhead); letter-spacing: var(--track-subhead); font-weight: var(--weight-semibold); }
 label > span { display: block; margin-block-end: var(--space-2); }
-input:not([type=checkbox], [type=radio]), select, textarea, pre {
+input:not([type=checkbox], [type=radio]), textarea, pre {
   color: var(--label);
   background: var(--cell);
   border: var(--rule) solid var(--owner-border);
@@ -887,15 +945,18 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 .switch-control input:checked + .switch-track { background: var(--switch-checked-fill); }
 .switch-control input:checked + .switch-track::after { transform: translateX(var(--switch-travel)); }
-.switch-control input:active + .switch-track::after { scale: var(--switch-pressed-scale); }
-.switch-control input:focus-visible + .switch-track {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: var(--focus-width);
+.switch-control input:is(:active, [data-state=pressed]) + .switch-track::after { scale: var(--switch-pressed-scale); }
+.switch-control input:is(:focus-visible, [data-state=focus]) + .switch-track {
+  outline: var(--focus-ring-width) solid var(--focus);
+  outline-offset: var(--focus-ring-offset);
 }
 .switch-control input:disabled + .switch-track { opacity: var(--dimmed-opacity); }
 .switch-control input:disabled { cursor: default; }
 .owner-cell > .check:has(.switch-control) { padding-block: var(--space-1); }
-:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
+/* [data-state=hover|pressed|focus] draws a state at rest for the component gallery, with the same values as the real state. */
+:is(:focus-visible, [data-state=focus]) { outline: var(--focus-ring-width) solid var(--focus); outline-offset: var(--focus-ring-offset); }
+/* A text field's ring sits right on its edge, as macOS draws it. */
+:is(input:not([type=checkbox], [type=radio]), textarea):is(:focus-visible, [data-state=focus]) { outline-offset: 0; }
 [data-quiet-focus]:focus-visible { outline: none; }
 [hidden] { display: none !important; }
 @media (forced-colors: active) {
@@ -930,7 +991,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   background: var(--selection-fill); color: var(--selection-ink);
 }
 .owner .owner-nav .owner-icon { display: block; }
-.owner .workspace { display: grid; align-content: start; gap: var(--space-4); min-inline-size: 0; }
+/* One column the window's width: a long title ellipsizes rather than widening the pane past the window. */
+.owner .workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-4); min-inline-size: 0; }
 .owner .workspace > p { max-inline-size: var(--reading-length); }
 .owner h1 { overflow-wrap: anywhere; }
 .owner h1:focus-visible { outline-offset: var(--space-1); }
@@ -994,7 +1056,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .group-rows > * + *::before {
   content: "";
   position: absolute;
-  inset: 0 var(--divider-inset) auto var(--row-text-inset);
+  /* Logical insets, so the rule starts at the label in a right-to-left layout too. */
+  inset-block: 0 auto;
+  inset-inline: var(--row-text-inset) var(--divider-inset);
   border-block-start: var(--rule) solid var(--line);
   pointer-events: none;
 }
@@ -1006,17 +1070,22 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 .owner .group-rows > .owner-cell:first-child, .owner .group-rows > :first-child > .owner-cell { border-start-start-radius: var(--radius-group); border-start-end-radius: var(--radius-group); }
 .owner .group-rows > .owner-cell:last-child, .owner .group-rows > :last-child:not([open]) > .owner-cell { border-end-start-radius: var(--radius-group); border-end-end-radius: var(--radius-group); }
-.owner :is(button, summary).owner-cell:focus-visible { outline-offset: calc(-1 * var(--space-1)); }
+.owner :is(button, summary).owner-cell:is(:focus-visible, [data-state=focus]) { outline: none; position: relative; }
+.owner :is(button, summary).owner-cell:is(:focus-visible, [data-state=focus])::after {
+  content: ""; position: absolute; inset: var(--focus-row-inset); border-radius: var(--radius-control); pointer-events: none;
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--focus);
+}
+/* On a selected row the ring takes the selection ink, so it shows on bleib yellow in both themes. */
+.owner .owner-cell[aria-pressed="true"]:is(:focus-visible, [data-state=focus])::after { box-shadow: inset 0 0 0 var(--focus-ring-width) var(--selection-ink); }
+@media (forced-colors: active) {
+  .owner :is(button, summary).owner-cell:is(:focus-visible, [data-state=focus])::after { border: var(--focus-ring-width) solid Highlight; box-shadow: none; }
+}
 .row-accessory { display: flex; align-items: center; gap: var(--row-gap); }
 .owner .cell-copy { min-inline-size: 0; flex: 1; display: grid; gap: var(--rule); overflow-wrap: anywhere; }
 .owner .cell-copy strong { font: var(--type-callout); letter-spacing: var(--track-callout);  font-weight: var(--weight-semibold); }
 .owner button.owner-cell .cell-copy strong { font-weight: var(--weight-medium); }
 .owner .cell-copy .secondary { font-weight: var(--weight-regular); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
-.owner .cell-status { color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); font-weight: var(--weight-semibold); text-align: end; max-inline-size: 40%; }
-.owner .disclosure-row[open] > summary .chevron { transform: rotate(var(--disclosure-open-angle)); }
-.owner .disclosure-row > summary { list-style: none; font-weight: var(--weight-regular); }
-.owner .disclosure-row > summary::-webkit-details-marker { display: none; }
-.owner .disclosure-body { padding: var(--space-1) var(--space-4) var(--space-4); }
+.owner .cell-status { color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); font-weight: var(--weight-semibold); text-align: end; max-inline-size: var(--cell-status-max); }
 .owner .tool-row { min-block-size: var(--row-height-single); }
 .owner .tool-row h3 { flex: 1; font: var(--type-callout); letter-spacing: var(--track-callout); }
 
@@ -1068,16 +1137,14 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .filter-pills legend { padding: 0; margin-block-end: var(--space-1); font: var(--type-footnote); letter-spacing: var(--track-footnote); font-weight: var(--weight-semibold); color: var(--muted); }
 .filter-pill { display: grid; align-items: center; position: relative; min-inline-size: var(--target); max-inline-size: 100%; }
 .filter-pill input { position: absolute; inset: 0; margin: 0; inline-size: 100%; block-size: 100%; opacity: 0; cursor: pointer; }
+/* Radio pills share the counted pill's look: the quiet fill, bleib yellow when chosen, never an edge or inset ring. */
 .filter-pill span, .owner .filter-categories > summary {
   display: flex; align-items: center; justify-content: center; min-block-size: var(--target);
-  background: var(--card); color: var(--muted); border: var(--rule) solid var(--owner-border);
+  background: var(--fill); color: var(--label); border: 0;
   border-radius: var(--capsule); padding: var(--space-1) var(--space-3); margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); font-weight: var(--weight-semibold); overflow-wrap: anywhere;
 }
-.filter-pill input:checked + span {
-  background: var(--tray); color: var(--ink); border-color: var(--focus);
-  box-shadow: inset 0 0 0 var(--rule) var(--focus);
-}
-.filter-pill input:focus-visible + span { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
+.filter-pill input:checked + span { background: var(--selection-fill); color: var(--selection-ink); box-shadow: none; }
+.filter-pill input:is(:focus-visible, [data-state=focus]) + span { outline: var(--focus-ring-width) solid var(--focus); outline-offset: var(--focus-ring-offset); }
 .owner .filter-categories { min-inline-size: 0; max-inline-size: 100%; }
 .owner .filter-categories[open] { flex: 1 0 100%; }
 .owner .filter-categories > summary { display: list-item; inline-size: fit-content; padding-inline: var(--space-3); }
@@ -1127,16 +1194,51 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .status-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .owner .status-banner:empty { display: none; }
 
-.owner dialog {
+:is(.owner, .popup) dialog {
   padding: 0; border: var(--rule) solid var(--owner-border); inline-size: min(calc(100vw - 2 * var(--space-3)), var(--sheet-width)); max-block-size: var(--dialog-max-height);
   border-radius: var(--radius-panel); background: var(--card); color: var(--ink); box-shadow: var(--shadow);
 }
-.owner dialog::backdrop { background: var(--backdrop); }
+:is(.owner, .popup) dialog::backdrop { background: var(--backdrop); }
+/* A window sheet (blueprint 15): fixed header, one scrolling body, fixed footer. The body keeps a focus ring's
+   width of room inside its scroll edge so a ring is never clipped. */
+:is(.owner, .popup) dialog:is(.sheet, .alert-panel) > .card {
+  display: flex; flex-direction: column; gap: var(--space-4);
+  max-block-size: calc(var(--dialog-max-height) - 2 * var(--rule));
+}
+.sheet-header { display: grid; flex: none; justify-items: start; gap: var(--space-2); min-inline-size: 0; }
+.sheet-header > * { margin: 0; }
+.sheet-body {
+  display: grid; flex: 1 1 auto; align-content: start; gap: var(--space-4); min-block-size: 0; min-inline-size: 0; overflow: auto;
+  margin: calc(-1 * var(--space-1)); padding: var(--space-1);
+}
+dialog > .card > .sheet-actions { flex: none; }
+.sheet-body:empty { display: none; }
+/* An alert's error line takes no room until it has something to say. */
+.alert-panel .sheet-body:not(:has(:not(:empty))) { display: none; }
+/* An alert is NSAlert: compact, centred, the app's mark over a short title and its consequence, equal buttons. */
+:is(.owner, .popup) dialog.alert-panel { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--alert-compact-width)); }
+:is(.owner, .popup) dialog.alert-panel.alert-wide { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--alert-width)); }
+:is(.owner, .popup) dialog.alert-panel > .card { padding: var(--space-5); }
+.alert-panel .sheet-header, .alert-panel:not(.alert-wide) .sheet-body { justify-items: center; text-align: center; }
+/* With fields or a consent record in its body, an alert reads from the leading edge throughout. */
+.alert-panel.alert-wide .sheet-header { justify-items: start; text-align: start; }
+.alert-panel .alert-glyph { inline-size: var(--alert-glyph); block-size: var(--alert-glyph); color: var(--ink); }
+.alert-panel .sheet-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
+.alert-text { display: grid; gap: var(--space-1); }
+.alert-text > p { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.alert-text > .alert-object { color: var(--ink); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.alert-panel .sheet-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.alert-panel .sheet-actions.alert-stacked { display: flex; flex-direction: column-reverse; }
+.alert-panel .sheet-actions > button { white-space: normal; }
+/* In a narrow window or the toolbar popup a sheet takes the full width, as an iPhone-size sheet does. */
+@media (max-width: 400px) {
+  :is(.owner, .popup) dialog.sheet { inline-size: 100vw; max-inline-size: 100vw; }
+}
 .mcp-approval:modal { overscroll-behavior: contain; }
 .mcp-approval::backdrop { overflow: hidden; overscroll-behavior: contain; }
-.owner dialog:not(.chat-sheet) .card { padding: var(--space-6); border: 0; }
+:is(.owner, .popup) dialog:not(.chat-sheet) .card { padding: var(--panel-inset); border: 0; }
 /* The sheet's body fills it, so its corners follow the sheet's inner edge (concentric). */
-.owner dialog:not(.chat-sheet) > .card { border-radius: var(--radius-sheet-body); }
+:is(.owner, .popup) dialog:not(.chat-sheet) > .card { border-radius: var(--radius-sheet-body); }
 .owner dialog.chat-sheet {
   inline-size: min(calc(100vw - 2 * var(--space-3)), var(--chat-window-width));
   border-radius: var(--radius-chat-window);
@@ -1229,7 +1331,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Messages' field: a hairline capsule that stays quiet while you type. Only focus reached with the keyboard shows a
    soft ring, never focus bleib places on open. */
 .site-composer textarea:focus-visible { outline: none; }
-.site-composer[data-keyboard-focus] { outline: var(--focus-width) solid var(--composer-focus); outline-offset: var(--rule); }
+.site-composer[data-keyboard-focus] { outline: var(--focus-ring-width) solid var(--composer-focus); outline-offset: var(--rule); }
 .site-composer .composer-send:hover:not(:disabled) { background: var(--label); }
 .site-composer .composer-send {
   display: grid;
@@ -1260,7 +1362,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   }
   .chat-sheet .site-composer { margin-block-start: auto; }
 }
-.owner .dialog-dismiss { justify-content: end; }
 .sheet-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: var(--action-gap); }
 .owner .sheet-actions > button { white-space: nowrap; }
 .file-picker { display: grid; justify-items: start; gap: var(--space-2); min-inline-size: 0; }
@@ -1286,14 +1387,14 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .grant-row { margin-block: var(--space-1); }
 
 @media (hover: hover) {
-  .owner :is(button.owner-cell, summary.owner-cell):not([aria-pressed=true]):hover { background: var(--control); }
+  .owner :is(button.owner-cell, summary.owner-cell):not([aria-pressed=true]):is(:hover, [data-state=hover]) { background: var(--control); }
   .owner .owner-nav button:not([aria-current]):hover { background: var(--card); }
 }
 @media (max-width: 400px) {
   :root, :host { --row-inset: var(--space-3); --row-gap: var(--space-2); }
   .owner .receipt-tools { justify-content: flex-start; }
   .owner .cell-copy strong { font: var(--type-subhead); letter-spacing: var(--track-subhead); font-weight: var(--weight-semibold); }
-  .owner .card-identity > .pill { max-inline-size: 45%; }
+  .owner .card-identity > .pill { max-inline-size: var(--identity-pill-max); }
 }
 @media (forced-colors: active) {
   .owner .owner-nav button[aria-current="page"] {
@@ -1389,17 +1490,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 .owner .setup-flow p { font: var(--type-instructions); letter-spacing: var(--track-instructions); text-wrap: pretty; }
 
-.owner dialog.alert-panel { max-inline-size: var(--alert-width); }
-.owner dialog.sharing-proof { max-inline-size: var(--proof-width); }
-.owner .sharing-dialog > .card > .owner-icon { inline-size: var(--space-8); block-size: var(--space-8); }
+.owner dialog.alert-panel.sharing-proof { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--proof-width)); }
+.owner .sharing-dialog .sheet-header > .owner-icon { inline-size: var(--space-8); block-size: var(--space-8); }
 .owner .sharing-dialog pre { font: var(--type-instructions); letter-spacing: var(--track-instructions); overflow-wrap: anywhere; }
 .owner .sharing-dialog .sheet-actions > button.done { background: var(--bleib); color: var(--brand-ink); }
-.owner .alert-panel .card { gap: var(--space-3); }
-.owner .alert-panel h2 { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
 .owner .alert-actions { justify-content: end; }
 .owner .alert-actions > button.done { background: var(--bleib); color: var(--brand-ink); }
-.owner .alert-panel .dialog-dismiss { display: none; }
-.owner .alert-panel.decision-complete .dialog-dismiss { display: flex; }
 .owner .setting-choice { flex-wrap: wrap; }
 .owner .setting-choice .cell-copy { min-inline-size: max-content; }
 .owner .setting-choice .language-menu { min-inline-size: 0; }
@@ -1412,6 +1508,35 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   background: var(--fill);
   backdrop-filter: none;
 }
+/* macOS 27 pop-up button: the current value on the quiet fill, no edge, and chevron.up.chevron.down centred on the
+   control at the trailing edge, set in so its ink sits as far from that edge as the title from the leading one. */
+.pop-up .button-line { display: inline-flex; align-items: center; }
+.pop-up .pop-up-chevrons { flex: none; vertical-align: middle; }
+select {
+  appearance: none;
+  /* As wide as its longest choice, as NSPopUpButton is, never stretched by a grid or a column. */
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  min-block-size: var(--form-popup-height);
+  padding-block: 0;
+  padding-inline: var(--form-popup-inset) calc(var(--form-popup-inset) - var(--pop-up-chevron-inset) + var(--button-icon-size) + var(--button-gap));
+  border: 0;
+  border-radius: var(--button-radius);
+  color: var(--btn2-ink);
+  background: var(--pop-up-chevron-image) no-repeat right calc(var(--form-popup-inset) - var(--pop-up-chevron-inset)) center / var(--button-icon-size) var(--button-icon-size), var(--fill);
+  font: var(--type-control);
+  font-feature-settings: var(--button-font-features);
+  letter-spacing: var(--track-control);
+  cursor: pointer;
+  transition: background-color var(--button-colour-time) var(--ease);
+}
+select:dir(rtl) { background-position: left calc(var(--form-popup-inset) - var(--pop-up-chevron-inset)) center, 0 0; }
+select:disabled { opacity: var(--dimmed-opacity); cursor: default; }
+select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-pressed-opacity); }
+@media (hover: hover) {
+  :is(select, .menu-trigger.form-popup):not(:disabled):is(:hover, [data-state=hover]) { background-color: var(--fill-hover); }
+}
+.pop-up-face, .pop-up-title > .pop-up-sizer { display: none; }
 .menu-items {
   inline-size: max-content;
   min-inline-size: min(var(--menu-trigger-width, var(--menu-width)), calc(100vw - 2 * var(--space-3)));
@@ -1463,8 +1588,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .menu-items[popover] { position-area: block-end span-inline-end; }
   /* A tip extends toward the trailing side and stays below its control, so its arrow always points up at it. */
   .tip-popover[popover] { position-area: block-end span-inline-end; position-try-fallbacks: flip-inline; }
-  /* Over a chat ask the tip opens upward, so it never covers the composer or Send. */
-  .tip-popover.tip-above[popover] { position-area: block-start span-inline-end; }
+  /* Over a chat ask the tip opens upward, centred on the control it teaches and kept inside the window. */
+  .tip-popover.tip-above[popover] { position-area: block-start; position-try-fallbacks: block-start span-inline-end, block-start span-inline-start; }
 }
 .menu-items button {
   display: grid;
@@ -1507,11 +1632,18 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   inline-size: var(--search-glyph); block-size: var(--search-glyph); pointer-events: none;
 }
 .workspace > .search-field { inline-size: min(100%, var(--search-width)); }
+/* macOS 27 toolbar search: a capsule on the quiet fill with no edge, the magnifier in secondary ink and the
+   placeholder in tertiary. Its ring is the keyboard's, never shown for the focus the window gives it on load. */
 .search-field input {
   inline-size: 100%; min-inline-size: 0;
+  min-block-size: var(--memory-search-height);
   padding-inline-start: var(--space-10);
-  background: var(--card);
+  border: 0;
+  border-radius: var(--capsule);
+  box-shadow: none;
+  background: var(--fill);
 }
+.search-field input::placeholder { color: var(--label-3); opacity: 1; }
 .search-field input[data-initial-focus]:focus { outline: none; }
 
 .segmented {
@@ -1537,8 +1669,24 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   background: var(--selection-fill); color: var(--selection-ink); box-shadow: none;
 }
 
+/* A customizable select draws its own face (forms.ts select): the title as wide as the longest choice, and the chevrons.
+   Its menu is the macOS menu that menu.ts draws: the same panel, rows and highlight. */
 @supports (appearance: base-select) {
   select, ::picker(select) { appearance: base-select; }
+  select:has(> .pop-up-face) { display: inline-flex; padding: 0; background: var(--fill); }
+  select:has(> .pop-up-face)::picker-icon { display: none; }
+  select > .pop-up-face {
+    display: flex; align-items: center; gap: var(--button-gap);
+    inline-size: 100%; min-block-size: var(--form-popup-height);
+    padding-block: 0;
+    padding-inline: var(--form-popup-inset) calc(var(--form-popup-inset) - var(--pop-up-chevron-inset));
+    border-radius: inherit;
+    color: inherit; background: transparent; backdrop-filter: none;
+    font: inherit; letter-spacing: inherit;
+  }
+  .pop-up-title { display: grid; flex: auto; justify-items: start; min-inline-size: 0; }
+  .pop-up-title > * { grid-area: 1 / 1; max-inline-size: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .pop-up-title > .pop-up-sizer { display: block; visibility: hidden; }
   ::picker(select) {
     border: var(--rule) solid var(--glass-edge);
     padding: var(--menu-inset);
@@ -1549,10 +1697,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   }
   select option {
     min-block-size: var(--menu-item-height);
-    padding: var(--space-1) var(--menu-item-inset);
+    padding: 0 var(--menu-item-inset);
     border-radius: var(--radius-menu-item);
+    font: var(--type-body);
+    letter-spacing: var(--track-body);
   }
-  select option:is(:hover, :focus-visible) { background: var(--tray); }
+  select option:is(:hover, :focus-visible) { background: var(--selection-fill); color: var(--selection-ink); outline: none; }
 }
 progress { max-inline-size: 100%; accent-color: var(--btn); }
 :where(.empty-state, .notification) { display: grid; gap: var(--action-gap); }
@@ -1562,12 +1712,7 @@ progress { max-inline-size: 100%; accent-color: var(--btn); }
   inline-size: var(--checkbox-glyph); block-size: var(--checkbox-glyph); margin: 0; flex: none;
   accent-color: var(--bleib);
 }
-.import-review-sheet > .card {
-  display: flex; flex-direction: column; align-items: stretch;
-  max-block-size: calc(var(--dialog-max-height) - 2 * var(--rule));
-}
 .import-review-scroll { min-block-size: 0; overflow: auto; }
-.import-review-sheet > .card > h2 { font: var(--type-title); letter-spacing: var(--track-title); }
 .import-review-row > .cell-copy .checkbox { flex: 1; min-inline-size: 0; min-block-size: var(--row-height-single); overflow-wrap: anywhere; }
 .import-review-row > .actions { justify-content: end; }
 .import-review-row > .cell-copy .checkbox span { min-inline-size: 0; }
@@ -1580,6 +1725,45 @@ progress { max-inline-size: 100%; accent-color: var(--btn); }
 .import-review-extra > .checkbox { margin-block-start: var(--space-1); }
 [aria-invalid="true"] { outline: var(--rule) solid var(--danger); }
 .gallery-title { grid-column: 1 / -1; }
+/* A list column specimen at Your bleib's list width, on the list's own surface. */
+.gallery-column { inline-size: min(100%, var(--memory-list-width)); background: var(--cell); border-radius: var(--radius-group); overflow: hidden; }
+/* The components sheet (ui/gallery.ts): specimens with live measurements, the token scales and the state grid. */
+.gallery-wide { grid-column: 1 / -1; }
+.gallery-appearance { flex: none; }
+.gallery-subhead { margin-block-start: var(--space-2); }
+.gallery-spec { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); min-inline-size: 0; }
+.gallery-spec > button { justify-self: start; }
+.gallery-measure { margin: 0; color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); font-variant-numeric: tabular-nums; }
+.gallery-measure[data-match="false"] { color: var(--danger); }
+.gallery-tokens { display: grid; gap: var(--space-3); }
+.gallery-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-4); }
+.gallery-bar { block-size: var(--space-2); border-radius: var(--capsule); background: var(--label-2); }
+.gallery-box { inline-size: var(--space-16); border-radius: var(--radius-control); background: var(--fill); }
+.gallery-corner { inline-size: var(--space-16); block-size: var(--space-10); background: var(--fill); }
+.gallery-swatch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--floating-width)), 1fr)); gap: var(--space-3); }
+.gallery-theme {
+  display: grid; align-content: start; gap: var(--space-2); padding: var(--space-4);
+  border-radius: var(--radius-group); background: var(--cell); color: var(--ink); box-shadow: inset 0 0 0 var(--rule) var(--hairline);
+}
+.gallery-swatch { display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; }
+.gallery-chip {
+  flex: none; inline-size: var(--target); block-size: var(--target-accessory);
+  border-radius: var(--radius-segment); box-shadow: inset 0 0 0 var(--rule) var(--hairline);
+}
+.gallery-states {
+  display: grid; grid-template-columns: max-content repeat(5, minmax(var(--menu-width), 1fr)); gap: var(--space-3);
+  align-items: center; overflow-x: auto; padding: calc(2 * var(--focus-width));
+}
+.gallery-state { display: flex; min-inline-size: 0; }
+.gallery-state > .search-field { flex: 1; }
+.gallery-state-label { margin: 0; font: var(--type-headline); letter-spacing: var(--track-headline); }
+.gallery-variant { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-group); background: var(--owner-group); }
+.gallery-sidebar > .owner-nav {
+  grid-template-columns: minmax(0, 1fr); align-content: start; inline-size: min(100%, var(--nav-width));
+  margin: 0; padding: var(--space-3); border: 0; border-radius: var(--radius-group); background: var(--owner-sidebar); backdrop-filter: none;
+}
+.gallery-sidebar .owner-nav .nav-item { flex-direction: row; }
+.surface.chat-tells.gallery-static { position: static; inset: auto; margin: 0; z-index: auto; inline-size: min(100%, var(--floating-width)); max-block-size: none; }
 @media (min-width: 68em) {
   .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }
@@ -1637,11 +1821,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 .memory-list-header > .actions { flex-wrap: nowrap; }
 .memory-list-header .search-field { flex: 1; min-inline-size: 0; }
-.clearable-search input {
-  min-block-size: var(--memory-search-height);
-  border-radius: var(--capsule);
-  padding-inline-end: var(--space-10);
-}
+.clearable-search input { padding-inline-end: var(--space-10); }
 .clearable-search input::-webkit-search-cancel-button { display: none; }
 .search-clear {
   position: absolute;
@@ -1653,15 +1833,6 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   backdrop-filter: none;
 }
 .memory-add, .owner .owner-nav .toolbar-lock { inline-size: var(--memory-toolbar-icon-target); padding: 0; justify-content: center; }
-.category-pills {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  overflow-x: auto;
-  scrollbar-width: none;
-  scroll-padding-inline: var(--space-3);
-  padding: var(--space-1);
-}
 .category-pill {
   padding: 0;
   min-block-size: var(--target);
@@ -1676,9 +1847,21 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   white-space: nowrap;
 }
 .category-pill .symbol { inline-size: var(--memory-pill-icon); block-size: var(--memory-pill-icon); }
+/* A counted pill is the quiet fill, or bleib yellow with black ink when selected: never an edge, an outline or an
+   inset ring. The button around it only widens the target, so hover, press and the keyboard ring draw on the pill. */
+.category-pill .pill { border: 0; box-shadow: none; outline: 0; }
 .category-pill[aria-pressed="true"] .pill { background: var(--selection-fill); color: var(--selection-ink); }
 .category-pill[aria-pressed="true"] .symbol { color: inherit; }
-.pill-count { font-variant-numeric: tabular-nums; }
+.category-pill:is(:focus-visible, [data-state=focus]) { outline: none; }
+.category-pill:is(:focus-visible, [data-state=focus]) .pill { outline: var(--focus-ring-width) solid var(--focus); outline-offset: var(--focus-ring-offset); }
+@media (hover: hover) {
+  .category-pill:not(:disabled):is(:hover, [data-state=hover]) .pill { background: var(--fill-hover); }
+  .category-pill[aria-pressed="true"]:not(:disabled):is(:hover, [data-state=hover]) .pill { background: var(--selection-fill-hover); }
+}
+.category-pill:not(:disabled):is(:active, [data-state=pressed]) .pill { background: var(--fill-pressed); }
+.category-pill[aria-pressed="true"]:not(:disabled):is(:active, [data-state=pressed]) .pill { background: var(--selection-fill-pressed); }
+.pill-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.category-pill[aria-pressed="true"] .pill-count { color: var(--notice-secondary); }
 .menu-heading { padding: var(--space-1) var(--menu-item-inset); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 .menu-items .menu-item { grid-template-columns: var(--menu-check-column, 0) minmax(0, 1fr) auto; column-gap: 0; }
 .menu-items.has-checks { --menu-check-column: var(--space-5); }
@@ -1695,7 +1878,6 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .memory-detail-content { display: grid; align-content: start; gap: var(--section-gap); max-inline-size: var(--memory-detail-width); }
 .owner h2.memory-detail-title { font: var(--type-large-title); letter-spacing: var(--track-large-title); }
 .memory-detail-title:focus { outline: none; }
-.memory-detail-section { display: grid; gap: var(--space-3); }
 .memory-detail-toolbar { justify-content: end; }
 .memory-detail-empty { margin-block: var(--space-12); text-align: center; }
 .memory-context:empty { display: none; }
@@ -1779,16 +1961,38 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 .owner .owner-nav-heading .pane-title { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
 /* macOS 27 sidebar: regular rows, the heavier weight only on the selected row, symbols in the accent colour. */
-.owner-window .owner-nav .nav-item {
+:is(.owner-window, .gallery-sidebar) .owner-nav .nav-item {
   position: relative; display: flex; align-items: center; justify-content: start; min-block-size: var(--row-height-single);
   padding: var(--space-1) var(--space-3); gap: var(--row-gap); border-radius: var(--radius-control); backdrop-filter: none;
   background: transparent; color: var(--ink); text-align: start; font: var(--type-body); letter-spacing: var(--track-body);
 }
-.owner-window .owner-nav .nav-item .owner-icon { color: var(--sidebar-glyph); }
-.owner-window .owner-nav .nav-item[aria-current="page"] {
+:is(.owner-window, .gallery-sidebar) .owner-nav .nav-item .owner-icon { color: var(--sidebar-glyph); }
+:is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current="page"] {
   background: var(--selection-fill); color: var(--selection-ink); font-weight: var(--weight-semibold);
 }
-.owner-window .owner-nav .nav-item[aria-current="page"] .owner-icon { color: currentColor; }
+:is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current="page"] .owner-icon { color: currentColor; }
+/* A sidebar row's name ellipsizes; a count trails in the secondary colour (Passwords' All, Passkeys, Codes). */
+.owner-nav .nav-item > .nav-label { flex: 1; min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.owner-nav .nav-item > .nav-count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.owner-nav .nav-item[aria-current="page"] > .nav-count { color: var(--notice-secondary); }
+/* Your bleib folds out into its categories, one level down, and folds back with Mail's and Finder's section chevron. */
+.sidebar-section, .sidebar-children { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+:is(.owner-window, .gallery-sidebar) .owner-nav .sidebar-child { padding-inline-start: calc(var(--space-3) + var(--sidebar-indent)); }
+:is(.owner-window, .gallery-sidebar) .owner-nav .sidebar-section > .nav-item[aria-controls] { padding-inline-end: calc(var(--space-2) + var(--target-accessory)); }
+.owner-nav .sidebar-section > .sidebar-disclosure {
+  position: absolute; inset-block-start: calc((var(--row-height-single) - var(--target-accessory)) / 2); inset-inline-end: var(--space-2);
+  inline-size: var(--target-accessory); min-inline-size: var(--target-accessory); min-block-size: var(--target-accessory);
+  padding: 0; border-radius: var(--radius-segment); color: var(--muted); background: transparent; backdrop-filter: none;
+  visibility: hidden; opacity: 0; transition: opacity var(--fade) var(--ease), visibility var(--fade) var(--ease);
+}
+.sidebar-disclosure svg { rotate: calc(2 * var(--disclosure-angle)); transition: rotate var(--fade) var(--ease); }
+.sidebar-disclosure:dir(rtl) svg { scale: -1 1; rotate: calc(-2 * var(--disclosure-angle)); }
+.sidebar-section.collapsed > .sidebar-disclosure svg { rotate: none; }
+.sidebar-section > .nav-item[aria-current="page"] + .sidebar-disclosure { color: var(--selection-ink); }
+.sidebar-section:is(:hover, :focus-within, [data-state=hover]) > .sidebar-disclosure { visibility: visible; opacity: 1; }
+/* Without a sidebar (below 45em) the categories are one pop-up button at the head of the list. */
+.category-popup { display: flex; margin-inline: var(--space-3); }
+@media (min-width: 45em) { .split-workspace .category-popup { display: none; } }
 .compact-owner-menu { display: none; }
 .compact-owner-menu .menu-trigger { inline-size: var(--target-large); padding-inline: 0; }
 .owner .owner-window .grouped-list .group-rows { background: var(--owner-group); }
@@ -1800,7 +2004,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .detail-back .chevron { transform: rotate(calc(var(--disclosure-angle) + var(--full-turn) / 2)); }
 .settings-form .owner-cell > :last-child:not(.cell-copy, .chevron) { flex-shrink: 0; }
 .settings-form .owner-cell > :is(button, .action) {
-  max-inline-size: 60%;
+  max-inline-size: var(--settings-control-max);
   min-block-size: var(--form-popup-height);
   padding: var(--space-1) var(--form-popup-inset);
   backdrop-filter: none;
@@ -1818,8 +2022,13 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
     inset-block-start: 0;
     block-size: 100dvh;
     padding-block-start: 0;
-    grid-template-rows: auto repeat(4, auto) 1fr;
+    grid-auto-rows: auto;
+    align-content: start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
+  /* A long category list scrolls under the toolbar band, which stays. */
+  .owner-window > .owner-nav > .owner-nav-heading { position: sticky; inset-block-start: 0; z-index: var(--z-toolbar); background: var(--owner-sidebar); }
   .owner-window > .workspace { grid-row: 1; overflow: auto; padding: 0 0 var(--space-10); }
   .owner-window > .workspace:not(.split-workspace) > :not(.owner-toolbar, dialog) {
     margin-inline: var(--window-gutter);
@@ -1830,7 +2039,9 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
     margin-block-end: calc(var(--panel-inset) - var(--section-gap));
   }
   .owner-window > .workspace > .compact-owner-toolbar:not(:has(.mcp-ask:not([hidden]))) { display: none; }
+  .owner-window > .workspace:not(.split-workspace) > .settings-form.grouped-form { margin-inline: auto; }
 }
+.settings-form { --form-width: var(--settings-width); }
 @media (max-width: 44.999em) {
   .owner #app.owner-window { inline-size: 100%; padding: 0; }
   .owner-window > .owner-nav { display: none; }
@@ -1861,23 +2072,6 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   margin-inline: var(--space-3); padding-inline: var(--space-3) var(--space-1); border-radius: var(--radius-group); background: var(--fill);
 }
 .nudge-row > p { flex: 1; min-inline-size: 0; margin: 0; font: var(--type-body); letter-spacing: var(--track-body); }
-.category-pill-region { position: relative; margin-inline: var(--space-3); }
-.category-pill-region.has-previous-pills::before,
-.category-pill-region.has-more-pills::after {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inline-size: var(--space-3);
-  pointer-events: none;
-}
-.category-pill-region.has-previous-pills::before {
-  inset-inline-start: 0;
-  background: linear-gradient(to right, var(--cell), transparent);
-}
-.category-pill-region.has-more-pills::after {
-  inset-inline-end: 0;
-  background: linear-gradient(to left, var(--cell), transparent);
-}
 .split-detail { padding: 0; }
 .memory-detail-content { padding: var(--panel-inset) var(--window-gutter); margin-inline: 0; }
 .owner button.memory-choice:has(.secondary) { min-block-size: var(--row-height); }
@@ -1928,6 +2122,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 /* Pop-ups: the chevron's drawing leaves a quarter of its box empty, so the trailing inset gives that back. */
 .menu-trigger { padding-inline-end: calc(var(--control-inline-inset) - var(--chevron-optical-inset)); }
 .menu-trigger.form-popup { padding-inline: var(--form-popup-inset) calc(var(--form-popup-inset) - var(--chevron-optical-inset)); }
+.menu-trigger.pop-up { padding-inline: var(--form-popup-inset) calc(var(--form-popup-inset) - var(--pop-up-chevron-inset)); }
 :is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions) > .menu-anchor > .menu-trigger {
   padding-inline-end: calc(var(--button-inline-inset) - var(--chevron-optical-inset));
 }
@@ -1940,21 +2135,35 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .owner .group-footer {
   margin: 0; padding-inline: var(--row-inset); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote);
 }
+/* An empty record section: its heading, then one secondary line on the same inset, with no group box. */
+.owner .group-empty { margin: 0; padding-inline: var(--row-inset); color: var(--muted); font: var(--type-body); letter-spacing: var(--track-body); }
 /* With one column, the band and its tip sit on the window gutter like every other pane. */
 .split-view[data-empty] .memory-column-toolbar { padding-inline: var(--window-gutter); }
 .split-view[data-empty] .memory-list-header > .library-tip { padding-inline: var(--window-gutter); }
 .owner .locked-value { display: inline-flex; align-items: center; gap: var(--space-1); }
 .owner .locked-value > .owner-icon { inline-size: var(--compact-glyph); block-size: var(--compact-glyph); }
 /* A command to copy scrolls on one line inside its pill; Copy sits inside, trailing. */
+/* bleib.dev's command pill: the command, then an icon-only Copy at the control height whose glyph turns into the
+   yellow tick for a moment. */
 .copy-pill {
-  display: flex; align-items: center; gap: var(--action-gap); min-inline-size: 0;
+  position: relative; display: flex; align-items: center; gap: var(--action-gap); min-inline-size: 0;
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); border-radius: var(--capsule); background: var(--fill);
 }
 .copy-pill > code {
   flex: 1; min-inline-size: 0; white-space: pre; overflow-x: auto; scrollbar-width: none;
   font: var(--type-code);
 }
-.copy-pill > button { flex: none; }
+.copy-pill > .copy-command {
+  display: grid; place-items: center; flex: none; padding: 0;
+  inline-size: var(--control-height); min-inline-size: var(--control-height); block-size: var(--control-height);
+  border-radius: var(--radius-round); background: transparent; color: var(--label);
+  transition: background-color var(--fade) var(--ease), color var(--fade) var(--ease);
+}
+.copy-command > svg { grid-area: 1 / 1; transition: opacity var(--fade) var(--ease); }
+.copy-command > .copy-tick, .copy-command.done > .copy-glyph { opacity: 0; }
+.copy-command.done > .copy-tick { opacity: 1; }
+.copy-pill > .copy-command.done { background: var(--bleib); color: var(--brand-ink); }
+.copy-announce { position: absolute; inset: 0; clip-path: inset(50%); pointer-events: none; }
 .sheet-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--action-gap); }
 /* An empty status or confirmation slot under a group takes no room, so every group keeps the same rhythm. */
 .owner .grouped-list > :empty:not(.group-rows) { display: none; }

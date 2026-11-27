@@ -13,7 +13,7 @@ import { receiptPopover } from './ui/receipt-popover';
 import { pill, savedCard, shareCard } from './cards';
 import { complete, completeButton } from './ui/button-state';
 import { chatPanel as card, notification, status } from './ui/layout';
-import { copy, language, statusText } from './copy';
+import { copy, language, statusPlace, statusText } from './copy';
 import { TypedDraft } from './typed-draft';
 import { candidateFact, looksLikeCode } from './detect';
 import { actions, button, element, link } from './ui/elements';
@@ -95,6 +95,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let activeOffer: { ticket: string; at: string } | undefined;
   let dismissOffer: (() => Promise<void>) | undefined;
   let resumeAfterUnlock: (() => Promise<void>) | undefined;
+  // A locked rule save runs again in its own card once bleib is open.
+  let retryRule: (() => Promise<void>) | undefined;
   const dismissed = new Map<string, Set<string>>();
   const scopeOf = (at: string) => {
     const { origin, pathname } = new URL(at);
@@ -133,6 +135,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     editing = true;
     try { return insertTourDraft(editor, text); } finally { editing = false; }
   }, (editor, text) => quietFill(editor, text, location.href), resting);
+
+  // A failed step that names a place shows the button that opens it.
+  function showStatus(state: string) {
+    const place = statusPlace(state);
+    show(statusText(state), ...(place ? [button(place.label, async () => { await request(place.action, place.values); })] : []));
+  }
 
   function show(message: string, ...buttons: HTMLElement[]) {
     const commands = buttons.length ? [actions(...buttons)] : [];
@@ -196,20 +204,25 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     return recorded.then(() => showTip(tipRules, 'chat', tipContents(language, actions), place, { ...onlyTips(...ids), ...parameters }));
   }
 
-  // An ask sits on the composer, so its tip opens upward over the whole ask, its arrow at the control it teaches;
-  // inline, it stacks above the ask.
+  // An ask sits on the composer, so its tip is a TipKit popover anchored to the control it teaches, opening upward
+  // with its arrow at that control; it never covers the composer, the typed text or Send. Using the ask in any way
+  // (a pill's ×, Add, Escape) retires it, as TipKit's invalidate(reason: .actionPerformed). Inline, it stacks above the ask.
   function askTip(ask: HTMLElement, target: HTMLElement): TipPresentation {
-    return { anchor: ask, target, above: true, compact: node => { if (ask.isConnected) { ask.before(node); positionBanner(); } } };
+    const used = () => { void tipActionPerformed('chat-ask-used'); };
+    ask.addEventListener('pointerdown', used, { once: true, capture: true });
+    ask.addEventListener('keydown', used, { once: true, capture: true });
+    return { anchor: target, above: true, compact: node => { if (ask.isConnected) { ask.before(node); positionBanner(); } } };
   }
 
-  // A tell's tip points down at its control and holds the tell until the tip goes.
+  // A tell's tip opens below the whole tell with its arrow at the control it teaches, so it never covers anything in
+  // the tell the person may need next, such as Continue Tour; it holds the tell until the tip goes.
   function tellTip(event: string | undefined, ids: string[], card: HTMLElement, anchor: HTMLElement | null | undefined,
     parameters: Record<string, boolean> = {}, actions: Parameters<typeof tipContents>[1] = {}, inline: string[] = []) {
     let release: (() => void) | undefined;
     void chatTip(event, ids, id => {
       const mount = (node: HTMLElement) => { if (card.isConnected) card.after(node); };
       if (inline.includes(id)) return { mount, closed: () => release?.() };
-      return anchor ? { anchor, compact: mount, closed: () => release?.() } : undefined;
+      return anchor ? { anchor: card, target: anchor, compact: mount, closed: () => release?.() } : undefined;
     }, parameters, actions).then(node => { if (node?.isConnected && card.isConnected) release = tells.hold(); });
   }
 
@@ -252,7 +265,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (page.state !== 'chat' || !emptyDraft(page.editor)) { show(copy.changed); return false; }
     target = { id: crypto.randomUUID(), href, editor: page.editor };
     const result = await request('fill', { target: target.id });
-    if (result.state !== 'opened') show(statusText(result.state));
+    if (result.state !== 'opened') showStatus(result.state);
     else void tipActionPerformed('manual-fill');
     return result.state === 'opened';
   }
@@ -328,6 +341,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (muted || activeOffer || awaitingDraft || privacy.visible() || tour.blocking() || !sameDraft(editor, original, at)) return;
     const result = await request('working-rule-observe', { draft: original });
     if (result.state !== 'suggested' || activeOffer || awaitingDraft || privacy.visible() || !sameDraft(editor, original, at)) return;
+    const unlockRule = async (retry: () => Promise<void>) => {
+      retryRule = retry;
+      if ((await request('unlock-from-chat')).state !== 'ready') return;
+      retryRule = undefined;
+      await retry();
+    };
     const ask = workingRuleAsk(language, result.value as RuleOffer, fields => request('working-rule-choice', fields), done => {
       const showing = ask.card.isConnected;
       if (showing) {
@@ -337,13 +356,14 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       }
       if (done && sameEditor(editor, at)) { tells.show(done, 'saved'); void tipActionPerformed('rule-saved'); }
       else if (!showing) tells.clear();
-    });
+    }, unlockRule);
     awaitingDraft = true;
     dismissOffer = ask.dismiss;
     controls.replaceChildren(ask.card);
     positionBanner();
     const save = ask.card.querySelector<HTMLElement>('.save-footer .primary');
-    if (save) chatTip('rule-offered', ['working-rule'], () => askTip(ask.card, save));
+    if (save) chatTip('rule-offered', ['working-rule'], () => askTip(ask.card, save), {},
+      { 'working-rules': async () => { await request('open-place', { place: 'working-rules' }); } });
   }
 
   async function saveFact(editor: HTMLElement, note: string, at: string) {
@@ -589,7 +609,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (always) void recordTipEvent('always-add-offered');
     const add = offer.card.querySelector<HTMLElement>('.share-confirm')!;
     void chatTip('chat-ask-shown', ['always-add', 'first-card'], id =>
-      id === 'always-add' ? always ? askTip(offer.card, always) : undefined : askTip(offer.card, add));
+      id === 'always-add' ? always ? askTip(offer.card, always) : undefined : askTip(offer.card, add), {},
+      { 'sharing-defaults': async () => { await request('open-place', { place: 'defaults' }); } });
+    void request('share-hint').then(hint => {
+      if (hint.state === 'ready' && offer.card.isConnected) offer.hint(hint.value as Parameters<typeof offer.hint>[0]);
+    });
     if (cycling || shortcutDraft?.editor === editor && shortcutDraft.text === original && shortcutDraft.at === at) {
       shortcutDraft = undefined;
       await addByKey();
@@ -601,7 +625,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const check = completeButton(copy.check, copy.allowed, async () => {
       const result = await recheck();
       if (!result || !check.isConnected || result.state === 'approval_required') return;
-      if (result.state !== 'released') { show(statusText(result.state)); return; }
+      if (result.state !== 'released') { showStatus(result.state); return; }
       complete(check);
       insert(result);
     });
@@ -622,7 +646,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     shortcutAdd = undefined;
     dismissOffer = undefined;
     if (result.state !== 'released' || !result.content) {
-      show(statusText(result.state));
+      showStatus(result.state);
       return;
     }
     const authorized = () => !signal.aborted && !muted && sameEditor(editor, href) &&
@@ -861,7 +885,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (message?.action === 'vault-unlocked') {
         // Answer first: the worker sends this while it holds its queue, and the ask needs that queue.
         respond({ ok: true });
-        return void resumeNow();
+        const rule = retryRule;
+        retryRule = undefined;
+        return void (rule ? rule() : resumeNow());
       }
       if (message?.action === 'chat-check') {
         const current = surface(destination(location.href));

@@ -40,10 +40,12 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
       ? view.language === 'de' ? 'Du kannst die Datei auch hierher ziehen.' : 'You can also drop the file here.'
       : undefined);
     const finish = element('div', '', 'stack');
+    // Once the file is in, the footer keeps one Done, as a finished sheet does (blueprint 15).
+    const finished = () => shell.querySelector('.sheet-actions')?.replaceChildren(button(view.language === 'de' ? 'Fertig' : 'Done', () => shell.close(), true));
     const refresh = () => {
       const steps = exportSteps(site(), view);
       instructions.replaceChildren(...(guided ? steps.slice(0, 1) : steps));
-      if (guided) instructions.append(button(view.language === 'de' ? 'Export-Einstellungen öffnen' : 'Open export settings',
+      if (guided) instructions.append(button(view.language === 'de' ? 'Export-Einstellungen öffnen' : 'Open Export Settings',
         async () => {
           const result = await ownerMessage({ action: 'tour-official', site: site(), language: view.language });
           if (result.state === 'opened') {
@@ -75,6 +77,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
             if (!shell.open || !shell.isConnected) return { state: 'cancelled' };
             form.hidden = true;
             file.clear();
+            finished();
             await showGuidedReview(view, finish, providers[parsed.site].name, parsed.facts.map(item => item.content), {
               groups: parsed.facts.map(item => item.group),
               saved() { if (guided) void ownerMessage({ action: 'tour-export-dismiss', site: parsed.site }); },
@@ -119,6 +122,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
       });
       confirmation.append(notice);
       form.hidden = true;
+      finished();
       finish.append(confirmation, review, memoryGuide(site(), 'unknown', true, view.language, desktop
         ? async () => { view.report(await ownerMessage({ action: 'memory-settings', site: site() })); } : undefined));
       notice.focus();
@@ -126,9 +130,9 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
       shell.addEventListener('close', () => void view.reload(), { once: true });
     });
     const form = element('div', '', 'stack');
-    form.append(field(copy.from, provider), instructions, element('p', copy.exportLocal), file.root, actions(importFile));
-    return [form, output, finish];
-  }, copy.close);
+    form.append(field(copy.from, provider), instructions, element('p', copy.exportLocal), file.root);
+    return { body: [form, output, finish], primary: importFile };
+  }, copy.cancel);
 }
 
 type ReviewDetail = { id: string; content: string; kind: Kind; exportSource?: 'memory' | 'chat' };

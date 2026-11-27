@@ -27,7 +27,7 @@ export async function askQuestions(view: OwnerView, onlyGaps = false) {
   if (!contents || !view.stage.isConnected) return;
   const plan = questionPlan(contents, language, navigator.language);
   if (onlyGaps && !plan.pages.length) return;
-  dialog(view, t('Make answers feel more like you', 'Mach die Antworten persönlicher'), shell => {
+  dialog(view, t('Make Answers Feel More Like You', 'Mach die Antworten persönlicher'), shell => {
     const stage = element('div', '', 'stack');
     const footer = actions();
     if (!plan.pages.length) return [element('p', t('Your bleib already has these preferences.', 'Diese Vorlieben sind schon in deinem bleib.'))];

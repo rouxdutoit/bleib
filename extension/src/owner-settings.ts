@@ -15,7 +15,7 @@ import { button, element, link } from './ui/elements';
 import { memorySettingsUrl, memorySteps } from './memory-guide';
 import { dialog, doneAction, kindLabel, type OwnerView } from './owner-controls';
 import { alert, input, switchField } from './ui/forms';
-import { chevron, formGroup, groupFooter, listRows, placeholderGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { chevron, formGroup, groupFooter, listRows, navigationRow, placeholderGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { formatDateTime } from './memory-library-copy';
 import { deleteEverything } from './owner-memories';
 import { ais } from './owner-sharing';
@@ -23,13 +23,14 @@ import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { providers, sites } from './providers';
 import { siteAccessView } from './site-access-view';
 import { setSmarterSuggestions, smarterSuggestions } from './model-host';
+import { settingsPanes, type SettingsPane } from './bleib-places';
 
-const panes = ['suggestions', 'backup', 'export', 'providerMemory', 'unlockMethods', 'chatAccess', 'defaults', 'ais'] as const;
-export type SettingsPane = typeof panes[number];
+export type { SettingsPane };
+
 type Navigation = { pane?: SettingsPane; open(pane: SettingsPane): void | Promise<void> };
 
 export function settingsPane(value: string | undefined): SettingsPane | undefined {
-  return panes.find(pane => pane === value);
+  return settingsPanes.find(pane => pane === value);
 }
 
 function labels(view: OwnerView) {
@@ -46,8 +47,8 @@ export function settingsTitle(view: OwnerView, pane?: SettingsPane) {
   return pane ? labels(view)[pane] : view.copy.settings;
 }
 
-function detailRow(title: string, pane: SettingsPane, open: Navigation['open']) {
-  const row = rowContent(button('', () => open(pane)), ownerSymbol(pane), textPair(title), chevron());
+function detailRow(title: string, pane: SettingsPane, open: Navigation['open'], value?: string) {
+  const row = navigationRow(textPair(title), ownerSymbol(pane), () => open(pane), value);
   row.dataset.settingsLink = pane;
   return row;
 }
@@ -62,7 +63,7 @@ function recoveryControl(view: OwnerView, label: string, vault?: VaultStatus) {
         const result = await proof.run({ action: 'vault-recovery-kit' });
         return result.state === 'owner_ok' ? saveKit(result.value as { kit: string; ticket: string }) : result;
       }, output, () => { shell.addEventListener('close', () => void view.reload(), { once: true }); });
-      return [...proof.controls, action, output];
+      return { body: [...proof.controls, output], primary: action };
     });
   });
 }
@@ -77,7 +78,7 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
     'Open bleib in a new browser profile, choose Other Options, then Restore Your bleib. Have your encrypted backup and recovery kit ready.',
     'Öffne bleib in einem neuen Browserprofil, wähle „Weitere Optionen“ und dann „Dein bleib wiederherstellen“. Halte deine verschlüsselte Sicherung und dein Wiederherstellungspaket bereit.');
   const restoreControl = button(restore, () => {
-    dialog(view, copy.restore, () => [element('p', restoreHint)]);
+    dialog(view, copy.restore, () => [element('p', restoreHint)], words(language, 'Done', 'Fertig'));
   });
   const automatic = vault ? automaticBackupControl(view, vault) : [];
   const last = vault?.backupAt ? formatDateTime(vault.backupAt, language) : undefined;
@@ -244,12 +245,14 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
   }
   const defaults = await sharingDefaults(view);
   if (!form.isConnected) return;
-  const row = (key: SettingsPane) => detailRow(names[key], key, navigation.open);
+  const row = (key: SettingsPane, value?: string) => detailRow(names[key], key, navigation.open, value);
+  // The row says how your bleib opens today, as Touch ID & Password shows what is set up.
+  const method = vault?.passkey ? 'Passkey' : vault?.passphrase ? copy.passphrase : undefined;
   const general = element('div', '', 'group-rows');
   general.append(rowContent(element('div', '', 'setting-choice'), ownerSymbol('language'), textPair(copy.language), languagePicker),
     row('suggestions'), row('ais'));
   const files = element('div', '', 'group-rows');
-  files.append(row('backup'), row('export'), ...(!desktop && vault ? [row('unlockMethods')] : []));
+  files.append(row('backup'), row('export'), ...(!desktop && vault ? [row('unlockMethods', method)] : []));
   const privacy = element('div', '', 'group-rows');
   const erase = rowContent(button('', () => deleteEverything(view, vault)), ownerSymbol('delete'), textPair(copy.deleteButton));
   erase.classList.add('destructive');
@@ -257,6 +260,7 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
   privacy.append(row('chatAccess'), row('providerMemory'), ...(defaults.some(item => item.active) ? [row('defaults')] : []));
   const eraseGroup = element('div', '', 'group-rows');
   eraseGroup.append(erase);
+  // Delete Everything stands alone in its own group, in red, with no heading (System Settings' Erase).
   form.append(rowList(words(language, 'General', 'Allgemein'), general), rowList(copy.data, files), rowList(copy.privacySettings, privacy),
-    rowList(words(language, 'Delete', 'Löschen'), eraseGroup));
+    rowList('', eraseGroup));
 }

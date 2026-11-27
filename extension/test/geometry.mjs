@@ -36,10 +36,20 @@ export function geometryIssues(root = document) {
     return rect;
   };
   const centre = (a, b) => (a + b) / 2;
+  const resolve = (node, property, value) => {
+    const probe = document.createElement('span');
+    probe.style.cssText = `position:absolute;visibility:hidden;${property}:${value}`;
+    node.append(probe);
+    const result = getComputedStyle(probe)[property === 'background-color' ? 'backgroundColor' : property === 'color' ? 'color' : 'width'];
+    probe.remove();
+    return result;
+  };
+  const edges = style => ['Top', 'Right', 'Bottom', 'Left'].some(side => px(style[`border${side}Width`]) > 0 && style[`border${side}Style`] !== 'none');
 
   // Controls: symmetric padding, label or symbol centred in the control.
   const controls = all('button, .action, .pill, .chip, .menu-trigger, .segmented .filter-pill span, .nav-item').filter(live)
-    .filter(node => !node.matches('.owner-cell, .memory-choice, .menu-item, .category-pill, .notice-x, .composer-send, .split-back'));
+    // Sidebar rows lead with their symbol: a child row is indented, a parent row keeps room for its disclosure chevron.
+    .filter(node => !node.matches('.owner-cell, .memory-choice, .menu-item, .category-pill, .notice-x, .composer-send, .split-back, .pop-up-face, .sidebar-section .nav-item'));
   for (const control of controls) {
     const style = getComputedStyle(control);
     // Pills and pop-ups balance their ink optically, which the inset checks below measure instead.
@@ -80,6 +90,41 @@ export function geometryIssues(root = document) {
     }
   }
 
+  // Pop-up buttons (macOS 27): a menu pop-up or a select. The title and chevron.up.chevron.down (never a ▼) sit on the
+  // control's centre line to ±0.5 px, the chevrons' ink sits as far from the trailing edge as the title from the leading
+  // one, and the control is the quiet fill with no edge. A pull-down keeps its single down chevron.
+  for (const control of all('.menu-trigger.form-popup, select').filter(live)) {
+    const outer = box(control);
+    const select = control.matches('select');
+    const face = select ? control.querySelector(':scope > .pop-up-face') : control;
+    const glyphs = face && live(face) ? [...face.querySelectorAll('svg')].filter(live) : [];
+    const pull = !select && !control.matches('.pop-up');
+    if (select && CSS.supports('appearance', 'base-select') && getComputedStyle(control, '::picker-icon').display !== 'none')
+      issues.push(`${name(control)}: the pop-up select draws the browser's ▼`);
+    if (!face || !live(face)) continue;
+    if (glyphs.length !== 1 || glyphs[0].matches('.pop-up-chevrons') === pull) {
+      issues.push(`${name(control)}: a ${pull ? 'pull-down needs one down chevron' : 'pop-up needs chevron.up.chevron.down'}`);
+      continue;
+    }
+    const style = getComputedStyle(control);
+    if (edges(style) || style.boxShadow !== 'none') issues.push(`${name(control)}: the pop-up draws an edge`);
+    const fills = ['var(--fill)', 'var(--fill-hover)', 'var(--fill-pressed)'].map(value => resolve(control.parentElement, 'background-color', value));
+    if (!fills.includes(style.backgroundColor)) issues.push(`${name(control)}: the pop-up is not on the quiet fill`);
+    const title = textBox(select ? control.querySelector('selectedcontent') ?? face : face);
+    const ink = box(glyphs[0].querySelector('path'));
+    if (!title) continue;
+    for (const [part, rect] of pull ? [['title', title]] : [['title', title], ['chevron', ink]]) {
+      const dy = centre(rect.top, rect.bottom) - centre(outer.top, outer.bottom);
+      if (Math.abs(dy) > tolerance) issues.push(`${name(control)}: the pop-up ${part} is ${dy.toFixed(2)} px off the vertical centre`);
+    }
+    // A pull-down's chevron sits on the title's x-height; the checks on every control above measure it.
+    if (pull) continue;
+    const rtl = style.direction === 'rtl';
+    const lead = rtl ? outer.right - title.right : title.left - outer.left;
+    const trail = rtl ? ink.left - outer.left : outer.right - ink.right;
+    if (Math.abs(lead - trail) > tolerance) issues.push(`${name(control)}: pop-up title inset ${lead.toFixed(2)} px against chevron inset ${trail.toFixed(2)} px`);
+  }
+
   // Every × on a card, ask or tip (the site's 18 px circle): a geometric cross whose ink is centred in its circle, and a
   // circle centred on its pill's text line and in the pill. Ink is the path's box; the cross is symmetric about it.
   for (const close of all('.notice-x').filter(live)) {
@@ -104,9 +149,40 @@ export function geometryIssues(root = document) {
     if (Math.abs(middle - centre(outer.top, outer.bottom)) > tolerance) issues.push(`${name(close)}: the × is ${(middle - centre(outer.top, outer.bottom)).toFixed(2)} px off its pill's centre`);
     if (line && Math.abs(middle - centre(line.top, line.bottom)) > tolerance) issues.push(`${name(close)}: the × is ${(middle - centre(line.top, line.bottom)).toFixed(2)} px off its pill's text line`);
     // The × sits in the pill's rounded end: as far from the end as from the top and bottom.
-    const end = outer.right - circle.right;
+    const end = getComputedStyle(pill).direction === 'rtl' ? circle.left - outer.left : outer.right - circle.right;
     const top = circle.top - outer.top;
     if (Math.abs(end - top) > tolerance) issues.push(`${name(close)}: the × is ${end.toFixed(2)} px from the pill's end but ${top.toFixed(2)} px from its top`);
+  }
+
+  // TipKit's TipView: symmetric insets, the symbol and × on the title's first line, the message straight under the
+  // title, and plain-weight actions after a hairline.
+  for (const tip of all('.guidance-tip').filter(live)) {
+    const style = getComputedStyle(tip);
+    const insets = [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(px);
+    if (Math.max(...insets) - Math.min(...insets) > tolerance) issues.push(`${name(tip)}: tip insets ${insets.join(' / ')} are not symmetric`);
+    const title = tip.querySelector(':scope > h2');
+    const message = tip.querySelector(':scope > p');
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    const first = range.getClientRects()[0];
+    const titleBox = box(title);
+    const lineHeight = px(getComputedStyle(title).lineHeight);
+    const line = { top: titleBox.top, bottom: titleBox.top + lineHeight };
+    if (!first) continue;
+    for (const part of [tip.querySelector(':scope > .symbol'), tip.querySelector(':scope > .tip-dismiss')].filter(Boolean)) {
+      const offset = centre(box(part).top, box(part).bottom) - centre(line.top, line.bottom);
+      if (Math.abs(offset) > tolerance) issues.push(`${name(tip)}: ${part.matches('.symbol') ? 'the symbol' : 'the ×'} is ${offset.toFixed(2)} px off the title's first line`);
+    }
+    if (message && Math.abs(box(message).top - titleBox.bottom) > tolerance) issues.push(`${name(tip)}: the message is ${(box(message).top - titleBox.bottom).toFixed(2)} px below the title`);
+    const row = tip.querySelector(':scope > .tip-actions');
+    if (row) {
+      if (px(getComputedStyle(row).borderTopWidth) <= 0) issues.push(`${name(tip)}: the actions have no hairline above them`);
+      for (const action of row.querySelectorAll('button')) {
+        if (getComputedStyle(action).fontWeight !== '400') issues.push(`${name(action)}: a tip action is not plain weight`);
+      }
+      const bottom = textBox(row);
+      if (bottom && Math.abs(box(tip).bottom - px(style.paddingBottom) - bottom.bottom) > 2) issues.push(`${name(tip)}: the actions do not end at the tip's inset`);
+    }
   }
 
   // Rows and toolbars: controls side by side share one height, one centre line and one type size.
@@ -197,6 +273,45 @@ export function geometryIssues(root = document) {
   // macOS 27 hides menu item icons: commands are text-led, and only a check or a key equivalent sits beside a label.
   for (const item of all('[role=menu] :is([role=menuitem], [role=menuitemradio])').filter(live)) {
     if (item.querySelector('svg, img')) issues.push(`${name(item)}: a menu command shows a symbol`);
+  }
+  // Toolbar search (macOS 27) and counted pills: a fill and no edge, no ring but the keyboard's, the glyph centred.
+  const ringed = node => {
+    const style = getComputedStyle(node);
+    return style.outlineStyle !== 'none' && px(style.outlineWidth) > 0;
+  };
+  for (const field of all('.search-field > input').filter(live)) {
+    const style = getComputedStyle(field);
+    const rect = box(field);
+    if (edges(style) || style.boxShadow !== 'none') issues.push(`${name(field)}: the search field draws an edge`);
+    if (style.backgroundColor !== resolve(field.parentElement, 'background-color', 'var(--fill)')) issues.push(`${name(field)}: the search field is not on the quiet fill`);
+    if (px(style.borderTopLeftRadius) < rect.height / 2 - tolerance) issues.push(`${name(field)}: the search field is not a capsule`);
+    if (Math.abs(rect.height - px(resolve(field.parentElement, 'width', 'var(--control-height)'))) > tolerance)
+      issues.push(`${name(field)}: the search field is ${rect.height} px tall, not the regular control height`);
+    if (ringed(field) && (!field.matches(':focus-visible, [data-state=focus]') || field.hasAttribute('data-initial-focus')))
+      issues.push(`${name(field)}: the search field shows a ring without typing`);
+    const glyph = field.parentElement.querySelector(':scope > .owner-icon');
+    if (glyph && live(glyph)) {
+      const dy = centre(box(glyph).top, box(glyph).bottom) - centre(rect.top, rect.bottom);
+      if (Math.abs(dy) > tolerance) issues.push(`${name(field)}: the magnifier is ${dy.toFixed(2)} px off the field's centre`);
+      if (getComputedStyle(glyph).color !== resolve(field.parentElement, 'color', 'var(--label-2)')) issues.push(`${name(field)}: the magnifier is not secondary ink`);
+    }
+  }
+  for (const control of all('.category-pill').filter(live)) {
+    const pill = control.querySelector(':scope > .pill');
+    if (!pill) continue;
+    const style = getComputedStyle(control);
+    const look = getComputedStyle(pill);
+    if (!/^(?:transparent|rgba\(0, 0, 0, 0\))$/u.test(style.backgroundColor) || style.boxShadow !== 'none' || edges(style) || ringed(control))
+      issues.push(`${name(control)}: the pill's target draws around the pill`);
+    if (edges(look) || look.boxShadow !== 'none') issues.push(`${name(control)}: the pill draws an edge or ring`);
+    if (ringed(pill) && !control.matches('[data-state=focus]') && !(control.matches(':focus-visible') && window.bleibKeyboardUsed)) issues.push(`${name(control)}: the pill shows a focus ring without keyboard use`);
+    const selected = control.getAttribute('aria-pressed') === 'true';
+    const fills = (selected ? ['var(--selection-fill)', 'var(--selection-fill-hover)', 'var(--selection-fill-pressed)'] : ['var(--fill)', 'var(--fill-hover)', 'var(--fill-pressed)'])
+      .map(value => resolve(control, 'background-color', value));
+    if (!fills.includes(look.backgroundColor)) issues.push(`${name(control)}: the ${selected ? 'selected' : 'unselected'} pill fill is ${look.backgroundColor}`);
+    if (selected && look.color !== resolve(control, 'color', 'var(--selection-ink)')) issues.push(`${name(control)}: the selected pill text is ${look.color}`);
+    const dy = centre(box(pill).top, box(pill).bottom) - centre(box(control).top, box(control).bottom);
+    if (Math.abs(dy) > tolerance) issues.push(`${name(control)}: the pill is ${dy.toFixed(2)} px off its target's centre`);
   }
   return issues;
 }

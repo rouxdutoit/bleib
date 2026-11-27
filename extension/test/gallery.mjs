@@ -7,13 +7,17 @@ import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 import { checkDesktopDesign, checkStyleOwnership, reviewSizes } from './design-check.mjs';
 import { checkTokenDocs } from './design-tokens.mjs';
+import { checkDesignRules } from './design-rules.mjs';
 import { crossInkIssues } from './cross-ink.mjs';
 import { geometryIssues } from './geometry.mjs';
+import { checkSidebar } from './sidebar.mjs';
+import { checkSheets } from './sheets.mjs';
 
 const extension = fileURLToPath(new URL('..', import.meta.url));
 const artifacts = process.env.BLEIB_ARTIFACTS ?? resolve(extension, 'test/artifacts/phase07/ak/after/gallery');
 await checkStyleOwnership();
 await checkTokenDocs();
+await checkDesignRules();
 execFileSync(process.execPath, ['build.mjs'], { cwd: extension, env: { ...process.env, BLEIB_UI_GALLERY: '1' } });
 for (const target of ['chrome', 'firefox']) {
   await assert.rejects(access(resolve(extension, 'dist', target, 'ui-gallery.html')), { code: 'ENOENT' });
@@ -30,7 +34,7 @@ const axe = async page => {
 };
 try {
   for (const language of ['en', 'de']) for (const colorScheme of ['light', 'dark']) for (const [width, height] of reviewSizes) {
-    const context = await browser.newContext({ colorScheme, viewport: { width, height }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ colorScheme, viewport: { width, height }, reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] });
     const page = await context.newPage();
     await page.goto(pathToFileURL(resolve(extension, 'dist/ui-dev/ui-gallery.html')) + '?language=' + language);
     await page.locator('.gallery-title').waitFor();
@@ -41,8 +45,23 @@ try {
     if (width !== 360) {
       await checkDesktopDesign(page, 'gallery ' + language + ' ' + width);
       checks++;
+      // The components sheet measures itself: every reading equals the token it names.
+      await page.waitForFunction(() => document.querySelectorAll('.gallery-measure[data-match]').length >= 100);
+      assert.deepEqual(await page.locator('.gallery-measure[data-match=false]').allTextContents(), [], 'measured sizes match their tokens');
     }
     if (language === 'en' && colorScheme === 'light' && width === 1280) {
+      // Light and dark come from design.css's own blocks: the dark palette shows the dark tokens on a light page,
+      // and choosing Dark themes the whole sheet, which still passes the computed-value check.
+      assert.equal(await page.locator('.gallery-theme[data-appearance=dark] .gallery-chip').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(10, 10, 10)');
+      await page.locator('.gallery-appearance').getByRole('radio', { name: 'Dark', exact: true }).check();
+      assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(10, 10, 10)');
+      await checkDesktopDesign(page, 'gallery forced dark');
+      await page.screenshot({ path: file.replace(/\.png$/u, '-forced-dark.png'), fullPage: true });
+      await page.locator('.gallery-appearance').getByRole('radio', { name: 'System', exact: true }).check();
+      assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(246, 231, 154)');
+      const oneOff = await page.addStyleTag({ content: '#states .gallery-state > .primary[data-state=hover] { background-color: rgb(1, 2, 3); }' });
+      await assert.rejects(checkDesktopDesign(page, 'one-off state colour'), /one-off state colour/u);
+      await oneOff.evaluate(node => node.remove());
       const mutation = await page.addStyleTag({ content: '#buttons .primary { font-size: 19px; padding-left: 7px; background: red; }' });
       await assert.rejects(checkDesktopDesign(page, 'intentional fixture drift'), /intentional fixture drift/u);
       await mutation.evaluate(node => node.remove());
@@ -55,7 +74,7 @@ try {
       const backing = await page.addStyleTag({ content: '.owner .row-symbol { background: var(--bleib); }' });
       await assert.rejects(checkDesktopDesign(page, 'symbol backing fixture'), /symbol has a backing shape/u);
       await backing.evaluate(node => node.remove());
-      const subtitle = page.locator('.grouped-list .cell-copy .secondary');
+      const subtitle = page.locator('#display .grouped-list .cell-copy .secondary');
       const subtitleText = await subtitle.textContent();
       await subtitle.evaluate(node => {
         const heading = node.closest('.grouped-list').querySelector('.group-heading');
@@ -69,11 +88,12 @@ try {
       const oversize = await page.addStyleTag({ content: '#split-example .split-view { --memory-list-width: 400px; }' });
       await assert.rejects(checkDesktopDesign(page, 'oversize memory pane'), /requires a 320–380 px list/u);
       await oversize.evaluate(node => node.remove());
-      const icon = page.getByRole('button', { name: 'Edit answer', exact: true });
+      const icon = await page.getByRole('button', { name: 'Edit answer', exact: true }).elementHandle();
       await icon.evaluate(control => control.removeAttribute('aria-label'));
       await assert.rejects(checkDesktopDesign(page, 'unnamed icon fixture'), /icon button needs an accessible name/u);
-      await page.locator('#display [data-ui=icon-button]').first().evaluate(control => control.setAttribute('aria-label', 'Edit answer'));
+      await icon.evaluate(control => control.setAttribute('aria-label', 'Edit answer'));
       const primary = page.locator('#buttons .primary').first();
+      await primary.scrollIntoViewIfNeeded();
       const before = await primary.boundingBox();
       const checkHover = () => primary.evaluate(node => {
         const original = node.style.backgroundColor;
@@ -89,12 +109,30 @@ try {
       assert.equal(await primary.evaluate(node => getComputedStyle(node).opacity), '0.8');
       assert.deepEqual(await primary.boundingBox(), before);
       await page.mouse.up();
+      // bleib.dev's command pill: an icon-only Copy whose glyph becomes the yellow tick, then comes back.
+      const copy = page.getByRole('button', { name: 'Copy', exact: true });
+      assert.equal(await copy.getAttribute('title'), 'Copy');
+      assert.equal((await copy.boundingBox()).height, 32);
+      await copy.click();
+      const copied = page.locator('.copy-command.done');
+      const outcome = await Promise.race([copied.waitFor().then(() => 'copied'),
+        page.getByText('Couldn’t copy the command.', { exact: true }).waitFor().then(() => 'failed')]);
+      assert.equal(outcome, 'copied');
+      assert.equal(await page.locator('.copy-announce').textContent(), 'Copied');
+      assert.equal(await copied.evaluate(node => getComputedStyle(node.querySelector('.copy-tick')).opacity), '1');
+      await copied.waitFor({ state: 'detached', timeout: 3000 });
+      assert.equal(await page.locator('.copy-announce').textContent(), '');
+      // The sidebar's disclosure chevron shows while the pointer is over its section: a 24 px accessory, measured as such.
+      await page.locator('#sidebar .sidebar-section').first().hover();
+      await page.locator('#sidebar .sidebar-disclosure').first().waitFor({ state: 'visible' });
+      await checkDesktopDesign(page, 'sidebar disclosure on hover');
+      await page.mouse.move(0, 0);
       await page.emulateMedia({ contrast: 'more' });
       const material = page.locator('.notification');
       assert.equal(await material.evaluate(node => getComputedStyle(node).backdropFilter), 'none');
       await page.emulateMedia({ contrast: 'no-preference' });
     }
-    const menu = page.locator('.menu-trigger:not(.more-menu, .add-menu)');
+    const menu = page.locator('#menus .menu-trigger:not(.more-menu, .add-menu)');
     await menu.click();
     await page.getByRole('menu').waitFor();
     assert.equal(await page.getByRole('menu').evaluate(panel => [...panel.querySelectorAll('button')].some(item =>
@@ -127,6 +165,8 @@ try {
     await page.keyboard.press('Escape');
     await page.locator('#dialogs button').first().press('Enter');
     await page.getByRole('dialog').waitFor();
+    if (width !== 360) await page.waitForFunction(() => [...document.querySelectorAll('#dialogs .gallery-measure')]
+      .some(node => node.dataset.token === '--sheet-width' && node.dataset.match === 'true'));
     if (width !== 360) {
       await checkDesktopDesign(page, 'gallery sheet');
       checks++;
@@ -135,7 +175,7 @@ try {
     await page.screenshot({ path: file.replace(/\.png$/u, '-sheet.png'), fullPage: true });
     await page.keyboard.press('Escape');
     await page.locator('#dialogs button').nth(1).press('Enter');
-    await page.getByRole('dialog').waitFor();
+    await page.getByRole('alertdialog').waitFor();
     if (width !== 360) {
       await checkDesktopDesign(page, 'gallery destructive alert');
       checks++;
@@ -143,7 +183,7 @@ try {
     await axe(page);
     await page.screenshot({ path: file.replace(/\.png$/u, '-alert.png'), fullPage: true });
     await page.keyboard.press('Escape');
-    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    await page.getByRole('alertdialog').waitFor({ state: 'hidden' });
     const toggle = page.getByRole('switch').first();
     assert.equal(await toggle.isChecked(), true);
     await toggle.press('Space');
@@ -206,13 +246,42 @@ try {
     await page.locator('.tip-popover:popover-open .tip-dismiss').waitFor();
     const where = `${colorScheme} ${deviceScaleFactor}× `;
     const { issues, measured } = await crossInkIssues(page, '.notice-x', where);
-    const placed = (await page.evaluate(`(${geometryIssues.toString()})()`)).filter(issue => issue.includes('×')).map(issue => where + issue);
+    const measuredIssues = () => page.evaluate(`(${geometryIssues.toString()})()`);
+    const placed = (await measuredIssues()).filter(issue => issue.includes('×')).map(issue => where + issue);
     assert.deepEqual([...issues, ...placed], [], 'Every × is centred in its circle');
+    // Toolbar search and counted pills: the fill and no edge, light and dark, at 1× and 2× (founder: no border, no grey ring).
+    const toolbarIssue = issue => /search field|magnifier|pill/u.test(issue);
+    assert.deepEqual((await measuredIssues()).filter(toolbarIssue), [], where + 'toolbar search and pills');
+    if (colorScheme === 'light' && deviceScaleFactor === 1) {
+      const drift = await page.addStyleTag({ content: '.search-field input { border: 1px solid gray; } .category-pill[aria-pressed=true] .pill { box-shadow: inset 0 0 0 1px gray; } .category-pill:hover { background: gray; }' });
+      await page.locator('#pills .category-pill[aria-pressed=true]').first().hover();
+      const found = (await measuredIssues()).filter(toolbarIssue);
+      assert.ok(found.some(issue => issue.includes('search field draws an edge')) && found.some(issue => issue.includes('pill draws an edge')) &&
+        found.some(issue => issue.includes('target draws around the pill')), 'the toolbar check catches an edge and a ring');
+      await drift.evaluate(node => node.remove());
+      await page.mouse.move(0, 0);
+    }
+    // Every pop-up, a select or a menu pop-up in each state, left to right and right to left: the title and the macOS
+    // up/down chevrons centred, equal insets, the quiet fill and no edge; a pull-down keeps its one down chevron.
+    const popUpIssue = issue => /pop-up|pull-down/u.test(issue);
+    assert.deepEqual((await measuredIssues()).filter(popUpIssue), [], where + 'pop-up buttons');
+    assert.ok(await page.locator('select:has(> .pop-up-face)').count() >= 8 && await page.locator('.menu-trigger.pop-up').count() >= 6);
+    if (colorScheme === 'light' && deviceScaleFactor === 1) {
+      const drift = await page.addStyleTag({ content: '.pop-up-chevrons { translate: 0 1px; } select { border: 1px solid gray; } select::picker-icon { display: block !important; }' });
+      const found = (await measuredIssues()).filter(popUpIssue);
+      assert.ok(found.some(issue => issue.includes('pop-up chevron is')) && found.some(issue => issue.includes('pop-up draws an edge')) &&
+        found.some(issue => issue.includes('browser\'s ▼')), 'the pop-up check catches a low chevron, an edge and the ▼');
+      await drift.evaluate(node => node.remove());
+    }
     assert.ok(measured >= 4, `measured ${measured} × circles`);
     crosses += measured;
     await context.close();
   }
   console.log(`Measured ${crosses} × circles in pixels at 1× and 2×.`);
+  await checkSidebar(browser, pathToFileURL(resolve(extension, 'dist/ui-dev/ui-gallery.html')).href);
+  console.log('The sidebar lists the categories with counts, one Tab stop, arrow keys and a folding section; the narrow pop-up lists them too.');
+  await checkSheets(browser, pathToFileURL(resolve(extension, 'dist/ui-dev/ui-gallery.html')).href);
+  console.log('Sheets and alerts: window inert, footer order, Tab kept inside, Return confirms, Escape cancels, focus returned.');
 } finally {
   await browser.close();
 }

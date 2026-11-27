@@ -111,9 +111,9 @@ function approvalDialog(view: OwnerView, item: Approval, vault?: VaultStatus) {
     return { body: [reason, description([[copy.where, destinationLabel(view, item.destination)]]),
       element('h3', copy.shareDetails), preview, badge, details, ...(proof?.controls ?? []), output], primary: allow, cancel: deny };
   }, copy.close);
-  shell.classList.add('sharing-dialog', 'alert-panel');
+  shell.classList.add('sharing-dialog', 'alert-panel', 'alert-wide');
   shell.classList.toggle('sharing-proof', isPrivate);
-  shell.querySelector('.card')?.prepend(approvalTile(item));
+  shell.querySelector('.sheet-header')?.prepend(approvalTile(item));
   shell.setAttribute('role', 'alertdialog');
   shell.addEventListener('close', () => {
     if (location.hash.startsWith('#approvals/')) history.replaceState(null, '', '#approvals');

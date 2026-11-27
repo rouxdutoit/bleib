@@ -29,7 +29,7 @@ export function exportButton(view: OwnerView, file: FileAction, title: string, d
       const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
       const output = alert();
       const save = doneAction(view, title, done, () => downloadFile(file, view.language, proof.run), output);
-      return [...proof.controls, actions(save), output];
+      return { body: [...proof.controls, output], primary: save };
     });
   }, !trigger);
 }
@@ -127,7 +127,7 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
   const filters = element('div', '', 'receipt-filters');
   const queue = reviewQueue(t('Receipts', 'Belege'), t('Receipt details', 'Details zum Beleg'), t('Back to receipts', 'Zurück zu den Belegen'), copy.receiptEmpty);
   queue.root.classList.add('activity-inspector');
-  const search = searchField(t('Search memories', 'Erinnerungen suchen'), 120, t('Clear search', 'Suche leeren'));
+  const search = searchField(t('Search memories', 'Erinnerungen suchen'), 120, t('Clear Search', 'Suche leeren'));
   const more = button(copy.more, () => refresh(true));
   const switchers = element('div', '', 'activity-switchers');
   filters.append(scope, switchers);
@@ -162,12 +162,12 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
       { label: copy.anyAI, checked: !agent, run: () => { agent = undefined; return refresh(); } },
       ...(sources.value as [string, string][]).map(([id, name]) => ({ label: name, checked: id === agent,
         run: () => { agent = id; return refresh(); } })),
-    ], copy.who + ' · ' + (selected ?? copy.anyAI), 'form');
+    ], copy.who + ' · ' + (selected ?? copy.anyAI), 'popup');
     const byKind = menuButton(kind ? kindLabel(view, kind) : copy.anyKind, [
       { label: copy.anyKind, checked: !kind, run: () => { kind = undefined; return refresh(); } },
       ...kinds.map(value => ({ label: kindLabel(view, value), checked: kind === value,
         run: () => { kind = value; return refresh(); } })),
-    ], copy.kind + ' · ' + (kind ? kindLabel(view, kind) : copy.anyKind), 'form');
+    ], copy.kind + ' · ' + (kind ? kindLabel(view, kind) : copy.anyKind), 'popup');
     switchers.replaceChildren(byAI.root, byKind.root);
   }
 

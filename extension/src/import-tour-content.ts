@@ -125,7 +125,9 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
           document.querySelector('[data-testid="temporary-chat-button"][aria-pressed="true"], [aria-label="Temporary chat"][aria-pressed="true"], [aria-label="Incognito chat"][aria-pressed="true"]')) {
         if (previousState === 'normal') return;
         previousState = 'normal';
-        card(t('Open a regular new chat to continue.', 'Öffne einen neuen normalen Chat, um fortzufahren.'));
+        // One click opens the regular new chat the import needs, instead of saying where to find it.
+        card(t('The import continues in a regular new chat.', 'Der Import geht in einem neuen normalen Chat weiter.'),
+          actions(button(t('New Chat', 'Neuer Chat'), () => { location.assign(providers[site].origin + providers[site].chat); }, true)));
         return;
       }
       const example = current.stage === 'example';

@@ -13,7 +13,7 @@ const states = {
   'Import picker': ['/owner.html#bring', 'empty'], 'Import review': ['/owner.html#import-reply', 'empty', 'review'],
   'Preferences': ['/owner.html#next-ai', 'empty'], 'Popup': ['/popup.html', 'ready'],
   'Popup setup': ['/popup.html', 'new'], 'Popup access': ['/popup.html', 'consent'],
-  'Exact preview': ['/fill.html', 'ready'],
+  'Exact preview': ['/fill.html', 'ready'], 'Component gallery': ['/ui-gallery.html', 'ready'],
 };
 for (const [site, path] of Object.entries({ ChatGPT: '/chatgpt/', Claude: '/claude/new', Gemini: '/gemini/app' })) {
   states[site + ' Use from bleib'] = [path, 'ready', 'focus'];
@@ -40,9 +40,18 @@ function render() {
   globalThis.bleibPreviewState = { phase: state, mode, locale: form.locale.value, theme: form.theme.value };
   frame.width = form.width.value;
   frame.height = frame.width === '1440' ? 900 : 800;
+  // The toolbar popup is a popover, so it is judged at its real size: --popup-width by --popup-max-height.
+  if (route.startsWith('/popup.html')) {
+    const root = getComputedStyle(document.documentElement);
+    const rem = parseFloat(root.fontSize);
+    frame.width = String(parseFloat(root.getPropertyValue('--popup-width')) * rem);
+    frame.height = String(parseFloat(root.getPropertyValue('--popup-max-height')) * rem);
+  }
   frame.style.colorScheme = form.theme.value;
   const replacement = frame.cloneNode(false);
-  replacement.src = new URL(route, location.origin).href;
+  const target = new URL(route, location.origin);
+  if (target.pathname === '/ui-gallery.html' && form.locale.value === 'de-DE') target.searchParams.set('language', 'de');
+  replacement.src = target.href;
   replacement.addEventListener('load', () => replacement.contentWindow.bleibPreviewEnter?.(), { once: true });
   frame.replaceWith(replacement);
   frame = replacement;
