@@ -15,6 +15,12 @@ Use the reduced owner shell with no unlocked navigation. Use `--page` outside an
 | Recovery kit | 448 px proof sheet. Title “Open with recovery kit” at 22/26 700, explanation 13/16, 16 px gap, existing file picker with the 36 px “Choose Recovery Kit…” and 12/15 selected file name below, then inline validation. Footer is Cancel then Unlock, unlocked only with a valid selected file. Use browser file selection and never echo the file body. |
 | Native companion | Show one Unlock capsule and call the platform’s native verification. For lost storage, route into Setup → Restore with the explanatory sentence and no empty authentication panel. |
 
+## Locking
+
+Lock is in four places, all one command (founder decision 14): the window toolbar's trailing Lock ([blueprint 01](01-owner-window.md)), the popup header's trailing Lock ([blueprint 09](09-toolbar-popup.md)), **Lock bleib** in the toolbar icon's own menu (`chrome.contextMenus`, `contexts: ['action']`, greyed out while locked), and the browser command Alt+Shift+L (⌥⇧L on a Mac), which works from any tab and which the person can change at the browser's shortcut page. Tooltips read “Lock bleib  {key}” with the key the browser reports. Any lock shows this screen at once in an open bleib window.
+
+bleib also locks by itself after the idle time chosen in Settings → How Your bleib Opens → Lock Automatically (10 minutes by default; trusted input on a bleib surface counts as use), when the computer locks (unless switched off), and when the browser quits, except with Never, which reopens after a restart from a sealed key (`docs/fin-security.md`). Short timers stay painless because unlocking is one tap: with a passkey set up, the passkey capsule is the focused default.
+
 ## Actions and states
 
 When unlock opens, focus the passphrase field if active, the passkey button otherwise. Recovery focuses Choose Recovery Kit. Return activates the focused button or submits the valid passphrase body. Tab follows method then alternatives. Escape cancels the current native prompt or recovery sheet and restores focus to its trigger. A second Escape leaves the lock surface intact. No alternative starts automatically just because a native prompt was dismissed.

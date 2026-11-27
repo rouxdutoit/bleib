@@ -18,7 +18,7 @@ Claude reviewed every blueprint against its Apple original. The Apple models are
 
    Each is a drawn yellow tick, one short headline and one line, at most.
 5. **Already decided, so keep:**
-   - **Navigation:** four sidebar items (Your bleib, Review, Activity, Settings). Lock is a toolbar button (lock symbol) in the toolbar band over the sidebar, a Lock command with its key equivalent (⌃⌘L on a Mac, Ctrl+Shift+L elsewhere) in the navigation menu, and automatic locking. Never at the foot of the sidebar (HIG Sidebars: avoid critical actions at the bottom; corrected 27 Nov against macOS 27).
+   - **Navigation:** four sidebar items (Your bleib, Review, Activity, Settings). Lock is the window toolbar's trailing button (lock symbol), a Lock command in the navigation menu, and automatic locking. Never at the foot of the sidebar (HIG Sidebars: avoid critical actions at the bottom; corrected 27 Nov against macOS 27). Place, key and timer: decision 14.
    - **Brand components from bleib.dev:** buttons, pills, the toggle, the composer and the window.
    - **Import:** bleib fills the prompt, the person presses Send and copies the answer, then "Paste answer". bleib never reads AI output by itself and never sends.
    - **Provider settings:** the person flips the provider's Memory switch themselves.
@@ -53,3 +53,12 @@ Claude reviewed every blueprint against its Apple original. The Apple models are
 12. **PASS: get in, then protect what you save.** Creation with a passkey or passphrase opens the wallet in one step. This replaces the required recovery step in decision 10. Offer one Protect your bleib sheet after the first import, third saved memory or first private memory, whichever comes first. Settings → Backup and recovery always offers it. The popup can remind you once a week, with at most one automatic offer per day across surfaces. The sheet saves a recovery kit and a verified encrypted backup, using a folder where the browser supports it and Save As elsewhere. Until you back up, memories live only on this device. If you lose your passkey or forget your passphrase before saving the kit, you may have to start over.
 
 13. **PASS: save new passkeys under bleib.dev.** `https://bleib.dev/*` is a required host permission granted at install (founder, 27 Nov), so passkey creation never shows a permission prompt; the three AI sites stay optional. Keep passphrase setup available. Offer an authenticated move after unlocking with a pilot passkey. Keep the previous passkey usable until its replacement has opened the wallet successfully.
+
+## Added 28 Nov: the lock (founder: "The lock is weird no? The location? Maybe also a shortcut to lock? … should the user be able to set it? Like bitwarden? They can even always have it open (not recommended).")
+
+14. **Lock where people look, one key, and a choice of timer.**
+   - **Place:** the window toolbar's trailing item (as Passwords and Safari end their toolbars), the popup header's trailing item, and **Lock bleib** in the toolbar icon's own menu (right-click). The band over the sidebar carries nothing.
+   - **Key:** one browser command, Alt+Shift+L (⌥⇧L on a Mac, the same on a German keyboard), so it works from any tab. Every tooltip, menu and Settings → Suggestions → Keyboard shows the key the browser actually has. The in-window ⌃⌘L retired.
+   - **Timer:** Settings → How Your bleib Opens → Lock → **Lock Automatically**: After 1, 5, **10** (default), 30 Minutes, After 1 or 4 Hours, When the Browser Quits, Never; idle-based. **Lock When Your Computer Locks**, on by default.
+   - **Never:** allowed, not recommended. An NSAlert asks first ("Keep bleib unlocked?"), the group then says "Always unlocked, even after the browser restarts", and the Setup Check warns. It survives a restart through a sealed key whose limits `docs/fin-security.md` states plainly.
+   - **Unlock stays one tap:** with a passkey set up, the lock screen leads with it, so short timers never hurt (Passwords).

@@ -6,7 +6,7 @@ For support, email [support@bleib.dev](mailto:support@bleib.dev).
 
 The `https://bleib.dev/*` host permission is requested at install, because passkeys use bleib.dev as their relying party. It lets Firefox 150 or later save and use the passkey under bleib.dev. Credential checks run inside the extension. While the grant is in place, the installation marker on bleib.dev only tells the site that the extension is installed. If you withdraw the grant in Add-ons, bleib asks again when you choose a passkey. Passphrase remains available.
 
-The `idle` permission locks bleib as soon as the device’s screen locks. bleib reads only the locked state and never records activity. Separately, bleib locks itself after 15 minutes without use.
+The `idle` permission locks bleib as soon as the device’s screen locks; the person can switch this off in Settings. bleib reads only the locked state and never records activity. Separately, bleib locks itself after the idle time the person chooses (10 minutes unless they change it). The `contextMenus` permission adds one Lock bleib item to the menu of bleib’s own toolbar icon. The keyboard commands are Add suggested details (Alt+Shift+U) and Lock bleib (Alt+Shift+L).
 
 ## Build from the source ZIP
 
