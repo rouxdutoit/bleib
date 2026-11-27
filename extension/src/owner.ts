@@ -10,7 +10,8 @@ import { focusLockDefault, vaultUnlockControls } from './vault-lock-view';
 import { firstImportKey, setupActions, setupPanel, welcome, type VaultStatus } from './vault-onboarding';
 import { protectWallet } from './owner-protection';
 import { vaultCopy, vaultError } from './vault-copy';
-import { button, element, routeLink } from './ui/elements';
+import { button, element, iconButton, routeLink } from './ui/elements';
+import { materialSymbol } from './ui/icons';
 import type { Reply } from './messages';
 import { deutsch, english } from './owner-copy';
 import { type Language, type OwnerView } from './owner-controls';
@@ -254,11 +255,8 @@ async function render() {
   };
   lockShortcut = lockWallet;
   // HIG Sidebars: nothing critical at the foot. Lock is a toolbar item over the sidebar, with a menu command and a key.
-  // The 18 px owner glyph, as the sidebar rows draw it, not the 14 px button glyph.
-  const lock = button('', lockWallet);
-  lock.dataset.ui = 'icon-button';
-  lock.setAttribute('aria-label', copy.lock);
-  lock.append(ownerSymbol('lock'));
+  // The 14 px button glyph, as every toolbar icon button draws it.
+  const lock = iconButton(copy.lock, materialSymbol('lock'), lockWallet);
   lock.classList.add('plain', 'toolbar-lock');
   lock.title = `${copy.lock} (${lockKeys.label})`;
   lock.setAttribute('aria-keyshortcuts', lockKeys.keys);
