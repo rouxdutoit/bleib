@@ -203,7 +203,7 @@ function displayStates() {
     { label: text('Most Recent', 'Zuletzt'), text: text('I eat fish now.', 'Ich esse jetzt Fisch.') },
   ]);
   const appCommand = copyPill('npx @bleib/wallet connect claude-desktop --browser chrome --extension-id nnipflgljfkimiemoooapbdcldpidiep', {
-    copy: text('Copy Command', 'Befehl kopieren'), copied: text('Copied', 'Kopiert'),
+    copy: text('Copy', 'Kopieren'), copied: text('Copied', 'Kopiert'),
     failed: text('Couldn’t copy the command.', 'Befehl konnte nicht kopiert werden.'),
   });
   const placeholder = listRows();

@@ -188,7 +188,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         }
         return;
       }
-      const compact = control.matches('.close, .import-remove, .search-clear, .memory-add, .toolbar-lock, .detail-back, .tip-dismiss, .disclosure-toggle');
+      const compact = control.matches('.close, .import-remove, .search-clear, .memory-add, .toolbar-lock, .detail-back, .tip-dismiss, .disclosure-toggle, .copy-command');
       const iconOnly = compact || control.dataset.ui === 'icon-button';
       if (iconOnly && !control.getAttribute('aria-label')?.trim()) found(control, 'icon button needs an accessible name');
       if (control.matches('.form-popup, .settings-form .owner-cell > :is(button, .action)')) {

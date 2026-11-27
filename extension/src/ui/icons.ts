@@ -312,6 +312,13 @@ export function crossGlyph() {
   return image;
 }
 
+// SF Symbols' doc.on.doc, drawn: a page in front of the corner of another.
+export function copyGlyph() {
+  const { image, path } = svg('0 0 24 24', 'M4 10.5A2.5 2.5 0 0 1 6.5 8h7a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 4 17.5zM8 8V6.5A2.5 2.5 0 0 1 10.5 4h7A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H16');
+  path.classList.add('button-stroke');
+  return image;
+}
+
 export function sidebarGlyph() {
   const { image, path } = svg('0 0 24 24', 'M3 6h18v12H3z M9 6v12');
   path.classList.add('button-stroke');

@@ -30,7 +30,7 @@ const axe = async page => {
 };
 try {
   for (const language of ['en', 'de']) for (const colorScheme of ['light', 'dark']) for (const [width, height] of reviewSizes) {
-    const context = await browser.newContext({ colorScheme, viewport: { width, height }, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ colorScheme, viewport: { width, height }, reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] });
     const page = await context.newPage();
     await page.goto(pathToFileURL(resolve(extension, 'dist/ui-dev/ui-gallery.html')) + '?language=' + language);
     await page.locator('.gallery-title').waitFor();
@@ -69,10 +69,10 @@ try {
       const oversize = await page.addStyleTag({ content: '#split-example .split-view { --memory-list-width: 400px; }' });
       await assert.rejects(checkDesktopDesign(page, 'oversize memory pane'), /requires a 320–380 px list/u);
       await oversize.evaluate(node => node.remove());
-      const icon = page.getByRole('button', { name: 'Edit answer', exact: true });
+      const icon = await page.getByRole('button', { name: 'Edit answer', exact: true }).elementHandle();
       await icon.evaluate(control => control.removeAttribute('aria-label'));
       await assert.rejects(checkDesktopDesign(page, 'unnamed icon fixture'), /icon button needs an accessible name/u);
-      await page.locator('#display [data-ui=icon-button]').first().evaluate(control => control.setAttribute('aria-label', 'Edit answer'));
+      await icon.evaluate(control => control.setAttribute('aria-label', 'Edit answer'));
       const primary = page.locator('#buttons .primary').first();
       const before = await primary.boundingBox();
       const checkHover = () => primary.evaluate(node => {
@@ -89,6 +89,19 @@ try {
       assert.equal(await primary.evaluate(node => getComputedStyle(node).opacity), '0.8');
       assert.deepEqual(await primary.boundingBox(), before);
       await page.mouse.up();
+      // bleib.dev's command pill: an icon-only Copy whose glyph becomes the yellow tick, then comes back.
+      const copy = page.getByRole('button', { name: 'Copy', exact: true });
+      assert.equal(await copy.getAttribute('title'), 'Copy');
+      assert.equal((await copy.boundingBox()).height, 32);
+      await copy.click();
+      const copied = page.locator('.copy-command.done');
+      const outcome = await Promise.race([copied.waitFor().then(() => 'copied'),
+        page.getByText('Couldn’t copy the command.', { exact: true }).waitFor().then(() => 'failed')]);
+      assert.equal(outcome, 'copied');
+      assert.equal(await page.locator('.copy-announce').textContent(), 'Copied');
+      assert.equal(await copied.evaluate(node => getComputedStyle(node.querySelector('.copy-tick')).opacity), '1');
+      await copied.waitFor({ state: 'detached', timeout: 3000 });
+      assert.equal(await page.locator('.copy-announce').textContent(), '');
       await page.emulateMedia({ contrast: 'more' });
       const material = page.locator('.notification');
       assert.equal(await material.evaluate(node => getComputedStyle(node).backdropFilter), 'none');

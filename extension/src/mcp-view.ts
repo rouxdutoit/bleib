@@ -135,7 +135,7 @@ function connectApp(view: OwnerView, client: McpClient, name: string, paired?: P
     const coding = codingClient.safeParse(client).success;
     const commandSlot = element('div');
     const commandLabel = {
-      copy: de ? 'Befehl kopieren' : 'Copy Command',
+      copy: de ? 'Kopieren' : 'Copy',
       copied: de ? 'Kopiert' : 'Copied', failed: de ? 'Befehl konnte nicht kopiert werden.' : 'Couldn’t copy the command.',
     };
     const updateCommand = () => commandSlot.replaceChildren(...(!paired || !coding || learn.checked && !paired.mcpRuleHook
