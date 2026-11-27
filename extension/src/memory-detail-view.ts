@@ -3,10 +3,10 @@ import { memoryCategory, type MemoryCategory, type SharingChoice } from '../../w
 import { actions, button, element } from './ui/elements';
 import { alert, field, input, switchField, symbolPill } from './ui/forms';
 import { cardPills, pillRemove } from './ui/bleib-card';
-import { formGroup, lockedValue, ownerIcon, placeholderGroup, textPair } from './ui/layout';
+import { emptyGroup, formGroup, lockedValue, ownerIcon, placeholderGroup, textPair } from './ui/layout';
 import { confirmEditedMemory } from './ui/dialog';
 import { menuButton } from './ui/menu';
-import { dialog, kindLabel, kindPill, kindSymbol, type OwnerView } from './owner-controls';
+import { dialog, kindLabel, kindSymbol, type OwnerView } from './owner-controls';
 import { kindLabels } from './owner-copy';
 import { desktop, ownerCall } from './owner-transport';
 import { formatDate, storedCategory, words, type MemoryDetail } from './memory-library-copy';
@@ -14,14 +14,21 @@ import { editWorkingRule, workingRuleDetails } from './working-rule-view';
 
 type Updated = (id?: string) => Promise<void>;
 type EditValues = { title: string; body: string; category: MemoryCategory; sensitive: boolean; ownerOnly?: boolean };
+type Choices = Record<string, SharingChoice>;
 
+// In Edit, a value is the macOS pop-up button: its title is the current value, with the up/down chevrons.
 export function categoryMenu(view: OwnerView, current: MemoryCategory, change: (category: MemoryCategory) => void | Promise<void>) {
   const menu = menuButton(kindLabel(view, current), (Object.keys(kindLabels) as MemoryCategory[]).filter(category => category !== 'working-rules').map(category => ({
-    label: kindLabel(view, category), checked: category === current, run: () => change(category),
-  })), view.copy.kind + ', ' + kindLabel(view, current));
-  menu.trigger.classList.add('category-pill');
-  menu.trigger.replaceChildren(kindPill(view, current));
+    label: kindLabel(view, category), name: true, checked: category === current, run: () => change(category),
+  })), view.copy.kind + ', ' + kindLabel(view, current), 'popup');
   return menu.root;
+}
+
+// In the read view a value is plain secondary text, as Passwords shows a record until Edit.
+function value(text: string) {
+  const output = element('span', text, 'secondary');
+  output.dir = 'auto';
+  return output;
 }
 
 function editMemory(entry: MemoryDetail, values: EditValues) {
@@ -76,20 +83,27 @@ export function changeSharing(view: OwnerView, entry: MemoryDetail, agent: strin
   });
 }
 
-function sharingPanel(view: OwnerView, entry: MemoryDetail, update: Updated) {
+function sharingLabel(view: OwnerView, choice: SharingChoice) {
+  return choice === 'always' ? words(view.language, 'Always Add', 'Immer hinzufügen') : words(view.language, 'Ask Each Time', 'Jedes Mal fragen');
+}
+
+// Read: who gets this memory, as text. Edit (`choices` given): a pop-up per AI, applied with Done.
+function sharingPanel(view: OwnerView, entry: MemoryDetail, choices?: Choices) {
   const { language } = view;
   const title = words(language, 'Shared with', 'Geteilt mit');
-  if (!entry.choices.length) return placeholderGroup(title, words(language, 'No AIs connected.', 'Du hast noch keine KI verbunden.'));
-  const label = (choice: SharingChoice) => choice === 'always' ? words(language, 'Always Add', 'Immer hinzufügen') :
-    words(language, 'Ask Each Time', 'Jedes Mal fragen');
+  if (!entry.choices.length) return emptyGroup(title, words(language, 'Not shared with any AI yet.', 'Noch mit keiner KI geteilt.'));
   return formGroup(title, entry.choices.map(ai => {
-    if (!FIXTURE_ORIGIN && !desktop) return [textPair(ai.name), element('span', label('ask'), 'secondary')];
-    const options = (['always', 'ask'] as const).map(choice => ({
-      label: label(choice), checked: ai.choice === choice, disabled: choice === 'always' && !ai.allowed,
-      run: () => changeSharing(view, entry, ai.id, choice, update),
-    }));
-    const picker = menuButton(label(ai.choice), options, ai.name + ', ' + label(ai.choice), 'popup');
-    return [textPair(ai.name), picker.root];
+    if (!choices || !FIXTURE_ORIGIN && !desktop) return [textPair(ai.name), value(sharingLabel(view, choices?.[ai.id] ?? (FIXTURE_ORIGIN || desktop ? ai.choice : 'ask')))];
+    const holder = element('div');
+    const render = () => {
+      const options = (['always', 'ask'] as const).map(choice => ({
+        label: sharingLabel(view, choice), checked: choices[ai.id] === choice, disabled: choice === 'always' && !ai.allowed,
+        run: () => { choices[ai.id] = choice; render(); holder.querySelector('button')?.focus(); },
+      }));
+      holder.replaceChildren(menuButton(sharingLabel(view, choices[ai.id]!), options, ai.name + ', ' + sharingLabel(view, choices[ai.id]!), 'popup').root);
+    };
+    render();
+    return [textPair(ai.name), holder];
   }));
 }
 
@@ -122,12 +136,6 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
   const output = alert();
   const backButton = button(words(language, 'Back to Memories', 'Zurück zu Erinnerungen'), back);
   backButton.classList.add('split-back', 'plain');
-  const privacy = input('', 'checkbox');
-  privacy.checked = entry.privateEntry;
-  privacy.disabled = entry.fixedPrivacy;
-  privacy.addEventListener('change', event => {
-    if (event.isTrusted) void changeMemory(view, entry, { sensitive: privacy.checked, ownerOnly: privacy.checked && entry.ownerOnly }, update, output);
-  });
   const editButton = button(copy.edit, () => edit());
   const tools = actions(backButton, editButton);
   tools.classList.add('memory-column-toolbar', 'memory-detail-toolbar');
@@ -135,12 +143,11 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
   discard.classList.add('destructive');
   const titleRow = element('div', '', 'memory-detail-heading');
   titleRow.append(ownerIcon(kindSymbol(memoryCategory(entry))), title);
-  // A kind that is always private shows a lock and its value, not a switch that cannot move (blueprint 02).
-  const privacyControl = () => entry.fixedPrivacy ? lockedValue(words(language, 'Always private', 'Immer privat'))
-    : switchField(copy.private, privacy, false);
+  // A kind that is always private shows a lock and its value, never a switch that cannot move (blueprint 02).
+  const alwaysPrivate = () => lockedValue(words(language, 'Always private', 'Immer privat'));
   const info = formGroup(words(language, 'Details', 'Details'), [
-    [textPair(copy.kind), categoryMenu(view, memoryCategory(entry), category => changeMemory(view, entry, { category }, update, output))],
-    [textPair(copy.private), privacyControl()],
+    [textPair(copy.kind), value(kindLabel(view, memoryCategory(entry)))],
+    [textPair(copy.private), entry.fixedPrivacy ? alwaysPrivate() : value(entry.privateEntry ? words(language, 'On', 'Ein') : words(language, 'Off', 'Aus'))],
   ]);
   let beforeLeave: (() => Promise<boolean>) | undefined;
   let confirmation: Promise<boolean> | undefined;
@@ -151,7 +158,7 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
       root.replaceChildren(titleRow, ...workingRuleDetails(view, entry, update), historyPanel(view, entry, receipts));
       return;
     }
-    root.replaceChildren(titleRow, info, sharingPanel(view, entry, update), historyPanel(view, entry, receipts), output);
+    root.replaceChildren(titleRow, info, sharingPanel(view, entry), historyPanel(view, entry, receipts), output);
   };
   const edit = () => {
     if (entry.workingRule) {
@@ -160,6 +167,7 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
     }
     if (beforeLeave) return;
     const values = valuesOf(entry);
+    const sharing: Choices = Object.fromEntries(entry.choices.map(ai => [ai.id, ai.choice]));
     const body = element('textarea', entry.body);
     body.rows = 6;
     const sensitive = input('', 'checkbox');
@@ -179,6 +187,11 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
       if (!sentence) { feedback.textContent = words(language, 'Write a memory first.', 'Schreib zuerst eine Erinnerung.'); return false; }
       writing = true;
       try {
+        // Sharing choices keep the record's version, so they go first and the edit follows on the same version.
+        for (const ai of entry.choices.filter(item => sharing[item.id] !== item.choice)) {
+          const shared = await ownerCall({ action: 'memory-sharing', id: entry.id, version: entry.version, agent: ai.id, choice: sharing[ai.id]! });
+          if (!view.report(shared, feedback)) return false;
+        }
         const result = await editMemory(entry, { ...values, title: sentence.split(/\r?\n/u)[0]!.slice(0, 120), body: sentence,
           sensitive: sensitive.checked, ownerOnly: sensitive.checked && entry.ownerOnly });
         if (!view.report(result, feedback)) return false;
@@ -190,7 +203,8 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
     };
     beforeLeave = async () => {
       if (writing) return false;
-      if (body.value === entry.body && values.category === memoryCategory(entry) && sensitive.checked === entry.privateEntry) return true;
+      if (body.value === entry.body && values.category === memoryCategory(entry) && sensitive.checked === entry.privateEntry &&
+        entry.choices.every(ai => sharing[ai.id] === ai.choice)) return true;
       confirmation ??= confirmEditedMemory(view.stage, {
         title: words(language, 'Save your changes?', 'Deine Änderungen speichern?'),
         detail: words(language, 'You changed this memory.', 'Du hast diese Erinnerung geändert.'),
@@ -209,9 +223,8 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
     tools.replaceChildren(cancel, save);
     const form = element('div', '', 'memory-detail-section memory-inline-editor');
     form.append(field(copy.entry, body), formGroup(words(language, 'Details', 'Details'), [
-      [textPair(copy.kind), category], [textPair(copy.private), entry.fixedPrivacy
-        ? lockedValue(words(language, 'Always private', 'Immer privat')) : switchField(copy.private, sensitive, false)],
-    ]), output, actions(discard));
+      [textPair(copy.kind), category], [textPair(copy.private), entry.fixedPrivacy ? alwaysPrivate() : switchField(copy.private, sensitive, false)],
+    ]), ...(entry.choices.length ? [sharingPanel(view, entry, sharing)] : []), output, actions(discard));
     form.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.isComposing) return;
       if (event.key === 'Escape') { event.preventDefault(); void exit(); }

@@ -659,7 +659,12 @@ async function compactSharing(owner, locale) {
   await owner.getByRole('navigation').getByRole('link', { name: de ? 'Dein bleib' : 'Your bleib', exact: true }).click();
   const memory = owner.locator('.memory-choice').filter({ hasText: de ? 'Ich esse vegetarisch.' : 'I am vegetarian.' });
   await memory.click();
-  const chooser = owner.locator('.memory-detail-content').getByRole('button', {
+  // Passwords' model: the detail reads as text until Edit, where each AI's choice is a pop-up applied with Done.
+  const shared = owner.locator('.memory-detail-content .grouped-list').filter({ hasText: de ? 'Geteilt mit' : 'Shared with' });
+  await shared.waitFor();
+  assert.equal(await shared.locator('button, input').count(), 0);
+  await owner.locator('.memory-detail-toolbar').getByRole('button', { name: de ? 'Bearbeiten' : 'Edit', exact: true }).click();
+  const chooser = owner.locator('.memory-inline-editor').getByRole('button', {
     name: de ? 'ChatGPT, Jedes Mal fragen' : 'ChatGPT, Ask Each Time', exact: true,
   });
   await owner.bringToFront();
@@ -688,6 +693,8 @@ async function compactSharing(owner, locale) {
   await chooser.press('ArrowDown');
   assert.equal(await owner.getByRole('menuitemradio', { name: de ? 'Jedes Mal fragen' : 'Ask Each Time' }).getAttribute('aria-checked'), 'true');
   await owner.keyboard.press('Escape');
+  await owner.locator('.memory-detail-toolbar').getByRole('button', { name: de ? 'Abbrechen' : 'Cancel', exact: true }).click();
+  await owner.locator('.memory-detail-toolbar').getByRole('button', { name: de ? 'Bearbeiten' : 'Edit', exact: true }).waitFor();
 }
 
 async function draftGuard(ai, editor, prefix) {

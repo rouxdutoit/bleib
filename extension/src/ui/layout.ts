@@ -125,6 +125,15 @@ export function placeholderGroup(title: string, text: string) {
   return rowList(title, rows);
 }
 
+// An empty section of a record reads in one secondary line under its heading, with no box around one line (Passwords).
+export function emptyGroup(title: string, text: string) {
+  const group = element('section', '', 'grouped-list empty-group');
+  const line = element('p', text, 'group-empty');
+  line.dir = 'auto';
+  group.append(element('h2', title, 'group-heading'), line);
+  return group;
+}
+
 // A group's explanation sits once under its rows, on the row text inset.
 export function groupFooter(text: string) {
   const footer = element('p', text, 'group-footer');

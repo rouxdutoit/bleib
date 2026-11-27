@@ -94,6 +94,12 @@ async function ownerIssues(surface) {
 
     for (const group of find('.grouped-list')) {
       const heading = group.querySelector(':scope > .group-heading');
+      // An empty record section is its heading and one secondary line, with no box (Passwords).
+      if (group.matches('.empty-group')) {
+        if (!heading || group.children.length !== 2 || !group.lastElementChild.matches('p.group-empty') ||
+            getComputedStyle(group.lastElementChild).backgroundColor !== transparent) problem(group, 'empty section must be its heading and one unboxed line');
+        continue;
+      }
       const rows = group.querySelector(':scope > .group-rows');
       // A heading is optional (System Settings groups a lone drill-down row without one), but sits above the rows.
       if (!rows || heading && (heading.nextElementSibling !== rows ||
