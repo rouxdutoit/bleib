@@ -30,6 +30,9 @@ async function measure(page, name, color) {
     const [scroll, height, clipped] = await page.evaluate(() => [document.scrollingElement.scrollHeight, innerHeight,
       [...document.querySelectorAll('.split-workspace')].some(pane => pane.scrollHeight > pane.clientHeight)]);
     if (scroll !== height) issues.push(`the document scrolls: ${scroll} px tall in a ${height} px window`);
+    // The selected sidebar item says where you are; the sidebar never shows a title that comes and goes (founder item 13).
+    const sidebarTitle = await page.evaluate(() => document.querySelector('.owner-nav-heading')?.textContent.trim());
+    if (sidebarTitle) issues.push(`the sidebar shows the title "${sidebarTitle}"`);
     // A split pane never scrolls as a whole and never cuts off what it holds.
     if (clipped) issues.push('a split pane is taller than the window');
   }
@@ -92,6 +95,9 @@ async function run(color) {
     await page.reload();
     await page.locator('.memory-choice').first().waitFor();
     await measure(page, 'library', color);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await measure(page, 'library-360', color);
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.getByRole('button', { name: 'Sort and view', exact: true }).click();
     await page.getByRole('menu', { name: 'Sort and view' }).waitFor();
     await measure(page, 'library-view-menu', color);
@@ -111,6 +117,11 @@ async function run(color) {
       await page.locator('.owner-toolbar h1').filter({ hasText: link === 'Activity' ? /Activity/u : link }).first().waitFor();
       if (name === 'review') await page.locator('.review-split .memory-choice').first().waitFor();
       await measure(page, name, color);
+      if (name === 'review') {
+        await page.setViewportSize({ width: 360, height: 800 });
+        await measure(page, 'review-360', color);
+        await page.setViewportSize({ width: 1280, height: 800 });
+      }
     }
     for (const pane of ['backup', 'suggestions', 'chatAccess', 'unlockMethods', 'providerMemory', 'ais']) {
       await page.locator(`[data-settings-link="${pane}"]`).click();

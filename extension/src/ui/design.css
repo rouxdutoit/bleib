@@ -1779,3 +1779,11 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .sheet-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--action-gap); }
 /* An empty status or confirmation slot under a group takes no room, so every group keeps the same rhythm. */
 .owner .grouped-list > :empty:not(.group-rows) { display: none; }
+/* A toolbar title never breaks; on a phone-width window the bulk command steps aside for it (each item still merges on its own). */
+.owner-toolbar .pane-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.owner-toolbar > :is(button, .menu-anchor) { flex: none; white-space: nowrap; }
+@media (max-width: 44.999em) {
+  .owner-toolbar > .review-bulk { display: none; }
+  .review-split .split-detail { padding-inline: var(--space-4); }
+  .owner-window > .split-workspace > .receipt-filters { padding-inline: var(--space-4); }
+}
