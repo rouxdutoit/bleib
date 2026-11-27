@@ -196,6 +196,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--composer-width` | `100vw` |
 | `--anchor-block` | `auto` |
 | `--anchor-inline` | `auto` |
+| `--tip-arrow` | `50%` |
 | `--preserved-height` | `0` |
 | `--chevron-size` | `.45rem` |
 | `--chevron-optical-inset` | `calc(var(--button-icon-size) / 4)` |

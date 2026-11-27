@@ -132,7 +132,8 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
   const switchers = element('div', '', 'activity-switchers');
   filters.append(scope, switchers);
   stage.append(filters, queue.root);
-  void recordTipEvent('visit-activity').then(() => showTip(tipRules, 'activity', tipContents(language), { anchor: scope }));
+  // The tip teaches the receipts list, so it leads that list inline and covers nothing (TipKit's inline TipView).
+  void recordTipEvent('visit-activity').then(() => showTip(tipRules, 'activity', tipContents(language), { mount: node => queue.tip.replaceChildren(node) }));
   let agent: string | undefined;
   let kind: Kind | undefined;
   let memory = initialMemory;

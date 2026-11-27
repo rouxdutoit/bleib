@@ -111,8 +111,10 @@ function tipView(rule: TipRule, content: TipContent, finish: (closed: boolean) =
   return root;
 }
 
-// Inline tips mount where the caller puts them; popover tips point at the control they teach.
-export type TipPresentation = { mount(node: HTMLElement): void } | { anchor: HTMLElement };
+// Inline tips mount where the caller puts them; popover tips point at the control they teach. A popover tip
+// can name an inline place too, which it uses at compact widths, where a popover would cover what you need.
+export type TipPresentation = { mount(node: HTMLElement): void } | { anchor: HTMLElement; compact?(node: HTMLElement): void };
+const compactWidth = '(max-width: 44.99em)';
 
 // Shows the tip if its rules allow and no other tip is up. Resolves to the
 // mounted node, or undefined when nothing shows.
@@ -129,7 +131,8 @@ export async function showTip(rules: TipRule[], surface: TipSurface, contents: R
     return found;
   }).catch(() => undefined);
   const content = rule && contents[rule.id];
-  const place = rule && (typeof presentation === 'function' ? presentation(rule.id) : presentation);
+  const chosen = rule && (typeof presentation === 'function' ? presentation(rule.id) : presentation);
+  const place = chosen && 'anchor' in chosen && chosen.compact && matchMedia(compactWidth).matches ? { mount: chosen.compact } : chosen;
   if (!rule || !content || !place || visible) return;
   const popover = 'anchor' in place ? anchoredPopover('tip-popover', 'dialog', content.title) : undefined;
   const finish = (closed: boolean) => {
@@ -148,8 +151,16 @@ export async function showTip(rules: TipRule[], surface: TipSurface, contents: R
     popover.panel.append(node);
     place.anchor.after(popover.panel);
     popover.show(place.anchor);
+    pointAt(popover.panel, place.anchor);
   }
   return node;
+}
+
+// TipKit's popover tip points its arrow at the control it teaches.
+function pointAt(panel: HTMLElement, anchor: HTMLElement) {
+  const target = anchor.getBoundingClientRect();
+  const box = panel.getBoundingClientRect();
+  panel.style.setProperty('--tip-arrow', `${Math.round(target.left + target.width / 2 - box.left)}px`);
 }
 
 // Doing the thing a tip teaches closes it at once, as TipKit's invalidate(reason: .actionPerformed).

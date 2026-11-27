@@ -35,6 +35,7 @@ async function measure(page, name, color) {
     if (sidebarTitle) issues.push(`the sidebar shows the title "${sidebarTitle}"`);
     // A split pane never scrolls as a whole and never cuts off what it holds.
     if (clipped) issues.push('a split pane is taller than the window');
+    issues.push(...await page.evaluate(tipIssues));
   }
   if (issues.length) found[`${color} ${name}`] = issues;
 }
@@ -105,6 +106,25 @@ async function protect(page, color) {
   await measure(page, 'protect-done', color);
   await sheet.getByRole('button', { name: 'Done', exact: true }).click();
   await sheet.waitFor({ state: 'detached' });
+}
+
+// TipKit: a popover tip shows all its text, stays in the window and covers no heading or Back; the list keeps one band.
+function tipIssues() {
+  const issues = [];
+  for (const tip of document.querySelectorAll('.tip-popover:popover-open')) {
+    const box = tip.getBoundingClientRect();
+    if (tip.scrollWidth > tip.clientWidth + 1 || tip.scrollHeight > tip.clientHeight + 1) issues.push('a popover tip clips its text');
+    if (box.left < 0 || box.right > innerWidth) issues.push('a popover tip leaves the window');
+    for (const node of document.querySelectorAll('.pane-title, .detail-back, .memory-detail-title, .split-detail h1, .split-detail h2')) {
+      const rect = node.getBoundingClientRect();
+      if (!tip.contains(node) && node.checkVisibility() && rect.left < box.right && rect.right > box.left && rect.top < box.bottom && rect.bottom > box.top)
+        issues.push('a popover tip covers ' + (node.getAttribute('aria-label') || node.textContent).trim().slice(0, 30));
+    }
+  }
+  const bands = [...document.querySelectorAll('.memory-list-header > :is(.nudge-row, .library-tip, .memory-nudge)')]
+    .filter(node => node.checkVisibility() && node.getBoundingClientRect().height > 0);
+  if (bands.length > 1) issues.push(`${bands.length} bands sit above the list`);
+  return issues;
 }
 
 async function owner(command, page) {
