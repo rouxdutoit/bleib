@@ -121,6 +121,11 @@ try {
       assert.equal(await copied.evaluate(node => getComputedStyle(node.querySelector('.copy-tick')).opacity), '1');
       await copied.waitFor({ state: 'detached', timeout: 3000 });
       assert.equal(await page.locator('.copy-announce').textContent(), '');
+      // The shelf's chevrons show while the pointer is over it: 24 px round accessories, measured as such.
+      await page.locator('#toolbar .category-pill-region').first().hover();
+      await page.locator('#toolbar .shelf-chevron.shelf-end').first().waitFor({ state: 'visible' });
+      await checkDesktopDesign(page, 'shelf chevrons on hover');
+      await page.mouse.move(0, 0);
       await page.emulateMedia({ contrast: 'more' });
       const material = page.locator('.notification');
       assert.equal(await material.evaluate(node => getComputedStyle(node).backdropFilter), 'none');

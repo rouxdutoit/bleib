@@ -990,7 +990,7 @@ async function importExport(t, locale, site, width, color, opener) {
     await modal.locator('.import-private').waitFor({ state: 'detached' });
     assert.deepEqual((await daemon.wallet.entries()).map(entry => entry.id), entries);
   } else if (site === 'claude') {
-    assert.equal(await modal.getByRole('button', { name: /Keep all|Alle behalten/u }).count(), 0);
+    assert.equal(await modal.getByRole('button', { name: /Keep all|Alle behalten/iu }).count(), 0);
     await row.getByRole('button', { name: de ? 'Privat speichern' : 'Save Privately', exact: true }).click();
     await modal.getByRole('heading', { name: de ? 'Privat gespeichert' : 'Saved privately', exact: true }).waitFor();
     assert.ok((await daemon.wallet.entries()).some(entry => entry.title === expectExport.claude && entry.sensitive));
@@ -1055,6 +1055,9 @@ async function ownerScreenData(locale) {
     await fill(tFor(locale), 'gemini', 360, 'light');
   }
   const chat = await pageAt(url(fixturePaths.claude.chat));
+  await bleibReady(chat);
+  // Use from bleib rests at the composer only while it is focused and empty.
+  await chat.getByRole('textbox', { name: 'Message' }).focus();
   await chat.getByRole('button', { name: tFor(locale).use }).waitFor();
   const panel = await clickNew(chat, () => chat.getByRole('button', { name: tFor(locale).use }).click());
   await panel.getByLabel(tFor(locale).question).fill('Asthma');
@@ -1222,14 +1225,17 @@ async function ownerAssistances(page, t, photo, nav, de) {
   const row = (title, german) => page.locator('.review-split .memory-choice').filter({ hasText: de ? german : title }).first();
   const duplicate = page.locator('.review-split .split-detail .tidy-suggestion');
   const offer = page.locator('.review-split .split-detail .learned-default-offer');
-  await row('Duplicate memories', 'Doppelte Erinnerungen').click();
+  // Review lists duplicates as Photos does: the memory itself and how many copies, under the Duplicates group.
+  const chocolate = () => row('I like dark chocolate', 'I like dark chocolate').filter({ hasText: de ? '2 Kopien' : '2 copies' });
+  await chocolate().click();
   await duplicate.waitFor();
+  assert.equal(await duplicate.locator('h2').first().textContent(), de ? 'Doppelte Erinnerungen' : 'Duplicate memories');
   await photo('duplicate-review');
   await duplicate.getByRole('button', { name: de ? 'Zusammenführen' : 'Merge', exact: true }).click();
   await duplicate.waitFor({ state: 'detached' });
   await page.locator('.status-banner .pill-remove').press('Enter');
   await page.locator('.status-banner').getByText(t.owner.restored, { exact: true }).waitFor();
-  await row('Duplicate memories', 'Doppelte Erinnerungen').waitFor();
+  await chocolate().waitFor();
   await row('Use this choice by default?', 'Diese Einstellung als Standard verwenden?').click();
   await offer.waitFor().catch(async error => {
     throw new Error(await page.locator('.review-split').innerText(), { cause: error });
@@ -1254,7 +1260,7 @@ async function ownerReceipts(page, t, photo, nav, de) {
   await filters.getByRole('button', { name: /All AIs|Alle KIs/ }).press('Enter');
   assert.equal(await page.getByRole('menuitemradio', { name: de ? 'Alle KIs' : 'All AIs', exact: true }).getAttribute('aria-checked'), 'true');
   await page.keyboard.press('Escape');
-  await filters.getByRole('button', { name: /All kinds|Alle Kategorien/ }).press('Enter');
+  await filters.getByRole('button', { name: /All Kinds|Alle Kategorien/ }).press('Enter');
   await page.getByRole('menuitemradio', { name: de ? 'Vorlieben' : 'Preferences', exact: true }).click();
   await listed.click();
   await exact.waitFor();

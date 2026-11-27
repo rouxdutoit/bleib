@@ -4,9 +4,11 @@
 // `root` may be a selector: then only that surface is checked, wherever it sits (a provider page's own labels are not bleib's).
 export function titleCaseIssues(root = document) {
   if (typeof root === 'string') {
-    const selector = root;
+    // Playwright's `:visible` is not CSS: it picks the visible match.
+    const visible = root.endsWith(':visible');
+    const selector = root.replace(/:visible$/u, '');
     const roots = [document, ...[...document.querySelectorAll('*')].map(node => node.shadowRoot).filter(Boolean)];
-    root = roots.map(scope => scope.querySelector(selector)).find(Boolean) ?? document;
+    root = roots.flatMap(scope => [...scope.querySelectorAll(selector)]).find(node => !visible || node.checkVisibility()) ?? document;
   }
   // Articles, conjunctions and prepositions of four letters or fewer may stay lowercase; a verb's particle
   // ("Set Up", "Turn Off") may be capitalised, so these words are accepted either way.
