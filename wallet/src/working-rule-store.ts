@@ -72,3 +72,10 @@ export async function workingConflict(store: JournalStore, entry: Entry, text: s
   }
   return false;
 }
+
+// The skill folders can be read by more than one tool, so they never carry rules an app sent for itself.
+export function sharedRuleContent(store: JournalStore, preview: Preview) {
+  const lines = preview.content ? preview.content.split('\n') : [];
+  if (lines.length !== preview.entries.length) return '';
+  return lines.filter((_, index) => !store.entries.get(preview.entries[index]!.id)?.workingRule?.from).join('\n');
+}

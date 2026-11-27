@@ -146,7 +146,7 @@ function row(text: string, meta: RuleMeta): RuleRow {
 }
 
 export function isRuleFile(name: string) {
-  return /^(?:CLAUDE\.md|AGENTS\.md|GEMINI\.md|\.cursorrules|[\w.-]{1,100}\.mdc|bleib-rules\.(?:json|md))$/iu.test(name);
+  return /^(?:CLAUDE\.md|AGENTS\.md|GEMINI\.md|SKILL\.md|\.cursorrules|[\w.-]{1,100}\.mdc|bleib-rules\.(?:json|md))$/iu.test(name);
 }
 
 export async function importRuleRows(name: string, text: string, project?: RuleScope) {
