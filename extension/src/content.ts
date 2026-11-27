@@ -845,7 +845,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     host.remove();
   }, { once: true });
   // The local preview (npm run preview) drives each in-page moment from its state menu.
-  if (/^http:\/\/localhost:\d+$/u.test(FIXTURE_ORIGIN)) {
+  if (FIXTURE_ORIGIN && /^http:\/\/localhost:\d+$/u.test(FIXTURE_ORIGIN)) {
     Object.assign(globalThis, { async bleibPreviewComposer(mode: string) {
       if (page.state !== 'chat') return;
       if (mode === 'focus') { page.editor.focus(); return; }
