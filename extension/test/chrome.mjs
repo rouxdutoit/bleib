@@ -255,7 +255,10 @@ async function libraryRepairs(owner, locale, prefix) {
   assert.deepEqual(actual, ['all', 'private', ...rows].sort());
   assert.ok(rows.includes('travel') && rows.includes('food') && rows.includes('work'));
   assert.ok(await rail.evaluate(item => item.scrollWidth > item.clientWidth));
-  assert.equal(await owner.locator('.category-pill-region button:not(.category-pill), .category-scroll').count(), 0);
+  // Besides its pills the shelf has only the two pointer-only chevrons, which never take focus or reach assistive technology.
+  assert.equal(await owner.locator('.category-pill-region button:not(.category-pill, .shelf-chevron), .category-scroll').count(), 0);
+  assert.deepEqual(await owner.locator('.category-pill-region .shelf-chevron').evaluateAll(nodes =>
+    nodes.map(node => [node.tabIndex, node.getAttribute('aria-hidden')])), [[-1, 'true'], [-1, 'true']]);
   await owner.locator('.category-pill-region.has-more-pills').waitFor();
   await ownerPictures(owner, prefix, 'au-pills-start');
   await rail.hover();

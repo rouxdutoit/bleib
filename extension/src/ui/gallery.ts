@@ -10,7 +10,7 @@ import { chatComposer } from './chat-composer';
 import { filePicker } from './file-picker';
 import { alert, editablePill, field, inlineProgress, input, password, progress, radioGroup, searchField, categoryPill, select, switchField, symbolPill } from './forms';
 import { ownerSymbol } from './owner-symbols';
-import { closeGlyph, materialSymbol } from './icons';
+import { closeGlyph, materialSymbol, plusGlyph, type SymbolName } from './icons';
 import { brandLockup } from './brand';
 import { chatPanel, detailHeading, disclosureRow, emptyState, groupFooter, listRows, lockedValue, nudgeRow, ownerIcon, ownerToolbar, panel, placeholderRow, rowContent, rowList,
   showMoment, status, successMoment, textPair, windowLayout } from './layout';
@@ -20,6 +20,7 @@ import { receiptPopover } from './receipt-popover';
 import { comparison } from './comparison';
 import { guideOutline, placeGuideOutline } from './position';
 import { contextMenu, menuButton } from './menu';
+import { pillShelf } from './pill-shelf';
 
 const german = new URLSearchParams(location.search).get('language') === 'de';
 const text = (en: string, de: string) => german ? de : en;
@@ -228,11 +229,48 @@ function displayStates() {
   ];
 }
 
+// Your bleib's list toolbar: macOS 27 search, View and New, then the counted category shelf that scrolls.
+function libraryToolbar(direction: 'ltr' | 'rtl' = 'ltr', initial = 'all') {
+  const search = searchField(text('Search memories', 'Erinnerungen suchen'), 120, text('Clear search', 'Suche leeren'));
+  const view = menuButton(text('View', 'Ansicht'), [
+    { heading: text('Sort by', 'Sortieren nach') },
+    { label: text('Recently Added', 'Zuletzt hinzugefügt'), checked: true, run() {} },
+    { label: text('Name', 'Name'), checked: false, run() {} },
+  ], text('Sort and view', 'Sortierung und Ansicht'), 'form');
+  const add = iconButton(text('New memory', 'Neue Erinnerung'), plusGlyph(), () => {});
+  add.classList.add('memory-add');
+  const tools = actions(search.root, view.root, add);
+  tools.classList.add('memory-column-toolbar');
+  const shelf = pillShelf({ group: text('Category', 'Kategorie'), previous: text('Previous Categories', 'Vorherige Kategorien'),
+    next: text('More Categories', 'Weitere Kategorien') });
+  const categories: [string, string, number, SymbolName?][] = [
+    ['all', text('All', 'Alle'), 24], ['activities', text('Activities', 'Aktivitäten'), 2, 'directions_run'],
+    ['food', text('Food', 'Essen'), 5, 'restaurant'], ['health', text('Health', 'Gesundheit'), 1, 'favorite'],
+    ['preferences', text('Preferences', 'Vorlieben'), 7, 'tune'], ['private', text('Private', 'Privat'), 3, 'lock'],
+    ['travel', text('Travel', 'Reisen'), 4, 'flight'], ['work', text('Work', 'Arbeit'), 2, 'work'],
+    ['working-rules', text('How AIs should work with me', 'Wie KIs mit mir arbeiten sollen'), 3, 'checklist'],
+  ];
+  let selected = initial;
+  const render = () => shelf.show(categories.map(([value, label, count, symbol]) => {
+    const pill = categoryPill(label, count, value === selected, () => { selected = value; render(); }, symbol);
+    pill.dataset.category = value;
+    return pill;
+  }), selected);
+  render();
+  const header = element('div', '', 'memory-list-header');
+  header.append(tools, shelf.root);
+  const column = element('div', '', 'gallery-column');
+  column.dir = direction;
+  column.dataset.sample = direction === 'rtl' ? 'library-toolbar-rtl' : 'library-toolbar';
+  column.append(header);
+  return column;
+}
+
 function splitStates() {
   const split = splitView(text('Example list', 'Beispielliste'), text('Example detail', 'Beispieldetails'));
-  const filter = categoryPill(text('Food', 'Essen'), 1, true, () => {}, 'restaurant');
-  const pills = element('div', '', 'category-pills');
-  pills.append(filter);
+  const pills = pillShelf({ group: text('Category', 'Kategorie'), previous: text('Previous Categories', 'Vorherige Kategorien'),
+    next: text('More Categories', 'Weitere Kategorien') });
+  pills.show([categoryPill(text('All', 'Alle'), 1, false, () => {}), categoryPill(text('Food', 'Essen'), 1, true, () => {}, 'restaurant')], 'food');
   const name = text('I like tea.', 'Ich mag Tee.');
   const heading = element('h2', name, 'memory-detail-title');
   const select = () => {
@@ -247,7 +285,7 @@ function splitStates() {
   const row = element('li', '', 'memory-row');
   row.append(rowContent(choice, ownerIcon('restaurant'), textPair(name)));
   list.append(row);
-  split.list.append(pills, list);
+  split.list.append(pills.root, list);
   split.detail.append(emptyState(text('Select a memory', 'Wähle eine Erinnerung')));
   return split.root;
 }
@@ -295,6 +333,7 @@ function guidanceStates() {
   return [actions(control), outline];
 }
 
+group('toolbar', text('Your bleib Toolbar', 'Symbolleiste in Dein bleib'), libraryToolbar(), libraryToolbar('rtl', 'travel'));
 group('buttons', text('Buttons', 'Tasten'), ...buttonStates());
 group('fields', text('Fields and Selection', 'Felder und Auswahl'), ...formStates());
 group('menus', text('Menus and Popovers', 'Menüs und Einblendungen'), ...menuStates());

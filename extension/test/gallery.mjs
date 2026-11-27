@@ -9,6 +9,7 @@ import { checkDesktopDesign, checkStyleOwnership, reviewSizes } from './design-c
 import { checkTokenDocs } from './design-tokens.mjs';
 import { crossInkIssues } from './cross-ink.mjs';
 import { geometryIssues } from './geometry.mjs';
+import { checkPillShelf } from './pill-shelf.mjs';
 
 const extension = fileURLToPath(new URL('..', import.meta.url));
 const artifacts = process.env.BLEIB_ARTIFACTS ?? resolve(extension, 'test/artifacts/phase07/ak/after/gallery');
@@ -107,7 +108,7 @@ try {
       assert.equal(await material.evaluate(node => getComputedStyle(node).backdropFilter), 'none');
       await page.emulateMedia({ contrast: 'no-preference' });
     }
-    const menu = page.locator('.menu-trigger:not(.more-menu, .add-menu)');
+    const menu = page.locator('#menus .menu-trigger:not(.more-menu, .add-menu)');
     await menu.click();
     await page.getByRole('menu').waitFor();
     assert.equal(await page.getByRole('menu').evaluate(panel => [...panel.querySelectorAll('button')].some(item =>
@@ -219,13 +220,28 @@ try {
     await page.locator('.tip-popover:popover-open .tip-dismiss').waitFor();
     const where = `${colorScheme} ${deviceScaleFactor}× `;
     const { issues, measured } = await crossInkIssues(page, '.notice-x', where);
-    const placed = (await page.evaluate(`(${geometryIssues.toString()})()`)).filter(issue => issue.includes('×')).map(issue => where + issue);
+    const measuredIssues = () => page.evaluate(`(${geometryIssues.toString()})()`);
+    const placed = (await measuredIssues()).filter(issue => issue.includes('×')).map(issue => where + issue);
     assert.deepEqual([...issues, ...placed], [], 'Every × is centred in its circle');
+    // Toolbar search and counted pills: the fill and no edge, light and dark, at 1× and 2× (founder: no border, no grey ring).
+    const toolbarIssue = issue => /search field|magnifier|pill/u.test(issue);
+    assert.deepEqual((await measuredIssues()).filter(toolbarIssue), [], where + 'toolbar search and pills');
+    if (colorScheme === 'light' && deviceScaleFactor === 1) {
+      const drift = await page.addStyleTag({ content: '.search-field input { border: 1px solid gray; } .category-pill[aria-pressed=true] .pill { box-shadow: inset 0 0 0 1px gray; } .category-pill:hover { background: gray; }' });
+      await page.locator('#toolbar .category-pill[aria-pressed=true]').first().hover();
+      const found = (await measuredIssues()).filter(toolbarIssue);
+      assert.ok(found.some(issue => issue.includes('search field draws an edge')) && found.some(issue => issue.includes('pill draws an edge')) &&
+        found.some(issue => issue.includes('target draws around the pill')), 'the toolbar check catches an edge and a ring');
+      await drift.evaluate(node => node.remove());
+      await page.mouse.move(0, 0);
+    }
     assert.ok(measured >= 4, `measured ${measured} × circles`);
     crosses += measured;
     await context.close();
   }
   console.log(`Measured ${crosses} × circles in pixels at 1× and 2×.`);
+  await checkPillShelf(browser, pathToFileURL(resolve(extension, 'dist/ui-dev/ui-gallery.html')).href);
+  console.log('The category shelf scrolls by wheel, Shift-wheel, trackpad, chevrons and keys, left to right and right to left.');
 } finally {
   await browser.close();
 }

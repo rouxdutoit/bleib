@@ -229,5 +229,53 @@ export function geometryIssues(root = document) {
   for (const item of all('[role=menu] :is([role=menuitem], [role=menuitemradio])').filter(live)) {
     if (item.querySelector('svg, img')) issues.push(`${name(item)}: a menu command shows a symbol`);
   }
+  // Toolbar search (macOS 27) and counted pills: a fill and no edge, no ring but the keyboard's, the glyph centred.
+  const resolve = (node, property, value) => {
+    const probe = document.createElement('span');
+    probe.style.cssText = `position:absolute;visibility:hidden;${property}:${value}`;
+    node.append(probe);
+    const result = getComputedStyle(probe)[property === 'background-color' ? 'backgroundColor' : property === 'color' ? 'color' : 'width'];
+    probe.remove();
+    return result;
+  };
+  const edges = style => ['Top', 'Right', 'Bottom', 'Left'].some(side => px(style[`border${side}Width`]) > 0 && style[`border${side}Style`] !== 'none');
+  const ringed = node => {
+    const style = getComputedStyle(node);
+    return style.outlineStyle !== 'none' && px(style.outlineWidth) > 0;
+  };
+  for (const field of all('.search-field > input').filter(live)) {
+    const style = getComputedStyle(field);
+    const rect = box(field);
+    if (edges(style) || style.boxShadow !== 'none') issues.push(`${name(field)}: the search field draws an edge`);
+    if (style.backgroundColor !== resolve(field.parentElement, 'background-color', 'var(--fill)')) issues.push(`${name(field)}: the search field is not on the quiet fill`);
+    if (px(style.borderTopLeftRadius) < rect.height / 2 - tolerance) issues.push(`${name(field)}: the search field is not a capsule`);
+    if (Math.abs(rect.height - px(resolve(field.parentElement, 'width', 'var(--control-height)'))) > tolerance)
+      issues.push(`${name(field)}: the search field is ${rect.height} px tall, not the regular control height`);
+    if (ringed(field) && (!field.matches(':focus-visible, [data-state=focus]') || field.hasAttribute('data-initial-focus')))
+      issues.push(`${name(field)}: the search field shows a ring without typing`);
+    const glyph = field.parentElement.querySelector(':scope > .owner-icon');
+    if (glyph && live(glyph)) {
+      const dy = centre(box(glyph).top, box(glyph).bottom) - centre(rect.top, rect.bottom);
+      if (Math.abs(dy) > tolerance) issues.push(`${name(field)}: the magnifier is ${dy.toFixed(2)} px off the field's centre`);
+      if (getComputedStyle(glyph).color !== resolve(field.parentElement, 'color', 'var(--label-2)')) issues.push(`${name(field)}: the magnifier is not secondary ink`);
+    }
+  }
+  for (const control of all('.category-pill').filter(live)) {
+    const pill = control.querySelector(':scope > .pill');
+    if (!pill) continue;
+    const style = getComputedStyle(control);
+    const look = getComputedStyle(pill);
+    if (!/^(?:transparent|rgba\(0, 0, 0, 0\))$/u.test(style.backgroundColor) || style.boxShadow !== 'none' || edges(style) || ringed(control))
+      issues.push(`${name(control)}: the pill's target draws around the pill`);
+    if (edges(look) || look.boxShadow !== 'none') issues.push(`${name(control)}: the pill draws an edge or ring`);
+    if (ringed(pill) && !control.matches('[data-state=focus]') && !(control.matches(':focus-visible') && window.bleibKeyboardUsed)) issues.push(`${name(control)}: the pill shows a focus ring without keyboard use`);
+    const selected = control.getAttribute('aria-pressed') === 'true';
+    const fills = (selected ? ['var(--selection-fill)', 'var(--selection-fill-hover)'] : ['var(--fill)', 'var(--fill-hover)'])
+      .map(value => resolve(control, 'background-color', value));
+    if (!fills.includes(look.backgroundColor)) issues.push(`${name(control)}: the ${selected ? 'selected' : 'unselected'} pill fill is ${look.backgroundColor}`);
+    if (selected && look.color !== resolve(control, 'color', 'var(--selection-ink)')) issues.push(`${name(control)}: the selected pill text is ${look.color}`);
+    const dy = centre(box(pill).top, box(pill).bottom) - centre(box(control).top, box(control).bottom);
+    if (Math.abs(dy) > tolerance) issues.push(`${name(control)}: the pill is ${dy.toFixed(2)} px off its target's centre`);
+  }
   return issues;
 }

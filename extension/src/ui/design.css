@@ -115,6 +115,15 @@
   --memory-pill-inline-end: .625rem;
   --memory-pill-icon: var(--button-icon-size);
   --memory-toolbar-icon-target: var(--control-height);
+  /* The category shelf (Music's category strip, the App Store's shelves): edge fades and hover chevrons. */
+  --shelf-fade: var(--space-3);
+  --shelf-forward: right;
+  --shelf-chevron: var(--target-accessory);
+  /* A floating round control: the cell in light mode, lifted towards the ink in dark mode so it reads over the list. */
+  --shelf-chevron-lift: 0%;
+  --shelf-chevron-fill: color-mix(in srgb, var(--cell), var(--ink) var(--shelf-chevron-lift));
+  --shelf-chevron-shadow: var(--switch-shadow);
+  --mask-solid: #000;
   --owner-glyph: 1.125rem;
   --row-inset: var(--space-4);
   --row-gap: var(--space-3);
@@ -300,10 +309,15 @@
   --on-card-muted: rgb(10 10 10 / 0.6);
   --label: #000000;
   --label-2: rgb(60 60 67 / 0.6);
+  /* Placeholder text, as macOS's tertiary label. */
+  --label-3: rgb(60 60 67 / 0.3);
   --hairline: rgb(60 60 67 / 0.16);
   --fill-rgb: 118 118 128;
   --fill-weight: 12%;
   --fill: rgb(var(--fill-rgb) / var(--fill-weight));
+  /* One step darker for a pointer over a filled control (macOS secondary fill). */
+  --fill-hover-weight: 16%;
+  --fill-hover: rgb(var(--fill-rgb) / var(--fill-hover-weight));
   --bleib-card-fill: var(--tell-fill);
   --bleib-card-secondary: var(--notice-secondary);
   --ok: #34c759;
@@ -313,6 +327,7 @@
   --btn2-ink: #0a0a0a;
   --selection-fill: var(--bleib);
   --selection-ink: var(--brand-ink);
+  --selection-fill-hover: color-mix(in srgb, var(--selection-fill), var(--selection-ink) 6%);
   /* bleib's accent for sidebar symbols: the brand yellow, deepened in light mode to keep 3:1 on the sidebar. */
   --sidebar-glyph: #806600;
   --focus: #0a0a0a;
@@ -354,8 +369,11 @@
     --cell: #1c1c1e;
     --label: #ffffff;
     --label-2: rgb(235 235 245 / 0.6);
+    --label-3: rgb(235 235 245 / 0.3);
     --hairline: rgb(84 84 88 / 0.45);
     --fill-weight: 24%;
+    --fill-hover-weight: 32%;
+    --shelf-chevron-lift: 14%;
     --ok: #30d158;
     --switch-edge: rgb(255 255 255 / .16);
     --chat-window-shadow: none;
@@ -466,7 +484,7 @@ button:disabled { cursor: default; }
 button[aria-busy="true"]:not(.done) { cursor: wait; }
 button:disabled, button[aria-busy="true"]:not(.done) { opacity: var(--dimmed-opacity); }
 @media (hover: hover) {
-  :is(button, .action):where(:not(.owner-cell, .nav-item, .menu-item, .close, :disabled, .done)):hover {
+  :is(button, .action):where(:not(.owner-cell, .nav-item, .menu-item, .close, .category-pill, :disabled, .done)):hover {
     background-color: var(--button-secondary-hover);
   }
   :is(button, .action).primary:not(:disabled, .done):hover { background-color: var(--button-primary-hover); }
@@ -1508,11 +1526,18 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   inline-size: var(--search-glyph); block-size: var(--search-glyph); pointer-events: none;
 }
 .workspace > .search-field { inline-size: min(100%, var(--search-width)); }
+/* macOS 27 toolbar search: a capsule on the quiet fill with no edge, the magnifier in secondary ink and the
+   placeholder in tertiary. Its ring is the keyboard's, never shown for the focus the window gives it on load. */
 .search-field input {
   inline-size: 100%; min-inline-size: 0;
+  min-block-size: var(--memory-search-height);
   padding-inline-start: var(--space-10);
-  background: var(--card);
+  border: 0;
+  border-radius: var(--capsule);
+  box-shadow: none;
+  background: var(--fill);
 }
+.search-field input::placeholder { color: var(--label-3); opacity: 1; }
 .search-field input[data-initial-focus]:focus { outline: none; }
 
 .segmented {
@@ -1581,6 +1606,8 @@ progress { max-inline-size: 100%; accent-color: var(--btn); }
 .import-review-extra > .checkbox { margin-block-start: var(--space-1); }
 [aria-invalid="true"] { outline: var(--rule) solid var(--danger); }
 .gallery-title { grid-column: 1 / -1; }
+/* A list column specimen at Your bleib's list width, on the list's own surface. */
+.gallery-column { inline-size: min(100%, var(--memory-list-width)); background: var(--cell); border-radius: var(--radius-group); overflow: hidden; }
 @media (min-width: 68em) {
   .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }
@@ -1638,11 +1665,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 .memory-list-header > .actions { flex-wrap: nowrap; }
 .memory-list-header .search-field { flex: 1; min-inline-size: 0; }
-.clearable-search input {
-  min-block-size: var(--memory-search-height);
-  border-radius: var(--capsule);
-  padding-inline-end: var(--space-10);
-}
+.clearable-search input { padding-inline-end: var(--space-10); }
 .clearable-search input::-webkit-search-cancel-button { display: none; }
 .search-clear {
   position: absolute;
@@ -1655,14 +1678,20 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 .memory-add, .owner .owner-nav .toolbar-lock { inline-size: var(--memory-toolbar-icon-target); padding: 0; justify-content: center; }
 .category-pills {
+  --shelf-start: var(--mask-solid);
+  --shelf-end: var(--mask-solid);
   display: flex;
   align-items: center;
   gap: var(--space-1);
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
-  scroll-padding-inline: var(--space-3);
+  scroll-padding-inline: var(--shelf-fade);
   padding: var(--space-1);
+  mask-image: linear-gradient(to var(--shelf-forward), var(--shelf-start), var(--mask-solid) var(--shelf-fade),
+    var(--mask-solid) calc(100% - var(--shelf-fade)), var(--shelf-end));
 }
+.category-pills::-webkit-scrollbar { display: none; }
 .category-pill {
   padding: 0;
   min-block-size: var(--target);
@@ -1677,9 +1706,19 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   white-space: nowrap;
 }
 .category-pill .symbol { inline-size: var(--memory-pill-icon); block-size: var(--memory-pill-icon); }
+/* A counted pill is the quiet fill, or bleib yellow with black ink when selected: never an edge, an outline or an
+   inset ring. The button around it only widens the target, so hover, press and the keyboard ring draw on the pill. */
+.category-pill .pill { border: 0; box-shadow: none; outline: 0; }
 .category-pill[aria-pressed="true"] .pill { background: var(--selection-fill); color: var(--selection-ink); }
 .category-pill[aria-pressed="true"] .symbol { color: inherit; }
-.pill-count { font-variant-numeric: tabular-nums; }
+.category-pill:focus-visible { outline: none; }
+.category-pill:focus-visible .pill { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
+@media (hover: hover) {
+  .category-pill:not(:disabled):hover .pill { background: var(--fill-hover); }
+  .category-pill[aria-pressed="true"]:not(:disabled):hover .pill { background: var(--selection-fill-hover); }
+}
+.pill-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.category-pill[aria-pressed="true"] .pill-count { color: var(--notice-secondary); }
 .menu-heading { padding: var(--space-1) var(--menu-item-inset); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 .menu-items .menu-item { grid-template-columns: var(--menu-check-column, 0) minmax(0, 1fr) auto; column-gap: 0; }
 .menu-items.has-checks { --menu-check-column: var(--space-5); }
@@ -1863,21 +1902,26 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 .nudge-row > p { flex: 1; min-inline-size: 0; margin: 0; font: var(--type-body); letter-spacing: var(--track-body); }
 .category-pill-region { position: relative; margin-inline: var(--space-3); }
-.category-pill-region.has-previous-pills::before,
-.category-pill-region.has-more-pills::after {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inline-size: var(--space-3);
-  pointer-events: none;
+.category-pill-region:dir(rtl) { --shelf-forward: left; }
+/* Content fades only at an edge with more to see. */
+.category-pill-region.has-previous-pills > .category-pills { --shelf-start: transparent; }
+.category-pill-region.has-more-pills > .category-pills { --shelf-end: transparent; }
+/* The App Store's shelf chevrons: shown at an edge with more to see while the pointer is over the shelf. */
+.shelf-chevron {
+  position: absolute; inset-block-start: 50%; translate: 0 -50%;
+  inline-size: var(--shelf-chevron); min-inline-size: var(--shelf-chevron); min-block-size: var(--shelf-chevron);
+  padding: 0; border-radius: var(--capsule);
+  background: var(--shelf-chevron-fill); box-shadow: var(--shelf-chevron-shadow); backdrop-filter: none;
+  visibility: hidden; opacity: 0;
+  transition: opacity var(--fade) var(--ease), visibility var(--fade) var(--ease);
 }
-.category-pill-region.has-previous-pills::before {
-  inset-inline-start: 0;
-  background: linear-gradient(to right, var(--cell), transparent);
-}
-.category-pill-region.has-more-pills::after {
-  inset-inline-end: 0;
-  background: linear-gradient(to left, var(--cell), transparent);
+.shelf-start { inset-inline-start: 0; }
+.shelf-end { inset-inline-end: 0; }
+.shelf-end svg, .category-pill-region:dir(rtl) .shelf-start svg { scale: -1 1; }
+.category-pill-region:dir(rtl) .shelf-end svg { scale: none; }
+@media (hover: hover) {
+  .category-pill-region:hover.has-previous-pills > .shelf-start,
+  .category-pill-region:hover.has-more-pills > .shelf-end { visibility: visible; opacity: 1; }
 }
 .split-detail { padding: 0; }
 .memory-detail-content { padding: var(--panel-inset) var(--window-gutter); margin-inline: 0; }

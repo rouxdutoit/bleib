@@ -294,6 +294,13 @@ export function downChevron() {
   return image;
 }
 
+// A shelf's scroll chevron: drawn centred in its box, pointing to the physical side it reveals.
+export function sideChevron(side: 'left' | 'right') {
+  const { image } = svg('0 0 24 24', side === 'left' ? 'M14.5 6 8.5 12 14.5 18' : 'M9.5 6 15.5 12 9.5 18');
+  image.classList.add('button-stroke');
+  return image;
+}
+
 export function closeGlyph() {
   const { image } = svg('0 0 24 24', 'M6 6 18 18 M6 18 18 6');
   image.classList.add('button-stroke');

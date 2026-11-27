@@ -105,6 +105,13 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--memory-pill-inline-end` | `.625rem` |
 | `--memory-pill-icon` | `var(--button-icon-size)` |
 | `--memory-toolbar-icon-target` | `var(--control-height)` |
+| `--shelf-fade` | `var(--space-3)` |
+| `--shelf-forward` | `right` |
+| `--shelf-chevron` | `var(--target-accessory)` |
+| `--shelf-chevron-lift` | `0%`, `14%` |
+| `--shelf-chevron-fill` | `color-mix(in srgb, var(--cell), var(--ink) var(--shelf-chevron-lift))` |
+| `--shelf-chevron-shadow` | `var(--switch-shadow)` |
+| `--mask-solid` | `#000` |
 | `--owner-glyph` | `1.125rem` |
 | `--row-inset` | `var(--space-4)` |
 | `--row-gap` | `var(--space-3)` |
@@ -270,10 +277,13 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--on-card-muted` | `rgb(10 10 10 / 0.6)`, `rgb(245 241 230 / 0.66)` |
 | `--label` | `#000000`, `#ffffff` |
 | `--label-2` | `rgb(60 60 67 / 0.6)`, `rgb(235 235 245 / 0.6)`, `var(--notice-symbol)` |
+| `--label-3` | `rgb(60 60 67 / 0.3)`, `rgb(235 235 245 / 0.3)` |
 | `--hairline` | `rgb(60 60 67 / 0.16)`, `rgb(84 84 88 / 0.45)` |
 | `--fill-rgb` | `118 118 128` |
 | `--fill-weight` | `12%`, `24%` |
 | `--fill` | `rgb(var(--fill-rgb) / var(--fill-weight))` |
+| `--fill-hover-weight` | `16%`, `32%` |
+| `--fill-hover` | `rgb(var(--fill-rgb) / var(--fill-hover-weight))` |
 | `--bleib-card-fill` | `var(--tell-fill)` |
 | `--bleib-card-secondary` | `var(--notice-secondary)` |
 | `--ok` | `#34c759`, `#30d158` |
@@ -283,6 +293,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--btn2-ink` | `#0a0a0a`, `#f5f1e6` |
 | `--selection-fill` | `var(--bleib)` |
 | `--selection-ink` | `var(--brand-ink)` |
+| `--selection-fill-hover` | `color-mix(in srgb, var(--selection-fill), var(--selection-ink) 6%)` |
 | `--sidebar-glyph` | `#806600`, `var(--bleib)` |
 | `--focus` | `#0a0a0a`, `#f6e79a`, `var(--notice-ink)` |
 | `--health` | `#ff2d55`, `#ff375f` |
@@ -301,3 +312,5 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--glass-edge` | `var(--hairline)`, `var(--owner-border)` |
 | `--backdrop` | `rgb(0 0 0 / .38)`, `rgb(0 0 0 / .57)` |
 | `--shadow` | `0 8px 32px rgb(10 10 10 / .15)`, `0 8px 32px rgb(0 0 0 / .4)` |
+| `--shelf-start` | `var(--mask-solid)` |
+| `--shelf-end` | `var(--mask-solid)` |
