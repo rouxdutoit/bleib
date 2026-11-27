@@ -21,7 +21,8 @@ import { VaultOwner } from './vault-owner';
 import { deriveInWorker, proofChannel, type DeriveKey } from './vault-proof';
 import { serveProof } from './vault-proof-port';
 import { handleTour, watchExport } from './import-tour-state';
-import { askExclusionFromChat, askPreferenceReply, loadAskPreferences, quietOnSite, withoutExcludedKinds } from './ask-preferences';
+import { askExclusionFromChat, askPreferenceReply, askPreferencesKey, loadAskPreferences, quietOnSite, withoutExcludedKinds } from './ask-preferences';
+import { forgetTab, pushStatuses, recordPage, statusFor } from './tab-status-service';
 import { BrowserVault, memoryStorage } from './vault-session';
 
 const life = 10 * 60_000;
@@ -313,6 +314,10 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       return result;
     }
     case 'ask-exclude': return askExclusionFromChat(site, message.change);
+    case 'page-state':
+      await recordPage(target.tab, site, href, message.recognised === true);
+      return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready())))?.status };
+    case 'tab-status': return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready())))?.status };
     case 'share-hint': {
       const shortcut = (await chrome.commands.getAll()).find(command => command.name === 'add-details')?.shortcut;
       return { state: 'ready', value: { shortcut, privacy: await privacyHint() } };
@@ -458,6 +463,13 @@ async function settings(message: Record<string, unknown>, options: boolean): Pro
     case 'access': return openWallet('ais');
     case 'owner-settings': return openWallet('settings');
     case 'owner-backup': return openWallet('protect');
+    // L3: the active tab's status for the popup.
+    case 'popup-tab-status': {
+      if (options) return reply('denied');
+      const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      const result = active?.id !== undefined && !active.incognito && active.url ? await statusFor(active.id, active.url, Boolean(await vault.ready())) : undefined;
+      return result ? { state: 'ready', site: result.site, value: result.status } : reply('quiet');
+    }
     case 'popup-site': {
       if (options) return reply('denied');
       const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -715,7 +727,15 @@ if (!FIREFOX) chrome.alarms?.onAlarm.addListener(({ name }) => {
   if (isBackupAlarm(name)) queue = queue.then(() => scheduledBackup(vault)).catch(() => {});
   else void serialize(() => mcp.alarm(name)).catch(() => {});
 });
+// L3: tabs hear about changes their page cannot see: lock, access, and the person's pauses and exclusions.
+function statusesChanged(changes: Record<string, chrome.storage.StorageChange>, area: string) {
+  const keys = Object.keys(changes);
+  return area === 'session' ? keys.includes('vaultUnlock')
+    : area === 'local' && keys.some(key => key === askPreferencesKey || key.startsWith('muted:') ||
+      ['providerTextConsentV1', 'providerPermissionsChanged'].includes(key));
+}
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (statusesChanged(changes, area)) void serialize(async () => pushStatuses(Boolean(await vault.ready().catch(() => undefined)))).catch(() => {});
   if (area === 'session' && changes.vaultUnlock?.newValue && !changes.vaultUnlock.oldValue) {
     void serialize(() => mcp.syncRules(true)).catch(() => {});
     void serialize(returnAfterUnlock).catch(() => {});
@@ -767,4 +787,7 @@ chrome.windows.onRemoved.addListener(id => {
 });
 
 chrome.downloads.onChanged.addListener(delta => { void watchExport(delta)?.catch(() => {}); });
-chrome.tabs.onRemoved.addListener(tab => { void memoryStorage.remove(tabAccountKey(tab)).catch(() => {}); });
+chrome.tabs.onRemoved.addListener(tab => {
+  void memoryStorage.remove(tabAccountKey(tab)).catch(() => {});
+  void forgetTab(tab).catch(() => {});
+});

@@ -168,3 +168,78 @@ test('L4: Alt+Shift+U adds, pressing again cycles each detail and back to all, a
     keys.detailKey({ index: 0, kind: 'preferences', detail: 'Aisle seat', slot: 'seat' }));
   assert.equal(keys.detailKey({ index: 1, privateDetail: true }), '');
 });
+
+test('L3: each tab has one status, in the order the person can act on it', async () => {
+  const { tabStatus, tabStatuses } = await bundle('tab-status');
+  assert.deepEqual(tabStatuses, ['active', 'paused-on-site', 'needs-access', 'page-changed', 'locked']);
+  const ready = { access: 'allowed', notOnSite: false, recognised: true, unlocked: true };
+  assert.equal(tabStatus(ready), 'active');
+  assert.equal(tabStatus({ ...ready, recognised: undefined }), 'active', 'a page not yet looked at is not reported as changed');
+  assert.equal(tabStatus({ ...ready, unlocked: false }), 'locked');
+  assert.equal(tabStatus({ ...ready, unlocked: false, recognised: false }), 'page-changed', 'unlocking would not help');
+  assert.equal(tabStatus({ ...ready, notOnSite: true, recognised: false, unlocked: false }), 'paused-on-site');
+  assert.equal(tabStatus({ ...ready, access: 'quiet' }), 'paused-on-site');
+  assert.equal(tabStatus({ ...ready, access: 'consent_required', notOnSite: true }), 'needs-access');
+});
+
+test('L3: the page reporter sends one message when recognition settles, and ignores a composer that only blinks', async () => {
+  const { pageReporter } = await bundle('tab-status');
+  const timers = new Map();
+  let next = 0;
+  const clock = { setTimeout: (run, delay) => { timers.set(++next, { run, delay }); return next; }, clearTimeout: id => timers.delete(id) };
+  const sent = [];
+  const reporter = pageReporter(value => sent.push(value), 3000, clock);
+  for (let paint = 0; paint < 5; paint++) reporter.observe(true);
+  assert.deepEqual(sent, [true]);
+  reporter.observe(false);
+  reporter.observe(false);
+  assert.equal(timers.size, 1);
+  reporter.observe(true);
+  assert.equal(timers.size, 0, 'the composer came back before the grace period ended');
+  reporter.observe(false);
+  const [[, { run, delay }]] = timers;
+  assert.equal(delay, 3000);
+  run();
+  reporter.observe(false);
+  assert.deepEqual(sent, [true, false]);
+  reporter.observe(true);
+  assert.deepEqual(sent, [true, false, true]);
+});
+
+test('L3: draft reads after an edit wait for the paint, and anything that reads the draft settles them first, in order', async () => {
+  const { afterPaint } = await bundle('after-paint');
+  let scheduled;
+  let schedules = 0;
+  const queue = afterPaint(run => { schedules++; scheduled = run; });
+  const order = [];
+  queue.defer(() => order.push('input 1'));
+  queue.defer(() => order.push('input 2'));
+  assert.equal(schedules, 1, 'one paint callback for a burst');
+  assert.deepEqual(order, []);
+  queue.settle();
+  assert.deepEqual(order, ['input 1', 'input 2'], 'the next key settles earlier edits before it reads');
+  scheduled();
+  assert.deepEqual(order, ['input 1', 'input 2'], 'a late paint callback has nothing left to run');
+  queue.defer(() => order.push('input 3'));
+  assert.equal(schedules, 2);
+  scheduled();
+  assert.deepEqual(order, ['input 1', 'input 2', 'input 3']);
+});
+
+test('L3: the ask changes only once typing pauses, and knows when newer typing took over', async () => {
+  const { typingPauses, askPause } = await bundle('typing-pause');
+  assert.equal(askPause, 250);
+  let clock = 0;
+  const waits = [];
+  const pauses = typingPauses(250, () => clock, async ms => { waits.push(ms); clock += ms; });
+  assert.equal(await pauses.settled(), true, 'nothing typed yet');
+  assert.deepEqual(waits, []);
+  pauses.typed();
+  clock += 100;
+  assert.equal(await pauses.settled(), true);
+  assert.deepEqual(waits, [150]);
+  const typedOn = typingPauses(250, () => clock, async ms => { clock += ms; if (waits.push(ms) === 2) typedOn.typed(); });
+  typedOn.typed();
+  assert.equal(await typedOn.settled(), false, 'typing during the wait hands the change to the newer check');
+  assert.equal(waits.length, 3);
+});
