@@ -125,7 +125,6 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--menu-inset` | `.375rem` |
 | `--menu-trigger-width` | `var(--menu-width)` |
 | `--menu-check-column` | `0` |
-| `--menu-symbol-column` | `0` |
 | `--menu-item-inset` | `var(--space-2)` |
 | `--menu-item-height` | `var(--target-accessory)` |
 | `--setup-action-gap` | `var(--space-6)` |

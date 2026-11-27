@@ -110,8 +110,8 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
     setupStep(panel, copy.restore, [element('p', copy.restoreHelp), ...form.body], form.footer, form.form);
   };
   const alternatives = menuButton(copy.otherOptions, [
-    ...(passkeyOffered ? [{ label: copy.usePassphrase, symbol: 'key' as const, run: () => choosePhrase() }] : []),
-    { label: copy.restore, symbol: 'settings_backup_restore', run: restore },
+    ...(passkeyOffered ? [{ label: copy.usePassphrase, run: () => choosePhrase() }] : []),
+    { label: copy.restore, run: restore },
   ]);
   function choosePhrase(failed = false) {
     const { form, submit, passphrase } = phraseForm(copy.create, async value => {

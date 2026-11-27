@@ -137,5 +137,9 @@ export function geometryIssues(root = document) {
     if (style.outlineStyle !== 'none' && px(style.outlineWidth) > 0 && !window.bleibKeyboardUsed)
       issues.push(`${name(node)}: shows a focus ring without keyboard use`);
   }
+  // macOS 27 hides menu item icons: commands are text-led, and only a check or a key equivalent sits beside a label.
+  for (const item of all('[role=menu] :is([role=menuitem], [role=menuitemradio])').filter(live)) {
+    if (item.querySelector('svg, img')) issues.push(`${name(item)}: a menu command shows a symbol`);
+  }
   return issues;
 }

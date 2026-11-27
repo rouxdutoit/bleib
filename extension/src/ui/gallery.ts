@@ -97,6 +97,7 @@ function menuStates() {
     { label: text('Selected group', 'Ausgewählte Gruppe'), checked: true, run: () => { output.textContent = text('Selected.', 'Ausgewählt.'); } },
     { label: text('Travel', 'Reisen'), checked: false, run: () => { output.textContent = text('Travel selected.', 'Reisen ausgewählt.'); } },
     'separator',
+    { label: text('Lock', 'Sperren'), shortcut: { label: '⌃⌘L', keys: 'Control+Meta+L' }, run: () => { output.textContent = text('Locked.', 'Gesperrt.'); } },
     { label: text('Unavailable', 'Nicht verfügbar'), disabled: true, run: () => {} },
     { label: text('Delete…', 'Löschen …'), destructive: true, run: () => { output.textContent = text('Delete selected.', 'Löschen gewählt.'); } },
   ]);
@@ -127,7 +128,7 @@ function sheetStates() {
   });
   const chat = button(text('Open composer', 'Eingabe öffnen'), () => {
     const reply = status();
-    const more = menuButton('', [{ label: text('Add a working rule…', 'Arbeitsregel hinzufügen …'), symbol: 'checklist', run() {} }],
+    const more = menuButton('', [{ label: text('Add a working rule…', 'Arbeitsregel hinzufügen …'), run() {} }],
       text('More', 'Mehr'), 'add');
     const composer = chatComposer(text('Tell bleib something about you…', 'Erzähl bleib etwas über dich …'),
       text('Send', 'Senden'), async value => { reply.textContent = value; composer.clear(); }, undefined, more.root);

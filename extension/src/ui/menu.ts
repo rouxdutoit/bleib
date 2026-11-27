@@ -1,10 +1,11 @@
 import { button, buttonIconLabel, element } from './elements';
-import { downChevron, materialSymbol, plusGlyph, type SymbolName } from './icons';
+import { downChevron, materialSymbol, plusGlyph } from './icons';
 import { duration } from './position';
 import { anchoredPopover } from './popover';
 
+// Menus are text-led, as macOS 27 hides menu item icons: no leading symbols on commands.
 // `shortcut` is the key equivalent shown trailing, as `{ label: '⌃⌘L', keys: 'Control+Meta+L' }`.
-type Item = { label: string; symbol?: SymbolName; run?: () => void | Promise<void>; checked?: boolean; disabled?: boolean; destructive?: boolean;
+type Item = { label: string; run?: () => void | Promise<void>; checked?: boolean; disabled?: boolean; destructive?: boolean;
   submenu?: Entry[]; shortcut?: { label: string; keys: string } };
 export type MenuEntry = Item | 'separator' | { heading: string };
 type Entry = MenuEntry;
@@ -30,15 +31,9 @@ function menuItem(entry: Entry, dismiss: () => void, sub: (items: Entry[]) => vo
   control.classList.toggle('destructive', entry.destructive ?? false);
   control.setAttribute('role', entry.checked === undefined ? 'menuitem' : 'menuitemradio');
   if (entry.checked !== undefined) control.setAttribute('aria-checked', String(entry.checked));
-  const image = element('span', '', 'menu-icon');
-  if (entry.symbol) {
-    const glyph = materialSymbol(entry.symbol);
-    glyph.classList.add('symbol');
-    image.append(glyph);
-  }
   const check = element('span', entry.checked ? '✓' : '', 'menu-check');
   check.setAttribute('aria-hidden', 'true');
-  control.append(check, image, element('span', entry.label, 'menu-label'));
+  control.append(check, element('span', entry.label, 'menu-label'));
   if (entry.shortcut) {
     control.setAttribute('aria-keyshortcuts', entry.shortcut.keys);
     const keys = element('span', entry.shortcut.label, 'menu-shortcut');
@@ -84,7 +79,6 @@ export function menuButton(label: string, entries: Entry[], accessibleName = lab
   let parentLabel: string | undefined;
   function render(items: Entry[]) {
     panel.classList.toggle('has-checks', items.some(item => typeof item === 'object' && 'checked' in item));
-    panel.classList.toggle('has-symbols', items.some(item => typeof item === 'object' && 'symbol' in item));
     const controls = items.map(entry => menuItem(entry, () => close(true), submenu => {
       parentLabel = typeof entry === 'object' && 'label' in entry ? entry.label : undefined;
       render(submenu);

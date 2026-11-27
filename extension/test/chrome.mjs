@@ -106,12 +106,10 @@ async function setupMenu(owner, prefix, german) {
   assert.ok(bounds.width >= anchor.width && Math.abs(bounds.x - anchor.x) < 1 && bounds.y >= anchor.y + anchor.height,
     JSON.stringify({ bounds, anchor }));
   assert.equal(await menu.evaluate(node => getComputedStyle(node).outlineStyle), 'none');
-  for (const symbol of ['key', 'settings_backup_restore']) {
-    const glyph = menu.locator(`svg[data-symbol="${symbol}"]`);
-    assert.equal(await glyph.isVisible(), true);
-    const size = await glyph.boundingBox();
-    assert.deepEqual([size.width, size.height], [14, 14]);
-  }
+  // macOS 27 menus are text-led: commands carry no leading symbols, and every label starts on the same inset.
+  assert.equal(await menu.locator('svg').count(), 0);
+  const starts = await menu.locator('[role=menuitem] .menu-label').evaluateAll(labels => labels.map(label => label.getBoundingClientRect().left));
+  assert.ok(starts.length >= 1 && starts.every(left => left === starts[0]), JSON.stringify(starts));
   await ownerPictures(owner, prefix, 'other-options');
   await owner.keyboard.press('Escape');
 }

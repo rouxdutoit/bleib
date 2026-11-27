@@ -134,7 +134,6 @@
   --menu-inset: .375rem;
   --menu-trigger-width: var(--menu-width);
   --menu-check-column: 0;
-  --menu-symbol-column: 0;
   --menu-item-inset: var(--space-2);
   --menu-item-height: var(--target-accessory);
   --setup-action-gap: var(--space-6);
@@ -1599,18 +1598,14 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .category-pill[aria-pressed="true"] .symbol { color: inherit; }
 .pill-count { font-variant-numeric: tabular-nums; }
 .menu-heading { padding: var(--space-1) var(--menu-item-inset); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
-.menu-items .menu-item { grid-template-columns: var(--menu-check-column, 0) var(--menu-symbol-column, 0) minmax(0, 1fr) auto; column-gap: 0; }
+.menu-items .menu-item { grid-template-columns: var(--menu-check-column, 0) minmax(0, 1fr) auto; column-gap: 0; }
 .menu-items.has-checks { --menu-check-column: var(--space-5); }
-.menu-items.has-symbols { --menu-symbol-column: var(--target-accessory); }
-.menu-items:not(.has-checks) .menu-check, .menu-items:not(.has-symbols) .menu-icon { visibility: hidden; }
-.menu-item .menu-icon { --symbol-size: var(--compact-glyph); }
-.menu-item .menu-icon .symbol { color: currentColor; }
-.menu-item .menu-label { grid-column: 3; }
-.menu-item :is(.menu-submenu, .menu-shortcut) { grid-column: 4; }
+.menu-items:not(.has-checks) .menu-check { visibility: hidden; }
+.menu-item .menu-label { grid-column: 2; }
+.menu-item :is(.menu-submenu, .menu-shortcut) { grid-column: 3; }
 .menu-shortcut { margin-inline-start: var(--space-4); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 .menu-items button:not(:disabled):focus-visible .menu-shortcut,
 .menu-items:not([data-pointer-open]) button:not(:disabled):hover .menu-shortcut { color: inherit; }
-.menu-item .menu-icon { grid-column: 2; }
 .menu-item .menu-check { grid-column: 1; }
 .menu-submenu { margin-inline-start: var(--space-2); }
 .menu-items { max-block-size: var(--dialog-max-height); overflow: auto; }
