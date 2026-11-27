@@ -1,6 +1,6 @@
 # bleib on the Chrome Web Store
 
-Updated 26 November 2026 for pilot version `0.9.4`. The package supplies the name and both localized short descriptions. Copy the detailed descriptions and single-purpose statements from the [English listing](store/CHROME-EN.md) and [German listing](store/CHROME-DE.md). Choose **Productivity → Workflow & Planning**. Set English as the default locale and add German. [Chrome Web Store category guidance](https://developer.chrome.com/docs/webstore/best-practices).
+Updated 26 November 2026 for pilot version `0.9.4`. The package supplies the name and both localized short descriptions, which must match the short descriptions in the listings. Copy the detailed descriptions and single-purpose statements from the [English listing](store/CHROME-EN.md) and [German listing](store/CHROME-DE.md). Choose **Productivity → Workflow & Planning**. Set English as the default locale and add German. [Chrome Web Store category guidance](https://developer.chrome.com/docs/webstore/best-practices).
 
 ## Permission justifications
 
@@ -13,12 +13,12 @@ Updated 26 November 2026 for pilot version `0.9.4`. The package supplies the nam
 | `downloads` | Saves requested backup, recovery kit and export files, verifies that the setup downloads completed, and recognises a matching provider archive after the person starts that export. |
 | `idle` | Locks bleib as soon as the device’s screen locks, as the system keychain does. bleib reads only the locked state and never records activity. Separately, bleib locks itself after 15 minutes without use. |
 | `alarms` | Checks whether an enabled Chrome folder backup is due. Only the unlocked wallet can write an encrypted backup to the chosen folder. |
-| `nativeMessaging` | Lets bleib exchange requests with the local connector after the person sets up an AI app. Each app starts with Ask. Approved details and their receipts follow the wallet’s privacy rules. |
-| `clipboardRead` (optional) | Reads text only when the person chooses **Paste answer** during import. Access is released after the read. |
-| `https://chatgpt.com/*` (optional) | Checks drafts on recognised ChatGPT chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the ChatGPT draft and helps the person navigate ChatGPT’s Memory and export controls. |
-| `https://claude.ai/*` (optional) | Checks drafts on recognised Claude chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the Claude draft and helps the person navigate Claude’s Memory and export controls. |
-| `https://gemini.google.com/*` (optional) | Checks drafts on recognised Gemini chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the Gemini draft and helps the person navigate Gemini’s Memory and export controls. |
-| `https://bleib.dev/*` | Passkeys use bleib.dev as their relying party, so the browser can save and use the passkey under bleib.dev and the person's password manager offers it. Access is granted at install so passkey setup never stops at a permission prompt. Passkey work runs in the extension and sends no wallet contents to the site. |
+| `nativeMessaging` (optional) | Lets bleib exchange requests with the local connector after the person sets up an AI app. Each app starts with Ask. Approved details and their receipts follow the wallet’s privacy rules. |
+| `clipboardRead` (optional) | Reads text only when the person chooses **Paste answer** during import. Access is asked once per import and handed back when the import ends. |
+| `https://chatgpt.com/*` (optional) | Checks drafts on recognised ChatGPT chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the ChatGPT draft and guides the person through ChatGPT’s Memory and export settings. While guiding, it reads that settings page to confirm its state, such as Memory being off. It never reads ChatGPT’s answers on its own. |
+| `https://claude.ai/*` (optional) | Checks drafts on recognised Claude chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the Claude draft and guides the person through Claude’s Memory and export settings. While guiding, it reads that settings page to confirm its state, such as Memory being off. It never reads Claude’s answers on its own. |
+| `https://gemini.google.com/*` (optional) | Checks drafts on recognised Gemini chat pages on-device for suggestions, preferences and likely secrets. Inserts permitted details in the Gemini draft and guides the person through Gemini’s Memory and export settings. While guiding, it reads that settings page to confirm its state, such as Memory being off. It never reads Gemini’s answers on its own. |
+| `https://bleib.dev/*` | Passkeys use bleib.dev as their relying party, so the browser can save and use the passkey under bleib.dev and the person’s passkey provider can offer it. Access is granted at install so passkey setup never stops at a permission prompt. Passkey work runs in the extension and sends no wallet contents to the site. |
 
 **Remote code** Select **No**. The package contains its executable code, WebAssembly for local vault proof and the default on-device picker. Chrome opens provider pages for chat and user-requested import or provider settings.
 

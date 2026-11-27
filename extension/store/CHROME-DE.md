@@ -2,7 +2,7 @@
 
 **Name** bleib
 
-**Kurzbeschreibung** Dein KI-Gedächtnis für ChatGPT, Claude und Gemini. Deine Erinnerungen bleiben auf deinem Gerät. Du entscheidest, was du teilst.
+**Kurzbeschreibung** Dein KI-Gedächtnis gehört dir. Hol es aus ChatGPT, Claude und Gemini, schalte ihres aus und behalte deins verschlüsselt bei dir.
 
 **Kategorie** Produktivität → Arbeitsabläufe und Planung
 
@@ -12,14 +12,22 @@
 
 ## Ausführliche Beschreibung
 
-Erzähl deinen KIs einmal, wer du bist. bleib behält es auf deinem Gerät und gibt jedem Chat genau so viel wie nötig.
+Dein KI-Gedächtnis gehört dir. bleib bewahrt, was deine KIs über dich wissen, verschlüsselt auf deinem Gerät auf. Was bleibt, entscheidest du.
 
-bleib ist dein KI-Gedächtnis für ChatGPT, Claude und Gemini – auf deinem Gerät, in deiner Hand. Sammle hier, was du deinen KIs immer wieder erklärst. Dann kannst du im nächsten Chat gleich mit deiner Frage anfangen.
+ChatGPT, Claude und Gemini führen jeweils ihr eigenes Gedächtnis über dich, in ihren eigenen Konten. Mit bleib hast du ein Gedächtnis für alle drei, und es gehört dir.
 
-Übernimm Erinnerungen aus einem Export oder aus einer Antwort, die du selbst kopierst. Schreib eine Erinnerung direkt in dein bleib oder lass eine klare Alltagsvorliebe aus deinem Entwurf speichern. Das kannst du rückgängig machen. Bei privaten oder unklaren Angaben entscheidest du zuerst, ob du sie behalten willst.
+Hol es zu dir. Übernimm, was ChatGPT, Claude und Gemini über dich wissen, aus einem Export oder aus einer Antwort, die du selbst kopierst. Schreib eine Erinnerung direkt in dein bleib oder lass bleib eine klare Alltagsvorliebe aus deinem Entwurf behalten. Das kannst du jederzeit rückgängig machen. Private oder unklare Angaben warten auf dein Ja.
 
-Im neuen Chat schlägt bleib passende Angaben für eine „Über mich“-Zeile vor. Du wählst aus, was hinzukommt, und beim ersten Teilen mit jeder KI fragt bleib immer. Hast du dieselbe Kategorie zweimal im selben Konto und Arbeitsbereich hinzugefügt, bietet bleib „Immer hinzufügen“ an. Dann ergänzt bleib diese Alltagsangaben für dich. Bei privaten Angaben fragt bleib jedes Mal. Unter „Aktivität“ siehst du im Beleg, was im Entwurf gelandet ist. Die Chatseite kann diese Angaben schon vor dem Abschicken lesen.
+Schalte ihr Gedächtnis aus. Sind deine Erinnerungen in deinem bleib, öffnet bleib die Gedächtnis-Einstellungen jeder KI und zeigt dir den Schalter. Du schaltest es selbst aus, und bleib prüft, ob es wirklich aus ist. Ausschalten ist nicht löschen: Was die KI schon gespeichert hat, bleibt dort in deinem Konto, bis du es in ihren Einstellungen löschst. bleib löscht nie etwas für dich.
 
-Vor dem Abschicken kann bleib mögliche Geheimnisse erkennen, etwa einen API-Schlüssel, und dir anbieten, sie zu ersetzen. Dein bleib, der Entwurfscheck und der Import bleiben auf deinem Gerät. Wenn du eine verschlüsselte Sicherung und dein Wiederherstellungspaket speicherst, kannst du dein bleib in ein neues Browserprofil mitnehmen.
+Nur das Nötige, mit Beleg. Im neuen Chat schlägt bleib passende Angaben vor, etwa deinen Gangplatz für eine Reise. Du wählst aus, was hinzukommt, und beim ersten Teilen mit jeder KI fragt bleib immer. Hast du dieselbe Art von Angabe zweimal im selben Konto und Arbeitsbereich hinzugefügt, bietet bleib „Immer hinzufügen“ für diese Alltagsangaben an. Bei privaten Angaben wie Gesundheitsnotizen fragt bleib jedes Mal. Jede Weitergabe hinterlässt unter „Aktivität“ einen Beleg, damit du genau siehst, was jede KI bekommen hat. Die Chatseite kann die Angaben lesen, sobald sie in deiner Nachricht stehen, also schon vor dem Abschicken.
 
-Wenn du eine Anweisung wiederholst, kann bleib dir anbieten, sie als Arbeitsregel zu speichern. Du kannst eine Regeldatei mitbringen, freigegebene Regeln mit einem verbundenen Programm zum Coden teilen und dessen lokale Regeldatei aktuell halten, solange dein bleib entsperrt ist.
+Ein Hinweis vor dem Abschicken. Sieht dein Entwurf nach einem Geheimnis aus, etwa einem API-Schlüssel, sagt bleib dir Bescheid und bietet dir stattdessen einen Platzhalter an.
+
+Verschlüsselt auf deinem Gerät. Dein bleib, die Prüfung vor dem Abschicken und dein Import bleiben auf deinem Gerät. Kein Server von bleib hält dein Gedächtnis. Mit deiner verschlüsselten Sicherung und dem Wiederherstellungspaket nimmst du dein bleib in ein neues Browserprofil mit.
+
+Du kannst auch ein KI-Programm auf deinem Computer verbinden, etwa eins zum Coden, und entscheidest, was es bekommt, auch die Arbeitsregeln, die du freigibst.
+
+Funktioniert in der EU. Ohne Konto, ohne Tracking. Für Chrome und Edge ab Version 116 und Firefox ab Version 140 auf dem Computer.
+
+Kostenlos und quelloffen. Die Website, das Wallet und die Dokumentation liegen auf GitHub, der Code der Erweiterung kommt mit ihrer ersten öffentlichen Version dazu.
