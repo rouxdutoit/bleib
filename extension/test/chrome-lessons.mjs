@@ -13,6 +13,7 @@ import { readFile } from 'node:fs/promises';
 import { attachPopup, brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
+import { titleCaseIssues } from './title-case.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.env.BLEIB_LESSONS_PORT ?? 59123);
@@ -307,6 +308,8 @@ const recordSaves = page => page.evaluate(() => {
   window.bleibSaves = [];
 });
 const button = (page, name) => page.getByRole('button', { name, exact: true });
+// Buttons, menu items and titles in English are title-style (blueprint 00-rules 2a).
+const titleCase = async (page, where) => assert.deepEqual(await page.evaluate(titleCaseIssues), [], where);
 
 // L4 in Settings → Suggestions: each exception is a row with its exact host or kind and a trailing −, which undoes it.
 async function suggestionsView({ owner, id, send }) {
@@ -318,6 +321,7 @@ async function suggestionsView({ owner, id, send }) {
   assert.equal(await exceptions.getByText('Not suggested', { exact: true }).count(), 2);
   assert.equal(await exceptions.locator('img[data-brand="claude-color"]').count(), 1, 'the site row carries the provider icon');
   assert.equal(await exceptions.locator('[data-symbol="restaurant"]').count(), 1, 'the kind row carries its symbol');
+  await titleCase(owner, 'Settings → Suggestions');
   await button(owner, 'Remove claude.ai').click();
   await waitFor(async () => (await send({ action: 'ask-preferences' })).value.exclusions.length === 1, 'the − undid the site');
   assert.equal(await owner.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Remove Food', 'focus moves to the next −');
@@ -349,6 +353,7 @@ async function setupCheckView({ owner, id }) {
     const id = await warn.getAttribute('data-check-id');
     if (id !== 'lock-timer') assert.equal(await warn.locator('button, a').count(), 1, `${id} has its fix`);
   }
+  await titleCase(owner, 'Setup Check');
   await kit.getByRole('button', { name: 'Fix…' }).click();
   await owner.getByRole('dialog', { name: 'Protect Your bleib' }).waitFor();
   await owner.keyboard.press('Escape');
@@ -367,6 +372,7 @@ async function whatsNewView({ owner, id, send }) {
   const tell = owner.locator('.chat-tells .bleib-card');
   await tell.getByText('New: Tab adds bleib’s suggestion while it’s showing. Change in Settings.', { exact: true }).waitFor();
   await waitFor(async () => (await send({ action: 'whats-new' })).state === 'quiet', 'the tell retires as soon as it shows');
+  await titleCase(owner, 'What’s New tell');
   await tell.getByRole('button', { name: 'Settings', exact: true }).click();
   await owner.locator('.settings-form[data-settings-pane="suggestions"]').waitFor();
   results.push('L10 What\'s New tells once at the top centre and opens Settings → Suggestions');
@@ -378,6 +384,7 @@ async function readableExportView({ owner, id }) {
   await button(owner, 'Export Readable Copy…').click();
   const sheet = owner.getByRole('alertdialog', { name: 'Export a readable copy?' });
   await sheet.getByText('This copy isn’t encrypted.', { exact: false }).waitFor();
+  await titleCase(owner, 'readable export alert');
   await sheet.getByLabel('Format', { exact: true }).selectOption('markdown');
   await sheet.getByLabel('Passphrase', { exact: true }).fill(phrase);
   await recordSaves(owner);
@@ -398,6 +405,7 @@ async function skillsViews({ owner, id, call }) {
   await owner.locator('[data-app-rules]').click();
   const sheet = owner.getByRole('dialog', { name: 'Use in Claude, ChatGPT, Gemini Apps' });
   await sheet.getByText('Your chat AIs already get your rules', { exact: false }).waitFor();
+  await titleCase(owner, 'Use in Claude, ChatGPT, Gemini Apps');
   await recordSaves(owner);
   const [zip] = await Promise.all([owner.waitForEvent('download'), button(sheet, 'Download Skill…').click()]);
   assert.deepEqual(await owner.evaluate(() => window.bleibSaves), ['bleib-rules.zip']);
