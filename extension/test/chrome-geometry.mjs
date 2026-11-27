@@ -83,6 +83,30 @@ async function importConflict(page, color) {
   await sheet.waitFor({ state: 'detached' });
 }
 
+// Protect your bleib: the kit, then Time Machine's folder step (the chosen folder in the row, one action), then the moment.
+async function protect(page, color) {
+  await page.evaluate(() => { location.hash = 'protect'; });
+  const sheet = page.getByRole('dialog', { name: 'Protect your bleib' });
+  await sheet.getByLabel('Passphrase', { exact: true }).fill('geometry fixture passphrase');
+  await measure(page, 'protect-kit', color);
+  await Promise.all([page.waitForEvent('download'), sheet.getByRole('button', { name: 'Save Recovery Kit', exact: true }).click()]);
+  const choose = sheet.getByRole('button', { name: 'Choose…', exact: true });
+  await choose.waitFor();
+  if (await sheet.getByRole('switch').count()) (found[`${color} protect-folder`] ??= []).push('the folder step shows a switch');
+  await measure(page, 'protect-folder', color);
+  await choose.click();
+  await sheet.getByRole('button', { name: 'Choose Again…', exact: true }).waitFor();
+  await sheet.locator('.owner-cell').getByText('Backups', { exact: true }).waitFor();
+  const footer = await sheet.locator('.sheet-actions button').evaluateAll(nodes => nodes.map(node => (node.querySelector('.action-label') ?? node).textContent));
+  if (footer.join('|') !== 'Not Now|Back Up Automatically') (found[`${color} protect-folder`] ??= []).push('the footer reads ' + footer.join(', '));
+  await measure(page, 'protect-folder-chosen', color);
+  await sheet.getByRole('button', { name: 'Back Up Automatically', exact: true }).click();
+  await sheet.getByRole('heading', { name: 'Backed up.', exact: true }).waitFor();
+  await measure(page, 'protect-done', color);
+  await sheet.getByRole('button', { name: 'Done', exact: true }).click();
+  await sheet.waitFor({ state: 'detached' });
+}
+
 async function owner(command, page) {
   const reply = await page.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), command);
   assert.equal(reply.state, 'owner_ok', command.action);
@@ -102,6 +126,10 @@ async function run(color) {
       const site = providerHosts[url.host];
       if (!site) return route.abort();
       return route.fulfill({ contentType: 'text/html', body: fixture(new URL(fixturePaths[site].chat, url.origin)).replace('</main>', marker + '</main>') });
+    });
+    // A folder in the origin's private file system stands in for the native folder picker.
+    await browser.context.addInitScript(() => {
+      window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('Backups', { create: true });
     });
     const id = await browser.install(path);
     const base = `chrome-extension://${id}`;
@@ -211,6 +239,7 @@ async function run(color) {
     await page.locator('dialog[open]').waitFor();
     await measure(page, 'tell-bleib', color);
     await page.keyboard.press('Escape');
+    await protect(page, color);
     // A new passkey ends on the founder's success moment (decision 4); the lock then offers it first.
     const webauthn = await browser.context.newCDPSession(page);
     await webauthn.send('WebAuthn.enable');

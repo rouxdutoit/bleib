@@ -75,8 +75,16 @@ export async function automaticFolder(page, worker, german, picture) {
   const [download] = await Promise.all([page.waitForEvent('download'), kit.click()]);
   assert.match(await readFile(await download.path(), 'utf8'), /^bleib recovery kit/u);
   await protection.getByText(t('Recovery kit saved', 'Paket gespeichert'), { exact: true }).waitFor();
-  // The kit's passkey proof covers the folder backup, so choosing the folder starts it without a second ceremony.
+  // Time Machine's Choose Disk: no switch, the chosen folder is the Folder row's value with Choose Again… beside it.
+  assert.equal(await protection.getByRole('switch').count(), 0);
   await protection.getByRole('button', { name: t('Choose…', 'Auswählen …'), exact: true }).click();
+  await protection.getByRole('button', { name: t('Choose Again…', 'Erneut auswählen …'), exact: true }).waitFor();
+  await protection.locator('.owner-cell').getByText('ar-test', { exact: true }).waitFor();
+  assert.deepEqual(await footer.locator('button .action-label, button:not(:has(.action-label))').allTextContents(),
+    [t('Not Now', 'Später'), t('Back Up Automatically', 'Automatisch sichern')]);
+  await picture('backup-folder-confirm');
+  // The kit's passkey proof covers the folder backup, so backing up needs no second ceremony.
+  await footer.getByRole('button', { name: t('Back Up Automatically', 'Automatisch sichern'), exact: true }).click();
   const label = t('Back up automatically', 'Automatisch sichern');
   // A finished sheet is the founder's success moment with one Done (decision 4).
   await protection.getByRole('heading', { name: t('Backed up.', 'Gesichert.'), exact: true }).waitFor();

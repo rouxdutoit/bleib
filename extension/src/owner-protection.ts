@@ -1,8 +1,8 @@
-import { automaticBackupControl } from './folder-backup-view';
+import { protectFolderStep } from './folder-backup-view';
 import { words } from './memory-library-copy';
 import { dialog, doneAction, type OwnerView } from './owner-controls';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
-import { requestDialogClose } from './ui/dialog';
+import { describeDialog, requestDialogClose } from './ui/dialog';
 import { button, element } from './ui/elements';
 import { alert } from './ui/forms';
 import { drawTick } from './ui/icons';
@@ -38,7 +38,8 @@ export function protectWallet(view: OwnerView, initial: VaultStatus) {
       if (kitSaved) steps.append(completed(copy.kitSaved));
       if (backupAt) steps.append(completed(view.copy.backupDone));
       if (kitSaved && backupAt) {
-        // Finished: one success moment and one Done, nothing to cancel.
+        // Finished: one success moment and one Done, nothing to cancel and nothing left to describe.
+        describeDialog(sheet, '');
         steps.replaceChildren(successMoment(t('Backed up.', 'Gesichert.'),
           t('Lose the laptop, keep the memories.', 'Laptop weg, Erinnerungen da.')));
         const done = button(t('Done', 'Fertig'), () => sheet.close(), true);
@@ -47,11 +48,9 @@ export function protectWallet(view: OwnerView, initial: VaultStatus) {
         return;
       }
       if (kitSaved) {
-        const automatic = automaticBackupControl(view, initial, { sheet, primary: actions, ticket: takeTicket, done: async () => {
-          backupAt = Date.now();
-          refresh();
-        } });
-        if (automatic.length) { steps.append(...automatic); return; }
+        const folder = protectFolderStep(view, initial, { sheet, primary: actions, ticket: takeTicket, describe: text => describeDialog(sheet, text),
+          done: () => { backupAt = Date.now(); refresh(); } });
+        if (folder.length) { steps.append(...folder); return; }
       }
       const output = alert();
       const proof = ownerVerification(view, initial, proofMethod, signal, output);

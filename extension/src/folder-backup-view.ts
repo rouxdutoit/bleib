@@ -26,9 +26,7 @@ function statusText(language: OwnerView['language'], state?: BackupState) {
   return t(`Last backup ${formatDateTime(saved.getTime(), language)}`, `Letzte Sicherung ${formatDateTime(saved.getTime(), language)}`);
 }
 
-export function automaticBackupControl(view: OwnerView, vault?: VaultStatus,
-  inline?: { sheet: HTMLDialogElement; primary: (button: HTMLButtonElement) => void; done: () => void | Promise<void>;
-    ticket?: () => string | undefined }) {
+export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
   if (FIREFOX || !picker) return [];
   const t = (en: string, de: string) => words(view.language, en, de);
   const label = t('Automatic backup', 'Automatische Sicherung');
@@ -46,8 +44,7 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus,
     [stateLabel, control],
     [folder, pick],
   ]);
-  const confirmation = element('div', '', 'stack');
-  group.append(output, confirmation);
+  group.append(output);
   let current: BackupState | undefined;
   let pending = false;
 
@@ -73,13 +70,6 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus,
       if (!group.isConnected) return;
       const token = crypto.randomUUID();
       await folderChoice({ directory, token, expires: Date.now() + 10 * 60_000 });
-      if (!group.isConnected) return;
-      // Inside Protect your bleib the kit's proof already covers this step, so the backup starts at once.
-      const ticket = inline?.ticket?.();
-      if (ticket) {
-        const result = await ownerMessage({ action: 'vault-folder-configure', token, protectTicket: ticket });
-        if (result.state === 'owner_ok') { await inline!.done(); return; }
-      }
       if (group.isConnected) confirmFolder(token, directory.name);
     } catch (error) {
       if (!(error instanceof DOMException) || error.name !== 'AbortError') output.textContent = t('Couldn’t open that folder.', 'Der Ordner ließ sich nicht öffnen.');
@@ -92,19 +82,10 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus,
       const proof = ownerVerification(view, vault, vault?.viaRecovery ? 'recovery' : undefined, dialogSignal(shell));
       const notice = alert();
       const primary = doneAction(view, title, t('Backed up', 'Gesichert'),
-        () => proof.run({ action: 'vault-folder-configure', token }), notice, async () => {
-          if (inline) await inline.done();
-          else await render();
-        });
-      return { body: [...(name ? [element('p', name, 'secondary')] : []), element('p', t('Keep five verified, encrypted copies in this folder.',
-        'In diesem Ordner bleiben fünf geprüfte, verschlüsselte Sicherungen.')), ...proof.controls, notice], primary };
+        () => proof.run({ action: 'vault-folder-configure', token }), notice, render);
+      return { body: [...(name ? [element('p', name, 'secondary')] : []), element('p', keepCopies(view)), ...proof.controls, notice], primary };
     };
-    if (inline) {
-      const { body, primary } = confirm(inline.sheet);
-      confirmation.replaceChildren(...body);
-      inline.primary(primary);
-      (confirmation.querySelector<HTMLElement>('input') ?? primary).focus();
-    } else dialog(view, title, confirm, view.copy.cancel);
+    dialog(view, title, confirm, view.copy.cancel);
   }
 
   toggle.addEventListener('change', async event => {
@@ -118,4 +99,69 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus,
   });
   void render();
   return [group];
+}
+
+const keepCopies = (view: OwnerView) => words(view.language, 'Keep five verified, encrypted copies in this folder.',
+  'In diesem Ordner bleiben fünf geprüfte, verschlüsselte Sicherungen.');
+
+type ProtectStep = { sheet: HTMLDialogElement; primary(control: HTMLButtonElement): void; describe(text: string): void;
+  ticket(): string | undefined; done(): void | Promise<void> };
+
+// Protect your bleib's folder step, as Time Machine's Choose Disk: the chosen folder is the Folder row's value,
+// Choose Again… is its accessory, and one Back Up Automatically commits it. No switch: the action is the choice.
+export function protectFolderStep(view: OwnerView, vault: VaultStatus | undefined, step: ProtectStep) {
+  if (FIREFOX || !picker) return [];
+  const t = (en: string, de: string) => words(view.language, en, de);
+  const output = alert();
+  const value = element('span', t('No folder chosen', 'Kein Ordner ausgewählt'), 'secondary');
+  value.dir = 'auto';
+  const pick = button(t('Choose…', 'Auswählen …'), async () => { await choose(); });
+  const accessory = element('span', '', 'row-accessory');
+  accessory.append(value, pick);
+  const proofArea = element('div', '', 'stack');
+  // The kit's proof returns a one-time ticket, so this step usually needs no second verification.
+  let ticket = step.ticket();
+  let proof: ReturnType<typeof ownerVerification> | undefined;
+  const askProof = () => {
+    proof = ownerVerification(view, vault, vault?.viaRecovery ? 'recovery' : undefined, dialogSignal(step.sheet), output);
+    proofArea.replaceChildren(...proof.controls);
+  };
+  if (!ticket) askProof();
+  let chosen: { token: string } | undefined;
+
+  async function choose() {
+    output.textContent = '';
+    try {
+      // The original gesture opens the picker, and only the worker writes to the resulting handle.
+      const directory = await picker!.call(window, { mode: 'readwrite', id: 'bleib-backup' });
+      const token = crypto.randomUUID();
+      await folderChoice({ directory, token, expires: Date.now() + 10 * 60_000 });
+      chosen = { token };
+      value.textContent = directory.name;
+      pick.textContent = t('Choose Again…', 'Erneut auswählen …');
+      return true;
+    } catch (error) {
+      if (!(error instanceof DOMException) || error.name !== 'AbortError') output.textContent = t('Couldn’t open that folder.', 'Der Ordner ließ sich nicht öffnen.');
+      return false;
+    }
+  }
+
+  const primary = doneAction(view, t('Back Up Automatically', 'Automatisch sichern'), t('Backed up', 'Gesichert'), async () => {
+    if (proof && !proof.valid()) return { state: 'cancelled' };
+    if (!chosen && !await choose()) return { state: 'cancelled' };
+    const { token } = chosen!;
+    if (ticket) {
+      const protectTicket = ticket;
+      ticket = undefined;
+      const result = await ownerMessage({ action: 'vault-folder-configure', token, protectTicket });
+      // An expired ticket falls back to the ordinary proof on the next press.
+      if (result.state !== 'owner_ok') askProof();
+      return result.state === 'owner_ok' ? result : { state: 'cancelled' };
+    }
+    return proof!.run({ action: 'vault-folder-configure', token });
+  }, output, step.done);
+  step.describe(t('bleib keeps five verified, encrypted copies of your memories in the folder you choose.',
+    'bleib bewahrt fünf geprüfte, verschlüsselte Kopien deiner Erinnerungen in dem Ordner auf, den du wählst.'));
+  step.primary(primary);
+  return [formGroup('', [[textPair(t('Folder', 'Ordner')), accessory]]), proofArea, output];
 }

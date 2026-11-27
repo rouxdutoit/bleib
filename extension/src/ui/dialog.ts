@@ -26,6 +26,15 @@ export function titleAccessory(shell: HTMLDialogElement, accessory: HTMLElement)
   row.append(heading, accessory);
 }
 
+// A sheet whose step changes can say what the new step does in its one description line.
+export function describeDialog(shell: HTMLDialogElement, text: string) {
+  const id = shell.getAttribute('aria-describedby');
+  const description = id ? shell.querySelector<HTMLElement>(`#${CSS.escape(id)}`) : null;
+  if (!description) return;
+  description.textContent = text;
+  description.hidden = !text;
+}
+
 export function showDialog(stage: HTMLElement, title: string, build: (shell: HTMLDialogElement) => DialogContent, closeLabel: string) {
   const { shell, heading } = labelledDialog(title);
   const body = element('div', '', 'card');
