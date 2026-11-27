@@ -288,7 +288,8 @@ test('production manifests require the passkey host and keep AI sites optional',
       const description = messages.extensionDescription.message;
       assert.doesNotMatch(description, /chrome/iu);
       assert.ok(description.length <= 132);
-      assert.match(description, locale === 'de' ? /^Dein KI-Gedächtnis/u : /^An AI memory wallet/u);
+      const listing = await readFile(new URL(`../store/CHROME-${locale.toUpperCase()}.md`, import.meta.url), 'utf8');
+      assert.equal(description, listing.match(/^\*\*(?:Short description|Kurzbeschreibung)\*\* (.+)$/mu)[1], 'the manifest matches the store listing');
     }
     assert.equal(manifest.manifest_version, 3);
     if (browser === 'firefox') assert.equal(manifest.browser_specific_settings.gecko.id, 'bleib@bleib.dev');
