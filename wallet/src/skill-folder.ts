@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { UserError } from './domain.js';
 import type { CodingClient } from './mcp-protocol.js';
 import { readRuleFile, writeRuleFile } from './rules-file.js';
-import { isSkillFolderName, parseSkill, renderRulesSkill, renderSkill, rulesSkillBody, rulesSkillName, rulesSkillRevision } from './skill-file.js';
+import { isSkillFolderName, parseSkill, renderRulesSkill, renderSkill, rulesFromContent, rulesSkillBody, rulesSkillName, rulesSkillRevision } from './skill-file.js';
 import { ruleFileLimit } from './working-rules.js';
 
 // Claude Code reads only `.claude/skills`. Codex reads `.agents/skills`, which Gemini CLI also reads.
@@ -27,21 +27,35 @@ async function removeSkillFile(file: string, before: NonNullable<Awaited<ReturnT
   await unlink(file);
 }
 
+export type SkillPlan = { folder: string; file: string; before: Awaited<ReturnType<typeof readRuleFile>>; after?: string };
+
 // The folder is bleib's alone: it is rewritten whole, and left untouched if it holds a skill bleib did not write.
-export async function syncSkillFolder(folder: string, content: string | undefined) {
+export async function planSkillFolder(folder: string, content: string | undefined): Promise<SkillPlan | undefined> {
   const file = join(folder, 'SKILL.md');
   const before = await readRuleFile(file);
   const owned = before && rulesSkillRevision(before.text);
   if (before && !owned) throw new UserError('A different bleib-rules skill is already in this folder.');
-  if (!content) {
-    if (!before) return 'unchanged';
-    await removeSkillFile(file, before);
-    await rmdir(folder).catch(() => {});
-    return 'written';
-  }
-  if (owned?.body === rulesSkillBody(content)) return 'unchanged';
-  await writeRuleFile(file, before, renderRulesSkill(content, (owned?.revision ?? 0) + 1));
+  if (!content) return before && { folder, file, before };
+  if (owned?.body === rulesSkillBody(content)) return undefined;
+  return { folder, file, before, after: renderRulesSkill(content, (owned?.revision ?? 0) + 1) };
+}
+
+export async function applySkillPlan({ folder, file, before, after }: SkillPlan) {
+  if (after !== undefined) return writeRuleFile(file, before, after);
+  if (before) await removeSkillFile(file, before);
+  await rmdir(folder).catch(() => {});
+}
+
+export async function syncSkillFolder(folder: string, content: string | undefined) {
+  const plan = await planSkillFolder(folder, content);
+  if (!plan) return 'unchanged';
+  await applySkillPlan(plan);
   return 'written';
+}
+
+export function skillDiff(plan: SkillPlan) {
+  const rules = (text?: string) => text ? rulesFromContent(parseSkill(text).body).map(rule => rule.replace(/[\p{Cc}\p{Cf}]/gu, '')) : [];
+  return [...rules(plan.before?.text).map(rule => '- - ' + rule), ...rules(plan.after).map(rule => '+ - ' + rule)].join('\n');
 }
 
 export async function syncClientSkill(client: CodingClient, home: string, content: string) {
