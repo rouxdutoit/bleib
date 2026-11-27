@@ -1238,9 +1238,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Restore's two files sit as one group, each chosen name beside its button, so the page fits the panel. */
 .restore-files { display: grid; gap: var(--space-2); }
 .restore-files > .file-picker { display: flex; flex-wrap: wrap; align-items: center; }
+/* The primary keeps Setup Assistant's width and grows on one line for a longer German label, never wrapping. */
 :is(.setup-flow, .lock-card) .setup-actions > .primary {
-  inline-size: min(var(--setup-footer-primary), 100%);
-  block-size: var(--button-height);
+  min-inline-size: min(var(--setup-footer-primary), 100%);
+  block-size: var(--button-height); white-space: nowrap;
 }
 /* Migration Assistant's list: checkbox (or the finished tick), the source's symbol, its name; rules start at the name. */
 .import-checklist { display: grid; }
@@ -1268,7 +1269,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (min-width: 45em) {
   :is(.setup-flow, .lock-card) .setup-actions { flex-wrap: nowrap; }
 }
-.owner .setup-flow p { font: var(--type-instructions); letter-spacing: var(--track-instructions); }
+.owner .setup-flow p { font: var(--type-instructions); letter-spacing: var(--track-instructions); text-wrap: pretty; }
 
 .owner dialog.alert-panel { max-inline-size: var(--alert-width); }
 .owner dialog.sharing-proof { max-inline-size: var(--proof-width); }
