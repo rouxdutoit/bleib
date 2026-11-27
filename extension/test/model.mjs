@@ -49,7 +49,6 @@ async function setup(page) {
   }
   await page.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
   await create.click();
-  await page.getByRole('navigation').waitFor();
   await skipFirstImport(page);
   await command(page, { action: 'import-provider-export', provider: 'ChatGPT',
     entries: ['I prefer aisle seats.', 'I am vegetarian.', 'I usually cook for two.'].map(content => ({ content, source: 'memory' })) });

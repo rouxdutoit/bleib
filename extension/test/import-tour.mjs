@@ -161,12 +161,9 @@ async function openOwner(locale) {
   const create = byName(page, t('Create your bleib', 'Dein bleib erstellen'));
   if (axOwner === '7') await capture(page, locale, 'setup-passphrase');
   await create.click();
-  await page.getByRole('navigation').waitFor();
+  // Bringing memories in is Setup Assistant's last page, in the same panel, before the wallet opens.
+  await page.getByRole('region', { name: t('Bring what your AIs know', 'Nimm mit, was deine KIs wissen') }).waitFor();
   if (axOwner === '7') await capture(page, locale, 'setup-ready');
-  else if (!axOwner || axOwner === '8') {
-    await page.goto(base + '/owner.html#bring');
-    await page.getByRole('dialog').getByRole('heading', { name: t('Bring what your AIs know', 'Nimm mit, was deine KIs wissen') }).waitFor();
-  }
   return page;
 }
 
@@ -1097,7 +1094,7 @@ async function lockFixture(page, locale) {
   const menu = lock.locator('.menu-trigger');
   await menu.press('Enter');
   await page.getByRole('menuitem', { name: t('Open with recovery kit', 'Mit Wiederherstellungspaket öffnen'), exact: true }).press('Enter');
-  const recovery = page.locator('.recovery-unlock-sheet');
+  const recovery = page.locator('.lock-card .lock-recovery');
   await recovery.waitFor();
   assert.equal(await recovery.locator('button.primary').isDisabled(), true);
   await capture(page, locale, 'lock-recovery');

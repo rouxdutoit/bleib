@@ -86,7 +86,6 @@ async function localWallet(locale, target) {
   }
   await ownerTab.getByLabel('Passphrase', { exact: true }).first().fill(passphrase);
   await create.click();
-  await ownerTab.getByRole('navigation').waitFor();
   await skipFirstImport(ownerTab);
   if (selected && ['owner', locale].includes(selected)) {
     await ownerTab.getByText(de ? 'Wähle eine Erinnerung' : 'Select a memory', { exact: true }).waitFor();
@@ -1393,11 +1392,13 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await photo('locked');
   await page.locator('.lock-card .menu-trigger').press('Enter');
   await page.getByRole('menuitem', { name: t.owner.recovery, exact: true }).press('Enter');
-  const recoverySheet = page.getByRole('dialog', { name: t.owner.recovery });
-  await recoverySheet.waitFor();
+  // Recovery replaces the lock panel's contents rather than stacking a sheet on it.
+  const recoveryPanel = page.getByRole('region', { name: t.owner.recovery });
+  await recoveryPanel.waitFor();
+  assert.equal(await page.locator('dialog[open]').count(), 0);
   await photo('passphrase-recovery');
-  await recoverySheet.getByRole('button', { name: t.owner.cancel, exact: true }).click();
-  await recoverySheet.waitFor({ state: 'hidden' });
+  await recoveryPanel.getByRole('button', { name: de ? 'Zurück' : 'Back', exact: true }).click();
+  await recoveryPanel.waitFor({ state: 'detached' });
   await unlockOwner(page, t);
   await nav(t.owner.settings).click();
   await control(access).click();

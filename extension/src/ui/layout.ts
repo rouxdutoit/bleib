@@ -205,3 +205,23 @@ export function successMoment(title: string, line?: string) {
   root.append(drawTick(), element('h3', title), ...(line ? [element('p', line, 'secondary')] : []));
   return root;
 }
+
+// A one-time success moment over the window, like a macOS HUD: it leaves on the first click or key,
+// or a few seconds after the window is in front, and never takes focus.
+export function showMoment(host: HTMLElement, title: string, line?: string, lifetime = 4000) {
+  const overlay = element('div', '', 'moment-overlay');
+  overlay.append(successMoment(title, line));
+  host.append(overlay);
+  const ended = new AbortController();
+  const leave = () => { ended.abort(); overlay.remove(); };
+  for (const type of ['pointerdown', 'keydown', 'wheel']) document.addEventListener(type, leave, { capture: true, signal: ended.signal });
+  const count = () => {
+    if (document.visibilityState !== 'visible') return;
+    document.removeEventListener('visibilitychange', count);
+    const timer = setTimeout(leave, lifetime);
+    ended.signal.addEventListener('abort', () => clearTimeout(timer));
+  };
+  document.addEventListener('visibilitychange', count, { signal: ended.signal });
+  count();
+  return overlay;
+}

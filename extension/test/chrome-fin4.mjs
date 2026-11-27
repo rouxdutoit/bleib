@@ -24,7 +24,6 @@ async function setup(owner) {
   await owner.getByRole('menuitem', { name: 'Use a passphrase instead' }).click();
   await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
   await owner.getByRole('button', { name: 'Create your bleib', exact: true }).click();
-  await owner.locator('.owner-nav').waitFor();
   await skipFirstImport(owner);
 }
 

@@ -18,20 +18,29 @@ export type VaultStatus = { phase: 'new' | 'ready' | 'storage_lost'; unlocked: b
   storagePersistence: Awaited<ReturnType<typeof vaultPersistence>>;
   kitSaved?: boolean; backupAt?: number; passphrase?: boolean; viaRecovery?: boolean; passkey?: import('./vault-crypto').RegisteredPasskey };
 
-function withPhrase(title: string, body: (passphrase: HTMLInputElement) => HTMLElement[], run: (passphrase: string) => Promise<void>,
-  canSubmit?: () => boolean, other?: HTMLElement) {
-  const passwordInput = newPassphrase();
+// One Setup Assistant page: the mark and title, a body that scrolls on short screens,
+// and the footer with the trailing primary in the same place on every step (blueprint 07).
+export function setupStep(panel: HTMLElement, title: string, body: HTMLElement[], footer: HTMLElement, form?: HTMLFormElement) {
+  const content = element('div', '', 'setup-body');
+  content.append(...body);
+  const header = setupHeading(title);
+  panel.setAttribute('aria-labelledby', header.querySelector('h1')!.id);
+  if (form) form.replaceChildren(content, footer);
+  panel.replaceChildren(header, form ?? content, ...(form ? [] : [footer]));
+}
+
+function phraseForm(title: string, run: (passphrase: string) => Promise<void>, canSubmit?: () => boolean) {
+  const passphrase = newPassphrase();
   const form = element('form', '', 'setup-form');
   const submit = submitButton(title);
-  form.append(...body(passwordInput), setupActions(submit, other));
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (!event.isTrusted || submit.disabled || canSubmit?.() === false) return;
     submit.disabled = true;
-    try { await run(passwordInput.value); }
-    finally { passwordInput.value = ''; submit.disabled = Boolean(canSubmit); }
+    try { await run(passphrase.value); }
+    finally { passphrase.value = ''; submit.disabled = Boolean(canSubmit); }
   });
-  return form;
+  return { form, submit, passphrase };
 }
 
 function restoreForm(view: OwnerView, back?: HTMLElement) {
@@ -54,31 +63,32 @@ function restoreForm(view: OwnerView, back?: HTMLElement) {
     if (view.report(reply, output)) await view.reload();
   }
   const filesChosen = () => Boolean(archive.file && kit.file);
-  const form = withPhrase(copy.restore, proof => [archive.root, kit.root, field(view.copy.passphrase, proof), output], restore, filesChosen, back);
-  const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
-  const proof = form.querySelector<HTMLInputElement>('input[type=password]')!;
-  function refresh() { submit.disabled = !filesChosen() || proof.value.length < proof.minLength; }
-  proof.addEventListener('input', refresh);
+  const { form, submit, passphrase } = phraseForm(copy.restore, restore, filesChosen);
+  function refresh() { submit.disabled = !filesChosen() || passphrase.value.length < passphrase.minLength; }
+  passphrase.addEventListener('input', refresh);
   refresh();
   form.classList.add('restore-form');
-  return form;
+  // Restore sets this browser's passphrase, so it is the one step besides creation that asks for one.
+  const files = element('div', '', 'restore-files');
+  files.append(archive.root, kit.root);
+  return { form, body: [files, field(view.copy.passphrase, passphrase), output], footer: setupActions(submit, back) };
 }
 
+let headingCount = 0;
 function setupHeading(title: string) {
   const header = element('div', '', 'setup-title');
   const heading = element('h1', title);
+  heading.id = `setup-title-${++headingCount}`;
   heading.tabIndex = -1;
   header.append(mark(), heading);
   return header;
 }
 
-export function setupPanel(title: string, ...items: HTMLElement[]) {
-  const panel = element('section', '', 'card setup-flow');
-  panel.append(setupHeading(title), ...items);
-  return panel;
+export function setupPanel() {
+  return element('section', '', 'card setup-flow');
 }
 
-function setupActions(primary: HTMLElement, secondary?: HTMLElement) {
+export function setupActions(primary: HTMLElement, secondary?: HTMLElement) {
   const row = actions(...(secondary ? [secondary, primary] : [primary]));
   row.classList.add('setup-actions');
   return row;
@@ -86,29 +96,34 @@ function setupActions(primary: HTMLElement, secondary?: HTMLElement) {
 
 export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean) {
   const copy = vaultCopy(view.language);
-  if (lost) return setupPanel(view.copy.your, element('p', copy.lost), restoreForm(view));
+  const panel = setupPanel();
+  if (lost) {
+    const restore = restoreForm(view);
+    setupStep(panel, view.copy.your, [element('p', copy.lost), ...restore.body], restore.footer, restore.form);
+    return panel;
+  }
   const output = alert();
-  const panel = setupPanel(copy.proofTitle);
-  const display = (title: string, description: string, ...items: HTMLElement[]) => {
-    panel.replaceChildren(setupHeading(title), element('p', description), ...items);
-  };
   const back = button(copy.back, () => open());
   back.classList.add('plain');
-  const restore = () => display(copy.restore, copy.restoreHelp, restoreForm(view, back));
+  const restore = () => {
+    const form = restoreForm(view, back);
+    setupStep(panel, copy.restore, [element('p', copy.restoreHelp), ...form.body], form.footer, form.form);
+  };
   const alternatives = menuButton(copy.otherOptions, [
     ...(passkeyOffered ? [{ label: copy.usePassphrase, symbol: 'key' as const, run: () => choosePhrase() }] : []),
     { label: copy.restore, symbol: 'settings_backup_restore', run: restore },
   ]);
   function choosePhrase(failed = false) {
-    const form = withPhrase(copy.create, proof => [field(view.copy.passphrase, proof)], async passphrase => {
+    const { form, submit, passphrase } = phraseForm(copy.create, async value => {
       await requestVaultPersistence();
-      const reply = await ownerMessage({ action: 'vault-create', passphrase });
+      const reply = await ownerMessage({ action: 'vault-create', passphrase: value });
       if (!view.report(reply, output)) return;
       sessionStorage.setItem(firstImportKey, '1');
       await view.reload();
-    }, undefined, passkeyOffered ? back : alternatives.root);
+    });
     output.textContent = failed ? copy.passkeySetupFailed : '';
-    display(copy.proofTitle, copy.firstProof, output, form);
+    setupStep(panel, copy.proofTitle, [element('p', copy.firstProof), output, field(view.copy.passphrase, passphrase)],
+      setupActions(submit, passkeyOffered ? back : alternatives.root), form);
   }
   const passkey = doneAction(view, copy.continuePasskey, copy.passkeyReady, async () => {
     alternatives.trigger.disabled = true;
@@ -130,7 +145,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
   }, output, view.reload);
   const open = () => {
     output.textContent = '';
-    if (passkeyOffered) display(copy.setupPasskey, copy.passkeyHelp, output, setupActions(passkey, alternatives.root));
+    if (passkeyOffered) setupStep(panel, copy.setupPasskey, [element('p', copy.passkeyHelp), output], setupActions(passkey, alternatives.root));
     else choosePhrase();
   };
   open();

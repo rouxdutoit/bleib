@@ -9,7 +9,7 @@ import { importDialog } from './owner-import';
 import { ownerMessage } from './owner-transport';
 import { dialog, type OwnerView } from './owner-controls';
 import { providers, sites, type Site } from './providers';
-import { setupPanel } from './vault-onboarding';
+import { setupActions, setupStep } from './vault-onboarding';
 import { actions, button, element, quietButton } from './ui/elements';
 import { alert, field, input } from './ui/forms';
 import { confirmDiscard } from './ui/dialog';
@@ -66,23 +66,25 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
       if (mount) await skip?.();
     });
     after.classList.add('plain');
+    // Migration Assistant's order: the checkbox (or the finished tick), the source's symbol, then its name.
     for (const site of sites) {
       const name = providers[site].name;
       const row = element('li', '', 'import-checklist-row');
       const count = checklist.done[site];
-      row.append(providerIcon(site));
-      if (count !== undefined) {
-        const success = element('div', '', 'done import-checklist-success');
-        success.append(drawTick(), element('span', t(`${name} · ${count} saved in your bleib`, `${name} · ${count} in deinem bleib gespeichert`)));
-        row.append(success);
-      } else if (existing) {
-        row.append(element('span', checklist.skipped.includes(site) ? t(`${name} · Skipped`, `${name} · Übersprungen`) : name));
+      if (existing) {
+        const state = element('span', '', 'import-checklist-state done');
+        if (count !== undefined) state.append(drawTick());
+        const label = count !== undefined ? t(`${name} · ${count} saved in your bleib`, `${name} · ${count} in deinem bleib gespeichert`)
+          : checklist.skipped.includes(site) ? t(`${name} · Skipped`, `${name} · Übersprungen`) : name;
+        row.append(state, providerIcon(site), element('span', label));
       } else {
         const control = input('', 'checkbox');
         // Every AI starts chosen, as Migration Assistant does; unticking is the reversible choice.
         control.checked = true;
         selection.set(site, control);
-        row.append(field(name, control, 'checkbox'));
+        const choice = field(name, control, 'checkbox');
+        control.after(providerIcon(site));
+        row.append(choice);
         control.addEventListener('change', () => { primary.disabled = ![...selection.values()].some(item => item.checked); });
       }
       rows.append(row);
@@ -129,9 +131,7 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
   };
   if (mount) {
     const picker = body(() => {});
-    const footer = actions(picker.after, picker.primary);
-    footer.classList.add('setup-actions');
-    mount.replaceChildren(setupPanel(title, ...picker.body, footer));
+    setupStep(mount, title, picker.body, setupActions(picker.primary, picker.after));
   } else dialog(view, title, shell => {
     shell.classList.add('import-checklist-dialog');
     const picker = body(() => shell.close());

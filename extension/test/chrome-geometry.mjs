@@ -39,6 +39,30 @@ async function measure(page, name, color) {
   if (issues.length) found[`${color} ${name}`] = issues;
 }
 
+// Every Setup Assistant page is one fixed panel with the trailing primary in the same place.
+const setupFrame = { width: 448, height: 400 };
+let setupPrimary;
+async function setupStep(page, name, color, loaded = false) {
+  await measure(page, name, color);
+  const step = await page.locator('.setup-flow').evaluate(panel => {
+    const box = panel.getBoundingClientRect();
+    const primary = panel.querySelector('.setup-actions > .primary')?.getBoundingClientRect();
+    const focused = document.activeElement;
+    return { width: box.width, height: box.height, primary: primary && { right: box.right - primary.right, bottom: box.bottom - primary.bottom,
+      width: primary.width, height: primary.height }, focus: focused === document.body ? 'document' : focused.outerHTML.slice(0, 80),
+      field: [...panel.querySelectorAll('input[type=password]')].filter(input => input.checkVisibility()).length };
+  });
+  const issues = [];
+  if (step.width !== setupFrame.width || step.height !== setupFrame.height) issues.push(`the setup panel is ${step.width} × ${step.height}`);
+  if (!step.primary) issues.push('the setup panel has no trailing primary');
+  else if (setupPrimary && JSON.stringify(step.primary) !== JSON.stringify(setupPrimary)) issues.push(`the primary moved to ${JSON.stringify(step.primary)}`);
+  else setupPrimary ??= step.primary;
+  if (loaded && step.focus !== 'document') issues.push(`focus moved on load to ${step.focus}`);
+  // Only the steps that set a passphrase ask for one.
+  if (step.field && !['setup-passphrase', 'setup-restore'].includes(name)) issues.push('a passphrase field appears on ' + name);
+  if (issues.length) (found[`${color} ${name}`] ??= []).push(...issues);
+}
+
 async function owner(command, page) {
   const reply = await page.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), command);
   assert.equal(reply.state, 'owner_ok', command.action);
@@ -68,19 +92,34 @@ async function run(color) {
     }
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.getByRole('button', { name: 'Continue with passkey', exact: true }).waitFor();
-    await measure(page, 'setup-passkey', color);
+    // Setup Assistant leaves focus on the document when a page loads (blueprint 07, founder item 6).
+    await setupStep(page, 'setup-passkey', color, true);
     await page.getByRole('button', { name: 'Other Options', exact: true }).click();
     await page.getByRole('menu', { name: 'Other Options' }).waitFor();
     await measure(page, 'setup-other-options', color);
+    await page.getByRole('menuitem', { name: 'Restore your bleib' }).click();
+    await page.getByRole('button', { name: 'Choose Encrypted Backup…', exact: true }).waitFor();
+    await setupStep(page, 'setup-restore', color);
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await page.getByRole('button', { name: 'Other Options', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Use a passphrase instead' }).click();
+    await page.getByLabel('Passphrase', { exact: true }).first().waitFor();
+    await setupStep(page, 'setup-passphrase', color);
     await page.getByLabel('Passphrase', { exact: true }).first().fill('geometry fixture passphrase');
-    await measure(page, 'setup-passphrase', color);
     await page.getByRole('button', { name: 'Create your bleib', exact: true }).click();
-    const picker = page.getByRole('dialog', { name: 'Bring what your AIs know' });
+    // Bringing memories in is Setup Assistant's last page, in the same panel, before the wallet opens.
+    const picker = page.getByRole('region', { name: 'Bring what your AIs know' });
     await picker.waitFor();
-    await measure(page, 'import-picker', color);
+    await page.reload();
+    await picker.waitFor();
+    await setupStep(page, 'import-picker', color, true);
     await picker.getByRole('button', { name: 'Skip', exact: true }).click();
-    await picker.waitFor({ state: 'hidden' });
+    await page.locator('.owner-nav').waitFor();
+    const moment = page.locator('.moment-overlay');
+    await moment.getByRole('heading', { name: 'That’s it.', exact: true }).waitFor();
+    await measure(page, 'setup-complete', color);
+    await page.mouse.click(1, 1);
+    await moment.waitFor({ state: 'detached' });
     await measure(page, 'library-empty', color);
     for (const [body, kind, category] of [['I prefer aisle seats.', 'preferences', 'travel'], ['I like dark chocolate.', 'preferences', 'food'],
       ['I work as an editor.', 'work'], ['I have asthma.', 'health'], ['I prefer short answers.', 'preferences'],
@@ -151,9 +190,40 @@ async function run(color) {
     await page.locator('dialog[open]').waitFor();
     await measure(page, 'tell-bleib', color);
     await page.keyboard.press('Escape');
+    // A new passkey ends on the founder's success moment (decision 4); the lock then offers it first.
+    const webauthn = await browser.context.newCDPSession(page);
+    await webauthn.send('WebAuthn.enable');
+    await webauthn.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'usb',
+      hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasHmacSecret: true, automaticPresenceSimulation: true } });
+    await nav.getByRole('link', { name: 'Settings', exact: true }).click();
+    await page.locator('[data-settings-link="unlockMethods"]').click();
+    await page.getByRole('button', { name: 'Set up a passkey', exact: true }).click();
+    const enroll = page.getByRole('dialog', { name: 'Set up a passkey' });
+    await enroll.getByLabel('Passphrase', { exact: true }).fill('geometry fixture passphrase');
+    await enroll.getByRole('button', { name: 'Set up a passkey', exact: true }).click();
+    await enroll.getByRole('heading', { name: 'Passkey ready.', exact: true }).waitFor();
+    await measure(page, 'passkey-ready', color);
+    await enroll.getByRole('button', { name: 'Done', exact: true }).click();
+    await enroll.waitFor({ state: 'detached' });
     await page.locator('.sidebar-lock').click();
-    await page.locator('.lock-card').waitFor();
+    await page.getByRole('button', { name: 'Unlock with a passkey', exact: true }).waitFor();
+    await measure(page, 'lock-passkey', color);
+    // The lock footer is Setup Assistant's: the alternative leading and the unlock action trailing on one line.
+    const footer = await page.locator('.lock-card .setup-actions').evaluate(row => [...row.children].map(node => node.getBoundingClientRect())
+      .map(box => ({ top: box.top, bottom: box.bottom, left: box.left })));
+    if (footer.length !== 2 || footer[0].top !== footer[1].top || footer[0].left >= footer[1].left)
+      (found[`${color} lock-passkey`] ??= []).push('the lock footer is not one line with the alternative leading');
+    await page.getByRole('button', { name: 'Other Options', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Passphrase', exact: true }).click();
+    await page.getByLabel('Passphrase', { exact: true }).waitFor();
     await measure(page, 'lock', color);
+    await page.getByRole('button', { name: 'Other Options', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Open with recovery kit', exact: true }).click();
+    // Recovery replaces the lock panel's contents; nothing stacks on the lock card.
+    await page.getByRole('region', { name: 'Open with recovery kit' }).waitFor();
+    if (await page.locator('dialog[open]').count()) (found[`${color} lock-recovery`] ??= []).push('recovery opens a sheet over the lock panel');
+    await measure(page, 'lock-recovery', color);
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
     await page.getByLabel('Passphrase', { exact: true }).first().fill('geometry fixture passphrase');
     await page.keyboard.press('Enter');
     await page.locator('.owner-nav').waitFor();

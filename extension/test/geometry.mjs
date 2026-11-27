@@ -130,8 +130,9 @@ export function geometryIssues(root = document) {
     if (getComputedStyle(segment).boxShadow !== 'none') issues.push(`${name(segment)}: the selected segment draws an outline`);
   }
 
-  // Focus rings are for the keyboard: nothing shows one before a key is pressed.
-  for (const node of all(':focus-visible:not(input, textarea, [contenteditable])')) {
+  // Focus rings are for the keyboard: nothing shows one before a key is pressed. Text fields keep
+  // their focus as macOS does; a checkbox or switch is a control like any button.
+  for (const node of all(':focus-visible:not(input:is([type=text], [type=password], [type=search], [type=email], [type=url], :not([type])), textarea, [contenteditable])')) {
     const style = getComputedStyle(node);
     if (style.outlineStyle !== 'none' && px(style.outlineWidth) > 0 && !window.bleibKeyboardUsed)
       issues.push(`${name(node)}: shows a focus ring without keyboard use`);

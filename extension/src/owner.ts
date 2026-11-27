@@ -6,11 +6,11 @@ import { canRegisterPasskey, offerPasskey } from './passkey';
 import { offerPasskeyMove } from './owner-unlock-settings';
 import { showTip } from './ui/tips';
 import { tipContents, tipRules } from './tip-catalog';
-import { vaultUnlockControls } from './vault-lock-view';
-import { firstImportKey, welcome, type VaultStatus } from './vault-onboarding';
+import { focusLockDefault, vaultUnlockControls } from './vault-lock-view';
+import { firstImportKey, setupActions, setupPanel, welcome, type VaultStatus } from './vault-onboarding';
 import { protectWallet } from './owner-protection';
 import { vaultCopy, vaultError } from './vault-copy';
-import { actions, button, element, routeLink } from './ui/elements';
+import { button, element, routeLink } from './ui/elements';
 import type { Reply } from './messages';
 import { deutsch, english } from './owner-copy';
 import { type Language, type OwnerView } from './owner-controls';
@@ -23,7 +23,7 @@ import { settings, settingsPane, settingsTitle, type SettingsPane } from './owne
 import { menuButton } from './ui/menu';
 import { undoFromKeyboard } from './ui/bleib-card';
 import { ownerSymbol } from './ui/owner-symbols';
-import { notification, ownerFrame, ownerIcon, ownerToolbar } from './ui/layout';
+import { notification, ownerFrame, ownerIcon, ownerToolbar, showMoment } from './ui/layout';
 import { importDialog } from './owner-import';
 import { sites, type Site } from './providers';
 import { importAnswer, importPicker } from './owner-import-tour';
@@ -57,6 +57,8 @@ app.addEventListener('keydown', event => {
   } else libraryShortcuts?.(event);
 });
 const languageKey = 'bleib-owner-language';
+// Set when the first-run import page is left, so the wallet opens with the setup success moment once.
+const welcomeKey = 'bleib-welcome';
 
 function language(): Language {
   return (locale || navigator.language).toLowerCase().startsWith('de') ? 'de' : 'en';
@@ -130,6 +132,8 @@ function unlockCard(view: OwnerView, vault?: VaultStatus) {
   const { copy } = view;
   const panel = element('section', '', 'card lock-card');
   const heading = element('h1', copy.your);
+  heading.id = 'lock-title';
+  panel.setAttribute('aria-labelledby', heading.id);
   panel.append(ownerIcon('lock'), heading, element('p', copy.locked));
   if (desktop) {
     const buttonControl = button(copy.unlock, async () => {
@@ -138,11 +142,11 @@ function unlockCard(view: OwnerView, vault?: VaultStatus) {
       await view.reload();
     }, true);
     buttonControl.autofocus = true;
-    const controls = actions(buttonControl);
-    controls.classList.add('unlock-methods');
+    const controls = element('div', '', 'unlock-methods');
+    controls.append(setupActions(buttonControl));
     panel.append(controls);
   }
-  else panel.append(...vaultUnlockControls({ ...view, stage: panel }, () => openSettings('unlockMethods', false), vault));
+  else vaultUnlockControls({ ...view, stage: panel }, panel, () => openSettings('unlockMethods', false), vault);
   return panel;
 }
 
@@ -215,8 +219,20 @@ async function render() {
       : unlockCard(view, vault);
     app.classList.toggle('lock-screen', !settingUp);
     app.replaceChildren(info, flash, panel);
-    if (!settingUp) panel.querySelector<HTMLElement>('[autofocus]')?.focus({ preventScroll: true });
+    if (!settingUp) focusLockDefault(panel);
     if (result && result.state !== 'owner_ok') view.report(result);
+    return;
+  }
+  // Right after creation, Setup Assistant's last page brings memories in before the wallet opens (founder decision 10).
+  if (!desktop && vault && sessionStorage.getItem(firstImportKey)) {
+    const panel = setupPanel();
+    app.classList.remove('owner-unlocked');
+    app.replaceChildren(info, flash, panel);
+    importPicker({ ...view, stage: panel }, panel, async () => {
+      sessionStorage.removeItem(firstImportKey);
+      sessionStorage.setItem(welcomeKey, '1');
+      await view.reload();
+    });
     return;
   }
   const lockWallet = async () => {
@@ -274,10 +290,10 @@ async function render() {
       protectWallet(view, vault);
     }
     if (route === 'tour-skipped') history.replaceState(null, '', 'owner.html');
-    if (sessionStorage.getItem(firstImportKey) && vault && current === 'your') {
-      sessionStorage.removeItem(firstImportKey);
-      view.banner(view.language === 'de' ? 'Das war’s. Dein bleib gehört dir, nur dir.' : 'That’s it. Your bleib is yours, and only yours.');
-      importPicker(view);
+    if (sessionStorage.getItem(welcomeKey)) {
+      sessionStorage.removeItem(welcomeKey);
+      const de = view.language === 'de';
+      showMoment(app, de ? 'Das war’s.' : 'That’s it.', de ? 'Dein bleib gehört dir, nur dir.' : 'Your bleib is yours, and only yours.');
     }
     const exportSite = route.startsWith('export-') && sites.includes(route.slice(7) as Site) ? route.slice(7) as Site : undefined;
     if (exportSite) {

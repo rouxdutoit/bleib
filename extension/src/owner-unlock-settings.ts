@@ -1,7 +1,9 @@
 import { button, element } from './ui/elements';
 import { dialog, doneAction, type OwnerView } from './owner-controls';
 import { alert, field } from './ui/forms';
-import { formGroup, textPair } from './ui/layout';
+import { formGroup, successMoment, textPair } from './ui/layout';
+import { requestDialogClose } from './ui/dialog';
+import { words } from './memory-library-copy';
 import { dialogSignal, newPassphrase, ownerVerification } from './owner-proof-view';
 import { canRegisterPasskey, canUsePasskey, registerAndUse } from './passkey';
 import { vaultCopy } from './vault-copy';
@@ -29,10 +31,22 @@ function changeMethod(view: OwnerView, vault: VaultStatus, action: Change, title
     }, output, () => {
       shell.addEventListener('close', () => void view.reload(), { once: true });
       for (const input of shell.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, .file-picker button')) input.disabled = true;
+      // A new passkey ends on the founder's success moment and one Done (decision 4); nothing is left to cancel.
+      if (!enroll) return;
+      const finished = button(words(view.language, 'Done', 'Fertig'), () => shell.close(), true);
+      steps.replaceChildren(successMoment(words(view.language, 'Passkey ready.', 'Passkey bereit.'),
+        words(view.language, 'Just your face or fingerprint from now on.', 'Ab jetzt reicht dein Gesicht oder dein Fingerabdruck.')));
+      footer.replaceChildren(finished);
+      finished.focus();
     });
-    const body = [...(enroll ? [element('p', vaultCopy(view.language).passkeyDomainHelp)] : []),
-      ...(passphrase ? [field(vaultCopy(view.language).newPassphrase, passphrase)] : []), ...proof.controls, output];
-    return { body, primary: save };
+    const steps = element('div', '', 'stack');
+    steps.append(...(enroll ? [element('p', vaultCopy(view.language).passkeyDomainHelp)] : []),
+      ...(passphrase ? [field(vaultCopy(view.language).newPassphrase, passphrase)] : []), ...proof.controls, output);
+    const cancel = button(view.copy.cancel, () => requestDialogClose(shell));
+    cancel.classList.add('plain');
+    const footer = element('div');
+    footer.append(cancel, save);
+    return { body: [steps], footer };
   }); };
 }
 

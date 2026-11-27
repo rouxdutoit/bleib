@@ -13,8 +13,9 @@ import { ownerSymbol } from './owner-symbols';
 import { closeGlyph, materialSymbol } from './icons';
 import { brandLockup } from './brand';
 import { chatPanel, detailHeading, disclosureRow, emptyState, groupFooter, listRows, lockedValue, nudgeRow, ownerIcon, ownerToolbar, panel, placeholderRow, rowContent, rowList,
-  status, textPair, windowLayout } from './layout';
+  showMoment, status, successMoment, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
+import { focusQuietly } from './focus';
 import { receiptPopover } from './receipt-popover';
 import { comparison } from './comparison';
 import { guideOutline, placeGuideOutline } from './position';
@@ -138,7 +139,15 @@ function sheetStates() {
       save: text('Save', 'Speichern'),
     }, async () => true);
   });
-  return [actions(sheet, destructive, chat, dirty)];
+  // A founder success moment in a sheet, and the one-time window moment that leaves on the first click or key.
+  const moment = button(text('Show success moment', 'Erfolgsmoment zeigen'), () => {
+    showMoment(document.body, text('That’s it.', 'Das war’s.'), text('Your bleib is yours, and only yours.', 'Dein bleib gehört dir, nur dir.'));
+  });
+  // Focus bleib moves on load answers Return without a ring until the keyboard is used.
+  const quiet = button(text('Default button', 'Standardtaste'), () => {});
+  const focusQuiet = button(text('Focus quietly', 'Leise fokussieren'), () => focusQuietly(quiet));
+  return [actions(sheet, destructive, chat, dirty, moment), successMoment(text('Backed up.', 'Gesichert.'),
+    text('Lose the laptop, keep the memories.', 'Laptop weg, Erinnerungen da.')), actions(focusQuiet, quiet)];
 }
 
 function displayStates() {

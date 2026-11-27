@@ -125,7 +125,7 @@ async function picture(page, locale, name) {
       }
       const recoverySheet = name.startsWith('recovery-unlock') || name === 'settings-recovery-kit';
       if (width !== 360 && (name.includes('passkey') || recoverySheet)) {
-        const selector = recoverySheet ? '.sheet-actions button' : 'button:visible';
+        const selector = name === 'settings-recovery-kit' ? '.sheet-actions button' : recoverySheet ? '.lock-card .setup-actions button' : 'button:visible';
         const wrapped = await page.locator(selector).evaluateAll(controls => controls.filter(control => {
           const walker = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
           const lines = new Set();
@@ -188,7 +188,7 @@ async function onboard(page, locale) {
 async function finishBackup(page, locale, name, rejectFake = false) {
   const t = labels[locale];
   const kit = join(root, name + '.txt');
-  await page.getByRole('navigation').waitFor();
+  await skipFirstImport(page);
   const before = (await owner(page, { action: 'vault-status' })).value;
   assert.equal(before.phase, 'ready');
   assert.equal(before.unlocked, true);
@@ -336,7 +336,7 @@ async function passkey(page, cdp) {
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Passphrase').fill(phrase);
   await dialog.getByRole('button', { name: 'Set up a passkey', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Passkey ready', exact: true }).waitFor().catch(async error => {
+  await dialog.getByRole('heading', { name: 'Passkey ready.', exact: true }).waitFor().catch(async error => {
     throw new Error(await dialog.innerText(), { cause: error });
   });
   await page.keyboard.press('Escape');
@@ -386,11 +386,13 @@ async function recoverySheet(page, locale, kit) {
   const t = labels[locale];
   const trigger = page.locator('.lock-card .menu-trigger');
   const openRecovery = async () => { await trigger.press('Enter'); await page.getByRole('menuitem', { name: t.openKit, exact: true }).click(); };
-  const sheet = page.getByRole('dialog', { name: t.openKit });
+  // Recovery replaces the lock panel's contents (the Mac login window), so nothing stacks on the lock card.
+  const sheet = page.getByRole('region', { name: t.openKit });
   const choose = sheet.getByRole('button', { name: t.chooseKit, exact: true });
   const unlock = sheet.getByRole('button', { name: t.unlock, exact: true });
-  const cancel = sheet.getByRole('button', { name: t.cancel, exact: true });
+  const cancel = sheet.getByRole('button', { name: t.back, exact: true });
   await openRecovery();
+  assert.equal(await page.locator('dialog[open]').count(), 0);
   assert.equal(await choose.evaluate(button => document.activeElement === button), true);
   assert.equal(await unlock.isDisabled(), true);
   assert.equal(await sheet.locator('input[type=file]:visible').count(), 0);
@@ -401,11 +403,10 @@ async function recoverySheet(page, locale, kit) {
   assert.equal(await selected.innerText(), '<wrong-kit>.txt');
   assert.equal(await unlock.isEnabled(), true);
   await assertSheetLayout(page, unlock, cancel);
+  await choose.focus();
   await page.keyboard.press('Tab');
   assert.equal(await cancel.evaluate(button => document.activeElement === button), true);
   await page.keyboard.press('Tab');
-  assert.equal(await unlock.evaluate(button => document.activeElement === button), true);
-  await page.locator('.lock-card .menu-trigger').evaluate(button => button.focus());
   assert.equal(await unlock.evaluate(button => document.activeElement === button), true);
   await page.keyboard.press('Shift+Tab');
   assert.equal(await cancel.evaluate(button => document.activeElement === button), true);
@@ -422,11 +423,12 @@ async function recoverySheet(page, locale, kit) {
   assert.equal(await sheet.locator('.file-notice').textContent(), '');
   await picture(page, locale, 'recovery-unlock-selected');
   await cancel.click();
+  await sheet.waitFor({ state: 'detached' });
   assert.equal(await trigger.evaluate(button => document.activeElement === button), true);
   await openRecovery();
   assert.equal(await unlock.isDisabled(), true);
   await page.keyboard.press('Escape');
-  await sheet.waitFor({ state: 'hidden' });
+  await sheet.waitFor({ state: 'detached' });
   assert.equal(await trigger.evaluate(button => document.activeElement === button), true);
   await waitForProofThrottle(page);
   cases += 3;
@@ -436,7 +438,7 @@ async function recoverySettings(page, locale, kit) {
   const t = labels[locale];
   await page.locator('.lock-card .menu-trigger').click();
   await page.getByRole('menuitem', { name: t.openKit, exact: true }).click();
-  const sheet = page.getByRole('dialog', { name: t.openKit });
+  const sheet = page.getByRole('region', { name: t.openKit });
   await chooseFile(sheet.getByRole('button', { name: t.chooseKit, exact: true }), kit);
   await sheet.getByRole('button', { name: t.unlock, exact: true }).click();
   await page.locator('nav').getByRole('link', { name: t.settings, exact: true }).and(page.locator('[aria-current=page]')).waitFor();
@@ -527,7 +529,6 @@ async function passkeyFallback(browser, locale, cancel = false) {
   }
   await page.getByLabel('Passphrase', { exact: true }).fill(phrase);
   await page.getByRole('button', { name: t.create, exact: true }).click();
-  await page.getByRole('navigation').waitFor();
   await skipFirstImport(page);
   assert.equal((await owner(page, { action: 'vault-status' })).value.kitSaved, false);
   assert.deepEqual(Object.keys((await rawRoot(page)).wrappers), ['passphrase']);
@@ -734,7 +735,7 @@ async function passkeyOwnerActions(flow) {
   await waitForProofThrottle(page);
   cases++;
   const { openKit, chooseKit } = labels['en-US'];
-  const recovery = page.getByRole('dialog', { name: openKit });
+  const recovery = page.getByRole('region', { name: openKit });
   await page.locator('.lock-card .menu-trigger').click();
   await page.getByRole('menuitem', { name: openKit, exact: true }).click();
   await chooseFile(recovery.getByRole('button', { name: chooseKit, exact: true }), files.kit);
@@ -747,7 +748,7 @@ async function passkeyOwnerActions(flow) {
   await chooseFile(dialog.getByRole('button', { name: chooseKit, exact: true }), files.kit);
   assert.equal(await dialog.getByRole('status').innerText(), basename(files.kit));
   await dialog.getByRole('button', { name: 'Replace passkey', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Passkey ready', exact: true }).waitFor();
+  await dialog.getByRole('heading', { name: 'Passkey ready.', exact: true }).waitFor();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Lock', exact: true }).click();
   await page.getByRole('button', { name: 'Unlock with a passkey', exact: true }).click();
@@ -948,7 +949,7 @@ async function migratePilotPasskey(browser) {
   await page.locator('[data-settings-link="unlockMethods"]').click();
   await page.getByRole('button', { name: 'Move your passkey to bleib.dev', exact: true }).click();
   await sheet.getByRole('button', { name: 'Move your passkey to bleib.dev', exact: true }).click();
-  await sheet.getByRole('button', { name: 'Passkey ready', exact: true }).waitFor();
+  await sheet.getByRole('heading', { name: 'Passkey ready.', exact: true }).waitFor();
   await page.keyboard.press('Escape');
   const next = (await rawRoot(page)).wrappers.passkey;
   assert.notEqual(next.id, original.id);

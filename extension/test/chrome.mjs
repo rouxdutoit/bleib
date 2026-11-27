@@ -338,7 +338,6 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     assert.equal(expected.actionHeight, 44);
     // bleib.dev is granted at install, so creating the passkey opens no browser prompt.
     await create.click({ timeout: 10000 });
-    await owner.locator('.owner-nav').waitFor({ timeout: 15000 });
     await skipFirstImport(owner);
     await checkPasskeyMetrics(owner, cdp, authenticatorId, i === 1);
     const health = await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' }));
@@ -395,7 +394,8 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await alternative.press('Enter');
     const recoveryItem = owner.getByRole('menuitem', { name: i ? 'Mit Wiederherstellungspaket öffnen' : 'Open with recovery kit', exact: true });
     await recoveryItem.press('Enter');
-    const recovery = owner.locator('.recovery-unlock-sheet');
+    // Recovery replaces the lock panel's contents (login window), with Escape or Back to return.
+    const recovery = owner.locator('.lock-card .lock-recovery');
     await recovery.waitFor();
     await ownerPictures(owner, prefix, 'lock-recovery');
     await owner.keyboard.press('Escape');
