@@ -25,6 +25,7 @@ import { askExclusionFromChat, askPreferenceReply, askPreferencesKey, loadAskPre
 import { forgetTab, pushStatuses, recordPage, statusFor } from './tab-status-service';
 import { setupCheck } from './setup-check-service';
 import { runSetupFix } from './setup-check';
+import { recordInstall, whatsNewReply } from './whats-new';
 import { BrowserVault, memoryStorage } from './vault-session';
 
 const life = 10 * 60_000;
@@ -316,6 +317,8 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       return result;
     }
     case 'ask-exclude': return askExclusionFromChat(site, message.change);
+    case 'whats-new':
+    case 'whats-new-dismiss': return whatsNewReply(message, chrome.runtime.getManifest().version);
     case 'page-state':
       await recordPage(target.tab, site, href, message.recognised === true);
       return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready())))?.status };
@@ -570,6 +573,9 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     return askPreferenceReply(message);
   }
   if ((ownerTab || panel) && message.action === 'setup-check') return setupCheck(vault);
+  if ((ownerTab || panel) && ['whats-new', 'whats-new-dismiss', 'whats-new-list'].includes(String(message.action))) {
+    return whatsNewReply(message, chrome.runtime.getManifest().version);
+  }
   if (panel && !options && message.action === 'setup-fix') return runSetupFix(message.fix, section => openWallet(section), url => chrome.tabs.create({ url }));
   if (ownerTab && message.action === 'mcp-connections') return { state: 'ready', value: await mcp.connections() };
   if (ownerTab && message.action === 'mcp-connect') {
@@ -708,8 +714,9 @@ async function openFirstSetup(reason: string) {
   await storage.set({ firstSetupOpened: true });
 }
 
-chrome.runtime.onInstalled.addListener(({ reason }) => {
+chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
   void startBackupAlarm().catch(() => {});
+  void recordInstall(reason, previousVersion, chrome.runtime.getManifest().version).catch(() => {});
   void openFirstSetup(reason).catch(error => console.error('bleib could not open setup', error));
   void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
 });

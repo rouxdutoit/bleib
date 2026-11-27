@@ -247,6 +247,50 @@ test('L7: a fix from the popup opens its place in the owner window and refuses u
   assert.match(urls[0], /^https:\/\/github\.com\/rouxdutoit\/bleib\/issues\/new/u);
 });
 
+test('L10: an update queues each new default once, a fresh install queues nothing, and dismissing retires it', async () => {
+  const news = await bundle('whats-new');
+  const registry = [
+    { id: 'old', version: '0.9.3', kind: 'new', text: { en: 'New: old.', de: 'Neu: alt.' } },
+    { id: 'tab', version: '0.9.5', kind: 'new', text: { en: 'New: Tab.', de: 'Neu: Tab.' }, settings: 'settings' },
+    { id: 'default', version: '0.10.0', kind: 'default-changed', text: { en: 'Changed.', de: 'Geändert.' } },
+    { id: 'future', version: '0.11.0', kind: 'new', text: { en: 'Later.', de: 'Später.' } },
+  ];
+  assert.equal(news.compareVersions('0.10.0', '0.9.5'), 1);
+  assert.equal(news.compareVersions('0.9.5', '0.9.5.0'), 0);
+  const empty = { queue: [], seen: [] };
+  const fresh = news.afterInstall(empty, 'install', undefined, '0.10.0', registry);
+  assert.deepEqual(fresh, { queue: [], seen: ['old', 'tab', 'default'] });
+  assert.equal(news.nextTell(fresh, registry), undefined);
+  let state = news.afterInstall(empty, 'update', '0.9.4', '0.10.0', registry);
+  assert.deepEqual(state.queue, ['tab', 'default']);
+  assert.equal(news.afterInstall(state, 'update', '0.9.4', '0.10.0', registry).queue.length, 2, 'queued once');
+  assert.equal(news.nextTell(state, registry).id, 'tab');
+  state = news.dismissTell(state, 'tab');
+  assert.equal(news.nextTell(state, registry).id, 'default');
+  state = news.afterInstall(news.dismissTell(state, 'default'), 'update', '0.9.4', '0.11.0', registry);
+  assert.deepEqual(state, { queue: ['future'], seen: ['tab', 'default'] }, 'a seen tell never returns');
+  assert.deepEqual(news.afterInstall(empty, 'chrome_update', '0.9.4', '0.10.0', registry), empty);
+  assert.deepEqual(news.whatsNewList('0.10.0', registry).map(entry => entry.id), ['default', 'tab', 'old']);
+  assert.deepEqual(news.readWhatsNew({ queue: ['tab', 'evil', 'tab'], seen: 'x' }, registry), { queue: ['tab'], seen: [] });
+});
+
+test('L10: the shipped registry names a version, both languages and "Change in Settings" for every entry', async () => {
+  const { whatsNew, whatsNewReply, recordInstall } = await bundle('whats-new');
+  for (const entry of whatsNew) {
+    assert.match(entry.version, /^\d+\.\d+\.\d+$/u);
+    assert.match(entry.text.en, /^(New|Changed): .+ Change in Settings\.$/u);
+    assert.match(entry.text.de, /^(Neu|Geändert): .+ Ändern in den Einstellungen\.$/u);
+  }
+  const area = memoryArea();
+  await recordInstall('update', '0.9.4', '0.9.5', area);
+  const tell = await whatsNewReply({ action: 'whats-new' }, '0.9.5', area);
+  assert.equal(tell.value.id, 'tab-adds');
+  assert.deepEqual(await whatsNewReply({ action: 'whats-new-dismiss', id: 'nope' }, '0.9.5', area), { state: 'invalid' });
+  assert.deepEqual(await whatsNewReply({ action: 'whats-new-dismiss', id: 'tab-adds' }, '0.9.5', area), { state: 'updated' });
+  assert.deepEqual(await whatsNewReply({ action: 'whats-new' }, '0.9.5', area), { state: 'quiet' });
+  assert.deepEqual((await whatsNewReply({ action: 'whats-new-list' }, '0.9.5', area)).value.map(entry => entry.id), ['tab-adds']);
+});
+
 test('L3: draft reads after an edit wait for the paint, and anything that reads the draft settles them first, in order', async () => {
   const { afterPaint } = await bundle('after-paint');
   let scheduled;
