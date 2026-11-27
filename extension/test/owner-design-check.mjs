@@ -134,10 +134,11 @@ export async function checkOwnerDesign(surface) {
       const bounds = split.getBoundingClientRect();
       const pane = list?.getBoundingClientRect();
       const right = detail?.getBoundingClientRect();
-      if (split.matches('.review-split[data-empty]')) {
+      // An empty split (Review, Activity and an empty Your bleib) is one full-width pane with one empty state.
+      if (split.matches('[data-empty]')) {
         if (!pane || !same(pane.left, bounds.left) || !same(pane.right, bounds.right) || right?.width ||
-            split.querySelectorAll('.empty-state:not([hidden])').length !== 1) {
-          problem(split, 'empty review and Activity show one full-width pane');
+            [...split.querySelectorAll('.empty-state')].filter(node => node.checkVisibility()).length !== 1) {
+          problem(split, 'an empty split shows one full-width pane');
         }
         continue;
       }
