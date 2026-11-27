@@ -2053,8 +2053,9 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
     margin: 0; padding-inline: 0 var(--window-gutter); background: transparent; border: 0;
   }
   .owner-window > .workspace > .compact-owner-toolbar:not(:has(.mcp-ask:not([hidden]))) > .detail-heading { display: none; }
-  .owner-window > .split-workspace:has(> .compact-owner-toolbar) :is(.memory-detail-toolbar, .split-view[data-empty] .memory-column-toolbar) {
-    padding-inline-end: calc(var(--window-gutter) + var(--memory-toolbar-icon-target) + var(--action-gap));
+  /* The band's own trailing slot keeps Lock's room, one toolbar item and the action gap wide. */
+  .owner-window > .split-workspace:has(> .compact-owner-toolbar) :is(.memory-detail-toolbar, .split-view[data-empty] .memory-column-toolbar)::after {
+    content: ''; flex: none; inline-size: var(--memory-toolbar-icon-target);
   }
   .owner-window > .workspace:not(.split-workspace) > .settings-form.grouped-form { margin-inline: auto; }
 }
