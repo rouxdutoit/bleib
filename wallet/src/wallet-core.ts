@@ -1,7 +1,7 @@
 import { byteLength, randomUUID } from './primitives.js';
 import { connectionCode, mcpClients, recipientId } from './mcp-protocol.js';
 import { importRuleRows, parsePersonalRule, ruleFlag, ruleScopeKey, workingRulesKind, type RuleFields, type RuleRow, type RuleScope } from './working-rules.js';
-import { packKey, projectWorkingRules, putWorkingRule, workingConflict } from './working-rule-store.js';
+import { packKey, projectWorkingRules, putWorkingRule, sharedRuleContent, workingConflict } from './working-rule-store.js';
 import { learnInstruction, ruleCandidate, sameInstruction } from './rule-learning.js';
 import { askSchema, kindSchema, proposeSchema } from './request-schema.js';
 import { canonical, credentialPattern, destination, equal, kinds, normalize, secret, sensitiveKind, sha256, UserError } from './domain.js';
@@ -662,15 +662,20 @@ export class WalletCore {
       const now = this.now();
       const eligible = [...store.agents.values()].filter(agent => !agent.revoked && agent.mcpKey && agent.mcpFileSync);
       if (!eligible.length) return [];
+      const ask: Ask = { purpose: 'Update the local working rules file', kinds: [workingRulesKind] };
+      const clientOf = (agent: Agent) => Object.entries(mcpClients).find(([, name]) => name === agent.name)?.[0];
+      // Codex and Gemini CLI both read ~/.agents/skills, so it skips app-only rules and stays empty while either app is blocked.
+      const sharedBlocked = [...store.agents.values()].some(agent => !agent.revoked && agent.mcpKey &&
+        ['codex', 'gemini'].includes(clientOf(agent) ?? '') && blocked(store.rules.values(), agent, ask));
       const updates = [];
       for (const agent of eligible) {
         const projection = await projectWorkingRules(store, now, [], 'coding', true, agent.id);
-        const client = Object.entries(mcpClients).find(([, name]) => name === agent.name)?.[0];
+        const client = clientOf(agent);
         if (!client || client === 'claude-desktop') continue;
-        const ask: Ask = { purpose: 'Update the local working rules file', kinds: [workingRulesKind] };
         const allowed = !projection.sensitiveKinds.length && !blocked(store.rules.values(), agent, ask);
         const content = allowed ? projection.content : '';
-        const digest = sha256(content);
+        const skill = client === 'claude-code' ? content : allowed && !sharedBlocked ? sharedRuleContent(store, projection) : '';
+        const digest = sha256(canonical([content, skill]));
         if (seen[agent.id] === digest) continue;
         if (content) {
           const id = 'working-file:' + agent.id;
@@ -682,7 +687,7 @@ export class WalletCore {
             undefined, undefined, undefined, undefined, { tool: agent.name, count: projection.entries.length });
           await store.commit({ grants: [grant], receipts: [receipt] });
         }
-        updates.push({ client, id: agent.id, name: agent.name, digest, content });
+        updates.push({ client, id: agent.id, name: agent.name, digest, content, skill });
       }
       return this.live() ? updates : [];
     });
@@ -715,7 +720,11 @@ export class WalletCore {
       const receipt = this.makeReceipt(store, agent, ask, projection, consent.grants, now, store.lastReceipt, undefined, undefined,
         purpose, undefined, { tool: agent.name, project: scope.project, count: projection.entries.length });
       await store.commit({ receipts: [receipt], grants: this.usedGrants(consent.grants, projection, now) });
-      return this.live() ? { state: 'released', receipt_id: receipt.receipt_id, content: scope.mode === 'remove' ? '' : receipt.content } : { state: 'locked' };
+      if (!this.live()) return { state: 'locked' };
+      if (scope.mode === 'session') return { state: 'released', receipt_id: receipt.receipt_id, content: receipt.content };
+      const remove = scope.mode === 'remove';
+      return { state: 'released', receipt_id: receipt.receipt_id, content: remove ? '' : receipt.content,
+        skill: remove ? '' : sharedRuleContent(store, projection) };
     });
   }
 

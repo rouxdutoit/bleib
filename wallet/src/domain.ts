@@ -167,7 +167,7 @@ export type ToolReply =
   | { state: 'no_match'; constraints?: string[]; ruleOffer?: true }
   | { state: 'ready'; agent: string; destination: string; kinds: readonly Kind[] }
   | { state: 'approval_required'; grant_request_id: string; fresh?: boolean }
-  | { state: 'released'; receipt_id: string; content: string; constraints?: string[] }
+  | { state: 'released'; receipt_id: string; content: string; constraints?: string[]; skill?: string }
   | { state: 'proxy_ready'; reference: string; constraints?: string[] }
   | { state: 'proposal_pending'; proposal_id: string };
 
