@@ -9,26 +9,34 @@ async function allow(site: Site) {
   return (await send({ action: 'consent-accept', site })).state === 'consent_granted';
 }
 
-export function siteAccessPopup(language: 'en' | 'de') {
+// The subview's decision sits in a footer with the 44 px trailing capsule (blueprint 09).
+function footer(...controls: HTMLElement[]) {
+  const row = actions(...controls);
+  row.classList.add('footer-actions');
+  return row;
+}
+
+// A pushed subview, as the Passwords menu-bar window does: it replaces the main rows and shows Back in the header.
+export type PopupSubview = { show(title: string, content: HTMLElement[], back: () => void): void; hide(): void };
+
+export function siteAccessPopup(language: 'en' | 'de', subview: PopupSubview) {
   const t = (en: string, de: string) => language === 'de' ? de : en;
   const result = status();
-  const options = element('div', '', 'popup-provider-options');
-  options.id = 'popup-provider-access';
-  options.hidden = true;
   const choose = element('div', '', 'popup-provider-options');
   const rows = element('div', '', 'popup-provider-rows');
   const label = t('Use bleib with an AI', 'bleib mit einer KI nutzen');
   const toggle = rowContent(button('', async () => {
-    options.hidden = !options.hidden;
-    toggle.setAttribute('aria-expanded', String(!options.hidden));
-    if (options.hidden) clear();
-    else {
-      const current = (await send({ action: 'popup-site' })).site;
-      if (!options.hidden && current) await select(current);
-    }
+    clear();
+    subview.show(label, [rows, choose, result], leave);
+    rows.querySelector('button')?.focus();
+    const current = (await send({ action: 'popup-site' })).site;
+    if (rows.isConnected && current) await select(current);
   }), ownerIcon('smart_toy'), textPair(label));
-  toggle.setAttribute('aria-expanded', 'false');
-  toggle.setAttribute('aria-controls', options.id);
+  function leave() {
+    clear();
+    subview.hide();
+    toggle.focus();
+  }
   let revision = 0;
   const clear = () => {
     revision++;
@@ -41,19 +49,18 @@ export function siteAccessPopup(language: 'en' | 'de') {
     result.textContent = '';
     for (const row of rows.querySelectorAll('button')) row.setAttribute('aria-pressed', String(row.dataset.site === site));
     if (await providerTextAccess(site) === 'allowed') {
-      if (tick !== revision || options.hidden) return;
+      if (tick !== revision || !rows.isConnected) return;
       choose.replaceChildren(element('p', t('Access allowed.', 'Zugriff erlaubt.')),
-        actions(quietButton(t('Manage access', 'Zugriff verwalten'), async () => { await send({ action: 'access' }); }),
+        footer(quietButton(t('Manage access', 'Zugriff verwalten'), async () => { await send({ action: 'access' }); }),
           button(t('Open ' + providers[site].name, providers[site].name + ' öffnen'), async () => { await send({ action: 'provider-open', site }); })));
       return;
     }
-    if ((await send({ action: 'provider-prepare', site })).state !== 'ready' || options.hidden || tick !== revision) return;
+    if ((await send({ action: 'provider-prepare', site })).state !== 'ready' || !rows.isConnected || tick !== revision) return;
     const grant = button(t('Allow access', 'Zugriff erlauben'), async () => {
       if (await requestSite(site)) await send({ action: 'provider-finish', site });
       else result.textContent = t('You can allow access later.', 'Du kannst den Zugriff später erlauben.');
     }, true);
-    choose.replaceChildren(element('p', permissionExplanation(site, language)),
-      actions(quietButton(t('Back', 'Zurück'), () => { clear(); rows.querySelector('button')?.focus(); }), grant));
+    choose.replaceChildren(element('p', permissionExplanation(site, language)), footer(grant));
   }
   for (const site of sites) {
     const choice = rowContent(button('', () => select(site)), providerIcon(site), textPair(providers[site].name));
@@ -69,15 +76,7 @@ export function siteAccessPopup(language: 'en' | 'de') {
     event.preventDefault();
     choices[(next + choices.length) % choices.length]?.focus();
   });
-  options.addEventListener('keydown', event => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      if (choose.hasChildNodes()) { clear(); rows.querySelector('button')?.focus(); }
-      else { options.hidden = true; toggle.setAttribute('aria-expanded', 'false'); toggle.focus(); }
-    }
-  });
-  options.append(rows, choose, result);
-  return [toggle, options];
+  return toggle;
 }
 
 export function siteAccessView(language: 'en' | 'de') {

@@ -2,11 +2,12 @@ import { watchActivity } from './vault-activity';
 import { PreviewSession } from './preview-session';
 import { consentKey, providerTextAccess } from './provider-consent';
 import { appRequestCard, watchAppRequests } from './mcp-view';
-import { siteAccessPopup, siteAccessView } from './site-access-view';
+import { siteAccessPopup, siteAccessView, type PopupSubview } from './site-access-view';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { field, inlineProgress, input, searchField } from './ui/forms';
 import { brandLockup } from './ui/brand';
-import { notification, ownerIcon, panel as card, rowContent, status, textPair } from './ui/layout';
+import { detailHeading, notification, ownerIcon, panel as card, rowContent, status, textPair } from './ui/layout';
+import { mark } from './ui/icons';
 import { showTip } from './ui/tips';
 import { tipContents, tipRules } from './tip-catalog';
 import { duration } from './ui/position';
@@ -112,8 +113,10 @@ async function popup(initialized: boolean, unlocked: boolean) {
   output.setAttribute('aria-live', 'polite');
   const title = element('h1', '', 'module-title');
   title.append(brandLockup());
+  const header = element('div', '', 'popup-header');
+  header.append(title);
   const list = element('div', '', 'module-list');
-  const module = card(title);
+  const module = card(header);
   module.classList.add('popup-module');
   app.replaceChildren(module);
   if (!unlocked) {
@@ -123,26 +126,33 @@ async function popup(initialized: boolean, unlocked: boolean) {
     performance.mark('bleib-popup-interactive');
     return;
   }
+  // Open your bleib carries the app's own mark, as the Passwords menu-bar window opens Passwords.
+  const appGlyph = mark();
+  appGlyph.classList.add('owner-icon');
   const shortcuts = [
-    ['wallet', copy.wallet, 'lock'],
-    ['import-start', copy.bring, 'badge'],
-    ['owner-settings', copy.setup, 'tune'],
+    ['wallet', copy.wallet, appGlyph],
+    ['import-start', copy.bring, ownerIcon('badge')],
+    ['owner-settings', copy.setup, ownerIcon('tune')],
   ] as const;
   for (const [route, label, icon] of shortcuts) {
-    list.append(rowContent(action(route, '', output), ownerIcon(icon), textPair(label)));
+    list.append(rowContent(action(route, '', output), icon, textPair(label)));
   }
   const search = memorySearch(output);
+  const main = element('div', '', 'popup-main');
   if (!FIXTURE_ORIGIN) {
-    const access = siteAccessPopup(language);
-    list.append(...access);
-    // Until an AI is allowed bleib does nothing in chats, so that row comes first.
+    const access = siteAccessPopup(language, popupSubview(module, header, main));
+    list.append(access);
+    // Until an AI is allowed bleib does nothing in chats, so that row comes first, as one promoted 44 px row.
     void Promise.all(sites.map(site => providerTextAccess(site))).then(states => {
-      if (!states.includes('allowed') && list.isConnected) list.prepend(...access);
+      if (states.includes('allowed') || !list.isConnected) return;
+      access.classList.add('popup-promoted');
+      list.prepend(access);
     });
   }
   const requests = element('div');
   requests.hidden = true;
-  module.append(requests, search.root, output, list);
+  main.append(requests, search.root, output, list);
+  module.append(main);
   refreshAppRequest = async () => {
     const request = await appRequestCard(language);
     if (!requests.isConnected) return;
@@ -164,16 +174,46 @@ async function popup(initialized: boolean, unlocked: boolean) {
     dismiss.classList.add('plain');
     const notice = notification(label, actions(dismiss,
       action('tour-open-export', de ? 'Export hinzufügen' : 'Add your export', output, { site }, waiting[site]?.arrived === true)));
-    module.append(notice);
+    main.append(notice);
   }
   const protection = site ? undefined : await send({ action: 'needs-protection' });
   if (protection?.state === 'tip' && module.isConnected) {
     await showTip(tipRules, 'popup', tipContents(language, { protect: async () => { await send({ action: 'owner-backup' }); } },
-      { passphrase: protection.value === 'passphrase' }), { mount: node => module.append(node) });
+      { passphrase: protection.value === 'passphrase' }), { mount: node => main.append(node) });
   }
   const result = await send({ action: 'review-status' });
   if (module.isConnected && !output.hasChildNodes()) output.textContent = result.count ? copy.weekly(result.count) :
     result.week ? copy.week(result.week.agents, result.week.facts, result.week.privacy) : '';
+}
+
+// The site-access subview replaces the popup's main rows and puts a 32 px Back in the header (Passwords menu bar).
+function popupSubview(module: HTMLElement, header: HTMLElement, main: HTMLElement): PopupSubview {
+  const brand = [...header.children];
+  let view: HTMLElement | undefined;
+  let back: (() => void) | undefined;
+  module.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !back || event.defaultPrevented) return;
+    event.preventDefault();
+    back();
+  });
+  return {
+    show(title, content, leave) {
+      back = leave;
+      view?.remove();
+      view = element('div', '', 'popup-subview');
+      view.append(...content);
+      header.replaceChildren(detailHeading(title, { label: language === 'de' ? 'Zurück' : 'Back', run: leave }));
+      main.hidden = true;
+      module.append(view);
+    },
+    hide() {
+      back = undefined;
+      view?.remove();
+      view = undefined;
+      header.replaceChildren(...brand);
+      main.hidden = false;
+    },
+  };
 }
 
 async function options() {

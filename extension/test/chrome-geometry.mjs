@@ -284,6 +284,37 @@ async function run(color) {
     await popup.locator('main#app > *').first().waitFor();
     await measure(popup, 'popup', color);
     await popup.close();
+    // While no AI is allowed the popup promotes Use bleib with an AI; its subview replaces the rows and fits 600 px in German too.
+    const quiet = Object.fromEntries(['chatgpt', 'claude', 'gemini'].map(site => ['muted:' + site, true]));
+    await page.evaluate(values => chrome.storage.local.set(values), quiet);
+    for (const german of [false, true]) {
+      const view = await browser.context.newPage();
+      if (german) await view.addInitScript(() => Object.defineProperty(navigator, 'language', { get: () => 'de-DE' }));
+      await view.setViewportSize({ width: 344, height: 600 });
+      await view.goto(base + '/popup.html');
+      const suffix = german ? '-de' : '';
+      const promoted = view.locator('.popup-promoted');
+      await promoted.waitFor();
+      if (!german) {
+        const box = await promoted.boundingBox();
+        if (box.height !== 44) (found[`${color} popup-promoted`] ??= []).push(`the promoted row is ${box.height} px tall`);
+        await measure(view, 'popup-promoted', color);
+      }
+      await promoted.click();
+      await view.getByRole('button', { name: german ? 'Zurück' : 'Back', exact: true }).waitFor();
+      await view.getByRole('button', { name: 'ChatGPT', exact: true }).click();
+      await view.getByRole('button', { name: german ? 'Zugriff erlauben' : 'Allow access', exact: true }).waitFor();
+      const subview = await view.evaluate(() => ({ rows: document.querySelector('.popup-main')?.checkVisibility() ?? false,
+        height: document.scrollingElement.scrollHeight, back: document.querySelector('.popup-header .detail-back')?.getBoundingClientRect().height }));
+      if (subview.rows) (found[`${color} popup-site-access${suffix}`] ??= []).push('the subview is appended under the main rows');
+      if (subview.height > 600) (found[`${color} popup-site-access${suffix}`] ??= []).push(`the subview is ${subview.height} px tall`);
+      if (subview.back !== 32) (found[`${color} popup-site-access${suffix}`] ??= []).push(`Back is ${subview.back} px`);
+      await measure(view, 'popup-site-access' + suffix, color);
+      await view.keyboard.press('Escape');
+      await view.locator('.popup-main').waitFor();
+      await view.close();
+    }
+    await page.evaluate(keys => chrome.storage.local.remove(keys), Object.keys(quiet));
 
     const chat = await browser.context.newPage();
     await chat.setViewportSize({ width: 1280, height: 800 });

@@ -464,10 +464,14 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 }
 .popup .owner-cell strong { font: inherit; letter-spacing: inherit; }
 .popup .popup-provider-rows { display: grid; gap: var(--menu-inset); }
-.popup .module-list > .popup-provider-options { border-block-start: var(--rule) solid var(--line); padding-block-start: var(--space-2); }
 .popup .popup-provider-rows button[aria-pressed=true] { background: var(--selection-fill); color: var(--selection-ink); }
 .popup .popup-provider-options .actions { justify-content: end; }
 .popup-provider-options:empty, .popup-provider-options > .status:empty { display: none; }
+.popup :is(.popup-main, .popup-subview) { display: grid; gap: var(--space-3); min-inline-size: 0; }
+.popup .popup-header { display: flex; align-items: center; min-block-size: var(--target); }
+.popup .popup-header .pane-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
+/* While no AI is allowed, Use bleib with an AI leads as one 44 px row on the group fill. */
+.popup .module-list > .owner-cell.popup-promoted { min-block-size: var(--button-height); background: var(--owner-group); }
 .chevron {
   flex: none;
   inline-size: var(--chevron-size);

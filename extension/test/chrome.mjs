@@ -417,11 +417,14 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await sitePanel.setViewportSize({ width: 344, height: 600 });
     const sites = sitePanel.getByRole('button', { name: i ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI', exact: true });
     assert.equal(await sitePanel.locator('details, summary').count(), 0);
-    assert.equal(await sites.getAttribute('aria-expanded'), 'false');
+    // The site-access subview replaces the main rows with Back in the header (Passwords menu bar), and Escape returns.
+    const back = sitePanel.getByRole('button', { name: i ? 'Zurück' : 'Back', exact: true });
     await sites.press('Enter');
-    assert.equal(await sites.getAttribute('aria-expanded'), 'true');
-    await sites.press('Space');
-    assert.equal(await sites.getAttribute('aria-expanded'), 'false');
+    await back.waitFor();
+    assert.equal(await sites.isVisible(), false);
+    await sitePanel.keyboard.press('Escape');
+    await sites.waitFor();
+    assert.ok(await sites.evaluate(node => node === document.activeElement));
     await sites.click();
     await sitePanel.getByRole('button', { name: 'ChatGPT', exact: true }).click();
     await sitePanel.getByRole('button', { name: i ? 'Zugriff erlauben' : 'Allow access', exact: true }).waitFor();
