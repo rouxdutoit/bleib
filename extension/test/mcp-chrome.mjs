@@ -20,6 +20,7 @@ import { attachPopup, brandedChrome } from './chrome-session.mjs';
 import { checkClaudeInstructions } from './claude-code-mcp.mjs';
 import { ruleFilePath } from '../../wallet/dist/rules-file.js';
 import { skillFolderPath } from '../../wallet/dist/skill-folder.js';
+import { extensionRequest } from '../../wallet/dist/mcp-extension-client.js';
 import { skipFirstImport } from './first-import.mjs';
 
 const directory = fileURLToPath(new URL('..', import.meta.url));
@@ -322,9 +323,9 @@ async function run(locale) {
     }, 'A rule change did not update the app file');
     await owner.getByText(t(`Your rules are up to date in ${name}.`, `Deine Regeln sind in ${name} aktuell.`), { exact: true }).waitFor();
     const skillFolder = skillFolderPath(tool, root);
+    const skillFile = () => readFile(join(skillFolder, 'SKILL.md'), 'utf8').catch(() => '');
     if (skillFolder) {
-      await until(async () => (await readFile(join(skillFolder, 'SKILL.md'), 'utf8').catch(() => '')).includes('- ' + text),
-        'A rule change did not update the bleib-rules skill');
+      await until(async () => (await skillFile()).includes('- ' + text), 'A rule change did not update the bleib-rules skill');
     }
     if (process.env.BLEIB_ARTIFACTS) await owner.screenshot({ path: join(process.env.BLEIB_ARTIFACTS, `${locale}-dev2-updated.png`) });
     await assert.rejects(directRequest(restarted, { type: 'working-rule-file', id: randomUUID(), client: tool, content: '- Unauthorized change' }));
@@ -366,10 +367,25 @@ async function run(locale) {
     await owner.locator('.owner-nav').waitFor({ state: 'detached' });
     const note = '# Outside the block\n';
     await writeFile(managed, note + content.replace('- ' + text, '- Old rule.'));
+    if (skillFolder) await writeFile(join(skillFolder, 'SKILL.md'), (await skillFile()).replace('- ' + text, '- Old rule.'));
     await delay(200);
     assert.match(await ruleFile(), /Old rule/u);
     await unlock(owner, t);
     await until(async () => await ruleFile() === note + content, 'Unlock did not reconcile the managed block');
+    if (skillFolder) {
+      await until(async () => (await skillFile()).includes('- ' + text), 'Unlock did not bring the skill up to date');
+      // A rule the app sent reaches only that app, so it stays out of the shared skill (skills-ui-todo 1).
+      const sent = 'Only for this app: run the linter first.';
+      assert.equal((await extensionRequest(bridge, tool, { action: 'working-rules-import', name: 'CLAUDE.md', text: '- ' + sent + '\n' })).state,
+        'proposal_pending');
+      const staged = await until(async () => (await command(owner, { action: 'working-rules-pending' })).value?.find(item => item.from === name),
+        'The app’s rules did not reach the owner window');
+      assert.equal((await command(owner, { action: 'working-rules-import', token: staged.token, selected: [0] })).state, 'owner_ok');
+      await delay(1500);
+      const skill = await skillFile();
+      assert.ok(skill.includes('- ' + text));
+      assert.ok(!skill.includes(sent), 'A rule the app sent stayed out of the skill');
+    }
     cases++;
     if (tool === 'claude-code') {
       const configuration = JSON.parse(await readFile(join(root, '.claude', 'settings.json'), 'utf8'));
