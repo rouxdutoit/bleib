@@ -970,7 +970,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   background: var(--selection-fill); color: var(--selection-ink);
 }
 .owner .owner-nav .owner-icon { display: block; }
-.owner .workspace { display: grid; align-content: start; gap: var(--space-4); min-inline-size: 0; }
+/* One column the window's width: a long title ellipsizes rather than widening the pane past the window. */
+.owner .workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-4); min-inline-size: 0; }
 .owner .workspace > p { max-inline-size: var(--reading-length); }
 .owner h1 { overflow-wrap: anywhere; }
 .owner h1:focus-visible { outline-offset: var(--space-1); }
