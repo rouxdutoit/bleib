@@ -24,7 +24,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--type-section-label` | `var(--weight-semibold) .75rem/1.25 var(--font-ui)` |
 | `--type-site-body` | `var(--weight-regular) 17px/22px var(--font-ui)` |
 | `--type-site-foot` | `var(--weight-regular) 13px/18px var(--font-ui)` |
-| `--type-button` | `var(--weight-medium) .9375rem/1.4 var(--font-ui)` |
+| `--type-button` | `var(--weight-medium) .875rem/1.428571 var(--font-ui)` |
 | `--type-control` | `var(--weight-medium) .8125rem/1.230769 var(--font-ui)` |
 | `--type-code` | `var(--weight-regular) .8125rem/1.230769 var(--font-mono)` |
 | `--track-large-title` | `.008em` |
@@ -54,6 +54,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--space-12` | `3rem` |
 | `--target` | `2rem` |
 | `--target-large` | `2.75rem` |
+| `--target-capsule` | `2.25rem` |
 | `--target-accessory` | `1.5rem` |
 | `--control-height` | `var(--target)` |
 | `--control-inline-inset` | `var(--space-3)` |
@@ -209,8 +210,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--chevron-optical-inset` | `calc(var(--button-icon-size) / 4)` |
 | `--dimmed-opacity` | `.64` |
 | `--button-radius` | `var(--capsule)` |
-| `--button-height` | `var(--target-large)` |
-| `--button-block-inset` | `var(--divider-inset)` |
+| `--button-height` | `var(--target-capsule)` |
+| `--button-block-inset` | `var(--space-2)` |
 | `--button-inline-inset` | `var(--space-5)` |
 | `--button-gap` | `var(--space-2)` |
 | `--button-icon-size` | `var(--compact-glyph)` |

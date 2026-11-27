@@ -29,7 +29,7 @@ Work from the daily chat and browsing paths to owner maintenance and one-time ta
 | Build shorthand | Existing token |
 | --- | --- |
 | 4 / 8 / 12 / 16 / 20 / 24 / 32 / 48 / 64 px space | `--space-1/2/3/4/5/6/8/12/16` |
-| 24 / 32 / 44 px targets | `--target-accessory`, `--target`, `--target-large` |
+| 24 / 32 / 36 / 44 px targets | `--target-accessory`, `--target`, `--target-capsule` (primary capsule, Mac large), `--target-large` (touch-size rows only) |
 | 40 / 48 / 56 px row and band | `--row-height-single`, `--row-height`, `--toolbar-height` |
 | 14 / 16 / 18 px symbols | `--compact-glyph`, `--checkbox-glyph` for checkbox, `--owner-glyph` |
 | 8 / 12 / 16 / 20 px corners | `--radius-control`, `--radius-group`, `--radius-panel`, proposed `--radius-window` |

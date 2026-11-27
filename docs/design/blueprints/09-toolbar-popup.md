@@ -11,8 +11,8 @@ Chrome supplies screen position and outer bubble. Inside use `--popup-width` 344
 | State | Order and action |
 | --- | --- |
 | Unlocked | 36 px search with 18 px glyph and 32 px Clear. Local results appear directly beneath, title and quiet trailing “Copy”. Empty query gives one 12/15 line for the week or pending Review, then Open your bleib, Import my memories, Settings and Use bleib with an AI. No filled action unless a one-step decision is pending. Keep shortcut rows reachable below results with body scrolling. |
-| Locked | Short state “Your bleib is locked.” 13/16. One 44 px Unlock or Open your bleib action opening the owner route. Read-only Settings/access command only if it safely opens the relevant locked route. No search field, titles, statistics or import content. |
-| Setup unfinished | “Finish setting up your bleib.” 13/16. One 44 px Set up bleib or Resume setup, using the committed setup phase. Remove dead-end shortcuts to flows that require an initialized vault. |
+| Locked | Short state “Your bleib is locked.” 13/16. One 36 px Unlock or Open your bleib capsule opening the owner route. Read-only Settings/access command only if it safely opens the relevant locked route. No search field, titles, statistics or import content. |
+| Setup unfinished | “Finish setting up your bleib.” 13/16. One 36 px Set up bleib or Resume setup capsule, using the committed setup phase. Remove dead-end shortcuts to flows that require an initialized vault. |
 | Site access | Use bleib with an AI reveals ChatGPT, Claude and Gemini as 40 px provider choice rows with status or selected check. When on a supported provider, preselect that provider. Then a 13/16 explanation “Let bleib check your {AI} drafts on this device.”, quiet Back and 44 px Allow access. Use a native per-site request. Already allowed offers Manage access. Denial keeps the current selection and repeats only if clicked. |
 | Import waiting/arrived | At the bottom, 1 px divider then source icon and 12/15 status. Pending “Waiting for your {AI} export”; arrived “Your {AI} export is here.” with Add your export as the sole promoted action in unlocked state. Dismiss is quiet. |
 

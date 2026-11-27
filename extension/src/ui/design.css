@@ -28,8 +28,8 @@
   --type-section-label: var(--weight-semibold) .75rem/1.25 var(--font-ui);
   --type-site-body: var(--weight-regular) 17px/22px var(--font-ui);
   --type-site-foot: var(--weight-regular) 13px/18px var(--font-ui);
-  /* 15/21 keeps the half-leading whole, so labels centre exactly in the 44 px capsule. */
-  --type-button: var(--weight-medium) .9375rem/1.4 var(--font-ui);
+  /* 14/20 keeps the half-leading whole (3 px) and the 8 px block inset whole, so labels centre exactly in the 36 px capsule. */
+  --type-button: var(--weight-medium) .875rem/1.428571 var(--font-ui);
   /* One control size for rows, toolbars, pop-ups and segmented controls (macOS regular, 13 pt). */
   --type-control: var(--weight-medium) .8125rem/1.230769 var(--font-ui);
   --type-code: var(--weight-regular) .8125rem/1.230769 var(--font-mono);
@@ -60,7 +60,10 @@
   --space-16: 4rem;
   --space-12: 3rem;
   --target: 2rem;
+  /* A touch-size row (the toolbar popup's promoted row, the compact navigation trigger, the site composer). */
   --target-large: 2.75rem;
+  /* macOS large control size: the one primary capsule per view, a step above the 32 px regular control. */
+  --target-capsule: 2.25rem;
   --target-accessory: 1.5rem;
   --control-height: var(--target);
   --control-inline-inset: var(--space-3);
@@ -224,8 +227,8 @@
   --dimmed-opacity: .64;
   /* Approved .btn, .btn-primary and .btn-secondary in site/src/styles/global.css. */
   --button-radius: var(--capsule);
-  --button-height: var(--target-large);
-  --button-block-inset: var(--divider-inset);
+  --button-height: var(--target-capsule);
+  --button-block-inset: var(--space-2);
   --button-inline-inset: var(--space-5);
   --button-gap: var(--space-2);
   --button-icon-size: var(--compact-glyph);
@@ -406,7 +409,7 @@ button, .action {
   transition: background-color var(--button-colour-time) var(--ease), opacity var(--button-opacity-time) var(--ease);
 }
 .primary { color: var(--btn-ink); background: var(--btn); backdrop-filter: none; }
-/* Footers carry the site's 44 px capsule; every button in one footer shares that size. */
+/* Footers carry the site's capsule at the Mac large size; every button in one footer shares that size. */
 :is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions, .empty-state) > :is(button, .action),
 :is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions) > .menu-anchor > .menu-trigger {
   min-block-size: var(--button-height);
@@ -481,7 +484,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .popup .popup-header { display: flex; align-items: center; min-block-size: var(--target); }
 .popup .popup-header .pane-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
 /* While no AI is allowed, Use bleib with an AI leads as one 44 px row on the group fill. */
-.popup .module-list > .owner-cell.popup-promoted { min-block-size: var(--button-height); background: var(--owner-group); }
+.popup .module-list > .owner-cell.popup-promoted { min-block-size: var(--target-large); background: var(--owner-group); }
 .chevron {
   flex: none;
   inline-size: var(--chevron-size);
@@ -1125,7 +1128,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   flex: none;
   align-items: center;
   gap: var(--composer-gap);
-  min-block-size: var(--button-height);
+  min-block-size: var(--target-large);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
   border-radius: var(--radius-composer);
   box-shadow: inset 0 0 0 var(--rule) var(--hairline);
@@ -1698,7 +1701,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 .owner-window .owner-nav .nav-item[aria-current="page"] { background: var(--selection-fill); color: var(--selection-ink); }
 .compact-owner-menu { display: none; }
-.compact-owner-menu .menu-trigger { inline-size: var(--button-height); padding-inline: 0; }
+.compact-owner-menu .menu-trigger { inline-size: var(--target-large); padding-inline: 0; }
 .owner .owner-window .grouped-list .group-rows { background: var(--owner-group); }
 .owner .pane-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
 .detail-heading { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--target); }

@@ -287,8 +287,9 @@ export function sendArrow() {
   return svg('0 -960 960 960', 'M450-686 223-459q-9 9-21 9t-21-9q-9-9-9-21t9-21l278-278q5-5 10-7t11-2q6 0 11 2t10 7l278 278q9 9 9 21t-9 21q-9 9-21 9t-21-9L510-686v496q0 13-8.5 21.5T480-160q-13 0-21.5-8.5T450-190v-496Z').image;
 }
 
+// Lifted half a unit: a down chevron's weight sits at its point, so the geometric centre reads low beside a label.
 export function downChevron() {
-  const { image } = svg('0 0 24 24', 'M6 9 12 15 18 9');
+  const { image } = svg('0 0 24 24', 'M6 8.5 12 14.5 18 8.5');
   image.classList.add('button-stroke');
   return image;
 }

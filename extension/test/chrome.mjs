@@ -335,7 +335,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     if (!await create.isVisible()) await owner.reload();
     await setupMenu(owner, prefix, i === 1);
     const expected = await setupMetrics(owner, create);
-    assert.equal(expected.actionHeight, 44);
+    assert.equal(expected.actionHeight, 36);
     // bleib.dev is granted at install, so creating the passkey opens no browser prompt.
     await create.click({ timeout: 10000 });
     await skipFirstImport(owner);

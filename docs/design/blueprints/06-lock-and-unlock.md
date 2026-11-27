@@ -10,9 +10,9 @@ Use the reduced owner shell with no unlocked navigation. Use `--page` outside an
 
 | Active method | Controls and order |
 | --- | --- |
-| Passkey, where configured and usable | One approved 44 px “Unlock with a passkey” capsule. Other ways offers Passphrase when configured and Recovery kit when available. Use browser/OS passkey prompt. |
-| Passphrase | “Passphrase” 13/16 label, a 32 px rounded masked control, 12 px inset, existing secure autocomplete behavior. Inline error directly underneath, then Unlock 44 px aligned trailing. Other ways below. |
-| Recovery kit | 448 px proof sheet. Title “Open with recovery kit” at 22/26 700, explanation 13/16, 16 px gap, existing file picker with 44 px “Choose Recovery Kit…” and 12/15 selected file name below, then inline validation. Footer is Cancel then Unlock, unlocked only with a valid selected file. Use browser file selection and never echo the file body. |
+| Passkey, where configured and usable | One approved 36 px “Unlock with a passkey” capsule. Other ways offers Passphrase when configured and Recovery kit when available. Use browser/OS passkey prompt. |
+| Passphrase | “Passphrase” 13/16 label, a 32 px rounded masked control, 12 px inset, existing secure autocomplete behavior. Inline error directly underneath, then the 36 px Unlock aligned trailing. Other ways below. |
+| Recovery kit | 448 px proof sheet. Title “Open with recovery kit” at 22/26 700, explanation 13/16, 16 px gap, existing file picker with the 36 px “Choose Recovery Kit…” and 12/15 selected file name below, then inline validation. Footer is Cancel then Unlock, unlocked only with a valid selected file. Use browser file selection and never echo the file body. |
 | Native companion | Show one Unlock capsule and call the platform’s native verification. For lost storage, route into Setup → Restore with the explanatory sentence and no empty authentication panel. |
 
 ## Actions and states

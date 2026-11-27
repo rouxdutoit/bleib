@@ -103,7 +103,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       'padding:var(--button-block-inset) var(--button-inline-inset);gap:var(--button-gap);width:var(--button-icon-size)';
     surface.append(buttonStyle);
     const footerReference = getComputedStyle(buttonStyle);
-    // Rows, toolbars and pop-ups use one control size; only footers carry the site's 44 px capsule.
+    // Rows, toolbars and pop-ups use one control size; only footers carry the site's capsule at the Mac large size.
     const controlStyle = document.createElement('button');
     controlStyle.hidden = true;
     controlStyle.style.cssText = 'font:var(--type-control);letter-spacing:var(--track-control);' +
@@ -265,7 +265,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
           found(node, 'Undo belongs on its pill');
         }
       }
-      if (node.matches('.site-composer') && (computed.minHeight !== footerReference.minBlockSize ||
+      if (node.matches('.site-composer') && (parseFloat(computed.minHeight) !== pixels('target-large') ||
           parseFloat(computed.borderTopLeftRadius) !== pixels('radius-composer') || parseFloat(computed.gap) !== pixels('composer-gap') ||
           computed.padding !== (node.querySelector(':scope > .menu-anchor:first-child') ? '8px' : '8px 8px 8px 16px') ||
           !node.querySelector('textarea + .composer-send'))) {
