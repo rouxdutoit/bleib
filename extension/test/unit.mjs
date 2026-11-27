@@ -890,6 +890,11 @@ for (const site of ['chatgpt', 'claude', 'gemini']) for (const language of ['en'
     assert.deepEqual(importReply('Here you go.\n' + block('{}') + '\n\n' + block(json) + '\nThanks!', site), output);
     assert.deepEqual(importReply(`Here you go.\n- ${de ? 'Vorliebe' : 'preference'}: ${preference}\n${memory}\nDone.`, site), output);
     assert.deepEqual(importReply('Here you go.\n--\n', site), []);
+    // A pasted answer may leave out the header; the tour already knows the AI. Files still need it.
+    const short = JSON.stringify({ preferences: envelope.preferences, memories: envelope.memories });
+    assert.deepEqual(importReply(block(short), site), output);
+    assert.throws(() => importFile(short, site));
+    assert.throws(() => importReply(block(JSON.stringify({ memories: [memory], hidden: true })), site));
     assert.throws(() => importReply(block(json.replace('bleib-import', 'some-import')), site));
     assert.throws(() => importReply(block(JSON.stringify({ ...envelope, hidden: true })), site));
     assert.throws(() => importReply(block(json.replace(memory, '<script>alert(1)</script>')), site));
