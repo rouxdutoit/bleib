@@ -21,6 +21,7 @@ import { VaultOwner } from './vault-owner';
 import { deriveInWorker, proofChannel, type DeriveKey } from './vault-proof';
 import { serveProof } from './vault-proof-port';
 import { handleTour, watchExport } from './import-tour-state';
+import { askExclusionFromChat, askPreferenceReply, loadAskPreferences, quietOnSite, withoutExcludedKinds } from './ask-preferences';
 import { BrowserVault, memoryStorage } from './vault-session';
 
 const life = 10 * 60_000;
@@ -271,6 +272,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       return draftExceptions(message.action, message.digest);
     case 'capture': {
       if (message.ticket && !scopedTicket(message.ticket, target)) return reply('stale');
+      if (!message.ticket && quietOnSite(await loadAskPreferences(), site)) return reply('quiet');
       if (typeof message.note !== 'string' || typeof message.draft !== 'string' || message.draft.length > 1024 ||
           message.note !== message.draft.trim() || !await activeChat(target, 'chat-check', { draft: message.draft })) return reply('changed');
       const result = await walletRequest({ action: 'propose', note: message.note, capture: 'offer', ticket: message.ticket }, target);
@@ -281,6 +283,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
         ? { ...result, suggestProtection: true as const } : result;
     }
     case 'working-rule-observe': {
+      if (quietOnSite(await loadAskPreferences(), site)) return reply('quiet');
       if (typeof message.draft !== 'string' || message.draft.length > learningDraftLimit ||
           !await activeChat(target, 'chat-check', { draft: message.draft })) return reply('changed');
       const { pathname } = new URL(href);
@@ -297,13 +300,19 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
         ? walletRequest({ action: 'undo-save', id: message.id, ticket: message.ticket }, target) : reply('stale');
     case 'quiet-fill': {
       if (typeof message.request !== 'string') return reply('changed');
+      const preferences = await loadAskPreferences();
+      if (quietOnSite(preferences, site)) return reply('quiet');
       const check = await chatCheck(target, 'chat-check', { draft: message.request, accountCheck: true });
       if (!check) return reply('changed');
-      const result = await walletRequest({ action: 'quiet', request: message.request, language: message.language, offer: true,
+      const offered = await walletRequest({ action: 'quiet', request: message.request, language: message.language, offer: true,
         ...(!check.stableAccount && { confirmedOnly: true }) }, target);
+      const result = withoutExcludedKinds(offered, preferences);
+      // An offer left with nothing to ask about is let go at once, so its ticket never reaches the page.
+      if (offered.ticket && !result.ticket) await walletRequest({ action: 'pick', ticket: offered.ticket, include: [], mode: 'cancel' }, target);
       if (result.ticket) remember(result.ticket, target, message.request);
       return result;
     }
+    case 'ask-exclude': return askExclusionFromChat(site, message.change);
     case 'share-hint': {
       const shortcut = (await chrome.commands.getAll()).find(command => command.name === 'add-details')?.shortcut;
       return { state: 'ready', value: { shortcut, privacy: await privacyHint() } };
@@ -542,6 +551,9 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if ((panel || ownerTab) && message.action === 'mcp-open') {
     const item = (await mcp.pending()).find(request => request.id === message.id);
     return item ? openWallet('approvals', item.id) : reply('invalid');
+  }
+  if ((ownerTab || panel) && ['ask-preferences', 'ask-preference-change'].includes(String(message.action))) {
+    return askPreferenceReply(message);
   }
   if (ownerTab && message.action === 'mcp-connections') return { state: 'ready', value: await mcp.connections() };
   if (ownerTab && message.action === 'mcp-connect') {

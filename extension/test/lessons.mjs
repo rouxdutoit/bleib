@@ -66,3 +66,105 @@ test('L1: the readable export asks the owner proof runner every time and passes 
   assert.deepEqual(done.files.map(file => file.name), ['bleib-' + new Date().toISOString().slice(0, 10) + '.json']);
   assert.deepEqual(await requestReadableExport(async () => ({ state: 'owner_ok', value: { data: '{' } }), 'en'), { state: 'request_failed' });
 });
+
+function memoryArea(initial = {}) {
+  const data = { ...initial };
+  return { data, get: async key => (key in data ? { [key]: data[key] } : {}), set: async values => { Object.assign(data, values); } };
+}
+
+test('L4: "Not on this site" and "Don\'t suggest this kind" persist, list newest first and undo', async () => {
+  const prefs = await bundle('ask-preferences');
+  const area = memoryArea();
+  assert.deepEqual(await prefs.loadAskPreferences(area), { hosts: [], kinds: [], tabAdds: true });
+  await prefs.changeAskPreferences({ type: 'not-on-site', site: 'claude' }, area, 1);
+  await prefs.changeAskPreferences({ type: 'not-this-kind', kind: 'food' }, area, 2);
+  await prefs.changeAskPreferences({ type: 'not-on-site', site: 'claude' }, area, 3);
+  assert.equal(await prefs.changeAskPreferences({ type: 'not-this-kind', kind: 'evil' }, area, 4), undefined);
+  const stored = await prefs.loadAskPreferences(area);
+  assert.deepEqual(stored.hosts, [{ host: 'claude.ai', site: 'claude', at: 3 }], 'one entry per host, refreshed');
+  assert.equal(prefs.quietOnSite(stored, 'claude'), true);
+  assert.equal(prefs.quietOnSite(stored, 'chatgpt'), false);
+  const list = prefs.askExclusions(stored);
+  assert.deepEqual(list.map(item => [item.type, item.id]), [['site', 'claude.ai'], ['kind', 'food']]);
+  for (const item of list) await prefs.changeAskPreferences(item.undo, area, 5);
+  assert.deepEqual(await prefs.loadAskPreferences(area), { hosts: [], kinds: [], tabAdds: true });
+  await prefs.changeAskPreferences({ type: 'tab-adds', enabled: false }, area);
+  assert.equal((await prefs.loadAskPreferences(area)).tabAdds, false);
+  // Damaged or foreign stored values fall back instead of silencing bleib somewhere unexpected.
+  assert.deepEqual(prefs.readAskPreferences({ hosts: [{ host: 'evil.example', site: 'claude' }, 'x'], kinds: [{ kind: 'nope' }], tabAdds: 'no' }),
+    { hosts: [], kinds: [], tabAdds: true });
+  assert.equal(prefs.parseAskPreferenceChange({ type: 'restore-site', host: 'evil.example' }), undefined);
+  assert.deepEqual(prefs.parseAskPreferenceChange({ type: 'restore-kind', kind: 'travel' }), { type: 'restore-kind', kind: 'travel' });
+});
+
+test('L4: excluded kinds leave the ask, automatic additions included, and an empty ask becomes no match', async () => {
+  const prefs = await bundle('ask-preferences');
+  const offer = { state: 'suggested', ticket: 't', automatic: true, automaticIndices: [0, 2], pills: [
+    { index: 0, kind: 'preferences', detail: 'Vegetarian', slot: 'food.diet' },
+    { index: 1, kind: 'preferences', detail: 'Aisle seat', slot: 'seat' },
+    { index: 2, kind: 'preferences', detail: 'Metric units' },
+    { index: 3, privateDetail: true },
+  ] };
+  assert.deepEqual(offer.pills.map(prefs.pillCategory), ['food', 'travel', 'preferences', undefined]);
+  const none = { hosts: [], kinds: [], tabAdds: true };
+  assert.equal(prefs.withoutExcludedKinds(offer, none), offer);
+  const noFood = prefs.withoutExcludedKinds(offer, { ...none, kinds: [{ kind: 'food', at: 1 }] });
+  assert.deepEqual(noFood.pills.map(pill => pill.index), [1, 2, 3], 'private details keep asking');
+  assert.deepEqual(noFood.automaticIndices, [2]);
+  assert.equal(noFood.automatic, true);
+  const only = { ...offer, automaticIndices: [], pills: [offer.pills[0]] };
+  assert.deepEqual(prefs.withoutExcludedKinds(only, { ...none, kinds: [{ kind: 'food', at: 1 }] }), { state: 'no_match' });
+  assert.deepEqual(prefs.withoutExcludedKinds({ state: 'locked' }, { ...none, kinds: [{ kind: 'food', at: 1 }] }), { state: 'locked' });
+});
+
+test('L4: the ask may exclude or undo only its own site, and Settings sees the same list', async t => {
+  const prefs = await bundle('ask-preferences');
+  const area = memoryArea();
+  const previous = globalThis.chrome;
+  globalThis.chrome = { storage: { local: area } };
+  t.after(() => { globalThis.chrome = previous; });
+  assert.deepEqual(await prefs.askExclusionFromChat('claude', { type: 'not-on-site', site: 'chatgpt' }), { state: 'invalid' });
+  assert.deepEqual(await prefs.askExclusionFromChat('claude', { type: 'restore-site', host: 'chatgpt.com' }), { state: 'invalid' });
+  const site = await prefs.askExclusionFromChat('claude', { type: 'not-on-site', site: 'claude' });
+  assert.deepEqual(site, { state: 'updated', value: { undo: { type: 'restore-site', host: 'claude.ai' } } });
+  const kind = await prefs.askExclusionFromChat('claude', { type: 'not-this-kind', kind: 'travel' });
+  assert.deepEqual(kind.value.undo, { type: 'restore-kind', kind: 'travel' });
+  let settings = await prefs.askPreferenceReply({ action: 'ask-preferences' });
+  assert.deepEqual(settings.value.exclusions.map(item => item.id).sort(), ['claude.ai', 'travel']);
+  assert.equal(settings.value.tabAdds, true);
+  await prefs.askExclusionFromChat('claude', site.value.undo);
+  settings = await prefs.askPreferenceReply({ action: 'ask-preference-change', change: { type: 'restore-kind', kind: 'travel' } });
+  assert.deepEqual(settings.value.exclusions, []);
+  assert.deepEqual(await prefs.askPreferenceReply({ action: 'ask-preference-change', change: { type: 'tab-adds' } }), { state: 'invalid' });
+});
+
+test('L4: Tab adds only with the ask showing, the caret in the composer and the provider not using Tab', async () => {
+  const { tabAdds } = await bundle('ask-keys');
+  const tab = { key: 'Tab', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, isComposing: false, defaultPrevented: false };
+  const ready = { enabled: true, askReady: true, caretInComposer: true, selectionCollapsed: true, providerMenuOpen: false };
+  assert.equal(tabAdds(tab, ready), true);
+  for (const change of [{ shiftKey: true }, { altKey: true }, { ctrlKey: true }, { metaKey: true }, { isComposing: true },
+    { defaultPrevented: true }, { key: 'Enter' }]) assert.equal(tabAdds({ ...tab, ...change }, ready), false, JSON.stringify(change));
+  for (const change of [{ enabled: false }, { askReady: false }, { caretInComposer: false }, { selectionCollapsed: false },
+    { providerMenuOpen: true }]) assert.equal(tabAdds(tab, { ...ready, ...change }), false, JSON.stringify(change));
+});
+
+test('L4: Alt+Shift+U adds, pressing again cycles each detail and back to all, and keys survive new tickets', async () => {
+  const keys = await bundle('ask-keys');
+  assert.deepEqual(keys.cycleChoices([]), []);
+  assert.deepEqual(keys.cycleChoices(['a']), [['a']]);
+  assert.deepEqual(keys.cycleChoices(['a', 'b']), [['a', 'b'], ['a'], ['b']]);
+  let step = 0;
+  const seen = [];
+  for (let press = 0; press < 4; press++) { step = keys.nextCycleStep(step, 3); seen.push(step); }
+  assert.deepEqual(seen, [1, 2, 0, 1]);
+  assert.equal(keys.nextCycleStep(0, 1), 0, 'one detail has nothing to cycle to');
+  const state = { askShowing: false, addedByKey: false, draftUnchanged: false, emptyDraft: false };
+  assert.equal(keys.shortcutAction({ ...state, askShowing: true, addedByKey: true, draftUnchanged: true }), 'add');
+  assert.equal(keys.shortcutAction({ ...state, addedByKey: true, draftUnchanged: true }), 'cycle');
+  assert.equal(keys.shortcutAction({ ...state, addedByKey: true }), 'check-draft', 'an edited draft is asked about afresh');
+  assert.equal(keys.shortcutAction({ ...state, emptyDraft: true }), 'manual-fill');
+  assert.equal(keys.detailKey({ index: 4, kind: 'preferences', detail: 'Aisle seat', slot: 'seat' }),
+    keys.detailKey({ index: 0, kind: 'preferences', detail: 'Aisle seat', slot: 'seat' }));
+  assert.equal(keys.detailKey({ index: 1, privateDetail: true }), '');
+});

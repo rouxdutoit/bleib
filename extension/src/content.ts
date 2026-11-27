@@ -26,6 +26,7 @@ import { destination, providers, sites, surface } from './providers';
 import { ruleCandidate } from '../../wallet/src/rule-learning';
 import { workingRuleAsk, type RuleOffer } from './working-rule-ask';
 import { activityReporter } from './vault-activity';
+import { cycleChoices, detailKey, nextCycleStep, shortcutAction, tabAdds, watchTabAdds } from './ask-keys';
 
 type Target = { id: string; href: string; editor: HTMLElement };
 type InsertedPart = { text: string };
@@ -80,6 +81,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let awaitingDraft = false;
   let shortcutAdd: (() => Promise<void>) | undefined;
   let shortcutDraft: { editor: HTMLElement; text: string; at: string } | undefined;
+  // L4: the last keyboard add, which Alt+Shift+U cycles while its draft is untouched, and the choice being re-added.
+  type KeyCycle = { editor: HTMLElement; original: string; at: string; choices: string[][]; step: number };
+  let keyCycle: KeyCycle & { added: Insertion } | undefined;
+  let cycleChoice: KeyCycle | undefined;
+  let tabEnabled = true;
   let insertion: Insertion | undefined;
   let activeOffer: { ticket: string; at: string } | undefined;
   let dismissOffer: (() => Promise<void>) | undefined;
@@ -257,6 +263,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       target = undefined;
       insertion = undefined;
       shortcutDraft = undefined;
+      keyCycle = undefined;
+      cycleChoice = undefined;
       filled = false;
       attempted = '';
       lastCapture = '';
@@ -482,6 +490,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       expected = draft(editor);
       pills = pills.filter(item => !auto.includes(item.index));
     }
+    const cycling = cycleChoice?.editor === editor && cycleChoice.original === original && cycleChoice.at === at ? cycleChoice : undefined;
+    cycleChoice = undefined;
+    if (cycling) pills = pills.filter(item => cycling.choices[cycling.step]?.includes(detailKey(item)));
     if (!pills.length) {
       resting();
       if (filled) controls.replaceChildren();
@@ -516,6 +527,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     }, index => {
       const removed = pills.find(item => item.index === index);
       if (removed) rememberDismissal([keyOf(removed)]);
+      pills = pills.filter(item => item.index !== index);
       void choose('remove', [index]);
     }, () => { void dismiss(); }, node => {
       awaitingDraft = false;
@@ -527,9 +539,18 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       positionControls();
       tellTip(undefined, ['first-added'], node, node.querySelector<HTMLElement>('.receipt-popover > button'));
     });
+    // A keyboard add (Alt+Shift+U or Tab) can be cycled while the draft stays as bleib left it.
+    const addByKey = async () => {
+      const before = insertion;
+      await offer.shortcut();
+      const added = insertion;
+      if (!added || added === before || !sameDraft(editor, added.prefix + original, at)) return;
+      const { choices, step } = cycling ?? { choices: cycleChoices(pills.map(detailKey)), step: 0 };
+      keyCycle = { editor, original, at, added, choices, step };
+    };
     awaitingDraft = true;
     dismissOffer = dismiss;
-    shortcutAdd = offer.shortcut;
+    shortcutAdd = addByKey;
     controls.replaceChildren(offer.card);
     positionBanner();
     const always = offer.card.querySelector<HTMLElement>('.share-always:not([hidden])');
@@ -540,9 +561,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     void request('share-hint').then(hint => {
       if (hint.state === 'ready' && offer.card.isConnected) offer.hint(hint.value as Parameters<typeof offer.hint>[0]);
     });
-    if (shortcutDraft?.editor === editor && shortcutDraft.text === original && shortcutDraft.at === at) {
+    if (cycling || shortcutDraft?.editor === editor && shortcutDraft.text === original && shortcutDraft.at === at) {
       shortcutDraft = undefined;
-      await offer.shortcut();
+      await addByKey();
     }
   }
 
@@ -673,11 +694,31 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     return true;
   }
 
+  function keyCycleIntact() {
+    const cycle = keyCycle;
+    return Boolean(cycle && insertion === cycle.added && sameDraft(cycle.editor, cycle.added.prefix + cycle.original, cycle.at));
+  }
+
+  // Takes the last keyboard add out again and asks for the same draft once more, adding the next choice.
+  async function cycleKeyAdd() {
+    const cycle = keyCycle!;
+    const step = nextCycleStep(cycle.step, cycle.choices.length);
+    if (step === cycle.step) return;
+    keyCycle = undefined;
+    if (!removeInserted(cycle.added)) return;
+    cycleChoice = { editor: cycle.editor, original: cycle.original, at: cycle.at, choices: cycle.choices, step };
+    filled = false;
+    attempted = '';
+    await quietFill(cycle.editor, cycle.original, cycle.at);
+    cycleChoice = undefined;
+  }
+
   function onInput(event: Event) {
     if (muted || editing || privacy.mutating() || page.state !== 'chat' || event.target !== page.editor ||
         event instanceof InputEvent && event.isComposing) return;
     if (tour.blocking()) { void tour.paint(); return; }
     shortcutDraft = undefined;
+    keyCycle = undefined;
     // Typing on keeps the add ask where it is: it is checked again for the new draft and changes in place, or goes
     // quietly if nothing fits. Only its own × or Escape count as "Not Now".
     if (awaitingDraft) {
@@ -760,8 +801,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         return respond({ ok: await manualFill() });
       }
       if (message?.action === 'add-shortcut' && message.href === href && href === location.href) {
-        if (shortcutAdd) await shortcutAdd();
-        else if (page.state === 'chat' && emptyDraft(page.editor)) await manualFill();
+        const action = shortcutAction({ askShowing: Boolean(shortcutAdd), addedByKey: Boolean(keyCycle), draftUnchanged: keyCycleIntact(),
+          emptyDraft: page.state === 'chat' && emptyDraft(page.editor) });
+        if (action === 'add') await shortcutAdd?.();
+        else if (action === 'cycle') await cycleKeyAdd();
+        else if (action === 'manual-fill' && page.state === 'chat') await manualFill();
         else if (page.state === 'chat') {
           const text = typed.read(draft(page.editor), Date.now());
           if (text && !candidateFact(text) && !filled) {
@@ -813,6 +857,21 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (['Alt', 'Control', 'Meta', 'Shift'].includes(event.key)) return;
     typed.key(event.key, draft(page.editor), Date.now(), event.ctrlKey || event.metaKey || event.altKey);
   }, listening);
+  // L4: Tab adds the showing ask. It listens last, on the window, so the provider's own Tab handling wins.
+  watchTabAdds(signal, enabled => { tabEnabled = enabled; });
+  window.addEventListener('keydown', event => {
+    if (event.key !== 'Tab' || !event.isTrusted || muted || page.state !== 'chat' || !shortcutAdd) return;
+    const editor = page.editor;
+    const ask = controls.querySelector<HTMLElement>(':scope > .chat-add');
+    const collapsed = editor instanceof HTMLTextAreaElement ? editor.selectionStart === editor.selectionEnd
+      : document.getSelection()?.isCollapsed !== false;
+    if (!tabAdds(event, { enabled: tabEnabled, askReady: Boolean(ask && !ask.inert && !ask.hasAttribute('data-refreshing')),
+      caretInComposer: event.target instanceof Node && editor.contains(event.target) && editor.contains(document.activeElement),
+      selectionCollapsed: collapsed,
+      providerMenuOpen: editor.getAttribute('aria-expanded') === 'true' || editor.hasAttribute('aria-activedescendant') })) return;
+    event.preventDefault();
+    void shortcutAdd();
+  }, { signal });
   controls.addEventListener('keydown', event => {
     if (!event.isTrusted || event.defaultPrevented) return;
     if (event.key === 'Escape' && page.state === 'chat' && controls.querySelector('.save-offer, .chat-saved')) {
