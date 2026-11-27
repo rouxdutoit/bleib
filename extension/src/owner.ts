@@ -279,7 +279,8 @@ async function render() {
   stage.append(toolbar, info, flash);
   ownerFrame(app, nav, stage);
   if (vault?.passkey?.publicKey && !vault.passkey.rpId && canRegisterPasskey) {
-    void showTip(tipRules, 'library', tipContents(view.language, { 'passkey-domain': () => offerPasskeyMove(view, vault) }),
+    // Only the passkey move is offered here; the library's own tips stay in its list band with their actions.
+    void showTip(tipRules.filter(rule => rule.id === 'passkey-domain'), 'library', tipContents(view.language, { 'passkey-domain': () => offerPasskeyMove(view, vault) }),
       { mount: node => flash.append(node) });
   }
   (back ? toolbar.querySelector('h1') ?? stage : stage).focus({ preventScroll: true });

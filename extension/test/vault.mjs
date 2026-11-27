@@ -714,7 +714,8 @@ async function passkeyOwnerActions(flow) {
   await dialog.getByRole('button', { name: 'Add a passphrase', exact: true }).click();
   await dialog.getByRole('button', { name: 'Passphrase added', exact: true }).waitFor();
   await page.keyboard.press('Escape');
-  await page.getByText('Passkey and passphrase', { exact: true }).waitFor();
+  // How your bleib opens lists each method once; both now say In use.
+  await page.locator('[data-settings-pane="unlockMethods"]').getByText('In use', { exact: true }).nth(1).waitFor();
   await page.getByRole('button', { name: 'Lock', exact: true }).click();
   await unlock(page);
   await page.locator('nav').getByRole('link', { name: 'Settings', exact: true }).click();
@@ -936,7 +937,7 @@ async function migratePilotPasskey(browser) {
   await page.reload();
   const unlock = page.getByRole('button', { name: 'Unlock with a passkey', exact: true });
   await unlock.click();
-  const offer = page.getByRole('button', { name: 'Move passkey', exact: true });
+  const offer = page.getByRole('button', { name: 'Move Passkey', exact: true });
   await offer.click();
   const sheet = page.getByRole('dialog', { name: 'Move your passkey to bleib.dev' });
   await sheet.waitFor();

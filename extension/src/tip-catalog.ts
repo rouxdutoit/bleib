@@ -4,7 +4,8 @@ import { day, type TipContent, type TipRule } from './ui/tips';
 export const tipRules: TipRule[] = [
   // Library: the person's own memories. Chat access comes first: without it bleib does nothing in the AIs.
   { id: 'chat-access', surface: 'library', cooldown: 0 },
-  { id: 'passkey-domain', surface: 'library', maxDisplays: 3 },
+  // The move is offered right after unlocking with a pilot passkey (decision 13), whatever else the library taught that day.
+  { id: 'passkey-domain', surface: 'library', maxDisplays: 3, cooldown: 0 },
   // The background decides when protection is due (decision 12), so this rule only adds the one-at-a-time lock.
   { id: 'protect', surface: 'library', maxDisplays: Infinity, cooldown: 0, reminder: true },
   { id: 'answers', surface: 'library' },
