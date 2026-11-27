@@ -74,7 +74,7 @@ async function importConflict(page, color) {
   const sheet = page.getByRole('dialog', { name: 'Import a Data Export' });
   const file = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
     about: [], preferences: ['I prefer long answers.'], memories: ['I prefer window seats.'] });
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), sheet.getByRole('button', { name: 'Downloaded file', exact: true }).click()]);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), sheet.getByRole('button', { name: 'Downloaded File', exact: true }).click()]);
   await chooser.setFiles({ name: 'bleib-import.json', mimeType: 'application/json', buffer: Buffer.from(file) });
   await sheet.getByRole('button', { name: 'Import Memories', exact: true }).click();
   const conflict = sheet.getByLabel('I prefer window seats.', { exact: true });

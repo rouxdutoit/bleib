@@ -80,7 +80,7 @@ export async function checkAYTells({ context, ai, editor, id, width, output, t }
   }
   await expectTopCentre(ai, '.chat-tells > .bleib-card', width);
   // Pills wrap rather than clip, so every pill's × (its undo) stays inside the card (P1-13).
-  const pillLayout = await tells.locator('.bleib-card').evaluate(card => {
+  const pillLayout = await tells.evaluate(card => {
     const frame = card.getBoundingClientRect();
     const rows = [...card.querySelectorAll('.bleib-card-pills > li')].map(row => row.getBoundingClientRect().top);
     const undos = [...card.querySelectorAll('.pill-remove')].map(control => control.getBoundingClientRect());

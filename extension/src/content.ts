@@ -188,14 +188,15 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     return { anchor: ask, target, above: true, compact: node => { if (ask.isConnected) { ask.before(node); positionBanner(); } } };
   }
 
-  // A tell's tip points down at its control and holds the tell until the tip goes.
+  // A tell's tip opens below the whole tell with its arrow at the control it teaches, so it never covers anything in
+  // the tell the person may need next, such as Continue Tour; it holds the tell until the tip goes.
   function tellTip(event: string | undefined, ids: string[], card: HTMLElement, anchor: HTMLElement | null | undefined,
     parameters: Record<string, boolean> = {}, actions: Parameters<typeof tipContents>[1] = {}, inline: string[] = []) {
     let release: (() => void) | undefined;
     void chatTip(event, ids, id => {
       const mount = (node: HTMLElement) => { if (card.isConnected) card.after(node); };
       if (inline.includes(id)) return { mount, closed: () => release?.() };
-      return anchor ? { anchor, compact: mount, closed: () => release?.() } : undefined;
+      return anchor ? { anchor: card, target: anchor, compact: mount, closed: () => release?.() } : undefined;
     }, parameters, actions).then(node => { if (node?.isConnected && card.isConnected) release = tells.hold(); });
   }
 

@@ -345,6 +345,8 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
   assert.equal(issues.fits, true, name + ' fits the viewport');
   assert.deepEqual(issues.issues, [], name);
   if (selector === 'body') assert.deepEqual(await checkOwnerDesign(page.locator(selector)), [], name);
-  assert.deepEqual(await page.evaluate(titleCaseIssues), [], name + ' title-style labels');
+  // A surface inside a provider's page checks only bleib's own labels, never the provider's.
+  const labels = await page.evaluate(titleCaseIssues, selector === 'body' ? undefined : selector);
+  assert.deepEqual(labels, [], name + ' title-style labels');
   desktopChecks++;
 }

@@ -1,7 +1,7 @@
 export const english = {
   importExport: 'Import a Data Export', openExport: (name: string) => `Open ${name} export settings`,
   exportLocal: 'bleib reads this file on your device and keeps everyday memories for you.',
-  exportFile: 'Downloaded file', reviewFile: 'Import Memories', fileReviewed: 'Imported',
+  exportFile: 'Downloaded File', reviewFile: 'Import Memories', fileReviewed: 'Imported',
   chooseExport: 'Choose the file you downloaded.', emptyExport: 'This file has no saved memories or clear preferences.',
   invalidExport: 'Choose a supported, smaller export file or paste your memories.',
   exportSummary: (name: string, counts: { found: number; kept: number; sensitive: number; merged: number }) =>

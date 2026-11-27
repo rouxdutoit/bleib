@@ -43,7 +43,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
     const refresh = () => {
       const steps = exportSteps(site(), view);
       instructions.replaceChildren(...(guided ? steps.slice(0, 1) : steps));
-      if (guided) instructions.append(button(view.language === 'de' ? 'Export-Einstellungen öffnen' : 'Open export settings',
+      if (guided) instructions.append(button(view.language === 'de' ? 'Export-Einstellungen öffnen' : 'Open Export Settings',
         async () => {
           const result = await ownerMessage({ action: 'tour-official', site: site(), language: view.language });
           if (result.state === 'opened') {

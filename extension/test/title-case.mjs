@@ -1,7 +1,13 @@
 // English buttons, menu items, toolbar titles and sheet titles use title-style capitalisation, as on the Mac
 // (HIG Menus and Notifications; Apple Support alert buttons). Body, tips, alerts and notifications keep
 // sentence case, and German is unchanged. Runs inside the page; returns a list of problems.
+// `root` may be a selector: then only that surface is checked, wherever it sits (a provider page's own labels are not bleib's).
 export function titleCaseIssues(root = document) {
+  if (typeof root === 'string') {
+    const selector = root;
+    const roots = [document, ...[...document.querySelectorAll('*')].map(node => node.shadowRoot).filter(Boolean)];
+    root = roots.map(scope => scope.querySelector(selector)).find(Boolean) ?? document;
+  }
   // Articles, conjunctions and prepositions of four letters or fewer may stay lowercase; a verb's particle
   // ("Set Up", "Turn Off") may be capitalised, so these words are accepted either way.
   const minor = new Set(['a', 'an', 'the', 'and', 'but', 'or', 'nor', 'for', 'so', 'yet', 'as', 'at', 'by', 'in', 'of',

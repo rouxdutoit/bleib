@@ -895,7 +895,7 @@ async function pauseAndWithdraw(t, options) {
 }
 
 const importLabels = {
-  en: { start: 'Import a Data Export', file: 'Downloaded file', find: 'Import Memories', undo: 'Undo import', review: 'Review sensitive memories', removeAll: 'Remove All', from: 'From',
+  en: { start: 'Import a Data Export', file: 'Downloaded File', find: 'Import Memories', undo: 'Undo import', review: 'Review sensitive memories', removeAll: 'Remove All', from: 'From',
     memory: 'Saved memory in your export', chat: 'Your words in an exported chat', keep: 'Keep' },
   de: { start: 'Datenexport importieren', file: 'Heruntergeladene Datei', find: 'Erinnerungen importieren', undo: 'Import rückgängig machen', review: 'Sensible Erinnerungen prüfen', removeAll: 'Alle entfernen', from: 'Von',
     memory: 'Gespeicherte Erinnerung aus deinem Export', chat: 'Deine eigenen Worte aus einem exportierten Chat', keep: 'Behalten' },

@@ -427,7 +427,7 @@ async function importChecklist(sheet, locale, provider) {
   const t = (en, de) => locale === 'de-DE' ? de : en;
   const row = sheet.locator('.import-checklist-row').filter({ hasText: provider });
   await row.locator('.tick').waitFor();
-  assert.match(await row.textContent(), t(/\d+ memor(?:y|ies) added/u, /\d+ Erinnerungen? hinzugefügt/u));
+  assert.match(await row.textContent(), t(/\d+ memor(?:y|ies) added/u, /\d+ Erinnerung(?:en)? hinzugefügt/u));
   await sheet.page().waitForTimeout(300);
   assert.equal(await row.getByRole('link').count(), 0, 'Memory is already off there');
   for (const name of brands) {
@@ -458,7 +458,7 @@ async function exportsGuide(page, locale, site) {
   await page.evaluate(() => { history.replaceState(null, '', 'owner.html'); });
   await page.evaluate(site => { location.hash = 'export-' + site; }, site);
   const sheet = page.getByRole('dialog');
-  const open = byName(sheet, t('Open export settings', 'Export-Einstellungen öffnen'));
+  const open = byName(sheet, t('Open Export Settings', 'Export-Einstellungen öffnen'));
   await open.waitFor();
   await capture(page, locale, 'ap-export-steps-' + site);
   const opened = context.waitForEvent('page');
@@ -511,21 +511,34 @@ async function exportsGuide(page, locale, site) {
 async function skipImportedQuestions(page, locale) {
   const t = (en, de) => locale === 'de-DE' ? de : en;
   await page.getByRole('navigation').waitFor();
+  // The end of an import offers Protect your bleib once (decision 12): if an earlier import already made that offer, none comes now.
+  const protectOffered = await page.evaluate(() => localStorage.getItem('importProtectOfferedV1') === 'yes');
   await page.evaluate(() => { location.hash = 'next-ai'; });
   const sheet = page.getByRole('dialog');
   await byName(sheet, t('Done', 'Fertig')).click();
   const notNow = byName(sheet, t('Not Now', 'Nicht jetzt'));
   const protect = page.getByRole('dialog', { name: t('Protect Your bleib', 'Dein bleib schützen') });
-  await notNow.or(protect).first().waitFor();
-  if (await notNow.isVisible()) {
+  await notNow.or(protect).first().waitFor({ timeout: protectOffered ? 3000 : 10_000 }).catch(error => { if (!protectOffered) throw error; });
+  // The pin sheet's Not Now, never the Protect sheet's own.
+  if (!await protect.isVisible() && await notNow.isVisible()) {
     await capture(page, locale, 'ap-pin');
     await notNow.click();
   }
-  await protect.waitFor();
+  if (!protectOffered) {
+    await protect.waitFor().catch(async error => {
+      const state = await page.evaluate(async () => ({ vault: (await window.bleibFixtureOwner({ action: 'vault-status' })).value,
+        checklist: await chrome.storage.local.get(null).then(all => Object.fromEntries(Object.entries(all).filter(([key]) => /checklist|tour/iu.test(key)))),
+        offered: localStorage.getItem('importProtectOfferedV1') }));
+      throw new Error('No Protect your bleib after the import: ' + JSON.stringify(state), { cause: error });
+    });
+    await capture(page, locale, 'ap-import-protect');
+    await page.keyboard.press('Escape');
+    await protect.waitFor({ state: 'hidden' });
+  } else {
+    await page.waitForTimeout(500);
+    assert.equal(await protect.count(), 0, 'The end of an import offers Protect your bleib once');
+  }
   assert.equal(await page.getByRole('heading', { name: t('Food', 'Essen'), exact: true }).count(), 0);
-  await capture(page, locale, 'ap-import-protect');
-  await page.keyboard.press('Escape');
-  await protect.waitFor({ state: 'hidden' });
   await page.waitForFunction(async () => !await chrome.permissions.contains({ permissions: ['clipboardRead'] }));
   flows++;
 }
@@ -899,7 +912,7 @@ async function dailyMoments(owner, locale) {
       await expectTopCentre(ai, '.chat-receipt-tell:popover-open', width);
       if (width === 1280 && !axDaily) await expectAYBadge(context, ai);
       await ai.screenshot({ path: join(output, 'moments', id + '-receipt.png') });
-      await peek.locator('summary').press('Enter');
+      await peek.locator('.receipt-disclosure').press('Enter');
       const disclosed = await editor.innerText();
       await peek.getByText(disclosed.split('\n')[0], { exact: true }).waitFor();
       if (width !== 360) await checkDesktopDesign(ai, id + ' receipt preview', '.chat-receipt-tell:popover-open');
@@ -907,7 +920,7 @@ async function dailyMoments(owner, locale) {
       assert.deepEqual(receiptAudit.violations.map(item => item.id), []);
       scans++;
       await ai.screenshot({ path: join(output, 'moments', id + '-receipt-exact.png') });
-      await peek.locator('summary').press('Escape');
+      await peek.locator('.receipt-disclosure').press('Escape');
       assert.ok(await view.evaluate(node => node.getRootNode().activeElement === node));
       await view.click();
       const chip = peek;
@@ -932,7 +945,7 @@ async function dailyMoments(owner, locale) {
       await warning.waitFor();
       await expectComposerAsk(ai, '.draft-warning.chat-ask');
       await expectSeparateChatOverlays(ai);
-      assert.equal(await ai.locator('.composer-control, .chat-ask .receipt-popover, .chat-ask .menu-trigger').count(), 0);
+      assert.equal(await ai.locator('.composer-control, .chat-ask .receipt-popover, .chat-ask .menu-trigger:not(.more-menu)').count(), 0);
       await ai.screenshot({ path: join(output, 'moments', id + '-insert-and-ask.png') });
       for (let step = 0; step <= sample.length; step++) await editor.press('Backspace');
       await warning.waitFor({ state: 'detached' });
