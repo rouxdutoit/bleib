@@ -1,0 +1,311 @@
+// Real-Chrome captures and checks of every in-page moment on the provider fixtures (blueprints 10–14, decisions 6, 8–10):
+// the composer's Use from bleib, the compact ask and first share, Added and its receipt, a quiet save, Save to bleib?,
+// the before-you-send warning and its … menu, a learned working rule, Always add, the locked ask, and the journey tips.
+// Asks float 8 px above the composer on its leading edge, never wider, and never move the composer, the draft or Send;
+// tells sit top centre, one at a time. node test/chrome-chat-moments.mjs   BLEIB_ARTIFACTS sets the capture folder.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+import { brandedChrome } from './chrome-session.mjs';
+import { fixture, fixturePaths } from './fixtures.mjs';
+import { geometryIssues } from './geometry.mjs';
+import { skipFirstImport } from './first-import.mjs';
+
+const dir = fileURLToPath(new URL('..', import.meta.url));
+const sites = { chatgpt: 'https://chatgpt.com/', claude: 'https://claude.ai/new', gemini: 'https://gemini.google.com/app?authuser=0' };
+const providerByHost = Object.fromEntries(Object.entries(sites).map(([site, href]) => [new URL(href).host, site]));
+const markers = {
+  chatgpt: '<a data-testid="accounts-profile-button" data-account-id="account-a1" data-workspace-id="workspace-a1" href="/w/workspace-a1/account-a1">Profile</a>',
+  claude: '<button data-testid="user-menu-trigger" data-account-id="account-a1" data-organization-id="workspace-a1">Profile</button>' +
+    '<button data-testid="user-menu-button" data-account-id="account-a1" data-organization-id="workspace-a1">Account</button>',
+  gemini: '<a href="https://accounts.google.com/SignOutOptions?authuser=0" aria-label="Google Account: Test (a@example.test)">Profile</a>',
+};
+const phrase = 'offline chat moments fixture passphrase';
+const words = {
+  'en-US': { query: 'Plan a weekend in Lisbon', save: 'I prefer window seats.', private: 'I have diabetes.', rules: ['Do it how Apple would', 'Make it look like Apple would'],
+    more: 'Other Options', passphrase: 'Use a passphrase instead', create: 'Create your bleib', memories: [['I prefer aisle seats.', 'preferences', 'travel'],
+      ['I am vegetarian.', 'preferences', 'food'], ['I have asthma.', 'health']] },
+  'de-DE': { query: 'Plane ein Wochenende in Lissabon', save: 'Ich mag eiskalten Tee.', private: 'Ich habe Diabetes.', rules: ['Mach es wie Apple', 'Gestalte es im Stil von Apple'],
+    more: 'Weitere Optionen', passphrase: 'Passphrase verwenden', create: 'Dein bleib erstellen', memories: [['Ich bevorzuge einen Gangplatz.', 'preferences', 'travel'],
+      ['Ich esse vegetarisch.', 'preferences', 'food'], ['Ich habe Asthma.', 'health']] },
+};
+
+// Runs in the page against bleib's shadow root: where the ask, tell and tips sit relative to the provider's composer.
+function placement(root, state) {
+  const issues = [];
+  const rect = node => node.getBoundingClientRect();
+  const editor = document.querySelector('.composer-dock [role="textbox"], .composer-dock textarea');
+  const frame = rect(editor.closest('form[data-type="unified-composer"], fieldset, rich-textarea') ?? editor);
+  const send = rect(document.querySelector('#provider-send'));
+  const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  const ask = root.querySelector('aside.surface:not(.chat-tells) > :is(.chat-card, .composer-use)');
+  if (ask && ask.checkVisibility()) {
+    const box = rect(ask);
+    const surface = ask.parentElement;
+    const lowest = Math.max(...[...surface.children].filter(node => node.checkVisibility()).map(node => rect(node).bottom));
+    if (Math.abs(frame.top - lowest - 8) > 0.5) issues.push(`the ask sits ${frame.top - lowest} px above the composer, not 8`);
+    if (Math.abs(box.left - frame.left) > 0.5) issues.push(`the ask starts ${box.left - frame.left} px from the composer's leading edge`);
+    if (box.width > frame.width + 0.5) issues.push('the ask is wider than the composer');
+    if (overlaps(box, frame) || overlaps(box, send)) issues.push('the ask covers the composer or Send');
+  }
+  for (const tip of root.querySelectorAll('.tip-popover:popover-open')) {
+    const box = rect(tip);
+    if (overlaps(box, frame) || overlaps(box, send)) issues.push('a tip covers the composer or Send');
+    if (box.left < 0 || box.right > innerWidth || box.top < 0 || box.bottom > innerHeight) issues.push('a tip leaves the window');
+    if ([...tip.querySelectorAll('h2, p')].some(text => text.scrollHeight > text.clientHeight + 1 || text.scrollWidth > text.clientWidth + 1)) issues.push('a tip clips its text');
+  }
+  const tells = root.querySelector('.chat-tells');
+  const shown = [...tells.children].filter(node => node.checkVisibility());
+  if (shown.filter(node => node.matches('.bleib-card')).length > 1) issues.push('more than one tell shows');
+  const tell = root.querySelector('.chat-receipt-tell:popover-open') ?? (tells.checkVisibility() ? shown.find(node => node.matches('.bleib-card')) : undefined);
+  if (tell) {
+    const box = rect(tell);
+    if (Math.abs(box.top - 12) > 0.5) issues.push(`the tell's top is ${box.top}, not 12`);
+    if (Math.abs(box.left + box.width / 2 - innerWidth / 2) > 0.5) issues.push('the tell is not centred');
+    if (overlaps(box, frame)) issues.push('the tell covers the composer');
+  }
+  if (state === 'receipt') {
+    const panel = root.querySelector('.chat-receipt-tell:popover-open');
+    if (!panel) issues.push('the receipt did not open');
+    else {
+      const focused = root.activeElement;
+      if (getComputedStyle(panel).outlineStyle !== 'none' || focused && getComputedStyle(focused).outlineStyle !== 'none' && focused.matches('.chat-title')) {
+        issues.push('the receipt outlines its container');
+      }
+      if (panel.querySelector('summary, details')) issues.push('the receipt uses a browser disclosure');
+      if (!panel.querySelector('.receipt-disclosure .chevron')) issues.push('the receipt has no disclosure chevron');
+      if (panel.textContent.includes('→')) issues.push('the receipt shows the purpose string');
+    }
+  }
+  if (state === 'save-ask') {
+    const offer = root.querySelector('.save-offer');
+    if (offer.querySelector('.save-exact') || !offer.querySelector('.pill[title]')) issues.push('Save to bleib? shows the fact twice');
+  }
+  if (state === 'warning') {
+    const row = root.querySelector('.draft-warning.chat-ask');
+    const more = row.querySelector('.more-menu');
+    if (!row.querySelector(':scope > .chat-ask-symbol[data-symbol="warning"]') || row.querySelector(':scope > .brand-mark')) issues.push('the warning does not lead with its symbol');
+    if (!more || rect(more).width !== 24 || rect(more).height !== rect(row.querySelector('.chat-ask-dismiss')).height) issues.push('the … menu is not the 24 px accessory beside ×');
+    const visible = [...row.querySelectorAll('button')].filter(node => node.checkVisibility() && !node.closest('[popover]'));
+    if (visible.length !== 3) issues.push(`the warning row shows ${visible.length} buttons, not Replace, … and ×`);
+  }
+  return issues;
+}
+
+function composerState() {
+  const rect = node => { const box = node.getBoundingClientRect(); return [box.left, box.top, box.width, box.height].join(','); };
+  const editor = document.querySelector('.composer-dock [role="textbox"], .composer-dock textarea');
+  return [rect(editor.closest('form, fieldset, rich-textarea') ?? editor), rect(editor), rect(document.querySelector('#provider-send')),
+    document.querySelector('.history').scrollTop].join('|');
+}
+
+export async function chatMoments({ color, locale, output, found }) {
+  const say = words[locale];
+  const path = await mkdtemp(join(tmpdir(), 'bleib-chat-moments-'));
+  const browser = await brandedChrome(locale, color, true);
+  let captures = 0;
+  try {
+    await cp(resolve(dir, 'dist/chrome'), path, { recursive: true });
+    const manifestPath = join(path, 'manifest.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+    await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions] }));
+    await browser.context.route(/^https?:\/\//u, route => {
+      const url = new URL(route.request().url());
+      const site = providerByHost[url.host];
+      if (!site) return route.abort();
+      return route.fulfill({ contentType: 'text/html', body: fixture(new URL(fixturePaths[site].chat, url.origin)).replace('</main>', markers[site] + '</main>') });
+    });
+    const id = await browser.install(path);
+    let owner;
+    for (let i = 0; i < 300 && !owner; i++) {
+      owner = browser.context.pages().find(page => page.url() === `chrome-extension://${id}/owner.html`);
+      if (!owner) await delay(30);
+    }
+    await owner.getByRole('button', { name: say.more, exact: true }).click();
+    await owner.getByRole('menuitem', { name: say.passphrase }).click();
+    await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
+    await owner.getByRole('button', { name: say.create, exact: true }).click();
+    await skipFirstImport(owner);
+    const command = async value => {
+      const reply = await owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), value);
+      assert.equal(reply.state, 'owner_ok', value.action);
+      return reply.value;
+    };
+    for (const [body, kind, category] of say.memories) await command({ action: 'new-memory', body, kind, category, sensitive: kind === 'health' });
+    await owner.evaluate(async () => {
+      await chrome.storage.local.set({ providerTextConsentV1: true });
+      await chrome.runtime.sendMessage({ action: 'consent-status' });
+    });
+
+    for (const site of Object.keys(sites)) {
+      const chat = await browser.context.newPage();
+      await chat.setViewportSize({ width: 1280, height: 800 });
+      const cdp = await browser.context.newCDPSession(chat);
+      const inShadow = async (declaration, args = []) => {
+        const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+        const roots = [];
+        const walk = node => { for (const shadow of node.shadowRoots ?? []) roots.push(shadow); for (const child of node.children ?? []) walk(child); };
+        walk(root);
+        for (const shadow of roots) {
+          const { object } = await cdp.send('DOM.resolveNode', { nodeId: shadow.nodeId });
+          const { result, exceptionDetails } = await cdp.send('Runtime.callFunctionOn', { functionDeclaration: declaration, objectId: object.objectId,
+            arguments: [{ objectId: object.objectId }, ...args.map(value => ({ value }))], returnByValue: true, awaitPromise: true });
+          if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+          if (result.value !== undefined && result.value !== null) return result.value;
+        }
+      };
+      const waitShadow = async (selector, gone = false) => {
+        for (let i = 0; i < 200; i++) {
+          const present = await inShadow('function (root, selector) { const node = root.querySelector(selector); return node ? node.checkVisibility() : null; }', [selector]);
+          if (Boolean(present) !== gone) return;
+          await delay(50);
+        }
+        throw new Error(`${gone ? 'Still showing' : 'Missing'} ${selector} on ${site} (${locale} ${color})`);
+      };
+      const clickShadow = async selector => {
+        const box = await inShadow('function (root, selector) { const box = root.querySelector(selector)?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }', [selector]);
+        if (!box) throw new Error('Cannot click ' + selector);
+        await chat.mouse.click(box[0], box[1]);
+        await chat.mouse.move(1, 1);
+      };
+      const editor = chat.getByRole('textbox', { name: 'Message' });
+      const clear = async () => {
+        await editor.focus();
+        await chat.keyboard.press('ControlOrMeta+a');
+        await chat.keyboard.press('Backspace');
+        await delay(300);
+      };
+      const capture = async (state, extra = []) => {
+        await delay(350);
+        captures++;
+        const name = `chat-${locale}-${color}-${site}-${state}`;
+        await chat.screenshot({ path: join(output, name + '.png'), animations: 'disabled' });
+        const issues = [...extra, ...await inShadow(`function (root) { return (${geometryIssues.toString()})(root); }`),
+          ...await inShadow(`function (root, state) { return (${placement.toString()})(root, state); }`, [state])];
+        if (issues.length) (found[`${color} ${locale} ${site} ${state}`] ??= []).push(...issues);
+      };
+      // An ask never moves the provider's composer, its draft or Send (layout shift 0).
+      const typeAsk = async (text, selector) => {
+        await clear();
+        const before = await chat.evaluate(composerState);
+        await editor.pressSequentially(text);
+        await waitShadow(selector);
+        await delay(250);
+        const after = await chat.evaluate(composerState);
+        return before === after ? [] : [`the composer moved: ${before} → ${after}`];
+      };
+
+      await chat.goto(sites[site]);
+      await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      // Use from bleib rests at the composer only while it is focused and empty.
+      await editor.focus();
+      await waitShadow('.composer-use');
+      await capture('composer-use');
+      await editor.pressSequentially('P');
+      await waitShadow('.composer-use', true);
+
+      // The first ask in each AI is its first share.
+      const shift = await typeAsk(say.query, '.chat-ask.chat-add');
+      await capture('ask', shift);
+      await clickShadow('.chat-add .share-confirm');
+      await waitShadow('.chat-tells > .bleib-card');
+      await capture('added');
+      await clickShadow('.chat-tells .receipt-popover > button');
+      await waitShadow('.chat-receipt-tell .receipt-disclosure');
+      await capture('receipt');
+      await clickShadow('.chat-receipt-tell .receipt-disclosure');
+      await waitShadow('.chat-receipt-tell .save-exact');
+      await capture('receipt-exact');
+      await chat.keyboard.press('Escape');
+
+      if (site === 'chatgpt') {
+        // Always add is offered after two confirmed one-time adds of a kind (decision 9), and taught there.
+        for (let add = 0; add < 2; add++) {
+          await chat.reload();
+          await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+          if (add === 0) {
+            await typeAsk(say.query, '.chat-ask.chat-add');
+            await clickShadow('.chat-add .share-confirm');
+            await waitShadow('.chat-tells > .bleib-card');
+          } else {
+            await typeAsk(say.query, '.chat-ask.chat-add .share-always:not([hidden])');
+            await capture('always-add');
+          }
+        }
+        await chat.reload();
+        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      }
+
+      await typeAsk(say.save, '.chat-tells .chat-saved');
+      await capture('saved');
+      await clickShadow('.chat-tells .chat-saved .pill-remove');
+      const saveShift = await typeAsk(say.private, '.save-offer');
+      await capture('save-ask', saveShift);
+      await chat.keyboard.press('Escape');
+
+      const token = 'ghp_' + createHash('sha256').update(site + locale + color).digest('hex').slice(0, 36);
+      await clear();
+      await chat.keyboard.insertText(token);
+      await waitShadow('.draft-warning.chat-ask');
+      await capture('warning');
+      await clickShadow('.draft-warning .more-menu');
+      await waitShadow('.menu-items:popover-open');
+      await capture('warning-menu');
+      await chat.keyboard.press('Escape');
+      await clickShadow('.draft-warning .chat-ask-button.primary');
+      await waitShadow('.chat-tells .draft-warning');
+      await capture('warning-replaced');
+      if (site === 'chatgpt') {
+        // A tell leaves on its own after about 6 s when nothing holds it.
+        await delay(6500);
+        const left = await inShadow('function (root) { return root.querySelector(".chat-tells .draft-warning") ? "showing" : "gone"; }');
+        if (left !== 'gone') (found[`${color} ${locale} ${site} warning-replaced`] ??= []).push('the tell did not leave after 6 s');
+      }
+
+      // A repeated instruction offers a working rule: the first phrase in ChatGPT, the second in Claude.
+      if (site !== 'gemini') {
+        await clear();
+        await editor.pressSequentially(say.rules[site === 'chatgpt' ? 0 : 1]);
+        if (site === 'claude') {
+          await waitShadow('.working-rule-ask');
+          await capture('working-rule');
+          await chat.keyboard.press('Escape');
+        } else await delay(800);
+      }
+
+      // Locked: the ask offers Unlock in place. A fresh page, since bleib fills a draft once.
+      await chat.reload();
+      await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      await command({ action: 'lock' });
+      const shiftLocked = await typeAsk(say.query, 'aside.surface:not(.chat-tells) > .chat-card');
+      await capture('locked', shiftLocked);
+      await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
+      await owner.keyboard.press('Enter');
+      await owner.locator('.owner-nav').waitFor();
+      await chat.close();
+    }
+  } finally {
+    await browser.close();
+    await rm(path, { recursive: true, force: true });
+  }
+  return captures;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/chat-moments'));
+  if (!process.env.BLEIB_SKIP_BUILD) execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
+  await mkdir(output, { recursive: true });
+  const found = {};
+  let captures = 0;
+  const colors = (process.env.BLEIB_COLORS ?? 'light,dark').split(',');
+  const locales = (process.env.BLEIB_LOCALES ?? 'en-US,de-DE').split(',');
+  for (const color of colors) for (const locale of locales) captures += await chatMoments({ color, locale, output, found });
+  await writeFile(join(output, 'chat-moments.json'), JSON.stringify(found, null, 2) + '\n');
+  console.log(JSON.stringify({ chatMoments: captures, issues: Object.values(found).flat().length }));
+  assert.deepEqual(found, {}, 'In-page moments: placement, layout shift and geometry');
+}

@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { geometryIssues } from './geometry.mjs';
+import { chatMoments } from './chrome-chat-moments.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/geometry'));
@@ -380,6 +381,8 @@ async function run(color) {
 if (!process.env.BLEIB_SKIP_BUILD) execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
 await mkdir(output, { recursive: true });
 for (const color of ['light', 'dark']) await run(color);
+// Every in-page moment on the three provider fixtures, light and dark, English and German.
+for (const color of ['light', 'dark']) for (const locale of ['en-US', 'de-DE']) surfaces += await chatMoments({ color, locale, output, found });
 await writeFile(join(output, 'geometry.json'), JSON.stringify(found, null, 2) + '\n');
 const count = Object.values(found).flat().length;
 console.log(JSON.stringify({ geometrySurfaces: surfaces, geometryIssues: count }));
