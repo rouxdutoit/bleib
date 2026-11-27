@@ -30,7 +30,7 @@ export async function checkWorkingRules(page, locale, photo) {
   await editor.waitFor({ state: 'detached' });
   await done.click();
   await page.locator('.memory-detail-title').filter({ hasText: text }).waitFor();
-  assert.equal(await page.locator('.category-pills').getByRole('button', { name: new RegExp(scope, 'u') }).count(), 1);
+  assert.equal(await page.locator('.sidebar-children .nav-item').filter({ hasText: new RegExp(scope, 'u') }).count(), 1);
   await photo('working-rule-detail');
 
   await openTell();

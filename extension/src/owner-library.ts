@@ -1,8 +1,8 @@
-import { memoryCategory, type MemoryCategory } from '../../wallet/src/memory-assistance';
+import { memoryCategory } from '../../wallet/src/memory-assistance';
 import { cleanFact, relevance } from '../../wallet/src/local-memory';
 import { actions, button, element, iconButton } from './ui/elements';
-import { categoryPill, searchField } from './ui/forms';
-import { pillShelf } from './ui/pill-shelf';
+import { searchField } from './ui/forms';
+import { categoryItems, type Category } from './owner-categories';
 import { recordTipEvent, showTip, tipActionPerformed } from './ui/tips';
 import { shortcutLabel, tipContents, tipRules } from './tip-catalog';
 import { askQuestions } from './onboarding-questions-view';
@@ -19,8 +19,11 @@ import { formatDate, words, type MemoryDetail, type MemoryIndex } from './memory
 
 type Sort = 'recent' | 'name' | 'category';
 type Filter = 'all' | 'private' | 'always';
-type Category = 'all' | MemoryCategory;
+// The window's sidebar lists the categories (Passwords); the library reports them and hears which one is chosen.
+type CategoryList = { selected: Category; show(items: ReturnType<typeof categoryItems>, selected: Category): void;
+  listen(choose: (key: Category) => void): void };
 export type LibraryOptions = { review(): void; receipts(id?: string): Promise<void>; shortcuts(handle: (event: KeyboardEvent) => void): void;
+  categories: CategoryList;
   guard(handle: () => Promise<boolean>): void; nudge?: { key: string; text: string; action?: () => void }; protect?: () => void | Promise<void> };
 
 export async function memories(view: OwnerView, options: LibraryOptions) {
@@ -29,11 +32,13 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   const split = splitView(t('Memory list', 'Erinnerungsliste'), t('Memory details', 'Details zur Erinnerung'));
   const header = element('div', '', 'memory-list-header');
   const search = searchField(t('Search memories', 'Erinnerungen suchen'), 120, t('Clear Search', 'Suche leeren'));
-  const shelf = pillShelf({ group: copy.kind, previous: t('Previous Categories', 'Vorherige Kategorien'), next: t('More Categories', 'Weitere Kategorien') });
-  let category: Category = 'all';
+  // Without a sidebar (below 45em) the categories are one pop-up button at the head of the list.
+  const picker = element('div', '', 'category-popup');
+  let category: Category = options.categories.selected;
   let filter: Filter = 'all';
   let sort: Sort = 'recent';
   let entries: MemoryIndex[] = [];
+  let indexed = false;
   const remind = desktop ? [] : await exportReminder(view);
   let protection: 'passkey' | 'passphrase' | undefined;
   let selected: string | undefined;
@@ -65,7 +70,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   const tools = actions(search.root, order, newButton);
   tools.classList.add('memory-column-toolbar');
   let sheet: HTMLDialogElement | undefined;
-  header.append(tools, shelf.root, duplicates, tips, nudge);
+  header.append(tools, picker, duplicates, tips, nudge);
   listBody.append(list);
   split.list.append(header, listBody);
   const context = element('div', '', 'memory-context');
@@ -75,6 +80,10 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   stage.classList.add('split-workspace');
   stage.append(split.root);
   options.guard(async () => !detail || await detail.canLeave());
+  options.categories.listen(key => {
+    category = key;
+    rerender();
+  });
 
   function renderSorter(focus = false) {
     const sorting: [Sort, string][] = [['recent', t('Recently Added', 'Zuletzt hinzugefügt')],
@@ -92,23 +101,19 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   }
 
   function categories() {
-    const counts = new Map<Category, number>([['all', entries.length]]);
-    for (const entry of entries) {
-      const key = memoryCategory(entry);
-      if (key !== 'private') counts.set(key, (counts.get(key) ?? 0) + 1);
-      if (entry.privateEntry) counts.set('private', (counts.get('private') ?? 0) + 1);
-    }
-    if (!counts.has(category)) category = 'all';
-    const items = [...counts].sort(([a], [b]) => a === 'all' ? -1 : b === 'all' ? 1 :
-      kindLabel(view, a).localeCompare(kindLabel(view, b), language));
-    shelf.show(items.map(([value, count]) => {
-      const control = categoryPill(value === 'all' ? t('All', 'Alle') : kindLabel(view, value), count, category === value, () => {
-        category = value;
-        rerender();
-      }, value === 'all' ? undefined : kindSymbol(value));
-      control.dataset.category = value;
-      return control;
-    }), category);
+    const items = categoryItems(view, entries);
+    // A category from the URL waits for the whole index before it gives way to All.
+    if (indexed && !items.some(item => item.key === category)) category = 'all';
+    options.categories.show(items, category);
+    const focused = picker.contains(document.activeElement);
+    const label = items.find(item => item.key === category)?.label ?? t('All', 'Alle');
+    const menu = menuButton(label, items.map(item => ({ label: item.label, name: true, checked: item.key === category, run: () => {
+      category = item.key;
+      rerender();
+      picker.querySelector('button')?.focus();
+    } })), copy.kind + ', ' + label, 'popup');
+    picker.replaceChildren(menu.root);
+    if (focused) menu.trigger.focus();
   }
 
   function filtered() {
@@ -131,7 +136,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     const items = filtered();
     // An empty bleib is one sentence and one way to add (founder item 16): no rail, no selection pane.
     split.root.toggleAttribute('data-empty', !entries.length);
-    shelf.root.hidden = !entries.length;
+    picker.hidden = !entries.length;
     if (selected && !items.some(item => item.id === selected) && !detail?.isEditing()) clearDetail();
     list.replaceChildren(...items.slice(0, limit).map((entry, index) => {
       const row = element('li', '', 'memory-row');
@@ -268,6 +273,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   async function refresh(id?: string, reveal = true) {
     const oldOrder = filtered().map(item => item.id);
     const ticket = ++indexVersion;
+    indexed = false;
     const accumulated: MemoryIndex[] = [];
     let offset: number | null = 0;
     do {
@@ -279,6 +285,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       entries = [...accumulated];
       if (accumulated.length === page.items.length && !id) rerender();
     } while (offset !== null);
+    indexed = true;
     // Ask only when the offer can be seen: a sheet on top would use it up unseen.
     if (options.protect && entries.length && !protection && !document.querySelector('dialog[open]')) {
       const result = await ownerMessage({ action: 'needs-protection' });

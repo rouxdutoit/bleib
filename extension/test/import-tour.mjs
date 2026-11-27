@@ -1100,7 +1100,8 @@ async function libraryFixture(page, locale) {
   assert.equal(await title.textContent(), dinner);
   assert.equal(await page.locator('.memory-original').count(), 0);
   assert.equal(await page.locator('.memory-detail-content .destructive').count(), 0);
-  assert.equal(await page.locator('.category-pills button[tabindex="0"]').count(), 1);
+  // The sidebar, categories included, is one Tab stop.
+  assert.equal(await page.locator('.owner-nav .nav-item[tabindex="0"]').count(), 1);
   await capture(page, locale, 'memory-detail');
   await page.setViewportSize({ width: 1280, height: 800 });
   await row.press('Enter');

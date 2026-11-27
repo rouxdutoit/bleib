@@ -1130,12 +1130,13 @@ async function ownerScreens(t, locale, options) {
   assert.equal(await page.locator('.memory-detail-toolbar').getByRole('button', { name: t.owner.edit, exact: true }).count(), 1);
   assert.equal(await control(de ? 'Alles löschen' : 'Delete Everything').count(), 0);
   await photo('memories');
-  const food = page.locator('.category-pills .category-pill').filter({ hasText: de ? 'Essen' : 'Food' });
+  const categories = page.locator('.owner-nav .sidebar-children');
+  const food = categories.locator('.nav-item').filter({ hasText: de ? 'Essen' : 'Food' });
   await food.click();
   await tea.waitFor();
-  assert.equal(await page.locator('.category-pills .category-pill[aria-pressed="true"]').filter({ hasText: de ? 'Essen' : 'Food' }).count(), 1);
+  assert.equal(await categories.locator('.nav-item[aria-current="page"]').filter({ hasText: de ? 'Essen' : 'Food' }).count(), 1);
   await photo('memory-category');
-  await page.locator('.category-pills .category-pill').first().click();
+  await categories.locator('.nav-item').first().click();
   const search = page.getByRole('searchbox');
   await search.fill(de ? 'Flug' : 'flights');
   await page.locator('.memory-row').filter({ hasText: /aisle|Gangplatz/u }).first().waitFor();
@@ -1150,11 +1151,11 @@ async function ownerScreens(t, locale, options) {
   await photo('memory-no-results');
   await page.locator('.search-clear').click();
   await healthRow.waitFor();
-  const categories = await page.locator('.category-pills').evaluate(pills => [...pills.querySelectorAll('button')].map(item => item.dataset.category));
+  const shown = await categories.evaluate(rows => [...rows.querySelectorAll('.nav-item')].map(item => item.dataset.key));
   const present = await page.locator('.memory-choice').evaluateAll(rows => [...new Set(rows.map(row => row.dataset.kind))]);
   const expectedCategories = ['all', ...present.filter(kind => kind !== 'private')];
   if ((await owner({ action: 'memory-index' })).items.some(entry => entry.privateEntry)) expectedCategories.push('private');
-  assert.deepEqual(categories.sort(), expectedCategories.sort());
+  assert.deepEqual(shown.sort(), expectedCategories.sort());
   const ordinary = page.locator('.memory-row').filter({ hasText: /I am vegetarian|Ich esse vegan/u }).first();
   if (await ordinary.count()) {
     await ordinary.click({ button: 'right' });

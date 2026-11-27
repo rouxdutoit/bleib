@@ -5,8 +5,9 @@ import { anchoredPopover } from './popover';
 
 // Menus are text-led, as macOS 27 hides menu item icons: no leading symbols on commands.
 // `shortcut` is the key equivalent shown trailing, as `{ label: '⌃⌘L', keys: 'Control+Meta+L' }`.
+// `name` marks an item that is a name rather than a command (a category), which keeps its own case.
 type Item = { label: string; run?: () => void | Promise<void>; checked?: boolean; disabled?: boolean; destructive?: boolean;
-  submenu?: Entry[]; shortcut?: { label: string; keys: string } };
+  submenu?: Entry[]; shortcut?: { label: string; keys: string }; name?: boolean };
 export type MenuEntry = Item | 'separator' | { heading: string };
 type Entry = MenuEntry;
 
@@ -29,6 +30,7 @@ function menuItem(entry: Entry, dismiss: () => void, sub: (items: Entry[]) => vo
   control.tabIndex = -1;
   control.disabled = entry.disabled ?? false;
   control.classList.toggle('destructive', entry.destructive ?? false);
+  if (entry.name) control.dataset.name = '';
   control.setAttribute('role', entry.checked === undefined ? 'menuitem' : 'menuitemradio');
   if (entry.checked !== undefined) control.setAttribute('aria-checked', String(entry.checked));
   const check = element('span', entry.checked ? '✓' : '', 'menu-check');

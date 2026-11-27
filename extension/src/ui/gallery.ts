@@ -10,7 +10,7 @@ import { chatComposer } from './chat-composer';
 import { filePicker } from './file-picker';
 import { alert, editablePill, field, inlineProgress, input, password, progress, radioGroup, searchField, categoryPill, select, switchField, symbolPill } from './forms';
 import { ownerSymbol } from './owner-symbols';
-import { closeGlyph, materialSymbol, plusGlyph, type SymbolName } from './icons';
+import { closeGlyph, materialSymbol, plusGlyph } from './icons';
 import { brandLockup } from './brand';
 import { chatPanel, detailHeading, disclosureRow, emptyState, groupFooter, listRows, lockedValue, nudgeRow, ownerIcon, ownerToolbar, panel, placeholderRow, rowContent, rowList,
   showMoment, status, successMoment, textPair, windowLayout } from './layout';
@@ -20,7 +20,7 @@ import { receiptPopover } from './receipt-popover';
 import { comparison } from './comparison';
 import { guideOutline, placeGuideOutline } from './position';
 import { contextMenu, menuButton } from './menu';
-import { pillShelf } from './pill-shelf';
+import { sidebarKeys, sidebarRow, sidebarSection, type SidebarItem } from './sidebar';
 import { setupActions, setupPanel, setupStep } from './setup';
 import { chatTells } from './chat-tells';
 import { heightScale, measure, palette, radiusScale, refreshMeasures, spaceScale, spec, typeScale, useAppearance, watchMeasures,
@@ -332,24 +332,18 @@ function libraryToolbar(direction: 'ltr' | 'rtl' = 'ltr', initial = 'all') {
   add.classList.add('memory-add');
   const tools = actions(search.root, view.root, add);
   tools.classList.add('memory-column-toolbar');
-  const shelf = pillShelf({ group: text('Category', 'Kategorie'), previous: text('Previous Categories', 'Vorherige Kategorien'),
-    next: text('More Categories', 'Weitere Kategorien') });
-  const categories: [string, string, number, SymbolName?][] = [
-    ['all', text('All', 'Alle'), 24], ['activities', text('Activities', 'Aktivitäten'), 2, 'directions_run'],
-    ['food', text('Food', 'Essen'), 5, 'restaurant'], ['health', text('Health', 'Gesundheit'), 1, 'favorite'],
-    ['preferences', text('Preferences', 'Vorlieben'), 7, 'tune'], ['private', text('Private', 'Privat'), 3, 'lock'],
-    ['travel', text('Travel', 'Reisen'), 4, 'flight'], ['work', text('Work', 'Arbeit'), 2, 'work'],
-    ['working-rules', text('How AIs should work with me', 'Wie KIs mit mir arbeiten sollen'), 3, 'checklist'],
-  ];
+  // Below 45em, where there is no sidebar, the categories are one pop-up button at the head of the list.
   let selected = initial;
-  const render = () => shelf.show(categories.map(([value, label, count, symbol]) => {
-    const pill = categoryPill(label, count, value === selected, () => { selected = value; render(); }, symbol);
-    pill.dataset.category = value;
-    return pill;
-  }), selected);
+  const picker = element('div', '', 'category-popup');
+  const render = () => {
+    const label = galleryCategories().find(item => item.key === selected)?.label ?? text('All', 'Alle');
+    const menu = menuButton(label, galleryCategories().map(item => ({ label: item.label, name: true, checked: item.key === selected,
+      run: () => { selected = item.key; render(); picker.querySelector('button')?.focus(); } })), text('Kind', 'Art') + ', ' + label, 'popup');
+    picker.replaceChildren(menu.root);
+  };
   render();
   const header = element('div', '', 'memory-list-header');
-  header.append(tools, shelf.root);
+  header.append(tools, picker);
   const column = element('div', '', 'gallery-column');
   column.dir = direction;
   column.dataset.sample = direction === 'rtl' ? 'library-toolbar-rtl' : 'library-toolbar';
@@ -358,15 +352,25 @@ function libraryToolbar(direction: 'ltr' | 'rtl' = 'ltr', initial = 'all') {
   return spec(column, measure(() => tools, '--toolbar-height', 'height', text('Toolbar', 'Symbolleiste')),
     measure(() => search.control, '--memory-search-height', 'height', text('Search', 'Suche')),
     measure(() => add, '--memory-toolbar-icon-target', 'width', text('New', 'Neu')),
-    measure(() => shelf.pills.querySelector('.category-pill'), '--target', 'height', text('Pill target', 'Pill-Ziel')),
-    measure(() => shelf.pills.querySelector('.pill'), '--memory-pill-gap', 'gap', text('Pill gap', 'Pill-Abstand')));
+    measure(() => picker.querySelector('.menu-trigger'), '--form-popup-height', 'height', text('Categories', 'Kategorien')));
+}
+
+function galleryCategories(): SidebarItem[] {
+  return [
+    { key: 'all', label: text('All', 'Alle'), count: 24, symbol: 'collections_bookmark' },
+    { key: 'activities', label: text('Activities', 'Aktivitäten'), count: 2, symbol: 'directions_run' },
+    { key: 'food', label: text('Food', 'Essen'), count: 5, symbol: 'restaurant' },
+    { key: 'health', label: text('Health', 'Gesundheit'), count: 1, symbol: 'favorite' },
+    { key: 'preferences', label: text('Preferences', 'Vorlieben'), count: 7, symbol: 'tune' },
+    { key: 'private', label: text('Private', 'Privat'), count: 3, symbol: 'lock' },
+    { key: 'travel', label: text('Travel', 'Reisen'), count: 4, symbol: 'flight' },
+    { key: 'work', label: text('Work', 'Arbeit'), count: 2, symbol: 'work' },
+    { key: 'working-rules', label: text('How AIs should work with me', 'Wie KIs mit mir arbeiten sollen'), count: 3, symbol: 'checklist' },
+  ];
 }
 
 function splitStates() {
   const split = splitView(text('Example list', 'Beispielliste'), text('Example detail', 'Beispieldetails'));
-  const pills = pillShelf({ group: text('Category', 'Kategorie'), previous: text('Previous Categories', 'Vorherige Kategorien'),
-    next: text('More Categories', 'Weitere Kategorien') });
-  pills.show([categoryPill(text('All', 'Alle'), 1, false, () => {}), categoryPill(text('Food', 'Essen'), 1, true, () => {}, 'restaurant')], 'food');
   const name = text('I like tea.', 'Ich mag Tee.');
   const heading = element('h2', name, 'memory-detail-title');
   const select = () => {
@@ -381,7 +385,7 @@ function splitStates() {
   const row = element('li', '', 'memory-row');
   row.append(rowContent(choice, ownerIcon('restaurant'), textPair(name)));
   list.append(row);
-  split.list.append(pills.root, list);
+  split.list.append(list);
   split.detail.append(emptyState(text('Select a memory', 'Wähle eine Erinnerung')));
   return split.root;
 }
@@ -431,24 +435,43 @@ function pillStates() {
   spec(card, measure(() => removable.querySelector('.notice-x'), '--notice-x', 'width', '×'))];
 }
 
-// macOS 27 sidebar: regular rows, the selected row in bleib yellow at the heavier weight, symbols in the accent.
-function sidebarState() {
+// macOS 27 sidebar: regular rows, the selected row in bleib yellow at the heavier weight, symbols in the accent, and
+// Your bleib folding out into its counted categories (Passwords' All, Passkeys and Codes).
+function sidebarSample(label: string, your: string, categories: SidebarItem[], group: string, labels: { show: string; hide: string },
+  routes: (readonly ['review' | 'receipts' | 'settings', string])[]) {
   const holder = element('div', '', 'gallery-sidebar');
   const sidebar = element('nav', '', 'owner-nav');
-  sidebar.setAttribute('aria-label', text('Example sidebar', 'Beispiel-Seitenleiste'));
-  const routes = [['your', text('Your bleib', 'Dein bleib')], ['review', text('Review', 'Prüfen')], ['receipts', text('Activity', 'Aktivität')],
-    ['settings', text('Settings', 'Einstellungen')]] as const;
+  sidebar.setAttribute('aria-label', label);
+  let current = 'all';
+  const parent = sidebarRow(your, ownerSymbol('your'), () => choose('all'));
+  parent.dataset.ownerRoute = 'your';
+  const section = sidebarSection(parent, group, labels, true, () => {});
+  const choose = (key: string) => {
+    current = key;
+    for (const other of sidebar.querySelectorAll(':scope > .nav-item')) other.removeAttribute('aria-current');
+    section.show(categories, current, choose);
+  };
+  sidebar.append(section.root);
   for (const [route, name] of routes) {
-    const item = button(name, () => {
-      for (const other of sidebar.querySelectorAll('.nav-item')) other.removeAttribute('aria-current');
+    const item = sidebarRow(name, ownerSymbol(route), () => {
+      for (const other of sidebar.querySelectorAll(':scope > .nav-item')) other.removeAttribute('aria-current');
+      section.select(undefined);
       item.setAttribute('aria-current', 'page');
     });
-    item.classList.add('nav-item');
-    item.prepend(ownerSymbol(route));
-    if (route === 'your') item.setAttribute('aria-current', 'page');
+    item.dataset.ownerRoute = route;
     sidebar.append(item);
   }
+  section.show(categories, current, choose);
   holder.append(sidebar);
+  sidebarKeys(sidebar);
+  return holder;
+}
+
+function sidebarState() {
+  const holder = sidebarSample(text('Example sidebar', 'Beispiel-Seitenleiste'), text('Your bleib', 'Dein bleib'), galleryCategories(),
+    text('Categories', 'Kategorien'), { show: text('Show Categories', 'Kategorien einblenden'), hide: text('Hide Categories', 'Kategorien ausblenden') },
+    [['review', text('Review', 'Prüfen')], ['receipts', text('Activity', 'Aktivität')], ['settings', text('Settings', 'Einstellungen')]]);
+  const sidebar = holder.querySelector<HTMLElement>('.owner-nav')!;
   return spec(holder, measure(() => sidebar, '--nav-width', 'width', width),
     measure(() => sidebar.querySelector('.nav-item'), '--row-height-single', 'height', text('Row', 'Zeile')));
 }
@@ -546,9 +569,11 @@ function variantStates() {
   long.lang = 'de';
   const longToggle = input('', 'checkbox');
   longToggle.checked = true;
-  const shelf = pillShelf({ group: 'Kategorie', previous: 'Vorherige Kategorien', next: 'Weitere Kategorien' });
-  shelf.show([categoryPill('Alle', 31, true, () => {}), categoryPill('Gesundheitsinformationen', 4, false, () => {}, 'favorite'),
-    categoryPill('Wie KIs mit mir arbeiten sollen', 3, false, () => {}, 'checklist')], 'all');
+  const longSidebar = sidebarSample('Seitenleiste mit langen Namen', 'Dein bleib', [
+    { key: 'all', label: 'Alle', count: 31, symbol: 'collections_bookmark' },
+    { key: 'health', label: 'Gesundheitsinformationen', count: 4, symbol: 'favorite' },
+    { key: 'working-rules', label: 'Wie KIs mit mir arbeiten sollen', count: 3, symbol: 'checklist' }], 'Kategorien',
+    { show: 'Kategorien einblenden', hide: 'Kategorien ausblenden' }, []);
   const germanAsk = chatAsk('Zu deiner Nachricht hinzufügen?', undefined, () => {});
   const germanPill = symbolPill('Gangplatz bei Langstreckenflügen', 'flight');
   pillRemove(germanPill, 'Gangplatz bei Langstreckenflügen weglassen', () => {});
@@ -558,7 +583,7 @@ function variantStates() {
   footer.classList.add('footer-actions');
   const germanSelect = select([['local', 'Nur auf diesem Gerät'], ['provider', 'Bei einem Anbieter gehostet']], 'provider');
   germanSelect.setAttribute('aria-label', 'Wo bleib arbeitet');
-  long.append(heading('Lange deutsche Bezeichnungen'), footer, shelf.root, germanSelect,
+  long.append(heading('Lange deutsche Bezeichnungen'), footer, longSidebar, germanSelect,
     switchField('Automatische Sicherung auf allen Geräten', longToggle), germanAsk.row,
     emptyState('Keine passenden Erinnerungen gefunden.'));
   return [rtl, long];

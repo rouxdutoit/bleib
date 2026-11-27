@@ -48,7 +48,8 @@ export function geometryIssues(root = document) {
 
   // Controls: symmetric padding, label or symbol centred in the control.
   const controls = all('button, .action, .pill, .chip, .menu-trigger, .segmented .filter-pill span, .nav-item').filter(live)
-    .filter(node => !node.matches('.owner-cell, .memory-choice, .menu-item, .category-pill, .notice-x, .composer-send, .split-back, .pop-up-face'));
+    // Sidebar rows lead with their symbol: a child row is indented, a parent row keeps room for its disclosure chevron.
+    .filter(node => !node.matches('.owner-cell, .memory-choice, .menu-item, .category-pill, .notice-x, .composer-send, .split-back, .pop-up-face, .sidebar-section .nav-item'));
   for (const control of controls) {
     const style = getComputedStyle(control);
     // Pills and pop-ups balance their ink optically, which the inset checks below measure instead.

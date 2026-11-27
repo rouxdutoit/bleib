@@ -247,31 +247,33 @@ async function libraryRepairs(owner, locale, prefix) {
   }
   const nav = owner.locator('.owner-nav');
   await nav.getByRole('link', { name: de ? 'Dein bleib' : 'Your bleib', exact: true }).click();
-  const rail = owner.locator('.category-pills');
-  const all = rail.locator('[data-category=all]');
+  // The categories are sidebar rows under Your bleib (Passwords): All first with every count, each represented category once.
+  const group = nav.getByRole('group', { name: de ? 'Kategorien' : 'Categories', exact: true });
+  const all = group.locator('[data-key=all]');
   await all.waitFor();
-  const actual = await rail.locator('[data-category]').evaluateAll(pills => pills.map(item => item.dataset.category).sort());
+  const actual = await group.locator('.nav-item').evaluateAll(items => items.map(item => item.dataset.key));
   const rows = await owner.locator('.memory-choice').evaluateAll(items => Array.from(new Set(items.map(item => item.dataset.kind))));
-  assert.deepEqual(actual, ['all', 'private', ...rows].sort());
+  assert.equal(actual[0], 'all');
+  assert.deepEqual([...actual].sort(), ['all', 'private', ...rows].sort());
   assert.ok(rows.includes('travel') && rows.includes('food') && rows.includes('work'));
-  assert.ok(await rail.evaluate(item => item.scrollWidth > item.clientWidth));
-  // Besides its pills the shelf has only the two pointer-only chevrons, which never take focus or reach assistive technology.
-  assert.equal(await owner.locator('.category-pill-region button:not(.category-pill, .shelf-chevron), .category-scroll').count(), 0);
-  assert.deepEqual(await owner.locator('.category-pill-region .shelf-chevron').evaluateAll(nodes =>
-    nodes.map(node => [node.tabIndex, node.getAttribute('aria-hidden')])), [[-1, 'true'], [-1, 'true']]);
-  await owner.locator('.category-pill-region.has-more-pills').waitFor();
-  await ownerPictures(owner, prefix, 'au-pills-start');
-  await rail.hover();
-  await owner.mouse.wheel(140, 0);
-  await owner.locator('.category-pill-region.has-previous-pills').waitFor();
-  await all.press('End');
-  assert.equal(await rail.locator('[data-category]').last().evaluate(pill => {
-    const box = pill.getBoundingClientRect();
-    const frame = pill.parentElement.getBoundingClientRect();
-    return document.activeElement === pill && box.left >= frame.left - 1 && box.right <= frame.right + 1;
-  }), true);
-  await owner.waitForFunction(() => !document.querySelector('.category-pill-region.has-more-pills'));
-  await ownerPictures(owner, prefix, 'au-pills-end');
+  assert.equal(await all.locator('.nav-count').textContent(), String(await owner.locator('.memory-choice').count()));
+  assert.equal(await all.getAttribute('aria-current'), 'page');
+  // No pill row is left in the list column: it starts with search, then the duplicates line, then the list.
+  assert.equal(await owner.locator('.split-list .category-pill, .category-pills').count(), 0);
+  await ownerPictures(owner, prefix, 'au-sidebar-categories');
+  // Choosing a category filters in place, keeps it in the URL across a reload, and Up and Down move through the rows.
+  const food = group.locator('[data-key=food]');
+  await food.click();
+  await owner.waitForFunction(() => location.hash === '#your/food');
+  assert.deepEqual(await owner.locator('.memory-choice').evaluateAll(items => [...new Set(items.map(item => item.dataset.kind))]), ['food']);
+  await owner.reload();
+  await group.locator('[data-key=food][aria-current=page]').waitFor();
+  assert.deepEqual(await owner.locator('.memory-choice').evaluateAll(items => [...new Set(items.map(item => item.dataset.kind))]), ['food']);
+  await food.focus();
+  await owner.keyboard.press('ArrowUp');
+  assert.equal(await owner.evaluate(() => document.activeElement?.getAttribute('data-key')), actual[actual.indexOf('food') - 1]);
+  await all.click();
+  await owner.waitForFunction(() => !location.hash);
   const suggestion = owner.locator('.nudge-row').getByRole('button', { name: de ? 'Prüfen' : 'Review', exact: true });
   await suggestion.waitFor();
   await suggestion.click();

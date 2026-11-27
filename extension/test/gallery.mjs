@@ -10,7 +10,7 @@ import { checkTokenDocs } from './design-tokens.mjs';
 import { checkDesignRules } from './design-rules.mjs';
 import { crossInkIssues } from './cross-ink.mjs';
 import { geometryIssues } from './geometry.mjs';
-import { checkPillShelf } from './pill-shelf.mjs';
+import { checkSidebar } from './sidebar.mjs';
 
 const extension = fileURLToPath(new URL('..', import.meta.url));
 const artifacts = process.env.BLEIB_ARTIFACTS ?? resolve(extension, 'test/artifacts/phase07/ak/after/gallery');
@@ -121,10 +121,10 @@ try {
       assert.equal(await copied.evaluate(node => getComputedStyle(node.querySelector('.copy-tick')).opacity), '1');
       await copied.waitFor({ state: 'detached', timeout: 3000 });
       assert.equal(await page.locator('.copy-announce').textContent(), '');
-      // The shelf's chevrons show while the pointer is over it: 24 px round accessories, measured as such.
-      await page.locator('#toolbar .category-pill-region').first().hover();
-      await page.locator('#toolbar .shelf-chevron.shelf-end').first().waitFor({ state: 'visible' });
-      await checkDesktopDesign(page, 'shelf chevrons on hover');
+      // The sidebar's disclosure chevron shows while the pointer is over its section: a 24 px accessory, measured as such.
+      await page.locator('#sidebar .sidebar-section').first().hover();
+      await page.locator('#sidebar .sidebar-disclosure').first().waitFor({ state: 'visible' });
+      await checkDesktopDesign(page, 'sidebar disclosure on hover');
       await page.mouse.move(0, 0);
       await page.emulateMedia({ contrast: 'more' });
       const material = page.locator('.notification');
@@ -253,7 +253,7 @@ try {
     assert.deepEqual((await measuredIssues()).filter(toolbarIssue), [], where + 'toolbar search and pills');
     if (colorScheme === 'light' && deviceScaleFactor === 1) {
       const drift = await page.addStyleTag({ content: '.search-field input { border: 1px solid gray; } .category-pill[aria-pressed=true] .pill { box-shadow: inset 0 0 0 1px gray; } .category-pill:hover { background: gray; }' });
-      await page.locator('#toolbar .category-pill[aria-pressed=true]').first().hover();
+      await page.locator('#pills .category-pill[aria-pressed=true]').first().hover();
       const found = (await measuredIssues()).filter(toolbarIssue);
       assert.ok(found.some(issue => issue.includes('search field draws an edge')) && found.some(issue => issue.includes('pill draws an edge')) &&
         found.some(issue => issue.includes('target draws around the pill')), 'the toolbar check catches an edge and a ring');
@@ -277,8 +277,8 @@ try {
     await context.close();
   }
   console.log(`Measured ${crosses} × circles in pixels at 1× and 2×.`);
-  await checkPillShelf(browser, pathToFileURL(resolve(extension, 'dist/ui-dev/ui-gallery.html')).href);
-  console.log('The category shelf scrolls by wheel, Shift-wheel, trackpad, chevrons and keys, left to right and right to left.');
+  await checkSidebar(browser, pathToFileURL(resolve(extension, 'dist/ui-dev/ui-gallery.html')).href);
+  console.log('The sidebar lists the categories with counts, one Tab stop, arrow keys and a folding section; the narrow pop-up lists them too.');
 } finally {
   await browser.close();
 }

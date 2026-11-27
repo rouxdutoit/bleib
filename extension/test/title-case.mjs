@@ -44,7 +44,7 @@ export function titleCaseIssues(root = document) {
   const controls = all('button, a.action, [role=menuitem], [role=menuitemradio]').filter(live).filter(english)
     // Rows, pills, switches and values show content or a current choice, not a command.
     .filter(node => !node.matches('.owner-cell, .memory-choice, .pill, .chip, .category-pill, .nav-item, .filter-pill, [role=switch], ' +
-      '.form-popup, .pill-remove, .composer-send, .split-back') && !node.closest('.bleib-card-pills, .memory-list, .chat-ask-pills'));
+      '.form-popup, .pill-remove, .composer-send, .split-back, [data-name]') && !node.closest('.bleib-card-pills, .memory-list, .chat-ask-pills'));
   for (const control of controls) {
     const text = label(control);
     if (text && text.length <= 48) check(control, text, control.matches('[role^=menuitem]') ? 'menu item' : 'button');

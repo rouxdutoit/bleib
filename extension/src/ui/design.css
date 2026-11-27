@@ -120,15 +120,7 @@
   --memory-pill-inline-end: .625rem;
   --memory-pill-icon: var(--button-icon-size);
   --memory-toolbar-icon-target: var(--control-height);
-  /* The category shelf (Music's category strip, the App Store's shelves): edge fades and hover chevrons. */
-  --shelf-fade: var(--space-3);
-  --shelf-forward: right;
-  --shelf-chevron: var(--target-accessory);
-  /* A floating round control: the cell in light mode, lifted towards the ink in dark mode so it reads over the list. */
-  --shelf-chevron-lift: 0%;
-  --shelf-chevron-fill: color-mix(in srgb, var(--cell), var(--ink) var(--shelf-chevron-lift));
-  --shelf-chevron-shadow: var(--switch-shadow);
-  --mask-solid: #000;
+  --sidebar-indent: var(--space-4);
   --owner-glyph: 1.125rem;
   --row-inset: var(--space-4);
   --row-gap: var(--space-3);
@@ -395,7 +387,6 @@
     --fill-weight: 24%;
     --fill-hover-weight: 32%;
     --fill-pressed-weight: 36%;
-    --shelf-chevron-lift: 14%;
     --ok: #30d158;
     --switch-edge: rgb(255 255 255 / .16);
     --chat-window-shadow: none;
@@ -1798,21 +1789,6 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   backdrop-filter: none;
 }
 .memory-add, .owner .owner-nav .toolbar-lock { inline-size: var(--memory-toolbar-icon-target); padding: 0; justify-content: center; }
-.category-pills {
-  --shelf-start: var(--mask-solid);
-  --shelf-end: var(--mask-solid);
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  scroll-padding-inline: var(--shelf-fade);
-  padding: var(--space-1);
-  mask-image: linear-gradient(to var(--shelf-forward), var(--shelf-start), var(--mask-solid) var(--shelf-fade),
-    var(--mask-solid) calc(100% - var(--shelf-fade)), var(--shelf-end));
-}
-.category-pills::-webkit-scrollbar { display: none; }
 .category-pill {
   padding: 0;
   min-block-size: var(--target);
@@ -1952,6 +1928,28 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   background: var(--selection-fill); color: var(--selection-ink); font-weight: var(--weight-semibold);
 }
 :is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current="page"] .owner-icon { color: currentColor; }
+/* A sidebar row's name ellipsizes; a count trails in the secondary colour (Passwords' All, Passkeys, Codes). */
+.owner-nav .nav-item > .nav-label { flex: 1; min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.owner-nav .nav-item > .nav-count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.owner-nav .nav-item[aria-current="page"] > .nav-count { color: var(--notice-secondary); }
+/* Your bleib folds out into its categories, one level down, and folds back with Mail's and Finder's section chevron. */
+.sidebar-section, .sidebar-children { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+:is(.owner-window, .gallery-sidebar) .owner-nav .sidebar-child { padding-inline-start: calc(var(--space-3) + var(--sidebar-indent)); }
+:is(.owner-window, .gallery-sidebar) .owner-nav .sidebar-section > .nav-item[aria-controls] { padding-inline-end: calc(var(--space-2) + var(--target-accessory)); }
+.owner-nav .sidebar-section > .sidebar-disclosure {
+  position: absolute; inset-block-start: calc((var(--row-height-single) - var(--target-accessory)) / 2); inset-inline-end: var(--space-2);
+  inline-size: var(--target-accessory); min-inline-size: var(--target-accessory); min-block-size: var(--target-accessory);
+  padding: 0; border-radius: var(--radius-segment); color: var(--muted); background: transparent; backdrop-filter: none;
+  visibility: hidden; opacity: 0; transition: opacity var(--fade) var(--ease), visibility var(--fade) var(--ease);
+}
+.sidebar-disclosure svg { rotate: calc(2 * var(--disclosure-angle)); transition: rotate var(--fade) var(--ease); }
+.sidebar-disclosure:dir(rtl) svg { scale: -1 1; rotate: calc(-2 * var(--disclosure-angle)); }
+.sidebar-section.collapsed > .sidebar-disclosure svg { rotate: none; }
+.sidebar-section > .nav-item[aria-current="page"] + .sidebar-disclosure { color: var(--selection-ink); }
+.sidebar-section:is(:hover, :focus-within, [data-state=hover]) > .sidebar-disclosure { visibility: visible; opacity: 1; }
+/* Without a sidebar (below 45em) the categories are one pop-up button at the head of the list. */
+.category-popup { display: flex; margin-inline: var(--space-3); }
+@media (min-width: 45em) { .split-workspace .category-popup { display: none; } }
 .compact-owner-menu { display: none; }
 .compact-owner-menu .menu-trigger { inline-size: var(--target-large); padding-inline: 0; }
 .owner .owner-window .grouped-list .group-rows { background: var(--owner-group); }
@@ -1981,8 +1979,13 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
     inset-block-start: 0;
     block-size: 100dvh;
     padding-block-start: 0;
-    grid-template-rows: auto repeat(4, auto) 1fr;
+    grid-auto-rows: auto;
+    align-content: start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
+  /* A long category list scrolls under the toolbar band, which stays. */
+  .owner-window > .owner-nav > .owner-nav-heading { position: sticky; inset-block-start: 0; z-index: var(--z-toolbar); background: var(--owner-sidebar); }
   .owner-window > .workspace { grid-row: 1; overflow: auto; padding: 0 0 var(--space-10); }
   .owner-window > .workspace:not(.split-workspace) > :not(.owner-toolbar, dialog) {
     margin-inline: var(--window-gutter);
@@ -2024,28 +2027,6 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   margin-inline: var(--space-3); padding-inline: var(--space-3) var(--space-1); border-radius: var(--radius-group); background: var(--fill);
 }
 .nudge-row > p { flex: 1; min-inline-size: 0; margin: 0; font: var(--type-body); letter-spacing: var(--track-body); }
-.category-pill-region { position: relative; margin-inline: var(--space-3); }
-.category-pill-region:dir(rtl) { --shelf-forward: left; }
-/* Content fades only at an edge with more to see. */
-.category-pill-region.has-previous-pills > .category-pills { --shelf-start: transparent; }
-.category-pill-region.has-more-pills > .category-pills { --shelf-end: transparent; }
-/* The App Store's shelf chevrons: shown at an edge with more to see while the pointer is over the shelf. */
-.shelf-chevron {
-  position: absolute; inset-block-start: 50%; translate: 0 -50%;
-  inline-size: var(--shelf-chevron); min-inline-size: var(--shelf-chevron); min-block-size: var(--shelf-chevron);
-  padding: 0; border-radius: var(--capsule);
-  background: var(--shelf-chevron-fill); box-shadow: var(--shelf-chevron-shadow); backdrop-filter: none;
-  visibility: hidden; opacity: 0;
-  transition: opacity var(--fade) var(--ease), visibility var(--fade) var(--ease);
-}
-.shelf-start { inset-inline-start: 0; }
-.shelf-end { inset-inline-end: 0; }
-.shelf-end svg, .category-pill-region:dir(rtl) .shelf-start svg { scale: -1 1; }
-.category-pill-region:dir(rtl) .shelf-end svg { scale: none; }
-@media (hover: hover) {
-  .category-pill-region:is(:hover, [data-state=hover]).has-previous-pills > .shelf-start,
-  .category-pill-region:is(:hover, [data-state=hover]).has-more-pills > .shelf-end { visibility: visible; opacity: 1; }
-}
 .split-detail { padding: 0; }
 .memory-detail-content { padding: var(--panel-inset) var(--window-gutter); margin-inline: 0; }
 .owner button.memory-choice:has(.secondary) { min-block-size: var(--row-height); }

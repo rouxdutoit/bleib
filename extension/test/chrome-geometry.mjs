@@ -207,7 +207,24 @@ async function run(color) {
     await measure(page, 'library', color);
     await page.setViewportSize({ width: 360, height: 800 });
     await measure(page, 'library-360', color);
+    // Without a sidebar the categories are one pop-up button, never a row of pills (founder decision, 27 Nov).
+    // The selected memory fills a 360 px window, so Back leads to the list first.
+    const backToList = page.locator('.memory-detail-toolbar .split-back');
+    if (await backToList.isVisible()) await backToList.click();
+    const categories = page.locator('.category-popup .menu-trigger.pop-up');
+    await categories.waitFor();
+    if (await categories.count() !== 1 || await page.locator('.category-pill, .category-pills').count()) {
+      (found[`${color} library-360`] ??= []).push('the narrow library needs one category pop-up and no pills');
+    }
+    await categories.click();
+    await page.getByRole('menu', { name: /^Kind, / }).waitFor();
+    await measure(page, 'library-360-categories', color);
+    await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 1280, height: 800 });
+    // At desktop widths the sidebar lists them under Your bleib and the list column has no pop-up.
+    if (await page.locator('.owner-nav .sidebar-children .nav-item').count() < 2 || await categories.isVisible()) {
+      (found[`${color} library`] ??= []).push('the sidebar must list the categories and the list column must not');
+    }
     await page.getByRole('button', { name: 'Sort and view', exact: true }).click();
     await page.getByRole('menu', { name: 'Sort and view' }).waitFor();
     await measure(page, 'library-view-menu', color);

@@ -108,13 +108,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--memory-pill-inline-end` | `.625rem` |
 | `--memory-pill-icon` | `var(--button-icon-size)` |
 | `--memory-toolbar-icon-target` | `var(--control-height)` |
-| `--shelf-fade` | `var(--space-3)` |
-| `--shelf-forward` | `right` |
-| `--shelf-chevron` | `var(--target-accessory)` |
-| `--shelf-chevron-lift` | `0%`, `14%` |
-| `--shelf-chevron-fill` | `color-mix(in srgb, var(--cell), var(--ink) var(--shelf-chevron-lift))` |
-| `--shelf-chevron-shadow` | `var(--switch-shadow)` |
-| `--mask-solid` | `#000` |
+| `--sidebar-indent` | `var(--space-4)` |
 | `--owner-glyph` | `1.125rem` |
 | `--row-inset` | `var(--space-4)` |
 | `--row-gap` | `var(--space-3)` |
@@ -327,5 +321,3 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--glass-edge` | `var(--hairline)`, `var(--owner-border)` |
 | `--backdrop` | `rgb(0 0 0 / .38)`, `rgb(0 0 0 / .57)` |
 | `--shadow` | `0 8px 32px rgb(10 10 10 / .15)`, `0 8px 32px rgb(0 0 0 / .4)` |
-| `--shelf-start` | `var(--mask-solid)` |
-| `--shelf-end` | `var(--mask-solid)` |
