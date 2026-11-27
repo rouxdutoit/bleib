@@ -61,7 +61,7 @@ export function deleteEverything(view: OwnerView, vault?: VaultStatus) {
 export async function review(view: OwnerView, vault?: VaultStatus) {
   const { stage, copy, language } = view;
   const t = (en: string, de: string) => language === 'de' ? de : en;
-  const queue = reviewQueue(copy.review, t('Decision details', 'Details zur Entscheidung'), t('Back to Review', 'Zurück zur Übersicht'), copy.reviewEmpty);
+  const queue = reviewQueue(copy.review, t('Decision details', 'Details zur Entscheidung'), t('Review', 'Überprüfen'), copy.reviewEmpty);
   const controls = menuButton(t('Import', 'Import'), [
     { label: t('Bring from an AI…', 'Von einer KI mitnehmen …'), run: () => { importPicker(view); } },
     { label: t('Add Your Preferences', 'Vorlieben hinzufügen'), run: () => askQuestions(view) },
@@ -92,7 +92,7 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
   });
   const requested = (approvals.value as Page<Approval>).items.map(item =>
     describe(copy.approvals, approvalCard(view, item, vault)));
-  const imported = [...pending.children].map(card => describe(t('Sensitive imports', 'Private Importe'), card as HTMLElement));
+  const imported = [...pending.children].map(card => describe(t('Private imports', 'Private Importe'), card as HTMLElement));
   const workingImports = (ruleImports.state === 'owner_ok' ? ruleImports.value as WorkingImportReview[] : []).map(plan => {
     const title = t('Working rules', 'Arbeitsregeln');
     const card = element('div', '', 'stack');
@@ -136,7 +136,7 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
     queue.update([...requested, ...imported, ...workingImports,
       ...extras.conflict!.map(card => describe(t('Contradictions', 'Widersprüche'), card)),
       ...extras.duplicate!.map(card => describe(t('Duplicates', 'Doppelte Erinnerungen'), card)),
-      ...extras.stale!.map(card => describe(t('Check if still current', 'Auf Aktualität prüfen'), card)),
+      ...extras.stale!.map(card => describe(t('Still current?', 'Noch aktuell?'), card)),
       ...extras.other!.map(card => describe(t('Other suggestions', 'Weitere Vorschläge'), card)), ...suggested],
     { footer: nextApproval === null && nextProposal === null ? undefined : actions(more) });
   };

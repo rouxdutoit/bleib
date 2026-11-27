@@ -15,7 +15,7 @@ type BackupState = { active: boolean; issue?: 'permission' | 'space' | 'write'; 
 function statusText(language: OwnerView['language'], state?: BackupState) {
   const t = (en: string, de: string) => words(language, en, de);
   if (state?.issue === 'permission') return t('Backup paused. Choose the folder again.', 'Sicherung pausiert. Wähle den Ordner erneut.');
-  if (state?.issue === 'space') return t('Backup paused. Free some space in the folder.', 'Sicherung pausiert. Schaffe Platz im Ordner.');
+  if (state?.issue === 'space') return t('Backup paused. Free some space in the folder.', 'Sicherung pausiert. Gib im Ordner Speicherplatz frei.');
   if (state?.issue) return t('The last backup could not be verified.', 'Die letzte Sicherung ließ sich nicht prüfen.');
   // The switch already says On or Off; the line only adds what the switch can't.
   if (!state?.active || !state.last) return '';
@@ -29,7 +29,7 @@ function statusText(language: OwnerView['language'], state?: BackupState) {
 export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
   if (FIREFOX || !picker) return [];
   const t = (en: string, de: string) => words(view.language, en, de);
-  const label = t('Automatic backup', 'Automatische Sicherung');
+  const label = t('Automatic Backups', 'Automatische Sicherungen');
   const output = alert();
   const status = element('span', '', 'secondary');
   status.setAttribute('role', 'status');
@@ -101,8 +101,8 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
   return [group];
 }
 
-const keepCopies = (view: OwnerView) => words(view.language, 'Keep five verified, encrypted copies in this folder.',
-  'In diesem Ordner bleiben fünf geprüfte, verschlüsselte Sicherungen.');
+const keepCopies = (view: OwnerView) => words(view.language, 'bleib keeps your five latest backups here, encrypted and checked.',
+  'bleib bewahrt hier deine fünf neuesten Sicherungen auf, verschlüsselt und geprüft.');
 
 type ProtectStep = { sheet: HTMLDialogElement; primary(control: HTMLButtonElement): void; describe(text: string): void;
   ticket(): string | undefined; done(): void | Promise<void> };

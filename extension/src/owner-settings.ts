@@ -37,7 +37,7 @@ function labels(view: OwnerView) {
   return {
     suggestions: copy.learning, backup: copy.backupLabel, export: copy.exportLabel,
     providerMemory: copy.memory, unlockMethods: vaultCopy(language).unlockMethods,
-    chatAccess: copy.chatAccess, defaults: words(language, 'Sharing Defaults', 'Standards fürs Teilen'),
+    chatAccess: copy.chatAccess, defaults: words(language, 'Sharing Defaults', 'Voreinstellungen zum Teilen'),
     ais: copy.ais,
   };
 }
@@ -74,8 +74,8 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
   const kit = t('Save Recovery Kit…', 'Sichern …');
   const restore = t('Restore from Backup…', 'Aus Sicherung wiederherstellen …');
   const restoreHint = desktop ? copy.restoreExplain : t(
-    'Open bleib in a fresh browser profile and choose Restore a backup. Have your encrypted backup and recovery kit ready.',
-    'Öffne bleib in einem neuen Browserprofil und wähle „Sicherung wiederherstellen“. Halte deine verschlüsselte Sicherung und das Wiederherstellungspaket bereit.');
+    'Open bleib in a new browser profile, choose Other Options, then Restore Your bleib. Have your encrypted backup and recovery kit ready.',
+    'Öffne bleib in einem neuen Browserprofil, wähle „Weitere Optionen“ und dann „Dein bleib wiederherstellen“. Halte deine verschlüsselte Sicherung und dein Wiederherstellungspaket bereit.');
   const restoreControl = button(restore, () => {
     dialog(view, copy.restore, () => [element('p', restoreHint)]);
   });
@@ -98,7 +98,7 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
     ...automatic,
     files,
     formGroup(t('Restore', 'Wiederherstellen'), [
-      [textPair(t('Restore on another profile', 'In einem anderen Profil wiederherstellen')), restoreControl],
+      [textPair(t('Restore in another profile', 'In einem anderen Profil wiederherstellen')), restoreControl],
     ]),
   ];
 }
@@ -132,7 +132,7 @@ function providerMemory(view: OwnerView) {
     item.append(rowContent(element('div'), providerIcon(name), textPair(name), accessory), steps);
     rows.append(item);
   }
-  return [rowList(t('Providers', 'KI-Dienste'), rows)];
+  return [rowList(t('Memory in your AIs', 'Memory in deinen KIs'), rows)];
 }
 
 async function chatAccess(view: OwnerView) {
@@ -143,7 +143,7 @@ async function chatAccess(view: OwnerView) {
       () => ownerCall({ action: 'disconnect-browsers' }), output)]]), output];
   const status = await ownerMessage({ action: 'consent-status' });
   const allowed = status.state === 'consent_granted';
-  const pair = textPair(words(language, 'Browser access', 'Browserzugriff'), allowed ? copy.consentExplain : copy.accessOff);
+  const pair = textPair(copy.chatAccess, allowed ? copy.consentExplain : copy.accessOff);
   const manage = button(copy.browserSettings, async () => {
     const result = await ownerMessage({ action: 'provider-settings' });
     if (result.state !== 'opened') view.report(result, output);
@@ -162,7 +162,7 @@ type Defaults = Awaited<ReturnType<typeof sharingDefaults>>;
 
 function defaultsForm(view: OwnerView, defaults: Defaults, title: string) {
   const active = defaults.filter(item => item.active);
-  if (!active.length) return placeholderGroup(title, words(view.language, 'No sharing defaults yet.', 'Du hast noch keine Standards fürs Teilen.'));
+  if (!active.length) return placeholderGroup(title, words(view.language, 'No sharing defaults yet.', 'Du hast noch keine Voreinstellungen zum Teilen.'));
   return formGroup(title, active.map(item => {
     const clear = doneAction(view, words(view.language, 'Remove default', 'Standard entfernen'), view.copy.saved,
       () => ownerCall({ action: 'sharing-default', agent: item.id, kind: item.kind, choice: null }));
@@ -175,8 +175,8 @@ function smarterSuggestionsRow(view: OwnerView) {
   const { language } = view;
   const label = words(language, 'Smarter suggestions', 'Passendere Vorschläge');
   const explanation = words(language,
-    'On devices with 8 GB of RAM or more, starts in about 3 seconds and uses about 600 MB of extra memory in Chrome.',
-    'Auf Geräten ab 8 GB RAM startet das Modell in etwa 3 Sekunden und braucht in Chrome rund 600 MB zusätzlichen Arbeitsspeicher.');
+    'Better suggestions, worked out on this device. Works best on newer computers.',
+    'Passendere Vorschläge, direkt auf diesem Gerät berechnet. Am besten auf neueren Computern.');
   const toggle = input('', 'checkbox');
   const description = textPair(label, explanation);
   const detail = description.querySelector('.secondary')!;
@@ -213,7 +213,7 @@ async function contents(view: OwnerView, pane: SettingsPane, vault?: VaultStatus
         [textPair(words(language, 'Tips', 'Tipps'), words(language, 'Show each tip again at the moment it helps.',
           'Zeigt jeden Tipp wieder, wenn er gerade hilft.')), tips]]);
       return GRANITE_ENABLED
-        ? [formGroup(words(language, 'On-device model', 'Modell auf deinem Gerät'), [smarterSuggestionsRow(view)]), learning]
+        ? [formGroup(words(language, 'Suggestions', 'Vorschläge'), [smarterSuggestionsRow(view)]), learning]
         : [learning];
     }
     case 'backup': return backupForm(view, vault);

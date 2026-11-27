@@ -234,7 +234,7 @@ async function run(locale) {
     assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, 0);
     await popup(browser, worker, base, name);
     await owner.bringToFront();
-    const askButton = owner.getByRole('button', { name: t('Ask', 'Anfrage'), exact: true });
+    const askButton = owner.getByRole('button', { name: t('Requests', 'Anfragen'), exact: true });
     await askButton.press('Enter');
     const sheet = owner.getByRole('dialog');
     await sheet.getByText(tea, { exact: true }).waitFor();
@@ -261,7 +261,7 @@ async function run(locale) {
     // One approval was consumed. The next exact request can be allowed by kind.
     assert.equal(state(await ask(ordinary)), 'approval_required');
     await askButton.click();
-    await sheet.getByLabel(t('Always add these kinds', 'Diese Kategorien immer hinzufügen')).check();
+    await sheet.getByLabel(t('Always add these categories', 'Diese Kategorien immer hinzufügen')).check();
     await sheet.getByRole('button', { name: t('Always Add', 'Immer hinzufügen'), exact: true }).click();
     await sheet.waitFor({ state: 'hidden' });
     assert.equal(state(await ask(ordinary)), 'released');
@@ -294,7 +294,7 @@ async function run(locale) {
     assert.doesNotMatch(JSON.stringify(uncertain), /I like espresso/u);
     await askButton.click();
     await sheet.getByText('I like espresso.', { exact: true }).waitFor();
-    assert.equal(await sheet.getByLabel(t('Always add these kinds', 'Diese Kategorien immer hinzufügen')).count(), 0);
+    assert.equal(await sheet.getByLabel(t('Always add these categories', 'Diese Kategorien immer hinzufügen')).count(), 0);
     await sheet.getByRole('button', { name: t('Not Now', 'Nicht jetzt'), exact: true }).click();
     await sheet.waitFor({ state: 'hidden' });
     cases++;
@@ -302,7 +302,7 @@ async function run(locale) {
     assert.equal(state(await ask(sensitive)), 'approval_required');
     await askButton.click();
     await sheet.getByText(asthma, { exact: true }).waitFor();
-    assert.equal(await sheet.getByLabel(t('Always add these kinds', 'Diese Kategorien immer hinzufügen')).count(), 0);
+    assert.equal(await sheet.getByLabel(t('Always add these categories', 'Diese Kategorien immer hinzufügen')).count(), 0);
     await sheet.getByLabel('Passphrase', { exact: true }).fill(phrase);
     await sheet.getByRole('button', { name: t('Allow Once', 'Einmal erlauben'), exact: true }).click();
     await sheet.waitFor({ state: 'hidden' });
@@ -318,7 +318,7 @@ async function run(locale) {
       const file = await ruleFile();
       return file.includes('- ' + text) && file;
     }, 'A rule change did not update the app file');
-    await owner.getByText(t(`Updated in ${name}.`, `In ${name} aktualisiert.`), { exact: true }).waitFor();
+    await owner.getByText(t(`Your rules are up to date in ${name}.`, `Deine Regeln sind in ${name} aktuell.`), { exact: true }).waitFor();
     const skillFolder = skillFolderPath(tool, root);
     if (skillFolder) {
       await until(async () => (await readFile(join(skillFolder, 'SKILL.md'), 'utf8').catch(() => '')).includes('- ' + text),

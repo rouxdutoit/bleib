@@ -198,6 +198,12 @@ export function completionNotice(title: string, detail: string) {
   return notification(title, ...(detail ? [element('p', detail, 'secondary')] : []));
 }
 
+// The founder's lines are stored whole; the first sentence is the headline and the rest is the line.
+export function founderLine(text: string): [string, string?] {
+  const split = /^(.+?[.!?])\s+(.+)$/su.exec(text);
+  return split ? [split[1]!, split[2]!] : [text];
+}
+
 // A founder success moment (decision 4): a drawn yellow tick, one short headline and one line.
 export function successMoment(title: string, line?: string) {
   const root = element('div', '', 'success-moment done');

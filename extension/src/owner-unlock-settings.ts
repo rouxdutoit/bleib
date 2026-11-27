@@ -35,7 +35,7 @@ function changeMethod(view: OwnerView, vault: VaultStatus, action: Change, title
       if (!enroll) return;
       const finished = button(words(view.language, 'Done', 'Fertig'), () => shell.close(), true);
       steps.replaceChildren(successMoment(words(view.language, 'Passkey ready.', 'Passkey bereit.'),
-        words(view.language, 'Just your face or fingerprint from now on.', 'Ab jetzt reicht dein Gesicht oder dein Fingerabdruck.')));
+        vaultCopy(view.language).passkeyWelcome));
       footer.replaceChildren(finished);
       finished.focus();
     });

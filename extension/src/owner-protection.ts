@@ -6,7 +6,7 @@ import { describeDialog, requestDialogClose } from './ui/dialog';
 import { button, element } from './ui/elements';
 import { alert } from './ui/forms';
 import { drawTick } from './ui/icons';
-import { successMoment } from './ui/layout';
+import { founderLine, successMoment } from './ui/layout';
 import { protectionTitle } from './tip-catalog';
 import { vaultCopy } from './vault-copy';
 import { downloadFile, saveKit } from './vault-files';
@@ -40,8 +40,7 @@ export function protectWallet(view: OwnerView, initial: VaultStatus) {
       if (kitSaved && backupAt) {
         // Finished: one success moment and one Done, nothing to cancel and nothing left to describe.
         describeDialog(sheet, '');
-        steps.replaceChildren(successMoment(t('Backed up.', 'Gesichert.'),
-          t('Lose the laptop, keep the memories.', 'Laptop weg, Erinnerungen da.')));
+        steps.replaceChildren(successMoment(...founderLine(view.copy.backedUp)));
         const done = button(t('Done', 'Fertig'), () => sheet.close(), true);
         footer.replaceChildren(done);
         done.focus();

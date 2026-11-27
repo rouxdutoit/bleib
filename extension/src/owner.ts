@@ -24,7 +24,7 @@ import { settings, settingsPane, settingsTitle, type SettingsPane } from './owne
 import { menuButton } from './ui/menu';
 import { undoFromKeyboard } from './ui/bleib-card';
 import { ownerSymbol } from './ui/owner-symbols';
-import { notification, ownerFrame, ownerIcon, ownerToolbar, showMoment } from './ui/layout';
+import { notification, ownerFrame, ownerIcon, ownerToolbar, founderLine, showMoment } from './ui/layout';
 import { importDialog } from './owner-import';
 import { sites, type Site } from './providers';
 import { importAnswer, importPicker } from './owner-import-tour';
@@ -313,8 +313,7 @@ async function render() {
     if (route === 'tour-skipped') history.replaceState(null, '', 'owner.html');
     if (sessionStorage.getItem(welcomeKey)) {
       sessionStorage.removeItem(welcomeKey);
-      const de = view.language === 'de';
-      showMoment(app, de ? 'Das war’s.' : 'That’s it.', de ? 'Dein bleib gehört dir, nur dir.' : 'Your bleib is yours, and only yours.');
+      showMoment(app, ...founderLine(vaultCopy(view.language).created));
     }
     const exportSite = route.startsWith('export-') && sites.includes(route.slice(7) as Site) ? route.slice(7) as Site : undefined;
     if (exportSite) {
@@ -394,7 +393,7 @@ async function start() {
       if (area !== 'session' || !unlocked || !update?.names?.length) return;
       const locale = language();
       const names = new Intl.ListFormat(locale).format(update.names);
-      tells.show(notification(locale === 'de' ? `In ${names} aktualisiert.` : `Updated in ${names}.`));
+      tells.show(notification(locale === 'de' ? `Deine Regeln sind in ${names} aktuell.` : `Your rules are up to date in ${names}.`));
     });
   }
   if (status.state === 'offline' || status.state === 'host_missing') info.textContent = language() === 'de' ? deutsch.offline : english.offline;

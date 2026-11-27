@@ -162,7 +162,7 @@ async function openOwner(locale) {
   if (axOwner === '7') await capture(page, locale, 'setup-passphrase');
   await create.click();
   // Bringing memories in is Setup Assistant's last page, in the same panel, before the wallet opens.
-  await page.getByRole('region', { name: t('Bring What Your AIs Know', 'Nimm mit, was deine KIs wissen') }).waitFor();
+  await page.getByRole('region', { name: t('Bring Your Memories', 'Erinnerungen mitnehmen') }).waitFor();
   if (axOwner === '7') await capture(page, locale, 'setup-ready');
   return page;
 }
@@ -404,7 +404,7 @@ async function provider(page, locale, site, first) {
     await capture(ai, locale, 'ap-try-' + site, 'aside > .chat-card', 'providers');
     await firstAdd(page, ai, locale);
   }
-  await page.getByRole('dialog').getByRole('heading', { name: t('Bring What Your AIs Know', 'Nimm mit, was deine KIs wissen') }).waitFor();
+  await page.getByRole('dialog').getByRole('heading', { name: t('Bring Your Memories', 'Erinnerungen mitnehmen') }).waitFor();
   await importChecklist(page.getByRole('dialog'), locale, provider);
   if (first) {
     // The checklist is kept in storage, not the tab: a new tab reopens it from Review → Import with the same progress.
@@ -911,7 +911,7 @@ async function dailyMoments(owner, locale) {
       assert.ok(await view.evaluate(node => node.getRootNode().activeElement === node));
       await view.click();
       const chip = peek;
-      const opened = await ownerAfter(() => chip.getByRole('button', { name: t('Open Activity', 'Aktivitäten öffnen') }).click());
+      const opened = await ownerAfter(() => chip.getByRole('button', { name: t('Open Activity', '„Aktivität“ öffnen') }).click());
       const activity = opened.page;
       await activity.waitForURL(/#receipt\/[0-9a-f-]{36}$/u);
       await activity.emulateMedia({ colorScheme: color });

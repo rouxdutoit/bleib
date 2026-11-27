@@ -44,8 +44,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     const count = value.kept;
     const left = rows.length - count;
     const text = provider === 'bleib' ? t(`Saved ${count} ${count === 1 ? 'memory' : 'memories'}.`, `${count} ${count === 1 ? 'Erinnerung' : 'Erinnerungen'} gespeichert.`) :
-      t(count === 1 ? 'One memory, now yours' : `${count} memories, now yours`,
-        count === 1 ? 'Eine Erinnerung, jetzt bei dir' : `${count} Erinnerungen, jetzt bei dir`);
+      view.copy.importWelcome(count, provider);
     const contents = [...selection.keys()].map(index => facts[index]!);
     const details = [];
     if (value.canUndo) {
@@ -79,7 +78,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   const sections = new Map<ImportFact['group'], HTMLElement>();
   const labels = {
     about: t('About you', 'Über dich'),
-    preferences: t('How AIs should answer', 'Wie KI antworten soll'),
+    preferences: t('How AIs should answer', 'Wie KIs antworten sollen'),
     memories: t('Memories', 'Erinnerungen'),
   };
   for (const row of rows) {
@@ -110,7 +109,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
       const carrySeparately = provider !== 'bleib' && row.conflictSites.every(site => site && site !== provider.toLowerCase());
       extra.append(...[...new Set(row.conflicts)].map(content => secondaryLine(t(`Already in your bleib: ${content}`, `Schon in deinem bleib: ${content}`))),
         ...(!carrySeparately ? [] : [secondaryLine(t('Keep both to use different preferences for each AI.',
-          'Behalte beide, wenn du unterschiedliche Vorlieben für die KI-Dienste möchtest.'))]),
+          'Behalte beide, wenn jede KI anders antworten soll.'))]),
         field(t('Replace the existing memory', 'Bisherige Erinnerung ersetzen'), replace, 'checkbox'));
     } else if (row.choiceNeeded) {
       extra.append(secondaryLine(t('This differs from another answer. Choose what to keep.', 'Eine andere Angabe widerspricht dieser. Wähle aus, was du behalten möchtest.')));

@@ -88,8 +88,7 @@ export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImp
   steps.append(...memorySteps(site, language).map(step => element('li', step)));
   const status = element('p', state === 'unknown'
     ? (de ? `Prüfe in ${name}, ob Memory eingeschaltet ist.` : `Check in ${name} to see if Memory is on.`)
-    : (de ? `Memory sieht in ${name} ${state === 'on' ? 'eingeschaltet' : 'ausgeschaltet'} aus.`
-      : `Memory looks ${state} in ${name}.`), 'secondary');
+    : (de ? `In ${name} ist Memory ${state === 'on' ? 'an' : 'aus'}.` : `Memory is ${state} in ${name}.`), 'secondary');
   status.setAttribute('role', 'status');
   const buttonLabel = de ? `In ${name} prüfen` : `Check in ${name}`;
   const href = memorySettingsUrl(site);

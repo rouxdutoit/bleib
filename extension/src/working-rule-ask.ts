@@ -29,7 +29,7 @@ export function workingRuleAsk(language: 'en' | 'de', offer: RuleOffer, decide: 
     finally { saving = false; }
     if (result.state !== 'saved') {
       hint.textContent = result.state === 'invalid' ? t('Use a short everyday rule.', 'Schreib eine kurze Regel für den Alltag.')
-        : t('Open your bleib and try again.', 'Öffne dein bleib und versuch es noch mal.');
+        : t('Open your bleib and try again.', 'Öffne dein bleib und versuch es noch einmal.');
       return;
     }
     complete(save);
@@ -37,7 +37,7 @@ export function workingRuleAsk(language: 'en' | 'de', offer: RuleOffer, decide: 
     pillRemove(detail, t('Undo saved rule', 'Regel rückgängig machen'), async () => {
       if ((await finish('undo')).state === 'undone') replace();
     });
-    replace(bleibCard(t('Saved to bleib', 'In bleib gespeichert'), cardPills(detail)));
+    replace(bleibCard(t('Saved. It’s yours now.', 'Gespeichert. Jetzt gehört es dir.'), cardPills(detail)));
   };
   const save = completeButton(t('Save Rule', 'Regel speichern'), t('Saved', 'Gespeichert'), approve);
   const footer = actions(skip, save);

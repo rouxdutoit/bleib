@@ -38,7 +38,7 @@ function releaseClipboard() {
 
 export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => void | Promise<void>, next = false) {
   const t = translate(view);
-  const title = t('Bring What Your AIs Know', 'Nimm mit, was deine KIs wissen');
+  const title = t('Bring Your Memories', 'Erinnerungen mitnehmen');
   let existing = readChecklist();
   if (existing?.active && next) {
     existing = returned(existing);
@@ -48,7 +48,7 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
     const rows = listRows();
     rows.classList.add('import-checklist');
     const output = alert();
-    const intro = element('p', t('Choose the AIs you want to bring into your bleib.', 'Wähle aus, was du in dein bleib mitnehmen möchtest.'));
+    const intro = element('p', t('Choose the AIs whose memories you want to bring.', 'Wähle die KIs aus, deren Erinnerungen du mitnehmen möchtest.'));
     const selection = new Map<Site, HTMLInputElement>();
     let checklist = existing ?? startChecklist([]);
     const finish = async () => {
@@ -87,8 +87,7 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
       if (existing) {
         const state = element('span', '', 'import-checklist-state done');
         if (count !== undefined) state.append(drawTick());
-        const detail = count !== undefined ? t(count === 1 ? '1 memory added' : `${count} memories added`,
-          count === 1 ? '1 Erinnerung hinzugefügt' : `${count} Erinnerungen hinzugefügt`)
+        const detail = count !== undefined ? t(`${count} in your bleib`, `${count} in deinem bleib`)
           : checklist.skipped.includes(site) ? t('Skipped', 'Übersprungen') : undefined;
         row.append(state, providerIcon(site), textPair(name, detail));
         if (count === undefined) {
@@ -122,7 +121,7 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
     const upcoming = pendingSite(checklist);
     if (existing) intro.textContent = upcoming
       ? `${existing.selected.indexOf(upcoming) + 1} ${t('of', 'von')} ${existing.selected.length}: ${providers[upcoming].name}`
-      : t('Your memories are in bleib.', 'Deine Erinnerungen sind in bleib.');
+      : t('Your memories are in your bleib.', 'Deine Erinnerungen sind in deinem bleib.');
     const primary = button(existing ? upcoming ? t('Continue', 'Weiter') : t('Done', 'Fertig') : t('Start', 'Starten'), async () => {
       if (!existing) checklist = startChecklist(sites.filter(site => selection.get(site)?.checked));
       const site = pendingSite(checklist);
@@ -189,7 +188,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       const text = event.clipboardData?.getData('text/plain');
       if (!event.isTrusted || event.target === reply || choices.hasChildNodes() || !text?.trim()) return;
       event.preventDefault();
-      void review(text).catch(() => { output.textContent = t('bleib couldn’t read that reply.', 'bleib konnte die Antwort nicht lesen.'); });
+      void review(text).catch(() => { output.textContent = t('bleib couldn’t read that answer. Copy the whole answer and try again.', 'bleib konnte die Antwort nicht lesen. Kopiere die ganze Antwort und versuch es noch einmal.'); });
     });
     let pasteAllowed = FIREFOX;
     if (!FIREFOX) void (async () => {
@@ -245,7 +244,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
     input.hidden = true;
     const checkAnswer = async () => {
       try { await review(reply.value); }
-      catch { output.textContent = t('bleib couldn’t read that reply.', 'bleib konnte die Antwort nicht lesen.'); }
+      catch { output.textContent = t('bleib couldn’t read that answer. Copy the whole answer and try again.', 'bleib konnte die Antwort nicht lesen. Kopiere die ganze Antwort und versuch es noch einmal.'); }
     };
     const check = button(t('Review Memories and Preferences', 'Erinnerungen und Vorlieben prüfen'), checkAnswer, true);
     reply.addEventListener('keydown', event => {
@@ -313,13 +312,13 @@ async function finishTour(view: OwnerView, imported: boolean) {
     next();
     return;
   }
-  dialog(view, t('Pin bleib so it’s one click away', 'Hefte bleib an, damit du es mit einem Klick öffnest'), shell => {
+  dialog(view, t('Pin bleib so it’s one click away', 'Pinne bleib an, damit es nur einen Klick entfernt ist'), shell => {
     const open = () => { localStorage.setItem(pinnedKey, 'yes'); shell.close(); next(); };
     const report = alert();
-    const done = completeButton(t('Done', 'Fertig'), t('Pinned', 'Angeheftet'), async () => {
+    const done = completeButton(t('Done', 'Fertig'), t('Pinned', 'Angepinnt'), async () => {
       const result = await chrome.action.getUserSettings().catch(() => undefined);
       if (!result?.isOnToolbar) {
-        report.textContent = t('Open Extensions and pin bleib.', 'Öffne „Erweiterungen“ und hefte bleib an.');
+        report.textContent = t('Open Extensions and pin bleib.', 'Öffne „Erweiterungen“ und pinne bleib an.');
         return;
       }
       localStorage.setItem(pinnedKey, 'yes');
@@ -331,7 +330,7 @@ async function finishTour(view: OwnerView, imported: boolean) {
     glyphs.append(ownerIcon('extension'), ownerIcon('push_pin'));
     const actionsNext = actions(button(t('Continue', 'Weiter'), open));
     actionsNext.hidden = true;
-    return [glyphs, element('p', t('Open Extensions in the toolbar and pin bleib.', 'Öffne „Erweiterungen“ in der Symbolleiste und hefte bleib an.')),
+    return [glyphs, element('p', t('Open Extensions in the toolbar and pin bleib.', 'Öffne „Erweiterungen“ in der Symbolleiste und pinne bleib an.')),
       actions(done, button(t('Not Now', 'Nicht jetzt'), open)), report, actionsNext];
   }, view.copy.close);
 }

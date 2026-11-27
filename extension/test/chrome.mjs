@@ -169,7 +169,7 @@ async function appCommand(owner, locale, id, prefix) {
     const sheet = owner.getByRole('dialog', { name, exact: true });
     assert.equal(await sheet.locator('[data-copy-command]').first().textContent(),
       `npx @bleib/wallet connect ${app} --browser chrome --extension-id ${id}`);
-    assert.equal(await sheet.getByText('Pilot', { exact: true }).count(), 1);
+    assert.equal(await sheet.getByText('Pilot', { exact: true }).count(), 0, 'the app sheet carries no Pilot badge');
     if (app !== 'claude-desktop') {
       const learning = sheet.getByRole('checkbox', { name: de ? 'Wiederholte Arbeitsregeln erkennen' : 'Notice repeated working rules' });
       assert.equal(await learning.isChecked(), false);

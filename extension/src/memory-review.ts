@@ -63,7 +63,7 @@ export async function reviewAssistance(view: OwnerView, root: HTMLElement) {
         view.banner(copy.saved, cardPills(affected));
         undo.focus();
       });
-    const dismiss = button(t('Not Now', 'Jetzt nicht'), async () => {
+    const dismiss = button(t('Not Now', 'Nicht jetzt'), async () => {
       const reply = await ownerCall({ action: 'dismiss-sharing-default', agent: offer.id, kind: offer.kind });
       if (view.report(reply, output)) await reviewAssistance(view, root);
     });

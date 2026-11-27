@@ -11,7 +11,6 @@ import { bleibCard, cardPills } from './ui/bleib-card';
 import { actions, button, element } from './ui/elements';
 import { alert, field, input, symbolPill } from './ui/forms';
 import { listRows, notification, providerIcon, rowContent, rowList, textPair } from './ui/layout';
-import { titleAccessory } from './ui/dialog';
 import type { VaultStatus } from './vault-onboarding';
 import { ruleOfferKey, workingRuleAsk, type RuleOffer } from './working-rule-ask';
 
@@ -35,7 +34,7 @@ export async function appRequestCard(language: 'en' | 'de') {
   const de = language === 'de';
   const output = alert();
   return notification(de ? `${item.agentName} fragt nach Erinnerungen.` : `${item.agentName} is asking for memories.`,
-    actions(button(de ? 'Ansehen' : 'Review', async () => {
+    actions(button(de ? 'Prüfen' : 'Review', async () => {
       if ((await send({ action: 'mcp-open', id: item.id })).state !== 'opened') {
         output.textContent = de ? 'Die Anfrage ist abgelaufen.' : 'This request has expired.';
       }
@@ -51,7 +50,7 @@ export function watchAppRequests(update: () => void) {
 
 export function appAskAction(view: OwnerView, vault?: VaultStatus) {
   let next: Pending | undefined;
-  const control = button(view.language === 'de' ? 'Anfrage' : 'Ask', async () => {
+  const control = button(view.language === 'de' ? 'Anfragen' : 'Requests', async () => {
     if (!next) return;
     const response = await ownerCall({ action: 'approvals', id: next.id });
     const item = (response.value as Page<Approval> | undefined)?.items[0];
@@ -89,7 +88,7 @@ export async function connectApps(view: OwnerView, paired: PairedApp[]) {
     for (const [name, status] of states) {
       const app = paired.find(item => item.mcp && item.name === name);
       status.textContent = app && values[name] === app.id ? view.copy.connected :
-        app ? (de ? 'Bereit für die App' : 'Waiting for the app') : '';
+        app ? (de ? 'Warte auf die App' : 'Waiting for the app') : '';
     }
   }
 
@@ -122,7 +121,7 @@ function connectApp(view: OwnerView, client: McpClient, name: string, paired?: P
   const browser = appConnectBrowser(FIREFOX, navigator);
   const command = appConnectCommand(client, browser, chrome.runtime.id);
   if (!command) return;
-  const sheet = dialog(view, name, modal => {
+  dialog(view, name, modal => {
     const code = input('', 'password', 80);
     code.required = true;
     code.autocomplete = 'off';
@@ -200,7 +199,6 @@ function connectApp(view: OwnerView, client: McpClient, name: string, paired?: P
       primary: confirm,
     };
   });
-  titleAccessory(sheet, symbolPill('Pilot'));
 }
 
 export function appApproval(view: OwnerView, item: Approval, vault?: VaultStatus) {
@@ -255,7 +253,7 @@ export function appApproval(view: OwnerView, item: Approval, vault?: VaultStatus
       body: [task, ...(working?.project ? [element('p', working.project, 'secondary')] : []),
         ...(question ? [question] : []), ...(working?.mode === 'remove' ? [] : [bleibCard(copy.shareDetails, cardPills(...pills))]),
         ...(proof ? proof.controls : canAlways ? [field(working ? (de ? 'Arbeitsregeln für diese App immer erlauben' :
-          'Always allow working rules for this app') : (de ? 'Diese Kategorien immer hinzufügen' : 'Always add these kinds'), choice)] : []),
+          'Always allow working rules for this app') : (de ? 'Diese Kategorien immer hinzufügen' : 'Always add these categories'), choice)] : []),
         ...(working && working.mode !== 'session' ? [] : [element('p', copy.providerMayKeep, 'secondary')]), output],
       cancel: deny, primary: allow,
     };

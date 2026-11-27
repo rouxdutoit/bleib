@@ -23,7 +23,7 @@ function projectFields(view: OwnerView, value?: RuleMeta['project']) {
     ['workspace', t('Workspace', 'Arbeitsbereich')]], value?.kind ?? 'folder');
   const address = input(value?.value ?? '', 'text', 350);
   const read = () => address.value.trim() ? { kind: kind.value as NonNullable<RuleFields['project']>['kind'], value: address.value.trim() } : undefined;
-  return { read, controls: [field(t('Project type', 'Projektart'), kind), field(t('Project (optional)', 'Projekt (freiwillig)'), address)] };
+  return { read, controls: [field(t('Project type', 'Projektart'), kind), field(t('Project (optional)', 'Projekt (optional)'), address)] };
 }
 
 export function editWorkingRule(view: OwnerView, entry: MemoryDetail | undefined, updated: (id?: string) => void | Promise<void>,
@@ -104,7 +104,7 @@ function ruleReview(view: OwnerView, plan: WorkingImportReview, host: HTMLElemen
     ownerCall({ action: 'working-rules-import', token: plan.token, selected: [...selected] }), output, result => {
     const { count, id, canUndo } = result.value as { count: number; id: string; canUndo: boolean };
     changed();
-    const summary = symbolPill(t(`${count} working rules`, `${count} Arbeitsregeln`));
+    const summary = symbolPill(t(count === 1 ? '1 working rule' : `${count} working rules`, count === 1 ? '1 Arbeitsregel' : `${count} Arbeitsregeln`));
     if (canUndo) pillRemove(summary, view.copy.undoImport, async () => {
       if (!view.report(await ownerCall({ action: 'undo-import', id }), output)) return;
       host.replaceChildren(notification(view.copy.importUndone), output);
@@ -166,7 +166,8 @@ export function importWorkingRulesView(view: OwnerView, supplied?: File | Workin
       const inspect = button(t('Review Rules', 'Regeln prüfen'), async () => {
         const chosen = file.file ?? supplied;
         if (!chosen || !isRuleFile(chosen.name) || chosen.size > ruleFileLimit) {
-          output.textContent = t('Choose a supported rules file up to 24 KiB.', 'Wähle eine passende Regeldatei bis 24 KiB.');
+          output.textContent = chosen && isRuleFile(chosen.name) ? t('Choose a smaller rules file.', 'Wähle eine kleinere Regeldatei.')
+            : t('Choose a supported rules file up to 24 KiB.', 'Wähle eine passende Regeldatei bis 24 KiB.');
           return;
         }
         inspect.disabled = true;

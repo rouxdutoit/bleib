@@ -40,7 +40,7 @@ export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: st
     const result = await ownerCall({ action: 'receipts', id, offset: 0 });
     if (!stage.isConnected || !view.report(result)) return;
     const receipt = (result.value as Page<ActivityReceipt>).items[0];
-    if (back) stage.append(actions(button(view.language === 'de' ? 'Alle Aktivitäten' : 'All activity', back)));
+    if (back) stage.append(actions(button(view.language === 'de' ? 'Alles' : 'All Activity', back)));
     if (receipt) stage.append(receiptCard(view, receipt));
     return;
   }

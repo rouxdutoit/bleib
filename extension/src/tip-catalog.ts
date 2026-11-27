@@ -71,8 +71,8 @@ export function tipContents(language: Language, actions: Actions = {}, options: 
       action: action('passkey-domain', t('Move Passkey', 'Passkey verschieben')) },
     protect: { title: t('Protect your bleib', 'Dein bleib schützen'),
       message: options.passphrase
-        ? t('The recovery kit gets you back in if you forget your passphrase.', 'Mit dem Paket kommst du wieder rein, falls du deine Passphrase vergisst.')
-        : t('The recovery kit gets you back in if you lose your passkey.', 'Mit dem Paket kommst du wieder rein, falls du deinen Passkey verlierst.'),
+        ? t('The recovery kit gets you back in if you forget your passphrase.', 'Mit dem Wiederherstellungspaket kommst du wieder rein, falls du deine Passphrase vergisst.')
+        : t('The recovery kit gets you back in if you lose your passkey.', 'Mit dem Wiederherstellungspaket kommst du wieder rein, falls du deinen Passkey verlierst.'),
       action: action('protect', t('Set Up Protection', 'Schutz einrichten')) },
     answers: { title: t('How do you like answers?', 'Wie magst du Antworten?'),
       message: t('Tell bleib once, and every AI gets it right.', 'Sag es bleib einmal, und jede KI macht es richtig.'),

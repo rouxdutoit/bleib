@@ -57,7 +57,7 @@ export function removeMemory(view: OwnerView, entry: Entry, update: Updated) {
         await update(entry.id);
         view.banner(copy.restored);
       });
-      view.banner(words(language, 'Gone from your bleib.', 'Aus deinem bleib gelöscht.'), cardPills(memory));
+      view.banner(copy.gone, cardPills(memory));
       undo.focus();
     });
     erase.classList.add('destructive');

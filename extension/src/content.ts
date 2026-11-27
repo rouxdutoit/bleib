@@ -329,7 +329,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       tells.show(saved);
     } else if (result.state === 'confirm_save' && result.ticket) {
       confirmSave(editor, original, note, result.ticket, result.kind, at);
-    } else if (['locked', 'backup_required', 'storage_lost', 'storage_full'].includes(result.state)) {
+    } else if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) {
       lastCapture = '';
       walletUnavailable(result.state, () => saveFact(editor, draft(editor).trim(), at));
     }
@@ -417,7 +417,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     }
     if (result.state === 'suggested' && result.ticket && result.pills?.length) {
       await offerChoice(route.site, editor, original, at, recipient, result);
-    } else if (['locked', 'backup_required', 'storage_lost', 'storage_full'].includes(result.state)) {
+    } else if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) {
       if (attempted === original) attempted = '';
       walletUnavailable(result.state, () => quietFill(editor, draft(editor), at));
     }
@@ -487,9 +487,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (filled) controls.replaceChildren();
       return;
     }
-    const firstMessage = result.first ? language === 'de'
-      ? `${providers[site].name} weiß jetzt genau genug.`
-      : `${providers[site].name} knows just enough. Nothing more.` : undefined;
+    const firstMessage = result.first ? copy.firstAdded(providers[site].name) : undefined;
     const offer = shareCard(pills, Boolean(result.first), providers[site].name, stableAccount(recipient) && !filled,
       async (include, mode) => {
       const outcome = await release(include, mode);
@@ -619,10 +617,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       button: t('View Receipt', 'Beleg ansehen'),
       title: t('Added for ' + provider, 'Für ' + provider + ' hinzugefügt'),
       loading: t('Opening receipt…', 'Beleg wird geöffnet …'),
-      unavailable: t('Open Activity to see this receipt.', 'Öffne deine Aktivitäten, um den Beleg zu sehen.'),
+      unavailable: t('Open Activity to see this receipt.', 'Öffne „Aktivität“, um den Beleg zu sehen.'),
       state: t('Added to your draft', 'In deinen Entwurf eingefügt'),
       exact: t('What Was Added', 'Was hinzugefügt wurde'),
-      activity: t('Open Activity', 'Aktivitäten öffnen'),
+      activity: t('Open Activity', '„Aktivität“ öffnen'),
     }, async () => {
       const result = await request('receipt-meta', { id });
       if (result.state !== 'ready') return;
