@@ -1,0 +1,135 @@
+// Measures bleib's controls in a rendered page (founder item 17): one control
+// height and one centre line per row, symmetric padding, and text and symbols
+// centred to ±0.5 px. Runs inside the page; returns a list of problems.
+export function geometryIssues(root = document) {
+  const tolerance = 0.5;
+  const issues = [];
+  const scopes = [root, ...[...root.querySelectorAll('*')].map(node => node.shadowRoot).filter(Boolean)];
+  const all = selector => scopes.flatMap(scope => [...scope.querySelectorAll(selector)]);
+  const live = node => node.getClientRects().length > 0 && getComputedStyle(node).display !== 'contents' &&
+    node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !node.closest('[hidden], [inert], .chat-ask-label-hidden');
+  const name = node => (node.getAttribute('aria-label') || node.textContent || node.className || node.tagName).trim().slice(0, 40);
+  const box = node => node.getBoundingClientRect();
+  const px = value => parseFloat(value) || 0;
+  const contentBox = node => {
+    const rect = box(node);
+    const style = getComputedStyle(node);
+    return {
+      left: rect.left + px(style.borderLeftWidth) + px(style.paddingLeft),
+      right: rect.right - px(style.borderRightWidth) - px(style.paddingRight),
+      top: rect.top + px(style.borderTopWidth) + px(style.paddingTop),
+      bottom: rect.bottom - px(style.borderBottomWidth) - px(style.paddingBottom),
+    };
+  };
+  const textBox = node => {
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, {
+      acceptNode: text => text.textContent.trim() && live(text.parentElement) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT,
+    });
+    const range = document.createRange();
+    let rect;
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      range.selectNodeContents(text);
+      const next = range.getBoundingClientRect();
+      rect = rect ? { left: Math.min(rect.left, next.left), right: Math.max(rect.right, next.right),
+        top: Math.min(rect.top, next.top), bottom: Math.max(rect.bottom, next.bottom) } : next;
+    }
+    return rect;
+  };
+  const centre = (a, b) => (a + b) / 2;
+
+  // Controls: symmetric padding, label or symbol centred in the control.
+  const controls = all('button, .action, .pill, .chip, .menu-trigger, .segmented .filter-pill span, .nav-item').filter(live)
+    .filter(node => !node.matches('.owner-cell, .memory-choice, .menu-item, .category-pill, .pill-remove, .composer-send, .split-back'));
+  for (const control of controls) {
+    const style = getComputedStyle(control);
+    // Pills and pop-ups balance their ink optically, which the inset checks below measure instead.
+    if (Math.abs(px(style.paddingLeft) - px(style.paddingRight)) > tolerance && !control.matches('.pill, .chip, .menu-trigger'))
+      issues.push(`${name(control)}: padding ${style.paddingLeft} / ${style.paddingRight} is not symmetric`);
+    if (Math.abs(px(style.paddingTop) - px(style.paddingBottom)) > tolerance)
+      issues.push(`${name(control)}: block padding ${style.paddingTop} / ${style.paddingBottom} is not symmetric`);
+    const inner = contentBox(control);
+    const text = textBox(control);
+    const glyphs = [...control.querySelectorAll('svg')].filter(live);
+    if (text && text.bottom - text.top <= inner.bottom - inner.top + tolerance &&
+        Math.abs(centre(text.top, text.bottom) - centre(inner.top, inner.bottom)) > tolerance)
+      issues.push(`${name(control)}: label is ${(centre(text.top, text.bottom) - centre(inner.top, inner.bottom)).toFixed(2)} px off the vertical centre`);
+    if (!text && glyphs.length === 1) {
+      const glyph = box(glyphs[0]);
+      const outer = box(control);
+      const dx = centre(glyph.left, glyph.right) - centre(outer.left, outer.right);
+      const dy = centre(glyph.top, glyph.bottom) - centre(outer.top, outer.bottom);
+      if (Math.abs(dx) > tolerance || Math.abs(dy) > tolerance) issues.push(`${name(control)}: symbol is ${dx.toFixed(2)}, ${dy.toFixed(2)} px off centre`);
+    }
+    if (text && glyphs.length === 1) {
+      // Measure the drawn shape, not the symbol's padded viewBox.
+      const glyph = box(glyphs[0].querySelector('path, polyline') ?? glyphs[0]);
+      const outer = box(control);
+      // A symbol beside a label sits on the label's centre line.
+      const dy = centre(glyph.top, glyph.bottom) - centre(text.top, text.bottom);
+      if (Math.abs(dy) > 1) issues.push(`${name(control)}: symbol is ${dy.toFixed(2)} px off the label's centre line`);
+      // A pop-up's chevron sits as far from the trailing edge as the label from the leading edge.
+      if (control.matches('.menu-trigger') && glyph.left > text.right) {
+        const lead = text.left - outer.left;
+        const trail = outer.right - glyph.right;
+        if (Math.abs(lead - trail) > 1.5) issues.push(`${name(control)}: label inset ${lead.toFixed(1)} px against chevron inset ${trail.toFixed(1)} px`);
+      }
+    }
+    if (text && !glyphs.length && style.justifyContent === 'center' && text.right - text.left < inner.right - inner.left - 1) {
+      const dx = centre(text.left, text.right) - centre(inner.left, inner.right);
+      if (Math.abs(dx) > tolerance) issues.push(`${name(control)}: label is ${dx.toFixed(2)} px off the horizontal centre`);
+    }
+  }
+
+  // Rows and toolbars: controls side by side share one height, one centre line and one type size.
+  const rows = all('.owner-toolbar, .memory-column-toolbar, .receipt-filters, .actions, .setup-actions, .sheet-actions, .alert-actions, .chat-ask, .row-accessory, .owner-cell')
+    .filter(live);
+  const rowControl = ':scope > :is(button, .action, .menu-anchor > .menu-trigger, .segmented, .search-field > input, input[type=search]), :scope > .menu-anchor > .menu-trigger, :scope > .search-field > input, :scope > .activity-switchers > :is(.menu-anchor > .menu-trigger, .search-field > input)';
+  for (const row of rows) {
+    const members = [...row.querySelectorAll(rowControl)].filter(live)
+      .filter(node => !node.matches('.chat-ask-dismiss, .tip-dismiss, .detail-back, .quiet-action, .plain:not(.menu-trigger)'));
+    if (members.length < 2) continue;
+    const sized = members.map(node => ({ node, rect: box(node), font: getComputedStyle(node).fontSize }));
+    const lines = [];
+    for (const item of sized) {
+      const line = lines.find(group => Math.abs(centre(group[0].rect.top, group[0].rect.bottom) - centre(item.rect.top, item.rect.bottom)) < item.rect.height / 2);
+      if (line) line.push(item); else lines.push([item]);
+    }
+    for (const line of lines.filter(group => group.length > 1)) {
+      const [first] = line;
+      for (const item of line.slice(1)) {
+        if (Math.abs(item.rect.height - first.rect.height) > tolerance)
+          issues.push(`${name(row)}: ${name(item.node)} is ${item.rect.height} px tall beside ${name(first.node)} at ${first.rect.height} px`);
+        else if (Math.abs(centre(item.rect.top, item.rect.bottom) - centre(first.rect.top, first.rect.bottom)) > tolerance)
+          issues.push(`${name(row)}: ${name(item.node)} is off the row's centre line`);
+        if (item.font !== first.font && !item.node.matches('input'))
+          issues.push(`${name(row)}: ${name(item.node)} uses ${item.font} beside ${first.font}`);
+      }
+    }
+  }
+
+  // Menus: items share one height and their highlight is concentric with the menu.
+  for (const menu of all('.menu-items').filter(live)) {
+    const items = [...menu.querySelectorAll(':scope > .menu-item')].filter(live);
+    const heights = new Set(items.map(item => Math.round(box(item).height * 2) / 2));
+    if (heights.size > 1) issues.push(`${name(menu)}: menu items have heights ${[...heights].join(', ')}`);
+    const outer = px(getComputedStyle(menu).borderTopLeftRadius);
+    const inset = px(getComputedStyle(menu).paddingTop);
+    for (const item of items) {
+      if (Math.abs(px(getComputedStyle(item).borderTopLeftRadius) - (outer - inset)) > tolerance)
+        issues.push(`${name(item)}: highlight radius is not concentric with the menu`);
+      const label = item.querySelector('.menu-label');
+      const text = label && textBox(label);
+      const inner = box(item);
+      if (text && Math.abs(centre(text.top, text.bottom) - centre(inner.top, inner.bottom)) > tolerance)
+        issues.push(`${name(item)}: menu label is off centre`);
+    }
+  }
+
+  // Focus rings are for the keyboard: nothing shows one before a key is pressed.
+  for (const node of all(':focus-visible:not(input, textarea, [contenteditable])')) {
+    const style = getComputedStyle(node);
+    if (style.outlineStyle !== 'none' && px(style.outlineWidth) > 0 && !window.bleibKeyboardUsed)
+      issues.push(`${name(node)}: shows a focus ring without keyboard use`);
+  }
+  return issues;
+}

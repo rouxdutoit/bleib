@@ -447,5 +447,8 @@ await checkWebRPEvaluation(resolve(dir, 'dist/chrome'), output);
 await checkNativeSitePrompts(resolve(dir, 'dist/chrome'), output, waitFor, process.env.BLEIB_NATIVE_PERMISSION_DRIVER);
 if (process.env.BLEIB_CHROME_PERMISSIONS_ONLY === '1') process.exit(0);
 
+// Measured spacing and centring of every key row, toolbar, menu, button and pill, light and dark.
+execFileSync(process.execPath, ['test/chrome-geometry.mjs'], { cwd: dir, stdio: 'inherit',
+  env: { ...process.env, BLEIB_SKIP_BUILD: '1', BLEIB_ARTIFACTS: resolve(output, 'geometry') } });
 execFileSync(process.execPath, ['test/import-tour.mjs'], { cwd: dir, stdio: 'inherit',
   env: { ...process.env, BLEIB_REAL_CHROME: '1', BLEIB_ARTIFACTS: output } });

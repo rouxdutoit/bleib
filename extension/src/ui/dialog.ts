@@ -11,7 +11,7 @@ export function requestDialogClose(shell: HTMLDialogElement) {
 
 function labelledDialog(title: string, appearance = '') {
   const shell = element('dialog', '', appearance);
-  const heading = element('h2', title);
+  const heading = element('h2', title, 'sheet-title');
   heading.id = `dialog-title-${crypto.randomUUID()}`;
   shell.setAttribute('aria-labelledby', heading.id);
   return { shell, heading };

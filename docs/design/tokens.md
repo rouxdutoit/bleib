@@ -24,7 +24,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--type-section-label` | `var(--weight-semibold) .75rem/1.25 var(--font-ui)` |
 | `--type-site-body` | `var(--weight-regular) 17px/22px var(--font-ui)` |
 | `--type-site-foot` | `var(--weight-regular) 13px/18px var(--font-ui)` |
-| `--type-button` | `var(--weight-medium) .9375rem/1.5 var(--font-ui)` |
+| `--type-button` | `var(--weight-medium) .9375rem/1.4 var(--font-ui)` |
+| `--type-control` | `var(--weight-medium) .8125rem/1.230769 var(--font-ui)` |
 | `--track-large-title` | `.008em` |
 | `--track-title` | `-.012em` |
 | `--track-title-2` | `-.026em` |
@@ -39,6 +40,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--track-site-body` | `-.025em` |
 | `--track-site-foot` | `-.006em` |
 | `--track-button` | `-.01em` |
+| `--track-control` | `var(--track-body)` |
 | `--space-1` | `.25rem` |
 | `--space-2` | `.5rem` |
 | `--space-3` | `.75rem` |
@@ -52,6 +54,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--target` | `2rem` |
 | `--target-large` | `2.75rem` |
 | `--target-accessory` | `1.5rem` |
+| `--control-height` | `var(--target)` |
+| `--control-inline-inset` | `var(--space-3)` |
 | `--radius-control` | `.5rem` |
 | `--radius-group` | `.75rem` |
 | `--radius-panel` | `1rem` |
@@ -83,20 +87,20 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--window-gutter` | `var(--space-8)` |
 | `--z-toolbar` | `2` |
 | `--memory-list-width` | `22rem` |
-| `--memory-row-height` | `var(--button-height)` |
-| `--memory-search-height` | `2.25rem` |
+| `--memory-row-height` | `var(--row-height-single)` |
+| `--memory-search-height` | `var(--control-height)` |
 | `--memory-detail-width` | `42rem` |
 | `--owner-pane-width` | `calc(var(--memory-list-width) + var(--memory-detail-width))` |
 | `--split-compact` | `0`, `1` |
 | `--search-glyph` | `var(--owner-glyph)` |
-| `--form-popup-height` | `var(--target)` |
+| `--form-popup-height` | `var(--control-height)` |
 | `--form-popup-inset` | `var(--space-2)` |
 | `--checkbox-glyph` | `var(--space-4)` |
 | `--memory-pill-gap` | `.3125rem` |
 | `--memory-pill-inline-end` | `.625rem` |
 | `--memory-pill-icon` | `var(--button-icon-size)` |
 | `--memory-nudge-gap` | `var(--space-2)` |
-| `--memory-toolbar-icon-target` | `var(--button-height)` |
+| `--memory-toolbar-icon-target` | `var(--control-height)` |
 | `--owner-glyph` | `1.125rem` |
 | `--row-inset` | `var(--space-4)` |
 | `--row-gap` | `var(--space-3)` |
@@ -131,6 +135,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--switch-pad` | `2px` |
 | `--switch-travel` | `calc(var(--switch-width) - var(--switch-thumb) - 2 * var(--switch-pad))` |
 | `--switch-checked-fill` | `var(--ok)` |
+| `--switch-edge` | `rgb(0 0 0 / .12)`, `rgb(255 255 255 / .16)` |
 | `--switch-knob-color` | `#fff` |
 | `--switch-shadow` | `0 3px 8px rgb(0 0 0 / .15), 0 1px 1px rgb(0 0 0 / .16)` |
 | `--switch-time` | `700ms` |
@@ -169,7 +174,6 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--chat-ask-height` | `var(--space-10)` |
 | `--chat-ask-button-height` | `calc(var(--space-6) + var(--space-1))` |
 | `--chat-ask-mark` | `var(--space-4)` |
-| `--chat-ask-fill` | `var(--cell)` |
 | `--chat-ask-radius` | `var(--radius-group)` |
 | `--chat-ask-inset` | `var(--space-1)` |
 | `--chat-ask-gap` | `var(--space-1)` |
@@ -177,6 +181,10 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--chat-tell-inset` | `var(--space-3)` |
 | `--tell-fill` | `var(--bleib)` |
 | `--tell-ink` | `var(--brand-ink)` |
+| `--notice-secondary` | `rgb(0 0 0 / .62)` |
+| `--notice-pill` | `rgb(255 255 255 / .55)` |
+| `--notice-pill-edge` | `rgb(0 0 0 / .08)` |
+| `--notice-control` | `rgb(0 0 0 / .08)` |
 | `--tip-glyph` | `var(--space-4)` |
 | `--typeahead-time` | `500ms` |
 | `--progress-diameter` | `var(--space-4)` |
@@ -190,6 +198,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--anchor-inline` | `auto` |
 | `--preserved-height` | `0` |
 | `--chevron-size` | `.45rem` |
+| `--chevron-optical-inset` | `calc(var(--button-icon-size) / 4)` |
 | `--dimmed-opacity` | `.64` |
 | `--button-radius` | `var(--capsule)` |
 | `--button-height` | `var(--target-large)` |
@@ -200,8 +209,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--button-icon-stroke` | `2px` |
 | `--button-font-features` | `"ss01", "cv11"` |
 | `--button-icon-align` | `calc(.5ex + .04em - var(--button-icon-size) / 2)`, `calc((1cap + 1ex) / 4 - var(--button-icon-size) / 2)` |
-| `--button-plain-hover` | `color-mix(in srgb, var(--ink) 7%, transparent)` |
-| `--button-primary-hover` | `color-mix(in srgb, var(--btn) 84%, white)` |
+| `--button-plain-hover` | `color-mix(in srgb, var(--ink) 7%, transparent)`, `var(--notice-control)` |
+| `--button-primary-hover` | `color-mix(in srgb, var(--btn) 84%, white)`, `color-mix(in srgb, var(--tell-ink) 84%, white)` |
 | `--button-secondary-hover` | `color-mix(in srgb, var(--btn2), var(--btn2-ink) 7%)` |
 | `--button-colour-time` | `200ms` |
 | `--button-opacity-time` | `100ms` |
@@ -217,27 +226,27 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--page` | `#f6e79a`, `#0a0a0a` |
 | `--tray` | `#efdc7e`, `#121212` |
 | `--card` | `#ffffff`, `#181818` |
-| `--cell` | `#ffffff`, `#1c1c1e` |
-| `--ink` | `#0a0a0a`, `#f5f1e6` |
+| `--cell` | `#ffffff`, `#1c1c1e`, `var(--notice-pill)` |
+| `--ink` | `#0a0a0a`, `#f5f1e6`, `var(--tell-ink)` |
 | `--ink-rgb` | `10 10 10`, `245 241 230` |
 | `--muted` | `rgb(var(--ink-rgb) / 0.68)` |
 | `--on-card-muted` | `rgb(10 10 10 / 0.6)`, `rgb(245 241 230 / 0.66)` |
 | `--label` | `#000000`, `#ffffff` |
-| `--label-2` | `rgb(60 60 67 / 0.6)`, `rgb(235 235 245 / 0.6)` |
+| `--label-2` | `rgb(60 60 67 / 0.6)`, `rgb(235 235 245 / 0.6)`, `var(--notice-secondary)` |
 | `--hairline` | `rgb(60 60 67 / 0.16)`, `rgb(84 84 88 / 0.45)` |
 | `--fill-rgb` | `118 118 128` |
 | `--fill-weight` | `12%`, `24%` |
 | `--fill` | `rgb(var(--fill-rgb) / var(--fill-weight))` |
-| `--bleib-card-fill` | `color-mix(in srgb, var(--cell), rgb(var(--fill-rgb)) var(--fill-weight))` |
-| `--bleib-card-secondary` | `color-mix(in srgb, var(--label-2), var(--label) 27%)`, `var(--label-2)` |
+| `--bleib-card-fill` | `var(--tell-fill)` |
+| `--bleib-card-secondary` | `var(--notice-secondary)` |
 | `--ok` | `#34c759`, `#30d158` |
-| `--btn` | `#0a0a0a`, `#f6e79a` |
+| `--btn` | `#0a0a0a`, `#f6e79a`, `var(--tell-ink)` |
 | `--btn-ink` | `#ffffff`, `#0a0a0a` |
-| `--btn2` | `rgb(255 255 255 / .72)`, `rgb(255 255 255 / .12)`, `var(--cell)` |
+| `--btn2` | `rgb(0 0 0 / .06)`, `rgb(255 255 255 / .12)`, `var(--cell)` |
 | `--btn2-ink` | `#0a0a0a`, `#f5f1e6` |
 | `--selection-fill` | `var(--bleib)` |
 | `--selection-ink` | `var(--brand-ink)` |
-| `--focus` | `#0a0a0a`, `#f6e79a` |
+| `--focus` | `#0a0a0a`, `#f6e79a`, `var(--tell-ink)` |
 | `--health` | `#ff2d55`, `#ff375f` |
 | `--bleib` | `#f6e79a` |
 | `--brand-ink` | `#0a0a0a` |

@@ -1,4 +1,4 @@
-import { materialSymbol, sidebarGlyph, type SymbolName } from './icons';
+import { drawTick, materialSymbol, sidebarGlyph, type SymbolName } from './icons';
 import { bleibCard } from './bleib-card';
 import { button, element } from './elements';
 
@@ -155,4 +155,12 @@ export function notification(title: string, ...children: HTMLElement[]) {
 
 export function completionNotice(title: string, detail: string) {
   return notification(title, ...(detail ? [element('p', detail, 'secondary')] : []));
+}
+
+// A founder success moment (decision 4): a drawn yellow tick, one short headline and one line.
+export function successMoment(title: string, line?: string) {
+  const root = element('div', '', 'success-moment done');
+  root.setAttribute('role', 'status');
+  root.append(drawTick(), element('h3', title), ...(line ? [element('p', line, 'secondary')] : []));
+  return root;
 }

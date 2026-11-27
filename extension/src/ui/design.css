@@ -28,7 +28,10 @@
   --type-section-label: var(--weight-semibold) .75rem/1.25 var(--font-ui);
   --type-site-body: var(--weight-regular) 17px/22px var(--font-ui);
   --type-site-foot: var(--weight-regular) 13px/18px var(--font-ui);
-  --type-button: var(--weight-medium) .9375rem/1.5 var(--font-ui);
+  /* 15/21 keeps the half-leading whole, so labels centre exactly in the 44 px capsule. */
+  --type-button: var(--weight-medium) .9375rem/1.4 var(--font-ui);
+  /* One control size for rows, toolbars, pop-ups and segmented controls (macOS regular, 13 pt). */
+  --type-control: var(--weight-medium) .8125rem/1.230769 var(--font-ui);
   --track-large-title: .008em;
   --track-title: -.012em;
   --track-title-2: -.026em;
@@ -43,6 +46,7 @@
   --track-site-body: -.025em;
   --track-site-foot: -.006em;
   --track-button: -.01em;
+  --track-control: var(--track-body);
   /* Space and geometry */
   --space-1: .25rem;
   --space-2: .5rem;
@@ -57,6 +61,8 @@
   --target: 2rem;
   --target-large: 2.75rem;
   --target-accessory: 1.5rem;
+  --control-height: var(--target);
+  --control-inline-inset: var(--space-3);
   --radius-control: .5rem;
   --radius-group: .75rem;
   --radius-panel: 1rem;
@@ -88,20 +94,20 @@
   --window-gutter: var(--space-8);
   --z-toolbar: 2;
   --memory-list-width: 22rem;
-  --memory-row-height: var(--button-height);
-  --memory-search-height: 2.25rem;
+  --memory-row-height: var(--row-height-single);
+  --memory-search-height: var(--control-height);
   --memory-detail-width: 42rem;
   --owner-pane-width: calc(var(--memory-list-width) + var(--memory-detail-width));
   --split-compact: 0;
   --search-glyph: var(--owner-glyph);
-  --form-popup-height: var(--target);
+  --form-popup-height: var(--control-height);
   --form-popup-inset: var(--space-2);
   --checkbox-glyph: var(--space-4);
   --memory-pill-gap: .3125rem;
   --memory-pill-inline-end: .625rem;
   --memory-pill-icon: var(--button-icon-size);
   --memory-nudge-gap: var(--space-2);
-  --memory-toolbar-icon-target: var(--button-height);
+  --memory-toolbar-icon-target: var(--control-height);
   --owner-glyph: 1.125rem;
   --row-inset: var(--space-4);
   --row-gap: var(--space-3);
@@ -137,6 +143,7 @@
   --switch-pad: 2px;
   --switch-travel: calc(var(--switch-width) - var(--switch-thumb) - 2 * var(--switch-pad));
   --switch-checked-fill: var(--ok);
+  --switch-edge: rgb(0 0 0 / .12);
   --switch-knob-color: #fff;
   --switch-shadow: 0 3px 8px rgb(0 0 0 / .15), 0 1px 1px rgb(0 0 0 / .16);
   --switch-time: 700ms;
@@ -178,7 +185,6 @@
   --chat-ask-height: var(--space-10);
   --chat-ask-button-height: calc(var(--space-6) + var(--space-1));
   --chat-ask-mark: var(--space-4);
-  --chat-ask-fill: var(--cell);
   --chat-ask-radius: var(--radius-group);
   --chat-ask-inset: var(--space-1);
   --chat-ask-gap: var(--space-1);
@@ -186,6 +192,11 @@
   --chat-tell-inset: var(--space-3);
   --tell-fill: var(--bleib);
   --tell-ink: var(--brand-ink);
+  /* Every notification, ask and tip is bleib yellow with black ink in both themes (founder item 20). */
+  --notice-secondary: rgb(0 0 0 / .62);
+  --notice-pill: rgb(255 255 255 / .55);
+  --notice-pill-edge: rgb(0 0 0 / .08);
+  --notice-control: rgb(0 0 0 / .08);
   --tip-glyph: var(--space-4);
   --typeahead-time: 500ms;
   --progress-diameter: var(--space-4);
@@ -199,6 +210,7 @@
   --anchor-inline: auto;
   --preserved-height: 0;
   --chevron-size: .45rem;
+  --chevron-optical-inset: calc(var(--button-icon-size) / 4);
   --dimmed-opacity: .64;
   /* Approved .btn, .btn-primary and .btn-secondary in site/src/styles/global.css. */
   --button-radius: var(--capsule);
@@ -240,12 +252,12 @@
   --fill-rgb: 118 118 128;
   --fill-weight: 12%;
   --fill: rgb(var(--fill-rgb) / var(--fill-weight));
-  --bleib-card-fill: color-mix(in srgb, var(--cell), rgb(var(--fill-rgb)) var(--fill-weight));
-  --bleib-card-secondary: color-mix(in srgb, var(--label-2), var(--label) 27%);
+  --bleib-card-fill: var(--tell-fill);
+  --bleib-card-secondary: var(--notice-secondary);
   --ok: #34c759;
   --btn: #0a0a0a;
   --btn-ink: #ffffff;
-  --btn2: rgb(255 255 255 / .72);
+  --btn2: rgb(0 0 0 / .06);
   --btn2-ink: #0a0a0a;
   --selection-fill: var(--bleib);
   --selection-ink: var(--brand-ink);
@@ -290,8 +302,8 @@
     --label-2: rgb(235 235 245 / 0.6);
     --hairline: rgb(84 84 88 / 0.45);
     --fill-weight: 24%;
-    --bleib-card-secondary: var(--label-2);
     --ok: #30d158;
+    --switch-edge: rgb(255 255 255 / .16);
     --chat-window-shadow: none;
     --btn: #f6e79a;
     --btn-ink: #0a0a0a;
@@ -366,24 +378,32 @@ button, .action {
   align-items: center;
   justify-content: center;
   gap: var(--button-gap);
-  min-block-size: var(--button-height);
+  min-block-size: var(--control-height);
   min-inline-size: var(--target-accessory);
   max-inline-size: 100%;
   border: 0;
-  padding: var(--button-block-inset) var(--button-inline-inset);
+  padding: 0 var(--control-inline-inset);
   border-radius: var(--button-radius);
   color: var(--btn2-ink);
   background: var(--btn2);
   backdrop-filter: var(--button-material);
-  font: var(--type-button);
+  font: var(--type-control);
   font-feature-settings: var(--button-font-features);
-  letter-spacing: var(--track-button);
+  letter-spacing: var(--track-control);
   text-align: center;
   text-decoration: none;
   cursor: pointer;
   transition: background-color var(--button-colour-time) var(--ease), opacity var(--button-opacity-time) var(--ease);
 }
 .primary { color: var(--btn-ink); background: var(--btn); backdrop-filter: none; }
+/* Footers carry the site's 44 px capsule; every button in one footer shares that size. */
+:is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions, .empty-state) > :is(button, .action),
+:is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions) > .menu-anchor > .menu-trigger {
+  min-block-size: var(--button-height);
+  padding: var(--button-block-inset) var(--button-inline-inset);
+  font: var(--type-button);
+  letter-spacing: var(--track-button);
+}
 .primary.soft-disabled:disabled { color: var(--muted); background: var(--fill); opacity: 1; }
 .plain { color: var(--ink); background: transparent; backdrop-filter: none; }
 a:not(.action, .primary) { color: var(--ink); }
@@ -493,23 +513,26 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
   inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3)));
   max-block-size: calc(100dvh - 2 * var(--chat-tell-inset));
 }
-:is(.chat-tells > .bleib-card, .chat-receipt-tell > .bleib-card, .tour-card) {
+:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) {
+  --ink: var(--tell-ink); --label: var(--tell-ink); --brand-color: var(--tell-ink);
+  --label-2: var(--notice-secondary); --muted: var(--notice-secondary); --on-card-muted: var(--notice-secondary);
+  --cell: var(--notice-pill); --fill: var(--notice-pill); --line: var(--notice-pill-edge); --hairline: var(--notice-pill-edge);
+  --btn: var(--tell-ink); --btn-ink: var(--tell-fill); --btn2: var(--notice-control); --btn2-ink: var(--tell-ink);
+  --button-plain-hover: var(--notice-control); --button-secondary-hover: color-mix(in srgb, var(--notice-control), var(--tell-ink) 6%);
+  --button-primary-hover: color-mix(in srgb, var(--tell-ink) 84%, white);
+  --focus: var(--tell-ink); --selection-fill: var(--tell-ink); --selection-ink: var(--tell-fill);
   background: var(--tell-fill); color: var(--tell-ink);
 }
-:is(.chat-tells, .chat-receipt-tell, .tour-card) :is(.chat-title-text, .secondary, .plain) { color: var(--tell-ink); }
-.chat-tells > .bleib-card .bleib-card-pills { flex-wrap: nowrap; overflow-x: auto; }
-.chat-tells > .bleib-card .bleib-card-pills > li { flex: none; }
-:is(.chat-tells > .bleib-card, .chat-receipt-tell > .bleib-card, .tour-card.bleib-card) .bleib-card-pills .pill {
-  background: var(--tell-ink); color: var(--tell-fill);
-}
-:is(.chat-tells > .bleib-card, .chat-receipt-tell > .bleib-card, .tour-card.bleib-card) .pill :is(.symbol, .pill-remove) { color: inherit; }
-:is(.chat-tells > .bleib-card, .chat-receipt-tell > .bleib-card, .tour-card.bleib-card) .pill > .pill-remove { background: transparent; }
+:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .pill { box-shadow: inset 0 0 0 var(--rule) var(--notice-pill-edge); }
 .surface:has(> .tour-card) { z-index: var(--z-provider); }
 .guidance-tip {
   display: grid; grid-template-columns: var(--tip-glyph) minmax(0, 1fr) auto;
-  align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-group); background: var(--fill); color: var(--ink);
+  align-items: center; gap: 0 var(--space-2); padding: var(--space-2) var(--space-2) var(--space-3) var(--space-3);
+  border-radius: var(--radius-group);
 }
+.tip-popover { inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3))); padding: 0; border: 0; background: transparent; box-shadow: none; backdrop-filter: none; }
+.tip-popover > .guidance-tip { box-shadow: var(--shadow); }
+.memory-list-header > .library-tip { padding-inline: var(--space-3); }
 .guidance-tip { --symbol-size: var(--tip-glyph); }
 .guidance-tip > .symbol { color: var(--ink); }
 .guidance-tip > h2 { font: var(--type-body); font-weight: var(--weight-semibold); letter-spacing: var(--track-body); }
@@ -518,6 +541,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .tip-dismiss { padding: 0; min-block-size: var(--target-accessory); }
 .tour-card .tip-dismiss { margin-inline-start: auto; flex: none; }
 .chat-tells > .bleib-card, .tour-card { animation: chat-tell-enter var(--fade) var(--ease); }
+.chat-tells > .bleib-card .bleib-card-pills { flex-wrap: wrap; }
 @keyframes chat-tell-enter {
   from { opacity: 0; transform: translateY(calc(-1 * var(--space-2))); }
 }
@@ -536,7 +560,11 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .bleib-card > .status:empty { display: none; }
 .chat-card:has(> .complete-action) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .chat-card > :not(.chat-title, .complete-action) { grid-column: 1 / -1; }
-.quiet-action { min-block-size: var(--target); padding: var(--space-1) var(--space-2); font: var(--type-body); font-weight: var(--weight-medium); letter-spacing: var(--track-body); }
+.quiet-action {
+  min-block-size: var(--control-height); padding: 0 var(--space-2); margin-inline: calc(-1 * var(--space-2));
+  font: var(--type-control); letter-spacing: var(--track-control);
+}
+.chat-ask .quiet-action { margin-inline: 0; }
 .surface.quiet:has(> .chat-ask) {
   inline-size: max-content;
   max-inline-size: min(var(--composer-width, 100vw), calc(100vw - 2 * var(--space-3)));
@@ -546,8 +574,8 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
   display: flex; align-items: center; position: relative;
   block-size: var(--chat-ask-height); max-inline-size: 100%; gap: var(--chat-ask-gap);
   padding-inline: var(--space-2) var(--chat-ask-inset);
-  border: var(--rule) solid var(--glass-edge); border-radius: var(--chat-ask-radius);
-  box-shadow: var(--shadow); background: var(--chat-ask-fill);
+  border: 0; border-radius: var(--chat-ask-radius);
+  box-shadow: var(--shadow);
 }
 .chat-ask > .brand-mark { --symbol-size: var(--chat-ask-mark); }
 .chat-ask-label {
@@ -567,7 +595,7 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
   .chat-ask-short-label { display: inline; }
 }
 .chat-ask-info .bleib-card-pills { flex: none; flex-wrap: nowrap; }
-.chat-ask-info .pill { background: var(--fill); white-space: nowrap; }
+.chat-ask-info .pill { white-space: nowrap; }
 .chat-ask .chat-ask-button, .chat-ask .chat-ask-dismiss {
   flex: none; min-block-size: var(--chat-ask-button-height); padding-block: 0;
   font: var(--type-site-foot); font-weight: var(--weight-medium); letter-spacing: var(--track-site-foot);
@@ -578,7 +606,11 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .chat-ask .pill > .pill-remove:hover { background: var(--button-secondary-hover); }
 .bleib-card .chat-title { display: flex; align-items: center; gap: var(--bleib-card-gap); margin: 0; min-inline-size: 0; font: var(--type-site-foot); letter-spacing: var(--track-site-foot); }
 .chat-title-text { min-inline-size: 0; color: var(--bleib-card-secondary); text-wrap: balance; }
-.bleib-card-mark { display: grid; flex: none; place-items: center; inline-size: var(--bleib-card-tile); block-size: var(--bleib-card-tile); border-radius: var(--bleib-card-tile-radius); background: var(--brand-ink); color: var(--bleib); }
+.bleib-card-mark {
+  display: grid; flex: none; place-items: center; inline-size: var(--bleib-card-tile); block-size: var(--bleib-card-tile);
+  border-radius: var(--bleib-card-tile-radius); background: var(--tell-fill); color: var(--tell-ink);
+  box-shadow: inset 0 0 0 var(--rule) var(--notice-pill-edge);
+}
 .bleib-card-mark .brand-mark { --symbol-size: var(--bleib-card-mark); color: inherit; }
 .bleib-card-pills { display: flex; flex-wrap: wrap; gap: var(--chat-facts-gap); padding: 0; margin: 0; list-style: none; }
 .bleib-card-pills > li { min-inline-size: 0; max-inline-size: 100%; }
@@ -711,6 +743,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   block-size: 100%;
   border-radius: var(--capsule);
   background: var(--fill);
+  box-shadow: inset 0 0 0 var(--rule) var(--switch-edge);
   pointer-events: none;
   transition: background-color var(--switch-time) var(--ease);
 }
@@ -1227,7 +1260,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .menu-trigger { white-space: nowrap; }
 .menu-trigger.form-popup {
   min-block-size: var(--form-popup-height);
-  padding: var(--space-1) var(--form-popup-inset);
+  padding-block: 0;
   background: var(--fill);
   backdrop-filter: none;
 }
@@ -1235,7 +1268,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   inline-size: max-content;
   min-inline-size: min(var(--menu-trigger-width, var(--menu-width)), calc(100vw - 2 * var(--space-3)));
   padding: var(--menu-inset);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-group);
 }
 .anchored-popover {
   position: absolute;
@@ -1280,9 +1313,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   padding: 0 var(--menu-item-inset);
   background: transparent;
   backdrop-filter: none;
-  border-radius: var(--radius-control);
+  border-radius: calc(var(--radius-group) - var(--menu-inset));
   font: var(--type-body);
-  font-weight: var(--weight-medium);
   letter-spacing: var(--track-body);
   text-align: start;
 }
@@ -1332,6 +1364,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 .segmented .filter-pill span {
   padding-block: 0;
+  font: var(--type-control); letter-spacing: var(--track-control);
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
@@ -1536,9 +1569,10 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .owner #app.owner-window > .workspace:focus { outline: none; }
 .owner-window > .workspace { background: var(--card); }
 .owner-window .status-banner {
+  /* Tells come in at the top centre, like the chat tells (decision 10). */
   position: fixed; z-index: var(--z-toolbar);
-  inset: auto var(--space-4) var(--space-4) auto; max-inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-4)));
-  margin: 0; padding: 0;
+  inset: var(--chat-tell-inset) 0 auto; inline-size: max-content; max-inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-4)));
+  margin: 0 auto; padding: 0;
 }
 .owner-window > .owner-nav { background: var(--owner-sidebar); }
 .owner-toolbar {
@@ -1660,8 +1694,8 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 .split-detail { padding: 0; }
 .memory-detail-content { padding: var(--panel-inset) var(--window-gutter); margin-inline: 0; }
-.memory-choice:has(.secondary) { min-block-size: var(--row-height); }
-.memory-list-body .empty-state > button { justify-self: start; }
+.owner button.memory-choice:has(.secondary) { min-block-size: var(--row-height); }
+.memory-list-body .empty-state > button { justify-self: center; }
 .memory-detail-toolbar { padding-inline: var(--window-gutter); }
 .memory-detail-heading { display: flex; align-items: center; gap: var(--row-gap); }
 .memory-detail-content .grouped-list .check { flex-direction: row; }
@@ -1685,3 +1719,28 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 .popup-search-results .button-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .surface[data-no-room] { visibility: hidden; }
+/* Inline tips stack beside the chat card they teach, never inside it. */
+.surface:has(> .inline-tip) { display: grid; gap: var(--space-2); align-content: end; justify-items: start; }
+/* Empty states are one centred sentence and at most one primary, on the pane surface. */
+.empty-state { justify-items: center; text-align: center; padding: var(--space-6) 0; background: transparent; }
+.empty-state > h2 { color: var(--muted); font: var(--type-body); letter-spacing: var(--track-body); }
+.split-view[data-empty] { grid-template-columns: minmax(0, 1fr); }
+.split-view[data-empty] > .split-detail { display: none; }
+.split-view[data-empty] .memory-list-body { display: grid; align-content: center; }
+.split-view[data-empty] .split-list { border-inline-end: 0; }
+.split-view[data-empty] .split-list { background: transparent; }
+.owner .review-split[data-empty] { min-block-size: 0; background: transparent; }
+/* Every sheet shares one leading title style (blueprint 15). */
+.owner dialog:not(.alert-panel) .sheet-title { font: var(--type-title); letter-spacing: var(--track-title); }
+.success-moment { display: grid; justify-items: center; gap: var(--space-2); padding-block: var(--space-4); text-align: center; }
+.success-moment > .tick { inline-size: var(--space-8); block-size: var(--space-8); padding: var(--space-1); border-radius: var(--radius-round); color: var(--brand-ink); background: var(--bleib); }
+.owner .success-moment > h3 { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
+/* Pop-ups: the chevron's drawing leaves a quarter of its box empty, so the trailing inset gives that back. */
+.menu-trigger { padding-inline-end: calc(var(--control-inline-inset) - var(--chevron-optical-inset)); }
+.menu-trigger.form-popup { padding-inline: var(--form-popup-inset) calc(var(--form-popup-inset) - var(--chevron-optical-inset)); }
+:is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions) > .menu-anchor > .menu-trigger {
+  padding-inline-end: calc(var(--button-inline-inset) - var(--chevron-optical-inset));
+}
+/* An empty bleib has nothing to search or sort: the toolbar keeps only New. */
+.split-view[data-empty] .memory-column-toolbar { justify-content: end; }
+.split-view[data-empty] .memory-column-toolbar > :not(.memory-add) { display: none; }

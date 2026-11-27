@@ -69,7 +69,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         probe.style.paddingTop = value;
         spacing.add(style.paddingTop);
       }
-      if (/^--(?:target|row-height|menu-item-height|button-height|chat-ask-button-height|composer-send|bleib-card-remove$|memory-(?:search|row)-height)/u.test(name)) {
+      if (/^--(?:target|control-height|row-height|menu-item-height|button-height|chat-ask-button-height|composer-send|bleib-card-remove$|memory-(?:search|row)-height)/u.test(name)) {
         probe.style.width = value;
         measures.add(parseFloat(style.width));
       }
@@ -102,7 +102,17 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       'border-radius:var(--button-radius);min-block-size:var(--button-height);' +
       'padding:var(--button-block-inset) var(--button-inline-inset);gap:var(--button-gap);width:var(--button-icon-size)';
     surface.append(buttonStyle);
-    const reference = getComputedStyle(buttonStyle);
+    const footerReference = getComputedStyle(buttonStyle);
+    // Rows, toolbars and pop-ups use one control size; only footers carry the site's 44 px capsule.
+    const controlStyle = document.createElement('button');
+    controlStyle.hidden = true;
+    controlStyle.style.cssText = 'font:var(--type-control);letter-spacing:var(--track-control);' +
+      'border-radius:var(--button-radius);min-block-size:var(--control-height);' +
+      'padding:0 var(--control-inline-inset);gap:var(--button-gap);width:var(--button-icon-size)';
+    surface.append(controlStyle);
+    const controlReference = getComputedStyle(controlStyle);
+    const footer = ':is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions, .empty-state) > :is(button, .action), :is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions) > .menu-anchor > .menu-trigger';
+    let reference = footerReference;
     const pixels = token => {
       const value = expected[token];
       return parseFloat(value) * (value.endsWith('rem') ? parseFloat(getComputedStyle(document.documentElement).fontSize) : 1);
@@ -110,6 +120,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
     const buttonMetrics = ['fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'borderTopLeftRadius',
       'minBlockSize', 'paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight', 'columnGap'];
     const checkButton = (control, style) => {
+      reference = control.matches(footer) ? footerReference : controlReference;
       if (control.matches('.composer-send')) {
         const icon = control.querySelector('svg');
         if (control.offsetHeight !== pixels('composer-send') || control.offsetWidth !== control.offsetHeight ||
@@ -119,7 +130,8 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
         }
         return;
       }
-      const labelWeight = control.matches('.owner-window .owner-nav .nav-item, .popup .owner-cell') ? expected['weight-semibold'] : expected['weight-medium'];
+      const labelWeight = control.matches('.owner-window .owner-nav .nav-item, .popup .owner-cell') ? expected['weight-semibold'] :
+        control.matches('.menu-item') ? expected['weight-regular'] : expected['weight-medium'];
       if (style.fontWeight !== labelWeight) found(control, 'button label weight ' + style.fontWeight);
       if (control.matches('.owner-cell, .nav-item, .menu-item, .category-pill, .popup-search-results button')) return;
       if (control.matches('.pill-remove')) {
@@ -136,7 +148,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       }
       if (control.matches('.chat-ask-button, .chat-ask-dismiss')) {
         buttonStyle.style.minBlockSize = 'var(--chat-ask-button-height)';
-        if (style.minBlockSize !== reference.minBlockSize || style.backdropFilter !== 'none') found(control, 'chat ask must use its compact action size');
+        if (style.minBlockSize !== footerReference.minBlockSize || style.backdropFilter !== 'none') found(control, 'chat ask must use its compact action size');
         if (control.matches('.chat-ask-dismiss') && !control.getAttribute('aria-label')) found(control, 'chat ask dismissal needs an accessible name');
         buttonStyle.style.minBlockSize = 'var(--button-height)';
         return;
@@ -144,21 +156,19 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       const compact = control.matches('.close, .import-remove, .search-clear, .memory-add, .detail-back, .tip-dismiss');
       const iconOnly = compact || control.dataset.ui === 'icon-button';
       if (iconOnly && !control.getAttribute('aria-label')?.trim()) found(control, 'icon button needs an accessible name');
-      if (control.matches('.form-popup') && Math.abs(parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)) > 0.5) {
-        found(control, 'pop-up buttons must have symmetric padding');
-      }
       if (control.matches('.form-popup, .settings-form .owner-cell > :is(button, .action)')) {
         buttonStyle.style.minBlockSize = 'var(--form-popup-height)';
-        if (style.minBlockSize !== reference.minBlockSize || style.backdropFilter !== 'none') found(control, 'form popup must use the compact form style');
+        if (style.minBlockSize !== footerReference.minBlockSize || style.backdropFilter !== 'none') found(control, 'form popup must use the compact form style');
         buttonStyle.style.minBlockSize = 'var(--button-height)';
       } else if (control.matches('.draft-warning-dismiss, .quiet-action')) {
         buttonStyle.style.minBlockSize = 'var(--target)';
-        if (style.minBlockSize !== reference.minBlockSize || style.backdropFilter !== 'none' || !control.matches('.plain')) {
+        if (style.minBlockSize !== footerReference.minBlockSize || style.backdropFilter !== 'none' || !control.matches('.plain')) {
           found(control, 'draft warning dismissal must use the quiet text style');
         }
         buttonStyle.style.minBlockSize = 'var(--button-height)';
       } else if (!compact) {
-        for (const name of buttonMetrics) {
+        // A pop-up gives its chevron's empty margin back at the trailing edge; geometry.mjs measures the result.
+        for (const name of buttonMetrics.filter(name => !(name === 'paddingRight' && control.matches('.menu-trigger')))) {
           if (style[name] !== reference[name]) found(control, `button ${name} ${style[name]} expected ${reference[name]}`);
         }
       }
@@ -230,7 +240,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
           found(node, 'Undo belongs on its pill');
         }
       }
-      if (node.matches('.site-composer') && (computed.minHeight !== reference.minBlockSize ||
+      if (node.matches('.site-composer') && (computed.minHeight !== footerReference.minBlockSize ||
           parseFloat(computed.borderTopLeftRadius) !== pixels('radius-composer') || parseFloat(computed.gap) !== pixels('composer-gap') ||
           computed.padding !== '8px 8px 8px 16px' || !node.querySelector('textarea + .composer-send'))) {
         found(node, 'composer must match the site geometry');
@@ -290,6 +300,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       }
     }
     buttonStyle.remove();
+    controlStyle.remove();
     return { issues: [...new Set([...guideIssues, ...issue])], fits: root instanceof ShadowRoot || document.documentElement.scrollWidth <= innerWidth };
   }, tokens);
   assert.equal(issues.fits, true, name + ' fits the viewport');

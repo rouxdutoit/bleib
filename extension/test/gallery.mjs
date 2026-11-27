@@ -17,7 +17,7 @@ for (const target of ['chrome', 'firefox']) {
   await assert.rejects(access(resolve(extension, 'dist', target, 'ui-gallery.html')), { code: 'ENOENT' });
 }
 await mkdir(artifacts, { recursive: true });
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.BLEIB_CHROMIUM ? { executablePath: process.env.BLEIB_CHROMIUM } : {});
 let audits = 0;
 let checks = 0;
 const axe = async page => {
