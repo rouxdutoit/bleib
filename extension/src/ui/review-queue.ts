@@ -32,13 +32,15 @@ export function reviewQueue(label: string, details: string, backLabel: string, e
     if (!split.isCompact()) open(index);
     rows[index]?.focus();
   });
-  return { root: split.root, update(items: QueueItem[]) {
+  // A header (a summary) and a footer (Load more) travel with the rows and never sit beside an empty state.
+  return { root: split.root, update(items: QueueItem[], extras: { header?: HTMLElement; footer?: HTMLElement } = {}) {
     rows = [];
     list.replaceChildren();
     detail.replaceChildren();
     split.root.toggleAttribute('data-empty', !items.length);
     split.showDetail(false);
     if (!items.length) { list.append(emptyState(empty)); selected = undefined; return; }
+    if (extras.header) list.append(extras.header);
     open = (index: number) => {
       const item = items[index];
       if (!item) return;
@@ -70,6 +72,7 @@ export function reviewQueue(label: string, details: string, backLabel: string, e
       group.append(entry);
       rows.push(row);
     }
+    if (extras.footer) list.append(extras.footer);
     if (!split.isCompact()) open(Math.max(0, items.indexOf(selected!)));
   } };
 }

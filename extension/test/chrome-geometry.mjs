@@ -17,12 +17,22 @@ const reportOnly = process.argv.includes('--report');
 const providerHosts = { 'chatgpt.com': 'chatgpt' };
 const marker = '<a data-testid="accounts-profile-button" data-account-id="account-a1" data-workspace-id="workspace-a1" href="/w/workspace-a1/account-a1">Profile</a>';
 const found = {};
+let surfaces = 0;
 
 async function measure(page, name, color) {
   await page.evaluate(() => document.fonts.ready);
   await delay(250);
+  surfaces++;
   await page.screenshot({ path: join(output, `${color}-${name}.png`), animations: 'disabled' });
   const issues = await page.evaluate(`(${geometryIssues.toString()})()`);
+  // The owner window never scrolls as a whole: each pane scrolls on its own (blueprint 01).
+  if (page.url().includes('/owner.html')) {
+    const [scroll, height, clipped] = await page.evaluate(() => [document.scrollingElement.scrollHeight, innerHeight,
+      [...document.querySelectorAll('.split-workspace')].some(pane => pane.scrollHeight > pane.clientHeight)]);
+    if (scroll !== height) issues.push(`the document scrolls: ${scroll} px tall in a ${height} px window`);
+    // A split pane never scrolls as a whole and never cuts off what it holds.
+    if (clipped) issues.push('a split pane is taller than the window');
+  }
   if (issues.length) found[`${color} ${name}`] = issues;
 }
 
@@ -70,9 +80,11 @@ async function run(color) {
     await picker.waitFor({ state: 'hidden' });
     await measure(page, 'library-empty', color);
     for (const [body, kind, category] of [['I prefer aisle seats.', 'preferences', 'travel'], ['I like dark chocolate.', 'preferences', 'food'],
-      ['I work as an editor.', 'work'], ['I have asthma.', 'health'], ['I prefer short answers.', 'preferences']]) {
+      ['I work as an editor.', 'work'], ['I have asthma.', 'health'], ['I prefer short answers.', 'preferences'],
+      ['I like dark chocolate.', 'preferences', 'food'], ['I prefer short answers.', 'preferences']]) {
       await owner({ action: 'new-memory', body, kind, category, sensitive: kind === 'health' }, page);
     }
+    await owner({ action: 'working-rule-save', text: 'Use British spelling.', fields: { target: 'all' } }, page);
     await page.evaluate(async () => {
       await chrome.storage.local.set({ providerTextConsentV1: true });
       await chrome.runtime.sendMessage({ action: 'consent-status' });
@@ -84,16 +96,29 @@ async function run(color) {
     await page.getByRole('menu', { name: 'Sort and view' }).waitFor();
     await measure(page, 'library-view-menu', color);
     await page.keyboard.press('Escape');
+    for (const [title, name] of [['I have asthma.', 'library-private'], ['Use British spelling.', 'library-rule']]) {
+      await page.locator('.memory-choice').filter({ hasText: title }).click();
+      await page.locator('.memory-detail-title').filter({ hasText: title }).waitFor();
+      await measure(page, name, color);
+    }
     const nav = page.locator('.owner-nav');
     for (const [link, name] of [['Review', 'review'], ['Activity', 'activity'], ['Settings', 'settings']]) {
       await nav.getByRole('link', { name: link, exact: true }).click();
       await page.locator('.owner-toolbar h1').filter({ hasText: link === 'Activity' ? /Activity/u : link }).first().waitFor();
+      if (name === 'review') await page.locator('.review-split .memory-choice').first().waitFor();
       await measure(page, name, color);
     }
-    for (const pane of ['backup', 'suggestions', 'chatAccess']) {
+    for (const pane of ['backup', 'suggestions', 'chatAccess', 'unlockMethods', 'providerMemory', 'ais']) {
       await page.locator(`[data-settings-link="${pane}"]`).click();
       await page.locator(`[data-settings-pane="${pane}"] .grouped-list`).first().waitFor();
       await measure(page, 'settings-' + pane, color);
+      if (pane === 'ais') {
+        await page.locator('[data-settings-pane="ais"] button').filter({ hasText: 'Claude Code' }).click();
+        await page.locator('dialog[open] [data-copy-command]').waitFor();
+        await measure(page, 'connect-app', color);
+        await page.keyboard.press('Escape');
+        await page.locator('dialog[open]').waitFor({ state: 'hidden' });
+      }
       await page.goBack();
       await page.locator('[data-settings-link="backup"]').waitFor();
     }
@@ -146,6 +171,7 @@ async function run(color) {
     await chat.getByRole('textbox', { name: 'Message' }).pressSequentially('Plan a weekend in Lisbon');
     await waitShadow('.chat-ask');
     await delay(300);
+    surfaces++;
     await chat.screenshot({ path: join(output, `${color}-chat-ask.png`), animations: 'disabled' });
     const shadowIssues = (await inShadow(`function (root) { return (${geometryIssues.toString()})(root); }`)).flat();
     if (shadowIssues.length) found[`${color} chat-ask`] = shadowIssues;
@@ -161,5 +187,5 @@ await mkdir(output, { recursive: true });
 for (const color of ['light', 'dark']) await run(color);
 await writeFile(join(output, 'geometry.json'), JSON.stringify(found, null, 2) + '\n');
 const count = Object.values(found).flat().length;
-console.log(JSON.stringify({ geometrySurfaces: 30, geometryIssues: count }));
+console.log(JSON.stringify({ geometrySurfaces: surfaces, geometryIssues: count }));
 if (!reportOnly) assert.deepEqual(found, {}, 'Measured spacing and centring');

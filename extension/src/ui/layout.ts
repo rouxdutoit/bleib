@@ -91,6 +91,20 @@ export function rowContent<T extends HTMLElement>(cell: T, icon: HTMLElement | S
   return cell;
 }
 
+// An empty group says so in one quiet line with no symbol, as System Settings does.
+export function placeholderRow(text: string) {
+  const cell = element('div', '', 'owner-cell placeholder-row');
+  cell.append(element('span', text, 'secondary'));
+  return cell;
+}
+
+// A group's explanation sits once under its rows, on the row text inset.
+export function groupFooter(text: string) {
+  const footer = element('p', text, 'group-footer');
+  footer.dir = 'auto';
+  return footer;
+}
+
 export function disclosureRow(label: HTMLElement, icon: HTMLElement | SVGSVGElement, trailing?: HTMLElement) {
   const details = element('details', '', 'disclosure-row');
   const accessory = element('span', '', 'row-accessory');

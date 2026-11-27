@@ -9,7 +9,8 @@ import { actions, button, element } from './ui/elements';
 import { factLabel } from './fact-labels';
 import { dialog, doneAction, kindLabel, kindPill, paginate, type OwnerView, type Page } from './owner-controls';
 import { radioGroup, alert, searchField, symbolPill } from './ui/forms';
-import { formGroup, ownerIcon, providerIcon, textPair } from './ui/layout';
+import { formGroup, listRows, ownerIcon, placeholderRow, providerIcon, rowContent, textPair } from './ui/layout';
+import { formatDate, formatDateTime } from './memory-library-copy';
 import { menuButton } from './ui/menu';
 import { reviewQueue } from './ui/review-queue';
 import { cardPills, pillRemove } from './ui/bleib-card';
@@ -51,11 +52,13 @@ export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: st
       const result = await ownerCall({ action: 'verify-receipts' });
       if (view.report(result)) view.banner(copy.verified);
     } },
+    { label: copy.changes + '…', run: () => changeHistory(view) },
   ], view.language === 'de' ? 'Mehr' : 'More', 'form');
   stage.querySelector('.owner-toolbar')?.append(more.root);
-  await receiptList(view, memory);
-  stage.append(weeklyWidget(view, result.value as Summary));
-  await changeHistory(view);
+  stage.classList.add('split-workspace');
+  // The summary heads the receipts, as in Screen Time, and only when there is something true to sum up.
+  const summary = result.value as Summary;
+  await receiptList(view, memory, summary.facts > 0 ? weeklyWidget(view, summary) : undefined);
 }
 
 async function openReceiptExport(view: OwnerView, vault?: VaultStatus) {
@@ -88,24 +91,31 @@ function weeklyWidget({ copy, language }: OwnerView, summary: Summary) {
   return card;
 }
 
-async function changeHistory(view: OwnerView) {
-  const { stage, copy } = view;
-  const history = element('details', '', 'card history-disclosure');
-  const changes = element('div', '', 'stack');
-  const next = element('div');
-  history.append(element('summary', copy.changes), changes, next);
-  stage.append(history);
-  await paginate<Change>(view, next, offset => ({ action: 'memory-changes', offset }), items => {
-    for (const item of items) changes.append(element('p', [
-      item.action === 'saved' ? copy.changeSaved : item.action === 'superseded' ? copy.changeSuperseded : copy.changeUndo,
-      new Date(item.time).toLocaleString(view.language),
-    ].join(' · ')));
-  });
+// A secondary record, so it opens from More rather than sitting under every receipt list.
+function changeHistory(view: OwnerView) {
+  const { copy, language } = view;
+  dialog(view, copy.changes, () => {
+    const rows = listRows();
+    rows.classList.add('text-rows');
+    const next = element('div');
+    void paginate<Change>(view, next, offset => ({ action: 'memory-changes', offset }), items => {
+      if (!items.length && !rows.childElementCount) rows.append(placeholderRow(language === 'de' ? 'Noch keine Änderungen.' : 'No changes yet.'));
+      for (const item of items) {
+        const row = element('li');
+        row.append(rowContent(element('div'), null, textPair(item.action === 'saved' ? copy.changeSaved :
+          item.action === 'superseded' ? copy.changeSuperseded : copy.changeUndo), element('span', formatDateTime(item.time, language), 'secondary')));
+        rows.append(row);
+      }
+    });
+    const group = element('section', '', 'grouped-list');
+    group.append(rows);
+    return [group, next];
+  }, language === 'de' ? 'Fertig' : 'Done');
 }
 
 type MemorySource = { id: string; title?: string; kind: Kind };
 
-async function receiptList(view: OwnerView, initialMemory?: string) {
+async function receiptList(view: OwnerView, initialMemory?: string, summary?: HTMLElement) {
   const { stage, copy, language } = view;
   const t = (en: string, de: string) => language === 'de' ? de : en;
   const sources = await ownerCall({ action: 'receipt-sources' });
@@ -119,10 +129,9 @@ async function receiptList(view: OwnerView, initialMemory?: string) {
   queue.root.classList.add('activity-inspector');
   const search = searchField(t('Search memories', 'Erinnerungen suchen'), 120, t('Clear search', 'Suche leeren'));
   const more = button(copy.more, () => refresh(true));
-  more.hidden = true;
   const switchers = element('div', '', 'activity-switchers');
   filters.append(scope, switchers);
-  stage.append(filters, queue.root, more);
+  stage.append(filters, queue.root);
   void recordTipEvent('visit-activity').then(() => showTip(tipRules, 'activity', tipContents(language), { anchor: scope }));
   let agent: string | undefined;
   let kind: Kind | undefined;
@@ -170,7 +179,6 @@ async function receiptList(view: OwnerView, initialMemory?: string) {
     }
     if (!continuation) currentFilters();
     if (onMemory() && !memory) {
-      more.hidden = true;
       const query = search.control.value.trim().toLocaleLowerCase(language);
       const items = (memorySources ?? []).filter(item => !query || (item.title ?? kindLabel(view, item.kind)).toLocaleLowerCase(language).includes(query) ||
         relevance(query, item.title ?? '', item.kind));
@@ -190,12 +198,11 @@ async function receiptList(view: OwnerView, initialMemory?: string) {
     const page = result.value as Page<ActivityReceipt>;
     receipts = continuation ? [...receipts, ...page.items] : page.items;
     next = page.next;
-    more.hidden = next === null;
     queue.update(receipts.map(receipt => ({
-      group: new Date(receipt.time).toLocaleDateString(language, { dateStyle: 'long' }),
+      group: formatDate(receipt.time, language),
       title: receipt.agent, detail: [receipt.purpose, new Date(receipt.time).toLocaleTimeString(language, { timeStyle: 'short' })].filter(Boolean).join(' · '),
       view: receiptCard(view, receipt), icon: () => providerIcon(receipt.agent, receipt.provider),
-    })));
+    })), { header: summary, footer: next === null ? undefined : actions(more) });
     if (!receipts.length && (agent || kind || memory)) {
       queue.root.querySelector('.split-list')?.append(button(t('Clear filters', 'Filter zurücksetzen'), async () => {
         agent = kind = memory = undefined;
@@ -250,7 +257,7 @@ function receiptCard(view: OwnerView, entry: ActivityReceipt) {
   name.dir = 'auto';
   head.append(providerIcon(entry.agent, entry.provider), name);
   const where = receiptDestination(view, entry);
-  const date = new Date(entry.time).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' });
+  const date = formatDateTime(entry.time, language);
   const stayed = !entry.not_shared_kinds ? element('p', copy.withheldUnavailable, 'secondary')
     : entry.not_shared_kinds.length ? actions(...entry.not_shared_kinds.map(kind => kindPill(view, kind)))
       : element('p', copy.nothingElse, 'secondary');

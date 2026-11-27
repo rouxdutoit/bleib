@@ -71,6 +71,7 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
   const assistance = element('div');
   const assistActions = actions();
   pending.hidden = assistance.hidden = true;
+  stage.classList.add('split-workspace');
   stage.append(assistActions, queue.root, pending, assistance);
   const result = await ownerCall({ action: 'review-seen' });
   if (!stage.isConnected || !view.report(result)) return;
@@ -124,15 +125,14 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
       kind, [...assistance.querySelectorAll<HTMLElement>(`[data-review-group="${kind}"]`)],
     ]));
     assistActions.replaceChildren(...assistance.querySelectorAll<HTMLElement>(':scope > .actions > button'));
-    more.hidden = nextApproval === null && nextProposal === null;
     queue.update([...requested, ...imported, ...workingImports,
       ...extras.conflict!.map(card => describe(t('Contradictions', 'Widersprüche'), card)),
       ...extras.duplicate!.map(card => describe(t('Duplicates', 'Doppelte Erinnerungen'), card)),
       ...extras.stale!.map(card => describe(t('Check if still current', 'Auf Aktualität prüfen'), card)),
-      ...extras.other!.map(card => describe(t('Other suggestions', 'Weitere Vorschläge'), card)), ...suggested]);
+      ...extras.other!.map(card => describe(t('Other suggestions', 'Weitere Vorschläge'), card)), ...suggested],
+    { footer: nextApproval === null && nextProposal === null ? undefined : actions(more) });
   };
   assistance.addEventListener('review-updated', append);
-  stage.append(more);
   await reviewAssistance(view, assistance);
 }
 

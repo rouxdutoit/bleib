@@ -78,7 +78,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   split.list.append(context);
   split.detail.append(emptyState(t('Select a memory', 'Wähle eine Erinnerung')));
   split.detail.firstElementChild?.classList.add('memory-detail-empty');
-  stage.classList.add('memory-workspace');
+  stage.classList.add('split-workspace');
   stage.append(split.root);
   options.guard(async () => !detail || await detail.canLeave());
 

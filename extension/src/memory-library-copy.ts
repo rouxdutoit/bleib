@@ -17,7 +17,13 @@ export function storedCategory(category: MemoryCategory) {
   return { kind: category, category: undefined };
 }
 
-export function formatDate(value: string, language: 'en' | 'de') {
+// One date style everywhere in the owner window, as in Finder and Photos.
+export function formatDate(value: string | number, language: 'en' | 'de') {
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(date) : '';
+}
+
+export function formatDateTime(value: string | number, language: 'en' | 'de') {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(date) : '';
 }

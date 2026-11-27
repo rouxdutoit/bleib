@@ -1435,16 +1435,25 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 
 
 /* The memory library keeps the controls and selection with the list. */
-.owner .memory-workspace { gap: 0; }
 .split-view {
   display: grid;
   grid-template-columns: var(--memory-list-width) minmax(0, 1fr);
   min-inline-size: 0;
-  min-block-size: calc(100dvh - var(--toolbar-height));
   background: var(--card);
 }
-.owner-unlocked > .memory-workspace { padding: 0; }
-.memory-workspace > :is(.notice, .status-banner) { padding-inline: var(--window-gutter); }
+/* Split panes fill the window under its toolbar. The window never scrolls: the list and the detail scroll on their own (blueprint 01). */
+.owner #app.owner-window > .split-workspace {
+  display: flex; flex-direction: column; gap: 0; padding: 0; block-size: 100dvh; overflow: hidden;
+}
+.owner-window > .split-workspace > * { flex: none; }
+.owner-window > .split-workspace > .split-view { flex: 1; min-block-size: 0; }
+.owner-window .split-list, .owner-window .split-detail { min-block-size: 0; }
+.owner-window .split-detail { overflow: auto; }
+.split-workspace > :is(.notice, [role="alert"]) { padding-inline: var(--window-gutter); }
+/* A pane's own filters are a second toolbar band, so the split always starts on a rule. */
+.owner-window > .split-workspace > .receipt-filters {
+  min-block-size: var(--toolbar-height); padding-inline: var(--window-gutter); border-block-end: var(--rule) solid var(--line);
+}
 .split-list {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -1534,10 +1543,6 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .owner .memory-choice[aria-pressed="true"] { background: var(--selection-fill); color: var(--selection-ink); }
 .owner .memory-choice[aria-pressed="true"] .secondary { color: inherit; }
 .split-back { display: none; }
-@media (min-width: 60em) {
-  .split-view { block-size: calc(100dvh - var(--toolbar-height)); }
-  .split-detail { overflow: auto; }
-}
 @media (max-width: 59.999em) {
   .split-view {
     --split-compact: 1;
@@ -1583,10 +1588,6 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .owner-toolbar .detail-heading { min-inline-size: 0; }
 .owner-toolbar > .mcp-ask,
 .owner-toolbar > .menu-anchor:last-child { margin-inline-start: auto; }
-.owner .review-split {
-  min-block-size: min(var(--dialog-max-height), calc(100dvh - var(--toolbar-height) - 2 * var(--panel-inset)));
-  block-size: auto;
-}
 .review-split .split-list { display: grid; align-content: start; grid-template-rows: none; gap: var(--space-3); padding: var(--space-3); overflow: auto; }
 .review-split .split-detail { padding: var(--panel-inset) var(--window-gutter); }
 .review-split .split-detail > .card { max-inline-size: var(--memory-detail-width); padding: 0; }
@@ -1642,7 +1643,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   }
   .owner-window > .owner-nav .sidebar-lock { grid-row: -2; align-self: end; }
   .owner-window > .workspace { grid-row: 1; overflow: auto; padding: 0 0 var(--space-10); }
-  .owner-window > .workspace:not(.memory-workspace) > :not(.owner-toolbar, dialog) {
+  .owner-window > .workspace:not(.split-workspace) > :not(.owner-toolbar, dialog) {
     margin-inline: var(--window-gutter);
     max-inline-size: calc(100% - 2 * var(--window-gutter));
   }
@@ -1655,17 +1656,14 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 @media (max-width: 44.999em) {
   .owner #app.owner-window { inline-size: 100%; padding: 0; }
   .owner-window > .owner-nav { display: none; }
-  .owner-window > .workspace:not(.memory-workspace) { padding-inline: var(--space-4); }
+  .owner-window > .workspace:not(.split-workspace) { padding-inline: var(--space-4); }
   .owner-window > .workspace > .owner-toolbar {
     margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4);
   }
-  .owner-window > .memory-workspace > .owner-toolbar { margin-inline: 0; }
+  .owner-window > .split-workspace > .owner-toolbar { margin-inline: 0; }
   .owner-window .compact-owner-menu { display: block; }
-  .owner-window .split-view { min-block-size: calc(100dvh - var(--toolbar-height)); }
 }
 
-.owner #app.owner-window > .memory-workspace { padding: 0; }
-.owner-window .split-view { min-block-size: 100dvh; }
 .memory-list-header { padding: 0 0 var(--space-2); }
 .memory-column-toolbar {
   display: flex;
@@ -1702,11 +1700,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .memory-detail-content .category-pill { min-block-size: var(--target); }
 .memory-detail-content .group-rows .owner-cell { min-block-size: var(--row-height); padding-block: 0; }
 .memory-detail-content .group-rows .owner-cell > .secondary { text-align: end; }
-@media (min-width: 60em) {
-  .owner-window .split-view { block-size: 100dvh; }
-}
 @media (max-width: 44.999em) {
-  .owner-window .split-view { min-block-size: calc(100dvh - var(--toolbar-height)); }
   .memory-detail-content, .memory-detail-toolbar { padding-inline: var(--space-4); }
 }
 .popup-search-results:empty { display: none; }
@@ -1729,7 +1723,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .split-view[data-empty] .memory-list-body { display: grid; align-content: center; }
 .split-view[data-empty] .split-list { border-inline-end: 0; }
 .split-view[data-empty] .split-list { background: transparent; }
-.owner .review-split[data-empty] { min-block-size: 0; background: transparent; }
+.owner .review-split[data-empty] { background: transparent; }
 /* Every sheet shares one leading title style (blueprint 15). */
 .owner dialog:not(.alert-panel) .sheet-title { font: var(--type-title); letter-spacing: var(--track-title); }
 .success-moment { display: grid; justify-items: center; gap: var(--space-2); padding-block: var(--space-4); text-align: center; }
@@ -1744,3 +1738,9 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 /* An empty bleib has nothing to search or sort: the toolbar keeps only New. */
 .split-view[data-empty] .memory-column-toolbar { justify-content: end; }
 .split-view[data-empty] .memory-column-toolbar > :not(.memory-add) { display: none; }
+/* Empty groups and group footers: one quiet line on the row text inset (System Settings). */
+.owner .placeholder-row { min-block-size: var(--row-height-single); }
+.owner .placeholder-row > .secondary { font: var(--type-body); letter-spacing: var(--track-body); }
+.owner .group-footer {
+  margin: 0; padding-inline: var(--row-inset); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote);
+}
