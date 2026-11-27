@@ -1074,3 +1074,47 @@ test('only trusted input on a bleib surface keeps the wallet open, at most twice
   assert.match(source, /state === 'locked'\) void serialize\(lockNow\)/u, 'bleib locks when the device locks');
   assert.match(await readFile(new URL('../build.mjs', import.meta.url), 'utf8'), /'downloads', 'idle'/u);
 });
+
+test('tips follow their rules: events, counts, invalidation, one display and a per-surface cooldown', async () => {
+  const { nextTip, tipEligible, emptyTipState, day } = await bundle('ui/tips');
+  const rules = [
+    { id: 'shortcut', surface: 'library', after: { 'manual-add': 3 }, invalidatedBy: ['shortcut-used'] },
+    { id: 'try-chat', surface: 'library', after: { 'memory-saved': 1 }, invalidatedBy: ['chat-added'] },
+    { id: 'first-visit-review', surface: 'review', after: { 'visit-review': 1 } },
+    { id: 'protect', surface: 'popup', maxDisplays: Infinity, cooldown: 0 },
+  ];
+  const state = emptyTipState();
+  const now = 10 * day;
+  assert.equal(nextTip(rules, state, 'library', now), undefined, 'nothing before the moment of need');
+  state.events['manual-add'] = 2;
+  state.events['memory-saved'] = 2;
+  assert.equal(nextTip(rules, state, 'library', now).id, 'try-chat', 'counts must be reached');
+  state.events['manual-add'] = 3;
+  assert.equal(nextTip(rules, state, 'library', now).id, 'shortcut', 'earlier rules win');
+  state.events['shortcut-used'] = 1;
+  assert.equal(nextTip(rules, state, 'library', now).id, 'try-chat', 'doing the thing retires its tip');
+  state.displays['try-chat'] = 1;
+  assert.equal(nextTip(rules, state, 'library', now), undefined, 'each tip shows once');
+  state.displays['try-chat'] = 0;
+  state.lastShown.library = now - day + 1;
+  assert.equal(nextTip(rules, state, 'library', now), undefined, 'one tip per surface per day');
+  assert.equal(nextTip(rules, state, 'library', now + 1).id, 'try-chat');
+  state.closed.push('try-chat');
+  assert.equal(nextTip(rules, state, 'library', now + 1), undefined, 'a closed tip stays closed');
+  state.events['visit-review'] = 1;
+  assert.equal(nextTip(rules, state, 'review', now).id, 'first-visit-review', 'surfaces keep their own cooldown');
+  assert.equal(tipEligible(rules[3], state, now, { protect: false }), false, 'parameters gate a tip');
+  state.displays.protect = 4;
+  state.lastShown.popup = now;
+  assert.equal(tipEligible(rules[3], state, now, { protect: true }), true, 'background-paced tips can repeat');
+});
+
+test('tip events are serialized into the local store and Reset tips clears them', async () => {
+  const { useTipStore, recordTipEvent, resetTips, emptyTipState } = await bundle('ui/tips');
+  let saved = emptyTipState();
+  useTipStore({ read: async () => structuredClone(saved), write: async state => { saved = structuredClone(state); } });
+  await Promise.all([recordTipEvent('manual-add'), recordTipEvent('manual-add'), recordTipEvent('visit-review')]);
+  assert.deepEqual(saved.events, { 'manual-add': 2, 'visit-review': 1 });
+  await resetTips();
+  assert.deepEqual(saved, emptyTipState());
+});

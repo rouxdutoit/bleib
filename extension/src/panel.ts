@@ -7,7 +7,8 @@ import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { field, inlineProgress, input, searchField } from './ui/forms';
 import { brandLockup } from './ui/brand';
 import { notification, ownerIcon, panel as card, rowContent, status, textPair } from './ui/layout';
-import { protectionTip } from './ui/tip';
+import { showTip } from './ui/tips';
+import { tipContents, tipRules } from './tip-catalog';
 import { duration } from './ui/position';
 import { copy, language, statusText } from './copy';
 import { actions, button, buttonLabel, element } from './ui/elements';
@@ -167,8 +168,8 @@ async function popup(initialized: boolean, unlocked: boolean) {
   }
   const protection = site ? undefined : await send({ action: 'needs-protection' });
   if (protection?.state === 'tip' && module.isConnected) {
-    const suggestion = protectionTip(language, protection.value === 'passphrase', async () => { await send({ action: 'owner-backup' }); });
-    if (suggestion) module.append(suggestion);
+    await showTip(tipRules, 'popup', tipContents(language, { protect: async () => { await send({ action: 'owner-backup' }); } },
+      { passphrase: protection.value === 'passphrase' }), { mount: node => module.append(node) });
   }
   const result = await send({ action: 'review-status' });
   if (module.isConnected && !output.hasChildNodes()) output.textContent = result.count ? copy.weekly(result.count) :

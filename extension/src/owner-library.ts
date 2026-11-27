@@ -2,7 +2,9 @@ import { memoryCategory, type MemoryCategory } from '../../wallet/src/memory-ass
 import { cleanFact, relevance } from '../../wallet/src/local-memory';
 import { actions, button, element, iconButton } from './ui/elements';
 import { categoryPill, searchField } from './ui/forms';
-import { tip, protectionTip } from './ui/tip';
+import { recordTipEvent, showTip, tipActionPerformed } from './ui/tips';
+import { shortcutLabel, tipContents, tipRules } from './tip-catalog';
+import { askQuestions } from './onboarding-questions-view';
 import { plusGlyph } from './ui/icons';
 import { emptyState, ownerIcon, rowContent, textPair } from './ui/layout';
 import { contextMenu, menuButton, type MenuEntry } from './ui/menu';
@@ -34,8 +36,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   let sort: Sort = 'recent';
   let entries: MemoryIndex[] = [];
   const remind = desktop ? [] : await exportReminder(view);
-  let showingTip: 'add' | 'protect' | 'try' | 'none' | undefined;
-  let protection: HTMLElement | undefined;
+  let protection: 'passkey' | 'passphrase' | undefined;
   let selected: string | undefined;
   let detail: ReturnType<typeof memoryDetailView> | undefined;
   let detailVersion = 0;
@@ -58,15 +59,10 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   const order = element('div');
   const pillRegion = element('div', '', 'category-pill-region');
   pillRegion.append(pills);
-  const nudge = localNudge(view, options.nudge);
-  const tryTip = desktop ? undefined : tip('try-chat', t('Try it in a chat', 'Probier es im Chat'),
-    t('Open an AI chat and ask about something you saved.', 'Öffne einen KI-Chat und frag nach etwas, das du gespeichert hast.'),
-    t('Choose an AI', 'KI auswählen'), async () => { await ownerMessage({ action: 'provider-settings' }); },
-    t('Dismiss tip', 'Tipp ausblenden'));
+  // Chat access is taught by the top library tip; other nudges are one line of status.
+  const access = options.nudge?.key === 'provider-access' ? options.nudge : undefined;
+  const nudge = localNudge(view, access ? undefined : options.nudge);
   const tips = element('div', '', 'library-tip');
-  const addTip = desktop ? undefined : tip('first-memory', t('Add your first memory', 'Speichere deine erste Erinnerung'),
-    t('Use + any time to save something about you.', 'Mit + kannst du jederzeit etwas über dich speichern.'),
-    t('Add a memory', 'Erinnerung hinzufügen'), compose, t('Dismiss tip', 'Tipp ausblenden'));
   const duplicates = element('div', '', 'duplicate-nudge');
   const reviewDuplicates = button(t('Review duplicate memories', 'Doppelte Erinnerungen prüfen'), options.review);
   reviewDuplicates.classList.add('plain');
@@ -171,13 +167,9 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   function refreshRows() {
     const activeId = document.activeElement instanceof HTMLButtonElement ? document.activeElement.dataset.memory : undefined;
     const items = filtered();
-    // Try it in a chat retires once bleib has added something in a chat.
-    const nextTip = !entries.length ? 'add' : protection ? 'protect' : entries.some(entry => entry.lastUsed) ? 'none' : 'try';
-    if (showingTip !== nextTip) {
-      showingTip = nextTip;
-      const suggestion = nextTip === 'add' ? addTip : nextTip === 'protect' ? protection : nextTip === 'try' ? tryTip : undefined;
-      tips.replaceChildren(...(suggestion ? [suggestion] : []));
-    }
+    // An empty bleib is one sentence and one way to add (founder item 16): no rail, no selection pane.
+    split.root.toggleAttribute('data-empty', !entries.length);
+    pillRegion.hidden = !entries.length;
     if (selected && !items.some(item => item.id === selected) && !detail?.isEditing()) clearDetail();
     list.replaceChildren(...items.slice(0, limit).map((entry, index) => {
       const row = element('li', '', 'memory-row');
@@ -329,8 +321,9 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     if (options.protect && entries.length && !protection && !document.querySelector('dialog[open]')) {
       const result = await ownerMessage({ action: 'needs-protection' });
       if (!stage.isConnected || ticket !== indexVersion) return;
-      if (result.state === 'tip') protection = protectionTip(language, result.value === 'passphrase', options.protect);
+      if (result.state === 'tip') protection = result.value === 'passphrase' ? 'passphrase' : 'passkey';
     }
+    await libraryTip();
     if (!id && selected) {
       const index = oldOrder.indexOf(selected);
       id = [selected, oldOrder[index + 1], oldOrder[index - 1]].find(candidate => candidate && entries.some(entry => entry.id === candidate));
@@ -344,12 +337,29 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     if (id) await select(id, reveal);
     const titles = entries.map(item => cleanFact(item.title));
     // Without chat access bleib does nothing in the AIs, so that nudge outranks every tip.
-    const tipCovers = tips.hasChildNodes() && options.nudge?.key !== 'provider-access';
+    const tipCovers = tips.hasChildNodes();
     if (new Set(titles).size === titles.length) { duplicates.hidden = true; nudge.hidden = tipCovers; return; }
     const tidy = await ownerCall({ action: 'tidy-memories' });
     if (ticket !== indexVersion || !stage.isConnected) return;
     duplicates.hidden = tidy.state !== 'owner_ok' || !(tidy.value as { type: string }[]).some(item => item.type === 'duplicate');
     nudge.hidden = !duplicates.hidden || tipCovers;
+  }
+
+  // One tip at a time, chosen by the rules in tip-catalog.ts. The empty state already teaches adding.
+  async function libraryTip() {
+    if (desktop || !stage.isConnected) return;
+    // Without chat access bleib does nothing in the AIs, so that tip outranks every other one, even when empty.
+    if (!entries.length && !access) return;
+    const contents = tipContents(language, {
+      'chat-access': access?.action, protect: options.protect, answers: () => askQuestions(view, true),
+      'try-chat': async () => { await ownerMessage({ action: 'provider-settings' }); },
+    }, { passphrase: protection === 'passphrase', shortcut: shortcutLabel() });
+    await showTip(tipRules, 'library', contents, id => id === 'shortcut' ? { anchor: newButton } : { mount: node => tips.replaceChildren(node) }, {
+      'chat-access': Boolean(access), 'passkey-domain': false, protect: Boolean(entries.length && protection && options.protect),
+      answers: entries.length > 0,
+      // Try it in a chat retires once bleib has added something in a chat.
+      'try-chat': entries.length > 0 && !entries.some(entry => entry.lastUsed), shortcut: entries.length > 0,
+    });
   }
 
   function compose() {
@@ -364,6 +374,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   }
 
   function added(id?: string) {
+    void recordTipEvent('manual-add');
     search.control.value = '';
     search.control.dispatchEvent(new Event('input', { bubbles: true }));
     category = 'all';
@@ -392,6 +403,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       else search.control.focus();
     } else if (event.key.toLowerCase() === 'n') {
       event.preventDefault();
+      void tipActionPerformed('shortcut-used');
       compose();
     }
   });

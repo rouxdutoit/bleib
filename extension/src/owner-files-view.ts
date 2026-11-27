@@ -1,3 +1,5 @@
+import { recordTipEvent, showTip } from './ui/tips';
+import { tipContents, tipRules } from './tip-catalog';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
 import { type VaultStatus } from './vault-onboarding';
 import { downloadFile, type FileAction } from './vault-files';
@@ -121,6 +123,7 @@ async function receiptList(view: OwnerView, initialMemory?: string) {
   const switchers = element('div', '', 'activity-switchers');
   filters.append(scope, switchers);
   stage.append(filters, queue.root, more);
+  void recordTipEvent('visit-activity').then(() => showTip(tipRules, 'activity', tipContents(language), { anchor: scope }));
   let agent: string | undefined;
   let kind: Kind | undefined;
   let memory = initialMemory;

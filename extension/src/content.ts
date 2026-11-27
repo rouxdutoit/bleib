@@ -1,3 +1,5 @@
+import { recordTipEvent, showTip } from './ui/tips';
+import { tipContents, tipRules } from './tip-catalog';
 import { askButton, chatAsk } from './ui/chat-ask';
 import { draftCheck, isSendControl } from './draft-check-view';
 import { inspectDraft } from './draft-secrets';
@@ -130,6 +132,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (!resume || signal.aborted) return;
     resting();
     await resume();
+  }
+
+  // Each chat moment is taught once, the first time it happens, as a tip beside its card.
+  function chatTip(event: string, mount: (node: HTMLElement) => void) {
+    void recordTipEvent(event).then(() => showTip(tipRules, 'chat', tipContents(language), { mount }));
   }
 
   function resting() {
@@ -271,6 +278,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       saved.append(protect);
     }
     tells.show(saved, id ? 'saved' : undefined);
+    if (id) chatTip('chat-saved', node => { if (saved.isConnected) saved.after(node); });
     return saved;
   }
 
@@ -392,6 +400,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         return node;
       })), ...(outcome.receipt_id ? [receiptAction(outcome.receipt_id, site)] : []));
       tells.show(added);
+      chatTip('chat-automatic', node => { if (added.isConnected) added.after(node); });
       expected = draft(editor);
       pills = pills.filter(item => !auto.includes(item.index));
     }
@@ -442,6 +451,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     shortcutAdd = offer.shortcut;
     controls.replaceChildren(offer.card);
     positionBanner();
+    chatTip('chat-ask-shown', node => {
+      if (!offer.card.isConnected) return;
+      offer.card.before(node);
+      positionBanner();
+    });
     void request('share-hint').then(hint => {
       if (hint.state === 'ready' && offer.card.isConnected) offer.hint(hint.value as Parameters<typeof offer.hint>[0]);
     });

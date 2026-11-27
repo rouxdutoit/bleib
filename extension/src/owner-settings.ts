@@ -1,6 +1,7 @@
+import { resetTips } from './ui/tips';
 import { automaticBackupControl } from './folder-backup-view';
 import { protectWallet } from './owner-protection';
-import { protectionTitle } from './ui/tip';
+import { protectionTitle } from './tip-catalog';
 import { sharingDefaults } from './memory-review';
 import { words } from './memory-library-copy';
 import { unlockMethods } from './owner-unlock-settings';
@@ -186,7 +187,13 @@ async function contents(view: OwnerView, pane: SettingsPane, vault?: VaultStatus
           return { body: [output], subtitle: copy.learningExplain, primary: confirm };
         });
       });
-      const learning = formGroup(copy.learning, [[textPair(copy.learningExplain), reset]]);
+      const tips = button(words(language, 'Reset Tips', 'Tipps zurücksetzen'), async () => {
+        await resetTips();
+        view.banner(words(language, 'Tips will show again as you use bleib.', 'Tipps erscheinen wieder, während du bleib nutzt.'));
+      });
+      const learning = formGroup(copy.learning, [[textPair(copy.learningExplain), reset],
+        [textPair(words(language, 'Tips', 'Tipps'), words(language, 'Show each tip again at the moment it helps.',
+          'Zeigt jeden Tipp wieder, wenn er gerade hilft.')), tips]]);
       return GRANITE_ENABLED
         ? [formGroup(words(language, 'On-device model', 'Modell auf deinem Gerät'), [smarterSuggestionsRow(view)]), learning]
         : [learning];

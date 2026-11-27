@@ -173,7 +173,6 @@ export async function ais(view: OwnerView) {
   rows.append(...agents.map(ai => AI(view, ai, ai.browserSite !== undefined && paused.has(ai.browserSite))));
   if (!agents.length) rows.append(rowContent(element('div'), ownerIcon('smart_toy'), textPair(copy.noAIs)));
   const connected = rowList(copy.connectedAIs, rows);
-  if (!desktop) connected.append(element('p', copy.aiIntro, 'secondary'));
   stage.append(connected);
   if (!desktop) stage.append(await connectApps(view, agents));
   if (!desktop && !FIXTURE_ORIGIN) stage.append(siteAccessView(view.language));

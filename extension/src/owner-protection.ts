@@ -6,7 +6,8 @@ import { requestDialogClose } from './ui/dialog';
 import { button, element } from './ui/elements';
 import { alert } from './ui/forms';
 import { drawTick } from './ui/icons';
-import { protectionTitle } from './ui/tip';
+import { successMoment } from './ui/layout';
+import { protectionTitle } from './tip-catalog';
 import { vaultCopy } from './vault-copy';
 import { downloadFile, saveKit } from './vault-files';
 import { ownerMessage } from './owner-transport';
@@ -18,8 +19,7 @@ export function protectWallet(view: OwnerView, initial: VaultStatus) {
   dialog(view, protectionTitle(view.language), sheet => {
     const signal = dialogSignal(sheet);
     const steps = element('div', '', 'stack');
-    const close = button(view.copy.close, () => requestDialogClose(sheet));
-    close.classList.add('plain');
+    const close = button(t('Not Now', 'Später'), () => requestDialogClose(sheet));
     const footer = element('div');
     const actions = (primary?: HTMLButtonElement) => footer.replaceChildren(close, ...(primary ? [primary] : []));
     const proofMethod = initial.viaRecovery ? 'recovery' : undefined;
@@ -37,12 +37,19 @@ export function protectWallet(view: OwnerView, initial: VaultStatus) {
       actions();
       if (kitSaved) steps.append(completed(copy.kitSaved));
       if (backupAt) steps.append(completed(view.copy.backupDone));
-      if (kitSaved && backupAt) return;
+      if (kitSaved && backupAt) {
+        // Finished: one success moment and one Done, nothing to cancel.
+        steps.replaceChildren(successMoment(t('Backed up.', 'Gesichert.'),
+          t('Lose the laptop, keep the memories.', 'Laptop weg, Erinnerungen da.')));
+        const done = button(t('Done', 'Fertig'), () => sheet.close(), true);
+        footer.replaceChildren(done);
+        done.focus();
+        return;
+      }
       if (kitSaved) {
         const automatic = automaticBackupControl(view, initial, { sheet, primary: actions, ticket: takeTicket, done: async () => {
           backupAt = Date.now();
           refresh();
-          close.focus();
         } });
         if (automatic.length) { steps.append(...automatic); return; }
       }

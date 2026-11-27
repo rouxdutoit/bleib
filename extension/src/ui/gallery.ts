@@ -1,3 +1,4 @@
+import { emptyTipState, resetTips, showTip, useTipStore, type TipRule } from './tips';
 import { copyPill } from './copy-pill';
 import { cardPills, pillRemove } from './bleib-card';
 import { selectionList, splitView } from './split-view';
@@ -218,6 +219,30 @@ function splitStates() {
   return split.root;
 }
 
+// The gallery keeps tip state in memory so every visit shows both presentations.
+function tipStates() {
+  let state = emptyTipState();
+  useTipStore({ read: async () => structuredClone(state), write: async next => { state = structuredClone(next); } });
+  const rules: TipRule[] = [
+    { id: 'gallery-inline', surface: 'library', cooldown: 0 },
+    { id: 'gallery-popover', surface: 'review', cooldown: 0 },
+  ];
+  const content = {
+    'gallery-inline': { title: text('Try it in a chat', 'Probier es im Chat'), message: text('Ask an AI about something you saved.',
+      'Frag eine KI nach etwas, das du gespeichert hast.'), action: { label: text('Choose an AI', 'KI auswählen'), run() {} },
+      close: text('Close tip', 'Tipp schließen') },
+    'gallery-popover': { title: text('Keep what’s right', 'Behalte, was stimmt'), message: text('Imports wait here for you.',
+      'Importe warten hier auf dich.'), close: text('Close tip', 'Tipp schließen') },
+  };
+  const inline = element('div', '', 'library-tip');
+  const anchor = button(text('Show popover tip', 'Einblendtipp zeigen'), async () => {
+    await resetTips();
+    await showTip(rules, 'review', content, { anchor });
+  });
+  void showTip(rules, 'library', content, { mount: node => inline.replaceChildren(node) });
+  return [inline, actions(anchor)];
+}
+
 function guidanceStates() {
   const outline = guideOutline();
   const control = button(text('Show the guide', 'Hinweis zeigen'), () => {
@@ -234,5 +259,6 @@ group('fields', text('Fields and selection', 'Felder und Auswahl'), ...formState
 group('menus', text('Menus and popovers', 'Menüs und Einblendungen'), ...menuStates());
 group('dialogs', text('Sheets, alerts and files', 'Dialoge, Warnungen und Dateien'), ...sheetStates());
 group('display', text('Lists and status', 'Listen und Status'), ...displayStates(), ...guidanceStates());
+group('tips', text('Tips', 'Tipps'), ...tipStates());
 group('split-example', text('Split view', 'Geteilte Ansicht'), splitStates());
 windowLayout(app, toolbar, nav, content);

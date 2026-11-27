@@ -4,7 +4,8 @@ import { primeVault } from './vault-db';
 import { setModelHostUnlocked } from './model-host';
 import { canRegisterPasskey, offerPasskey } from './passkey';
 import { offerPasskeyMove } from './owner-unlock-settings';
-import { tip } from './ui/tip';
+import { showTip } from './ui/tips';
+import { tipContents, tipRules } from './tip-catalog';
 import { vaultUnlockControls } from './vault-lock-view';
 import { firstImportKey, welcome, type VaultStatus } from './vault-onboarding';
 import { protectWallet } from './owner-protection';
@@ -262,11 +263,8 @@ async function render() {
   stage.append(toolbar, info, flash);
   ownerFrame(app, nav, stage);
   if (vault?.passkey?.publicKey && !vault.passkey.rpId && canRegisterPasskey) {
-    const words = vaultCopy(view.language);
-    const move = tip('passkey-domain', words.movePasskey, words.passkeyDomainHelp,
-      view.language === 'de' ? 'Passkey verschieben' : 'Move passkey',
-      () => offerPasskeyMove(view, vault), view.language === 'de' ? 'Tipp ausblenden' : 'Dismiss tip');
-    if (move) flash.append(move);
+    void showTip(tipRules, 'library', tipContents(view.language, { 'passkey-domain': () => offerPasskeyMove(view, vault) }),
+      { mount: node => flash.append(node) });
   }
   (back ? toolbar.querySelector('h1') ?? stage : stage).focus({ preventScroll: true });
   if (!desktop && revision === version) {
