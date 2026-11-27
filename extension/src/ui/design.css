@@ -1837,7 +1837,10 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   background: transparent;
   backdrop-filter: none;
 }
-.memory-add, .owner .owner-nav .toolbar-lock { inline-size: var(--memory-toolbar-icon-target); padding: 0; justify-content: center; }
+.memory-add, .toolbar-lock { inline-size: var(--memory-toolbar-icon-target); padding: 0; justify-content: center; }
+/* Lock ends the window toolbar (Passwords, Safari): painted last at once, and moved last in the DOM once the pane is in. */
+.owner-toolbar > .toolbar-lock { order: 1; }
+.popup .popup-header > .toolbar-lock { margin-inline-start: auto; }
 .category-pill {
   padding: 0;
   min-block-size: var(--target);
@@ -1959,7 +1962,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .memory-comparison > section { padding: var(--space-4); background: var(--owner-group); display: grid; gap: var(--space-2); }
 .owner .memory-comparison h3 { font: var(--type-section-label); letter-spacing: var(--track-section-label); }
 .comparison-text { font: var(--type-instructions); letter-spacing: var(--track-instructions); overflow-wrap: anywhere; white-space: pre-wrap; }
-/* The toolbar band over the sidebar: no title (founder item 11), only Lock trailing, as a toolbar item. */
+/* The toolbar band over the sidebar: no title (founder item 11) and no commands; it keeps the sidebar rows under the toolbar line. */
 .owner-nav-heading {
   min-block-size: var(--toolbar-height); display: flex; align-items: center; justify-content: end; padding-inline: var(--space-3);
   margin-block-end: calc(-1 * var(--space-1));
@@ -2043,7 +2046,16 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
     padding-inline: var(--window-gutter);
     margin-block-end: calc(var(--panel-inset) - var(--section-gap));
   }
-  .owner-window > .workspace > .compact-owner-toolbar:not(:has(.mcp-ask:not([hidden]))) { display: none; }
+  /* Your bleib's column toolbars make the window's band, so its own toolbar keeps only Lock, floating at the band's trailing end. */
+  .owner-window > .split-workspace { position: relative; }
+  .owner-window > .workspace > .compact-owner-toolbar:not(:has(.mcp-ask:not([hidden]))) {
+    position: absolute; inset-block-start: 0; inset-inline-end: 0; z-index: calc(var(--z-toolbar) + 1);
+    margin: 0; padding-inline: 0 var(--window-gutter); background: transparent; border: 0;
+  }
+  .owner-window > .workspace > .compact-owner-toolbar:not(:has(.mcp-ask:not([hidden]))) > .detail-heading { display: none; }
+  .owner-window > .split-workspace:has(> .compact-owner-toolbar) :is(.memory-detail-toolbar, .split-view[data-empty] .memory-column-toolbar) {
+    padding-inline-end: calc(var(--window-gutter) + var(--memory-toolbar-icon-target) + var(--action-gap));
+  }
   .owner-window > .workspace:not(.split-workspace) > .settings-form.grouped-form { margin-inline: auto; }
 }
 .settings-form { --form-width: var(--settings-width); }
