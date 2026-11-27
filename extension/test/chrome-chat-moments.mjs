@@ -14,6 +14,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { geometryIssues } from './geometry.mjs';
+import { titleCaseIssues } from './title-case.mjs';
 import { skipFirstImport } from './first-import.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
@@ -28,7 +29,7 @@ const markers = {
 const phrase = 'offline chat moments fixture passphrase';
 const words = {
   'en-US': { query: 'Plan a weekend in Lisbon', save: 'I prefer window seats.', private: 'I have diabetes.', rules: ['Do it how Apple would', 'Make it look like Apple would'],
-    more: 'Other Options', passphrase: 'Use a passphrase instead', create: 'Create your bleib', memories: [['I prefer aisle seats.', 'preferences', 'travel'],
+    more: 'Other Options', passphrase: 'Use a Passphrase Instead', create: 'Create Your bleib', memories: [['I prefer aisle seats.', 'preferences', 'travel'],
       ['I am vegetarian.', 'preferences', 'food'], ['I have asthma.', 'health']] },
   'de-DE': { query: 'Plane ein Wochenende in Lissabon', save: 'Ich mag eiskalten Tee.', private: 'Ich habe Diabetes.', rules: ['Mach es wie Apple', 'Gestalte es im Stil von Apple'],
     more: 'Weitere Optionen', passphrase: 'Passphrase verwenden', create: 'Dein bleib erstellen', memories: [['Ich bevorzuge einen Gangplatz.', 'preferences', 'travel'],
@@ -186,6 +187,7 @@ export async function chatMoments({ color, locale, output, found }) {
         const name = `chat-${locale}-${color}-${site}-${state}`;
         await chat.screenshot({ path: join(output, name + '.png'), animations: 'disabled' });
         const issues = [...extra, ...await inShadow(`function (root) { return (${geometryIssues.toString()})(root); }`),
+          ...await inShadow(`function (root) { return (${titleCaseIssues.toString()})(root); }`),
           ...await inShadow(`function (root, state) { return (${placement.toString()})(root, state); }`, [state])];
         if (issues.length) (found[`${color} ${locale} ${site} ${state}`] ??= []).push(...issues);
       };

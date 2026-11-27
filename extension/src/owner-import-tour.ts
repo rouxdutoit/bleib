@@ -44,7 +44,7 @@ function releaseClipboard() {
 
 export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => void | Promise<void>, next = false) {
   const t = translate(view);
-  const title = t('Bring what your AIs know', 'Nimm mit, was deine KIs wissen');
+  const title = t('Bring What Your AIs Know', 'Nimm mit, was deine KIs wissen');
   const existing = readChecklist();
   if (existing?.active && next) {
     if (existing.done[existing.active] === undefined) existing.skipped.push(existing.active);
@@ -118,7 +118,7 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
             ? [providerCopy(view.language).consentRead, providerCopy(view.language).consentLocal].join(' ')
             : permissionExplanation(site, view.language);
           primary.hidden = true;
-          const allowAccess = button(t('Allow chat access', 'Zugriff auf Chats erlauben'), async () => {
+          const allowAccess = button(t('Allow Chat Access', 'Zugriff auf Chats erlauben'), async () => {
             if (await requestSite(site)) await start(true);
           }, true);
           primary.after(allowAccess);
@@ -234,13 +234,13 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
         },
       });
     }
-    const manual = quietButton(t('Paste manually', 'Manuell einfügen'), () => { input.hidden = false; manual.hidden = true; reply.focus(); });
+    const manual = quietButton(t('Paste Manually', 'Manuell einfügen'), () => { input.hidden = false; manual.hidden = true; reply.focus(); });
     input.hidden = true;
     const checkAnswer = async () => {
       try { await review(reply.value); }
       catch { output.textContent = t('bleib couldn’t read that reply.', 'bleib konnte die Antwort nicht lesen.'); }
     };
-    const check = button(t('Review memories and preferences', 'Erinnerungen und Vorlieben prüfen'), checkAnswer, true);
+    const check = button(t('Review Memories and Preferences', 'Erinnerungen und Vorlieben prüfen'), checkAnswer, true);
     reply.addEventListener('keydown', event => {
       if (event.isTrusted && !event.isComposing && (event.metaKey || event.ctrlKey) && event.key === 'Enter' && reply.value.trim()) {
         event.preventDefault();
@@ -248,7 +248,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       }
     });
     reply.addEventListener('input', () => { if (reply.value.trim() && primary !== check) changePrimary(check); });
-    primary = button(t('Paste answer', 'Antwort einfügen'), async () => {
+    primary = button(t('Paste Answer', 'Antwort einfügen'), async () => {
       const request = !pasteAllowed;
       try {
         if (request && !await chrome.permissions.request(clipboard)) throw new Error('Clipboard access declined');
@@ -325,7 +325,7 @@ async function finish(view: OwnerView, imported: boolean) {
     const actionsNext = actions(button(t('Continue', 'Weiter'), open));
     actionsNext.hidden = true;
     return [glyphs, element('p', t('Open Extensions in the toolbar and pin bleib.', 'Öffne „Erweiterungen“ in der Symbolleiste und hefte bleib an.')),
-      actions(done, button(t('Not now', 'Nicht jetzt'), open)), report, actionsNext];
+      actions(done, button(t('Not Now', 'Nicht jetzt'), open)), report, actionsNext];
   }, view.copy.close);
 }
 
@@ -342,6 +342,6 @@ export async function exportReminder(view: OwnerView) {
     await tourMessage('export-dismiss', { site });
     await view.reload();
   });
-  const add = button(t('Add your export', 'Export hinzufügen'), () => importDialog(view, site, true), Boolean(waiting[site]?.arrived));
+  const add = button(t('Add Your Export', 'Export hinzufügen'), () => importDialog(view, site, true), Boolean(waiting[site]?.arrived));
   return [notification(label, actions(dismiss, add))];
 }

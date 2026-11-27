@@ -18,7 +18,7 @@ export function workingRuleAsk(language: 'en' | 'de', offer: RuleOffer, decide: 
   const finish = async (mode: 'save' | 'dismiss' | 'undo') => decide({ ticket: offer.ticket, mode,
     ...(mode === 'save' && { text: edit.value }) });
   const dismiss = async () => { if ((await finish('dismiss')).state === 'dismissed') replace(); };
-  const skip = button(t('Not now', 'Nicht jetzt'), dismiss);
+  const skip = button(t('Not Now', 'Nicht jetzt'), dismiss);
   skip.classList.add('plain');
   let saving = false;
   const approve = async () => {
@@ -39,7 +39,7 @@ export function workingRuleAsk(language: 'en' | 'de', offer: RuleOffer, decide: 
     });
     replace(bleibCard(t('Saved to bleib', 'In bleib gespeichert'), cardPills(detail)));
   };
-  const save = completeButton(t('Save rule', 'Regel speichern'), t('Saved', 'Gespeichert'), approve);
+  const save = completeButton(t('Save Rule', 'Regel speichern'), t('Saved', 'Gespeichert'), approve);
   const footer = actions(skip, save);
   footer.classList.add('save-footer');
   const title = offer.from ? t(`You often tell ${offer.from} this. Make it a rule for ${offer.from}?`,

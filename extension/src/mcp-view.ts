@@ -135,7 +135,7 @@ function connectApp(view: OwnerView, client: McpClient, name: string, paired?: P
     const coding = codingClient.safeParse(client).success;
     const commandSlot = element('div');
     const commandLabel = {
-      copy: de ? 'Befehl kopieren' : 'Copy command',
+      copy: de ? 'Befehl kopieren' : 'Copy Command',
       copied: de ? 'Kopiert' : 'Copied', failed: de ? 'Befehl konnte nicht kopiert werden.' : 'Couldn’t copy the command.',
     };
     const updateCommand = () => commandSlot.replaceChildren(...(!paired || !coding || learn.checked && !paired.mcpRuleHook
@@ -245,7 +245,7 @@ export function appApproval(view: OwnerView, item: Approval, vault?: VaultStatus
     }
     const allow = button(copy.allow, () => decide(canAlways && choice.checked ? 'always' : 'once'), true);
     choice.addEventListener('change', () => {
-      allow.textContent = choice.checked ? (de ? 'Immer hinzufügen' : 'Always add') : copy.allow;
+      allow.textContent = choice.checked ? (de ? 'Immer hinzufügen' : 'Always Add') : copy.allow;
     });
     const deny = button(copy.notNow, () => decide('no'));
     deny.classList.add('plain');

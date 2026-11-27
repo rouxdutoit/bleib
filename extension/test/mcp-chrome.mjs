@@ -73,10 +73,10 @@ async function prepare(page, t) {
   await other.or(passphrase).first().waitFor();
   if (!await passphrase.isVisible()) {
     await other.click();
-    await page.getByRole('menuitem', { name: t('Use a passphrase instead', 'Passphrase verwenden') }).click();
+    await page.getByRole('menuitem', { name: t('Use a Passphrase Instead', 'Passphrase verwenden') }).click();
   }
   await passphrase.fill(phrase);
-  await page.getByRole('button', { name: t('Create your bleib', 'Dein bleib erstellen'), exact: true }).click();
+  await page.getByRole('button', { name: t('Create Your bleib', 'Dein bleib erstellen'), exact: true }).click();
   await skipFirstImport(page);
   for (const [kind, body] of [['preferences', tea], ['preferences', 'I prefer aisle seats.'], ['health', asthma]]) {
     assert.equal((await command(page, { action: 'new-memory', body, kind, sensitive: kind === 'health' })).state, 'owner_ok');
@@ -96,7 +96,7 @@ async function pair(browser, page, base, t, code, client) {
   const command = dialog.locator('[data-copy-command]').first();
   assert.equal(await command.textContent(),
     `npx @bleib/wallet connect ${client === 'Cursor' ? 'cursor' : 'claude-code'} --browser ${browserType} --extension-id ${id}`);
-  const copy = dialog.getByRole('button', { name: t('Copy command', 'Befehl kopieren'), exact: true });
+  const copy = dialog.getByRole('button', { name: t('Copy Command', 'Befehl kopieren'), exact: true });
   await copy.click();
   await dialog.getByRole('button', { name: t('Copied', 'Kopiert'), exact: true }).waitFor();
   if (client === 'Claude Code') await dialog.getByLabel('Notice repeated working rules', { exact: true }).check();
@@ -261,7 +261,7 @@ async function run(locale) {
     assert.equal(state(await ask(ordinary)), 'approval_required');
     await askButton.click();
     await sheet.getByLabel(t('Always add these kinds', 'Diese Kategorien immer hinzufügen')).check();
-    await sheet.getByRole('button', { name: t('Always add', 'Immer hinzufügen'), exact: true }).click();
+    await sheet.getByRole('button', { name: t('Always Add', 'Immer hinzufügen'), exact: true }).click();
     await sheet.waitFor({ state: 'hidden' });
     assert.equal(state(await ask(ordinary)), 'released');
     assert.equal(state(await ask({ ...ordinary, purpose: 'Pick a tea for lunch' })), 'released');
@@ -294,7 +294,7 @@ async function run(locale) {
     await askButton.click();
     await sheet.getByText('I like espresso.', { exact: true }).waitFor();
     assert.equal(await sheet.getByLabel(t('Always add these kinds', 'Diese Kategorien immer hinzufügen')).count(), 0);
-    await sheet.getByRole('button', { name: t('Not now', 'Jetzt nicht'), exact: true }).click();
+    await sheet.getByRole('button', { name: t('Not Now', 'Jetzt nicht'), exact: true }).click();
     await sheet.waitFor({ state: 'hidden' });
     cases++;
 
@@ -329,7 +329,7 @@ async function run(locale) {
     await owner.goto(base + '/owner.html#approvals/' + request.structuredContent.grant_request_id);
     await sheet.getByText('- ' + text, { exact: true }).waitFor();
     await sheet.getByLabel(t('Always allow working rules for this app', 'Arbeitsregeln für diese App immer erlauben')).check();
-    await sheet.getByRole('button', { name: t('Always add', 'Immer hinzufügen'), exact: true }).click();
+    await sheet.getByRole('button', { name: t('Always Add', 'Immer hinzufügen'), exact: true }).click();
     await sheet.waitFor({ state: 'hidden' });
 
     const second = new Client({ name, version: '1.0.0' });

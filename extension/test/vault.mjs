@@ -78,14 +78,14 @@ async function timeKdf(cdp) {
 }
 const labels = {
   'en-US': {
-    other: 'Other Options', back: 'Back', passkey: 'Continue with passkey', fallback: 'Use a passphrase instead', passkeyError: /passkey setup didn’t finish/u, passkeyUnlock: 'Unlock with a passkey', openKit: 'Open with recovery kit',
+    other: 'Other Options', back: 'Back', passkey: 'Continue with Passkey', fallback: 'Use a Passphrase Instead', passkeyError: /passkey setup didn’t finish/u, passkeyUnlock: 'Unlock with a Passkey', openKit: 'Open with Recovery Kit',
     passkeyHelp: 'Confirm it’s you, for example with your device PIN.', cancel: 'Cancel',
-    create: 'Create your bleib', kit: 'Save Recovery Kit',
-    archive: 'Save Backup', ack: 'I saved both files', restore: 'Restore your bleib',
+    create: 'Create Your bleib', kit: 'Save Recovery Kit',
+    archive: 'Save Backup', ack: 'I saved both files', restore: 'Restore Your bleib',
     storage: 'Your browser protects your bleib when it frees up space.',
     chooseBackup: 'Choose Encrypted Backup…', chooseKit: 'Choose Recovery Kit…',
     unlock: 'Unlock', wrongKit: 'Choose the recovery kit that belongs to your bleib.', lock: 'Lock', use: 'Use from bleib',
-    settings: 'Settings', replacePasskey: 'Replace passkey',
+    settings: 'Settings', replacePasskey: 'Replace Passkey',
   },
   'de-DE': {
     other: 'Weitere Optionen', back: 'Zurück', passkey: 'Mit Passkey fortfahren', fallback: 'Passphrase verwenden', passkeyError: /Einrichtung des Passkeys nicht abgeschlossen/u, passkeyUnlock: 'Mit Passkey entsperren', openKit: 'Mit Wiederherstellungspaket öffnen',
@@ -200,7 +200,7 @@ async function finishBackup(page, locale, name, rejectFake = false) {
     cases++;
   }
   await page.evaluate(() => { location.hash = 'protect'; });
-  const recovery = page.getByRole('dialog', { name: locale === 'de-DE' ? 'Dein bleib schützen' : 'Protect your bleib' });
+  const recovery = page.getByRole('dialog', { name: locale === 'de-DE' ? 'Dein bleib schützen' : 'Protect Your bleib' });
   await recovery.waitFor();
   if (before.passphrase) await recovery.getByLabel('Passphrase', { exact: true }).fill(phrase);
   await picture(page, locale, 'protect-recovery-kit');
@@ -218,7 +218,7 @@ async function finishBackup(page, locale, name, rejectFake = false) {
 }
 
 async function consent(options) {
-  await options.getByRole('button', { name: 'Allow bleib to read drafts' }).click();
+  await options.getByRole('button', { name: 'Allow bleib to Read Drafts' }).click();
   await options.getByText('Your bleib is ready.').waitFor();
   await options.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length > 0);
   assert.equal(await options.evaluate(() => new Promise(resolve => {
@@ -287,7 +287,7 @@ async function lowEndCard(browser, page, end) {
   await chat.goto(origin + '/claude/new?unknownAccount=1');
   await adb.pressSequentially('Plan a weekend in Lisbon');
   await chat.getByRole('button', { name: 'Add', exact: true }).click();
-  await chat.getByRole('button', { name: 'Review in your bleib', exact: true }).waitFor();
+  await chat.getByRole('button', { name: 'Review in Your bleib', exact: true }).waitFor();
   assert.equal(await adb.innerText(), draft);
   assert.equal((await command(page, { action: 'verify-receipts' })).count, 1);
   const approval = (await command(page, { action: 'approvals', offset: 0 })).items[0];
@@ -332,10 +332,10 @@ async function passkey(page, cdp) {
   await authenticator(page, cdp);
   await page.locator('nav').getByRole('link', { name: 'Settings', exact: true }).click();
   await page.locator('[data-settings-link="unlockMethods"]').click();
-  await page.getByRole('button', { name: 'Set up a passkey', exact: true }).click();
+  await page.getByRole('button', { name: 'Set Up a Passkey', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Passphrase').fill(phrase);
-  await dialog.getByRole('button', { name: 'Set up a passkey', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Set Up a Passkey', exact: true }).click();
   await dialog.getByRole('heading', { name: 'Passkey ready.', exact: true }).waitFor().catch(async error => {
     throw new Error(await dialog.innerText(), { cause: error });
   });
@@ -344,7 +344,7 @@ async function passkey(page, cdp) {
   const inaccessibleFolder = await owner(page, { action: 'vault-folder-status' });
   assert.equal(inaccessibleFolder.state, 'owner_locked');
   assert.equal(inaccessibleFolder.value, undefined);
-  await page.getByRole('button', { name: 'Unlock with a passkey', exact: true }).click();
+  await page.getByRole('button', { name: 'Unlock with a Passkey', exact: true }).click();
   await page.getByRole('navigation').waitFor();
   cases++;
 }
@@ -635,7 +635,7 @@ async function sensitivePasskeyApproval(page) {
   const [panel] = await Promise.all([browser.waitForEvent('page'), chat.getByRole('button', { name: 'Use from bleib' }).click()]);
   await panel.getByLabel('What are you asking your AI?').fill('Asthma');
   await panel.getByRole('button', { name: 'Preview', exact: true }).click();
-  await panel.getByRole('button', { name: 'Review in your bleib', exact: true }).waitFor();
+  await panel.getByRole('button', { name: 'Review in Your bleib', exact: true }).waitFor();
   const approval = (await command(page, { action: 'approvals', offset: 0 })).items.find(item => item.sensitiveKinds.includes('health'));
   const commandWithoutProof = { action: 'approve', id: approval.id, choice: 'once' };
   assert.equal((await owner(page, { action: 'owner', command: commandWithoutProof })).state, 'passkey_failed');
@@ -645,7 +645,7 @@ async function sensitivePasskeyApproval(page) {
   await page.bringToFront();
   await page.locator('nav').getByRole('link', { name: 'Review', exact: true }).click();
   await page.locator('.review-split .split-list .memory-choice').first().click();
-  await page.getByRole('button', { name: 'Review request', exact: true }).click();
+  await page.getByRole('button', { name: 'Review Request', exact: true }).click();
   const prompt = page.getByRole('alertdialog');
   assert.equal(await prompt.getByLabel('Passphrase', { exact: true }).count(), 0);
   await scan(page);
@@ -671,9 +671,9 @@ async function passkeyOwnerActions(flow) {
   await passkeyChallengesAcrossWake(page, cdp);
   await sensitivePasskeyApproval(page);
   await page.locator('nav').getByRole('link', { name: 'Settings' }).click();
-  await page.getByText('Backup and recovery', { exact: true }).click();
+  await page.getByText('Backup and Recovery', { exact: true }).click();
   const dialog = page.getByRole('dialog');
-  const kit = 'Download recovery kit';
+  const kit = 'Download Recovery Kit';
   await page.getByRole('button', { name: 'Save Recovery Kit…', exact: true }).click();
   assert.equal(await dialog.getByLabel('Passphrase', { exact: true }).count(), 0);
   const savedKit = await download(page, kit, join(root, 'passkey-recheck.txt'), dialog);
@@ -706,13 +706,13 @@ async function passkeyOwnerActions(flow) {
   await waitForProofThrottle(page);
   await page.locator('nav').getByRole('link', { name: 'Settings', exact: true }).click();
   await page.locator('[data-settings-link="unlockMethods"]').click();
-  assert.equal(await page.getByRole('button', { name: 'Remove passkey', exact: true }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Remove Passkey', exact: true }).count(), 0);
   assert.equal((await owner(page, { action: 'vault-remove-passkey' })).state, 'last_unlock_method');
   cases += 3;
 
-  await page.getByRole('button', { name: 'Add a passphrase', exact: true }).click();
+  await page.getByRole('button', { name: 'Add a Passphrase', exact: true }).click();
   await dialog.getByLabel('New passphrase', { exact: true }).fill(phrase);
-  await dialog.getByRole('button', { name: 'Add a passphrase', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Add a Passphrase', exact: true }).click();
   await dialog.getByRole('button', { name: 'Passphrase added', exact: true }).waitFor();
   await page.keyboard.press('Escape');
   // How your bleib opens lists each method once; both now say In use.
@@ -722,8 +722,8 @@ async function passkeyOwnerActions(flow) {
   await page.locator('nav').getByRole('link', { name: 'Settings', exact: true }).click();
   await page.locator('[data-settings-link="unlockMethods"]').click();
   await page.locator('.settings-form .menu-trigger').click();
-  await page.getByRole('menuitem', { name: 'Remove passphrase', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Remove passphrase', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Remove Passphrase', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Remove Passphrase', exact: true }).click();
   await dialog.getByRole('button', { name: 'Passphrase removed', exact: true }).waitFor();
   await page.keyboard.press('Escape');
   await page.locator('[data-settings-pane="unlockMethods"] .group-rows li').first()
@@ -745,26 +745,26 @@ async function passkeyOwnerActions(flow) {
   await page.locator('nav').getByRole('link', { name: 'Settings', exact: true }).and(page.locator('[aria-current=page]')).waitFor();
   assert.equal((await owner(page, { action: 'vault-status' })).value.viaRecovery, true);
   await authenticator(page, cdp);
-  await page.getByRole('button', { name: 'Replace passkey', exact: true }).click();
+  await page.getByRole('button', { name: 'Replace Passkey', exact: true }).click();
   assert.equal(await dialog.locator('input[type=file]:visible').count(), 0);
   await chooseFile(dialog.getByRole('button', { name: chooseKit, exact: true }), files.kit);
   assert.equal(await dialog.getByRole('status').innerText(), basename(files.kit));
-  await dialog.getByRole('button', { name: 'Replace passkey', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Replace Passkey', exact: true }).click();
   await dialog.getByRole('heading', { name: 'Passkey ready.', exact: true }).waitFor();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Lock', exact: true }).click();
-  await page.getByRole('button', { name: 'Unlock with a passkey', exact: true }).click();
+  await page.getByRole('button', { name: 'Unlock with a Passkey', exact: true }).click();
   await page.getByRole('navigation').waitFor();
   assert.equal((await owner(page, { action: 'vault-status' })).value.viaRecovery, false);
   cases += 2;
 
   const recipient = (await rawRoot(page)).recipient;
   await page.getByRole('button', { name: 'Back to Settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Delete everything', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete Everything', exact: true }).click();
   const erase = page.getByRole('alertdialog');
   await erase.getByLabel('Type DELETE EVERYTHING', { exact: true }).fill('DELETE EVERYTHING');
-  await erase.getByRole('button', { name: 'Delete everything', exact: true }).click();
-  await page.getByRole('button', { name: 'Unlock with a passkey', exact: true }).click();
+  await erase.getByRole('button', { name: 'Delete Everything', exact: true }).click();
+  await page.getByRole('button', { name: 'Unlock with a Passkey', exact: true }).click();
   await page.getByRole('navigation').waitFor();
   assert.notEqual((await rawRoot(page)).recipient, recipient);
   assert.equal((await command(page, { action: 'verify-receipts' })).count, 0);
@@ -898,7 +898,7 @@ async function upgradePassphrase(page, identity, receipt, withPasskey) {
   await command(page, { action: 'lock' });
   await page.reload();
   if (withPasskey) {
-    await page.getByRole('button', { name: 'Unlock with a passkey', exact: true }).click();
+    await page.getByRole('button', { name: 'Unlock with a Passkey', exact: true }).click();
     await page.getByRole('navigation').waitFor();
   }
   // An in-memory journal write must preserve the passphrase upgrade.
@@ -936,11 +936,11 @@ async function migratePilotPasskey(browser) {
   const original = (await rawRoot(page)).wrappers.passkey;
   await command(page, { action: 'lock' });
   await page.reload();
-  const unlock = page.getByRole('button', { name: 'Unlock with a passkey', exact: true });
+  const unlock = page.getByRole('button', { name: 'Unlock with a Passkey', exact: true });
   await unlock.click();
   const offer = page.getByRole('button', { name: 'Move Passkey', exact: true });
   await offer.click();
-  const sheet = page.getByRole('dialog', { name: 'Move your passkey to bleib.dev' });
+  const sheet = page.getByRole('dialog', { name: 'Move Your Passkey to bleib.dev' });
   await sheet.waitFor();
   await page.keyboard.press('Escape');
   assert.deepEqual((await rawRoot(page)).wrappers.passkey, original);
@@ -949,8 +949,8 @@ async function migratePilotPasskey(browser) {
   await page.getByRole('navigation').waitFor();
   await page.locator('[data-owner-route="settings"]').click();
   await page.locator('[data-settings-link="unlockMethods"]').click();
-  await page.getByRole('button', { name: 'Move your passkey to bleib.dev', exact: true }).click();
-  await sheet.getByRole('button', { name: 'Move your passkey to bleib.dev', exact: true }).click();
+  await page.getByRole('button', { name: 'Move Your Passkey to bleib.dev', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Move Your Passkey to bleib.dev', exact: true }).click();
   await sheet.getByRole('heading', { name: 'Passkey ready.', exact: true }).waitFor();
   await page.keyboard.press('Escape');
   const next = (await rawRoot(page)).wrappers.passkey;
@@ -1016,8 +1016,8 @@ async function deferredProtection(browser, reason) {
 
   await page.locator('[data-owner-route="settings"]').click();
   await page.locator('[data-settings-link="backup"]').click();
-  await page.getByRole('button', { name: 'Set up protection', exact: true }).click();
-  const sheet = page.getByRole('dialog', { name: 'Protect your bleib' });
+  await page.getByRole('button', { name: 'Set Up Protection', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Protect Your bleib' });
   const input = sheet.getByLabel('Passphrase', { exact: true });
   await input.fill(phrase);
   await picture(page, 'en-US', 'protection-kit');
@@ -1040,7 +1040,7 @@ async function deferredProtection(browser, reason) {
 
 async function browserArchive(page, identity, receipt, run) {
   await page.locator('nav').getByRole('link', { name: 'Settings' }).click();
-  await page.getByText('Backup and recovery', { exact: true }).click();
+  await page.getByText('Backup and Recovery', { exact: true }).click();
   const title = 'Create encrypted backup';
   await page.getByRole('button', { name: 'Back Up Now', exact: true }).click();
   const dialog = page.getByRole('dialog');
@@ -1078,7 +1078,7 @@ async function browserArchive(page, identity, receipt, run) {
 }
 
 async function settingsRecoveryKit(page, identity) {
-  const title = 'Download recovery kit';
+  const title = 'Download Recovery Kit';
   await page.getByRole('button', { name: 'Save Recovery Kit…', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Passphrase', { exact: true }).fill(phrase);
@@ -1170,7 +1170,7 @@ async function warmVault(browser, run) {
   const cdp = await throttle(browser, page);
   const open = performance.now();
   await page.goto(new URL('owner.html', worker.url()).href);
-  await page.getByRole('button', { name: /^(Create your bleib|Continue with passkey)$/u }).waitFor();
+  await page.getByRole('button', { name: /^(Create Your bleib|Continue with Passkey)$/u }).waitFor();
   const first = performance.now() - open;
   assert.ok(first < 3000, `First run took ${first} ms to become usable`);
   const firstRun = await onboard(page, 'en-US');

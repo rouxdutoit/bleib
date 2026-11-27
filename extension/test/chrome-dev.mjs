@@ -21,7 +21,7 @@ export async function checkWorkingRules(page, locale, photo) {
   assert.deepEqual(await tell.locator('.chat-sheet-header button').evaluateAll(nodes => nodes.map(node => node.textContent)), [t('Done', 'Fertig')]);
   assert.ok(await more.evaluate(node => node.closest('.site-composer')?.firstElementChild === node.closest('.menu-anchor')));
   await more.press('Enter');
-  await page.getByRole('menuitem', { name: t('Add a working rule…', 'Arbeitsregel hinzufügen …'), exact: true }).press('Enter');
+  await page.getByRole('menuitem', { name: t('Add a Working Rule…', 'Arbeitsregel hinzufügen …'), exact: true }).press('Enter');
   const editor = page.getByRole('dialog', { name: t('Add a working rule', 'Arbeitsregel hinzufügen'), exact: true });
   await editor.getByRole('textbox', { name: t('Rule', 'Regel'), exact: true }).fill(text);
   await editor.getByLabel(t('Applies to', 'Gilt für')).selectOption('coding');
@@ -39,7 +39,7 @@ export async function checkWorkingRules(page, locale, photo) {
   const sheet = page.getByRole('dialog', { name: t('Import working rules', 'Arbeitsregeln importieren'), exact: true });
   await sheet.locator('input[type=file]').setInputFiles({ name: 'AGENTS.md', mimeType: 'text/markdown',
     buffer: Buffer.from('# Copy\n- Use human words.\n- ' + privateFixture) });
-  await sheet.getByRole('button', { name: t('Review rules', 'Regeln prüfen'), exact: true }).click();
+  await sheet.getByRole('button', { name: t('Review Rules', 'Regeln prüfen'), exact: true }).click();
   const redacted = sheet.getByText(t('Secret left out', 'Geheimnis ausgelassen'), { exact: true });
   await redacted.waitFor();
   assert.equal(await sheet.getByRole('checkbox').count(), 1);
@@ -63,7 +63,7 @@ export async function checkWorkingRules(page, locale, photo) {
   const packText = 'Design: Follow the team style.';
   await openTell();
   await dropPack(page, tell, packText);
-  await sheet.getByRole('button', { name: t('Review rules', 'Regeln prüfen'), exact: true }).click();
+  await sheet.getByRole('button', { name: t('Review Rules', 'Regeln prüfen'), exact: true }).click();
   await sheet.getByRole('checkbox', { name: packText, exact: true }).waitFor();
   await sheet.getByRole('button', { name: t('Save to bleib', 'In bleib speichern'), exact: true }).click();
   await sheet.getByRole('button', { name: t('Done', 'Fertig'), exact: true }).click();

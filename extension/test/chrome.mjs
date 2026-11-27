@@ -18,7 +18,7 @@ import { skipFirstImport } from './first-import.mjs';
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const { version: releaseVersion } = JSON.parse(await readFile(resolve(dir, 'package.json'), 'utf8'));
 const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/phase07/av/chrome'));
-const passkey = ['Continue with passkey', 'Mit Passkey fortfahren'];
+const passkey = ['Continue with Passkey', 'Mit Passkey fortfahren'];
 const permissionDriver = process.env.BLEIB_NATIVE_PERMISSION_DRIVER;
 
 if (process.argv.includes('--store')) {
@@ -361,7 +361,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
       chrome.permissions.request = async () => { chrome.permissions.request = request; return false; };
     });
     await owner.getByRole('button', { name: i ? 'Starten' : 'Start', exact: true }).click();
-    await owner.getByRole('button', { name: i ? 'Zugriff auf Chats erlauben' : 'Allow chat access', exact: true }).waitFor();
+    await owner.getByRole('button', { name: i ? 'Zugriff auf Chats erlauben' : 'Allow Chat Access', exact: true }).waitFor();
     await ownerPictures(owner, prefix, 'site-permission');
     await skip.click();
     await owner.locator('.owner-window .owner-nav').waitFor();
@@ -371,7 +371,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await settingsPanes(owner, locale, prefix);
     const panel = await browser.context.newPage();
     await panel.goto(base + '/popup.html');
-    const consent = panel.getByRole('button', { name: i ? 'Lesen von Entwürfen erlauben' : 'Allow bleib to read drafts', exact: true }).first();
+    const consent = panel.getByRole('button', { name: i ? 'Lesen von Entwürfen erlauben' : 'Allow bleib to Read Drafts', exact: true }).first();
     await consent.or(panel.getByRole('searchbox')).waitFor();
     if (await consent.isVisible()) {
       await consent.click();
@@ -390,7 +390,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await checkDesktopDesign(owner, prefix + ' passkey lock');
     const alternative = owner.locator('.lock-card .menu-trigger');
     await alternative.press('Enter');
-    const recoveryItem = owner.getByRole('menuitem', { name: i ? 'Mit Wiederherstellungspaket öffnen' : 'Open with recovery kit', exact: true });
+    const recoveryItem = owner.getByRole('menuitem', { name: i ? 'Mit Wiederherstellungspaket öffnen' : 'Open with Recovery Kit', exact: true });
     await recoveryItem.press('Enter');
     // Recovery replaces the lock panel's contents (login window), with Escape or Back to return.
     const recovery = owner.locator('.lock-card .lock-recovery');
@@ -401,13 +401,13 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     const locked = await nativePopup(browser, worker, base, prefix + '-popup-locked');
     assert.ok(await locked.read('!document.querySelector("input[type=search]")'));
     await locked.read('window.close()');
-    const unlock = owner.getByRole('button', { name: i ? 'Mit Passkey entsperren' : 'Unlock with a passkey', exact: true });
+    const unlock = owner.getByRole('button', { name: i ? 'Mit Passkey entsperren' : 'Unlock with a Passkey', exact: true });
     await unlock.click();
     await owner.locator('.owner-window .owner-nav').waitFor();
     if (i === 0 && color === 'light') await checkLowEndDetector(browser, output);
     await owner.locator('.owner-nav').getByRole('link', { name: i ? 'Einstellungen' : 'Settings', exact: true }).click();
-    await owner.getByRole('button', { name: i ? 'KI und Programme' : 'AIs and tools', exact: true }).click();
-    await owner.getByRole('button', { name: i ? 'ChatGPT · Zugriff erlauben' : 'ChatGPT · Allow access', exact: true }).waitFor();
+    await owner.getByRole('button', { name: i ? 'KI und Programme' : 'AIs and Tools', exact: true }).click();
+    await owner.getByRole('button', { name: i ? 'ChatGPT · Zugriff erlauben' : 'ChatGPT · Allow Access', exact: true }).waitFor();
     await ownerPictures(owner, prefix, 'site-settings');
     await appCommand(owner, locale, id, prefix);
     const sitePanel = await browser.context.newPage();
@@ -425,7 +425,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     assert.ok(await sites.evaluate(node => node === document.activeElement));
     await sites.click();
     await sitePanel.getByRole('button', { name: 'ChatGPT', exact: true }).click();
-    await sitePanel.getByRole('button', { name: i ? 'Zugriff erlauben' : 'Allow access', exact: true }).waitFor();
+    await sitePanel.getByRole('button', { name: i ? 'Zugriff erlauben' : 'Allow Access', exact: true }).waitFor();
     assert.equal(await sitePanel.locator('.popup-provider-rows [aria-pressed=true]').innerText(), 'ChatGPT');
     await sitePanel.getByRole('button', { name: 'ChatGPT', exact: true }).press('ArrowDown');
     assert.equal(await sitePanel.locator('.popup-provider-rows :focus').innerText(), 'Claude');

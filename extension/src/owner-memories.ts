@@ -61,7 +61,7 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
   const queue = reviewQueue(copy.review, t('Decision details', 'Details zur Entscheidung'), t('Back to Review', 'Zurück zur Übersicht'), copy.reviewEmpty);
   const controls = menuButton(t('Import', 'Import'), [
     { label: t('Bring from an AI…', 'Von einer KI mitnehmen …'), run: () => { importPicker(view); } },
-    { label: t('Add your preferences', 'Vorlieben hinzufügen'), run: () => askQuestions(view) },
+    { label: t('Add Your Preferences', 'Vorlieben hinzufügen'), run: () => askQuestions(view) },
     { label: copy.importExport, run: () => importDialog(view) },
     { label: copy.pasteMemory, run: () => pasteMemory(view) },
     { label: importRuleTitle(view), run: () => importWorkingRulesView(view) },
@@ -94,7 +94,7 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
     const title = t('Working rules', 'Arbeitsregeln');
     const card = element('div', '', 'stack');
     card.append(element('h2', title), element('p', ruleImportSource(view, plan), 'secondary'),
-      actions(button(t('Review rules', 'Regeln prüfen'), () => importWorkingRulesView(view, plan), true)));
+      actions(button(t('Review Rules', 'Regeln prüfen'), () => importWorkingRulesView(view, plan), true)));
     return describe(title, card);
   });
   const proposalRow = (item: Proposal): QueueItem => ({
@@ -125,7 +125,7 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
     const extras = Object.fromEntries(['conflict', 'duplicate', 'stale', 'other'].map(kind => [
       kind, [...assistance.querySelectorAll<HTMLElement>(`[data-review-group="${kind}"]`)],
     ]));
-    // Bulk commands such as Merge {n} duplicates… sit in the toolbar's trailing segment, before Import (Photos).
+    // Bulk commands such as Merge {n} Duplicates… sit in the toolbar's trailing segment, before Import (Photos).
     for (const command of toolbar?.querySelectorAll('.review-bulk') ?? []) command.remove();
     const bulk = [...assistance.querySelectorAll<HTMLElement>(':scope > .actions > button')];
     for (const command of bulk) command.classList.add('review-bulk');

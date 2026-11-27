@@ -77,12 +77,12 @@ async function localWallet(locale, target) {
     importProviderExport: (provider, entries) => owner({ action: 'import-provider-export', provider, entries }),
   } };
   const de = locale === 'de-DE';
-  const create = ownerTab.getByRole('button', { name: de ? 'Dein bleib erstellen' : 'Create your bleib' });
-  const passkey = ownerTab.getByRole('button', { name: de ? 'Mit Passkey fortfahren' : 'Continue with passkey', exact: true });
+  const create = ownerTab.getByRole('button', { name: de ? 'Dein bleib erstellen' : 'Create Your bleib' });
+  const passkey = ownerTab.getByRole('button', { name: de ? 'Mit Passkey fortfahren' : 'Continue with Passkey', exact: true });
   await create.or(passkey).waitFor();
   if (await passkey.isVisible()) {
     await ownerTab.getByRole('button', { name: de ? 'Weitere Optionen' : 'Other Options' }).click();
-    await ownerTab.getByRole('menuitem', { name: de ? 'Passphrase verwenden' : 'Use a passphrase instead' }).click();
+    await ownerTab.getByRole('menuitem', { name: de ? 'Passphrase verwenden' : 'Use a Passphrase Instead' }).click();
   }
   await ownerTab.getByLabel('Passphrase', { exact: true }).first().fill(passphrase);
   await create.click();
@@ -267,21 +267,21 @@ const clickNew = async (page, action) => {
 };
 
 const labels = {
-  'en-US': { autoSaved: 'Saved', savedTo: 'Saved. It’s yours now.', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', skip: 'Not now',
+  'en-US': { autoSaved: 'Saved', savedTo: 'Saved. It’s yours now.', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', skip: 'Not Now',
     add: 'Add', added: 'Added', allowed: 'Allowed', automatic: 'Automatic',
     owner: { unlock: 'Unlock', pass: 'Passphrase', your: 'Your bleib', review: 'Review', allow: 'Allow Once',
       auto: 'Allow and turn on Automatic', keep: 'Keep', edit: 'Edit', discard: 'Discard', discarded: 'Discarded',
       memory: 'Memory', cancel: 'Cancel', save: 'Save', saved: 'Saved', settings: 'Settings', receipts: 'Receipts',
-      requests: 'Sharing requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
-      withdraw: 'Withdraw access', language: 'Language', recovery: 'Open with recovery kit' },
+      requests: 'Sharing Requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
+      withdraw: 'Withdraw access', language: 'Language', recovery: 'Open with Recovery Kit' },
     guide: name => `Turn off Memory in ${name}?`, imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => `Memory looks ${state} in ${name}.`, checkMemory: name => `Check in ${name}`,
     share: 'Add to your message?', once: 'Add just this once', alwaysOn: 'Always on', private: 'Private details stay in your bleib.',
-    undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open your bleib', ready: 'Your bleib is ready.',
-    consent: 'Allow bleib to read drafts', local: 'bleib processes the text it reads on this device.',
+    undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open Your bleib', ready: 'Your bleib is ready.',
+    consent: 'Allow bleib to Read Drafts', local: 'bleib processes the text it reads on this device.',
     consentFill: 'When you allow it, bleib can add short facts about you to your draft before you send it.',
-    withdraw: 'Stop reading my chats',
+    withdraw: 'Stop Reading My Chats',
     use: 'Use from bleib',
-    preview: 'Preview', check: 'Check Again', approval: 'Review in your bleib', insert: 'Add',
+    preview: 'Preview', check: 'Check Again', approval: 'Review in Your bleib', insert: 'Add',
     import: 'Import into bleib', paused: /bleib paused here/,
     changed: /Return to an empty chat draft/, status: /Added to your review queue/,
   },
@@ -627,7 +627,7 @@ async function expectPillsAfterRender(page, t, locale) {
 
 async function automaticAndShortcut(t, locale) {
   const draft = 'Plan a weekend in Lisbon';
-  const mode = locale === 'en-US' ? 'Always add' : 'Immer hinzufügen';
+  const mode = locale === 'en-US' ? 'Always Add' : 'Immer hinzufügen';
   for (let attempt = 0; attempt < 3; attempt++) {
     const first = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
     await sized(first, 360, 'light');
@@ -894,7 +894,7 @@ async function pauseAndWithdraw(t, options) {
 }
 
 const importLabels = {
-  en: { start: 'Import a data export', file: 'Downloaded file', find: 'Import memories', undo: 'Undo import', review: 'Review sensitive memories', removeAll: 'Remove all', from: 'From',
+  en: { start: 'Import a Data Export', file: 'Downloaded file', find: 'Import Memories', undo: 'Undo import', review: 'Review sensitive memories', removeAll: 'Remove All', from: 'From',
     memory: 'Saved memory in your export', chat: 'Your words in an exported chat', keep: 'Keep' },
   de: { start: 'Datenexport importieren', file: 'Heruntergeladene Datei', find: 'Erinnerungen importieren', undo: 'Import rückgängig machen', review: 'Sensible Erinnerungen prüfen', removeAll: 'Alle entfernen', from: 'Von',
     memory: 'Gespeicherte Erinnerung aus deinem Export', chat: 'Deine eigenen Worte aus einem exportierten Chat', keep: 'Behalten' },
@@ -917,12 +917,12 @@ async function importExport(t, locale, site, width, color, opener) {
   const de = locale === 'de-DE';
   const strings = importLabels[de ? 'de' : 'en'];
   const page = opener ? await clickNew(opener, () => opener.getByRole('button', {
-    name: de ? 'Meine Erinnerungen mitnehmen' : 'Import my memories', exact: true,
+    name: de ? 'Meine Erinnerungen mitnehmen' : 'Import My Memories', exact: true,
   }).click()) : await pageAt(base + '/owner.html#review');
   await unlockOwner(page, t);
   if (opener) {
     // Import my memories opens the import picker itself, not the Review queue.
-    const picker = page.getByRole('dialog', { name: de ? 'Nimm mit, was deine KIs wissen' : 'Bring what your AIs know' });
+    const picker = page.getByRole('dialog', { name: de ? 'Nimm mit, was deine KIs wissen' : 'Bring What Your AIs Know' });
     await picker.waitFor();
     await page.keyboard.press('Escape');
     await picker.waitFor({ state: 'hidden' });
@@ -963,7 +963,7 @@ async function importExport(t, locale, site, width, color, opener) {
     assert.deepEqual((await daemon.wallet.entries()).map(entry => entry.id), entries);
   } else if (site === 'claude') {
     assert.equal(await modal.getByRole('button', { name: /Keep all|Alle behalten/u }).count(), 0);
-    await row.getByRole('button', { name: de ? 'Privat speichern' : 'Save privately', exact: true }).click();
+    await row.getByRole('button', { name: de ? 'Privat speichern' : 'Save Privately', exact: true }).click();
     await modal.getByRole('heading', { name: de ? 'Privat gespeichert' : 'Saved privately', exact: true }).waitFor();
     assert.ok((await daemon.wallet.entries()).some(entry => entry.title === expectExport.claude && entry.sensitive));
   } else {
@@ -1071,7 +1071,7 @@ async function ownerScreens(t, locale, options) {
       const requests = page.locator('.review-split .split-list .grouped-list').filter({ hasText: name });
       await requests.locator('.memory-choice').first().click();
     } };
-    if (name === (de ? 'KI und Programme' : 'AIs and tools')) return { async click() {
+    if (name === (de ? 'KI und Programme' : 'AIs and Tools')) return { async click() {
       await page.locator('nav').getByRole('link', { name: t.owner.settings, exact: true }).click();
       await control(name).click();
     } };
@@ -1097,7 +1097,7 @@ async function ownerScreens(t, locale, options) {
   assert.equal(await tea.locator('.cell-copy strong').textContent(), 'I like tea.');
   assert.equal(await tea.locator('.cell-copy .secondary').count(), 0);
   assert.equal(await page.locator('.memory-detail-toolbar').getByRole('button', { name: t.owner.edit, exact: true }).count(), 1);
-  assert.equal(await control(de ? 'Alles löschen' : 'Delete everything').count(), 0);
+  assert.equal(await control(de ? 'Alles löschen' : 'Delete Everything').count(), 0);
   await photo('memories');
   const food = page.locator('.category-pills .category-pill').filter({ hasText: de ? 'Essen' : 'Food' });
   await food.click();
@@ -1152,7 +1152,7 @@ async function ownerScreens(t, locale, options) {
   await photo('memory-new');
   await compose.press('Enter');
   await create.getByRole('heading', { name: de ? 'In bleib speichern?' : 'Save to bleib?' }).waitFor();
-  await create.getByRole('button', { name: de ? 'Nicht jetzt' : 'Not now', exact: true }).click();
+  await create.getByRole('button', { name: de ? 'Nicht jetzt' : 'Not Now', exact: true }).click();
   await create.getByRole('heading', { name: t.savedTo, exact: true }).waitFor();
   await create.locator('.chat-saved .pill-remove').click();
   await create.locator('.chat-saved').waitFor({ state: 'detached' });
@@ -1207,7 +1207,7 @@ async function ownerAssistances(page, t, photo, nav, de) {
     throw new Error(await page.locator('.review-split').innerText(), { cause: error });
   });
   await photo('learned-default');
-  await offer.getByRole('button', { name: de ? 'Jedes Mal fragen' : 'Ask each time', exact: true }).click();
+  await offer.getByRole('button', { name: de ? 'Jedes Mal fragen' : 'Ask Each Time', exact: true }).click();
   await offer.waitFor({ state: 'detached' });
   assert.equal((await owner({ action: 'sharing-defaults' })).some(item => item.id === ai.id && item.active === 'ask'), true);
 }
@@ -1247,7 +1247,7 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await page.locator('.review-split .memory-choice').first().waitFor();
   await photo('review');
   await nav(t.owner.requests).click();
-  await control(de ? 'Anfrage prüfen' : 'Review request').press('Enter');
+  await control(de ? 'Anfrage prüfen' : 'Review Request').press('Enter');
   const approval = page.getByRole('alertdialog');
   const disclosure = approval.locator('summary');
   assert.ok((await approval.locator('pre:visible').textContent()).includes(original.replace(/\.$/u, '')));
@@ -1267,12 +1267,12 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1280, height: 800 });
 
-  await nav(de ? 'KI und Programme' : 'AIs and tools').click();
+  await nav(de ? 'KI und Programme' : 'AIs and Tools').click();
   const aiRow = page.locator('.ai-settings-row').filter({ has: page.getByText('Claude', { exact: true }) }).first();
   await aiRow.waitFor();
   const browserSwitch = options.getByRole('switch', { name: 'Gemini', exact: true });
   await browserSwitch.uncheck();
-  await nav(de ? 'KI und Programme' : 'AIs and tools').click();
+  await nav(de ? 'KI und Programme' : 'AIs and Tools').click();
   const gemini = page.locator('.ai-settings-row').filter({ has: page.getByText('Gemini', { exact: true }) });
   const paused = gemini.getByText(de ? 'Pausiert' : 'Paused', { exact: true });
   await paused.first().waitFor();
@@ -1341,9 +1341,9 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await page.locator('[data-settings-pane="unlockMethods"] .grouped-list').waitFor();
   await photo('unlock-methods');
   await back.press('Enter');
-  await control(de ? 'Alles löschen' : 'Delete everything').waitFor();
+  await control(de ? 'Alles löschen' : 'Delete Everything').waitFor();
   await photo('settings');
-  await control(de ? 'Alles löschen' : 'Delete everything').click();
+  await control(de ? 'Alles löschen' : 'Delete Everything').click();
   const erase = page.getByRole('alertdialog');
   assert.equal(await erase.locator('.destructive-fill').isDisabled(), true);
   const safe = erase.getByRole('button', { name: t.owner.cancel, exact: true });
@@ -1360,7 +1360,7 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
 
   await page.locator('[data-settings-link="suggestions"]').press('Enter');
   const suggestions = page.locator('[data-settings-pane="suggestions"]');
-  const reset = suggestions.getByRole('button', { name: de ? 'Gelerntes zurücksetzen' : 'Reset what bleib learned', exact: true });
+  const reset = suggestions.getByRole('button', { name: de ? 'Gelerntes zurücksetzen' : 'Reset What bleib Learned', exact: true });
   const resetDone = suggestions.getByRole('button', { name: de ? 'Zurückgesetzt' : 'Reset', exact: true });
   assert.equal(await resetDone.count(), 0);
   await photo('settings-suggestions');
@@ -1370,10 +1370,10 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await photo('suggestions-reset');
   await back.press('Enter');
 
-  const access = de ? 'Chat-Zugriff' : 'Chat access';
+  const access = de ? 'Chat-Zugriff' : 'Chat Access';
   await control(access).press('Enter');
   const chatPane = page.locator('[data-settings-pane="chatAccess"]');
-  await chatPane.getByRole('button', { name: de ? 'Chat-Zugriff ausschalten' : 'Turn off chat access', exact: true }).waitFor();
+  await chatPane.getByRole('button', { name: de ? 'Chat-Zugriff ausschalten' : 'Turn Off Chat Access', exact: true }).waitFor();
   await photo('settings-chat-access');
   await back.press('Enter');
   const alternate = locale === 'en-US' ? 'de' : 'en';
@@ -1409,7 +1409,7 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await unlockOwner(page, t);
   await nav(t.owner.settings).click();
   await control(access).click();
-  await chatPane.getByRole('button', { name: de ? 'Chat-Zugriff ausschalten' : 'Turn off chat access', exact: true }).click();
+  await chatPane.getByRole('button', { name: de ? 'Chat-Zugriff ausschalten' : 'Turn Off Chat Access', exact: true }).click();
   await chatPane.getByRole('button', { name: de ? 'Zugriff ausgeschaltet' : 'Access turned off', exact: true }).waitFor();
   assert.equal(await page.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length), 0);
   await photo('chat-access-off');

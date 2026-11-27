@@ -174,7 +174,7 @@ async function popup(initialized: boolean, unlocked: boolean) {
       });
     dismiss.classList.add('plain');
     const notice = notification(label, actions(dismiss,
-      action('tour-open-export', de ? 'Export hinzufügen' : 'Add your export', output, { site }, waiting[site]?.arrived === true)));
+      action('tour-open-export', de ? 'Export hinzufügen' : 'Add Your Export', output, { site }, waiting[site]?.arrived === true)));
     main.append(notice);
   }
   const protection = site ? undefined : await send({ action: 'needs-protection' });

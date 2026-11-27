@@ -163,7 +163,7 @@ export function importWorkingRulesView(view: OwnerView, supplied?: File | Workin
       const file = filePicker(t('Choose rules file…', 'Regeldatei auswählen …'), '.md,.mdc,.cursorrules,.json', undefined,
         t('You can also drop a rules file here.', 'Du kannst auch eine Regeldatei hierher ziehen.'));
       const project = projectFields(view);
-      const inspect = button(t('Review rules', 'Regeln prüfen'), async () => {
+      const inspect = button(t('Review Rules', 'Regeln prüfen'), async () => {
         const chosen = file.file ?? supplied;
         if (!chosen || !isRuleFile(chosen.name) || chosen.size > ruleFileLimit) {
           output.textContent = t('Choose a supported rules file up to 24 KiB.', 'Wähle eine passende Regeldatei bis 24 KiB.');

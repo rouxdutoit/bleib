@@ -80,8 +80,8 @@ function sharingPanel(view: OwnerView, entry: MemoryDetail, update: Updated) {
   const { language } = view;
   const title = words(language, 'Shared with', 'Geteilt mit');
   if (!entry.choices.length) return placeholderGroup(title, words(language, 'No AIs connected.', 'Du hast noch keine KI verbunden.'));
-  const label = (choice: SharingChoice) => choice === 'always' ? words(language, 'Always add', 'Immer hinzufügen') :
-    words(language, 'Ask each time', 'Jedes Mal fragen');
+  const label = (choice: SharingChoice) => choice === 'always' ? words(language, 'Always Add', 'Immer hinzufügen') :
+    words(language, 'Ask Each Time', 'Jedes Mal fragen');
   return formGroup(title, entry.choices.map(ai => {
     if (!FIXTURE_ORIGIN && !desktop) return [textPair(ai.name), element('span', label('ask'), 'secondary')];
     const options = (['always', 'ask'] as const).map(choice => ({
@@ -120,7 +120,7 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
   title.dir = 'auto';
   title.tabIndex = -1;
   const output = alert();
-  const backButton = button(words(language, 'Back to memories', 'Zurück zu Erinnerungen'), back);
+  const backButton = button(words(language, 'Back to Memories', 'Zurück zu Erinnerungen'), back);
   backButton.classList.add('split-back', 'plain');
   const privacy = input('', 'checkbox');
   privacy.checked = entry.privateEntry;

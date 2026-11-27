@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { join, relative } from 'node:path';
 import { checkOwnerDesign, ownerSymbols } from './owner-design-check.mjs';
 import { tokenEntries, readDesign } from './design-tokens.mjs';
+import { titleCaseIssues } from './title-case.mjs';
 
 const source = fileURLToPath(new URL('../src', import.meta.url));
 const css = await readDesign();
@@ -333,5 +334,6 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
   assert.equal(issues.fits, true, name + ' fits the viewport');
   assert.deepEqual(issues.issues, [], name);
   if (selector === 'body') assert.deepEqual(await checkOwnerDesign(page.locator(selector)), [], name);
+  assert.deepEqual(await page.evaluate(titleCaseIssues), [], name + ' title-style labels');
   desktopChecks++;
 }

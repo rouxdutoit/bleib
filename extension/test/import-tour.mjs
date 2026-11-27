@@ -140,29 +140,29 @@ async function openOwner(locale) {
   if (page.url() !== base + '/owner.html') await page.goto(base + '/owner.html');
   const german = locale === 'de-DE';
   const t = (en, de) => german ? de : en;
-  const passkey = byName(page, t('Continue with passkey', 'Mit Passkey fortfahren'));
-  await passkey.or(byName(page, t('Create your bleib', 'Dein bleib erstellen'))).waitFor();
+  const passkey = byName(page, t('Continue with Passkey', 'Mit Passkey fortfahren'));
+  await passkey.or(byName(page, t('Create Your bleib', 'Dein bleib erstellen'))).waitFor();
   if (axOwner === '7') {
     if (await passkey.isVisible()) await capture(page, locale, 'setup-passkey');
     const other = byName(page, t('Other Options', 'Weitere Optionen'));
     await other.click();
-    await page.getByRole('menuitem', { name: t('Restore your bleib', 'Dein bleib wiederherstellen'), exact: true }).click();
-    assert.equal(await byName(page, t('Restore your bleib', 'Dein bleib wiederherstellen')).isDisabled(), true);
+    await page.getByRole('menuitem', { name: t('Restore Your bleib', 'Dein bleib wiederherstellen'), exact: true }).click();
+    assert.equal(await byName(page, t('Restore Your bleib', 'Dein bleib wiederherstellen')).isDisabled(), true);
     await capture(page, locale, 'setup-restore');
     await byName(page, t('Back', 'Zurück')).click();
   }
   if (await passkey.isVisible()) {
     await byName(page, t('Other Options', 'Weitere Optionen')).click();
-    await page.getByRole('menuitem', { name: t('Use a passphrase instead', 'Passphrase verwenden') }).click();
+    await page.getByRole('menuitem', { name: t('Use a Passphrase Instead', 'Passphrase verwenden') }).click();
   }
   const early = await page.evaluate(() => window.bleibFixtureOwner({ action: 'tour-start', site: 'chatgpt', allow: true }));
   assert.equal(early.state, 'owner_locked');
   await page.getByLabel('Passphrase', { exact: true }).first().fill('Synthetic import fixture passphrase');
-  const create = byName(page, t('Create your bleib', 'Dein bleib erstellen'));
+  const create = byName(page, t('Create Your bleib', 'Dein bleib erstellen'));
   if (axOwner === '7') await capture(page, locale, 'setup-passphrase');
   await create.click();
   // Bringing memories in is Setup Assistant's last page, in the same panel, before the wallet opens.
-  await page.getByRole('region', { name: t('Bring what your AIs know', 'Nimm mit, was deine KIs wissen') }).waitFor();
+  await page.getByRole('region', { name: t('Bring What Your AIs Know', 'Nimm mit, was deine KIs wissen') }).waitFor();
   if (axOwner === '7') await capture(page, locale, 'setup-ready');
   return page;
 }
@@ -198,7 +198,7 @@ async function firstAdd(owner, ai, locale) {
   await add.waitFor();
   const ask = ai.locator('aside > [data-first-share]');
   await ask.waitFor();
-  assert.equal(await byName(ai, t('Always add', 'Immer hinzufügen')).count(), 0);
+  assert.equal(await byName(ai, t('Always Add', 'Immer hinzufügen')).count(), 0);
   assert.equal(await ask.locator('.receipt-popover, .menu-trigger').count(), 0);
   await expectComposerAsk(ai, 'aside > [data-first-share]');
   await capture(ai, locale, 'ap-first-add', 'aside > .chat-card', 'providers');
@@ -226,7 +226,7 @@ async function protectedConsent(owner, locale, site) {
   const [panel] = await Promise.all([context.waitForEvent('page'), byName(ai, t('Use from bleib', 'Aus bleib einfügen')).click()]);
   await panel.getByRole('textbox').fill('Asthma');
   await byName(panel, 'Preview').or(byName(panel, 'Vorschau')).click();
-  const request = byName(panel, t('Review in your bleib', 'In deinem bleib prüfen'));
+  const request = byName(panel, t('Review in Your bleib', 'In deinem bleib prüfen'));
   await request.waitFor();
   const opened = await ownerAfter(() => request.click());
   const decision = opened.page;
@@ -234,7 +234,7 @@ async function protectedConsent(owner, locale, site) {
   const exact = alert.locator('pre');
   await exact.waitFor();
   assert.ok((await exact.textContent()).includes(statement.slice(0, -1)));
-  const cancel = byName(alert, t('Not now', 'Jetzt nicht'));
+  const cancel = byName(alert, t('Not Now', 'Jetzt nicht'));
   assert.ok(await cancel.evaluate(node => document.activeElement === node));
   await capture(decision, locale, 'ax-protected-consent');
   await decision.keyboard.press('Escape');
@@ -292,7 +292,7 @@ async function provider(page, locale, site, first) {
   timings.push({ locale, site, readyMs, actionsBeforeSend: first ? 2 : 1 });
   assert.match(await composer.textContent(), /bleib-import/u);
   assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
-  const reviewAnswer = byName(ai, t('Review the answer', 'Antwort ansehen'));
+  const reviewAnswer = byName(ai, t('Review the Answer', 'Antwort ansehen'));
   assert.equal(await reviewAnswer.isEnabled(), false);
   assert.equal(await ai.locator('aside > .chat-card button.primary').count(), 1);
   assert.equal(await reviewAnswer.evaluate(button => getComputedStyle(button).opacity), '1');
@@ -320,7 +320,7 @@ async function provider(page, locale, site, first) {
     await byName(ai, 'Copy provider answer').click();
   }
   await reviewAnswer.click();
-  const read = byName(page, t('Paste answer', 'Antwort einfügen'));
+  const read = byName(page, t('Paste Answer', 'Antwort einfügen'));
   await read.waitFor();
   await page.bringToFront();
   if (stable) {
@@ -340,9 +340,9 @@ async function provider(page, locale, site, first) {
     assert.equal(await page.evaluate(() => window.asClipboardReads), 1);
     // The fixture grants the web clipboard, so no extension permission is needed; any paste access ends with the checklist.
   } else {
-    await byName(page, t('Paste manually', 'Manuell einfügen')).click();
+    await byName(page, t('Paste Manually', 'Manuell einfügen')).click();
     await page.getByLabel(t('Paste the answer you copied', 'Füge die kopierte Antwort ein')).fill(JSON.stringify(answer));
-    await byName(page, t('Review memories and preferences', 'Erinnerungen und Vorlieben prüfen')).click();
+    await byName(page, t('Review Memories and Preferences', 'Erinnerungen und Vorlieben prüfen')).click();
   }
   const dialog = page.getByRole('dialog').filter({ has: page.locator('.import-review-row') });
   await dialog.waitFor();
@@ -385,9 +385,9 @@ async function provider(page, locale, site, first) {
   assert.deepEqual(await page.getByRole('dialog').locator('.sheet-actions button:visible').allTextContents(), [t('Continue', 'Weiter')]);
   await capture(page, locale, 'ap-saved-' + site);
   await next.click();
-  await byName(ai, t('Turn off', 'Ausschalten')).waitFor();
+  await byName(ai, t('Turn Off', 'Ausschalten')).waitFor();
   await capture(ai, locale, 'ap-turn-off-' + site, 'aside > .chat-card', 'providers');
-  await byName(ai, t('Turn off', 'Ausschalten')).click();
+  await byName(ai, t('Turn Off', 'Ausschalten')).click();
   const memory = ai.getByRole('switch').last();
   await memory.waitFor();
   assert.equal(await memory.getAttribute('aria-checked'), 'true');
@@ -404,7 +404,7 @@ async function provider(page, locale, site, first) {
     await capture(ai, locale, 'ap-try-' + site, 'aside > .chat-card', 'providers');
     await firstAdd(page, ai, locale);
   }
-  await page.getByRole('dialog').getByRole('heading', { name: t('Bring what your AIs know', 'Nimm mit, was deine KIs wissen') }).waitFor();
+  await page.getByRole('dialog').getByRole('heading', { name: t('Bring What Your AIs Know', 'Nimm mit, was deine KIs wissen') }).waitFor();
   await capture(page, locale, 'ap-next-' + site);
   await ai.close();
   flows++;
@@ -448,7 +448,7 @@ async function exportsGuide(page, locale, site) {
   assert.ok(waiting.value[site].requestedAt);
   const popup = await context.newPage();
   await popup.goto(base + '/popup.html');
-  await byName(popup, t('Add your export', 'Export hinzufügen')).waitFor();
+  await byName(popup, t('Add Your Export', 'Export hinzufügen')).waitFor();
   await capture(popup, locale, 'ap-popup-waiting-' + site, 'body', 'popup');
   // Simulate the arrival flag alone. URL and filename filtering are tested separately.
   await page.evaluate(async site => {
@@ -468,7 +468,7 @@ async function exportsGuide(page, locale, site) {
   else await input.setInputFiles({ name: 'bleib-import.json', mimeType: 'application/json', buffer: Buffer.from(contents) });
   await sheet.locator('bdi').filter({ hasText: 'bleib-import.json' }).waitFor();
   await capture(page, locale, 'ap-export-file-' + site);
-  await byName(sheet, t('Import memories', 'Erinnerungen importieren')).click();
+  await byName(sheet, t('Import Memories', 'Erinnerungen importieren')).click();
   const save = byName(sheet, t('Save to bleib', 'In bleib speichern'));
   const already = sheet.getByText(new RegExp(t('already in your bleib', 'schon in deinem bleib'), 'i'));
   await save.or(already).first().waitFor();
@@ -487,8 +487,8 @@ async function skipImportedQuestions(page, locale) {
   await page.evaluate(() => { location.hash = 'next-ai'; });
   const sheet = page.getByRole('dialog');
   await byName(sheet, t('Done', 'Fertig')).click();
-  const notNow = byName(sheet, t('Not now', 'Nicht jetzt'));
-  const protect = page.getByRole('dialog', { name: t('Protect your bleib', 'Dein bleib schützen') });
+  const notNow = byName(sheet, t('Not Now', 'Nicht jetzt'));
+  const protect = page.getByRole('dialog', { name: t('Protect Your bleib', 'Dein bleib schützen') });
   await notNow.or(protect).first().waitFor();
   if (await notNow.isVisible()) {
     await capture(page, locale, 'ap-pin');
@@ -509,7 +509,7 @@ async function questions(page, locale) {
   const sheet = page.getByRole('dialog');
   await page.getByRole('navigation').getByRole('link', { name: t('Review', 'Überprüfen'), exact: true }).click();
   await byName(page, 'Import').click();
-  await page.getByRole('menuitem', { name: t('Add your preferences', 'Vorlieben hinzufügen') }).click();
+  await page.getByRole('menuitem', { name: t('Add Your Preferences', 'Vorlieben hinzufügen') }).click();
   await sheet.getByRole('heading', { name: t('How AIs should answer', 'Wie KI antworten soll'), exact: true }).waitFor();
   await capture(page, locale, 'ap-question-1');
   await byName(sheet, t('Short', 'Kurz')).click();
@@ -581,7 +581,7 @@ async function firefoxTour() {
     assert.ok(ai, 'Opened a normal ' + site + ' chat. Visible URLs: ' + context.pages().map(page => page.url()).filter(url => !url.startsWith('moz-extension:')).join(', '));
     await ai.bringToFront();
     const composer = ai.getByRole('textbox', { name: 'Message' });
-    const review = byName(ai, 'Review the answer');
+    const review = byName(ai, 'Review the Answer');
     await review.waitFor();
     assert.match(await composer.textContent(), /bleib-import/u);
     assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
@@ -593,7 +593,7 @@ async function firefoxTour() {
     await audit();
     await ai.locator('#provider-send').click();
     await review.click();
-    await byName(ai, 'Turn off').click();
+    await byName(ai, 'Turn Off').click();
     const toggle = ai.getByRole('switch').last();
     await toggle.waitFor();
     assert.equal(await toggle.getAttribute('aria-checked'), 'true');
@@ -620,7 +620,7 @@ async function compactSharing(owner, locale) {
   const memory = owner.locator('.memory-choice').filter({ hasText: de ? 'Ich esse vegetarisch.' : 'I am vegetarian.' });
   await memory.click();
   const chooser = owner.locator('.memory-detail-content').getByRole('button', {
-    name: de ? 'ChatGPT, Jedes Mal fragen' : 'ChatGPT, Ask each time', exact: true,
+    name: de ? 'ChatGPT, Jedes Mal fragen' : 'ChatGPT, Ask Each Time', exact: true,
   });
   await owner.bringToFront();
   let metrics;
@@ -646,7 +646,7 @@ async function compactSharing(owner, locale) {
   assert.ok(Math.abs(metrics.height - parseFloat(metrics.expected)) < 1, JSON.stringify(metrics));
   await capture(owner, locale, 'as-sharing-compact');
   await chooser.press('ArrowDown');
-  assert.equal(await owner.getByRole('menuitemradio', { name: de ? 'Jedes Mal fragen' : 'Ask each time' }).getAttribute('aria-checked'), 'true');
+  assert.equal(await owner.getByRole('menuitemradio', { name: de ? 'Jedes Mal fragen' : 'Ask Each Time' }).getAttribute('aria-checked'), 'true');
   await owner.keyboard.press('Escape');
 }
 
@@ -678,7 +678,7 @@ async function draftGuard(ai, editor, prefix) {
   // Replace and × stay in the row; Not a secret and Send anyway wait in the 24 px … menu, led by a warning symbol (P2-18).
   const more = byName(ai, t('More options', 'Weitere Optionen'));
   const menuItem = name => ai.getByRole('menuitem', { name, exact: true });
-  const keep = { async click() { await more.click(); await menuItem(t('Send anyway', 'Trotzdem senden')).click(); } };
+  const keep = { async click() { await more.click(); await menuItem(t('Send Anyway', 'Trotzdem senden')).click(); } };
   assert.equal(await notice.locator(':scope > .chat-ask-symbol[data-symbol="warning"]').count(), 1);
   assert.equal(await notice.locator(':scope > .brand-mark').count(), 0);
   assert.equal((await more.boundingBox()).width, 24);
@@ -710,7 +710,7 @@ async function draftGuard(ai, editor, prefix) {
   await ai.locator('#provider-send').focus();
   await warning.waitFor();
   await more.press('Enter');
-  const exception = menuItem(t('Not a secret', 'Nicht geheim'));
+  const exception = menuItem(t('Not a Secret', 'Nicht geheim'));
   await exception.waitFor();
   await exception.press('Enter');
   await warning.waitFor({ state: 'detached' });
@@ -864,9 +864,9 @@ async function dailyMoments(owner, locale) {
     if (width === 1280 && !axDaily) await expectAYBadge(context, ai);
     await ai.screenshot({ path: join(output, 'moments', id + '-added.png') });
     if (axDaily === '14' || !axDaily && width === 1280) {
-      const view = byName(ai, t('View receipt', 'Beleg ansehen'));
+      const view = byName(ai, t('View Receipt', 'Beleg ansehen'));
       await view.press('Enter');
-      const peek = ai.getByRole('dialog', { name: t('View receipt', 'Beleg ansehen'), exact: true });
+      const peek = ai.getByRole('dialog', { name: t('View Receipt', 'Beleg ansehen'), exact: true });
       await peek.getByText(t('Added to your draft', 'In deinen Entwurf eingefügt'), { exact: true }).waitFor();
       assert.equal(await peek.locator('pre').textContent(), '');
       await expectTopCentre(ai, '.chat-receipt-tell:popover-open', width);
@@ -948,7 +948,7 @@ async function dailyMoments(owner, locale) {
       await expectComposerAsk(ai, '.save-offer');
       assert.equal(await contains(), false);
       await ai.screenshot({ path: join(output, 'moments', id + '-save-ask.png') });
-      await offer.getByRole('button', { name: t('Not now', 'Jetzt nicht'), exact: true }).press('Escape');
+      await offer.getByRole('button', { name: t('Not Now', 'Jetzt nicht'), exact: true }).press('Escape');
       await offer.waitFor({ state: 'detached' });
       assert.equal(await contains(), false);
       await ai.reload();
@@ -994,8 +994,8 @@ async function prepareDailyFixture(page, locale) {
   await page.getByRole('navigation').waitFor();
   const options = await context.newPage();
   await options.goto(base + '/options.html');
-  await byName(options, t('Allow bleib to read drafts', 'Lesen von Entwürfen erlauben')).click();
-  await byName(options, t('Open your bleib', 'Dein bleib öffnen')).waitFor();
+  await byName(options, t('Allow bleib to Read Drafts', 'Lesen von Entwürfen erlauben')).click();
+  await byName(options, t('Open Your bleib', 'Dein bleib öffnen')).waitFor();
   await options.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length > 0);
   await options.close();
   const seed = await command(page, { action: 'new-memory', body: t('I am vegetarian', 'Ich esse vegan'), sensitive: false });
@@ -1104,7 +1104,7 @@ async function lockFixture(page, locale) {
   await capture(page, locale, 'lock-passphrase');
   const menu = lock.locator('.menu-trigger');
   await menu.press('Enter');
-  await page.getByRole('menuitem', { name: t('Open with recovery kit', 'Mit Wiederherstellungspaket öffnen'), exact: true }).press('Enter');
+  await page.getByRole('menuitem', { name: t('Open with Recovery Kit', 'Mit Wiederherstellungspaket öffnen'), exact: true }).press('Enter');
   const recovery = page.locator('.lock-card .lock-recovery');
   await recovery.waitFor();
   assert.equal(await recovery.locator('button.primary').isDisabled(), true);
@@ -1154,7 +1154,7 @@ async function reviewFixture(page, locale) {
   const sheet = page.getByRole('dialog');
   await sheet.locator('.import-sensitive > summary').press('Enter');
   const privateRow = sheet.locator('.import-private li').filter({ hasText: privateMemory });
-  const save = byName(privateRow, t('Save privately', 'Privat speichern'));
+  const save = byName(privateRow, t('Save Privately', 'Privat speichern'));
   await save.waitFor();
   assert.equal(await sheet.getByRole('button', { name: /Keep all|Alle behalten/u }).count(), 0);
   await capture(page, locale, 'review-private-import');
@@ -1227,7 +1227,7 @@ async function dialogFixture(page, locale) {
   const t = (en, german) => locale === 'de-DE' ? german : en;
   await byName(page, t('Skip', 'Überspringen')).click();
   await page.locator('[data-owner-route="settings"]').click();
-  const open = byName(page, t('Delete everything', 'Alles löschen'));
+  const open = byName(page, t('Delete Everything', 'Alles löschen'));
   await open.click();
   const warning = page.getByRole('alertdialog');
   const cancel = byName(warning, t('Cancel', 'Abbrechen'));

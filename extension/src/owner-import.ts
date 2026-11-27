@@ -178,7 +178,7 @@ async function importReview(view: OwnerView, id: string, root: HTMLElement) {
           ? de ? 'Privat gespeichert' : 'Saved privately'
           : copy.discarded));
       }
-      const save = button(de ? 'Privat speichern' : 'Save privately', () => decide('keep'), true);
+      const save = button(de ? 'Privat speichern' : 'Save Privately', () => decide('keep'), true);
       const menu = menuButton(de ? 'Mehr' : 'More', [
         { label: copy.removeImportDetail(entry.content.slice(0, 100)), run: () => decide('remove') },
       ], de ? 'Mehr Optionen' : 'More options', 'form');

@@ -41,11 +41,11 @@ async function command(page, cmd) {
 }
 
 async function setup(page) {
-  const create = page.getByRole('button', { name: 'Create your bleib', exact: true });
-  await create.or(page.getByRole('button', { name: 'Continue with passkey', exact: true })).waitFor();
+  const create = page.getByRole('button', { name: 'Create Your bleib', exact: true });
+  await create.or(page.getByRole('button', { name: 'Continue with Passkey', exact: true })).waitFor();
   if (!await create.isVisible()) {
     await page.getByRole('button', { name: 'Other Options', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Use a passphrase instead', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Use a Passphrase Instead', exact: true }).click();
   }
   await page.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
   await create.click();
@@ -185,7 +185,7 @@ test('Chrome Stable runs the packaged Granite picker offline', { timeout: 180_00
     await setup(owner);
     const options = await context.newPage();
     await options.goto(base + '/options.html');
-    await options.getByRole('button', { name: 'Allow bleib to read drafts' }).click();
+    await options.getByRole('button', { name: 'Allow bleib to Read Drafts' }).click();
     await options.getByText('Your bleib is ready.').waitFor();
     await options.close();
     await owner.goto(base + '/owner.html#settings/suggestions');

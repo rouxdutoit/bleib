@@ -37,7 +37,7 @@ function labels(view: OwnerView) {
   return {
     suggestions: copy.learning, backup: copy.backupLabel, export: copy.exportLabel,
     providerMemory: copy.memory, unlockMethods: vaultCopy(language).unlockMethods,
-    chatAccess: copy.chatAccess, defaults: words(language, 'Sharing defaults', 'Standards fürs Teilen'),
+    chatAccess: copy.chatAccess, defaults: words(language, 'Sharing Defaults', 'Standards fürs Teilen'),
     ais: copy.ais,
   };
 }
@@ -94,7 +94,7 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
     ...(vault && (!vault.kitSaved || !vault.backupAt)
       ? [formGroup('', [[textPair(protectionTitle(language), t('Save a recovery kit and an encrypted backup.',
         'Speichere ein Wiederherstellungspaket und eine verschlüsselte Sicherung.')),
-      button(t('Set up protection', 'Schutz einrichten'), () => protectWallet(view, vault))]])] : []),
+      button(t('Set Up Protection', 'Schutz einrichten'), () => protectWallet(view, vault))]])] : []),
     ...automatic,
     files,
     formGroup(t('Restore', 'Wiederherstellen'), [
@@ -166,7 +166,7 @@ function defaultsForm(view: OwnerView, defaults: Defaults, title: string) {
   return formGroup(title, active.map(item => {
     const clear = doneAction(view, words(view.language, 'Remove default', 'Standard entfernen'), view.copy.saved,
       () => ownerCall({ action: 'sharing-default', agent: item.id, kind: item.kind, choice: null }));
-    const choice = item.active === 'always' ? words(view.language, 'Always add', 'Immer hinzufügen') : words(view.language, 'Ask each time', 'Jedes Mal fragen');
+    const choice = item.active === 'always' ? words(view.language, 'Always Add', 'Immer hinzufügen') : words(view.language, 'Ask Each Time', 'Jedes Mal fragen');
     return [textPair(`${item.name} · ${kindLabel(view, item.kind)}`, choice), clear];
   }));
 }

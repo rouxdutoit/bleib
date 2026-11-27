@@ -51,12 +51,12 @@ export function siteAccessPopup(language: 'en' | 'de', subview: PopupSubview) {
     if (await providerTextAccess(site) === 'allowed') {
       if (tick !== revision || !rows.isConnected) return;
       choose.replaceChildren(element('p', t('Access allowed.', 'Zugriff erlaubt.')),
-        footer(quietButton(t('Manage access', 'Zugriff verwalten'), async () => { await send({ action: 'access' }); }),
+        footer(quietButton(t('Manage Access', 'Zugriff verwalten'), async () => { await send({ action: 'access' }); }),
           button(t('Open ' + providers[site].name, providers[site].name + ' öffnen'), async () => { await send({ action: 'provider-open', site }); })));
       return;
     }
     if ((await send({ action: 'provider-prepare', site })).state !== 'ready' || !rows.isConnected || tick !== revision) return;
-    const grant = button(t('Allow access', 'Zugriff erlauben'), async () => {
+    const grant = button(t('Allow Access', 'Zugriff erlauben'), async () => {
       if (await requestSite(site)) await send({ action: 'provider-finish', site });
       else result.textContent = t('You can allow access later.', 'Du kannst den Zugriff später erlauben.');
     }, true);
@@ -92,7 +92,7 @@ export function siteAccessView(language: 'en' | 'de') {
     rows.replaceChildren(...sites.map((site, index) => {
       const name = providers[site].name;
       const allowed = states[index] === 'allowed';
-      const label = allowed ? t('Remove access', 'Zugriff entfernen') : t('Allow access', 'Zugriff erlauben');
+      const label = allowed ? t('Remove Access', 'Zugriff entfernen') : t('Allow Access', 'Zugriff erlauben');
       const action = button(label, async () => {
         const changed = allowed ? (await send({ action: 'provider-remove', site })).state === 'updated' : await allow(site);
         result.textContent = changed ? '' : t('Chat access stayed as it was.', 'Der Chat-Zugriff bleibt wie bisher.');

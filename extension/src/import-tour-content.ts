@@ -116,7 +116,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
         previousState = next;
         if (signIn) card(t('Sign in, and bleib will pick up from here.', 'Melde dich an. Danach macht bleib hier weiter.'));
         else if (expired) card(t('The message box didn’t open.', 'Das Nachrichtenfeld hat sich nicht geöffnet.'),
-          actions(button(t('Try again', 'Erneut versuchen'), () => location.reload(), true)));
+          actions(button(t('Try Again', 'Erneut versuchen'), () => location.reload(), true)));
         else card(t(`Opening a chat in ${name}…`, `bleib öffnet einen Chat in ${name} …`));
         return;
       }
@@ -146,7 +146,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     }
     previousState = current.stage;
     if (current.stage === 'sent') {
-      review = button(t('Review the answer', 'Antwort ansehen'), async () => { await sendTour('review'); }, true);
+      review = button(t('Review the Answer', 'Antwort ansehen'), async () => { await sendTour('review'); }, true);
       review.classList.add('soft-disabled');
       review.disabled = page.state === 'chat' && draft(page.editor) === original;
       card(current.returning ? t('Send the import request.', 'Sende die Anfrage zum Import.') :
@@ -156,12 +156,12 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     } else if (current.stage === 'memory') {
       const notice = chatPanel(t(`Your memories are in bleib. Turn off ${name}’s Memory?`, `Deine Erinnerungen sind in bleib. Memory in ${name} ausschalten?`),
         element('p', t(`Saved memories stay in ${name} until you remove them in its settings.`, `Gespeicherte Erinnerungen bleiben in ${name}, bis du sie dort in den Einstellungen entfernst.`)),
-        actions(button(t('Turn off', 'Ausschalten'), async () => { await sendTour('settings'); }, true)));
-      show(notice, async () => { await sendTour('continue'); }, t('Not now', 'Nicht jetzt'));
+        actions(button(t('Turn Off', 'Ausschalten'), async () => { await sendTour('settings'); }, true)));
+      show(notice, async () => { await sendTour('continue'); }, t('Not Now', 'Nicht jetzt'));
     } else if (current.stage === 'practice' && !completedPractice) {
       card(t('Now try it: ask anything.', 'Probier es aus: Frag, was du möchtest.'),
         element('p', t('bleib can bring the way you like answers to your other AIs, too.', 'bleib kann deine Antwortvorlieben auch zu deinen anderen KI-Diensten mitnehmen.')),
-        actions(button(t('Show what bleib can add', 'Zeig, was bleib hinzufügen kann'), async () => {
+        actions(button(t('Show What bleib Can Add', 'Zeig, was bleib hinzufügen kann'), async () => {
           if (page.state === 'chat') await offer(page.editor, draft(page.editor));
         }, true)));
       // Show the ask at once, as AutoFill does when the field gets focus; the button stays for a retry.

@@ -186,7 +186,7 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
       queue.update(items.map(item => {
         const title = item.title ?? kindLabel(view, item.kind);
         const activate = async () => { memory = item.id; await refresh(); };
-        const open = button(t('Show receipts', 'Belege anzeigen'), activate);
+        const open = button(t('Show Receipts', 'Belege anzeigen'), activate);
         const details = element('section', '', 'card');
         details.append(element('h2', title), actions(open));
         return { group: t('Memories with activity', 'Erinnerungen mit Aktivität'), title, view: details, activate, icon: () => ownerIcon('schedule') };
@@ -205,7 +205,7 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
       view: receiptCard(view, receipt), icon: () => providerIcon(receipt.agent, receipt.provider),
     })), { header: summary, footer: next === null ? undefined : actions(more) });
     if (!receipts.length && (agent || kind || memory)) {
-      queue.root.querySelector('.split-list .empty-state')?.append(button(t('Clear filters', 'Filter zurücksetzen'), async () => {
+      queue.root.querySelector('.split-list .empty-state')?.append(button(t('Clear Filters', 'Filter zurücksetzen'), async () => {
         agent = kind = memory = undefined;
         await refresh();
       }));

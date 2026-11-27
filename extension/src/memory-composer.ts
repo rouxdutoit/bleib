@@ -32,7 +32,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
   let confirmation: HTMLDialogElement | undefined;
   // Working rules live behind the composer's + (Messages' apps button), not in a second row under it (P1-12).
   const more = menuButton('', [
-    { label: t('Add a working rule…', 'Arbeitsregel hinzufügen …'), run: () => editWorkingRule(view, undefined, id => { changed = true; selected = id; }) },
+    { label: t('Add a Working Rule…', 'Arbeitsregel hinzufügen …'), run: () => editWorkingRule(view, undefined, id => { changed = true; selected = id; }) },
     { label: importRuleTitle(view), run: () => importWorkingRulesView(view, undefined, () => { changed = true; }) },
   ], t('More', 'Mehr'), 'add');
   const composer = chatComposer(t('Tell bleib something about you…', 'Erzähl bleib etwas über dich …'),
@@ -64,7 +64,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
       card.remove();
       if (focused) composer.draft.focus();
     };
-    const later = button(t('Not now', 'Nicht jetzt'), finish);
+    const later = button(t('Not Now', 'Nicht jetzt'), finish);
     const keep = button(copy.save, async () => {
       if (busy) return;
       later.disabled = busy = true;

@@ -601,12 +601,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const t = (en: string, de: string) => language === 'de' ? de : en;
     const provider = providers[site].name;
     return receiptPopover({
-      button: t('View receipt', 'Beleg ansehen'),
+      button: t('View Receipt', 'Beleg ansehen'),
       title: t('Added for ' + provider, 'Für ' + provider + ' hinzugefügt'),
       loading: t('Opening receipt…', 'Beleg wird geöffnet …'),
       unavailable: t('Open Activity to see this receipt.', 'Öffne deine Aktivitäten, um den Beleg zu sehen.'),
       state: t('Added to your draft', 'In deinen Entwurf eingefügt'),
-      exact: t('What was added', 'Was hinzugefügt wurde'),
+      exact: t('What Was Added', 'Was hinzugefügt wurde'),
       activity: t('Open Activity', 'Aktivitäten öffnen'),
     }, async () => {
       const result = await request('receipt-meta', { id });

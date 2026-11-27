@@ -176,11 +176,11 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
       }, true);
       replace.setAttribute('aria-label', t('Replace with placeholder', 'Durch Platzhalter ersetzen'));
       // The row keeps Replace and ×; the rarer answers wait in the … menu, led by a warning symbol (P2-18).
-      const ask = chatAsk(title, t('Not now', 'Jetzt nicht'), leave, true, materialSymbol('warning'));
+      const ask = chatAsk(title, t('Not Now', 'Jetzt nicht'), leave, true, materialSymbol('warning'));
       shortAskLabel(ask.heading, t(englishLabel, germanLabel) + '?');
       const more = menuButton('', [
-        { label: t('Not a secret', 'Nicht geheim'), run: ignore },
-        { label: t('Send anyway', 'Trotzdem senden'), run: leave },
+        { label: t('Not a Secret', 'Nicht geheim'), run: ignore },
+        { label: t('Send Anyway', 'Trotzdem senden'), run: leave },
       ], t('More options', 'Weitere Optionen'), 'more');
       ask.addAction(more.root);
       ask.addAction(replace);

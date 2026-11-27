@@ -44,7 +44,7 @@ export async function reviewAssistance(view: OwnerView, root: HTMLElement) {
   }
   root.replaceChildren();
   if (offer) {
-    const label = offer.proposed === 'always' ? t('Always add', 'Immer hinzufügen') : t('Ask each time', 'Jedes Mal fragen');
+    const label = offer.proposed === 'always' ? t('Always Add', 'Immer hinzufügen') : t('Ask Each Time', 'Jedes Mal fragen');
     const title = t('Use this choice by default?', 'Diese Einstellung als Standard verwenden?');
     const explanation = offer.proposed === 'always'
       ? t(`Always add ${kindLabel(view, offer.kind)} with ${offer.name} when relevant.`,
@@ -63,7 +63,7 @@ export async function reviewAssistance(view: OwnerView, root: HTMLElement) {
         view.banner(copy.saved, cardPills(affected));
         undo.focus();
       });
-    const dismiss = button(t('Not now', 'Jetzt nicht'), async () => {
+    const dismiss = button(t('Not Now', 'Jetzt nicht'), async () => {
       const reply = await ownerCall({ action: 'dismiss-sharing-default', agent: offer.id, kind: offer.kind });
       if (view.report(reply, output)) await reviewAssistance(view, root);
     });
@@ -72,7 +72,7 @@ export async function reviewAssistance(view: OwnerView, root: HTMLElement) {
     panel.dataset.reviewGroup = 'other';
     root.append(panel);
   }
-  if (safe.length > 1) root.append(actions(button(t(`Merge ${safe.length} duplicates…`, `${safe.length} Duplikate zusammenführen …`), () => {
+  if (safe.length > 1) root.append(actions(button(t(`Merge ${safe.length} Duplicates…`, `${safe.length} Duplikate zusammenführen …`), () => {
     showDialog(view.stage, t('Merge duplicates?', 'Doppelte Erinnerungen zusammenführen?'), shell => ({
       body: [comparison(safe.map(item => ({ label: t('What you’ll keep', 'Was du behältst'), text: item.entries[0]!.body })))],
       primary: button(t('Merge', 'Zusammenführen'), async () => { if (await apply(safe, 'merge', true)) shell.close(); }, true),
@@ -86,10 +86,10 @@ export async function reviewAssistance(view: OwnerView, root: HTMLElement) {
       text: body, label: [index ? t('Earlier', 'Früher') : t('Most recent', 'Zuletzt'),
         entry.addedAt && formatDate(entry.addedAt, language)].filter(Boolean).join(' · '),
     })));
-    const retain = button(t('Keep both', 'Beide behalten'), async () => { await apply([suggestion], 'keep'); });
+    const retain = button(t('Keep Both', 'Beide behalten'), async () => { await apply([suggestion], 'keep'); });
     retain.classList.add('plain');
     const choices = element('fieldset', '', 'stack review-conflict-choice');
-    const decision = suggestion.type === 'stale' ? button(t('Still current', 'Stimmt noch'), async () => { await apply([suggestion], 'keep'); }, true)
+    const decision = suggestion.type === 'stale' ? button(t('Still Current', 'Stimmt noch'), async () => { await apply([suggestion], 'keep'); }, true)
       : button(suggestion.safe ? t('Merge', 'Zusammenführen') : suggestion.type === 'conflict' ?
         t('Keep selected', 'Auswahl behalten') : t('Keep newest', 'Neueste behalten'), async () => {
         const selected = choices.querySelector<HTMLInputElement>('input:checked')?.value;

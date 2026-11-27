@@ -11,6 +11,7 @@ import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { geometryIssues } from './geometry.mjs';
 import { sidebarIssues } from './owner-design-check.mjs';
+import { titleCaseIssues } from './title-case.mjs';
 import { chatMoments } from './chrome-chat-moments.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
@@ -26,7 +27,7 @@ async function measure(page, name, color) {
   await delay(250);
   surfaces++;
   await page.screenshot({ path: join(output, `${color}-${name}.png`), animations: 'disabled' });
-  const issues = await page.evaluate(`(${geometryIssues.toString()})()`);
+  const issues = [...await page.evaluate(`(${geometryIssues.toString()})()`), ...await page.evaluate(titleCaseIssues)];
   // The owner window never scrolls as a whole: each pane scrolls on its own (blueprint 01).
   if (page.url().includes('/owner.html')) {
     const [scroll, height, clipped] = await page.evaluate(() => [document.scrollingElement.scrollHeight, innerHeight,
@@ -69,13 +70,13 @@ async function setupStep(page, name, color, loaded = false) {
 // An import that conflicts with a saved memory shows the comparison as plain lines under its row (P1-15).
 async function importConflict(page, color) {
   await page.locator('.owner-toolbar').getByRole('button', { name: 'Import', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Import a data export', exact: true }).click();
-  const sheet = page.getByRole('dialog', { name: 'Import a data export' });
+  await page.getByRole('menuitem', { name: 'Import a Data Export', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Import a Data Export' });
   const file = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
     about: [], preferences: ['I prefer long answers.'], memories: ['I prefer window seats.'] });
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), sheet.getByRole('button', { name: 'Downloaded file', exact: true }).click()]);
   await chooser.setFiles({ name: 'bleib-import.json', mimeType: 'application/json', buffer: Buffer.from(file) });
-  await sheet.getByRole('button', { name: 'Import memories', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Import Memories', exact: true }).click();
   const conflict = sheet.getByLabel('I prefer window seats.', { exact: true });
   await conflict.check();
   await measure(page, 'import-conflict', color);
@@ -89,7 +90,7 @@ async function importConflict(page, color) {
 // Protect your bleib: the kit, then Time Machine's folder step (the chosen folder in the row, one action), then the moment.
 async function protect(page, color) {
   await page.evaluate(() => { location.hash = 'protect'; });
-  const sheet = page.getByRole('dialog', { name: 'Protect your bleib' });
+  const sheet = page.getByRole('dialog', { name: 'Protect Your bleib' });
   await sheet.getByLabel('Passphrase', { exact: true }).fill('geometry fixture passphrase');
   await measure(page, 'protect-kit', color);
   await Promise.all([page.waitForEvent('download'), sheet.getByRole('button', { name: 'Save Recovery Kit', exact: true }).click()]);
@@ -161,24 +162,24 @@ async function run(color) {
       if (!page) await delay(30);
     }
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.getByRole('button', { name: 'Continue with passkey', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Continue with Passkey', exact: true }).waitFor();
     // Setup Assistant leaves focus on the document when a page loads (blueprint 07, founder item 6).
     await setupStep(page, 'setup-passkey', color, true);
     await page.getByRole('button', { name: 'Other Options', exact: true }).click();
     await page.getByRole('menu', { name: 'Other Options' }).waitFor();
     await measure(page, 'setup-other-options', color);
-    await page.getByRole('menuitem', { name: 'Restore your bleib' }).click();
+    await page.getByRole('menuitem', { name: 'Restore Your bleib' }).click();
     await page.getByRole('button', { name: 'Choose Encrypted Backup…', exact: true }).waitFor();
     await setupStep(page, 'setup-restore', color);
     await page.getByRole('button', { name: 'Back', exact: true }).click();
     await page.getByRole('button', { name: 'Other Options', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Use a passphrase instead' }).click();
+    await page.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
     await page.getByLabel('Passphrase', { exact: true }).first().waitFor();
     await setupStep(page, 'setup-passphrase', color);
     await page.getByLabel('Passphrase', { exact: true }).first().fill('geometry fixture passphrase');
-    await page.getByRole('button', { name: 'Create your bleib', exact: true }).click();
+    await page.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
     // Bringing memories in is Setup Assistant's last page, in the same panel, before the wallet opens.
-    const picker = page.getByRole('region', { name: 'Bring what your AIs know' });
+    const picker = page.getByRole('region', { name: 'Bring What Your AIs Know' });
     await picker.waitFor();
     await page.reload();
     await picker.waitFor();
@@ -269,10 +270,10 @@ async function run(color) {
       hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasHmacSecret: true, automaticPresenceSimulation: true } });
     await nav.getByRole('link', { name: 'Settings', exact: true }).click();
     await page.locator('[data-settings-link="unlockMethods"]').click();
-    await page.getByRole('button', { name: 'Set up a passkey', exact: true }).click();
-    const enroll = page.getByRole('dialog', { name: 'Set up a passkey' });
+    await page.getByRole('button', { name: 'Set Up a Passkey', exact: true }).click();
+    const enroll = page.getByRole('dialog', { name: 'Set Up a Passkey' });
     await enroll.getByLabel('Passphrase', { exact: true }).fill('geometry fixture passphrase');
-    await enroll.getByRole('button', { name: 'Set up a passkey', exact: true }).click();
+    await enroll.getByRole('button', { name: 'Set Up a Passkey', exact: true }).click();
     await enroll.getByRole('heading', { name: 'Passkey ready.', exact: true }).waitFor();
     await measure(page, 'passkey-ready', color);
     await enroll.getByRole('button', { name: 'Done', exact: true }).click();
@@ -280,7 +281,7 @@ async function run(color) {
     // Lock is a toolbar button with a key equivalent (HIG Sidebars); light clicks it, dark uses Control-Shift-L.
     if (color === 'dark') await page.keyboard.press('Control+Shift+L');
     else await page.locator('.toolbar-lock').click();
-    await page.getByRole('button', { name: 'Unlock with a passkey', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Unlock with a Passkey', exact: true }).waitFor();
     await measure(page, 'lock-passkey', color);
     // The lock footer is Setup Assistant's: the alternative leading and the unlock action trailing on one line.
     const footer = await page.locator('.lock-card .setup-actions').evaluate(row => [...row.children].map(node => node.getBoundingClientRect())
@@ -292,9 +293,9 @@ async function run(color) {
     await page.getByLabel('Passphrase', { exact: true }).waitFor();
     await measure(page, 'lock', color);
     await page.getByRole('button', { name: 'Other Options', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Open with recovery kit', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Open with Recovery Kit', exact: true }).click();
     // Recovery replaces the lock panel's contents; nothing stacks on the lock card.
-    await page.getByRole('region', { name: 'Open with recovery kit' }).waitFor();
+    await page.getByRole('region', { name: 'Open with Recovery Kit' }).waitFor();
     if (await page.locator('dialog[open]').count()) (found[`${color} lock-recovery`] ??= []).push('recovery opens a sheet over the lock panel');
     await measure(page, 'lock-recovery', color);
     await page.getByRole('button', { name: 'Back', exact: true }).click();
@@ -327,7 +328,7 @@ async function run(color) {
       await promoted.click();
       await view.getByRole('button', { name: german ? 'Zurück' : 'Back', exact: true }).waitFor();
       await view.getByRole('button', { name: 'ChatGPT', exact: true }).click();
-      await view.getByRole('button', { name: german ? 'Zugriff erlauben' : 'Allow access', exact: true }).waitFor();
+      await view.getByRole('button', { name: german ? 'Zugriff erlauben' : 'Allow Access', exact: true }).waitFor();
       const subview = await view.evaluate(() => ({ rows: document.querySelector('.popup-main')?.checkVisibility() ?? false,
         height: document.scrollingElement.scrollHeight, back: document.querySelector('.popup-header .detail-back')?.getBoundingClientRect().height }));
       if (subview.rows) (found[`${color} popup-site-access${suffix}`] ??= []).push('the subview is appended under the main rows');

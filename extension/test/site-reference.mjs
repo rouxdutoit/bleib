@@ -38,7 +38,7 @@ for (const locale of ['en-US', 'de-DE']) for (const theme of ['light', 'dark']) 
     const product = await chrome.context.newPage();
     const reference = await chrome.context.newPage();
     await product.goto(gallery + '?language=' + (de ? 'de' : 'en'));
-    const open = product.getByRole('button', { name: de ? 'Eingabe öffnen' : 'Open composer' });
+    const open = product.getByRole('button', { name: de ? 'Eingabe öffnen' : 'Open Composer' });
     await open.waitFor();
     const caption = de ? 'Gangplatz' : 'Aisle seat';
     const typed = de ? 'Ich bevorzuge einen Gangplatz.' : 'I prefer an aisle seat.';

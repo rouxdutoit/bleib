@@ -114,7 +114,7 @@ try {
     await menu.press('Shift+F10');
     await page.getByRole('menu').waitFor();
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: language === 'en' ? 'About receipts' : 'Über Belege' }).press('Enter');
+    await page.getByRole('button', { name: language === 'en' ? 'About Receipts' : 'Über Belege' }).press('Enter');
     await page.getByRole('dialog').waitFor();
     await axe(page);
     if (width !== 360) {
@@ -152,7 +152,7 @@ try {
     }), ['solid', '0s']);
     await toggle.press('Space');
     const chatOpen = page.locator('#dialogs').getByRole('button', {
-      name: language === 'en' ? 'Open composer' : 'Eingabe öffnen', exact: true,
+      name: language === 'en' ? 'Open Composer' : 'Eingabe öffnen', exact: true,
     });
     await chatOpen.press('Enter');
     const chat = page.locator('dialog.chat-sheet');
@@ -174,7 +174,7 @@ try {
     await page.keyboard.press('Escape');
     await chat.waitFor({ state: 'detached' });
     assert.equal(await chatOpen.evaluate(item => item === document.activeElement), true);
-    await page.getByRole('button', { name: language === 'en' ? 'Show the guide' : 'Hinweis zeigen' }).press('Enter');
+    await page.getByRole('button', { name: language === 'en' ? 'Show the Guide' : 'Hinweis zeigen' }).press('Enter');
     await page.locator('.guide-outline').waitFor({ state: 'visible' });
     await axe(page);
     if (width !== 360) {

@@ -80,10 +80,10 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   options.guard(async () => !detail || await detail.canLeave());
 
   function renderSorter(focus = false) {
-    const sorting: [Sort, string][] = [['recent', t('Recently added', 'Zuletzt hinzugefügt')],
+    const sorting: [Sort, string][] = [['recent', t('Recently Added', 'Zuletzt hinzugefügt')],
       ['name', t('Name', 'Name')], ['category', copy.kind]];
     const viewing: [Filter, string][] = [['all', t('All', 'Alle')],
-      ['private', t('Private only', 'Nur private')], ['always', t('Always add', 'Immer hinzufügen')]];
+      ['private', t('Private Only', 'Nur private')], ['always', t('Always Add', 'Immer hinzufügen')]];
     const menu = menuButton(t('View', 'Ansicht'), [
       { heading: t('Sort by', 'Sortieren nach') },
       ...sorting.map(([value, label]) => ({ label, checked: sort === value, run: () => { sort = value; rerender(true); } })),
@@ -196,8 +196,8 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
         search.control.dispatchEvent(new Event('input', { bubbles: true }));
         search.control.focus();
       }));
-      else if (!entries.length) placeholder.append(button(t('Add a memory', 'Erinnerung hinzufügen'), compose, true));
-      else placeholder.append(button(t('Clear filters', 'Filter zurücksetzen'), () => { category = 'all'; filter = 'all'; rerender(); }));
+      else if (!entries.length) placeholder.append(button(t('Add a Memory', 'Erinnerung hinzufügen'), compose, true));
+      else placeholder.append(button(t('Clear Filters', 'Filter zurücksetzen'), () => { category = 'all'; filter = 'all'; rerender(); }));
       listBody.append(placeholder);
       if (!entries.length) listBody.append(...remind);
     } else if (items.length > limit) listBody.append(actions(button(copy.more, () => { limit += 80; refreshRows(); })));
@@ -289,7 +289,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
         value.privateEntry ? t('Mark as Not Private', 'Als nicht privat markieren') : t('Mark as Private', 'Als privat markieren'),
         disabled: value.fixedPrivacy, run: () => changeMemory(view, value,
           { sensitive: !value.privateEntry, ownerOnly: false }, refresh) },
-      { label: t('Always add for…', 'Immer hinzufügen für …'), submenu: value.choices.map(ai => ({
+      { label: t('Always Add for…', 'Immer hinzufügen für …'), submenu: value.choices.map(ai => ({
         label: ai.name, checked: ai.choice === 'always', disabled: ai.choice !== 'always' && !ai.allowed,
         run: () => changeSharing(view, value, ai.id, ai.choice === 'always' ? 'ask' : 'always', refresh),
       })), disabled: !value.choices.length },

@@ -62,12 +62,12 @@ export async function automaticFolder(page, worker, german, picture) {
   const nav = page.locator('.owner-nav');
   const backup = page.locator('[data-settings-pane="backup"]');
   await nav.getByRole('link', { name: t('Settings', 'Einstellungen'), exact: true }).click();
-  await page.getByRole('button', { name: t('Backup and recovery', 'Sicherung und Wiederherstellung'), exact: true }).click();
+  await page.getByRole('button', { name: t('Backup and Recovery', 'Sicherung und Wiederherstellung'), exact: true }).click();
   const toggle = backup.getByRole('switch', { name: t('Automatic backup', 'Automatische Sicherung') });
   await toggle.waitFor();
   await picture('backup-folder-off');
-  await backup.getByRole('button', { name: t('Set up protection', 'Schutz einrichten'), exact: true }).click();
-  const protection = page.getByRole('dialog', { name: t('Protect your bleib', 'Dein bleib schützen') });
+  await backup.getByRole('button', { name: t('Set Up Protection', 'Schutz einrichten'), exact: true }).click();
+  const protection = page.getByRole('dialog', { name: t('Protect Your bleib', 'Dein bleib schützen') });
   await protection.waitFor();
   await picture('protection-kit');
   const footer = protection.locator('.sheet-actions');
@@ -229,9 +229,9 @@ export async function checkNativeSitePrompts(dist, output, waitFor, driver) {
     const state = await waitFor(() => browser.context.pages().find(page => page.url() === base + '/owner.html'), 'No setup window');
     await browser.context.route(/^https?:\/\//u, route => route.fulfill({ contentType: 'text/html', body: '<title>Offline provider fixture</title>' }));
     await state.getByRole('button', { name: 'Other Options', exact: true }).click();
-    await state.getByRole('menuitem', { name: 'Use a passphrase instead' }).click();
+    await state.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
     await state.getByLabel('Passphrase', { exact: true }).first().fill('Synthetic permission fixture passphrase');
-    await state.getByRole('button', { name: 'Create your bleib', exact: true }).click();
+    await state.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
     await skipFirstImport(state);
     const panel = await browser.context.newPage();
     await panel.goto(base + '/popup.html');
@@ -241,7 +241,7 @@ export async function checkNativeSitePrompts(dist, output, waitFor, driver) {
       await panel.bringToFront();
       await panel.getByRole('button', { name: provider, exact: true }).click();
       await panel.getByText(`Let bleib check your ${provider} drafts on this device.`, { exact: true }).waitFor();
-      await panel.getByRole('button', { name: 'Allow access', exact: true }).click();
+      await panel.getByRole('button', { name: 'Allow Access', exact: true }).click();
       await delay(750);
       await promisify(execFile)(driver, [decision]);
     };

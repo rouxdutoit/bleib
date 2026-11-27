@@ -58,7 +58,7 @@ function buttonStates() {
   complete(done);
   const reference = actions(
     button(text('Add', 'Hinzufügen'), () => {}, true),
-    button(text('Always add', 'Immer hinzufügen'), () => {}, true),
+    button(text('Always Add', 'Immer hinzufügen'), () => {}, true),
     button(text('Undo', 'Rückgängig'), () => {}),
   );
   reference.id = 'button-reference';
@@ -93,8 +93,8 @@ function formStates() {
 
 function menuStates() {
   const output = status();
-  const options = menuButton(text('Other options', 'Weitere Optionen'), [
-    { label: text('Selected group', 'Ausgewählte Gruppe'), checked: true, run: () => { output.textContent = text('Selected.', 'Ausgewählt.'); } },
+  const options = menuButton(text('Other Options', 'Weitere Optionen'), [
+    { label: text('Selected Group', 'Ausgewählte Gruppe'), checked: true, run: () => { output.textContent = text('Selected.', 'Ausgewählt.'); } },
     { label: text('Travel', 'Reisen'), checked: false, run: () => { output.textContent = text('Travel selected.', 'Reisen ausgewählt.'); } },
     'separator',
     { label: text('Lock', 'Sperren'), shortcut: { label: '⌃⌘L', keys: 'Control+Meta+L' }, run: () => { output.textContent = text('Locked.', 'Gesperrt.'); } },
@@ -102,8 +102,8 @@ function menuStates() {
     { label: text('Delete…', 'Löschen …'), destructive: true, run: () => { output.textContent = text('Delete selected.', 'Löschen gewählt.'); } },
   ]);
   contextMenu(options.trigger, source => options.open(false, source));
-  const hint = element('p', text('Right-click Other options to open its context menu.', 'Öffne das Kontextmenü mit einem Rechtsklick auf Weitere Optionen.'));
-  const popover = popoverButton(text('About receipts', 'Über Belege'), [
+  const hint = element('p', text('Right-click Other Options to open its context menu.', 'Öffne das Kontextmenü mit einem Rechtsklick auf Weitere Optionen.'));
+  const popover = popoverButton(text('About Receipts', 'Über Belege'), [
     element('p', text('A receipt shows what an AI received.', 'Im Beleg steht, was eine KI erhalten hat.')),
   ]);
   return [options.root, hint, output, popover];
@@ -112,13 +112,13 @@ function menuStates() {
 function sheetStates() {
   const cancel = text('Cancel', 'Abbrechen');
   const chooser = filePicker(text('Choose Recovery Kit…', 'Wiederherstellungspaket auswählen …'), '.txt');
-  const sheet = button(text('Open sheet', 'Dialog öffnen'), () => {
-    showDialog(content, text('Open your bleib', 'Dein bleib öffnen'), dialog => ({
+  const sheet = button(text('Open Sheet', 'Dialog öffnen'), () => {
+    showDialog(content, text('Open Your bleib', 'Dein bleib öffnen'), dialog => ({
       body: [element('p', text('Choose your recovery kit.', 'Wähle dein Wiederherstellungspaket.')), chooser.root],
       primary: button(text('Done', 'Fertig'), () => dialog.close(), true),
     }), cancel);
   });
-  const destructive = button(text('Show alert', 'Warnung anzeigen'), () => {
+  const destructive = button(text('Show Alert', 'Warnung anzeigen'), () => {
     const dialog = showDialog(content, text('Delete this memory?', 'Diese Erinnerung löschen?'), shell => {
       const remove = button(text('Delete', 'Löschen'), () => shell.close());
       remove.classList.add('destructive');
@@ -126,9 +126,9 @@ function sheetStates() {
     }, cancel);
     dialog.classList.add('alert-panel');
   });
-  const chat = button(text('Open composer', 'Eingabe öffnen'), () => {
+  const chat = button(text('Open Composer', 'Eingabe öffnen'), () => {
     const reply = status();
-    const more = menuButton('', [{ label: text('Add a working rule…', 'Arbeitsregel hinzufügen …'), run() {} }],
+    const more = menuButton('', [{ label: text('Add a Working Rule…', 'Arbeitsregel hinzufügen …'), run() {} }],
       text('More', 'Mehr'), 'add');
     const composer = chatComposer(text('Tell bleib something about you…', 'Erzähl bleib etwas über dich …'),
       text('Send', 'Senden'), async value => { reply.textContent = value; composer.clear(); }, undefined, more.root);
@@ -136,7 +136,7 @@ function sheetStates() {
       [reply, composer.form], () => {});
     dialog.addEventListener('cancel', event => { event.preventDefault(); dialog.close(); });
   });
-  const dirty = button(text('Unsaved memory', 'Ungespeicherte Erinnerung'), async () => {
+  const dirty = button(text('Unsaved Memory', 'Ungespeicherte Erinnerung'), async () => {
     await confirmEditedMemory(content, {
       title: text('Save your changes?', 'Deine Änderungen speichern?'),
       detail: text('You changed this memory.', 'Du hast diese Erinnerung geändert.'),
@@ -146,12 +146,12 @@ function sheetStates() {
     }, async () => true);
   });
   // A founder success moment in a sheet, and the one-time window moment that leaves on the first click or key.
-  const moment = button(text('Show success moment', 'Erfolgsmoment zeigen'), () => {
+  const moment = button(text('Show Success Moment', 'Erfolgsmoment zeigen'), () => {
     showMoment(document.body, text('That’s it.', 'Das war’s.'), text('Your bleib is yours, and only yours.', 'Dein bleib gehört dir, nur dir.'));
   });
   // Focus bleib moves on load answers Return without a ring until the keyboard is used.
-  const quiet = button(text('Default button', 'Standardtaste'), () => {});
-  const focusQuiet = button(text('Focus quietly', 'Leise fokussieren'), () => focusQuietly(quiet));
+  const quiet = button(text('Default Button', 'Standardtaste'), () => {});
+  const focusQuiet = button(text('Focus Quietly', 'Leise fokussieren'), () => focusQuietly(quiet));
   return [actions(sheet, destructive, chat, dirty, moment), successMoment(text('Backed up.', 'Gesichert.'),
     text('Lose the laptop, keep the memories.', 'Laptop weg, Erinnerungen da.')), actions(focusQuiet, quiet)];
 }
@@ -175,22 +175,22 @@ function displayStates() {
   pillRemove(detail, text('Undo', 'Rückgängig'), () => { detail.closest('li')?.remove(); });
   const banner = chatPanel(text('Saved to bleib', 'In bleib gespeichert'), cardPills(detail));
   banner.classList.add('notification');
-  const ask = chatAsk(text('Add to your message?', 'Zum Entwurf hinzufügen?'), text('Not now', 'Jetzt nicht'),
+  const ask = chatAsk(text('Add to your message?', 'Zum Entwurf hinzufügen?'), text('Not Now', 'Jetzt nicht'),
     () => { ask.row.hidden = true; });
   const example = symbolPill(text('Aisle seat', 'Gangplatz'), 'flight');
   pillRemove(example, text('Remove aisle seat', 'Gangplatz entfernen'), () => { example.closest('li')?.remove(); });
   ask.info.append(cardPills(example));
   ask.addAction(askButton(text('Add', 'Hinzufügen'), () => { ask.row.hidden = true; }, true));
   const receipt = receiptPopover({
-    button: text('View receipt', 'Beleg ansehen'), title: text('Added for ChatGPT', 'Für ChatGPT hinzugefügt'),
+    button: text('View Receipt', 'Beleg ansehen'), title: text('Added for ChatGPT', 'Für ChatGPT hinzugefügt'),
     loading: text('Opening receipt…', 'Beleg wird geöffnet …'),
     unavailable: text('Open Activity to see this receipt.', 'Öffne deine Aktivitäten, um den Beleg zu sehen.'),
     state: text('Added to your draft', 'In deinen Entwurf eingefügt'),
-    exact: text('What was added', 'Was hinzugefügt wurde'), activity: text('Open Activity', 'Aktivitäten öffnen'),
+    exact: text('What Was Added', 'Was hinzugefügt wurde'), activity: text('Open Activity', 'Aktivitäten öffnen'),
   }, async () => ({ destination: 'ChatGPT', date: '09:12', why: text('Trip planning → seat on a plane', 'Reiseplanung → Sitzplatz im Flugzeug'),
     pills: [symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')] }),
   async () => text('About me: aisle seats', 'Über mich: einen Gangplatz'), async () => {});
-  const backDemo = detailHeading(text('Backup and recovery', 'Sicherung und Wiederherstellung'), {
+  const backDemo = detailHeading(text('Backup and Recovery', 'Sicherung und Wiederherstellung'), {
       label: text('Back to Settings', 'Zurück zu den Einstellungen'), run() {},
     });
   const exampleTitle = backDemo.querySelector('h1');
@@ -199,10 +199,10 @@ function displayStates() {
   toolbar.querySelector('h1')?.setAttribute('role', 'presentation');
   const pair = comparison([
     { label: text('Earlier', 'Früher'), text: text('I am vegetarian.', 'Ich esse vegetarisch.') },
-    { label: text('Most recent', 'Zuletzt'), text: text('I eat fish now.', 'Ich esse jetzt Fisch.') },
+    { label: text('Most Recent', 'Zuletzt'), text: text('I eat fish now.', 'Ich esse jetzt Fisch.') },
   ]);
   const appCommand = copyPill('npx @bleib/wallet connect claude-desktop --browser chrome --extension-id nnipflgljfkimiemoooapbdcldpidiep', {
-    copy: text('Copy command', 'Befehl kopieren'), copied: text('Copied', 'Kopiert'),
+    copy: text('Copy Command', 'Befehl kopieren'), copied: text('Copied', 'Kopiert'),
     failed: text('Couldn’t copy the command.', 'Befehl konnte nicht kopiert werden.'),
   });
   const placeholder = listRows();
@@ -216,10 +216,10 @@ function displayStates() {
     cardPills(editablePill(text('Use plain words.', 'Schreib verständlich.'), text('Suggested rule', 'Vorgeschlagene Regel'), 180)));
   const use = composerUse(text('Use from bleib', 'Aus bleib einfügen'), 'Alt+Shift+U', () => {});
   // The before-you-send row: a warning symbol, Replace and ×, with the rarer answers in the 24 px … menu.
-  const guard = chatAsk(text('Possible API key', 'Möglicher API-Schlüssel'), text('Not now', 'Jetzt nicht'),
+  const guard = chatAsk(text('Possible API key', 'Möglicher API-Schlüssel'), text('Not Now', 'Jetzt nicht'),
     () => { guard.row.hidden = true; }, true, materialSymbol('warning'));
-  guard.addAction(menuButton('', [{ label: text('Not a secret', 'Nicht geheim'), run() {} },
-    { label: text('Send anyway', 'Trotzdem senden'), run() {} }], text('More options', 'Weitere Optionen'), 'more').root);
+  guard.addAction(menuButton('', [{ label: text('Not a Secret', 'Nicht geheim'), run() {} },
+    { label: text('Send Anyway', 'Trotzdem senden'), run() {} }], text('More options', 'Weitere Optionen'), 'more').root);
   guard.addAction(askButton(text('Replace', 'Ersetzen'), () => {}, true));
   return [toolbar, backDemo, appCommand, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), emptyGroup, nudge, banner, learned, ask.row, guard.row, use, receipt, pair,
     emptyState(text('No matching memories.', 'Keine passenden Erinnerungen.')),
@@ -270,12 +270,12 @@ function tipStates() {
       'Replace puts a placeholder in your draft.', 'Ersetzen setzt einen Platzhalter in deinen Entwurf.'), close: text('Close tip', 'Tipp schließen') },
   };
   const inline = element('div', '', 'library-tip');
-  const anchor = button(text('Show popover tip', 'Einblendtipp zeigen'), async () => {
+  const anchor = button(text('Show Popover Tip', 'Einblendtipp zeigen'), async () => {
     await resetTips();
     await showTip(rules, 'review', content, { anchor });
   });
   // A chat ask's tip opens upward, so it never covers the composer below the ask.
-  const above = button(text('Show tip above', 'Tipp darüber zeigen'), async () => {
+  const above = button(text('Show Tip Above', 'Tipp darüber zeigen'), async () => {
     await resetTips();
     await showTip(rules, 'activity', content, { anchor: above, above: true });
   });
@@ -285,7 +285,7 @@ function tipStates() {
 
 function guidanceStates() {
   const outline = guideOutline();
-  const control = button(text('Show the guide', 'Hinweis zeigen'), () => {
+  const control = button(text('Show the Guide', 'Hinweis zeigen'), () => {
     placeGuideOutline(outline, control);
   });
   window.addEventListener('resize', () => {
@@ -295,10 +295,10 @@ function guidanceStates() {
 }
 
 group('buttons', text('Buttons', 'Tasten'), ...buttonStates());
-group('fields', text('Fields and selection', 'Felder und Auswahl'), ...formStates());
-group('menus', text('Menus and popovers', 'Menüs und Einblendungen'), ...menuStates());
-group('dialogs', text('Sheets, alerts and files', 'Dialoge, Warnungen und Dateien'), ...sheetStates());
-group('display', text('Lists and status', 'Listen und Status'), ...displayStates(), ...guidanceStates());
+group('fields', text('Fields and Selection', 'Felder und Auswahl'), ...formStates());
+group('menus', text('Menus and Popovers', 'Menüs und Einblendungen'), ...menuStates());
+group('dialogs', text('Sheets, Alerts and Files', 'Dialoge, Warnungen und Dateien'), ...sheetStates());
+group('display', text('Lists and Status', 'Listen und Status'), ...displayStates(), ...guidanceStates());
 group('tips', text('Tips', 'Tipps'), ...tipStates());
-group('split-example', text('Split view', 'Geteilte Ansicht'), splitStates());
+group('split-example', text('Split View', 'Geteilte Ansicht'), splitStates());
 windowLayout(app, toolbar, nav, content);

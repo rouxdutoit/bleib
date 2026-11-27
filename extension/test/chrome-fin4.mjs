@@ -21,9 +21,9 @@ const query = 'Plan a weekend in Lisbon';
 
 async function setup(owner) {
   await owner.getByRole('button', { name: 'Other Options', exact: true }).click();
-  await owner.getByRole('menuitem', { name: 'Use a passphrase instead' }).click();
+  await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
   await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
-  await owner.getByRole('button', { name: 'Create your bleib', exact: true }).click();
+  await owner.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
   await skipFirstImport(owner);
 }
 
@@ -104,9 +104,9 @@ export async function checkStableAutomatic(dist, output, waitFor) {
           await type(text);
           await expectAsk(text);
         }
-        const always = await control('button', 'Always add');
+        const always = await control('button', 'Always Add');
         assert.equal(Boolean(always), attempt === 2, 'Always add appears after two confirmed one-time additions of this kind');
-        await click('button', attempt === 2 ? 'Always add' : 'Add');
+        await click('button', attempt === 2 ? 'Always Add' : 'Add');
         await waitFor(() => control('heading', 'Added'), 'Missing added confirmation');
         const next = await latest();
         assert.notEqual(next.receipt_id, previous);
@@ -141,7 +141,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
     });
     await type();
     await expectAsk();
-    assert.equal(await control('button', 'Always add'), undefined);
+    assert.equal(await control('button', 'Always Add'), undefined);
     await editor.fill('');
     await chat.locator('[data-account-id]').evaluate(node => {
       node.dataset.accountId = 'account-a1';
@@ -150,7 +150,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
     const changedDraft = 'Plan a trip to London';
     await editor.pressSequentially(changedDraft);
     await expectAsk(changedDraft);
-    assert.equal(await control('button', 'Always add'), undefined);
+    assert.equal(await control('button', 'Always Add'), undefined);
     await chat.screenshot({ path: join(output, 'fin4-chatgpt-switched-asks.png') });
     cases++;
 
@@ -171,7 +171,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
     await chat.goto(other);
     await type();
     await expectAsk();
-    assert.equal(await control('button', 'Always add'), undefined);
+    assert.equal(await control('button', 'Always Add'), undefined);
     cases++;
 
     await open(sites.chatgpt);
@@ -192,7 +192,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
     await expectAsk();
     const stopped = await latest('unconfirmed');
     assert.equal(stopped.browser_share_mode, 'automatic');
-    assert.equal(await control('button', 'Always add'), undefined);
+    assert.equal(await control('button', 'Always Add'), undefined);
     cases++;
 
     await open(sites.chatgpt);
@@ -207,7 +207,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
     await open(sites.claude + '?oneSignal=1');
     await type();
     await expectAsk();
-    assert.equal(await control('button', 'Always add'), undefined);
+    assert.equal(await control('button', 'Always Add'), undefined);
     cases++;
     await open(sites.chatgpt);
     await command({ action: 'always-add', id: memory, enabled: false, version: 1 });
@@ -226,7 +226,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
     const privateDraft = 'Plan a run for my asthma';
     await type(privateDraft);
     await expectAsk(privateDraft);
-    assert.equal(await control('button', 'Always add'), undefined);
+    assert.equal(await control('button', 'Always Add'), undefined);
     assert.equal((await command({ action: 'memory-detail', id: health })).privateEntry, true);
     cases++;
     console.log(JSON.stringify({ stableAutomatic: cases, providers: Object.keys(sites) }));

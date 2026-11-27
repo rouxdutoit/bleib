@@ -34,7 +34,7 @@ export async function checkLearnedRule({ context, origin, locale, capture }) {
     const replacement = t('Use plain words.', 'Schreib verständliche Worte.');
     await editing.fill(replacement);
     if (de) await editing.press('Enter');
-    else await ask.getByRole('button', { name: 'Save rule', exact: true }).click();
+    else await ask.getByRole('button', { name: 'Save Rule', exact: true }).click();
     const confirmation = page.locator('.chat-tells').filter({ hasText: replacement });
     await confirmation.waitFor();
     await confirmation.getByRole('button', { name: t('Undo saved rule', 'Regel rückgängig machen') }).click();
