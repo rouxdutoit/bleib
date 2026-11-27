@@ -22,6 +22,7 @@ export const ownerSymbols = {
   chatAccess: 'visibility_off',
   delete: 'delete',
   lock: 'lock',
+  setupCheck: 'check_circle',
 } as const satisfies Record<string, SymbolName>;
 
 export function markIcon() {

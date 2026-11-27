@@ -421,6 +421,7 @@ async function run(color) {
     // No dead ends: another surface opens the exact place it names, in one click, in the one bleib window.
     for (const [place, hash, ready] of [['defaults', '#settings/defaults', '[data-settings-pane="defaults"] .grouped-list'],
       ['unlockMethods', '#settings/unlockMethods', '[data-settings-pane="unlockMethods"] .grouped-list'],
+      ['setupCheck', '#settings/setupCheck', '[data-settings-pane="setupCheck"] .grouped-list'],
       ['working-rules', '#your/working-rules', '.owner-nav .nav-item[data-key="working-rules"][aria-current="page"]']]) {
       const reply = await popup.evaluate(place => chrome.runtime.sendMessage({ action: 'open-place', place }), place);
       await page.waitForURL(url => url.hash === hash).catch(() => {});

@@ -25,6 +25,7 @@ import { siteAccessView } from './site-access-view';
 import { setSmarterSuggestions, smarterSuggestions } from './model-host';
 import { settingsPanes, type SettingsPane } from './bleib-places';
 import { suggestionPreferences } from './owner-suggestions';
+import { readSetupCheck, setupCheckPane, setupCheckValue } from './owner-setup-check';
 
 export type { SettingsPane };
 
@@ -40,7 +41,7 @@ function labels(view: OwnerView) {
     suggestions: copy.learning, backup: copy.backupLabel, export: copy.exportLabel,
     providerMemory: copy.memory, unlockMethods: vaultCopy(language).unlockMethods,
     chatAccess: copy.chatAccess, defaults: words(language, 'Sharing Defaults', 'Voreinstellungen zum Teilen'),
-    ais: copy.ais,
+    ais: copy.ais, setupCheck: words(language, 'Setup Check', 'Einrichtungscheck'),
   };
 }
 
@@ -192,7 +193,7 @@ function smarterSuggestionsRow(view: OwnerView) {
   return [description, switchField(label, toggle, false, 'regular')] as const;
 }
 
-async function contents(view: OwnerView, pane: SettingsPane, vault?: VaultStatus): Promise<HTMLElement[]> {
+async function contents(view: OwnerView, pane: SettingsPane, navigation: Navigation, vault?: VaultStatus): Promise<HTMLElement[]> {
   const { copy, language } = view;
   switch (pane) {
     case 'suggestions': {
@@ -226,6 +227,7 @@ async function contents(view: OwnerView, pane: SettingsPane, vault?: VaultStatus
     case 'unlockMethods': return vault ? [unlockMethods(view, vault)] : [];
     case 'chatAccess': return chatAccess(view);
     case 'defaults': return [defaultsForm(view, await sharingDefaults(view), labels(view).defaults)];
+    case 'setupCheck': return setupCheckPane(view, vault, navigation.open);
     default: return [];
   }
 }
@@ -240,19 +242,19 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
   if (pane) {
     if (pane === 'ais') await ais({ ...view, stage: form });
     else {
-      const controls = await contents(view, pane, vault);
+      const controls = await contents(view, pane, navigation, vault);
       if (form.isConnected) form.append(...controls);
     }
     return;
   }
-  const defaults = await sharingDefaults(view);
+  const [defaults, checks] = await Promise.all([sharingDefaults(view), desktop ? undefined : readSetupCheck()]);
   if (!form.isConnected) return;
   const row = (key: SettingsPane, value?: string) => detailRow(names[key], key, navigation.open, value);
   // The row says how your bleib opens today, as Touch ID & Password shows what is set up.
   const method = vault?.passkey ? 'Passkey' : vault?.passphrase ? copy.passphrase : undefined;
   const general = element('div', '', 'group-rows');
   general.append(rowContent(element('div', '', 'setting-choice'), ownerSymbol('language'), textPair(copy.language), languagePicker),
-    row('suggestions'), row('ais'));
+    row('suggestions'), row('ais'), ...(desktop ? [] : [row('setupCheck', setupCheckValue(language, checks))]));
   const files = element('div', '', 'group-rows');
   files.append(row('backup'), row('export'), ...(!desktop && vault ? [row('unlockMethods', method)] : []));
   const privacy = element('div', '', 'group-rows');
