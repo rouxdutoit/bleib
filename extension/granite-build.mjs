@@ -39,17 +39,18 @@ export async function packageGranite(outdir, { source, config }) {
     'tokenizer.json', 'tokenizer_config.json', 'save-int8.onnx', 'request-int8.onnx',
     'UPSTREAM-LICENSE.txt', 'THIRD-PARTY.md'];
   await mkdir(join(assets, 'onnx'), { recursive: true });
-  await Promise.all([
+  const [{ metafile }] = await Promise.all([
+    buildGraniteWorker('src/picker-worker.ts', outdir, { source, config }),
     ...files.map(name => cp(join(source, name), join(assets, name))),
     ...runtimeFiles.map(name => cp(join('node_modules/onnxruntime-web/dist', name), join(assets, name))),
     cp('../wallet/picker/LICENSE-ONNXRUNTIME', join(assets, 'LICENSE-ONNXRUNTIME')),
     cp('node_modules/@huggingface/tokenizers/LICENSE', join(assets, 'LICENSE-TOKENIZERS')),
-    buildGraniteWorker('src/picker-worker.ts', outdir, { source, config }),
   ]);
+  return metafile;
 }
 
 export function buildGraniteWorker(entry, outdir, { source, config }) {
   return build({ entryPoints: [entry], bundle: true, minify: true, format: 'esm', target: 'chrome116', outdir,
     conditions: ['onnxruntime-web-use-extern-wasm'], nodePaths: [resolve('node_modules')],
-    alias: { 'granite-encoder': join(source, 'encoder.mjs') }, define: { GRANITE_ENCODER_PATH: JSON.stringify(config.encoder) } });
+    alias: { 'granite-encoder': join(source, 'encoder.mjs') }, define: { GRANITE_ENCODER_PATH: JSON.stringify(config.encoder) }, metafile: true });
 }

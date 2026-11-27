@@ -12,6 +12,7 @@ FILES = {
     'manifest.json', 'background.js', 'content.js', 'panel.js', 'owner.js',
     'vault-proof-worker.js', 'design.css', 'popup.html', 'options.html',
     'fill.html', 'owner.html', 'LICENSE', 'LICENSE-argon2-browser', 'LICENSE-argon2-reference', 'SUPPORT.txt',
+    'THIRD-PARTY-NOTICES.txt',
     '_locales/en/messages.json', '_locales/de/messages.json',
     'picker/save-static.bin', 'picker/request-static.bin',
     'fonts/OFL.txt', 'fonts/inter-latin-variable.woff2',
@@ -21,6 +22,13 @@ FILES = {
     f'icons/{size}.png'
     for size in (16, 19, 32, 38, 48, 96, 128)
 }
+NOTICES = 'THIRD-PARTY-NOTICES.txt'
+# Shipped as files or inlined data, so esbuild's metafile does not list them.
+COMPONENTS = (
+    'Inter (OFL-1.1)', 'LobeHub Icons (MIT)', 'Google Material Symbols Rounded (Apache-2.0)',
+    'Argon2 reference implementation (CC0-1.0 OR Apache-2.0)', 'IBM Granite Embedding 97M Multilingual R2 (Apache-2.0)',
+)
+SEPARATOR = '\n\n' + '-' * 72 + '\n\n'
 ARCHIVES = (
     ('chrome', 'chrome-web-store', '.zip'),
     ('chrome', 'chrome-pilot', '.zip'),
@@ -59,6 +67,45 @@ def create_archives():
         print(f'{sha256(path.read_bytes()).hexdigest()}  {path}')
 
 
+def licence_file(name):
+    for root in (Path('node_modules'), Path('../wallet/node_modules')):
+        for file in ('LICENSE', 'LICENSE.md', 'LICENSE.txt'):
+            if (root / name / file).is_file():
+                return (root / name / file).read_text().strip()
+    return None
+
+
+def check_notices(browser, notices):
+    sections = {part.split('\n', 1)[0]: part for part in notices.split(SEPARATOR)}
+    packages = json.loads((DIST / 'third-party' / f'{browser}.json').read_text())
+    assert {'age-encryption', 'argon2-browser', 'zod'} <= {item['name'] for item in packages}, 'Bundled package list is incomplete'
+    for item in packages:
+        heading = f"== {item['name']} {item['version']} ({item['license']})"
+        assert heading in sections, f'{NOTICES} is missing {heading}'
+        text = licence_file(item['name'])
+        assert text is None or text in sections[heading], f"{NOTICES} lacks the licence text of {item['name']}"
+        assert len(sections[heading]) > 400, f"{NOTICES} has no licence text for {item['name']}"
+    for component in COMPONENTS:
+        assert f'== {component}' in sections, f'{NOTICES} is missing {component}'
+        assert len(sections[f'== {component}']) > 400, f'{NOTICES} has no licence text for {component}'
+    assert 'IBM' in notices and 'granite-embedding-97m-multilingual-r2' in notices
+
+
+def check_source_archive():
+    # The AMO source ZIP is git-archived from a commit, so it carries the checked-in copy of the notices.
+    assert Path(NOTICES).read_bytes() == (DIST / 'firefox' / NOTICES).read_bytes(), f'Run npm run package to refresh extension/{NOTICES}'
+    script = Path('tools/amo-source.sh').read_text()
+    for name in (f'extension/{NOTICES}', 'LICENSE', 'LICENSE-APACHE', 'extension/assets', 'site/public/fonts/OFL.txt'):
+        assert name in script, f'amo-source.sh does not include {name}'
+    path = DIST / 'store' / f'bleib-{VERSION}-firefox-source.zip'
+    if path.exists():
+        with ZipFile(path) as archive:
+            for name in (f'extension/{NOTICES}', 'LICENSE', 'LICENSE-APACHE', 'extension/assets/fonts/OFL.txt',
+                         'extension/assets/LICENSE-argon2-reference', 'extension/src/owner-icons/LICENSE.txt'):
+                assert name in archive.namelist(), f'{path} is missing {name}'
+        print(f'Checked source archive: {path}')
+
+
 def check_archives():
     for browser, label, suffix in ARCHIVES:
         path = archive_path(label, suffix)
@@ -69,6 +116,7 @@ def check_archives():
         with ZipFile(path) as archive:
             assert archive.namelist() == sorted(browser_files(browser)), f'Unexpected files in {path}'
             assert archive.read('SUPPORT.txt') == Path('assets/SUPPORT.txt').read_bytes()
+            check_notices(browser, archive.read(NOTICES).decode())
             for name in expected:
                 assert archive.read(name) == release_file(browser, label, name), name
                 if name.endswith('.js'):
@@ -100,6 +148,7 @@ def check_archives():
                 gecko = manifest['browser_specific_settings']['gecko']
                 assert (gecko['id'], gecko['strict_min_version']) == ('bleib@bleib.dev', '140.0')
         print(f'Checked release contents: {path}')
+    check_source_archive()
 
 
 if __name__ == '__main__':

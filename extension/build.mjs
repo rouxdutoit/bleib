@@ -2,6 +2,7 @@ import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import { resolve } from 'node:path';
 import { graniteBundle, packageGranite } from './granite-build.mjs';
+import { bundledPackages, noticeFile, thirdPartyNotices } from './tools/third-party.mjs';
 
 const installationSite = 'https://bleib.dev/*';
 const sites = ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*'];
@@ -22,6 +23,16 @@ const modelDefines = model => ({
   GRANITE_ENABLED: JSON.stringify(Boolean(model)),
   GRANITE_FLOORS: JSON.stringify(model?.floors ?? []),
 });
+
+// The notices list every npm package esbuild bundled; the package check compares them with this list.
+async function writeNotices(outdir, folder, metafiles, model) {
+  const packages = await bundledPackages(metafiles);
+  await mkdir('dist/third-party', { recursive: true });
+  await Promise.all([
+    writeFile(`${outdir}/${noticeFile}`, await thirdPartyNotices(packages, { model })),
+    writeFile(`dist/third-party/${folder}.json`, JSON.stringify(packages.map(({ name, version, license }) => ({ name, version, license })), null, 2) + '\n'),
+  ]);
+}
 
 async function browser(target, folder, fixtureOrigin = '') {
   const outdir = `dist/${folder}`;
@@ -57,14 +68,15 @@ async function browser(target, folder, fixtureOrigin = '') {
     } : { background: { service_worker: 'background.js' }, minimum_chrome_version: '116',
       ...(!fixtureOrigin ? { externally_connectable: { matches: [installationSite] } } : {}), ...(!fixtureOrigin ? { key: pilotKey } : {}) }),
   };
-  await build({
+  const { metafile } = await build({
     entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts', 'src/vault-proof-worker.ts',
       ...(siteMarker ? ['src/site-installation-marker.ts'] : []), ...(gallery ? ['src/ui/gallery.ts'] : [])],
     bundle: true, minify: true, keepNames: true, format: 'iife', target: ['chrome116', 'firefox140'], outdir,
     define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin), FIREFOX: JSON.stringify(target === 'firefox'), ...modelDefines(model) },
-    loader: { '.css': 'text', '.svg': 'text', '.woff2': 'binary', '.wasm': 'binary' },
+    loader: { '.css': 'text', '.svg': 'text', '.woff2': 'binary', '.wasm': 'binary' }, metafile: true,
   });
-  if (model) await packageGranite(outdir, model);
+  const metafiles = [metafile, ...(model ? [await packageGranite(outdir, model)] : [])];
+  await writeNotices(outdir, folder, metafiles, Boolean(model));
   for (const [locale, shortcut, description] of [
     ['en', 'Add suggested details', 'An AI memory wallet for ChatGPT, Claude and Gemini. Keep your memories on your device and choose what each AI gets.'],
     ['de', 'Vorgeschlagene Angaben hinzufügen', 'Dein KI-Gedächtnis für ChatGPT, Claude und Gemini. Deine Erinnerungen bleiben auf deinem Gerät. Du entscheidest, was du teilst.'],
