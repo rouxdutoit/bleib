@@ -104,6 +104,8 @@ export async function checkOwnerDesign(surface) {
       let leading;
       for (const [index, wrapper] of cells.entries()) {
         const cell = wrapper.matches('.owner-cell') ? wrapper : wrapper.querySelector(':scope > .owner-cell');
+        // An empty group's one quiet line has no symbol or label by design.
+        if (cell?.matches('.placeholder-row')) continue;
         const textOnly = rows.classList.contains('text-rows');
         const [first, second] = cell?.children ?? [];
         const label = textOnly ? first : second;

@@ -12,7 +12,8 @@ import { alert, editablePill, field, inlineProgress, input, password, progress, 
 import { ownerSymbol } from './owner-symbols';
 import { closeGlyph, materialSymbol } from './icons';
 import { brandLockup } from './brand';
-import { chatPanel, detailHeading, disclosureRow, emptyState, listRows, ownerIcon, ownerToolbar, panel, rowContent, rowList, status, textPair, windowLayout } from './layout';
+import { chatPanel, detailHeading, disclosureRow, emptyState, groupFooter, listRows, nudgeRow, ownerIcon, ownerToolbar, panel, placeholderRow, rowContent, rowList,
+  status, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
 import { receiptPopover } from './receipt-popover';
 import { comparison } from './comparison';
@@ -187,9 +188,16 @@ function displayStates() {
     badge: 'Pilot', copy: text('Copy command', 'Befehl kopieren'), copied: text('Copied', 'Kopiert'),
     failed: text('Couldn’t copy the command.', 'Befehl konnte nicht kopiert werden.'),
   });
+  const placeholder = listRows();
+  const emptyRow = element('li');
+  emptyRow.append(placeholderRow(text('Connected AIs will appear here.', 'Verbundene KIs erscheinen hier.')));
+  placeholder.append(emptyRow);
+  const emptyGroup = rowList(text('Connected AIs', 'Verbundene KIs'), placeholder);
+  emptyGroup.append(groupFooter(text('bleib asks before any AI sees something private.', 'bleib fragt, bevor eine KI etwas Privates sieht.')));
+  const nudge = nudgeRow(text('Duplicate memories', 'Doppelte Erinnerungen'), button(text('Review', 'Prüfen'), () => {}));
   const learned = chatPanel(text('Make it a working rule?', 'Als Arbeitsregel merken?'),
     cardPills(editablePill(text('Use plain words.', 'Schreib verständlich.'), text('Suggested rule', 'Vorgeschlagene Regel'), 180)));
-  return [toolbar, backDemo, appCommand, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), banner, learned, ask.row, receipt, pair,
+  return [toolbar, backDemo, appCommand, rowList(text('Settings', 'Einstellungen'), rows), rowList(text('Your answers', 'Deine Antworten'), summary), emptyGroup, nudge, banner, learned, ask.row, receipt, pair,
     emptyState(text('No matching memories.', 'Keine passenden Erinnerungen.')),
     inlineProgress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
   ];

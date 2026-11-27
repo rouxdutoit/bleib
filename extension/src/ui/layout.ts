@@ -91,6 +91,15 @@ export function rowContent<T extends HTMLElement>(cell: T, icon: HTMLElement | S
   return cell;
 }
 
+// A nudge is one 40 px row of status with its action trailing (blueprint 02).
+export function nudgeRow(text: string, ...controls: HTMLElement[]) {
+  const row = element('div', '', 'nudge-row');
+  const label = element('p', text);
+  label.dir = 'auto';
+  row.append(label, ...controls);
+  return row;
+}
+
 // An empty group says so in one quiet line with no symbol, as System Settings does.
 export function placeholderRow(text: string) {
   const cell = element('div', '', 'owner-cell placeholder-row');

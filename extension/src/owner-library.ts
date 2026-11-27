@@ -6,7 +6,7 @@ import { recordTipEvent, showTip, tipActionPerformed } from './ui/tips';
 import { shortcutLabel, tipContents, tipRules } from './tip-catalog';
 import { askQuestions } from './onboarding-questions-view';
 import { plusGlyph } from './ui/icons';
-import { emptyState, ownerIcon, rowContent, textPair } from './ui/layout';
+import { emptyState, nudgeRow, ownerIcon, rowContent, textPair } from './ui/layout';
 import { contextMenu, menuButton, type MenuEntry } from './ui/menu';
 import { selectionList, splitView } from './ui/split-view';
 import { exportReminder } from './owner-import-tour';
@@ -63,10 +63,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   const access = options.nudge?.key === 'provider-access' ? options.nudge : undefined;
   const nudge = localNudge(view, access ? undefined : options.nudge);
   const tips = element('div', '', 'library-tip');
-  const duplicates = element('div', '', 'duplicate-nudge');
-  const reviewDuplicates = button(t('Review duplicate memories', 'Doppelte Erinnerungen prüfen'), options.review);
-  reviewDuplicates.classList.add('plain');
-  duplicates.append(reviewDuplicates);
+  const duplicates = nudgeRow(t('Duplicate memories', 'Doppelte Erinnerungen'), button(t('Review', 'Prüfen'), options.review));
   duplicates.hidden = true;
   const tools = actions(search.root, order, newButton);
   tools.classList.add('memory-column-toolbar');
@@ -429,12 +426,11 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
 function localNudge(view: OwnerView, item?: LibraryOptions['nudge']) {
   const area = element('div', '', 'memory-nudge');
   if (!item || sessionStorage.getItem('bleib-dismissed-' + item.key)) return area;
-  const text = item.action ? button(item.text, item.action) : element('p', item.text, 'secondary');
   const dismiss = button(words(view.language, 'Dismiss', 'Ausblenden'), () => {
     sessionStorage.setItem('bleib-dismissed-' + item.key, '1');
     area.replaceChildren();
   });
   dismiss.classList.add('plain');
-  area.append(text, dismiss);
+  area.append(nudgeRow(item.text, dismiss));
   return area;
 }

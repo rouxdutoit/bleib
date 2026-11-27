@@ -106,7 +106,6 @@
   --memory-pill-gap: .3125rem;
   --memory-pill-inline-end: .625rem;
   --memory-pill-icon: var(--button-icon-size);
-  --memory-nudge-gap: var(--space-2);
   --memory-toolbar-icon-target: var(--control-height);
   --owner-glyph: 1.125rem;
   --row-inset: var(--space-4);
@@ -1463,7 +1462,6 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   border-inline-end: var(--rule) solid var(--line);
   background: var(--cell);
 }
-.memory-list-header { padding: var(--space-3); border-block-end: var(--rule) solid var(--line); }
 .memory-list-header > .actions { flex-wrap: nowrap; }
 .memory-list-header .search-field { flex: 1; min-inline-size: 0; }
 .clearable-search input {
@@ -1528,8 +1526,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .memory-detail-section { display: grid; gap: var(--space-3); }
 .memory-detail-toolbar { justify-content: end; }
 .memory-detail-empty { margin-block: var(--space-12); text-align: center; }
-.memory-nudge { display: flex; align-items: center; flex-wrap: wrap; gap: var(--memory-nudge-gap); }
-.memory-nudge:empty, .memory-context:empty { display: none; }
+.memory-context:empty { display: none; }
 .memory-list-body { overflow: auto; min-inline-size: 0; padding: var(--space-2); min-block-size: 0; }
 .owner .selection-list { background: transparent; }
 .owner .selection-list > *::before { display: none; }
@@ -1665,14 +1662,24 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 
 .memory-list-header { padding: 0 0 var(--space-2); }
+/* Your bleib's two toolbar segments make the same 56 px band and rule as every other pane. */
 .memory-column-toolbar {
   display: flex;
   align-items: center;
   block-size: var(--toolbar-height);
   padding-inline: var(--space-3);
   margin: 0;
+  border-block-end: var(--rule) solid var(--line);
 }
-.memory-list-header > :is(.memory-nudge, .duplicate-nudge) { padding-inline: var(--space-3); }
+.memory-detail-toolbar { position: sticky; inset-block-start: 0; z-index: var(--z-toolbar); background: var(--card); margin: 0; }
+.memory-list-header { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+.memory-list-header > :empty { display: none; }
+/* A nudge is one row of status inset like the rail, its action trailing. */
+.nudge-row {
+  display: flex; align-items: center; gap: var(--action-gap); min-block-size: var(--row-height-single);
+  margin-inline: var(--space-3); padding-inline: var(--space-3) var(--space-1); border-radius: var(--radius-group); background: var(--fill);
+}
+.nudge-row > p { flex: 1; min-inline-size: 0; margin: 0; font: var(--type-body); letter-spacing: var(--track-body); }
 .category-pill-region { position: relative; margin-inline: var(--space-3); }
 .category-pill-region.has-previous-pills::before,
 .category-pill-region.has-more-pills::after {
@@ -1744,3 +1751,6 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .owner .group-footer {
   margin: 0; padding-inline: var(--row-inset); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote);
 }
+/* With one column, the band and its tip sit on the window gutter like every other pane. */
+.split-view[data-empty] .memory-column-toolbar { padding-inline: var(--window-gutter); }
+.split-view[data-empty] .memory-list-header > .library-tip { padding-inline: var(--window-gutter); }

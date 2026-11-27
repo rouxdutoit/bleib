@@ -271,7 +271,7 @@ async function libraryRepairs(owner, locale, prefix) {
   }), true);
   await owner.waitForFunction(() => !document.querySelector('.category-pill-region.has-more-pills'));
   await ownerPictures(owner, prefix, 'au-pills-end');
-  const suggestion = owner.getByRole('button', { name: de ? 'Doppelte Erinnerungen prüfen' : 'Review duplicate memories', exact: true });
+  const suggestion = owner.locator('.nudge-row').getByRole('button', { name: de ? 'Prüfen' : 'Review', exact: true });
   await suggestion.waitFor();
   await suggestion.click();
   const duplicates = owner.locator('.review-split .split-list .memory-choice').filter({

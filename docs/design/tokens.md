@@ -99,7 +99,6 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--memory-pill-gap` | `.3125rem` |
 | `--memory-pill-inline-end` | `.625rem` |
 | `--memory-pill-icon` | `var(--button-icon-size)` |
-| `--memory-nudge-gap` | `var(--space-2)` |
 | `--memory-toolbar-icon-target` | `var(--control-height)` |
 | `--owner-glyph` | `1.125rem` |
 | `--row-inset` | `var(--space-4)` |

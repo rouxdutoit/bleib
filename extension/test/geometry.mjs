@@ -81,7 +81,7 @@ export function geometryIssues(root = document) {
   }
 
   // Rows and toolbars: controls side by side share one height, one centre line and one type size.
-  const rows = all('.owner-toolbar, .memory-column-toolbar, .receipt-filters, .actions, .setup-actions, .sheet-actions, .alert-actions, .chat-ask, .row-accessory, .owner-cell')
+  const rows = all('.owner-toolbar, .memory-column-toolbar, .nudge-row, .receipt-filters, .actions, .setup-actions, .sheet-actions, .alert-actions, .chat-ask, .row-accessory, .owner-cell')
     .filter(live);
   const rowControl = ':scope > :is(button, .action, .menu-anchor > .menu-trigger, .segmented, .search-field > input, input[type=search]), :scope > .menu-anchor > .menu-trigger, :scope > .search-field > input, :scope > .activity-switchers > :is(.menu-anchor > .menu-trigger, .search-field > input)';
   for (const row of rows) {
