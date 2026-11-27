@@ -254,6 +254,7 @@ function tipStates() {
   const rules: TipRule[] = [
     { id: 'gallery-inline', surface: 'library', cooldown: 0 },
     { id: 'gallery-popover', surface: 'review', cooldown: 0 },
+    { id: 'gallery-above', surface: 'activity', cooldown: 0 },
   ];
   const content = {
     'gallery-inline': { title: text('Try it in a chat', 'Probier es im Chat'), message: text('Ask an AI about something you saved.',
@@ -261,14 +262,21 @@ function tipStates() {
       close: text('Close tip', 'Tipp schließen') },
     'gallery-popover': { title: text('Keep what’s right', 'Behalte, was stimmt'), message: text('Imports wait here for you.',
       'Importe warten hier auf dich.'), close: text('Close tip', 'Tipp schließen') },
+    'gallery-above': { title: text('bleib checks before you send', 'bleib prüft vor dem Senden'), message: text(
+      'Replace puts a placeholder in your draft.', 'Ersetzen setzt einen Platzhalter in deinen Entwurf.'), close: text('Close tip', 'Tipp schließen') },
   };
   const inline = element('div', '', 'library-tip');
   const anchor = button(text('Show popover tip', 'Einblendtipp zeigen'), async () => {
     await resetTips();
     await showTip(rules, 'review', content, { anchor });
   });
+  // A chat ask's tip opens upward, so it never covers the composer below the ask.
+  const above = button(text('Show tip above', 'Tipp darüber zeigen'), async () => {
+    await resetTips();
+    await showTip(rules, 'activity', content, { anchor: above, above: true });
+  });
   void showTip(rules, 'library', content, { mount: node => inline.replaceChildren(node) });
-  return [inline, actions(anchor)];
+  return [inline, actions(anchor, above)];
 }
 
 function guidanceStates() {

@@ -543,11 +543,13 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
   overflow: visible; white-space: normal; text-align: start;
 }
 .anchored-popover.tip-popover[popover] { margin-block-start: var(--space-2); }
+.anchored-popover.tip-popover.tip-above[popover] { margin-block: 0 var(--space-2); }
 .tip-popover > .guidance-tip { position: relative; box-shadow: var(--shadow); }
 .tip-popover > .guidance-tip::before {
   content: ""; position: absolute; inset-block-start: calc(var(--space-3) / -2); left: clamp(var(--space-4), var(--tip-arrow), calc(100% - var(--space-4)));
   inline-size: var(--space-3); block-size: var(--space-3); translate: -50% 0; rotate: 45deg; border-radius: var(--focus-width); background: inherit;
 }
+.tip-popover.tip-above > .guidance-tip::before { inset-block: auto calc(var(--space-3) / -2); }
 .queue-tip:empty { display: none; }
 .memory-list-header > .library-tip { padding-inline: var(--space-3); }
 .guidance-tip { --symbol-size: var(--tip-glyph); }
@@ -1360,6 +1362,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .menu-items[popover] { position-area: block-end span-inline-end; }
   /* A tip extends toward the trailing side and stays below its control, so its arrow always points up at it. */
   .tip-popover[popover] { position-area: block-end span-inline-end; position-try-fallbacks: flip-inline; }
+  /* Over a chat ask the tip opens upward, so it never covers the composer or Send. */
+  .tip-popover.tip-above[popover] { position-area: block-start span-inline-end; }
 }
 .menu-items button {
   display: grid;
@@ -1794,6 +1798,8 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .surface[data-no-room] { visibility: hidden; }
 /* Inline tips stack beside the chat card they teach, never inside it. */
 .surface:has(> .inline-tip) { display: grid; gap: var(--space-2); align-content: end; justify-items: start; }
+/* A tell stays centred, full width, when its tip sits inline under it. */
+.chat-tells:has(> .inline-tip) { justify-items: stretch; }
 /* Empty states are one centred sentence and at most one primary, on the pane surface. */
 .empty-state { justify-items: center; text-align: center; padding: var(--space-6) 0; background: transparent; }
 .empty-state > h2 { color: var(--muted); font: var(--type-body); letter-spacing: var(--track-body); }

@@ -41,6 +41,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   always.title = copy.ordinaryScope(provider);
   always.setAttribute('aria-description', always.title);
   addOnce.classList.add('share-confirm');
+  always.classList.add('share-always');
   info.append(pills, always);
   addAction(addOnce);
   let completion: HTMLElement | undefined;

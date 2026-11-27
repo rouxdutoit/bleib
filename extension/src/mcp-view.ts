@@ -1,3 +1,4 @@
+import { tipActionPerformed } from './ui/tips';
 import { codingClient, connectionCode, mcpClients, type McpClient } from '../../wallet/src/mcp-protocol';
 import type { Approval } from '../../wallet/src/domain';
 import { appConnectBrowser, appConnectCommand, appConnectionsKey } from './mcp-command';
@@ -170,6 +171,7 @@ function connectApp(view: OwnerView, client: McpClient, name: string, paired?: P
         const result = await send({ action: 'mcp-connect', code: parsed.data.join(':'), learn: learn.checked, sync: sync.checked });
         code.value = '';
         if (view.report(result, output)) {
+          void tipActionPerformed('app-connected');
           if ((result.value as { restart?: boolean } | undefined)?.restart) {
             connected = true;
             codeField.replaceWith(notification(de ? 'Bereit für die App' : 'Ready for the app',

@@ -19,3 +19,11 @@ export function memoryStatements(text: string, language: 'en' | 'de') {
     return statements;
   });
 }
+
+// A developer at work: a code fence, a stack trace or a few lines that read like source. Only the count of such
+// drafts is kept (for the Connect an app tip), never the text.
+export function looksLikeCode(text: string) {
+  if (/```|^\s*at [\w.$<>]+ \(.+:\d+:\d+\)$|Traceback \(most recent call last\)/mu.test(text)) return true;
+  const lines = text.split('\n').filter(line => /[;{}]\s*$|^\s*(?:import|export|def|class|function|const|let|return|#include|fn|pub|package)\b|=>|::|\bnpm |\bgit /u.test(line));
+  return lines.length >= 2;
+}

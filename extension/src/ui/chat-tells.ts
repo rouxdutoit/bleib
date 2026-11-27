@@ -9,6 +9,9 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void)
   let started = 0;
   let hovered = false;
   let focused = false;
+  // A tip about the tell holds it until the tip goes (TipKit tips stay until answered).
+  let held = 0;
+  let generation = 0;
   let pending: { card: HTMLElement; merge?: string } | undefined;
   const pause = () => {
     if (timer === undefined) return;
@@ -20,10 +23,12 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void)
     pause();
     region.replaceChildren();
     hovered = focused = false;
+    held = 0;
+    generation++;
     pending = undefined;
   };
   const resume = () => {
-    if (hovered || focused || timer !== undefined || !region.firstChild) return;
+    if (hovered || focused || held || timer !== undefined || !region.firstChild) return;
     started = performance.now();
     timer = setTimeout(clear, remaining);
   };
@@ -52,6 +57,8 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void)
       if (merge) card.dataset.merge = merge;
       region.replaceChildren(card);
       focused = false;
+      held = 0;
+      generation++;
     }
     remaining = duration(region, '--notification-time');
     const text = card.querySelector('.chat-title-text')?.textContent;
@@ -60,5 +67,18 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void)
     badge();
   }
 
-  return { region, show, clear };
+  function hold() {
+    held++;
+    pause();
+    const owner = generation;
+    let released = false;
+    return () => {
+      if (released || owner !== generation) return;
+      released = true;
+      held = Math.max(0, held - 1);
+      resume();
+    };
+  }
+
+  return { region, show, clear, hold };
 }

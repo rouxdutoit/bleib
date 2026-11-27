@@ -1,3 +1,4 @@
+import { recordImported } from './tip-catalog';
 import { memoryCategory } from '../../wallet/src/memory-assistance';
 import type { ImportFact } from './import-format';
 import type { Kind } from '../../wallet/src/domain';
@@ -36,6 +37,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     if (refreshed) refreshed.textContent = t('Your bleib changed. Review your selection again.', 'Dein bleib hat sich geändert. Prüfe deine Auswahl noch einmal.');
     return { state: 'cancelled' };
   }, output, result => {
+    void recordImported(provider);
     if (!root.isConnected) return;
     list.replaceChildren();
     const value = result.value as Saved;

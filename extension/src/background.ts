@@ -327,6 +327,8 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       return typeof message.id === 'string' && [...tickets.values()].some(item => item.approval === message.id && item.key === targetKey(target))
         ? openWallet('approvals', message.id) : reply('invalid');
     case 'wallet': return openWallet();
+    // The import nudge for an AI not yet imported opens the import picker.
+    case 'import-start': return await activeChat(target, 'chat-check') ? openWallet('bring') : reply('denied');
     case 'unlock-from-chat': return await activeChat(target, 'chat-check') ? unlockFromChat(target) : reply('changed');
     case 'vault-activity': return reply(await vault.touch() ? 'ready' : 'locked');
     case 'protect-wallet': return await activeChat(target, 'chat-check') ? openWallet('protect') : reply('denied');

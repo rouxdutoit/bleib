@@ -18,6 +18,7 @@ Work from the daily chat and browsing paths to owner maintenance and one-time ta
 | 7 | [Setup](07-setup.md), [First-run import](08-first-run-import.md) | One-time setup, recovery files, provider coach and preferences |
 | 8 | [AI apps](17-mcp-connector.md) | Local app setup, approval and revocation |
 | Throughout | [Sheets, alerts and menus](15-sheets-alerts-menus.md), [Feedback states](16-feedback-states.md) | Install the shared behavior when its first caller ships, then cover all states and transitions |
+| Throughout | [Journey and tips](18-journey-and-tips.md) | TipKit tips at the moment of use, in the AIs and the wallet, one at a time |
 
 ## How to read the specifications
 

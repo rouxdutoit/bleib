@@ -1116,12 +1116,90 @@ test('a receipt shows each purpose task once, as a pill, and leaves the details 
   assert.deepEqual(purposeTasks(undefined), []);
 });
 
+test('journey tips: each chat moment teaches once at its control, nudges wait, and doing the thing retires them', async () => {
+  const { tipRules, tipContents, onlyTips, chatTipIds } = await bundle('tip-catalog', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
+  const { nextTip, emptyTipState, day } = await bundle('ui/tips');
+  const now = 30 * day;
+  const state = emptyTipState();
+  const chat = (...ids) => nextTip(tipRules, state, 'chat', now, onlyTips(...ids))?.id;
+  assert.equal(chat('first-card', 'always-add'), undefined, 'nothing before the first ask');
+  state.events['chat-ask-shown'] = 1;
+  assert.equal(chat('first-card', 'always-add'), 'first-card', 'the first ask teaches Add and ×');
+  assert.equal(chat('first-saved'), undefined, 'a moment never presents another moment’s tip');
+  state.events['always-add-offered'] = 1;
+  assert.equal(chat('first-card', 'always-add'), 'always-add', 'the first Always add offer is taught where it appears');
+  state.events['always-add-chosen'] = 1;
+  state.events['chat-added'] = 1;
+  assert.equal(chat('first-card', 'always-add'), undefined, 'choosing Always add or adding retires both');
+  assert.equal(chat('first-added'), 'first-added', 'the first add teaches the receipt and ×');
+  state.events['receipt-opened'] = 1;
+  assert.equal(chat('first-added'), undefined);
+  state.events['chat-saved'] = 1;
+  assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect', 'first-saved'), protect: false }).id, 'first-saved');
+  assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect', 'first-saved'), protect: true }).id, 'protect',
+    'protection rides on a save only when the background says it is due');
+  state.displays.protect = 5;
+  state.lastShown.chat = now;
+  assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect'), protect: true }).id, 'protect', 'the background paces protection');
+  state.events['draft-warning'] = 1;
+  assert.equal(chat('first-warning'), 'first-warning');
+  state.events['draft-replaced'] = 1;
+  assert.equal(chat('first-warning'), undefined, 'replacing a secret retires the warning tip');
+  state.events['rule-offered'] = 1;
+  assert.equal(chat('working-rule'), 'working-rule');
+  state.events['save-ask-shown'] = 1;
+  assert.equal(chat('first-save-ask'), 'first-save-ask');
+
+  // Nudges keep the day's cooldown and wait for use.
+  state.events['chat-visit'] = 3;
+  assert.equal(chat('use-from-bleib'), undefined, 'a nudge waits a day after any chat tip');
+  assert.equal(nextTip(tipRules, state, 'chat', now + day, onlyTips('use-from-bleib'))?.id, 'use-from-bleib');
+  state.events['manual-fill'] = 1;
+  assert.equal(nextTip(tipRules, state, 'chat', now + day, onlyTips('use-from-bleib')), undefined);
+  const later = now + 2 * day;
+  state.events['visit-claude'] = 5;
+  state.firstAt['visit-claude'] = later - 3 * day + 1;
+  assert.equal(nextTip(tipRules, state, 'chat', later, onlyTips('import-claude')), undefined, 'no nudge before any import');
+  state.events.imported = 1;
+  assert.equal(nextTip(tipRules, state, 'chat', later, onlyTips('import-claude')), undefined, 'the nudge waits three days of visits');
+  assert.equal(nextTip(tipRules, state, 'chat', later + 1, onlyTips('import-claude'))?.id, 'import-claude');
+  state.events['imported-claude'] = 1;
+  assert.equal(nextTip(tipRules, state, 'chat', later + 1, onlyTips('import-claude')), undefined, 'importing that AI retires its nudge');
+
+  // A developer gets Connect an app in the wallet and popup, once.
+  assert.equal(nextTip(tipRules, state, 'popup', now, { protect: false })?.id, undefined);
+  state.events['chat-code'] = 3;
+  assert.equal(nextTip(tipRules, state, 'popup', now, { protect: false })?.id, 'connect-app');
+  state.events['app-connected'] = 1;
+  assert.equal(nextTip(tipRules, state, 'popup', now, { protect: false }), undefined);
+
+  assert.deepEqual(Object.keys(onlyTips()).sort(), chatTipIds.sort());
+  for (const language of ['en', 'de']) {
+    const contents = tipContents(language, { 'connect-app': () => {}, 'import-claude': () => {} });
+    for (const { id } of tipRules) assert.ok(contents[id]?.title && contents[id]?.message, `${language} copy for ${id}`);
+    assert.ok(contents['connect-app'].action && contents['import-claude'].action);
+  }
+  const [en, de] = ['en', 'de'].map(language => tipContents(language));
+  for (const { id } of tipRules) assert.notEqual(en[id].message, de[id].message, id);
+  assert.ok(!Object.values(de).some(content => /\b(Sie|Ihr|Ihre)\b/u.test(content.title + content.message)), 'German tips use du');
+});
+
+test('only the count of code-like drafts is noted for the Connect an app tip', async () => {
+  const { looksLikeCode } = await ts('detect');
+  assert.equal(looksLikeCode('```js\nconsole.log(1)\n```'), true);
+  assert.equal(looksLikeCode('const total = items.length;\nreturn total;'), true);
+  assert.equal(looksLikeCode('Traceback (most recent call last):\n  File "x.py"'), true);
+  assert.equal(looksLikeCode('Plan a weekend in Lisbon'), false);
+  assert.equal(looksLikeCode('I prefer aisle seats.\nI am vegetarian.'), false);
+});
+
 test('tip events are serialized into the local store and Reset tips clears them', async () => {
   const { useTipStore, recordTipEvent, resetTips, emptyTipState } = await bundle('ui/tips');
   let saved = emptyTipState();
   useTipStore({ read: async () => structuredClone(saved), write: async state => { saved = structuredClone(state); } });
-  await Promise.all([recordTipEvent('manual-add'), recordTipEvent('manual-add'), recordTipEvent('visit-review')]);
+  await Promise.all([recordTipEvent('manual-add', 5), recordTipEvent('manual-add', 9), recordTipEvent('visit-review', 7)]);
   assert.deepEqual(saved.events, { 'manual-add': 2, 'visit-review': 1 });
+  assert.deepEqual(saved.firstAt, { 'manual-add': 5, 'visit-review': 7 }, 'the first time of each event is kept');
   await resetTips();
   assert.deepEqual(saved, emptyTipState());
 });

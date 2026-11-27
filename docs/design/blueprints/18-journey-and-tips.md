@@ -1,0 +1,67 @@
+# Journey and tips
+
+## Apple original
+
+Teach each feature at the moment it becomes useful, never up front, with TipKit: a tip appears beside the control it explains, points at it, shows once, and goes away for good when the person does the thing. Safari AutoFill and iCloud Keychain set the tone in the AIs: present at the field when there is something to fill, invisible otherwise, and never in the way of typing or Send. [HIG · Offering help](https://developer.apple.com/design/human-interface-guidelines/offering-help) · [TipKit](https://developer.apple.com/documentation/tipkit) · [WWDC23 · Make features discoverable with TipKit](https://developer.apple.com/videos/play/wwdc2023/10229/) · [Apple Support · Safari AutoFill](https://support.apple.com/guide/safari/autofill-ibrwa005/mac) · [Apple Support · Passwords](https://support.apple.com/guide/passwords/welcome/mac)
+
+## Rules
+
+- **One tip at a time** per document, chosen by `nextTip` from the rules in `extension/src/tip-catalog.ts` (priority order per surface). Tips state (`bleibTipsV1` in `chrome.storage.local`) is shared by the wallet, the popup and every chat page, and **Settings → Reset Tips** clears it.
+- **Each tip shows once** (`maxDisplays`, default 1). Its × closes it for good; its action or the thing it teaches (`invalidatedBy`, as TipKit's `invalidate(reason: .actionPerformed)`) retires it.
+- **Moments, not nags.** A chat tip is offered only by the moment it teaches (`onlyTips(...)`), so a save never presents the ask's tip. Moment tips have no cooldown; nudges (Use from bleib, import an AI, Connect an app) keep the surface's one-day cooldown and wait for counts and days (`after`, `ageDays`).
+- **At the control.** In the AIs a tip is a TipKit popover anchored to bleib's own in-page control, with its arrow at it. Over an ask it opens upward across the whole ask (`above`, `target`), so it never covers the composer, the typed text or Send. Under a tell it opens downward and holds the tell until it goes. Below 45em, and wherever a popover would cover what the person needs, the same tip sits inline beside its card. The owner window and popup only get tips for things done there.
+- **Protection is paced by the background** (decision 12): `needs-protection` and the capture reply's `suggestProtection` allow at most one automatic offer a day across surfaces, and the protect rules only add the one-at-a-time lock. The background's triggers are decision 12's (first import, third saved memory or first private memory), which stand in for “about five memories or three days”.
+- **Private by design.** Events are counts and first times only. The coding signal (`looksLikeCode`) counts code-like drafts; no draft text is stored.
+
+## The journey
+
+| Moment | What bleib does | What the person learns |
+| --- | --- | --- |
+| Install, setup | Setup Assistant, then the wallet | Library tips: chat access first, then answers and Try it in a chat |
+| First visit to an AI | Nothing until the composer is focused and empty: Use from bleib rests there (AutoFill's key) | After three visits, Use from bleib and Alt+Shift+U |
+| First ask (first share) | The compact ask, 8 px above the composer | Add puts it in your message; × leaves a detail out |
+| First Add | The Added tell, top centre, with View receipt and × per pill | Every add has a receipt; × takes a detail back out |
+| Second one-time Add of a kind | Always add appears in the ask (decision 9) | What Always add does and where to turn it off |
+| First automatic add | The Added tell without an ask | It was your Always add, in this account only |
+| First quiet save | Saved. It's yours now. with × on the pill | × takes it back out of your bleib |
+| First private save | Save to bleib? at the composer | Private things ask first and only you can open them |
+| First secret in a draft | The before-you-send row: Replace, … and × | bleib checks before you send; nothing is sent until you press Send |
+| A repeated instruction | Make it a rule? at the composer | A rule goes to every AI when it fits |
+| A few saves in | Protect your bleib, once a day at most | The recovery kit and automatic backup |
+| Several days of visits to an AI not yet imported | One gentle nudge at Use from bleib | Bring what that AI knows |
+| Drafts that look like code | Connect an app, in the wallet and the popup | bleib works in coding tools too |
+| Review, Activity | First visit to each | What waits there and why |
+
+## Every tip
+
+| Id | Surface and placement | Rule | Copy (EN / DE) | Apple reference |
+| --- | --- | --- | --- | --- |
+| `chat-access` | Library band | Outranks all while no AI is allowed; cooldown 0 | Use bleib in your AIs — Choose the AIs where bleib can check your drafts. [Choose AIs] / Nutze bleib in deinen KIs — Wähl die KIs, in denen bleib deine Entwürfe prüfen darf. [KIs auswählen] | Safari's website permissions |
+| `passkey-domain` | Library band | After unlocking with a pilot passkey; up to 3 times (decision 13) | Move your passkey to bleib.dev — So your password manager can offer it on every device. [Move Passkey] / Passkey zu bleib.dev verschieben — Damit dein Passwortmanager ihn auf jedem Gerät anbietet. [Passkey verschieben] | Passwords' upgrade to passkey |
+| `protect` | Library band, popup, chat inline under Saved | Background-paced (`needs-protection`, `suggestProtection`), reminder, one offer a day | Protect your bleib — The recovery kit gets you back in if you lose your passkey (forget your passphrase). [Set Up Protection] / Dein bleib schützen — Mit dem Paket kommst du wieder rein, falls du deinen Passkey verlierst (deine Passphrase vergisst). [Schutz einrichten] | iCloud Keychain recovery, Time Machine's first offer |
+| `answers` | Library band | With memories, once | How do you like answers? — Tell bleib once, and every AI gets it right. [Choose] / Wie magst du Antworten? — Sag es bleib einmal, und jede KI macht es richtig. [Auswählen] | TipKit inline tip |
+| `try-chat` | Library band | With memories, until bleib has added something in a chat | Try it in a chat — Ask an AI about something you saved. [Choose an AI] / Probier es im Chat — Frag eine KI nach etwas, das du gespeichert hast. [KI auswählen] | TipKit inline tip |
+| `shortcut` | Popover at New memory (inline below 45em) | After 3 manual adds; retired by using ⌘N | Add faster — Press ⌘N for a new memory. / Schneller hinzufügen — Drück ⌘N für eine neue Erinnerung. | TipKit popover, keyboard shortcut tips |
+| `connect-app` | Library band, popup | After 3 code-like drafts in the AIs; retired by connecting an app | Use bleib in your coding tools — Connect Claude Code, Cursor or Codex, and they follow your rules too. [Connect an App] / Nutze bleib in deinen Coding-Tools — Verbinde Claude Code, Cursor oder Codex, dann halten auch sie sich an deine Regeln. [App verbinden] | TipKit parameter-driven tip |
+| `first-visit-review` | Review band | First visit | Keep what's right — Imports and anything bleib wasn't sure about wait here for you. / Behalte, was stimmt — Importe und alles, bei dem bleib unsicher war, warten hier auf dich. | TipKit inline tip |
+| `first-visit-activity` | Activity band | First visit | Every share has a receipt — See what each AI got, and when. / Jede Weitergabe hat einen Beleg — Sieh, was jede KI bekommen hat und wann. | Safari Privacy Report |
+| `first-warning` | Chat, popover over the before-you-send row, arrow at Replace | First warning; retired by Replace | bleib checks before you send — Replace puts a placeholder in your draft. Nothing is sent until you press Send. / bleib prüft vor dem Senden — Ersetzen setzt einen Platzhalter in deinen Entwurf. Gesendet wird erst, wenn du auf Senden drückst. | Safari's weak-password warning at the field |
+| `always-add` | Chat, popover over the ask, arrow at Always add | First time Always add is offered; retired by choosing it | Always add, if you like — bleib then adds these for you in this account, without asking. You can turn it off in Settings. / Immer hinzufügen, wenn du magst — Dann fügt bleib sie in diesem Konto ohne Nachfrage für dich hinzu. In den Einstellungen schaltest du das wieder aus. | AutoFill's “Use automatically” |
+| `first-card` | Chat, popover over the first ask, arrow at Add | First ask; retired by the first Add | Add puts it in your message — × leaves a detail out. Nothing is sent until you press Send. / Hinzufügen setzt es in deine Nachricht — × lässt eine Angabe weg. Gesendet wird erst, wenn du auf Senden drückst. | AutoFill suggestion at the field |
+| `first-automatic` | Chat, popover under the Added tell, arrow at × | First automatic add | Added for you — You chose Always add for these, in this account only. × takes one back out. / Für dich hinzugefügt — Für diese hast du Immer hinzufügen gewählt, nur in diesem Konto. Mit × nimmst du eine wieder heraus. | Notification Center banner |
+| `first-added` | Chat, popover under the Added tell, arrow at View receipt | First Add; retired by opening a receipt | Every add has a receipt — View receipt shows what went into this draft. × takes a detail back out. / Jedes Hinzufügen hat einen Beleg — „Beleg ansehen“ zeigt, was in diesen Entwurf kam. Mit × nimmst du eine Angabe wieder heraus. | Safari Privacy Report |
+| `first-save-ask` | Chat, popover over Save to bleib?, arrow at Save | First private save | Private things ask first — Save keeps it in your bleib, where only you can open it. / Privates fragt zuerst — Speichern legt es in dein bleib. Nur du kannst es öffnen. | Passwords' save prompt |
+| `first-saved` | Chat, popover under the Saved tell, arrow at × | First quiet save | Saved means yours — × on a detail takes it back out of your bleib. / Gespeichert heißt: deins — × bei einer Angabe nimmt sie wieder aus deinem bleib. | Notification Center banner |
+| `working-rule` | Chat, popover over Make it a rule?, arrow at Save rule | First rule offer; retired by saving a rule | Say it once — A rule goes to every AI you use, when it fits. You can change it in your bleib. / Einmal sagen reicht — Eine Regel bekommt jede KI, die du nutzt, wenn sie passt. Ändern kannst du sie in deinem bleib. | TipKit popover |
+| `use-from-bleib` | Chat, popover over Use from bleib at the focused, empty composer | After 3 chat visits, one-day cooldown; retired by a manual fill | Add from your bleib — Choose what this AI should know. Or press Alt+Shift+U. / Aus deinem bleib einfügen — Wähl, was diese KI wissen soll. Oder drück Alt+Shift+U. | AutoFill's key in the field |
+| `import-chatgpt`, `import-claude`, `import-gemini` | Chat, popover over Use from bleib in that AI | After any import, 5 visits to that AI over at least 3 days, one-day cooldown; retired by importing from it | Bring what {AI} knows — Import it once, and every AI you use can have it. [Import from {AI}] / Hol, was {AI} weiß — Einmal importieren, dann hat es jede KI, die du nutzt. [Aus {AI} importieren] | Safari's Import from another browser |
+
+## In-page controls the tips point at
+
+- **Use from bleib** (`composerUse`): a 28 px yellow tile with the black mark, 8 px above the composer's leading edge, only while the composer is focused and empty. Manual fill is also in the popup (“Use from bleib in this chat”) and on Alt+Shift+U with an empty draft. It replaces the resting bottom-right capsule (P1-11).
+- **The compact ask** (`chatAsk`): one 40 px row; the before-you-send row leads with the warning symbol and keeps Replace and ×, with Not a secret and Send anyway in the 24 px … menu (P2-18). The locked state is the same row with Unlock.
+- **Tells** (`chatTells`): top centre, one at a time, about 6 s, paused by hover, focus or a tip about them.
+
+## Verification
+
+`test/unit.mjs` checks every rule (`nextTip`, `tipEligible`, `onlyTips`), EN and DE copy for every tip, and the code signal. `test/chrome-chat-moments.mjs`, run by `test/chrome-geometry.mjs`, captures each in-page moment on the ChatGPT, Claude and Gemini fixtures in light and dark, English and German, and fails on geometry, on a tip that covers the composer or Send or leaves the window, on an ask that is not 8 px above the composer on its leading edge or is wider than it, on any composer movement, and on more than one tell.

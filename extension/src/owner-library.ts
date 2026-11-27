@@ -353,6 +353,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     const contents = tipContents(language, {
       'chat-access': access?.action, protect: options.protect, answers: () => askQuestions(view, true),
       'try-chat': async () => { await ownerMessage({ action: 'provider-settings' }); },
+      'connect-app': () => { location.hash = 'ais'; },
     }, { passphrase: protection === 'passphrase', shortcut: shortcutLabel() });
     await showTip(tipRules, 'library', contents, id => id === 'shortcut' ? { anchor: newButton, compact: node => tips.replaceChildren(node) } : { mount: node => tips.replaceChildren(node) }, {
       // While the duplicates row holds the band, only a tip that outranks it or points at a control may show.
@@ -360,6 +361,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       answers: !band && entries.length > 0,
       // Try it in a chat retires once bleib has added something in a chat.
       'try-chat': !band && entries.length > 0 && !entries.some(entry => entry.lastUsed), shortcut: entries.length > 0,
+      'connect-app': !band,
     });
   }
 

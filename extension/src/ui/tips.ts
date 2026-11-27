@@ -12,6 +12,8 @@ export type TipRule = {
   surface: TipSurface;
   // Every event must have happened at least this many times.
   after?: Record<string, number>;
+  // Every event first happened at least this many days ago ("after three days of use").
+  ageDays?: Record<string, number>;
   // Any of these events retires the tip for good: the person already did the thing.
   invalidatedBy?: string[];
   maxDisplays?: number;
@@ -22,6 +24,8 @@ export type TipRule = {
 };
 export type TipState = {
   events: Record<string, number>;
+  // When each event first happened, for rules that wait some days.
+  firstAt: Record<string, number>;
   displays: Record<string, number>;
   closed: string[];
   lastShown: Partial<Record<TipSurface, number>>;
@@ -30,12 +34,13 @@ export type TipStore = { read(): Promise<TipState>; write(state: TipState): Prom
 
 export const day = 24 * 60 * 60 * 1000;
 const storeKey = 'bleibTipsV1';
-export const emptyTipState = (): TipState => ({ events: {}, displays: {}, closed: [], lastShown: {} });
+export const emptyTipState = (): TipState => ({ events: {}, firstAt: {}, displays: {}, closed: [], lastShown: {} });
 
 export function tipEligible(rule: TipRule, state: TipState, now: number, parameters: Record<string, boolean> = {}) {
   if (state.closed.includes(rule.id) || (state.displays[rule.id] ?? 0) >= (rule.maxDisplays ?? 1)) return false;
   if (rule.invalidatedBy?.some(event => (state.events[event] ?? 0) > 0)) return false;
   if (Object.entries(rule.after ?? {}).some(([event, count]) => (state.events[event] ?? 0) < count)) return false;
+  if (Object.entries(rule.ageDays ?? {}).some(([event, days]) => !state.firstAt?.[event] || now - state.firstAt[event] < days * day)) return false;
   if (parameters[rule.id] === false) return false;
   const last = state.lastShown[rule.surface];
   return last === undefined || now - last >= (rule.cooldown ?? day);
@@ -83,8 +88,12 @@ export function useTipStore(next: TipStore) {
   visible = undefined;
 }
 
-export function recordTipEvent(name: string) {
-  return update(state => { state.events[name] = (state.events[name] ?? 0) + 1; }).catch(() => {});
+export function recordTipEvent(name: string, now = Date.now()) {
+  return update(state => {
+    state.events[name] = (state.events[name] ?? 0) + 1;
+    state.firstAt ??= {};
+    state.firstAt[name] ??= now;
+  }).catch(() => {});
 }
 
 export async function resetTips() {
@@ -113,7 +122,12 @@ function tipView(rule: TipRule, content: TipContent, finish: (closed: boolean) =
 
 // Inline tips mount where the caller puts them; popover tips point at the control they teach. A popover tip
 // can name an inline place too, which it uses at compact widths, where a popover would cover what you need.
-export type TipPresentation = { mount(node: HTMLElement): void } | { anchor: HTMLElement; compact?(node: HTMLElement): void };
+// `above` opens the popover over its anchor (a chat ask sits on the composer, so its tip must not cover it), and
+// `target` is the control the arrow points at when the popover sits on a larger anchor, such as the whole ask.
+// `closed` runs when the tip goes away by its × or its action.
+type Closing = { closed?(): void };
+export type TipPresentation = ({ mount(node: HTMLElement): void } |
+  { anchor: HTMLElement; compact?(node: HTMLElement): void; above?: boolean; target?: HTMLElement }) & Closing;
 const compactWidth = '(max-width: 44.99em)';
 
 // Shows the tip if its rules allow and no other tip is up. Resolves to the
@@ -123,8 +137,10 @@ export async function showTip(rules: TipRule[], surface: TipSurface, contents: R
   // A tip whose surface went away no longer blocks the next one.
   if (visible && !visible.node.isConnected) visible = undefined;
   if (visible) return;
+  // Only tips this moment can present are candidates, so a tip is never counted as shown without a place.
+  const placed = typeof presentation === 'function' ? rules.filter(rule => rule.surface !== surface || presentation(rule.id)) : rules;
   const rule = await update(state => {
-    const found = nextTip(rules, state, surface, Date.now(), parameters);
+    const found = nextTip(placed, state, surface, Date.now(), parameters);
     if (!found || visible) return undefined;
     state.displays[found.id] = (state.displays[found.id] ?? 0) + 1;
     state.lastShown[surface] = Date.now();
@@ -140,6 +156,7 @@ export async function showTip(rules: TipRule[], surface: TipSurface, contents: R
     popover?.hide();
     (popover?.panel ?? node).remove();
     if (closed && !rule.reminder) void update(state => { if (!state.closed.includes(rule.id)) state.closed.push(rule.id); }).catch(() => {});
+    chosen?.closed?.();
   };
   const node = tipView(rule, content, finish);
   visible = { rule, node, close: () => finish(true) };
@@ -148,19 +165,22 @@ export async function showTip(rules: TipRule[], surface: TipSurface, contents: R
     place.mount(node);
   } else if (popover) {
     popover.panel.setAttribute('popover', 'manual');
+    popover.panel.classList.toggle('tip-above', place.above === true);
     popover.panel.append(node);
     place.anchor.after(popover.panel);
     popover.show(place.anchor);
-    pointAt(popover.panel, place.anchor);
+    pointAt(popover.panel, place.anchor, place.target ?? place.anchor);
   }
   return node;
 }
 
 // TipKit's popover tip points its arrow at the control it teaches.
-function pointAt(panel: HTMLElement, anchor: HTMLElement) {
-  const target = anchor.getBoundingClientRect();
+function pointAt(panel: HTMLElement, anchor: HTMLElement, control: HTMLElement) {
+  const target = control.getBoundingClientRect();
   const box = panel.getBoundingClientRect();
   panel.style.setProperty('--tip-arrow', `${Math.round(target.left + target.width / 2 - box.left)}px`);
+  // Without anchor positioning the fallback may flip a tip over its control; the arrow follows.
+  panel.classList.toggle('tip-above', box.bottom <= anchor.getBoundingClientRect().top + 1);
 }
 
 // Doing the thing a tip teaches closes it at once, as TipKit's invalidate(reason: .actionPerformed).

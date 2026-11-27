@@ -178,9 +178,12 @@ async function popup(initialized: boolean, unlocked: boolean) {
     main.append(notice);
   }
   const protection = site ? undefined : await send({ action: 'needs-protection' });
-  if (protection?.state === 'tip' && module.isConnected) {
-    await showTip(tipRules, 'popup', tipContents(language, { protect: async () => { await send({ action: 'owner-backup' }); } },
-      { passphrase: protection.value === 'passphrase' }), { mount: node => main.append(node) });
+  // One tip at a time: Protect your bleib when it is due, else Connect an app for someone who codes with AIs.
+  if (!site && module.isConnected) {
+    await showTip(tipRules, 'popup', tipContents(language, {
+      protect: async () => { await send({ action: 'owner-backup' }); },
+      'connect-app': async () => { await send({ action: 'access' }); },
+    }, { passphrase: protection?.value === 'passphrase' }), { mount: node => main.append(node) }, { protect: protection?.state === 'tip' });
   }
   const result = await send({ action: 'review-status' });
   if (module.isConnected && !output.hasChildNodes()) output.textContent = result.count ? copy.weekly(result.count) :

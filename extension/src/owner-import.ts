@@ -1,3 +1,4 @@
+import { recordImported } from './tip-catalog';
 import type { ImportSummary } from '../../wallet/src/provider-import';
 import type { Kind } from '../../wallet/src/domain';
 import { actions, button, element, link } from './ui/elements';
@@ -96,6 +97,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
       }
     }, output, async reply => {
       if (guided) await ownerMessage({ action: 'tour-export-dismiss', site: site() });
+      void recordImported(providers[site()].name);
       file.clear();
       const summary = reply.value as ImportSummary & { canUndo: boolean };
       const review = element('div', '', 'stack');

@@ -1,5 +1,5 @@
-import { recordTipEvent, showTip } from './ui/tips';
-import { tipContents, tipRules } from './tip-catalog';
+import { recordTipEvent, showTip, tipActionPerformed, type TipPresentation } from './ui/tips';
+import { importTip, onlyTips, tipContents, tipRules, visitEvent } from './tip-catalog';
 import { askButton, chatAsk, composerUse } from './ui/chat-ask';
 import { draftCheck, isSendControl } from './draft-check-view';
 import { inspectDraft } from './draft-secrets';
@@ -15,14 +15,14 @@ import { complete, completeButton } from './ui/button-state';
 import { chatPanel as card, notification, status } from './ui/layout';
 import { copy, language, statusText } from './copy';
 import { TypedDraft } from './typed-draft';
-import { candidateFact } from './detect';
+import { candidateFact, looksLikeCode } from './detect';
 import { actions, button, element, link } from './ui/elements';
 import { draft, emptyDraft, prependDraft, replaceDraftRange, undoPrefix } from './insert';
 import { fromExtension, reply, reportUrl, send, type Reply } from './messages';
 import { isMemorySettings, memoryGuide, memoryState } from './memory-guide';
 import { onConsentWithdrawn } from './provider-consent';
 import { importTourContent, insertTourDraft } from './import-tour-content';
-import { destination, providers, surface } from './providers';
+import { destination, providers, sites, surface } from './providers';
 import { ruleCandidate } from '../../wallet/src/rule-learning';
 import { workingRuleAsk, type RuleOffer } from './working-rule-ask';
 import { activityReporter } from './vault-activity';
@@ -64,6 +64,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   shadow.append(anchor.proxy, controls, outline, tells.region);
   document.documentElement.append(host);
   host.showPopover?.();
+  if (!isMemorySettings(initialRoute)) void recordTipEvent('chat-visit').then(() => recordTipEvent(visitEvent(initialRoute.site)));
   let typed = new TypedDraft();
   let href = '';
   let page: ReturnType<typeof surface> = { state: 'paused' };
@@ -94,6 +95,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   // Manual fill rests at the composer only while it is focused and empty; the popup and Alt+Shift+U reach it too.
   const use = composerUse(copy.use, 'Alt+Shift+U', async () => { await manualFill(); });
+  let nudged = false;
+  let codeSeen = false;
   const editorFocused = () => page.state === 'chat' && (document.activeElement === page.editor || page.editor.contains(document.activeElement));
   function syncUse() {
     const resting = !controls.firstElementChild || controls.firstElementChild === use && controls.childElementCount === 1;
@@ -103,6 +106,13 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (wanted) controls.replaceChildren(use);
     else use.remove();
     positionBanner();
+    if (wanted && !nudged) {
+      nudged = true;
+      const site = destination(href)?.site;
+      void chatTip(undefined, ['use-from-bleib', ...sites.map(importTip)], id =>
+        id === 'use-from-bleib' || id === importTip(site ?? 'chatgpt') ? { anchor: use, above: true } : undefined, {},
+        Object.fromEntries(sites.map(item => [importTip(item), async () => { await request('import-start'); }])));
+    }
   }
 
   const tour = importTourContent(controls, outline, signal, (editor, text) => {
@@ -118,8 +128,13 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   const privacy = draftCheck(signal, language, (node, resolved) => {
-    if (resolved) { resting(); tells.show(node); }
-    else { controls.replaceChildren(node); positionBanner(); }
+    if (resolved) { resting(); tells.show(node); void tipActionPerformed('draft-replaced'); }
+    else {
+      controls.replaceChildren(node);
+      positionBanner();
+      const replace = node.querySelector<HTMLElement>('.chat-ask .primary');
+      if (replace) chatTip('draft-warning', ['first-warning'], () => askTip(node, replace));
+    }
   }, node => {
     if (node.parentElement === tells.region) tells.clear();
     else resting();
@@ -158,9 +173,30 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     await resume();
   }
 
-  // Each chat moment is taught once, the first time it happens, as a tip beside its card.
-  function chatTip(event: string, mount: (node: HTMLElement) => void) {
-    void recordTipEvent(event).then(() => showTip(tipRules, 'chat', tipContents(language), { mount }));
+  // Each chat moment is taught once, the first time it happens: a TipKit popover pointing at bleib's own control,
+  // inline beside the card at compact widths. `ids` are the tips this moment may present; nothing else shows.
+  function chatTip(event: string | undefined, ids: string[], place: (id: string) => TipPresentation | undefined,
+    parameters: Record<string, boolean> = {}, actions: Parameters<typeof tipContents>[1] = {}) {
+    if (muted) return Promise.resolve(undefined);
+    const recorded = event ? recordTipEvent(event) : Promise.resolve();
+    return recorded.then(() => showTip(tipRules, 'chat', tipContents(language, actions), place, { ...onlyTips(...ids), ...parameters }));
+  }
+
+  // An ask sits on the composer, so its tip opens upward over the whole ask, its arrow at the control it teaches;
+  // inline, it stacks above the ask.
+  function askTip(ask: HTMLElement, target: HTMLElement): TipPresentation {
+    return { anchor: ask, target, above: true, compact: node => { if (ask.isConnected) { ask.before(node); positionBanner(); } } };
+  }
+
+  // A tell's tip points down at its control and holds the tell until the tip goes.
+  function tellTip(event: string | undefined, ids: string[], card: HTMLElement, anchor: HTMLElement | null | undefined,
+    parameters: Record<string, boolean> = {}, actions: Parameters<typeof tipContents>[1] = {}, inline: string[] = []) {
+    let release: (() => void) | undefined;
+    void chatTip(event, ids, id => {
+      const mount = (node: HTMLElement) => { if (card.isConnected) card.after(node); };
+      if (inline.includes(id)) return { mount, closed: () => release?.() };
+      return anchor ? { anchor, compact: mount, closed: () => release?.() } : undefined;
+    }, parameters, actions).then(node => { if (node?.isConnected && card.isConnected) release = tells.hold(); });
   }
 
   function resting() {
@@ -188,6 +224,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     target = { id: crypto.randomUUID(), href, editor: page.editor };
     const result = await request('fill', { target: target.id });
     if (result.state !== 'opened') show(statusText(result.state));
+    else void tipActionPerformed('manual-fill');
     return result.state === 'opened';
   }
 
@@ -251,13 +288,15 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         resting();
         if (focused && sameEditor(editor, at)) editor.focus({ preventScroll: true });
       }
-      if (done && sameEditor(editor, at)) tells.show(done, 'saved');
+      if (done && sameEditor(editor, at)) { tells.show(done, 'saved'); void tipActionPerformed('rule-saved'); }
       else if (!showing) tells.clear();
     });
     awaitingDraft = true;
     dismissOffer = ask.dismiss;
     controls.replaceChildren(ask.card);
     positionBanner();
+    const save = ask.card.querySelector<HTMLElement>('.save-footer .primary');
+    if (save) chatTip('rule-offered', ['working-rule'], () => askTip(ask.card, save));
   }
 
   async function saveFact(editor: HTMLElement, note: string, at: string) {
@@ -299,13 +338,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       } else memoryButton.closest('.chat-saved')?.append(status(statusText(outcome.state)));
     } : undefined);
     const memoryButton = saved.querySelector<HTMLButtonElement>('.pill-remove')!;
-    if (result.suggestProtection) {
-      const protect = button(label('Protect your bleib', 'Dein bleib schützen'), async () => { await request('protect-wallet'); });
-      protect.classList.add('plain', 'quiet-action');
-      saved.append(protect);
-    }
     tells.show(saved, id ? 'saved' : undefined);
-    if (id) chatTip('chat-saved', node => { if (saved.isConnected) saved.after(node); });
+    // Protection rides on a save when the background says it is due (decision 12); the tip carries its action.
+    const protect = async () => { await request('protect-wallet'); };
+    if (id) tellTip('chat-saved', ['protect', 'first-saved'], saved, memoryButton, { protect: Boolean(result.suggestProtection) },
+      { protect }, ['protect']);
     return saved;
   }
 
@@ -341,6 +378,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     awaitingDraft = true;
     controls.replaceChildren(offer);
     positionBanner();
+    chatTip('save-ask-shown', ['first-save-ask'], () => askTip(offer, save));
   }
 
   const newChat = () => {
@@ -425,7 +463,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         return node;
       })), ...(outcome.receipt_id ? [receiptAction(outcome.receipt_id, site)] : []));
       tells.show(added);
-      chatTip('chat-automatic', node => { if (added.isConnected) added.after(node); });
+      tellTip('chat-automatic', ['first-automatic'], added, added.querySelector<HTMLElement>('.pill-remove'));
       expected = draft(editor);
       pills = pills.filter(item => !auto.includes(item.index));
     }
@@ -456,6 +494,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       }
       const remove = insertChoice(editor, expected, outcome, include, recipient);
       if (!remove) return;
+      if (mode === 'introduce') void tipActionPerformed('always-add-chosen');
+      void tipActionPerformed('chat-added');
       return { remove, firstMessage, receipt: outcome.receipt_id ? receiptAction(outcome.receipt_id, site) : undefined,
         continued: tour.practice() ? tour.continued() : undefined };
     }, index => {
@@ -470,17 +510,18 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       controls.replaceChildren();
       tells.show(node);
       positionControls();
+      tellTip(undefined, ['first-added'], node, node.querySelector<HTMLElement>('.receipt-popover > button'));
     });
     awaitingDraft = true;
     dismissOffer = dismiss;
     shortcutAdd = offer.shortcut;
     controls.replaceChildren(offer.card);
     positionBanner();
-    chatTip('chat-ask-shown', node => {
-      if (!offer.card.isConnected) return;
-      offer.card.before(node);
-      positionBanner();
-    });
+    const always = offer.card.querySelector<HTMLElement>('.share-always:not([hidden])');
+    if (always) void recordTipEvent('always-add-offered');
+    const add = offer.card.querySelector<HTMLElement>('.share-confirm')!;
+    void chatTip('chat-ask-shown', ['always-add', 'first-card'], id =>
+      id === 'always-add' ? always ? askTip(offer.card, always) : undefined : askTip(offer.card, add));
     void request('share-hint').then(hint => {
       if (hint.state === 'ready' && offer.card.isConnected) offer.hint(hint.value as Parameters<typeof offer.hint>[0]);
     });
@@ -571,6 +612,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       const result = await request('receipt-meta', { id });
       if (result.state !== 'ready') return;
       badge();
+      void tipActionPerformed('receipt-opened');
       const meta = result.value as { time: string; kinds: string[]; purpose?: string };
       return { date: new Date(meta.time).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }),
         destination: provider, why: meta.purpose, pills: [...new Set(meta.kinds)].map(kind => pill('', kind)) };
@@ -634,6 +676,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       const current = surface(destination(location.href));
       if (location.href !== at || current.state !== 'chat' || current.editor !== editor ||
           page.state !== 'chat' || page.editor !== editor) return;
+      if (!codeSeen && looksLikeCode(draft(editor))) { codeSeen = true; void recordTipEvent('chat-code'); }
       const secret = await privacy.check(editor, () => !signal.aborted && href === location.href && href === at &&
         page.state === 'chat' && page.editor === editor && editor.isConnected);
       if (secret || !typedHere) return;
@@ -677,7 +720,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       pillRemove(detail, copy.removeDraft, () => { removeInserted(added); });
       const site = destination(href)?.site;
       controls.replaceChildren();
-      tells.show(card(copy.added, cardPills(detail), ...(write.receipt_id && site ? [receiptAction(write.receipt_id, site)] : [])));
+      const tell = card(copy.added, cardPills(detail), ...(write.receipt_id && site ? [receiptAction(write.receipt_id, site)] : []));
+      tells.show(tell);
+      tellTip('chat-added', ['first-added'], tell, tell.querySelector<HTMLElement>('.receipt-popover > button'));
     }
     return ok;
   }
