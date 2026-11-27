@@ -217,7 +217,7 @@ function displayStates() {
     cardPills(editablePill(text('Use plain words.', 'Schreib verständlich.'), text('Suggested rule', 'Vorgeschlagene Regel'), 180)));
   const use = composerUse(text('Use from bleib', 'Aus bleib einfügen'), 'Alt+Shift+U', () => {});
   // The before-you-send row: a warning symbol, Replace and ×, with the rarer answers in the 24 px … menu.
-  const guard = chatAsk(text('Possible API key', 'Möglicher API-Schlüssel'), text('Not Now', 'Jetzt nicht'),
+  const guard = chatAsk(text('Possible API key', 'Möglicher API-Schlüssel'), text('Not Now', 'Nicht jetzt'),
     () => { guard.row.hidden = true; }, true, materialSymbol('warning'));
   guard.addAction(menuButton('', [{ label: text('Not a Secret', 'Nicht geheim'), run() {} },
     { label: text('Send Anyway', 'Trotzdem senden'), run() {} }], text('More options', 'Weitere Optionen'), 'more').root);
