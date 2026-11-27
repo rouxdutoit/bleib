@@ -29,6 +29,11 @@ async function download(name: string, content: BlobPart, mime: string, ticket?: 
   }
 }
 
+// A file made in this window, such as the readable export, goes through the same Save panel with no ticket.
+export function saveFile(name: string, content: Blob) {
+  return download(name, content, content.type);
+}
+
 export async function saveKit({ kit, ticket }: { kit: string; ticket: string }) {
   const saved = await download('bleib-recovery.txt', kit, 'text/plain', ticket, 'recovery');
   return saved.state === 'owner_ok'

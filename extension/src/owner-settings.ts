@@ -27,6 +27,7 @@ import { settingsPanes, type SettingsPane } from './bleib-places';
 import { suggestionPreferences } from './owner-suggestions';
 import { readSetupCheck, setupCheckPane, setupCheckValue } from './owner-setup-check';
 import { whatsNewPane } from './owner-whats-new';
+import { readableExportRow } from './owner-readable-export';
 
 export type { SettingsPane };
 
@@ -88,6 +89,8 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
   const files = formGroup(t('Backup files', 'Sicherungsdateien'), [
     [textPair(t('Encrypted backup', 'Verschlüsselte Sicherung'), last ? t('Last verified ' + last, 'Zuletzt geprüft ' + last) : undefined),
       exportButton(view, 'backup', copy.backup, copy.backupDone, vault, backUp)],
+    // The desktop owner has no route for the readable export yet, so it shows only where it works.
+    ...(desktop ? [] : [readableExportRow(view, vault)]),
     [textPair(t('Recovery kit', 'Wiederherstellungspaket')), desktop
       ? doneAction(view, kit, copy.reviewed, () => ownerMessage({ action: 'show-kit' }))
       : recoveryControl(view, kit, vault)],
