@@ -24,6 +24,7 @@ import { providers, sites } from './providers';
 import { siteAccessView } from './site-access-view';
 import { setSmarterSuggestions, smarterSuggestions } from './model-host';
 import { settingsPanes, type SettingsPane } from './bleib-places';
+import { suggestionPreferences } from './owner-suggestions';
 
 export type { SettingsPane };
 
@@ -213,9 +214,10 @@ async function contents(view: OwnerView, pane: SettingsPane, vault?: VaultStatus
       const learning = formGroup(copy.learning, [[textPair(copy.learningExplain), reset],
         [textPair(words(language, 'Tips', 'Tipps'), words(language, 'Show each tip again at the moment it helps.',
           'Zeigt jeden Tipp wieder, wenn er gerade hilft.')), tips]]);
+      const preferences = desktop ? [] : await suggestionPreferences(view);
       return GRANITE_ENABLED
-        ? [formGroup(words(language, 'Suggestions', 'Vorschläge'), [smarterSuggestionsRow(view)]), learning]
-        : [learning];
+        ? [formGroup(words(language, 'Suggestions', 'Vorschläge'), [smarterSuggestionsRow(view)]), ...preferences, learning]
+        : [...preferences, learning];
     }
     case 'backup': return backupForm(view, vault);
     case 'export': return [formGroup(copy.exportLabel, [[textPair(copy.exportExplain),
