@@ -1,4 +1,4 @@
-import type { MemoryCategory, SharingChoice, TidySuggestion } from '../../wallet/src/memory-assistance';
+import { memoryCategory, type MemoryCategory, type SharingChoice, type TidySuggestion } from '../../wallet/src/memory-assistance';
 import { formatDate, words } from './memory-library-copy';
 import { ownerCall } from './owner-transport';
 import { actions, button, element } from './ui/elements';
@@ -6,7 +6,7 @@ import { alert, input, section, symbolPill } from './ui/forms';
 import { comparison } from './ui/comparison';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { showDialog } from './ui/dialog';
-import { doneAction, kindLabel, type OwnerView } from './owner-controls';
+import { doneAction, kindLabel, kindSymbol, type OwnerView } from './owner-controls';
 
 type Tidy = TidySuggestion & { key: string };
 export type SharingDefault = { id: string; name: string; kind: MemoryCategory; active?: SharingChoice; proposed?: SharingChoice };
@@ -126,7 +126,8 @@ export async function reviewAssistance(view: OwnerView, root: HTMLElement) {
     const choices = element('fieldset', '', 'stack review-conflict-choice');
     const decision = suggestion.type === 'stale' ? button(t('Still Current', 'Stimmt noch'), async () => { await apply([suggestion], 'keep'); }, true)
       // Duplicates have one verb, Merge (Photos), whether the copies merge as they are or into the newest.
-      : button(suggestion.type === 'conflict' ? t('Keep Selected', 'Auswahl behalten') : t('Merge', 'Zusammenführen'), async () => {
+      : button(suggestion.type === 'conflict' ? t('Keep Selected', 'Auswahl behalten')
+        : t(`Merge ${suggestion.entries.length} Items`, `${suggestion.entries.length} Objekte zusammenführen`), async () => {
         const selected = choices.querySelector<HTMLInputElement>('input:checked')?.value;
         await apply([suggestion], suggestion.safe ? 'merge' : suggestion.type === 'conflict' ? 'selected' : 'newest', false, selected);
       }, true);
@@ -149,6 +150,8 @@ export async function reviewAssistance(view: OwnerView, root: HTMLElement) {
       actions(suggestion.type === 'stale' ? discard : retain, decision));
     panel.classList.add('tidy-suggestion');
     panel.dataset.reviewGroup = suggestion.type;
+    // The row carries the memory's own category glyph, as the library row does (Photos shows the item, not a tool).
+    panel.dataset.reviewSymbol = kindSymbol(memoryCategory(suggestion.entries[0]!.entry));
     // Like Photos → Duplicates, a duplicate's row shows the memory itself and how many copies there are.
     if (suggestion.type === 'duplicate') {
       panel.dataset.reviewTitle = suggestion.entries[0]!.body.trim().split(/\r?\n/u)[0]!;

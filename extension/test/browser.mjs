@@ -1244,7 +1244,7 @@ async function ownerAssistances(page, t, photo, nav, de) {
   await duplicate.waitFor();
   assert.equal(await duplicate.locator('h2').first().textContent(), de ? 'Doppelte Erinnerungen' : 'Duplicate memories');
   await photo('duplicate-review');
-  await duplicate.getByRole('button', { name: de ? 'Zusammenführen' : 'Merge', exact: true }).click();
+  await duplicate.getByRole('button', { name: de ? '2 Objekte zusammenführen' : 'Merge 2 Items', exact: true }).click();
   await duplicate.waitFor({ state: 'detached' });
   await page.locator('.status-banner .pill-remove').press('Enter');
   await page.locator('.status-banner').getByText(t.owner.restored, { exact: true }).waitFor();

@@ -295,7 +295,7 @@ async function libraryRepairs(owner, locale, prefix) {
   const groups = await duplicates.count();
   assert.ok(groups >= 1);
   const merge = owner.locator('.review-split .split-detail').getByRole('button', {
-    name: de ? 'Zusammenführen' : 'Merge', exact: true,
+    name: de ? /^\d+ Objekte zusammenführen$/u : /^Merge \d+ Items$/u,
   });
   for (const row of await duplicates.all()) {
     await row.click();

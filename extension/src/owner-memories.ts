@@ -5,7 +5,8 @@ import { kinds, type Approval, type Kind, type Proposal } from '../../wallet/src
 import { actions, button, element } from './ui/elements';
 import { dialog, doneAction, kindLabel, kindPill, type OwnerView, type Page } from './owner-controls';
 import { alert, field, input, select } from './ui/forms';
-import { providerIcon } from './ui/layout';
+import { ownerIcon, providerIcon } from './ui/layout';
+import type { SymbolName } from './ui/icons';
 import { requestDialogClose, showAlert } from './ui/dialog';
 import { importDialog, pendingImportReviews } from './owner-import';
 import { askQuestions } from './onboarding-questions-view';
@@ -85,6 +86,7 @@ export async function review(view: OwnerView, vault?: VaultStatus) {
   const describe = (group: string, card: HTMLElement): QueueItem => ({
     group, title: card.dataset.reviewTitle ?? card.querySelector('h2')?.textContent ?? group,
     detail: card.dataset.reviewDetail ?? card.querySelector('.secondary')?.textContent ?? undefined, view: card,
+    ...(card.dataset.reviewSymbol && { icon: () => ownerIcon(card.dataset.reviewSymbol as SymbolName) }),
   });
   const requested = (approvals.value as Page<Approval>).items.map(item =>
     describe(copy.approvals, approvalCard(view, item, vault)));

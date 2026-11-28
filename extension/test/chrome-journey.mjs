@@ -419,6 +419,17 @@ async function p12({ owner, base }) {
   results.push('P2-12 each Switch Off Memory row has one control and says the step left');
 }
 
+// Loop 1 P2-14: a duplicate's Review row carries the memory's category glyph, and Merge says how many items it merges.
+async function p14({ owner, base }) {
+  await owner.goto(base + '/owner.html#review');
+  const row = owner.locator('.review-split .split-list .memory-choice').filter({ hasText: '2 copies' });
+  await row.waitFor();
+  assert.equal(await row.locator('.row-symbol').getAttribute('data-symbol'), 'restaurant', 'P2-14: the duplicate row shows the Review tool glyph, not the memory’s');
+  await row.click();
+  await owner.locator('.review-split .split-detail').getByRole('button', { name: 'Merge 2 Items', exact: true }).waitFor();
+  results.push('P2-14 a duplicate in Review shows its category glyph and Merge 2 Items');
+}
+
 // A P0-4: Use from bleib at an empty composer lists what fits, in place, and one choice adds it; no retype tab.
 async function a4({ context, call }) {
   const first = await chat(context, 'chatgpt');
@@ -465,6 +476,7 @@ const checks = {
   c3: { setup: () => ({}), run: c3 },
   c13: { setup: () => ({}), run: c13 },
   p12: { setup: () => ({}), run: p12 },
+  p14: { setup: () => ({ memories: [['I like dark chocolate.', 'preferences', 'food'], ['I like dark chocolate.', 'preferences', 'food', true]] }), run: p14 },
   b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: b2 },
 };
 
