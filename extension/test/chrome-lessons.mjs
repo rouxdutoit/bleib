@@ -440,7 +440,7 @@ async function suggestionsView({ owner, id, send }) {
   assert.match(await keys.innerText(), /Add from bleib\s+Alt\+Shift\+U/u, 'loop 2 P2-11: Keyboard Shortcuts names the add shortcut differently');
   await keys.getByRole('button', { name: 'Change Shortcuts…', exact: true }).waitFor();
   await titleCase(owner, 'Settings → Keyboard Shortcuts');
-  results.push('L4 Settings → Suggestions lists, removes and switches; an empty Exceptions is a footer and the browser keys live in General → Keyboard Shortcuts');
+  results.push('L4 Settings → Suggestions lists, removes and switches; no exceptions draws nothing and the browser keys live in General → Keyboard Shortcuts');
 }
 
 // L7: one grouped list of ticks and warnings; each warn row carries the button that fixes it, and no summary line
