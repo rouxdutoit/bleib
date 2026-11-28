@@ -175,7 +175,14 @@ async function reviewImport(context, owner, lang, t, capture) {
     assert.equal(await rows.locator('input:checked').count(), 3);
     const sizes = await sheet.locator('.import-review-scroll').evaluate(node => [node.scrollHeight, node.clientHeight]);
     assert.ok(sizes[0] <= sizes[1] + 1, 'Import sheet height: ' + sizes.join(' / '));
+    // The shot is the reveal, the moment the import is for: what ChatGPT kept, and one click to switch its memory off.
+    await byName(sheet, t('Save to bleib', 'In bleib speichern')).click();
+    await sheet.getByRole('heading', { name: t('This is what ChatGPT kept about you.', 'Das hat ChatGPT über dich gespeichert.'), exact: true }).waitFor();
+    assert.equal(await sheet.locator('.sheet-description-row > p').textContent(), t('2 memories, 1 preference', '2 Erinnerungen, 1 Vorliebe'));
     await capture(owner, 1, 'bleib');
+    // Undo Import takes the sheet back to the review with nothing saved, so the next shots start from the same bleib.
+    await byName(sheet, t('Undo Import', 'Import rückgängig machen')).click();
+    await rows.last().waitFor();
     await owner.keyboard.press('Escape');
     await byName(owner.getByRole('alertdialog'), t('Discard', 'Verwerfen')).click();
     await sheet.waitFor({ state: 'hidden' });
