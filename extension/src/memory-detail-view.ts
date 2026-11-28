@@ -89,9 +89,19 @@ function sharingLabel(view: OwnerView, choice: SharingChoice) {
 function sharingPanel(view: OwnerView, entry: MemoryDetail, choices?: Choices) {
   const { language } = view;
   const title = words(language, 'Shared with', 'Geteilt mit');
-  if (!entry.choices.length) return emptyGroup(title, words(language, 'Not shared with any AI yet.', 'Noch mit keiner KI geteilt.'));
-  return formGroup(title, entry.choices.map(ai => {
-    if (!choices || !FIXTURE_ORIGIN && !desktop) return [textPair(ai.name), value(sharingLabel(view, choices?.[ai.id] ?? (FIXTURE_ORIGIN || desktop ? ai.choice : 'ask')))];
+  // Shared with follows the receipts, the same record as Activity, so it never says "not shared" about a memory an AI
+  // has seen (journey C P0-2).
+  const shared = new Map<string, string>();
+  for (const receipt of entry.history) if (!shared.has(receipt.agent)) shared.set(receipt.agent, receipt.time);
+  const sharedDetail = (name: string) => {
+    const time = shared.get(name);
+    return time ? words(language, 'Shared ', 'Geteilt am ') + formatDate(time, language) : undefined;
+  };
+  const elsewhere = [...shared.keys()].filter(name => !entry.choices.some(ai => ai.name === name));
+  if (!entry.choices.length && !elsewhere.length) return emptyGroup(title, words(language, 'Not shared with any AI yet.', 'Noch mit keiner KI geteilt.'));
+  const others: [HTMLElement, HTMLElement][] = elsewhere.map(name => [textPair(name, sharedDetail(name)), element('span')]);
+  return formGroup(title, [...entry.choices.map((ai): [HTMLElement, HTMLElement] => {
+    if (!choices || !FIXTURE_ORIGIN && !desktop) return [textPair(ai.name, sharedDetail(ai.name)), value(sharingLabel(view, choices?.[ai.id] ?? (FIXTURE_ORIGIN || desktop ? ai.choice : 'ask')))];
     const holder = element('div');
     const render = () => {
       const options = (['always', 'ask'] as const).map(choice => ({
@@ -101,8 +111,8 @@ function sharingPanel(view: OwnerView, entry: MemoryDetail, choices?: Choices) {
       holder.replaceChildren(menuButton(sharingLabel(view, choices[ai.id]!), options, ai.name + ', ' + sharingLabel(view, choices[ai.id]!), 'popup').root);
     };
     render();
-    return [textPair(ai.name), holder];
-  }));
+    return [textPair(ai.name, sharedDetail(ai.name)), holder];
+  }), ...others]);
 }
 
 function historyPanel(view: OwnerView, entry: MemoryDetail, receipts: () => Promise<void>) {
@@ -119,7 +129,7 @@ function historyPanel(view: OwnerView, entry: MemoryDetail, receipts: () => Prom
     values.push([words(language, 'Source', 'Herkunft'), [labels[entry.origin], entry.source].filter(Boolean).join(' · ')]);
   }
   const rows: [HTMLElement, HTMLElement][] = values.map(([label, value]) => [textPair(label), element('span', value, 'secondary')]);
-  for (const receipt of entry.history) rows.push([textPair(receipt.agent), element('span', formatDate(receipt.time, language), 'secondary')]);
+  // Who saw it is in Shared with; History keeps the way to the receipts.
   if (entry.history.length) rows.push([textPair(view.copy.receipts), button(words(language, 'View', 'Ansehen'), receipts)]);
   if (!rows.length) return placeholderGroup(words(language, 'History', 'Verlauf'), words(language, 'No activity yet.', 'Noch keine Aktivität.'));
   return formGroup(words(language, 'History', 'Verlauf'), rows);

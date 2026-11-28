@@ -301,6 +301,28 @@ async function c1({ owner }) {
   results.push('C P0-1 the window’s tell sits under the toolbars, unobstructed, and leaves on its own');
 }
 
+// C P0-2: a memory an AI has seen never reads "Not shared with any AI yet", even once it is Private.
+async function c2({ owner, context }) {
+  const ai = await chat(context, 'chatgpt');
+  await ai.getByRole('textbox', { name: 'Message' }).click();
+  await ai.keyboard.type('What should I cook tonight?', { delay: 15 });
+  await byName(ai, 'Add').click();
+  await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+  await ai.close();
+  await owner.reload();
+  await rows(owner).filter({ hasText: 'I am vegetarian.' }).click();
+  await owner.locator('.memory-detail-toolbar').getByRole('button', { name: 'Edit', exact: true }).click();
+  const sheet = owner.getByRole('dialog');
+  await sheet.getByRole('switch', { name: 'Private' }).or(sheet.getByRole('checkbox', { name: 'Private' })).first().click();
+  await sheet.getByRole('button', { name: /^(?:Save|Done)$/u }).click();
+  await sheet.waitFor({ state: 'detached' });
+  const detail = owner.locator('.memory-detail-content');
+  await detail.getByText('Shared with', { exact: true }).waitFor();
+  assert.equal(await detail.getByText('Not shared with any AI yet.', { exact: true }).count(), 0, 'C P0-2: a shared memory says it was never shared');
+  assert.match(await detail.innerText(), /ChatGPT[\s\S]*Shared /u, 'C P0-2: Shared with names the AI that saw it');
+  results.push('C P0-2 Shared with names the AI from the receipt, also after the memory turns Private');
+}
+
 const checks = {
   a1: { setup: () => ({}), run: a1 },
   a2: { setup: () => ({ skip: false }), run: a2 },
@@ -308,6 +330,7 @@ const checks = {
   b3: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel', true], ['I am vegetarian.', 'preferences', 'food']] }), run: b3 },
   b4: { setup: () => ({ memories: [['I work as a product designer.'], ['I live in Berlin.'], ['I have asthma.']] }), run: b4 },
   c1: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: c1 },
+  c2: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: c2 },
   b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: b2 },
 };
 
