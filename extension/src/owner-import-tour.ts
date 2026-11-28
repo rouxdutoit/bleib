@@ -208,6 +208,8 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
     const problem = fieldError(reply);
     const choices = element('div', '', 'stack import-review-scroll');
     let continueTour = false;
+    // While the reveal shows, closing the sheet in any way is Not Now's choice, which carries the tour on itself.
+    let revealing = false;
     let unsavedReview = false;
     let later: HTMLButtonElement | undefined;
     let discardAlert: HTMLDialogElement | undefined;
@@ -287,6 +289,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
         },
         undone() {
           unsavedReview = true;
+          revealing = false;
           later?.remove();
           cancel.hidden = false;
           if (!previouslyImported) localStorage.removeItem(providerKey);
@@ -313,6 +316,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
           notNow.classList.add('plain');
           const switchOff = button(switchOffMemory(view.language, name), move(false), true);
           if (finished.items.length) {
+            revealing = true;
             report = showReveal(view, shell, { name, items: finished.items, footer: [notNow, switchOff], undo: finished.undo });
             return;
           }
@@ -386,7 +390,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
     shell.addEventListener('close', () => {
       reply.value = '';
       choices.replaceChildren();
-      if (!continueTour) void tourMessage('clear');
+      if (!continueTour && !revealing) void tourMessage('clear');
       leave();
     }, { once: true });
     const step = element('div', '', 'paste-step');

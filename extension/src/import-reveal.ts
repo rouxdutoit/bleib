@@ -31,8 +31,9 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   const output = alert();
   const spoken = announcer();
   // Escape answers the sheet as Not Now does (HIG: Escape is the dismissal), so it never strands the person mid-tour.
+  // Where the browser lets the sheet close anyway (no recent user activation), Not Now still runs.
   const dismiss = (event: Event) => {
-    if (!event.defaultPrevented && event.cancelable && pressButton(reveal.footer[0], event)) event.preventDefault();
+    if (!event.defaultPrevented && pressButton(reveal.footer[0], event)) event.preventDefault();
   };
   let restore = () => {};
   const back = () => { shell.classList.remove('import-reveal'); shell.removeEventListener('cancel', dismiss); restore(); };
