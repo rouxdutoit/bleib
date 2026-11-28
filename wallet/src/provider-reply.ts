@@ -345,7 +345,7 @@ function statement(text: string, listed: boolean, answer: ImportLanguage): State
 
 const remarks = new RegExp('^(?:' + [
   String.raw`here(?:['’]s| is| are| you go)\b`, String.raw`(?:i['’]m )?sorry\b`, 'unfortunately', String.raw`sure\b`, 'certainly', 'of course', 'absolutely', String.raw`ok(?:ay)?\b`,
-  'got it', String.raw`great\b`, 'happy to', String.raw`below\b`, String.raw`above\b`, 'these are', String.raw`this is (?:what|everything|all)`,
+  'got it', String.raw`thanks?\b`, 'thank you', 'cheers', 'glad to', String.raw`you['’]re welcome`, String.raw`danke\b`, 'vielen dank', String.raw`gern geschehen`, String.raw`great\b`, 'happy to', String.raw`below\b`, String.raw`above\b`, 'these are', String.raw`this is (?:what|everything|all)`,
   String.raw`that(?:['’]s| is) (?:all|everything|it|what)`, String.raw`done\b`, 'based on', String.raw`from (?:our|what)`, 'let me know', 'feel free',
   String.raw`if you(?:['’]d| would)? (?:like|want)`, 'hope this', 'i hope', 'is there', 'would you like', 'do you want', 'want me to', 'shall i',
   'anything else', String.raw`please (?:let|tell)`, String.raw`you (?:can|may)\b`, String.raw`du (?:kannst|darfst)\b`, String.raw`i (?:don['’]t|do not|can['’]t|cannot) (?:have|see|recall|remember|access|store|know)`,
