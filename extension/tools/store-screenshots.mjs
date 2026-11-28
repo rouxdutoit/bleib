@@ -55,15 +55,19 @@ async function setupOwner(context, id, t) {
   const owner = context.pages().find(page => page.url() === ownerUrl) ?? await context.newPage();
   await owner.setViewportSize(viewport);
   if (owner.url() !== ownerUrl) await owner.goto(ownerUrl);
-  const passkey = byName(owner, t('Continue with passkey', 'Mit Passkey fortfahren'));
-  const create = byName(owner, t('Create your bleib', 'Dein bleib erstellen'));
+  const passkey = byName(owner, t('Continue with Passkey', 'Mit Passkey fortfahren'));
+  const create = byName(owner, t('Create Your bleib', 'Dein bleib erstellen'));
   await passkey.or(create).waitFor();
   if (await passkey.isVisible()) {
     await byName(owner, t('Other Options', 'Weitere Optionen')).click();
-    await owner.getByRole('menuitem', { name: t('Use a passphrase instead', 'Passphrase verwenden') }).click();
+    await owner.getByRole('menuitem', { name: t('Use a Passphrase Instead', 'Passphrase verwenden') }).click();
   }
   await owner.getByLabel('Passphrase', { exact: true }).first().fill('Fictional screenshots only. A picnic by the river.');
+  await owner.getByLabel(t('Confirm', 'Bestätigen'), { exact: true }).fill('Fictional screenshots only. A picnic by the river.');
   await create.click();
+  const bring = owner.getByRole('region', { name: t('Bring Your Memories', 'Erinnerungen mitnehmen') });
+  await bring.waitFor();
+  await byName(bring, t('Skip', 'Überspringen')).click();
   await owner.locator('.owner-nav').waitFor();
   return owner;
 }
@@ -138,7 +142,7 @@ async function reviewImport(context, owner, lang, t, capture) {
     const editor = chat.locator('#prompt-textarea');
     await editor.filter({ hasText: 'bleib-import' }).waitFor();
     await chat.locator('#provider-send').click();
-    await controls.click('aside button:not(:disabled)', t('Review the answer', 'Antwort ansehen'));
+    await controls.click('aside button:not(:disabled)', t('Review the Answer', 'Antwort prüfen'));
     await owner.bringToFront();
     const sheet = owner.getByRole('dialog');
     await sheet.getByRole('heading', { name: t('From ChatGPT', 'Von ChatGPT'), exact: true }).waitFor();
@@ -151,14 +155,15 @@ async function reviewImport(context, owner, lang, t, capture) {
         health,
       ],
     };
-    await byName(sheet, t('Paste manually', 'Manuell einfügen')).click();
+    await byName(sheet, t('Paste Manually', 'Manuell einfügen')).click();
     await sheet.getByLabel(t('Paste the answer you copied', 'Füge die kopierte Antwort ein')).fill(JSON.stringify(sample));
-    await byName(sheet, t('Review memories and preferences', 'Erinnerungen und Vorlieben prüfen')).click();
+    await byName(sheet, t('Review Memories and Preferences', 'Erinnerungen und Vorlieben prüfen')).click();
     const rows = sheet.locator('.import-review-row');
     await rows.last().waitFor();
     assert.equal(await rows.count(), 3);
-    assert.equal(await rows.filter({ hasText: health }).getByRole('checkbox').isChecked(), false);
-    assert.equal(await rows.locator('input:checked').count(), 2);
+    // Everything is kept by default; the health detail is kept Private (journey A P0-3).
+    assert.equal(await rows.filter({ hasText: health }).getByRole('checkbox').isChecked(), true);
+    assert.equal(await rows.locator('input:checked').count(), 3);
     const sizes = await sheet.locator('.import-review-scroll').evaluate(node => [node.scrollHeight, node.clientHeight]);
     assert.ok(sizes[0] <= sizes[1] + 1, 'Import sheet height: ' + sizes.join(' / '));
     await capture(owner, 1, 'bleib');
