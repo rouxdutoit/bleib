@@ -175,7 +175,7 @@ function providerMemory(view: OwnerView) {
 async function chatAccess(view: OwnerView) {
   const { copy, language } = view;
   const output = alert();
-  if (desktop) return [formGroup(copy.privacySettings, [[textPair(copy.disconnectBrowsersExplain),
+  if (desktop) return [formGroup('', [[textPair(copy.disconnectBrowsersExplain),
     doneAction(view, copy.disconnectBrowsers, copy.browsersDisconnected,
       () => ownerCall({ action: 'disconnect-browsers' }), output)]]), output];
   const status = await ownerMessage({ action: 'consent-status' });
@@ -188,7 +188,7 @@ async function chatAccess(view: OwnerView) {
   // A row's command is a regular control; the window's one primary belongs to a footer.
   stop.classList.remove('primary');
   // Each AI's access is the list below, in this pane; nothing here opens another window (journey C P0-3).
-  return [formGroup(copy.privacySettings, [[pair, element('span')]]), siteAccessView(language),
+  return [formGroup('', [[pair, element('span')]]), siteAccessView(language),
     ...(allowed ? [formGroup(words(language, 'Switch off access', 'Zugriff ausschalten'), [[textPair(copy.chatAccess), stop]])] : []), output];
 }
 
@@ -250,12 +250,13 @@ async function contents(view: OwnerView, pane: SettingsPane, navigation: Navigat
         await resetTips();
         view.banner(words(language, 'Tips will show again as you use bleib.', 'Tipps erscheinen wieder, während du bleib nutzt.'));
       });
-      const learning = formGroup(copy.learning, [[textPair(copy.learningExplain), reset],
+      // System Settings never repeats the pane's title as a group heading (journey C P2-8).
+      const learning = formGroup('', [[textPair(copy.learningExplain), reset],
         [textPair(words(language, 'Tips', 'Tipps'), words(language, 'Show each tip again at the moment it helps.',
           'Zeigt jeden Tipp wieder, wenn er gerade hilft.')), tips]]);
       const preferences = desktop ? [] : await suggestionPreferences(view);
       return GRANITE_ENABLED
-        ? [formGroup(words(language, 'Suggestions', 'Vorschläge'), [smarterSuggestionsRow(view)]), ...preferences, learning]
+        ? [formGroup('', [smarterSuggestionsRow(view)]), ...preferences, learning]
         : [...preferences, learning];
     }
     case 'backup': return backupForm(view, vault);
