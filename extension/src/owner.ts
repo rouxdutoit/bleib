@@ -384,7 +384,9 @@ async function render() {
     if (route === 'tour-skipped') history.replaceState(null, '', 'owner.html');
     if (sessionStorage.getItem(welcomeKey)) {
       sessionStorage.removeItem(welcomeKey);
-      showMoment(app, ...founderLine(vaultCopy(view.language).created));
+      // The moment plays only where it is seen; when Start has opened an AI, "Welcome home" is the first success
+      // (journey A P1-3).
+      if (!document.hidden) showMoment(app, ...founderLine(vaultCopy(view.language).created));
     }
     const exportSite = route.startsWith('export-') && sites.includes(route.slice(7) as Site) ? route.slice(7) as Site : undefined;
     if (exportSite) {
