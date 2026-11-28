@@ -284,8 +284,10 @@ async function libraryRepairs(owner, locale, prefix) {
   const duplicates = owner.locator('.review-split .split-list .memory-choice').filter({
     hasText: de ? 'Kopien' : 'copies',
   });
-  await duplicates.nth(1).waitFor();
-  assert.equal(await duplicates.count(), 2);
+  // Identical copies are merged for the person (journey C P1-5); only near-duplicates wait here.
+  await duplicates.first().waitFor();
+  const groups = await duplicates.count();
+  assert.ok(groups >= 1);
   const merge = owner.locator('.review-split .split-detail').getByRole('button', {
     name: de ? 'Zusammenführen' : 'Merge', exact: true,
   });
@@ -295,7 +297,8 @@ async function libraryRepairs(owner, locale, prefix) {
   }
   await ownerPictures(owner, prefix, 'as-duplicate-review');
   await merge.click();
-  await duplicates.nth(1).waitFor({ state: 'detached' });
+  await owner.waitForFunction(([text, count]) => [...document.querySelectorAll('.review-split .split-list .memory-choice')]
+    .filter(row => row.textContent.includes(text)).length < count, [de ? 'Kopien' : 'copies', groups]);
 }
 
 execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
