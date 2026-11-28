@@ -30,6 +30,8 @@ export type TipState = {
   displays: Record<string, number>;
   closed: string[];
   lastShown: Partial<Record<TipSurface, number>>;
+  // Reset Tips starts a new generation, which wins over anything older still in another tab.
+  generation?: number;
 };
 export type TipStore = { read(): Promise<TipState>; write(state: TipState): Promise<void> };
 
@@ -52,12 +54,48 @@ export function nextTip(rules: TipRule[], state: TipState, surface: TipSurface, 
   return rules.find(rule => rule.surface === surface && tipEligible(rule, state, now, parameters));
 }
 
+// Every chat tab, the bleib window and the popup keep the same record. Each field only grows (counts, closed tips,
+// last shown) except first times, which only shrink, so two writes merge without losing either.
+export function mergeTipStates(a: TipState, b: TipState): TipState {
+  const generation = Math.max(a.generation ?? 0, b.generation ?? 0);
+  if ((a.generation ?? 0) !== (b.generation ?? 0)) return structuredClone((a.generation ?? 0) > (b.generation ?? 0) ? a : b);
+  const join = <T extends Record<string, number | undefined>>(x: T, y: T, pick: (p: number, q: number) => number) =>
+    Object.fromEntries([...new Set([...Object.keys(x), ...Object.keys(y)])].map(key =>
+      [key, x[key] === undefined ? y[key] : y[key] === undefined ? x[key] : pick(x[key]!, y[key]!)])) as T;
+  return {
+    events: join(a.events, b.events, Math.max), firstAt: join(a.firstAt ?? {}, b.firstAt ?? {}, Math.min),
+    displays: join(a.displays, b.displays, Math.max), closed: [...new Set([...a.closed, ...b.closed])],
+    lastShown: join(a.lastShown, b.lastShown, Math.max), ...generation ? { generation } : {},
+  };
+}
+
+const sameTips = (a: TipState, b: TipState) => {
+  const key = (state: TipState) => JSON.stringify(state, (_, value) =>
+    value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort()) : Array.isArray(value) ? [...value].sort() : value);
+  return key(a) === key(b);
+};
+
 export function storageTipStore(): TipStore {
   const area = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
-  if (area) return {
-    async read() { return { ...emptyTipState(), ...((await area.get(storeKey))[storeKey] as TipState | undefined) }; },
-    async write(state) { await area.set({ [storeKey]: state }); },
-  };
+  if (area) {
+    const read = async () => ({ ...emptyTipState(), ...((await area.get(storeKey))[storeKey] as TipState | undefined) });
+    // What this document last wrote. Should another document's write land between our read and our write, its
+    // change event no longer contains ours, and we write the merge, so the record converges with both.
+    let mine: TipState | undefined;
+    chrome.storage.onChanged.addListener((changes, name) => {
+      const stored = changes[storeKey]?.newValue as TipState | undefined;
+      if (name !== 'local' || !stored || !mine) return;
+      const merged = mergeTipStates({ ...emptyTipState(), ...stored }, mine);
+      if (!sameTips(merged, { ...emptyTipState(), ...stored })) void area.set({ [storeKey]: mine = merged }).catch(() => {});
+    });
+    return {
+      read,
+      async write(state) {
+        mine = mergeTipStates(await read(), state);
+        await area.set({ [storeKey]: mine });
+      },
+    };
+  }
   return {
     async read() {
       try { return { ...emptyTipState(), ...JSON.parse(localStorage.getItem(storeKey) ?? '{}') as TipState }; }
@@ -99,7 +137,7 @@ export function recordTipEvent(name: string, now = Date.now()) {
 
 export async function resetTips() {
   visible?.close();
-  await update(state => Object.assign(state, emptyTipState()));
+  await update(state => Object.assign(state, emptyTipState(), { generation: (state.generation ?? 0) + 1 }));
 }
 
 export type TipContent = { title: string; message: string; action?: { label: string; run(): void | Promise<void> }; close: string };
@@ -137,32 +175,31 @@ export type TipPresentation = ({ mount(node: HTMLElement): void } |
 const placeable = (place: TipPresentation | undefined) => Boolean(place && (!('anchor' in place) || place.anchor.isConnected));
 const compactWidth = '(max-width: 44.99em)';
 
-// Shows the tip if its rules allow and no other tip is up. Resolves to the
-// mounted node, or undefined when nothing shows.
-export async function showTip(rules: TipRule[], surface: TipSurface, contents: Record<string, TipContent>,
-  presentation: TipPresentation | ((id: string) => TipPresentation | undefined), parameters: Record<string, boolean> = {}) {
+type Presentation = TipPresentation | ((id: string) => TipPresentation | undefined);
+let showing: Promise<unknown> = Promise.resolve();
+
+// Shows the tip if its rules allow and no other tip is up. Resolves to the mounted node, or undefined when nothing
+// shows. One document presents one tip at a time, so two moments never race for the same place.
+export function showTip(rules: TipRule[], surface: TipSurface, contents: Record<string, TipContent>, presentation: Presentation,
+  parameters: Record<string, boolean> = {}) {
+  const next = showing.then(() => presentTip(rules, surface, contents, presentation, parameters));
+  showing = next.catch(() => {});
+  return next;
+}
+
+async function presentTip(rules: TipRule[], surface: TipSurface, contents: Record<string, TipContent>, presentation: Presentation,
+  parameters: Record<string, boolean>) {
   // A tip whose surface went away no longer blocks the next one.
   if (visible && !visible.node.isConnected) visible = undefined;
   if (visible) return;
-  // Only tips this moment can present are candidates, so a tip is never counted as shown without a place.
+  // Only tips this moment can present are candidates.
   const placed = typeof presentation === 'function' ? rules.filter(rule => rule.surface !== surface || placeable(presentation(rule.id)))
     : placeable(presentation) ? rules : [];
-  const rule = await update(state => {
-    const found = nextTip(placed, state, surface, Date.now(), parameters);
-    if (!found || visible) return undefined;
-    state.displays[found.id] = (state.displays[found.id] ?? 0) + 1;
-    state.lastShown[surface] = Date.now();
-    return found;
-  }).catch(() => undefined);
+  const rule = await update(state => nextTip(placed, state, surface, Date.now(), parameters)).catch(() => undefined);
   const content = rule && contents[rule.id];
   const chosen = rule && (typeof presentation === 'function' ? presentation(rule.id) : presentation);
   const place = chosen && 'anchor' in chosen && chosen.compact && matchMedia(compactWidth).matches ? { mount: chosen.compact } : chosen;
-  if (!rule || !content || !place || visible) return;
-  if (!placeable(place)) {
-    // The control went away while the store answered: the tip was never seen, so it is not counted as shown.
-    void update(state => { state.displays[rule.id] = Math.max(0, (state.displays[rule.id] ?? 1) - 1); }).catch(() => {});
-    return;
-  }
+  if (!rule || !content || !place || visible || !placeable(place)) return;
   const popover = 'anchor' in place ? anchoredPopover('tip-popover', 'dialog', content.title) : undefined;
   let watch: ResizeObserver | undefined;
   const finish = (closed: boolean) => {
@@ -191,6 +228,16 @@ export async function showTip(rules: TipRule[], surface: TipSurface, contents: R
     watch = new ResizeObserver(() => { if (!anchor.isConnected) finish(false); });
     watch.observe(anchor);
   }
+  // Counted once its place took it: a tip whose place went away meanwhile still teaches the next time.
+  if (!node.parentNode) {
+    finish(false);
+    return;
+  }
+  const now = Date.now();
+  void update(state => {
+    state.displays[rule.id] = (state.displays[rule.id] ?? 0) + 1;
+    state.lastShown[surface] = now;
+  }).catch(() => {});
   return node;
 }
 

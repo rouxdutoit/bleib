@@ -1343,7 +1343,24 @@ test('tip events are serialized into the local store and Reset tips clears them'
   assert.deepEqual(saved.events, { 'manual-add': 2, 'visit-review': 1 });
   assert.deepEqual(saved.firstAt, { 'manual-add': 5, 'visit-review': 7 }, 'the first time of each event is kept');
   await resetTips();
-  assert.deepEqual(saved, emptyTipState());
+  assert.deepEqual(saved, { ...emptyTipState(), generation: 1 }, 'Reset tips starts a new generation');
+});
+
+test('tip records from two tabs merge without losing either, and Reset tips wins over older ones', async () => {
+  const { mergeTipStates, emptyTipState } = await bundle('ui/tips');
+  const chat = { ...emptyTipState(), events: { 'chat-added': 1, 'chat-visit': 3 }, firstAt: { 'chat-added': 20, 'chat-visit': 5 },
+    displays: { 'first-added': 1 }, closed: ['first-card'], lastShown: { chat: 20 } };
+  const owner = { ...emptyTipState(), events: { 'visit-review': 4, 'chat-visit': 2 }, firstAt: { 'visit-review': 9, 'chat-visit': 4 },
+    displays: { 'first-visit-review': 1 }, closed: ['answers'], lastShown: { review: 9 } };
+  const merged = mergeTipStates(chat, owner);
+  assert.deepEqual(merged.events, { 'chat-added': 1, 'chat-visit': 3, 'visit-review': 4 });
+  assert.deepEqual(merged.firstAt, { 'chat-added': 20, 'chat-visit': 4, 'visit-review': 9 });
+  assert.deepEqual(merged.displays, { 'first-added': 1, 'first-visit-review': 1 });
+  assert.deepEqual(merged.closed.sort(), ['answers', 'first-card']);
+  assert.deepEqual(merged.lastShown, { chat: 20, review: 9 });
+  assert.deepEqual(mergeTipStates(merged, chat), merged, 'merging again changes nothing');
+  const reset = { ...emptyTipState(), generation: 1 };
+  assert.deepEqual(mergeTipStates(merged, reset), reset, 'a reset in one tab is not undone by another tab’s older record');
 });
 
 test('the import checklist keeps its progress in storage until it is finished or dismissed', async () => {

@@ -375,10 +375,11 @@ export async function chatMoments({ color, locale, output, found }) {
       if (site === 'gemini') {
         // From the third chat visit, the first focused empty composer of a later day teaches Use from bleib once: a
         // popover tip beside the key, in its own layer, that keeps the key and leaves when the key does (loop-1 P0-1).
+        // Moving the clock back is a new generation of the record, so no open tab merges its later times back in.
         await owner.evaluate(async () => {
           const { bleibTipsV1: tips } = await chrome.storage.local.get('bleibTipsV1');
           for (const key of Object.keys(tips.lastShown)) tips.lastShown[key] -= 2 * 864e5;
-          await chrome.storage.local.set({ bleibTipsV1: tips });
+          await chrome.storage.local.set({ bleibTipsV1: { ...tips, generation: (tips.generation ?? 0) + 1 } });
         });
         await chat.reload();
         await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
