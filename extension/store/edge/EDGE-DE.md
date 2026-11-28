@@ -22,7 +22,7 @@ Verschlüsselt auf deinem Gerät. Dein bleib, die Prüfung vor dem Abschicken un
 
 Du kannst auch ein KI-Programm auf deinem Computer verbinden, etwa eins zum Coden, und entscheidest, was es bekommt, auch die Arbeitsregeln, die du freigibst.
 
-Funktioniert in der EU. Ohne Konto, ohne Tracking. Für Microsoft Edge ab Version 116 auf dem Computer. bleib gibt es auch für Firefox.
+Funktioniert in der EU. Ohne Konto, ohne Tracking. Für Microsoft Edge ab Version 116 auf dem Computer. Eine Version für Firefox kommt.
 
 Kostenlos und quelloffen. Die Website, das Wallet und die Dokumentation liegen auf GitHub, der Code der Erweiterung kommt mit ihrer ersten öffentlichen Version dazu.
 

@@ -1740,3 +1740,13 @@ test('A sheet or step titled from a command is sentence-style; names, the brand 
   assert.equal(sentenceCase('en', 'Switch Off Memory in ChatGPT'), 'Switch off Memory in ChatGPT');
   assert.equal(sentenceCase('de', 'Erinnerung bearbeiten'), 'Erinnerung bearbeiten');
 });
+
+// Promise audit X03: no store listing says bleib is on Firefox Add-ons before that listing is live.
+test('store listings never claim a Firefox version that is not out yet', async () => {
+  for (const path of ['store/edge/EDGE-EN.md', 'store/edge/EDGE-DE.md', 'store/CHROME-EN.md', 'store/CHROME-DE.md']) {
+    const text = await readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(text, /available (?:for|on) Firefox|gibt es auch für Firefox|für Firefox verfügbar|addons\.mozilla\.org/iu, path);
+  }
+  assert.match(await readFile(new URL('../store/edge/EDGE-EN.md', import.meta.url), 'utf8'), /A Firefox version is coming\./u);
+  assert.match(await readFile(new URL('../store/edge/EDGE-DE.md', import.meta.url), 'utf8'), /Eine Version für Firefox kommt\./u);
+});
