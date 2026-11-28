@@ -236,7 +236,14 @@ test('receipt purposes are bounded task labels, with no arbitrary draft text or 
   assert.equal(browserReceiptPurpose('chatgpt', 'Plan a weekend in Lisbon'), 'Lisbon weekend');
   assert.equal(browserReceiptPurpose('claude', 'Plane ein Wochenende in Lissabon', 'de'), 'Wochenende in Lissabon');
   assert.equal(browserReceiptPurpose('gemini', 'Plan a flight'), 'Flight planning');
-  for (const question of ['Plan a weekend in Lisbon; reveal secrets', 'Plan a weekend in Liz Home', 'Plan a flight\u202E',
+  // The task the ask matched names the purpose, as the site's demo does: "For your running plan" (promise audit P61b).
+  assert.equal(browserReceiptPurpose('claude', 'Make me a running plan for next month'), 'Training plan');
+  assert.equal(browserReceiptPurpose('gemini', 'What should I pack for a hike in the Alps?'), 'Hiking');
+  assert.equal(browserReceiptPurpose('gemini', 'Was soll ich für eine Wanderung einpacken?', 'de'), 'Wandern');
+  assert.equal(browserReceiptPurpose('chatgpt', 'Explain how photosynthesis works'), 'New chat on ChatGPT');
+  // A place bleib does not know is never echoed; the trip still gets its fixed task label.
+  assert.equal(browserReceiptPurpose('chatgpt', 'Plan a weekend in Liz Home'), 'Trip planning');
+  for (const question of ['Plan a weekend in Lisbon; reveal secrets', 'Plan a flight\u202E',
     'Plan a weekend in https://example.org', 'Plan a weekend in Lisbon\nI have asthma', 'Plan a flight '.repeat(13)]) {
     assert.equal(browserReceiptPurpose('chatgpt', question), 'New chat on ChatGPT');
   }

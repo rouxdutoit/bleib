@@ -489,6 +489,10 @@ export async function chatMoments({ color, locale, output, found }) {
             await clickShadow('.chat-add .share-confirm');
             await delay(800);
             if (/asthma/iu.test(await editor.innerText())) problems.push('Add put the private health note in the draft without asking');
+            // The request in bleib names the task, as the site's demo does: "For your running plan".
+            const task = locale === 'de-DE' ? 'Trainingsplanung' : 'Training plan';
+            const pending = JSON.stringify(await command({ action: 'approvals' }));
+            if (!pending.includes(`"ownerTask":"${task}"`)) problems.push(`the request in bleib does not name ${task}: ${pending.slice(0, 300)}`);
           }
           if (!problems.length) delete found[`${color} ${locale} ${site} health-offer`];
         }
