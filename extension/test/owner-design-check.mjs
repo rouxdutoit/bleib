@@ -23,6 +23,8 @@ async function ownerIssues(surface) {
     probe.style.backgroundColor = 'var(--selection-fill)';
     probe.style.width = 'var(--form-width)';
     const selection = getComputedStyle(probe).backgroundColor;
+    probe.style.backgroundColor = 'var(--fill)';
+    const inactiveSelection = getComputedStyle(probe).backgroundColor;
     const formLimit = parseFloat(getComputedStyle(probe).width);
     probe.style.width = 'var(--toolbar-height)';
     const toolbarHeight = parseFloat(getComputedStyle(probe).width);
@@ -70,7 +72,9 @@ async function ownerIssues(surface) {
 
     for (const item of find('.owner-nav .nav-item[aria-current="page"]')) {
       const style = getComputedStyle(item);
-      if (style.backgroundColor !== selection || style.boxShadow !== 'none' || style.borderTopWidth !== '0px' ||
+      // While a content list has focus the selection takes the inactive grey, as a macOS source list does.
+      const fill = item.closest('.owner-window')?.querySelector('.split-view .owner-cell:focus') ? inactiveSelection : selection;
+      if (style.backgroundColor !== fill || style.boxShadow !== 'none' || style.borderTopWidth !== '0px' ||
         parseFloat(style.borderTopLeftRadius) === 0) problem(item, 'requires a filled rounded selection without an outline');
       if (item.matches(':focus-visible') === (style.outlineStyle === 'none')) problem(item, 'focus ring must follow keyboard focus');
     }
