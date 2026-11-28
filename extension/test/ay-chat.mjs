@@ -126,7 +126,8 @@ export async function checkAYTells({ context, ai, editor, id, width, output, t }
 export async function checkAYRules({ context, origin, output, locale, byName, t }) {
   const cases = [
     ['gemini', t('Plan a weekend in Lisbon for me.', 'Plane ein Wochenende in Lissabon für mich.'), t(/aisle|vegetarian/iu, /Gangplatz|vegan|vegetarisch/iu)],
-    ['claude', t('Write a cover letter for this job.', 'Schreib ein Anschreiben für diese Stelle.'), t(/Ask each time|Private/i, /Jedes Mal fragen|Privat/i)],
+    // A job and a home city are everyday facts, so a cover letter offers them as they are (journey B P0-4).
+    ['claude', t('Write a cover letter for this job.', 'Schreib ein Anschreiben für diese Stelle.'), t(/product designer[\s\S]*Berlin|Berlin[\s\S]*product designer/iu, /Produktdesigner[\s\S]*Berlin|Berlin[\s\S]*Produktdesigner/iu)],
     ['chatgpt', t('What should I cook tonight?', 'Was soll ich heute Abend kochen?'), t(/spicy|cook for two/i, /scharf|für zwei/i)],
   ];
   for (const [site, question, detail] of cases) for (const color of ['light', 'dark']) {
