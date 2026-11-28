@@ -171,7 +171,10 @@
   --switch-knob: var(--switch-thumb);
   --switch-pad: 2px;
   --switch-travel: calc(var(--switch-width) - var(--switch-thumb) - 2 * var(--switch-pad));
-  --switch-checked-fill: var(--ok);
+  /* macOS switches take the accent colour: bleib yellow with the knob in black ink, as a card's text is, so the on state
+     reads at 3:1 against the yellow and the cell (loop 2 P2-8). */
+  --switch-checked-fill: var(--bleib);
+  --switch-checked-knob: var(--brand-ink);
   --switch-edge: rgb(0 0 0 / .12);
   --switch-knob-color: #fff;
   --switch-shadow: 0 3px 8px rgb(0 0 0 / .15), 0 1px 1px rgb(0 0 0 / .16);
@@ -678,6 +681,7 @@ html:has(> body.popup) { overflow: hidden; }
   --button-plain-hover: var(--notice-control); --button-secondary-hover: color-mix(in srgb, var(--notice-control), var(--notice-ink) var(--hover-ink-mix));
   --button-primary-hover: color-mix(in srgb, var(--notice-ink) var(--button-primary-mix), var(--button-primary-lift));
   --focus: var(--notice-ink); --selection-fill: var(--notice-ink); --selection-ink: var(--tell-fill);
+  --switch-checked-fill: var(--notice-ink); --switch-checked-knob: var(--tell-fill);
   background: var(--tell-fill); color: var(--notice-ink);
 }
 /* A menu opened from a yellow card is the window's menu, as every other menu: its own ink, highlight and ring. */
@@ -1025,12 +1029,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   border-radius: var(--radius-round);
   background: var(--switch-knob-color);
   box-shadow: var(--switch-shadow);
-  transition: transform var(--switch-time) var(--ease), scale var(--chat-sheet-motion) var(--spring);
+  transition: transform var(--switch-time) var(--ease), background-color var(--switch-time) var(--ease), scale var(--chat-sheet-motion) var(--spring);
 }
 /* With Increase Contrast the off track's edge takes the row's border colour, so the off state reads at 3:1 (P2-17). */
 @media (prefers-contrast: more) { .switch-track { box-shadow: inset 0 0 0 var(--rule) var(--owner-border); } }
 .switch-control input:checked + .switch-track { background: var(--switch-checked-fill); }
-.switch-control input:checked + .switch-track::after { transform: translateX(var(--switch-travel)); }
+.switch-control input:checked + .switch-track::after { transform: translateX(var(--switch-travel)); background: var(--switch-checked-knob); }
 .switch-control input:is(:active, [data-state=pressed]) + .switch-track::after { scale: var(--switch-pressed-scale); }
 .switch-control input:is(:focus-visible, [data-state=focus]) + .switch-track {
   outline: var(--focus-ring-width) solid var(--focus);

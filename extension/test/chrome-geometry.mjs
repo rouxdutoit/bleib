@@ -367,13 +367,33 @@ async function activityReceipt(page, chat, cdp, say, color, base) {
 }
 
 // Every switch in the bleib window confirms itself, as in System Settings: flipping it moves no other row (±0.5 px),
-// adds or removes nothing and changes no description. Each switch is put back as it was.
+// adds or removes nothing and changes no description. On is bleib yellow with a black knob that keeps 3:1 (loop 2
+// P2-8). Each switch is put back as it was.
 function switchSnapshot(scope) {
   const root = document.querySelector(scope);
   const nodes = [...root.querySelectorAll('.grouped-list, .group-rows > *, .owner-cell, .group-footer, .group-heading, .status, .alert, p, h2, h3')]
     .filter(node => node.checkVisibility());
   return { boxes: nodes.map(node => { const box = node.getBoundingClientRect(); return [box.x, box.y, box.width, box.height]; }),
     names: nodes.map(node => (node.className || node.tagName).toString().slice(0, 24)), text: root.innerText };
+}
+
+function switchInk(input) {
+  const channels = value => (value.match(/[\d.]+/gu) ?? []).slice(0, 3).map(part => Number(part) / 255);
+  const luminance = value => channels(value).map(part => part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, part, index) => sum + part * [0.2126, 0.7152, 0.0722][index], 0);
+  const contrast = (a, b) => { const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (high + 0.05) / (low + 0.05); };
+  const track = input.nextElementSibling;
+  let cell = track;
+  while (cell && ['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(cell).backgroundColor)) cell = cell.parentElement;
+  const probe = document.createElement('span');
+  probe.style.color = 'var(--bleib)';
+  track.append(probe);
+  const accent = getComputedStyle(probe).color;
+  probe.remove();
+  const fill = getComputedStyle(track).backgroundColor;
+  const knob = getComputedStyle(track, '::after').backgroundColor;
+  const surface = getComputedStyle(cell ?? document.body).backgroundColor;
+  return { fill, accent, knobOnFill: contrast(knob, fill), state: Math.max(contrast(fill, surface), contrast(knob, surface)) };
 }
 
 async function switchesIn(page, scope, where, key) {
@@ -394,6 +414,12 @@ async function switchesIn(page, scope, where, key) {
     };
     const was = await target.isChecked();
     flipped++;
+    const ink = async () => {
+      const value = await target.evaluate(switchInk);
+      if (value.fill !== value.accent || value.knobOnFill < 3 || value.state < 3)
+        problems.push(`${where} “${name}” on is not bleib yellow with a 3:1 knob: ${JSON.stringify(value)}`);
+    };
+    if (was) await ink();
     const before = await page.evaluate(switchSnapshot, scope);
     await flip();
     const after = await page.evaluate(switchSnapshot, scope);
@@ -411,6 +437,7 @@ async function switchesIn(page, scope, where, key) {
       await page.locator('dialog[open]').waitFor({ state: 'detached' });
     }
     const checked = await target.isChecked();
+    if (checked && !was) await ink();
     if (checked !== was) await flip();
     if (await target.isChecked() !== was) problems.push(`${where} “${name}” did not go back to ${was ? 'on' : 'off'}`);
   }

@@ -153,7 +153,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--switch-knob` | `var(--switch-thumb)` |
 | `--switch-pad` | `2px` |
 | `--switch-travel` | `calc(var(--switch-width) - var(--switch-thumb) - 2 * var(--switch-pad))` |
-| `--switch-checked-fill` | `var(--ok)` |
+| `--switch-checked-fill` | `var(--bleib)`, `var(--notice-ink)` |
+| `--switch-checked-knob` | `var(--brand-ink)` |
 | `--switch-edge` | `rgb(0 0 0 / .12)`, `rgb(255 255 255 / .16)` |
 | `--switch-knob-color` | `#fff` |
 | `--switch-shadow` | `0 3px 8px rgb(0 0 0 / .15), 0 1px 1px rgb(0 0 0 / .16)` |

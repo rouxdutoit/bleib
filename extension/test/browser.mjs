@@ -1345,8 +1345,9 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await browserSwitch.check();
   for (const color of ['light', 'dark']) {
     await sized(options, 360, color);
-    assert.equal(await browserSwitch.evaluate(node => getComputedStyle(node.nextElementSibling).backgroundColor),
-      color === 'light' ? 'rgb(52, 199, 89)' : 'rgb(48, 209, 88)');
+    // Loop 2 P2-8: on is bleib yellow with a black knob in both appearances (macOS's accent switch), never iOS green.
+    assert.deepEqual(await browserSwitch.evaluate(node => [getComputedStyle(node.nextElementSibling).backgroundColor,
+      getComputedStyle(node.nextElementSibling, '::after').backgroundColor]), ['rgb(246, 231, 154)', 'rgb(10, 10, 10)']);
   }
   await aiRow.press('Enter');
   const aiDetails = page.getByRole('dialog', { name: 'Claude' });
