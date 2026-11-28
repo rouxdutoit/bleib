@@ -90,7 +90,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     const sorting: [Sort, string][] = [['recent', t('Recently Added', 'Zuletzt hinzugefügt')],
       ['name', t('Name', 'Name')], ['category', copy.kind]];
     // Private is one place, the sidebar's scope (the category pop-up when narrow), so View does not repeat it.
-    const viewing: [Filter, string][] = [['all', t('All', 'Alle')], ['always', t('Always Add', 'Immer hinzufügen')]];
+    const viewing: [Filter, string][] = [['all', t('All', 'Alle')], ['always', t('Always Added', 'Immer hinzugefügt')]];
     const menu = menuButton(t('View', 'Ansicht'), [
       { heading: t('Sort by', 'Sortieren nach') },
       ...sorting.map(([value, label]) => ({ label, checked: sort === value, run: () => { sort = value; rerender(true); } })),
