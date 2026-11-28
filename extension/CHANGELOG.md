@@ -1,5 +1,13 @@
 # bleib extension changelog
 
+## 0.9.6 · 28 November 2026
+
+bleib saves what you say only once you send it, and an AI counts as having seen a detail only once your message goes. Details go into your message as your own sentences, the receipt names exactly what was shared, and pills use short labels such as "Berlin" or "Gangplatz". Everyday memories such as tea, train travel or short answers are no longer Private, and asks speak up for trips, routes, cooking and cover letters in English and German. Always add now adds only where a chat needs that detail, and you can switch it off on the memory or for a whole category.
+
+Tips appear beside what they teach, one at a time, each once, folded into the card they explain. Unlock from a chat opens a small window and brings you straight back. One passkey prompt creates your bleib where your passkey provider supports it.
+
+A backup and recovery kit now restore everything in a new browser profile, and "Backup verified" means the backup restores. Settings restores from a backup in the window. The before-you-send check also spots card numbers and AWS keys. Export Readable Copy includes your receipts. Chat Access has one switch per AI, alerts share one layout, rule packs say who made them and can be removed, and approving a private share takes you back to the chat with the detail added.
+
 ## 0.9.5 · 28 November 2026
 
 Use from bleib lists your memories at an empty message box, and one click adds the one you choose. Always add now really adds: after you choose it, those everyday details go in by themselves for that AI. Everyday memories such as your job, your city or a hobby are no longer Private by default; health, money, family, contact and identity details still ask every time.

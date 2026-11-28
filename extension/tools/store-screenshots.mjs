@@ -288,25 +288,28 @@ async function typeLocalized(context, page, editor, text) {
 async function savedMoment(context, t, capture) {
   const { page, controls, editor } = await openChat(context, 'saved', t);
   try {
+    // bleib saves what the person said once the message is sent (loop 1 P1-7), so the scene sends one line and the
+    // tell names only what that line said.
     const title = t('Saved. It’s yours now.', 'Gespeichert. Jetzt gehört es dir.');
-    const statements = [
-      t('I prefer cold tea', 'Ich mag eiskalten Tee'),
-      t('I like green tea', 'Ich mag grünen Tee'),
-      t('I like coffee', 'Ich mag Kaffee'),
-    ];
+    const statement = t('I like green tea in the morning.', 'Ich trinke morgens gern grünen Tee.');
     const pills = `${tells} .pill-remove`;
-    for (const [index, statement] of statements.entries()) {
-      await editor.press('ControlOrMeta+a');
-      await editor.press('Backspace');
-      await typeLocalized(context, page, editor, statement);
-      await controls.wait(`${tells} h2`, title);
-      await until(async () => (await controls.locate(pills)).length === index + 1, `saved pill ${index + 1}`);
-    }
+    await editor.press('ControlOrMeta+a');
+    await editor.press('Backspace');
+    await typeLocalized(context, page, editor, statement);
+    await page.locator('#provider-send').click();
+    await page.evaluate(text => {
+      const line = document.createElement('p');
+      line.className = 'user-message';
+      line.textContent = text;
+      document.querySelector('.history').append(line);
+    }, statement);
+    await controls.wait(`${tells} h2`, title);
+    await until(async () => (await controls.locate(pills)).length === 1, 'one saved pill');
+    assert.equal((await editor.innerText()).trim(), '');
     const tell = await controls.wait(tells);
     assert.ok(Math.abs(viewport.width - tell.right - tell.left) < 1 && tell.top <= 12.5, JSON.stringify(tell));
-    assert.ok(tell.bottom < (await page.locator('.user-message').boundingBox()).y);
+    assert.ok(tell.bottom < (await page.locator('.user-message').first().boundingBox()).y);
     await controls.hover(tells);
-    assert.equal((await controls.locate(pills)).length, 3);
     await capture(page, 3, 'ChatGPT');
   } finally {
     await page.close();
