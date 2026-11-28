@@ -19,7 +19,7 @@ npm --prefix extension run package
 npm --prefix extension run test:package
 ```
 
-The unsigned AMO upload is `extension/dist/store/bleib-0.9.6-firefox-amo.xpi`. `npm run package` uses the pinned lockfiles, bundles the checked-in source and writes archive members in sorted order with fixed file metadata. `web-ext lint` runs against the exact Firefox build in `extension/dist/firefox`. The build after dependency installation is offline and uses no browser, credentials or model download. Regenerate the source ZIP from the exact candidate commit using `extension/tools/amo-source.sh` at the repository root. Every archive, including the source ZIP, carries `THIRD-PARTY-NOTICES.txt` with the licence of each bundled package, font, icon set and the Granite model credit. `npm run test:package` fails if a notice is missing or the checked-in copy is stale.
+The unsigned AMO upload is `extension/dist/store/bleib-0.9.7-firefox-amo.xpi`. `npm run package` uses the pinned lockfiles, bundles the checked-in source and writes archive members in sorted order with fixed file metadata. `web-ext lint` runs against the exact Firefox build in `extension/dist/firefox`. The build after dependency installation is offline and uses no browser, credentials or model download. Regenerate the source ZIP from the exact candidate commit using `extension/tools/amo-source.sh` at the repository root. Every archive, including the source ZIP, carries `THIRD-PARTY-NOTICES.txt` with the licence of each bundled package, font, icon set and the Granite model credit. `npm run test:package` fails if a notice is missing or the checked-in copy is stale.
 
 ## Data collection and transmission
 
