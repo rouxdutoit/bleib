@@ -3,6 +3,9 @@ import type { MemoryCategory, SharingChoice } from '../../wallet/src/memory-assi
 
 export const words = (language: 'en' | 'de', en: string, de: string) => language === 'de' ? de : en;
 export type MemoryIndex = Entry & { privateEntry: boolean; lastUsed?: string; automaticFor?: string[] };
+// A sharing choice as its pop-up button says it (macOS title case), on the memory and in Sharing Defaults.
+export const sharingLabel = (language: 'en' | 'de', choice: SharingChoice) =>
+  choice === 'always' ? words(language, 'Always Add', 'Immer hinzufügen') : words(language, 'Ask Each Time', 'Jedes Mal fragen');
 export type SharingRow = { id: string; name: string; allowed: boolean; choice: SharingChoice; override?: SharingChoice };
 export type MemoryDetail = Entry & {
   body: string; created: string; origin?: string; source?: string;

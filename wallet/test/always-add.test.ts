@@ -120,3 +120,58 @@ it('records the details still in a sent message as a strict, ordered subset', ()
   expect(validKept([1], 2)).toBe(true);
   for (const kept of [[], [0, 1], [1, 0], [0, 0], [2], [-1], [0.5]]) expect(validKept(kept, 2)).toBe(false);
 });
+
+// Promise audit P61: Always Add adds a memory by itself only to a draft whose task needs its category, only in the
+// account and workspace that chose it, and the receipt names that task. The picker here scores the seat high for every
+// draft, so a request without that task still only offers it.
+async function alwaysAdded(credential: string) {
+  await addOnce(credential);
+  await addOnce(credential);
+  const third = await suggest(credential);
+  await expect(wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: third.ticket, include: [0], mode: 'introduce' }))
+    .resolves.toMatchObject({ state: 'released' });
+}
+
+async function quiet(credential: string, request: string) {
+  return wallet.quietBrowser({ action: 'quiet', credential, site: 'claude', request, language: 'en' });
+}
+
+it('adds by itself only where the task needs the category, in this account, naming the task', async () => {
+  const credential = await session(account);
+  await alwaysAdded(credential);
+  for (const request of ['Explain how photosynthesis works', 'Write a haiku about autumn', 'Make me a running plan for next month']) {
+    const shown = await quiet(credential, request);
+    expect(shown.state === 'suggested' ? shown.automaticIndices : [], request).toEqual([]);
+  }
+  const travel = await suggest(credential);
+  expect(travel.automaticIndices).toEqual([0]);
+  await expect(wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: travel.ticket, include: [0], mode: 'automatic' }))
+    .resolves.toMatchObject({ state: 'released' });
+  const [receipt] = await wallet.receipts(undefined, () => true);
+  expect(receipt).toMatchObject({ browser_share_mode: 'automatic' });
+  expect(receipt!.purpose).toMatch(/^Trip planning → /u);
+  expect((await suggest(await session(otherWorkspace))).automaticIndices).toEqual([]);
+});
+
+// Promise audit X04: the memory shows Always Add while bleib adds it, and switching it off on the memory or for its
+// category holds from the next draft.
+it('switches Always Add off on the memory and for its category', async () => {
+  const credential = await session(account);
+  await alwaysAdded(credential);
+  const [seat] = await wallet.entries();
+  const choice = async () => (await wallet.memoryDetail(seat!.id, () => true)).choices.find(item => item.override !== undefined || item.choice === 'always');
+  const ai = (await choice())!;
+  expect(ai).toMatchObject({ choice: 'always', allowed: true });
+  await wallet.memorySharing(seat!.id, seat!.version, ai.id, 'ask', () => true);
+  expect((await wallet.memoryDetail(seat!.id, () => true)).choices.find(item => item.id === ai.id)).toMatchObject({ choice: 'ask' });
+  expect((await suggest(credential)).automaticIndices).toEqual([]);
+  await wallet.memorySharing(seat!.id, seat!.version, ai.id, 'always', () => true);
+  expect((await suggest(credential)).automaticIndices).toEqual([0]);
+  expect(await wallet.sharingDefaults(() => true)).toContainEqual(expect.objectContaining({ id: ai.id, kind: 'travel', active: 'always', allowed: true }));
+  await wallet.sharingDefault(ai.id, 'travel', 'ask', () => true);
+  expect((await suggest(credential)).automaticIndices).toEqual([]);
+  expect((await wallet.memoryDetail(seat!.id, () => true)).choices.find(item => item.id === ai.id)).toMatchObject({ choice: 'ask' });
+  expect(await wallet.sharingDefaults(() => true)).toContainEqual(expect.objectContaining({ id: ai.id, kind: 'travel', active: 'ask' }));
+  await wallet.sharingDefault(ai.id, 'travel', 'always', () => true);
+  expect((await suggest(credential)).automaticIndices).toEqual([0]);
+});

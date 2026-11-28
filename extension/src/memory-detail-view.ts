@@ -9,8 +9,8 @@ import { confirmEditedMemory, showAlert } from './ui/dialog';
 import { menuButton } from './ui/menu';
 import { dialog, kindLabel, kindSymbol, type OwnerView } from './owner-controls';
 import { kindLabels } from './owner-copy';
-import { desktop, ownerCall } from './owner-transport';
-import { formatDate, storedCategory, words, type MemoryDetail } from './memory-library-copy';
+import { ownerCall } from './owner-transport';
+import { formatDate, sharingLabel, storedCategory, words, type MemoryDetail } from './memory-library-copy';
 import { editWorkingRule, removePack, workingRuleDetails } from './working-rule-view';
 
 type Updated = (id?: string) => Promise<void>;
@@ -102,10 +102,6 @@ export function changeSharing(view: OwnerView, entry: MemoryDetail, agent: strin
   });
 }
 
-function sharingLabel(view: OwnerView, choice: SharingChoice) {
-  return choice === 'always' ? words(view.language, 'Always Add', 'Immer hinzufügen') : words(view.language, 'Ask Each Time', 'Jedes Mal fragen');
-}
-
 // Read: who gets this memory, as text. Edit (`choices` given): a pop-up per AI, applied with Done.
 function sharingPanel(view: OwnerView, entry: MemoryDetail, choices?: Choices) {
   const { language } = view;
@@ -123,14 +119,15 @@ function sharingPanel(view: OwnerView, entry: MemoryDetail, choices?: Choices) {
   if (!entry.choices.length && !elsewhere.length) return placeholderGroup(title, words(language, 'Not shared yet', 'Noch nicht geteilt'));
   const others: [HTMLElement, HTMLElement][] = elsewhere.map(name => [textPair(name, sharedDetail(name)), element('span')]);
   return formGroup(title, [...entry.choices.map((ai): [HTMLElement, HTMLElement] => {
-    if (!choices || !FIXTURE_ORIGIN && !desktop) return [textPair(ai.name, sharedDetail(ai.name)), value(sharingLabel(view, choices?.[ai.id] ?? (FIXTURE_ORIGIN || desktop ? ai.choice : 'ask')))];
+    // The value is what bleib really does for this AI account, in every build (promise audit X04).
+    if (!choices) return [textPair(ai.name, sharedDetail(ai.name)), value(sharingLabel(language, ai.choice))];
     const holder = element('div');
     const render = () => {
       const options = (['always', 'ask'] as const).map(choice => ({
-        label: sharingLabel(view, choice), checked: choices[ai.id] === choice, disabled: choice === 'always' && !ai.allowed,
+        label: sharingLabel(language, choice), checked: choices[ai.id] === choice, disabled: choice === 'always' && !ai.allowed,
         run: () => { choices[ai.id] = choice; render(); holder.querySelector('button')?.focus(); },
       }));
-      holder.replaceChildren(menuButton(sharingLabel(view, choices[ai.id]!), options, ai.name + ', ' + sharingLabel(view, choices[ai.id]!), 'popup').root);
+      holder.replaceChildren(menuButton(sharingLabel(language, choices[ai.id]!), options, ai.name + ', ' + sharingLabel(language, choices[ai.id]!), 'popup').root);
     };
     render();
     return [textPair(ai.name, sharedDetail(ai.name)), holder];
@@ -241,9 +238,11 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
           const shared = await ownerCall({ action: 'memory-sharing', id: entry.id, version: entry.version, agent: ai.id, choice: sharing[ai.id]! });
           if (!view.report(shared, feedback)) return false;
         }
-        const result = await editMemory(entry, { ...values, title: sentence.split(/\r?\n/u)[0]!.slice(0, 120), body: sentence,
+        // An edit starts the memory's sharing afresh, so a change of sharing alone never saves the record over it.
+        const recordChanged = sentence !== entry.body.trim() || values.category !== memoryCategory(entry) || sensitive.checked !== entry.privateEntry;
+        const result = !recordChanged ? undefined : await editMemory(entry, { ...values, title: sentence.split(/\r?\n/u)[0]!.slice(0, 120), body: sentence,
           sensitive: sensitive.checked, ownerOnly: sensitive.checked && entry.ownerOnly });
-        if (!view.report(result, feedback)) return false;
+        if (result && !view.report(result, feedback)) return false;
         saved = sentence;
         beforeLeave = undefined;
         return true;
