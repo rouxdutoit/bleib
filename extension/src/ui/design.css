@@ -427,6 +427,16 @@
   }
 }
 
+/* The window's own colours under a second name, resolved per theme here, so a menu opened from a yellow card can take
+   them back (the card re-themes ink, highlight and ring for its own controls only). */
+:root, :host {
+  --window-ink: var(--ink); --window-label: var(--label); --window-label-2: var(--label-2); --window-muted: var(--muted);
+  --window-fill: var(--fill); --window-cell: var(--cell); --window-line: var(--line); --window-hairline: var(--hairline);
+  --window-selection-fill: var(--selection-fill); --window-selection-ink: var(--selection-ink); --window-focus: var(--focus);
+  --window-brand-color: var(--brand-color); --window-btn2: var(--btn2); --window-btn2-ink: var(--btn2-ink);
+  --window-on-card-muted: var(--on-card-muted);
+}
+
 /* Important shadow declarations win over the host document's author rules. */
 :host {
   all: initial !important;
@@ -651,6 +661,15 @@ html:has(> body.popup) { overflow: hidden; }
   --button-primary-hover: color-mix(in srgb, var(--notice-ink) var(--button-primary-mix), var(--button-primary-lift));
   --focus: var(--notice-ink); --selection-fill: var(--notice-ink); --selection-ink: var(--tell-fill);
   background: var(--tell-fill); color: var(--notice-ink);
+}
+/* A menu opened from a yellow card is the window's menu, as every other menu: its own ink, highlight and ring. */
+:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .menu-items {
+  --ink: var(--window-ink); --label: var(--window-label); --label-2: var(--window-label-2); --muted: var(--window-muted);
+  --fill: var(--window-fill); --cell: var(--window-cell); --line: var(--window-line); --hairline: var(--window-hairline);
+  --selection-fill: var(--window-selection-fill); --selection-ink: var(--window-selection-ink); --focus: var(--window-focus);
+  --brand-color: var(--window-brand-color); --btn2: var(--window-btn2); --btn2-ink: var(--window-btn2-ink);
+  --on-card-muted: var(--window-on-card-muted);
+  color: var(--window-ink);
 }
 /* Pills on yellow: white at 85 %, no edge, black text at weight 500, 4 / 10 / 4 / 8, fully round. */
 :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .pill {

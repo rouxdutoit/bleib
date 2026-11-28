@@ -250,6 +250,9 @@ function sheetStates() {
         'Jeder, der diesen Browser nutzt, könnte deine Erinnerungen lesen – so wie ein KI-Unternehmen die Erinnerungen lesen kann, die es für dich speichert. Gesperrt gehören sie nur dir.'),
       cancel: button(text('Keep Locked', 'Gesperrt lassen'), () => requestDialogClose(dialog), true), actions: [keep] };
     });
+    const footer = shell.querySelector('.sheet-actions');
+    const keepLocked = footer?.querySelector('.primary');
+    if (footer && keepLocked) { footer.append(keepLocked); footer.classList.add('alert-stacked'); }
     shell.addEventListener('cancel', () => { outcome.textContent = text('Cancelled.', 'Abgebrochen.'); });
   });
   return [actions(sheet, destructive, keepUnlocked, chat, dirty, moment), outcome,

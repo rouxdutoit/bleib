@@ -59,6 +59,11 @@ export function confirmNever(view: OwnerView) {
       cancel: button(t('Keep Locked', 'Gesperrt lassen'), () => requestDialogClose(dialog), true), actions: [unlocked] };
     });
     shell.classList.add('lock-never');
+    // NSAlert stacks these long labels with the default on top; side by side the default would trail. Keep Locked
+    // keeps focus either way.
+    const footer = shell.querySelector('.sheet-actions');
+    const keepLocked = footer?.querySelector('.primary');
+    if (footer && keepLocked) { footer.append(keepLocked); footer.classList.add('alert-stacked'); }
     shell.addEventListener('close', () => resolve(keep), { once: true });
   });
 }
