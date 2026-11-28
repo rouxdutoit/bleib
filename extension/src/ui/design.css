@@ -614,6 +614,9 @@ html:has(> body.popup) { overflow: hidden; }
 /* The week's line is quiet secondary text under the search. */
 .popup .popup-status { margin: 0; color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 .popup .popup-status:empty { display: none; }
+.popup .popup-status:has(> button) { display: flex; align-items: center; gap: var(--row-gap); }
+.popup .popup-status > span { flex: 1; min-inline-size: 0; }
+.popup .popup-status > button { flex: none; min-block-size: var(--chat-ask-button-height); }
 /* While no AI is allowed, Use bleib with an AI leads as one 44 px row on the group fill. */
 .popup .popup-main > .module-list > .owner-cell.popup-promoted { min-block-size: var(--target-large); background: var(--owner-group); }
 .chevron {
