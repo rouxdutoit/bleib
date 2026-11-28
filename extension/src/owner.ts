@@ -449,7 +449,15 @@ function showVaultChange(returning: boolean) {
   if (!returning && document.hasFocus() && (editing() || !['your', 'review', 'receipts'].includes(current))) return;
   vaultChanged = false;
   categoryCache = undefined;
-  void render();
+  // The redraw keeps the keyboard where it was: the same control, found again by its role and name.
+  const focused = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : undefined;
+  const name = focused?.getAttribute('aria-label') ?? focused?.textContent?.trim();
+  const tag = focused?.tagName;
+  void render().then(() => {
+    if (!focused || !name || focused.isConnected) return;
+    const match = [...app.querySelectorAll<HTMLElement>(tag!)].find(node => (node.getAttribute('aria-label') ?? node.textContent?.trim()) === name);
+    match?.focus({ preventScroll: true });
+  });
 }
 
 async function checkLock() {
@@ -511,7 +519,8 @@ async function start() {
       categoryCache = undefined;
       if (current !== 'your') recountCategories?.();
     });
-    document.addEventListener('close', () => queueMicrotask(() => showVaultChange(false)), true);
+    // After a sheet closes its own handlers choose what to select first; the redraw follows and keeps that choice.
+    document.addEventListener('close', () => { setTimeout(() => showVaultChange(false), 400); }, true);
     // Locked from the key, the toolbar icon's menu or the popup: this window shows the lock screen at once.
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area === 'session' && changes.vaultUnlock?.oldValue && !changes.vaultUnlock.newValue) void checkLock();
