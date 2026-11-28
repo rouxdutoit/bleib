@@ -1841,6 +1841,20 @@ progress { max-inline-size: 100%; accent-color: var(--btn); }
 .owner .import-review-extra > .secondary { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); overflow-wrap: anywhere; }
 .import-review-extra > .checkbox { margin-block-start: var(--space-1); }
 [aria-invalid="true"] { outline: var(--rule) solid var(--danger); }
+/* The review's unread lines: a count with Show Lines, then each line as an unticked row whose text can be fixed in place. */
+.import-review-tally { display: grid; }
+.owner .import-review-tally > p.secondary { margin: 0; }
+.import-unread-notice { display: flex; align-items: center; gap: var(--action-gap); min-block-size: var(--control-height); }
+.owner .import-unread-notice > p { flex: 1; min-inline-size: 0; margin: 0; }
+/* Show Lines stays inside the scrolling body, so it never adds a sideways scroll. */
+.owner .import-unread-notice > .quiet-action { margin-inline: 0; }
+.owner .import-unread-copy { display: flex; align-items: center; gap: var(--action-gap); min-block-size: var(--row-height-single); }
+.import-unread-copy > input[type=checkbox] { inline-size: var(--checkbox-glyph); block-size: var(--checkbox-glyph); margin: 0; flex: none; accent-color: var(--bleib); }
+textarea.import-unread-text {
+  flex: 1; min-inline-size: 0; min-block-size: 0; inline-size: auto; margin: 0; padding: 0; border: 0; border-radius: var(--rule);
+  background: transparent; color: var(--label); resize: none; field-sizing: content; overflow-wrap: anywhere;
+  font: var(--type-subhead); letter-spacing: var(--track-subhead);
+}
 .gallery-title { grid-column: 1 / -1; }
 /* A list column specimen at Your bleib's list width, on the list's own surface. */
 .gallery-column { inline-size: min(100%, var(--memory-list-width)); background: var(--cell); border-radius: var(--radius-group); overflow: hidden; }

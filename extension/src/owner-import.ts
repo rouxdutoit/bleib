@@ -81,7 +81,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
             const footer = shell.querySelector('.sheet-actions');
             const cancel = footer?.firstElementChild;
             await showGuidedReview(view, finish, providers[parsed.site].name, parsed.facts.map(item => item.content), {
-              groups: parsed.facts.map(item => item.group),
+              groups: parsed.facts.map(item => item.group), unread: parsed.unread,
               primary: control => footer?.replaceChildren(...(cancel ? [cancel] : []), control),
               saved() {
                 finished();

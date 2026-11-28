@@ -217,14 +217,14 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       primary = control;
     }
     async function review(text: string) {
-      const { facts } = parseProviderReply(text, view.language);
+      const { facts, unread } = parseProviderReply(text, view.language);
       if (!facts.length) throw new Error('Empty reply');
       unsavedReview = true;
       reply.value = '';
       input.hidden = manual.hidden = true;
       output.textContent = '';
       await showGuidedReview(view, choices, providers[site].name, facts.map(item => item.content), {
-        groups: facts.map(item => item.group), primary: changePrimary,
+        groups: facts.map(item => item.group), unread, primary: changePrimary,
         // One step saves and goes on to switching that AI's Memory off (journey A target: Save and Switch Off merged).
         saveLabel: t(`Save and Switch Off Memory in ${name}`, 'Speichern und Memory ausschalten'),
         skipped() {

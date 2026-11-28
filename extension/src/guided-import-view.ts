@@ -1,11 +1,12 @@
 import { recordImported } from './tip-catalog';
+import { importFact, importItemsLimit } from '../../wallet/src/provider-reply';
 import { memoryCategory } from '../../wallet/src/memory-assistance';
 import type { ImportGroup } from '../../wallet/src/provider-reply';
 import type { Kind } from '../../wallet/src/domain';
 import type { GuidedSource, GuidedSelection, ImportSummary } from '../../wallet/src/provider-import';
 import { doneAction, kindPill, type OwnerView } from './owner-controls';
 import { ownerCall } from './owner-transport';
-import { actions, element } from './ui/elements';
+import { actions, element, quietButton } from './ui/elements';
 import { listRows, notification, rowContent, rowList } from './ui/layout';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { alert, field, input, symbolPill } from './ui/forms';
@@ -14,6 +15,8 @@ type ReviewRow = { index: number; content: string; kind: Kind; sensitive: boolea
 type Plan = { revision: string; rows: ReviewRow[] };
 type Saved = ImportSummary & { canUndo: boolean };
 type Options = { compact?: boolean; groups?: ImportGroup[]; saveLabel?: string; private?: number[]; primary?: (control: HTMLButtonElement) => void; saved(summary: Saved, contents: string[]): void; undone?: () => void;
+  // Lines of the answer bleib couldn't read: counted, and listed unticked behind Show Lines so the person can fix and add them.
+  unread?: string[];
   // With nothing ticked the trailing button reads Done and finishes the step instead of sitting disabled.
   skipped?: () => void };
 
@@ -31,9 +34,24 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   // The default names what it saves and follows the ticks (Photos' Import 3 Selected); nothing ticked reads Save.
   const saveText = (count: number) => options.saveLabel ?? (!count ? t('Save', 'Speichern') : count === 1
     ? t('Save 1 Memory', '1 Erinnerung speichern') : t(`Save ${count} Memories`, `${count} Erinnerungen speichern`));
+  const unread = unreadLines(view, options.unread ?? [], facts.length, () => choose());
+  let saving = { facts, selection: [] as GuidedSelection[] };
   const summary = doneAction(view, saveText(0), view.copy.saved, async () => {
-    if (!selection.size) { options.skipped?.(); return { state: 'cancelled' }; }
-    const result = await ownerCall({ action: 'guided-import-save', provider, facts, private: options.private, revision, selection: [...selection.values()] });
+    const extra = unread.added();
+    if (!selection.size && !extra.length) { options.skipped?.(); return { state: 'cancelled' }; }
+    saving = { facts, selection: [...selection.values()] };
+    let current = revision;
+    if (extra.length) {
+      // A line the person fixed joins the answer; the plan is checked again so the save stays one reviewed transaction.
+      const joined = [...facts, ...extra];
+      const plan = await ownerCall({ action: 'guided-import-preview', facts: joined, private: options.private });
+      if (!view.report(plan, output)) return { state: 'cancelled' };
+      const planned = new Set((plan.value as Plan).rows.map(row => row.index));
+      saving = { facts: joined, selection: [...saving.selection, ...extra.map((_, index) => ({ index: facts.length + index }))]
+        .filter(item => planned.has(item.index)) };
+      current = (plan.value as Plan).revision;
+    }
+    const result = await ownerCall({ action: 'guided-import-save', provider, facts: saving.facts, private: options.private, revision: current, selection: saving.selection });
     if (result.state !== 'review_changed') return result;
     await showGuidedReview(view, root, provider, facts, options);
     const refreshed = root.querySelector('[role=alert]');
@@ -48,7 +66,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     const left = rows.length - count;
     const text = provider === 'bleib' ? t(`Saved ${count} ${count === 1 ? 'memory' : 'memories'}.`, `${count} ${count === 1 ? 'Erinnerung' : 'Erinnerungen'} gespeichert.`) :
       view.copy.importWelcome(count, provider);
-    const contents = [...selection.keys()].map(index => facts[index]!);
+    const contents = saving.selection.map(item => saving.facts[item.index]!);
     const details = [];
     if (value.canUndo) {
       const imported = symbolPill(t(count === 1 ? '1 memory' : `${count} memories`, count === 1 ? '1 Erinnerung' : `${count} Erinnerungen`));
@@ -67,18 +85,21 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     saved.append(notification(text, ...details));
     options.saved(value, contents);
   });
-  if (!rows.length) {
+  if (!rows.length && !unread.count) {
     root.append(element('p', t('These memories are already in your bleib.', 'Diese Erinnerungen sind schon in deinem bleib.')));
     options.saved({ id: '', found: facts.length, kept: 0, sensitive: 0, merged: facts.length, canUndo: false }, []);
     return;
   }
   const saveLabel = summary.querySelector('.action-label');
   const count = element('p', '', 'secondary');
-  const choose = () => {
-    count.textContent = t(`${rows.length} found · ${selection.size} kept`, `${rows.length} gefunden · ${selection.size} behalten`);
-    if (saveLabel) saveLabel.textContent = selection.size || !options.skipped ? saveText(selection.size) : t('Done', 'Fertig');
-    if (!options.skipped) summary.disabled = !selection.size;
-  };
+  function choose() {
+    const kept = selection.size + unread.added().length;
+    const found = unread.count ? t(`${rows.length} of ${rows.length + unread.count} found`, `${rows.length} von ${rows.length + unread.count} gefunden`)
+      : t(`${rows.length} found`, `${rows.length} gefunden`);
+    count.textContent = `${found} · ${t(`${kept} kept`, `${kept} behalten`)}`;
+    if (saveLabel) saveLabel.textContent = kept || !options.skipped ? saveText(kept) : t('Done', 'Fertig');
+    if (!options.skipped) summary.disabled = !kept;
+  }
   const groups = new Map<ImportGroup, HTMLElement>();
   const sections = new Map<ImportGroup, HTMLElement>();
   const labels = {
@@ -137,8 +158,11 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     const section = sections.get(group);
     if (section) list.append(section);
   }
+  if (unread.section) list.append(unread.section);
   choose();
-  if (!options.compact) list.prepend(count);
+  const tally = element('div', '', 'import-review-tally');
+  tally.append(count, ...(unread.notice ? [unread.notice] : []));
+  if (!options.compact) list.prepend(tally);
   root.append(list, ...(!options.primary ? [actions(summary)] : []), saved);
   options.primary?.(summary);
 }
@@ -147,4 +171,87 @@ function secondaryLine(text: string) {
   const line = element('p', text, 'secondary');
   line.dir = 'auto';
   return line;
+}
+
+// Migration Assistant says what it couldn't bring: "bleib couldn't read 3 lines." with Show Lines, which lists them
+// unticked. Each line can be fixed in place; a fixed line ticks itself, and only a line bleib can keep can be ticked.
+function unreadLines(view: OwnerView, lines: string[], factCount: number, changed: () => void) {
+  const t = (en: string, de: string) => view.language === 'de' ? de : en;
+  const rows: { check: HTMLInputElement; text: HTMLTextAreaElement }[] = [];
+  const added = () => rows.flatMap(row => row.check.checked ? [importFact(row.text.value)!] : []);
+  if (!lines.length) return { count: 0, added, notice: undefined, section: undefined };
+  const one = lines.length === 1;
+  const group = listRows();
+  group.classList.add('text-rows', 'import-unread-rows');
+  const section = rowList(t('Lines bleib couldn’t read', 'Zeilen, die bleib nicht lesen konnte'), group);
+  section.id = `unread-${crypto.randomUUID()}`;
+  section.hidden = true;
+  const toggle = quietButton(t(one ? 'Show Line' : 'Show Lines', one ? 'Zeile anzeigen' : 'Zeilen anzeigen'), () => {
+    section.hidden = !section.hidden;
+    toggle.setAttribute('aria-expanded', String(!section.hidden));
+    toggle.textContent = section.hidden ? t(one ? 'Show Line' : 'Show Lines', one ? 'Zeile anzeigen' : 'Zeilen anzeigen')
+      : t(one ? 'Hide Line' : 'Hide Lines', one ? 'Zeile ausblenden' : 'Zeilen ausblenden');
+  });
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.setAttribute('aria-controls', section.id);
+  const notice = element('div', '', 'import-unread-notice');
+  notice.append(element('p', t(one ? 'bleib couldn’t read 1 line.' : `bleib couldn’t read ${lines.length} lines.`,
+    one ? 'bleib konnte 1 Zeile nicht lesen.' : `bleib konnte ${lines.length} Zeilen nicht lesen.`), 'secondary'), toggle);
+  for (const line of lines) group.append(unreadRow(view, line, rows, () => factCount + added().length < importItemsLimit, changed));
+  return { count: lines.length, added, notice, section };
+}
+
+function unreadRow(view: OwnerView, line: string, rows: { check: HTMLInputElement; text: HTMLTextAreaElement }[], room: () => boolean, changed: () => void) {
+  const t = (en: string, de: string) => view.language === 'de' ? de : en;
+  const item = element('li');
+  const check = input('', 'checkbox');
+  const text = element('textarea', '', 'import-unread-text');
+  text.rows = 1;
+  text.value = line;
+  text.dir = 'auto';
+  text.spellcheck = false;
+  text.setAttribute('aria-label', t('Line bleib couldn’t read', 'Zeile, die bleib nicht lesen konnte'));
+  const name = () => check.setAttribute('aria-label', t(`Add “${text.value.trim()}”`, `„${text.value.trim()}“ hinzufügen`));
+  name();
+  const hint = element('p', '', 'secondary');
+  hint.id = `hint-${crypto.randomUUID()}`;
+  const extra = element('div', '', 'import-review-extra');
+  extra.append(hint);
+  extra.hidden = true;
+  // Why a line can't be added yet, in one sentence, where it happened.
+  const problem = () => {
+    const value = text.value.trim();
+    if (importFact(value)) return room() || check.checked ? '' : t('bleib can add up to 200 memories at once.', 'bleib kann bis zu 200 Erinnerungen auf einmal hinzufügen.');
+    if (/https?:|www\.|javascript:|data:/iu.test(value)) return t('Remove the link to add this line.', 'Entferne den Link, um diese Zeile hinzuzufügen.');
+    if (value.length > 500) return t('Shorten this line to add it.', 'Kürze diese Zeile, um sie hinzuzufügen.');
+    if (value.length < 2) return t('Write what bleib should remember.', 'Schreib, was bleib sich merken soll.');
+    return t('Remove the code to add this line.', 'Entferne den Code, um diese Zeile hinzuzufügen.');
+  };
+  const show = (message: string) => {
+    hint.textContent = message;
+    extra.hidden = !message;
+    if (message) { text.setAttribute('aria-invalid', 'true'); text.setAttribute('aria-describedby', hint.id); }
+    else { text.removeAttribute('aria-invalid'); text.removeAttribute('aria-describedby'); }
+  };
+  check.addEventListener('change', () => {
+    const message = check.checked ? problem() : '';
+    if (message) check.checked = false;
+    show(message);
+    changed();
+  });
+  text.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) event.preventDefault(); });
+  text.addEventListener('input', () => {
+    if (/[\r\n]/u.test(text.value)) text.value = text.value.replace(/[\r\n]+/gu, ' ');
+    name();
+    // Fixing a line is choosing it: it ticks itself once bleib can keep it, and unticks while it can't.
+    const message = problem();
+    check.checked = !message;
+    show(message && extra.hidden ? '' : message);
+    changed();
+  });
+  const keep = element('div', '', 'cell-copy import-unread-copy');
+  keep.append(check, text);
+  item.append(rowContent(element('div', '', 'import-review-row'), null, keep), extra);
+  rows.push({ check, text });
+  return item;
 }
