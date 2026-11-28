@@ -41,6 +41,11 @@ async function measure(page, name, color) {
     // One sheet at a time (HIG Sheets): an alert may sit on a sheet, a sheet never on a sheet (journey C P1-18).
     const sheets = await page.evaluate(() => document.querySelectorAll('dialog[open]:not([role=alertdialog])').length);
     if (sheets > 1) issues.push(`${sheets} sheets are open at once`);
+    // One toolbar item style (macOS 27, loop 1 P2-18): every toolbar button, Back and Lock included, on the same capsule.
+    const toolbar = await page.evaluate(() => [...new Set([...document.querySelectorAll('.owner-toolbar button:not(.pop-up), ' +
+      '.memory-detail-toolbar button, .memory-column-toolbar button:not(.pop-up)')].filter(node => node.checkVisibility() &&
+      !node.matches(':hover, :active, :disabled, .primary') && !node.closest('.menu-items')).map(node => getComputedStyle(node).backgroundColor))]);
+    if (toolbar.length > 1 || toolbar.includes('rgba(0, 0, 0, 0)')) issues.push('toolbar items differ: ' + toolbar.join(', '));
     issues.push(...await page.evaluate(tipIssues), ...await page.evaluate(tellIssues), ...await page.evaluate(sidebarIssues),
       ...await page.evaluate(selectedGlyphIssues));
   }

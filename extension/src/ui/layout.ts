@@ -194,7 +194,10 @@ export function ownerToolbar(title: string, navigation: HTMLElement, back?: { la
     control.replaceChildren(icon);
   }
   compact.append(navigation);
-  bar.append(compact, detailHeading(title, back));
+  const heading = detailHeading(title, back);
+  // Every toolbar item sits on one capsule (macOS 27): Back as well as New, Edit and Lock (loop 1 P2-18).
+  heading.querySelector('.detail-back')?.classList.remove('plain');
+  bar.append(compact, heading);
   return bar;
 }
 

@@ -1587,6 +1587,13 @@ dialog > .card > .sheet-actions { flex: none; }
   background: var(--fill);
   backdrop-filter: none;
 }
+/* A pull-down in a toolbar (View, Import) is a toolbar item: the same capsule as New, Edit, Back and Lock (P2-18). */
+:is(.owner-toolbar, .memory-column-toolbar) .menu-trigger.form-popup:not(.pop-up) { background: var(--btn2); backdrop-filter: var(--button-material); }
+@media (hover: hover) {
+  :is(.owner-toolbar, .memory-column-toolbar) .menu-trigger.form-popup:not(.pop-up, :disabled):is(:hover, [data-state=hover]) {
+    background-color: var(--button-secondary-hover);
+  }
+}
 /* macOS 27 pop-up button: the current value on the quiet fill, no edge, and chevron.up.chevron.down centred on the
    control at the trailing edge, set in so its ink sits as far from that edge as the title from the leading one. */
 .pop-up .button-line { display: inline-flex; align-items: center; }

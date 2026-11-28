@@ -317,9 +317,9 @@ async function render() {
   };
   lockShortcut = lockWallet;
   // Lock is the window toolbar's trailing item, as Passwords and Safari end theirs, with a menu command and the browser
-  // key. The 14 px button glyph, as every toolbar icon button draws it.
+  // key. The 14 px button glyph on the same capsule as every other toolbar item (macOS 27 toolbars, loop 1 P2-18).
   const lock = iconButton(copy.lock, materialSymbol('lock'), lockWallet);
-  lock.classList.add('plain', 'toolbar-lock');
+  lock.classList.add('toolbar-lock');
   showLockKey(lock);
   const nav = element('nav', '', 'owner-nav');
   nav.setAttribute('aria-label', copy.navigation);
