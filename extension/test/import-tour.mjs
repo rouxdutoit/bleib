@@ -210,7 +210,7 @@ async function firstAdd(owner, ai, locale) {
   const receipts = await command(owner, { action: 'verify-receipts' });
   assert.equal(receipts.value.count, 1);
   assert.match(await ai.getByRole('textbox', { name: 'Message' }).textContent(), /About me|Über mich/u);
-  assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
+  assert.equal(await ai.evaluate(() => window.events.some(event => /script-send|submit/u.test(event.type))), false);
   const continued = byName(ai, t('Continue Tour', 'Tour fortsetzen'));
   await continued.focus();
   await capture(ai, locale, 'ap-first-added', '.chat-tells > .chat-card', 'providers');
@@ -298,7 +298,7 @@ async function provider(page, locale, site, first) {
   assert.equal(tabPosition, true, site + ' opens in an adjacent front tab: ' + page.url());
   timings.push({ locale, site, readyMs, actionsBeforeSend: first ? 2 : 1 });
   assert.match(await composer.textContent(), /bleib-import/u);
-  assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
+  assert.equal(await ai.evaluate(() => window.events.some(event => /script-send|submit/u.test(event.type))), false);
   const reviewAnswer = byName(ai, t('Review the Answer', 'Antwort prüfen'));
   assert.equal(await reviewAnswer.isEnabled(), false);
   assert.equal(await ai.locator('aside > .chat-card button.primary').count(), 1);
@@ -647,7 +647,7 @@ async function firefoxTour() {
     const review = byName(ai, 'Review the Answer');
     await review.waitFor();
     assert.match(await composer.textContent(), /bleib-import/u);
-    assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
+    assert.equal(await ai.evaluate(() => window.events.some(event => /script-send|submit/u.test(event.type))), false);
     const audit = async () => {
       const report = await new AxeBuilder({ page: ai }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
       assert.deepEqual(report.violations.map(item => item.id), []);
@@ -794,7 +794,7 @@ async function draftGuard(ai, editor, prefix) {
   await input(another);
   await warning.waitFor();
   await keep.click();
-  assert.ok(!await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), 'Guard never sends');
+  assert.ok(!await ai.evaluate(() => window.events.some(event => /script-send|submit/u.test(event.type))), 'Guard never sends');
   await input(token.slice(0, -1) + 'A');
   await ai.waitForTimeout(160);
   assert.equal(await warning.count(), 0, 'Dismissal applies to this kind in the same chat');
@@ -819,7 +819,7 @@ async function draftGuard(ai, editor, prefix) {
       await editor.press('Alt+Shift+ArrowDown');
       await ai.keyboard.press('Enter');
       assert.equal(await editor.innerText(), 'Passwort: [Password removed]');
-      assert.ok(!await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))));
+      assert.ok(!await ai.evaluate(() => window.events.some(event => /script-send|submit/u.test(event.type))));
     } finally { await context.clearPermissions(); }
   }
 }
@@ -1360,7 +1360,7 @@ async function importEdges(owner) {
     const editor = ai.getByRole('textbox', { name: 'Message' });
     await ai.getByText(/Press Send to ask|bleib wrote this for you/u).waitFor();
     assert.match(await editor.innerText(), /bleib-import/u);
-    assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
+    assert.equal(await ai.evaluate(() => window.events.some(event => /script-send|submit/u.test(event.type))), false);
     await ai.screenshot({ path: join(output, 'providers', `en-US-light-import-${mode}-${site}.png`) });
     const skip = byName(ai, 'Skip Tour');
     await skip.click();

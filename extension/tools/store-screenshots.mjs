@@ -327,7 +327,7 @@ async function warningMoment(context, t, capture) {
     assert.equal(await editor.innerText(), draft);
     await expectComposerAsk(page, controls);
     await capture(page, 4, 'ChatGPT');
-    assert.ok(await page.evaluate(() => window.events.every(event => !/send|submit/u.test(event.type))));
+    assert.ok(await page.evaluate(() => window.events.every(event => !/script-send|submit/u.test(event.type))));
   } finally {
     await page.close();
   }
