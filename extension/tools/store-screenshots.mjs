@@ -182,7 +182,8 @@ async function reviewImport(context, owner, lang, t, capture) {
     await capture(owner, 1, 'bleib');
     // Undo Import takes the sheet back to the review with nothing saved, so the next shots start from the same bleib.
     await byName(sheet, t('Undo Import', 'Import rückgängig machen')).click();
-    await rows.last().waitFor();
+    // The reveal's own rows share the review's row class, so wait for the review's Save to come back.
+    await byName(sheet, t('Save to bleib', 'In bleib speichern')).waitFor();
     await owner.keyboard.press('Escape');
     await byName(owner.getByRole('alertdialog'), t('Discard', 'Verwerfen')).click();
     await sheet.waitFor({ state: 'hidden' });
