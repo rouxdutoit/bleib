@@ -1571,7 +1571,9 @@ async function securityFixtures(t, locale) {
   assert.equal(withheld.skipped[0].reason, 'unsafe_fact');
   assert.equal((await target.getByRole('textbox', { name: 'Message' }).innerText()).trim(), '');
   const current = await daemon.wallet.entry(entry.id);
-  await daemon.wallet.edit(entry.id, current.version, { title: current.title, body: injection, kind: 'preferences', sensitive: true, ownerOnly: true });
+  // Retire the injection: kept out of every AI. A Private memory is offered asking first since promise audit 2 N03, so
+  // only an everyday one the person chose not to share stays out; left in, it would still win "Plan a flight".
+  await daemon.wallet.edit(entry.id, current.version, { title: current.title, body: injection, kind: 'preferences', sensitive: false, ownerOnly: true });
   await target.close();
   flows += 3;
 }
