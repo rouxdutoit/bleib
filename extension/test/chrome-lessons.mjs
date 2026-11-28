@@ -79,6 +79,7 @@ async function setUp(browser) {
   await owner.getByRole('button', { name: 'Other Options', exact: true }).click();
   await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
   await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
+  await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
   await owner.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
   await skipFirstImport(owner);
   const call = message => owner.evaluate(message => window.bleibFixtureOwner(message), message);

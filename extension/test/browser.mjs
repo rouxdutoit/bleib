@@ -85,6 +85,7 @@ async function localWallet(locale, target) {
     await ownerTab.getByRole('menuitem', { name: de ? 'Passphrase verwenden' : 'Use a Passphrase Instead' }).click();
   }
   await ownerTab.getByLabel('Passphrase', { exact: true }).first().fill(passphrase);
+  await ownerTab.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(passphrase);
   await create.click();
   await skipFirstImport(ownerTab);
   if (selected && ['owner', locale].includes(selected)) {

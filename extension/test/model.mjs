@@ -48,6 +48,7 @@ async function setup(page) {
     await page.getByRole('menuitem', { name: 'Use a Passphrase Instead', exact: true }).click();
   }
   await page.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
+  await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
   await create.click();
   await skipFirstImport(page);
   await command(page, { action: 'import-provider-export', provider: 'ChatGPT',

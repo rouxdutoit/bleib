@@ -80,6 +80,7 @@ async function bleib({ skip = true, memories = [] } = {}) {
   await byName(owner, 'Other Options').click();
   await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
   await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
+  await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
   await byName(owner, 'Create Your bleib').click();
   if (skip) await skipFirstImport(owner);
   else await owner.getByRole('region', { name: 'Bring Your Memories' }).waitFor();

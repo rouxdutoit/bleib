@@ -216,6 +216,7 @@ async function run(color) {
     await page.getByLabel('Passphrase', { exact: true }).first().waitFor();
     await setupStep(page, 'setup-passphrase', color);
     await page.getByLabel('Passphrase', { exact: true }).first().fill('geometry fixture passphrase');
+    await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill('geometry fixture passphrase');
     await page.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
     // Bringing memories in is Setup Assistant's last page, in the same panel, before the wallet opens.
     const picker = page.getByRole('region', { name: 'Bring Your Memories' });

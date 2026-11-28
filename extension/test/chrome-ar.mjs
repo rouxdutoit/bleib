@@ -231,6 +231,7 @@ export async function checkNativeSitePrompts(dist, output, waitFor, driver) {
     await state.getByRole('button', { name: 'Other Options', exact: true }).click();
     await state.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
     await state.getByLabel('Passphrase', { exact: true }).first().fill('Synthetic permission fixture passphrase');
+    await state.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill('Synthetic permission fixture passphrase');
     await state.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
     await skipFirstImport(state);
     const panel = await browser.context.newPage();

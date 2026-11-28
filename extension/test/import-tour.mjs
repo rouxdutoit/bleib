@@ -158,6 +158,7 @@ async function openOwner(locale) {
   const early = await page.evaluate(() => window.bleibFixtureOwner({ action: 'tour-start', site: 'chatgpt', allow: true }));
   assert.equal(early.state, 'owner_locked');
   await page.getByLabel('Passphrase', { exact: true }).first().fill('Synthetic import fixture passphrase');
+  await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill('Synthetic import fixture passphrase');
   const create = byName(page, t('Create Your bleib', 'Dein bleib erstellen'));
   if (axOwner === '7') await capture(page, locale, 'setup-passphrase');
   await create.click();

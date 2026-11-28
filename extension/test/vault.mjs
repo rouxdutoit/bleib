@@ -181,6 +181,7 @@ async function onboard(page, locale) {
   if (await page.getByRole('button', { name: t.passkey, exact: true }).isVisible()) await openSetupOption(page, t, t.fallback);
   await picture(page, locale, 'first-passphrase');
   await page.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
+  await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
   await page.getByRole('button', { name: t.create, exact: true }).click();
   return finishBackup(page, locale, locale, locale === 'en-US');
 }

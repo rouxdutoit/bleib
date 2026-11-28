@@ -26,7 +26,7 @@ const en = {
   create: 'Create Your bleib',
   back: 'Back',
   proofTitle: 'Choose a passphrase',
-  firstProof: 'Choose a passphrase with at least 12 characters.',
+  firstProof: 'Use at least 12 characters. You’ll type it to open your bleib.',
   kitHelp: 'Keep this file somewhere safe. It helps you open your bleib if you lose your passkey.',
   storageTitle: 'Storage on this device',
   storage: {
@@ -92,7 +92,7 @@ const de: typeof en = {
   create: 'Dein bleib erstellen',
   back: 'Zurück',
   proofTitle: 'Wähle eine Passphrase',
-  firstProof: 'Wähle eine Passphrase mit mindestens 12 Zeichen.',
+  firstProof: 'Nimm mindestens 12 Zeichen. Damit öffnest du dein bleib.',
   kitHelp: 'Bewahre diese Datei sicher auf. Damit öffnest du dein bleib, falls dein Passkey verloren geht.',
   storageTitle: 'Speicher auf diesem Gerät',
   storage: {

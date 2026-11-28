@@ -130,6 +130,7 @@ export async function chatMoments({ color, locale, output, found }) {
     await owner.getByRole('button', { name: say.more, exact: true }).click();
     await owner.getByRole('menuitem', { name: say.passphrase }).click();
     await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
+    await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
     await owner.getByRole('button', { name: say.create, exact: true }).click();
     await skipFirstImport(owner);
     const command = async value => {

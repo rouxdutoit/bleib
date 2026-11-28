@@ -99,8 +99,26 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
     const rule = element('p', copy.firstProof);
     rule.id = 'passphrase-rule';
     passphrase.setAttribute('aria-describedby', rule.id);
-    setupStep(panel, copy.proofTitle, [rule, output, field(view.copy.passphrase, passphrase)],
+    // Typed twice, as Users & Groups asks for New and Verify: before the first import there is no kit, so a typo here
+    // would lock the person out (journey A P1-4). Create waits until both agree; a mismatch shows inline.
+    const confirmation = newPassphrase();
+    const mismatch = alert();
+    const de = view.language === 'de';
+    const check = (left = false) => {
+      const typed = confirmation.value;
+      const wrong = Boolean(typed) && typed !== passphrase.value && (left || typed.length >= passphrase.value.length);
+      mismatch.textContent = wrong ? de ? 'Die Passphrasen stimmen nicht überein.' : 'The passphrases don’t match.' : '';
+      if (wrong) confirmation.setAttribute('aria-invalid', 'true');
+      else confirmation.removeAttribute('aria-invalid');
+      submit.disabled = !passphrase.checkValidity() || confirmation.value !== passphrase.value;
+    };
+    form.addEventListener('input', () => check());
+    confirmation.addEventListener('blur', () => check(true));
+    form.addEventListener('submit', () => { confirmation.value = ''; });
+    setupStep(panel, copy.proofTitle, [rule, output, field(view.copy.passphrase, passphrase),
+      field(de ? 'Bestätigen' : 'Confirm', confirmation), mismatch],
       setupActions(submit, passkeyOffered ? back : alternatives.root), form);
+    check();
     if (chosen || failed) passphrase.focus();
   }
   const passkey = doneAction(view, copy.continuePasskey, copy.passkeyReady, async () => {
