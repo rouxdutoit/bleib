@@ -255,6 +255,12 @@ async function libraryRepairs(owner, locale, prefix) {
   const group = nav.getByRole('group', { name: de ? 'Kategorien' : 'Categories', exact: true });
   const all = group.locator('[data-key=all]');
   await all.waitFor();
+  // The writes above come from outside this window's own requests, so the library redraws once; read it after that.
+  await owner.waitForFunction(() => {
+    const count = document.querySelector('.owner-nav [data-key=all] .nav-count')?.textContent;
+    return Number(count) > 0 && document.querySelectorAll('.memory-choice').length === Number(count);
+  });
+  await owner.waitForTimeout(500);
   const actual = await group.locator('.nav-item').evaluateAll(items => items.map(item => item.dataset.key));
   const rows = await owner.locator('.memory-choice').evaluateAll(items => Array.from(new Set(items.map(item => item.dataset.kind))));
   assert.equal(actual[0], 'all');
