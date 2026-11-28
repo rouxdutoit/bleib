@@ -26,7 +26,9 @@ export function setupPanel() {
   return element('section', '', 'card setup-flow');
 }
 
+// The leading control is always the one bordered secondary (Other Options, Back, Skip alike, loop 1 P2-10).
 export function setupActions(primary: HTMLElement, secondary?: HTMLElement) {
+  secondary?.classList.remove('plain');
   const row = actions(...(secondary ? [secondary, primary] : [primary]));
   row.classList.add('setup-actions');
   return row;

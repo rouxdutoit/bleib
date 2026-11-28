@@ -38,7 +38,34 @@ async function measure(page, name, color) {
     if (sidebarTitle) issues.push(`the sidebar shows the title "${sidebarTitle}"`);
     // A split pane never scrolls as a whole and never cuts off what it holds.
     if (clipped) issues.push('a split pane is taller than the window');
-    issues.push(...await page.evaluate(tipIssues), ...await page.evaluate(sidebarIssues), ...await page.evaluate(selectedGlyphIssues));
+    // One sheet at a time (HIG Sheets): an alert may sit on a sheet, a sheet never on a sheet (journey C P1-18).
+    const sheets = await page.evaluate(() => document.querySelectorAll('dialog[open]:not([role=alertdialog])').length);
+    if (sheets > 1) issues.push(`${sheets} sheets are open at once`);
+    // One toolbar item style (macOS 27, loop 1 P2-18): every toolbar button, Back and Lock included, on the same capsule.
+    // Pull-downs (View, Import) keep the one pop-up face of founder item 15.
+    const toolbar = await page.evaluate(() => [...new Set([...document.querySelectorAll('.owner-toolbar button:not(.form-popup), ' +
+      '.memory-detail-toolbar button, .memory-column-toolbar button:not(.form-popup)')].filter(node => node.checkVisibility() &&
+      !node.matches(':hover, :active, :disabled, .primary') && !node.closest('.menu-items')).map(node => getComputedStyle(node).backgroundColor))]);
+    if (toolbar.length > 1 || toolbar.includes('rgba(0, 0, 0, 0)')) issues.push('toolbar items differ: ' + toolbar.join(', '));
+    // One selection in bleib yellow at a time; the list not in use shows the inactive grey (P2-21).
+    const accents = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.background = 'var(--selection-fill)';
+      document.body.append(probe);
+      const accent = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return [...document.querySelectorAll('.owner-nav .nav-item[aria-current="page"], .workspace .memory-choice[aria-pressed="true"]')]
+        .filter(node => node.checkVisibility() && getComputedStyle(node).backgroundColor === accent).map(node => node.textContent.trim().slice(0, 30));
+    });
+    if (accents.length > 1) issues.push('two selections in bleib yellow: ' + accents.join(', '));
+    // Every category glyph in a list takes the same ink; none is coloured on its own (P2-22).
+    const inks = await page.evaluate(() => [...new Set([...document.querySelectorAll('.workspace .memory-choice:not([aria-pressed="true"]) svg.row-symbol, ' +
+      'dialog[open] .pill svg.symbol')].filter(node => node.checkVisibility() && !node.closest('.bleib-card')).map(node => node.closest('.pill')
+      ? 'pill ' + getComputedStyle(node).color : 'row ' + getComputedStyle(node).color))]);
+    if (inks.filter(ink => ink.startsWith('row')).length > 1 || inks.filter(ink => ink.startsWith('pill')).length > 1)
+      issues.push('category glyphs differ: ' + inks.join(', '));
+    issues.push(...await page.evaluate(tipIssues), ...await page.evaluate(tellIssues), ...await page.evaluate(sidebarIssues),
+      ...await page.evaluate(selectedGlyphIssues));
   }
   if (issues.length) found[`${color} ${name}`] = issues;
 }
@@ -46,6 +73,7 @@ async function measure(page, name, color) {
 // Every Setup Assistant page is one fixed panel with the trailing primary in the same place.
 const setupFrame = { width: 448, height: 400 };
 let setupPrimary;
+const setupLeading = {};
 async function setupStep(page, name, color, loaded = false) {
   await measure(page, name, color);
   const step = await page.locator('.setup-flow').evaluate(panel => {
@@ -54,7 +82,19 @@ async function setupStep(page, name, color, loaded = false) {
     const focused = document.activeElement;
     return { width: box.width, height: box.height, primary: primary && { right: box.right - primary.right, bottom: box.bottom - primary.bottom,
       width: primary.width, height: primary.height }, focus: focused === document.body ? 'document' : focused.outerHTML.slice(0, 80),
-      field: [...panel.querySelectorAll('input[type=password]')].filter(input => input.checkVisibility()).length };
+      field: [...panel.querySelectorAll('input[type=password]')].filter(input => input.checkVisibility()).length,
+      // Setup Assistant: the mark and title centred (P2-9), and one bordered secondary leading every footer (P2-10).
+      centred: [panel.querySelector('.setup-title svg, .setup-title .symbol'), panel.querySelector('.setup-title h1')].every(node => {
+        const item = node.getBoundingClientRect();
+        return Math.abs(item.left + item.width / 2 - (box.left + box.width / 2)) <= 0.5;
+      }) && getComputedStyle(panel.querySelector('.setup-title h1')).textAlign === 'center',
+      mark: Math.round(panel.querySelector('.setup-title svg, .setup-title .symbol').getBoundingClientRect().height),
+      leading: (() => {
+        const lead = panel.querySelector('.setup-actions > :first-child:not(:last-child)');
+        const control = lead?.matches('.menu-anchor') ? lead.querySelector('button') : lead;
+        return control ? getComputedStyle(control).backgroundColor : undefined;
+      })(),
+      scroll: (() => { const body = panel.querySelector('.setup-body'); return body ? body.scrollHeight - body.clientHeight : 0; })() };
   });
   const issues = [];
   if (step.width !== setupFrame.width || step.height !== setupFrame.height) issues.push(`the setup panel is ${step.width} × ${step.height}`);
@@ -64,6 +104,13 @@ async function setupStep(page, name, color, loaded = false) {
   if (loaded && step.focus !== 'document') issues.push(`focus moved on load to ${step.focus}`);
   // Only the steps that set a passphrase ask for one.
   if (step.field && !['setup-passphrase', 'setup-restore'].includes(name)) issues.push('a passphrase field appears on ' + name);
+  if (!step.centred) issues.push('the setup mark and title are not centred');
+  if (name !== 'setup-restore' && step.mark !== 64) issues.push(`the setup mark is ${step.mark} px`);
+  if (step.leading !== undefined && (step.leading === 'rgba(0, 0, 0, 0)' || setupLeading[color] && step.leading !== setupLeading[color]))
+    issues.push(`the leading footer button is ${step.leading}`);
+  else setupLeading[color] ??= step.leading;
+  // The fixed panel holds the picker and the passkey page without scrolling.
+  if (['setup-passkey', 'import-picker'].includes(name) && step.scroll > 0) issues.push(`the setup body scrolls by ${step.scroll} px`);
   if (issues.length) (found[`${color} ${name}`] ??= []).push(...issues);
 }
 
@@ -93,7 +140,7 @@ async function protect(page, color) {
   const sheet = page.getByRole('dialog', { name: 'Protect Your bleib' });
   await sheet.getByLabel('Passphrase', { exact: true }).fill('geometry fixture passphrase');
   await measure(page, 'protect-kit', color);
-  await Promise.all([page.waitForEvent('download'), sheet.getByRole('button', { name: 'Save Recovery Kit', exact: true }).click()]);
+  const [kit] = await Promise.all([page.waitForEvent('download'), sheet.getByRole('button', { name: 'Save Recovery Kit', exact: true }).click()]);
   const choose = sheet.getByRole('button', { name: 'Choose…', exact: true });
   await choose.waitFor();
   if (await sheet.getByRole('switch').count()) (found[`${color} protect-folder`] ??= []).push('the folder step shows a switch');
@@ -109,6 +156,34 @@ async function protect(page, color) {
   await measure(page, 'protect-done', color);
   await sheet.getByRole('button', { name: 'Done', exact: true }).click();
   await sheet.waitFor({ state: 'detached' });
+  return kit.path();
+}
+
+// Restore starts in the window (journey C P1-7): the backup and its kit open on this device, and the same review as an
+// import brings back what is missing, in the one sheet, with Cancel and the counted default in its footer.
+async function restoreHere(page, color, kitPath, backupPath) {
+  const index = await owner({ action: 'memory-index', offset: 0 }, page);
+  const lost = index.items.find(item => item.title === 'I work as an editor.');
+  await owner({ action: 'delete', id: lost.id, version: lost.version }, page);
+  await page.locator('.owner-nav').getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.locator('[data-settings-link="backup"]').click();
+  const row = page.locator('[data-settings-pane="backup"] .owner-cell').filter({ hasText: 'Restore memories from a backup' });
+  await row.getByRole('button', { name: 'Restore from Backup…', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Restore a Backup' });
+  for (const [name, path] of [['Choose Encrypted Backup…', backupPath], ['Choose Recovery Kit…', kitPath]]) {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), sheet.getByRole('button', { name, exact: true }).click()]);
+    await chooser.setFiles(path);
+  }
+  await sheet.getByRole('button', { name: 'Open Backup', exact: true }).click();
+  await sheet.getByRole('checkbox', { name: 'I work as an editor.', exact: true }).waitFor();
+  await measure(page, 'restore-review', color);
+  await sheetFooter(sheet, color, 'restore-review');
+  if (await page.locator('dialog[open]').count() !== 1) (found[`${color} restore-review`] ??= []).push('the restore opens a second sheet');
+  await sheet.getByRole('button', { name: 'Save 1 Memory', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Done', exact: true }).click();
+  await sheet.waitFor({ state: 'detached' });
+  const back = await owner({ action: 'memory-index', offset: 0 }, page);
+  if (!back.items.some(item => item.title === 'I work as an editor.')) (found[`${color} restore-review`] ??= []).push('the restore did not bring the memory back');
 }
 
 // TipKit: a popover tip shows all its text, stays in the window and covers no heading or Back; the list keeps one band.
@@ -127,6 +202,32 @@ function tipIssues() {
   const bands = [...document.querySelectorAll('.memory-list-header > :is(.nudge-row, .library-tip, .memory-nudge)')]
     .filter(node => node.checkVisibility() && node.getBoundingClientRect().height > 0);
   if (bands.length > 1) issues.push(`${bands.length} bands sit above the list`);
+  return issues;
+}
+
+// A window tell sits top right under the toolbar band (at the foot of a narrow window) and never covers the detail
+// heading or a toolbar or band control (loop 1 P1-10).
+function tellIssues() {
+  const issues = [];
+  const tells = [...document.querySelectorAll('.owner-window .status-banner > *, body.owner > .surface.chat-tells > *')]
+    .filter(node => node.checkVisibility() && node.getBoundingClientRect().height > 0);
+  // A heading is measured by its text, a control by its box.
+  const extent = node => {
+    if (node.matches('button')) return [node.getBoundingClientRect()];
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return [...range.getClientRects()];
+  };
+  for (const tell of tells) {
+    const box = tell.getBoundingClientRect();
+    if (box.left < 0 || box.right > innerWidth || box.bottom > innerHeight) issues.push('a tell leaves the window');
+    for (const node of document.querySelectorAll('.split-detail h1, .memory-detail-title, .owner-toolbar button, ' +
+      '.memory-detail-toolbar button, .memory-list-header button')) {
+      if (node.checkVisibility() && extent(node).some(rect => rect.width && rect.left < box.right && rect.right > box.left &&
+        rect.top < box.bottom && rect.bottom > box.top))
+        issues.push('a tell covers ' + (node.getAttribute('aria-label') || node.textContent).trim().slice(0, 30));
+    }
+  }
   return issues;
 }
 
@@ -226,11 +327,21 @@ async function run(color) {
     await setupStep(page, 'import-picker', color, true);
     await picker.getByRole('button', { name: 'Skip', exact: true }).click();
     await page.locator('.owner-nav').waitFor();
-    const moment = page.locator('.moment-overlay');
+    // The setup moment is the window's tell (the one success primitive, loop 1 P1-12), never a HUD over the empty state,
+    // and the library's first tip waits until it has gone (P2-8).
+    const moment = page.locator('.status-banner .notification');
     await moment.getByRole('heading', { name: 'That’s it.', exact: true }).waitFor();
     await measure(page, 'setup-complete', color);
-    await page.mouse.click(1, 1);
-    await moment.waitFor({ state: 'detached' });
+    const welcome = await page.evaluate(() => {
+      const tell = document.querySelector('.status-banner .notification').getBoundingClientRect();
+      const covered = [...document.querySelectorAll('.empty-state *, .library-tip > *')].filter(node => {
+        const box = node.getBoundingClientRect();
+        return box.width && box.left < tell.right && box.right > tell.left && box.top < tell.bottom && box.bottom > tell.top;
+      });
+      return { hud: document.querySelectorAll('.moment-overlay').length, covered: covered.map(node => node.textContent.trim().slice(0, 30)) };
+    });
+    if (welcome.hud || welcome.covered.length) (found[`${color} setup-complete`] ??= []).push('the setup moment: ' + JSON.stringify(welcome));
+    await moment.waitFor({ state: 'detached', timeout: 10_000 });
     await measure(page, 'library-empty', color);
     for (const [body, kind, category, sensitive] of [['I prefer aisle seats.', 'preferences', 'travel'], ['I like dark chocolate.', 'preferences', 'food'],
       ['I work as an editor.', 'work'], ['I have asthma.', 'health'], ['I prefer short answers.', 'preferences'],
@@ -245,9 +356,17 @@ async function run(color) {
     });
     await page.reload();
     await page.locator('.memory-choice').first().waitFor();
+    // The identical copies merge on load and say so in a tell, which the measure checks against the heading and controls.
+    const merged = page.locator('.status-banner .notification').filter({ hasText: 'Identical copies merged.' });
+    await merged.waitFor();
+    // The pointer rests on it, which holds it as on a macOS banner, so it is still there for each measure.
+    await merged.hover();
     await measure(page, 'library', color);
     await page.setViewportSize({ width: 360, height: 800 });
+    await merged.hover();
     await measure(page, 'library-360', color);
+    if (!await merged.isVisible()) (found[`${color} library-360`] ??= []).push('the tell left before it was measured at 360 px');
+    await page.mouse.move(0, 400);
     // Without a sidebar the categories are one pop-up button, never a row of pills (founder decision, 27 Nov).
     // The selected memory fills a 360 px window, so Back leads to the list first.
     const backToList = page.locator('.memory-detail-toolbar .split-back');
@@ -326,6 +445,10 @@ async function run(color) {
         await page.locator('[data-settings-pane="ais"] button').filter({ hasText: 'Claude Code' }).click();
         await page.locator('dialog[open] [data-copy-command]').waitFor();
         await measure(page, 'connect-app', color);
+        // A command cut by its pill fades where it is cut and names itself in full (P2-20).
+        const command = await page.locator('dialog[open] [data-copy-command]').evaluate(node => ({ cut: node.scrollWidth > node.clientWidth,
+          fades: getComputedStyle(node).maskImage.includes('gradient'), full: node.title === node.textContent }));
+        if (command.cut && !command.fades || !command.full) (found[`${color} connect-app`] ??= []).push('the command pill: ' + JSON.stringify(command));
         await page.keyboard.press('Escape');
         await page.locator('dialog[open]').waitFor({ state: 'hidden' });
       }
@@ -358,7 +481,7 @@ async function run(color) {
     if (pill.text !== 'Anchovies' || pill.symbol !== 'restaurant') (found[`${color} tell-bleib-saved`] ??= []).push('the saved pill reads ' + JSON.stringify(pill));
     await measure(page, 'tell-bleib-saved', color);
     await page.keyboard.press('Escape');
-    await protect(page, color);
+    const kitPath = await protect(page, color);
     // With a folder chosen, Back Up Now writes there at once (Time Machine): no proof sheet, and the row shows the time.
     await page.locator('.owner-nav').getByRole('link', { name: 'Settings', exact: true }).click();
     await page.locator('[data-settings-link="backup"]').click();
@@ -368,7 +491,17 @@ async function run(color) {
     await backUpNow.click();
     await page.getByRole('button', { name: 'Backed Up', exact: true }).waitFor();
     if (await page.locator('dialog[open]').count()) (found[`${color} backup-now-folder`] ??= []).push('Back Up Now opened a sheet with a folder chosen');
+    // The backup it wrote to the folder is the one the restore below opens.
+    const backupPath = join(browser.profile, 'restore-backup.age');
+    await writeFile(backupPath, Buffer.from(await page.evaluate(async () => {
+      const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('Backups');
+      const files = [];
+      for await (const handle of folder.values()) if (handle.kind === 'file' && handle.name.endsWith('.age')) files.push(await handle.getFile());
+      const latest = files.sort((a, b) => b.lastModified - a.lastModified)[0];
+      return [...new Uint8Array(await latest.arrayBuffer())];
+    })));
     await page.goBack();
+    await restoreHere(page, color, kitPath, backupPath);
     // A new passkey ends on the founder's success moment (decision 4); the lock then offers it first.
     const webauthn = await browser.context.newCDPSession(page);
     await webauthn.send('WebAuthn.enable');

@@ -103,6 +103,8 @@
   --proof-width: 28rem;
   --setup-height: 25rem;
   --setup-footer-primary: 13rem;
+  /* Setup Assistant's large symbol over each page's title: a 64 px mark (the symbol box is 80/90 of the drawing). */
+  --setup-mark: calc(var(--space-16) * 80 / 90);
   --setup-content-gap: var(--section-gap);
   --menu-width: 9rem;
   --app-icon: 4.5rem;
@@ -223,6 +225,10 @@
   --chat-ask-gap: var(--space-1);
   --chat-anchor-gap: var(--space-2);
   --chat-tell-inset: var(--space-3);
+  /* A window tell sits in the trailing corner under the toolbar band (macOS banners, apple-reference §17); in a narrow
+     window it runs the width less 8 px a side. */
+  --window-tell-inset: var(--space-3);
+  --window-tell-narrow-inset: var(--space-2);
   --tell-fill: var(--bleib);
   --tell-ink: var(--brand-ink);
   /* A yellow surface under the pointer takes this much of its ink. */
@@ -353,7 +359,6 @@
   /* bleib's accent for sidebar symbols: the brand yellow, deepened in light mode to keep 3:1 on the sidebar. */
   --sidebar-glyph: #806600;
   --focus: #0a0a0a;
-  --health: #ff2d55;
   --bleib: #f6e79a;
   --brand-ink: #0a0a0a;
   --brand-color: var(--brand-ink);
@@ -409,7 +414,6 @@
     --sidebar-glyph: var(--bleib);
     --focus: #f6e79a;
     --pop-up-chevron-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f5f1e6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 9 12 4.5 16.5 9M7.5 15 12 19.5 16.5 15'/%3E%3C/svg%3E");
-    --health: #ff375f;
     --danger: #ff9b9e;
     --backdrop: rgb(0 0 0 / .57);
     --shadow: 0 8px 32px rgb(0 0 0 / .4);
@@ -917,7 +921,6 @@ html:has(> body.popup) { overflow: hidden; }
 .chat-card .actions:has(> .pill) { gap: var(--chat-facts-gap); }
 .chip { white-space: nowrap; }
 .symbol { flex: none; display: block; inline-size: var(--symbol-size); block-size: var(--symbol-size); color: var(--on-card-muted); }
-.symbol[data-symbol="favorite"] { color: var(--health); }
 :is(.pill, .chip):has(> .close) { padding-inline-end: var(--removable-inset); }
 :is(.pill, .chip) > .close {
   position: absolute;
@@ -1174,7 +1177,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .tool-row h3 { flex: 1; font: var(--type-callout); letter-spacing: var(--track-callout); }
 
 .owner-icon:where(:not(.button-icon)) { display: block; flex: none; inline-size: var(--owner-glyph); block-size: var(--owner-glyph); }
-.owner .owner-icon[data-symbol="favorite"] { color: var(--health); }
 @media (prefers-color-scheme: dark) {
   .owner .provider-icon:is([data-brand="openai"], [data-brand="gemini"]) { filter: invert(1); }
   /* A selected row's glyph takes the selection ink: these marks are drawn in black, so they keep it on the yellow fill. */
@@ -1307,13 +1309,14 @@ dialog > .card > .sheet-actions { flex: none; }
 .sheet-body:empty { display: none; }
 /* An alert's error line takes no room until it has something to say. */
 .alert-panel .sheet-body:not(:has(:not(:empty))) { display: none; }
-/* An alert is NSAlert: compact, centred, the app's mark over a short title and its consequence, equal buttons. */
+/* The one alert is NSAlert: compact, centred, the app's mark over a short title and its consequence, equal buttons.
+   Wide only makes room for an accessory (typed confirmation, proof), which reads from the leading edge below. */
 :is(.owner, .popup) dialog.alert-panel { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--alert-compact-width)); }
 :is(.owner, .popup) dialog.alert-panel.alert-wide { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--alert-width)); }
 :is(.owner, .popup) dialog.alert-panel > .card { padding: var(--space-5); }
 .alert-panel .sheet-header, .alert-panel:not(.alert-wide) .sheet-body { justify-items: center; text-align: center; }
-/* With fields or a consent record in its body, an alert reads from the leading edge throughout. */
-.alert-panel.alert-wide .sheet-header { justify-items: start; text-align: start; }
+/* The first-share consent is a record to read (task, destination, the exact text), so it reads from the leading edge. */
+.alert-panel.sharing-dialog .sheet-header { justify-items: start; text-align: start; }
 .alert-panel .alert-glyph { inline-size: var(--alert-glyph); block-size: var(--alert-glyph); color: var(--ink); }
 .alert-panel .sheet-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
 .alert-text { display: grid; gap: var(--space-1); }
@@ -1379,6 +1382,8 @@ dialog > .card > .sheet-actions { flex: none; }
 .chat-sheet-header { display: flex; align-items: center; gap: var(--space-2); }
 .chat-sheet-header > button:last-child { margin-inline-start: auto; }
 .chat-sheet-header h2 { font: var(--type-title); letter-spacing: var(--track-title); }
+/* Add a Working Rule in Tell bleib takes the conversation's place: its fields, then Back and Save trailing. */
+.chat-rule-form { display: grid; gap: var(--space-4); }
 /* Messages' rhythm: every bubble and reply 8 px apart, each as wide as its words. */
 .chat-transcript { display: grid; gap: var(--space-2); overflow: auto; min-block-size: 0; }
 .chat-transcript:empty, .chat-replies:empty { display: none; }
@@ -1474,7 +1479,6 @@ dialog > .card > .sheet-actions { flex: none; }
 .owner dd { min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
 .owner .destructive { color: var(--danger); }
 .owner .destructive .row-symbol { color: var(--danger); }
-.owner .destructive-fill { color: var(--danger); background: transparent; backdrop-filter: none; }
 .owner .destructive .cell-copy strong { color: var(--danger); }
 .owner .grant-row { margin-block: var(--space-1); }
 
@@ -1565,22 +1569,29 @@ dialog > .card > .sheet-actions { flex: none; }
 .library-tip:empty { display: none; }
 .setup-success { display: flex; align-items: center; gap: var(--space-2); margin: 0; }
 .setup-flow :is(h1, [role=alert]):focus:not(:focus-visible) { outline: none; }
+/* Setup Assistant centres a large symbol over the title on every page (loop 1 P2-9), and its one-sentence description
+   under them; lists and fields below keep the leading edge. */
 .setup-title {
-  --symbol-size: calc(var(--space-8) * 80 / 90);
+  --symbol-size: var(--setup-mark);
   display: grid;
   align-items: start;
-  justify-items: start;
-  gap: var(--space-3);
+  justify-items: center;
+  gap: var(--space-2);
+  text-align: center;
   font: var(--type-large-title);
   letter-spacing: var(--track-large-title);
 }
+.setup-body > p:first-child { text-align: center; }
+/* Restore carries two files and a field, so its mark steps down to keep the field in the fixed panel. */
+.setup-flow:has(.restore-files) .setup-title { --symbol-size: calc(var(--space-8) * 80 / 90); }
 .setup-title h1 { font: inherit; letter-spacing: inherit; }
 .setup-actions { display: flex; justify-content: space-between; flex-wrap: wrap; }
 .setup-actions > .primary:last-child { margin-inline-start: auto; }
 @media (min-width: 45em) {
   :is(.setup-flow, .lock-card) .setup-actions { flex-wrap: nowrap; }
 }
-.owner .setup-flow p { font: var(--type-instructions); letter-spacing: var(--track-instructions); text-wrap: pretty; }
+/* The panel's full measure: a line breaks only where it must, never early to even out the last line (P2-24). */
+.owner .setup-flow p { font: var(--type-instructions); letter-spacing: var(--track-instructions); text-wrap: wrap; }
 
 .owner dialog.alert-panel.sharing-proof { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--proof-width)); }
 .owner .sharing-dialog .sheet-header > .owner-icon { inline-size: var(--space-8); block-size: var(--space-8); }
@@ -2027,15 +2038,28 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 /* The browser owns the window title. The wallet owns its sidebar and pane tools. */
 .owner #app.owner-window > .workspace:focus { outline: none; }
 .owner-window > .workspace { background: var(--card); }
-.owner-window .status-banner {
-  /* Tells come in at the top centre, like the chat tells (decision 10), under the toolbar band and above every sticky
-     toolbar, so they never hide their own headline or cover a toolbar's controls (journey C P0-1). */
+.owner-window .status-banner, body.owner:has(> .owner-window) > .surface.chat-tells {
+  /* Tells sit top right under the toolbar band, as macOS banners do, clear of the list band, the detail heading and
+     every toolbar control (loop 1 P1-10), and above every sticky toolbar. */
   position: fixed; z-index: calc(var(--z-toolbar) + 2);
-  inset: calc(var(--toolbar-height) + var(--space-2)) 0 auto; inline-size: max-content; max-inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-4)));
-  margin: 0 auto; padding: 0;
+  inset: calc(var(--toolbar-height) + var(--window-tell-inset)) var(--window-tell-inset) auto auto;
+  inline-size: max-content; max-inline-size: min(var(--floating-width), calc(100vw - 2 * var(--window-tell-inset)));
+  margin: 0; padding: 0;
 }
-/* The window's own tells (What's New, rules updated) sit under the toolbar band too. */
-body.owner:has(> .owner-window) > .surface.chat-tells { inset-block-start: calc(var(--toolbar-height) + var(--space-2)); }
+/* Without the split, Back, Edit and the heading fill the top of the window, so the tell comes in at its foot instead
+   (Mail's Undo Send on a narrow screen); at 400 px and below it runs the width less 8 px a side. */
+@media (max-width: 44.999em) {
+  .owner-window .status-banner, body.owner:has(> .owner-window) > .surface.chat-tells {
+    inset: auto 0 var(--window-tell-narrow-inset); margin-inline: auto;
+    max-inline-size: min(var(--floating-width), calc(100vw - 2 * var(--window-tell-narrow-inset)));
+  }
+}
+@media (max-width: 400px) {
+  .owner-window .status-banner, body.owner:has(> .owner-window) > .surface.chat-tells {
+    inline-size: auto; max-inline-size: none; inset-inline: var(--window-tell-narrow-inset);
+  }
+  .owner-window .status-banner > * { flex: 1 1 auto; }
+}
 .owner-window > .owner-nav { background: var(--owner-sidebar); }
 .owner-toolbar {
   display: flex; align-items: center; min-block-size: var(--toolbar-height); gap: var(--action-gap);
@@ -2077,11 +2101,16 @@ body.owner:has(> .owner-window) > .surface.chat-tells { inset-block-start: calc(
   background: var(--selection-fill); color: var(--selection-ink); font-weight: var(--weight-semibold);
 }
 :is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current="page"] .owner-icon { color: currentColor; }
-/* While a list in the content has focus, the sidebar's selection turns the inactive grey, as a macOS source list does. */
-.owner-window:has(.split-view .owner-cell:focus) .owner-nav .nav-item[aria-current="page"] { background: var(--fill); color: var(--ink); }
-.owner-window:has(.split-view .owner-cell:focus) .owner-nav .nav-item[aria-current="page"] .owner-icon { color: var(--sidebar-glyph); }
-.owner-window:has(.split-view .owner-cell:focus) .owner-nav .nav-item[aria-current="page"] > .nav-count,
-.owner-window:has(.split-view .owner-cell:focus) .sidebar-section > .nav-item[aria-current="page"] + .sidebar-disclosure { color: var(--muted); }
+/* One selection in bleib yellow at a time (loop 1 P2-21): as in a macOS window, only the list in use takes the accent.
+   While the content shows a selected row or has a list's focus, the sidebar's selection is the inactive grey unless the
+   sidebar itself has focus; while the sidebar has focus, the content's selection is grey. */
+.owner-window:is(:has(.workspace .memory-choice[aria-pressed="true"]), :has(.split-view .owner-cell:focus)):not(:has(.owner-nav:focus-within))
+  .owner-nav .nav-item[aria-current="page"],
+.owner-window:has(.owner-nav:focus-within) .workspace .memory-choice[aria-pressed="true"] { background: var(--fill); color: var(--ink); }
+.owner-window:is(:has(.workspace .memory-choice[aria-pressed="true"]), :has(.split-view .owner-cell:focus)):not(:has(.owner-nav:focus-within))
+  .owner-nav .nav-item[aria-current="page"] .owner-icon { color: var(--sidebar-glyph); }
+.owner-window:is(:has(.workspace .memory-choice[aria-pressed="true"]), :has(.split-view .owner-cell:focus)):not(:has(.owner-nav:focus-within))
+  :is(.owner-nav .nav-item[aria-current="page"] > .nav-count, .sidebar-section > .nav-item[aria-current="page"] + .sidebar-disclosure) { color: var(--muted); }
 /* A sidebar row's name ellipsizes; a count trails in the secondary colour (Passwords' All, Passkeys, Codes). */
 .owner-nav .nav-item > .nav-label { flex: 1; min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .owner-nav .nav-item > .nav-count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -2230,12 +2259,6 @@ body.owner:has(> .owner-window) > .surface.chat-tells { inset-block-start: calc(
 .success-moment { display: grid; justify-items: center; gap: var(--space-2); padding-block: var(--space-4); text-align: center; }
 .success-moment > .tick { inline-size: var(--space-8); block-size: var(--space-8); padding: var(--space-1); border-radius: var(--radius-round); color: var(--brand-ink); background: var(--bleib); }
 .owner .success-moment > h3 { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
-/* A window-level moment floats as one HUD panel over the content and lets clicks through to it. */
-.moment-overlay { position: fixed; inset: 0; z-index: var(--z-toolbar); display: grid; place-items: center; padding: var(--space-4); pointer-events: none; }
-.moment-overlay > .success-moment {
-  inline-size: min(var(--alert-width), 100%); padding: var(--panel-inset); border-radius: var(--radius-panel);
-  background: var(--cell); box-shadow: var(--shadow); animation: chat-tell-enter var(--fade) var(--ease);
-}
 /* Pop-ups: the chevron's drawing leaves a quarter of its box empty, so the trailing inset gives that back. */
 .menu-trigger { padding-inline-end: calc(var(--control-inline-inset) - var(--chevron-optical-inset)); }
 .menu-trigger.form-popup { padding-inline: var(--form-popup-inset) calc(var(--form-popup-inset) - var(--chevron-optical-inset)); }
@@ -2272,6 +2295,8 @@ body.owner:has(> .owner-window) > .surface.chat-tells { inset-block-start: calc(
   flex: 1; min-inline-size: 0; white-space: pre; overflow-x: auto; scrollbar-width: none;
   font: var(--type-code);
 }
+/* A mask reads only alpha, so any opaque ink draws the fade. */
+.copy-pill > code[data-cut] { mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--space-8)), transparent); }
 .copy-pill > .copy-command {
   display: grid; place-items: center; flex: none; padding: 0;
   inline-size: var(--control-height); min-inline-size: var(--control-height); block-size: var(--control-height);

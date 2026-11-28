@@ -10,8 +10,14 @@ export function copyPill(value: string, labels: { copy: string; copied: string; 
   const command = element('code', value);
   command.dataset.copyCommand = '';
   command.dir = 'ltr';
+  command.title = value;
   // A long command scrolls sideways, so it must also be reachable from the keyboard.
   command.tabIndex = 0;
+  // A command longer than the pill fades out where it is cut, never stopping mid-word at a hard edge (loop 1 P2-20);
+  // scrolling shows the rest, and Copy always copies all of it.
+  const cut = () => command.toggleAttribute('data-cut', command.scrollLeft + command.clientWidth < command.scrollWidth - 1);
+  new ResizeObserver(cut).observe(command);
+  command.addEventListener('scroll', cut, { passive: true });
   const feedback = status();
   const announce = element('span', '', 'copy-announce');
   announce.setAttribute('aria-live', 'polite');

@@ -25,7 +25,9 @@ type CategoryList = { selected: Category; show(items: ReturnType<typeof category
   listen(choose: (key: Category) => void): void };
 export type LibraryOptions = { review(): void; receipts(id?: string): Promise<void>; shortcuts(handle: (event: KeyboardEvent) => void): void;
   categories: CategoryList;
-  guard(handle: () => Promise<boolean>): void; nudge?: { key: string; text: string; action?: () => void }; protect?: () => void | Promise<void> };
+  guard(handle: () => Promise<boolean>): void; nudge?: { key: string; text: string; action?: () => void }; protect?: () => void | Promise<void>;
+  // A tell on screen (the setup moment) holds the first tip until it has gone: one yellow card at a time.
+  tipsAfter?: Promise<void> };
 
 export async function memories(view: OwnerView, options: LibraryOptions) {
   const { copy, language, stage } = view;
@@ -325,6 +327,8 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     if (desktop || !stage.isConnected) return;
     // Without chat access bleib does nothing in the AIs, so that tip outranks every other one, even when empty.
     if (!entries.length && !access) return;
+    await options.tipsAfter;
+    if (!stage.isConnected) return;
     const contents = tipContents(language, {
       'chat-access': access?.action, protect: options.protect, answers: () => askQuestions(view, true),
       'try-chat': async () => { await ownerMessage({ action: 'provider-settings' }); },

@@ -1316,9 +1316,11 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   assert.equal(await approval.getByRole('button', { name: t.owner.auto, exact: true }).count(), 0);
   await photo('sharing');
   const heart = approval.locator('.owner-icon[data-symbol="favorite"]');
-  assert.equal(await heart.evaluate(node => getComputedStyle(node).color), 'rgb(255, 55, 95)');
+  // The heart takes the same ink as every other category glyph, in both appearances (loop 1 P2-22).
+  const inked = () => heart.evaluate(node => getComputedStyle(node).color === getComputedStyle(node.parentElement).color);
+  assert.equal(await inked(), true);
   await axe(page, 'owner sharing alert', 360, 'light');
-  assert.equal(await heart.evaluate(node => getComputedStyle(node).color), 'rgb(255, 45, 85)');
+  assert.equal(await inked(), true);
   await approval.getByLabel(t.owner.pass, { exact: true }).fill(passphrase);
   await approval.getByRole('button', { name: t.owner.allow, exact: true }).press('Enter');
   await approval.getByRole('button', { name: t.allowed, exact: true }).waitFor();
@@ -1407,7 +1409,8 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await photo('settings');
   await control(de ? 'Alles löschen' : 'Delete Everything').click();
   const erase = page.getByRole('alertdialog');
-  assert.equal(await erase.locator('.destructive-fill').isDisabled(), true);
+  // The one alert: the destructive action on Cancel's bezel in destructive ink, off until the words match (loop 1 P1-12).
+  assert.equal(await erase.locator('.sheet-actions > .destructive:not(.primary)').isDisabled(), true);
   const safe = erase.getByRole('button', { name: t.owner.cancel, exact: true });
   assert.equal(await safe.evaluate(node => node === document.activeElement), true);
   assert.equal(await erase.getByRole('button').count(), 2);

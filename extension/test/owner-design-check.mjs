@@ -82,14 +82,18 @@ async function ownerIssues(surface) {
 
     for (const item of find('.owner-nav .nav-item[aria-current="page"]')) {
       const style = getComputedStyle(item);
-      // While a content list has focus the selection takes the inactive grey, as a macOS source list does.
-      const fill = item.closest('.owner-window')?.querySelector('.split-view .owner-cell:focus') ? inactiveSelection : selection;
+      // One selection in bleib yellow at a time (loop 1 P2-21): while the content shows a selected row or a list has focus,
+      // the sidebar's selection takes the inactive grey unless the sidebar itself has focus, as a macOS source list does.
+      const window = item.closest('.owner-window');
+      const contentInUse = window?.querySelector('.workspace .memory-choice[aria-pressed="true"], .split-view .owner-cell:focus');
+      const fill = contentInUse && !window.querySelector('.owner-nav:focus-within') ? inactiveSelection : selection;
       if (style.backgroundColor !== fill || style.boxShadow !== 'none' || style.borderTopWidth !== '0px' ||
         parseFloat(style.borderTopLeftRadius) === 0) problem(item, 'requires a filled rounded selection without an outline');
       if (item.matches(':focus-visible') === (style.outlineStyle === 'none')) problem(item, 'focus ring must follow keyboard focus');
     }
     for (const row of find('.memory-choice[aria-pressed="true"]')) {
-      if (getComputedStyle(row).backgroundColor !== selection) problem(row, 'selected row must retain its fill under the pointer');
+      const fill = row.closest('.owner-window')?.querySelector('.owner-nav:focus-within') ? inactiveSelection : selection;
+      if (getComputedStyle(row).backgroundColor !== fill) problem(row, 'selected row must retain its fill under the pointer');
     }
     for (const menu of find('.menu-items')) {
       const items = [...menu.querySelectorAll('button:not(:disabled)')];

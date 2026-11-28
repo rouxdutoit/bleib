@@ -29,7 +29,8 @@ const entry = entryRef.extend({
   captureSlot: z.enum(captureSlots).optional(),
   supersededBy: id.optional(),
   automaticCapture: z.literal(true).optional(),
-  captureAgentId: id.optional(),
+  // A memory told to bleib by its owner (Tell bleib) is captured by 'owner', not by an AI's id.
+  captureAgentId: z.union([id, z.literal('owner')]).optional(),
   providerScope: z.enum(['chatgpt', 'claude', 'gemini']).optional(),
   workingRule: ruleMeta.optional(),
 }).refine(({ id: entryId, version, file }) => {

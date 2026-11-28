@@ -22,6 +22,13 @@ it('accepts canonical backup records and rejects invalid entry identifiers and v
   }
 });
 
+it('accepts a memory the owner told bleib, so a backup with one restores', () => {
+  const told = { ...backup, entries: [{ ...backup.entries[0], entry: { ...entry, automaticCapture: true, captureAgentId: 'owner' } }] };
+  expect(parseBackup(JSON.stringify(told))).toEqual(told);
+  const other = { ...backup, entries: [{ ...backup.entries[0], entry: { ...entry, captureAgentId: 'someone' } }] };
+  expect(() => parseBackup(JSON.stringify(other))).toThrow('invalid bleib data');
+});
+
 it('rejects authenticated malformed records of every category before creating a storage generation', async () => {
   const home = await mkdtemp(join(tmpdir(), 'bleib-backup-records-'));
   const identity = await generateIdentity();

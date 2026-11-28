@@ -22,12 +22,17 @@ export async function checkWorkingRules(page, locale, photo) {
   assert.ok(await more.evaluate(node => node.closest('.site-composer')?.firstElementChild === node.closest('.menu-anchor')));
   await more.press('Enter');
   await page.getByRole('menuitem', { name: t('Add a Working Rule…', 'Arbeitsregel hinzufügen …'), exact: true }).press('Enter');
+  // One sheet at a time (journey C P1-18): the rule form takes the conversation's place in Tell bleib, with Back and Save.
   const editor = page.getByRole('dialog', { name: t('Add a Working Rule', 'Arbeitsregel hinzufügen'), exact: true });
   await editor.getByRole('textbox', { name: t('Rule', 'Regel'), exact: true }).fill(text);
+  assert.equal(await page.locator('dialog[open]').count(), 1, 'Add a Working Rule replaces Tell bleib in place');
+  assert.deepEqual(await editor.locator('.sheet-actions button').allTextContents(), [t('Back', 'Zurück'), t('Save', 'Speichern')]);
   await editor.getByLabel(t('Applies to', 'Gilt für')).selectOption('coding');
   await photo('working-rule-edit');
   await editor.getByRole('button', { name: t('Save', 'Speichern'), exact: true }).click();
-  await editor.waitFor({ state: 'detached' });
+  // Saved, the conversation comes back and answers with the rule (decision 4).
+  await tell.locator('.chat-saved').filter({ hasText: text }).waitFor();
+  assert.equal(await tell.getByRole('textbox', { name: t('Rule', 'Regel'), exact: true }).count(), 0);
   await done.click();
   await page.locator('.memory-detail-title').filter({ hasText: text }).waitFor();
   assert.equal(await page.locator('.sidebar-children .nav-item').filter({ hasText: new RegExp(scope, 'u') }).count(), 1);
@@ -36,7 +41,11 @@ export async function checkWorkingRules(page, locale, photo) {
   await openTell();
   await more.press('Enter');
   await page.getByRole('menuitem', { name: t('Import working rules…', 'Arbeitsregeln importieren …'), exact: true }).press('Enter');
+  // Importing is its own sheet, so Tell bleib closes before it opens.
   const sheet = page.getByRole('dialog', { name: t('Import Working Rules', 'Arbeitsregeln importieren'), exact: true });
+  await sheet.waitFor();
+  await tell.waitFor({ state: 'detached' });
+  assert.equal(await page.locator('dialog[open]').count(), 1, 'the import does not open on top of Tell bleib');
   await sheet.locator('input[type=file]').setInputFiles({ name: 'AGENTS.md', mimeType: 'text/markdown',
     buffer: Buffer.from('# Copy\n- Use human words.\n- ' + privateFixture) });
   await sheet.getByRole('button', { name: t('Review Rules', 'Regeln prüfen'), exact: true }).click();
@@ -57,8 +66,7 @@ export async function checkWorkingRules(page, locale, photo) {
   await sheet.locator('.pill-remove').click();
   await sheet.getByText(t('Import undone', 'Import rückgängig gemacht'), { exact: false }).waitFor();
   await sheet.getByRole('button', { name: t('Done', 'Fertig'), exact: true }).click();
-  await done.click();
-  await tell.waitFor({ state: 'hidden' });
+  await sheet.waitFor({ state: 'detached' });
 
   const packText = 'Design: Follow the team style.';
   await openTell();
@@ -67,7 +75,6 @@ export async function checkWorkingRules(page, locale, photo) {
   await sheet.getByRole('checkbox', { name: packText, exact: true }).waitFor();
   await sheet.getByRole('button', { name: t('Save to bleib', 'In bleib speichern'), exact: true }).click();
   await sheet.getByRole('button', { name: t('Done', 'Fertig'), exact: true }).click();
-  await done.click();
   await page.locator('.memory-choice').filter({ hasText: packText }).click();
   await page.locator('.memory-detail-title').filter({ hasText: packText }).waitFor();
   await page.getByText(t('Your personal rule takes precedence.', 'Deine persönliche Regel hat Vorrang.'), { exact: true }).waitFor();

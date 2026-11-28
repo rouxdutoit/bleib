@@ -194,7 +194,10 @@ export function ownerToolbar(title: string, navigation: HTMLElement, back?: { la
     control.replaceChildren(icon);
   }
   compact.append(navigation);
-  bar.append(compact, detailHeading(title, back));
+  const heading = detailHeading(title, back);
+  // Every toolbar item sits on one capsule (macOS 27): Back as well as New, Edit and Lock (loop 1 P2-18).
+  heading.querySelector('.detail-back')?.classList.remove('plain');
+  bar.append(compact, heading);
   return bar;
 }
 
@@ -206,40 +209,23 @@ export function notification(title: string, ...children: HTMLElement[]) {
   return shell;
 }
 
-export function completionNotice(title: string, detail: string) {
-  return notification(title, ...(detail ? [element('p', detail, 'secondary')] : []));
-}
-
 // The founder's lines are stored whole; the first sentence is the headline and the rest is the line.
 export function founderLine(text: string): [string, string?] {
   const split = /^(.+?[.!?])\s+(.+)$/su.exec(text);
   return split ? [split[1]!, split[2]!] : [text];
 }
 
-// A founder success moment (decision 4): a drawn yellow tick, one short headline and one line.
+// The one success primitive (founder decisions 4 and 6): the founder's line told as the bleib card, its headline as the
+// card's title and at most one line under it, plus any pills. Pass it to a window's tell.
+export function successTell(text: string, ...extra: HTMLElement[]): [string, ...HTMLElement[]] {
+  const [title, line] = founderLine(text);
+  return [title, ...(line ? [element('p', line, 'secondary')] : []), ...extra];
+}
+
+// A sheet's own finish: a drawn yellow tick, one short headline and one line, then the sheet's Done.
 export function successMoment(title: string, line?: string) {
   const root = element('div', '', 'success-moment done');
   root.setAttribute('role', 'status');
   root.append(drawTick(), element('h3', title), ...(line ? [element('p', line, 'secondary')] : []));
   return root;
-}
-
-// A one-time success moment over the window, like a macOS HUD: it leaves on the first click or key,
-// or a few seconds after the window is in front, and never takes focus.
-export function showMoment(host: HTMLElement, title: string, line?: string, lifetime = 4000) {
-  const overlay = element('div', '', 'moment-overlay');
-  overlay.append(successMoment(title, line));
-  host.append(overlay);
-  const ended = new AbortController();
-  const leave = () => { ended.abort(); overlay.remove(); };
-  for (const type of ['pointerdown', 'keydown', 'wheel']) document.addEventListener(type, leave, { capture: true, signal: ended.signal });
-  const count = () => {
-    if (document.visibilityState !== 'visible') return;
-    document.removeEventListener('visibilitychange', count);
-    const timer = setTimeout(leave, lifetime);
-    ended.signal.addEventListener('abort', () => clearTimeout(timer));
-  };
-  document.addEventListener('visibilitychange', count, { signal: ended.signal });
-  count();
-  return overlay;
 }

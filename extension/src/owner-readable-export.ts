@@ -5,7 +5,7 @@ import { readableExportNote, requestReadableExport, type ReadableFormat } from '
 import { requestDialogClose, showAlert } from './ui/dialog';
 import { button } from './ui/elements';
 import { alert, field, select } from './ui/forms';
-import { founderLine, showMoment, textPair } from './ui/layout';
+import { successTell, textPair } from './ui/layout';
 import { saveFile } from './vault-files';
 import type { VaultStatus } from './vault-onboarding';
 
@@ -28,9 +28,8 @@ function exportAlert(view: OwnerView, vault?: VaultStatus) {
         if (!view.report(saved, output)) return;
       }
       shell.close();
-      const host = document.querySelector<HTMLElement>('#app') ?? document.body;
       // Founder voice (decision 4), suggested in lessons-ui-todo L1; the founder confirms the final line.
-      showMoment(host, ...founderLine(t('Exported. It’s readable, so keep it somewhere safe.',
+      view.banner(...successTell(t('Exported. It’s readable, so keep it somewhere safe.',
         'Exportiert. Die Kopie ist lesbar, bewahre sie sicher auf.')));
     }, true);
     const cancel = button(view.copy.cancel, () => requestDialogClose(shell));

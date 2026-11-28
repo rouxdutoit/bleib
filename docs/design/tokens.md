@@ -89,6 +89,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--proof-width` | `28rem` |
 | `--setup-height` | `25rem` |
 | `--setup-footer-primary` | `13rem` |
+| `--setup-mark` | `calc(var(--space-16) * 80 / 90)` |
 | `--setup-content-gap` | `var(--section-gap)` |
 | `--menu-width` | `9rem` |
 | `--app-icon` | `4.5rem` |
@@ -120,7 +121,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--removable-inset` | `calc(var(--target-accessory) + var(--space-1))` |
 | `--field-inset` | `var(--space-3)` |
 | `--field-block-inset` | `var(--space-1)` |
-| `--symbol-size` | `1em`, `var(--tip-glyph)`, `calc(var(--space-8) * 80 / 90)` |
+| `--symbol-size` | `1em`, `var(--tip-glyph)`, `var(--setup-mark)` |
 | `--disclosure-open-angle` | `135deg` |
 | `--disclosure-angle` | `45deg` |
 | `--reading-length` | `67ch` |
@@ -200,6 +201,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--chat-ask-gap` | `var(--space-1)` |
 | `--chat-anchor-gap` | `var(--space-2)` |
 | `--chat-tell-inset` | `var(--space-3)` |
+| `--window-tell-inset` | `var(--space-3)` |
+| `--window-tell-narrow-inset` | `var(--space-2)` |
 | `--tell-fill` | `var(--bleib)` |
 | `--tell-ink` | `var(--brand-ink)` |
 | `--hover-ink-mix` | `6%` |
@@ -310,7 +313,6 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--selection-fill-pressed` | `color-mix(in srgb, var(--selection-fill), var(--selection-ink) calc(2 * var(--hover-ink-mix)))` |
 | `--sidebar-glyph` | `#806600`, `var(--bleib)` |
 | `--focus` | `#0a0a0a`, `#f6e79a`, `var(--notice-ink)` |
-| `--health` | `#ff2d55`, `#ff375f` |
 | `--bleib` | `#f6e79a` |
 | `--brand-ink` | `#0a0a0a` |
 | `--brand-color` | `var(--brand-ink)`, `var(--bleib)`, `var(--window-brand-color)` |

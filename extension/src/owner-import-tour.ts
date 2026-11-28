@@ -48,7 +48,7 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
     const rows = listRows();
     rows.classList.add('import-checklist');
     const output = alert();
-    const intro = element('p', t('Choose the AIs whose memories you want to bring.', 'Wähle die KIs aus, deren Erinnerungen du mitnehmen möchtest.'));
+    const intro = element('p', t('Choose the AIs whose memories you want to bring.', 'Wähle die KIs, deren Erinnerungen du mitnimmst.'));
     const selection = new Map<Site, HTMLInputElement>();
     let checklist = existing ?? startChecklist([]);
     const finish = async () => {
