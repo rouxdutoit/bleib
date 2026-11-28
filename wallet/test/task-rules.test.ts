@@ -55,6 +55,11 @@ const siteDemos: [Language, string, Memory[], string[], Slot[]][] = [
     ['I am a product designer', 'I live in Berlin'], ['work.role', 'location.home']],
   ['de', 'Schreib ein Anschreiben für diese Stelle.', [['Ich arbeite als Produktdesigner', 'work'], ['Ich wohne in Berlin', 'location']],
     ['Ich arbeite als Produktdesigner', 'Ich wohne in Berlin'], ['work.role', 'location.home']],
+  // Journey B P1-1: cooking drafts get the diet.
+  ['en', 'Suggest something I can cook for dinner tonight', [['I am vegetarian', 'preferences'], ['I cook for two', 'preferences']],
+    ['I am vegetarian', 'I cook for two'], ['food.diet', 'food.servings']],
+  ['en', 'Give me an easy recipe for a weeknight dinner', [['I am vegetarian', 'preferences'], ['I cook for two', 'preferences']],
+    ['I am vegetarian', 'I cook for two'], ['food.diet', 'food.servings']],
   ['en', 'What should I cook tonight?', [['I love spicy food', 'preferences'], ['I cook for two', 'preferences']],
     ['I love spicy food', 'I cook for two'], ['food.cuisine', 'food.servings']],
   ['de', 'Was soll ich heute Abend kochen?', [['Ich mag es scharf', 'preferences'], ['Ich koche für zwei', 'preferences']],
