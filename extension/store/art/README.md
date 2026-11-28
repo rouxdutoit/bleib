@@ -5,7 +5,7 @@ Use the five 1280 × 800 PNGs in order for [English](en/) and [German](de/). The
 | File | What it shows |
 | --- | --- |
 | `01-your-bleib.png` | Saved memories and a selected preference |
-| `02-import.png` | Review of a copied answer with a private detail left unchecked |
+| `02-import.png` | Review of a copied answer: everything kept, the health detail Private, Save and Switch Off Memory |
 | `03-add.png` | The compact Add suggestion above the draft |
 | `04-saved.png` | A quiet confirmation with three saved details |
 | `05-before-you-send.png` | A draft warning for a fictional API key |
