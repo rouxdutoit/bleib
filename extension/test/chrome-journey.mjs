@@ -82,6 +82,7 @@ async function bleib({ skip = true, memories = [] } = {}) {
   if (skip) await skipFirstImport(owner);
   else await owner.getByRole('region', { name: 'Bring Your Memories' }).waitFor();
   const call = command => owner.evaluate(command => window.bleibFixtureOwner({ action: 'owner', command }), command);
+  // Tell bleib sends the person's Private choice; everything else is bleib's default for the sentence.
   for (const [body, kind, category, sensitive = false] of memories) {
     assert.equal((await call({ action: 'new-memory', body, ...(kind && { kind }), ...(category && { category }), sensitive })).state, 'owner_ok');
   }
@@ -253,11 +254,35 @@ async function b3({ context }) {
   results.push('B P0-3 a click on × or Add, and a private detail’s approval, leave the caret in the draft');
 }
 
+// B P0-4: everyday memories typed into bleib are not Private, so a cover letter gets them in one tap.
+async function b4({ context, owner }) {
+  await owner.reload();
+  await rows(owner).first().waitFor();
+  for (const fact of ['I work as a product designer.', 'I live in Berlin.']) {
+    assert.doesNotMatch(await rows(owner).filter({ hasText: fact }).innerText(), /Private/u, `B P0-4: "${fact}" became Private`);
+  }
+  assert.match(await rows(owner).filter({ hasText: 'I have asthma.' }).innerText(), /Private/u, 'a health detail stays Private');
+  const ai = await chat(context, 'gemini');
+  await ai.getByRole('textbox', { name: 'Message' }).click();
+  await ai.keyboard.type('Help me write a cover letter for a senior design role', { delay: 15 });
+  const row = ai.locator('aside .chat-card').filter({ has: ai.locator('.pill') });
+  await row.waitFor();
+  const offered = await row.locator('.pill').allInnerTexts();
+  assert.ok(offered.some(text => /product designer/iu.test(text)), 'B P0-4: the job is offered: ' + offered.join(' | '));
+  assert.ok(offered.every(text => !/ask/iu.test(text)), 'B P0-4: everyday details are offered as private details: ' + offered.join(' | '));
+  await byName(ai, 'Add').click();
+  await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+  assert.match(await ai.getByRole('textbox', { name: 'Message' }).innerText(), /product designer/u);
+  await ai.close();
+  results.push('B P0-4 a typed job and city stay everyday, and a cover letter adds the job in one tap');
+}
+
 const checks = {
   a1: { setup: () => ({}), run: a1 },
   a2: { setup: () => ({ skip: false }), run: a2 },
   b1: { setup: () => ({}), run: b1 },
   b3: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel', true], ['I am vegetarian.', 'preferences', 'food']] }), run: b3 },
+  b4: { setup: () => ({ memories: [['I work as a product designer.'], ['I live in Berlin.'], ['I have asthma.']] }), run: b4 },
   b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: b2 },
 };
 
