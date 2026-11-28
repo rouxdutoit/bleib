@@ -1,3 +1,4 @@
+import { kindLabels } from './owner-copy';
 import { watchActivity } from './vault-activity';
 import { PreviewSession } from './preview-session';
 import { consentKey, providerTextAccess } from './provider-consent';
@@ -69,7 +70,7 @@ function memorySearch(output: HTMLElement) {
   let revision = 0;
   let timer: ReturnType<typeof setTimeout>;
   let loading: ReturnType<typeof setTimeout>;
-  let matches: { id: string; title: string }[] = [];
+  let matches: { id: string; title?: string; kind?: string; private?: true }[] = [];
   const copyMemory = async ({ id }: { id: string }) => {
     const version = revision;
     const result = await send({ action: 'popup-memory', id });
@@ -93,9 +94,24 @@ function memorySearch(output: HTMLElement) {
     live.say(!count ? (de ? 'Keine passenden Erinnerungen.' : 'No matching memories.')
       : de ? `${count} ${count === 1 ? 'Erinnerung' : 'Erinnerungen'}` : `${count} ${count === 1 ? 'memory' : 'memories'}`);
     results.replaceChildren(...matches.map(memory => {
-      const control = button(memory.title, () => copyMemory(memory));
-      control.replaceChildren(buttonLabel(memory.title), element('span', de ? 'Kopieren' : 'Copy', 'secondary'));
-      control.setAttribute('aria-label', (de ? 'Kopieren: ' : 'Copy: ') + memory.title);
+      // A private memory shows its category; the first click reveals it, as the Passwords menu reveals a password.
+      const masked = (memory.private ? `${kindLabels[(memory.kind ?? 'private') as keyof typeof kindLabels]?.[de ? 1 : 0] ?? ''} · ${de ? 'Privat' : 'Private'}` : '');
+      let revealed = !memory.private;
+      const show = (title: string) => {
+        control.replaceChildren(buttonLabel(title), element('span', de ? 'Kopieren' : 'Copy', 'secondary'));
+        control.setAttribute('aria-label', (de ? 'Kopieren: ' : 'Copy: ') + title);
+      };
+      const control = button(memory.title ?? masked, async () => {
+        if (revealed) { await copyMemory(memory); return; }
+        const result = await send({ action: 'popup-memory', id: memory.id });
+        if (result.state !== 'owner_ok' || typeof result.value !== 'string') return;
+        revealed = true;
+        show(result.value.split('\n')[0]!.slice(0, 120));
+      });
+      if (memory.private) {
+        control.replaceChildren(buttonLabel(masked), element('span', de ? 'Anzeigen' : 'Show', 'secondary'));
+        control.setAttribute('aria-label', (de ? 'Anzeigen: ' : 'Show: ') + masked);
+      } else show(memory.title!);
       return control;
     }));
     if (!matches.length) results.append(element('p', de ? 'Keine passenden Erinnerungen.' : 'No matching memories.', 'status'));

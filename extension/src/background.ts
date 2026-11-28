@@ -484,7 +484,9 @@ async function popupMemory(message: Record<string, unknown>): Promise<Reply> {
   const byMeaning = new Set(found);
   const matches = entries.filter(entry => !query || entry.title.toLocaleLowerCase(lang).includes(query) ||
     byMeaning.has(entry.id) || relevance(query, entry.title, entry.kind));
-  return { state: 'owner_ok', value: matches.slice(0, 5).map(({ id, title }) => ({ id, title })) };
+  // A private memory is listed by its category until the person reveals it (journey B P1-6).
+  return { state: 'owner_ok', value: matches.slice(0, 5).map(({ id, title, kind, sensitive, ownerOnly }) =>
+    sensitive || ownerOnly ? { id, kind, private: true } : { id, title }) };
 }
 
 const popupSiteKey = 'popupSiteRequest';
