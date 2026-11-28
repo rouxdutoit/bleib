@@ -534,7 +534,8 @@ async function start() {
     // Unlocked elsewhere (the small window a chat's Unlock opens), this window's lock screen opens too, as the
     // keychain unlocks every app that waits on it.
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === 'session' && changes.vaultUnlock?.newValue && !changes.vaultUnlock.oldValue && !unlocked && !document.querySelector('dialog[open]')) void render();
+      if (area === 'session' && changes.vaultUnlock?.newValue && !changes.vaultUnlock.oldValue && !unlocked && app.classList.contains('lock-screen') &&
+        !document.querySelector('dialog[open]')) void render();
     });
     // A merge or undo in Review changes what the sidebar counts; Your bleib recounts on its own refresh.
     document.addEventListener('bleib-memories-changed', () => {
