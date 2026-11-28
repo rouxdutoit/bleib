@@ -286,7 +286,12 @@ export function sidebarIssues() {
     const glyph = item.querySelector('.owner-icon');
     const style = getComputedStyle(item);
     const current = item.getAttribute('aria-current') === 'page';
-    if (current && contrast(style.color, style.backgroundColor) < 4.5) problem(item, 'selected sidebar ink is under 4.5:1');
+    // A translucent selection (the inactive grey while a list has focus) is measured over the sidebar it sits on.
+    const alpha = Number(style.backgroundColor.match(/\/\s*([\d.]+)\)|rgba\([^)]*,\s*([\d.]+)\)/u)?.slice(1).find(Boolean) ?? 1);
+    const under = channels(surface);
+    const fill = alpha < 1 ? `rgb(${channels(style.backgroundColor).map((part, index) => (part * alpha + under[index] * (1 - alpha)) * 255).join(' ')})`
+      : style.backgroundColor;
+    if (current && contrast(style.color, fill) < 4.5) problem(item, 'selected sidebar ink is under 4.5:1');
     const tint = glyph && getComputedStyle(glyph).color;
     if (!current && tint && Math.min(contrast(tint, surface), contrast(tint, hover)) < 3) problem(item, 'sidebar symbol is under 3:1');
     if (!current && tint === style.color) problem(item, 'sidebar symbol is not in the accent colour');
