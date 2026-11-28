@@ -823,9 +823,10 @@ html:has(> body.popup) { overflow: hidden; }
 .chat-ask-label-hidden {
   position: absolute; inset: 0; margin: 0; overflow: hidden; clip-path: inset(50%); pointer-events: none;
 }
-/* Spoken only, anywhere: each surface's one mounted status (rule 7) and the composer's key description. */
+/* Spoken only, anywhere: each surface's one mounted status (rule 7) and the composer's key description. Pinned to the
+   corner, so a status spoken at the end of the page never makes the window scroll by its 1 px. */
 .visually-hidden {
-  position: absolute; inline-size: var(--rule); block-size: var(--rule); margin: 0; padding: 0;
+  position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: var(--rule); block-size: var(--rule); margin: 0; padding: 0;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none;
 }
 .chat-ask-info {
