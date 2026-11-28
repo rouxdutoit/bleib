@@ -13,7 +13,7 @@ import { splitPastedMemory, type MemoryApp } from './paste.js';
 import { blocked, constraints, parseRule } from './policy.js';
 import { exportReceipts } from './receipt-export.js';
 import { summarize } from './summary.js';
-import { effectiveChoice, learnedChoice, memoryCategory, memoryDefaults, observeChoice, privateMemory, tidySuggestions, type MemoryCategory, type SharingChoice } from './memory-assistance.js';
+import { effectiveChoice, learnedChoice, memoryCategory, memoryDefaults, observeChoice, privateMemory, memoryKind, sensitiveMemory, tidySuggestions, type MemoryCategory, type SharingChoice } from './memory-assistance.js';
 import { assessFact, cleanFact } from './local-memory.js';
 import { assessBrowserCapture } from './browser-capture.js';
 import { browserCredential, browserFactParts, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
@@ -1315,7 +1315,7 @@ export class WalletCore {
     const key = secret();
     this.#captureOffers.set(key, { agentId: captureBy, digest, expires: now + tenMinutes });
     // Tell bleib names the real category the memory will have, so a hobby shows Activities, not a lock.
-    return { state: 'confirm_save', ticket: key, kind: captureBy === 'owner' ? memoryDefaults(note).kind : assessment.kind } as const;
+    return { state: 'confirm_save', ticket: key, kind: memoryDefaults(note).kind } as const;
   }
 
   captureOwner(note: string, ticket?: string, authorize?: OwnerGuard) {
@@ -1323,10 +1323,11 @@ export class WalletCore {
   }
 
   private async saveConfirmedCapture(store: Store, captureBy: string, note: string, assessment: ReturnType<typeof assessFact>, now: number) {
-    // What the person tells bleib directly is Private only when its kind is sensitive (journey C P1-1).
-    const owner = captureBy === 'owner' ? memoryDefaults(note) : undefined;
-    const result = await this.saveCaptured(store, captureBy, note, owner ? { ...assessment, kind: owner.kind } : assessment,
-      owner ? owner.sensitive || store.privateKinds.has(owner.kind) : true);
+    // What the person tells bleib directly is Private only when its kind is sensitive (journey C P1-1); a private save
+    // from a chat keeps the flag. Either way the memory gets its real category, never Private (review P1-2).
+    const defaults = memoryDefaults(note);
+    const result = await this.saveCaptured(store, captureBy, note, { ...assessment, kind: defaults.kind },
+      captureBy === 'owner' ? defaults.sensitive || store.privateKinds.has(defaults.kind) : true);
     if (result.state !== 'saved' || captureBy === 'owner' || !this.live()) return result;
     for (const [key, item] of this.#confirmedCaptureUndo) if (item.expires <= now) this.#confirmedCaptureUndo.delete(key);
     if (this.#confirmedCaptureUndo.size >= 256) this.#confirmedCaptureUndo.delete(this.#confirmedCaptureUndo.keys().next().value!);
@@ -1386,7 +1387,7 @@ export class WalletCore {
       }
       if (proposals.filter(item => !item.status && !item.importId).length >= maxPendingProposals) return { state: 'unavailable' } as const;
       const app = browserSites[site].name;
-      await store.commit({ proposals: [{ id: randomUUID(), content: note, kind: assessment.kind,
+      await store.commit({ proposals: [{ id: randomUUID(), content: note, kind: memoryKind(note),
         reason: `Saved from your ${app} draft.`, browserCapture: true, agent: app, agentId: agent.id,
         time: new Date(this.now()).toISOString() }] });
       return { state: 'queued', count: 1 } as const;
@@ -1836,7 +1837,8 @@ export class WalletCore {
         return;
       }
 
-      const kind = kindSchema.parse(edit?.kind ?? item.kind);
+      // A suggestion queued before Private stopped being a category keeps its flag but gets its real category.
+      const kind = kindSchema.parse(edit?.kind ?? (item.kind === 'private' ? memoryKind(item.content) : item.kind));
       if (kind === workingRulesKind) throw new UserError('Import or create this as a working rule.');
       const content = edit?.content ?? item.content;
       const title = edit?.title.trim() ?? proposalTitle(item);
@@ -1963,7 +1965,7 @@ export class WalletCore {
       return { ...entry, body, created: String(metadata.recorded_at ?? metadata.x_created ?? ''), origin, source, history, choices,
         ...(entry.workingRule && { workingConflict: await workingConflict(store, entry, body, now) }),
         privateEntry: privateMemory(entry, store.privateKinds), fixedPrivacy: sensitiveKind(entry.kind) ||
-          store.privateKinds.has(entry.kind) || privateMemory(entry, store.privateKinds) && memoryDefaults(body).sensitive };
+          store.privateKinds.has(entry.kind) || privateMemory(entry, store.privateKinds) && sensitiveMemory(body) };
     }, authorize);
   }
 
@@ -1975,7 +1977,7 @@ export class WalletCore {
       if (kind === workingRulesKind) throw new UserError('Create this from Working rules.');
       // With a kind the person chose, only a clearly sensitive sentence (health, money, family…) stays Private; bleib's
       // "can't tell" guess no longer overrides their choice.
-      const sensitive = requestedPrivacy || (requestedKind ? defaults.kind !== 'private' && defaults.sensitive : defaults.sensitive) ||
+      const sensitive = requestedPrivacy || (requestedKind ? sensitiveMemory(body) : defaults.sensitive) ||
         sensitiveKind(kind) || store.privateKinds.has(kind);
       const id = randomUUID();
       const title = body.split(/\r?\n/u).find(line => line.trim())!.trim().slice(0, 120);
@@ -2193,7 +2195,7 @@ export class WalletCore {
       const kind = kindSchema.parse(input.kind);
       const { metadata } = splitMarkdown(await store.readEntry(entry));
       const updated = new Date(now).toISOString();
-      const sensitive = input.sensitive || sensitiveKind(kind) || store.privateKinds.has(kind) || memoryDefaults(input.body).sensitive;
+      const sensitive = input.sensitive || sensitiveKind(kind) || store.privateKinds.has(kind) || sensitiveMemory(input.body);
       const markdown = formatMemory(input.body, metadata, {
         id, title, kind, sensitive, updated, created: String(metadata.recorded_at ?? updated),
       });

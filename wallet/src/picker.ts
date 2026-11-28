@@ -1,3 +1,4 @@
+import { everydayFact } from './everyday-facts.js';
 import { assessFact } from './local-memory.js';
 import type { Language, Slot } from './slots.js';
 
@@ -22,6 +23,11 @@ const rules: [Slot, RegExp][] = [
   ['format.length', /^(?:i prefer (?:short|long) answers|ich (?:mag|bevorzuge) (?:kurze|lange) antworten)$/iu],
   ['work.writing_style', /^(?:i prefer (?:brief meeting agendas|short status updates)|ich bevorzuge (?:kurze tagesordnungen|kurze statusberichte))$/iu],
   ['travel.hotel_budget', /^(?:i prefer (?:budget hotels|hotels under [€$£]\d{1,5})|ich bevorzuge günstige hotels)$/iu],
+  // Who someone close is: a gift for "my partner" can then ask about the partner's memory (it stays private).
+  ['people.partner', /^(?:my (?:partner|wife|husband|girlfriend|boyfriend)(?:['’]s name)? (?:is called|is named|is)|mein\p{L}* (?:partner(?:in)?|frau|mann|freund(?:in)?) (?:heißt|ist)) \p{L}{2,20}$/iu],
+  ['people.child', /^(?:my (?:daughter|son|child)(?:['’]s name)? (?:is called|is named|is)|mein\p{L}* (?:tochter|sohn|kind) (?:heißt|ist)) \p{L}{2,20}$/iu],
+  ['people.sibling', /^(?:my (?:sister|brother)(?:['’]s name)? (?:is called|is named|is)|mein\p{L}* (?:schwester|bruder) (?:heißt|ist)) \p{L}{2,20}$/iu],
+  ['people.parent', /^(?:my (?:mother|father|mum|mom|dad)(?:['’]s name)? (?:is called|is named|is)|mein\p{L}* (?:mutter|vater|mama|papa) (?:heißt|ist)) \p{L}{2,20}$/iu],
 ];
 
 const exclusions = [
@@ -38,6 +44,8 @@ export function templateSlot(text: string): Slot | undefined {
   const statement = text.normalize('NFKC').trim().replace(/[.!]$/u, '');
   const slot = rules.find(([, pattern]) => pattern.test(statement))?.[0];
   if (slot) return slot;
+  const everyday = everydayFact(statement)?.slot;
+  if (everyday) return everyday;
   switch (assessFact(statement).slot) {
     case 'seat': return 'travel.seat';
     case 'tea': return 'food.drink';

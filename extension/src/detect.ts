@@ -1,9 +1,16 @@
+import { everydayFact } from '../../wallet/src/everyday-facts';
+
 const closedDiet = /^I (?:eat (?:vegetarian|vegan|pescatarian)|(?:don['’]t|do not|never) eat meat)[.!]?$/iu;
 
+// A statement about the person, worth offering to save: the usual openings, or one of the closed everyday forms
+// ("Ich reise am liebsten mit dem Zug", "I cook with a cast-iron pan"), so a request that only starts like one
+// ("Ich fahre morgen nach Hamburg und …") still gets an ask, and an instruction ("Antworte auf Deutsch") stays a
+// working-rule candidate.
 export function candidateFact(value: string): string | undefined {
   const text = value.trim();
   return text.length <= 240 && !text.endsWith('?') && !/[\p{Cc}\p{Cf}]/u.test(text) &&
-    (/^(?:I(?:['’]m| am| prefer| like| love| avoid| live| moved| work| use| cook for| usually cook for| have| always (?:book|choose|use)| (?:only |usually |mostly )?drink| take my)|My [\p{L} ]{1,40} is|Ich (?:bin|mag|bevorzuge|meide|wohne|arbeite|koche (?:meistens |normalerweise )?für|habe|esse|trinke|sitze (?:gern|gerne|lieber|am liebsten)|buche immer|wähle immer)|Mein(?:e|er)? [\p{L} ]{1,40} ist)\s+\S/iu.test(text) || closedDiet.test(text))
+    (/^(?:I(?:['’]m| am| prefer| like| love| avoid| live| moved| work| use| cook for| usually cook for| have| always (?:book|choose|use)| (?:only |usually |mostly )?drink| take my)|My [\p{L} ]{1,40} is|Ich (?:bin|mag|bevorzuge|meide|wohne|arbeite|koche (?:meistens |normalerweise )?für|habe|esse|trinke|sitze (?:gern|gerne|lieber|am liebsten)|buche immer|wähle immer|heiße)|Mein(?:e|er)? [\p{L} ]{1,40} (?:ist|heißt))\s+\S/iu.test(text) ||
+      closedDiet.test(text) || /^(?:I|Ich|Am liebsten|Morgens|Abends)\s/iu.test(text) && everydayFact(text) !== undefined)
     ? text : undefined;
 }
 

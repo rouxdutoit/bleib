@@ -7,6 +7,8 @@ import { classifyMemory, kindMatches } from './memory-kinds.js';
 export type MemoryCategory = Kind | 'food' | 'travel';
 
 export function memoryCategory(entry: Pick<Entry, 'kind' | 'title' | 'slot' | 'category'>): MemoryCategory {
+  // Private is the flag, never a category (review P1-2): a memory saved before that rule shows its real category.
+  if (entry.kind === 'private') return memoryCategory({ ...entry, kind: memoryKind(entry.title) });
   if (entry.kind !== 'preferences') return entry.kind;
   if (entry.category) return entry.category;
   const slot = entry.slot !== 'unclassified' && entry.slot || templateSlot(entry.title);
@@ -18,9 +20,8 @@ export function memoryCategory(entry: Pick<Entry, 'kind' | 'title' | 'slot' | 'c
 const workFacts = /\b(?:I work as|I am an? (?:\p{L}+ )?(?:designer|engineer|developer|editor|writer|nurse|teacher|lawyer|doctor)|ich arbeite als|years? (?:of experience|in|as)|designer|engineer|developer|programmer|manager|consultant|teacher|nurse|freelanc\p{L}*|ux|startup|Jahre (?:Erfahrung|als)|Entwickler\p{L}*|Designer\p{L}*|Ingenieur\p{L}*|Berater\p{L}*|Lehrer\p{L}*)\b/iu;
 const everydayActivities = /\b(?:dog|cat|bike|hik\p{L}*|walk\p{L}*|yoga|cycl\p{L}*|run(?:ning)?|swim\p{L}*|climb\p{L}*|garden\p{L}*|piano|guitar|Hund|Katze|Fahrrad|Rad fahren|laufen|schwimmen|klettern|Garten|Klavier|Gitarre)\b/iu;
 
-// The kind a memory the person typed or kept belongs to: a real category wherever one fits, so "Private" stays a
-// choice and not a bin for anything bleib can't name (journey C P1-1).
-export function memoryKind(text: string): Kind {
+// The kind bleib can name for a memory the person typed or kept, or undefined when it can't tell.
+function namedKind(text: string): Kind | undefined {
   const content = text.trim();
   const captured = assessBrowserCapture(content).kind;
   if (captured !== 'private') return captured;
@@ -31,14 +32,25 @@ export function memoryKind(text: string): Kind {
   if (specific.length === 1 && !sensitiveKind(specific[0]!)) return specific[0]!;
   if (workFacts.test(content)) return 'work';
   if (everydayActivities.test(content)) return 'activities';
-  return 'private';
 }
 
-// Only kinds that are sensitive start Private; everything else is shared after the first-share consent.
-export function memoryDefaults(text: string) {
-  const kind = memoryKind(text);
-  return { kind, sensitive: sensitiveKind(kind) };
+// The kind a memory belongs to: always a real category, so "Private" stays the flag and never a bin for anything
+// bleib can't name (journey C P1-1, review P1-2). A sentence bleib can't place files under Preferences.
+export function memoryKind(text: string): Kind {
+  return namedKind(text) ?? 'preferences';
 }
+
+// Only sensitive kinds start Private, and a sentence bleib can't place, which it asks about each time until the person
+// says otherwise; everything else is shared after the first-share consent.
+export function memoryDefaults(text: string) {
+  const named = namedKind(text);
+  const kind = named ?? 'preferences';
+  return { kind, sensitive: !named || sensitiveKind(kind) };
+}
+
+// Whether the words themselves are about health, money, people, contact, identity or sign-in, which keeps a memory
+// Private whatever category the person picks.
+export const sensitiveMemory = (text: string) => sensitiveKind(memoryKind(text));
 
 export function privateMemory(entry: Pick<Entry, 'sensitive' | 'ownerOnly' | 'kind'>, kinds: ReadonlySet<Kind>) {
   return entry.sensitive || entry.ownerOnly === true || sensitiveKind(entry.kind) || kinds.has(entry.kind);

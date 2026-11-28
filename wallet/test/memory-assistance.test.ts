@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Entry } from '../src/domain.js';
-import { learnedChoice, memoryCategory, memoryDefaults, observeChoice, privateMemory, tidySuggestions } from '../src/memory-assistance.js';
+import { learnedChoice, memoryCategory, memoryDefaults, memoryKind, observeChoice, privateMemory, sensitiveMemory, tidySuggestions } from '../src/memory-assistance.js';
 
 it('prefills bilingual categories and protects sensitive or unknown details', () => {
   expect(memoryDefaults('I am vegetarian')).toEqual({ kind: 'preferences', sensitive: false });
@@ -38,9 +38,28 @@ it('uses the same categories for imported and saved memories', () => {
   ] as const;
   for (const [title, category] of preferences) expect(memoryCategory({ kind: 'preferences', title })).toBe(category);
   for (const kind of ['health', 'identity', 'contact', 'credentials', 'work', 'education', 'location',
-    'schedule', 'activities', 'finances', 'relationships', 'private'] as const) {
+    'schedule', 'activities', 'finances', 'relationships'] as const) {
     expect(memoryCategory({ kind, title: 'I am vegetarian.' })).toBe(kind);
   }
+  // Private is only the flag (review P1-2): a memory stored with the old Private kind shows its real category.
+  expect(memoryCategory({ kind: 'private', title: 'I am vegetarian.' })).toBe('food');
+  expect(memoryCategory({ kind: 'private', title: 'Ich koche mit einer gusseisernen Pfanne.' })).toBe('food');
+  expect(memoryCategory({ kind: 'private', title: 'Some unfamiliar detail' })).toBe('preferences');
+});
+
+it('never files a memory under Private, and asks each time only for what it cannot place', () => {
+  expect(memoryDefaults('Some unfamiliar detail')).toEqual({ kind: 'preferences', sensitive: true });
+  expect(sensitiveMemory('Some unfamiliar detail')).toBe(false);
+  expect(sensitiveMemory('My partner is called Sam.')).toBe(true);
+  for (const text of ['Antworte immer auf Deutsch.', 'xyzzy', 'Mein Auto ist blau.']) expect(memoryKind(text), text).not.toBe('private');
+});
+
+it('treats copies that differ only in case or closing punctuation as identical (review P2-15)', () => {
+  const [group, ...rest] = tidySuggestions([row('1', 'I like dark chocolate'), row('2', 'I like dark chocolate.'),
+    row('3', 'i like dark chocolate!! '), row('4', 'I like dark chocolate…')], new Set(), now);
+  expect(rest).toEqual([]);
+  expect(group).toMatchObject({ type: 'duplicate', safe: true });
+  expect(group!.entries).toHaveLength(4);
 });
 
 const now = Date.UTC(2026, 10, 25);
@@ -58,14 +77,6 @@ it('finds exact duplicates, bounded contradictions and stale memories without su
     ['duplicate', true], ['duplicate', false], ['conflict', false], ['stale', false],
   ]);
   expect(tidySuggestions([row('1', 'I do not eat fish'), row('2', 'I am vegetarian')], new Set(), now)).toEqual([]);
-});
-
-it('treats copies that differ only in case or closing punctuation as identical (review P2-15)', () => {
-  const [group, ...rest] = tidySuggestions([row('1', 'I like dark chocolate'), row('2', 'I like dark chocolate.'),
-    row('3', 'i like dark chocolate!! '), row('4', 'I like dark chocolate…')], new Set(), now);
-  expect(rest).toEqual([]);
-  expect(group).toMatchObject({ type: 'duplicate', safe: true });
-  expect(group!.entries).toHaveLength(4);
 });
 
 it('learns after three distinct choices for the same direction and resets on change', () => {

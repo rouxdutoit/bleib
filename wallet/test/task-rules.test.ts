@@ -5,6 +5,8 @@ import { browserFactParts } from '../src/browser-memory.js';
 import { kinds, type Entry, type Kind } from '../src/domain.js';
 import type { JournalStore } from '../src/journal.js';
 import { templateSlot } from '../src/picker.js';
+import { assessBrowserCapture } from '../src/browser-capture.js';
+import { memoryCategory, memoryDefaults } from '../src/memory-assistance.js';
 import type { Language, Slot } from '../src/slots.js';
 import { taskNeeds } from '../src/task-rules.js';
 
@@ -104,4 +106,39 @@ it('keeps the matcher within 2 ms per draft', () => {
   const average = (performance.now() - start) / (100 * drafts.length);
   console.log('Task rules', average.toFixed(4), 'ms per draft');
   expect(average).toBeLessThan(2);
+});
+
+// Review P1-2: the review's sentences, both sessions' memories and the chat sentences, with the kind and privacy
+// each memory gets, the slot it is matched by and the category it is filed under. Private is only ever the flag.
+const reviewSentences: [string, Kind, boolean, Slot | undefined, string][] = [
+  ['I prefer aisle seats.', 'preferences', false, 'travel.seat', 'travel'],
+  ['I prefer travelling by train.', 'preferences', false, 'travel.transport', 'travel'],
+  ['I live in Berlin.', 'location', false, 'location.home', 'location'],
+  ['I work as a product designer.', 'work', false, 'work.role', 'work'],
+  ['I cook with a cast-iron pan.', 'preferences', false, 'food.equipment', 'food'],
+  ['I am vegetarian.', 'preferences', false, 'food.diet', 'food'],
+  ['I prefer short answers.', 'preferences', false, 'format.length', 'preferences'],
+  ['I have asthma.', 'health', true, undefined, 'health'],
+  ['Ich bevorzuge einen Gangplatz.', 'preferences', false, 'travel.seat', 'travel'],
+  ['Ich reise am liebsten mit dem Zug.', 'preferences', false, 'travel.transport', 'travel'],
+  ['Ich wohne in Berlin.', 'location', false, 'location.home', 'location'],
+  ['Ich arbeite als Produktdesignerin.', 'work', false, 'work.role', 'work'],
+  ['Ich koche mit einer gusseisernen Pfanne.', 'preferences', false, 'food.equipment', 'food'],
+  ['Ich esse vegetarisch.', 'preferences', false, 'food.diet', 'food'],
+  ['Ich mag kurze Antworten.', 'preferences', false, 'format.length', 'preferences'],
+  ['Ich habe Asthma.', 'health', true, undefined, 'health'],
+  ['I like green tea in the morning.', 'preferences', false, 'food.drink', 'food'],
+  ['Ich trinke morgens gern grünen Tee.', 'preferences', false, 'food.drink', 'food'],
+  ['My partner is called Sam.', 'relationships', true, 'people.partner', 'relationships'],
+  ['Mein Partner heißt Sam.', 'relationships', true, 'people.partner', 'relationships'],
+  ['Antworte immer auf Deutsch.', 'preferences', false, 'format.language', 'preferences'],
+];
+
+it.each(reviewSentences)('files %s under a real category with the right privacy', (text, kind, sensitive, slot, category) => {
+  expect(memoryDefaults(text)).toEqual({ kind, sensitive });
+  expect(templateSlot(text)).toBe(slot);
+  expect(memoryCategory({ kind, title: text, slot })).toBe(category);
+  // Everyday sentences typed in a chat save quietly; the sensitive ones ask first.
+  if (!sensitive && kind === 'preferences') expect(assessBrowserCapture(text)).toMatchObject({ kind: 'preferences', automatic: true });
+  if (sensitive) expect(assessBrowserCapture(text).automatic).toBe(false);
 });

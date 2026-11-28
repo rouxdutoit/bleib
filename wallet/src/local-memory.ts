@@ -1,4 +1,5 @@
 import type { CaptureSlot, Kind } from './domain.js';
+import { everydayFact } from './everyday-facts.js';
 
 // Two memories that differ only in case, spacing or closing punctuation are the same memory (review P2-15).
 export const cleanFact = (text: string) => text.normalize('NFKC').trim().replace(/\s+/gu, ' ').replace(/[\s.!…]+$/u, '').toLowerCase();
@@ -74,7 +75,7 @@ function ordinaryPreference(content: string) {
 export function assessFact(content: string): { kind: Kind; automatic: boolean; slot?: CaptureSlot } {
   if (content.length > 240 || /[\p{Cc}\p{Cf}]/u.test(content)) return { kind: 'private', automatic: false };
   if (residence.test(content)) return { kind: 'location', automatic: false, slot: 'residence' };
-  const closed = diet.test(content) || drinks.test(content) || germanSeat.test(content);
+  const closed = diet.test(content) || drinks.test(content) || germanSeat.test(content) || everydayFact(content) !== undefined;
   const automatic = !sensitive.test(content) && !transient.test(content) && (closed ||
     everyday.test(content) && ordinaryPreference(content) && primary(content).some(topic => ['travel', 'drink', 'food', 'format'].includes(topic)));
   return { kind: automatic ? 'preferences' : 'private', automatic,

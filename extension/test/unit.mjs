@@ -19,10 +19,10 @@ async function bundle(name, define = {}) {
 
 import { session } from '../../.github/scripts/extension-watch.mjs';
 
-const { candidateFact } = await ts('detect');
+const { candidateFact } = await bundle('detect');
 const { sendsDraft } = await bundle('ui/chat-composer');
 const { factLabel } = await ts('fact-labels');
-const { assessFact } = await ts('../../wallet/src/local-memory');
+const { assessFact } = await bundle('../../wallet/src/local-memory');
 const { outputFiles } = await build({ entryPoints: [new URL('../../wallet/src/browser-memory.ts', import.meta.url).pathname],
   bundle: true, platform: 'node', format: 'esm', write: false, banner: { js:
     `import { createRequire } from 'node:module'; const require = createRequire(${JSON.stringify(new URL('../../wallet/package.json', import.meta.url).pathname)});` } });
@@ -1328,7 +1328,7 @@ test('tips and status lines that name a place open it in one click', async () =>
 });
 
 test('only the count of code-like drafts is noted for the Connect an app tip', async () => {
-  const { looksLikeCode } = await ts('detect');
+  const { looksLikeCode } = await bundle('detect');
   assert.equal(looksLikeCode('```js\nconsole.log(1)\n```'), true);
   assert.equal(looksLikeCode('const total = items.length;\nreturn total;'), true);
   assert.equal(looksLikeCode('Traceback (most recent call last):\n  File "x.py"'), true);
