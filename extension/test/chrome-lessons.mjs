@@ -415,14 +415,28 @@ async function suggestionsView({ owner, id, send }) {
   await waitFor(async () => (await send({ action: 'ask-preferences' })).value.exclusions.length === 1, 'the − undid the site');
   assert.equal(await owner.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Remove Food', 'focus moves to the next −');
   await button(owner, 'Remove Food').click();
-  await owner.getByText('bleib suggests on every AI and for every kind.', { exact: true }).waitFor();
-  const tab = owner.getByRole('switch', { name: 'Tab Adds Suggestions' });
+  // Loop 1 P2-13: with no exceptions there is no placeholder group, only the Tab group's footer.
+  await owner.locator('.grouped-list[data-tab-adds] .group-footer').getByText('bleib suggests on every AI and for every kind.', { exact: true }).waitFor();
+  assert.equal(await owner.locator('[data-settings-pane="suggestions"] .group-heading').getByText('Exceptions', { exact: true }).count(), 0,
+    'P2-13: an empty Exceptions group is still drawn');
+  // Loop 1 P2-13: the pane holds only suggestions; the learning row has a title, and the browser keys live in General.
+  const pane = owner.locator('[data-settings-pane="suggestions"]');
+  await pane.getByText('Learned choices', { exact: true }).waitFor();
+  assert.equal(await pane.getByText(/^(?:Lock bleib|Keyboard Shortcuts|Add suggested details)$/iu).count(), 0, 'P2-13: Suggestions still lists the browser keys');
+  const tab = owner.getByRole('switch', { name: 'Tab adds suggestions' });
   assert.equal(await tab.isChecked(), true);
   await tab.setChecked(false);
   await waitFor(async () => (await send({ action: 'ask-preferences' })).value.tabAdds === false, 'the Tab switch commits at once');
   await tab.setChecked(true);
   await waitFor(async () => (await send({ action: 'ask-preferences' })).value.tabAdds === true, 'the Tab switch turns back on');
-  results.push('L4 Settings → Suggestions lists, removes and switches');
+  await owner.goto(ownerUrl(id) + '#settings');
+  await owner.locator('[data-settings-link="keyboard"]').click();
+  const keys = owner.locator('[data-settings-pane="keyboard"]');
+  await keys.getByText('Lock bleib', { exact: true }).waitFor();
+  assert.match(await keys.innerText(), /Lock bleib\s+Alt\+Shift\+L/u, 'P2-13: Keyboard Shortcuts shows the browser key');
+  await keys.getByRole('button', { name: 'Change Shortcuts…', exact: true }).waitFor();
+  await titleCase(owner, 'Settings → Keyboard Shortcuts');
+  results.push('L4 Settings → Suggestions lists, removes and switches; an empty Exceptions is a footer and the browser keys live in General → Keyboard Shortcuts');
 }
 
 // L7: one grouped list of ticks and warnings; each warn row carries the button that fixes it, and no summary line
@@ -431,6 +445,8 @@ async function setupCheckView({ owner, id }) {
   await owner.goto(ownerUrl(id) + '#settings');
   const row = owner.locator('[data-settings-link="setupCheck"]');
   assert.match(await row.innerText(), /\d+ to fix/u);
+  // Loop 1 P2-11: the row's glyph agrees with its value: a warning while anything is left to fix.
+  assert.equal(await row.locator('[data-owner-symbol="setupCheck"]').getAttribute('data-symbol'), 'warning', 'P2-11: Setup Check shows a tick while it says “to fix”');
   await row.click();
   await owner.locator('[data-check-id]').first().waitFor();
   assert.equal(await owner.locator('[data-check-id="ai:chatgpt"]').getAttribute('data-check'), 'ok');

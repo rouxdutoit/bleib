@@ -22,6 +22,7 @@ export const ownerSymbols = {
   delete: 'delete',
   lock: 'lock',
   setupCheck: 'check_circle',
+  keyboard: 'keyboard',
   whatsNew: 'info',
 } as const satisfies Record<string, SymbolName>;
 

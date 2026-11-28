@@ -404,6 +404,21 @@ async function c13({ owner, base }) {
   results.push('C P1-13 Chat Access is one main switch and one switch per AI with a footer; on asks the browser from the click, off gives the site back');
 }
 
+// Loop 1 P2-12: each Switch Off Memory row carries one control, Check in {AI}, which opens that AI's Memory setting.
+async function p12({ owner, base }) {
+  await owner.goto(base + '/owner.html#settings/providerMemory');
+  const rows = owner.locator('[data-settings-pane="providerMemory"] [data-provider-memory]');
+  await waitFor(async () => await rows.count() === 3, 'P2-12: the pane has no provider rows');
+  for (const row of await rows.all()) {
+    const controls = await row.locator('button, a').evaluateAll(nodes => nodes.map(node => node.textContent.trim() || node.getAttribute('aria-label')));
+    assert.equal(controls.length, 1, 'P2-12: a Memory row carries more than one control: ' + controls.join(' | '));
+    assert.match(controls[0], /^Check in (?:ChatGPT|Claude|Gemini)$/u);
+  }
+  assert.match(await rows.first().innerText(), /Switch off Memory/u, 'P2-12: the row does not say the step left');
+  assert.equal(await owner.locator('[data-settings-pane="providerMemory"] .group-heading').count(), 0, 'P2-12: the pane repeats its title as a heading');
+  results.push('P2-12 each Switch Off Memory row has one control and says the step left');
+}
+
 // A P0-4: Use from bleib at an empty composer lists what fits, in place, and one choice adds it; no retype tab.
 async function a4({ context, call }) {
   const first = await chat(context, 'chatgpt');
@@ -449,6 +464,7 @@ const checks = {
   c2: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: c2 },
   c3: { setup: () => ({}), run: c3 },
   c13: { setup: () => ({}), run: c13 },
+  p12: { setup: () => ({}), run: p12 },
   b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: b2 },
 };
 
