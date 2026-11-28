@@ -159,7 +159,7 @@ export const deutsch: typeof english = {
   chatAccess: 'Chat-Zugriff',
   disconnectBrowsers: 'Alle Browser trennen', browsersDisconnected: 'Browser getrennt',
   disconnectBrowsersExplain: 'Damit endet das Teilen mit allen verbundenen Browsern. Um weiterzumachen, bestätigst du jeden Browser neu.',
-  memory: 'Memory in deinen KIs ausschalten', language: 'Sprache', system: 'Gerätesprache',
+  memory: 'Gedächtnis deiner KIs ausschalten', language: 'Sprache', system: 'Gerätesprache',
   rules: 'Regeln', rule: 'Regel zum Teilen', rulePreview: 'Regel prüfen', ruleConfirm: 'Regel speichern', advanced: 'Weitere Einstellungen zum Teilen',
   blockAll: 'Privat halten', blockHosted: 'Nur auf diesem Gerät teilen', onlyAI: 'Nur mit einer KI teilen',
   budget: 'Budget festlegen', topic: 'Wofür', limit: 'Höchstbetrag in Euro',

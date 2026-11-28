@@ -221,7 +221,7 @@ function sheetStates() {
         }
         const notNow = button(text('Not Now', 'Nicht jetzt'), () => dialog.close());
         notNow.classList.add('plain');
-        const primary = button(switchOffMemory(words, 'ChatGPT'), () => { outcome.textContent = text('Opened Memory settings.', 'Memory-Einstellungen geöffnet.'); dialog.close(); }, true);
+        const primary = button(switchOffMemory(words, 'ChatGPT'), () => { outcome.textContent = text('Opened Memory settings.', 'Gedächtnis-Einstellungen geöffnet.'); dialog.close(); }, true);
         let back = () => {};
         const undo = quietButton(text('Undo Import', 'Import rückgängig machen'), () => { dialog.classList.remove('import-reveal'); back(); save.focus(); });
         back = restageSheet(dialog, { title: revealTitle(words, 'ChatGPT'), description: revealCount(words, 2, 0), accessory: undo,

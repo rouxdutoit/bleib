@@ -81,14 +81,14 @@ export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImp
   language: 'en' | 'de' = german ? 'de' : 'en', openInDesktop?: () => Promise<void>, extra?: HTMLElement, inSettings = false) {
   const de = language === 'de';
   const name = providers[site].name;
-  const title = de ? `Memory in ${name} ausschalten?` : `Switch off Memory in ${name}?`;
-  const intro = element('p', de ? 'Wenn du die gewünschten Angaben behalten hast, kannst du Memory hier ausschalten.'
+  const title = de ? `Gedächtnis von ${name} ausschalten?` : `Switch off Memory in ${name}?`;
+  const intro = element('p', de ? 'Wenn du die gewünschten Angaben behalten hast, kannst du das Gedächtnis hier ausschalten.'
     : 'Once you’ve kept the details you want, you can switch off Memory here.');
   const steps = element('ol', '', 'memory-steps');
   steps.append(...memorySteps(site, language).map(step => element('li', step)));
   const status = element('p', state === 'unknown'
-    ? (de ? `Prüfe in ${name}, ob Memory eingeschaltet ist.` : `Check in ${name} to see if Memory is on.`)
-    : (de ? `In ${name} ist Memory ${state === 'on' ? 'an' : 'aus'}.` : `Memory is ${state} in ${name}.`), 'secondary');
+    ? (de ? `Prüfe in ${name}, ob das Gedächtnis eingeschaltet ist.` : `Check in ${name} to see if Memory is on.`)
+    : (de ? `In ${name} ist das Gedächtnis ${state === 'on' ? 'an' : 'aus'}.` : `Memory is ${state} in ${name}.`), 'secondary');
   status.setAttribute('role', 'status');
   const buttonLabel = de ? `In ${name} prüfen` : `Check in ${name}`;
   const href = memorySettingsUrl(site);

@@ -308,7 +308,7 @@ const labels = {
       memory: 'Erinnerung', cancel: 'Abbrechen', save: 'Speichern', saved: 'Gespeichert', settings: 'Einstellungen', receipts: 'Belege',
       requests: 'Anfragen zum Teilen', disconnect: 'Trennen', lock: 'Sperren', delete: 'Löschen', restored: 'Wiederhergestellt',
       withdraw: 'Zugriff entziehen', language: 'Sprache', recovery: 'Mit Wiederherstellungspaket öffnen' },
-    guide: name => `Memory in ${name} ausschalten?`, imported: 'Deine Erinnerungen sind in deinem bleib.', memoryStatus: (name, state) => `In ${name} ist Memory ${state === 'on' ? 'an' : 'aus'}.`, checkMemory: name => `In ${name} prüfen`,
+    guide: name => `Gedächtnis von ${name} ausschalten?`, imported: 'Deine Erinnerungen sind in deinem bleib.', memoryStatus: (name, state) => `In ${name} ist das Gedächtnis ${state === 'on' ? 'an' : 'aus'}.`, checkMemory: name => `In ${name} prüfen`,
     share: 'Zu deiner Nachricht hinzufügen?', once: 'Einmal hinzufügen', alwaysOn: '„Immer hinzufügen“ ist an', private: 'Private Angaben bleiben in deinem bleib.',
     undo: 'Rückgängig', remove: '„Über mich“ aus Entwurf entfernen', question: 'Was möchtest du deine KI fragen?', open: 'Dein bleib öffnen', ready: 'Dein bleib ist bereit.',
     consent: 'Lesen von Entwürfen erlauben', local: 'bleib verarbeitet den gelesenen Text auf diesem Gerät.',

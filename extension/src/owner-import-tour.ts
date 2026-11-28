@@ -141,7 +141,7 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
           primary.after(next);
           continue;
         }
-        const switchOff = link(t('Switch Off Memory…', 'Memory ausschalten …'), memorySettingsUrl(site), true);
+        const switchOff = link(t('Switch Off Memory…', 'Gedächtnis ausschalten …'), memorySettingsUrl(site), true);
         // Its name is the words it shows (label in name); the row's AI describes it, so each row's link says which AI.
         const row = offers.get(site);
         const aiName = row?.querySelector<HTMLElement>('.cell-copy strong');
