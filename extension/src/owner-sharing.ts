@@ -127,7 +127,7 @@ function AI(view: OwnerView, ai: Grants['agents'][number], paused: boolean) {
   automatic.checked = ai.automatic;
   automatic.disabled = !ai.introduced && !ai.automatic;
   const status = () => paused ? copy.paused : automatic.checked ? copy.automatic : copy.askFirst;
-  const badge = element('span', status(), 'cell-status');
+  const badge = element('span', status(), 'secondary');
   badge.setAttribute('role', 'status');
   const output = alert();
   automatic.addEventListener('change', async event => {
@@ -149,9 +149,12 @@ function AI(view: OwnerView, ai: Grants['agents'][number], paused: boolean) {
       ...(paused ? [element('p', copy.pausedHere, 'secondary')] : []),
       toggle, actions(disconnect), output]);
   });
-  open.classList.add('ai-settings-row');
+  open.classList.add('ai-settings-row', 'navigation-row');
   open.setAttribute('aria-haspopup', 'dialog');
-  return rowContent(open, providerIcon(ai.name, ai.destination.provider), textPair(ai.name), badge);
+  // A navigation row (rule 9): how this AI gets your memories, then the chevron that opens its sheet.
+  const accessory = element('span', '', 'row-accessory');
+  accessory.append(badge, chevron());
+  return rowContent(open, providerIcon(ai.name, ai.destination.provider), textPair(ai.name), accessory);
 }
 
 async function pausedSites() {

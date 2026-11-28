@@ -124,7 +124,6 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--disclosure-open-angle` | `135deg` |
 | `--disclosure-angle` | `45deg` |
 | `--reading-length` | `67ch` |
-| `--cell-status-max` | `40%` |
 | `--identity-pill-max` | `45%` |
 | `--settings-control-max` | `60%` |
 | `--dialog-max-height` | `90dvh` |
