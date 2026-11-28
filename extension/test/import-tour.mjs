@@ -500,7 +500,7 @@ async function importChecklist(sheet, locale, provider, memoryOff = true) {
   await sheet.page().waitForTimeout(300);
   if (memoryOff) assert.equal(await row.getByRole('link').count(), 0, 'Memory is already off there');
   else {
-    const offer = row.getByRole('link', { name: t(`Switch Off Memory in ${provider}…`, `Memory in ${provider} ausschalten …`), exact: true })
+    const offer = row.getByRole('link', { name: t('Switch Off Memory…', 'Memory ausschalten …'), exact: true })
       .or(sheet.locator('.sheet-actions').getByRole('link', { name: revealWords(locale, provider).primary, exact: true }));
     await offer.waitFor();
     assert.equal(await offer.count(), 1, 'after Not Now the checklist still offers switching that AI’s Memory off');

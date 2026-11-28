@@ -142,9 +142,14 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
           continue;
         }
         const switchOff = link(t('Switch Off Memory…', 'Memory ausschalten …'), memorySettingsUrl(site), true);
-        // The row's name keeps its visible words first (label in name), then says which AI.
-        switchOff.setAttribute('aria-label', t(`Switch Off Memory in ${name}…`, `Memory in ${name} ausschalten …`));
-        offers.get(site)?.append(switchOff);
+        // Its name is the words it shows (label in name); the row's AI describes it, so each row's link says which AI.
+        const row = offers.get(site);
+        const aiName = row?.querySelector<HTMLElement>('.cell-copy strong');
+        if (aiName) {
+          aiName.id = `checklist-ai-${site}`;
+          switchOff.setAttribute('aria-describedby', aiName.id);
+        }
+        row?.append(switchOff);
       }
     });
     const upcoming = pendingSite(checklist);
