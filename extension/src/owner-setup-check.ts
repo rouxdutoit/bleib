@@ -34,36 +34,36 @@ function names(sites: readonly Site[] | undefined, language: 'en' | 'de') {
   return new Intl.ListFormat(language).format((sites ?? []).map(site => providers[site].name));
 }
 
+// A row's title names the thing checked, as Passwords' Security Recommendations name the account; its state is the
+// secondary line, so a title never states what isn't true ("Recovery kit · Not saved yet", loop 2 P2-9).
 function title(row: SetupRow, t: T) {
   switch (row.id) {
     case 'ai-access': return t('AI access', 'KI-Zugriff');
-    case 'page-recognised': return t('Chat pages recognised', 'Chatseiten erkannt');
-    case 'recovery-kit': return t('Recovery kit saved', 'Wiederherstellungspaket gesichert');
-    case 'backup-recent': return t('Backed up this week', 'Diese Woche gesichert');
-    case 'lock-timer': return row.lock ? lockSummary(row.lock, t) : t('Locks automatically', 'Sperrt automatisch');
-    default: {
-      const name = providers[row.site!].name;
-      return t(`${name} allowed`, `${name} erlaubt`);
-    }
+    case 'page-recognised': return t('Chat pages', 'Chatseiten');
+    case 'recovery-kit': return t('Recovery kit', 'Wiederherstellungspaket');
+    case 'backup-recent': return t('Backup', 'Sicherung');
+    case 'lock-timer': return t('Automatic lock', 'Automatische Sperre');
+    default: return providers[row.site!].name;
   }
 }
 
 function detail(row: SetupRow, view: OwnerView, vault: VaultStatus | undefined, t: T) {
-  const last = vault?.backupAt ? formatDate(vault.backupAt, view.language) : undefined;
-  if (row.id === 'backup-recent') {
-    if (row.fix === 'fix-backup-folder') return t('Backup paused. Choose the folder again.', 'Sicherung pausiert. Wähle den Ordner noch einmal.');
-    return last ? t(`Last backup ${last}`, `Letzte Sicherung ${last}`) : t('No backup yet', 'Noch keine Sicherung');
+  const ok = row.state === 'ok';
+  switch (row.id) {
+    case 'ai-access': return t('No AI is allowed yet.', 'Noch ist keine KI erlaubt.');
+    case 'page-recognised': return ok ? t('Recognised', 'Erkannt')
+      : t(`bleib couldn’t find the message box in ${names(row.sites, view.language)}.`,
+        `bleib hat das Eingabefeld in ${names(row.sites, view.language)} nicht gefunden.`);
+    case 'recovery-kit': return ok ? t('Saved', 'Gesichert') : t('Not saved yet', 'Noch nicht gesichert');
+    case 'backup-recent': {
+      if (row.fix === 'fix-backup-folder') return t('Backup paused. Choose the folder again.', 'Sicherung pausiert. Wähle den Ordner noch einmal.');
+      const last = vault?.backupAt ? formatDate(vault.backupAt, view.language) : undefined;
+      return last ? t(`Last backup ${last}`, `Letzte Sicherung ${last}`) : t('No backup yet', 'Noch keine Sicherung');
+    }
+    // What locks bleib today, and on a warning what that leaves open.
+    case 'lock-timer': return row.lock && (ok ? lockSummary(row.lock, t) : `${lockSummary(row.lock, t)}. ${lockWarning(row.lock, t)}`);
+    default: return ok ? t('Allowed', 'Erlaubt') : t('Paused', 'Pausiert');
   }
-  if (row.state === 'ok') return undefined;
-  if (row.id === 'page-recognised') {
-    const sites = names(row.sites, view.language);
-    return t(`bleib couldn’t find the message box in ${sites}.`, `bleib hat das Eingabefeld in ${sites} nicht gefunden.`);
-  }
-  if (row.id === 'ai-access') return t('No AI is allowed yet.', 'Noch ist keine KI erlaubt.');
-  if (row.id === 'recovery-kit') return t('Not saved yet', 'Noch nicht gesichert');
-  if (row.id.startsWith('ai:')) return t('Paused', 'Pausiert');
-  if (row.id === 'lock-timer' && row.lock) return lockWarning(row.lock, t);
-  return undefined;
 }
 
 // Each warn row's button does the fix itself where it can, and otherwise opens the pane or sheet where it is done.

@@ -457,6 +457,11 @@ async function setupCheckView({ owner, id }) {
   const kit = owner.locator('[data-check-id="recovery-kit"]');
   assert.equal(await kit.getAttribute('data-check'), 'warn');
   assert.equal(await kit.getByRole('img', { name: 'Needs attention' }).count(), 1, 'the warning symbol is named');
+  // Loop 2 P2-9: each title names the thing checked and its state is the secondary line, never a title that isn't true.
+  const lines = async check => (await owner.locator(`[data-check-id="${check}"] .cell-copy`).innerText()).split('\n');
+  assert.deepEqual(await lines('ai:chatgpt'), ['ChatGPT', 'Allowed'], 'P2-9: the AI row');
+  assert.deepEqual(await lines('recovery-kit'), ['Recovery kit', 'Not saved yet'], 'P2-9: the kit row');
+  assert.deepEqual(await lines('backup-recent'), ['Backup', 'No backup yet'], 'P2-9: the backup row');
   assert.equal(await owner.getByText('Everything’s set up.', { exact: true }).count(), 0);
   for (const warn of await owner.locator('[data-check="warn"]').all()) {
     const id = await warn.getAttribute('data-check-id');
@@ -677,8 +682,9 @@ async function lockViews(bleib, browser) {
     fields: ['id', 'iv', 'key', 'sealed', 'viaRecovery'], local: false });
   await owner.goto(ownerUrl(id) + '#settings/setupCheck');
   const row = owner.locator('[data-check-id="lock-timer"]');
-  await row.getByText('Always unlocked', { exact: true }).waitFor();
-  await row.getByText('Anyone who uses this browser can open your bleib.', { exact: true }).waitFor();
+  // Loop 2 P2-9: the row names the check; what locks bleib and what that leaves open is its secondary line.
+  await row.getByText('Automatic lock', { exact: true }).waitFor();
+  await row.getByText('Always unlocked. Anyone who uses this browser can open your bleib.', { exact: true }).waitFor();
   // A reload clears the browser's session storage exactly as quitting does; Never opens bleib again from the sealed key.
   const before = bleib.worker;
   // Branded Chrome keeps a reloaded unpacked extension only in developer mode.
