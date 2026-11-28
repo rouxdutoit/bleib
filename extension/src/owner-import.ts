@@ -15,7 +15,7 @@ import { providers, sites, type Site } from './providers';
 
 import { exportGuides } from './export-guide-data';
 import { showGuidedReview } from './guided-import-view';
-import { importFile as parseImportFile, importLimit } from './import-format';
+import { importLimit, parseImportFile } from '../../wallet/src/provider-reply';
 
 export function exportImportButton(view: OwnerView) {
   return button(view.copy.importExport, () => importDialog(view));

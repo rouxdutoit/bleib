@@ -1,6 +1,6 @@
 import data from './onboarding-questions.json';
 import { answerSlot, equivalentAnswer } from '../../wallet/src/guided-answers';
-import { unsafeImportText } from './import-format';
+import { importFact } from '../../wallet/src/provider-reply';
 
 export type QuestionLanguage = 'en' | 'de';
 export const questions = data;
@@ -13,9 +13,8 @@ export function choice(group: AnswerGroup, id: string, language: QuestionLanguag
 }
 
 export function customChoice(group: AnswerGroup, text: string, id: string = crypto.randomUUID()): Answer | undefined {
-  const content = text.trim().replace(/[ \t]+/gu, ' ');
-  if (content.length < 2 || content.length > 500 || unsafeImportText.test(content)) return;
-  return { group: group.id, id, content, label: content };
+  const content = importFact(text);
+  return content ? { group: group.id, id, content, label: content } : undefined;
 }
 
 export function questionPlan(contents: string[], language: QuestionLanguage, deviceLanguage: string) {

@@ -1,6 +1,6 @@
 import { recordImported } from './tip-catalog';
 import { memoryCategory } from '../../wallet/src/memory-assistance';
-import type { ImportFact } from './import-format';
+import type { ImportGroup } from '../../wallet/src/provider-reply';
 import type { Kind } from '../../wallet/src/domain';
 import type { GuidedSource, GuidedSelection, ImportSummary } from '../../wallet/src/provider-import';
 import { doneAction, kindPill, type OwnerView } from './owner-controls';
@@ -13,7 +13,7 @@ import { alert, field, input, symbolPill } from './ui/forms';
 type ReviewRow = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[]; conflictSites: (string | null)[] };
 type Plan = { revision: string; rows: ReviewRow[] };
 type Saved = ImportSummary & { canUndo: boolean };
-type Options = { compact?: boolean; groups?: ImportFact['group'][]; saveLabel?: string; private?: number[]; primary?: (control: HTMLButtonElement) => void; saved(summary: Saved, contents: string[]): void; undone?: () => void;
+type Options = { compact?: boolean; groups?: ImportGroup[]; saveLabel?: string; private?: number[]; primary?: (control: HTMLButtonElement) => void; saved(summary: Saved, contents: string[]): void; undone?: () => void;
   // With nothing ticked the trailing button reads Done and finishes the step instead of sitting disabled.
   skipped?: () => void };
 
@@ -79,8 +79,8 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     if (saveLabel) saveLabel.textContent = selection.size || !options.skipped ? saveText(selection.size) : t('Done', 'Fertig');
     if (!options.skipped) summary.disabled = !selection.size;
   };
-  const groups = new Map<ImportFact['group'], HTMLElement>();
-  const sections = new Map<ImportFact['group'], HTMLElement>();
+  const groups = new Map<ImportGroup, HTMLElement>();
+  const sections = new Map<ImportGroup, HTMLElement>();
   const labels = {
     about: t('About you', 'Über dich'),
     preferences: t('How AIs should answer', 'Wie KIs antworten sollen'),

@@ -3,7 +3,7 @@ import { protectWallet } from './owner-protection';
 import type { VaultStatus } from './vault-onboarding';
 import { exclusiveAnswer } from '../../wallet/src/guided-answers';
 import { providerCopy } from './copy';
-import { importReply, importLimit } from './import-format';
+import { importLimit, parseProviderReply } from '../../wallet/src/provider-reply';
 import { showGuidedReview } from './guided-import-view';
 import { importDialog } from './owner-import';
 import { ownerMessage } from './owner-transport';
@@ -217,7 +217,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       primary = control;
     }
     async function review(text: string) {
-      const facts = importReply(text, site);
+      const { facts } = parseProviderReply(text, view.language);
       if (!facts.length) throw new Error('Empty reply');
       unsavedReview = true;
       reply.value = '';
