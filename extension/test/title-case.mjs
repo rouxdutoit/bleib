@@ -70,7 +70,14 @@ export function titleCaseIssues(root = document) {
     ...'Jan Feb Mar Apr May Jun Jul Aug Sep Sept Oct Nov Dec January February March April June July August September October November December'.split(' ')]);
   const sentence = (node, text, what) => {
     const words = text.replace(/[“„«‹"][^”“«»‹›"]*[”“»›"]/gu, ' x ').replace(/[…()]/gu, ' ').split(/\s+/u).filter(Boolean);
+    // Prose names the control it points at in the control's own case: “Press Send”, “Then choose Review the Answer.”
+    let naming = false;
     const wrong = words.filter((word, index) => {
+      const previous = (words[index - 1] ?? '').toLowerCase();
+      // The control's name runs to the end of the clause (“Choose the highlighted Export Data button.”).
+      if (/^(?:press|choose|click|tap|select)$/u.test(previous)) naming = true;
+      else if (/[.,;:!?]$/u.test(previous)) naming = false;
+      if (naming) return false;
       if (!index || /[.!?:]$/u.test(words[index - 1])) return false;
       const letters = word.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
       if (!letters || /[^\p{L}'’-]/u.test(letters) || /\p{Lu}/u.test(letters.slice(1)) || names.has(letters)) return false;
@@ -82,12 +89,13 @@ export function titleCaseIssues(root = document) {
   };
   const navigation = '.pane-title, .owner-nav *, [data-settings-link] *, .sidebar *';
   const content = '.memory-detail-title, .memory-list *, .split-list *, .bleib-card-pills *, .chat-ask-pills *, [dir=auto][data-content]';
-  const headings = all('h1, h2, h3, .sheet-title, .group-heading, legend, .alert-panel .sheet-header h2, .owner-cell > .cell-copy > strong')
+  const headings = all('h1, h2, h3, .sheet-title, .group-heading, legend, .alert-panel .sheet-header h2, ' +
+    // Row titles are bleib's own words in Settings; elsewhere a row shows the person's memory or answer.
+    '.settings-form .owner-cell > .cell-copy > strong')
     .filter(live).filter(english).filter(node => !node.matches(navigation) && !node.closest(content) && !node.closest('button, a, label'));
   for (const heading of headings) {
     const text = heading.textContent.replace(/\s+/gu, ' ').trim();
-    // Two sentences are prose, which names the controls it points at in their own case (“Press Send.”).
-    if (text && text.length <= 80 && !/[.!?] \S/u.test(text)) sentence(heading, text, 'heading');
+    if (text && text.length <= 80) sentence(heading, text, 'heading');
   }
   return issues;
 }
