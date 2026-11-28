@@ -128,7 +128,7 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
   const sources = await ownerCall({ action: 'receipt-sources' });
   if (!stage.isConnected || !view.report(sources)) return;
   const scope = radioGroup(t('Show activity', 'Aktivität anzeigen'), 'activity-scope', [
-    ['ai', t('By AI', 'Nach KI')], ['memory', t('By memory', 'Nach Erinnerung')],
+    ['ai', t('By AI', 'Nach KI')], ['memory', t('By Memory', 'Nach Erinnerung')],
   ], true);
   if (initialMemory) scope.querySelector<HTMLInputElement>('input[value=memory]')!.checked = true;
   const filters = element('div', '', 'receipt-filters');

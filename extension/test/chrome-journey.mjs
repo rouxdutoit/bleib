@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
+import { titleCaseIssues } from './title-case.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.env.BLEIB_JOURNEY_PORT ?? 59400);
@@ -83,7 +84,7 @@ async function bleib({ skip = true, memories = [] } = {}) {
   await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
   await byName(owner, 'Create Your bleib').click();
   if (skip) await skipFirstImport(owner);
-  else await owner.getByRole('region', { name: 'Bring Your Memories' }).waitFor();
+  else await owner.getByRole('region', { name: 'Bring your memories' }).waitFor();
   const call = command => owner.evaluate(command => window.bleibFixtureOwner({ action: 'owner', command }), command);
   // Tell bleib sends the person's Private choice; everything else is bleib's default for the sentence.
   for (const [body, kind, category, sensitive = false] of memories) {
@@ -173,7 +174,7 @@ async function a2(session) {
   await waitFor(async () => (await rows(owner).count()) >= facts.length, 'A P0-1: the library is empty after the import until a reload', 5000);
   results.push('A P0-1 the library shows the imported memories on return, without a reload');
   await next.click();
-  await owner.getByRole('dialog').getByRole('heading', { name: 'Bring Your Memories' }).waitFor();
+  await owner.getByRole('dialog').getByRole('heading', { name: 'Bring your memories' }).waitFor();
   await ai.close();
 }
 
@@ -462,6 +463,9 @@ async function p19({ owner, context, base }) {
   }));
   assert.equal(sizes.length, 3);
   assert.ok(sizes.every(([height, centre]) => Math.abs(height - sizes[0][0]) <= 0.5 && Math.abs(centre - sizes[0][1]) <= 0.5), JSON.stringify(sizes));
+  // Loop 1 P1-13: the segments and the pop-ups beside them share one style, title case ("By AI | By Memory", "All Categories").
+  assert.deepEqual(await owner.evaluate(titleCaseIssues), [], 'P1-13: Activity mixes title and sentence case');
+  assert.deepEqual(await owner.locator('.receipt-filters .segmented .filter-pill > span').allInnerTexts(), ['By AI', 'By Memory']);
   results.push('P2-19 Activity hides its filters until the first receipt, then shows them on one line');
 }
 
@@ -514,6 +518,7 @@ async function c16({ owner, base }) {
   assert.equal(await provenance.locator('[data-symbol="warning"]').count(), 1, 'C P1-16: an unsigned pack has no caution glyph');
   for (const rule of pack.rules) await importer.getByText(rule.text, { exact: true }).waitFor();
   await shot(owner, 'c16-review');
+  assert.deepEqual(await owner.evaluate(titleCaseIssues), [], 'P1-13: the rules import sheet mixes title and sentence case');
   await importer.getByRole('button', { name: /^Save to bleib$/iu }).click();
   await byName(importer, 'Done').click();
   await importer.waitFor({ state: 'detached' });
@@ -523,6 +528,8 @@ async function c16({ owner, base }) {
   const detail = owner.locator('.memory-detail-content');
   await detail.getByText('Unsigned · Verlag Nord · Version 1', { exact: true }).waitFor();
   await shot(owner, 'c16-detail');
+  assert.deepEqual(await owner.evaluate(titleCaseIssues), [], 'P1-13: a working rule’s detail mixes title and sentence case (“All Tools” / “All Projects”)');
+  await detail.getByText('All Projects', { exact: true }).waitFor();
   await detail.getByRole('button', { name: 'Remove Pack…', exact: true }).click();
   await shot(owner, 'c16-alert');
   const alert = owner.getByRole('alertdialog');

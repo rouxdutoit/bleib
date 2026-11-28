@@ -63,11 +63,11 @@ export async function automaticFolder(page, worker, german, picture) {
   const backup = page.locator('[data-settings-pane="backup"]');
   await nav.getByRole('link', { name: t('Settings', 'Einstellungen'), exact: true }).click();
   await page.getByRole('button', { name: t('Backup and Recovery', 'Sicherung und Wiederherstellung'), exact: true }).click();
-  const toggle = backup.getByRole('switch', { name: t('Automatic Backups', 'Automatische Sicherungen') });
+  const toggle = backup.getByRole('switch', { name: t('Automatic backups', 'Automatische Sicherungen') });
   await toggle.waitFor();
   await picture('backup-folder-off');
   await backup.getByRole('button', { name: t('Set Up Protection', 'Schutz einrichten'), exact: true }).click();
-  const protection = page.getByRole('dialog', { name: t('Protect Your bleib', 'Dein bleib schützen') });
+  const protection = page.getByRole('dialog', { name: t('Protect your bleib', 'Dein bleib schützen') });
   await protection.waitFor();
   await picture('protection-kit');
   const footer = protection.locator('.sheet-actions');

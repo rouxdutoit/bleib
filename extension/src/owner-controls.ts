@@ -1,3 +1,4 @@
+import { sentenceCase } from './copy-case';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { showDialog } from './ui/dialog';
 import { symbolPill } from './ui/forms';
@@ -42,8 +43,9 @@ export function doneAction(view: OwnerView, title: string, done: string, run: ()
   return control;
 }
 
+// A sheet's title is sentence-style, even where it repeats the title-style command that opened it (Apple HIG Writing).
 export function dialog(view: OwnerView, title: string, build: Parameters<typeof showDialog>[2], closeLabel = view.copy.cancel) {
-  return showDialog(view.stage, title, build, closeLabel);
+  return showDialog(view.stage, sentenceCase(view.language, title), build, closeLabel);
 }
 
 export async function paginate<T>(view: OwnerView, root: HTMLElement, read: (offset: number) => OwnerCommand,

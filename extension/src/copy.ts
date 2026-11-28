@@ -9,7 +9,7 @@ const en = {
   asksFirst: (label: string) => `${label} · Ask each time`,
   privateInBleib: 'Private details need your approval.',
   sharingRules: 'bleib always asks before sharing contact details, identity, sign-in details and anything else sensitive. “Always Add” switches itself off after 90 days without use.',
-  reviewNeeded: 'Review Sharing',
+  reviewNeeded: 'Review sharing',
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Your bleib has shared nothing this week.'
     : `${agents} ${agents === 1 ? 'AI' : 'AIs'} saw ${facts} ${facts === 1 ? 'detail' : 'details'}. ${privacy === 'ordinary' ? 'Nothing sensitive.' : 'Some of it was sensitive.'}`,
   weekly: (count: number) => count === 1 ? 'One memory is ready to review in your bleib.' : `${count} memories are ready to review in your bleib.`,

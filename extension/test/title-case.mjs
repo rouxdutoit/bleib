@@ -1,7 +1,9 @@
-// English buttons, menu items, toolbar titles and sheet titles use title-style capitalisation, as on the Mac
-// (HIG Menus and Notifications; Apple Support alert buttons). Body, tips, alerts and notifications keep
-// sentence case, and German is unchanged. Runs inside the page; returns a list of problems.
-// `root` may be a selector: then only that surface is checked, wherever it sits (a provider page's own labels are not bleib's).
+// Apple's two capitalisation styles (HIG Writing; macOS 27), checked inside the page. Returns a list of problems.
+// Title-style: buttons, menu items, segment labels and pop-up values ("Allow Once", "By Memory", "All Categories").
+// Sentence-style: titles and headings of steps, sheets, alerts, cards and groups, row titles and body ("Bring your
+// memories", "Protect your bleib"). Navigation labels (the sidebar, a Settings row that opens a pane, and the pane title it
+// opens) are names of places, as System Settings names its panes, and keep their title style. bleib stays lowercase,
+// and German keeps its own rules.
 export function titleCaseIssues(root = document) {
   if (typeof root === 'string') {
     // Playwright's `:visible` is not CSS: it picks the visible match.
@@ -42,16 +44,47 @@ export function titleCaseIssues(root = document) {
     if (wrong.length) issues.push(`${what} “${text}” is not title-style (${wrong.join(', ')})`);
   };
   const controls = all('button, a.action, [role=menuitem], [role=menuitemradio]').filter(live).filter(english)
-    // Rows, pills, switches and values show content or a current choice, not a command.
+    // Rows, pills, switches and values show content or a current choice, not a command; links in a nav name places.
     .filter(node => !node.matches('.owner-cell, .memory-choice, .pill, .chip, .category-pill, .nav-item, .filter-pill, [role=switch], ' +
-      '.form-popup, .pill-remove, .composer-send, .split-back, [data-name]') && !node.closest('.bleib-card-pills, .memory-list, .chat-ask-pills'));
+      '.form-popup, .pop-up, .pop-up-face, .pill-remove, .composer-send, .split-back, [data-name]') && !node.closest('.bleib-card-pills, .memory-list, .chat-ask-pills, nav'));
   for (const control of controls) {
     const text = label(control);
     if (text && text.length <= 48) check(control, text, control.matches('[role^=menuitem]') ? 'menu item' : 'button');
   }
-  // Toolbar and sheet titles; alerts keep a sentence-style title (HIG Alerts).
-  for (const title of all('.owner-toolbar .pane-title, dialog:not(.alert-panel) .sheet-title').filter(live).filter(english)) {
-    check(title, title.textContent.replace(/\s+/gu, ' ').trim(), 'title');
+  // Segment labels and pop-up values (and a native pop-up's items) are title-style, like the buttons beside them.
+  for (const segment of all('.segmented .filter-pill > span').filter(live).filter(english)) {
+    check(segment, segment.textContent.replace(/\s+/gu, ' ').trim(), 'segment');
+  }
+  for (const popup of all('.menu-trigger.pop-up').filter(live).filter(english)) check(popup, label(popup), 'pop-up value');
+  for (const popup of all('select.pop-up').filter(english).filter(node => live(node) || live(node.parentElement))) {
+    for (const option of popup.options) check(popup, option.textContent.replace(/\s+/gu, ' ').trim(), 'pop-up item');
+  }
+  // Titles, headings and row titles are sentence-style. Names keep their capital: product and provider names, languages,
+  // keys, and words written with inner capitals or digits (ChatGPT, AIs) are skipped like the brand. A word after a
+  // sentence's end or a colon starts again, and quoted text is the person's own.
+  const names = new Set(['Claude', 'Gemini', 'Cursor', 'Codex', 'Chrome', 'Firefox', 'Google', 'Edge', 'Safari', 'Mac', 'Windows',
+    'Linux', 'English', 'Deutsch', 'German', 'Markdown', 'Git', 'Alt', 'Shift', 'Tab', 'Return', 'Enter', 'Escape',
+    'Personal', 'Intelligence', 'Desktop', 'Code', 'CLI', 'Pilot', 'Skills', 'Settings', 'Personalization', 'I',
+    ...'Jan Feb Mar Apr May Jun Jul Aug Sep Sept Oct Nov Dec January February March April June July August September October November December'.split(' ')]);
+  const sentence = (node, text, what) => {
+    const words = text.replace(/[“„«‹"][^”“«»‹›"]*[”“»›"]/gu, ' x ').replace(/[…()]/gu, ' ').split(/\s+/u).filter(Boolean);
+    const wrong = words.filter((word, index) => {
+      if (!index || /[.!?:]$/u.test(words[index - 1])) return false;
+      const letters = word.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+      if (!letters || /[^\p{L}'’-]/u.test(letters) || /\p{Lu}/u.test(letters.slice(1)) || names.has(letters)) return false;
+      // "Memory" is a name beside the AI whose feature it is ("Switch off Memory in ChatGPT").
+      if (letters === 'Memory' && /\b(?:ChatGPT|Claude|Gemini|AIs)\b/u.test(text)) return false;
+      return letters[0] !== letters[0].toLowerCase();
+    });
+    if (wrong.length) issues.push(`${what} “${text}” is not sentence-style (${wrong.join(', ')})`);
+  };
+  const navigation = '.pane-title, .owner-nav *, [data-settings-link] *, .sidebar *';
+  const content = '.memory-detail-title, .memory-list *, .split-list *, .bleib-card-pills *, .chat-ask-pills *, [dir=auto][data-content]';
+  const headings = all('h1, h2, h3, .sheet-title, .group-heading, legend, .alert-panel .sheet-header h2, .owner-cell > .cell-copy > strong')
+    .filter(live).filter(english).filter(node => !node.matches(navigation) && !node.closest(content) && !node.closest('button, a, label'));
+  for (const heading of headings) {
+    const text = heading.textContent.replace(/\s+/gu, ' ').trim();
+    if (text && text.length <= 80) sentence(heading, text, 'heading');
   }
   return issues;
 }

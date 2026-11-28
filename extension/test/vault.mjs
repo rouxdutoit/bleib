@@ -201,7 +201,7 @@ async function finishBackup(page, locale, name, rejectFake = false) {
     cases++;
   }
   await page.evaluate(() => { location.hash = 'protect'; });
-  const recovery = page.getByRole('dialog', { name: locale === 'de-DE' ? 'Dein bleib schützen' : 'Protect Your bleib' });
+  const recovery = page.getByRole('dialog', { name: locale === 'de-DE' ? 'Dein bleib schützen' : 'Protect your bleib' });
   await recovery.waitFor();
   if (before.passphrase) await recovery.getByLabel('Passphrase', { exact: true }).fill(phrase);
   await picture(page, locale, 'protect-recovery-kit');
@@ -1024,7 +1024,7 @@ async function deferredProtection(browser, reason) {
   await page.locator('[data-owner-route="settings"]').click();
   await page.locator('[data-settings-link="backup"]').click();
   await page.getByRole('button', { name: 'Set Up Protection', exact: true }).click();
-  const sheet = page.getByRole('dialog', { name: 'Protect Your bleib' });
+  const sheet = page.getByRole('dialog', { name: 'Protect your bleib' });
   const input = sheet.getByLabel('Passphrase', { exact: true });
   await input.fill(phrase);
   await picture(page, 'en-US', 'protection-kit');

@@ -957,7 +957,7 @@ async function importExport(t, locale, site, width, color, opener) {
   await unlockOwner(page, t);
   if (opener) {
     // Bring Your Memories opens the import picker itself, not the Review queue.
-    const picker = page.getByRole('dialog', { name: de ? 'Erinnerungen mitnehmen' : 'Bring Your Memories' });
+    const picker = page.getByRole('dialog', { name: de ? 'Erinnerungen mitnehmen' : 'Bring your memories' });
     await picker.waitFor();
     await page.keyboard.press('Escape');
     await picker.waitFor({ state: 'hidden' });

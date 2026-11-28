@@ -11,7 +11,7 @@ import { showAlert } from './ui/dialog';
 import { isSkillZip, skillsLeftOut, skillZipRules } from './owner-skills';
 
 const wording = (view: OwnerView) => (en: string, de: string) => view.language === 'de' ? de : en;
-export const workingRuleTitle = (view: OwnerView) => wording(view)('Working Rules', 'Arbeitsregeln');
+export const workingRuleTitle = (view: OwnerView) => wording(view)('Working rules', 'Arbeitsregeln');
 export const importRuleTitle = (view: OwnerView) => wording(view)('Import working rules…', 'Arbeitsregeln importieren …');
 
 function targetName(view: OwnerView, target: RuleMeta['target']) {
@@ -83,7 +83,7 @@ export function workingRuleDetails(view: OwnerView, entry: MemoryDetail, updated
   ]);
   const use = formGroup(t('Where this rule applies', 'Wo diese Regel gilt'), [
     [textPair(t('Applies to', 'Gilt für')), element('span', targetName(view, rule.target), 'secondary')],
-    [textPair(t('Project', 'Projekt')), element('span', rule.project?.value ?? t('All projects', 'Alle Projekte'), 'secondary')],
+    [textPair(t('Project', 'Projekt')), element('span', rule.project?.value ?? t('All Projects', 'Alle Projekte'), 'secondary')],
   ]);
   if (rule.from) library.append(element('p', t('Only the app that sent this rule uses it. Edit it to use it everywhere.',
     'Nur die App, die diese Regel geschickt hat, nutzt sie. Bearbeite sie, um sie überall zu nutzen.'), 'secondary'));

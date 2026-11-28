@@ -460,7 +460,7 @@ async function setupCheckView({ owner, id }) {
   }
   await titleCase(owner, 'Setup Check');
   await kit.getByRole('button', { name: 'Fix…' }).click();
-  await owner.getByRole('dialog', { name: 'Protect Your bleib' }).waitFor();
+  await owner.getByRole('dialog', { name: 'Protect your bleib' }).waitFor();
   await owner.keyboard.press('Escape');
   await owner.getByRole('dialog').waitFor({ state: 'detached' });
   results.push('L7 Setup Check shows ticks and warnings, each warning with its fix');
@@ -562,7 +562,7 @@ async function lockViews(bleib, browser) {
     await page.bringToFront();
     await page.locator('.owner-nav').waitFor();
   };
-  const trigger = () => owner.getByRole('button', { name: /^Lock Automatically, /u });
+  const trigger = () => owner.getByRole('button', { name: /^Lock automatically, /u });
   const choose = async label => {
     await trigger().click();
     await owner.getByRole('menuitemradio', { name: label, exact: true }).click();
@@ -570,8 +570,8 @@ async function lockViews(bleib, browser) {
   await owner.goto(ownerUrl(id) + '#settings/unlockMethods');
   await owner.locator('[data-lock-settings]').waitFor();
   assert.deepEqual(await settings(), { after: '10', withDevice: true }, 'ten minutes and the device lock by default');
-  assert.equal(await trigger().getAttribute('aria-label'), 'Lock Automatically, After 10 Minutes');
-  assert.equal(await owner.getByRole('switch', { name: 'Lock When Your Computer Locks' }).isChecked(), true);
+  assert.equal(await trigger().getAttribute('aria-label'), 'Lock automatically, After 10 Minutes');
+  assert.equal(await owner.getByRole('switch', { name: 'Lock when your computer locks' }).isChecked(), true);
   await trigger().click();
   assert.deepEqual(await owner.getByRole('menuitemradio').allInnerTexts().then(items => items.map(text => text.replace('✓', '').trim())),
     ['After 1 Minute', 'After 5 Minutes', 'After 10 Minutes', 'After 30 Minutes', 'After 1 Hour', 'After 4 Hours', 'When the Browser Quits', 'Never']);
@@ -585,7 +585,7 @@ async function lockViews(bleib, browser) {
     await waitFor(async () => (await settings()).after === after, label);
     const expires = await deadline();
     assert.ok(expires >= before + minutes * 60_000 && expires <= Date.now() + minutes * 60_000, `${label} counts from the choice`);
-    assert.equal(await owner.evaluate(() => document.activeElement?.getAttribute('aria-label')), `Lock Automatically, ${label}`, 'focus stays on the pop-up');
+    assert.equal(await owner.evaluate(() => document.activeElement?.getAttribute('aria-label')), `Lock automatically, ${label}`, 'focus stays on the pop-up');
   }
   await choose('When the Browser Quits');
   await waitFor(async () => (await settings()).after === 'quit', 'quit');
@@ -605,7 +605,7 @@ async function lockViews(bleib, browser) {
   await waitFor(async () => (await settings()).after === 'never', 'never');
   await owner.getByText('Always unlocked. Anyone using this browser can read your bleib.', { exact: false }).waitFor();
   // The note's inline link goes back to the pop-up and opens it.
-  await owner.locator('.group-footer > a.footer-link', { hasText: 'Lock Automatically' }).click();
+  await owner.locator('.group-footer > a.footer-link', { hasText: 'Lock automatically' }).click();
   await owner.getByRole('menuitemradio', { name: 'Never' }).waitFor();
   await owner.keyboard.press('Escape');
   // The persisted key is sealed, never plain: a non-exportable AES-GCM key in the extension's IndexedDB.
@@ -647,7 +647,7 @@ async function lockViews(bleib, browser) {
   bleib.worker = worker;
   // Leaving Never forgets the sealed key at once.
   await page.goto(ownerUrl(id) + '#settings/unlockMethods');
-  await page.getByRole('button', { name: 'Lock Automatically, Never' }).click();
+  await page.getByRole('button', { name: 'Lock automatically, Never' }).click();
   await page.getByRole('menuitemradio', { name: 'After 10 Minutes', exact: true }).click();
   await waitFor(async () => (await bleib.call({ action: 'lock-settings' })).value.after === '10', 'back to ten minutes');
   assert.equal(await page.evaluate(() => new Promise(resolve => {

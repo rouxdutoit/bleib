@@ -1,3 +1,4 @@
+import { sentenceCase } from './copy-case';
 import { button, element, submitButton } from './ui/elements';
 import { setupActions, setupPanel, setupStep } from './ui/setup';
 import { menuButton } from './ui/menu';
@@ -79,7 +80,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
   back.classList.add('plain');
   const restore = () => {
     const form = restoreForm(view, back);
-    setupStep(panel, copy.restore, [element('p', copy.restoreHelp), ...form.body], form.footer, form.form);
+    setupStep(panel, sentenceCase(view.language, copy.restore), [element('p', copy.restoreHelp), ...form.body], form.footer, form.form);
     panel.querySelector<HTMLElement>('.file-picker button')?.focus();
   };
   const alternatives = menuButton(copy.otherOptions, [

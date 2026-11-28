@@ -102,7 +102,7 @@ export async function checkChatSheet(page, locale, photo) {
   assert.ok(await active(add));
   // Passwords model: the read view states Private as text; the switch lives in the Edit sheet.
   await page.locator('.memory-detail-toolbar').getByRole('button', { name: t('Edit', 'Bearbeiten'), exact: true }).click();
-  const edit = page.getByRole('dialog', { name: t('Edit Memory', 'Erinnerung bearbeiten'), exact: true });
+  const edit = page.getByRole('dialog', { name: t('Edit memory', 'Erinnerung bearbeiten'), exact: true });
   const privacy = edit.getByRole('switch', { name: t('Private', 'Privat'), exact: true });
   await privacy.waitFor();
   assert.equal(await privacy.isChecked(), false);

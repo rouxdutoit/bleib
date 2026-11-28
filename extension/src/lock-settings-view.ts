@@ -98,12 +98,12 @@ export async function lockGroup(view: OwnerView): Promise<HTMLElement> {
   }
 
   function render() {
-    const label = t('Lock Automatically', 'Automatisch sperren');
+    const label = t('Lock automatically', 'Automatisch sperren');
     const value = lockChoiceLabel(current.after, t);
     const entries = lockChoices.flatMap(after => [...(after === 'quit' ? ['separator' as const] : []),
       { label: lockChoiceLabel(after, t), checked: after === current.after, run: () => choose(after) }]);
     const popup = menuButton(value, entries, `${label}, ${value}`, 'popup');
-    const device = t('Lock When Your Computer Locks', 'Sperren, wenn dein Computer gesperrt wird');
+    const device = t('Lock when your computer locks', 'Sperren, wenn dein Computer gesperrt wird');
     const toggle = input('', 'checkbox');
     toggle.checked = current.withDevice;
     toggle.addEventListener('change', async event => {

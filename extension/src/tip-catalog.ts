@@ -129,7 +129,7 @@ export function tipContents(language: Language, actions: Actions = {}, options: 
 }
 
 export function protectionTitle(language: Language) {
-  return language === 'de' ? 'Dein bleib schützen' : 'Protect Your bleib';
+  return language === 'de' ? 'Dein bleib schützen' : 'Protect your bleib';
 }
 
 export function shortcutLabel() {
