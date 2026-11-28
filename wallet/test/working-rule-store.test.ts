@@ -107,7 +107,7 @@ it('stages reviewed files with secret values redacted and excludes coding rules 
   const browser = await wallet.connectBrowser(() => true);
   const offer = await wallet.quietBrowser({ action: 'quiet', site: 'claude', credential: browserCredential(browser, 'claude'),
     language: 'en', request: 'Write a reply to this message.' });
-  expect(offer).toMatchObject({ state: 'suggested', pills: [{ detail: 'Copy: Use plain words.' }] });
+  expect(offer).toMatchObject({ state: 'suggested', pills: [{ detail: 'Copy: Use plain words' }] });
 });
 
 it('learns across sources, asks once and never persists the candidate text before approval', async () => {
