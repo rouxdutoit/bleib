@@ -57,7 +57,7 @@ export function componentBounds(surface = document.body) {
     // A warning leads with its symbol instead of the mark (P2-18); either is 16 px.
     const mark = row.querySelector(':scope > svg.brand-mark, :scope > svg.chat-ask-symbol');
     if (frame.height > 44 || (limit && frame.width > limit + 0.5) ||
-        row.getAttribute('role') !== 'group' || !row.getAttribute('aria-label') || mark?.getBoundingClientRect().width !== 16 ||
+        !['group', 'toolbar'].includes(row.getAttribute('role') ?? '') || !row.getAttribute('aria-label') || mark?.getBoundingClientRect().width !== 16 ||
         row.querySelector('.receipt-popover, .composer-control, .menu-trigger:not(.more-menu)') ||
         [...row.querySelectorAll('.more-menu')].some(more => more.getBoundingClientRect().width !== cap(more, '--target-accessory') ||
           more.getBoundingClientRect().height !== cap(more, '--chat-ask-button-height')) ||

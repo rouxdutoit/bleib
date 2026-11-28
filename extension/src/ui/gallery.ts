@@ -662,8 +662,9 @@ function settingsListStates() {
   const lockSettings = formGroup(text('Lock', 'Sperren'), [[textPair(text('Lock Automatically', 'Automatisch sperren')), lockAfter],
     [textPair(device), switchField(device, deviceToggle, false)]]);
   const neverNote = groupFooter(text('Always unlocked. Anyone using this browser can read your bleib.', 'Immer entsperrt. Jeder, der diesen Browser nutzt, kann dein bleib lesen.'));
-  const neverBack = button(text('Lock Automatically', 'Automatisch sperren'), () => {});
-  neverBack.classList.add('footer-link');
+  const neverBack = element('a', text('Lock Automatically', 'Automatisch sperren'), 'footer-link');
+  neverBack.href = '#';
+  neverBack.addEventListener('click', event => event.preventDefault());
   neverNote.append(' ', neverBack);
   lockSettings.append(neverNote);
   const lists = element('div', '', 'grouped-form');

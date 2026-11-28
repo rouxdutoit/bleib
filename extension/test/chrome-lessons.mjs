@@ -588,7 +588,7 @@ async function lockViews(bleib, browser) {
   await waitFor(async () => (await settings()).after === 'never', 'never');
   await owner.getByText('Always unlocked. Anyone using this browser can read your bleib.', { exact: false }).waitFor();
   // The note's inline link goes back to the pop-up and opens it.
-  await owner.locator('.group-footer > .footer-link', { hasText: 'Lock Automatically' }).click();
+  await owner.locator('.group-footer > a.footer-link', { hasText: 'Lock Automatically' }).click();
   await owner.getByRole('menuitemradio', { name: 'Never' }).waitFor();
   await owner.keyboard.press('Escape');
   // The persisted key is sealed, never plain: a non-exportable AES-GCM key in the extension's IndexedDB.

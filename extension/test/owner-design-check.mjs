@@ -84,7 +84,9 @@ async function ownerIssues(surface) {
       for (const item of items) {
         const style = getComputedStyle(item);
         const expected = item === active ? selection : transparent;
-        if (style.backgroundColor !== expected || style.outlineStyle !== 'none' || style.boxShadow !== 'none') {
+        // The keyboard's item also carries an inset ring, so it reads at 3:1 on light glass (accessibility P1-3).
+        const ringed = item === active && !hovered && item.matches(':focus-visible');
+        if (style.backgroundColor !== expected || style.outlineStyle !== 'none' || (style.boxShadow === 'none') === ringed) {
           problem(item, 'menu highlights only the active row');
         }
         if (item.matches('[aria-checked]') && item.querySelector('.menu-check')?.textContent.trim() !==

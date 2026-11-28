@@ -327,7 +327,17 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--backdrop` | `rgb(0 0 0 / .38)`, `rgb(0 0 0 / .57)` |
 | `--shadow` | `0 8px 32px rgb(10 10 10 / .15)`, `0 8px 32px rgb(0 0 0 / .4)` |
 | `--window-ink` | `var(--ink)` |
+| `--window-label` | `var(--label)` |
+| `--window-label-2` | `var(--label-2)` |
+| `--window-muted` | `var(--muted)` |
 | `--window-fill` | `var(--fill)` |
+| `--window-cell` | `var(--cell)` |
+| `--window-line` | `var(--line)` |
+| `--window-hairline` | `var(--hairline)` |
 | `--window-selection-fill` | `var(--selection-fill)` |
+| `--window-selection-ink` | `var(--selection-ink)` |
+| `--window-focus` | `var(--focus)` |
 | `--window-brand-color` | `var(--brand-color)` |
+| `--window-btn2` | `var(--btn2)` |
+| `--window-btn2-ink` | `var(--btn2-ink)` |
 | `--window-on-card-muted` | `var(--on-card-muted)` |

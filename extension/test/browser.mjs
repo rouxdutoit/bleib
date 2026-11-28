@@ -546,8 +546,9 @@ async function shareOffer(t, locale, color) {
   const card = chat.locator('aside > .chat-card');
   await card.waitFor();
   assert.equal(await card.getAttribute('data-ui'), 'chat-ask');
-  assert.equal(await card.getAttribute('role'), 'group');
-  assert.equal(await card.locator('.receipt-popover, .menu-trigger').count(), 0);
+  assert.equal(await card.getAttribute('role'), 'toolbar');
+  assert.equal(await card.locator('.receipt-popover, .menu-trigger:not(.more-menu)').count(), 0);
+  assert.equal(await card.locator('.more-menu').count(), 1, 'the ask keeps its … menu (L4)');
   assert.ok(await card.locator('.pill[title]').count());
   assert.ok((await card.boundingBox()).height <= 44);
   assert.equal(await editor.innerText(), task);

@@ -3,7 +3,7 @@ import { words } from './memory-library-copy';
 import type { OwnerView } from './owner-controls';
 import { ownerMessage } from './owner-transport';
 import { requestDialogClose, showAlert } from './ui/dialog';
-import { button } from './ui/elements';
+import { button, element } from './ui/elements';
 import { input, switchField } from './ui/forms';
 import { formGroup, groupFooter, textPair } from './ui/layout';
 import { menuButton } from './ui/menu';
@@ -113,8 +113,10 @@ export async function lockGroup(view: OwnerView): Promise<HTMLElement> {
     if (current.after === 'never') {
       const note = groupFooter(t('Always unlocked. Anyone using this browser can read your bleib.',
         'Immer entsperrt. Jeder, der diesen Browser nutzt, kann dein bleib lesen.'));
-      const back = button(label, () => popup.open());
-      back.classList.add('footer-link');
+      // A prose link back to the pop-up, as a System Settings footer's link: it opens the choice in place.
+      const back = element('a', label, 'footer-link');
+      back.href = '#';
+      back.addEventListener('click', event => { event.preventDefault(); popup.open(); });
       note.append(' ', back);
       next.append(note);
     }

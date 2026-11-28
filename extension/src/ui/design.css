@@ -430,10 +430,20 @@
 /* The window's own colours under a second name, resolved per theme here, so a menu opened from a yellow card can take
    them back (the card re-themes ink, highlight and ring for its own controls only). */
 :root, :host {
-  --window-ink: var(--ink); --window-label: var(--label); --window-label-2: var(--label-2); --window-muted: var(--muted);
-  --window-fill: var(--fill); --window-cell: var(--cell); --window-line: var(--line); --window-hairline: var(--hairline);
-  --window-selection-fill: var(--selection-fill); --window-selection-ink: var(--selection-ink); --window-focus: var(--focus);
-  --window-brand-color: var(--brand-color); --window-btn2: var(--btn2); --window-btn2-ink: var(--btn2-ink);
+  --window-ink: var(--ink);
+  --window-label: var(--label);
+  --window-label-2: var(--label-2);
+  --window-muted: var(--muted);
+  --window-fill: var(--fill);
+  --window-cell: var(--cell);
+  --window-line: var(--line);
+  --window-hairline: var(--hairline);
+  --window-selection-fill: var(--selection-fill);
+  --window-selection-ink: var(--selection-ink);
+  --window-focus: var(--focus);
+  --window-brand-color: var(--brand-color);
+  --window-btn2: var(--btn2);
+  --window-btn2-ink: var(--btn2-ink);
   --window-on-card-muted: var(--on-card-muted);
 }
 
@@ -799,7 +809,9 @@ html:has(> body.popup) { overflow: hidden; }
 .composer-use:hover { background: var(--tell-fill-hover); }
 .composer-use > .brand-mark { --symbol-size: var(--chat-ask-mark); color: inherit; }
 /* L3: paused on this site, the key keeps its place and turns grey, as a dimmed AutoFill key; it opens a menu. */
-.composer-use.composer-status { background: var(--btn2); color: var(--label-2); }
+.menu-trigger.composer-use.composer-status {
+  display: grid; place-items: center; gap: 0; padding: 0; background: var(--btn2); color: var(--label-2);
+}
 @media (hover: hover) { .composer-use.composer-status:hover { background: var(--button-secondary-hover); } }
 .chat-ask-label {
   margin: 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis;
@@ -2208,10 +2220,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   margin: 0; padding-inline: var(--row-inset); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote);
 }
 /* A footer's inline link back to the control it is about, in the footer's own type (System Settings' "Learn More…"). */
-.owner .group-footer > .footer-link {
-  display: inline; min-block-size: 0; padding: 0; border: 0; background: none; backdrop-filter: none;
-  color: var(--ink); font: inherit; letter-spacing: inherit; text-decoration: underline;
-}
+.owner .group-footer > .footer-link { color: var(--ink); text-decoration: underline; }
 /* An empty record section: its heading, then one secondary line on the same inset, with no group box. */
 .owner .group-empty { margin: 0; padding-inline: var(--row-inset); color: var(--muted); font: var(--type-body); letter-spacing: var(--track-body); }
 /* With one column, the band and its tip sit on the window gutter like every other pane. */
