@@ -45,7 +45,8 @@ function sentenceLabel(statement: string, kind: string | undefined, language: La
   if (job) return { text: capitalized(job, language), symbol: 'work' };
   const health = kind === 'health' && condition.exec(statement)?.[1];
   if (health) return { text: capitalized(health, language), symbol: 'favorite' };
-  const object = like.exec(statement)?.[1]?.trim();
+  // An English article goes ("an unknown blend" reads "Unknown blend"); a German one stays, as its case marks the noun.
+  const object = like.exec(statement)?.[1]?.trim().replace(/^(?:a|an|the) (?=\p{L})/iu, match => /^i /iu.test(statement) ? '' : match);
   if (object) return { text: capitalized(object, language), symbol: kindSymbol(memoryCategory({ kind: isKind(kind) ? kind : 'preferences', title: statement })) };
 }
 

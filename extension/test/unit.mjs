@@ -171,6 +171,7 @@ test('one short label per memory, in English and German', () => {
   }
   // What it can't shorten keeps the person's own words; a private detail without words is named by its category.
   assert.equal(shortLabel('I hate coriander.', 'preferences', 'en').text, 'I hate coriander.');
+  assert.equal(shortLabel('I prefer an unknown blend', 'preferences', 'en').text, 'Unknown blend');
   assert.deepEqual(shortLabel('', undefined, 'de'), { text: 'Private Angabe', symbol: 'lock' });
 });
 

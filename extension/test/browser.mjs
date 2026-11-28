@@ -495,7 +495,7 @@ async function quietFill(t, site, width, color) {
 async function saveCards(t, locale, color) {
   const [noteForQuietSave, label, symbol] = locale === 'en-US'
     ? (color === 'light' ? ['I always book an aisle seat', 'Aisle seat', 'airline_seat'] : ['I prefer budget hotels', 'Budget hotels', 'flight'])
-    : (color === 'light' ? ['Ich buche immer einen Gangplatz', 'Gangplatz', 'airline_seat'] : ['Ich bevorzuge kurze Antworten', 'Kurze Antworten', 'work']);
+    : (color === 'light' ? ['Ich buche immer einen Gangplatz', 'Gangplatz', 'airline_seat'] : ['Ich bevorzuge kurze Antworten', 'Kurze Antworten', 'tune']);
   const quiet = await capture(t, noteForQuietSave, label, true, 360, color, '?memoryOff=1');
   await expectPills(quiet, [label], [symbol]);
   await quiet.getByRole('button', { name: t.undo }).waitFor();
@@ -511,8 +511,9 @@ async function saveCards(t, locale, color) {
   const queued = (await daemon.wallet.proposals()).length;
   await editor.pressSequentially(note);
   await page.getByRole('heading', { name: t.saveTitle }).waitFor();
-  const detail = color === 'light' ? 'Asthma' : locale === 'en-US' ? 'Private detail' : 'Private Angabe';
-  await expectPills(page, [detail], [color === 'light' ? 'favorite' : 'lock']);
+  // A private save names what it saves, with the lock (review P2-4).
+  const detail = color === 'light' ? 'Asthma' : locale === 'en-US' ? 'Unknown blend' : 'Unbekannte Sorten';
+  await expectPills(page, [detail], ['lock']);
   const material = await page.locator('aside .save-offer').evaluate(card => {
     const style = getComputedStyle(card);
     return { fill: style.backgroundColor, material: style.backgroundImage, filter: style.backdropFilter };
@@ -535,7 +536,8 @@ async function saveCards(t, locale, color) {
   await page.locator('.chat-saved .pill-remove').waitFor();
   const stored = (await daemon.wallet.entries()).find(entry => entry.title === note);
   assert.ok(stored?.ownerOnly && stored.sensitive);
-  assert.equal(stored.kind, color === 'light' ? 'health' : 'private');
+  // It stays Private by its flag and gets a real category, never Private as a category (review P1-2).
+  assert.equal(stored.kind, color === 'light' ? 'health' : 'preferences');
   assert.equal((await daemon.wallet.proposals()).length, queued);
   await axe(page, 'explicit saved card', 360, color, 'aside');
   await screenshot(page, locale, color, 'saved');

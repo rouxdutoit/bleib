@@ -232,10 +232,11 @@ async function run(color) {
     await page.mouse.click(1, 1);
     await moment.waitFor({ state: 'detached' });
     await measure(page, 'library-empty', color);
-    for (const [body, kind, category] of [['I prefer aisle seats.', 'preferences', 'travel'], ['I like dark chocolate.', 'preferences', 'food'],
+    for (const [body, kind, category, sensitive] of [['I prefer aisle seats.', 'preferences', 'travel'], ['I like dark chocolate.', 'preferences', 'food'],
       ['I work as an editor.', 'work'], ['I have asthma.', 'health'], ['I prefer short answers.', 'preferences'],
-      ['I like dark chocolate', 'preferences', 'food'], ['I prefer short answers.', 'preferences']]) {
-      await owner({ action: 'new-memory', body, kind, category, sensitive: kind === 'health' }, page);
+      // Copies that differ only in punctuation merge by themselves (review P2-15); one kept Private waits in Review.
+      ['I like dark chocolate', 'preferences', 'food', true], ['I prefer short answers.', 'preferences']]) {
+      await owner({ action: 'new-memory', body, kind, category, sensitive: kind === 'health' || sensitive === true }, page);
     }
     await owner({ action: 'working-rule-save', text: 'Use British spelling.', fields: { target: 'all' } }, page);
     await page.evaluate(async () => {

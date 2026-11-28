@@ -284,6 +284,7 @@ async function libraryRepairs(owner, locale, prefix) {
   assert.equal(await owner.evaluate(() => document.activeElement?.getAttribute('data-key')), actual[actual.indexOf('food') - 1]);
   await all.click();
   await owner.waitForFunction(() => !location.hash);
+  await owner.waitForFunction(() => [...document.querySelectorAll('.memory-choice')].filter(row => row.textContent.includes('dark chocolate')).length === 1);
   const suggestion = owner.locator('.nudge-row').getByRole('button', { name: de ? 'Prüfen' : 'Review', exact: true });
   await suggestion.waitFor();
   await suggestion.click();
@@ -291,8 +292,8 @@ async function libraryRepairs(owner, locale, prefix) {
     hasText: de ? 'Kopien' : 'copies',
   });
   // Identical copies are merged for the person (journey C P1-5), also when they differ only in closing punctuation
-  // (review P2-15); only copies that need a decision, such as one kept Private, wait here.
-  await owner.locator('.status-banner').getByText(de ? 'Gleiche Kopien zusammengeführt.' : 'Identical copies merged.', { exact: true }).waitFor();
+  // (review P2-15, the library above keeps one chocolate row); only copies that need a decision, such as one kept
+  // Private, wait here.
   await duplicates.first().waitFor();
   assert.equal(await duplicates.filter({ hasText: 'dark chocolate' }).count(), 0);
   const groups = await duplicates.count();
