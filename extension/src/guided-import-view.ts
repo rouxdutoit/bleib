@@ -102,7 +102,8 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     const item = element('li');
     const keep = element('div', '', 'cell-copy');
     keep.append(field(row.content, check, 'checkbox'));
-    const badges = actions(kindPill(view, category), ...(row.sensitive ? [symbolPill(t('Private', 'Privat'))] : []));
+    // The lock pill shows once: a memory with no better category is filed as Private already (journey A P1-13).
+    const badges = actions(kindPill(view, category), ...(row.sensitive && category !== 'private' ? [symbolPill(t('Private', 'Privat'))] : []));
     const line = rowContent(element('div', '', 'import-review-row'), null, keep, badges);
     item.append(line);
     const extra = element('div', '', 'import-review-extra');
