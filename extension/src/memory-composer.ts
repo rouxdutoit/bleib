@@ -81,6 +81,10 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
       finally { later.disabled = busy = false; }
     }, true);
     later.classList.add('plain');
+    // With several asks open, each Save and Not Now says which sentence it answers (accessibility P2-10).
+    const sentence = note.trim().slice(0, 120);
+    keep.setAttribute('aria-label', `${copy.save}: ${sentence}`);
+    later.setAttribute('aria-label', `${t('Not Now', 'Nicht jetzt')}: ${sentence}`);
     const footer = actions(later, keep);
     footer.classList.add('save-footer');
     const card = chatPanel(t('Save to bleib?', 'In bleib speichern?'), cardPills(memoryPill(note, kind)), footer);
