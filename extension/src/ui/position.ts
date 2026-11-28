@@ -9,7 +9,9 @@ export function placePopover(popover: HTMLElement, anchor: HTMLElement) {
   const target = anchor.getBoundingClientRect();
   const bounds = popover.getBoundingClientRect();
   const gutter = parseFloat(getComputedStyle(popover).scrollMargin) || 0;
-  const top = target.bottom + bounds.height + gutter <= innerHeight ? target.bottom + gutter : target.top - bounds.height - gutter;
+  const below = target.bottom + bounds.height + gutter <= innerHeight;
+  const above = target.top - bounds.height - gutter >= 0;
+  const top = (popover.matches('.opens-up') ? !above && below : below) ? target.bottom + gutter : target.top - bounds.height - gutter;
   const inline = popover.matches('.menu-items') ? target.left : target.right - bounds.width;
   setPoint(popover, Math.max(gutter, top), Math.max(gutter, Math.min(inline, innerWidth - bounds.width - gutter)));
 }

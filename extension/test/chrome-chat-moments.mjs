@@ -89,6 +89,18 @@ function placement(root, state) {
     const offer = root.querySelector('.save-offer');
     if (offer.querySelector('.save-exact') || !offer.querySelector('.pill[title]')) issues.push('Save to bleib? shows the fact twice');
   }
+  // The warning's … menu opens upward from the row on the composer and covers neither the draft nor Send (loop 1 P2-6).
+  if (state === 'warning-menu') {
+    const menu = root.querySelector('.menu-items:popover-open');
+    const row = root.querySelector('.draft-warning.chat-ask');
+    if (!menu) issues.push('the warning menu did not open');
+    else {
+      const box = rect(menu);
+      if (overlaps(box, frame) || overlaps(box, send)) issues.push('the warning menu covers the composer or Send');
+      const more = rect(row.querySelector('.more-menu'));
+      if (box.bottom > more.top + 0.5) issues.push(`the warning menu does not open upward from … (bottom ${box.bottom}, … top ${more.top})`);
+    }
+  }
   if (state === 'warning') {
     const row = root.querySelector('.draft-warning.chat-ask');
     const more = row.querySelector('.more-menu');
