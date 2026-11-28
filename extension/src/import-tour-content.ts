@@ -107,7 +107,19 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     if (current.stage === 'settings') { renderSettings(site); return; }
     const page = surface(route);
     if (previousState === current.stage && controls.querySelector('.chat-card')) {
-      if (review?.isConnected && page.state === 'chat') review.disabled = draft(page.editor) === original;
+      if (review?.isConnected && page.state === 'chat') {
+        review.disabled = draft(page.editor) === original;
+        // Once the prompt is sent, the card says the next step instead of "Press Send" (journey A P1-5).
+        const card = review.closest('.chat-card');
+        const title = card?.querySelector('.chat-title-text');
+        if (!review.disabled && title && card && !card.hasAttribute('data-sent')) {
+          card.setAttribute('data-sent', '');
+          const name = providers[site].name;
+          title.textContent = t(`Copy ${name}’s answer when it’s ready.`, `Kopiere die Antwort von ${name}, sobald sie fertig ist.`);
+          const hint = card.querySelector('p');
+          if (hint) hint.textContent = t('Then choose Review the Answer.', 'Wähle dann „Antwort prüfen“.');
+        }
+      }
       return;
     }
     const name = providers[site].name;

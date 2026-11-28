@@ -132,6 +132,8 @@ async function a2(session) {
   await ai.waitForURL(origin + fixturePaths.chatgpt.chat);
   await ai.getByText('bleib wrote this for you. Press Send.', { exact: true }).waitFor();
   await ai.locator('#provider-send').click();
+  // A P1-5: after Send the card says the next step.
+  await ai.getByText('Copy ChatGPT’s answer when it’s ready.', { exact: true }).waitFor({ timeout: 4000 });
   await byName(ai, 'Review the Answer').click();
   await owner.bringToFront();
   await byName(owner, 'Paste Manually').click();
