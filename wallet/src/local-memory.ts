@@ -73,11 +73,21 @@ function ordinaryPreference(content: string) {
   return ordinaryValues.test(value) || /^(?:my (?:preferred|favorite|favourite) tea is (?:jasmine|mint|oolong|saffron|cardamom)|i(?: am|['’]m) (?:a )?(?:vegetarian|vegan)|ich (?:bin|esse) (?:vegetarier(?:in)?|veganer(?:in)?|vegetarisch|vegan))[.!]?$/iu.test(content);
 }
 
+// Travel habits, holiday places and favourite cities are everyday (founder, 28 Nov 2026); only precise personal places
+// (an address, the street someone lives on, an exact location) and sensitive details stay private.
+const travelHabit = /^(?:i (?:travel|fly|go|holiday|vacation|visit|spend (?:my |the )?(?:summers?|winters?|holidays?|weekends?)|love travel(?:l)?ing to)|ich (?:reise|fliege|fahre|verbringe (?:den |meinen |die )?(?:sommer|winter|urlaub|ferien|wochenenden?)|besuche|mache (?:gern )?urlaub)) [\p{L}\p{N}][\p{L}\p{N} ,’'–-]{1,90}[.!]?$|^(?:my (?:favou?rite) (?:city|place|country|holiday (?:place|destination)|destination) is|meine lieblings(?:stadt|reiseziel|land) ist|mein lieblings(?:ort|reiseziel|land) ist) [\p{L}][\p{L}\p{N} ,’'–-]{1,60}[.!]?$/iu;
+const precisePlace = /\b(address|street|road|avenue|postcode|zip|apartment|flat|floor|exact|coordinates|adresse|straße|strasse|weg|platz|hausnummer|postleitzahl|wohnung|stock)\b|\d{3,}/iu;
+
+const everydayTravel = (content: string) =>
+  travelHabit.test(content) && !precisePlace.test(content) && !sensitive.test(content) && !transient.test(content);
+
 export function assessFact(text: string): { kind: Kind; automatic: boolean; slot?: CaptureSlot } {
   const content = plainQuotes(text);
   if (content.length > 240 || /[\p{Cc}\p{Cf}]/u.test(content)) return { kind: 'private', automatic: false };
   if (residence.test(content)) return { kind: 'location', automatic: false, slot: 'residence' };
   const closed = diet.test(content) || drinks.test(content) || germanSeat.test(content) || everydayFact(content) !== undefined;
+  // A closed everyday fact ("I travel with hand luggage only.") keeps its slot; other travel habits are Activities.
+  if (!closed && everydayTravel(content)) return { kind: 'activities', automatic: false };
   const automatic = !sensitive.test(content) && !transient.test(content) && (closed ||
     everyday.test(content) && ordinaryPreference(content) && primary(content).some(topic => ['travel', 'drink', 'food', 'format'].includes(topic)));
   return { kind: automatic ? 'preferences' : 'private', automatic,

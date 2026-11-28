@@ -502,3 +502,15 @@ it('only keeps the selected entry from the verified conflict', async () => {
   await wallet.undoTidy(token);
   expect(await wallet.entries()).toHaveLength(2);
 });
+
+it('treats travel habits and favourite places as everyday, and keeps precise places private', () => {
+  for (const sentence of ['I travel to Lisbon every spring.', 'I spend my summers in Sardinia.', 'My favourite city is Kyoto.',
+    'Ich verbringe den Sommer an der Ostsee.', 'Meine Lieblingsstadt ist Wien.', 'I fly to New York twice a year.']) {
+    expect(assessFact(sentence)).toEqual({ kind: 'activities', automatic: false });
+  }
+  for (const sentence of ['I travel to my flat at Hauptstraße 12 every week.', 'I visit my doctor in Munich every spring.',
+    'I travel to Lisbon today.', 'I go to 10115 Berlin every Friday.']) {
+    expect(assessFact(sentence).kind).not.toBe('activities');
+  }
+  expect(assessFact('I live in Berlin.')).toMatchObject({ kind: 'location', slot: 'residence' });
+});
