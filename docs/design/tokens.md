@@ -280,17 +280,17 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--tray` | `#efdc7e`, `#121212` |
 | `--card` | `#ffffff`, `#181818` |
 | `--cell` | `#ffffff`, `#1c1c1e`, `var(--notice-pill)` |
-| `--ink` | `#0a0a0a`, `#f5f1e6`, `var(--notice-ink)` |
+| `--ink` | `#0a0a0a`, `#f5f1e6`, `var(--notice-ink)`, `var(--window-ink)` |
 | `--ink-rgb` | `10 10 10`, `245 241 230` |
 | `--muted` | `rgb(var(--ink-rgb) / 0.68)` |
-| `--on-card-muted` | `rgb(10 10 10 / 0.6)`, `rgb(245 241 230 / 0.66)` |
+| `--on-card-muted` | `rgb(10 10 10 / 0.6)`, `rgb(245 241 230 / 0.66)`, `var(--window-on-card-muted)` |
 | `--label` | `#000000`, `#ffffff` |
 | `--label-2` | `rgb(60 60 67 / 0.6)`, `rgb(235 235 245 / 0.6)`, `var(--notice-symbol)` |
 | `--label-3` | `rgb(60 60 67 / 0.3)`, `rgb(235 235 245 / 0.3)` |
 | `--hairline` | `rgb(60 60 67 / 0.16)`, `rgb(84 84 88 / 0.45)` |
 | `--fill-rgb` | `118 118 128` |
 | `--fill-weight` | `12%`, `24%` |
-| `--fill` | `rgb(var(--fill-rgb) / var(--fill-weight))` |
+| `--fill` | `rgb(var(--fill-rgb) / var(--fill-weight))`, `var(--window-fill)` |
 | `--fill-hover-weight` | `16%`, `32%` |
 | `--fill-hover` | `rgb(var(--fill-rgb) / var(--fill-hover-weight))` |
 | `--fill-pressed-weight` | `20%`, `36%` |
@@ -304,7 +304,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--btn-ink` | `#ffffff`, `#0a0a0a` |
 | `--btn2` | `rgb(0 0 0 / .06)`, `rgb(255 255 255 / .12)`, `var(--cell)` |
 | `--btn2-ink` | `#0a0a0a`, `#f5f1e6` |
-| `--selection-fill` | `var(--bleib)` |
+| `--selection-fill` | `var(--bleib)`, `var(--window-selection-fill)` |
 | `--selection-ink` | `var(--brand-ink)` |
 | `--selection-fill-hover` | `color-mix(in srgb, var(--selection-fill), var(--selection-ink) var(--hover-ink-mix))` |
 | `--selection-fill-pressed` | `color-mix(in srgb, var(--selection-fill), var(--selection-ink) calc(2 * var(--hover-ink-mix)))` |
@@ -313,7 +313,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--health` | `#ff2d55`, `#ff375f` |
 | `--bleib` | `#f6e79a` |
 | `--brand-ink` | `#0a0a0a` |
-| `--brand-color` | `var(--brand-ink)`, `var(--bleib)` |
+| `--brand-color` | `var(--brand-ink)`, `var(--bleib)`, `var(--window-brand-color)` |
 | `--brand-lockup-height` | `var(--space-6)` |
 | `--brand-lockup-width` | `calc(var(--space-16) + var(--space-3))` |
 | `--control` | `var(--fill)` |
@@ -326,3 +326,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--glass-edge` | `var(--hairline)`, `var(--owner-border)` |
 | `--backdrop` | `rgb(0 0 0 / .38)`, `rgb(0 0 0 / .57)` |
 | `--shadow` | `0 8px 32px rgb(10 10 10 / .15)`, `0 8px 32px rgb(0 0 0 / .4)` |
+| `--window-ink` | `var(--ink)` |
+| `--window-fill` | `var(--fill)` |
+| `--window-selection-fill` | `var(--selection-fill)` |
+| `--window-brand-color` | `var(--brand-color)` |
+| `--window-on-card-muted` | `var(--on-card-muted)` |
