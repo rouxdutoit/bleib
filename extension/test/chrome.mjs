@@ -117,14 +117,9 @@ async function setupMenu(owner, prefix, german) {
 async function checkEmptyActivity(owner, prefix, german) {
   const nav = owner.getByRole('navigation');
   await nav.getByRole('link', { name: german ? 'Aktivität' : 'Activity', exact: true }).click();
-  await owner.locator('.receipt-filters .menu-trigger').first().waitFor();
-  const sizes = await owner.locator('.receipt-filters :is(.segmented, .menu-trigger)').evaluateAll(items => items.map(item => {
-    const box = item.getBoundingClientRect();
-    return [box.height, box.y + box.height / 2];
-  }));
-  assert.equal(sizes.length, 3);
-  assert.ok(sizes.every(([height, centre]) => Math.abs(height - sizes[0][0]) <= 0.5 && Math.abs(centre - sizes[0][1]) <= 0.5),
-    JSON.stringify(sizes));
+  // Loop 1 P2-19: with no receipt there is nothing to filter, so the filter row stays hidden (chrome-journey p19 measures it with data).
+  await owner.locator('.activity-inspector .empty-state').waitFor();
+  assert.equal(await owner.locator('.receipt-filters').isHidden(), true, 'Activity shows its filters with no receipts');
   assert.equal(await owner.locator('.activity-inspector .empty-state:visible').count(), 1);
   assert.equal(await owner.locator('.weekly-widget .widget-privacy').count(), 0);
   await ownerPictures(owner, prefix, 'activity-empty');
@@ -299,7 +294,7 @@ async function libraryRepairs(owner, locale, prefix) {
   const groups = await duplicates.count();
   assert.ok(groups >= 1);
   const merge = owner.locator('.review-split .split-detail').getByRole('button', {
-    name: de ? 'Zusammenführen' : 'Merge', exact: true,
+    name: de ? /^\d+ Objekte zusammenführen$/u : /^Merge \d+ Items$/u,
   });
   for (const row of await duplicates.all()) {
     await row.click();
@@ -428,13 +423,19 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await owner.locator('.owner-window .owner-nav').waitFor();
     if (i === 0 && color === 'light') await checkLowEndDetector(browser, output);
     await owner.locator('.owner-nav').getByRole('link', { name: i ? 'Einstellungen' : 'Settings', exact: true }).click();
+    // Per-site access lives only in Settings → Chat Access, one switch per AI (loop 1 P1-11); nothing is granted yet.
+    await owner.getByRole('button', { name: i ? 'Chat-Zugriff' : 'Chat Access', exact: true }).click();
+    const chatgptAccess = owner.locator('[data-settings-pane="chatAccess"]').getByRole('switch', { name: 'ChatGPT', exact: true });
+    await chatgptAccess.waitFor();
+    assert.equal(await chatgptAccess.isChecked(), false);
+    await ownerPictures(owner, prefix, 'site-settings');
+    await owner.getByRole('button', { name: i ? 'Zurück zu den Einstellungen' : 'Back to Settings', exact: true }).click();
     await owner.getByRole('button', { name: i ? 'KIs und Programme' : 'AIs and Tools', exact: true }).click();
-    await owner.getByRole('button', { name: i ? 'ChatGPT · Zugriff erlauben' : 'ChatGPT · Allow Access', exact: true }).waitFor();
+    await owner.getByRole('heading', { name: i ? 'App verbinden' : 'Connect an app', exact: true }).waitFor();
     // The privacy promise names the kinds that ask each time, and a home city is an everyday detail (review P1-9).
     const promise = await owner.locator('.group-footer').filter({ hasText: i ? 'fragt bleib jedes Mal' : 'always asks before sharing' }).innerText();
     assert.match(promise, i ? /Gesundheit, Geld, anderen Personen, Kontakt, Identität, Anmeldedaten/u : /health, money, people, contact, identity, sign-in/u);
     assert.doesNotMatch(promise, i ? /Orte/u : /places|location/u);
-    await ownerPictures(owner, prefix, 'site-settings');
     await appCommand(owner, locale, id, prefix);
     const sitePanel = await browser.context.newPage();
     await sitePanel.goto(base + '/popup.html');

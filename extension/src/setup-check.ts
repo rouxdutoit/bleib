@@ -50,7 +50,7 @@ export function setupRows(input: SetupInput): SetupRow[] {
 
 // Where each fix lives in the owner window; report-page opens the public report form instead.
 export const setupFixSection: Record<Exclude<SetupFix, 'report-page'>, string> = {
-  'allow-ai': 'ais', 'resume-ai': 'ais', 'save-recovery-kit': 'protect', 'back-up-now': 'protect',
+  'allow-ai': 'settings/chatAccess', 'resume-ai': 'settings/chatAccess', 'save-recovery-kit': 'protect', 'back-up-now': 'protect',
   'fix-backup-folder': 'protect', 'lock-settings': 'settings/unlockMethods',
 };
 

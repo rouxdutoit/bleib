@@ -137,7 +137,7 @@ async function importConflict(page, color) {
 // Protect your bleib: the kit, then Time Machine's folder step (the chosen folder in the row, one action), then the moment.
 async function protect(page, color) {
   await page.evaluate(() => { location.hash = 'protect'; });
-  const sheet = page.getByRole('dialog', { name: 'Protect Your bleib' });
+  const sheet = page.getByRole('dialog', { name: 'Protect your bleib' });
   await sheet.getByLabel('Passphrase', { exact: true }).fill('geometry fixture passphrase');
   await measure(page, 'protect-kit', color);
   const [kit] = await Promise.all([page.waitForEvent('download'), sheet.getByRole('button', { name: 'Save Recovery Kit', exact: true }).click()]);
@@ -247,7 +247,7 @@ async function sheetFooter(sheet, color, name) {
 async function sheets(page, color) {
   await page.locator('.memory-choice').filter({ hasText: 'I prefer aisle seats.' }).click();
   await page.locator('.memory-detail-toolbar').getByRole('button', { name: 'Edit', exact: true }).click();
-  const editor = page.getByRole('dialog', { name: 'Edit Memory', exact: true });
+  const editor = page.getByRole('dialog', { name: 'Edit memory', exact: true });
   await editor.locator('textarea').waitFor();
   await measure(page, 'memory-edit-sheet', color);
   await sheetFooter(editor, color, 'memory-edit-sheet');
@@ -320,7 +320,7 @@ async function run(color) {
     await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill('geometry fixture passphrase');
     await page.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
     // Bringing memories in is Setup Assistant's last page, in the same panel, before the wallet opens.
-    const picker = page.getByRole('region', { name: 'Bring Your Memories' });
+    const picker = page.getByRole('region', { name: 'Bring your memories' });
     await picker.waitFor();
     await page.reload();
     await picker.waitFor();
@@ -422,12 +422,6 @@ async function run(color) {
       await page.locator(`[data-settings-link="${pane}"]`).click();
       await page.locator(`[data-settings-pane="${pane}"] .grouped-list`).first().waitFor();
       await measure(page, 'settings-' + pane, color);
-      if (pane === 'providerMemory') {
-        await page.locator('.disclosure-toggle').first().click();
-        await page.locator('[data-provider-steps]:not([hidden])').waitFor();
-        await page.mouse.move(0, 0);
-        await measure(page, 'settings-providerMemory-steps', color);
-      }
       if (pane === 'backup') {
         // Back Up Now asks for proof in a sheet: the field, then Cancel and the default trailing.
         await page.getByRole('button', { name: 'Back Up Now', exact: true }).click();

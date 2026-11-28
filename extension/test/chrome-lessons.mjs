@@ -415,14 +415,28 @@ async function suggestionsView({ owner, id, send }) {
   await waitFor(async () => (await send({ action: 'ask-preferences' })).value.exclusions.length === 1, 'the − undid the site');
   assert.equal(await owner.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Remove Food', 'focus moves to the next −');
   await button(owner, 'Remove Food').click();
-  await owner.getByText('bleib suggests on every AI and for every kind.', { exact: true }).waitFor();
-  const tab = owner.getByRole('switch', { name: 'Tab Adds Suggestions' });
+  // Loop 1 P2-13: with no exceptions there is no placeholder group, only the Tab group's footer.
+  await owner.locator('.grouped-list[data-tab-adds] .group-footer').getByText('bleib suggests on every AI and for every kind.', { exact: true }).waitFor();
+  assert.equal(await owner.locator('[data-settings-pane="suggestions"] .group-heading').getByText('Exceptions', { exact: true }).count(), 0,
+    'P2-13: an empty Exceptions group is still drawn');
+  // Loop 1 P2-13: the pane holds only suggestions; the learning row has a title, and the browser keys live in General.
+  const pane = owner.locator('[data-settings-pane="suggestions"]');
+  await pane.getByText('Learned choices', { exact: true }).waitFor();
+  assert.equal(await pane.getByText(/^(?:Lock bleib|Keyboard Shortcuts|Add suggested details)$/iu).count(), 0, 'P2-13: Suggestions still lists the browser keys');
+  const tab = owner.getByRole('switch', { name: 'Tab adds suggestions' });
   assert.equal(await tab.isChecked(), true);
   await tab.setChecked(false);
   await waitFor(async () => (await send({ action: 'ask-preferences' })).value.tabAdds === false, 'the Tab switch commits at once');
   await tab.setChecked(true);
   await waitFor(async () => (await send({ action: 'ask-preferences' })).value.tabAdds === true, 'the Tab switch turns back on');
-  results.push('L4 Settings → Suggestions lists, removes and switches');
+  await owner.goto(ownerUrl(id) + '#settings');
+  await owner.locator('[data-settings-link="keyboard"]').click();
+  const keys = owner.locator('[data-settings-pane="keyboard"]');
+  await keys.getByText('Lock bleib', { exact: true }).waitFor();
+  assert.match(await keys.innerText(), /Lock bleib\s+Alt\+Shift\+L/u, 'P2-13: Keyboard Shortcuts shows the browser key');
+  await keys.getByRole('button', { name: 'Change Shortcuts…', exact: true }).waitFor();
+  await titleCase(owner, 'Settings → Keyboard Shortcuts');
+  results.push('L4 Settings → Suggestions lists, removes and switches; an empty Exceptions is a footer and the browser keys live in General → Keyboard Shortcuts');
 }
 
 // L7: one grouped list of ticks and warnings; each warn row carries the button that fixes it, and no summary line
@@ -431,6 +445,8 @@ async function setupCheckView({ owner, id }) {
   await owner.goto(ownerUrl(id) + '#settings');
   const row = owner.locator('[data-settings-link="setupCheck"]');
   assert.match(await row.innerText(), /\d+ to fix/u);
+  // Loop 1 P2-11: the row's glyph agrees with its value: a warning while anything is left to fix.
+  assert.equal(await row.locator('.row-symbol').getAttribute('data-symbol'), 'warning', 'P2-11: Setup Check shows a tick while it says “to fix”');
   await row.click();
   await owner.locator('[data-check-id]').first().waitFor();
   assert.equal(await owner.locator('[data-check-id="ai:chatgpt"]').getAttribute('data-check'), 'ok');
@@ -444,7 +460,7 @@ async function setupCheckView({ owner, id }) {
   }
   await titleCase(owner, 'Setup Check');
   await kit.getByRole('button', { name: 'Fix…' }).click();
-  await owner.getByRole('dialog', { name: 'Protect Your bleib' }).waitFor();
+  await owner.getByRole('dialog', { name: 'Protect your bleib' }).waitFor();
   await owner.keyboard.press('Escape');
   await owner.getByRole('dialog').waitFor({ state: 'detached' });
   results.push('L7 Setup Check shows ticks and warnings, each warning with its fix');
@@ -547,7 +563,7 @@ async function lockViews(bleib, browser) {
     await page.bringToFront();
     await page.locator('.owner-nav').waitFor();
   };
-  const trigger = () => owner.getByRole('button', { name: /^Lock Automatically, /u });
+  const trigger = () => owner.getByRole('button', { name: /^Lock automatically, /u });
   const choose = async label => {
     await trigger().click();
     await owner.getByRole('menuitemradio', { name: label, exact: true }).click();
@@ -555,8 +571,8 @@ async function lockViews(bleib, browser) {
   await owner.goto(ownerUrl(id) + '#settings/unlockMethods');
   await owner.locator('[data-lock-settings]').waitFor();
   assert.deepEqual(await settings(), { after: '10', withDevice: true }, 'ten minutes and the device lock by default');
-  assert.equal(await trigger().getAttribute('aria-label'), 'Lock Automatically, After 10 Minutes');
-  assert.equal(await owner.getByRole('switch', { name: 'Lock When Your Computer Locks' }).isChecked(), true);
+  assert.equal(await trigger().getAttribute('aria-label'), 'Lock automatically, After 10 Minutes');
+  assert.equal(await owner.getByRole('switch', { name: 'Lock when your computer locks' }).isChecked(), true);
   await trigger().click();
   assert.deepEqual(await owner.getByRole('menuitemradio').allInnerTexts().then(items => items.map(text => text.replace('✓', '').trim())),
     ['After 1 Minute', 'After 5 Minutes', 'After 10 Minutes', 'After 30 Minutes', 'After 1 Hour', 'After 4 Hours', 'When the Browser Quits', 'Never']);
@@ -570,7 +586,7 @@ async function lockViews(bleib, browser) {
     await waitFor(async () => (await settings()).after === after, label);
     const expires = await deadline();
     assert.ok(expires >= before + minutes * 60_000 && expires <= Date.now() + minutes * 60_000, `${label} counts from the choice`);
-    assert.equal(await owner.evaluate(() => document.activeElement?.getAttribute('aria-label')), `Lock Automatically, ${label}`, 'focus stays on the pop-up');
+    assert.equal(await owner.evaluate(() => document.activeElement?.getAttribute('aria-label')), `Lock automatically, ${label}`, 'focus stays on the pop-up');
   }
   await choose('When the Browser Quits');
   await waitFor(async () => (await settings()).after === 'quit', 'quit');
@@ -590,7 +606,7 @@ async function lockViews(bleib, browser) {
   await waitFor(async () => (await settings()).after === 'never', 'never');
   await owner.getByText('Always unlocked. Anyone using this browser can read your bleib.', { exact: false }).waitFor();
   // The note's inline link goes back to the pop-up and opens it.
-  await owner.locator('.group-footer > a.footer-link', { hasText: 'Lock Automatically' }).click();
+  await owner.locator('.group-footer > a.footer-link', { hasText: 'Lock automatically' }).click();
   await owner.getByRole('menuitemradio', { name: 'Never' }).waitFor();
   await owner.keyboard.press('Escape');
   // The persisted key is sealed, never plain: a non-exportable AES-GCM key in the extension's IndexedDB.
@@ -632,7 +648,7 @@ async function lockViews(bleib, browser) {
   bleib.worker = worker;
   // Leaving Never forgets the sealed key at once.
   await page.goto(ownerUrl(id) + '#settings/unlockMethods');
-  await page.getByRole('button', { name: 'Lock Automatically, Never' }).click();
+  await page.getByRole('button', { name: 'Lock automatically, Never' }).click();
   await page.getByRole('menuitemradio', { name: 'After 10 Minutes', exact: true }).click();
   await waitFor(async () => (await bleib.call({ action: 'lock-settings' })).value.after === '10', 'back to ten minutes');
   assert.equal(await page.evaluate(() => new Promise(resolve => {

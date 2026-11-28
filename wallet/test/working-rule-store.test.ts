@@ -95,6 +95,29 @@ it('merges packs read-only, honours personal topics, and asks for a newly added 
   expect(Buffer.byteLength(released.content)).toBeLessThanOrEqual(rulesDeliveryLimit);
 });
 
+it('removes an imported pack with every rule it brought, in every revision, and undoes it', async () => {
+  const file = { format: 'bleib-rules', version: 1, name: 'Team style', publisher: 'Verlag Nord', revision: 1,
+    rules: [{ text: 'Design: Follow the team style.' }, { text: 'Copy: Use simple words.' }] };
+  const first = await wallet.prepareWorkingImport('bleib-rules.json', JSON.stringify(file), undefined);
+  expect(first.rows.map(row => row.meta.pack)).toEqual([expect.objectContaining({ publisher: 'Verlag Nord', signer: undefined }),
+    expect.objectContaining({ publisher: 'Verlag Nord', signer: undefined })]);
+  await wallet.saveWorkingImport(first.token, [0, 1]);
+  const second = await wallet.prepareWorkingImport('bleib-rules.json', JSON.stringify({ ...file, revision: 2, rules: [{ text: 'Copy: Use vivid words.' }] }), undefined);
+  await wallet.saveWorkingImport(second.token, [0]);
+  await wallet.saveWorkingRule('Design: Keep my own style.', { target: 'all' });
+  const before = await wallet.memoryIndex();
+  const rule = before.find(row => row.title === 'Copy: Use simple words.')!;
+  const removed = await wallet.removeWorkingPack(rule.id, rule.version);
+  expect(removed.count).toBe(3);
+  expect((await wallet.memoryIndex()).map(row => row.title)).toEqual(['Design: Keep my own style.']);
+  await expect(wallet.removeWorkingPack(rule.id, rule.version)).rejects.toThrow('changed');
+  const own = (await wallet.memoryIndex())[0]!;
+  await expect(wallet.removeWorkingPack(own.id, own.version)).rejects.toThrow('changed');
+  for (const token of removed.tokens) await wallet.undoDeletion(token);
+  expect((await wallet.memoryIndex()).map(row => row.title).sort()).toEqual(
+    ['Copy: Use simple words.', 'Copy: Use vivid words.', 'Design: Follow the team style.', 'Design: Keep my own style.']);
+});
+
 it('stages reviewed files with secret values redacted and excludes coding rules from chat', async () => {
   const result = await wallet.requestWorkingImport(key, 'AGENTS.md', '# Design\n- Use clear type.\n- password: test-only-secret-123');
   expect(result.state).toBe('proposal_pending');

@@ -432,7 +432,8 @@ async function fill(t, site, width, color, textarea = false, abandon = false) {
     const proof = approval.getByLabel(t.owner.pass, { exact: true });
     if (await proof.isVisible()) await proof.fill(passphrase);
     await approval.getByRole('button', { name: t.owner.allow, exact: true }).click();
-    await approval.getByRole('button', { name: t.allowed, exact: true }).waitFor().catch(async error => {
+    // Allow is one step: the alert closes by itself (journey C P1-14).
+    await approval.getByRole('alertdialog').waitFor({ state: 'detached' }).catch(async error => {
       throw new Error(`Approval for ${site}: ${await approval.locator('main').innerText()}`, { cause: error });
     });
     await approval.close();
@@ -967,7 +968,7 @@ async function importExport(t, locale, site, width, color, opener) {
   await unlockOwner(page, t);
   if (opener) {
     // Bring Your Memories opens the import picker itself, not the Review queue.
-    const picker = page.getByRole('dialog', { name: de ? 'Erinnerungen mitnehmen' : 'Bring Your Memories' });
+    const picker = page.getByRole('dialog', { name: de ? 'Erinnerungen mitnehmen' : 'Bring your memories' });
     await picker.waitFor();
     await page.keyboard.press('Escape');
     await picker.waitFor({ state: 'hidden' });
@@ -1104,7 +1105,7 @@ async function ownerScreens(t, locale, options) {
       });
       await page.mouse.move(0, 0);
       await page.screenshot({ path: join(ownerDir, `${locale}-${color}-${name}-${width}.png`) });
-      if (name === 'sharing' || name === 'sharing-allowed' || name === 'delete') {
+      if (name === 'sharing' || name === 'delete') {
         const card = await page.getByRole('alertdialog').screenshot({
           path: join(ownerDir, `${locale}-${color}-${name}-card-${width}.png`),
         });
@@ -1256,7 +1257,7 @@ async function ownerAssistances(page, t, photo, nav, de) {
   await duplicate.waitFor();
   assert.equal(await duplicate.locator('h2').first().textContent(), de ? 'Doppelte Erinnerungen' : 'Duplicate memories');
   await photo('duplicate-review');
-  await duplicate.getByRole('button', { name: de ? 'Zusammenführen' : 'Merge', exact: true }).click();
+  await duplicate.getByRole('button', { name: de ? '2 Objekte zusammenführen' : 'Merge 2 Items', exact: true }).click();
   await duplicate.waitFor({ state: 'detached' });
   await page.locator('.status-banner .pill-remove').press('Enter');
   await page.locator('.status-banner').getByText(t.owner.restored, { exact: true }).waitFor();
@@ -1309,7 +1310,7 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await control(de ? 'Anfrage prüfen' : 'Review Request').press('Enter');
   const approval = page.getByRole('alertdialog');
   const disclosure = approval.locator('summary');
-  assert.ok((await approval.locator('pre:visible').textContent()).includes(original.replace(/\.$/u, '')));
+  assert.ok((await approval.locator('blockquote:visible').textContent()).includes(original.replace(/\.$/u, '')));
   await disclosure.press('Enter');
   await disclosure.press('Enter');
   assert.equal(await approval.locator('.sheet-header > .owner-icon').getAttribute('data-symbol'), 'favorite');
@@ -1323,9 +1324,8 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   assert.equal(await inked(), true);
   await approval.getByLabel(t.owner.pass, { exact: true }).fill(passphrase);
   await approval.getByRole('button', { name: t.owner.allow, exact: true }).press('Enter');
-  await approval.getByRole('button', { name: t.allowed, exact: true }).waitFor();
-  await photo('sharing-allowed');
-  await page.keyboard.press('Escape');
+  // Allow is one step: the alert closes by itself, with nothing left to dismiss (journey C P1-14).
+  await approval.waitFor({ state: 'detached' });
   await page.setViewportSize({ width: 1280, height: 800 });
 
   await nav(de ? 'KIs und Programme' : 'AIs and Tools').click();
@@ -1435,10 +1435,10 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await photo('suggestions-reset');
   await back.press('Enter');
 
-  const access = de ? 'Chat-Zugriff' : 'Chat Access';
-  await control(access).press('Enter');
+  const access = de ? 'Chat-Zugriff' : 'Chat access';
+  await control(de ? 'Chat-Zugriff' : 'Chat Access').press('Enter');
   const chatPane = page.locator('[data-settings-pane="chatAccess"]');
-  await chatPane.getByRole('button', { name: de ? 'Chat-Zugriff ausschalten' : 'Switch Off Chat Access', exact: true }).waitFor();
+  await chatPane.getByRole('switch', { name: access, exact: true }).waitFor();
   await photo('settings-chat-access');
   await back.press('Enter');
   const alternate = locale === 'en-US' ? 'de' : 'en';
@@ -1473,9 +1473,9 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await recoveryPanel.waitFor({ state: 'detached' });
   await unlockOwner(page, t);
   await nav(t.owner.settings).click();
-  await control(access).click();
-  await chatPane.getByRole('button', { name: de ? 'Chat-Zugriff ausschalten' : 'Switch Off Chat Access', exact: true }).click();
-  await chatPane.getByRole('button', { name: de ? 'Zugriff ausgeschaltet' : 'Access switched off', exact: true }).waitFor();
+  await control(de ? 'Chat-Zugriff' : 'Chat Access').click();
+  await chatPane.getByRole('switch', { name: access, exact: true }).click();
+  await chatPane.getByText(de ? 'bleib liest und ergänzt keinen Chat.' : 'bleib doesn’t read or add to any chat.', { exact: true }).waitFor();
   assert.equal(await page.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length), 0);
   await photo('chat-access-off');
 }

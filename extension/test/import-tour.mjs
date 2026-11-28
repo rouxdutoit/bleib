@@ -163,7 +163,7 @@ async function openOwner(locale) {
   if (axOwner === '7') await capture(page, locale, 'setup-passphrase');
   await create.click();
   // Bringing memories in is Setup Assistant's last page, in the same panel, before the wallet opens.
-  await page.getByRole('region', { name: t('Bring Your Memories', 'Erinnerungen mitnehmen') }).waitFor();
+  await page.getByRole('region', { name: t('Bring your memories', 'Erinnerungen mitnehmen') }).waitFor();
   if (axOwner === '7') await capture(page, locale, 'setup-ready');
   return page;
 }
@@ -413,7 +413,7 @@ async function provider(page, locale, site, first) {
     await capture(ai, locale, 'ap-try-' + site, 'aside > .chat-card', 'providers');
     await firstAdd(page, ai, locale);
   }
-  await page.getByRole('dialog').getByRole('heading', { name: t('Bring Your Memories', 'Erinnerungen mitnehmen') }).waitFor();
+  await page.getByRole('dialog').getByRole('heading', { name: t('Bring your memories', 'Erinnerungen mitnehmen') }).waitFor();
   await importChecklist(page.getByRole('dialog'), locale, provider);
   if (first) {
     // The checklist is kept in storage, not the tab: a new tab reopens it from Review → Import with the same progress.
@@ -540,7 +540,7 @@ async function skipImportedQuestions(page, locale) {
   const sheet = page.getByRole('dialog');
   await byName(sheet, t('Done', 'Fertig')).click();
   const notNow = byName(sheet, t('Not Now', 'Nicht jetzt'));
-  const protect = page.getByRole('dialog', { name: t('Protect Your bleib', 'Dein bleib schützen') });
+  const protect = page.getByRole('dialog', { name: t('Protect your bleib', 'Dein bleib schützen') });
   await notNow.or(protect).first().waitFor({ timeout: protectOffered ? 3000 : 10_000 }).catch(error => { if (!protectOffered) throw error; });
   // The pin sheet's Not Now, never the Protect sheet's own.
   if (!await protect.isVisible() && await notNow.isVisible()) {
@@ -687,7 +687,7 @@ async function compactSharing(owner, locale) {
   assert.equal(await shared.locator('button, input').count(), 0);
   await owner.locator('.memory-detail-toolbar').getByRole('button', { name: de ? 'Bearbeiten' : 'Edit', exact: true }).click();
   // Edit is a sheet over the window (macOS 27), opened from the read view's Edit.
-  const editor = owner.getByRole('dialog', { name: de ? 'Erinnerung bearbeiten' : 'Edit Memory', exact: true });
+  const editor = owner.getByRole('dialog', { name: de ? 'Erinnerung bearbeiten' : 'Edit memory', exact: true });
   const chooser = editor.getByRole('button', {
     name: de ? 'ChatGPT, Jedes Mal fragen' : 'ChatGPT, Ask Each Time', exact: true,
   });
@@ -1140,7 +1140,7 @@ async function libraryFixture(page, locale) {
   await capture(page, locale, 'memory-detail');
   await page.setViewportSize({ width: 1280, height: 800 });
   await row.press('Enter');
-  const editor = page.getByRole('dialog', { name: t('Edit Memory', 'Erinnerung bearbeiten'), exact: true });
+  const editor = page.getByRole('dialog', { name: t('Edit memory', 'Erinnerung bearbeiten'), exact: true });
   const input = editor.locator('textarea');
   await input.waitFor();
   assert.equal(await input.inputValue(), dinner);
@@ -1271,7 +1271,7 @@ async function activityFixture(page, locale) {
   await checkDesktopDesign(page, 'Activity keeps its selected fill on hover');
   await capture(page, locale, 'activity-by-ai');
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.getByRole('radio', { name: t('By memory', 'Nach Erinnerung'), exact: true }).check();
+  await page.getByRole('radio', { name: t('By Memory', 'Nach Erinnerung'), exact: true }).check();
   const fact = inspector.locator('.split-list .memory-choice').filter({ hasText: t('I am vegetarian', 'Ich esse vegan') });
   await fact.click();
   await inspector.locator('.receipt-card').waitFor();

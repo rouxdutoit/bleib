@@ -7,7 +7,7 @@ import { providers, type Site } from './providers';
 import { button, element } from './ui/elements';
 import { commandKey, type KeyEquivalent } from './lock-keys';
 import { alert, input, switchField } from './ui/forms';
-import { formGroup, listRows, ownerIcon, placeholderGroup, providerIcon, rowList, textPair } from './ui/layout';
+import { formGroup, groupFooter, listRows, ownerIcon, providerIcon, rowList, textPair } from './ui/layout';
 import { removableRow } from './ui/settings-rows';
 
 // L4, Settings → Suggestions: the Tab key's switch and the exceptions the ask's "…" menu added, each removable as in
@@ -29,8 +29,6 @@ function exclusionIcon(item: Exclusion) {
   return ownerIcon(isKind(item.id) ? kindSymbol(item.id) : 'tune');
 }
 
-type Keys = { lock?: KeyEquivalent; add?: KeyEquivalent };
-
 // The browser's own shortcuts page is where a command's key changes; Firefox opens its Add-ons shortcut list.
 function changeShortcuts(view: OwnerView) {
   const open = FIREFOX ? (chrome.commands as { openShortcutSettings?: () => Promise<void> }).openShortcutSettings?.bind(chrome.commands)
@@ -38,20 +36,24 @@ function changeShortcuts(view: OwnerView) {
   return open ? button(words(view.language, 'Change Shortcuts…', 'Kurzbefehle ändern …'), async () => { await open(); }) : undefined;
 }
 
-// Each browser command with the key it has today, as System Settings → Keyboard Shortcuts lists them.
-function shortcutRows(view: OwnerView, keys: Keys): [HTMLElement, HTMLElement][] {
+// Settings → General → Keyboard Shortcuts: each browser command with the key it has today, as System Settings →
+// Keyboard → Keyboard Shortcuts lists them, and the browser's page where they change.
+export async function keyboardShortcuts(view: OwnerView): Promise<HTMLElement[]> {
   const t = (en: string, de: string) => words(view.language, en, de);
+  const [lock, add] = await Promise.all([commandKey('lock'), commandKey('add-details')]);
   const key = (equivalent?: KeyEquivalent) => element('span', equivalent?.label ?? t('None', 'Keiner'), 'secondary');
   const change = changeShortcuts(view);
-  return [[textPair(t('Lock bleib', 'bleib sperren')), key(keys.lock)],
-    [textPair(t('Add Suggested Details', 'Vorgeschlagene Angaben hinzufügen')), key(keys.add)],
-    ...change ? [[textPair(t('Keyboard Shortcuts', 'Tastaturkurzbefehle'), t('Your browser keeps them for all your extensions.',
-      'Dein Browser verwaltet sie für alle Erweiterungen.')), change] as [HTMLElement, HTMLElement]] : []];
+  const group = formGroup('', [[textPair(t('Lock bleib', 'bleib sperren')), key(lock)],
+    [textPair(t('Add suggested details', 'Vorgeschlagene Angaben hinzufügen')), key(add)],
+    ...change ? [[textPair(t('Browser shortcuts', 'Kurzbefehle im Browser'), t('Your browser keeps them for all your extensions.',
+      'Dein Browser verwaltet sie für alle Erweiterungen.')), change] as [HTMLElement, HTMLElement]] : []]);
+  group.dataset.keyboard = '';
+  return [group];
 }
 
-function tabGroup(view: OwnerView, enabled: boolean, output: HTMLElement, keys: Keys) {
+function tabGroup(view: OwnerView, enabled: boolean, output: HTMLElement) {
   const t = (en: string, de: string) => words(view.language, en, de);
-  const label = t('Tab Adds Suggestions', 'Tab fügt Vorschläge hinzu');
+  const label = t('Tab adds suggestions', 'Tab fügt Vorschläge hinzu');
   const toggle = input('', 'checkbox');
   toggle.checked = enabled;
   toggle.addEventListener('change', async event => {
@@ -64,17 +66,20 @@ function tabGroup(view: OwnerView, enabled: boolean, output: HTMLElement, keys: 
     }
     toggle.disabled = false;
   });
-  const group = formGroup(t('Keyboard', 'Tastatur'), [[textPair(label, t('While a suggestion shows, Tab adds it to your message.',
-    'Solange ein Vorschlag angezeigt wird, fügt Tab ihn deiner Nachricht hinzu.')), switchField(label, toggle, false)],
-  ...shortcutRows(view, keys)]);
-  group.dataset.keyboard = '';
+  const group = formGroup('', [[textPair(label, t('While a suggestion shows, Tab adds it to your message.',
+    'Solange ein Vorschlag angezeigt wird, fügt Tab ihn deiner Nachricht hinzu.')), switchField(label, toggle, false)]]);
+  group.dataset.tabAdds = '';
   return group;
 }
 
+// With no exceptions there is no group: the Tab group's footer says so (System Settings never shows an empty group).
 function exceptionsGroup(view: OwnerView, exclusions: readonly Exclusion[], output: HTMLElement, changed: (reply: Reply) => void) {
   const t = (en: string, de: string) => words(view.language, en, de);
-  const title = t('Exceptions', 'Ausnahmen');
-  if (!exclusions.length) return placeholderGroup(title, t('bleib suggests on every AI and for every kind.', 'bleib macht auf jeder KI und für jede Art Vorschläge.'));
+  if (!exclusions.length) {
+    const none = element('div');
+    none.hidden = true;
+    return none;
+  }
   const rows = listRows();
   for (const item of exclusions) {
     const name = exclusionName(view, item);
@@ -85,7 +90,7 @@ function exceptionsGroup(view: OwnerView, exclusions: readonly Exclusion[], outp
         else view.report(result, output);
       }));
   }
-  const group = rowList(title, rows);
+  const group = rowList(t('Exceptions', 'Ausnahmen'), rows);
   group.dataset.exceptions = '';
   return group;
 }
@@ -101,21 +106,27 @@ export async function suggestionPreferences(view: OwnerView): Promise<HTMLElemen
       'Diese Einstellung wurde nicht geladen. Versuch es noch einmal.')), retry]])];
   }
   const preferences = reply.value as Preferences;
-  // After a removal the list redraws in place, and focus moves to the next row's − or, with none left, the heading.
+  const tab = tabGroup(view, preferences.tabAdds, output);
+  const none = groupFooter(t('bleib suggests on every AI and for every kind.', 'bleib macht auf jeder KI und für jede Art Vorschläge.'));
+  none.dataset.noExceptions = '';
+  tab.append(none);
+  const showNone = (exclusions: readonly Exclusion[]) => { none.hidden = exclusions.length > 0; };
+  showNone(preferences.exclusions);
+  // After a removal the list redraws in place, and focus moves to the next row's − or, with none left, the Tab switch.
   const show = (next: Reply, position = 0) => {
     const current = root[1]!;
-    const replacement = exceptionsGroup(view, (next.value as Preferences).exclusions, output, result => show(result, positionOf(current)));
+    const exclusions = (next.value as Preferences).exclusions;
+    const replacement = exceptionsGroup(view, exclusions, output, result => show(result, positionOf(current)));
     current.replaceWith(replacement);
     root[1] = replacement;
+    showNone(exclusions);
     const removes = replacement.querySelectorAll<HTMLElement>('.row-remove');
-    const focus = removes[Math.min(position, removes.length - 1)] ?? replacement.querySelector<HTMLElement>('.group-heading');
-    if (focus && !focus.matches('button')) focus.tabIndex = -1;
+    const focus = removes[Math.min(position, removes.length - 1)] ?? tab.querySelector<HTMLElement>('[role=switch]');
     focus?.focus();
   };
   const positionOf = (group: HTMLElement) =>
     Math.max(0, [...group.querySelectorAll('.row-remove')].indexOf(document.activeElement as Element));
-  const [lock, add] = await Promise.all([commandKey('lock'), commandKey('add-details')]);
-  root.push(tabGroup(view, preferences.tabAdds, output, { lock, add }));
+  root.push(tab);
   root.push(exceptionsGroup(view, preferences.exclusions, output, result => show(result, positionOf(root[1]!))));
   root.push(output);
   return root;

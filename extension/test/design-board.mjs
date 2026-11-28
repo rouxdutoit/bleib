@@ -31,7 +31,7 @@ const sections = [
   'Filled sidebar selection and content-aligned toolbar; Bare symbols; Section headings above rounded groups; Dividers start at labels; Full-width lists and bounded forms; One action per Settings sheet'],
   ['Receipts', 'extension/owner', ['receipts'], 'settings',
   '26/32 weekly figure; Visible filter selection; Exact details and receipt fingerprint'],
-  ['Alerts', 'extension/owner', ['sharing-card', 'sharing-allowed-card', 'delete-card'], 'alerts',
+  ['Alerts', 'extension/owner', ['sharing-card', 'delete-card'], 'alerts',
   'Leading copy; Preferred action trails; Red destructive action; Exact detail and proof'],
   ['Shared desktop renderer', 'desktop', ['native-unlock', 'settings-and-recovery', 'typed-deletion-confirmation',
     'sensitive-sharing-alert', 'receipt-and-summary', 'memories', 'memory-editor', 'data-import', 'empty-memories'], 'settings',

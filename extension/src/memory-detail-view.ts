@@ -4,14 +4,14 @@ import { memoryCategory, memoryKind, type MemoryCategory, type SharingChoice } f
 import { actions, button, element } from './ui/elements';
 import { alert, field, input, switchField, symbolPill } from './ui/forms';
 import { cardPills, pillRemove } from './ui/bleib-card';
-import { emptyGroup, formGroup, lockedValue, navigationRow, ownerIcon, placeholderGroup, textPair } from './ui/layout';
+import { formGroup, lockedValue, navigationRow, ownerIcon, placeholderGroup, textPair } from './ui/layout';
 import { confirmEditedMemory, showAlert } from './ui/dialog';
 import { menuButton } from './ui/menu';
 import { dialog, kindLabel, kindSymbol, type OwnerView } from './owner-controls';
 import { kindLabels } from './owner-copy';
 import { desktop, ownerCall } from './owner-transport';
 import { formatDate, storedCategory, words, type MemoryDetail } from './memory-library-copy';
-import { editWorkingRule, workingRuleDetails } from './working-rule-view';
+import { editWorkingRule, removePack, workingRuleDetails } from './working-rule-view';
 
 type Updated = (id?: string) => Promise<void>;
 type EditValues = { title: string; body: string; category: MemoryCategory; sensitive: boolean; ownerOnly?: boolean };
@@ -68,7 +68,8 @@ export function changeMemory(view: OwnerView, entry: MemoryDetail, patch: Partia
 }
 
 export function removeMemory(view: OwnerView, entry: Entry, update: Updated) {
-  if (entry.workingRule?.pack) return;
+  // A pack's rule goes with its pack (Delete key, context menu): one alert removes every rule the pack brought.
+  if (entry.workingRule?.pack) return removePack(view, entry, update);
   const { copy, language } = view;
   const shell = showAlert(view.stage, words(language, 'Delete this memory?', 'Diese Erinnerung löschen?'), dialog => {
     const output = alert();
@@ -118,7 +119,8 @@ function sharingPanel(view: OwnerView, entry: MemoryDetail, choices?: Choices) {
     return time ? words(language, 'Shared ', 'Geteilt am ') + formatDate(time, language) : undefined;
   };
   const elsewhere = [...shared.keys()].filter(name => !entry.choices.some(ai => ai.name === name));
-  if (!entry.choices.length && !elsewhere.length) return emptyGroup(title, words(language, 'Not shared with any AI yet.', 'Noch mit keiner KI geteilt.'));
+  // Nothing shared yet is one grouped row like every other section of the record, never bare text between groups.
+  if (!entry.choices.length && !elsewhere.length) return placeholderGroup(title, words(language, 'Not shared yet', 'Noch nicht geteilt'));
   const others: [HTMLElement, HTMLElement][] = elsewhere.map(name => [textPair(name, sharedDetail(name)), element('span')]);
   return formGroup(title, [...entry.choices.map((ai): [HTMLElement, HTMLElement] => {
     if (!choices || !FIXTURE_ORIGIN && !desktop) return [textPair(ai.name, sharedDetail(ai.name)), value(sharingLabel(view, choices?.[ai.id] ?? (FIXTURE_ORIGIN || desktop ? ai.choice : 'ask')))];

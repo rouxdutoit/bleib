@@ -29,7 +29,7 @@ function statusText(language: OwnerView['language'], state?: BackupState) {
 export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
   if (FIREFOX || !picker) return [];
   const t = (en: string, de: string) => words(view.language, en, de);
-  const label = t('Automatic Backups', 'Automatische Sicherungen');
+  const label = t('Automatic backups', 'Automatische Sicherungen');
   const output = alert();
   const status = element('span', '', 'secondary');
   status.setAttribute('role', 'status');

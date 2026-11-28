@@ -1,3 +1,4 @@
+import { sentenceCase } from './copy-case';
 import { button, element, submitButton } from './ui/elements';
 import { doneAction, type OwnerView } from './owner-controls';
 import { alert, field, password } from './ui/forms';
@@ -68,7 +69,7 @@ function recoveryUnlock(view: OwnerView, back: () => void, recovered: () => Prom
   open.disabled = true;
   const leave = button(copy.back, back);
   leave.classList.add('plain');
-  const heading = element('h1', copy.withRecovery);
+  const heading = element('h1', sentenceCase(view.language, copy.withRecovery));
   heading.id = `lock-recovery-${crypto.randomUUID()}`;
   const root = element('div', '', 'lock-recovery');
   root.append(heading, element('p', copy.recoveryUnlockHelp, 'recovery-explanation'), kit.root, output, setupActions(open, leave));

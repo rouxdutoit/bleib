@@ -18,7 +18,7 @@ export async function showWhatsNew(language: Language, show: (card: HTMLElement)
   const line = element('p', entry.text[language]);
   line.dir = 'auto';
   const settings = route ? [actions(button(words(language, 'Settings', 'Einstellungen'), () => open(route), true))] : [];
-  show(notification(words(language, 'What’s New in bleib', 'Neu in bleib'), line, ...settings));
+  show(notification(words(language, 'What’s new in bleib', 'Neu in bleib'), line, ...settings));
   // Retired as soon as it shows, so the popup and other windows never repeat it.
   await send({ action: 'whats-new-dismiss', id: entry.id });
 }

@@ -1,6 +1,5 @@
 import { appRulesGroup } from './owner-skills';
 import { appApproval, connectApps } from './mcp-view';
-import { siteAccessView } from './site-access-view';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
 import type { VaultStatus } from './vault-onboarding';
 import type { Approval, Destination, Entry, Kind } from '../../wallet/src/domain';
@@ -79,21 +78,21 @@ function approvalDialog(view: OwnerView, item: Approval, vault?: VaultStatus) {
   const shell = dialog(view, approvalTitle(view, item), modal => {
     const proof = isPrivate ? ownerVerification(view, vault, undefined, dialogSignal(modal)) : undefined;
     const output = alert();
-    const preview = element('pre', item.content || copy.nothingShared);
+    // What goes out is quoted, read-only text, never drawn like a field the person could edit (journey C P1-14).
+    const preview = element('blockquote', item.content || copy.nothingShared, 'shared-quote');
     preview.dir = 'auto';
     const run = (choice: 'once' | 'no') => {
       const command = { action: 'approve', id: item.id, choice } as const;
       return choice !== 'no' && proof ? proof.run({ action: 'owner', command }) : ownerCall(command);
     };
-    const finished = (winner: HTMLButtonElement) => {
-      for (const control of [allow, deny]) if (winner !== control) control.hidden = true;
-      for (const control of proof?.controls ?? []) control.remove();
-      modal.classList.add('decision-complete');
-      modal.querySelector('.sheet-actions')?.append(button(copy.close, () => modal.close()));
+    // One step: the decision closes the alert, and a request from a chat returns there, where the detail goes in by
+    // itself (the worker brings the chat tab forward). Nothing is left to dismiss.
+    const finished = () => {
       modal.addEventListener('close', () => void view.reload(), { once: true });
+      modal.close();
     };
-    const allow = doneAction(view, copy.allow, copy.allowed, () => run('once'), output, () => { finished(allow); });
-    const deny = doneAction(view, copy.notNow, copy.reviewed, () => run('no'), output, () => { finished(deny); });
+    const allow = doneAction(view, copy.allow, copy.allowed, () => run('once'), output, finished);
+    const deny = doneAction(view, copy.notNow, copy.reviewed, () => run('no'), output, finished);
     deny.classList.remove('primary');
     deny.classList.add('plain');
     deny.autofocus = true;
@@ -181,7 +180,6 @@ export async function ais(view: OwnerView) {
   connected.append(groupFooter(copy.alwaysAsk + ' ' + copy.providerMayKeep));
   stage.append(connected);
   if (!desktop) stage.append(...await connectApps(view, agents), ...await appRulesGroup(view));
-  if (!desktop && !FIXTURE_ORIGIN) stage.append(siteAccessView(view.language));
   if (grants.length) {
     stage.append(navigationGroup(copy.accessDecisions, 'key', () => {
       dialog(view, copy.accessDecisions, () => grants.map(grant => {

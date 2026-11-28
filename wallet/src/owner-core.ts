@@ -58,6 +58,7 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('edit'), id, version, title, body, kind: kindSchema, sensitive: z.boolean(), ownerOnly: z.boolean().optional(), category: projectedCategory.nullish() }),
   z.strictObject({ action: z.literal('delete'), id, version }),
   z.strictObject({ action: z.literal('undo-delete'), token }),
+  z.strictObject({ action: z.literal('remove-working-pack'), id, version }),
   z.strictObject({ action: z.literal('delete-all'), confirmation, passphrase }),
   z.strictObject({ action: z.literal('proposals'), offset }),
   z.strictObject({ action: z.literal('review-seen') }),
@@ -163,6 +164,7 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
     case 'edit': return wallet.edit(cmd.id, cmd.version, cmd, allowed);
     case 'delete': return wallet.deleteEntry(cmd.id, cmd.version, allowed);
     case 'undo-delete': return wallet.undoDeletion(cmd.token, allowed);
+    case 'remove-working-pack': return wallet.removeWorkingPack(cmd.id, cmd.version, allowed);
     case 'delete-all': return wallet.deleteEverything(cmd.passphrase, fresh);
     case 'proposals': return page(await wallet.proposals(allowed), cmd.offset);
     case 'review-seen': return wallet.markReviewSeen(allowed);

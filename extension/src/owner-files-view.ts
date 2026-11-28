@@ -129,7 +129,7 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
   const sources = await ownerCall({ action: 'receipt-sources' });
   if (!stage.isConnected || !view.report(sources)) return;
   const scope = radioGroup(t('Show activity', 'Aktivität anzeigen'), 'activity-scope', [
-    ['ai', t('By AI', 'Nach KI')], ['memory', t('By memory', 'Nach Erinnerung')],
+    ['ai', t('By AI', 'Nach KI')], ['memory', t('By Memory', 'Nach Erinnerung')],
   ], true);
   if (initialMemory) scope.querySelector<HTMLInputElement>('input[value=memory]')!.checked = true;
   const filters = element('div', '', 'receipt-filters');
@@ -139,6 +139,8 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
   const more = button(copy.more, () => refresh(true));
   const switchers = element('div', '', 'activity-switchers');
   filters.append(scope, switchers);
+  // Nothing to filter before the first receipt (decision 11: one empty state, no controls without data).
+  filters.hidden = !(sources.value as unknown[]).length;
   stage.append(filters, queue.root);
   // The tip teaches the receipts list, so it leads that list inline and covers nothing (TipKit's inline TipView).
   void recordTipEvent('visit-activity').then(() => showTip(tipRules, 'activity', tipContents(language), { mount: node => queue.tip.replaceChildren(node) }));

@@ -38,7 +38,7 @@ function releaseClipboard() {
 
 export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => void | Promise<void>, next = false) {
   const t = translate(view);
-  const title = t('Bring Your Memories', 'Erinnerungen mitnehmen');
+  const title = t('Bring your memories', 'Erinnerungen mitnehmen');
   let existing = readChecklist();
   if (existing?.active && next) {
     existing = returned(existing);

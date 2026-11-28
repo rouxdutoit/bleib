@@ -23,7 +23,6 @@ const rows = [
   ['Save offer', 'save-offer'],
   ['Saved', 'saved'],
   ['Allow once', 'owner/sharing-card', '.card.alert', 1],
-  ['Allowed', 'owner/sharing-allowed-card', '.card.alert', 2],
 ];
 
 try {

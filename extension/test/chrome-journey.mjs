@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
+import { titleCaseIssues } from './title-case.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.env.BLEIB_JOURNEY_PORT ?? 59400);
@@ -84,7 +85,7 @@ async function bleib({ skip = true, memories = [], locale = 'en-US', color = 'li
   await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
   await byName(owner, de ? 'Dein bleib erstellen' : 'Create Your bleib').click();
   if (skip) await skipFirstImport(owner);
-  else await owner.getByRole('region', { name: 'Bring Your Memories' }).waitFor();
+  else await owner.getByRole('region', { name: 'Bring your memories' }).waitFor();
   const call = command => owner.evaluate(command => window.bleibFixtureOwner({ action: 'owner', command }), command);
   // Tell bleib sends the person's Private choice; everything else is bleib's default for the sentence.
   for (const [body, kind, category, sensitive = false] of memories) {
@@ -175,7 +176,7 @@ async function a2(session) {
   await waitFor(async () => (await rows(owner).count()) >= facts.length, 'A P0-1: the library is empty after the import until a reload', 5000);
   results.push('A P0-1 the library shows the imported memories on return, without a reload');
   await next.click();
-  await owner.getByRole('dialog').getByRole('heading', { name: 'Bring Your Memories' }).waitFor();
+  await owner.getByRole('dialog').getByRole('heading', { name: 'Bring your memories' }).waitFor();
   await ai.close();
 }
 
@@ -307,7 +308,7 @@ async function c1({ owner }) {
   results.push('C P0-1 the window’s tell sits under the toolbars, unobstructed, and leaves on its own');
 }
 
-// C P0-2: a memory an AI has seen never reads "Not shared with any AI yet", even once it is Private.
+// C P0-2: a memory an AI has seen never reads "Not shared yet", even once it is Private.
 async function c2({ owner, context, call }) {
   const ai = await chat(context, 'chatgpt');
   await ai.getByRole('textbox', { name: 'Message' }).click();
@@ -327,7 +328,7 @@ async function c2({ owner, context, call }) {
   await sheet.waitFor({ state: 'detached' });
   const detail = owner.locator('.memory-detail-content');
   await detail.getByText('Shared with', { exact: true }).waitFor();
-  assert.equal(await detail.getByText('Not shared with any AI yet.', { exact: true }).count(), 0, 'C P0-2: a shared memory says it was never shared');
+  assert.equal(await detail.getByText('Not shared yet', { exact: true }).count(), 0, 'C P0-2: a shared memory says it was never shared');
   assert.match(await detail.innerText(), /ChatGPT[\s\S]*Shared /u, 'C P0-2: Shared with names the AI that saw it');
   results.push('C P0-2 Shared with names the AI from the receipt, also after the memory turns Private');
 }
@@ -347,6 +348,213 @@ async function c3({ owner, context, base }) {
   await delay(300);
   assert.deepEqual(opened.map(page => page.url()).filter(url => url.includes('options.html')), [], 'C P0-3: the legacy options page opened');
   results.push('C P0-3 Chat Access stays in Settings; no control opens the legacy options page');
+}
+
+// C P1-13 (loop 1 P1-11): Chat Access is a settings pane, as System Settings' Bluetooth: one main switch, then one switch
+// per AI with a footer. No info card, no extra headings, no push buttons, and the list lives only here.
+async function c13({ owner, base }) {
+  await owner.goto(base + '/owner.html#settings/chatAccess');
+  const pane = owner.locator('[data-settings-pane="chatAccess"]');
+  const main = pane.getByRole('switch', { name: 'Chat access', exact: true });
+  await main.waitFor();
+  const site = name => pane.getByRole('switch', { name, exact: true });
+  await waitFor(async () => await site('ChatGPT').count() === 1, 'C P1-13: the pane has no per-site switches');
+  assert.equal(await pane.getByRole('button').count(), 0, 'C P1-13: the pane still has push buttons');
+  assert.equal(await pane.getByRole('switch').count(), 4, 'C P1-13: one main switch and one per AI');
+  assert.equal(await pane.locator('.group-heading').count(), 0, 'C P1-13: the pane repeats headings');
+  const text = await pane.innerText();
+  assert.equal(text.match(/chat access/giu)?.length, 1, 'C P1-13: “Chat access” repeats in the pane: ' + text);
+  assert.doesNotMatch(text, /\bOn\b|Remove Access/u, 'C P1-13: rows still say On next to a Remove Access button');
+  await pane.getByText('Let bleib check your drafts in these AIs on this device.', { exact: true }).waitFor();
+  for (const name of ['ChatGPT', 'Claude', 'Gemini']) assert.equal(await site(name).isChecked(), true, `C P1-13: ${name} starts off`);
+  const access = () => owner.evaluate(async () => {
+    const muted = (await chrome.storage.local.get('muted:chatgpt'))['muted:chatgpt'] === true;
+    return muted ? 'off' : 'on';
+  });
+  // Off takes bleib out of the site (the fixture's host is granted at install, so it is muted rather than removed).
+  await site('ChatGPT').click();
+  await waitFor(async () => await access() === 'off', 'C P1-13: switching ChatGPT off leaves bleib working there');
+  await delay(300);
+  assert.equal(await site('ChatGPT').isChecked(), false, 'C P1-13: the ChatGPT switch springs back on');
+  assert.equal(await site('Claude').isChecked(), true, 'C P1-13: switching ChatGPT off changed Claude');
+  // On asks the browser from the same click. Headless Chrome has no prompt to answer, so stand in for a person who allows it.
+  await owner.evaluate(() => {
+    const request = chrome.permissions.request.bind(chrome.permissions);
+    window.siteRequests = [];
+    chrome.permissions.request = async query => {
+      window.siteRequests.push({ origins: query.origins, gesture: navigator.userActivation.isActive });
+      chrome.permissions.request = request;
+      return true;
+    };
+  });
+  await site('ChatGPT').click();
+  const requests = await waitFor(() => owner.evaluate(() => window.siteRequests.length && window.siteRequests), 'C P1-13: switching ChatGPT on never asks the browser');
+  assert.equal(requests[0].gesture, true, 'C P1-13: the site request runs outside the click');
+  assert.deepEqual(requests[0].origins, ['http://127.0.0.1/*'], 'C P1-13: the request names another site');
+  await waitFor(async () => await access() === 'on' && await site('ChatGPT').isChecked(), 'C P1-13: switching ChatGPT on does not turn it on');
+  // The main switch turns chat access off everywhere, and back on with the sites that kept their permission.
+  await main.click();
+  await waitFor(async () => await owner.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length === 0),
+    'C P1-13: the main switch leaves the chat script registered');
+  await pane.getByText('bleib doesn’t read or add to any chat.', { exact: true }).waitFor();
+  assert.equal(await main.isChecked(), false);
+  await waitFor(async () => !await site('Claude').isChecked(), 'C P1-13: with chat access off, a site still reads on');
+  await main.click();
+  await waitFor(async () => await main.isChecked() && await site('Claude').isChecked(), 'C P1-13: the main switch does not turn back on');
+  // With chat access off, switching one AI on turns chat access back on for it, in one step.
+  await main.click();
+  await waitFor(async () => !await main.isChecked(), 'C P1-13: the main switch does not turn off');
+  await owner.evaluate(() => { chrome.permissions.request = async () => true; });
+  await site('Gemini').click();
+  await waitFor(async () => await main.isChecked() && await site('Gemini').isChecked(), 'C P1-13: switching an AI on leaves chat access off');
+  // The per-site list lives only here, not again in AIs and Tools.
+  await owner.goto(base + '/owner.html#settings/ais');
+  await owner.locator('[data-settings-pane="ais"] .grouped-list').first().waitFor();
+  assert.equal(await owner.locator('[data-settings-pane="ais"] [data-chat-access], [data-settings-pane="ais"] [data-chat-access-sites]').count(), 0,
+    'C P1-13: AIs and Tools repeats the per-site list');
+  results.push('C P1-13 Chat Access is one main switch and one switch per AI with a footer; on asks the browser from the click, off gives the site back');
+}
+
+// Loop 1 P2-12: each Switch Off Memory row carries one control, Check in {AI}, which opens that AI's Memory setting.
+async function p12({ owner, base }) {
+  await owner.goto(base + '/owner.html#settings/providerMemory');
+  const rows = owner.locator('[data-settings-pane="providerMemory"] [data-provider-memory]');
+  await waitFor(async () => await rows.count() === 3, 'P2-12: the pane has no provider rows');
+  for (const row of await rows.all()) {
+    const controls = await row.locator('button, a').evaluateAll(nodes => nodes.map(node => node.textContent.trim() || node.getAttribute('aria-label')));
+    assert.equal(controls.length, 1, 'P2-12: a Memory row carries more than one control: ' + controls.join(' | '));
+    assert.match(controls[0], /^Check in (?:ChatGPT|Claude|Gemini)$/u);
+  }
+  assert.match(await rows.first().innerText(), /Switch off Memory/u, 'P2-12: the row does not say the step left');
+  assert.equal(await owner.locator('[data-settings-pane="providerMemory"] .group-heading').count(), 0, 'P2-12: the pane repeats its title as a heading');
+  results.push('P2-12 each Switch Off Memory row has one control and says the step left');
+}
+
+// Loop 1 P2-14: a duplicate's Review row carries the memory's category glyph, and Merge says how many items it merges.
+async function p14({ owner, base }) {
+  await owner.goto(base + '/owner.html#review');
+  const row = owner.locator('.review-split .split-list .memory-choice').filter({ hasText: '2 copies' });
+  await row.waitFor();
+  assert.equal(await row.locator('.row-symbol').getAttribute('data-symbol'), 'restaurant', 'P2-14: the duplicate row shows the Review tool glyph, not the memory’s');
+  await row.click();
+  await owner.locator('.review-split .split-detail').getByRole('button', { name: 'Merge 2 Items', exact: true }).waitFor();
+  results.push('P2-14 a duplicate in Review shows its category glyph and Merge 2 Items');
+}
+
+// Loop 1 P2-16: a memory nobody has seen says so in one grouped row under Shared with, never as bare text between groups.
+async function p16({ owner }) {
+  await owner.reload();
+  await rows(owner).filter({ hasText: 'I am vegetarian.' }).click();
+  const detail = owner.locator('.memory-detail-content');
+  const group = detail.locator('.grouped-list').filter({ has: owner.getByRole('heading', { name: 'Shared with', exact: true }) });
+  await group.waitFor();
+  assert.equal(await group.locator('.group-rows .owner-cell').getByText('Not shared yet', { exact: true }).count(), 1,
+    'P2-16: Shared with is not one grouped row reading “Not shared yet”');
+  assert.equal(await group.locator(':scope > p').count(), 0, 'P2-16: Shared with still has bare text');
+  results.push('P2-16 Shared with is one grouped row, “Not shared yet”');
+}
+
+// Loop 1 P2-19: Activity shows its filters only once there is a receipt to filter; then the segments and pop-ups share one height.
+async function p19({ owner, context, base }) {
+  await owner.goto(base + '/owner.html#receipts');
+  await owner.locator('.activity-inspector .empty-state').waitFor();
+  assert.equal(await owner.locator('.receipt-filters').isHidden(), true, 'P2-19: Activity shows filters with zero receipts');
+  const ai = await chat(context, 'chatgpt');
+  await ai.getByRole('textbox', { name: 'Message' }).click();
+  await ai.keyboard.type('What should I cook tonight?', { delay: 15 });
+  await byName(ai, 'Add').click();
+  await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+  await ai.close();
+  await owner.reload();
+  await owner.locator('.receipt-filters .menu-trigger').first().waitFor();
+  const sizes = await owner.locator('.receipt-filters :is(.segmented, .menu-trigger)').evaluateAll(items => items.map(item => {
+    const box = item.getBoundingClientRect();
+    return [box.height, box.y + box.height / 2];
+  }));
+  assert.equal(sizes.length, 3);
+  assert.ok(sizes.every(([height, centre]) => Math.abs(height - sizes[0][0]) <= 0.5 && Math.abs(centre - sizes[0][1]) <= 0.5), JSON.stringify(sizes));
+  // Loop 1 P1-13: the segments and the pop-ups beside them share one style, title case ("By AI | By Memory", "All Categories").
+  assert.deepEqual(await owner.evaluate(titleCaseIssues), [], 'P1-13: Activity mixes title and sentence case');
+  assert.deepEqual(await owner.locator('.receipt-filters .segmented .filter-pill > span').allInnerTexts(), ['By AI', 'By Memory']);
+  results.push('P2-19 Activity hides its filters until the first receipt, then shows them on one line');
+}
+
+// C P1-14: approving a private share is one step. Allow (with the passphrase) closes the alert, brings the chat back and
+// adds the detail there by itself: no disabled "✓ Allowed", no Close, no Check Again.
+async function c14({ owner, context }) {
+  const ai = await chat(context, 'chatgpt');
+  const editor = ai.getByRole('textbox', { name: 'Message' });
+  await editor.click();
+  await ai.keyboard.type('What should I cook tonight?', { delay: 15 });
+  await byName(ai, 'Add').click();
+  const review = byName(ai, 'Review in Your bleib');
+  await review.waitFor();
+  assert.equal(await byName(ai, 'Check Again').count(), 0, 'C P1-14: the chat still asks the person to Check Again');
+  await review.click();
+  const alert = owner.getByRole('alertdialog');
+  await alert.waitFor();
+  assert.equal(await alert.locator('blockquote').innerText(), 'About me: I am vegetarian', 'C P1-14: the shared text is not quoted read-only text');
+  assert.equal(await alert.locator('pre, textarea, input[type=text]').count(), 0, 'C P1-14: the shared text is drawn like a field');
+  await alert.getByLabel('Passphrase', { exact: true }).fill(phrase);
+  await alert.getByRole('button', { name: 'Allow Once', exact: true }).click();
+  await alert.waitFor({ state: 'detached' }).catch(() => { throw new Error('C P1-14: the alert stays open after Allow'); });
+  await waitFor(async () => /About me: I am vegetarian/u.test(await editor.innerText()), 'C P1-14: back in the chat, the detail was not added');
+  await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+  assert.equal(await ai.evaluate(() => document.visibilityState), 'visible', 'C P1-14: the chat tab did not come back');
+  await ai.close();
+  results.push('C P1-14 Allow closes the alert, returns to the chat and adds the private detail there, with no Check Again');
+}
+
+// C P1-16: a rule pack names who made it and says plainly when nobody signed it, in the one sheet that lists its rules
+// and asks; once added, Remove Pack… takes out every rule it brought, and the tell's × brings them back.
+async function c16({ owner, base }) {
+  const pack = { format: 'bleib-rules', version: 1, name: 'Team style', publisher: 'Verlag Nord', revision: 1,
+    rules: [{ text: 'Design: Follow the team style.' }, { text: 'Copy: Use simple words.' }] };
+  await owner.goto(base + '/owner.html#review');
+  await byName(owner, 'Import').click();
+  await owner.getByRole('menuitem', { name: 'Import working rules…' }).click();
+  const importer = owner.getByRole('dialog', { name: /^Import working rules$/iu });
+  await importer.locator('input[type=file]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+  await byName(importer, 'Review Rules').click();
+  const error = importer.getByText('Choose a supported rules file up to 24 KiB, or a skill zip.', { exact: true });
+  await error.waitFor();
+  await importer.locator('input[type=file]').setInputFiles({ name: 'bleib-rules.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(pack)) });
+  assert.equal(await error.count(), 0, 'C P1-16: the last file’s error stays after a new choice');
+  await byName(importer, 'Review Rules').click();
+  const provenance = importer.locator('[data-rule-pack="unsigned"]');
+  await provenance.waitFor().catch(async () => { throw new Error('C P1-16: the sheet never says who made the pack or that it is unsigned: ' + await importer.innerText()); });
+  assert.match(await provenance.innerText(), /Team style\s+Unsigned · Verlag Nord · Version 1/u);
+  await provenance.getByText('bleib can’t confirm who made this pack. Add it only if you trust Verlag Nord. You can remove it any time.', { exact: true }).waitFor();
+  assert.equal(await provenance.locator('[data-symbol="warning"]').count(), 1, 'C P1-16: an unsigned pack has no caution glyph');
+  for (const rule of pack.rules) await importer.getByText(rule.text, { exact: true }).waitFor();
+  await shot(owner, 'c16-review');
+  assert.deepEqual(await owner.evaluate(titleCaseIssues), [], 'P1-13: the rules import sheet mixes title and sentence case');
+  await importer.getByRole('button', { name: /^Save to bleib$/iu }).click();
+  await byName(importer, 'Done').click();
+  await importer.waitFor({ state: 'detached' });
+  // The pack's rule shows its source and Remove Pack…; one alert removes both rules.
+  await owner.goto(base + '/owner.html#your/working-rules');
+  await rows(owner).filter({ hasText: 'Copy: Use simple words.' }).click();
+  const detail = owner.locator('.memory-detail-content');
+  await detail.getByText('Unsigned · Verlag Nord · Version 1', { exact: true }).waitFor();
+  await shot(owner, 'c16-detail');
+  assert.deepEqual(await owner.evaluate(titleCaseIssues), [], 'P1-13: a working rule’s detail mixes title and sentence case (“All Tools” / “All Projects”)');
+  await detail.getByText('All Projects', { exact: true }).waitFor();
+  await detail.getByRole('button', { name: 'Remove Pack…', exact: true }).click();
+  await shot(owner, 'c16-alert');
+  const alert = owner.getByRole('alertdialog');
+  await alert.getByText('Every rule from Verlag Nord in this pack leaves your bleib.', { exact: true }).waitFor();
+  await byName(alert, 'Remove Pack').click();
+  await alert.waitFor({ state: 'detached' });
+  await owner.locator('.status-banner').getByText('2 rules removed.', { exact: true }).waitFor();
+  await waitFor(async () => await rows(owner).filter({ hasText: /Design: Follow the team style\.|Copy: Use simple words\./u }).count() === 0,
+    'C P1-16: the pack’s rules are still in the library');
+  await owner.locator('.status-banner .pill-remove').click();
+  await owner.locator('.status-banner').getByText('Restored', { exact: true }).waitFor();
+  await owner.goto(base + '/owner.html#your/working-rules');
+  await waitFor(async () => await rows(owner).filter({ hasText: /Design: Follow the team style\.|Copy: Use simple words\./u }).count() === 2,
+    'C P1-16: Undo did not bring the pack’s rules back');
+  results.push('C P1-16 an unsigned pack is named and flagged before it is added; Remove Pack… takes all its rules out, and Undo brings them back');
 }
 
 // A P0-4: Use from bleib at an empty composer lists what fits, in place, and one choice adds it; no retype tab.
@@ -517,6 +725,13 @@ const checks = {
   c1: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: c1 },
   c2: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: c2 },
   c3: { setup: () => ({}), run: c3 },
+  c13: { setup: () => ({}), run: c13 },
+  p12: { setup: () => ({}), run: p12 },
+  p16: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: p16 },
+  p19: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: p19 },
+  c14: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food', true]] }), run: c14 },
+  c16: { setup: () => ({}), run: c16 },
+  p14: { setup: () => ({ memories: [['I like dark chocolate.', 'preferences', 'food'], ['I like dark chocolate.', 'preferences', 'food', true]] }), run: p14 },
   b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: b2 },
   r1en: { setup: () => ({ memories: reviewMemories['en-US'].map(body => [body]) }), run: session => relevance('en-US', session) },
   r1de: { setup: () => ({ locale: 'de-DE', color: 'dark', memories: reviewMemories['de-DE'].map(body => [body]) }), run: session => relevance('de-DE', session) },

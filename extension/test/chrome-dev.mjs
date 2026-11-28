@@ -23,7 +23,7 @@ export async function checkWorkingRules(page, locale, photo) {
   await more.press('Enter');
   await page.getByRole('menuitem', { name: t('Add a Working Rule…', 'Arbeitsregel hinzufügen …'), exact: true }).press('Enter');
   // One sheet at a time (journey C P1-18): the rule form takes the conversation's place in Tell bleib, with Back and Save.
-  const editor = page.getByRole('dialog', { name: t('Add a Working Rule', 'Arbeitsregel hinzufügen'), exact: true });
+  const editor = page.getByRole('dialog', { name: t('Add a working rule', 'Arbeitsregel hinzufügen'), exact: true });
   await editor.getByRole('textbox', { name: t('Rule', 'Regel'), exact: true }).fill(text);
   assert.equal(await page.locator('dialog[open]').count(), 1, 'Add a Working Rule replaces Tell bleib in place');
   assert.deepEqual(await editor.locator('.sheet-actions button').allTextContents(), [t('Back', 'Zurück'), t('Save', 'Speichern')]);
@@ -42,7 +42,7 @@ export async function checkWorkingRules(page, locale, photo) {
   await more.press('Enter');
   await page.getByRole('menuitem', { name: t('Import working rules…', 'Arbeitsregeln importieren …'), exact: true }).press('Enter');
   // Importing is its own sheet, so Tell bleib closes before it opens.
-  const sheet = page.getByRole('dialog', { name: t('Import Working Rules', 'Arbeitsregeln importieren'), exact: true });
+  const sheet = page.getByRole('dialog', { name: t('Import working rules', 'Arbeitsregeln importieren'), exact: true });
   await sheet.waitFor();
   await tell.waitFor({ state: 'detached' });
   assert.equal(await page.locator('dialog[open]').count(), 1, 'the import does not open on top of Tell bleib');

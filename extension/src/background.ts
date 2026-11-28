@@ -157,6 +157,29 @@ async function returnAfterUnlock() {
   void chrome.tabs.sendMessage(tab.id, { action: 'vault-unlocked' }, { frameId: 0 }).catch(() => {});
 }
 
+// Review in Your bleib from a chat: once the person decides, bleib returns to that chat, which adds the detail by itself.
+const approvalReturnKey = 'approvalReturn';
+type ApprovalReturn = { tab: number; id: string };
+
+async function returnAfterApproval(id: unknown, choice: unknown) {
+  if (typeof id !== 'string') return;
+  const saved = (await memoryStorage.get(approvalReturnKey))[approvalReturnKey] as ApprovalReturn | undefined;
+  const returning = saved?.id === id ? saved.tab : undefined;
+  if (returning !== undefined) await memoryStorage.remove(approvalReturnKey);
+  // Every chat waiting on this request hears the decision, wherever it was made (the chat it came from, Review, the popup).
+  const waiting = new Set([...tickets.values()].filter(item => item.approval === id).map(item => JSON.parse(item.key)[0] as number));
+  if (returning !== undefined) waiting.add(returning);
+  for (const tabId of waiting) {
+    const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+    if (!tab?.id) continue;
+    if (tab.id === returning) {
+      await chrome.tabs.update(tab.id, { active: true });
+      await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+    }
+    void chrome.tabs.sendMessage(tab.id, { action: 'approval-decided', id, allowed: choice !== 'no' }, { frameId: 0 }).catch(() => {});
+  }
+}
+
 async function lockNow() {
   invalidateReleases();
   await owner.handle({ action: 'owner', command: { action: 'lock' } }, 'system');
@@ -418,9 +441,13 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     }
     case 'receipt-meta':
     case 'receipt-open': return chatReceipt(target, message.id, message.action);
-    case 'approval':
-      return typeof message.id === 'string' && [...tickets.values()].some(item => item.approval === message.id && item.key === targetKey(target))
-        ? openWallet('approvals', message.id) : reply('invalid');
+    case 'approval': {
+      if (typeof message.id !== 'string' || ![...tickets.values()].some(item => item.approval === message.id && item.key === targetKey(target))) {
+        return reply('invalid');
+      }
+      await memoryStorage.set({ [approvalReturnKey]: { tab: target.tab, id: message.id } satisfies ApprovalReturn });
+      return openWallet('approvals', message.id);
+    }
     case 'wallet': return openWallet();
     case 'open-place': return openPlace(message.place);
     // The import nudge for an AI not yet imported opens the import picker.
@@ -614,17 +641,21 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if ((panel || ownerTab) && message.action === 'consent-accept') {
     const site = message.site as Site;
     if (sites.includes(site)) return reply(await grantSite(site) ? 'consent_granted' : 'consent_required');
-    if (FIXTURE_ORIGIN && panel) {
+    // Settings → Chat Access's main switch turns chat access back on for the sites that keep their permission.
+    if ((FIXTURE_ORIGIN && panel) || (ownerTab && site === undefined)) {
       await syncProviderScripts(true);
       return reply('consent_granted');
     }
     return reply('invalid');
   }
   if ((options || ownerTab) && message.action === 'provider-remove' && sites.includes(message.site as Site)) {
+    // Off gives the site back to the browser. A host the browser keeps granted (a policy or a test build) is muted, so
+    // switching a site off always takes bleib out of it; switching it on again clears both.
     const origins = [sitePattern(message.site as Site)];
-    await chrome.permissions.remove({ origins });
+    await chrome.permissions.remove({ origins }).catch(() => false);
+    await storage.set({ [`muted:${message.site}`]: true });
     await syncProviderScripts();
-    return reply(await chrome.permissions.contains({ origins }) ? 'unchanged' : 'updated');
+    return reply('updated');
   }
   if ((options || ownerTab) && message.action === 'consent-withdraw') {
     tickets.clear();
@@ -669,11 +700,14 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if (ownerTab) {
     const result = await withProofDerivation(FIREFOX ? deriveInWorker : derive,
       () => owner.handle(message, `${sender.tab!.id}:${sender.documentId ?? ''}`));
-    const command = message.command as { action?: string } | undefined;
+    const command = message.command as { action?: string; id?: unknown; choice?: unknown } | undefined;
     if (result.state === 'owner_ok' && message.action === 'owner' &&
         ['approve', 'revoke', 'lock', 'delete-all'].includes(command?.action ?? '')) await mcp.refresh().catch(() => {});
+    if (result.state === 'owner_ok' && message.action === 'owner' && command?.action === 'approve') {
+      await returnAfterApproval(command.id, command.choice).catch(() => {});
+    }
     if (result.state === 'owner_ok' && message.action === 'owner' && ['working-rule-save', 'working-rule-enabled', 'working-rules-import',
-      'delete', 'undo-delete', 'undo-import', 'mark-private', 'save-rule', 'remove-rule', 'revoke'].includes(command?.action ?? '')) {
+      'delete', 'undo-delete', 'undo-import', 'mark-private', 'save-rule', 'remove-rule', 'revoke', 'remove-working-pack'].includes(command?.action ?? '')) {
       await mcp.syncRules().catch(() => {});
     }
     return result;

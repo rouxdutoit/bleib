@@ -17,16 +17,16 @@ import { button, element, link } from './ui/elements';
 import { memorySettingsUrl, memorySteps } from './memory-guide';
 import { dialog, doneAction, kindLabel, type OwnerView } from './owner-controls';
 import { alert, input, switchField } from './ui/forms';
-import { chevron, formGroup, groupFooter, listRows, navigationRow, placeholderGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { formGroup, groupFooter, listRows, navigationRow, placeholderGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { formatDateTime } from './memory-library-copy';
 import { deleteEverything } from './owner-memories';
 import { ais } from './owner-sharing';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { providers, sites } from './providers';
-import { siteAccessView } from './site-access-view';
+import { chatAccessPane } from './site-access-view';
 import { setSmarterSuggestions, smarterSuggestions } from './model-host';
 import { settingsPanes, type SettingsPane } from './bleib-places';
-import { suggestionPreferences } from './owner-suggestions';
+import { keyboardShortcuts, suggestionPreferences } from './owner-suggestions';
 import { readSetupCheck, setupCheckPane, setupCheckValue } from './owner-setup-check';
 import { whatsNewPane } from './owner-whats-new';
 import { readableExportRow } from './owner-readable-export';
@@ -46,6 +46,7 @@ function labels(view: OwnerView) {
     providerMemory: copy.memory, unlockMethods: vaultCopy(language).unlockMethods,
     chatAccess: copy.chatAccess, defaults: words(language, 'Sharing Defaults', 'Voreinstellungen zum Teilen'),
     ais: copy.ais, setupCheck: words(language, 'Setup Check', 'Einrichtungscheck'), whatsNew: words(language, 'What’s New', 'Neuigkeiten'),
+    keyboard: words(language, 'Keyboard Shortcuts', 'Tastaturkurzbefehle'),
   };
 }
 
@@ -53,8 +54,8 @@ export function settingsTitle(view: OwnerView, pane?: SettingsPane) {
   return pane ? labels(view)[pane] : view.copy.settings;
 }
 
-function detailRow(title: string, pane: SettingsPane, open: Navigation['open'], value?: string) {
-  const row = navigationRow(textPair(title), ownerSymbol(pane), () => open(pane), value);
+function detailRow(title: string, pane: SettingsPane, open: Navigation['open'], value?: string, symbol = ownerSymbol(pane)) {
+  const row = navigationRow(textPair(title), symbol, () => open(pane), value);
   row.dataset.settingsLink = pane;
   return row;
 }
@@ -139,7 +140,8 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
   ];
 }
 
-// One row per provider; its steps open in place under that row instead of doubling the rows.
+// One row per provider with one control (rule 3): Check in {AI} opens that AI's Memory setting itself, so the row only
+// says the step left, switching it off.
 function providerMemory(view: OwnerView) {
   const t = (en: string, de: string) => words(view.language, en, de);
   const rows = listRows();
@@ -148,47 +150,22 @@ function providerMemory(view: OwnerView) {
     const label = t(`Check in ${name}`, `In ${name} prüfen`);
     const open = desktop ? button(label, async () => { view.report(await ownerMessage({ action: 'memory-settings', site })); })
       : link(label, memorySettingsUrl(site), true);
-    const steps = element('ol', '', 'memory-steps');
-    steps.id = 'memory-steps-' + site;
-    steps.dataset.providerSteps = site;
-    steps.hidden = true;
-    for (const step of memorySteps(site, view.language)) steps.append(element('li', step));
-    const toggle = button('', () => {
-      steps.hidden = !steps.hidden;
-      toggle.setAttribute('aria-expanded', String(!steps.hidden));
-    });
-    toggle.classList.add('plain', 'disclosure-toggle');
-    toggle.setAttribute('aria-label', t('Steps for ' + name, 'Schritte für ' + name));
-    toggle.setAttribute('aria-expanded', 'false');
-    toggle.setAttribute('aria-controls', steps.id);
-    toggle.append(chevron());
-    const accessory = element('span', '', 'row-accessory');
-    accessory.append(open, toggle);
     const item = element('li');
-    item.append(rowContent(element('div'), providerIcon(name), textPair(name), accessory), steps);
+    item.dataset.providerMemory = site;
+    item.append(rowContent(element('div'), providerIcon(name), textPair(name, memorySteps(site, view.language).at(-1)), open));
     rows.append(item);
   }
-  return [rowList(t('Memory in your AIs', 'Memory in deinen KIs'), rows)];
+  // System Settings never repeats the pane's title as a group heading.
+  return [rowList('', rows)];
 }
 
 async function chatAccess(view: OwnerView) {
-  const { copy, language } = view;
+  const { copy } = view;
+  if (!desktop) return [chatAccessPane(view.language)];
   const output = alert();
-  if (desktop) return [formGroup('', [[textPair(copy.disconnectBrowsersExplain),
+  return [formGroup('', [[textPair(copy.disconnectBrowsersExplain),
     doneAction(view, copy.disconnectBrowsers, copy.browsersDisconnected,
       () => ownerCall({ action: 'disconnect-browsers' }), output)]]), output];
-  const status = await ownerMessage({ action: 'consent-status' });
-  const allowed = status.state === 'consent_granted';
-  const pair = textPair(copy.chatAccess, allowed ? copy.consentExplain : copy.accessOff);
-  const stop = doneAction(view, copy.disableChatAccess, copy.accessDisabled, async () => {
-    const result = await ownerMessage({ action: 'consent-withdraw' });
-    return result.state === 'consent_required' ? { state: 'owner_ok' } : result;
-  }, output, () => { const hint = pair.querySelector('.secondary'); if (hint) hint.textContent = copy.accessOff; });
-  // A row's command is a regular control; the window's one primary belongs to a footer.
-  stop.classList.remove('primary');
-  // Each AI's access is the list below, in this pane; nothing here opens another window (journey C P0-3).
-  return [formGroup('', [[pair, element('span')]]), siteAccessView(language),
-    ...(allowed ? [formGroup(words(language, 'Switch off access', 'Zugriff ausschalten'), [[textPair(copy.chatAccess), stop]])] : []), output];
 }
 
 type Defaults = Awaited<ReturnType<typeof sharingDefaults>>;
@@ -250,7 +227,7 @@ async function contents(view: OwnerView, pane: SettingsPane, navigation: Navigat
         view.banner(words(language, 'Tips will show again as you use bleib.', 'Tipps erscheinen wieder, während du bleib nutzt.'));
       });
       // System Settings never repeats the pane's title as a group heading (journey C P2-8).
-      const learning = formGroup('', [[textPair(copy.learningExplain), reset],
+      const learning = formGroup('', [[textPair(words(language, 'Learned choices', 'Gelernte Entscheidungen'), copy.learningExplain), reset],
         [textPair(words(language, 'Tips', 'Tipps'), words(language, 'Show each tip again at the moment it helps.',
           'Zeigt jeden Tipp wieder, wenn er gerade hilft.')), tips]]);
       const preferences = desktop ? [] : await suggestionPreferences(view);
@@ -265,6 +242,7 @@ async function contents(view: OwnerView, pane: SettingsPane, navigation: Navigat
     case 'defaults': return [defaultsForm(view, await sharingDefaults(view), labels(view).defaults)];
     case 'setupCheck': return setupCheckPane(view, vault, navigation.open);
     case 'whatsNew': return whatsNewPane(view, route => openRoute(navigation, route));
+    case 'keyboard': return desktop ? [] : keyboardShortcuts(view);
     default: return [];
   }
 }
@@ -287,11 +265,13 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
   const [defaults, checks] = await Promise.all([sharingDefaults(view), desktop ? undefined : readSetupCheck()]);
   if (!form.isConnected) return;
   const row = (key: SettingsPane, value?: string) => detailRow(names[key], key, navigation.open, value);
+  // Setup Check's glyph says what its value says: a warning while anything is left to fix (System Settings' alert badge).
+  const checkRowSymbol = () => ownerSymbol(checks?.some(item => item.state === 'warn') ? 'setupCheckOpen' : 'setupCheck');
   // The row says how your bleib opens today, as Touch ID & Password shows what is set up.
   const method = vault?.passkey ? 'Passkey' : vault?.passphrase ? copy.passphrase : undefined;
   const general = element('div', '', 'group-rows');
   general.append(rowContent(element('div', '', 'setting-choice'), ownerSymbol('language'), textPair(copy.language), languagePicker),
-    row('suggestions'), row('ais'), ...(desktop ? [] : [row('setupCheck', setupCheckValue(language, checks))]));
+    row('suggestions'), row('ais'), ...(desktop ? [] : [row('keyboard'), detailRow(names.setupCheck, 'setupCheck', navigation.open, setupCheckValue(language, checks), checkRowSymbol())]));
   const files = element('div', '', 'group-rows');
   files.append(row('backup'), ...(!desktop && vault ? [row('unlockMethods', method)] : []));
   const privacy = element('div', '', 'group-rows');

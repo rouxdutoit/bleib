@@ -1649,3 +1649,14 @@ test('every pop-up draws the same chevron.up.chevron.down', async () => {
   assert.deepEqual([Math.min(...xs), 24 - Math.max(...xs)], [7.5, 7.5]);
   assert.match(css, /--pop-up-chevron-inset: calc\(var\(--button-icon-size\) \* 7\.5 \/ 24\);/u);
 });
+
+test('A sheet or step titled from a command is sentence-style; names, the brand and German keep their case', async () => {
+  const { sentenceCase } = await bundle('copy-case');
+  assert.equal(sentenceCase('en', 'Edit Memory'), 'Edit memory');
+  assert.equal(sentenceCase('en', 'Save Recovery Kit…'), 'Save recovery kit');
+  assert.equal(sentenceCase('en', 'Restore Your bleib'), 'Restore your bleib');
+  assert.equal(sentenceCase('en', 'Share “Team Style” with ChatGPT?'), 'Share “Team Style” with ChatGPT?');
+  assert.equal(sentenceCase('en', 'Use in Claude, ChatGPT, Gemini Apps'), 'Use in Claude, ChatGPT, Gemini apps');
+  assert.equal(sentenceCase('en', 'Switch Off Memory in ChatGPT'), 'Switch off Memory in ChatGPT');
+  assert.equal(sentenceCase('de', 'Erinnerung bearbeiten'), 'Erinnerung bearbeiten');
+});

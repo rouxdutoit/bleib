@@ -94,12 +94,12 @@ function tokenSheet() {
   return [
     heading(text('Type', 'Schrift')), typeScale(types),
     heading(text('Spacing', 'Abstände')), spaceScale(['--space-1', '--space-2', '--space-3', '--space-4', '--space-5', '--space-6', '--space-8', '--space-10', '--space-12', '--space-16']),
-    heading(text('Control Heights', 'Höhen der Bedienelemente')), heightScale(['--target-accessory', '--control-height', '--target-capsule', '--row-height-single',
+    heading(text('Control heights', 'Höhen der Bedienelemente')), heightScale(['--target-accessory', '--control-height', '--target-capsule', '--row-height-single',
       '--chat-ask-height', '--target-large', '--row-height', '--toolbar-height']),
-    heading(text('Corner Radii', 'Eckenradien')), radiusScale(['--radius-segment', '--radius-menu-item', '--radius-control', '--radius-group',
+    heading(text('Corner radii', 'Eckenradien')), radiusScale(['--radius-segment', '--radius-menu-item', '--radius-control', '--radius-group',
       '--radius-chat-card', '--radius-sheet-body', '--radius-panel', '--radius-window', '--capsule']),
     heading(text('Colours', 'Farben')), sideBySide(palette(text('Light', 'Hell'), 'light', colours), palette(text('Dark', 'Dunkel'), 'dark', colours)),
-    heading(text('Notification Card', 'Mitteilungskarte')),
+    heading(text('Notification card', 'Mitteilungskarte')),
     sideBySide(palette(text('Light', 'Hell'), 'light', notice, card()), palette(text('Dark', 'Dunkel'), 'dark', notice, card())),
   ];
 }
@@ -150,7 +150,7 @@ function formStates() {
   const search = searchField(text('Search memories', 'Erinnerungen suchen'));
   const regular = switchField(text('Automatic Backups', 'Automatische Sicherungen'), primary, true, 'regular');
   const mini = field(text('Automatic', 'Automatisch'), toggle);
-  const segmented = radioGroup(text('When', 'Zeitraum'), 'when', [['week', text('This week', 'Diese Woche')], ['all', text('All time', 'Gesamt')]], true);
+  const segmented = radioGroup(text('When', 'Zeitraum'), 'when', [['week', text('This Week', 'Diese Woche')], ['all', text('All Time', 'Gesamt')]], true);
   return [
     spec(field(text('Name', 'Name'), name), measure(() => name, '--target', 'height', height)), field(text('Passphrase', 'Passphrase'), password()),
     spec(search.root, measure(() => search.control, '--memory-search-height', 'height', height)),
@@ -193,7 +193,7 @@ function sheetStates() {
   outcome.classList.add('sheet-outcome');
   // A task sheet: a field, Cancel and the default primary. Return in the field presses Export; Escape cancels.
   const sheet = button(text('Open Sheet', 'Dialog öffnen'), () => {
-    const shell = showDialog(content, text('Export Your bleib', 'Dein bleib exportieren'), dialog => {
+    const shell = showDialog(content, text('Export your bleib', 'Dein bleib exportieren'), dialog => {
       const secret = password();
       const chooser = filePicker(text('Choose Recovery Kit…', 'Wiederherstellungspaket auswählen …'), '.txt');
       return {
@@ -330,7 +330,7 @@ function displayStates() {
   toolbar.append(lock);
   const pair = comparison([
     { label: text('Earlier', 'Früher'), text: text('I am vegetarian.', 'Ich esse vegetarisch.') },
-    { label: text('Most Recent', 'Zuletzt'), text: text('I eat fish now.', 'Ich esse jetzt Fisch.') },
+    { label: text('Most recent', 'Zuletzt'), text: text('I eat fish now.', 'Ich esse jetzt Fisch.') },
   ]);
   const appCommand = copyPill('npx @bleib/wallet connect claude-desktop --browser chrome --extension-id nnipflgljfkimiemoooapbdcldpidiep', {
     copy: text('Copy', 'Kopieren'), copied: text('Copied', 'Kopiert'),
@@ -548,7 +548,7 @@ function setupState() {
   const setup = setupPanel();
   const back = button(text('Back', 'Zurück'), () => {});
   back.classList.add('plain');
-  setupStep(setup, text('Protect Your bleib', 'Schütze dein bleib'), [
+  setupStep(setup, text('Protect your bleib', 'Schütze dein bleib'), [
     element('p', text('Save a recovery kit so you can always open your bleib.', 'Sichere ein Wiederherstellungspaket, damit du dein bleib immer öffnen kannst.')),
   ], setupActions(button(text('Continue', 'Fortfahren'), () => {}, true), back));
   return spec(setup, measure(() => setup, '--proof-width', 'width', width), measure(() => setup, '--setup-height', 'height', height));
@@ -616,7 +616,7 @@ function variantStates() {
   ask.addAction(askButton(text('Add', 'Hinzufügen'), () => {}, true));
   const rtlSelect = select([['system', text('System Language', 'Systemsprache')], ['en', 'English'], ['de', 'Deutsch']], 'system');
   rtlSelect.setAttribute('aria-label', text('Language', 'Sprache'));
-  rtl.append(heading(text('Right to Left', 'Rechts nach links')), actions(button(text('Cancel', 'Abbrechen'), () => {}), button(text('Continue', 'Fortfahren'), () => {}, true)),
+  rtl.append(heading(text('Right to left', 'Rechts nach links')), actions(button(text('Cancel', 'Abbrechen'), () => {}), button(text('Continue', 'Fortfahren'), () => {}, true)),
     searchField(text('Search memories', 'Erinnerungen suchen')).root, rowList(text('Memories', 'Erinnerungen'), rtlRows), ask.row,
     radioGroup(text('Show', 'Anzeigen'), 'rtl-show', [['all', text('All', 'Alle')], ['private', text('Private', 'Privat')]], true),
     actions(rtlSelect, menuButton(text('Name', 'Name'), [{ label: text('Name', 'Name'), checked: true, run() {} }], text('Sort by', 'Sortieren nach'), 'popup').root));
@@ -664,21 +664,21 @@ function settingsListStates() {
   const choices = [text('After 10 Minutes', 'Nach 10 Minuten'), text('When the Browser Quits', 'Beim Beenden des Browsers'), text('Never', 'Nie')];
   const renderLockAfter = () => lockAfter.replaceChildren(menuButton(after, choices.map(label => ({ label, checked: label === after,
     run: () => { after = label; renderLockAfter(); lockAfter.querySelector('button')?.focus(); } })),
-  text('Lock Automatically', 'Automatisch sperren') + ', ' + after, 'popup').root);
+  text('Lock automatically', 'Automatisch sperren') + ', ' + after, 'popup').root);
   renderLockAfter();
-  const device = text('Lock When Your Computer Locks', 'Sperren, wenn dein Computer gesperrt wird');
+  const device = text('Lock when your computer locks', 'Sperren, wenn dein Computer gesperrt wird');
   const deviceToggle = input('', 'checkbox');
   deviceToggle.checked = true;
-  const lockSettings = formGroup(text('Lock', 'Sperren'), [[textPair(text('Lock Automatically', 'Automatisch sperren')), lockAfter],
+  const lockSettings = formGroup(text('Lock', 'Sperren'), [[textPair(text('Lock automatically', 'Automatisch sperren')), lockAfter],
     [textPair(device), switchField(device, deviceToggle, false)]]);
   const neverNote = groupFooter(text('Always unlocked. Anyone using this browser can read your bleib.', 'Immer entsperrt. Jeder, der diesen Browser nutzt, kann dein bleib lesen.'));
-  const neverBack = element('a', text('Lock Automatically', 'Automatisch sperren'), 'footer-link');
+  const neverBack = element('a', text('Lock automatically', 'Automatisch sperren'), 'footer-link');
   neverBack.href = '#';
   neverBack.addEventListener('click', event => event.preventDefault());
   neverNote.append(' ', neverBack);
   lockSettings.append(neverNote);
   const lists = element('div', '', 'grouped-form');
-  lists.append(rowList(text('Exceptions', 'Ausnahmen'), removable), rowList(text('Backup and Recovery', 'Sicherung und Wiederherstellung'), checks),
+  lists.append(rowList(text('Exceptions', 'Ausnahmen'), removable), rowList(text('Backup and recovery', 'Sicherung und Wiederherstellung'), checks),
     lockSettings);
   return [lists];
 }
@@ -695,21 +695,21 @@ function guidanceStates() {
 }
 
 group('tokens', text('Tokens', 'Tokens'), ...tokenSheet()).classList.add('gallery-wide');
-group('toolbar', text('Your bleib Toolbar', 'Symbolleiste in Dein bleib'), libraryToolbar(), libraryToolbar('rtl', 'travel'));
+group('toolbar', text('Your bleib toolbar', 'Symbolleiste in Dein bleib'), libraryToolbar(), libraryToolbar('rtl', 'travel'));
 group('buttons', text('Buttons', 'Tasten'), ...buttonStates());
-group('fields', text('Fields and Selection', 'Felder und Auswahl'), ...formStates());
-group('menus', text('Menus and Popovers', 'Menüs und Einblendungen'), ...menuStates());
-group('dialogs', text('Sheets, Alerts and Files', 'Dialoge, Warnungen und Dateien'), ...sheetStates());
-group('display', text('Lists and Status', 'Listen und Status'), ...displayStates(), ...guidanceStates());
-group('settings-lists', text('Exceptions, Checks and Lock', 'Ausnahmen, Prüfungen und Sperren'), ...settingsListStates());
+group('fields', text('Fields and selection', 'Felder und Auswahl'), ...formStates());
+group('menus', text('Menus and popovers', 'Menüs und Einblendungen'), ...menuStates());
+group('dialogs', text('Sheets, alerts and files', 'Dialoge, Warnungen und Dateien'), ...sheetStates());
+group('display', text('Lists and status', 'Listen und Status'), ...displayStates(), ...guidanceStates());
+group('settings-lists', text('Exceptions, checks and lock', 'Ausnahmen, Prüfungen und Sperren'), ...settingsListStates());
 group('tips', text('Tips', 'Tipps'), ...tipStates());
 group('pills', text('Pills', 'Pills'), ...pillStates());
 group('sidebar', text('Sidebar', 'Seitenleiste'), sidebarState());
 group('tells', text('Tells', 'Hinweise oben'), tellState());
-group('setup', text('Setup Assistant', 'Einrichtungsassistent'), setupState());
-group('split-example', text('Split View', 'Geteilte Ansicht'), splitStates());
+group('setup', text('Setup assistant', 'Einrichtungsassistent'), setupState());
+group('split-example', text('Split view', 'Geteilte Ansicht'), splitStates());
 group('states', text('States', 'Zustände'), stateGrid()).classList.add('gallery-wide');
-group('variants', text('Right to Left and Long German', 'Rechts nach links und lange Bezeichnungen'), ...variantStates()).classList.add('gallery-wide');
+group('variants', text('Right to left and long German', 'Rechts nach links und lange Bezeichnungen'), ...variantStates()).classList.add('gallery-wide');
 windowLayout(app, toolbar, nav, content);
 watchMeasures();
 refreshMeasures();
