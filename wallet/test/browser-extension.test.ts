@@ -70,9 +70,16 @@ function runHost(data: unknown, callers = [caller, caller], frameLength?: number
     const header = Buffer.alloc(4);
     header.writeUInt32LE(frameLength ?? payload.length);
     const output: Buffer[] = [];
+    const errors: Buffer[] = [];
     child.stdout.on('data', chunk => output.push(chunk));
+    child.stderr.on('data', chunk => errors.push(chunk));
     child.on('error', reject);
-    child.on('close', code => resolve({ code, stdout: Buffer.concat(output) }));
+    child.on('close', code => {
+      // A host that dies without answering says why, so a failure under load can be read from the log.
+      const reason = Buffer.concat(errors).toString();
+      if (code !== 0 && !output.length && !/connection is blocked/u.test(reason)) process.stderr.write('browser-host exited ' + code + ': ' + reason + '\n');
+      resolve({ code, stdout: Buffer.concat(output) });
+    });
     child.stdin.on('error', reject);
     child.stdin.end(Buffer.concat([header, payload]));
   });

@@ -929,7 +929,7 @@ const importLabels = {
     memory: 'Gespeicherte Erinnerung aus deinem Export', chat: 'Deine eigenen Worte aus einem exportierten Chat', keep: 'Behalten' },
 };
 const exportFixtures = {
-  chatgpt: { name: 'memories.json', buffer: Buffer.from(JSON.stringify({ memories: ['I like tea.', 'I prefer historical novels.'] })) },
+  chatgpt: { name: 'memories.json', buffer: Buffer.from(JSON.stringify({ memories: ['I like tea.', 'I have asthma.'] })) },
   claude: { name: 'conversations.json', buffer: Buffer.from(JSON.stringify([{ chat_messages: [
     { sender: 'assistant', text: 'I prefer winter camping.' }, { sender: 'human', content: [{ type: 'text', text: 'I prefer soft lighting.' }] },
   ] }])) },
@@ -982,7 +982,7 @@ async function importExport(t, locale, site, width, color, opener) {
   const review = modal.getByText(strings.review, { exact: true });
   await review.click();
   const row = modal.locator('.import-private li').first();
-  await row.getByText(site === 'chatgpt' ? 'I prefer historical novels.' : expectExport[site], { exact: true }).waitFor();
+  await row.getByText(site === 'chatgpt' ? 'I have asthma.' : expectExport[site], { exact: true }).waitFor();
   await row.getByText(site === 'chatgpt' ? strings.memory : strings.chat, { exact: true }).waitFor();
   assert.equal(await page.getByText('I prefer winter camping.', { exact: true }).count(), 0);
   assert.equal(await page.evaluate(() => window.untrustedExecuted), undefined);

@@ -64,7 +64,8 @@
       await globalThis.bleibFirefoxAP({ send, command, check, result, report: reportTour });
       return;
     }
-    check((await send({ action: 'provider-settings' })).state === 'opened', 'Open Settings');
+    // The fixture's consent surface is the old options page; bleib's own routes open Settings → Chat Access instead.
+    await chrome.runtime.openOptionsPage();
     result.ready = true;
     report();
     setInterval(async () => {
