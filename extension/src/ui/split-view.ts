@@ -19,10 +19,20 @@ export function selectionList(select: (row: HTMLButtonElement) => void, edit: (r
   remove?: (row: HTMLButtonElement) => void) {
   const list = listRows();
   list.classList.add('selection-list');
+  // Type-select, as a Finder or Mail list: typed letters jump to the first row that starts with them (accessibility P2-23).
+  let typed = '';
+  let typedAt = 0;
   list.addEventListener('keydown', event => {
     if (!(event.target instanceof HTMLButtonElement)) return;
     const rows = [...list.querySelectorAll('button')];
     const index = rows.indexOf(event.target);
+    if (event.key.length === 1 && event.key !== ' ' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      typed = (event.timeStamp - typedAt < 1000 ? typed : '') + event.key.toLocaleLowerCase();
+      typedAt = event.timeStamp;
+      const match = rows.find(row => (row.textContent ?? '').trim().toLocaleLowerCase().startsWith(typed));
+      if (match) { event.preventDefault(); select(match); }
+      return;
+    }
     const steps: Record<string, number> = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: rows.length - 1 };
     if (event.key === 'Enter' && event.target.getAttribute('aria-pressed') === 'true') {
       event.preventDefault();
