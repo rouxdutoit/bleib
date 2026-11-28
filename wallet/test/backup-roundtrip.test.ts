@@ -144,3 +144,13 @@ it('never calls a backup verified that would not restore', async () => {
     store.close();
   }
 });
+
+it('keeps a restored memory Private when the backup kept it Private, whatever its words say', async () => {
+  const facts = ['I prefer quiet hotels.', 'I prefer green tea.'];
+  const plan = await wallet.guidedImportPreview(facts, undefined, [0]);
+  expect(plan.rows.map(row => row.sensitive)).toEqual([true, false]);
+  await expect(wallet.saveGuidedImport('bleib', facts, [{ index: 0 }, { index: 1 }], plan.revision)).rejects.toThrow('review_changed');
+  await wallet.saveGuidedImport('bleib', facts, [{ index: 0 }, { index: 1 }], plan.revision, undefined, [0]);
+  const saved = await wallet.memoryIndex();
+  expect(Object.fromEntries(saved.map(item => [item.title, item.privateEntry]))).toEqual({ 'I prefer quiet hotels.': true, 'I prefer green tea.': false });
+});

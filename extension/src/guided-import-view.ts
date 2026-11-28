@@ -13,7 +13,7 @@ import { alert, field, input, symbolPill } from './ui/forms';
 type ReviewRow = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[]; conflictSites: (string | null)[] };
 type Plan = { revision: string; rows: ReviewRow[] };
 type Saved = ImportSummary & { canUndo: boolean };
-type Options = { compact?: boolean; groups?: ImportFact['group'][]; saveLabel?: string; primary?: (control: HTMLButtonElement) => void; saved(summary: Saved, contents: string[]): void; undone?: () => void;
+type Options = { compact?: boolean; groups?: ImportFact['group'][]; saveLabel?: string; private?: number[]; primary?: (control: HTMLButtonElement) => void; saved(summary: Saved, contents: string[]): void; undone?: () => void;
   // With nothing ticked the trailing button reads Done and finishes the step instead of sitting disabled.
   skipped?: () => void };
 
@@ -22,7 +22,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   const t = (en: string, german: string) => de ? german : en;
   const output = alert();
   root.replaceChildren(output);
-  const reply = await ownerCall({ action: 'guided-import-preview', facts });
+  const reply = await ownerCall({ action: 'guided-import-preview', facts, private: options.private });
   if (!root.isConnected || !view.report(reply, output)) return;
   const { rows, revision } = reply.value as Plan;
   const selection = new Map<number, GuidedSelection>();
@@ -33,7 +33,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     ? t('Save 1 Memory', '1 Erinnerung speichern') : t(`Save ${count} Memories`, `${count} Erinnerungen speichern`));
   const summary = doneAction(view, saveText(0), view.copy.saved, async () => {
     if (!selection.size) { options.skipped?.(); return { state: 'cancelled' }; }
-    const result = await ownerCall({ action: 'guided-import-save', provider, facts, revision, selection: [...selection.values()] });
+    const result = await ownerCall({ action: 'guided-import-save', provider, facts, private: options.private, revision, selection: [...selection.values()] });
     if (result.state !== 'review_changed') return result;
     await showGuidedReview(view, root, provider, facts, options);
     const refreshed = root.querySelector('[role=alert]');

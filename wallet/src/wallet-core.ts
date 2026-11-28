@@ -1765,18 +1765,18 @@ export class WalletCore {
     }, authorize);
   }
 
-  guidedImportPreview(facts: string[], authorize?: OwnerGuard) {
+  guidedImportPreview(facts: string[], authorize?: OwnerGuard, kept: number[] = []) {
     return this.owner(async store => {
-      const plan = await planGuidedImport(store, facts);
+      const plan = await planGuidedImport(store, facts, kept);
       return { revision: plan.revision, rows: plan.rows.map(({ conflicts, ...row }) => ({
         ...row, conflicts: conflicts.map(item => item.content), conflictSites: conflicts.map(item => item.site ?? null),
       })) };
     }, authorize);
   }
 
-  saveGuidedImport(source: GuidedSource, facts: string[], selection: GuidedSelection[], revision: string, authorize?: OwnerGuard) {
+  saveGuidedImport(source: GuidedSource, facts: string[], selection: GuidedSelection[], revision: string, authorize?: OwnerGuard, kept: number[] = []) {
     return this.owner(async (store, now) => {
-      const { summary, undo } = await applyGuidedImport(store, source, facts, selection, revision, now, content => this.classifySlot(content));
+      const { summary, undo } = await applyGuidedImport(store, source, facts, selection, revision, now, content => this.classifySlot(content), kept);
       this.rememberImportUndo(summary.id, undo);
       return { ...summary, canUndo: this.#importUndo.has(summary.id) };
     }, authorize);

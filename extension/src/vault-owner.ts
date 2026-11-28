@@ -2,6 +2,7 @@ import { backupNow, configureFolder, folderStatus, stopFolderBackup } from './fo
 import { backupLimit, openBackup, unverifiedBackup } from '../../wallet/src/backup';
 import { parseBackup, type BackupContents } from '../../wallet/src/backup-records';
 import { splitMarkdown } from '../../wallet/src/memory';
+import { privateMemory } from '../../wallet/src/memory-assistance';
 import { UserError } from '../../wallet/src/domain';
 import { ownerCommand, runOwnerCore } from '../../wallet/src/owner-core';
 import { secret } from '../../wallet/src/primitives';
@@ -57,19 +58,26 @@ function restoreData(backup: unknown, kit: unknown) {
   }
 }
 
-// The backup's current memories (not working rules or earlier versions), within what the import review accepts.
+// The backup's current memories (not working rules or earlier versions), within what the import review accepts, and
+// which of them the backup kept Private, so the review keeps them Private too.
 function backupMemories(contents: BackupContents) {
+  const kinds = new Set(contents.privateKinds);
   const facts = contents.entries.filter(({ entry }) => !entry.supersededBy && !entry.workingRule)
-    .map(({ entry, markdown }) => (splitMarkdown(markdown).body.trim() || entry.title).trim())
-    .filter(text => text.length >= 2 && text.length <= 500 && !/[<>\p{Cc}\p{Cf}]|(?:https?:\/\/|javascript:|data:text\/html|www\.)/iu.test(text));
+    .map(({ entry, markdown }) => ({ text: (splitMarkdown(markdown).body.trim() || entry.title).trim(), private: privateMemory(entry, kinds) }))
+    .filter(({ text }) => text.length >= 2 && text.length <= 500 && !/[<>\p{Cc}\p{Cf}]|(?:https?:\/\/|javascript:|data:text\/html|www\.)/iu.test(text));
   const chosen: string[] = [];
+  const kept = new Set<number>();
   let bytes = 2;
-  for (const fact of new Set(facts)) {
-    bytes += new TextEncoder().encode(JSON.stringify(fact)).length + 1;
-    if (chosen.length === 200 || bytes > 96 * 1024) break;
-    chosen.push(fact);
+  for (const fact of facts) {
+    const known = chosen.indexOf(fact.text);
+    if (known < 0) {
+      bytes += new TextEncoder().encode(JSON.stringify(fact.text)).length + 1;
+      if (chosen.length === 200 || bytes > 96 * 1024) break;
+      chosen.push(fact.text);
+    }
+    if (fact.private) kept.add(known < 0 ? chosen.length - 1 : known);
   }
-  return chosen;
+  return { facts: chosen, private: [...kept].sort((a, b) => a - b) };
 }
 
 const backupKey = 'vaultBackupDownload';

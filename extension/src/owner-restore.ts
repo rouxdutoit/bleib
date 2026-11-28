@@ -36,7 +36,7 @@ function restoreSheet(view: OwnerView) {
       const reply = backup && text ? await ownerMessage({ action: 'vault-backup-read', backup, kit: text }) : { state: 'restore_failed' };
       open.disabled = false;
       if (!shell.open || !view.report(reply, output)) return;
-      const facts = reply.value as string[];
+      const { facts, private: kept } = reply.value as { facts: string[]; private: number[] };
       const footer = shell.querySelector('.sheet-actions');
       const cancel = footer?.firstElementChild;
       const done = button(t('Done', 'Fertig'), () => shell.close(), true);
@@ -47,6 +47,7 @@ function restoreSheet(view: OwnerView) {
       }
       // The sheet's body becomes the review in place: one sheet at a time.
       await showGuidedReview(view, step, 'bleib', facts, {
+        private: kept,
         primary: control => footer?.replaceChildren(...(cancel ? [cancel] : []), control),
         saved() {
           footer?.replaceChildren(done);

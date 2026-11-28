@@ -26,6 +26,8 @@ const recoveryIdentity = z.string().regex(/^AGE-SECRET-KEY-1[A-Z0-9]{58}$/);
 const guidedFacts = z.array(z.string().trim().min(2).max(500)
   .refine(text => !/[<>\p{Cc}\p{Cf}]|(?:https?:\/\/|javascript:|data:text\/html|www\.)/iu.test(text))).min(1).max(200)
   .refine(facts => byteLength(JSON.stringify(facts)) <= 96 * 1024);
+// The facts a restored backup kept Private stay Private, whatever their words suggest.
+const privateFacts = z.array(z.int().min(0).max(199)).max(200).optional();
 
 export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('owner-status') }),
@@ -66,8 +68,8 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('keep-all') }),
   z.strictObject({ action: z.literal('decide-proposal'), id, choice: z.enum(['save', 'dismiss']),
     share: z.boolean().optional(), edit: z.strictObject({ title, content: body, kind: kindSchema }).optional() }),
-  z.strictObject({ action: z.literal('guided-import-preview'), facts: guidedFacts }),
-  z.strictObject({ action: z.literal('guided-import-save'), facts: guidedFacts, revision: digest,
+  z.strictObject({ action: z.literal('guided-import-preview'), facts: guidedFacts, private: privateFacts }),
+  z.strictObject({ action: z.literal('guided-import-save'), facts: guidedFacts, private: privateFacts, revision: digest,
     provider: z.enum(['ChatGPT', 'Claude', 'Gemini', 'bleib']),
     selection: z.array(z.strictObject({ index: z.number().int().min(0).max(199), replace: z.boolean().optional() })).max(200) }),
   z.strictObject({ action: z.literal('import-provider-export'), provider: z.enum(['ChatGPT', 'Claude', 'Gemini']),
@@ -170,8 +172,8 @@ export async function runOwnerCore(wallet: WalletCore, cmd: OwnerCommand, option
     case 'review-seen': return wallet.markReviewSeen(allowed);
     case 'keep-all': return wallet.keepAllProposals(allowed);
     case 'decide-proposal': return wallet.decideProposal(cmd.id, cmd.choice, cmd.edit, allowed, cmd.share);
-    case 'guided-import-preview': return wallet.guidedImportPreview(cmd.facts, allowed);
-    case 'guided-import-save': return wallet.saveGuidedImport(cmd.provider, cmd.facts, cmd.selection, cmd.revision, allowed);
+    case 'guided-import-preview': return wallet.guidedImportPreview(cmd.facts, allowed, cmd.private);
+    case 'guided-import-save': return wallet.saveGuidedImport(cmd.provider, cmd.facts, cmd.selection, cmd.revision, allowed, cmd.private);
     case 'import-provider-export': return wallet.importProviderExport(cmd.provider, cmd.entries, allowed);
     case 'pending-imports': return wallet.pendingImports(allowed);
     case 'import-review': return page(await wallet.importReview(cmd.id, allowed), cmd.offset);

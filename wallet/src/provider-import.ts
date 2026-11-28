@@ -174,7 +174,8 @@ function sourceSite(app: unknown): BrowserSite | undefined {
   if (app === 'Gemini') return 'gemini';
 }
 
-export async function planGuidedImport(store: Store, facts: string[]) {
+// `kept` lists the facts their source kept Private (a restored backup); they stay Private.
+export async function planGuidedImport(store: Store, facts: string[], kept: readonly number[] = []) {
   const requestedSlots = new Set(facts.map(exclusiveAnswer).filter(Boolean));
   const existing: { entry: Entry; content: string; site?: BrowserSite }[] = [];
   const known = new Set<number>();
@@ -193,15 +194,16 @@ export async function planGuidedImport(store: Store, facts: string[]) {
     const conflicts = slot ? existing.filter(row => exclusiveAnswer(row.content) === slot) : [];
     const choiceNeeded = !!slot && (conflicts.length > 0 || facts.some((other, ref) =>
       ref !== index && exclusiveAnswer(other) === slot && !equivalentAnswer(content, other)));
-    return [{ index, content, ...classify(store, content), conflicts, choiceNeeded }];
+    const { kind, sensitive } = classify(store, content);
+    return [{ index, content, kind, sensitive: sensitive || kept.includes(index), conflicts, choiceNeeded }];
   });
   const revision = sha256(JSON.stringify(rows));
   return { rows, revision };
 }
 
 export async function applyGuidedImport(store: Store, app: GuidedSource, facts: string[], selected: GuidedSelection[],
-  revision: string, now: number, classifySlot: Classify) {
-  const plan = await planGuidedImport(store, facts);
+  revision: string, now: number, classifySlot: Classify, kept: readonly number[] = []) {
+  const plan = await planGuidedImport(store, facts, kept);
   if (plan.revision !== revision) throw new UserError('review_changed');
   const checked = new Map(selected.map(item => [item.index, item]));
   const rows = plan.rows.filter(row => checked.has(row.index));
