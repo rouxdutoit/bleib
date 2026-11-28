@@ -1,0 +1,17 @@
+Gern! Hier ist eine Übersicht über das, was ich mir gemerkt habe.
+
+### Arbeit
+* Du bist Produktdesignerin.
+* Du arbeitest in einem kleinen Studio in Berlin.
+
+### Reisen
+* Du reist am liebsten mit dem Zug.
+* Du bevorzugst einen Gangplatz.
+
+### Essen
+| Thema | Angabe |
+| --- | --- |
+| Ernährung | vegetarisch |
+| Getränk | Ich trinke morgens grünen Tee. |
+
+Du kannst deine gespeicherten Infos jederzeit in den Einstellungen verwalten.

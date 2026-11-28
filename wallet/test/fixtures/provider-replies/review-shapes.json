@@ -1,0 +1,429 @@
+[
+ {
+  "name": "parse: bullets (first person)",
+  "text": "- I prefer aisle seats.\n- I am vegetarian.\n- I live in Berlin.\n- I work as a product designer.",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I am vegetarian.",
+   "I live in Berlin.",
+   "I work as a product designer."
+  ],
+  "unread": []
+ },
+ {
+  "name": "parse: bullets (third person, typical ChatGPT)",
+  "text": "- Prefers aisle seats\n- Is vegetarian\n- Lives in Berlin\n- Works as a product designer",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I am vegetarian.",
+   "I live in Berlin.",
+   "I work as a product designer."
+  ],
+  "unread": []
+ },
+ {
+  "name": "parse: bullets (you voice)",
+  "text": "- You prefer aisle seats.\n- You are vegetarian.\n- You live in Berlin.\n- You work as a product designer.",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I am vegetarian.",
+   "I live in Berlin.",
+   "I work as a product designer."
+  ],
+  "unread": []
+ },
+ {
+  "name": "parse: bullets (labelled)",
+  "text": "- Name: Sam\n- Location: Berlin\n- Diet: vegetarian\n- Seat: aisle",
+  "language": "en",
+  "facts": [
+   "My name is Sam.",
+   "I live in Berlin.",
+   "I am vegetarian.",
+   "I prefer aisle seats."
+  ],
+  "unread": []
+ },
+ {
+  "name": "parse: numbered",
+  "text": "1. I prefer aisle seats.\n2. I am vegetarian.\n3. I live in Berlin.\n4. I work as a product designer.",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I am vegetarian.",
+   "I live in Berlin.",
+   "I work as a product designer."
+  ],
+  "unread": []
+ },
+ {
+  "name": "parse: JSON array of strings",
+  "text": "```json\n[\n  \"I prefer aisle seats.\",\n  \"I am vegetarian.\",\n  \"I live in Berlin.\",\n  \"I work as a product designer.\"\n]\n```",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I am vegetarian.",
+   "I live in Berlin.",
+   "I work as a product designer."
+  ],
+  "unread": []
+ },
+ {
+  "name": "parse: JSON array of strings (one line, no fence)",
+  "text": "[\"I prefer aisle seats.\", \"I am vegetarian.\", \"I live in Berlin.\"]",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I am vegetarian.",
+   "I live in Berlin."
+  ],
+  "unread": []
+ },
+ {
+  "name": "parse: JSON array of objects",
+  "text": "```json\n[\n  {\"category\": \"travel\", \"memory\": \"I prefer aisle seats.\"},\n  {\"category\": \"food\", \"memory\": \"I am vegetarian.\"},\n  {\"category\": \"places\", \"memory\": \"I live in Berlin.\"}\n]\n```",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I am vegetarian.",
+   "I live in Berlin."
+  ],
+  "unread": []
+ },
+ {
+  "name": "parse: JSON array of {text}",
+  "text": "[{\"text\": \"I prefer aisle seats.\"}, {\"text\": \"I am vegetarian.\"}]",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I am vegetarian."
+  ],
+  "unread": []
+ },
+ {
+  "name": "parse: Markdown table",
+  "text": "| Category | Memory |\n| --- | --- |\n| Travel | I prefer aisle seats. |\n| Food | I am vegetarian. |\n| Places | I live in Berlin. |",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I am vegetarian.",
+   "I live in Berlin."
+  ],
+  "unread": []
+ },
+ {
+  "name": "parse: preamble + closing",
+  "text": "Here’s what I remember about you:\n\n- I prefer aisle seats.\n- I am vegetarian.\n- I live in Berlin.\n\nLet me know if you’d like me to update anything!",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I am vegetarian.",
+   "I live in Berlin."
+  ],
+  "unread": []
+ },
+ {
+  "name": "parse: bold-led bullets (typical Claude)",
+  "text": "**Travel**\n- **Seats:** You prefer aisle seats.\n- **Diet:** You are vegetarian.\n**Work**\n- You work as a product designer.",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I am vegetarian.",
+   "I work as a product designer."
+  ],
+  "unread": []
+ },
+ {
+  "name": "parse: bleib envelope (control)",
+  "text": "```json\n{\"format\":\"bleib-import\",\"version\":1,\"source\":\"chatgpt\",\"language\":\"en\",\"about\":[\"I work as a product designer.\"],\"preferences\":[\"I prefer short answers.\"],\"memories\":[\"I am vegetarian.\"]}\n```",
+  "language": "en",
+  "facts": [
+   "I work as a product designer.",
+   "I prefer short answers.",
+   "I am vegetarian."
+  ],
+  "unread": []
+ },
+ {
+  "name": "parse: groups only (control)",
+  "text": "{\"about\":[\"I work as a product designer.\"],\"preferences\":[],\"memories\":[\"I am vegetarian.\"]}",
+  "language": "en",
+  "facts": [
+   "I work as a product designer.",
+   "I am vegetarian."
+  ],
+  "unread": []
+ },
+ {
+  "name": "parse: groups + extra key",
+  "text": "{\"about\":[\"I work as a product designer.\"],\"preferences\":[],\"memories\":[\"I am vegetarian.\"],\"notes\":\"Nothing else stored.\"}",
+  "language": "en",
+  "facts": [
+   "I work as a product designer.",
+   "I am vegetarian."
+  ],
+  "unread": []
+ },
+ {
+  "name": "parse: envelope, item with category",
+  "text": "{\"about\":[],\"preferences\":[],\"memories\":[{\"text\":\"I am vegetarian.\",\"category\":\"food\"}]}",
+  "language": "en",
+  "facts": [
+   "I am vegetarian."
+  ],
+  "unread": []
+ },
+ {
+  "name": "parse: envelope, one item with a link",
+  "text": "{\"about\":[],\"preferences\":[],\"memories\":[\"I am vegetarian.\",\"I read https://example.com daily.\"]}",
+  "language": "en",
+  "facts": [
+   "I am vegetarian."
+  ],
+  "unread": [
+   "I read https://example.com daily."
+  ]
+ },
+ {
+  "name": "parse: DE bullets",
+  "text": "- Ich bevorzuge einen Gangplatz.\n- Ich esse vegetarisch.\n- Ich wohne in Berlin.\n- Du arbeitest als Produktdesignerin.",
+  "language": "de",
+  "facts": [
+   "Ich bevorzuge einen Gangplatz.",
+   "Ich esse vegetarisch.",
+   "Ich wohne in Berlin.",
+   "Ich arbeite als Produktdesignerin."
+  ],
+  "unread": []
+ },
+ {
+  "name": "tour: bullets",
+  "text": "- I prefer aisle seats.\n- I am vegetarian.\n- I live in Berlin.\n- I work as a product designer.",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I am vegetarian.",
+   "I live in Berlin.",
+   "I work as a product designer."
+  ],
+  "unread": []
+ },
+ {
+  "name": "tour: thirdperson",
+  "text": "- Prefers aisle seats\n- Is vegetarian\n- Lives in Berlin\n- Works as a product designer",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I am vegetarian.",
+   "I live in Berlin.",
+   "I work as a product designer."
+  ],
+  "unread": []
+ },
+ {
+  "name": "tour: numbered",
+  "text": "1. I prefer aisle seats.\n2. I am vegetarian.\n3. I live in Berlin.\n4. I work as a product designer.",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I am vegetarian.",
+   "I live in Berlin.",
+   "I work as a product designer."
+  ],
+  "unread": []
+ },
+ {
+  "name": "tour: jsonstrings",
+  "text": "```json\n[\n  \"I prefer aisle seats.\",\n  \"I am vegetarian.\",\n  \"I live in Berlin.\"\n]\n```",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I am vegetarian.",
+   "I live in Berlin."
+  ],
+  "unread": []
+ },
+ {
+  "name": "tour: jsonobjects",
+  "text": "```json\n[\n  {\"category\": \"travel\", \"memory\": \"I prefer aisle seats.\"},\n  {\"category\": \"food\", \"memory\": \"I am vegetarian.\"}\n]\n```",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I am vegetarian."
+  ],
+  "unread": []
+ },
+ {
+  "name": "tour: table",
+  "text": "| Category | Memory |\n| --- | --- |\n| Travel | I prefer aisle seats. |\n| Food | I am vegetarian. |\n| Places | I live in Berlin. |",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I am vegetarian.",
+   "I live in Berlin."
+  ],
+  "unread": []
+ },
+ {
+  "name": "tour: preamble",
+  "text": "Here’s what I remember about you:\n\n- I prefer aisle seats.\n- I am vegetarian.\n- I live in Berlin.\n\nLet me know if you’d like me to update anything!",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I am vegetarian.",
+   "I live in Berlin."
+  ],
+  "unread": []
+ },
+ {
+  "name": "tour: mixed (P0-1, 2 rows of 5 before)",
+  "text": "- I prefer aisle seats.\n- I eat no meat, I’m vegetarian.\n- You live in Berlin.\n- Works as a product designer.\n- I am allergic to peanuts.",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I eat no meat, I’m vegetarian.",
+   "I live in Berlin.",
+   "I work as a product designer.",
+   "I am allergic to peanuts."
+  ],
+  "unread": []
+ },
+ {
+  "name": "unread: 2 of 5",
+  "text": "- I prefer aisle seats.\n- Sam\n- I read https://news.example.com every morning.\n- Works as a product designer.\n- Berlin",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats.",
+   "I work as a product designer."
+  ],
+  "unread": [
+   "Sam",
+   "I read https://news.example.com every morning.",
+   "Berlin"
+  ]
+ },
+ {
+  "name": "unread: nothing readable",
+  "text": "Sorry, here is a poem instead.\nRoses are red\nViolets are blue",
+  "language": "en",
+  "facts": [],
+  "unread": [
+   "Roses are red",
+   "Violets are blue"
+  ]
+ },
+ {
+  "name": "unread: too long and markup",
+  "text": "- I prefer aisle seats.\n- Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long \n- Likes <b>bold</b> text",
+  "language": "en",
+  "facts": [
+   "I prefer aisle seats."
+  ],
+  "unread": [
+   "Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long Very long",
+   "Likes <b>bold</b> text"
+  ]
+ },
+ {
+  "name": "de: verbs beyond the old list",
+  "text": "- Ich esse vegetarisch.\n- Ich trinke morgens grünen Tee.\n- Ich reise am liebsten mit dem Zug.\n- Ich koche gern italienisch.\n- Ich lebe in Hamburg.\n- Ich fahre jeden Tag Fahrrad.",
+  "language": "de",
+  "facts": [
+   "Ich esse vegetarisch.",
+   "Ich trinke morgens grünen Tee.",
+   "Ich reise am liebsten mit dem Zug.",
+   "Ich koche gern italienisch.",
+   "Ich lebe in Hamburg.",
+   "Ich fahre jeden Tag Fahrrad."
+  ],
+  "unread": []
+ },
+ {
+  "name": "de: du voice",
+  "text": "Hier ist, was ich über dich weiß:\n\n- Du bist Vegetarierin.\n- Du fährst gern Fahrrad.\n- Du kochst oft für deine Familie.\n- Dein Hund heißt Max.\n- Du hast mir erzählt, dass du gern Tee trinkst.\n- Du interessierst dich für Fotografie.\n\nSag Bescheid, wenn ich etwas ändern soll.",
+  "language": "de",
+  "facts": [
+   "Ich bin Vegetarierin.",
+   "Ich fahre gern Fahrrad.",
+   "Ich koche oft für meine Familie.",
+   "Mein Hund heißt Max.",
+   "Ich trinke gern Tee.",
+   "Ich interessiere mich für Fotografie."
+  ],
+  "unread": []
+ },
+ {
+  "name": "de: third person",
+  "text": "- Bevorzugt einen Gangplatz\n- Isst kein Fleisch\n- Wohnt in Berlin\n- Arbeitet als Produktdesignerin\n- Reist gern mit dem Zug\n- Trinkt morgens grünen Tee\n- Interessiert sich für Fotografie\n- Mag dunkle Schokolade",
+  "language": "de",
+  "facts": [
+   "Ich bevorzuge einen Gangplatz.",
+   "Ich esse kein Fleisch.",
+   "Ich wohne in Berlin.",
+   "Ich arbeite als Produktdesignerin.",
+   "Ich reise gern mit dem Zug.",
+   "Ich trinke morgens grünen Tee.",
+   "Ich interessiere mich für Fotografie.",
+   "Ich mag dunkle Schokolade."
+  ],
+  "unread": []
+ },
+ {
+  "name": "de: subject named",
+  "text": "- Der Nutzer bevorzugt kurze Antworten.\n- Sie arbeitet als Ärztin.\n- Ihr Lieblingsessen ist Pizza.",
+  "language": "de",
+  "facts": [
+   "Ich bevorzuge kurze Antworten.",
+   "Ich arbeite als Ärztin.",
+   "Mein Lieblingsessen ist Pizza."
+  ],
+  "unread": []
+ },
+ {
+  "name": "de: labelled",
+  "text": "- Name: Sam\n- Wohnort: Berlin\n- Beruf: Produktdesignerin\n- Ernährung: vegetarisch\n- Alter: 34",
+  "language": "de",
+  "facts": [
+   "Ich heiße Sam.",
+   "Ich wohne in Berlin.",
+   "Ich arbeite als Produktdesignerin.",
+   "Ich esse vegetarisch.",
+   "Ich bin 34 Jahre alt."
+  ],
+  "unread": []
+ },
+ {
+  "name": "de: JSON array",
+  "text": "```json\n[\"Ich esse vegetarisch.\", \"Ich bevorzuge einen Gangplatz.\"]\n```",
+  "language": "de",
+  "facts": [
+   "Ich esse vegetarisch.",
+   "Ich bevorzuge einen Gangplatz."
+  ],
+  "unread": []
+ },
+ {
+  "name": "de: table",
+  "text": "| Kategorie | Erinnerung |\n|---|---|\n| Reisen | Bevorzugt einen Gangplatz |\n| Essen | Isst vegetarisch |",
+  "language": "de",
+  "facts": [
+   "Ich bevorzuge einen Gangplatz.",
+   "Ich esse vegetarisch."
+  ],
+  "unread": []
+ },
+ {
+  "name": "de: nouns are not verbs",
+  "text": "- Sport ist mir wichtig\n- Journalist bei einer Zeitung\n- Arbeit im Homeoffice",
+  "language": "de",
+  "facts": [
+   "Sport ist mir wichtig.",
+   "Journalist bei einer Zeitung.",
+   "Arbeit im Homeoffice."
+  ],
+  "unread": []
+ }
+]
