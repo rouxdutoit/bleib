@@ -293,6 +293,8 @@ async function savedMoment(context, t, capture) {
     const title = t('Saved. It’s yours now.', 'Gespeichert. Jetzt gehört es dir.');
     const statement = t('I like green tea in the morning.', 'Ich trinke morgens gern grünen Tee.');
     const pills = `${tells} .pill-remove`;
+    // The German tell with its tip is taller; the staged conversation starts lower so the tell covers none of it.
+    await page.addStyleTag({ content: '.history{padding-top:184px}' });
     await editor.press('ControlOrMeta+a');
     await editor.press('Backspace');
     await typeLocalized(context, page, editor, statement);
@@ -308,7 +310,7 @@ async function savedMoment(context, t, capture) {
     assert.equal((await editor.innerText()).trim(), '');
     const tell = await controls.wait(tells);
     assert.ok(Math.abs(viewport.width - tell.right - tell.left) < 1 && tell.top <= 12.5, JSON.stringify(tell));
-    assert.ok(tell.bottom < (await page.locator('.user-message').first().boundingBox()).y);
+    for (const message of await page.locator('.user-message').all()) assert.ok(tell.bottom < (await message.boundingBox()).y);
     await controls.hover(tells);
     await capture(page, 3, 'ChatGPT');
   } finally {
