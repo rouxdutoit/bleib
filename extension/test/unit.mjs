@@ -139,6 +139,20 @@ test('Tell bleib shows the memory itself with its category symbol, and food like
   assert.notEqual(memoryLabel('I love anchovies', 'preferences', 'en').text, 'Preferences');
 });
 
+test('the always-ask promise names exactly the kinds the wallet asks about each time (review P1-9)', async () => {
+  const { sensitiveKind, kinds } = await bundle('../../wallet/src/domain');
+  const { english, deutsch } = await bundle('owner-copy');
+  const named = { health: ['health', 'Gesundheit'], finances: ['money', 'Geld'], relationships: ['people', 'Personen'],
+    contact: ['contact', 'Kontakt'], identity: ['identity', 'Identität'], credentials: ['sign-in', 'Anmeldedaten'],
+    location: ['places', 'Orten'], private: ['private', 'privat'] };
+  for (const [index, language] of ['en', 'de'].entries()) {
+    const promise = (language === 'de' ? deutsch : english).alwaysAsk;
+    for (const kind of kinds.filter(kind => named[kind])) {
+      assert.equal(promise.includes(named[kind][index]), sensitiveKind(kind), `${language} ${kind}`);
+    }
+  }
+});
+
 test('unrecognized facts fall back to localized kind labels without exposing the source text', () => {
   for (const [kind, en, de, symbol] of [
     ['health', 'Health', 'Gesundheit', 'favorite'],

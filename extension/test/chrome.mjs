@@ -429,6 +429,10 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await owner.locator('.owner-nav').getByRole('link', { name: i ? 'Einstellungen' : 'Settings', exact: true }).click();
     await owner.getByRole('button', { name: i ? 'KIs und Programme' : 'AIs and Tools', exact: true }).click();
     await owner.getByRole('button', { name: i ? 'ChatGPT · Zugriff erlauben' : 'ChatGPT · Allow Access', exact: true }).waitFor();
+    // The privacy promise names the kinds that ask each time, and a home city is an everyday detail (review P1-9).
+    const promise = await owner.locator('.group-footer').filter({ hasText: i ? 'fragt bleib jedes Mal' : 'always asks before sharing' }).innerText();
+    assert.match(promise, i ? /Gesundheit, Geld, anderen Personen, Kontakt, Identität, Anmeldedaten/u : /health, money, people, contact, identity, sign-in/u);
+    assert.doesNotMatch(promise, i ? /Orte/u : /places|location/u);
     await ownerPictures(owner, prefix, 'site-settings');
     await appCommand(owner, locale, id, prefix);
     const sitePanel = await browser.context.newPage();
