@@ -4,7 +4,8 @@ import { cardPills, pillRemove } from './bleib-card';
 import { selectionList, splitView } from './split-view';
 import { actions, button, element, iconButton, link, quietButton } from './elements';
 import { complete, completeButton } from './button-state';
-import { confirmEditedMemory, requestDialogClose, showAlert, showChatSheet, showDialog } from './dialog';
+import { confirmEditedMemory, requestDialogClose, restageSheet, showAlert, showChatSheet, showDialog } from './dialog';
+import { importGroupLabel, revealCount, revealLine, revealTitle, switchOffMemory } from '../import-reveal-copy';
 import { askButton, chatAsk, composerUse } from './chat-ask';
 import { chatComposer } from './chat-composer';
 import { filePicker } from './file-picker';
@@ -204,6 +205,34 @@ function sheetStates() {
     }, cancel);
     shell.addEventListener('cancel', () => { outcome.textContent = text('Cancelled.', 'Abgebrochen.'); });
   });
+  // A sheet's next step (restageSheet), as an import ends in its reveal: the title, the count with its quiet Undo Import,
+  // the list, the closing line and the footer change in place, the primary takes focus, and Undo steps back exactly.
+  const nextStep = button(text('Show Next Step', 'Nächsten Schritt zeigen'), () => {
+    const words = german ? 'de' : 'en';
+    showDialog(content, text('From ChatGPT', 'Von ChatGPT'), dialog => {
+      const save = button(text('Save to bleib', 'In bleib speichern'), () => {
+        const rows = listRows();
+        rows.classList.add('text-rows');
+        for (const [line, pill, symbol] of [[text('I am vegetarian.', 'Ich esse vegetarisch.'), text('Food', 'Essen'), 'restaurant'],
+          [text('I prefer window seats.', 'Ich sitze am liebsten am Fenster.'), text('Travel', 'Reisen'), 'flight']] as const) {
+          const item = element('li');
+          item.append(rowContent(element('div', '', 'import-review-row import-reveal-row'), null, element('span', line, 'cell-copy'), actions(symbolPill(pill, symbol))));
+          rows.append(item);
+        }
+        const notNow = button(text('Not Now', 'Nicht jetzt'), () => dialog.close());
+        notNow.classList.add('plain');
+        const primary = button(switchOffMemory(words, 'ChatGPT'), () => { outcome.textContent = text('Opened Memory settings.', 'Memory-Einstellungen geöffnet.'); dialog.close(); }, true);
+        let back = () => {};
+        const undo = quietButton(text('Undo Import', 'Import rückgängig machen'), () => { dialog.classList.remove('import-reveal'); back(); save.focus(); });
+        back = restageSheet(dialog, { title: revealTitle(words, 'ChatGPT'), description: revealCount(words, 2, 0), accessory: undo,
+          body: [rowList(importGroupLabel(words, 'memories'), rows)], note: revealLine(words, 'ChatGPT'), footer: [notNow, primary] });
+        dialog.classList.add('import-reveal');
+        primary.focus();
+      }, true);
+      return { subtitle: text('Keep what’s right.', 'Behalte, was stimmt.'),
+        body: [element('p', text('2 found · 2 kept', '2 gefunden · 2 behalten'), 'secondary')], primary: save };
+    }, cancel);
+  });
   // NSAlert for a destructive decision: the mark, the question, the object and its consequence; Cancel holds focus.
   const destructive = button(text('Show Alert', 'Warnung anzeigen'), () => {
     const shell = showAlert(content, text('Delete this memory?', 'Diese Erinnerung löschen?'), dialog => {
@@ -271,7 +300,7 @@ function sheetStates() {
   // The one success primitive is the window's tell: the founder's line in the bleib card (decisions 4 and 6).
   const success = notification(...successTell(text('That’s it. Your bleib is yours, and only yours.', 'Das war’s. Dein bleib gehört dir, nur dir.')));
   success.classList.add('gallery-success');
-  return [actions(sheet, destructive, keepUnlocked, chat, dirty, eraseAll), outcome,
+  return [actions(sheet, destructive, keepUnlocked, chat, dirty, eraseAll, nextStep), outcome,
     spec(element('p', text('Open a sheet or alert to measure it.', 'Öffne einen Dialog, um ihn zu messen.'), 'secondary'),
       measure(open('.owner dialog[open]:not(.alert-panel, .chat-sheet)'), '--sheet-width', 'width', text('Sheet', 'Dialog')),
       measure(open('.owner dialog.alert-panel[open]'), '--alert-compact-width', 'width', text('Alert', 'Warnung')),

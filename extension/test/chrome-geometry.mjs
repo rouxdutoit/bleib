@@ -12,6 +12,7 @@ import { fixture, fixturePaths } from './fixtures.mjs';
 import { geometryIssues } from './geometry.mjs';
 import { selectedGlyphIssues, sidebarIssues } from './owner-design-check.mjs';
 import { titleCaseIssues } from './title-case.mjs';
+import { revealIssues, revealWords } from './import-reveal.mjs';
 import { chatMoments } from './chrome-chat-moments.mjs';
 import { skipFirstImport } from './first-import.mjs';
 
@@ -117,13 +118,14 @@ async function setupStep(page, name, color, loaded = false) {
   if (issues.length) (found[`${color} ${name}`] ??= []).push(...issues);
 }
 
-// An import that conflicts with a saved memory shows the comparison as plain lines under its row (P1-15).
+// An import that conflicts with a saved memory shows the comparison as plain lines under its row (P1-15). Saving the
+// rest shows the reveal (founder, 28 Nov), measured as a surface of its own.
 async function importConflict(page, color) {
   await page.locator('.owner-toolbar').getByRole('button', { name: 'Import', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Import a Data Export', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Import a Data Export' });
   const file = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
-    about: [], preferences: ['I prefer long answers.'], memories: ['I prefer window seats.'] });
+    about: ['I grew up in Porto.'], preferences: ['I prefer long answers.'], memories: ['I prefer window seats.'] });
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), sheet.getByRole('button', { name: 'Downloaded File', exact: true }).click()]);
   await chooser.setFiles({ name: 'bleib-import.json', mimeType: 'application/json', buffer: Buffer.from(file) });
   await sheet.getByRole('button', { name: 'Import Memories', exact: true }).click();
@@ -133,8 +135,19 @@ async function importConflict(page, color) {
   const nested = await sheet.locator('.import-review-extra').evaluateAll(nodes => nodes.flatMap(node =>
     [...node.querySelectorAll('ul, li, .card, section')].map(child => child.tagName + '.' + child.className)));
   if (nested.length) (found[`${color} import-conflict`] ??= []).push('the conflict nests ' + nested.join(', '));
-  await page.keyboard.press('Escape');
-  await sheet.waitFor({ state: 'detached' });
+  await conflict.uncheck();
+  await sheet.getByRole('button', { name: /^Save \d+ Memor(?:y|ies)$/u }).click();
+  const words = revealWords('en-US', 'ChatGPT');
+  const reveal = page.getByRole('dialog', { name: words.title, exact: true });
+  await reveal.locator('.sheet-note').waitFor();
+  await measure(page, 'import-reveal', color);
+  const issues = await page.evaluate(revealIssues);
+  const shown = await reveal.evaluate(node => [node.querySelector('.sheet-description-row > p')?.textContent,
+    [...node.querySelectorAll('.sheet-actions > *')].map(control => control.textContent.trim())]);
+  if (JSON.stringify(shown) !== JSON.stringify(['1 memory, 1 preference', [words.notNow, words.primary]])) issues.push('the reveal reads ' + JSON.stringify(shown));
+  if (issues.length) (found[`${color} import-reveal`] ??= []).push(...issues);
+  await reveal.getByRole('button', { name: words.notNow, exact: true }).click();
+  await reveal.waitFor({ state: 'detached' });
 }
 
 // Protect your bleib: the kit, then Time Machine's folder step (the chosen folder in the row, one action), then the moment.

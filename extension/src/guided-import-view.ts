@@ -10,11 +10,17 @@ import { actions, element, quietButton } from './ui/elements';
 import { listRows, notification, rowContent, rowList } from './ui/layout';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { alert, field, input, symbolPill } from './ui/forms';
+import { importGroupLabel, importGroupOrder } from './import-reveal-copy';
+import type { RevealItem } from './import-reveal';
 
 type ReviewRow = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[]; conflictSites: (string | null)[] };
 type Plan = { revision: string; rows: ReviewRow[] };
 type Saved = ImportSummary & { canUndo: boolean };
-type Options = { compact?: boolean; groups?: ImportGroup[]; saveLabel?: string; private?: number[]; primary?: (control: HTMLButtonElement) => void; saved(summary: Saved, contents: string[]): void; undone?: () => void;
+// What an import from an AI brought in, for the reveal: each kept item as the review grouped it, and the import's undo,
+// which reports into the reveal and steps the sheet back (`back`) before the review returns.
+type Finished = { items: RevealItem[]; undo?: (report: HTMLElement, back: () => void) => Promise<void> };
+type Options = { compact?: boolean; groups?: ImportGroup[]; saveLabel?: string; private?: number[]; primary?: (control: HTMLButtonElement) => void;
+  saved(summary: Saved, contents: string[], finished: Finished): void; undone?: () => void;
   // Lines of the answer bleib couldn't read: counted, and listed unticked behind Show Lines so the person can fix and add them.
   unread?: string[];
   // With nothing ticked the trailing button reads Done and finishes the step instead of sitting disabled.
@@ -36,6 +42,14 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     ? t('Save 1 Memory', '1 Erinnerung speichern') : t(`Save ${count} Memories`, `${count} Erinnerungen speichern`));
   const unread = unreadLines(view, options.unread ?? [], facts.length, () => choose());
   let saving = { facts, selection: [] as GuidedSelection[] };
+  // Where each row sits in the review (its group, category and Private), so the reveal lists it the same way.
+  const placed = new Map<number, Omit<RevealItem, 'content'>>();
+  const place = (row: ReviewRow) => {
+    const category = memoryCategory({ title: row.content, kind: row.kind });
+    const group: ImportGroup = category === 'food' || category === 'travel' ? 'memories' : options.groups?.[row.index] ?? 'memories';
+    placed.set(row.index, { group, category, sensitive: row.sensitive });
+    return { group, category };
+  };
   const summary = doneAction(view, saveText(0), view.copy.saved, async () => {
     const extra = unread.added();
     if (!selection.size && !extra.length) { options.skipped?.(); return { state: 'cancelled' }; }
@@ -47,6 +61,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
       const plan = await ownerCall({ action: 'guided-import-preview', facts: joined, private: options.private });
       if (!view.report(plan, output)) return { state: 'cancelled' };
       const planned = new Set((plan.value as Plan).rows.map(row => row.index));
+      for (const row of (plan.value as Plan).rows) if (row.index >= facts.length) place(row);
       saving = { facts: joined, selection: [...saving.selection, ...extra.map((_, index) => ({ index: facts.length + index }))]
         .filter(item => planned.has(item.index)) };
       current = (plan.value as Plan).revision;
@@ -63,10 +78,19 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     list.replaceChildren();
     const value = result.value as Saved;
     const count = value.kept;
-    const left = rows.length - count;
-    const text = provider === 'bleib' ? t(`Saved ${count} ${count === 1 ? 'memory' : 'memories'}.`, `${count} ${count === 1 ? 'Erinnerung' : 'Erinnerungen'} gespeichert.`) :
-      view.copy.importWelcome(count, provider);
     const contents = saving.selection.map(item => saving.facts[item.index]!);
+    if (provider !== 'bleib') {
+      // An import from an AI ends in the reveal, which the sheet shows; the undo is handed to it.
+      const items = [...saving.selection].sort((a, b) => a.index - b.index).map(item => ({ content: saving.facts[item.index]!, ...placed.get(item.index)! }));
+      options.saved(value, contents, { items, undo: !value.canUndo ? undefined : async (report, back) => {
+        if (!view.report(await ownerCall({ action: 'undo-import', id: value.id }), report)) return;
+        back();
+        options.undone?.();
+        await showGuidedReview(view, root, provider, facts, options);
+      } });
+      return;
+    }
+    const text = t(`Saved ${count} ${count === 1 ? 'memory' : 'memories'}.`, `${count} ${count === 1 ? 'Erinnerung' : 'Erinnerungen'} gespeichert.`);
     const details = [];
     if (value.canUndo) {
       const imported = symbolPill(t(count === 1 ? '1 memory' : `${count} memories`, count === 1 ? '1 Erinnerung' : `${count} Erinnerungen`));
@@ -77,17 +101,12 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
       });
       details.push(cardPills(imported));
     }
-    if (provider !== 'bleib') {
-      const detail = t(`From ${provider} to your bleib${left ? ` · ${left} left out` : ''}`,
-        `Von ${provider} in dein bleib${left ? ` · ${left} ausgelassen` : ''}`);
-      details.push(element('p', detail, 'secondary'));
-    }
     saved.append(notification(text, ...details));
-    options.saved(value, contents);
+    options.saved(value, contents, { items: [] });
   });
   if (!rows.length && !unread.count) {
     root.append(element('p', t('These memories are already in your bleib.', 'Diese Erinnerungen sind schon in deinem bleib.')));
-    options.saved({ id: '', found: facts.length, kept: 0, sensitive: 0, merged: facts.length, canUndo: false }, []);
+    options.saved({ id: '', found: facts.length, kept: 0, sensitive: 0, merged: facts.length, canUndo: false }, [], { items: [] });
     return;
   }
   const saveLabel = summary.querySelector('.action-label');
@@ -102,26 +121,20 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   }
   const groups = new Map<ImportGroup, HTMLElement>();
   const sections = new Map<ImportGroup, HTMLElement>();
-  const labels = {
-    about: t('About you', 'Über dich'),
-    preferences: t('How AIs should answer', 'Wie KIs antworten sollen'),
-    memories: t('Memories', 'Erinnerungen'),
-  };
   for (const row of rows) {
     const check = input('', 'checkbox');
     // Everything comes over, as Safari's import does; sensitive kinds are kept Private, never dropped (journey A P0-3).
     // Only a real conflict between two answers waits for the person's choice.
     check.checked = !row.choiceNeeded;
     if (check.checked) selection.set(row.index, { index: row.index });
+    const { group, category } = place(row);
     if (options.compact && !row.choiceNeeded) continue;
-    const category = memoryCategory({ title: row.content, kind: row.kind });
-    const group = category === 'food' || category === 'travel' ? 'memories' : options.groups?.[row.index] ?? 'memories';
     let groupRows = groups.get(group);
     if (!groupRows) {
       groupRows = listRows();
       groupRows.classList.add('text-rows');
       groups.set(group, groupRows);
-      sections.set(group, rowList(labels[group], groupRows));
+      sections.set(group, rowList(importGroupLabel(view.language, group), groupRows));
     }
     const item = element('li');
     const keep = element('div', '', 'cell-copy');
@@ -154,7 +167,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     if (extra.childElementCount) item.append(extra);
     groupRows.append(item);
   }
-  for (const group of ['about', 'preferences', 'memories'] as const) {
+  for (const group of importGroupOrder) {
     const section = sections.get(group);
     if (section) list.append(section);
   }

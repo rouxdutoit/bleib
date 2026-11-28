@@ -32,9 +32,10 @@ export function button(title: string, action: (event: MouseEvent) => void | Prom
   return control;
 }
 
-// Return on a sheet presses its default button (HIG Buttons). A script click is untrusted and ignored, so the
-// sheet's own trusted keydown runs the button's action directly; it returns false for a button bleib didn't make.
-export function pressButton(control: HTMLButtonElement, event: KeyboardEvent) {
+// Return on a sheet presses its default button (HIG Buttons), and Escape can answer a sheet as its dismissal does. A
+// script click is untrusted and ignored, so the sheet's own trusted key or cancel event runs the button's action
+// directly; it returns false for a button bleib didn't make.
+export function pressButton(control: HTMLButtonElement, event: Event) {
   const run = presses.get(control);
   if (!run || !event.isTrusted) return false;
   void run(new MouseEvent('click'));

@@ -154,8 +154,13 @@ async function a2(session) {
     assert.doesNotMatch(await sheet.locator('.import-review-row').filter({ hasText: fact }).innerText(), /Private/u, `B P0-4: "${fact}" is an everyday fact`);
   }
   await sheet.getByText(`${facts.length} found · ${facts.length} kept`, { exact: true }).waitFor();
-  // Journey A target: one step saves and goes on to switching ChatGPT's Memory off.
-  await byName(owner, 'Save and Switch Off Memory in ChatGPT').click();
+  // Saving shows the reveal (founder, 28 Nov), which waits for the person; its one primary switches ChatGPT's Memory off.
+  await byName(owner, 'Save to bleib').click();
+  const reveal = owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
+  await reveal.getByText('5 memories, 1 preference', { exact: true }).waitFor();
+  await delay(3000);
+  assert.equal(await reveal.isVisible(), true, 'A: the reveal stays until the person chooses');
+  await byName(reveal, 'Switch Off ChatGPT’s Memory').click();
   const memory = ai.getByRole('switch').last();
   await memory.waitFor();
   await memory.click();

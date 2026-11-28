@@ -126,6 +126,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--paste-field-line` | `1.25rem` |
 | `--paste-field-height` | `calc(6 * var(--paste-field-line) + 2 * var(--space-2))` |
 | `--symbol-size` | `1em`, `var(--tip-glyph)`, `var(--setup-mark)` |
+| `--one-line` | `1lh` |
 | `--disclosure-open-angle` | `135deg` |
 | `--disclosure-angle` | `45deg` |
 | `--reading-length` | `67ch` |

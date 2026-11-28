@@ -24,8 +24,6 @@ export const english = {
   empty: 'Your memories will appear here.', private: 'Private', entry: 'Memory', onlyYou: 'Only you can see this', edit: 'Edit', save: 'Save',
   saved: 'Saved', savedYours: 'Saved. It’s yours now.', gone: 'Gone from your bleib.',
   backedUp: 'Backed up. Lose the laptop, keep the memories.',
-  importWelcome: (count: number, name: string) => count === 1 ? `Welcome home, 1 memory. It’s with you now, not ${name}.`
-    : `Welcome home, ${count} memories. They’re with you now, not ${name}.`,
   title: 'Title', kind: 'Category', delete: 'Delete', deleted: 'Deleted', undo: 'Undo', restored: 'Restored',
   close: 'Close', navigation: 'Main navigation',
   deleteAll: 'Delete everything in your bleib?', deleteExplain: 'This removes your memories, receipts, rules and connections from this device. Copies you shared or backed up still exist.',
@@ -112,8 +110,6 @@ export const deutsch: typeof english = {
   empty: 'Hier erscheinen deine Erinnerungen.', private: 'Privat', entry: 'Erinnerung', onlyYou: 'Nur für dich', edit: 'Bearbeiten', save: 'Speichern',
   saved: 'Gespeichert', savedYours: 'Gespeichert. Jetzt gehört es dir.', gone: 'Nicht mehr in deinem bleib.',
   backedUp: 'Gesichert. Laptop weg, Erinnerungen noch da.',
-  importWelcome: (count, name) => count === 1 ? `Willkommen daheim, 1 Erinnerung. Sie ist jetzt bei dir, nicht bei ${name}.`
-    : `Willkommen daheim, ${count} Erinnerungen. Sie sind jetzt bei dir, nicht bei ${name}.`,
   title: 'Titel', kind: 'Kategorie', delete: 'Löschen', deleted: 'Gelöscht', undo: 'Rückgängig', restored: 'Wiederhergestellt',
   close: 'Schließen', navigation: 'Hauptnavigation',
   deleteAll: 'Alles in deinem bleib löschen?', deleteExplain: 'Das löscht deine Erinnerungen, Belege, Regeln und Verbindungen auf diesem Gerät. Geteilte und gesicherte Kopien bleiben erhalten.',

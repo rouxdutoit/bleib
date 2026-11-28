@@ -36,6 +36,44 @@ export function describeDialog(shell: HTMLDialogElement, text: string) {
   description.hidden = !text;
 }
 
+type SheetStep = { title: string; description: string; accessory?: HTMLElement; body: HTMLElement[]; note: string; footer: HTMLElement[] };
+
+// A sheet that goes on to its next step keeps its frame and changes what it says, as Setup Assistant's pages do: the
+// title, the description (with one quiet control trailing it, if any), the scrolling body, a closing line that stays
+// above the footer, and the footer. It returns the way back to the step before, exactly as it was.
+export function restageSheet(shell: HTMLDialogElement, step: SheetStep) {
+  const card = shell.querySelector<HTMLElement>(':scope > .card');
+  const header = card?.querySelector<HTMLElement>(':scope > .sheet-header');
+  const heading = header?.querySelector<HTMLElement>('.sheet-title');
+  const body = card?.querySelector<HTMLElement>(':scope > .sheet-body');
+  const footer = card?.querySelector<HTMLElement>(':scope > .sheet-actions');
+  if (!card || !header || !heading || !body || !footer) return () => {};
+  const before = { title: heading.textContent ?? '', header: [...header.childNodes], body: [...body.childNodes],
+    footer: [...footer.childNodes], described: shell.getAttribute('aria-describedby') };
+  const description = element('p', step.description, 'secondary');
+  description.id = `description-${heading.id}`;
+  const row = element('div', '', 'sheet-description-row');
+  row.append(description, ...(step.accessory ? [step.accessory] : []));
+  heading.textContent = step.title;
+  header.replaceChildren(heading, row);
+  shell.setAttribute('aria-describedby', description.id);
+  body.replaceChildren(...step.body);
+  body.scrollTop = 0;
+  const note = element('p', step.note, 'sheet-note');
+  note.dir = 'auto';
+  footer.before(note);
+  footer.replaceChildren(...step.footer);
+  return () => {
+    heading.textContent = before.title;
+    header.replaceChildren(...before.header);
+    if (before.described) shell.setAttribute('aria-describedby', before.described);
+    else shell.removeAttribute('aria-describedby');
+    body.replaceChildren(...before.body);
+    note.remove();
+    footer.replaceChildren(...before.footer);
+  };
+}
+
 const tabbable = 'button, [href], input, select, textarea, summary, [tabindex]';
 
 // The controls Tab visits inside a sheet, in order; a radio group is one stop, at its checked choice.

@@ -1902,3 +1902,30 @@ test('the store builds never mention a desktop app or Touch ID', async () => {
     }
   }
 });
+
+// The reveal after an import (founder, 28 Nov): its count says singular and plural correctly in both languages and
+// leaves out a part that is zero; its title, line and primary name the AI, with the right possessive.
+test('the import reveal counts what came in and names the AI in English and German', async () => {
+  const { possessive, revealCount, revealLine, revealTitle, switchOffMemory } = await ts('import-reveal-copy');
+  assert.equal(revealCount('en', 47, 12), '47 memories, 12 preferences');
+  assert.equal(revealCount('en', 1, 1), '1 memory, 1 preference');
+  assert.equal(revealCount('en', 2, 0), '2 memories');
+  assert.equal(revealCount('en', 0, 1), '1 preference');
+  assert.equal(revealCount('en', 0, 3), '3 preferences');
+  assert.equal(revealCount('en', 1200, 0), '1,200 memories');
+  assert.equal(revealCount('de', 47, 12), '47 Erinnerungen, 12 Vorlieben');
+  assert.equal(revealCount('de', 1, 1), '1 Erinnerung, 1 Vorliebe');
+  assert.equal(revealCount('de', 0, 2), '2 Vorlieben');
+  assert.equal(revealCount('de', 1, 0), '1 Erinnerung');
+  assert.equal(revealCount('de', 1200, 0), '1.200 Erinnerungen');
+  assert.equal(revealCount('en', 0, 0), '');
+  assert.equal(revealTitle('en', 'ChatGPT'), 'This is what ChatGPT kept about you.');
+  assert.equal(revealTitle('de', 'Gemini'), 'Das hat Gemini über dich gespeichert.');
+  assert.equal(revealLine('en', 'Claude'), 'Now you see what Claude owns of yours. Now you own it all.');
+  assert.equal(revealLine('de', 'ChatGPT'), 'Jetzt siehst du, was ChatGPT von dir hat. Jetzt gehört alles dir.');
+  assert.deepEqual(['ChatGPT', 'Claude', 'Gemini'].map(name => switchOffMemory('en', name)),
+    ['Switch Off ChatGPT’s Memory', 'Switch Off Claude’s Memory', 'Switch Off Gemini’s Memory']);
+  assert.equal(switchOffMemory('de', 'Claude'), 'Gedächtnis von Claude ausschalten');
+  assert.equal(possessive('Copilot Labs'), 'Copilot Labs’');
+  for (const text of [revealTitle('en', 'ChatGPT'), revealLine('de', 'Claude'), switchOffMemory('en', 'Gemini')]) assert.doesNotMatch(text, /!/u);
+});
