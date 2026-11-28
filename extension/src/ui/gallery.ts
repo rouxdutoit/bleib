@@ -10,7 +10,8 @@ import { chatComposer } from './chat-composer';
 import { filePicker } from './file-picker';
 import { alert, editablePill, field, inlineProgress, input, password, progress, radioGroup, searchField, categoryPill, select, switchField, symbolPill } from './forms';
 import { ownerSymbol } from './owner-symbols';
-import { closeGlyph, materialSymbol, plusGlyph } from './icons';
+import { closeGlyph, mark, materialSymbol, plusGlyph } from './icons';
+import { makeToolbar } from '../ask-toolbar';
 import { brandLockup } from './brand';
 import { chatPanel, detailHeading, emptyState, formGroup, groupFooter, listRows, lockedValue, navigationRow, nudgeRow, ownerIcon, ownerToolbar, panel, placeholderRow, rowContent, rowList,
   showMoment, status, successMoment, textPair, windowLayout } from './layout';
@@ -288,7 +289,11 @@ function displayStates() {
   const example = symbolPill(text('Aisle seat', 'Gangplatz'), 'flight');
   pillRemove(example, text('Leave out Aisle seat', 'Gangplatz weglassen'), () => { ask.row.hidden = true; });
   ask.info.append(cardPills(example));
+  // L4: the ask's … menu, text-led: this site, then each category among its details.
+  ask.addAction(menuButton('', [{ label: text('Not on This Site', 'Nicht auf dieser Website'), run() {} },
+    { label: text('Don’t Suggest Travel', 'Reisen nicht vorschlagen'), run() {} }], text('More Options', 'Weitere Optionen'), 'more').root);
   ask.addAction(askButton(text('Add', 'Hinzufügen'), () => { ask.row.hidden = true; }, true));
+  makeToolbar(ask.row);
   const receipt = receiptPopover({
     button: text('View Receipt', 'Beleg ansehen'), title: text('Added for ChatGPT', 'Für ChatGPT hinzugefügt'),
     loading: text('Opening receipt…', 'Beleg wird geöffnet …'),
@@ -328,6 +333,13 @@ function displayStates() {
   const learned = chatPanel(text('Make it a working rule?', 'Als Arbeitsregel merken?'),
     cardPills(editablePill(text('Use plain words.', 'Schreib verständlich.'), text('Suggested rule', 'Vorgeschlagene Regel'), 180)));
   const use = composerUse(text('Use from bleib', 'Aus bleib einfügen'), 'Alt+Shift+U', () => {});
+  // L3: paused on this site, the same key turns grey and opens a menu that resumes.
+  const paused = menuButton('', [{ label: text('Resume on This Site', 'Auf dieser Website fortsetzen'), run() {} },
+    { label: text('Use from bleib', 'Aus bleib einfügen'), run() {} }, 'separator', { label: text('Open bleib', 'bleib öffnen'), run() {} }],
+  text('bleib is paused on this site', 'bleib ist auf dieser Website pausiert'), 'plain');
+  paused.trigger.classList.remove('plain');
+  paused.trigger.classList.add('composer-use', 'composer-status');
+  paused.trigger.replaceChildren(mark());
   // The before-you-send row: a warning symbol, Replace and ×, with the rarer answers in the 24 px … menu.
   const guard = chatAsk(text('Possible API key', 'Möglicher API-Schlüssel'), text('Not Now', 'Nicht jetzt'),
     () => { guard.row.hidden = true; }, true, materialSymbol('warning'));
@@ -345,7 +357,7 @@ function displayStates() {
     spec(ask.row, measure(() => ask.row, '--chat-ask-height', 'height', height),
       measure(() => ask.row.querySelector('.chat-ask-button'), '--chat-ask-button-height', 'height', text('Button', 'Taste')),
       measure(() => ask.row.querySelector('.notice-x'), '--notice-x', 'width', '×')),
-    guard.row, spec(use, measure(() => use, '--composer-send-size', 'width', width)), receipt, pair,
+    guard.row, spec(use, measure(() => use, '--composer-send-size', 'width', width)), paused.root, receipt, pair,
     spec(empty, measure(() => empty, '--space-4', 'gap', text('Gap', 'Abstand'))),
     inlineProgress(text('Importing…', 'Wird importiert …')), progress(text('Battery', 'Batterie'), 0.65),
   ];
