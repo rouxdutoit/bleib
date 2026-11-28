@@ -151,3 +151,26 @@ describe('nothing under any key is dropped silently', () => {
     expect(facts.length + unread.length).toBeGreaterThanOrEqual(6);
   });
 });
+
+describe('text around a JSON block is read too', () => {
+  it('keeps a bullet after the closing fence and counts a broken line as unread', () => {
+    const fence = '\x60\x60\x60';
+    const reply = [
+      "Here's everything I remember about you:",
+      `${fence}json`,
+      JSON.stringify({ profile: ['You live in Berlin.', 'You work as a product designer.'],
+        preferences: ['You prefer short answers.', 'You like British spelling.', 'You are vegetarian.'],
+        notes: ['These are all the memories I have stored.'] }),
+      fence,
+      '- Likes: {broken "line',
+      '- Travels to Lisbon every spring.',
+    ].join('\n');
+    const { facts, unread } = parseProviderReply(reply);
+    const text = facts.map(fact => fact.content).join(' | ');
+    for (const expected of ['Berlin', 'product designer', 'short answers', 'British spelling', 'vegetarian', 'Lisbon']) {
+      expect(text).toContain(expected);
+    }
+    expect(unread.join(' | ')).toContain('broken');
+    expect(unread.join(' | ')).toContain('These are all the memories');
+  });
+});

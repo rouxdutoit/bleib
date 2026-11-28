@@ -34,7 +34,9 @@ export function importPrompt(site: ReplySite, language: ImportLanguage) {
 /** One fact as bleib stores it, or nothing when it is too short, too long, or carries markup, a link or control text. */
 export function importFact(text: string) {
   const content = text.trim().replace(/[ \t]+/gu, ' ');
-  return content.length >= 2 && content.length <= factLength && !unsafeImportText.test(content) ? content : undefined;
+  // Leftover JSON (braces, brackets, an unmatched quote) means the line wasn't read cleanly, so it goes back as unread.
+  const leftover = /[{}[\]]/u.test(content) || (content.match(/"/gu)?.length ?? 0) % 2 === 1;
+  return content.length >= 2 && content.length <= factLength && !unsafeImportText.test(content) && !leftover ? content : undefined;
 }
 
 function bounded(text: string) {
@@ -525,6 +527,14 @@ function jsonBlocks(text: string) {
   return start >= 0 && end > start ? [text.slice(start, end + 1).trim()] : [];
 }
 
+function withoutJson(text: string) {
+  const fence = /^[ \t]*`{3,}[^\n`]*\r?\n[\s\S]*?^[ \t]*`{3,}[ \t]*$/gmu;
+  if (fence.test(text)) return text.replace(fence, '\n');
+  const start = text.search(/^[ \t]*[[{]\s*["{[\]}]/mu);
+  const end = Math.max(text.lastIndexOf('}'), text.lastIndexOf(']'));
+  return start >= 0 && end > start ? `${text.slice(0, start)}\n${text.slice(end + 1)}` : '';
+}
+
 function readJson(blocks: string[], out: Collector) {
   for (const block of blocks) {
     let parsed: unknown;
@@ -544,6 +554,11 @@ export function parseProviderReply(text: string, language: ImportLanguage = 'en'
   const out = new Collector(answerLanguage(text, language));
   const blocks = jsonBlocks(text);
   if (!blocks.length || !readJson(blocks, out)) readText(text, out);
+  else {
+    // Text around a JSON block (a list after the closing fence, a bullet before it) is read too, so nothing is lost.
+    const rest = withoutJson(text);
+    if (rest.trim()) readText(rest, out);
+  }
   return { facts: out.facts, unread: out.unread };
 }
 
