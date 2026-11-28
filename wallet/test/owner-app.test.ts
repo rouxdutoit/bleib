@@ -52,13 +52,17 @@ async function approvalFor(credential: string, request = ask) {
   return pending.grant_request_id;
 }
 
-it('gives a readable export only after fresh proof, with each memory text, category, private flag and source', async () => {
+it('gives a readable export only after fresh proof, with each memory and every receipt as Activity shows it', async () => {
   const live = await entries();
+  const tool = await connect('Readable AI', 'provider:Example');
+  await owner({ action: 'approve', id: await approvalFor(tool), choice: 'once' });
+  await daemon.wallet.ask(tool, ask);
+  const [receipt] = await owner({ action: 'receipts' }) as Receipt[];
   await owner({ action: 'mark-private', kinds: ['health'] });
-  await expect(daemon.wallet.readableMemories(daemon.wallet.fresh(undefined))).rejects.toThrow('passphrase');
-  await expect(daemon.wallet.readableMemories(daemon.wallet.fresh('synthetic wrong passphrase'))).rejects.toThrow('could not unlock');
+  await expect(daemon.wallet.readableExport(daemon.wallet.fresh(undefined))).rejects.toThrow('passphrase');
+  await expect(daemon.wallet.readableExport(daemon.wallet.fresh('synthetic wrong passphrase'))).rejects.toThrow('could not unlock');
   now += 1001;
-  const readable = await daemon.wallet.readableMemories(daemon.wallet.fresh(passphrase));
+  const { memories: readable, receipts } = await daemon.wallet.readableExport(daemon.wallet.fresh(passphrase));
   expect(readable).toHaveLength(live.length);
   for (const memory of readable) {
     const entry = live.find(item => item.id === memory.id)!;
@@ -69,6 +73,9 @@ it('gives a readable export only after fresh proof, with each memory text, categ
     expect(memory.source.origin).toBe('import');
     expect(memory.source.app).toBe('openclaw');
   }
+  // Promise audit X09: "Export everything saves your memories and receipts as a readable file."
+  expect(receipts).toEqual([receipt]);
+  expect(receipts[0]).toMatchObject({ agent: 'Readable AI', purpose: expect.any(String), content: expect.any(String) });
 });
 
 it('hides owner data until this tab unlocks and expires its session independently of the desktop', async () => {

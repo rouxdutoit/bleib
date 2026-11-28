@@ -2285,9 +2285,17 @@ export class WalletCore {
     }, authorize);
   }
 
-  // The readable export (L1): each live memory as the person wrote it, with its category, private flag and source.
-  readableMemories(authorize: OwnerGuard) {
-    return this.owner(async store => Promise.all([...store.entries.values()].filter(entry => !entry.supersededBy).map(async entry => {
+  // The readable export (L1): each live memory as the person wrote it, with its category, private flag and source,
+  // and every receipt as Activity shows it, newest first, with its sent state (promise audit X09).
+  readableExport(authorize: OwnerGuard) {
+    return this.owner(async store => ({
+      memories: await this.readableMemories(store),
+      receipts: [...store.receipts.values()].reverse().map(receipt => this.activityReceipt(receipt, store)),
+    }), authorize);
+  }
+
+  private readableMemories(store: Store) {
+    return Promise.all([...store.entries.values()].filter(entry => !entry.supersededBy).map(async entry => {
       const { metadata, body } = splitMarkdown(await store.readEntry(entry));
       const source = metadata.source as { origin?: unknown; at?: unknown } | undefined;
       const app = (metadata.x_import as { format?: unknown } | undefined)?.format ??
@@ -2299,7 +2307,7 @@ export class WalletCore {
         source: { origin: text(source?.origin) ?? 'user', app: text(app), at: text(source?.at) },
         created: text(metadata.recorded_at ?? metadata.x_created), updated: text(metadata.updated),
       };
-    })), authorize);
+    }));
   }
 
   backup(authorize: OwnerGuard, save: (value: Uint8Array) => Promise<void>) {
@@ -2351,13 +2359,15 @@ export class WalletCore {
     });
   }
 
+  private activityReceipt(receipt: Receipt, store: Store): ActivityReceipt {
+    if (!receipt.browser_write) return receipt;
+    const kept = store.sentBrowserReceipts.get(receipt.receipt_id);
+    return { ...receipt, insertion: store.sentBrowserReceipts.has(receipt.receipt_id) ? 'sent'
+      : store.insertedBrowserReceipts.has(receipt.receipt_id) ? 'unsent' : 'unconfirmed', ...(kept && { sent_entries: kept }) };
+  }
+
   activityReceipts(id: string | undefined, authorize?: OwnerGuard) {
-    return this.readReceipts(id, authorize, (receipt, store): ActivityReceipt => {
-      if (!receipt.browser_write) return receipt;
-      const kept = store.sentBrowserReceipts.get(receipt.receipt_id);
-      return { ...receipt, insertion: store.sentBrowserReceipts.has(receipt.receipt_id) ? 'sent'
-        : store.insertedBrowserReceipts.has(receipt.receipt_id) ? 'unsent' : 'unconfirmed', ...(kept && { sent_entries: kept }) };
-    });
+    return this.readReceipts(id, authorize, (receipt, store) => this.activityReceipt(receipt, store));
   }
 
   receipts(id?: string, authorize?: OwnerGuard) {
