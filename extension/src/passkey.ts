@@ -1,5 +1,5 @@
 import { randomBytes } from '../../wallet/src/primitives';
-import { actionDigest, checkAuthenticatorData, checkClientData, passkeyAlgorithm, passkeyChallengeLifetime, type Assertion } from './passkey-proof';
+import { actionDigest, checkAuthenticatorData, checkClientData, passkeyAlgorithm, passkeyChallengeLifetime, type Assertion, type Creation } from './passkey-proof';
 import { ownerMessage } from './owner-transport';
 import type { RegisteredPasskey } from './vault-crypto';
 import { passkeyDomain, requestPasskeyPermission } from './passkey-rp';
@@ -31,6 +31,9 @@ function decode(id: string) {
   return Uint8Array.from(atob(id.replaceAll('-', '+').replaceAll('_', '/')), character => character.charCodeAt(0));
 }
 
+const prfBytes = (output: BufferSource | undefined) => output instanceof ArrayBuffer ? new Uint8Array(output) :
+  output && new Uint8Array(output.buffer, output.byteOffset, output.byteLength);
+
 async function assertion(key: RegisteredPasskey, challenge: Uint8Array<ArrayBuffer>, signal?: AbortSignal): Promise<Assertion> {
   const { id, evaluation, rpId } = key;
   const publicKey: PublicKeyCredentialRequestOptions & { hints: string[] } = { challenge, hints: ['client-device'], timeout: passkeyChallengeLifetime, userVerification: 'required',
@@ -43,8 +46,7 @@ async function assertion(key: RegisteredPasskey, challenge: Uint8Array<ArrayBuff
       credential.id !== id) throw new Error('Passkey missing');
   const { clientDataJSON, authenticatorData, signature } = credential.response;
   const output = credential.getClientExtensionResults().prf?.results?.first;
-  const bytes = output instanceof ArrayBuffer ? new Uint8Array(output) :
-    output && new Uint8Array(output.buffer, output.byteOffset, output.byteLength);
+  const bytes = prfBytes(output);
   try {
     checkClientData(clientDataJSON, challenge, 'get');
     await checkAuthenticatorData(new Uint8Array(authenticatorData), key);
@@ -54,7 +56,11 @@ async function assertion(key: RegisteredPasskey, challenge: Uint8Array<ArrayBuff
   } finally { bytes?.fill(0); }
 }
 
-async function register(signal?: AbortSignal): Promise<RegisteredPasskey> {
+// Creates the credential with PRF evaluated for the wallet's salt. Authenticators that evaluate PRF during create
+// (CTAP 2.2 hmac-secret-mc, Google Password Manager, iCloud Keychain, Windows Hello) return the same output a later
+// assertion with the same salt and user verification returns, so that output wraps the key and setup needs one
+// prompt. Others report PRF enabled without a result, and the caller asks for one assertion as before.
+async function register(signal?: AbortSignal): Promise<{ key: RegisteredPasskey; challenge: Uint8Array<ArrayBuffer>; creation?: Creation }> {
   const challenge = randomBytes(32);
   const evaluation = randomBytes(32);
   const options: PublicKeyCredentialCreationOptions & { hints: string[] } = {
@@ -69,32 +75,44 @@ async function register(signal?: AbortSignal): Promise<RegisteredPasskey> {
     throw new Error('Passkey missing');
   }
   const prf = credential.getClientExtensionResults().prf;
-  const output = prf?.results?.first;
-  if (output instanceof ArrayBuffer) new Uint8Array(output).fill(0);
-  else if (output) new Uint8Array(output.buffer, output.byteOffset, output.byteLength).fill(0);
-  checkClientData(credential.response.clientDataJSON, challenge, 'create');
-  const publicKey = credential.response.getPublicKey();
-  const algorithm = credential.response.getPublicKeyAlgorithm();
-  if (!prf?.enabled || !publicKey || !passkeyAlgorithm(algorithm)) throw new Error('Passkey cannot unlock local data');
-  const key: RegisteredPasskey = { id: credential.id, rpId: passkeyDomain, evaluation: [...evaluation], algorithm, publicKey: [...new Uint8Array(publicKey)] };
-  await checkAuthenticatorData(new Uint8Array(credential.response.getAuthenticatorData()), key);
-  return key;
+  const bytes = prfBytes(prf?.results?.first);
+  try {
+    const { clientDataJSON } = credential.response;
+    checkClientData(clientDataJSON, challenge, 'create');
+    const publicKey = credential.response.getPublicKey();
+    const algorithm = credential.response.getPublicKeyAlgorithm();
+    // A result proves PRF works even where a client leaves out "enabled".
+    if (!(prf?.enabled || bytes?.byteLength === 32) || !publicKey || !passkeyAlgorithm(algorithm)) {
+      throw new Error('Passkey cannot unlock local data');
+    }
+    const key: RegisteredPasskey = { id: credential.id, rpId: passkeyDomain, evaluation: [...evaluation], algorithm, publicKey: [...new Uint8Array(publicKey)] };
+    const authenticatorData = new Uint8Array(credential.response.getAuthenticatorData());
+    await checkAuthenticatorData(authenticatorData, key);
+    if (bytes?.byteLength !== 32) return { key, challenge };
+    return { key, challenge, creation: { id: key.id, clientData: [...new Uint8Array(clientDataJSON)],
+      authenticatorData: [...authenticatorData], prf: [...bytes] } };
+  } finally { bytes?.fill(0); }
 }
 
 export async function registerAndUse(message: Record<string, unknown>, send = ownerMessage, signal?: AbortSignal) {
+  let secret: number[] | undefined;
   try {
     if (!await requestPasskeyPermission() || signal?.aborted) return { state: 'cancelled' };
-    const key = await register(signal);
+    const { key, challenge: created, creation } = await register(signal);
+    if (creation) {
+      secret = creation.prf;
+      if (signal?.aborted) return { state: 'cancelled' };
+      return await send({ ...message, key, creation, registrationChallenge: [...created] });
+    }
     const challenge = randomBytes(32);
     const registration = await assertion(key, challenge, signal);
-    try {
-      if (signal?.aborted) return { state: 'cancelled' };
-      return await send({ ...message, key, registration, registrationChallenge: [...challenge] });
-    } finally { registration.prf.fill(0); }
+    secret = registration.prf;
+    if (signal?.aborted) return { state: 'cancelled' };
+    return await send({ ...message, key, registration, registrationChallenge: [...challenge] });
   } catch (error) {
     if (signal?.aborted || error instanceof DOMException && error.name === 'NotAllowedError') return { state: 'cancelled' };
     return { state: 'passkey_failed' };
-  }
+  } finally { secret?.fill(0); }
 }
 
 export async function passkeyAction(passkey: RegisteredPasskey, message: Record<string, unknown>, signal?: AbortSignal) {

@@ -20,7 +20,8 @@ export async function instrumentPasskeysAndFolder(context) {
       navigator.credentials[operation] = options => {
         const key = options.publicKey;
         if (key) window.arOptions.push({ operation, hints: key.hints, rp: key.rp, rpId: key.rpId,
-          user: key.user?.displayName, attachment: key.authenticatorSelection?.authenticatorAttachment });
+          user: key.user?.displayName, attachment: key.authenticatorSelection?.authenticatorAttachment,
+          prf: key.extensions?.prf?.eval?.first?.byteLength });
         return run(options);
       };
     }
@@ -30,13 +31,16 @@ export async function instrumentPasskeysAndFolder(context) {
   });
 }
 
-export async function checkPasskeyMetrics(page, cdp, authenticatorId, german) {
+// An authenticator that evaluates PRF during create (Chrome's hasPrf, like Google Password Manager) gives bleib its key
+// in one prompt. One that only reports PRF enabled (CTAP 2.1 hmac-secret) gets the follow-up assertion.
+export async function checkPasskeyMetrics(page, cdp, authenticatorId, german, prfAtCreate = false) {
   const recorded = await page.evaluate(() => window.arOptions);
-  assert.deepEqual(recorded.map(item => [item.operation, item.hints]), [['create', ['client-device']], ['get', ['client-device']]]);
+  assert.deepEqual(recorded.map(item => [item.operation, item.hints, item.prf]), [['create', ['client-device'], 32],
+    ...prfAtCreate ? [] : [['get', ['client-device'], 32]]], prfAtCreate ? 'One passkey prompt creates bleib' : 'PRF fallback');
   assert.deepEqual(recorded[0].rp, { name: 'bleib', id: 'bleib.dev' });
   assert.equal(recorded[0].user, german ? 'Dein bleib' : 'Your bleib');
   assert.equal(recorded[0].attachment, undefined);
-  assert.equal(recorded[1].rpId, 'bleib.dev');
+  if (!prfAtCreate) assert.equal(recorded[1].rpId, 'bleib.dev');
   const keys = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
   assert.equal(keys.credentials.length, 1);
   assert.equal(keys.credentials[0].rpId, 'bleib.dev');

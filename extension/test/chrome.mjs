@@ -85,6 +85,47 @@ async function workerDescription(context, id) {
   return worker.evaluate(() => chrome.i18n.getMessage('extensionDescription'));
 }
 
+// Founder item 11 / P2-23: the toolbar sizes are hand-hinted, so Chrome draws the yellow tile with the black mark
+// and the mark's stem, bar and eyes stay open. Counts tile-yellow pixels enclosed by ink in all four directions, as
+// Chrome decodes the shipped files (16 and 19 at 1x, 32 for 16 at 2x). The soft downscaled art had 1, 0 and 6.
+async function checkToolbarIcons(context, base) {
+  const page = await context.newPage();
+  try {
+    await page.goto(base + '/popup.html');
+    const icons = await page.evaluate(async () => Object.fromEntries(await Promise.all([16, 19, 32].map(async size => {
+      const image = new Image();
+      image.src = `icons/${size}.png`;
+      await image.decode();
+      const canvas = new OffscreenCanvas(size, size);
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, size, size);
+      const pixel = (x, y) => [...data.slice((y * size + x) * 4, (y * size + x) * 4 + 4)];
+      const light = (x, y) => {
+        const [r, g, b, a] = pixel(x, y);
+        return a < 250 ? 1 : (0.2126 * r + 0.7152 * g + 0.0722 * b - 10) / 218.6;
+      };
+      const inkToward = (x, y, dx, dy) => {
+        for (let a = x + dx, b = y + dy; a >= 0 && b >= 0 && a < size && b < size; a += dx, b += dy) if (light(a, b) < 0.15) return true;
+        return false;
+      };
+      let open = 0;
+      for (let y = 1; y < size - 1; y++) for (let x = 1; x < size - 1; x++) {
+        if (light(x, y) > 0.85 && inkToward(x, y, -1, 0) && inkToward(x, y, 1, 0) && inkToward(x, y, 0, -1) && inkToward(x, y, 0, 1)) open++;
+      }
+      return [size, { width: image.naturalWidth, open, tile: pixel(size >> 1, 0), centre: pixel(1, size >> 1) }];
+    }))));
+    for (const [size, minimum] of [[16, 10], [19, 14], [32, 30]]) {
+      const icon = icons[size];
+      assert.equal(icon.width, size);
+      assert.ok(icon.open >= minimum, `The ${size} px icon keeps the mark's counter open (${icon.open} open pixels)`);
+      assert.deepEqual(icon.tile, [0xf6, 0xe7, 0x9a, 255], `The ${size} px icon is the bleib yellow tile`);
+      assert.deepEqual(icon.centre, [0xf6, 0xe7, 0x9a, 255]);
+    }
+    return icons;
+  } finally { await page.close(); }
+}
+
 async function setupMetrics(owner, primary) {
   const bounds = await owner.locator('.setup-flow').boundingBox();
   const action = await primary.boundingBox();
@@ -329,6 +370,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
       assert.match(field, i ? /^Dein KI-Gedächtnis/u : /^Own your AI memory/u);
       await extensions.screenshot({ path: resolve(output, locale + '-' + color + '-chrome-extensions.png') });
       await extensions.close();
+      await checkToolbarIcons(browser.context, base);
     }
     const owner = await waitFor(() => browser.context.pages().find(page => page.url() === base + '/owner.html'), 'Setup tab did not open after installation');
     const worker = browser.context.serviceWorkers()[0] ?? await browser.context.waitForEvent('serviceworker');
@@ -343,9 +385,11 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await owner.bringToFront();
     const cdp = await browser.context.newCDPSession(owner);
     await cdp.send('WebAuthn.enable');
+    // Light runs create with PRF evaluated during create (one prompt); dark runs keep the hmac-secret fallback (two).
+    const prfAtCreate = color === 'light';
     const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1',
       transport: 'usb', hasResidentKey: true, hasUserVerification: true, isUserVerified: true,
-      hasHmacSecret: true, automaticPresenceSimulation: true } });
+      ...prfAtCreate ? { hasPrf: true } : { hasHmacSecret: true }, automaticPresenceSimulation: true } });
     const create = owner.getByRole('button', { name: passkey[i], exact: true });
     if (!await create.isVisible()) await owner.reload();
     await setupMenu(owner, prefix, i === 1);
@@ -354,7 +398,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     // bleib.dev is granted at install, so creating the passkey opens no browser prompt.
     await create.click({ timeout: 10000 });
     await skipFirstImport(owner);
-    await checkPasskeyMetrics(owner, cdp, authenticatorId, i === 1);
+    await checkPasskeyMetrics(owner, cdp, authenticatorId, i === 1, prfAtCreate);
     const health = await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' }));
     assert.equal(health.value.kitSaved, false);
     assert.equal(health.value.backupAt, undefined);
@@ -421,6 +465,8 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     const unlock = owner.getByRole('button', { name: i ? 'Mit Passkey entsperren' : 'Unlock with a Passkey', exact: true });
     await unlock.click();
     await owner.locator('.owner-window .owner-nav').waitFor();
+    // Unlock is a real assertion: the key wrapped with the output from create opens with the output from get.
+    assert.equal((await owner.evaluate(() => window.arOptions)).at(-1).operation, 'get');
     if (i === 0 && color === 'light') await checkLowEndDetector(browser, output);
     await owner.locator('.owner-nav').getByRole('link', { name: i ? 'Einstellungen' : 'Settings', exact: true }).click();
     // Per-site access lives only in Settings → Chat Access, one switch per AI (loop 1 P1-11); nothing is granted yet.
