@@ -805,7 +805,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       for (const ticket of tickets) void request('undo-add', { ticket });
       insertion = undefined;
       resting();
-      tells.show(notification(copy.draftRemoved));
+      // Undo removes the detail, never the way on: the tour's next step stays in the tell (journey A P0-2).
+      const continued = tour.practice() ? tour.continued() : undefined;
+      tells.show(notification(copy.draftRemoved, ...(continued ? [actions(continued)] : [])));
     } else {
       added.parts = rest;
       added.prefix = revised;

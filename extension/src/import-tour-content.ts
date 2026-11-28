@@ -189,7 +189,9 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   return {
     paint, skip, continued: () => {
       completedPractice = true;
-      return skip(t('Continue Tour', 'Tour fortsetzen'), true);
+      const next = skip(t('Continue Tour', 'Tour fortsetzen'), true);
+      next.dataset.nextStep = '';
+      return next;
     },
     position: () => {
       placeGuideOutline(outline, marked);

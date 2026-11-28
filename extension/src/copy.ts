@@ -15,7 +15,7 @@ const en = {
   weekly: (count: number) => count === 1 ? 'One memory is ready to review in your bleib.' : `${count} memories are ready to review in your bleib.`,
   bring: 'Bring Your Memories',
   firstAdded: (name: string) => `${name} knows just enough. Nothing more.`,
-  undone: 'Undone.', removeDraft: 'Remove About me from draft', draftRemoved: 'Removed from your draft. The chat site may already have read it.',
+  undone: 'Undone.', removeDraft: 'Remove About me from draft', draftRemoved: 'Removed from your draft.',
 
   review: 'Review in Your bleib', use: 'Use from bleib',
   paused: 'bleib paused here: the page changed.', report: 'Report a Page Change',
@@ -72,7 +72,7 @@ const de: typeof en = {
   weekly: (count: number) => count === 1 ? 'In deinem bleib wartet eine Erinnerung auf dich.' : `In deinem bleib warten ${count} Erinnerungen auf dich.`,
   bring: 'Erinnerungen mitnehmen',
   firstAdded: (name: string) => `${name} weiß genau so viel wie nötig. Mehr nicht.`,
-  undone: 'Rückgängig gemacht.', removeDraft: '„Über mich“ aus Entwurf entfernen', draftRemoved: 'Aus deinem Entwurf entfernt. Die Chatseite hat den Text möglicherweise schon gelesen.',
+  undone: 'Rückgängig gemacht.', removeDraft: '„Über mich“ aus Entwurf entfernen', draftRemoved: 'Aus deinem Entwurf entfernt.',
 
   review: 'In deinem bleib prüfen', use: 'Aus bleib einfügen',
   paused: 'bleib pausiert hier, weil sich die Seite geändert hat.', report: 'Seitenänderung melden',
