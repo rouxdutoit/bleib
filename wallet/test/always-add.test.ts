@@ -6,6 +6,7 @@ import { browserCredential } from '../src/browser-memory.js';
 import { LocalPicker, type Picker } from '../src/picker.js';
 import { prepareKit } from '../src/store.js';
 import { Wallet } from '../src/wallet.js';
+import { validKept } from '../src/backup-records.js';
 
 // Founder decision 9: Always add is offered after TWO confirmed one-time additions of the same kind,
 // in the same account and workspace. These run with the extension's own wallet options.
@@ -71,9 +72,10 @@ it('counts only confirmed insertions in the same account and workspace', async (
   const credential = await session(account);
   await addOnce(credential);
   await addOnce(credential, false);
-  // The receipt stays even when the write is never confirmed; Activity marks it Insertion not confirmed.
+  // The receipt stays even when the write is never confirmed; Activity marks it Insertion not confirmed, and a
+  // confirmed one Added to a draft · not sent until its message goes.
   expect((await wallet.activityReceipts(undefined, () => true)).map(item => 'insertion' in item && item.insertion))
-    .toEqual(['unconfirmed', 'confirmed']);
+    .toEqual(['unconfirmed', 'unsent']);
   const unconfirmed = await suggest(credential);
   expect(canAlwaysAdd(unconfirmed)).toBe(false);
   await expect(wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: unconfirmed.ticket, include: [0], mode: 'introduce' }))
@@ -81,4 +83,40 @@ it('counts only confirmed insertions in the same account and workspace', async (
   await addOnce(credential);
   expect(canAlwaysAdd(await suggest(credential))).toBe(true);
   expect(canAlwaysAdd(await suggest(await session(otherWorkspace)))).toBe(false);
+});
+
+// Loop 1 P1-8: an add counts as shared only once its message is sent. Before that the receipt reads "not sent" and
+// stays out of the counts, Used and Shared with; a message sent without some details counts only the rest.
+it('counts a draft add as shared only after its message is sent', async () => {
+  const credential = await session(account);
+  const shown = await suggest(credential);
+  const released = await wallet.pickBrowser({ action: 'pick', site: 'claude', credential, ticket: shown.ticket, include: [0], mode: 'once' });
+  if (released.state !== 'released') throw new Error('Expected a release');
+  const seat = (await wallet.entries())[0]!;
+  const usedOf = async () => (await wallet.memoryIndex(() => true)).find(item => item.id === seat.id)?.lastUsed;
+  await expect(wallet.acknowledgeBrowserSend(released.receipt_id, undefined, () => true)).resolves.toBe(false);
+  await wallet.acknowledgeBrowserWrite(released.receipt_id, () => true);
+  expect(await wallet.summary(() => true)).toMatchObject({ agents: 0, facts: 0 });
+  expect(await wallet.browserOverview()).toMatchObject({ week: { agents: 0, facts: 0 } });
+  expect(await usedOf()).toBeUndefined();
+  expect((await wallet.memoryDetail(seat.id, () => true)).history).toEqual([]);
+  expect((await wallet.activityReceipts(undefined, () => true))[0]).toMatchObject({ insertion: 'unsent' });
+  await expect(wallet.acknowledgeBrowserSend(released.receipt_id, [0], () => true)).resolves.toBe(false);
+  await expect(wallet.acknowledgeBrowserSend(released.receipt_id, undefined, () => true)).resolves.toBe(true);
+  await expect(wallet.acknowledgeBrowserSend(released.receipt_id, undefined, () => true)).resolves.toBe(false);
+  expect(await wallet.summary(() => true)).toMatchObject({ agents: 1, facts: 1 });
+  expect(await wallet.browserOverview()).toMatchObject({ week: { agents: 1, facts: 1 } });
+  expect(await usedOf()).toBeTruthy();
+  expect((await wallet.memoryDetail(seat.id, () => true)).history).toHaveLength(1);
+  expect((await wallet.activityReceipts(undefined, () => true))[0]).toMatchObject({ insertion: 'sent' });
+  // The sent state survives a lock and reopen.
+  await wallet.lock();
+  await wallet.unlock(passphrase);
+  expect((await wallet.activityReceipts(undefined, () => true))[0]).toMatchObject({ insertion: 'sent' });
+});
+
+it('records the details still in a sent message as a strict, ordered subset', () => {
+  expect(validKept([0, 2], 3)).toBe(true);
+  expect(validKept([1], 2)).toBe(true);
+  for (const kept of [[], [0, 1], [1, 0], [0, 0], [2], [-1], [0.5]]) expect(validKept(kept, 2)).toBe(false);
 });

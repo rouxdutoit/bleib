@@ -1,6 +1,6 @@
 import * as z from 'zod';
 import { createBackup, openBackup } from './backup.js';
-import { parseBackup, type BackupContents } from './backup-records.js';
+import { parseBackup, validKept, type BackupContents, type SentBrowserReceipt } from './backup-records.js';
 import { canonical, equal, sha256 } from './domain.js';
 import { authenticate, base64url, journalKey, macHex } from './primitives.js';
 import type { Rule } from './policy.js';
@@ -25,6 +25,8 @@ export interface Change {
   proposalEntries?: { proposalId: string; entryId: string }[];
   receipts?: Receipt[];
   insertedBrowserReceipts?: string[];
+  // A composer receipt whose message was seen to go; `kept` lists the receipt's entries still in it when some were removed.
+  sentBrowserReceipts?: SentBrowserReceipt[];
   memoryChanges?: MemoryChange[];
   reviewShownAt?: number;
   privateKinds?: Kind[];
@@ -64,6 +66,7 @@ export abstract class JournalStore {
   readonly proposals = new Map<string, Proposal>();
   readonly receipts = new Map<string, Receipt>();
   readonly insertedBrowserReceipts = new Set<string>();
+  readonly sentBrowserReceipts = new Map<string, number[] | undefined>();
   readonly memoryChanges = new Map<string, MemoryChange>();
   reviewShownAt = 0;
   privateKinds = new Set<Kind>();
@@ -104,14 +107,14 @@ export abstract class JournalStore {
   }
 
   protected async restoreContents(ciphertext: Uint8Array) {
-    const { entries, receipts, proposals, privateKinds, rules, insertedBrowserReceipts, ruleLearning } = parseBackup(await openBackup(this.identity, ciphertext));
+    const { entries, receipts, proposals, privateKinds, rules, insertedBrowserReceipts, sentBrowserReceipts, ruleLearning } = parseBackup(await openBackup(this.identity, ciphertext));
     const restored = [];
     for (const { entry, markdown } of entries) {
       const { sourceId, kind, title, sensitive, ownerOnly, alwaysAdd, slot, captureSlot, supersededBy, category, addedAt, reviewedAt, workingRule } = entry;
       restored.push(await this.putEntry({ sourceId, kind, title, sensitive, ownerOnly, alwaysAdd, slot, captureSlot, supersededBy,
         id: entry.id, version: entry.version, category, addedAt, reviewedAt, workingRule }, markdown));
     }
-    await this.commit({ entries: restored, receipts, proposals, privateKinds, rules, insertedBrowserReceipts, ruleLearning });
+    await this.commit({ entries: restored, receipts, proposals, privateKinds, rules, insertedBrowserReceipts, sentBrowserReceipts, ruleLearning });
   }
 
   async backup() {
@@ -125,6 +128,7 @@ export abstract class JournalStore {
     const data: BackupContents = { entries, receipts: [...this.receipts.values()], rules: [...this.rules.values()],
       proposals: [...this.proposals.values()].filter(proposal => !proposal.status), privateKinds: [...this.privateKinds] };
     if (this.insertedBrowserReceipts.size) data.insertedBrowserReceipts = [...this.insertedBrowserReceipts];
+    if (this.sentBrowserReceipts.size) data.sentBrowserReceipts = this.sentList();
     if (this.ruleLearning.length) data.ruleLearning = this.ruleLearning;
     return createBackup(this.identity, this.recipient, JSON.stringify(data));
   }
@@ -192,8 +196,17 @@ export abstract class JournalStore {
       if (!this.receipts.get(id)?.browser_write) throw new Error('Unknown composer receipt');
       this.insertedBrowserReceipts.add(id);
     }
+    for (const { id, kept } of change.sentBrowserReceipts ?? []) {
+      const receipt = this.receipts.get(id);
+      if (!receipt?.browser_write || kept && !validKept(kept, receipt.entries.length)) throw new Error('Unknown composer receipt');
+      this.sentBrowserReceipts.set(id, kept);
+    }
     this.sequence = transaction.sequence;
     this.head = mac;
+  }
+
+  private sentList(): SentBrowserReceipt[] {
+    return [...this.sentBrowserReceipts].map(([id, kept]) => kept ? { id, kept } : { id });
   }
 
   private markDeleted(id: string, expires: number) {
@@ -223,7 +236,8 @@ export abstract class JournalStore {
       proposals, proposalEntries: [...this.#proposalEntries].filter(([, entryId]) => !remove.has(entryId))
         .map(([proposalId, entryId]) => ({ proposalId, entryId })),
       memoryChanges: [...this.memoryChanges.values()].filter(event => !remove.has(event.entry.id) && !remove.has(event.previous?.id ?? '')),
-      receipts: [...this.receipts.values()], insertedBrowserReceipts: [...this.insertedBrowserReceipts], pickerLearning: this.pickerLearning,
+      receipts: [...this.receipts.values()], insertedBrowserReceipts: [...this.insertedBrowserReceipts], sentBrowserReceipts: this.sentList(),
+      pickerLearning: this.pickerLearning,
       ruleLearning: this.ruleLearning, reviewShownAt: this.reviewShownAt, privateKinds: [...this.privateKinds],
     } satisfies Change;
   }

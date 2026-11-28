@@ -209,7 +209,8 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
     next = page.next;
     queue.update(receipts.map(receipt => ({
       group: formatDate(receipt.time, language),
-      title: receipt.agent, detail: [receipt.purpose, new Date(receipt.time).toLocaleTimeString(language, { timeStyle: 'short' })].filter(Boolean).join(' · '),
+      title: receipt.agent, detail: [receipt.purpose, receipt.insertion === 'unsent' || receipt.insertion === 'unconfirmed' ? t('Not sent', 'Nicht gesendet') : '',
+        new Date(receipt.time).toLocaleTimeString(language, { timeStyle: 'short' })].filter(Boolean).join(' · '),
       view: receiptCard(view, receipt), icon: () => providerIcon(receipt.agent, receipt.provider),
     })), { header: summary, footer: next === null ? undefined : actions(more) });
     if (!receipts.length && (agent || kind || memory)) {
@@ -230,7 +231,7 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
   await refresh();
 }
 
-function sharedDetails({ copy, language }: OwnerView, entry: Receipt) {
+function sharedDetails({ copy, language }: OwnerView, entry: ActivityReceipt) {
   if (!entry.content) return [element('p', copy.nothingShared, 'secondary')];
   const exact = element('pre', entry.content);
   exact.dir = 'auto';
@@ -238,6 +239,8 @@ function sharedDetails({ copy, language }: OwnerView, entry: Receipt) {
   const list = element('ul', '', 'shared-values');
   list.setAttribute('role', 'list');
   entry.kinds.forEach((kind, index) => {
+    // A message sent without some of the added details shows only those it held.
+    if (entry.sent_entries && !entry.sent_entries.includes(index)) return;
     const label = factLabel(facts.length === entry.kinds.length ? facts[index]! : '', kind, language);
     const item = element('li');
     item.append(symbolPill(label.text, label.symbol));
@@ -255,8 +258,18 @@ function receiptDestination({ copy }: OwnerView, entry: Receipt) {
   return [entry.provider ?? entry.destination, entry.model, entry.destination_host, evidence].filter(Boolean).join(' · ');
 }
 
+// A draft add counts as shared only once its message is sent (loop 1 P1-8); until then the receipt says so.
+function receiptState({ language }: OwnerView, entry: ActivityReceipt) {
+  const t = (en: string, de: string) => language === 'de' ? de : en;
+  if (entry.insertion === 'unconfirmed') return t('Insertion not confirmed', 'Einfügen nicht bestätigt');
+  if (entry.insertion === 'unsent') return t('Added to a draft · not sent', 'Zu einem Entwurf hinzugefügt · nicht gesendet');
+  if (entry.insertion === 'sent') return entry.browser_share_mode === 'automatic' ? t('Added automatically · sent', 'Automatisch hinzugefügt · gesendet')
+    : t('Sent with your message', 'Mit deiner Nachricht gesendet');
+}
+
 function receiptCard(view: OwnerView, entry: ActivityReceipt) {
   const { copy, language } = view;
+  const t = (en: string, de: string) => language === 'de' ? de : en;
   const card = element('section', '', 'card receipt-card');
   const head = element('div', '', 'card-identity');
   const name = element('h2', entry.agent);
@@ -279,10 +292,8 @@ function receiptCard(view: OwnerView, entry: ActivityReceipt) {
     ...(entry.working_rules.project ? [[language === 'de' ? 'Projekt' : 'Project', entry.working_rules.project] as [string, string]] : [])] : [];
   const fields = formGroup(copy.receipts, ([[copy.where, where], [copy.when, date], [copy.why, entry.purpose], ...account, ...working] as const)
     .map(([label, value]) => [textPair(label), element('span', value, 'secondary')]));
-  const disclosed = entry.insertion === 'unconfirmed' ?
-    (language === 'de' ? 'Einfügen nicht bestätigt' : 'Insertion not confirmed') : automatic
-      ? language === 'de' ? 'Automatisch hinzugefügt' : 'Added automatically'
-      : entry.browser_site ? language === 'de' ? 'In deinen Entwurf eingefügt' : 'Added to your draft' : copy.shared;
+  const disclosed = receiptState(view, entry) ?? (automatic ? t('Added automatically', 'Automatisch hinzugefügt')
+    : entry.browser_site ? t('Added to your draft', 'In deinen Entwurf eingefügt') : copy.shared);
   card.append(head, fields,
     ...(entry.content ? [element('h3', disclosed)] : []), ...sharedDetails(view, entry), withheld,
     ...(entry.skipped?.length ? [element('p', copy.omitted, 'secondary')] : []), fingerprint);

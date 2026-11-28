@@ -925,7 +925,7 @@ async function dailyMoments(owner, locale) {
       const view = byName(ai, t('View Receipt', 'Beleg ansehen'));
       await view.press('Enter');
       const peek = ai.getByRole('dialog', { name: t('View Receipt', 'Beleg ansehen'), exact: true });
-      await peek.getByText(t('Added to your draft', 'In deinen Entwurf eingefügt'), { exact: true }).waitFor();
+      await peek.getByText(t('Added to a draft · not sent', 'Zu einem Entwurf hinzugefügt · nicht gesendet'), { exact: true }).waitFor();
       await expectTopCentre(ai, '.chat-receipt-tell:popover-open', width);
       if (width === 1280 && !axDaily) await expectAYBadge(context, ai);
       await ai.screenshot({ path: join(output, 'moments', id + '-receipt.png') });

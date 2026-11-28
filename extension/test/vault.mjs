@@ -312,7 +312,7 @@ async function lowEndCard(browser, page, end) {
   const interrupted = (await command(page, { action: 'receipts', offset: 0 })).items[0];
   assert.equal(interrupted.insertion, 'unconfirmed');
   assert.equal((await command(page, { action: 'verify-receipts' })).count, 3);
-  assert.equal((await command(page, { action: 'receipts', id: latest.receipt_id, offset: 0 })).items[0].insertion, 'confirmed');
+  assert.equal((await command(page, { action: 'receipts', id: latest.receipt_id, offset: 0 })).items[0].insertion, 'unsent');
 
   cases += 5;
   end({ cardMilliseconds: latency });
@@ -1288,7 +1288,7 @@ async function verify() {
   assert.equal((await command(fresh, { action: 'verify-receipts' })).head, receipt.hash);
   const restored = (await command(fresh, { action: 'receipts', offset: 0 })).items;
   assert.equal(restored.find(item => item.receipt_id === receipt.receipt_id).insertion, 'unconfirmed');
-  assert.equal(restored.some(item => item.insertion === 'confirmed'), true);
+  assert.equal(restored.some(item => ['unsent', 'sent'].includes(item.insertion)), true);
   await command(fresh, { action: 'delete-all', confirmation: 'ALLES LÖSCHEN', passphrase: phrase });
   assert.equal((await owner(fresh, { action: 'vault-status' })).value.phase, 'ready');
   await unlock(fresh);

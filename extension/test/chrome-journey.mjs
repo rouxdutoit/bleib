@@ -105,6 +105,7 @@ async function chat(context, site = 'chatgpt') {
 }
 
 const rows = owner => owner.locator('.memory-row');
+const receiptList = reply => Array.isArray(reply.value) ? reply.value : reply.value.items;
 
 // A P0-1: a memory saved somewhere else shows in an open bleib window without a reload.
 async function a1(session) {
@@ -306,12 +307,15 @@ async function c1({ owner }) {
 }
 
 // C P0-2: a memory an AI has seen never reads "Not shared with any AI yet", even once it is Private.
-async function c2({ owner, context }) {
+async function c2({ owner, context, call }) {
   const ai = await chat(context, 'chatgpt');
   await ai.getByRole('textbox', { name: 'Message' }).click();
   await ai.keyboard.type('What should I cook tonight?', { delay: 15 });
   await byName(ai, 'Add').click();
   await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+  // The AI has seen it once the message is sent (loop 1 P1-8).
+  await ai.locator('#provider-send').click();
+  await waitFor(async () => receiptList(await call({ action: 'receipts' }))[0]?.insertion === 'sent', 'the receipt never reads sent');
   await ai.close();
   await owner.reload();
   await rows(owner).filter({ hasText: 'I am vegetarian.' }).click();
@@ -378,7 +382,54 @@ async function a4({ context, call }) {
   results.push('A P0-4 Use from bleib lists memories at the composer and one choice adds it, with no new tab');
 }
 
+// Loop 1 P1-8 (journey A P1-8): an AI has seen an add only once its message is sent. One Add sent in ChatGPT and one
+// left in an unsent Claude draft read "1 AI saw 1 detail", the unsent receipt says so, and Undo never counts.
+async function a8({ context, base, call }) {
+  const add = async (site, question) => {
+    const ai = await chat(context, site);
+    await ai.getByRole('textbox', { name: 'Message' }).click();
+    await ai.keyboard.type(question, { delay: 15 });
+    await byName(ai, 'Add').click();
+    await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+    return ai;
+  };
+  const popupLine = async () => {
+    const popup = await context.newPage();
+    await popup.goto(base + '/popup.html');
+    const line = popup.locator('.popup-status');
+    await waitFor(async () => (await line.textContent())?.trim(), 'the popup shows no weekly line');
+    const text = (await line.textContent()).trim();
+    await popup.close();
+    return text;
+  };
+  const sent = await add('chatgpt', 'What should I cook tonight?');
+  await byName(sent, 'View Receipt').click();
+  await sent.getByText('Added to a draft · not sent', { exact: true }).waitFor();
+  await sent.keyboard.press('Escape');
+  await sent.locator('#provider-send').click();
+  await waitFor(async () => receiptList(await call({ action: 'receipts' }))[0]?.insertion === 'sent', 'P1-8: Send is never recorded');
+  await sent.close();
+  const unsent = await add('claude', 'What should I cook tonight?');
+  await unsent.close();
+  const undone = await add('gemini', 'What should I cook tonight?');
+  await undone.locator('.chat-tells .pill-remove').first().click();
+  await undone.getByText('Removed from your draft.', { exact: true }).waitFor();
+  // Sending what is left after Undo never counts the add.
+  await undone.locator('#provider-send').click();
+  await delay(800);
+  await undone.close();
+  assert.match(await popupLine(), /^1 AI saw 1 detail\. Nothing sensitive\./u, 'P1-8: the popup counts an add whose message was never sent');
+  const items = receiptList(await call({ action: 'receipts' }));
+  assert.deepEqual(items.map(item => item.insertion), ['unsent', 'unsent', 'sent'], 'P1-8: receipts by sent state');
+  const owner = await context.newPage();
+  await owner.goto(base + '/owner.html#receipts');
+  await owner.getByText('Not sent', { exact: false }).first().waitFor();
+  await owner.close();
+  results.push('Loop 1 P1-8 the popup counts only adds whose message was sent; an unsent or undone add reads not sent');
+}
+
 const checks = {
+  a8: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: a8 },
   a1: { setup: () => ({}), run: a1 },
   a2: { setup: () => ({ skip: false }), run: a2 },
   a4: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: a4 },

@@ -41,9 +41,13 @@ import { typingPauses } from './typing-pause';
 
 type Target = { id: string; href: string; editor: HTMLElement };
 type InsertedPart = { text: string };
-type Insertion = { editor: HTMLElement; prefix: string; tickets: string[]; parts?: InsertedPart[] };
-// A message seen to go: its draft as it was at Send or Return, where it was written, and the fact it states.
-type SentDraft = { editor: HTMLElement; text: string; at: string; recipient?: string; fact?: string };
+// A receipt for text bleib put in this draft: its memories' sentences in receipt order, or the whole line.
+type InsertedReceipt = { id: string; facts?: string[]; line: string };
+type Insertion = { editor: HTMLElement; prefix: string; tickets: string[]; parts?: InsertedPart[]; receipts: InsertedReceipt[] };
+type SentReceipt = { id: string; kept?: number[] };
+// A message seen to go: its draft as it was at Send or Return, where it was written, the fact it states and the
+// receipts whose text it still held.
+type SentDraft = { editor: HTMLElement; text: string; at: string; recipient?: string; fact?: string; receipts?: SentReceipt[] };
 
 function initialize(signal: AbortSignal, muted: boolean, documentKey: string, stableAccount: (recipient?: string) => boolean) {
   const initialRoute = destination(location.href)!;
@@ -357,9 +361,20 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (!text.trim()) return;
     const typedText = heldFact?.editor === editor && heldFact.text === text ? undefined : typed.read(text, Date.now());
     const fact = heldFact?.editor === editor && heldFact.text === text ? heldFact.note : typedText && candidateFact(typedText);
-    const sent: SentDraft = { editor, text, at: href, recipient: currentRecipient(), fact };
+    const sent: SentDraft = { editor, text, at: href, recipient: currentRecipient(), fact, receipts: sentReceipts(editor, text) };
     lastSend = { at: href, time: Date.now() };
     void composerEmptied(editor).then(gone => { if (gone && !signal.aborted) afterSend(sent); });
+  }
+
+  // An add counts as shared only for the details its message still held when it went (loop 1 P1-8): a detail taken
+  // out with its × or edited away is left out, and an add taken out entirely never counts.
+  function sentReceipts(editor: HTMLElement, text: string): SentReceipt[] {
+    if (insertion?.editor !== editor) return [];
+    return insertion.receipts.flatMap(({ id, facts, line }) => {
+      if (!facts) return text.includes(line) ? [{ id }] : [];
+      const kept = facts.flatMap((fact, index) => text.includes(fact) ? [index] : []);
+      return !kept.length ? [] : kept.length === facts.length ? [{ id }] : [{ id, kept }];
+    });
   }
 
   async function composerEmptied(editor: HTMLElement) {
@@ -373,6 +388,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   function afterSend(sent: SentDraft) {
     heldFact = undefined;
     retireSentTell();
+    if (sent.receipts?.length) void requestFrom(sent, 'composer-sent', { receipts: sent.receipts });
     if (sent.fact) void saveFact(sent, sent.fact);
   }
 
@@ -863,7 +879,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const tickets = [...(previous?.tickets ?? []), ...(result.undo ? [result.undo] : [])];
     const newParts: InsertedPart[] = facts?.map(text => ({ text })) ?? [];
     const selectable = (!previous || previous.parts) && newParts.length;
-    const added = trackInsertion(editor, prefix, tickets, selectable ? [...(previous?.parts ?? []), ...newParts] : undefined);
+    // Receipts for text still in the draft stay with it until the message goes, whichever add came first.
+    const kept = insertion?.editor === editor ? insertion.receipts : [];
+    const receipt = result.receipt_id ? [{ id: result.receipt_id, facts, line: result.content.slice(result.content.indexOf(': ') + 2) }] : [];
+    const added = trackInsertion(editor, prefix, tickets, selectable ? [...(previous?.parts ?? []), ...newParts] : undefined, [...kept, ...receipt]);
     return (index: number) => {
       const part = newParts[indices.indexOf(index)];
       return part ? removeInserted(added, part) : false;
@@ -872,22 +891,25 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   function receiptAction(id: string, site: keyof typeof providers) {
     const provider = providers[site].name;
-    return receiptPopover(copy.receipt(provider), async () => {
+    const words = copy.receipt(provider);
+    return receiptPopover(words, async () => {
       const result = await request('receipt-meta', { id });
       if (result.state !== 'ready') return;
       badge();
       void tipActionPerformed('receipt-opened');
-      const meta = result.value as { time: string; purpose?: string; exact: string; details: { kind: string; detail?: string }[] };
+      const meta = result.value as { time: string; purpose?: string; exact: string; details: { kind: string; detail?: string }[]; sent: boolean };
       // The same labels as the ask's pills (loop 1 P1-5): "Gangplatz", not the kind "Vorlieben".
+      // Until the message goes, the receipt says the AI has not received it (loop 1 P1-8).
       return { date: new Date(meta.time).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }), why: meta.purpose,
+        state: meta.sent ? words.sent : words.state,
         exact: meta.exact, pills: meta.details.map(({ kind, detail }) => pill('', kind, factLabel(detail ?? '', kind, language, true))) };
     }, async () => {
       if ((await request('receipt-open', { id })).state !== 'opened') await request('activity');
     }, true);
   }
 
-  function trackInsertion(editor: HTMLElement, prefix: string, tickets: string[], parts?: InsertedPart[]) {
-    const added: Insertion = { editor, prefix, tickets, parts };
+  function trackInsertion(editor: HTMLElement, prefix: string, tickets: string[], parts: InsertedPart[] | undefined, receipts: InsertedReceipt[]) {
+    const added: Insertion = { editor, prefix, tickets, parts, receipts };
     insertion = added;
     return added;
   }
@@ -1021,7 +1043,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     filled = ok;
     if (ok) {
       void request('composer-inserted', { writeTicket: message.writeTicket });
-      const added = trackInsertion(editor, prefix, []);
+      const line = prefix.trimEnd();
+      const added = trackInsertion(editor, prefix, [], undefined, write.receipt_id ? [{ id: write.receipt_id, line: line.slice(line.indexOf(': ') + 2) }] : []);
       const detail = pill('', undefined, { text: copy.aboutMe, symbol: 'badge' });
       pillRemove(detail, copy.removeDraft, () => { removeInserted(added); });
       const site = destination(href)?.site;

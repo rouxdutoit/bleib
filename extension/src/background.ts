@@ -33,6 +33,7 @@ import { BrowserVault, memoryStorage } from './vault-session';
 import { placeRoute } from './bleib-places';
 
 const life = 10 * 60_000;
+const receiptLife = 3 * 60 * 60_000;
 const identifier = /^[0-9a-f-]{36}$/u;
 const token = /^[A-Za-z0-9_-]{43}$/u;
 const storage = chrome.storage.local;
@@ -217,10 +218,11 @@ function scopedTicket(value: unknown, target: Target) {
   if (item?.expires && item.expires > Date.now() && item.key === targetKey(target)) return item;
 }
 
+// A receipt stays reachable from its chat for as long as a draft may wait before it is sent.
 function rememberReceipt(id: string | undefined, target: Target) {
   if (!id || !identifier.test(id)) return;
   remember(id, target);
-  tickets.get(id)!.receipt = true;
+  Object.assign(tickets.get(id)!, { receipt: true, expires: Date.now() + receiptLife });
 }
 
 async function chatReceipt(target: Target, id: unknown, action: unknown) {
@@ -230,13 +232,14 @@ async function chatReceipt(target: Target, id: unknown, action: unknown) {
   const wallet = await vault.ready();
   if (!wallet) return reply('locked');
   const allowed = () => generation === releaseGeneration && vault.activeNow();
-  const [receipt] = await wallet.receipts(id, allowed);
+  const [receipt] = await wallet.activityReceipts(id, allowed);
   if (!receipt || receipt.browser_site !== target.site || !await activeChat(target, 'chat-check', {}, generation) || !allowed()) return reply('stale');
   // Each detail as the ask named it; a detail that asked first is named by its kind only, as in the ask.
   const facts = aboutFacts(receipt.content, receipt.entries.length);
   const details = receipt.kinds.map((kind, index) => ({ kind,
     ...(facts?.[index] && !receipt.sensitive_kinds?.includes(kind) && { detail: aboutDetail(facts[index]) }) }));
-  return { state: 'ready', value: { time: receipt.time, purpose: receipt.purpose, exact: receipt.content, details } };
+  return { state: 'ready', value: { time: receipt.time, purpose: receipt.purpose, exact: receipt.content, details,
+    sent: receipt.insertion === 'sent' } };
 }
 
 function scope(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string): Target | undefined {
@@ -382,6 +385,18 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'undo-add':
       return scopedTicket(message.ticket, target) ? walletRequest({ action: 'undo-add', ticket: message.ticket }, target) : reply('stale');
     case 'quiet-choice': return choice(message, target);
+    // The message holding bleib's text was seen to go: its receipts now count as shared (loop 1 P1-8).
+    case 'composer-sent': {
+      const items = Array.isArray(message.receipts) ? message.receipts.slice(0, 16) as { id?: unknown; kept?: unknown }[] : [];
+      const wallet = sent ? await vault.ready() : undefined;
+      if (!wallet) return reply(sent ? 'locked' : 'denied');
+      for (const { id, kept } of items) {
+        if (typeof id !== 'string' || !scopedTicket(id, target)?.receipt) continue;
+        const subset = Array.isArray(kept) && kept.every(Number.isInteger) ? kept as number[] : undefined;
+        await wallet.acknowledgeBrowserSend(id, subset, () => vault.activeNow());
+      }
+      return reply('ready');
+    }
     case 'composer-inserted': {
       if (typeof message.writeTicket !== 'string' || !identifier.test(message.writeTicket)) return reply('denied');
       const generation = releaseGeneration;
