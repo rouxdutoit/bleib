@@ -136,6 +136,9 @@
   --removable-inset: calc(var(--target-accessory) + var(--space-1));
   --field-inset: var(--space-3);
   --field-block-inset: var(--space-1);
+  /* The import's paste box: six 20 px lines and an 8 px inset per edge (blueprint 08). */
+  --paste-field-line: 1.25rem;
+  --paste-field-height: calc(6 * var(--paste-field-line) + 2 * var(--space-2));
   --symbol-size: 1em;
   --disclosure-open-angle: 135deg;
   --disclosure-angle: 45deg;
@@ -1841,6 +1844,24 @@ progress { max-inline-size: 100%; accent-color: var(--btn); }
 .owner .import-review-extra > .secondary { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); overflow-wrap: anywhere; }
 .import-review-extra > .checkbox { margin-block-start: var(--space-1); }
 [aria-invalid="true"] { outline: var(--rule) solid var(--danger); }
+/* The import's paste step: a borderless well with the paste keys in its corner until something is pasted. */
+.paste-step { display: grid; }
+.paste-box { position: relative; display: grid; }
+textarea.paste-field {
+  min-block-size: var(--paste-field-height); padding: var(--space-2); border: 0; border-radius: var(--radius-control);
+  background: var(--fill); resize: none; font: var(--type-body); line-height: var(--paste-field-line); letter-spacing: var(--track-body);
+}
+textarea.paste-field::placeholder { color: var(--label-2); }
+.paste-keys {
+  position: absolute; inset-inline-end: var(--space-2); inset-block-end: var(--space-2); pointer-events: none;
+  color: var(--label-2); font: var(--type-footnote); letter-spacing: var(--track-footnote);
+}
+textarea.paste-field:not(:placeholder-shown) + .paste-keys { visibility: hidden; }
+/* A field's error sits 8 px under it: the warning glyph, one sentence, and its action trailing. */
+.field-error { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--control-height); margin-block-start: var(--space-2); }
+.field-error-glyph { flex: none; inline-size: var(--owner-glyph); block-size: var(--owner-glyph); color: var(--danger); }
+.owner .field-error > p { flex: 1; min-inline-size: 0; margin: 0; color: var(--label); font: var(--type-body); letter-spacing: var(--track-body); }
+.field-error > button { flex: none; }
 /* The review's unread lines: a count with Show Lines, then each line as an unticked row whose text can be fixed in place. */
 .import-review-tally { display: grid; }
 .owner .import-review-tally > p.secondary { margin: 0; }

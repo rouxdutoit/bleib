@@ -8,7 +8,7 @@ import { confirmEditedMemory, requestDialogClose, showAlert, showChatSheet, show
 import { askButton, chatAsk, composerUse } from './chat-ask';
 import { chatComposer } from './chat-composer';
 import { filePicker } from './file-picker';
-import { alert, editablePill, field, inlineProgress, input, password, progress, radioGroup, searchField, categoryPill, select, switchField, symbolPill } from './forms';
+import { editablePill, field, fieldError, inlineProgress, input, password, progress, radioGroup, searchField, categoryPill, select, switchField, symbolPill } from './forms';
 import { ownerSymbol } from './owner-symbols';
 import { closeGlyph, mark, materialSymbol, plusGlyph } from './icons';
 import { makeToolbar } from '../ask-toolbar';
@@ -143,9 +143,9 @@ function formStates() {
   disabledToggle.checked = disabledToggle.disabled = true;
   const selectField = select([['system', text('System Language', 'Systemsprache')], ['en', 'English'], ['de', 'Deutsch']], 'system');
   const invalid = input(text('Example', 'Beispiel'));
-  invalid.setAttribute('aria-invalid', 'true');
-  const message = alert();
-  message.textContent = text('Enter a longer name.', 'Gib einen längeren Namen ein.');
+  // A field's error: the warning glyph and one sentence under it, tied to the field, with its action trailing.
+  const message = fieldError(invalid);
+  message.show(text('Enter a longer name.', 'Gib einen längeren Namen ein.'), button(text('Try Again', 'Erneut versuchen'), () => {}));
   const name = input();
   const search = searchField(text('Search memories', 'Erinnerungen suchen'));
   const regular = switchField(text('Automatic Backups', 'Automatische Sicherungen'), primary, true, 'regular');
@@ -163,7 +163,7 @@ function formStates() {
     field(text('Show receipts', 'Belege anzeigen'), input('', 'checkbox'), 'checkbox'),
     radioGroup(text('Show', 'Anzeigen'), 'show', [['all', text('All', 'Alle')], ['private', text('Private', 'Privat')]]),
     spec(segmented, measure(() => segmented, '--form-popup-height', 'height', height)),
-    field(text('Long name', 'Langer Name'), invalid), message,
+    field(text('Long name', 'Langer Name'), invalid), message.root,
   ];
 }
 

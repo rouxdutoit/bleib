@@ -12,6 +12,7 @@ import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 import { checkAYRules, checkAYTells, expectAYBadge, expectComposerAsk, expectSeparateChatOverlays, expectTopCentre } from './ay-chat.mjs';
 import { checkLearnedRule } from './chrome-dev2.mjs';
+import { checkAnswerShapes, checkPasteStep, checkReturnFocus, pasteAnswer, returnFrom } from './import-paste.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { checkDesktopDesign, desktopChecksPassed, desktopSizes } from './design-check.mjs';
 import { brandedChrome, developerMode, extensionErrors } from './chrome-session.mjs';
@@ -316,39 +317,40 @@ async function provider(page, locale, site, first) {
       site === 'gemini' ? [t('I prefer metric units.', 'Ich bevorzuge metrische Einheiten.'), t('I have asthma.', 'Ich habe Asthma.')] :
       [t('I prefer long answers.', 'Ich bevorzuge lange Antworten.'), t('I have asthma.', 'Ich habe Asthma.')],
   };
-  if (stable) {
-    if (!nativeClipboard) await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  // Real Chrome lets bleib read the clipboard, so the copied answer is read for the person; the Chromium run leaves it to
+  // their own paste into the waiting box (loop 2, the paste step).
+  const auto = stable && !nativeClipboard;
+  await context.grantPermissions(auto ? ['clipboard-read', 'clipboard-write'] : ['clipboard-write']);
+  await reviewAnswer.click();
+  await page.bringToFront();
+  await checkPasteStep(page, { locale, provider, capture: (...args) => capture(...args), site });
+  // The first AI's answer carries a line bleib can't keep, which the person fixes and adds (loop 2 P0-1).
+  const unreadable = t('I read https://news.example.com every morning.', 'Ich lese jeden Morgen https://zeitung.example.');
+  const fixedLine = t('I read the news every morning.', 'Ich lese jeden Morgen Zeitung.');
+  const text = JSON.stringify(first ? { ...answer, memories: [...answer.memories, unreadable] } : answer);
+  if (first) {
+    await checkReturnFocus(page, ai, { locale, provider });
+    await checkAnswerShapes(page, { locale, provider, capture: (...args) => capture(...args), site, auto });
+    await pasteAnswer(page, { locale, provider }, text, auto);
+  } else if (nativeClipboard) {
     await ai.evaluate(text => {
       const copy = document.createElement('button');
       copy.textContent = 'Copy provider answer';
       copy.addEventListener('click', () => { void navigator.clipboard.writeText(text); });
       document.querySelector('main').append(copy);
-    }, JSON.stringify(answer));
+    }, text);
+    await ai.bringToFront();
     await byName(ai, 'Copy provider answer').click();
-  }
-  await reviewAnswer.click();
-  const read = byName(page, t('Paste Answer', 'Antwort einfügen'));
-  await read.waitFor();
-  await page.bringToFront();
-  if (stable) {
-    await page.evaluate(() => {
-      window.asNativeRead ??= navigator.clipboard.readText.bind(navigator.clipboard);
-      window.asClipboardReads = 0;
-      navigator.clipboard.readText = () => { window.asClipboardReads++; return window.asNativeRead(); };
-    });
-    assert.equal(await page.evaluate(() => window.asClipboardReads), 0);
-    await capture(page, locale, 'as-paste-answer-' + site);
-    await read.click();
-    if (nativeClipboard) {
-      await delay(800);
-      execFileSync(nativeClipboard, ['allow']);
-    }
-    await page.locator('.import-review-row').first().waitFor();
-    assert.equal(await page.evaluate(() => window.asClipboardReads), 1);
-    // The fixture grants the web clipboard, so no extension permission is needed; any paste access ends with the checklist.
+    await page.bringToFront();
+    await byName(page, t('Paste Answer', 'Antwort einfügen')).click();
+    await delay(800);
+    execFileSync(nativeClipboard, ['allow']);
+  } else if (auto) {
+    // Copied in the AI after opening the sheet: coming back is enough, bleib reads it.
+    await ai.evaluate(text => navigator.clipboard.writeText(text), text);
+    await returnFrom(ai, page);
   } else {
-    await byName(page, t('Paste Manually', 'Manuell einfügen')).click();
-    await page.getByLabel(t('Paste the answer you copied', 'Füge die kopierte Antwort ein')).fill(JSON.stringify(answer));
+    await page.getByRole('textbox', { name: t(`${provider}’s answer`, `Antwort von ${provider}`), exact: true }).fill(text);
     await byName(page, t('Review Memories and Preferences', 'Erinnerungen und Vorlieben prüfen')).click();
   }
   const dialog = page.getByRole('dialog').filter({ has: page.locator('.import-review-row') });
@@ -388,6 +390,12 @@ async function provider(page, locale, site, first) {
     const conflict = page.getByLabel(answer.memories[0], { exact: true });
     if (await conflict.count()) await conflict.check();
   }
+  if (first) {
+    await dialog.getByText(t('bleib couldn’t read 1 line.', 'bleib konnte 1 Zeile nicht lesen.'), { exact: true }).waitFor();
+    await byName(dialog, t('Show Line', 'Zeile anzeigen')).click();
+    await dialog.locator('.import-unread-rows textarea').fill(fixedLine);
+    assert.equal(await dialog.getByRole('checkbox', { name: t(`Add “${fixedLine}”`, `„${fixedLine}“ hinzufügen`), exact: true }).isChecked(), true);
+  }
   await capture(page, locale, 'ap-review-' + site);
   const brand = brands[places.indexOf(site)];
   // One step saves and goes on to switching that AI's Memory off; the sheet shows "Welcome home" for a moment first.
@@ -398,6 +406,10 @@ async function provider(page, locale, site, first) {
   await next.click({ timeout: 1200 }).catch(() => {});
   const memory = ai.getByRole('switch').last();
   await memory.waitFor();
+  if (first) {
+    const saved = (await command(page, { action: 'memory-index' })).value.items.map(item => item.title);
+    assert.ok(saved.includes(fixedLine), `the fixed line is saved with the answer: ${saved.join(' | ')}`);
+  }
   assert.equal(await memory.getAttribute('aria-checked'), 'true');
   await ai.locator('.guide-outline:visible').waitFor();
   await capture(ai, locale, 'ap-highlight-' + site, 'aside > .chat-card', 'providers');

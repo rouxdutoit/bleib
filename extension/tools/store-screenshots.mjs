@@ -165,8 +165,7 @@ async function reviewImport(context, owner, lang, t, capture) {
         health,
       ],
     };
-    await byName(sheet, t('Paste Manually', 'Manuell einfügen')).click();
-    await sheet.getByLabel(t('Paste the answer you copied', 'Füge die kopierte Antwort ein')).fill(JSON.stringify(sample));
+    await sheet.getByRole('textbox', { name: t('ChatGPT’s answer', 'Antwort von ChatGPT'), exact: true }).fill(JSON.stringify(sample));
     await byName(sheet, t('Review Memories and Preferences', 'Erinnerungen und Vorlieben prüfen')).click();
     const rows = sheet.locator('.import-review-row');
     await rows.last().waitFor();

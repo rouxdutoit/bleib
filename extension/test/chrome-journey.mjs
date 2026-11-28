@@ -140,8 +140,8 @@ async function a2(session) {
   await ai.getByText('Copy ChatGPT’s answer when it’s ready.', { exact: true }).waitFor({ timeout: 4000 });
   await byName(ai, 'Review the Answer').click();
   await owner.bringToFront();
-  await byName(owner, 'Paste Manually').click();
-  await owner.getByLabel('Paste the answer you copied').fill(JSON.stringify(answer));
+  // The paste box waits in the sheet, focused, with no Paste Manually step (loop 2).
+  await owner.getByRole('textbox', { name: 'ChatGPT’s answer', exact: true }).fill(JSON.stringify(answer));
   await byName(owner, 'Review Memories and Preferences').click();
   const sheet = owner.getByRole('dialog').filter({ has: owner.locator('.import-review-row') });
   await sheet.waitFor();
