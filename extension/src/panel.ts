@@ -10,7 +10,7 @@ import { siteAccessPopup, type PopupSubview } from './site-access-view';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { field, inlineProgress, input, searchField } from './ui/forms';
 import { brandLockup } from './ui/brand';
-import { detailHeading, notification, ownerIcon, panel as card, rowContent, status, textPair } from './ui/layout';
+import { detailHeading, notification, panel as card, rowContent, status, textPair } from './ui/layout';
 import { markIcon } from './ui/owner-symbols';
 import { showTip } from './ui/tips';
 import { tipContents, tipRules } from './tip-catalog';
@@ -207,34 +207,24 @@ async function popup(initialized: boolean, unlocked: boolean) {
     return;
   }
   header.append(popupLock(output));
-  // Open your bleib carries the app's own mark, as the Passwords menu-bar window opens Passwords.
-  const appGlyph = markIcon();
+  // Commands are text-led and keep one order on every day, as macOS 27 menus hide item symbols (loop 2 P2-6).
   const shortcuts = [
-    ['wallet', copy.wallet, appGlyph],
-    // SF Symbols' tray.and.arrow.down for import: outlined, like the other symbols in the column.
-    ['import-start', copy.bring, ownerIcon('inbox')],
-    ['owner-settings', copy.setup, ownerIcon('tune')],
+    ['wallet', copy.wallet],
+    ['import-start', copy.bring],
+    ['owner-settings', copy.setup],
   ] as const;
   // An unfinished import checklist reopens from here with its progress (Migration Assistant keeps its list).
   const checklist = readChecklist(localStorage, sites);
   const imported = checklist && progress(checklist, sites);
   const importDetail = imported ? (de ? `${imported.done} von ${imported.total} importiert` : `${imported.done} of ${imported.total} imported`) : undefined;
-  for (const [route, label, icon] of shortcuts) {
-    list.append(rowContent(action(route, '', output), icon, textPair(label, route === 'import-start' ? importDetail : undefined)));
+  for (const [route, label] of shortcuts) {
+    list.append(rowContent(action(route, '', output), null, textPair(label, route === 'import-start' ? importDetail : undefined)));
   }
   void chatFillRow(list, output);
   const search = memorySearch(output);
   const main = element('div', '', 'popup-main');
-  if (!FIXTURE_ORIGIN) {
-    const access = siteAccessPopup(language, popupSubview(module, header, main));
-    list.append(access);
-    // Until an AI is allowed bleib does nothing in chats, so that row comes first, as one promoted 44 px row.
-    void Promise.all(sites.map(site => providerTextAccess(site))).then(states => {
-      if (states.includes('allowed') || !list.isConnected) return;
-      access.classList.add('popup-promoted');
-      list.prepend(access);
-    });
-  }
+  const access = FIXTURE_ORIGIN ? undefined : siteAccessPopup(language, popupSubview(module, header, main));
+  if (access) list.append(access.row);
   const requests = element('div');
   requests.hidden = true;
   const summary = element('p', '', 'popup-status');
@@ -266,12 +256,17 @@ async function popup(initialized: boolean, unlocked: boolean) {
     main.append(notice);
   }
   const protection = site ? undefined : await send({ action: 'needs-protection' });
-  // One tip at a time: Protect your bleib when it is due, else Connect an app for someone who codes with AIs.
+  // Until an AI is allowed bleib does nothing in chats; a tip says so, while Use bleib with an AI keeps its place.
+  const noAI = access ? !(await Promise.all(sites.map(site => providerTextAccess(site)))).includes('allowed') : false;
+  // One tip at a time: Protect your bleib when it is due, else choosing the AIs, else Connect an app for someone who
+  // codes with AIs.
   if (!site && module.isConnected) {
     await showTip(tipRules, 'popup', tipContents(language, {
       protect: async () => { await send({ action: 'owner-backup' }); },
+      'popup-chat-access': () => access?.open(),
       'connect-app': async () => { await send({ action: 'access' }); },
-    }, { passphrase: protection?.value === 'passphrase' }), { mount: node => main.append(node) }, { protect: protection?.state === 'tip' });
+    }, { passphrase: protection?.value === 'passphrase' }), { mount: node => main.append(node) },
+    { protect: protection?.state === 'tip', 'popup-chat-access': noAI });
   }
   const result = await send({ action: 'review-status' });
   if (!module.isConnected) return;
@@ -339,19 +334,19 @@ async function whatsNewTell(main: HTMLElement) {
   main.prepend(notification(entry.text[language], ...settings));
 }
 
-// Use from bleib in this chat leads the rows while the active tab is a chat bleib may read, as Passwords' AutoFill entry.
+// Use from bleib in this chat leads the rows while the active tab is a chat bleib may read, as Passwords' AutoFill entry;
+// the other rows keep their order under it.
 async function chatFillRow(list: HTMLElement, output: HTMLElement) {
   const found = await send({ action: 'popup-site' });
   const site = found.state === 'ready' ? found.site as Site | undefined : undefined;
   if (!site || await providerTextAccess(site) !== 'allowed' || !list.isConnected) return;
-  const glyph = markIcon();
   const fill = button('', async () => {
     const result = await send({ action: 'popup-chat-fill' });
     if (result.state === 'opened') window.close();
     else report(output, result.state);
   });
   const label = language === 'de' ? 'In diesem Chat aus bleib einfügen' : 'Use from bleib in this chat';
-  list.prepend(rowContent(fill, glyph, textPair(label)));
+  list.prepend(rowContent(fill, null, textPair(label)));
 }
 
 // The site-access subview replaces the popup's main rows and puts a 32 px Back in the header (Passwords menu bar).

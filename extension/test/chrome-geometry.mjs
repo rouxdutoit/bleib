@@ -574,20 +574,22 @@ async function run(color) {
     await popup.goto(base + '/popup.html');
     await popup.locator('main#app > *').first().waitFor();
     await measure(popup, 'popup', color);
-    // Menu rows (Passwords' menu-bar window): the control height, one symbol column, a full-width highlight; the
-    // search is the quiet fill capsule with no edge, also while typing.
+    // Menu rows (Passwords' menu-bar window): the control height, text-led (macOS 27 hides menu-item symbols, loop 2
+    // P2-6) with every label on one inset, a full-width highlight; the search is the quiet fill capsule with no edge,
+    // also while typing.
     const menuRows = await popup.evaluate(() => {
-      const rows = [...document.querySelectorAll('.popup-main > .module-list > .owner-cell:not(.popup-promoted)')];
+      const rows = [...document.querySelectorAll('.popup-main > .module-list > .owner-cell')];
       const module = document.querySelector('.popup-module').getBoundingClientRect();
       const search = document.querySelector('.search-field input');
       search.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
       const style = getComputedStyle(search);
       return { heights: [...new Set(rows.map(row => row.getBoundingClientRect().height))],
-        icons: [...new Set(rows.map(row => Math.round(row.querySelector('.row-symbol').getBoundingClientRect().left)))],
+        symbols: rows.filter(row => row.querySelector('.row-symbol')).length,
+        labels: [...new Set(rows.map(row => Math.round(row.querySelector('strong').getBoundingClientRect().left)))],
         edges: [...new Set(rows.map(row => Math.round(row.getBoundingClientRect().left - module.left)))],
         searchEdge: style.borderTopWidth !== '0px' || style.boxShadow !== 'none' || style.outlineStyle !== 'none' && document.activeElement === search };
     });
-    if (JSON.stringify(menuRows.heights) !== '[32]' || menuRows.icons.length !== 1 || JSON.stringify(menuRows.edges) !== '[6]' || menuRows.searchEdge) {
+    if (JSON.stringify(menuRows.heights) !== '[32]' || menuRows.symbols || menuRows.labels.length !== 1 || JSON.stringify(menuRows.edges) !== '[6]' || menuRows.searchEdge) {
       (found[`${color} popup`] ??= []).push('popup menu rows or search: ' + JSON.stringify(menuRows));
     }
     // No dead ends: another surface opens the exact place it names, in one click, in the one bleib window.
@@ -605,7 +607,8 @@ async function run(color) {
     if ((await popup.evaluate(() => chrome.runtime.sendMessage({ action: 'open-place', place: '../owner' }))).state !== 'invalid')
       (found[`${color} one-click`] ??= []).push('open-place accepts an unknown place');
     await popup.close();
-    // While no AI is allowed the popup promotes Use bleib with an AI; its subview replaces the rows and fits 600 px in German too.
+    // While no AI is allowed the popup teaches Use bleib with an AI with a tip, its row staying in place (loop 2 P2-6);
+    // its subview replaces the rows and fits 600 px in German too.
     const quiet = Object.fromEntries(['chatgpt', 'claude', 'gemini'].map(site => ['muted:' + site, true]));
     await page.evaluate(values => chrome.storage.local.set(values), quiet);
     for (const german of [false, true]) {
@@ -614,14 +617,15 @@ async function run(color) {
       await view.setViewportSize({ width: 344, height: 600 });
       await view.goto(base + '/popup.html');
       const suffix = german ? '-de' : '';
-      const promoted = view.locator('.popup-promoted');
-      await promoted.waitFor();
+      const access = view.locator('.popup-main > .module-list > .owner-cell').filter({ hasText: german ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI' });
+      await access.waitFor();
       if (!german) {
-        const box = await promoted.boundingBox();
-        if (box.height !== 44) (found[`${color} popup-promoted`] ??= []).push(`the promoted row is ${box.height} px tall`);
-        await measure(view, 'popup-promoted', color);
+        await view.locator('[data-tip="popup-chat-access"]').waitFor();
+        if (!await access.evaluate(row => row === row.parentElement.lastElementChild))
+          (found[`${color} popup-chat-access-tip`] ??= []).push('Use bleib with an AI moved from its place');
+        await measure(view, 'popup-chat-access-tip', color);
       }
-      await promoted.click();
+      await access.click();
       await view.getByRole('button', { name: german ? 'Zurück' : 'Back', exact: true }).waitFor();
       await view.getByRole('button', { name: 'ChatGPT', exact: true }).click();
       await view.getByRole('button', { name: german ? 'Zugriff erlauben' : 'Allow Access', exact: true }).waitFor();

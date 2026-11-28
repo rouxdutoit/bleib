@@ -63,7 +63,7 @@
   --space-16: 4rem;
   --space-12: 3rem;
   --target: 2rem;
-  /* A touch-size row (the toolbar popup's promoted row, the compact navigation trigger, the site composer). */
+  /* A touch-size row (the compact navigation trigger, the site composer). */
   --target-large: 2.75rem;
   /* macOS large control size: the one primary capsule per view, a step above the 32 px regular control. */
   --target-capsule: 2.25rem;
@@ -625,8 +625,6 @@ html:has(> body.popup) { overflow: hidden; }
 .popup .popup-status:has(> button) { display: flex; align-items: center; gap: var(--row-gap); }
 .popup .popup-status > span { flex: 1; min-inline-size: 0; }
 .popup .popup-status > button { flex: none; min-block-size: var(--target); }
-/* While no AI is allowed, Use bleib with an AI leads as one 44 px row on the group fill. */
-.popup .popup-main > .module-list > .owner-cell.popup-promoted { min-block-size: var(--target-large); background: var(--owner-group); }
 .chevron {
   flex: none;
   inline-size: var(--chevron-size);

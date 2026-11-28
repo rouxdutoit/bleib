@@ -17,6 +17,8 @@ export const tipRules: TipRule[] = [
   { id: 'first-visit-review', surface: 'review', after: { 'visit-review': 1 } },
   { id: 'first-visit-activity', surface: 'activity', after: { 'visit-activity': 1 } },
   { id: 'protect', surface: 'popup', maxDisplays: Infinity, cooldown: 0, reminder: true },
+  // Until an AI is allowed, the popup teaches Use bleib with an AI with a tip; the row keeps its place (loop 2 P2-6).
+  { id: 'popup-chat-access', surface: 'popup', maxDisplays: 3 },
   { id: 'connect-app', surface: 'popup', after: { 'chat-code': 3 }, invalidatedBy: ['app-connected'] },
   // Chat: taught the first time each moment happens there, at bleib's own control. Protection is paced by the
   // background (decision 12: at most one automatic offer a day), so it outranks the moment it rides on. Using one kind
@@ -68,6 +70,9 @@ export function tipContents(language: Language, actions: Actions = {}, options: 
     'chat-access': { title: t('Use bleib in your AIs', 'Nutze bleib in deinen KIs'),
       message: t('Choose the AIs where bleib can check your drafts.', 'Wähl die KIs, in denen bleib deine Entwürfe prüfen darf.'),
       action: action('chat-access', t('Choose AIs', 'KIs auswählen')) },
+    'popup-chat-access': { title: t('Use bleib in your AIs', 'Nutze bleib in deinen KIs'),
+      message: t('Choose the AIs where bleib can check your drafts.', 'Wähl die KIs, in denen bleib deine Entwürfe prüfen darf.'),
+      action: action('popup-chat-access', t('Choose AIs', 'KIs auswählen')) },
     'passkey-domain': { title: t('Move your passkey to bleib.dev', 'Passkey zu bleib.dev verschieben'),
       message: t('So your password manager can offer it on every device.', 'Damit dein Passwortmanager ihn auf jedem Gerät anbietet.'),
       action: action('passkey-domain', t('Move Passkey', 'Passkey verschieben')) },

@@ -1,4 +1,4 @@
-// Lock and unlock in Google Chrome, English and German, light and dark (loop 2 P1-6, P2-4, P2-5):
+// Lock and unlock in Google Chrome, English and German, light and dark (loop 2 P1-6, P2-4, P2-5, P2-6):
 // - the bleib mark (64 px) leads the window's lock screen, the chat's unlock window and the locked popup;
 // - Other Ways to Unlock (leading) and Unlock with Passkey or Unlock (trailing) share one row at one height, centred
 //   on one line (±0.5 px), with a passkey and with the passphrase;
@@ -6,7 +6,8 @@
 //   look and words, the line reads "Waiting for your passkey…", and Other Ways to Unlock or Escape withdraws the
 //   request (its promise rejects with AbortError) and returns to the resting card; a failed request offers Try Again;
 // - the chat's unlock window opens waiting, its card centred top to bottom in 400 × 340, titled at Title 2;
-// - the locked popup unlocks in place, with the passkey and with the passphrase.
+// - the locked popup unlocks in place, with the passkey and with the passphrase;
+// - the popup's command rows are text-led and keep one order on day 1 and day 2, Use bleib with an AI taught by a tip.
 // node test/chrome-lock.mjs (chrome.mjs runs it in the gate).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -235,6 +236,16 @@ async function run(path, output, locale, color) {
     await shot('popup-locked');
     await unlock.click();
     await page.getByRole('searchbox', { name: t.search }).waitFor();
+    // Text-led rows in one order; while no AI is allowed a tip teaches Use bleib with an AI instead of moving its row.
+    const rows = () => page.evaluate(() => ({
+      labels: [...document.querySelectorAll('.popup-main > .module-list > .owner-cell')].map(row => row.querySelector('strong')?.textContent.trim() ?? row.textContent.trim()),
+      symbols: document.querySelectorAll('.popup-main > .module-list .row-symbol').length,
+      promoted: document.querySelectorAll('.popup-promoted').length,
+    }));
+    await page.locator('[data-tip="popup-chat-access"]').waitFor();
+    const day1 = await rows();
+    assert.deepEqual(day1, { labels: t.rows, symbols: 0, promoted: 0 }, `${prefix}: popup rows on day 1`);
+    await shot('popup-day1');
     // …and with the passphrase.
     await page.locator('.toolbar-lock').click();
     await unlock.waitFor();
@@ -245,6 +256,24 @@ async function run(path, output, locale, color) {
     await shot('popup-locked-passphrase');
     await page.keyboard.press('Enter');
     await page.getByRole('searchbox', { name: t.search }).waitFor();
+
+    // Day 2: the same rows in the same order; the tip may teach once more (TipKit's display count), the row never moves.
+    await page.evaluate(async () => {
+      const { bleibTipsV1: tips } = await chrome.storage.local.get('bleibTipsV1');
+      for (const key of Object.keys(tips.firstAt ?? {})) tips.firstAt[key] -= 864e5;
+      for (const key of Object.keys(tips.lastShown ?? {})) tips.lastShown[key] -= 864e5;
+      tips.generation = (tips.generation ?? 0) + 1;
+      await chrome.storage.local.set({ bleibTipsV1: tips });
+    });
+    await page.reload();
+    await page.getByRole('searchbox', { name: t.search }).waitFor();
+    const tip = page.locator('[data-tip="popup-chat-access"]');
+    await tip.waitFor();
+    assert.deepEqual(await rows(), day1, `${prefix}: popup rows on day 2 keep day 1's order`);
+    await shot('popup-day2');
+    // The tip's Choose AIs opens the site-access subview.
+    await tip.locator('.tip-action').click();
+    await page.getByRole('button', { name: 'ChatGPT', exact: true }).waitFor();
 
     // The real toolbar popup, locked: the same card.
     await page.goto(base + '/owner.html');
