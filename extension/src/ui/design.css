@@ -768,6 +768,9 @@ html:has(> body.popup) { overflow: hidden; }
 .surface > .ask-tip { contain: inline-size; border-end-start-radius: 0; border-end-end-radius: 0; border-block-end: var(--rule) solid var(--notice-hairline); }
 .surface > .ask-tip + :is(.chat-ask, .bleib-card, .card) { border-start-start-radius: 0; border-start-end-radius: 0; box-shadow: none; border-block-start: 0; }
 .surface > .ask-tip + .chat-ask > .chat-ask-info { flex: 1; }
+/* One × per card: over a row with its own × (the before-you-send warning), the folded tip has none. Using the row,
+   its × included, retires the tip (loop-2 P2-2). */
+.surface > .ask-tip:has(+ .chat-ask > .chat-ask-dismiss) > .tip-dismiss { display: none; }
 /* In a tell the tip runs to the card's edges, with its own symmetric insets, so its symbol lines up with the tell's. */
 .bleib-card > .card-tip {
   margin: 0 calc(-1 * var(--bleib-card-inset)) calc(-1 * var(--bleib-card-inset)) calc(-1 * var(--bleib-card-leading));

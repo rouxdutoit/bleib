@@ -169,7 +169,8 @@ export function geometryIssues(root = document) {
     const lineHeight = px(getComputedStyle(title).lineHeight);
     const line = { top: titleBox.top, bottom: titleBox.top + lineHeight };
     if (!first) continue;
-    for (const part of [tip.querySelector(':scope > .symbol'), tip.querySelector(':scope > .tip-dismiss')].filter(Boolean)) {
+    // A tip folded over a row with its own × has none (loop-2 P2-2), so only a shown × is measured.
+    for (const part of [tip.querySelector(':scope > .symbol'), tip.querySelector(':scope > .tip-dismiss')].filter(part => part?.checkVisibility())) {
       const offset = centre(box(part).top, box(part).bottom) - centre(line.top, line.bottom);
       if (Math.abs(offset) > tolerance) issues.push(`${name(tip)}: ${part.matches('.symbol') ? 'the symbol' : 'the ×'} is ${offset.toFixed(2)} px off the title's first line`);
     }

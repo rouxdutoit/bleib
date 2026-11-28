@@ -126,6 +126,9 @@ function placement(root, state) {
     if (!more || rect(more).width !== 24 || rect(more).height !== 24 || rect(row.querySelector('.chat-ask-dismiss')).height !== 18) issues.push('the … menu is not the 24 px accessory beside the 18 px ×');
     const visible = [...row.querySelectorAll('button')].filter(node => node.checkVisibility() && !node.closest('[popover]'));
     if (visible.length !== 3) issues.push(`the warning row shows ${visible.length} buttons, not Replace, … and ×`);
+    // One × per card: a tip folded over the warning row has none of its own (loop-2 P2-2).
+    const closes = [...row.parentElement.querySelectorAll('.notice-x')].filter(node => node.checkVisibility() && !node.closest('[popover]'));
+    if (closes.length !== 1) issues.push(`the warning card shows ${closes.length} × buttons`);
   }
   return issues;
 }
