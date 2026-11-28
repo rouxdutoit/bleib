@@ -31,7 +31,7 @@ import { notification, ownerFrame, ownerIcon, ownerToolbar, founderLine, showMom
 import { importDialog } from './owner-import';
 import { sites, type Site } from './providers';
 import { importAnswer, importPicker } from './owner-import-tour';
-import { desktop, endSession, ownerCall, ownerMessage } from './owner-transport';
+import { desktop, endSession, ownClient, ownerCall, ownerMessage } from './owner-transport';
 import { ruleUpdatesKey } from './working-rule-ask';
 import { chatTells } from './ui/chat-tells';
 import { showWhatsNew } from './owner-whats-new';
@@ -424,6 +424,19 @@ async function render() {
   if (revision === version && lock.parentElement === toolbar) toolbar.append(lock);
 }
 
+let vaultChanged = false;
+// Typing in a field of this window is never interrupted by a redraw; the change shows once the field is left.
+const editing = () => document.activeElement instanceof HTMLElement &&
+  document.activeElement.matches('input:not([type=checkbox], [type=radio]), textarea, select, [contenteditable]');
+// Only the views that show memories or receipts redraw at once; Settings picks the change up when the window returns.
+function showVaultChange(returning: boolean) {
+  if (!vaultChanged || !unlocked || document.hidden || document.querySelector('dialog[open]')) return;
+  if (!returning && document.hasFocus() && (editing() || !['your', 'review', 'receipts'].includes(current))) return;
+  vaultChanged = false;
+  categoryCache = undefined;
+  void render();
+}
+
 async function checkLock() {
   if (!unlocked) return;
   const version = revision;
@@ -469,6 +482,16 @@ async function start() {
       const names = new Intl.ListFormat(locale).format(update.names);
       tells.show(notification(locale === 'de' ? `Deine Regeln sind in ${names} aktuell.` : `Your rules are up to date in ${names}.`));
     });
+    // A save made elsewhere (a chat, the popup, another bleib tab) shows here without a reload: at once when this window
+    // isn't the one in use, otherwise as soon as it comes back or its sheet closes (journey A P0-1).
+    chrome.storage.onChanged.addListener((changes, area) => {
+      const change = changes.vaultRevision?.newValue as { writer?: string } | undefined;
+      if (area !== 'session' || !change || !unlocked || change.writer === ownClient) return;
+      vaultChanged = true;
+      showVaultChange(false);
+    });
+    window.addEventListener('focus', () => showVaultChange(true));
+    document.addEventListener('close', () => queueMicrotask(() => showVaultChange(false)), true);
     // Locked from the key, the toolbar icon's menu or the popup: this window shows the lock screen at once.
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area === 'session' && changes.vaultUnlock?.oldValue && !changes.vaultUnlock.newValue) void checkLock();
@@ -481,6 +504,7 @@ async function start() {
     await readLockKey();
     for (const lock of app.querySelectorAll<HTMLElement>('.toolbar-lock')) showLockKey(lock);
     await checkLock();
+    showVaultChange(true);
     if (GRANITE_ENABLED && unlocked && app.classList.contains('owner-unlocked')) setModelHostUnlocked(true);
   });
   window.addEventListener('pagehide', () => { libraryShortcuts = undefined; endSession(); unlocked = false; app.replaceChildren(); closeDialogs(); });

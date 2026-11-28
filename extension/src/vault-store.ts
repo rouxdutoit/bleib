@@ -17,6 +17,10 @@ export const passkeyAccess = (passkey: RegisteredPasskey, prf: Uint8Array<ArrayB
 
 const recoveryKey = /^AGE-SECRET-KEY-1[A-Z0-9]{58}$/u;
 
+// The window whose request is being handled, so it can tell its own writes from saves made elsewhere.
+let writer: string | undefined;
+export function vaultWriter(client?: string) { writer = client; }
+
 export class BrowserStore extends JournalStore {
   private files = new Map<string, Uint8Array>();
   private bytes = 0;
@@ -156,6 +160,8 @@ export class BrowserStore extends JournalStore {
     this.root = next;
     target.bytes = bytes;
     this.published = true;
+    // Open bleib windows hear that the vault changed, so a library never shows an older state than the vault.
+    void chrome.storage?.session?.set({ vaultRevision: { revision: next.revision, writer } }).catch(() => {});
   }
 
   async purgeDeletions(now: number, compact = false) {

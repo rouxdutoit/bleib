@@ -1,3 +1,4 @@
+import { vaultWriter } from './vault-store';
 import { installationReply } from './site-installation';
 import { ComposerReleases } from './composer-release';
 import { appConnectionsKey } from './mcp-command';
@@ -673,7 +674,11 @@ function serialize<T>(task: () => Promise<T>) {
 
 function dispatch(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, derive?: DeriveKey) {
   const interrupted = interruptRelease(message, sender);
-  return serialize(async () => { await interrupted; return routeMessage(message, sender, derive); }).catch(error => {
+  return serialize(async () => {
+    await interrupted;
+    vaultWriter(typeof message.client === 'string' ? message.client : undefined);
+    try { return await routeMessage(message, sender, derive); } finally { vaultWriter(); }
+  }).catch(error => {
     const known = error instanceof UserError && /^[a-z_]+$/.test(error.message);
     return reply(known ? error.message : error instanceof UserError ? 'request_failed' : 'unavailable');
   });
