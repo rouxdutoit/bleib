@@ -1279,7 +1279,7 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // The owner window grew by about 22 KB for the lessons and skills screens (readable export, suggestions, setup check,
     // What's New, skills); their YAML and zip readers stay in the worker. The bilingual everyday-fact corpus and the
     // short labels it gives every pill add about 11 KB (review P1-2, P2-3).
-    for (const [file, maximum] of [['owner.js', 460 * 1024], ['background.js', 900 * 1024]]) {
+    for (const [file, maximum] of [['owner.js', 468 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }

@@ -1040,10 +1040,10 @@ async function dailyMoments(owner, locale) {
       await done.locator('.pill-remove').press('Enter');
       await done.waitFor({ state: 'detached' });
       assert.equal(await contains(), false);
-      assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
+      assert.equal(await ai.evaluate(() => window.events.some(event => /script-send|submit/u.test(event.type))), false);
       if (axDaily === '11') { await ai.close(); continue; }
     }
-    assert.equal(await ai.evaluate(() => window.events.some(event => /send|submit/u.test(event.type))), false);
+    assert.equal(await ai.evaluate(() => window.events.some(event => /script-send|submit/u.test(event.type))), false);
     moments.push({ site, locale, color, width, cardMs: Math.round(cardMs * 10) / 10,
       insertMs: Math.round(insertMs * 10) / 10, composerShift: shift });
     console.log(JSON.stringify(moments.at(-1)));

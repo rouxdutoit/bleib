@@ -493,7 +493,7 @@ async function c14({ owner, context }) {
   await review.click();
   const alert = owner.getByRole('alertdialog');
   await alert.waitFor();
-  assert.equal(await alert.locator('blockquote').innerText(), 'About me: I am vegetarian', 'C P1-14: the shared text is not quoted read-only text');
+  assert.equal(await alert.locator('blockquote').innerText(), 'About me: I am vegetarian.', 'C P1-14: the shared text is not quoted read-only text');
   assert.equal(await alert.locator('pre, textarea, input[type=text]').count(), 0, 'C P1-14: the shared text is drawn like a field');
   await alert.getByLabel('Passphrase', { exact: true }).fill(phrase);
   await alert.getByRole('button', { name: 'Allow Once', exact: true }).click();

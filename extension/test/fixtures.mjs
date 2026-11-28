@@ -105,7 +105,8 @@ document.addEventListener('click', event => {
     else editor.replaceChildren();
     editor.dispatchEvent(new InputEvent('input', { bubbles: true }));
   }
-  window.events.push({ type: 'user-send' });
+  // A person's own click is trusted; bleib clicking Send for them would not be.
+  window.events.push({ type: event.isTrusted ? 'user-send' : 'script-send' });
 });
 function paintSend(editor) {
   const value = editor.value ?? editor.innerText;
