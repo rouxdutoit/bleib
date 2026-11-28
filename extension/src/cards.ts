@@ -134,10 +134,12 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     const leave = pillRemove(node, copy.removeSuggestion(detail.text), () => {
       // Leaving out the last detail is "Not Now": the ask goes, and this draft is not asked about again.
       if (selected.size === 1) { dismiss(); return; }
+      // Only a keyboard removal moves on inside the row; after a click the caret stays in the draft (journey B P0-3).
+      const keyboard = leave.matches(':focus-visible');
       selected.delete(item.index);
       entry.remove();
       refresh();
-      (pills.querySelector('button') ?? addOnce).focus();
+      if (keyboard) (pills.querySelector('button') ?? addOnce).focus();
       remove(item.index);
     });
     // The exact words this detail adds, for keyboard and screen-reader users who can't hover for the tooltip (P1-6).

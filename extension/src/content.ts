@@ -597,10 +597,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
           if (!matches()) return;
           const remove = insertChoice(editor, expected, reply, include, recipient);
           if (!remove) return;
+          const fromRow = controls.contains(shadow.activeElement);
           offer.done({ remove, firstMessage,
             receipt: reply.receipt_id ? receiptAction(reply.receipt_id, site) : undefined,
             continued: tour.practice() ? tour.continued() : undefined });
-          offer.focusResult();
+          if (fromRow) offer.focusResult();
         }, dismiss);
         return;
       }
@@ -700,9 +701,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     check.classList.add('chat-ask-button', 'plain');
     ask.info.append(check);
     ask.addAction(review);
+    // The approval row never takes the keyboard from the draft (journey B P0-3); a keyboard user already in the row moves on.
+    const fromRow = controls.contains(shadow.activeElement);
     controls.replaceChildren(ask.row);
     positionBanner();
-    review.focus({ preventScroll: true });
+    if (fromRow) review.focus({ preventScroll: true });
   }
 
   function insertChoice(editor: HTMLElement, original: string, result: Reply, indices: number[], recipient: string | undefined, automatic = false) {
@@ -1065,6 +1068,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (leaveForComposer(event)) return;
     const shown = tells.region.firstElementChild;
     if (shown instanceof HTMLElement) moveInToolbar(event, shown);
+  }, { signal });
+  // A click on bleib's buttons at the composer keeps the caret in the draft, as AutoFill's list does (journey B P0-3).
+  controls.addEventListener('pointerdown', event => {
+    if (event.target instanceof Element && event.target.closest('button') && !event.target.closest('[popover]')) event.preventDefault();
   }, { signal });
   // Something of bleib's that shows at the composer is spoken once and described on the composer (P1-1).
   new MutationObserver(describeControls).observe(controls, { childList: true });

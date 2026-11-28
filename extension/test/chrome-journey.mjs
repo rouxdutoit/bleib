@@ -82,8 +82,8 @@ async function bleib({ skip = true, memories = [] } = {}) {
   if (skip) await skipFirstImport(owner);
   else await owner.getByRole('region', { name: 'Bring Your Memories' }).waitFor();
   const call = command => owner.evaluate(command => window.bleibFixtureOwner({ action: 'owner', command }), command);
-  for (const [body, kind, category] of memories) {
-    assert.equal((await call({ action: 'new-memory', body, ...(kind && { kind }), ...(category && { category }), sensitive: false })).state, 'owner_ok');
+  for (const [body, kind, category, sensitive = false] of memories) {
+    assert.equal((await call({ action: 'new-memory', body, ...(kind && { kind }), ...(category && { category }), sensitive })).state, 'owner_ok');
   }
   await owner.evaluate(async () => {
     await chrome.storage.local.set({ providerTextConsentV1: true });
@@ -221,10 +221,43 @@ async function b2({ context }) {
   results.push('B P0-2 Always Add adds the next travel draft by itself and is not offered again');
 }
 
+// B P0-3: bleib never takes the keyboard from the composer: not on a private detail's approval, not after a click on ×.
+async function b3({ context }) {
+  const focusedDraft = page => page.getByRole('textbox', { name: 'Message' }).evaluate(node => document.activeElement === node);
+  const draftText = page => page.getByRole('textbox', { name: 'Message' }).innerText();
+  const first = await chat(context, 'chatgpt');
+  await first.getByRole('textbox', { name: 'Message' }).click();
+  await first.keyboard.type('What should I cook tonight?', { delay: 15 });
+  await byName(first, 'Add').click();
+  await first.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+  await first.close();
+  const ai = await chat(context, 'chatgpt');
+  await ai.getByRole('textbox', { name: 'Message' }).click();
+  await ai.keyboard.type('Plan a weekend in Lisbon', { delay: 15 });
+  const row = ai.locator('aside .chat-ask.chat-add');
+  await row.waitFor();
+  assert.equal(await row.locator('.pill').count(), 2, 'two details are offered');
+  // Leave out the everyday detail, so Add reaches the private one's approval.
+  const privateDetail = row.locator('.pill').filter({ hasText: /ask/iu });
+  assert.equal(await privateDetail.count(), 1, 'the private detail asks first');
+  await row.locator('.pill').filter({ hasNotText: /ask/iu }).locator('.pill-remove').click();
+  assert.equal(await focusedDraft(ai), true, 'B P0-3: a click on a pill’s × moved the keyboard out of the composer');
+  await ai.keyboard.type(' soon', { delay: 15 });
+  assert.match(await draftText(ai), /Lisbon soon/u, 'B P0-3: typing after a click on × reaches the draft');
+  await byName(ai, 'Add').click();
+  await ai.locator('aside .chat-ask').filter({ hasText: /review|check/iu }).first().waitFor();
+  assert.equal(await focusedDraft(ai), true, 'B P0-3: Add moved the keyboard out of the composer');
+  await ai.keyboard.type(' with friends', { delay: 15 });
+  assert.match(await draftText(ai), /with friends/u, 'B P0-3: typing after Add reaches the draft');
+  await ai.close();
+  results.push('B P0-3 a click on × or Add, and a private detail’s approval, leave the caret in the draft');
+}
+
 const checks = {
   a1: { setup: () => ({}), run: a1 },
   a2: { setup: () => ({ skip: false }), run: a2 },
   b1: { setup: () => ({}), run: b1 },
+  b3: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel', true], ['I am vegetarian.', 'preferences', 'food']] }), run: b3 },
   b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: b2 },
 };
 
