@@ -2,6 +2,7 @@ import { send } from './messages';
 import { permissionExplanation, providerTextAccess, requestSite } from './provider-consent';
 import { providers, sites, type Site } from './providers';
 import { actions, button, element, quietButton } from './ui/elements';
+import { input, switchField } from './ui/forms';
 import { groupFooter, listRows, ownerIcon, providerIcon, rowContent, rowList, status, textPair } from './ui/layout';
 
 async function allow(site: Site) {
@@ -51,7 +52,7 @@ export function siteAccessPopup(language: 'en' | 'de', subview: PopupSubview) {
     if (await providerTextAccess(site) === 'allowed') {
       if (tick !== revision || !rows.isConnected) return;
       choose.replaceChildren(element('p', t('Access allowed.', 'Zugriff erlaubt.')),
-        footer(quietButton(t('Manage Access', 'Zugriff verwalten'), async () => { await send({ action: 'access' }); }),
+        footer(quietButton(t('Manage Access', 'Zugriff verwalten'), async () => { await send({ action: 'open-place', place: 'chatAccess' }); }),
           button(t('Open ' + providers[site].name, providers[site].name + ' öffnen'), async () => { await send({ action: 'provider-open', site }); })));
       return;
     }
@@ -79,33 +80,68 @@ export function siteAccessPopup(language: 'en' | 'de', subview: PopupSubview) {
   return toggle;
 }
 
-export function siteAccessView(language: 'en' | 'de') {
+// Settings → Chat Access, as System Settings' Bluetooth pane: one switch for the whole feature, then one switch per AI
+// with a footer. Switching an AI on asks the browser for that site from the same click; off gives the site back.
+export function chatAccessPane(language: 'en' | 'de') {
   const t = (en: string, de: string) => language === 'de' ? de : en;
   const result = status();
+  const label = t('Chat access', 'Chat-Zugriff');
+  const offLine = t('bleib doesn’t read or add to any chat.', 'bleib liest und ergänzt keinen Chat.');
+  const main = input('', 'checkbox');
+  const mainCopy = textPair(label);
+  const mainRows = listRows();
+  const mainItem = element('li');
+  mainItem.append(rowContent(element('div'), null, mainCopy, switchField(label, main, false, 'regular')));
+  mainRows.append(mainItem);
   const rows = listRows();
-  const group = rowList(t('Chat access by site', 'Chat-Zugriff pro Website'), rows);
-  // The explanation is said once for the group; each row shows only its state.
-  group.append(groupFooter(t('Let bleib check your drafts in these AIs on this device.',
+  const perSite = rowList('', rows);
+  perSite.dataset.chatAccessSites = '';
+  perSite.append(groupFooter(t('Let bleib check your drafts in these AIs on this device.',
     'Erlaube bleib, deine Entwürfe in diesen KIs auf diesem Gerät zu prüfen.')));
+  const show = (on: boolean) => {
+    main.checked = on;
+    perSite.hidden = !on;
+    mainCopy.querySelector('.secondary')?.remove();
+    if (!on) mainCopy.append(element('span', offLine, 'secondary'));
+  };
+  main.addEventListener('change', async event => {
+    if (!event.isTrusted) return;
+    const on = main.checked;
+    main.disabled = true;
+    const answer = await send({ action: on ? 'consent-accept' : 'consent-withdraw' });
+    const changed = answer.state === (on ? 'consent_granted' : 'consent_required');
+    result.textContent = changed ? '' : t('Chat access stayed as it was.', 'Der Chat-Zugriff bleibt wie bisher.');
+    main.disabled = false;
+    show(changed ? on : !on);
+    if (changed && on) await render();
+  });
+  const siteRow = (site: Site, allowed: boolean) => {
+    const name = providers[site].name;
+    const control = input('', 'checkbox');
+    control.checked = allowed;
+    control.dataset.site = site;
+    control.addEventListener('change', async event => {
+      if (!event.isTrusted) return;
+      const on = control.checked;
+      // The browser's prompt needs this click: ask before awaiting anything else.
+      const changed = on ? await allow(site) : (await send({ action: 'provider-remove', site })).state === 'updated';
+      result.textContent = changed ? '' : t('Chat access stayed as it was.', 'Der Chat-Zugriff bleibt wie bisher.');
+      await render();
+    });
+    const item = element('li');
+    item.append(rowContent(element('div'), providerIcon(name), textPair(name), switchField(name, control, false)));
+    return item;
+  };
   async function render() {
     const states = await Promise.all(sites.map(site => providerTextAccess(site)));
-    rows.replaceChildren(...sites.map((site, index) => {
-      const name = providers[site].name;
-      const allowed = states[index] === 'allowed';
-      const label = allowed ? t('Remove Access', 'Zugriff entfernen') : t('Allow Access', 'Zugriff erlauben');
-      const action = button(label, async () => {
-        const changed = allowed ? (await send({ action: 'provider-remove', site })).state === 'updated' : await allow(site);
-        result.textContent = changed ? '' : t('Chat access stayed as it was.', 'Der Chat-Zugriff bleibt wie bisher.');
-        await render();
-      });
-      action.setAttribute('aria-label', name + ' · ' + label);
-      const item = element('li');
-      item.append(rowContent(element('div'), providerIcon(name), textPair(name, allowed ? t('On', 'Ein') : t('Off', 'Aus')), action));
-      return item;
-    }));
+    rows.replaceChildren(...sites.map((site, index) => siteRow(site, states[index] === 'allowed')));
   }
-  void render();
+  void send({ action: 'consent-status' }).then(async answer => {
+    show(answer.state === 'consent_granted');
+    await render();
+  });
   const root = element('div', '', 'stack');
-  root.append(group, result);
+  root.dataset.chatAccess = '';
+  root.append(rowList('', mainRows), perSite, result);
   return root;
 }

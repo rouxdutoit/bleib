@@ -1,6 +1,5 @@
 import { appRulesGroup } from './owner-skills';
 import { appApproval, connectApps } from './mcp-view';
-import { siteAccessView } from './site-access-view';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
 import type { VaultStatus } from './vault-onboarding';
 import type { Approval, Destination, Entry, Kind } from '../../wallet/src/domain';
@@ -181,7 +180,6 @@ export async function ais(view: OwnerView) {
   connected.append(groupFooter(copy.alwaysAsk + ' ' + copy.providerMayKeep));
   stage.append(connected);
   if (!desktop) stage.append(...await connectApps(view, agents), ...await appRulesGroup(view));
-  if (!desktop && !FIXTURE_ORIGIN) stage.append(siteAccessView(view.language));
   if (grants.length) {
     stage.append(navigationGroup(copy.accessDecisions, 'key', () => {
       dialog(view, copy.accessDecisions, () => grants.map(grant => {

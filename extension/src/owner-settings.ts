@@ -22,7 +22,7 @@ import { deleteEverything } from './owner-memories';
 import { ais } from './owner-sharing';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { providers, sites } from './providers';
-import { siteAccessView } from './site-access-view';
+import { chatAccessPane } from './site-access-view';
 import { setSmarterSuggestions, smarterSuggestions } from './model-host';
 import { settingsPanes, type SettingsPane } from './bleib-places';
 import { suggestionPreferences } from './owner-suggestions';
@@ -173,23 +173,12 @@ function providerMemory(view: OwnerView) {
 }
 
 async function chatAccess(view: OwnerView) {
-  const { copy, language } = view;
+  const { copy } = view;
+  if (!desktop) return [chatAccessPane(view.language)];
   const output = alert();
-  if (desktop) return [formGroup('', [[textPair(copy.disconnectBrowsersExplain),
+  return [formGroup('', [[textPair(copy.disconnectBrowsersExplain),
     doneAction(view, copy.disconnectBrowsers, copy.browsersDisconnected,
       () => ownerCall({ action: 'disconnect-browsers' }), output)]]), output];
-  const status = await ownerMessage({ action: 'consent-status' });
-  const allowed = status.state === 'consent_granted';
-  const pair = textPair(copy.chatAccess, allowed ? copy.consentExplain : copy.accessOff);
-  const stop = doneAction(view, copy.disableChatAccess, copy.accessDisabled, async () => {
-    const result = await ownerMessage({ action: 'consent-withdraw' });
-    return result.state === 'consent_required' ? { state: 'owner_ok' } : result;
-  }, output, () => { const hint = pair.querySelector('.secondary'); if (hint) hint.textContent = copy.accessOff; });
-  // A row's command is a regular control; the window's one primary belongs to a footer.
-  stop.classList.remove('primary');
-  // Each AI's access is the list below, in this pane; nothing here opens another window (journey C P0-3).
-  return [formGroup('', [[pair, element('span')]]), siteAccessView(language),
-    ...(allowed ? [formGroup(words(language, 'Switch off access', 'Zugriff ausschalten'), [[textPair(copy.chatAccess), stop]])] : []), output];
 }
 
 type Defaults = Awaited<ReturnType<typeof sharingDefaults>>;

@@ -580,17 +580,21 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if ((panel || ownerTab) && message.action === 'consent-accept') {
     const site = message.site as Site;
     if (sites.includes(site)) return reply(await grantSite(site) ? 'consent_granted' : 'consent_required');
-    if (FIXTURE_ORIGIN && panel) {
+    // Settings → Chat Access's main switch turns chat access back on for the sites that keep their permission.
+    if ((FIXTURE_ORIGIN && panel) || (ownerTab && site === undefined)) {
       await syncProviderScripts(true);
       return reply('consent_granted');
     }
     return reply('invalid');
   }
   if ((options || ownerTab) && message.action === 'provider-remove' && sites.includes(message.site as Site)) {
+    // Off gives the site back to the browser. A host the browser keeps granted (a policy or a test build) is muted, so
+    // switching a site off always takes bleib out of it; switching it on again clears both.
     const origins = [sitePattern(message.site as Site)];
-    await chrome.permissions.remove({ origins });
+    await chrome.permissions.remove({ origins }).catch(() => false);
+    await storage.set({ [`muted:${message.site}`]: true });
     await syncProviderScripts();
-    return reply(await chrome.permissions.contains({ origins }) ? 'unchanged' : 'updated');
+    return reply('updated');
   }
   if ((options || ownerTab) && message.action === 'consent-withdraw') {
     tickets.clear();

@@ -3,7 +3,7 @@ import { watchActivity } from './vault-activity';
 import { PreviewSession } from './preview-session';
 import { consentKey, providerTextAccess } from './provider-consent';
 import { appRequestCard, watchAppRequests } from './mcp-view';
-import { siteAccessPopup, siteAccessView, type PopupSubview } from './site-access-view';
+import { siteAccessPopup, type PopupSubview } from './site-access-view';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { field, inlineProgress, input, searchField } from './ui/forms';
 import { brandLockup } from './ui/brand';
@@ -268,12 +268,12 @@ async function tabStatusRow(main: HTMLElement, output: HTMLElement) {
   const de = language === 'de';
   const name = providers[site].name;
   const close = (result: { state: string }) => { if (result.state === 'opened') window.close(); else report(output, result.state); };
-  const allow = button(de ? 'Erlauben …' : 'Allow…', async () => close(await send({ action: 'access' })));
+  const allow = button(de ? 'Erlauben …' : 'Allow…', async () => close(await send({ action: 'open-place', place: 'chatAccess' })));
   // Resume first lifts "Not on This Site"; a pause set in Settings opens Settings, where it was set.
   const resume = button(de ? 'Fortsetzen' : 'Resume', async () => {
     await send({ action: 'ask-preference-change', change: { type: 'restore-site', host: new URL(providers[site].origin).host } });
     const after = await send({ action: 'popup-tab-status' });
-    if (after.value === 'paused-on-site') close(await send({ action: 'access' }));
+    if (after.value === 'paused-on-site') close(await send({ action: 'open-place', place: 'chatAccess' }));
     else void tabStatusRow(main, output).then(() => row.remove());
   });
   const reportLink = element('a', de ? 'Melden …' : 'Report…', 'button');
@@ -360,8 +360,7 @@ async function options() {
   const output = status();
   const prefs = element('section', '', 'card');
   prefs.append(element('h2', copy.siteSettings));
-  if (!FIXTURE_ORIGIN) prefs.append(siteAccessView(language));
-  else for (const site of sites) {
+  for (const site of sites) {
     const toggle = input('', 'checkbox');
     toggle.checked = !(await chrome.storage.local.get(`muted:${site}`))[`muted:${site}`];
     toggle.addEventListener('change', async event => {

@@ -1420,10 +1420,10 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await photo('suggestions-reset');
   await back.press('Enter');
 
-  const access = de ? 'Chat-Zugriff' : 'Chat Access';
-  await control(access).press('Enter');
+  const access = de ? 'Chat-Zugriff' : 'Chat access';
+  await control(de ? 'Chat-Zugriff' : 'Chat Access').press('Enter');
   const chatPane = page.locator('[data-settings-pane="chatAccess"]');
-  await chatPane.getByRole('button', { name: de ? 'Chat-Zugriff ausschalten' : 'Switch Off Chat Access', exact: true }).waitFor();
+  await chatPane.getByRole('switch', { name: access, exact: true }).waitFor();
   await photo('settings-chat-access');
   await back.press('Enter');
   const alternate = locale === 'en-US' ? 'de' : 'en';
@@ -1458,9 +1458,9 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await recoveryPanel.waitFor({ state: 'detached' });
   await unlockOwner(page, t);
   await nav(t.owner.settings).click();
-  await control(access).click();
-  await chatPane.getByRole('button', { name: de ? 'Chat-Zugriff ausschalten' : 'Switch Off Chat Access', exact: true }).click();
-  await chatPane.getByRole('button', { name: de ? 'Zugriff ausgeschaltet' : 'Access switched off', exact: true }).waitFor();
+  await control(de ? 'Chat-Zugriff' : 'Chat Access').click();
+  await chatPane.getByRole('switch', { name: access, exact: true }).click();
+  await chatPane.getByText(de ? 'bleib liest und ergänzt keinen Chat.' : 'bleib doesn’t read or add to any chat.', { exact: true }).waitFor();
   assert.equal(await page.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length), 0);
   await photo('chat-access-off');
 }

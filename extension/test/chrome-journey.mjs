@@ -344,6 +344,66 @@ async function c3({ owner, context, base }) {
   results.push('C P0-3 Chat Access stays in Settings; no control opens the legacy options page');
 }
 
+// C P1-13 (loop 1 P1-11): Chat Access is a settings pane, as System Settings' Bluetooth: one main switch, then one switch
+// per AI with a footer. No info card, no extra headings, no push buttons, and the list lives only here.
+async function c13({ owner, base }) {
+  await owner.goto(base + '/owner.html#settings/chatAccess');
+  const pane = owner.locator('[data-settings-pane="chatAccess"]');
+  const main = pane.getByRole('switch', { name: 'Chat access', exact: true });
+  await main.waitFor();
+  const site = name => pane.getByRole('switch', { name, exact: true });
+  await waitFor(async () => await site('ChatGPT').count() === 1, 'C P1-13: the pane has no per-site switches');
+  assert.equal(await pane.getByRole('button').count(), 0, 'C P1-13: the pane still has push buttons');
+  assert.equal(await pane.getByRole('switch').count(), 4, 'C P1-13: one main switch and one per AI');
+  assert.equal(await pane.locator('.group-heading').count(), 0, 'C P1-13: the pane repeats headings');
+  const text = await pane.innerText();
+  assert.equal(text.match(/chat access/giu)?.length, 1, 'C P1-13: “Chat access” repeats in the pane: ' + text);
+  assert.doesNotMatch(text, /\bOn\b|Remove Access/u, 'C P1-13: rows still say On next to a Remove Access button');
+  await pane.getByText('Let bleib check your drafts in these AIs on this device.', { exact: true }).waitFor();
+  for (const name of ['ChatGPT', 'Claude', 'Gemini']) assert.equal(await site(name).isChecked(), true, `C P1-13: ${name} starts off`);
+  const access = () => owner.evaluate(async () => {
+    const muted = (await chrome.storage.local.get('muted:chatgpt'))['muted:chatgpt'] === true;
+    return muted ? 'off' : 'on';
+  });
+  // Off takes bleib out of the site (the fixture's host is granted at install, so it is muted rather than removed).
+  await site('ChatGPT').click();
+  await waitFor(async () => await access() === 'off', 'C P1-13: switching ChatGPT off leaves bleib working there');
+  await delay(300);
+  assert.equal(await site('ChatGPT').isChecked(), false, 'C P1-13: the ChatGPT switch springs back on');
+  assert.equal(await site('Claude').isChecked(), true, 'C P1-13: switching ChatGPT off changed Claude');
+  // On asks the browser from the same click. Headless Chrome has no prompt to answer, so stand in for a person who allows it.
+  await owner.evaluate(() => {
+    const request = chrome.permissions.request.bind(chrome.permissions);
+    window.siteRequests = [];
+    chrome.permissions.request = async query => {
+      window.siteRequests.push({ origins: query.origins, gesture: navigator.userActivation.isActive });
+      chrome.permissions.request = request;
+      return true;
+    };
+  });
+  await site('ChatGPT').click();
+  const requests = await waitFor(() => owner.evaluate(() => window.siteRequests.length && window.siteRequests), 'C P1-13: switching ChatGPT on never asks the browser');
+  assert.equal(requests[0].gesture, true, 'C P1-13: the site request runs outside the click');
+  assert.deepEqual(requests[0].origins, ['http://127.0.0.1/*'], 'C P1-13: the request names another site');
+  await waitFor(async () => await access() === 'on' && await site('ChatGPT').isChecked(), 'C P1-13: switching ChatGPT on does not turn it on');
+  // The main switch turns chat access off everywhere, and back on with the sites that kept their permission.
+  await main.click();
+  await waitFor(async () => await owner.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length === 0),
+    'C P1-13: the main switch leaves the chat script registered');
+  await pane.locator('[data-chat-access-sites]').waitFor({ state: 'hidden' });
+  await pane.getByText('bleib doesn’t read or add to any chat.', { exact: true }).waitFor();
+  assert.equal(await main.isChecked(), false);
+  await main.click();
+  await waitFor(async () => await main.isChecked(), 'C P1-13: the main switch does not turn back on');
+  await pane.locator('[data-chat-access-sites]').waitFor();
+  // The per-site list lives only here, not again in AIs and Tools.
+  await owner.goto(base + '/owner.html#settings/ais');
+  await owner.locator('[data-settings-pane="ais"] .grouped-list').first().waitFor();
+  assert.equal(await owner.locator('[data-settings-pane="ais"] [data-chat-access], [data-settings-pane="ais"] [data-chat-access-sites]').count(), 0,
+    'C P1-13: AIs and Tools repeats the per-site list');
+  results.push('C P1-13 Chat Access is one main switch and one switch per AI with a footer; on asks the browser from the click, off gives the site back');
+}
+
 // A P0-4: Use from bleib at an empty composer lists what fits, in place, and one choice adds it; no retype tab.
 async function a4({ context, call }) {
   const first = await chat(context, 'chatgpt');
@@ -388,6 +448,7 @@ const checks = {
   c1: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: c1 },
   c2: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: c2 },
   c3: { setup: () => ({}), run: c3 },
+  c13: { setup: () => ({}), run: c13 },
   b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: b2 },
 };
 
