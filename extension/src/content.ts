@@ -158,6 +158,14 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     ]));
     syncUse();
   }
+  // Alt+Shift+U at an empty composer opens the same menu at the key; with nothing to list, the search window
+  // (journey B P1-8).
+  async function openPicks() {
+    if (picksFor !== href) await loadPicks();
+    if (!pickEntries.length || pausedHere()) { await manualFill(); return; }
+    if (!picksMenu.root.isConnected) { controls.replaceChildren(picksMenu.root); positionBanner(); }
+    picksMenu.open(false);
+  }
   let picking = false;
   async function usePick(id: string) {
     const site = destination(href)?.site;
@@ -318,7 +326,20 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       const mount = (node: HTMLElement) => { if (card.isConnected) card.after(node); };
       if (inline.includes(id)) return { mount, closed: () => release?.() };
       return anchor ? { anchor: card, target: anchor, compact: mount, closed: () => release?.() } : undefined;
-    }, parameters, actions).then(node => { if (node?.isConnected && card.isConnected) release = tells.hold(); });
+    }, parameters, actions).then(node => {
+      if (!node?.isConnected || !card.isConnected) return;
+      release = tells.hold();
+      // A tip keeps its tell a little longer, never for good (journey B P1-2).
+      setTimeout(() => release?.(), 12_000);
+    });
+  }
+
+  // Once the message is sent (or the added line is gone), the Added tell and its undo no longer apply (journey B P1-2).
+  function retireSentTell() {
+    const added = insertion;
+    if (!added || draft(added.editor).startsWith(added.prefix.trimEnd())) return;
+    insertion = undefined;
+    if (tells.region.querySelector('.pill-remove')) tells.clear();
   }
 
   // Lets go of the add ask's ticket, which belongs to the old draft, but leaves the row on screen until the
@@ -1026,7 +1047,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
           emptyDraft: page.state === 'chat' && emptyDraft(page.editor) });
         if (action === 'add') await shortcutAdd?.();
         else if (action === 'cycle') await cycleKeyAdd();
-        else if (action === 'manual-fill' && page.state === 'chat') await manualFill();
+        else if (action === 'manual-fill' && page.state === 'chat') await openPicks();
         else if (page.state === 'chat') {
           const text = typed.read(draft(page.editor), Date.now());
           if (text && !candidateFact(text) && !filled) {
@@ -1144,6 +1165,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       page.state === 'chat' && page.editor === editor && editor.isConnected);
   }, listening);
   document.addEventListener('input', onInput, listening);
+  document.addEventListener('click', event => { if (isSendControl(event.target)) setTimeout(retireSentTell, 400); }, listening);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.shiftKey && page.state === 'chat' && page.editor.contains(event.target as Node)) setTimeout(retireSentTell, 400);
+  }, listening);
   document.addEventListener('input', syncUse, listening);
   document.addEventListener('focusin', syncUse, listening);
   document.addEventListener('focusout', event => { if (event.relatedTarget !== host) queueMicrotask(syncUse); }, listening);
