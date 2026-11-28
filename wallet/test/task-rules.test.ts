@@ -14,7 +14,7 @@ import { taskNeeds } from '../src/task-rules.js';
 
 const examples: [string, string, string, string, Slot[]][] = [
   ['Book a trip with a hotel near my closest airport', 'Buche eine Reise mit Hotel ab meinem Heimflughafen',
-    'What does a hotel rating mean?', 'Was bedeutet der Begriff Fluggast?', ['travel.seat', 'food.diet', 'travel.hotel_budget', 'location.home', 'travel.transport']],
+    'What does a hotel rating mean?', 'Was bedeutet der Begriff Fluggast?', ['travel.seat', 'food.diet', 'travel.hotel_budget', 'location.home', 'travel.transport', 'travel.luggage']],
   // A recipe also asks what the kitchen has (review P1-3).
   ['Suggest a dinner recipe for 4', 'Finde ein Rezept fürs Abendessen', 'Convert the recipe from cups to grams',
     'Rechne das Rezept in Gramm um', ['food.diet', 'food.allergy', 'food.servings', 'food.cuisine', 'food.equipment']],
@@ -183,6 +183,12 @@ const reviewSentences: [string, Kind, boolean, Slot | undefined, string][] = [
   ['Ich esse gern Sushi.', 'preferences', false, 'food.cuisine', 'food'],
   ['I love sushi.', 'preferences', false, 'food.cuisine', 'food'],
   ['Mein Lieblingsessen ist Pasta.', 'preferences', false, 'food.cuisine', 'food'],
+  // Promise audit 2 N02: how the person packs is everyday, in English and German.
+  ['Carry-on only.', 'preferences', false, 'travel.luggage', 'travel'],
+  ['I travel with hand luggage only.', 'preferences', false, 'travel.luggage', 'travel'],
+  ['I only travel with carry-on luggage.', 'preferences', false, 'travel.luggage', 'travel'],
+  ['Nur Handgepäck.', 'preferences', false, 'travel.luggage', 'travel'],
+  ['Ich reise nur mit Handgepäck.', 'preferences', false, 'travel.luggage', 'travel'],
   ['I like café au lait in the morning.', 'preferences', false, 'food.drink', 'food'],
   ['Ich trinke morgens gern Milchkaffee.', 'preferences', false, 'food.drink', 'food'],
 ];
@@ -203,14 +209,14 @@ it.each(reviewSentences)('files %s under a real category with the right privacy'
 
 // Review P1-3: travel modes serve trips and routes; German tolerates modifiers and umlaut words like English does.
 const reviewDrafts: [Language, string, Slot[]][] = [
-  ['en', 'Plan a long weekend in Lisbon for me in March', ['travel.seat', 'food.diet', 'travel.transport']],
+  ['en', 'Plan a long weekend in Lisbon for me in March', ['travel.seat', 'food.diet', 'travel.transport', 'travel.luggage']],
   ['en', 'How do I get from Lisbon to Porto?', ['travel.transport']],
-  ['de', 'Plane ein langes Wochenende in Lissabon im März', ['travel.seat', 'food.diet', 'travel.transport']],
-  ['de', 'Plane im März ein Wochenende mit Freunden in Lissabon', ['travel.seat', 'food.diet', 'travel.transport']],
+  ['de', 'Plane ein langes Wochenende in Lissabon im März', ['travel.seat', 'food.diet', 'travel.transport', 'travel.luggage']],
+  ['de', 'Plane im März ein Wochenende mit Freunden in Lissabon', ['travel.seat', 'food.diet', 'travel.transport', 'travel.luggage']],
   ['de', 'Wie komme ich von Lissabon nach Porto?', ['travel.transport']],
-  ['de', 'Plane meinen Sommerurlaub in Italien', ['travel.seat', 'food.diet', 'travel.transport']],
+  ['de', 'Plane meinen Sommerurlaub in Italien', ['travel.seat', 'food.diet', 'travel.transport', 'travel.luggage']],
   ['de', 'Such ein Café in meiner Nähe', ['food.diet', 'food.drink', 'location.home']],
-  ['de', 'Such eine Übernachtung und plane die Reise nach Wien', ['travel.seat', 'food.diet', 'travel.transport', 'travel.hotel_budget']],
+  ['de', 'Such eine Übernachtung und plane die Reise nach Wien', ['travel.seat', 'food.diet', 'travel.transport', 'travel.hotel_budget', 'travel.luggage']],
   ['en', 'Find a café near me', ['food.diet', 'food.drink', 'location.home']],
   ['de', 'Schreib mir ein Anschreiben für eine Stelle als Designerin', ['work.role', 'work.experience', 'work.stack', 'location.home']],
 ];

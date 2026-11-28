@@ -104,6 +104,13 @@ const replyLanguages: Values = Object.fromEntries(([
   return [`${en} english`, `${short} english`, `${en} spelling`, `${de}em englisch`, `${de}es englisch`, `${de}e rechtschreibung`].map(key => [key, label]);
 })));
 
+// How the person packs for a trip: "Carry-on only", "I travel with hand luggage only", "Nur Handgepäck" (promise audit 2 N02).
+const luggage: Values = {
+  'carry-on': ['Carry-on only', 'Nur Handgepäck'], 'carry on': ['Carry-on only', 'Nur Handgepäck'],
+  'hand luggage': ['Carry-on only', 'Nur Handgepäck'], 'hand baggage': ['Carry-on only', 'Nur Handgepäck'],
+  'cabin bag': ['Carry-on only', 'Nur Handgepäck'], handgepäck: ['Carry-on only', 'Nur Handgepäck'],
+};
+
 // Foods the person likes, so "Ich mag dunkle Schokolade" is as everyday as "I like dark chocolate" (loop-2 P1-5).
 const sweets: Values = {
   'dark chocolate': ['Dark chocolate', 'Dunkle Schokolade'], 'dunkle schokolade': ['Dark chocolate', 'Dunkle Schokolade'],
@@ -172,6 +179,11 @@ const forms: Form[] = [
     `|i prefer ${value} (?:answers|replies)|(?:always |please )?use ${value}|antworte (?:mir )?(?:immer |bitte |grundsätzlich )*(?:auf|in) ${value}` +
     `|(?:bitte )?(?:verwende|benutze|nutze|schreib|schreibe) (?:immer |bitte )*(?:in )?${value}` +
     `|ich (?:mag|bevorzuge|möchte) (?:antworten (?:auf|in) ${value}|${value} antworten))$`, 'u') },
+  { slot: 'travel.luggage', values: luggage, pattern: value => new RegExp(
+    `^(?:${value}(?: (?:luggage|bags?|baggage))? only|only ${value}(?: (?:luggage|bags?|baggage))?` +
+    `|i ${often}(?:only )?(?:travel|fly|go|pack) (?:with )?(?:only )?(?:a )?${value}(?: (?:luggage|bags?|baggage))?(?: only)?` +
+    `|i ${often}(?:only )?(?:take|bring|use) (?:a )?${value}(?: (?:luggage|bags?|baggage))?(?: only)?|i (?:never|don['’]t|do not) check (?:a )?bags?` +
+    `|nur ${value}|ich (?:reise|fliege|verreise) ${oft}nur mit ${value}|ich nehme ${oft}nur ${value} mit|ich gebe ${oft}kein gepäck auf)$`, 'u') },
   { slot: 'food.dessert', values: sweets, pattern: value => new RegExp(
     `^(?:i ${often}(?:like|love|enjoy|prefer) ${value}|my (?:favorite|favourite) (?:dessert|sweet|treat|snack) is ${value}` +
     `|ich (?:mag|liebe|esse|nasche) ${oft}${value}|mein (?:lieblingsdessert|lieblingsnachtisch) ist ${value})$`, 'u') },
