@@ -8,6 +8,7 @@ import { unlockMethods } from './owner-unlock-settings';
 import { lockGroup } from './lock-settings-view';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
 import { exportButton } from './owner-files-view';
+import { restoreRow } from './owner-restore';
 import { backupReminder, type VaultStatus } from './vault-onboarding';
 import { ownerSymbol } from './ui/owner-symbols';
 import { vaultCopy } from './vault-copy';
@@ -105,13 +106,11 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
   const { copy, language } = view;
   const t = (en: string, de: string) => words(language, en, de);
   const kit = t('Save Recovery Kit…', 'Sichern …');
-  const restore = t('Restore from Backup…', 'Aus Sicherung wiederherstellen …');
-  const restoreHint = desktop ? copy.restoreExplain : t(
-    'Open bleib in a new browser profile, choose Other Options, then Restore Your bleib. Have your encrypted backup and recovery kit ready.',
-    'Öffne bleib in einem neuen Browserprofil, wähle „Weitere Optionen“ und dann „Dein bleib wiederherstellen“. Halte deine verschlüsselte Sicherung und dein Wiederherstellungspaket bereit.');
-  const restoreControl = button(restore, () => {
-    dialog(view, copy.restore, () => [element('p', restoreHint)], words(language, 'Done', 'Fertig'));
-  });
+  // The desktop app restores in its own Restore; in the browser the row starts the restore here (journey C P1-7).
+  const restore = desktop ? [textPair(t('Restore in another profile', 'In einem anderen Profil wiederherstellen')),
+    button(t('Restore from Backup…', 'Aus Sicherung wiederherstellen …'), () => {
+      dialog(view, copy.restore, () => [element('p', copy.restoreExplain)], words(language, 'Done', 'Fertig'));
+    })] as const : restoreRow(view);
   const automatic = vault ? automaticBackupControl(view, vault) : [];
   const last = vault?.backupAt ? formatDateTime(vault.backupAt, language) : undefined;
   const encrypted = textPair(t('Encrypted backup', 'Verschlüsselte Sicherung'), last ? t('Last verified ' + last, 'Zuletzt geprüft ' + last) : undefined);
@@ -135,7 +134,7 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
     ...automatic,
     files,
     formGroup(t('Restore', 'Wiederherstellen'), [
-      [textPair(t('Restore in another profile', 'In einem anderen Profil wiederherstellen')), restoreControl],
+      restore,
     ]),
   ];
 }

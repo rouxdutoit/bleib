@@ -94,7 +94,7 @@ async function protect(page, color) {
   const sheet = page.getByRole('dialog', { name: 'Protect Your bleib' });
   await sheet.getByLabel('Passphrase', { exact: true }).fill('geometry fixture passphrase');
   await measure(page, 'protect-kit', color);
-  await Promise.all([page.waitForEvent('download'), sheet.getByRole('button', { name: 'Save Recovery Kit', exact: true }).click()]);
+  const [kit] = await Promise.all([page.waitForEvent('download'), sheet.getByRole('button', { name: 'Save Recovery Kit', exact: true }).click()]);
   const choose = sheet.getByRole('button', { name: 'Choose…', exact: true });
   await choose.waitFor();
   if (await sheet.getByRole('switch').count()) (found[`${color} protect-folder`] ??= []).push('the folder step shows a switch');
@@ -110,6 +110,34 @@ async function protect(page, color) {
   await measure(page, 'protect-done', color);
   await sheet.getByRole('button', { name: 'Done', exact: true }).click();
   await sheet.waitFor({ state: 'detached' });
+  return kit.path();
+}
+
+// Restore starts in the window (journey C P1-7): the backup and its kit open on this device, and the same review as an
+// import brings back what is missing, in the one sheet, with Cancel and the counted default in its footer.
+async function restoreHere(page, color, kitPath, backupPath) {
+  const index = await owner({ action: 'memory-index', offset: 0 }, page);
+  const lost = index.items.find(item => item.title === 'I work as an editor.');
+  await owner({ action: 'delete', id: lost.id, version: lost.version }, page);
+  await page.locator('.owner-nav').getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.locator('[data-settings-link="backup"]').click();
+  const row = page.locator('[data-settings-pane="backup"] .owner-cell').filter({ hasText: 'Restore memories from a backup' });
+  await row.getByRole('button', { name: 'Restore from Backup…', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Restore a Backup' });
+  for (const [name, path] of [['Choose Encrypted Backup…', backupPath], ['Choose Recovery Kit…', kitPath]]) {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), sheet.getByRole('button', { name, exact: true }).click()]);
+    await chooser.setFiles(path);
+  }
+  await sheet.getByRole('button', { name: 'Open Backup', exact: true }).click();
+  await sheet.getByRole('checkbox', { name: 'I work as an editor.', exact: true }).waitFor();
+  await measure(page, 'restore-review', color);
+  await sheetFooter(sheet, color, 'restore-review');
+  if (await page.locator('dialog[open]').count() !== 1) (found[`${color} restore-review`] ??= []).push('the restore opens a second sheet');
+  await sheet.getByRole('button', { name: 'Save 1 Memory', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Done', exact: true }).click();
+  await sheet.waitFor({ state: 'detached' });
+  const back = await owner({ action: 'memory-index', offset: 0 }, page);
+  if (!back.items.some(item => item.title === 'I work as an editor.')) (found[`${color} restore-review`] ??= []).push('the restore did not bring the memory back');
 }
 
 // TipKit: a popover tip shows all its text, stays in the window and covers no heading or Back; the list keeps one band.
@@ -402,7 +430,7 @@ async function run(color) {
     if (pill.text !== 'Anchovies' || pill.symbol !== 'restaurant') (found[`${color} tell-bleib-saved`] ??= []).push('the saved pill reads ' + JSON.stringify(pill));
     await measure(page, 'tell-bleib-saved', color);
     await page.keyboard.press('Escape');
-    await protect(page, color);
+    const kitPath = await protect(page, color);
     // With a folder chosen, Back Up Now writes there at once (Time Machine): no proof sheet, and the row shows the time.
     await page.locator('.owner-nav').getByRole('link', { name: 'Settings', exact: true }).click();
     await page.locator('[data-settings-link="backup"]').click();
@@ -412,7 +440,17 @@ async function run(color) {
     await backUpNow.click();
     await page.getByRole('button', { name: 'Backed Up', exact: true }).waitFor();
     if (await page.locator('dialog[open]').count()) (found[`${color} backup-now-folder`] ??= []).push('Back Up Now opened a sheet with a folder chosen');
+    // The backup it wrote to the folder is the one the restore below opens.
+    const backupPath = join(browser.profile, 'restore-backup.age');
+    await writeFile(backupPath, Buffer.from(await page.evaluate(async () => {
+      const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('Backups');
+      const files = [];
+      for await (const handle of folder.values()) if (handle.kind === 'file' && handle.name.endsWith('.age')) files.push(await handle.getFile());
+      const latest = files.sort((a, b) => b.lastModified - a.lastModified)[0];
+      return [...new Uint8Array(await latest.arrayBuffer())];
+    })));
     await page.goBack();
+    await restoreHere(page, color, kitPath, backupPath);
     // A new passkey ends on the founder's success moment (decision 4); the lock then offers it first.
     const webauthn = await browser.context.newCDPSession(page);
     await webauthn.send('WebAuthn.enable');

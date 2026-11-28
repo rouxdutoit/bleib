@@ -1,5 +1,7 @@
 import { backupNow, configureFolder, folderStatus, stopFolderBackup } from './folder-backup';
-import { backupLimit } from '../../wallet/src/backup';
+import { backupLimit, openBackup } from '../../wallet/src/backup';
+import { parseBackup, type BackupContents } from '../../wallet/src/backup-records';
+import { splitMarkdown } from '../../wallet/src/memory';
 import { UserError } from '../../wallet/src/domain';
 import { ownerCommand, runOwnerCore } from '../../wallet/src/owner-core';
 import { secret } from '../../wallet/src/primitives';
@@ -48,6 +50,21 @@ function restoreData(backup: unknown, kit: unknown) {
   } catch {
     throw new UserError('restore_failed');
   }
+}
+
+// The backup's current memories (not working rules or earlier versions), within what the import review accepts.
+function backupMemories(contents: BackupContents) {
+  const facts = contents.entries.filter(({ entry }) => !entry.supersededBy && !entry.workingRule)
+    .map(({ entry, markdown }) => (splitMarkdown(markdown).body.trim() || entry.title).trim())
+    .filter(text => text.length >= 2 && text.length <= 500 && !/[<>\p{Cc}\p{Cf}]|(?:https?:\/\/|javascript:|data:text\/html|www\.)/iu.test(text));
+  const chosen: string[] = [];
+  let bytes = 2;
+  for (const fact of new Set(facts)) {
+    bytes += new TextEncoder().encode(JSON.stringify(fact)).length + 1;
+    if (chosen.length === 200 || bytes > 96 * 1024) break;
+    chosen.push(fact);
+  }
+  return chosen;
 }
 
 const backupKey = 'vaultBackupDownload';
@@ -247,6 +264,17 @@ export class VaultOwner {
           throw new UserError('restore_failed');
         }
         return ok();
+      }
+      // Restore into the open bleib: the kit opens the backup on this device and its memories come back for the owner's
+      // review, which saves them as an import (Undo included). Nothing is written here.
+      case 'vault-backup-read': {
+        await this.unlockedRoot();
+        const { identity, bytes } = restoreData(message.backup, message.kit);
+        try {
+          return ok(backupMemories(parseBackup(await openBackup(identity, bytes))));
+        } catch {
+          throw new UserError('restore_failed');
+        }
       }
       case 'vault-recovery-bind':
       case 'vault-recovery-confirm': return this.confirmDownload(message, caller, true);
