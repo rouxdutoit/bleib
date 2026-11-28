@@ -21,7 +21,7 @@ import { VaultOwner } from './vault-owner';
 import { deriveInWorker, proofChannel, type DeriveKey } from './vault-proof';
 import { serveProof } from './vault-proof-port';
 import { handleTour, watchExport } from './import-tour-state';
-import { askExclusionFromChat, askPreferenceReply, askPreferencesKey, loadAskPreferences, quietOnSite, withoutExcludedKinds } from './ask-preferences';
+import { askExclusionFromChat, askPreferenceReply, askPreferencesKey, loadAskPreferences, quietOnSite, withCategories, withoutExcludedKinds } from './ask-preferences';
 import { forgetTab, pushStatuses, recordPage, statusFor } from './tab-status-service';
 import { setupCheck } from './setup-check-service';
 import { skillReply } from './skill-service';
@@ -318,7 +318,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       if (!check) return reply('changed');
       const offered = await walletRequest({ action: 'quiet', request: message.request, language: message.language, offer: true,
         ...(!check.stableAccount && { confirmedOnly: true }) }, target);
-      const result = withoutExcludedKinds(offered, preferences);
+      const result = withCategories(withoutExcludedKinds(offered, preferences));
       // An offer left with nothing to ask about is let go at once, so its ticket never reaches the page.
       if (offered.ticket && !result.ticket) await walletRequest({ action: 'pick', ticket: offered.ticket, include: [], mode: 'cancel' }, target);
       if (result.ticket) remember(result.ticket, target, message.request);

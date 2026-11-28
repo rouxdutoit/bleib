@@ -775,6 +775,11 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .chat-ask-label-hidden {
   position: absolute; inset: 0; margin: 0; overflow: hidden; clip-path: inset(50%); pointer-events: none;
 }
+/* Spoken only, anywhere: each surface's one mounted status (rule 7) and the composer's key description. */
+.visually-hidden {
+  position: absolute; inline-size: var(--rule); block-size: var(--rule); margin: 0; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none;
+}
 .chat-ask-info {
   display: flex; align-items: center; min-inline-size: 0; gap: var(--chat-ask-gap);
   overflow-x: auto; scrollbar-width: thin; padding: var(--space-1); scroll-padding-inline: var(--space-1);

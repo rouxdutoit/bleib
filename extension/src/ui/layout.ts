@@ -203,7 +203,6 @@ export const chatPanel = bleibCard;
 export function notification(title: string, ...children: HTMLElement[]) {
   const shell = chatPanel(title, ...children);
   shell.classList.add('notification');
-  shell.querySelector('h2')?.setAttribute('aria-live', 'polite');
   return shell;
 }
 

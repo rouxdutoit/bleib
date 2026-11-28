@@ -493,7 +493,7 @@ function sidebarState() {
 
 // A tell: the yellow card at the top of a chat, held here so it stays.
 function tellState() {
-  const tells = chatTells(text('bleib tells', 'bleib-Hinweise'), new AbortController().signal, () => {});
+  const tells = chatTells(text('bleib tells', 'bleib-Hinweise'), new AbortController().signal, () => {}, () => {});
   tells.region.classList.add('gallery-static');
   const pill = symbolPill(text('Short answers', 'Kurze Antworten'), 'tune');
   pillRemove(pill, text('Undo', 'Rückgängig'), () => {});

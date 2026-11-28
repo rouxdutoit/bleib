@@ -192,7 +192,7 @@ async function ownerIssues(surface) {
       const title = toolbar?.querySelector('h1');
       const overview = form.dataset.settingsPane === 'overview';
       const selected = body.querySelector('.owner-nav [aria-current="page"]')?.textContent?.trim();
-      if (!title || !selected || document.title !== selected + ' — bleib' ||
+      if (!title || !selected || document.title !== title.textContent + ' — bleib' ||
           (overview ? title.textContent !== selected : !toolbar?.querySelector('.detail-back'))) {
         problem(form, 'settings title, sidebar selection and detail navigation must agree');
       }

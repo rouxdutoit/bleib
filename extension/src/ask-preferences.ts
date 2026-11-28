@@ -67,6 +67,16 @@ export function pillCategory(pill: SuggestedPill) {
   return memoryCategory({ kind: pill.kind as (typeof kinds)[number], title: pill.detail ?? '', slot: pill.slot });
 }
 
+// The ask's "Don't Suggest {Kind}" names the category each detail is filed under, worked out here so the page
+// never needs the wallet's classifier.
+export function withCategories(result: Reply): Reply {
+  if (result.state !== 'suggested' || !result.pills) return result;
+  return { ...result, pills: result.pills.map(pill => {
+    const category = pillCategory(pill);
+    return category && !pill.privateDetail ? { ...pill, category } : pill;
+  }) };
+}
+
 // Removes suggestions of excluded kinds, automatic ones included. An ask left empty becomes no match.
 export function withoutExcludedKinds(result: Reply, preferences: AskPreferences): Reply {
   if (result.state !== 'suggested' || !result.pills || !preferences.kinds.length) return result;

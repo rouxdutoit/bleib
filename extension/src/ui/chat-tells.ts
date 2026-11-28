@@ -1,7 +1,8 @@
 import { element } from './elements';
 import { duration } from './position';
 
-export function chatTells(label: string, signal: AbortSignal, badge: () => void) {
+// `speak` says each new tell once through the surface's mounted polite status (rule 7).
+export function chatTells(label: string, signal: AbortSignal, badge: () => void, speak: (card: HTMLElement) => void) {
   const region = element('aside', '', 'surface chat-tells');
   region.setAttribute('aria-label', label);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -61,8 +62,7 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void)
       generation++;
     }
     remaining = duration(region, '--notification-time');
-    const text = card.querySelector('.chat-title-text')?.textContent;
-    if (text) (region as HTMLElement & { ariaNotify?: (message: string) => void }).ariaNotify?.(text);
+    speak(list && incoming && merge ? previous! : card);
     resume();
     badge();
   }

@@ -1,3 +1,4 @@
+import type { SymbolName } from './ui/icons';
 export const english = {
   importExport: 'Import a Data Export', openExport: (name: string) => `Open ${name} export settings`,
   exportLocal: 'bleib reads this file on your device and keeps everyday memories for you.',
@@ -15,7 +16,7 @@ export const english = {
   locked: 'Unlock your bleib to see your memories.', passphrase: 'Passphrase', touch: 'Unlock with Touch ID',
   offline: 'Open the bleib desktop app to start your bleib.', owner_locked: 'Unlock your bleib to continue.',
   wait: 'Wait a moment before trying again.', wrong_passphrase: 'Check your passphrase and try again.',
-  choose_file: 'Choose a new file outside your bleib.', share_first: 'Share once with this AI before you turn on Always add.',
+  choose_file: 'Choose a new file outside your bleib.', share_first: 'Share once with this AI before you switch on Always Add.',
   unavailable: 'bleib couldn’t do that. Try again.', encrypted: 'Encrypted on this device. Only you have access.',
   empty: 'Your memories will appear here.', private: 'Private', entry: 'Memory', onlyYou: 'Only you can see this', edit: 'Edit', save: 'Save',
   saved: 'Saved', savedYours: 'Saved. It’s yours now.', gone: 'Gone from your bleib.',
@@ -188,3 +189,11 @@ export const kindLabels = {
   travel: ['Travel', 'Reisen'], food: ['Food', 'Essen'],
   'working-rules': ['How AIs should work with me', 'Wie KIs mit mir arbeiten sollen'],
 } as const;
+
+const kindSymbols: Record<keyof typeof kindLabels, SymbolName> = {
+  health: 'favorite', travel: 'flight', food: 'restaurant', private: 'lock', credentials: 'lock',
+  identity: 'badge', contact: 'call', preferences: 'tune', work: 'work', education: 'school',
+  location: 'location_on', schedule: 'schedule', activities: 'directions_run', finances: 'paid', relationships: 'person',
+  'working-rules': 'checklist',
+};
+export const kindSymbol = (kind: keyof typeof kindLabels) => kindSymbols[kind];

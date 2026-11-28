@@ -10,7 +10,13 @@ import { composerAnchor, composerFrame, guideOutline, leaveRoomForAsk } from './
 import { chatTells } from './ui/chat-tells';
 import { cardPills, exactPill, pillRemove } from './ui/bleib-card';
 import { receiptPopover } from './ui/receipt-popover';
-import { pill, savedCard, shareCard } from './cards';
+import { categoryName, pill, savedCard, shareCard, type AskExclusion } from './cards';
+import { announcer, cardSentence } from './ui/announcer';
+import { composerDescription, focusKeysLabel, makeToolbar, moveInToolbar } from './ask-toolbar';
+import { menuButton, type MenuEntry } from './ui/menu';
+import { mark } from './ui/icons';
+import { symbolPill } from './ui/forms';
+import type { TabStatus } from './tab-status';
 import { complete, completeButton } from './ui/button-state';
 import { chatPanel as card, notification, status } from './ui/layout';
 import { copy, language, statusPlace, statusText } from './copy';
@@ -63,9 +69,17 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const outline = guideOutline();
   const anchor = composerAnchor(controls);
   const badge = () => { void send({ action: 'chat-tell-badge' }); };
-  const tells = chatTells(label('bleib notifications', 'bleib-Mitteilungen'), signal, badge);
+  // Rule 7 and P1-1: one polite status, mounted before anything shows, speaks each ask and tell once; the composer's
+  // description names the key path to them (ask-toolbar.ts).
+  const live = announcer();
+  live.node.lang = language;
+  const keysLabel = focusKeysLabel(language);
+  const composerKeys = composerDescription(host);
+  composerKeys.node.lang = language;
+  const tells = chatTells(label('bleib notifications', 'bleib-Mitteilungen'), signal, badge, card =>
+    live.say([cardSentence(card), card.querySelector('.pill-remove') ? copy.keysUndo(keysLabel) : ''].filter(Boolean).join(' ')));
   tells.region.lang = language;
-  shadow.append(anchor.proxy, controls, outline, tells.region);
+  shadow.append(anchor.proxy, controls, outline, tells.region, live.node);
   document.documentElement.append(host);
   host.showPopover?.();
   if (!isMemorySettings(initialRoute)) void recordTipEvent('chat-visit').then(() => recordTipEvent(visitEvent(initialRoute.site)));
@@ -106,22 +120,53 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const request = (action: string, values: Record<string, unknown> = {}) =>
     signal.aborted ? Promise.resolve(reply('consent_required')) : send({ action, href: location.href, document: documentKey, recipient: currentRecipient(), ...values });
   // L3: the tab's status (active, paused here, needs access, page changed, locked) for the status mark at the composer.
-  const tabState = watchTabStatus(signal, request, status => { controls.dataset.status = status; });
+  let tabStatus: TabStatus | undefined;
+  const tabState = watchTabStatus(signal, request, status => {
+    controls.dataset.status = status;
+    tabStatus = status;
+    syncUse();
+  });
 
   // Manual fill rests at the composer only while it is focused and empty; the popup and Alt+Shift+U reach it too.
   const use = composerUse(copy.use, 'Alt+Shift+U', async () => { await manualFill(); });
+  // L3: paused on this site, the same key at the composer turns grey and opens a menu that says so and resumes,
+  // as Safari's AutoFill key stays where it is and only changes what it offers.
+  const statusEntries: MenuEntry[] = [];
+  const statusMark = menuButton('', statusEntries, copy.pausedHere, 'plain');
+  statusMark.trigger.classList.remove('plain');
+  statusMark.trigger.classList.add('composer-use', 'composer-status');
+  statusMark.trigger.replaceChildren(mark());
+  statusMark.trigger.dataset.status = 'paused-on-site';
+  statusMark.trigger.addEventListener('pointerdown', event => event.preventDefault());
+  statusMark.root.classList.add('composer-status-anchor');
+  const pausedHere = () => tabStatus === 'paused-on-site' || muted;
+  function restingControl() {
+    if (!pausedHere()) return use;
+    const site = destination(href)?.site;
+    statusEntries.splice(0, statusEntries.length,
+      { label: copy.resumeHere, run: async () => {
+        if (muted) await request('open-place', { place: 'ais' });
+        else if (site) await request('ask-exclude', { change: { type: 'restore-site', host: new URL(providers[site].origin).host } });
+      } },
+      { label: copy.use, run: async () => { await manualFill(); } },
+      'separator',
+      { label: copy.wallet, run: async () => { await request('wallet'); } });
+    return statusMark.root;
+  }
   let nudged = false;
   let codeSeen = false;
   const editorFocused = () => page.state === 'chat' && (document.activeElement === page.editor || page.editor.contains(document.activeElement));
   function syncUse() {
-    const resting = !controls.firstElementChild || controls.firstElementChild === use && controls.childElementCount === 1;
+    const key = restingControl();
+    const shown = [use, statusMark.root].find(item => item.isConnected);
+    const resting = !controls.firstElementChild || controls.firstElementChild === shown && controls.childElementCount === 1;
     const wanted = page.state === 'chat' && resting && !tour.blocking() && emptyDraft(page.editor) &&
-      (editorFocused() || shadow.activeElement === use);
-    if (wanted === use.isConnected) return;
-    if (wanted) controls.replaceChildren(use);
-    else use.remove();
+      (editorFocused() || Boolean(shown?.contains(shadow.activeElement)));
+    if (wanted === Boolean(shown) && (!wanted || shown === key)) return;
+    if (wanted) controls.replaceChildren(key);
+    else shown?.remove();
     positionBanner();
-    if (wanted && !nudged) {
+    if (wanted && key === use && !nudged) {
       nudged = true;
       const site = destination(href)?.site;
       void chatTip(undefined, ['use-from-bleib', ...sites.map(importTip)], id =>
@@ -251,7 +296,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (route && isMemorySettings(route)) {
       observedMemory = document.hidden ? undefined : memoryState(route.site);
       controls.replaceChildren(memoryGuide(route.site, observedMemory));
-      // The import checklist stops offering "Turn Off Memory" once the person has switched it off here.
+      // The import checklist stops offering "Switch Off Memory" once the person has switched it off here.
       if (observedMemory === 'off') void send({ action: 'tour-memory-off' });
     } else if (page.state === 'chat') {
       controls.replaceChildren();
@@ -441,7 +486,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const error = status('');
     const offer = card(copy.saveTitle, cardPills(exactPill(pill(note, kind), note)), footer, error);
     offer.classList.add('save-offer');
-    offer.querySelector('h2')?.setAttribute('aria-live', 'polite');
     awaitingDraft = true;
     controls.replaceChildren(offer);
     positionBanner();
@@ -571,16 +615,18 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (removed) rememberDismissal([keyOf(removed)]);
       pills = pills.filter(item => item.index !== index);
       void choose('remove', [index]);
-    }, () => { void dismiss(); }, node => {
+    }, () => { void dismiss(); }, (node, keyboard) => {
       awaitingDraft = false;
       shortcutAdd = undefined;
       dismissOffer = undefined;
       activeOffer = undefined;
+      const focused = controls.contains(shadow.activeElement);
       controls.replaceChildren();
       tells.show(node);
+      if ((keyboard || focused) && sameEditor(editor, at)) editor.focus({ preventScroll: true });
       positionControls();
       tellTip(undefined, ['first-added'], node, node.querySelector<HTMLElement>('.receipt-popover > button'));
-    });
+    }, change => { void excludeFromAsk(change, dismiss); });
     // A keyboard add (Alt+Shift+U or Tab) can be cycled while the draft stays as bleib left it.
     const addByKey = async () => {
       const before = insertion;
@@ -599,7 +645,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       void request('quiet-choice', { ticket, mode: 'cancel', include: [] });
       return;
     }
-    if (hint.state === 'ready') offer.hint(hint.value as Parameters<typeof offer.hint>[0]);
+    if (hint.state === 'ready') offer.hint({ ...hint.value as Parameters<typeof offer.hint>[0], tab: tabEnabled });
     awaitingDraft = true;
     dismissOffer = dismiss;
     shortcutAdd = addByKey;
@@ -615,6 +661,28 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       shortcutDraft = undefined;
       await addByKey();
     }
+  }
+
+  // L4: "Not on This Site" and "Don't Suggest {Kind}" stick (Settings → Suggestions lists them). The ask goes, and a
+  // tell says what changed; its pill's × undoes it, as every bleib tell does.
+  async function excludeFromAsk(choice: AskExclusion, dismiss: () => Promise<void>) {
+    const site = destination(href)?.site;
+    if (!site) return;
+    const result = await request('ask-exclude', { change: choice.type === 'not-on-site' ? { type: 'not-on-site', site } : choice });
+    if (result.state !== 'updated') { showStatus(result.state); return; }
+    await dismiss();
+    const undo = (result.value as { undo?: unknown } | undefined)?.undo;
+    const kind = choice.type === 'not-this-kind' ? categoryName(choice.kind) : undefined;
+    const detail = kind ? symbolPill(kind.name, kind.symbol) : symbolPill(new URL(providers[site].origin).host, 'language');
+    const kindName = kind && language === 'en' ? kind.name.toLocaleLowerCase('en') : kind?.name;
+    const tell = card(kindName ? copy.notKind(kindName) : copy.notHere, cardPills(detail));
+    if (undo) pillRemove(detail, copy.undoDetail(detail.textContent ?? ''), async () => {
+      if ((await request('ask-exclude', { change: undo })).state !== 'updated') return;
+      tells.clear();
+      if (page.state === 'chat') page.editor.focus({ preventScroll: true });
+      tells.show(notification(copy.undone));
+    });
+    tells.show(tell);
   }
 
   function showApproval(id: string, recheck: () => Promise<Reply | undefined>,
@@ -855,6 +923,41 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     return ok;
   }
 
+  // Alt+Shift+↓ from the composer: into the ask (its primary first), else into the latest tell (its undo).
+  function focusBleib() {
+    const shown = controls.firstElementChild;
+    const card = shown instanceof HTMLElement && shown.matches('.chat-card') && !controls.hasAttribute('data-no-room') ? shown : undefined;
+    const tell = tells.region.firstElementChild;
+    const target = card ?? (tell instanceof HTMLElement ? tell : undefined);
+    if (!target) return false;
+    const items = [...target.querySelectorAll<HTMLButtonElement>('button')].filter(item => !item.disabled && !item.closest('.menu-items') &&
+      item.getClientRects().length > 0);
+    const first = (card && items.find(item => item.classList.contains('primary'))) || items[0];
+    first?.focus({ preventScroll: true });
+    return Boolean(first);
+  }
+
+  function leaveForComposer(event: KeyboardEvent) {
+    if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey || page.state !== 'chat') return false;
+    event.preventDefault();
+    page.editor.focus({ preventScroll: true });
+    return true;
+  }
+
+  let spoken = '';
+  function describeControls() {
+    const shown = controls.firstElementChild;
+    const card = shown instanceof HTMLElement && shown.matches('.chat-card') && !shown.matches('.tour-card') ? shown : undefined;
+    if (!card || page.state !== 'chat') { composerKeys.clear(); spoken = ''; return; }
+    if (card.matches('.chat-ask')) makeToolbar(card);
+    const hint = !card.matches('.chat-add') ? copy.keysNotice(keysLabel)
+      : tabEnabled ? copy.keysAdd(keysLabel) : copy.keysOptions(keysLabel);
+    composerKeys.set(page.editor, hint);
+    const sentence = cardSentence(card) + ' ' + hint;
+    if (sentence !== spoken && !card.hasAttribute('data-refreshing')) live.say(sentence);
+    spoken = sentence;
+  }
+
   const onMessage: Parameters<typeof chrome.runtime.onMessage.addListener>[0] = (message, sender, respond) => {
     if (!fromExtension(sender) || sender.tab) return;
     void send({ action: 'chat-access-status' }).then(async access => {
@@ -913,11 +1016,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (event.key === 'Escape' && privacy.dismiss()) return;
     if (event.key === 'Escape' && dismissOffer) { void dismissOffer(); return; }
     if (event.key === 'Escape' && controls.querySelector('.save-offer')) { dismissSave(page.editor); return; }
-    if (event.altKey && event.shiftKey && event.key === 'ArrowDown' && (dismissOffer || privacy.visible()) && !controls.hasAttribute('data-no-room')) {
+    if (event.altKey && event.shiftKey && event.key === 'ArrowDown' && focusBleib()) {
       event.preventDefault();
-      const action = controls.querySelector<HTMLButtonElement>('.chat-ask .primary') ??
-        controls.querySelector<HTMLButtonElement>('button:not([hidden]):not(:disabled)');
-      action?.focus({ preventScroll: true });
       return;
     }
     if (['Alt', 'Control', 'Meta', 'Shift'].includes(event.key)) return;
@@ -945,16 +1045,28 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       dismissSave(page.editor);
       return;
     }
+    if (leaveForComposer(event)) return;
+    const shown = controls.firstElementChild;
+    if (shown instanceof HTMLElement && moveInToolbar(event, shown)) return;
     if (!dismissOffer && !privacy.visible()) return;
-    if (event.key === 'Escape') { event.preventDefault(); if (!privacy.dismiss()) void dismissOffer?.(); return; }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    const choices = [...controls.querySelectorAll<HTMLButtonElement>('button')].filter(item => !item.disabled && item.getClientRects().length);
-    if (!choices.length) return;
-    const step = event.key === 'ArrowDown' ? 1 : -1;
-    const current = choices.indexOf(event.target as HTMLButtonElement);
-    event.preventDefault();
-    choices[(current + step + choices.length) % choices.length]?.focus();
+    if (event.key === 'Escape') { event.preventDefault(); if (!privacy.dismiss()) void dismissOffer?.(); }
   }, { signal });
+  // A tell is reached the same way once the ask has gone: Escape closes it, Tab and Shift+Tab go back to the draft.
+  tells.region.addEventListener('keydown', event => {
+    if (!event.isTrusted || event.defaultPrevented) return;
+    if (event.key === 'Escape' && page.state === 'chat') {
+      event.preventDefault();
+      tells.clear();
+      page.editor.focus({ preventScroll: true });
+      return;
+    }
+    if (leaveForComposer(event)) return;
+    const shown = tells.region.firstElementChild;
+    if (shown instanceof HTMLElement) moveInToolbar(event, shown);
+  }, { signal });
+  // Something of bleib's that shows at the composer is spoken once and described on the composer (P1-1).
+  new MutationObserver(describeControls).observe(controls, { childList: true });
+  signal.addEventListener('abort', composerKeys.clear, { once: true });
   document.addEventListener('paste', event => {
     afterInput.settle();
     if (!muted && page.state === 'chat' && page.editor.contains(event.target as Node)) privacy.capturePaste(event);

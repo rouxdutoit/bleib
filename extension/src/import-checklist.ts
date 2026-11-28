@@ -61,7 +61,7 @@ export function undone(checklist: Checklist, site: Site): Checklist {
   return { ...checklist, done };
 }
 
-// Each finished AI offers to turn its own Memory off until bleib sees it off; the person flips the switch there.
+// Each finished AI offers to switch its own Memory off until bleib sees it off; the person flips the switch there.
 export function memoryOffers(checklist: Checklist, choices: MemoryChoices, sites: readonly Site[]) {
   return sites.filter(site => checklist.done[site] !== undefined && choices[site] !== 'off');
 }

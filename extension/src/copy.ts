@@ -8,7 +8,7 @@ const en = {
   removeSuggestion: (label: string) => `Leave out ${label}`, removeToDismiss: 'Remove to dismiss.',
   asksFirst: (label: string) => `${label} · Ask each time`,
   privateInBleib: 'Private details need your approval.',
-  sharingRules: 'bleib always asks before sharing contact details, identity, sign-in details and anything else sensitive. “Always add” turns itself off after 90 days without use.',
+  sharingRules: 'bleib always asks before sharing contact details, identity, sign-in details and anything else sensitive. “Always Add” switches itself off after 90 days without use.',
   reviewNeeded: 'Review Sharing',
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Your bleib has shared nothing this week.'
     : `${agents} ${agents === 1 ? 'AI' : 'AIs'} saw ${facts} ${facts === 1 ? 'detail' : 'details'}. ${privacy === 'ordinary' ? 'Nothing sensitive.' : 'Review your receipts for details.'}`,
@@ -45,6 +45,15 @@ const en = {
   fillCopy: (name: string) => `This adds the text below to your ${name} draft. The chat site can read it as soon as you add it. You decide when to send it.`,
   cancel: 'Cancel',
   pageLabel: 'bleib controls', previewLabel: 'Exact draft text',
+  keysAdd: (keys: string) => `bleib suggestion available. Tab adds it. ${keys} for options.`,
+  keysOptions: (keys: string) => `bleib suggestion available. ${keys} for options.`,
+  keysNotice: (keys: string) => `bleib notice available. ${keys} to reach it.`,
+  keysUndo: (keys: string) => `${keys} to undo.`,
+  tabOr: (keys: string) => `Tab or ${keys}`,
+  addsExact: (text: string) => `Adds: ${text}`,
+  moreOptions: 'More Options', notOnSite: 'Not on This Site', dontSuggest: (kind: string) => `Don’t Suggest ${kind}`,
+  notHere: 'bleib won’t suggest here anymore.', notKind: (kind: string) => `bleib won’t suggest ${kind} anymore.`,
+  pausedHere: 'bleib is paused on this site', resumeHere: 'Resume on This Site',
 };
 const de: typeof en = {
   undo: 'Rückgängig', undoDetail: (detail: string) => 'Rückgängig: ' + detail, autoSaved: 'Gespeichert', savedTo: 'Gespeichert. Jetzt gehört es dir.', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', notNow: 'Nicht jetzt',
@@ -93,6 +102,15 @@ const de: typeof en = {
   fillCopy: (name: string) => `bleib fügt den Text unten in deinen Entwurf in ${name} ein. Die Chatseite kann ihn lesen, sobald du ihn einfügst. Du entscheidest, wann du ihn abschickst.`,
   cancel: 'Abbrechen',
   pageLabel: 'bleib-Bedienelemente', previewLabel: 'Genauer Entwurfstext',
+  keysAdd: (keys: string) => `bleib-Vorschlag verfügbar. Tab fügt ihn hinzu. ${keys} für Optionen.`,
+  keysOptions: (keys: string) => `bleib-Vorschlag verfügbar. ${keys} für Optionen.`,
+  keysNotice: (keys: string) => `bleib-Hinweis verfügbar. Mit ${keys} erreichst du ihn.`,
+  keysUndo: (keys: string) => `Mit ${keys} machst du es rückgängig.`,
+  tabOr: (keys: string) => `Tab oder ${keys}`,
+  addsExact: (text: string) => `Fügt hinzu: ${text}`,
+  moreOptions: 'Weitere Optionen', notOnSite: 'Nicht auf dieser Website', dontSuggest: (kind: string) => `${kind} nicht vorschlagen`,
+  notHere: 'bleib schlägt hier nichts mehr vor.', notKind: (kind: string) => `bleib schlägt ${kind} nicht mehr vor.`,
+  pausedHere: 'bleib ist auf dieser Website pausiert', resumeHere: 'Auf dieser Website fortsetzen',
 };
 export const german = /^de\b/i.test(navigator.language);
 export const providerCopy = (language: 'en' | 'de') => language === 'de' ? de : en;

@@ -7,6 +7,8 @@ import { askButton, chatAsk } from './ui/chat-ask';
 import { isSlot, slotLabels } from '../../wallet/src/slots';
 import type { SuggestedPill } from './messages';
 import { factLabel } from './fact-labels';
+import { kindLabels, kindSymbol } from './owner-copy';
+import { menuButton } from './ui/menu';
 
 export function pill(fact: string, kind?: string, explicit?: { text: string; symbol: ReturnType<typeof factLabel>['symbol'] }) {
   const detail = explicit ?? factLabel(fact, kind, language);
@@ -16,20 +18,36 @@ export function pill(fact: string, kind?: string, explicit?: { text: string; sym
 export function savedCard(text: string, kind: string | undefined,
   undo?: () => Promise<void>) {
   const memory = pill(text, kind);
-  if (undo) pillRemove(memory, copy.undo, undo);
+  if (undo) pillRemove(memory, copy.undoDetail(memory.textContent ?? text), undo);
   const shell = card(undo ? copy.savedTo : copy.alreadySaved, cardPills(memory));
   shell.classList.add('chat-saved');
-  shell.querySelector('h2')?.setAttribute('aria-live', 'polite');
   return shell;
 }
 
 type Choice = 'once' | 'introduce';
 type AddedDetail = { remove: (index: number) => boolean; receipt?: HTMLElement; firstMessage?: string; continued?: HTMLElement };
-type ShareHint = { shortcut?: string; privacy?: boolean };
+type ShareHint = { shortcut?: string; privacy?: boolean; tab?: boolean };
+export type AskExclusion = { type: 'not-on-site' } | { type: 'not-this-kind'; kind: string };
+
+// A category's name and symbol as Your bleib files it; in an English menu item it is title-cased like the command.
+export function categoryName(kind: string, menu = false) {
+  const known = Object.hasOwn(kindLabels, kind) ? kind as keyof typeof kindLabels : 'private';
+  const label = kindLabels[known][language === 'de' ? 1 : 0];
+  const name = menu && language === 'en' ? label.replace(/(^|[\s-])(\p{Ll})/gu, (_, gap: string, letter: string) => gap + letter.toUpperCase()) : label;
+  return { name, symbol: kindSymbol(known) };
+}
+
+// Modifier names reach aria-keyshortcuts in their spec spelling, whatever language Chrome names them in (P2-16).
+export function shortcutKeys(shortcut: string) {
+  const names: Record<string, string> = { '⌥': 'Alt', '⇧': 'Shift', '⌘': 'Meta', '⌃': 'Control', Umschalttaste: 'Shift', Umschalt: 'Shift',
+    Strg: 'Control', Ctrl: 'Control', Befehl: 'Meta', Command: 'Meta', Wahltaste: 'Alt', Option: 'Alt' };
+  const parts = shortcut.replaceAll(' ', '').split(/\+|(?<=[⌥⇧⌘⌃])/u).filter(Boolean);
+  return parts.map(part => names[part] ?? part).join('+');
+}
 
 export function shareCard(suggestions: SuggestedPill[], first: boolean, provider: string, canIntroduce: boolean,
   add: (indices: number[], choice: Choice) => Promise<AddedDetail | undefined>, remove: (index: number) => void,
-  dismiss: () => void, notify: (card: HTMLElement) => void) {
+  dismiss: () => void, notify: (card: HTMLElement, keyboard: boolean) => void, exclude: (change: AskExclusion) => void) {
   const selected = new Map(suggestions.map(item => [item.index, item]));
   // Safari AutoFill: no trailing ×. Each pill's × leaves a detail out, the last one dismisses the ask, and so does Escape.
   const { row, info, addAction } = chatAsk(copy.shareTitle, undefined, dismiss);
@@ -46,6 +64,14 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   addOnce.classList.add('share-confirm');
   always.classList.add('share-always');
   info.append(pills, always);
+  // L4: the ask's … menu, text-led: this site, then each category among its details. Private details have none.
+  const categories = [...new Set(suggestions.flatMap(item => item.category ? [item.category] : []))];
+  const more = menuButton('', [
+    { label: copy.notOnSite, run: () => exclude({ type: 'not-on-site' }) },
+    ...categories.map(kind => ({ label: copy.dontSuggest(categoryName(kind, true).name), run: () => exclude({ type: 'not-this-kind', kind }) })),
+  ], copy.moreOptions, 'more');
+  more.root.classList.add('share-more');
+  addAction(more.root);
   addAction(addOnce);
   let completion: HTMLElement | undefined;
   let busy = false;
@@ -68,8 +94,9 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     completion = card(copy.added, added, ...(summary ? [element('p', summary, 'secondary')] : []),
       ...(receipt ? [receipt] : []), ...(continued ? [actions(continued)] : []));
     completion.querySelector('h2')?.classList.add('done');
-    notify(completion);
-    if (keyboard) focusResult();
+    // AutoFill returns focus to the field after a choice (P1-5): the caret goes back to the draft, and the tell's
+    // undo stays one Alt+Shift+↓ away.
+    notify(completion, keyboard);
   }
 
   function focusResult() {
@@ -104,7 +131,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     const exact = item.detail ?? (item.slot && isSlot(item.slot) ? slotLabels[item.slot][language] : '');
     if (exact) node.title = exact;
     const entry = appendCardPill(pills, node);
-    pillRemove(node, copy.removeSuggestion(detail.text), () => {
+    const leave = pillRemove(node, copy.removeSuggestion(detail.text), () => {
       // Leaving out the last detail is "Not Now": the ask goes, and this draft is not asked about again.
       if (selected.size === 1) { dismiss(); return; }
       selected.delete(item.index);
@@ -113,6 +140,8 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
       (pills.querySelector('button') ?? addOnce).focus();
       remove(item.index);
     });
+    // The exact words this detail adds, for keyboard and screen-reader users who can't hover for the tooltip (P1-6).
+    if (exact) leave.setAttribute('aria-description', copy.addsExact(exact));
   }
   refresh();
   return {
@@ -120,12 +149,12 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     focusResult,
     done: (result: AddedDetail) => done(result, addOnce),
     shortcut: () => activate('once', addOnce),
-    hint({ shortcut, privacy }: ShareHint) {
+    hint({ shortcut, privacy, tab }: ShareHint) {
       if (privacy && !completion) { privacyNote = copy.privateInBleib; describe(); }
-      if (!shortcut) return;
-      const keys = shortcut.replaceAll(' ', '').replace('⌥', 'Alt+').replace('⇧', 'Shift+').replace('⌘', 'Meta+');
-      addOnce.title = copy.shortcut(shortcut);
-      addOnce.setAttribute('aria-keyshortcuts', keys);
+      const keys = [...(tab ? ['Tab'] : []), ...(shortcut ? [shortcutKeys(shortcut)] : [])];
+      if (!keys.length) return;
+      addOnce.title = copy.shortcut(tab && shortcut ? copy.tabOr(shortcut) : shortcut ?? 'Tab');
+      addOnce.setAttribute('aria-keyshortcuts', keys.join(' '));
     },
   };
 }

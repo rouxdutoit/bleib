@@ -1,10 +1,9 @@
-import type { SymbolName } from './ui/icons';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { showDialog } from './ui/dialog';
 import { symbolPill } from './ui/forms';
 import { button } from './ui/elements';
 import type { Reply } from './messages';
-import { kindLabels, type OwnerCopy } from './owner-copy';
+import { kindLabels, kindSymbol, type OwnerCopy } from './owner-copy';
 import { ownerCall, type OwnerCommand } from './owner-transport';
 
 export type Language = 'en' | 'de';
@@ -20,12 +19,6 @@ export interface OwnerView {
   banner(message: string, extra?: HTMLElement): void;
 }
 
-const symbols: Record<keyof typeof kindLabels, SymbolName> = {
-  health: 'favorite', travel: 'flight', food: 'restaurant', private: 'lock', credentials: 'lock',
-  identity: 'badge', contact: 'call', preferences: 'tune', work: 'work', education: 'school',
-  location: 'location_on', schedule: 'schedule', activities: 'directions_run', finances: 'paid', relationships: 'person',
-  'working-rules': 'checklist',
-};
 
 export function kindLabel(view: OwnerView, kind: keyof typeof kindLabels) {
   return kindLabels[kind][view.language === 'de' ? 1 : 0];
@@ -35,7 +28,7 @@ export function kindPill(view: OwnerView, kind: keyof typeof kindLabels) {
   return symbolPill(kindLabel(view, kind), kindSymbol(kind));
 }
 
-export const kindSymbol = (kind: keyof typeof kindLabels) => symbols[kind];
+export { kindSymbol };
 
 export function doneAction(view: OwnerView, title: string, done: string, run: () => Promise<Reply>,
   output?: HTMLElement, after?: (reply: Reply) => void | Promise<void>) {

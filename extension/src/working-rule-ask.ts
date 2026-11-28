@@ -55,7 +55,6 @@ export function workingRuleAsk(language: 'en' | 'de', offer: RuleOffer, decide: 
   const card = bleibCard(title,
     cardPills(edit), footer, hint);
   card.classList.add('working-rule-ask');
-  card.querySelector('h2')?.setAttribute('aria-live', 'polite');
   edit.addEventListener('keydown', event => {
     if (!event.isTrusted || event.isComposing || event.keyCode === 229) return;
     if (event.key === 'Escape') { event.stopPropagation(); void dismiss(); }

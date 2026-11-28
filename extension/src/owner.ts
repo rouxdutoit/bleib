@@ -11,6 +11,7 @@ import { firstImportKey, setupActions, setupPanel, welcome, type VaultStatus } f
 import { protectWallet } from './owner-protection';
 import { vaultCopy, vaultError } from './vault-copy';
 import { button, element, iconButton } from './ui/elements';
+import { announcer, cardSentence } from './ui/announcer';
 import { materialSymbol } from './ui/icons';
 import type { Reply } from './messages';
 import { deutsch, english } from './owner-copy';
@@ -215,8 +216,14 @@ function setupView(stage: HTMLElement, version: number): OwnerView {
   };
 }
 
+// Rule 7 (P1-8): one polite status for the whole window, mounted outside the app so a re-render never replaces it.
+const live = announcer();
+document.body.append(live.node);
+
 function showBanner(message: string, extra?: HTMLElement) {
-  flash.replaceChildren(notification(message, ...(extra ? [extra] : [])));
+  const card = notification(message, ...(extra ? [extra] : []));
+  flash.replaceChildren(card);
+  live.say(cardSentence(card));
 }
 
 async function hideMemories(reply?: Reply) {
@@ -249,7 +256,8 @@ async function render() {
   if (!desktop) unlocked = vault?.unlocked === true;
   if (GRANITE_ENABLED) setModelHostUnlocked(unlocked && vault?.phase === 'ready');
   document.documentElement.lang = view.language;
-  document.title = unlocked && current === 'settings' ? `${copy.settings} — bleib` : 'bleib';
+  live.node.lang = view.language;
+  document.title = lockedTitle(view.language, unlocked || vault?.phase === 'new' || vault?.phase === 'storage_lost');
   app.classList.toggle('owner-unlocked', unlocked);
   app.classList.remove('owner-window', 'lock-screen');
   flash = element('div', '', 'status-banner');
@@ -329,6 +337,8 @@ async function render() {
     'separator', { label: copy.lock, run: lockWallet, shortcut: lockKeys },
   ], copy.navigation);
   const title = current === 'settings' ? settingsTitle(view, settingsDetail) : current === 'approvals' ? copy.approvals : names[section];
+  // WCAG 2.4.2: the window title follows the view, as a Mac window names its pane.
+  document.title = `${title} — bleib`;
   const back = current === 'settings' && settingsDetail ? {
     label: view.language === 'de' ? 'Zurück zu den Einstellungen' : 'Back to Settings', run: backToSettings,
   } : undefined;
@@ -440,7 +450,8 @@ async function start() {
   if (!desktop) {
     watchActivity(document, () => ownerMessage({ action: 'vault-activity' }));
     watchAppRequests(() => { void refreshAppAsk?.(); });
-    const tells = chatTells(language() === 'de' ? 'bleib-Mitteilungen' : 'bleib notifications', new AbortController().signal, () => {});
+    const tells = chatTells(language() === 'de' ? 'bleib-Mitteilungen' : 'bleib notifications', new AbortController().signal, () => {},
+      card => live.say(cardSentence(card)));
     document.body.append(tells.region);
     window.addEventListener('pagehide', tells.clear);
     if (unlocked) void showWhatsNew(language(), tells.show, route => { location.hash = '#' + route; });
@@ -461,6 +472,12 @@ async function start() {
   });
   window.addEventListener('pagehide', () => { libraryShortcuts = undefined; endSession(); unlocked = false; app.replaceChildren(); closeDialogs(); });
   window.addEventListener('pageshow', event => { if (event.persisted) void render(); });
+}
+
+// Locked or setting up, the window is named for what it asks of the person.
+function lockedTitle(language: string, settingUp: boolean) {
+  const de = language === 'de';
+  return (settingUp ? de ? 'Einrichten' : 'Set Up' : de ? 'Entsperren' : 'Unlock') + ' — bleib';
 }
 
 function closeDialogs() {
