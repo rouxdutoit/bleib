@@ -31,6 +31,9 @@ const examples: [string, string, string, string, Slot[]][] = [
     'What is a Michelin restaurant?', 'Was bedeutet Restaurant?', ['food.diet', 'location.home']],
   ['Help me study for an exam', 'Erstell mir einen Lernplan',
     'What is a study plan?', 'Was bedeutet Lernplan?', ['education.course', 'format.language']],
+  // Promise audit P61b: a hike asks about health as a training plan does; packing also asks about medicine.
+  ['What should I pack for a hike in the Alps?', 'Was soll ich für eine Wanderung in den Alpen einpacken?',
+    'What is a hike in interest rates?', 'Was bedeutet Wanderung?', ['health.condition', 'health.injury', 'health.medication']],
   ['Can I take this with my medication?', 'Was muss ich bei meinem Medikament beachten?',
     'What is diabetes?', 'Was ist Diabetes?', ['health.condition', 'health.medication']],
 ];
@@ -98,6 +101,18 @@ it('keeps rule picks distinct from model scores and includes a relevant model-on
   expect(result.projection.entries.map(item => item.id)).toEqual(['0', '1']);
   expect(result.scored).toEqual([{ slot: 'health.condition', score: 0.9 }]);
   expect([...result.privateEntries]).toEqual(['1']);
+});
+
+// Promise audit P61b, the site's demo: with a private asthma note, a running plan, workouts, a 5k schedule and a hike
+// offer it, and it stays private, so bleib asks each time.
+it.each([
+  ['en', 'Make me a running plan for next month'], ['en', 'Help me plan workouts for this week'], ['en', 'Plan a 5k training schedule'],
+  ['en', 'What should I pack for a hike?'], ['de', 'Erstelle mir einen Laufplan für nächsten Monat'], ['de', 'Was soll ich für eine Wanderung einpacken?'],
+] as const)('offers the private health note for the %s draft %s', async (language, question) => {
+  const store = memoryStore([['I have asthma.', 'health'], ['I am vegetarian.', 'preferences']]);
+  const result = await suggestBrowser(store, { language, question, purpose: '', kinds: [...kinds] }, Date.now());
+  expect(result.projection.entries.map(item => item.id)).toEqual(['0']);
+  expect([...result.privateEntries]).toEqual(['0']);
 });
 
 it('keeps the matcher within 2 ms per draft', () => {

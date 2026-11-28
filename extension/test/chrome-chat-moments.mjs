@@ -469,6 +469,33 @@ export async function chatMoments({ color, locale, output, found }) {
         await clear();
       }
 
+      // The site's health demo (promise audit P61b): with a private asthma note, a running plan, workouts, a 5k schedule
+      // and a hike offer it as a private detail, and Add asks in bleib instead of adding it.
+      if (site === 'gemini' && color === 'light') {
+        const drafts = locale === 'de-DE'
+          ? ['Erstelle mir einen Laufplan für nächsten Monat', 'Hilf mir, mein Training für diese Woche zu planen', 'Was soll ich für eine Wanderung in den Alpen einpacken?']
+          : ['Make me a running plan for next month', 'Help me plan workouts for this week', 'Plan a 5k training schedule for me', 'What should I pack for a hike in the Alps?'];
+        const privatePill = locale === 'de-DE' ? 'Private Angabe · Jedes Mal fragen' : 'Private detail · Ask each time';
+        for (const text of drafts) {
+          const problems = found[`${color} ${locale} ${site} health-offer`] ??= [];
+          await chat.goto(sites[site]);
+          await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+          await editor.focus();
+          await typeKeys(text);
+          try { await waitShadow('.chat-ask.chat-add'); } catch { problems.push(`${text} offered nothing`); continue; }
+          const ask = await inShadow('function (root) { return root.querySelector(".chat-ask.chat-add")?.textContent ?? ""; }');
+          if (!ask.includes(privatePill)) problems.push(`${text} did not offer the private health note: ${ask}`);
+          else if (text === drafts[0]) {
+            await clickShadow('.chat-add .share-confirm');
+            await delay(800);
+            if (/asthma/iu.test(await editor.innerText())) problems.push('Add put the private health note in the draft without asking');
+          }
+          if (!problems.length) delete found[`${color} ${locale} ${site} health-offer`];
+        }
+        await chat.goto(sites[site]);
+        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      }
+
       const token = 'ghp_' + createHash('sha256').update(site + locale + color).digest('hex').slice(0, 36);
       await clear();
       await chat.keyboard.insertText(token);

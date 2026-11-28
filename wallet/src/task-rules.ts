@@ -92,11 +92,23 @@ const families = [
     label: { en: 'Training plan', de: 'Trainingsplanung' },
     intent: {
       en: /\b(?:plan|build|make|put together|give me|suggest|start)\b.{0,55}\b(?:work[ -]?outs?|running|a run|strength (?:training|session)|fitness|marathon|5k)\b|\b(?:workout|running|fitness|training) plan\b/u,
-      de: /\b(?:trainingsplan|laufplan|krafttraining|fitnessplan)\b|\b(?:plan\p{L}*|erstell\p{L}*|beginn\p{L}*|anfangen)\b.{0,55}\b(?:training|marathon|joggen|laufen|workout)\b/u,
+      de: /\b(?:trainingsplan|laufplan|krafttraining|fitnessplan)\b|\b(?:plan\p{L}*|erstell\p{L}*|beginn\p{L}*|anfangen)\b.{0,55}\b(?:training|marathon|joggen|laufen|workout)\b|\b(?:training|workouts?|lauftraining)\b.{0,55}\b(?:zu )?(?:planen|erstellen)\b/u,
     },
     slots: ['activities.sport', 'health.injury', 'health.condition'],
     when: [
       [{ en: /\b(?:at home|for home|home workout|(?:my|our) living room)\b/u, de: /\b(?:zu hause|daheim|heimtraining|wohnzimmer)\b/u }, 'activities.home_equipment'],
+    ],
+  }, {
+    // A hike or a day in the mountains asks about the body as a training plan does: a health note stays private, so
+    // bleib asks each time (promise audit P61b). Packing also asks about medicine to bring.
+    label: { en: 'Hiking', de: 'Wandern' },
+    intent: {
+      en: /\b(?:pack|bring|plan|prepare|wear|take|need)\b.{0,55}\b(?:hikes?|hiking|trek(?:king)?|backpacking|camping trip|mountain (?:trip|tour|walk)|day in the mountains|hill ?walk(?:ing)?|via ferrata|trail run(?:ning)?)\b|\b(?:hiking|trekking|camping) (?:trip|plan|list|gear|route)\b|\bpacking list\b.{0,40}\b(?:hike|hiking|trek|mountains?)\b/u,
+      de: /\b(?:pack\p{L}*|einpack\p{L}*|mitnehm\p{L}*|mitbring\p{L}*|plan\p{L}*|vorbereit\p{L}*|anzieh\p{L}*|brauch\p{L}*)\b.{0,55}\b(?:wanderung\p{L}*|wandern|wandertour\p{L}*|bergtour\p{L}*|trekking\p{L}*|klettersteig\p{L}*|hüttentour\p{L}*)|\b(?:wanderung\p{L}*|wandertour\p{L}*|bergtour\p{L}*|trekkingtour\p{L}*|hüttentour\p{L}*)\b.{0,80}\b(?:pack\p{L}*|einpack\p{L}*|mitnehm\p{L}*|mitbring\p{L}*|plan\p{L}*|anzieh\p{L}*|vorbereit\p{L}*)|\bpackliste\b.{0,40}\b(?:wander\p{L}*|berg\p{L}*|trekking)/u,
+    },
+    slots: ['health.condition', 'health.injury'],
+    when: [
+      [{ en: /\b(?:pack|packing|bring|take)\b/u, de: /\b(?:pack\p{L}*|einpack\p{L}*|mitnehm\p{L}*|mitbring\p{L}*|packliste)\b/u }, 'health.medication'],
     ],
   }, {
     label: { en: 'Shopping', de: 'Einkauf' },
