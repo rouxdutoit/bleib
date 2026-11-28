@@ -728,7 +728,8 @@ async function lockViews(bleib, browser) {
   const popupLock = popup.locator('.popup-header > .toolbar-lock');
   await waitFor(async () => await popupLock.getAttribute('title') === 'Lock bleib  Alt+Shift+L', 'popup Lock tooltip');
   await popupLock.click();
-  await popup.getByText('Your bleib is locked.', { exact: true }).waitFor();
+  // The popup locks in place to the same lock card as the window, which unlocks there (loop 2 P2-5).
+  await popup.locator('.lock-card').getByText('bleib is locked', { exact: true }).waitFor();
   await page.locator('.lock-card').waitFor();
   await popup.close();
   await unlock(page);
