@@ -51,15 +51,16 @@ it('merges exact and dated superseded memories, reviews sensitive ones and undoe
       fromChat('I have asthma.', 1701000000000), fromChat('I prefer coffee today.', 1701000000000),
     ], now, classify);
     expect(original.summary).toMatchObject({ kept: 1 });
-    expect(newer.summary).toMatchObject({ found: 6, kept: 1, sensitive: 2, merged: 3 });
-    expect(active().map(entry => entry.title)).toEqual(['I prefer window seats.']);
-    expect([...store.entries.values()].filter(entry => entry.supersededBy)).toHaveLength(2);
+    // A home city is an everyday fact: the newer one replaces the older at once; only the health detail waits for review.
+    expect(newer.summary).toMatchObject({ found: 6, kept: 2, sensitive: 1, merged: 3 });
+    expect(active().map(entry => entry.title).sort()).toEqual(['I prefer window seats.', 'Ich wohne in Hamburg.']);
+    expect([...store.entries.values()].filter(entry => entry.supersededBy).map(entry => entry.title).sort())
+      .toEqual(['I live in Berlin.', 'I prefer aisle seats.', 'Ich bevorzuge einen Fensterplatz.']);
+    expect(active()).toContainEqual(expect.objectContaining({ title: 'Ich wohne in Hamburg.', sensitive: false }));
     const asthma = [...store.proposals.values()].find(item => item.kind === 'health')!;
     await settleImport(store, newer.summary.id, 'remove', now, classify, asthma.id);
     const kept = await settleImport(store, newer.summary.id, 'keep', now, classify);
     newer.undo.entries.push(...kept);
-    expect(active()).toContainEqual(expect.objectContaining({ title: 'Ich wohne in Hamburg.', ownerOnly: true, sensitive: true }));
-    expect(kept.find(item => item.title === 'I live in Berlin.')?.supersededBy).toBeDefined();
     expect(store.proposals.size).toBe(0);
     await undoImport(store, newer.summary.id, newer.undo, now);
     expect([...store.entries.values()]).toEqual([before]);

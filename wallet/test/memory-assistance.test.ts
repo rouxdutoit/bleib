@@ -21,10 +21,11 @@ it('files food likes and dislikes under Food in English and German', () => {
   for (const title of ['I prefer short answers.', 'I prefer an aisle seat.', 'Ich mag kurze Antworten.', 'I like ricepaper lamps.']) {
     expect(memoryCategory({ kind: 'preferences', title }), title).not.toBe('food');
   }
-  // Tell bleib saves these as preferences once confirmed, which the category then files under Food; a health detail stays private.
+  // Tell bleib saves these as everyday preferences, which the category then files under Food; a health detail stays private.
   for (const note of ['I love anchovies', 'Ich liebe Sardellen', 'I hate coriander.', 'Ich mag keine Oliven.']) {
-    expect(memoryDefaults(note), note).toEqual({ kind: 'preferences', sensitive: true });
+    expect(memoryDefaults(note), note).toEqual({ kind: 'preferences', sensitive: false });
   }
+  expect(memoryDefaults('I have asthma.')).toEqual({ kind: 'health', sensitive: true });
   expect(memoryDefaults('I avoid fish because of my allergy').kind).toBe('health');
 });
 

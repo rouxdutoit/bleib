@@ -171,6 +171,10 @@ function shortFact(text: string, recognized: ReturnType<typeof recognizedFact>) 
   return fact;
 }
 
+// A memory the person keeps in one of these kinds, not marked Private, is an everyday fact; draftProjection still
+// lets only short, safe statements into a draft.
+const everydayKinds = new Set<Kind>(['preferences', 'work', 'education', 'location', 'schedule', 'activities']);
+
 function ordinaryBrowserFact(kind: Kind, statement: string) {
   const assessment = assessBrowserCapture(statement);
   return assessment.kind === kind && assessment.automatic;
@@ -179,7 +183,7 @@ function ordinaryBrowserFact(kind: Kind, statement: string) {
 export function browserFactSensitive(store: MemoryStore, entry: { kind: Kind; sensitive: boolean; slot?: string }, statement: string) {
   if (entry.kind === workingRulesKind) return entry.sensitive || store.privateKinds.has(entry.kind) || !safeChatRule(statement.normalize('NFKC').trim());
   return entry.sensitive || entry.slot?.startsWith('health.') || entry.slot === 'food.allergy' || store.privateKinds.has(entry.kind) || sensitiveKind(entry.kind) ||
-    !ordinaryBrowserFact(entry.kind, statement);
+    !everydayKinds.has(entry.kind) && !ordinaryBrowserFact(entry.kind, statement);
 }
 
 export function browserFactParts(content: string) {

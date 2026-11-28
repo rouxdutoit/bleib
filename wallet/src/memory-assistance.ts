@@ -2,6 +2,7 @@ import { assessBrowserCapture } from './browser-capture.js';
 import { sensitiveKind, type Agent, type Entry, type Kind } from './domain.js';
 import { templateSlot } from './picker.js';
 import { cleanFact, foods, relevance } from './local-memory.js';
+import { classifyMemory } from './paste.js';
 
 export type MemoryCategory = Kind | 'food' | 'travel';
 
@@ -14,9 +15,26 @@ export function memoryCategory(entry: Pick<Entry, 'kind' | 'title' | 'slot' | 'c
   return entry.kind;
 }
 
+const workFacts = /\b(?:years? (?:of experience|in|as)|designer|engineer|developer|programmer|manager|consultant|teacher|nurse|freelanc\p{L}*|ux|startup|Jahre (?:Erfahrung|als)|Entwickler\p{L}*|Designer\p{L}*|Ingenieur\p{L}*|Berater\p{L}*|Lehrer\p{L}*)\b/iu;
+const everydayActivities = /\b(?:dog|cat|bike|cycl\p{L}*|run(?:ning)?|swim\p{L}*|climb\p{L}*|garden\p{L}*|piano|guitar|Hund|Katze|Fahrrad|Rad fahren|laufen|schwimmen|klettern|Garten|Klavier|Gitarre)\b/iu;
+
+// The kind a memory the person typed or kept belongs to: a real category wherever one fits, so "Private" stays a
+// choice and not a bin for anything bleib can't name (journey C P1-1).
+export function memoryKind(text: string): Kind {
+  const content = text.trim();
+  const captured = assessBrowserCapture(content).kind;
+  if (captured !== 'private') return captured;
+  const named = classifyMemory(content).kind;
+  if (named !== 'private') return named;
+  if (workFacts.test(content)) return 'work';
+  if (everydayActivities.test(content)) return 'activities';
+  return 'private';
+}
+
+// Only kinds that are sensitive start Private; everything else is shared after the first-share consent.
 export function memoryDefaults(text: string) {
-  const result = assessBrowserCapture(text.trim());
-  return { kind: result.kind, sensitive: !result.automatic || sensitiveKind(result.kind) };
+  const kind = memoryKind(text);
+  return { kind, sensitive: sensitiveKind(kind) };
 }
 
 export function privateMemory(entry: Pick<Entry, 'sensitive' | 'ownerOnly' | 'kind'>, kinds: ReadonlySet<Kind>) {

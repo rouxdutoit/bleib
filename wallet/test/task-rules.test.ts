@@ -67,7 +67,8 @@ it.each(siteDemos)('matches the %s site demo %s through the sharing projection',
     expectedSlots.map(slot => ({ slot, score: 0.8 })));
   expect(browserFactParts(result.projection.content).sort()).toEqual(expected.sort());
   expect([...result.tasks.values()].map(rule => rule.slot).sort()).toEqual(expectedSlots.sort());
-  if (expectedSlots.includes('location.home')) expect(result.privateEntries.has('1')).toBe(true);
+  // A job and a home city are everyday facts, so a cover letter gets them without a private-detail ask (journey B P0-4).
+  if (expectedSlots.includes('location.home')) expect(result.privateEntries.size).toBe(0);
 });
 
 it('blocks explicit opt-outs across rule and model scores', async () => {

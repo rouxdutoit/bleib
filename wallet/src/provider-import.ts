@@ -1,10 +1,10 @@
 import { randomUUID, sha256 } from './primitives.js';
-import { canonical, sensitiveKind, UserError, type Entry, type Kind, type Proposal } from './domain.js';
-import { assessBrowserCapture } from './browser-capture.js';
+import { canonical, UserError, type Entry, type Kind, type Proposal } from './domain.js';
+import { memoryDefaults } from './memory-assistance.js';
 import type { BrowserSite } from './browser-memory.js';
 import { cleanFact } from './local-memory.js';
 import { formatMemory, splitMarkdown } from './memory.js';
-import { classifyMemory, type MemoryApp } from './paste.js';
+import type { MemoryApp } from './paste.js';
 import { equivalentAnswer, exclusiveAnswer } from './guided-answers.js';
 import { templateSlot } from './picker.js';
 import type { JournalStore as Store } from './journal.js';
@@ -20,9 +20,8 @@ const chatter = /(?:^|\b)(?:right now|just this once|today|tonight|pretend|imagi
 const durableChat = /^(?:I (?:prefer|like|always|usually|am|live in|moved to|have|work as)|I['’]m|My .+ (?:is|has)|Ich (?:bevorzuge|mag|buche immer|wähle immer|koche normalerweise|bin|esse|wohne in|habe|arbeite als)|Mein.+ (?:ist|hat))\b/iu;
 
 function classify(store: Store, content: string) {
-  const capture = assessBrowserCapture(content);
-  const kind = capture.kind === 'private' ? classifyMemory(content).kind : capture.kind;
-  return { kind, sensitive: !capture.automatic || sensitiveKind(kind) || store.privateKinds.has(kind) };
+  const { kind, sensitive } = memoryDefaults(content);
+  return { kind, sensitive: sensitive || store.privateKinds.has(kind) };
 }
 
 function newest(a: ProviderDetail, b: ProviderDetail) {

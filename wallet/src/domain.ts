@@ -10,8 +10,10 @@ export const kinds = [
   'activities', 'health', 'finances', 'relationships', 'credentials', 'private', 'working-rules',
 ] as const;
 export type Kind = (typeof kinds)[number];
+// Private by default: these kinds always ask before an AI sees them. A home city or a job is an everyday fact
+// (journey B P0-4); the person can still mark any memory Private.
 export const sensitiveKind = (kind: Kind) =>
-  ['health', 'finances', 'relationships', 'location', 'contact', 'identity', 'credentials', 'private'].includes(kind);
+  ['health', 'finances', 'relationships', 'contact', 'identity', 'credentials', 'private'].includes(kind);
 
 export type ProxyProtocol = 'openai' | 'anthropic';
 export type Destination = {
