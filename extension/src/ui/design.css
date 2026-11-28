@@ -810,6 +810,8 @@ html:has(> body.popup) { overflow: hidden; }
 }
 .composer-use:hover { background: var(--tell-fill-hover); }
 .composer-use > .brand-mark { --symbol-size: var(--chat-ask-mark); color: inherit; }
+/* With memories to list, the same key is a menu trigger (journey A P0-4); it keeps the key's centred glyph. */
+.menu-trigger.composer-use { display: grid; place-items: center; gap: 0; padding: 0; }
 /* L3: paused on this site, the key keeps its place and turns grey, as a dimmed AutoFill key; it opens a menu. */
 .menu-trigger.composer-use.composer-status {
   display: grid; place-items: center; gap: 0; padding: 0; background: var(--btn2); color: var(--label-2);
