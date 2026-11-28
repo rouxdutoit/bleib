@@ -12,6 +12,7 @@ import { automaticFolder, checkFreshGrants, checkLowEndDetector, checkNativeSite
 import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { checkChatSheet } from './chrome-av.mjs';
 import { checkStableAutomatic } from './chrome-fin4.mjs';
+import { checkRestoreRoundTrip } from './chrome-restore.mjs';
 import { checkWorkingRules } from './chrome-dev.mjs';
 import { skipFirstImport } from './first-import.mjs';
 
@@ -350,6 +351,8 @@ async function libraryRepairs(owner, locale, prefix) {
 execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
 await mkdir(output, { recursive: true });
 await checkStableAutomatic(resolve(dir, 'dist/chrome'), output, waitFor);
+// Promise audit P46/X07: backup and kit restore everything in a brand-new profile, passkey and passphrase, both files.
+await checkRestoreRoundTrip(resolve(dir, 'dist/chrome'));
 for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['light', 'dark']) {
   const browser = await brandedChrome(locale, color, !permissionDriver);
   const consoleProblems = watchExtensionConsole(browser.context);

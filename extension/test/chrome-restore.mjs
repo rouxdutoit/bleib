@@ -1,0 +1,362 @@
+// Promise audit P46/X07 in Google Chrome: a backup and recovery kit from one profile bring every memory, privacy flag,
+// receipt and its sent state back in a brand-new profile, through setup's Restore, for the downloaded backup and the
+// folder backup's copy, for a passkey bleib and a passphrase bleib; Settings → Restore from Backup… opens the same files.
+// node test/chrome-restore.mjs (chrome.mjs runs it in the gate).
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+import { brandedChrome } from './chrome-session.mjs';
+import { fixture, fixturePaths } from './fixtures.mjs';
+import { skipFirstImport } from './first-import.mjs';
+
+const phrase = 'offline restore round trip passphrase';
+const chatgpt = 'https://chatgpt.com/';
+const marker = '<a data-testid="accounts-profile-button" data-account-id="account-a1" data-workspace-id="workspace-a1" href="/w/workspace-a1/account-a1">Profile</a>';
+const folderName = 'restore-test';
+
+async function waitFor(read, message, timeout = 10_000) {
+  const expires = performance.now() + timeout;
+  do {
+    const value = await read();
+    if (value) return value;
+    await delay(50);
+  } while (performance.now() < expires);
+  throw new Error(message);
+}
+
+async function profile(path) {
+  const browser = await brandedChrome();
+  // Chrome's real folder handle, write and read-back APIs, with the private origin folder standing in for the system picker.
+  await browser.context.addInitScript(name => {
+    if (location.protocol === 'chrome-extension:') window.showDirectoryPicker = async () =>
+      (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true });
+  }, folderName);
+  await browser.context.route(/^https?:\/\//u, route => {
+    const url = new URL(route.request().url());
+    if (url.host !== 'chatgpt.com') return route.abort();
+    return route.fulfill({ contentType: 'text/html', body: fixture(new URL(fixturePaths.chatgpt.chat, url.origin)).replace('</main>', marker + '</main>') });
+  });
+  const id = await browser.install(path);
+  const owner = await waitFor(() => browser.context.pages().find(page => page.url() === `chrome-extension://${id}/owner.html`), 'Setup did not open');
+  await owner.waitForLoadState();
+  const command = async value => {
+    const reply = await owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), value);
+    assert.equal(reply.state, 'owner_ok', `${value.action}: ${JSON.stringify(reply)}`);
+    return reply.value;
+  };
+  return { browser, owner, command };
+}
+
+async function createVault(browser, owner, method) {
+  if (method === 'passkey') {
+    const cdp = await browser.context.newCDPSession(owner);
+    await cdp.send('WebAuthn.enable');
+    await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'usb',
+      hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } });
+    await owner.getByRole('button', { name: 'Continue with Passkey', exact: true }).click({ timeout: 10_000 });
+  } else {
+    await owner.getByRole('button', { name: 'Other Options', exact: true }).click();
+    await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
+    await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
+    await owner.getByLabel('Confirm').fill(phrase);
+    await owner.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
+  }
+  await skipFirstImport(owner);
+}
+
+// Every memory, as the vault keeps it, without the file it lives in and the sharing choices that name this profile's apps.
+async function snapshot(command) {
+  const pages = async action => {
+    const items = [];
+    for (let offset = 0; offset !== null;) {
+      const page = await command({ action, offset });
+      items.push(...page.items);
+      offset = page.next;
+    }
+    return items;
+  };
+  const entries = (await pages('entries')).map(({ file: _file, digest: _digest, sharing: _sharing, ...entry }) => entry)
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const receipts = await pages('receipts');
+  const proposals = (await pages('proposals')).map(item => item.content).sort();
+  // What the library shows as Private.
+  const privacy = Object.fromEntries((await pages('memory-index')).map(item => [item.title, item.privateEntry]));
+  return { entries, receipts, proposals, privacy, privateKinds: (await command({ action: 'private-kinds' })).sort(),
+    rules: (await command({ action: 'rules' })).map(rule => rule.text).sort() };
+}
+
+async function shadowTools(chat, cdp) {
+  const inShadow = async (declaration, args = []) => {
+    const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+    const roots = [];
+    const walk = node => { for (const shadow of node.shadowRoots ?? []) roots.push(shadow); for (const child of node.children ?? []) walk(child); };
+    walk(root);
+    for (const shadow of roots) {
+      const { object } = await cdp.send('DOM.resolveNode', { nodeId: shadow.nodeId });
+      const { result } = await cdp.send('Runtime.callFunctionOn', { functionDeclaration: declaration, objectId: object.objectId,
+        arguments: [{ objectId: object.objectId }, ...args.map(value => ({ value }))], returnByValue: true, awaitPromise: true });
+      if (result.value !== undefined && result.value !== null) return result.value;
+    }
+  };
+  const waitShadow = selector => waitFor(() => inShadow('function (root, selector) { return root.querySelector(selector)?.checkVisibility() || null; }', [selector]),
+    'Missing ' + selector);
+  const clickShadow = async selector => {
+    const box = await inShadow('function (root, selector) { const box = root.querySelector(selector)?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }', [selector]);
+    if (!box) throw new Error('Cannot click ' + selector);
+    await chat.mouse.click(box[0], box[1]);
+    await chat.mouse.move(1, 1);
+  };
+  return { waitShadow, clickShadow };
+}
+
+// Writes a memory through every path that stores a different shape.
+async function fill(browser, owner, command) {
+  for (const [body, kind, category] of [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']]) {
+    await command({ action: 'new-memory', body, kind, category, sensitive: false });
+  }
+  // Tell bleib, as a person types it in New memory.
+  await owner.locator('.owner-nav').getByRole('link', { name: 'Your bleib', exact: true }).click();
+  await owner.getByRole('button', { name: 'New memory', exact: true }).click();
+  const tell = owner.locator('dialog.chat-sheet');
+  await tell.locator('textarea').fill('I love anchovies');
+  await tell.locator('textarea').press('Enter');
+  await tell.getByRole('button', { name: 'Save', exact: true }).click();
+  await tell.locator('.chat-saved .pill').waitFor();
+  await owner.keyboard.press('Escape');
+  // Tell bleib's confirmed save of a sensitive detail is Private.
+  const review = await command({ action: 'capture-memory', note: 'I have asthma.' });
+  assert.equal(review.state, 'confirm_save');
+  assert.equal((await command({ action: 'capture-memory', note: 'I have asthma.', ticket: review.ticket })).state, 'saved');
+  // A private memory, a kind kept private, an edit and Always add.
+  await command({ action: 'new-memory', body: 'My salary is confidential.', kind: 'finances', sensitive: true });
+  // An everyday detail the person chose to keep Private: only the flag, not its words, says so.
+  await command({ action: 'new-memory', body: 'I prefer quiet hotels.', kind: 'preferences', sensitive: true });
+  await command({ action: 'mark-private', kinds: ['relationships'] });
+  const { id: work } = await command({ action: 'new-memory', body: 'I work as an editor.', kind: 'work', sensitive: false });
+  await command({ action: 'edit', id: work, version: 1, title: 'Editor', body: 'I work as a senior editor.', kind: 'work', sensitive: false });
+  const food = (await command({ action: 'memory-index', offset: 0 })).items.find(item => item.title === 'I am vegetarian.');
+  await command({ action: 'always-add', id: food.id, version: food.version, enabled: true });
+  // Imports: a provider export, answers kept per AI, pasted memories left for review.
+  await command({ action: 'import-provider-export', provider: 'Gemini', entries: [{ content: 'I live in Lisbon.', source: 'memory' }] });
+  for (const [provider, fact] of [['ChatGPT', 'I prefer short answers.'], ['Claude', 'I prefer long answers.']]) {
+    const plan = await command({ action: 'guided-import-preview', facts: [fact] });
+    await command({ action: 'guided-import-save', provider, facts: [fact], revision: plan.revision, selection: [{ index: 0 }] });
+  }
+  await command({ action: 'paste', provider: 'ChatGPT', body: '- I like jazz\n- I have two cats' });
+  // Working rules: one of mine switched off, a rule pack, and a sharing rule.
+  const rule = await command({ action: 'working-rule-save', text: 'Design: Keep controls compact.', fields: { target: 'all' } });
+  await command({ action: 'working-rule-enabled', id: rule.id, version: 1, enabled: false });
+  const pack = { format: 'bleib-rules', version: 1, name: 'Product style', publisher: 'Example', revision: 1,
+    rules: [{ text: 'Copy: Use simple words.' }, { text: 'Design: Follow the team style.' }] };
+  const staged = await command({ action: 'working-rules-preview', name: 'bleib-rules.json', text: JSON.stringify(pack) });
+  await command({ action: 'working-rules-import', token: staged.token, selected: [0, 1] });
+  const policy = await command({ action: 'preview-rule', text: 'never share finances' });
+  await command({ action: 'save-rule', text: policy.text, fingerprint: policy.fingerprint });
+
+  // In ChatGPT: a shared receipt whose message is sent, then a quiet save after Send.
+  await owner.evaluate(async () => {
+    await chrome.storage.local.set({ providerTextConsentV1: true });
+    await chrome.runtime.sendMessage({ action: 'consent-status' });
+  });
+  const chat = await browser.context.newPage();
+  await chat.setViewportSize({ width: 1280, height: 800 });
+  const cdp = await browser.context.newCDPSession(chat);
+  const { waitShadow, clickShadow } = await shadowTools(chat, cdp);
+  await chat.goto(chatgpt);
+  await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+  const editor = chat.getByRole('textbox', { name: 'Message' });
+  await editor.pressSequentially('Plan a weekend in Lisbon');
+  await waitShadow('.chat-ask.chat-add');
+  await clickShadow('.chat-add .share-confirm');
+  await waitShadow('.chat-tells > .bleib-card');
+  await chat.locator('#provider-send').click();
+  await waitFor(async () => (await command({ action: 'receipts', offset: 0 })).items[0]?.insertion === 'sent', 'The shared message was not recorded as sent');
+  await editor.focus();
+  await chat.keyboard.press('ControlOrMeta+a');
+  await chat.keyboard.press('Backspace');
+  await editor.pressSequentially('I prefer window seats.');
+  await chat.locator('#provider-send').click();
+  await waitShadow('.chat-tells .chat-saved');
+  await chat.close();
+}
+
+async function settingsBackup(owner) {
+  await owner.bringToFront();
+  await owner.locator('.owner-nav').getByRole('link', { name: 'Settings', exact: true }).click();
+  await owner.getByRole('button', { name: 'Backup and Recovery', exact: true }).click();
+  const pane = owner.locator('[data-settings-pane="backup"]');
+  await pane.locator('.grouped-list').first().waitFor();
+  return pane;
+}
+
+// A proof sheet: the passkey answers on its own; a passphrase is typed.
+async function confirmSheet(owner, method, primary) {
+  const sheet = owner.locator('dialog[open]');
+  await sheet.waitFor();
+  if (method === 'passphrase') await sheet.getByLabel('Passphrase', { exact: true }).fill(phrase);
+  return { sheet, button: sheet.getByRole('button', { name: primary, exact: true }) };
+}
+
+async function saveFiles(owner, method, folder) {
+  let pane = await settingsBackup(owner);
+  // Save Recovery Kit…
+  await pane.getByRole('button', { name: 'Save Recovery Kit…', exact: true }).click();
+  let proof = await confirmSheet(owner, method, 'Save…');
+  const [kit] = await Promise.all([owner.waitForEvent('download'), proof.button.click()]);
+  await proof.sheet.locator('.complete-action.done .done-label').filter({ hasText: 'Recovery kit saved' }).waitFor();
+  await kit.saveAs(join(folder, 'kit.txt'));
+  await owner.keyboard.press('Escape');
+  await proof.sheet.waitFor({ state: 'detached' });
+  // Back Up Now, with no folder chosen, saves the encrypted backup and says it is verified only once it restores.
+  pane = await settingsBackup(owner);
+  await pane.getByRole('button', { name: 'Back Up Now', exact: true }).click();
+  proof = await confirmSheet(owner, method, 'Save…');
+  const saved = owner.waitForEvent('download', { timeout: 20_000 });
+  saved.catch(() => {});
+  await proof.button.click();
+  // A backup that would not restore is never saved: the sheet says so instead of offering the Save panel.
+  const problem = proof.sheet.locator('[role=alert]').filter({ hasText: /\S/u });
+  const outcome = await Promise.race([saved.then(file => ({ file })),
+    problem.waitFor({ timeout: 20_000 }).then(async () => ({ problem: await problem.textContent() }), () => new Promise(() => {}))]);
+  if (outcome.problem) throw new Error('Back Up Now: ' + outcome.problem);
+  const backup = outcome.file;
+  await proof.sheet.locator('.complete-action.done .done-label').filter({ hasText: 'Backup verified' }).waitFor();
+  assert.deepEqual((await proof.sheet.locator('[role=alert]').allTextContents()).filter(Boolean), [], 'Back Up Now reports no problem');
+  await backup.saveAs(join(folder, 'backup.age'));
+  await owner.keyboard.press('Escape');
+  await proof.sheet.waitFor({ state: 'detached' });
+  // The automatic folder backup writes its own verified copy.
+  pane = await settingsBackup(owner);
+  await pane.getByRole('button', { name: 'Choose…', exact: true }).click();
+  proof = await confirmSheet(owner, method, 'Back Up Automatically');
+  await proof.button.click();
+  await proof.sheet.locator('.complete-action.done .done-label').filter({ hasText: 'Backed up' }).waitFor();
+  const bytes = await owner.evaluate(async name => {
+    const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle(name);
+    const files = [];
+    for await (const handle of directory.values()) if (handle.kind === 'file' && handle.name.endsWith('.age')) files.push(await handle.getFile());
+    return files.length === 1 ? [...new Uint8Array(await files[0].arrayBuffer())] : files.map(file => file.name);
+  }, folderName);
+  assert.ok(typeof bytes[0] === 'number', 'The folder holds one backup: ' + JSON.stringify(bytes));
+  await writeFile(join(folder, 'folder.age'), Buffer.from(bytes));
+  return { kit: join(folder, 'kit.txt'), download: join(folder, 'backup.age'), folder: join(folder, 'folder.age') };
+}
+
+async function chooseFiles(page, scope, backup, kit) {
+  for (const [name, path] of [['Choose Encrypted Backup…', backup], ['Choose Recovery Kit…', kit]]) {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), scope.getByRole('button', { name, exact: true }).click()]);
+    await chooser.setFiles(path);
+  }
+}
+
+// Setup's Restore in a brand-new profile brings everything back, privacy and receipts included.
+async function restoreInNewProfile(path, files, backup, before, label) {
+  const { browser, owner, command } = await profile(path);
+  try {
+    await owner.getByRole('button', { name: 'Other Options', exact: true }).click();
+    await owner.getByRole('menuitem', { name: 'Restore Your bleib', exact: true }).click();
+    const form = owner.locator('.restore-form');
+    await chooseFiles(owner, form, backup, files.kit);
+    await form.getByLabel('Passphrase', { exact: true }).fill(phrase);
+    await form.getByRole('button', { name: 'Restore Your bleib', exact: true }).click();
+    await owner.locator('.owner-nav').waitFor({ timeout: 15_000 }).catch(async error => {
+      throw new Error(`${label}: restore did not open the library (${await form.getByRole('alert').textContent().catch(() => '')})`, { cause: error });
+    });
+    const after = await snapshot(command);
+    assert.deepEqual(after.entries, before.entries, label + ': every memory and its privacy come back');
+    assert.deepEqual(after.receipts, before.receipts, label + ': every receipt and its sent state come back');
+    assert.deepEqual(after.proposals, before.proposals, label + ': memories waiting for review come back');
+    assert.deepEqual(after.privateKinds, before.privateKinds, label + ': kinds kept private stay private');
+    assert.deepEqual(after.privacy, before.privacy, label + ': the library shows the same memories Private');
+    assert.deepEqual(after.rules, before.rules, label + ': sharing rules come back');
+    // The library shows them: All counts every current memory, and Private is there.
+    const index = (await command({ action: 'memory-index', offset: 0 })).items;
+    await owner.locator('.owner-nav').getByRole('link', { name: 'Your bleib', exact: true }).click();
+    const expected = index.length;
+    await owner.waitForFunction(count => document.querySelector('.owner-nav [data-key=all] .nav-count')?.textContent === String(count), expected)
+      .catch(async error => { throw new Error(`${label}: All shows ${await owner.locator('.owner-nav [data-key=all] .nav-count').textContent()} of ${expected}: ${JSON.stringify(index.map(item => [item.title, item.kind]))}`, { cause: error }); });
+    await owner.locator('.owner-nav [data-key=private]').waitFor();
+  } finally { await browser.close(); }
+}
+
+// Settings → Restore from Backup… in another bleib opens both files and adds what it lacks, private details as Private.
+async function restoreIntoOpenBleib(path, files, before, label) {
+  const { browser, owner, command } = await profile(path);
+  try {
+    await createVault(browser, owner, 'passphrase');
+    const pane = await settingsBackup(owner);
+    await pane.getByRole('button', { name: 'Restore from Backup…', exact: true }).click();
+    const sheet = owner.getByRole('dialog', { name: 'Restore a Backup' });
+    await chooseFiles(owner, sheet, files.download, files.kit);
+    await sheet.getByRole('button', { name: 'Open Backup', exact: true }).click();
+    // The review shows each memory as its text; only the edited one has a title of its own.
+    const text = title => title === 'Editor' ? 'I work as a senior editor.' : title;
+    const current = before.entries.filter(entry => !entry.supersededBy && !entry.workingRule).map(entry => text(entry.title));
+    const kept = Object.entries(before.privacy).filter(([title, hidden]) => hidden && current.includes(text(title))).map(([title]) => text(title));
+    assert.ok(kept.includes('I prefer quiet hotels.'), 'the backup holds an everyday detail kept Private');
+    // Answers that differ wait for a choice, as in an import; keep them all.
+    const boxes = sheet.getByRole('checkbox');
+    await boxes.first().waitFor({ timeout: 15_000 });
+    assert.deepEqual((await boxes.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label') ?? node.labels?.[0]?.textContent))).sort(),
+      [...current].sort(), label + ': the review lists every current memory');
+    for (const box of await boxes.all()) if (!await box.isChecked()) await box.check();
+    await sheet.getByRole('button', { name: `Save ${current.length} Memories`, exact: true }).click();
+    await sheet.getByRole('button', { name: 'Done', exact: true }).click();
+    await sheet.waitFor({ state: 'detached' });
+    const index = (await command({ action: 'memory-index', offset: 0 })).items;
+    for (const fact of current) assert.ok(index.some(item => item.title === fact), `${label}: ${fact} comes back`);
+    for (const fact of kept) assert.equal(index.find(item => item.title === fact)?.privateEntry, true, `${label}: ${fact} stays Private`);
+    // The folder copy opens too, and has nothing left to add.
+    await pane.getByRole('button', { name: 'Restore from Backup…', exact: true }).click();
+    const again = owner.getByRole('dialog', { name: 'Restore a Backup' });
+    await chooseFiles(owner, again, files.folder, files.kit);
+    await again.getByRole('button', { name: 'Open Backup', exact: true }).click();
+    await again.getByText('These memories are already in your bleib.', { exact: true }).waitFor();
+  } finally { await browser.close(); }
+}
+
+export async function checkRestoreRoundTrip(dist) {
+  const work = await mkdtemp(join(tmpdir(), 'bleib-restore-'));
+  try {
+    const path = join(work, 'extension');
+    await cp(dist, path, { recursive: true });
+    const manifestPath = join(path, 'manifest.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+    await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions] }));
+    for (const method of ['passkey', 'passphrase']) {
+      const started = performance.now();
+      const source = await profile(path);
+      let files, before;
+      try {
+        await createVault(source.browser, source.owner, method);
+        await fill(source.browser, source.owner, source.command);
+        before = await snapshot(source.command);
+        // The run must hold each shape for the round trip to mean anything.
+        assert.ok(before.entries.some(entry => entry.captureAgentId === 'owner'), 'a memory told to bleib');
+        assert.ok(before.entries.some(entry => entry.automaticCapture && entry.captureAgentId !== 'owner'), 'a quiet save from a chat');
+        assert.ok(before.entries.some(entry => entry.ownerOnly) && before.entries.some(entry => entry.sensitive), 'private memories');
+        assert.ok(before.entries.some(entry => entry.providerScope), 'a memory kept for one AI');
+        assert.ok(before.entries.some(entry => entry.workingRule?.pack) && before.entries.some(entry => entry.workingRule?.disabled), 'working rules');
+        assert.ok(before.receipts.some(receipt => receipt.insertion === 'sent'), 'a sent receipt');
+        assert.ok(before.proposals.length >= 2, 'memories waiting for review');
+        files = await saveFiles(source.owner, method, work);
+      } finally { await source.browser.close(); }
+      for (const [file, backup] of [['downloaded backup', files.download], ['folder backup', files.folder]]) {
+        await restoreInNewProfile(path, files, backup, before, `${method} bleib, ${file}`);
+      }
+      await restoreIntoOpenBleib(path, files, before, `${method} bleib, Restore from Backup…`);
+      console.log(JSON.stringify({ restoreRoundTrip: method, memories: before.entries.length, receipts: before.receipts.length,
+        files: ['download', 'folder'], ms: Math.round(performance.now() - started) }));
+    }
+  } finally { await rm(work, { recursive: true, force: true }); }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const dir = fileURLToPath(new URL('..', import.meta.url));
+  if (process.env.BLEIB_SKIP_BUILD !== '1') execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
+  await checkRestoreRoundTrip(resolve(dir, 'dist/chrome'));
+}
