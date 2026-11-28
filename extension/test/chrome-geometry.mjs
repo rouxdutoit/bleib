@@ -50,6 +50,7 @@ async function measure(page, name, color) {
 // Every Setup Assistant page is one fixed panel with the trailing primary in the same place.
 const setupFrame = { width: 448, height: 400 };
 let setupPrimary;
+const setupLeading = {};
 async function setupStep(page, name, color, loaded = false) {
   await measure(page, name, color);
   const step = await page.locator('.setup-flow').evaluate(panel => {
@@ -58,7 +59,19 @@ async function setupStep(page, name, color, loaded = false) {
     const focused = document.activeElement;
     return { width: box.width, height: box.height, primary: primary && { right: box.right - primary.right, bottom: box.bottom - primary.bottom,
       width: primary.width, height: primary.height }, focus: focused === document.body ? 'document' : focused.outerHTML.slice(0, 80),
-      field: [...panel.querySelectorAll('input[type=password]')].filter(input => input.checkVisibility()).length };
+      field: [...panel.querySelectorAll('input[type=password]')].filter(input => input.checkVisibility()).length,
+      // Setup Assistant: the mark and title centred (P2-9), and one bordered secondary leading every footer (P2-10).
+      centred: [panel.querySelector('.setup-title svg, .setup-title .symbol'), panel.querySelector('.setup-title h1')].every(node => {
+        const item = node.getBoundingClientRect();
+        return Math.abs(item.left + item.width / 2 - (box.left + box.width / 2)) <= 0.5;
+      }) && getComputedStyle(panel.querySelector('.setup-title h1')).textAlign === 'center',
+      mark: Math.round(panel.querySelector('.setup-title svg, .setup-title .symbol').getBoundingClientRect().height),
+      leading: (() => {
+        const lead = panel.querySelector('.setup-actions > :first-child:not(:last-child)');
+        const control = lead?.matches('.menu-anchor') ? lead.querySelector('button') : lead;
+        return control ? getComputedStyle(control).backgroundColor : undefined;
+      })(),
+      scroll: (() => { const body = panel.querySelector('.setup-body'); return body ? body.scrollHeight - body.clientHeight : 0; })() };
   });
   const issues = [];
   if (step.width !== setupFrame.width || step.height !== setupFrame.height) issues.push(`the setup panel is ${step.width} × ${step.height}`);
@@ -68,6 +81,13 @@ async function setupStep(page, name, color, loaded = false) {
   if (loaded && step.focus !== 'document') issues.push(`focus moved on load to ${step.focus}`);
   // Only the steps that set a passphrase ask for one.
   if (step.field && !['setup-passphrase', 'setup-restore'].includes(name)) issues.push('a passphrase field appears on ' + name);
+  if (!step.centred) issues.push('the setup mark and title are not centred');
+  if (name !== 'setup-restore' && step.mark !== 64) issues.push(`the setup mark is ${step.mark} px`);
+  if (step.leading !== undefined && (step.leading === 'rgba(0, 0, 0, 0)' || setupLeading[color] && step.leading !== setupLeading[color]))
+    issues.push(`the leading footer button is ${step.leading}`);
+  else setupLeading[color] ??= step.leading;
+  // The fixed panel holds the picker and the passkey page without scrolling.
+  if (['setup-passkey', 'import-picker'].includes(name) && step.scroll > 0) issues.push(`the setup body scrolls by ${step.scroll} px`);
   if (issues.length) (found[`${color} ${name}`] ??= []).push(...issues);
 }
 
