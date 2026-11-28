@@ -1750,3 +1750,18 @@ test('store listings never claim a Firefox version that is not out yet', async (
   assert.match(await readFile(new URL('../store/edge/EDGE-EN.md', import.meta.url), 'utf8'), /A Firefox version is coming\./u);
   assert.match(await readFile(new URL('../store/edge/EDGE-DE.md', import.meta.url), 'utf8'), /Eine Version für Firefox kommt\./u);
 });
+
+// Promise audit P49: there is no desktop app and no Touch ID unlock, so no browser build names them (EN or DE).
+// The desktop owner build alone keeps those lines (desktop-build.ts); test:package checks the packaged archives too.
+test('the store builds never mention a desktop app or Touch ID', async () => {
+  const { readdir } = await import('node:fs/promises');
+  for (const browser of ['chrome', 'firefox']) {
+    const root = new URL(`../dist/${browser}/`, import.meta.url);
+    const files = (await readdir(root, { recursive: true })).filter(name => /\.(?:js|html|json|css)$/u.test(name));
+    assert.ok(files.includes('owner.js'), `${browser} build is missing owner.js`);
+    for (const name of files) {
+      const found = /desktop[ -]app|Touch ID|bleib-App/iu.exec(await readFile(new URL(name, root), 'utf8'));
+      assert.equal(found, null, `dist/${browser}/${name} names ${found?.[0]}`);
+    }
+  }
+});

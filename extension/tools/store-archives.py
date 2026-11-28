@@ -109,6 +109,8 @@ def check_source_archive():
 # Promises the site and listings make that the package itself can prove (see reviews/promises.md).
 NETWORK = re.compile(rb'sendBeacon|WebSocket|XMLHttpRequest|importScripts|new Function\(|[^\w.$]eval\(|EventSource')
 JUSTIFIED = (Path('CHROMEWEBSTORE.md'), Path('store/edge/EDGE-SUBMISSION.md'))
+# There is no desktop app and no Touch ID unlock, so the store package never names them (promise audit P49).
+DESKTOP_ONLY = re.compile(rb'desktop[ -]app|Touch ID|bleib-App', re.I)
 
 
 def check_promises(browser, archive, manifest):
@@ -127,6 +129,9 @@ def check_promises(browser, archive, manifest):
     if not chrome:
         assert 'gecko_android' not in manifest['browser_specific_settings']
     for name in archive.namelist():
+        if name.endswith(('.js', '.html', '.json', '.css')):
+            found = DESKTOP_ONLY.search(archive.read(name))
+            assert not found, f'{name} promises desktop-only {found.group().decode()!r}'
         if name.endswith('.js'):
             code = archive.read(name)
             assert not NETWORK.search(code), f'{name} can reach the network or load remote code'

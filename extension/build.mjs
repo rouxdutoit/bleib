@@ -77,7 +77,7 @@ async function browser(target, folder, fixtureOrigin = '') {
     entryPoints: ['src/background.ts', 'src/content.ts', 'src/panel.ts', 'src/owner.ts', 'src/vault-proof-worker.ts',
       ...(siteMarker ? ['src/site-installation-marker.ts'] : []), ...(gallery ? ['src/ui/gallery.ts'] : [])],
     bundle: true, minify: true, keepNames: true, format: 'iife', target: ['chrome116', 'firefox140'], outdir,
-    define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin), FIREFOX: JSON.stringify(target === 'firefox'), ...modelDefines(model) },
+    define: { FIXTURE_ORIGIN: JSON.stringify(fixtureOrigin), FIREFOX: JSON.stringify(target === 'firefox'), DESKTOP_OWNER: 'false', ...modelDefines(model) },
     loader: { '.css': 'text', '.svg': 'text', '.woff2': 'binary', '.wasm': 'binary' }, metafile: true,
   });
   const metafiles = [metafile, ...(model ? [await packageGranite(outdir, model)] : [])];
@@ -118,7 +118,7 @@ if (release) {
   await build({
     entryPoints: ['src/owner.ts'], bundle: true, minifySyntax: true, format: 'iife', target: 'es2022',
     loader: { '.svg': 'text' },
-    outfile: 'dist/desktop-owner/owner.js', define: { FIXTURE_ORIGIN: '""', FIREFOX: 'true', ...modelDefines() },
+    outfile: 'dist/desktop-owner/owner.js', define: { FIXTURE_ORIGIN: '""', FIREFOX: 'true', DESKTOP_OWNER: 'true', ...modelDefines() },
     plugins: [{ name: 'desktop-owner-bridge', setup(plugin) {
       plugin.onResolve({ filter: /^\.\/owner-transport$/ }, () => ({ path: resolve('src/desktop-transport.ts') }));
     } }],
@@ -144,6 +144,6 @@ if (release) {
     browser('chrome', 'chrome'),
     browser('firefox', 'firefox'),
     build({ entryPoints: ['src/probe.ts'], bundle: true, format: 'iife', globalName: 'BleibProbe',
-      outfile: 'dist/watcher/probe.js', define: { FIXTURE_ORIGIN: '""' } }),
+      outfile: 'dist/watcher/probe.js', define: { FIXTURE_ORIGIN: '""', DESKTOP_OWNER: 'false' } }),
   ]);
 }
