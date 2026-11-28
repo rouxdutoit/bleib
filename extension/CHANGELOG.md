@@ -1,5 +1,13 @@
 # bleib extension changelog
 
+## 0.9.5 · 28 November 2026
+
+Use from bleib lists your memories at an empty message box, and one click adds the one you choose. Always add now really adds: after you choose it, those everyday details go in by themselves for that AI. Everyday memories such as your job, your city or a hobby are no longer Private by default; health, money, family, contact and identity details still ask every time.
+
+Importing keeps everything by default, keeps sensitive details Private instead of dropping them, and saves and switches off that AI's memory in one step. Undo on the tour's first add keeps the tour going. Your library updates as soon as you save somewhere else.
+
+The before-you-send check now catches secrets you type, not only ones you paste, and keeps its warning after Return. bleib never takes the keyboard from the message box. Window notifications sit under the toolbar and leave on their own. Shared with always matches your receipts. Creating with a passphrase asks for it twice. Firefox's suites run again, and passkeys need Firefox 150 with a PRF provider.
+
 ## 0.9.4 · 26 November 2026
 
 Create your bleib in one step. New passkeys are saved under bleib.dev. If you set up a pilot passkey, you can move it after unlocking. You can still choose a passphrase.
