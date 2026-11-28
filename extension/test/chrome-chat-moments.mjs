@@ -29,11 +29,11 @@ const markers = {
 const phrase = 'offline chat moments fixture passphrase';
 const words = {
   'en-US': { query: 'Plan a weekend in Lisbon', save: 'I prefer window seats.', private: 'I have diabetes.', rules: ['Do it how Apple would', 'Make it look like Apple would'],
-    aboutLine: 'About me: I prefer aisle seats. I am vegetarian.',
+    aboutLine: 'About me: I prefer aisle seats. I am vegetarian.', receiptPills: ['Aisle seat', 'Vegetarian'],
     more: 'Other Options', passphrase: 'Use a Passphrase Instead', create: 'Create Your bleib', memories: [['I prefer aisle seats.', 'preferences', 'travel'],
       ['I am vegetarian.', 'preferences', 'food'], ['I have asthma.', 'health']] },
   'de-DE': { query: 'Plane ein Wochenende in Lissabon', save: 'Ich mag eiskalten Tee.', private: 'Ich habe Diabetes.', rules: ['Mach es wie Apple', 'Gestalte es im Stil von Apple'],
-    aboutLine: 'Über mich: Ich bevorzuge einen Gangplatz. Ich esse vegetarisch.',
+    aboutLine: 'Über mich: Ich bevorzuge einen Gangplatz. Ich esse vegetarisch.', receiptPills: ['Gangplatz', 'Vegetarisch'],
     more: 'Weitere Optionen', passphrase: 'Passphrase verwenden', create: 'Dein bleib erstellen', memories: [['Ich bevorzuge einen Gangplatz.', 'preferences', 'travel'],
       ['Ich esse vegetarisch.', 'preferences', 'food'], ['Ich habe Asthma.', 'health']] },
 };
@@ -80,8 +80,8 @@ function placement(root, state) {
       if (getComputedStyle(panel).outlineStyle !== 'none' || focused && getComputedStyle(focused).outlineStyle !== 'none' && focused.matches('.chat-title')) {
         issues.push('the receipt outlines its container');
       }
-      if (panel.querySelector('summary, details')) issues.push('the receipt uses a browser disclosure');
-      if (!panel.querySelector('.receipt-disclosure .chevron')) issues.push('the receipt has no disclosure chevron');
+      if (panel.querySelector('summary, details, .receipt-disclosure')) issues.push('the receipt hides its text behind a disclosure');
+      if (!panel.querySelector('.save-exact')?.textContent.trim()) issues.push('the receipt does not show what was added inline');
       if (panel.textContent.includes('→')) issues.push('the receipt shows the purpose string');
       // A link names its destination plainly ("In Aktivität öffnen"), never in quotes (loop 1 P2-7).
       if (/[„“"]/u.test(panel.querySelector('.bleib-card > .quiet-action')?.textContent ?? '')) issues.push('the receipt link quotes its destination');
@@ -254,11 +254,12 @@ export async function chatMoments({ color, locale, output, found }) {
       if (line !== say.aboutLine) (found[`${color} ${locale} ${site} added`] ??= []).push(`the draft line reads ${JSON.stringify(line)}`);
       await capture('added');
       await clickShadow('.chat-tells .receipt-popover > button');
-      await waitShadow('.chat-receipt-tell .receipt-disclosure');
-      await capture('receipt');
-      await clickShadow('.chat-receipt-tell .receipt-disclosure');
       await waitShadow('.chat-receipt-tell .save-exact');
-      await capture('receipt-exact');
+      // The receipt's pills name what was shared, as the ask did, not its kinds (loop 1 P1-5).
+      const receiptPills = await inShadow('function (root) { return [...root.querySelectorAll(".chat-receipt-tell .pill")].map(node => node.textContent.trim()); }');
+      if (JSON.stringify(receiptPills) !== JSON.stringify(say.receiptPills))
+        (found[`${color} ${locale} ${site} receipt`] ??= []).push(`the receipt pills read ${JSON.stringify(receiptPills)}`);
+      await capture('receipt');
       await chat.keyboard.press('Escape');
 
       if (site === 'chatgpt') {

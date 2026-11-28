@@ -10,6 +10,7 @@ import { browserCommand } from '../../wallet/src/browser-memory';
 import { runBrowserCore } from '../../wallet/src/browser-route';
 import { UserError } from '../../wallet/src/domain';
 import { relevance } from '../../wallet/src/local-memory';
+import { aboutDetail, aboutFacts } from '../../wallet/src/about-line';
 import { sha256 } from '../../wallet/src/primitives';
 import type { ChatScope } from './chat-scope';
 import { fromExtension, reply, type Binding, type Reply } from './messages';
@@ -231,8 +232,11 @@ async function chatReceipt(target: Target, id: unknown, action: unknown) {
   const allowed = () => generation === releaseGeneration && vault.activeNow();
   const [receipt] = await wallet.receipts(id, allowed);
   if (!receipt || receipt.browser_site !== target.site || !await activeChat(target, 'chat-check', {}, generation) || !allowed()) return reply('stale');
-  return { state: 'ready', value: { time: receipt.time, kinds: receipt.kinds, purpose: receipt.purpose,
-    ...(action === 'receipt-exact' && { exact: receipt.content }) } };
+  // Each detail as the ask named it; a detail that asked first is named by its kind only, as in the ask.
+  const facts = aboutFacts(receipt.content, receipt.entries.length);
+  const details = receipt.kinds.map((kind, index) => ({ kind,
+    ...(facts?.[index] && !receipt.sensitive_kinds?.includes(kind) && { detail: aboutDetail(facts[index]) }) }));
+  return { state: 'ready', value: { time: receipt.time, purpose: receipt.purpose, exact: receipt.content, details } };
 }
 
 function scope(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string): Target | undefined {
@@ -382,8 +386,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       return reply('ready');
     }
     case 'receipt-meta':
-    case 'receipt-open':
-    case 'receipt-exact': return chatReceipt(target, message.id, message.action);
+    case 'receipt-open': return chatReceipt(target, message.id, message.action);
     case 'approval':
       return typeof message.id === 'string' && [...tickets.values()].some(item => item.approval === message.id && item.key === targetKey(target))
         ? openWallet('approvals', message.id) : reply('invalid');

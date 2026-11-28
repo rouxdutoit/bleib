@@ -926,11 +926,10 @@ async function dailyMoments(owner, locale) {
       await view.press('Enter');
       const peek = ai.getByRole('dialog', { name: t('View Receipt', 'Beleg ansehen'), exact: true });
       await peek.getByText(t('Added to your draft', 'In deinen Entwurf eingefügt'), { exact: true }).waitFor();
-      assert.equal(await peek.locator('pre').textContent(), '');
       await expectTopCentre(ai, '.chat-receipt-tell:popover-open', width);
       if (width === 1280 && !axDaily) await expectAYBadge(context, ai);
       await ai.screenshot({ path: join(output, 'moments', id + '-receipt.png') });
-      await peek.locator('.receipt-disclosure').press('Enter');
+      // What was added shows inline, with no disclosure to open (loop 1 P1-5).
       const disclosed = await editor.innerText();
       await peek.getByText(disclosed.split('\n')[0], { exact: true }).waitFor();
       if (width !== 360) await checkDesktopDesign(ai, id + ' receipt preview', '.chat-receipt-tell:popover-open');
@@ -938,7 +937,7 @@ async function dailyMoments(owner, locale) {
       assert.deepEqual(receiptAudit.violations.map(item => item.id), []);
       scans++;
       await ai.screenshot({ path: join(output, 'moments', id + '-receipt-exact.png') });
-      await peek.locator('.receipt-disclosure').press('Escape');
+      await ai.keyboard.press('Escape');
       assert.ok(await view.evaluate(node => node.getRootNode().activeElement === node));
       await view.click();
       const chip = peek;

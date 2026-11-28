@@ -297,9 +297,9 @@ function displayStates() {
     { label: text('Don’t Suggest Travel', 'Reisen nicht vorschlagen'), run() {} }], text('More Options', 'Weitere Optionen'), 'more').root);
   ask.addAction(askButton(text('Add', 'Hinzufügen'), () => { ask.row.hidden = true; }, true));
   makeToolbar(ask.row);
-  const receipt = receiptPopover(providerCopy(german ? 'de' : 'en').receipt('ChatGPT'), async () => ({ destination: 'ChatGPT', date: '09:12', why: text('Trip planning → seat on a plane', 'Reiseplanung → Sitzplatz im Flugzeug'),
-    pills: [symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')] }),
-  async () => text('About me: aisle seats', 'Über mich: einen Gangplatz'), async () => {});
+  const receipt = receiptPopover(providerCopy(german ? 'de' : 'en').receipt('ChatGPT'), async () => ({ date: '09:12', why: text('Trip planning → seat on a plane', 'Reiseplanung → Sitzplatz im Flugzeug'),
+    pills: [symbolPill(text('Aisle seat', 'Gangplatz'), 'airline_seat')],
+    exact: text('About me: I prefer aisle seats.', 'Über mich: Ich bevorzuge einen Gangplatz.') }), async () => {});
   const backDemo = detailHeading(text('Backup and Recovery', 'Sicherung und Wiederherstellung'), {
       label: text('Back to Settings', 'Zurück zu den Einstellungen'), run() {},
     });

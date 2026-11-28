@@ -835,12 +835,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (result.state !== 'ready') return;
       badge();
       void tipActionPerformed('receipt-opened');
-      const meta = result.value as { time: string; kinds: string[]; purpose?: string };
-      return { date: new Date(meta.time).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }),
-        destination: provider, why: meta.purpose, pills: [...new Set(meta.kinds)].map(kind => pill('', kind)) };
-    }, async () => {
-      const result = await request('receipt-exact', { id });
-      if (result.state === 'ready') return (result.value as { exact: string }).exact;
+      const meta = result.value as { time: string; purpose?: string; exact: string; details: { kind: string; detail?: string }[] };
+      // The same labels as the ask's pills (loop 1 P1-5): "Gangplatz", not the kind "Vorlieben".
+      return { date: new Date(meta.time).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }), why: meta.purpose,
+        exact: meta.exact, pills: meta.details.map(({ kind, detail }) => pill('', kind, factLabel(detail ?? '', kind, language, true))) };
     }, async () => {
       if ((await request('receipt-open', { id })).state !== 'opened') await request('activity');
     }, true);
