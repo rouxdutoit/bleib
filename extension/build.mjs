@@ -83,7 +83,7 @@ async function browser(target, folder, fixtureOrigin = '') {
   const metafiles = [metafile, ...(model ? [await packageGranite(outdir, model)] : [])];
   await writeNotices(outdir, folder, metafiles, Boolean(model));
   for (const [locale, shortcut, lock, description] of [
-    ['en', 'Add suggested details', 'Lock bleib', 'Own your AI memory. Bring it in from ChatGPT, Claude and Gemini, turn their memory off, and keep yours encrypted on your device.'],
+    ['en', 'Add suggested details', 'Lock bleib', 'Own your AI memory. Bring it in from ChatGPT, Claude and Gemini, switch their memory off, and keep yours encrypted on your device.'],
     ['de', 'Vorgeschlagene Angaben hinzufügen', 'bleib sperren', 'Dein KI-Gedächtnis gehört dir. Hol es aus ChatGPT, Claude und Gemini, schalte ihres aus und behalte deins verschlüsselt bei dir.'],
   ]) {
     const folder = `${outdir}/_locales/${locale}`;

@@ -97,7 +97,8 @@ async function allowChatGPT(context, owner, id) {
   const cdp = await context.newCDPSession(owner);
   try {
     const grant = await cdp.send('Runtime.evaluate', {
-      expression: 'chrome.permissions.request({ origins: ["https://chatgpt.com/*"] })',
+      // Start asks for the AIs and paste access in one prompt; grant both up front in this disposable profile.
+      expression: 'chrome.permissions.request({ origins: ["https://chatgpt.com/*"], permissions: ["clipboardRead"] })',
       awaitPromise: true, userGesture: true,
     });
     assert.equal(grant.result.value, true, JSON.stringify(grant));
