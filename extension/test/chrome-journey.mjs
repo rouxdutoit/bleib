@@ -1,0 +1,186 @@
+// The journey reviews' P0 steps replayed in real Chrome on the offline provider fixtures (reviews/journey a, b, c).
+// Each check reproduces the step a person took and fails on the behaviour the review found.
+// node test/chrome-journey.mjs [--only=a1,a2,…]   BLEIB_JOURNEY_PORT picks the fixture port (default 59400).
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+import { brandedChrome } from './chrome-session.mjs';
+import { fixture, fixturePaths } from './fixtures.mjs';
+import { skipFirstImport } from './first-import.mjs';
+
+const dir = fileURLToPath(new URL('..', import.meta.url));
+const port = Number(process.env.BLEIB_JOURNEY_PORT ?? 59400);
+const origin = `http://127.0.0.1:${port}`;
+const phrase = 'offline journey fixture passphrase';
+const only = process.argv.find(value => value.startsWith('--only='))?.slice(7).split(',');
+const results = [];
+const byName = (scope, name) => scope.getByRole('button', { name, exact: true });
+
+async function waitFor(read, message, timeout = 8000) {
+  const expires = performance.now() + timeout;
+  do {
+    const value = await read();
+    if (value) return value;
+    await delay(40);
+  } while (performance.now() < expires);
+  throw new Error(message);
+}
+
+// The fixture pages, with each AI's Memory switch on its settings page, as import-tour.mjs serves them.
+function serve() {
+  const server = createServer((request, response) => {
+    const url = new URL(request.url, origin);
+    const site = url.pathname.split('/')[1];
+    const label = { chatgpt: 'Enable memory', claude: 'Memory from chats', gemini: 'Past Gemini chats' }[site];
+    response.setHeader('Content-Type', 'text/html; charset=utf-8');
+    response.end(fixture(url).replace('</main>', `<script>
+  const refresh = () => {
+    document.getElementById('journey-settings')?.remove();
+    if (!/settings|personalization-settings|saved-info/i.test(location.href)) return;
+    const box = document.createElement(location.hash ? 'dialog' : 'section');
+    box.id = 'journey-settings';
+    if (location.hash) box.open = true;
+    const control = document.createElement('button');
+    control.role = 'switch';
+    control.setAttribute('aria-checked', 'true');
+    control.textContent = ${JSON.stringify(label)};
+    control.setAttribute('aria-label', control.textContent);
+    control.addEventListener('click', () => control.setAttribute('aria-checked', 'false'));
+    box.append(control);
+    document.querySelector('main').append(box);
+  };
+  refresh();
+  addEventListener('hashchange', refresh);
+</script></main>`));
+  });
+  server.listen(port, '127.0.0.1');
+  return server;
+}
+
+async function bleib({ skip = true, memories = [] } = {}) {
+  const browser = await brandedChrome('en-US', 'light', true);
+  await browser.context.route(/^https?:\/\//u, route =>
+    new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  const id = await browser.install(`${dir}/dist/fixture-chrome`);
+  const base = `chrome-extension://${id}`;
+  const owner = await waitFor(() => browser.context.pages().find(page => page.url() === base + '/owner.html'), 'Setup tab', 15_000);
+  await byName(owner, 'Other Options').click();
+  await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
+  await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
+  await byName(owner, 'Create Your bleib').click();
+  if (skip) await skipFirstImport(owner);
+  else await owner.getByRole('region', { name: 'Bring Your Memories' }).waitFor();
+  const call = command => owner.evaluate(command => window.bleibFixtureOwner({ action: 'owner', command }), command);
+  for (const [body, kind, category] of memories) {
+    assert.equal((await call({ action: 'new-memory', body, ...(kind && { kind }), ...(category && { category }), sensitive: false })).state, 'owner_ok');
+  }
+  await owner.evaluate(async () => {
+    await chrome.storage.local.set({ providerTextConsentV1: true });
+    await chrome.runtime.sendMessage({ action: 'consent-status' });
+  });
+  return { browser, context: browser.context, owner, base, call };
+}
+
+async function chat(context, site = 'chatgpt') {
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(origin + fixturePaths[site].chat);
+  await page.locator('html > div[popover]').waitFor({ state: 'attached' });
+  return page;
+}
+
+const rows = owner => owner.locator('.memory-row');
+
+// A P0-1: a memory saved somewhere else shows in an open bleib window without a reload.
+async function a1(session) {
+  const { owner, context, base } = session;
+  await owner.getByText('Your memories will appear here.', { exact: true }).waitFor();
+  const other = await context.newPage();
+  await other.goto(base + '/owner.html');
+  await other.locator('.owner-nav').waitFor();
+  assert.equal((await other.evaluate(() => window.bleibFixtureOwner({ action: 'owner',
+    command: { action: 'new-memory', body: 'I prefer aisle seats.', kind: 'preferences', category: 'travel', sensitive: false } }))).state, 'owner_ok');
+  await other.close();
+  await owner.bringToFront();
+  await waitFor(async () => (await rows(owner).count()) === 1, 'A P0-1: the library still shows its empty state after a save elsewhere', 5000);
+  results.push('A P0-1 the open library shows a memory saved in another bleib tab, without a reload');
+}
+
+// A P0-2 and P0-3, and P0-1 on the way back: the import tour from Bring Your Memories to the first Add and its Undo.
+async function a2(session) {
+  const { owner, context } = session;
+  const answer = { format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
+    about: ['My name is Sam.', 'I work as a product designer.'], preferences: ['I prefer short answers.'],
+    memories: ['I am vegetarian.', 'I have asthma.', 'I live in Berlin.'] };
+  const opened = context.waitForEvent('page');
+  await byName(owner, 'Start').click();
+  const ai = await opened;
+  await ai.waitForURL(origin + fixturePaths.chatgpt.chat);
+  await ai.getByText('bleib wrote this for you. Press Send.', { exact: true }).waitFor();
+  await ai.locator('#provider-send').click();
+  await byName(ai, 'Review the Answer').click();
+  await owner.bringToFront();
+  await byName(owner, 'Paste Manually').click();
+  await owner.getByLabel('Paste the answer you copied').fill(JSON.stringify(answer));
+  await byName(owner, 'Review Memories and Preferences').click();
+  const sheet = owner.getByRole('dialog').filter({ has: owner.locator('.import-review-row') });
+  await sheet.waitFor();
+  // P0-3: everything is kept by default; the health detail is kept as Private, not dropped.
+  const facts = [...answer.about, ...answer.preferences, ...answer.memories];
+  for (const fact of facts) assert.equal(await owner.getByLabel(fact, { exact: true }).isChecked(), true, `A P0-3: "${fact}" is ticked`);
+  const asthma = sheet.locator('.import-review-row').filter({ hasText: 'I have asthma.' });
+  assert.match(await asthma.innerText(), /Private/u, 'A P0-3: the health detail is marked Private');
+  for (const fact of ['I work as a product designer.', 'I live in Berlin.']) {
+    assert.doesNotMatch(await sheet.locator('.import-review-row').filter({ hasText: fact }).innerText(), /Private/u, `B P0-4: "${fact}" is an everyday fact`);
+  }
+  await sheet.getByText(`${facts.length} found · ${facts.length} kept`, { exact: true }).waitFor();
+  await byName(owner, 'Save to bleib').click();
+  await byName(owner, 'Switch Off Memory in ChatGPT').click();
+  const memory = ai.getByRole('switch').last();
+  await memory.waitFor();
+  await memory.click();
+  await byName(ai, 'Continue').click();
+  await byName(ai, 'Add').click();
+  await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+  // P0-2: Undo on the staged Add keeps the tour's next step.
+  await ai.locator('.chat-tells .pill-remove, .chat-tells button[aria-label^="Undo"]').first().click();
+  await ai.getByText('Removed from your draft.', { exact: true }).waitFor();
+  const next = byName(ai, 'Continue Tour');
+  await next.waitFor();
+  await delay(7000);
+  assert.equal(await next.isVisible(), true, 'A P0-2: Continue Tour is still there after the tell would have faded');
+  results.push('A P0-3 import keeps every fact by default and keeps the health detail Private; job and city stay everyday');
+  results.push('A P0-2 Undo on the staged Add keeps Continue Tour');
+  // P0-1: back in bleib through the tab bar, the library already shows the import.
+  await owner.bringToFront();
+  await waitFor(async () => (await rows(owner).count()) >= facts.length, 'A P0-1: the library is empty after the import until a reload', 5000);
+  results.push('A P0-1 the library shows the imported memories on return, without a reload');
+  await next.click();
+  await owner.getByRole('dialog').getByRole('heading', { name: 'Bring Your Memories' }).waitFor();
+  await ai.close();
+}
+
+const checks = {
+  a1: { setup: () => ({}), run: a1 },
+  a2: { setup: () => ({ skip: false }), run: a2 },
+};
+
+const server = serve();
+await once(server, 'listening');
+try {
+  if (process.env.BLEIB_SKIP_BUILD !== '1') execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit',
+    env: { ...process.env, BLEIB_FIXTURE_ORIGIN: origin, BLEIB_FIXTURE_SUITE: 'fixture' } });
+  for (const [name, check] of Object.entries(checks)) {
+    if (only && !only.includes(name)) continue;
+    const session = await bleib(check.setup());
+    try { await check.run(session); }
+    finally { await session.browser.close(); }
+  }
+  console.log(results.join('\n'));
+} finally {
+  server.closeAllConnections();
+  await new Promise(done => server.close(done));
+}

@@ -1383,7 +1383,7 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   const back = control(de ? 'Zurück zu den Einstellungen' : 'Back to Settings');
   const methods = page.locator('[data-settings-link="unlockMethods"]');
   await methods.press('Enter');
-  await page.locator('[data-settings-pane="unlockMethods"] .grouped-list').waitFor();
+  await page.locator('[data-settings-pane="unlockMethods"] .grouped-list').first().waitFor();
   await photo('unlock-methods');
   await back.press('Enter');
   await control(de ? 'Alles löschen' : 'Delete Everything').waitFor();
