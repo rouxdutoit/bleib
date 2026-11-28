@@ -122,21 +122,56 @@ test('pills use fixed labels for both stored facts and browser projections, in e
   }
 });
 
+const { shortLabel } = await bundle('short-label', { FIXTURE_ORIGIN: '""', FIREFOX: 'false' });
 test('Tell bleib shows the memory itself with its category symbol, and food likes are Food', async () => {
-  const { memoryLabel } = await bundle('memory-label', { FIXTURE_ORIGIN: '""', FIREFOX: 'false' });
+  const memoryLabel = shortLabel;
   for (const [note, en, de, symbol] of [
     ['I love anchovies', 'Anchovies', 'Anchovies', 'restaurant'],
     ['Ich liebe Sardellen.', 'Sardellen', 'Sardellen', 'restaurant'],
     ['I like olives.', 'Olives', 'Olives', 'restaurant'],
     ['I hate coriander.', 'I hate coriander.', 'I hate coriander.', 'restaurant'],
     ['Ich mag keine Oliven.', 'Ich mag keine Oliven.', 'Ich mag keine Oliven.', 'restaurant'],
-    ['I prefer aisle seats.', 'Aisle seat', 'Gangplatz', 'flight'],
+    ['I prefer aisle seats.', 'Aisle seat', 'Gangplatz', 'airline_seat'],
   ]) {
     const { kind } = assessBrowserCapture(note);
     assert.deepEqual(memoryLabel(note, kind, 'en'), { text: en, symbol }, note);
     assert.deepEqual(memoryLabel(note, kind, 'de'), { text: de, symbol }, note);
   }
   assert.notEqual(memoryLabel('I love anchovies', 'preferences', 'en').text, 'Preferences');
+});
+
+// Review P2-3 and P2-4: every pill names its memory in a few words, the same in the ask, Save to bleib?, the Saved
+// tell and Use from bleib, so a row never mixes "Aisle seat" with "I live in Berlin".
+test('one short label per memory, in English and German', () => {
+  for (const [memory, kind, en, de, symbol] of [
+    ['I live in Berlin.', 'location', 'Berlin', 'Berlin', 'location_on'],
+    ['Ich wohne in Berlin.', 'location', 'Berlin', 'Berlin', 'location_on'],
+    ['I work as a product designer.', 'work', 'Product designer', 'Product designer', 'work'],
+    ['Ich arbeite als Produktdesignerin.', 'work', 'Produktdesignerin', 'Produktdesignerin', 'work'],
+    ['I prefer aisle seats.', 'preferences', 'Aisle seat', 'Gangplatz', 'airline_seat'],
+    ['einen Gangplatz', 'preferences', 'Aisle seat', 'Gangplatz', 'airline_seat'],
+    ['I prefer travelling by train.', 'preferences', 'Train', 'Zug', 'flight'],
+    ['travelling by train', 'preferences', 'Train', 'Zug', 'flight'],
+    ['Ich reise am liebsten mit dem Zug.', 'preferences', 'Train', 'Zug', 'flight'],
+    ['I cook with a cast-iron pan.', 'preferences', 'Cast-iron pan', 'Gusseiserne Pfanne', 'restaurant'],
+    ['Ich koche mit einer gusseisernen Pfanne.', 'preferences', 'Cast-iron pan', 'Gusseiserne Pfanne', 'restaurant'],
+    ['I like green tea in the morning.', 'preferences', 'Green tea', 'Grüner Tee', 'local_cafe'],
+    ['Ich trinke morgens gern grünen Tee.', 'preferences', 'Green tea', 'Grüner Tee', 'local_cafe'],
+    ['I prefer short answers.', 'preferences', 'Short answers', 'Kurze Antworten', 'tune'],
+    ['Ich mag kurze Antworten.', 'preferences', 'Short answers', 'Kurze Antworten', 'tune'],
+    ['Antworte immer auf Deutsch.', 'preferences', 'German replies', 'Antworten auf Deutsch', 'tune'],
+    ['I am vegetarian.', 'preferences', 'Vegetarian', 'Vegetarisch', 'eco'],
+    ['I have asthma.', 'health', 'Asthma', 'Asthma', 'favorite'],
+    ['My partner is called Sam.', 'relationships', 'Sam · People', 'Sam · Menschen', 'person'],
+    ['Mein Partner heißt Sam.', 'relationships', 'Sam · People', 'Sam · Menschen', 'person'],
+  ]) {
+    assert.deepEqual(shortLabel(memory, kind, 'en'), { text: en, symbol }, memory);
+    assert.deepEqual(shortLabel(memory, kind, 'de'), { text: de, symbol }, memory);
+    assert.ok(en.length <= 24 && de.length <= 24, memory);
+  }
+  // What it can't shorten keeps the person's own words; a private detail without words is named by its category.
+  assert.equal(shortLabel('I hate coriander.', 'preferences', 'en').text, 'I hate coriander.');
+  assert.deepEqual(shortLabel('', undefined, 'de'), { text: 'Private Angabe', symbol: 'lock' });
 });
 
 test('the always-ask promise names exactly the kinds the wallet asks about each time (review P1-9)', async () => {
@@ -990,8 +1025,9 @@ test('download matching requires completed provider-specific names, verified ori
 test('owner UI and background bundles stay within their byte budgets', async () => {
   for (const browser of ['chrome', 'firefox']) {
     // The owner window grew by about 22 KB for the lessons and skills screens (readable export, suggestions, setup check,
-    // What's New, skills); their YAML and zip readers stay in the worker.
-    for (const [file, maximum] of [['owner.js', 440 * 1024], ['background.js', 900 * 1024]]) {
+    // What's New, skills); their YAML and zip readers stay in the worker. The bilingual everyday-fact corpus and the
+    // short labels it gives every pill add about 11 KB (review P1-2, P2-3).
+    for (const [file, maximum] of [['owner.js', 452 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }

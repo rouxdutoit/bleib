@@ -6,12 +6,12 @@ import { appendCardPill, cardPills, pillRemove } from './ui/bleib-card';
 import { askButton, chatAsk } from './ui/chat-ask';
 import { isSlot, slotLabels } from '../../wallet/src/slots';
 import type { SuggestedPill } from './messages';
-import { factLabel } from './fact-labels';
+import { shortLabel, type ShortLabel } from './short-label';
 import { kindLabels, kindSymbol } from './owner-copy';
 import { menuButton } from './ui/menu';
 
-export function pill(fact: string, kind?: string, explicit?: { text: string; symbol: ReturnType<typeof factLabel>['symbol'] }) {
-  const detail = explicit ?? factLabel(fact, kind, language);
+export function pill(fact: string, kind?: string, explicit?: ShortLabel) {
+  const detail = explicit ?? shortLabel(fact, kind, language);
   return symbolPill(detail.text, detail.symbol);
 }
 
@@ -81,7 +81,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
     const added = cardPills();
     for (const item of selected.values()) {
       // Details under owner approval are not echoed into the chat overlay.
-      const detail = factLabel(item.detail ?? '', item.kind, language, true);
+      const detail = shortLabel(item.detail ?? '', item.kind, language);
       const node = pill('', item.kind, detail);
       const entry = appendCardPill(added, node);
       pillRemove(node, copy.undoDetail(detail.text), () => {
@@ -125,7 +125,7 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
   }
 
   for (const item of suggestions) {
-    const detail = factLabel(item.detail ?? '', item.kind, language, true);
+    const detail = shortLabel(item.detail ?? '', item.kind, language);
     if (item.privateDetail) detail.text = copy.asksFirst(detail.text);
     const node = pill('', item.kind, detail);
     const exact = item.detail ?? (item.slot && isSlot(item.slot) ? slotLabels[item.slot][language] : '');

@@ -1,0 +1,59 @@
+import { kinds, type Kind } from '../../wallet/src/domain';
+import { everydayFact } from '../../wallet/src/everyday-facts';
+import { memoryCategory } from '../../wallet/src/memory-assistance';
+import { kindDetailLabel, knownFactLabel } from './fact-labels';
+import { kindSymbol } from './owner-copy';
+import type { SymbolName } from './ui/icons';
+
+export type ShortLabel = { text: string; symbol: SymbolName };
+type Language = 'en' | 'de';
+
+// The pill for one memory, derived on this device: "Berlin", "Product designer", "Gangplatz", "Zug", "Sam · People"
+// (review P2-3). The ask, Save to bleib?, the Saved tell, Use from bleib and receipts all name a memory with this
+// one function, so a row of pills never mixes labels and sentences. A memory it can't shorten keeps its sentence.
+
+// The wallet may hand over a projected fact ("travelling by train", "einen Gangplatz"); the everyday forms are whole
+// sentences, so the usual opening is put back before matching.
+const openings = ['', 'i prefer ', 'i like ', 'ich bevorzuge ', 'ich mag '];
+const residence = /^(?:i (?:live in|moved to|am based in|['’]m based in)|ich (?:wohne|lebe) (?:jetzt )?in|ich bin nach) (\p{L}[\p{L}'’ -]{1,40}?)(?: gezogen)?$/iu;
+const role = /^(?:i (?:work as|am|['’]m) an? |i work as |ich (?:arbeite als|bin) )(\p{L}[\p{L}-]*(?: \p{L}[\p{L}-]*){0,2})$/iu;
+const relation = '(?:partner(?:in)?|wife|husband|girlfriend|boyfriend|daughter|son|mother|father|mum|mom|dad|sister|brother|frau|mann|freundin|freund|tochter|sohn|mutter|vater|schwester|bruder)';
+const person = new RegExp(`^(?:my|mein(?:e|er)?) ${relation}(?:['’]s name)? (?:is called|is named|is|heißt|ist) (\\p{Lu}\\p{Ll}{1,19})$`, 'iu');
+const condition = /^(?:i have|ich habe) (\p{L}[\p{L}-]*(?: \p{L}[\p{L}-]*)?)$/iu;
+// A like reads as its object, as the site shows "Aisle seat": "I love anchovies" becomes "Anchovies". A dislike
+// keeps the person's own sentence, so nothing is turned around.
+const like = /^(?:i (?:really )?(?:like|love|enjoy|prefer)|ich (?:mag|liebe|esse gern|bevorzuge)) (?!(?:kein\p{L}*|nicht|no|not|nothing) )((?:[\p{L}-]+ ?){1,3})$/iu;
+
+const isKind = (kind: string | undefined): kind is Kind => (kinds as readonly string[]).includes(kind ?? '');
+// The same symbols the wallet's closed facts use: a cup for a drink, the Preferences slider for how answers read.
+const slotSymbols: Partial<Record<string, SymbolName>> = { 'food.drink': 'local_cafe', 'format.length': 'tune', 'format.language': 'tune' };
+const capitalized = (text: string, language: Language) => text.charAt(0).toLocaleUpperCase(language) + text.slice(1);
+
+function everydayLabel(statement: string, language: Language): ShortLabel | undefined {
+  for (const opening of openings) {
+    const fact = everydayFact(opening + statement);
+    if (fact) return { text: fact.label[language === 'de' ? 1 : 0], symbol: slotSymbols[fact.slot] ?? kindSymbol(memoryCategory({ kind: 'preferences', title: '', slot: fact.slot })) };
+  }
+}
+
+function sentenceLabel(statement: string, kind: string | undefined, language: Language): ShortLabel | undefined {
+  const place = residence.exec(statement)?.[1];
+  if (place) return { text: capitalized(place, language), symbol: 'location_on' };
+  const name = person.exec(statement)?.[1];
+  if (name) return { text: `${name} · ${kindDetailLabel('relationships', language).text}`, symbol: 'person' };
+  const job = kind === 'work' && role.exec(statement)?.[1];
+  if (job) return { text: capitalized(job, language), symbol: 'work' };
+  const health = kind === 'health' && condition.exec(statement)?.[1];
+  if (health) return { text: capitalized(health, language), symbol: 'favorite' };
+  const object = like.exec(statement)?.[1]?.trim();
+  if (object) return { text: capitalized(object, language), symbol: kindSymbol(memoryCategory({ kind: isKind(kind) ? kind : 'preferences', title: statement })) };
+}
+
+export function shortLabel(memory: string, kind: string | undefined, language: Language): ShortLabel {
+  const statement = memory.normalize('NFKC').trim().replace(/\s+/gu, ' ').replace(/[.!]+$/u, '');
+  const known = knownFactLabel(statement, kind, language, true) ?? everydayLabel(statement, language) ?? sentenceLabel(statement, kind, language);
+  if (known) return known;
+  if (!statement) return kindDetailLabel(kind, language);
+  const category = isKind(kind) ? memoryCategory({ kind, title: statement }) : 'private';
+  return { text: memory.trim(), symbol: kindSymbol(category) };
+}

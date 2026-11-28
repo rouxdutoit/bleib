@@ -10,7 +10,7 @@ import { composerAnchor, composerFrame, guideOutline, leaveRoomForAsk } from './
 import { chatTells } from './ui/chat-tells';
 import { cardPills, exactPill, pillRemove } from './ui/bleib-card';
 import { receiptPopover } from './ui/receipt-popover';
-import { factLabel } from './fact-labels';
+import { shortLabel } from './short-label';
 import { categoryName, pill, savedCard, shareCard, type AskExclusion } from './cards';
 import { announcer, cardSentence } from './ui/announcer';
 import { composerDescription, focusKeysLabel, makeToolbar, moveInToolbar } from './ask-toolbar';
@@ -151,7 +151,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const picks = result.state === 'picks' ? (result as Reply & { picks?: Pick[] }).picks ?? [] : [];
     pickEntries.splice(0, pickEntries.length, ...(!picks.length ? [] : [
       { heading: copy.fromBleib },
-      ...picks.map(pick => ({ label: pick.private ? copy.privatePick(categoryName(pick.category).name) : factLabel(pick.detail!, pick.kind, language, true).text, name: true,
+      ...picks.map(pick => ({ label: pick.private ? copy.privatePick(categoryName(pick.category).name) : shortLabel(pick.detail!, pick.kind, language).text, name: true,
         run: () => usePick(pick.id) })),
       'separator' as const,
       { label: copy.searchBleib, run: async () => { await manualFill(); } },
@@ -555,7 +555,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const footer = actions(skip, save);
     footer.classList.add('save-footer');
     const error = status('');
-    const offer = card(copy.saveTitle, cardPills(exactPill(pill(note, kind), note)), footer, error);
+    // A save from a chat is private, so the pill says what is saved with the lock: "🔒 Green tea", "🔒 Sam · People" (P2-4).
+    const offer = card(copy.saveTitle, cardPills(exactPill(pill(note, kind, { ...shortLabel(note, kind, language), symbol: 'lock' }), note)), footer, error);
     offer.classList.add('save-offer');
     awaitingDraft = true;
     controls.replaceChildren(offer);

@@ -1,6 +1,6 @@
 import { isSkillZip } from './owner-skills';
 import { pill } from './cards';
-import { memoryLabel } from './memory-label';
+import { shortLabel } from './short-label';
 import { memoryStatements } from './detect';
 import { ownerCall } from './owner-transport';
 import type { OwnerView } from './owner-controls';
@@ -42,7 +42,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
 
   // Each reply shows the memory itself with its category's symbol, as the site's card does.
   const memoryPill = (note: string, kind?: string) => {
-    const memory = pill('', kind, memoryLabel(note, kind, view.language));
+    const memory = pill('', kind, shortLabel(note, kind, view.language));
     if (memory.textContent !== note) memory.title = note;
     return memory;
   };

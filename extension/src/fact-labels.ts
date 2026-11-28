@@ -33,7 +33,7 @@ const preferences = [
   [/^quiet hotels$/u, ['Quiet hotels', 'Ruhige Hotels', 'flight']],
   [/^quiet rooms$/u, ['Quiet rooms', 'Ruhige Zimmer', 'flight']],
   [/^dark chocolate$/u, ['Dark chocolate', 'Dunkle Schokolade', 'restaurant']],
-  [/^(?:short answers|kurze antworten)$/u, ['Short answers', 'Kurze Antworten', 'work']],
+  [/^(?:short answers|kurze antworten)$/u, ['Short answers', 'Kurze Antworten', 'tune']],
   [/^metric units$/u, ['Metric units', 'Metrische Einheiten', 'tune']],
   [/^(?:green tea|grünen? tee)$/u, ['Green tea', 'Grüner Tee', 'local_cafe']],
   [/^(?:cold tea|iced tea|eiskalten? tee)$/u, ['Cold tea', 'Kalter Tee', 'local_cafe']],
@@ -55,12 +55,24 @@ function knownDetail(fact: string, kind: string | undefined, exact: boolean): De
   return diets.find(([pattern]) => pattern.test(fact))?.[1] ?? preferences.find(([pattern]) => pattern.test(value))?.[1];
 }
 
+const fallbackDetail = (kind: string | undefined) =>
+  kind && Object.hasOwn(kindLabels, kind) ? kindLabels[kind as keyof typeof kindLabels] : kindLabels.private;
+
+// The fixed, translated label of one of the wallet's closed facts or its projected form, if it is one.
+export function knownFactLabel(fact: string, kind: string | undefined, language: 'en' | 'de', exact = false) {
+  const known = knownDetail(fact.normalize('NFKC').trim().replace(/[.!]$/u, '').toLowerCase(), kind, exact);
+  return known && { text: known[language === 'de' ? 1 : 0], symbol: known[2] };
+}
+
+// A category's own name, for a detail whose words are not shown (a private detail, a receipt without text).
+export function kindDetailLabel(kind: string | undefined, language: 'en' | 'de') {
+  const detail = fallbackDetail(kind);
+  return { text: detail[language === 'de' ? 1 : 0], symbol: detail[2] };
+}
+
 // Accept the wallet's closed facts or their projected forms. Only fixed, translated labels reach the pill.
 export function factLabel(fact: string, kind: string | undefined, language: 'en' | 'de', exactFallback = false) {
-  const normalized = fact.normalize('NFKC').trim().replace(/[.!]$/u, '').toLowerCase();
-  const fallback = kind && Object.hasOwn(kindLabels, kind) ? kindLabels[kind as keyof typeof kindLabels] : kindLabels.private;
-  const known = knownDetail(normalized, kind, exactFallback);
-  if (!known && exactFallback && fact) return { text: fact, symbol: fallback[2] };
-  const detail = known ?? fallback;
-  return { text: detail[language === 'de' ? 1 : 0], symbol: detail[2] };
+  const known = knownFactLabel(fact, kind, language, exactFallback);
+  if (!known && exactFallback && fact) return { text: fact, symbol: fallbackDetail(kind)[2] };
+  return known ?? kindDetailLabel(kind, language);
 }
