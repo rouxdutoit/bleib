@@ -443,6 +443,28 @@ async function p16({ owner }) {
   results.push('P2-16 Shared with is one grouped row, “Not shared yet”');
 }
 
+// Loop 1 P2-19: Activity shows its filters only once there is a receipt to filter; then the segments and pop-ups share one height.
+async function p19({ owner, context, base }) {
+  await owner.goto(base + '/owner.html#receipts');
+  await owner.locator('.activity-inspector .empty-state').waitFor();
+  assert.equal(await owner.locator('.receipt-filters').isHidden(), true, 'P2-19: Activity shows filters with zero receipts');
+  const ai = await chat(context, 'chatgpt');
+  await ai.getByRole('textbox', { name: 'Message' }).click();
+  await ai.keyboard.type('What should I cook tonight?', { delay: 15 });
+  await byName(ai, 'Add').click();
+  await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+  await ai.close();
+  await owner.reload();
+  await owner.locator('.receipt-filters .menu-trigger').first().waitFor();
+  const sizes = await owner.locator('.receipt-filters :is(.segmented, .menu-trigger)').evaluateAll(items => items.map(item => {
+    const box = item.getBoundingClientRect();
+    return [box.height, box.y + box.height / 2];
+  }));
+  assert.equal(sizes.length, 3);
+  assert.ok(sizes.every(([height, centre]) => Math.abs(height - sizes[0][0]) <= 0.5 && Math.abs(centre - sizes[0][1]) <= 0.5), JSON.stringify(sizes));
+  results.push('P2-19 Activity hides its filters until the first receipt, then shows them on one line');
+}
+
 // A P0-4: Use from bleib at an empty composer lists what fits, in place, and one choice adds it; no retype tab.
 async function a4({ context, call }) {
   const first = await chat(context, 'chatgpt');
@@ -490,6 +512,7 @@ const checks = {
   c13: { setup: () => ({}), run: c13 },
   p12: { setup: () => ({}), run: p12 },
   p16: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: p16 },
+  p19: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: p19 },
   p14: { setup: () => ({ memories: [['I like dark chocolate.', 'preferences', 'food'], ['I like dark chocolate.', 'preferences', 'food', true]] }), run: p14 },
   b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: b2 },
 };

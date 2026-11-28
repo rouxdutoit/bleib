@@ -117,14 +117,9 @@ async function setupMenu(owner, prefix, german) {
 async function checkEmptyActivity(owner, prefix, german) {
   const nav = owner.getByRole('navigation');
   await nav.getByRole('link', { name: german ? 'Aktivität' : 'Activity', exact: true }).click();
-  await owner.locator('.receipt-filters .menu-trigger').first().waitFor();
-  const sizes = await owner.locator('.receipt-filters :is(.segmented, .menu-trigger)').evaluateAll(items => items.map(item => {
-    const box = item.getBoundingClientRect();
-    return [box.height, box.y + box.height / 2];
-  }));
-  assert.equal(sizes.length, 3);
-  assert.ok(sizes.every(([height, centre]) => Math.abs(height - sizes[0][0]) <= 0.5 && Math.abs(centre - sizes[0][1]) <= 0.5),
-    JSON.stringify(sizes));
+  // Loop 1 P2-19: with no receipt there is nothing to filter, so the filter row stays hidden (chrome-journey p19 measures it with data).
+  await owner.locator('.activity-inspector .empty-state').waitFor();
+  assert.equal(await owner.locator('.receipt-filters').isHidden(), true, 'Activity shows its filters with no receipts');
   assert.equal(await owner.locator('.activity-inspector .empty-state:visible').count(), 1);
   assert.equal(await owner.locator('.weekly-widget .widget-privacy').count(), 0);
   await ownerPictures(owner, prefix, 'activity-empty');

@@ -138,6 +138,8 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
   const more = button(copy.more, () => refresh(true));
   const switchers = element('div', '', 'activity-switchers');
   filters.append(scope, switchers);
+  // Nothing to filter before the first receipt (decision 11: one empty state, no controls without data).
+  filters.hidden = !(sources.value as unknown[]).length;
   stage.append(filters, queue.root);
   // The tip teaches the receipts list, so it leads that list inline and covers nothing (TipKit's inline TipView).
   void recordTipEvent('visit-activity').then(() => showTip(tipRules, 'activity', tipContents(language), { mount: node => queue.tip.replaceChildren(node) }));
