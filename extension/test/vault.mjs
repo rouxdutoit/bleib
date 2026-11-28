@@ -1020,6 +1020,9 @@ async function deferredProtection(browser, reason) {
     }
   }
   assert.deepEqual(await notice(page), { state: 'tip', value: 'passphrase' });
+  // Asking never uses the offer up (loop 2 P1-4, chrome-journey p4); the window records it once its tip is on screen,
+  // which the open library may already have done.
+  assert.match((await owner(page, { action: 'protection-shown' })).state, /^(?:updated|quiet)$/u);
   assert.equal((await notice(page)).state, 'quiet');
   cases++;
   if (reason !== 'third') return;

@@ -628,10 +628,12 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   const options = owned && url.pathname === '/options.html';
   const panel = options || owned && url.pathname === '/popup.html';
   const ownerTab = owned && url.pathname === '/owner.html' && sender.tab?.id !== undefined;
+  // The window asks whether Protect is due without using it up, and says when its tip actually showed.
   if (message.action === 'needs-protection' && (ownerTab || panel && !options)) {
-    const value = await vault.protectionNotice(ownerTab ? 'owner' : 'popup');
+    const value = await vault.protectionNotice(ownerTab ? 'owner' : 'popup', !ownerTab);
     return value ? { state: 'tip', value } : reply('quiet');
   }
+  if (message.action === 'protection-shown' && ownerTab) return await vault.protectionNotice('owner') ? reply('updated') : reply('quiet');
   if (typeof message.action === 'string' && message.action.startsWith('tour-')) {
     if (!['tour-exports', 'tour-export-dismiss', 'tour-clear', 'tour-open-export'].includes(message.action) &&
         !await vault.ready()) return reply('owner_locked');

@@ -715,7 +715,49 @@ async function a8({ context, base, call }) {
   results.push('Loop 1 P1-8 the popup counts only adds whose message was sent; an unsent or undone add reads not sent');
 }
 
+// Loop 2 P1-4 (founder item 19): Protect your bleib is offered where it is taught. With three memories the library
+// shows its Protect tip by day 2 at the latest, exactly once, and the offer is recorded only when the tip was on
+// screen: asking whether it is due never uses it up while another tip holds the band.
+async function p4({ owner }) {
+  const read = () => owner.evaluate(async () => {
+    const { bleibTipsV1: tips, vaultRecovery: recovery } = await chrome.storage.local.get(['bleibTipsV1', 'vaultRecovery']);
+    return { protect: tips?.displays?.protect ?? 0, offered: Boolean(recovery?.protectionContextShown),
+      showing: document.querySelector('.library-tip [data-tip]')?.dataset.tip ?? 'none' };
+  });
+  const visit = async () => {
+    await owner.reload();
+    await owner.locator('.memory-row').first().waitFor();
+    // The library settles its one band once the welcome is gone; then the record is read.
+    await delay(1500);
+    return read();
+  };
+  // Chat access not given yet, as on the review's day 1: its tip outranks the rest and holds the band.
+  await owner.evaluate(async () => {
+    await chrome.storage.local.remove('providerTextConsentV1');
+    await chrome.runtime.sendMessage({ action: 'consent-status' });
+  });
+  const day1 = await visit();
+  assert.equal(day1.offered, day1.protect > 0, `P1-4: day 1 recorded the offer ${day1.offered ? 'without' : 'with'} its tip on screen (${day1.showing})`);
+  // A day later: the tips' clock and the offer's mark move back, a new generation so no open tab merges them back.
+  await owner.evaluate(async () => {
+    const { bleibTipsV1: tips, vaultRecovery: recovery } = await chrome.storage.local.get(['bleibTipsV1', 'vaultRecovery']);
+    for (const key of Object.keys(tips.lastShown)) tips.lastShown[key] -= 2 * 864e5;
+    for (const key of ['protectionNotice', 'protectionPopup']) if (recovery[key]) recovery[key] -= 2 * 864e5;
+    await chrome.storage.local.set({ bleibTipsV1: { ...tips, generation: (tips.generation ?? 0) + 1 }, vaultRecovery: recovery });
+  });
+  const day2 = await visit();
+  if (!day1.protect) assert.equal(day2.showing, 'protect', `P1-4: day 2 shows ${day2.showing}, not Protect your bleib`);
+  assert.equal(day2.protect, 1, `P1-4: Protect showed ${day2.protect} times by day 2`);
+  assert.equal(day2.offered, true, 'P1-4: Protect showed but the offer was not recorded');
+  const day3 = await visit();
+  assert.equal(day3.protect, 1, 'P1-4: Protect showed again after it was offered');
+  assert.notEqual(day3.showing, 'protect', 'P1-4: Protect is still in the library after its offer');
+  results.push(`Loop 2 P1-4 Protect your bleib shows once by day 2 (day 1: ${day1.showing}), recorded only when on screen`);
+}
+
 const checks = {
+  p4: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food'],
+    ['I prefer short answers.', 'preferences']] }), run: p4 },
   a8: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: a8 },
   a1: { setup: () => ({}), run: a1 },
   a2: { setup: () => ({ skip: false }), run: a2 },
