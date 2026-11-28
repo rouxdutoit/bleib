@@ -312,7 +312,6 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--selection-fill-pressed` | `color-mix(in srgb, var(--selection-fill), var(--selection-ink) calc(2 * var(--hover-ink-mix)))` |
 | `--sidebar-glyph` | `#806600`, `var(--bleib)` |
 | `--focus` | `#0a0a0a`, `#f6e79a`, `var(--notice-ink)` |
-| `--health` | `#ff2d55`, `#ff375f` |
 | `--bleib` | `#f6e79a` |
 | `--brand-ink` | `#0a0a0a` |
 | `--brand-color` | `var(--brand-ink)`, `var(--bleib)`, `var(--window-brand-color)` |

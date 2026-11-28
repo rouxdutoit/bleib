@@ -357,7 +357,6 @@
   /* bleib's accent for sidebar symbols: the brand yellow, deepened in light mode to keep 3:1 on the sidebar. */
   --sidebar-glyph: #806600;
   --focus: #0a0a0a;
-  --health: #ff2d55;
   --bleib: #f6e79a;
   --brand-ink: #0a0a0a;
   --brand-color: var(--brand-ink);
@@ -413,7 +412,6 @@
     --sidebar-glyph: var(--bleib);
     --focus: #f6e79a;
     --pop-up-chevron-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f5f1e6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 9 12 4.5 16.5 9M7.5 15 12 19.5 16.5 15'/%3E%3C/svg%3E");
-    --health: #ff375f;
     --danger: #ff9b9e;
     --backdrop: rgb(0 0 0 / .57);
     --shadow: 0 8px 32px rgb(0 0 0 / .4);
@@ -903,7 +901,6 @@ html:has(> body.popup) { overflow: hidden; }
 .chat-card .actions:has(> .pill) { gap: var(--chat-facts-gap); }
 .chip { white-space: nowrap; }
 .symbol { flex: none; display: block; inline-size: var(--symbol-size); block-size: var(--symbol-size); color: var(--on-card-muted); }
-.symbol[data-symbol="favorite"] { color: var(--health); }
 :is(.pill, .chip):has(> .close) { padding-inline-end: var(--removable-inset); }
 :is(.pill, .chip) > .close {
   position: absolute;
@@ -1160,7 +1157,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .tool-row h3 { flex: 1; font: var(--type-callout); letter-spacing: var(--track-callout); }
 
 .owner-icon:where(:not(.button-icon)) { display: block; flex: none; inline-size: var(--owner-glyph); block-size: var(--owner-glyph); }
-.owner .owner-icon[data-symbol="favorite"] { color: var(--health); }
 @media (prefers-color-scheme: dark) {
   .owner .provider-icon:is([data-brand="openai"], [data-brand="gemini"]) { filter: invert(1); }
   /* A selected row's glyph takes the selection ink: these marks are drawn in black, so they keep it on the yellow fill. */

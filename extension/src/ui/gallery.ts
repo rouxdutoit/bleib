@@ -81,7 +81,7 @@ function tokenSheet() {
     ['site-body', text('Site Body', 'Website-Text')], ['site-foot', text('Site Footnote', 'Website-Fußnote')]];
   const colours = ['--page', '--tray', '--card', '--cell', '--owner-sidebar', '--owner-group', '--ink', '--muted', '--label', '--label-2',
     '--label-3', '--hairline', '--fill', '--fill-hover', '--btn', '--btn-ink', '--btn2', '--focus', '--selection-fill', '--sidebar-glyph',
-    '--ok', '--health', '--danger', '--bleib'];
+    '--ok', '--danger', '--bleib'];
   const notice = ['--tell-fill', '--notice-ink', '--notice-title', '--notice-symbol', '--notice-pill', '--notice-control',
     '--notice-x-fill', '--notice-hairline'];
   const card = () => chatPanel(text('Saved. It’s yours now.', 'Gespeichert. Jetzt gehört es dir.'), cardPills(symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')));

@@ -58,6 +58,12 @@ async function measure(page, name, color) {
         .filter(node => node.checkVisibility() && getComputedStyle(node).backgroundColor === accent).map(node => node.textContent.trim().slice(0, 30));
     });
     if (accents.length > 1) issues.push('two selections in bleib yellow: ' + accents.join(', '));
+    // Every category glyph in a list takes the same ink; none is coloured on its own (P2-22).
+    const inks = await page.evaluate(() => [...new Set([...document.querySelectorAll('.workspace .memory-choice:not([aria-pressed="true"]) svg.row-symbol, ' +
+      'dialog[open] .pill svg.symbol')].filter(node => node.checkVisibility() && !node.closest('.bleib-card')).map(node => node.closest('.pill')
+      ? 'pill ' + getComputedStyle(node).color : 'row ' + getComputedStyle(node).color))]);
+    if (inks.filter(ink => ink.startsWith('row')).length > 1 || inks.filter(ink => ink.startsWith('pill')).length > 1)
+      issues.push('category glyphs differ: ' + inks.join(', '));
     issues.push(...await page.evaluate(tipIssues), ...await page.evaluate(tellIssues), ...await page.evaluate(sidebarIssues),
       ...await page.evaluate(selectedGlyphIssues));
   }
