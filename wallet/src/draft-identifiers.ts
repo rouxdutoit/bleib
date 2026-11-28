@@ -12,7 +12,7 @@ export function iban(value: string) {
 
 export function cardNumber(value: string) {
   const digits = value.replace(/[ -]/gu, '');
-  if (!/^(?:[456]\d{11,17}|3[47]\d{13})\d$/u.test(digits) || new Set(digits).size < 3) return false;
+  if (!/^(?:[456]\d{11,17}|3[47]\d{12})\d$/u.test(digits) || new Set(digits).size < 2) return false;
   let sum = 0;
   for (let index = 0; index < digits.length; index++) {
     const digit = Number(digits[index]);

@@ -430,6 +430,67 @@ export async function chatMoments({ color, locale, output, found }) {
         if (left !== 'gone') (found[`${color} ${locale} ${site} warning-replaced`] ??= []).push('the tell did not leave after 6 s');
       }
 
+      // The before-you-send check spots card numbers and AWS keys typed key by key and pasted, Replace leaves the
+      // placeholder, and the raw value is stored nowhere: not in storage.session or .local, not in the wallet (P37).
+      if (color === 'light') {
+        await chat.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(sites[site]).origin });
+        const placeholders = locale === 'de-DE' ? { card: ['Mögliche Kartennummer', '[Kartennummer entfernt]'], token: ['Möglicher API-Schlüssel', '[API-Schlüssel entfernt]'] }
+          : { card: ['Possible card number', '[Card number removed]'], token: ['Possible API key', '[API key removed]'] };
+        const secrets = [['card', '4111 1111 1111 1111'], ['token', 'AKIAIOSFODNN7EXAMPLE'], ['token', 'aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY']];
+        for (const [kind, value] of secrets) for (const how of ['typed', 'pasted']) {
+          const step = `secret-${kind}-${how}`;
+          const problems = found[`${color} ${locale} ${site} ${step}`] ??= [];
+          await clear();
+          if (how === 'typed') await editor.pressSequentially(value);
+          else {
+            await chat.evaluate(text => navigator.clipboard.writeText(text), value);
+            await chat.keyboard.press('ControlOrMeta+v');
+          }
+          try { await waitShadow('.draft-warning.chat-ask'); } catch { problems.push(`${how} ${value} was not flagged`); continue; }
+          const heading = await inShadow('function (root) { return root.querySelector(".draft-warning.chat-ask")?.getAttribute("aria-label") ?? ""; }');
+          if (heading !== placeholders[kind][0]) problems.push(`the warning reads ${JSON.stringify(heading)}, not ${placeholders[kind][0]}`);
+          await clickShadow('.draft-warning .chat-ask-button.primary');
+          await waitShadow('.chat-tells .draft-warning');
+          const after = await editor.innerText();
+          const secret = kind === 'card' ? value : value.split(' = ').at(-1);
+          if (!after.includes(placeholders[kind][1]) || after.includes(secret)) problems.push(`Replace left ${JSON.stringify(after)}`);
+          if (!problems.length) delete found[`${color} ${locale} ${site} ${step}`];
+        }
+        await clear();
+        // Not a Secret keeps only a salted digest for the session, for every AI, so each AI uses its own number here.
+        const kept = { chatgpt: '5555 5555 5555 4444', claude: '4000 0566 5566 5556', gemini: '6011 0009 9013 9424' }[site];
+        await editor.pressSequentially(kept);
+        await waitShadow('.draft-warning.chat-ask');
+        await clickShadow('.draft-warning .more-menu');
+        await waitShadow('.menu-items:popover-open');
+        const first = await inShadow('function (root) { return root.querySelector(".menu-items:popover-open .menu-item")?.textContent.trim() ?? ""; }');
+        if (!/^(?:Not a Secret|Nicht geheim)$/u.test(first)) (found[`${color} ${locale} ${site} secret-not-secret`] ??= []).push(`the menu leads with ${first}`);
+        await clickShadow('.menu-items:popover-open .menu-item');
+        await waitShadow('.draft-warning.chat-ask', true);
+        await clear();
+        const stored = await owner.evaluate(async () => {
+          const bytes = value => {
+            if (value instanceof ArrayBuffer) value = new Uint8Array(value);
+            if (ArrayBuffer.isView(value)) return Array.from(new Uint8Array(value.buffer, value.byteOffset, value.byteLength), byte => String.fromCharCode(byte)).join('');
+            if (value && typeof value === 'object') return Object.values(value).map(bytes).join('\n');
+            return String(value);
+          };
+          const parts = [JSON.stringify(await chrome.storage.local.get()), JSON.stringify(await chrome.storage.session.get())];
+          for (const { name } of await indexedDB.databases()) {
+            const db = await new Promise((done, fail) => { const open = indexedDB.open(name); open.onsuccess = () => done(open.result); open.onerror = () => fail(open.error); });
+            for (const store of db.objectStoreNames) {
+              parts.push(...await new Promise(done => { const items = []; const cursor = db.transaction(store).objectStore(store).openCursor();
+                cursor.onsuccess = () => { if (!cursor.result) return done(items); items.push(bytes(cursor.result.key) + bytes(cursor.result.value)); cursor.result.continue(); }; }));
+            }
+            db.close();
+          }
+          return parts.join('\n');
+        });
+        const leaked = ['4111 1111 1111 1111', '4111111111111111', kept, kept.replaceAll(' ', ''), 'AKIAIOSFODNN7EXAMPLE', 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY']
+          .filter(value => stored.includes(value));
+        if (leaked.length) (found[`${color} ${locale} ${site} secret-storage`] ??= []).push(`raw values stored: ${leaked.join(', ')}`);
+      }
+
       // A repeated instruction offers a working rule: the first phrase in ChatGPT, the second in Claude.
       if (site !== 'gemini') {
         await clear();
