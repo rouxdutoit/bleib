@@ -190,6 +190,17 @@ export class WalletCore {
     }
   }
 
+  // A new unlock method rewrites the vault's root, so deletions still waiting for Undo are written first, with the
+  // root they were made under; written afterwards they would clash with the new one and lock the wallet.
+  settleDeletions() {
+    return this.serial(async () => {
+      await this.#state?.purgeDeletions(Infinity);
+      this.#deletionUndo.clear();
+      this.#tidyUndo.clear();
+      this.scheduleDeletion();
+    });
+  }
+
   private scheduleDeletion() {
     clearTimeout(this.#deletionTimer);
     if (!this.#deletionUndo.size && !this.#tidyUndo.size) return;

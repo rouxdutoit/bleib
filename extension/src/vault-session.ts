@@ -269,6 +269,7 @@ export class BrowserVault {
   }
 
   async changeAccess(root: VaultRoot, identity: string, update: (root: VaultRoot) => Promise<Wrappers>) {
+    await this.wallet.settleDeletions();
     await BrowserStore.updateWrappers(root, identity, update);
     await this.activate(root.id, identity);
   }
