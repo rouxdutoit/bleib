@@ -1,9 +1,10 @@
 import type { Entry } from '../../wallet/src/domain';
-import { memoryCategory, type MemoryCategory, type SharingChoice } from '../../wallet/src/memory-assistance';
+import { sensitiveKind } from '../../wallet/src/domain';
+import { memoryCategory, memoryKind, type MemoryCategory, type SharingChoice } from '../../wallet/src/memory-assistance';
 import { actions, button, element } from './ui/elements';
 import { alert, field, input, switchField, symbolPill } from './ui/forms';
 import { cardPills, pillRemove } from './ui/bleib-card';
-import { emptyGroup, formGroup, lockedValue, ownerIcon, placeholderGroup, textPair } from './ui/layout';
+import { emptyGroup, formGroup, lockedValue, navigationRow, ownerIcon, placeholderGroup, textPair } from './ui/layout';
 import { confirmEditedMemory, showAlert } from './ui/dialog';
 import { menuButton } from './ui/menu';
 import { dialog, kindLabel, kindSymbol, type OwnerView } from './owner-controls';
@@ -16,9 +17,11 @@ type Updated = (id?: string) => Promise<void>;
 type EditValues = { title: string; body: string; category: MemoryCategory; sensitive: boolean; ownerOnly?: boolean };
 type Choices = Record<string, SharingChoice>;
 
-// In Edit, a value is the macOS pop-up button: its title is the current value, with the up/down chevrons.
+// In Edit, a value is the macOS pop-up button: its title is the current value, with the up/down chevrons. Private is
+// the switch beside it, never a category (journey C P1-1), and Working Rules are made in their own form.
 export function categoryMenu(view: OwnerView, current: MemoryCategory, change: (category: MemoryCategory) => void | Promise<void>) {
-  const menu = menuButton(kindLabel(view, current), (Object.keys(kindLabels) as MemoryCategory[]).filter(category => category !== 'working-rules').map(category => ({
+  const offered = (Object.keys(kindLabels) as MemoryCategory[]).filter(category => category !== 'working-rules' && category !== 'private');
+  const menu = menuButton(kindLabel(view, current), offered.map(category => ({
     label: kindLabel(view, category), name: true, checked: category === current, run: () => change(category),
   })), view.copy.kind + ', ' + kindLabel(view, current), 'popup');
   return menu.root;
@@ -40,6 +43,23 @@ function editMemory(entry: MemoryDetail, values: EditValues) {
 const valuesOf = (entry: MemoryDetail): EditValues => ({
   title: entry.title, body: entry.body, category: memoryCategory(entry), sensitive: entry.sensitive, ownerOnly: entry.ownerOnly,
 });
+
+// Why a memory cannot be shared without asking, in the person's words: its category, a category they keep private, or
+// what the sentence is about. Undefined when the Private switch is theirs to move.
+function privacyReason(view: OwnerView, entry: MemoryDetail, category: MemoryCategory, sentence: string) {
+  const { kind } = storedCategory(category);
+  const about = memoryKind(sentence);
+  const unchanged = category === memoryCategory(entry);
+  if (sensitiveKind(kind) || unchanged && entry.fixedPrivacy && !sensitiveKind(about)) {
+    return words(view.language, `Always private, because ${kindLabel(view, category)} is private`,
+      `Immer privat, weil ${kindLabel(view, category)} privat ist`);
+  }
+  if (sensitiveKind(about)) {
+    return words(view.language, `Always private, because it is about ${kindLabel(view, about)}`,
+      `Immer privat, weil es um ${kindLabel(view, about)} geht`);
+  }
+  return undefined;
+}
 
 export function changeMemory(view: OwnerView, entry: MemoryDetail, patch: Partial<EditValues>, update: Updated, output?: HTMLElement) {
   return editMemory(entry, { ...valuesOf(entry), ...patch }).then(async result => {
@@ -180,14 +200,29 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
     body.rows = 4;
     const sensitive = input('', 'checkbox');
     sensitive.checked = entry.privateEntry;
-    sensitive.disabled = entry.fixedPrivacy;
+    // The switch is always there. When the category or the sentence makes the memory private, it is on and held, and
+    // the row under it says why and opens the rule in AIs and Tools (rule 9), after the usual unsaved-changes ask.
+    const reason = element('li', '', 'privacy-reason');
+    const renderPrivacy = () => {
+      const why = privacyReason(view, entry, values.category, body.value);
+      if (why) sensitive.checked = true;
+      sensitive.disabled = Boolean(why);
+      reason.hidden = !why;
+      reason.replaceChildren(...(why ? [navigationRow(textPair(why), null, async () => {
+        if (!await canLeave()) return;
+        if (sheet.open) sheet.close();
+        location.hash = '#settings/ais';
+      })] : []));
+    };
     const category = element('div');
     const renderCategory = () => category.replaceChildren(categoryMenu(view, values.category, value => {
       values.category = value;
       renderCategory();
+      renderPrivacy();
       category.querySelector('button')?.focus();
     }));
     renderCategory();
+    body.addEventListener('input', renderPrivacy);
     let writing = false;
     let saved: string | undefined;
     const changed = () => body.value !== entry.body || values.category !== memoryCategory(entry) || sensitive.checked !== entry.privateEntry ||
@@ -235,9 +270,12 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
       const output = alert();
       const done = button(words(language, 'Done', 'Fertig'), async () => { if (await submit(output)) shell.close(); }, true);
       const form = element('div', '', 'stack memory-editor');
-      form.append(field(copy.entry, body), formGroup(words(language, 'Details', 'Details'), [
-        [textPair(copy.kind), category], [textPair(copy.private), entry.fixedPrivacy ? alwaysPrivate() : switchField(copy.private, sensitive, false)],
-      ]), ...(entry.choices.length ? [sharingPanel(view, entry, sharing)] : []), output, actions(discard));
+      const details = formGroup(words(language, 'Details', 'Details'), [
+        [textPair(copy.kind), category], [textPair(copy.private), switchField(copy.private, sensitive, false)],
+      ]);
+      details.querySelector('.group-rows')?.append(reason);
+      renderPrivacy();
+      form.append(field(copy.entry, body), details, ...(entry.choices.length ? [sharingPanel(view, entry, sharing)] : []), output, actions(discard));
       shell.addEventListener('cancel', event => {
         if (writing || changed()) event.preventDefault();
         if (!writing && changed()) void ask();
