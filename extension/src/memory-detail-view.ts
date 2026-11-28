@@ -163,7 +163,8 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
   title.tabIndex = -1;
   const output = alert();
   const backButton = button(words(language, 'Back to Memories', 'Zurück zu Erinnerungen'), back);
-  backButton.classList.add('split-back', 'plain');
+  // On the toolbar capsule beside Edit, as every toolbar item (loop 1 P2-18).
+  backButton.classList.add('split-back');
   const editButton = button(copy.edit, () => edit());
   const tools = actions(backButton, editButton);
   tools.classList.add('memory-column-toolbar', 'memory-detail-toolbar');

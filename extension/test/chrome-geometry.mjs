@@ -42,8 +42,9 @@ async function measure(page, name, color) {
     const sheets = await page.evaluate(() => document.querySelectorAll('dialog[open]:not([role=alertdialog])').length);
     if (sheets > 1) issues.push(`${sheets} sheets are open at once`);
     // One toolbar item style (macOS 27, loop 1 P2-18): every toolbar button, Back and Lock included, on the same capsule.
-    const toolbar = await page.evaluate(() => [...new Set([...document.querySelectorAll('.owner-toolbar button:not(.pop-up), ' +
-      '.memory-detail-toolbar button, .memory-column-toolbar button:not(.pop-up)')].filter(node => node.checkVisibility() &&
+    // Pull-downs (View, Import) keep the one pop-up face of founder item 15.
+    const toolbar = await page.evaluate(() => [...new Set([...document.querySelectorAll('.owner-toolbar button:not(.form-popup), ' +
+      '.memory-detail-toolbar button, .memory-column-toolbar button:not(.form-popup)')].filter(node => node.checkVisibility() &&
       !node.matches(':hover, :active, :disabled, .primary') && !node.closest('.menu-items')).map(node => getComputedStyle(node).backgroundColor))]);
     if (toolbar.length > 1 || toolbar.includes('rgba(0, 0, 0, 0)')) issues.push('toolbar items differ: ' + toolbar.join(', '));
     // One selection in bleib yellow at a time; the list not in use shows the inactive grey (P2-21).
