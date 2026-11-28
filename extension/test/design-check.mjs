@@ -280,7 +280,8 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
             tile.offsetWidth !== pixels('bleib-card-tile') || tile.offsetHeight !== pixels('bleib-card-tile') ||
             computed.paddingTop !== expectedInset || computed.paddingRight !== expectedInset || computed.paddingBottom !== expectedInset ||
             parseFloat(computed.paddingLeft) !== pixels('bleib-card-leading') ||
-            parseFloat(computed.borderRadius) !== pixels('bleib-card-radius') || parseFloat(computed.gap) !== pixels('bleib-card-gap') ||
+            // A tip folded over the card takes its top corners (loop-1 P2-1), so the card's own corner is a lower one.
+            parseFloat(computed.borderBottomLeftRadius) !== pixels('bleib-card-radius') || parseFloat(computed.gap) !== pixels('bleib-card-gap') ||
             headline.fontSize !== '13px' || headline.lineHeight !== '18px' || headline.fontWeight !== '400' ||
             pills.some(list => parseFloat(getComputedStyle(list).gap) !== pixels('chat-facts-gap') ||
               [...list.children].some(row => row.tagName !== 'LI' || !row.querySelector(':scope > .pill[data-ui=pill]')))) {

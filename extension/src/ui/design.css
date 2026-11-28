@@ -210,6 +210,8 @@
   --tick-lag: 120ms;
   --chat-sheet-motion: 280ms;
   --notification-time: 6000ms;
+  /* A tell that carries a tip stays this long in all, counted from when it appeared (loop-1 P2-2). */
+  --notification-tip-time: 8000ms;
   --chat-ask-height: var(--space-10);
   /* The ask's controls are the site's Add capsule: 3 px above and below its 18 px line. */
   --chat-ask-button-height: var(--target-accessory);
@@ -744,15 +746,33 @@ html:has(> body.popup) { overflow: hidden; }
 }
 .anchored-popover.tip-popover[popover] { margin-block-start: var(--space-2); }
 .anchored-popover.tip-popover.tip-above[popover] { margin-block: 0 var(--space-2); }
-/* At a chat ask the popover clears the whole row, so only its arrow reaches down to the control it teaches. */
-.chat-ask .anchored-popover.tip-popover.tip-above[popover] { margin-block: 0 calc(var(--chat-ask-inset) + var(--space-2)); }
 .tip-popover > .guidance-tip { position: relative; box-shadow: var(--shadow); }
 .tip-popover > .guidance-tip::before {
   content: ""; position: absolute; inset-block-start: calc(var(--space-3) / -2); left: clamp(var(--space-4), var(--tip-arrow), calc(100% - var(--space-4)));
   inline-size: var(--space-3); block-size: var(--space-3); translate: -50% 0; rotate: var(--tip-arrow-angle); border-radius: var(--focus-width); background: inherit;
 }
 .tip-popover.tip-above > .guidance-tip::before { inset-block: auto calc(var(--space-3) / -2); }
+/* A chat tip folds into the card it explains, TipKit's inline tip as one section of that card: one yellow card, never
+   two stacked (loop-1 P2-1). Over an ask it is the card's first section, so the ask's row stays on the composer; in
+   a tell it is the last, under what it explains. A hairline parts the two. */
+.surface.quiet:has(> .ask-tip) {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; justify-items: stretch;
+  min-inline-size: min(var(--floating-width), var(--composer-width, 100vw), calc(100vw - 2 * var(--space-3)));
+  border-radius: var(--radius-group); box-shadow: var(--shadow);
+}
+/* The tip takes the card's width rather than setting it. */
+.surface > .ask-tip { contain: inline-size; border-end-start-radius: 0; border-end-end-radius: 0; border-block-end: var(--rule) solid var(--notice-hairline); }
+.surface > .ask-tip + :is(.chat-ask, .bleib-card, .card) { border-start-start-radius: 0; border-start-end-radius: 0; box-shadow: none; border-block-start: 0; }
+.surface > .ask-tip + .chat-ask > .chat-ask-info { flex: 1; }
+/* In a tell the tip runs to the card's edges, with its own symmetric insets, so its symbol lines up with the tell's. */
+.bleib-card > .card-tip {
+  margin: 0 calc(-1 * var(--bleib-card-inset)) calc(-1 * var(--bleib-card-inset)) calc(-1 * var(--bleib-card-leading));
+  border-radius: 0 0 var(--bleib-card-radius) var(--bleib-card-radius); background: transparent;
+  border-block-start: var(--rule) solid var(--notice-hairline);
+}
 .queue-tip:empty { display: none; }
+/* The chat's popover tips hang in the top layer; their layer takes no room on the page. */
+.chat-tip-layer { display: contents; }
 .memory-list-header > .library-tip { padding-inline: var(--space-3); }
 .tour-card .tip-dismiss { margin-inline-start: auto; }
 .chat-tells > .bleib-card, .tour-card { animation: chat-tell-enter var(--fade) var(--ease); }
@@ -1242,6 +1262,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 .owner .lock-card { padding: var(--panel-inset); gap: var(--space-3); border: var(--rule) solid var(--line); border-radius: var(--radius-panel); }
 .lock-screen > .status-banner:empty { display: none; }
+/* Opened from a chat's Unlock, the window is the lock panel alone, edge to edge, as a small Mac window (loop-1 P1-6). */
+.owner #app.lock-screen.unlock-window { grid-template-columns: minmax(0, 1fr); align-content: start; padding: 0; gap: 0; }
+.owner .unlock-window > .lock-card { min-block-size: 100dvh; align-content: start; border: 0; border-radius: 0; }
+/* Its footer stays on one line, the default button at a small dialog's width rather than Setup Assistant's. */
+.unlock-window .lock-card .setup-actions { flex-wrap: nowrap; }
+.unlock-window .lock-card .setup-actions > .primary { min-inline-size: min(var(--setup-footer-primary), 50%); }
 .lock-card :is(.unlock-methods, .unlock-form) { display: grid; gap: var(--space-2); margin: 0; }
 /* The footer is Setup Assistant's: one centre line, the alternative leading and the unlock action trailing. */
 .lock-card .setup-actions { margin-block-start: var(--space-2); }
@@ -2190,10 +2216,6 @@ body.owner:has(> .owner-window) > .surface.chat-tells { inset-block-start: calc(
 }
 .popup-search-results .button-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .surface[data-no-room] { visibility: hidden; }
-/* Inline tips stack beside the chat card they teach, never inside it. */
-.surface:has(> .inline-tip) { display: grid; gap: var(--space-2); align-content: end; justify-items: start; }
-/* A tell stays centred, full width, when its tip sits inline under it. */
-.chat-tells:has(> .inline-tip) { justify-items: stretch; }
 /* Empty states are one centred sentence and at most one primary, on the pane surface. */
 .empty-state { justify-items: center; text-align: center; padding: var(--space-6) 0; background: transparent; }
 .empty-state > h2 { color: var(--muted); font: var(--type-body); letter-spacing: var(--track-body); }

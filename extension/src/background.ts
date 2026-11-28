@@ -130,9 +130,19 @@ async function unlockFromChat(target: Target) {
     await chrome.windows.update(existing.id, { focused: true });
     return reply('opened');
   }
-  const created = await chrome.windows.create({ url: chrome.runtime.getURL('owner.html#unlock'), type: 'popup', width: 480, height: 600 });
+  const created = await chrome.windows.create({ url: chrome.runtime.getURL(`owner.html#unlock/${target.site}`), type: 'popup',
+    ...await centredOnChat(target.tab, unlockWindow) });
   await memoryStorage.set({ [unlockReturnKey]: { tab: target.tab, window: created?.id } satisfies UnlockReturn });
   return reply('opened');
+}
+
+// The unlock window is only the lock panel, as small as AutoFill's Touch ID prompt, centred on the chat it came from
+// (loop-1 P1-6). Chrome and Firefox both size popup windows from their outer frame.
+const unlockWindow = { width: 400, height: 340 };
+async function centredOnChat(tab: number, size: { width: number; height: number }) {
+  const chat = await chrome.tabs.get(tab).then(({ windowId }) => chrome.windows.get(windowId)).catch(() => undefined);
+  if (chat?.left === undefined || chat.top === undefined || !chat.width || !chat.height) return size;
+  return { ...size, left: Math.round(chat.left + (chat.width - size.width) / 2), top: Math.round(chat.top + (chat.height - size.height) / 2) };
 }
 
 async function returnAfterUnlock() {

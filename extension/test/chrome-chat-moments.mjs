@@ -87,6 +87,22 @@ function placement(root, state) {
       if (/[„“"]/u.test(panel.querySelector('.bleib-card > .quiet-action')?.textContent ?? '')) issues.push('the receipt link quotes its destination');
     }
   }
+  if (state === 'use-tip') {
+    // TipKit's popover tip points at the key it teaches and never takes it away (loop-1 P0-1).
+    const tip = root.querySelector('.tip-popover:popover-open');
+    const key = [...root.querySelectorAll('.composer-use')].find(node => node.checkVisibility());
+    if (!tip) issues.push('the Use from bleib tip did not show');
+    else if (!key) issues.push('the tip took the Use from bleib key away');
+    else {
+      if (tip.closest('aside.surface')) issues.push('the tip sits inside the composer surface');
+      const box = rect(tip);
+      const target = rect(key);
+      const centre = target.left + target.width / 2;
+      if (box.bottom > target.top || target.top - box.bottom > 16) issues.push(`the tip is ${target.top - box.bottom} px above its key, not beside it`);
+      if (centre < box.left || centre > box.right) issues.push('the tip is not over its key');
+      if (Math.abs(box.left + parseFloat(tip.style.getPropertyValue('--tip-arrow')) - centre) > 1) issues.push('the tip’s arrow does not point at its key');
+    }
+  }
   if (state === 'save-ask') {
     const offer = root.querySelector('.save-offer');
     if (offer.querySelector('.save-exact') || !offer.querySelector('.pill[title]')) issues.push('Save to bleib? shows the fact twice');
@@ -124,7 +140,8 @@ function composerState() {
 export async function chatMoments({ color, locale, output, found }) {
   const say = words[locale];
   const path = await mkdtemp(join(tmpdir(), 'bleib-chat-moments-'));
-  const browser = await brandedChrome(locale, color, true);
+  // No default viewport, so the small unlock window keeps the size bleib gives it; each chat page sets its own.
+  const browser = await brandedChrome(locale, color, true, undefined, [], { viewport: null });
   let captures = 0;
   try {
     await cp(resolve(dir, 'dist/chrome'), path, { recursive: true });
@@ -208,6 +225,16 @@ export async function chatMoments({ color, locale, output, found }) {
           ...await inShadow(`function (root, state) { return (${placement.toString()})(root, state); }`, [state])];
         if (issues.length) (found[`${color} ${locale} ${site} ${state}`] ??= []).push(...issues);
       };
+      // Founder item 19: each chat moment teaches once, the first time it comes, whatever other asks were used before
+      // it (loop-1 P1-1). Only the first AI sees them; a later AI has nothing left to teach.
+      const expectTip = async (state, id) => {
+        let shown = '';
+        for (let i = 0; i < 40 && shown !== id; i++) {
+          shown = await inShadow('function (root) { return [...root.querySelectorAll(".guidance-tip")].filter(node => node.checkVisibility()).map(node => node.dataset.tip).join(",") || "none"; }');
+          if (shown !== id) await delay(50);
+        }
+        if (shown !== id) (found[`${color} ${locale} ${site} ${state}`] ??= []).push(`the ${id} tip did not show at its moment (${shown})`);
+      };
       // An ask never moves the provider's composer, its draft or Send (layout shift 0).
       const typeAsk = async (text, selector) => {
         await clear();
@@ -241,26 +268,51 @@ export async function chatMoments({ color, locale, output, found }) {
       if (askShape.close || !askShape.names.length || !askShape.names.every(name => leaveOut.test(name)))
         shift.push('the add ask is not pills with their own ×: ' + JSON.stringify(askShape));
       await capture('ask', shift);
+      if (site === 'chatgpt') await expectTip('ask', 'first-card');
       let gaps = 0;
       const watch = (async () => { for (let i = 0; i < 40; i++) { if (!await inShadow('function (root) { return root.querySelector(".chat-ask.chat-add") ? true : null; }')) gaps++; await delay(20); } })();
       await editor.pressSequentially(locale === 'de-DE' ? ' bitte' : ' please');
       await watch;
       await waitShadow('.chat-ask.chat-add:not([data-refreshing])');
       if (gaps) (found[`${color} ${locale} ${site} ask`] ??= []).push(`typing on hid the ask ${gaps} times`);
+      const receipt = async () => {
+        await clickShadow('.chat-tells .receipt-popover > button');
+        await waitShadow('.chat-receipt-tell .save-exact');
+        // The receipt's pills name what was shared, as the ask did, not its kinds (loop 1 P1-5).
+        const receiptPills = await inShadow('function (root) { return [...root.querySelectorAll(".chat-receipt-tell .pill")].map(node => node.textContent.trim()); }');
+        if (JSON.stringify(receiptPills) !== JSON.stringify(say.receiptPills))
+          (found[`${color} ${locale} ${site} receipt`] ??= []).push(`the receipt pills read ${JSON.stringify(receiptPills)}`);
+        await capture('receipt');
+        await chat.keyboard.press('Escape');
+      };
+      if (site === 'chatgpt') {
+        // The first Add, with the first card's tip open, always adds: nothing in the card moves between the press and
+        // the click (loop-1 P2-5).
+        await expectTip('ask-typed-on', 'first-card');
+        await inShadow(`function (root) {
+          const at = () => JSON.stringify(root.querySelector('.chat-add .share-confirm')?.getBoundingClientRect());
+          root.addEventListener('pointerdown', () => { root.bleibPressed = at(); }, { capture: true, once: true });
+          root.addEventListener('click', () => { root.bleibMoved = root.bleibPressed !== at(); }, { capture: true, once: true });
+          return true;
+        }`);
+      }
       await clickShadow('.chat-add .share-confirm');
       await waitShadow('.chat-tells > .bleib-card');
+      const addedAt = performance.now();
       // The draft gets each memory as its stored sentence, never a fragment such as "einen Gangplatz" (loop 1 P1-4).
       const line = (await editor.innerText()).split('\n')[0];
       if (line !== say.aboutLine) (found[`${color} ${locale} ${site} added`] ??= []).push(`the draft line reads ${JSON.stringify(line)}`);
       await capture('added');
-      await clickShadow('.chat-tells .receipt-popover > button');
-      await waitShadow('.chat-receipt-tell .save-exact');
-      // The receipt's pills name what was shared, as the ask did, not its kinds (loop 1 P1-5).
-      const receiptPills = await inShadow('function (root) { return [...root.querySelectorAll(".chat-receipt-tell .pill")].map(node => node.textContent.trim()); }');
-      if (JSON.stringify(receiptPills) !== JSON.stringify(say.receiptPills))
-        (found[`${color} ${locale} ${site} receipt`] ??= []).push(`the receipt pills read ${JSON.stringify(receiptPills)}`);
-      await capture('receipt');
-      await chat.keyboard.press('Escape');
+      if (site === 'chatgpt') {
+        if (await inShadow('function (root) { return root.bleibMoved ?? "no click"; }') !== false)
+          (found[`${color} ${locale} ${site} added`] ??= []).push('Add moved under the pointer while the tip was open');
+        // The first Added tell reads its tip inside its own time: 8 s in all from when it appeared, not 6 s plus a
+        // 12 s hold (loop-1 P2-2). Its receipt is opened on the next add.
+        await expectTip('added', 'first-added');
+        await waitShadow('.chat-tells > .bleib-card', true);
+        const stayed = performance.now() - addedAt;
+        if (stayed < 7500 || stayed > 8800) (found[`${color} ${locale} ${site} added`] ??= []).push(`the first Added tell stayed ${Math.round(stayed)} ms, not 8 s`);
+      } else await receipt();
 
       if (site === 'chatgpt') {
         // Always add is offered after two confirmed one-time adds of a kind (decision 9), and taught there.
@@ -271,9 +323,11 @@ export async function chatMoments({ color, locale, output, found }) {
             await typeAsk(say.query, '.chat-ask.chat-add');
             await clickShadow('.chat-add .share-confirm');
             await waitShadow('.chat-tells > .bleib-card');
+            await receipt();
           } else {
             await typeAsk(say.query, '.chat-ask.chat-add .share-always:not([hidden])');
             await capture('always-add');
+            await expectTip('always-add', 'always-add');
             // Escape dismisses the whole ask.
             await chat.keyboard.press('Escape');
             await waitShadow('.chat-ask.chat-add', true);
@@ -321,8 +375,11 @@ export async function chatMoments({ color, locale, output, found }) {
       await delay(600);
       if (!await shown('.chat-tells .chat-saved')) (found[`${color} ${locale} ${site} saved`] ??= []).push('the Saved tell left when the chat changed address');
       await capture('saved');
+      if (site === 'chatgpt') await expectTip('saved', 'first-saved');
       await clickShadow('.chat-tells .chat-saved .pill-remove');
       await waitShadow('.chat-tells .chat-saved', true);
+      // One tip at a time: the next moment's tip waits until the saved tell and its tip have gone.
+      if (site === 'chatgpt') await waitShadow('.chat-tells > *', true);
       await clear();
       await editor.pressSequentially(say.save);
       await delay(400);
@@ -345,6 +402,7 @@ export async function chatMoments({ color, locale, output, found }) {
       await delay(250);
       const after = await chat.evaluate(composerState);
       await capture('save-ask', before === after ? [] : [`the composer moved: ${before} → ${after}`]);
+      if (site === 'chatgpt') await expectTip('save-ask', 'first-save-ask');
       await chat.keyboard.press('Escape');
       await waitShadow('.save-offer', true);
       if (site === 'chatgpt') {
@@ -357,6 +415,7 @@ export async function chatMoments({ color, locale, output, found }) {
       await chat.keyboard.insertText(token);
       await waitShadow('.draft-warning.chat-ask');
       await capture('warning');
+      if (site === 'chatgpt') await expectTip('warning', 'first-warning');
       await clickShadow('.draft-warning .more-menu');
       await waitShadow('.menu-items:popover-open');
       await capture('warning-menu');
@@ -378,8 +437,28 @@ export async function chatMoments({ color, locale, output, found }) {
         if (site === 'claude') {
           await waitShadow('.working-rule-ask');
           await capture('working-rule');
+          await expectTip('working-rule', 'working-rule');
           await chat.keyboard.press('Escape');
         } else await delay(800);
+      }
+
+      if (site === 'gemini') {
+        // From the third chat visit, the first focused empty composer of a later day teaches Use from bleib once: a
+        // popover tip beside the key, in its own layer, that keeps the key and leaves when the key does (loop-1 P0-1).
+        // Moving the clock back is a new generation of the record, so no open tab merges its later times back in.
+        await owner.evaluate(async () => {
+          const { bleibTipsV1: tips } = await chrome.storage.local.get('bleibTipsV1');
+          for (const key of Object.keys(tips.lastShown)) tips.lastShown[key] -= 2 * 864e5;
+          await chrome.storage.local.set({ bleibTipsV1: { ...tips, generation: (tips.generation ?? 0) + 1 } });
+        });
+        await chat.reload();
+        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+        await editor.focus();
+        await waitShadow('.tip-popover:popover-open [data-tip="use-from-bleib"]');
+        await delay(600);
+        await capture('use-tip');
+        await editor.pressSequentially('P');
+        await waitShadow('.tip-popover:popover-open', true);
       }
 
       // Locked: the ask offers Unlock in place. A fresh page, since bleib fills a draft once.
@@ -388,8 +467,50 @@ export async function chatMoments({ color, locale, output, found }) {
       await command({ action: 'lock' });
       const shiftLocked = await typeAsk(say.query, 'aside.surface:not(.chat-tells) > .chat-card');
       await capture('locked', shiftLocked);
-      await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
-      await owner.keyboard.press('Enter');
+      // Unlock opens a small window with only the lock panel, centred on the chat and named for it, never a full tab.
+      // Unlocking closes it, brings the chat back and the same draft gets its ask again (loop-1 P1-6).
+      const opened = browser.context.waitForEvent('page');
+      await clickShadow('aside.surface:not(.chat-tells) > .chat-card .primary');
+      const sheet = await opened;
+      await sheet.waitForLoadState();
+      const key = `${color} ${locale} ${site} unlock-window`;
+      const problems = found[key] ??= [];
+      if (!sheet.url().endsWith('#unlock/' + site)) problems.push('the unlock window opened ' + sheet.url());
+      const windows = await owner.evaluate(async () => (await chrome.windows.getAll({ populate: true })).map(item =>
+        ({ type: item.type, focused: item.focused, left: item.left, top: item.top, width: item.width, height: item.height,
+          tabs: item.tabs.map(tab => ({ url: tab.url ?? tab.pendingUrl ?? '', active: tab.active, width: tab.width, height: tab.height })) })));
+      const small = windows.find(item => item.tabs.some(tab => tab.url.includes('#unlock/')));
+      const main = windows.find(item => item !== small);
+      if (!small || small.type !== 'popup' || small.tabs.length !== 1) problems.push('the unlock window is not its own small window: ' + JSON.stringify(windows));
+      else {
+        if (small.width > 420 || small.height > 360) problems.push(`the unlock window is ${small.width} × ${small.height}`);
+        const offset = [small.left + small.width / 2 - (main.left + main.width / 2), small.top + small.height / 2 - (main.top + main.height / 2)];
+        if (offset.some(value => Math.abs(value) > 1)) problems.push('the unlock window is not centred on the chat: ' + offset.join(', '));
+        await sheet.setViewportSize({ width: small.tabs[0].width, height: small.tabs[0].height });
+      }
+      const name = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' }[site];
+      const title = locale === 'de-DE' ? `Entsperren, um zu ${name} hinzuzufügen` : `Unlock to add to ${name}`;
+      await sheet.getByRole('heading', { name: title, exact: true }).waitFor();
+      if (await sheet.title() !== title) problems.push(`the unlock window is titled ${await sheet.title()}`);
+      await delay(350);
+      await sheet.screenshot({ path: join(output, `chat-${locale}-${color}-${site}-unlock-window.png`) });
+      captures++;
+      const fits = await sheet.evaluate(() => document.scrollingElement.scrollHeight <= innerHeight + 0.5 && document.scrollingElement.scrollWidth <= innerWidth + 0.5);
+      if (!fits) problems.push('the unlock window scrolls');
+      // A headed popup spends up to 60 px of its height on the title bar, so the panel must end well inside it.
+      const end = await sheet.evaluate(() => Math.max(...[...document.querySelectorAll('.lock-card > *')].map(node => node.getBoundingClientRect().bottom)));
+      if (small && end > small.height - 60 - 24) problems.push(`the unlock panel ends at ${Math.round(end)} px, too low for a ${small.height} px window`);
+      const footer = await sheet.evaluate(() => [...document.querySelectorAll('.lock-card .setup-actions > *')].map(node => Math.round(node.getBoundingClientRect().top)));
+      if (new Set(footer).size > 1) problems.push('the unlock footer wraps');
+      problems.push(...await sheet.evaluate(geometryIssues));
+      const closed = sheet.waitForEvent('close');
+      await sheet.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
+      await sheet.keyboard.press('Enter');
+      await closed;
+      await waitShadow('.chat-ask.chat-add');
+      const back = await owner.evaluate(async href => (await chrome.tabs.query({ active: true })).some(tab => tab.url?.startsWith(href)), new URL(sites[site]).origin);
+      if (!back) problems.push('the chat is not brought back after unlocking');
+      if (!problems.length) delete found[key];
       await owner.locator('.owner-nav').waitFor();
       await chat.close();
     }

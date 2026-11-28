@@ -779,7 +779,7 @@ async function unlockInChat(t) {
   const opened = context.waitForEvent('page');
   await unlock.click();
   const sheet = await opened;
-  assert.match(sheet.url(), /\/owner\.html#unlock$/u);
+  assert.match(sheet.url(), /\/owner\.html#unlock\/gemini$/u);
   await sheet.getByLabel(t.owner.pass, { exact: true }).first().fill(passphrase);
   const closed = sheet.waitForEvent('close');
   await sheet.getByRole('button', { name: t.owner.unlock, exact: true }).press('Enter');

@@ -61,7 +61,7 @@ export function leaveRoomForAsk(tells: HTMLElement, ask?: HTMLElement) {
   tells.toggleAttribute('data-ask-has-priority', Boolean(obstructed));
 }
 
-export function duration(node: HTMLElement, token: '--notification-time' | '--typeahead-time' | '--busy-delay') {
+export function duration(node: HTMLElement, token: '--notification-time' | '--notification-tip-time' | '--typeahead-time' | '--busy-delay') {
   const value = getComputedStyle(node).getPropertyValue(token).trim();
   return parseFloat(value) * (value.endsWith('ms') ? 1 : 1000);
 }

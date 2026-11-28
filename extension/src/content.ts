@@ -87,7 +87,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const tells = chatTells(label('bleib notifications', 'bleib-Mitteilungen'), signal, badge, card =>
     live.say([cardSentence(card), card.querySelector('.pill-remove') ? copy.keysUndo(keysLabel) : ''].filter(Boolean).join(' ')));
   tells.region.lang = language;
-  shadow.append(anchor.proxy, controls, outline, tells.region, live.node);
+  // Popover tips live in their own layer, never inside `controls`, whose children decide what rests at the composer.
+  const tipLayer = element('div', '', 'chat-tip-layer');
+  tipLayer.lang = language;
+  shadow.append(anchor.proxy, controls, outline, tells.region, tipLayer, live.node);
   document.documentElement.append(host);
   host.showPopover?.();
   if (!isMemorySettings(initialRoute)) void recordTipEvent('chat-visit').then(() => recordTipEvent(visitEvent(initialRoute.site)));
@@ -151,13 +154,18 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   picksMenu.trigger.title = copy.use;
   picksMenu.trigger.replaceChildren(mark());
   picksMenu.trigger.addEventListener('pointerdown', event => event.preventDefault());
+  // Opening the key's menu is what the Use from bleib tip teaches, so it retires the tip.
+  picksMenu.trigger.addEventListener('click', () => { void tipActionPerformed('manual-fill'); });
   picksMenu.root.classList.add('composer-status-anchor');
   let picksFor: string | undefined;
+  // The key settles once its picks are known, so a tip never points at a key that is about to be swapped.
+  let picksLoaded: string | undefined;
   async function loadPicks() {
     const at = href;
     const result = await request('composer-picks');
     if (at !== href || signal.aborted) return;
     picksFor = at;
+    picksLoaded = at;
     const picks = result.state === 'picks' ? (result as Reply & { picks?: Pick[] }).picks ?? [] : [];
     pickEntries.splice(0, pickEntries.length, ...(!picks.length ? [] : [
       { heading: copy.fromBleib },
@@ -230,15 +238,17 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const wanted = page.state === 'chat' && resting && !tour.blocking() && emptyDraft(page.editor) &&
       (editorFocused() || Boolean(shown?.contains(shadow.activeElement) || shown?.querySelector(':popover-open')));
     if (wanted && picksFor !== href && !pausedHere()) { picksFor = href; void loadPicks(); }
-    if (wanted === Boolean(shown) && (!wanted || shown === key)) return;
-    if (wanted) controls.replaceChildren(key);
-    else shown?.remove();
-    positionBanner();
-    if (wanted && key === use && !nudged) {
+    if (wanted !== Boolean(shown) || wanted && shown !== key) {
+      if (wanted) controls.replaceChildren(key);
+      else shown?.remove();
+      positionBanner();
+    }
+    const point = key === use ? use : key === picksMenu.root ? picksMenu.trigger : undefined;
+    if (wanted && point && picksLoaded === href && !nudged) {
       nudged = true;
       const site = destination(href)?.site;
       void chatTip(undefined, ['use-from-bleib', ...sites.map(importTip)], id =>
-        id === 'use-from-bleib' || id === importTip(site ?? 'chatgpt') ? { anchor: use, above: true } : undefined, {},
+        id === 'use-from-bleib' || id === importTip(site ?? 'chatgpt') ? { anchor: point, above: true, layer: tipLayer } : undefined, {},
         Object.fromEntries(sites.map(item => [importTip(item), async () => { await request('import-start'); }])));
     }
   }
@@ -268,7 +278,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       controls.replaceChildren(node);
       positionBanner();
       const replace = node.querySelector<HTMLElement>('.chat-ask .primary');
-      if (replace) chatTip('draft-warning', ['first-warning'], () => askTip(node, replace));
+      if (replace) {
+        askUsed(node, 'warning-used');
+        chatTip('draft-warning', ['first-warning'], () => askTip(node));
+      }
     }
   }, node => {
     if (node.parentElement === tells.region) tells.clear();
@@ -317,31 +330,42 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     return recorded.then(() => showTip(tipRules, 'chat', tipContents(language, actions), place, { ...onlyTips(...ids), ...parameters }));
   }
 
-  // An ask sits on the composer, so its tip is a TipKit popover anchored to the control it teaches, opening upward
-  // with its arrow at that control; it never covers the composer, the typed text or Send. Using the ask in any way
-  // (a pill's ×, Add, Escape) retires it, as TipKit's invalidate(reason: .actionPerformed). Inline, it stacks above the ask.
-  function askTip(ask: HTMLElement, target: HTMLElement): TipPresentation {
-    const used = () => { void tipActionPerformed('chat-ask-used'); };
-    ask.addEventListener('pointerdown', used, { once: true, capture: true });
-    ask.addEventListener('keydown', used, { once: true, capture: true });
-    return { anchor: target, above: true, compact: node => { if (ask.isConnected) { ask.before(node); positionBanner(); } } };
+  // An ask's tip is folded into the ask as its first section: one yellow card, so two yellow cards never stack and
+  // nothing covers the ask (loop-1 P2-1). The ask's own row stays next to the composer, where the caret is.
+  function askTip(ask: HTMLElement): TipPresentation {
+    return { mount: node => {
+      if (ask.parentElement !== controls) return;
+      node.classList.add('ask-tip');
+      ask.before(node);
+      positionBanner();
+    } };
   }
 
-  // A tell's tip opens below the whole tell with its arrow at the control it teaches, so it never covers anything in
-  // the tell the person may need next, such as Continue Tour; it holds the tell until the tip goes.
-  function tellTip(event: string | undefined, ids: string[], card: HTMLElement, anchor: HTMLElement | null | undefined,
-    parameters: Record<string, boolean> = {}, actions: Parameters<typeof tipContents>[1] = {}, inline: string[] = []) {
-    let release: (() => void) | undefined;
-    void chatTip(event, ids, id => {
-      const mount = (node: HTMLElement) => { if (card.isConnected) card.after(node); };
-      if (inline.includes(id)) return { mount, closed: () => release?.() };
-      return anchor ? { anchor: card, target: anchor, compact: mount, closed: () => release?.() } : undefined;
-    }, parameters, actions).then(node => {
-      if (!node?.isConnected || !card.isConnected) return;
-      release = tells.hold();
-      // A tip keeps its tell a little longer, never for good (journey B P1-2).
-      setTimeout(() => release?.(), 12_000);
-    });
+  // Using an ask in any way (a pill's ×, Add, Escape) retires that ask's own tip only, as TipKit's
+  // invalidate(reason: .actionPerformed); the other moments still teach when they first come (loop-1 P1-1). The
+  // listeners go on once per card, however often the tip engine asks for a presentation. A click, not the press
+  // before it, retires the tip, so the card never changes under the pointer and the first Add always lands (P2-5).
+  function askUsed(ask: HTMLElement, ...events: string[]) {
+    const done = new AbortController();
+    const used = () => {
+      done.abort();
+      for (const event of events) void tipActionPerformed(event);
+    };
+    for (const type of ['click', 'keydown']) ask.addEventListener(type, used, { capture: true, signal: done.signal });
+  }
+
+  // A tell's tip is folded into the tell as its last section, under what it explains (loop-1 P2-1). `teaches` is the
+  // control the tip is about; without it there is nothing to teach. The tip is read inside the tell's own time,
+  // which grows to the tip-bearing length counted from when the tell appeared (P2-2).
+  function tellTip(event: string | undefined, ids: string[], card: HTMLElement, teaches: HTMLElement | null | undefined,
+    parameters: Record<string, boolean> = {}, actions: Parameters<typeof tipContents>[1] = {}) {
+    if (!teaches) return;
+    void chatTip(event, ids, () => ({ mount: node => {
+      if (!card.isConnected) return;
+      node.classList.add('card-tip');
+      card.append(node);
+      tells.lengthen();
+    } }), parameters, actions);
   }
 
   // Once the message is sent, the Added tell and its undo no longer apply (journey B P1-2).
@@ -538,7 +562,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     controls.replaceChildren(ask.card);
     positionBanner();
     const save = ask.card.querySelector<HTMLElement>('.save-footer .primary');
-    if (save) chatTip('rule-offered', ['working-rule'], () => askTip(ask.card, save), {},
+    askUsed(ask.card, 'rule-ask-used');
+    if (save) chatTip('rule-offered', ['working-rule'], () => askTip(ask.card), {},
       { 'working-rules': async () => { await request('open-place', { place: 'working-rules' }); } });
   }
 
@@ -584,7 +609,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     // Protection rides on a save when the background says it is due (decision 12); the tip carries its action.
     const protect = async () => { await request('protect-wallet'); };
     if (id) tellTip('chat-saved', ['protect', 'first-saved'], saved, memoryButton, { protect: Boolean(result.suggestProtection) },
-      { protect }, ['protect']);
+      { protect });
     return saved;
   }
 
@@ -620,7 +645,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     awaitingDraft = true;
     controls.replaceChildren(offer);
     positionBanner();
-    chatTip('save-ask-shown', ['first-save-ask'], () => askTip(offer, save));
+    askUsed(offer, 'save-ask-used');
+    chatTip('save-ask-shown', ['first-save-ask'], () => askTip(offer));
   }
 
   const newChat = () => {
@@ -781,13 +807,16 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     awaitingDraft = true;
     dismissOffer = dismiss;
     shortcutAdd = addByKey;
-    controls.replaceChildren(offer.card);
-    positionBanner();
     const always = offer.card.querySelector<HTMLElement>('.share-always:not([hidden])');
+    // Typing on refreshes the ask in place; the tip folded into it stays while it still applies.
+    const kept = [...controls.querySelectorAll<HTMLElement>(':scope > .ask-tip')]
+      .filter(tip => tip.dataset.tip === 'first-card' || tip.dataset.tip === 'always-add' && always);
+    controls.replaceChildren(...kept, offer.card);
+    positionBanner();
     if (always) void recordTipEvent('always-add-offered');
-    const add = offer.card.querySelector<HTMLElement>('.share-confirm')!;
+    askUsed(offer.card, 'add-ask-used', ...always ? ['always-used'] : []);
     void chatTip('chat-ask-shown', ['always-add', 'first-card'], id =>
-      id === 'always-add' ? always ? askTip(offer.card, always) : undefined : askTip(offer.card, add), {},
+      id === 'always-add' && !always ? undefined : askTip(offer.card), {},
       { 'sharing-defaults': async () => { await request('open-place', { place: 'defaults' }); } });
     if (cycling || shortcutDraft?.editor === editor && shortcutDraft.text === original && shortcutDraft.at === at) {
       shortcutDraft = undefined;

@@ -6,7 +6,7 @@ Use macOS 27 Passwords unlock for a single gated surface and the Mac login windo
 
 ## Anatomy
 
-Use the reduced owner shell with no unlocked navigation. Use `--page` outside an inset window and `--cell` inside. Center the available lock panel horizontally and vertically, with at least 24 px vertical margin and 16 px horizontal at 360. Max `--proof-width` 448 px, 24 px padding, 16 px radius, 1 px edge. Top to bottom, 32 px lock glyph, 12 gap, “Your bleib” `--type-large-title` 26/32 700, 8 gap, “Unlock your bleib to see your memories.” 15/20 400, 16 gap then active method. A quieter named “Other ways to unlock” 32 px pull-down is below the active control at 8 px with only existing viable alternatives. Keep a single left alignment for the lock content and right-align the main footer button within its panel.
+Use the reduced owner shell with no unlocked navigation. Use `--page` outside an inset window and `--cell` inside. Center the available lock panel horizontally and vertically, with at least 24 px vertical margin and 16 px horizontal at 360. Max `--proof-width` 448 px, 24 px padding, 16 px radius, 1 px edge. Top to bottom, 32 px lock glyph, 12 gap, “bleib is locked” (“bleib ist gesperrt”, as Passwords' “Passwords Is Locked”) `--type-large-title` 26/32 700, 8 gap, “Unlock your bleib to see your memories.” 15/20 400, 16 gap then active method. A quieter named “Other ways to unlock” 32 px pull-down is below the active control at 8 px with only existing viable alternatives. Keep a single left alignment for the lock content and right-align the main footer button within its panel.
 
 | Active method | Controls and order |
 | --- | --- |
@@ -16,6 +16,8 @@ Use the reduced owner shell with no unlocked navigation. Use `--page` outside an
 | Native companion | Show one Unlock capsule and call the platform’s native verification. For lost storage, route into Setup → Restore with the explanatory sentence and no empty authentication panel. |
 
 ## Locking
+
+**Unlock from a chat** (loop-1 P1-6) never opens a full tab. The locked ask's Unlock opens a 400 × 340 popup window (`chrome.windows.create({ type: 'popup' })`, Chrome and Firefox) centred on the chat window, at `owner.html#unlock/<site>`: only the lock panel, edge to edge, titled “Unlock to add to ChatGPT” (“Entsperren, um zu ChatGPT hinzuzufügen”) with no body line, its footer on one line. A passkey user's request starts at once, as AutoFill asks for Touch ID at the field. On success the window closes, the chat tab comes back to the front with its ask already asking again for the same draft, and an open bleib window on its lock screen opens too.
 
 Lock is in four places, all one command (founder decision 14): the window toolbar's trailing Lock ([blueprint 01](01-owner-window.md)), the popup header's trailing Lock ([blueprint 09](09-toolbar-popup.md)), **Lock bleib** in the toolbar icon's own menu (`chrome.contextMenus`, `contexts: ['action']`, greyed out while locked), and the browser command Alt+Shift+L (⌥⇧L on a Mac), which works from any tab and which the person can change at the browser's shortcut page. Tooltips read “Lock bleib  {key}” with the key the browser reports. Any lock shows this screen at once in an open bleib window.
 
