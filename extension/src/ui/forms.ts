@@ -14,6 +14,38 @@ export function alert() {
   return message;
 }
 
+// A field's error, where it happened (blueprint 16): the warning glyph and one sentence under the control, tied to it
+// with aria-invalid and aria-describedby, and an optional named action trailing the sentence, as Retry or Copy Prompt.
+export function fieldError(control: HTMLElement) {
+  const root = element('div', '', 'field-error');
+  root.hidden = true;
+  const glyph = materialSymbol('warning');
+  glyph.classList.add('field-error-glyph');
+  const text = element('p', '');
+  text.id = `field-error-${crypto.randomUUID()}`;
+  text.setAttribute('role', 'alert');
+  root.append(glyph, text);
+  const described = (ids: string[]) => ids.length ? control.setAttribute('aria-describedby', ids.join(' ')) : control.removeAttribute('aria-describedby');
+  const others = () => (control.getAttribute('aria-describedby') ?? '').split(/\s+/u).filter(id => id && id !== text.id);
+  return {
+    root,
+    show(message: string, action?: HTMLElement) {
+      text.textContent = message;
+      root.replaceChildren(glyph, text, ...(action ? [action] : []));
+      root.hidden = false;
+      control.setAttribute('aria-invalid', 'true');
+      described([...others(), text.id]);
+    },
+    clear() {
+      if (root.hidden) return;
+      root.hidden = true;
+      text.textContent = '';
+      control.removeAttribute('aria-invalid');
+      described(others());
+    },
+  };
+}
+
 export function description(values: [string, string][]) {
   const list = element('dl');
   for (const [term, value] of values) {

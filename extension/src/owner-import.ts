@@ -15,7 +15,7 @@ import { providers, sites, type Site } from './providers';
 
 import { exportGuides } from './export-guide-data';
 import { showGuidedReview } from './guided-import-view';
-import { importFile as parseImportFile, importLimit } from './import-format';
+import { importLimit, parseImportFile } from '../../wallet/src/provider-reply';
 
 export function exportImportButton(view: OwnerView) {
   return button(view.copy.importExport, () => importDialog(view));
@@ -81,7 +81,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
             const footer = shell.querySelector('.sheet-actions');
             const cancel = footer?.firstElementChild;
             await showGuidedReview(view, finish, providers[parsed.site].name, parsed.facts.map(item => item.content), {
-              groups: parsed.facts.map(item => item.group),
+              groups: parsed.facts.map(item => item.group), unread: parsed.unread,
               primary: control => footer?.replaceChildren(...(cancel ? [cancel] : []), control),
               saved() {
                 finished();

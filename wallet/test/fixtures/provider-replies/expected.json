@@ -1,0 +1,123 @@
+{
+  "chatgpt-de-memory.txt": {
+    "language": "de",
+    "facts": [
+      ["memories", "Ich heiße Sam."],
+      ["memories", "Ich arbeite als Produktdesignerin in Berlin."],
+      ["memories", "Ich bevorzuge kurze, direkte Antworten."],
+      ["memories", "Ich esse vegetarisch."],
+      ["memories", "Ich reise am liebsten mit dem Zug."],
+      ["memories", "Ich trinke morgens grünen Tee."]
+    ],
+    "unread": ["Liest jeden Morgen www.zeitung.example"]
+  },
+  "chatgpt-en-envelope.txt": {
+    "language": "en",
+    "facts": [
+      ["about", "I am Sam."],
+      ["about", "I work as a product designer."],
+      ["preferences", "I prefer short answers."],
+      ["preferences", "I prefer metric units."],
+      ["memories", "I am vegetarian."],
+      ["memories", "I prefer aisle seats."],
+      ["memories", "I have a dog named Max."]
+    ],
+    "unread": []
+  },
+  "chatgpt-en-json-objects.txt": {
+    "language": "en",
+    "facts": [
+      ["memories", "I work as a product designer."],
+      ["memories", "I am vegetarian."],
+      ["memories", "I prefer aisle seats."],
+      ["preferences", "Answer length: short answers"]
+    ],
+    "unread": ["Visits <a href=\"https://example.com\">example.com</a> daily"]
+  },
+  "chatgpt-en-memory.txt": {
+    "language": "en",
+    "facts": [
+      ["about", "My name is Sam."],
+      ["about", "I am a product designer based in Berlin."],
+      ["about", "I work at a small design studio."],
+      ["preferences", "I prefer short, direct answers."],
+      ["preferences", "I like answers in British English."],
+      ["preferences", "I use metric units."],
+      ["memories", "I am vegetarian."],
+      ["memories", "I prefer aisle seats on flights."],
+      ["memories", "I have a dog named Max."]
+    ],
+    "unread": ["Reads https://news.example.com every morning"]
+  },
+  "claude-de-memory.txt": {
+    "language": "de",
+    "facts": [
+      ["memories", "Ich arbeite als Produktdesignerin in Berlin."],
+      ["memories", "Ich mag kurze Antworten ohne Floskeln."],
+      ["memories", "Ich esse vegetarisch."],
+      ["memories", "Ich reise gern mit dem Zug."],
+      ["memories", "Ich bevorzuge einen Gangplatz."],
+      ["about", "Ich wohne in Berlin."],
+      ["about", "Mein Hund heißt Max."]
+    ],
+    "unread": []
+  },
+  "claude-en-broken-json.txt": {
+    "language": "en",
+    "facts": [
+      ["about", "I work as a product designer."],
+      ["preferences", "I prefer short answers."],
+      ["memories", "I am vegetarian."],
+      ["memories", "I prefer aisle seats."]
+    ],
+    "unread": []
+  },
+  "claude-en-memory.txt": {
+    "language": "en",
+    "facts": [
+      ["memories", "I work as a product designer at a small studio in Berlin."],
+      ["memories", "I prefer concise answers without filler."],
+      ["memories", "I am vegetarian."],
+      ["memories", "I prefer aisle seats."],
+      ["memories", "I'm allergic to peanuts."],
+      ["about", "I live in Berlin."],
+      ["about", "I have a dog named Max."]
+    ],
+    "unread": []
+  },
+  "gemini-de-memory.txt": {
+    "language": "de",
+    "facts": [
+      ["memories", "Ich bin Produktdesignerin."],
+      ["memories", "Ich arbeite in einem kleinen Studio in Berlin."],
+      ["memories", "Ich reise am liebsten mit dem Zug."],
+      ["memories", "Ich bevorzuge einen Gangplatz."],
+      ["memories", "Ich esse vegetarisch."],
+      ["memories", "Ich trinke morgens grünen Tee."]
+    ],
+    "unread": []
+  },
+  "gemini-en-memory.txt": {
+    "language": "en",
+    "facts": [
+      ["memories", "I'm a product designer."],
+      ["memories", "I work at a small design studio in Berlin."],
+      ["memories", "I prefer aisle seats when I fly."],
+      ["memories", "I usually travel by train in Europe."],
+      ["memories", "I am vegetarian."],
+      ["memories", "I am allergic to peanuts."],
+      ["memories", "I drink green tea every morning."]
+    ],
+    "unread": []
+  },
+  "gemini-en-prose.txt": {
+    "language": "en",
+    "facts": [
+      ["memories", "I live in Berlin and work as a product designer."],
+      ["memories", "I prefer aisle seats when I fly."],
+      ["memories", "I'm vegetarian."],
+      ["memories", "My dog is called Max."]
+    ],
+    "unread": []
+  }
+}

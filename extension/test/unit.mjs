@@ -1188,12 +1188,20 @@ test('passkey challenge capacity and caller slots survive a fresh worker instanc
 });
 
 const ap = new Map();
-for (const name of ['import-format', 'onboarding-answers', 'export-download']) {
-  const { outputFiles } = await build({ entryPoints: [new URL(`../src/${name}.ts`, import.meta.url).pathname],
+for (const [name, path] of [['provider-reply', '../../wallet/src/provider-reply.ts'], ['onboarding-answers', '../src/onboarding-answers.ts'],
+  ['export-download', '../src/export-download.ts']]) {
+  const { outputFiles } = await build({ entryPoints: [new URL(path, import.meta.url).pathname],
     bundle: true, platform: 'node', format: 'esm', write: false });
   ap.set(name, await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`));
 }
-const { importReply, importFile, importPrompt, importLimit } = ap.get('import-format');
+// The pasted-answer parser lives once, in the wallet, so the hosted app reads answers the same way (loop 2 P0-1, P1-1).
+test('the extension reads pasted answers and files with the wallet parser only', async () => {
+  await assert.rejects(readFile(new URL('../src/import-format.ts', import.meta.url)));
+  for (const name of ['owner-import-tour', 'owner-import', 'import-tour-content', 'onboarding-answers', 'guided-import-view']) {
+    assert.match(await readFile(new URL(`../src/${name}.ts`, import.meta.url), 'utf8'), /from '\.\.\/\.\.\/wallet\/src\/provider-reply'/u, name);
+  }
+});
+const { parseProviderReply, parseImportFile, importPrompt, importLimit } = ap.get('provider-reply');
 for (const site of ['chatgpt', 'claude', 'gemini']) for (const language of ['en', 'de']) {
   test(`bleib import v1 on ${site} in ${language}`, () => {
     const de = language === 'de';
@@ -1205,29 +1213,44 @@ for (const site of ['chatgpt', 'claude', 'gemini']) for (const language of ['en'
     const fence = '\x60\x60\x60';
     const block = input => `${fence}json\n${input}\n${fence}`;
     const output = [{ content: preference, group: 'preferences' }, { content: memory, group: 'memories' }];
-    assert.deepEqual(importFile(json, site).facts, output);
-    assert.deepEqual(importReply('Here you go.\n' + block('{}') + '\n\n' + block(json) + '\nThanks!', site), output);
-    assert.deepEqual(importReply(`Here you go.\n- ${de ? 'Vorliebe' : 'preference'}: ${preference}\n${memory}\nDone.`, site), output);
-    assert.deepEqual(importReply('Here you go.\n--\n', site), []);
-    // A pasted answer may leave out the header; the tour already knows the AI. Files still need it.
+    const read = text => parseProviderReply(text, language);
+    assert.deepEqual(parseImportFile(json, site).facts, output);
+    assert.deepEqual(read('Here you go.\n' + block('{}') + '\n\n' + block(json) + '\nThanks!'), { facts: output, unread: [] });
+    assert.deepEqual(read(`Here you go.\n- ${de ? 'Vorliebe' : 'preference'}: ${preference}\n${memory}\nDone.`), { facts: output, unread: [] });
+    assert.deepEqual(read('Here you go.\n--\n'), { facts: [], unread: [] });
+    // A pasted answer may leave out the header, or carry extra keys; the tour already knows the AI. Files still need it.
     const short = JSON.stringify({ preferences: envelope.preferences, memories: envelope.memories });
-    assert.deepEqual(importReply(block(short), site), output);
-    assert.throws(() => importFile(short, site));
-    assert.throws(() => importReply(block(JSON.stringify({ memories: [memory], hidden: true })), site));
-    assert.throws(() => importReply(block(json.replace('bleib-import', 'some-import')), site));
-    assert.throws(() => importReply(block(JSON.stringify({ ...envelope, hidden: true })), site));
-    assert.throws(() => importReply(block(json.replace(memory, '<script>alert(1)</script>')), site));
-    assert.throws(() => importReply(block(json.replace(memory, 'x'.repeat(501))), site));
-    assert.throws(() => importReply('x'.repeat(importLimit + 1), site));
-    assert.throws(() => importReply((de ? 'Erinnerung' : 'memory') + ': <img src=x>', site));
-    assert.throws(() => importFile(json.replace('"version":1', '"version":2'), site));
-    assert.throws(() => importFile(JSON.stringify({ ...envelope, memories: Array(201).fill(memory) }), site));
+    assert.deepEqual(read(block(short)).facts, output);
+    assert.throws(() => parseImportFile(short, site));
+    assert.deepEqual(read(block(JSON.stringify({ memories: [memory], hidden: true }))).facts, [output[1]]);
+    assert.deepEqual(read(block(JSON.stringify({ ...envelope, hidden: true }))).facts, output);
+    // One unsafe or overlong item is handed back as unread; the rest of the answer still comes in.
+    assert.deepEqual(read(block(json.replace(memory, '<script>alert(1)</script>'))), { facts: [output[0]], unread: ['<script>alert(1)</script>'] });
+    assert.deepEqual(read(block(json.replace(memory, 'x'.repeat(501)))).unread, ['x'.repeat(501)]);
+    assert.deepEqual(read((de ? 'Erinnerung' : 'memory') + ': <img src=x>'), { facts: [], unread: ['<img src=x>'] });
+    assert.throws(() => read('x'.repeat(importLimit + 1)));
+    assert.throws(() => parseImportFile(json.replace('"version":1', '"version":2'), site));
+    assert.throws(() => parseImportFile(JSON.stringify({ ...envelope, memories: Array(201).fill(memory) }), site));
     const prompt = importPrompt(site, language);
     assert.ok(prompt.includes(`"source":"${site}"`));
     assert.ok(prompt.includes(`"language":"${language}"`));
     assert.match(prompt, de ? /Erfinde nichts/u : /Invent nothing/u);
   });
 }
+
+// The round-2 review's shapes, as the tour receives them: every line is either a row or counted as unread.
+test('the review answers come through whole, in English and German', () => {
+  const mixed = parseProviderReply('- I prefer aisle seats.\n- I eat no meat, I’m vegetarian.\n- You live in Berlin.\n- Works as a product designer.\n- I am allergic to peanuts.');
+  assert.deepEqual(mixed.facts.map(fact => fact.content), ['I prefer aisle seats.', 'I eat no meat, I’m vegetarian.', 'I live in Berlin.',
+    'I work as a product designer.', 'I am allergic to peanuts.']);
+  const german = parseProviderReply('- Ich esse vegetarisch.\n- Du arbeitest als Produktdesignerin.\n- Trinkt morgens grünen Tee', 'de');
+  assert.deepEqual(german.facts.map(fact => fact.content), ['Ich esse vegetarisch.', 'Ich arbeite als Produktdesignerin.', 'Ich trinke morgens grünen Tee.']);
+  const table = parseProviderReply('| Category | Memory |\n| --- | --- |\n| Travel | I prefer aisle seats. |');
+  assert.deepEqual(table.facts.map(fact => fact.content), ['I prefer aisle seats.']);
+  const partly = parseProviderReply('- I prefer aisle seats.\n- Sam\n- I read https://news.example.com every morning.\n- Works as a product designer.\n- Berlin');
+  assert.equal(partly.facts.length, 2);
+  assert.deepEqual(partly.unread, ['Sam', 'I read https://news.example.com every morning.', 'Berlin']);
+});
 
 test('onboarding loads five localized questions, maps options to facts and skips imported answers', () => {
   const { questions, questionPlan, choice, customChoice } = ap.get('onboarding-answers');
@@ -1278,8 +1301,9 @@ test('owner UI and background bundles stay within their byte budgets', async () 
   for (const browser of ['chrome', 'firefox']) {
     // The owner window grew by about 22 KB for the lessons and skills screens (readable export, suggestions, setup check,
     // What's New, skills); their YAML and zip readers stay in the worker. The bilingual everyday-fact corpus and the
-    // short labels it gives every pill add about 11 KB (review P1-2, P2-3).
-    for (const [file, maximum] of [['owner.js', 468 * 1024], ['background.js', 900 * 1024]]) {
+    // short labels it gives every pill add about 11 KB (review P1-2, P2-3). The wallet's answer parser, which reads every
+    // shape the AIs reply in, EN and DE, and the review’s unread lines and paste step add about 25 KB (loop 2 P0-1, P1-1).
+    for (const [file, maximum] of [['owner.js', 492 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }

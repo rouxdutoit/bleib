@@ -9,6 +9,9 @@ import { equivalentAnswer, exclusiveAnswer } from './guided-answers.js';
 import { templateSlot } from './picker.js';
 import type { JournalStore as Store } from './journal.js';
 
+// The pasted-answer parser is pure, so the hosted app can import it without the store; it is re-exported here with the rest of import.
+export * from './provider-reply.js';
+
 export type ProviderDetail = { content: string; source: 'memory' | 'chat'; observedAt?: number };
 export type ImportSummary = { id: string; found: number; kept: number; sensitive: number; merged: number };
 export type ImportUndo = { entries: Entry[]; previous: Entry[]; scoped?: { before: Entry; after: Entry }[]; expires: number };

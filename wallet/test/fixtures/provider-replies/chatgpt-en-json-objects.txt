@@ -1,0 +1,11 @@
+Here are your saved memories as JSON:
+
+```json
+[
+  {"category": "work", "memory": "Works as a product designer"},
+  {"category": "food", "memory": "Is vegetarian"},
+  {"category": "travel", "fact": "Prefers aisle seats"},
+  {"category": "preferences", "value": "short answers", "label": "Answer length"},
+  {"category": "misc", "memory": "Visits <a href=\"https://example.com\">example.com</a> daily"}
+]
+```

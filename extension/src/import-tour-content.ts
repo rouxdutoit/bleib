@@ -1,5 +1,5 @@
 import { exportGuides } from './export-guide-data';
-import { importPrompt } from './import-format';
+import { importPrompt } from '../../wallet/src/provider-reply';
 import { draft, emptyDraft, insertDraft } from './insert';
 import { memoryGuide, memoryState, memorySwitches } from './memory-guide';
 import { send } from './messages';

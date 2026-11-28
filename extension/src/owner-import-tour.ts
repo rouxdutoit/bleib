@@ -3,7 +3,7 @@ import { protectWallet } from './owner-protection';
 import type { VaultStatus } from './vault-onboarding';
 import { exclusiveAnswer } from '../../wallet/src/guided-answers';
 import { providerCopy } from './copy';
-import { importReply, importLimit } from './import-format';
+import { importPrompt, parseProviderReply } from '../../wallet/src/provider-reply';
 import { showGuidedReview } from './guided-import-view';
 import { importDialog } from './owner-import';
 import { ownerMessage } from './owner-transport';
@@ -14,7 +14,7 @@ import { begin, clearChecklist, imported, memoryOffers, pendingSite, readCheckli
 import { memorySettingsUrl } from './memory-guide';
 import { setupActions, setupStep } from './vault-onboarding';
 import { actions, button, element, link, quietButton } from './ui/elements';
-import { alert, field, input } from './ui/forms';
+import { alert, field, fieldError, input } from './ui/forms';
 import { confirmDiscard, requestDialogClose } from './ui/dialog';
 import { notification, ownerIcon, providerIcon, listRows, textPair } from './ui/layout';
 import { drawTick } from './ui/icons';
@@ -22,6 +22,19 @@ import { complete, completeButton } from './ui/button-state';
 
 
 const translate = (view: OwnerView) => (en: string, de: string) => view.language === 'de' ? de : en;
+// The paste keys as this keyboard labels them: ⌘V on a Mac, Ctrl+V elsewhere (Strg+V in German).
+const pasteKeys = (language: 'en' | 'de') => /Mac|iPhone|iPad/u.test(navigator.platform) ? '⌘V' : language === 'de' ? 'Strg+V' : 'Ctrl+V';
+// Answers already reviewed in this browser session, as digests, so coming back to a later AI never re-reads the last one.
+const reviewedKey = 'importReviewedV1';
+async function answerDigest(text: string) {
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text.trim())));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+const reviewedDigests = () => { try { return JSON.parse(sessionStorage.getItem(reviewedKey) ?? '[]') as string[]; } catch { return []; } };
+async function reviewedBefore(text: string) { return reviewedDigests().includes(await answerDigest(text)); }
+async function rememberReviewed(text: string) {
+  sessionStorage.setItem(reviewedKey, JSON.stringify([...reviewedDigests(), await answerDigest(text)].slice(-12)));
+}
 export const tourMessage = (action: string, values: Record<string, unknown> = {}) => ownerMessage({ action: 'tour-' + action, ...values });
 const importedKey = 'importedProvidersV1';
 const protectOfferedKey = 'importProtectOfferedV1';
@@ -178,10 +191,19 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
   const previouslyImported = localStorage.getItem(providerKey) !== null;
   const sheet = dialog(view, t(`From ${name}`, `Von ${name}`), shell => {
     const output = alert();
-    const reply = element('textarea');
-    reply.maxLength = importLimit;
+    // The paste box is there at once, borderless, with the paste keys (the hosted app's paste step); focus waits in it.
+    const reply = element('textarea', '', 'paste-field');
     reply.rows = 6;
-    const input = field(t('Paste the answer you copied', 'Füge die kopierte Antwort ein'), reply);
+    reply.spellcheck = false;
+    reply.autofocus = true;
+    reply.placeholder = t(`Paste ${name}’s answer here`, `Füge hier die Antwort von ${name} ein`);
+    reply.setAttribute('aria-label', t(`${name}’s answer`, `Antwort von ${name}`));
+    const keys = element('span', pasteKeys(view.language), 'paste-keys');
+    keys.id = `paste-keys-${crypto.randomUUID()}`;
+    reply.setAttribute('aria-describedby', keys.id);
+    const box = element('div', '', 'paste-box');
+    box.append(reply, keys);
+    const problem = fieldError(reply);
     const choices = element('div', '', 'stack import-review-scroll');
     let continueTour = false;
     let unsavedReview = false;
@@ -198,18 +220,42 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
         discard: t('Discard', 'Verwerfen'),
       }, () => shell.close());
     });
-    // A paste anywhere in the open sheet reviews the answer, with no permission needed.
+    // A paste, in the box or anywhere in the open sheet, reviews the answer at once, with no permission needed.
     shell.addEventListener('paste', event => {
       const text = event.clipboardData?.getData('text/plain');
-      if (!event.isTrusted || event.target === reply || choices.hasChildNodes() || !text?.trim()) return;
+      if (!event.isTrusted || choices.hasChildNodes() || !text?.trim()) return;
       event.preventDefault();
-      void review(text).catch(() => { output.textContent = t('bleib couldn’t read that answer. Copy the whole answer and try again.', 'bleib konnte die Antwort nicht lesen. Kopiere die ganze Antwort und versuch es noch einmal.'); });
+      reply.value = text;
+      void checkAnswer();
     });
     let pasteAllowed = FIREFOX;
+    // Do it for the person: where bleib may read the clipboard, the answer they copied is read when they come back from
+    // the AI. Only a new answer with something to keep is taken; anything else in the clipboard is left alone. Firefox
+    // asks for every read, so there the box and Paste Answer wait for the person.
+    const readCopied = async () => {
+      if (FIREFOX || !pasteAllowed || !shell.open || !document.hasFocus() || reply.value.trim() || choices.hasChildNodes()) return;
+      const text = await navigator.clipboard.readText().catch(() => '');
+      if (!text.trim() || !shell.open || reply.value.trim() || choices.hasChildNodes() || await reviewedBefore(text)) return;
+      try { if (!parseProviderReply(text, view.language).facts.length) return; } catch { return; }
+      reply.value = text;
+      await checkAnswer();
+    };
+    const returned = () => {
+      if (!shell.open || choices.hasChildNodes()) return;
+      reply.focus();
+      void readCopied();
+    };
+    addEventListener('focus', returned);
+    document.addEventListener('visibilitychange', returned);
+    shell.addEventListener('close', () => {
+      removeEventListener('focus', returned);
+      document.removeEventListener('visibilitychange', returned);
+    }, { once: true });
     if (!FIREFOX) void (async () => {
       try {
         pasteAllowed = (await navigator.permissions.query({ name: 'clipboard-read' as PermissionName })).state === 'granted';
       } catch { /* Chrome can request temporary permission from the Paste action. */ }
+      await readCopied();
     })();
     let primary: HTMLButtonElement;
     function changePrimary(control: HTMLButtonElement) {
@@ -217,14 +263,16 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       primary = control;
     }
     async function review(text: string) {
-      const facts = importReply(text, site);
+      const { facts, unread } = parseProviderReply(text, view.language);
       if (!facts.length) throw new Error('Empty reply');
+      await rememberReviewed(text);
       unsavedReview = true;
       reply.value = '';
-      input.hidden = manual.hidden = true;
+      problem.clear();
+      step.hidden = true;
       output.textContent = '';
       await showGuidedReview(view, choices, providers[site].name, facts.map(item => item.content), {
-        groups: facts.map(item => item.group), primary: changePrimary,
+        groups: facts.map(item => item.group), unread, primary: changePrimary,
         // One step saves and goes on to switching that AI's Memory off (journey A target: Save and Switch Off merged).
         saveLabel: t(`Save and Switch Off Memory in ${name}`, 'Speichern und Memory ausschalten'),
         skipped() {
@@ -274,12 +322,28 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
         },
       });
     }
-    const manual = quietButton(t('Paste Manually', 'Manuell einfügen'), () => { input.hidden = false; manual.hidden = true; reply.focus(); });
-    input.hidden = true;
-    const checkAnswer = async () => {
+    // Nothing bleib can read: say what to do, on the field, with the prompt one tap away (loop 2 P1-1).
+    const copyPrompt = button(t('Copy Prompt', 'Prompt kopieren'), async () => {
+      await navigator.clipboard.writeText(importPrompt(site, view.language));
+      copyPrompt.textContent = t('Copied', 'Kopiert');
+      setTimeout(() => { copyPrompt.textContent = t('Copy Prompt', 'Prompt kopieren'); }, 1500);
+    });
+    // One review at a time: a paste and bleib's own read of the clipboard can land together.
+    let checking: Promise<void> | undefined;
+    function checkAnswer() {
+      checking ??= reviewAnswer().finally(() => { checking = undefined; });
+      return checking;
+    }
+    async function reviewAnswer() {
       try { await review(reply.value); }
-      catch { output.textContent = t('bleib couldn’t read that answer. Copy the whole answer and try again.', 'bleib konnte die Antwort nicht lesen. Kopiere die ganze Antwort und versuch es noch einmal.'); }
-    };
+      catch (error) {
+        const tooLong = error instanceof Error && error.message === 'Import is too large';
+        problem.show(tooLong
+          ? t(`This answer is too long for bleib. Ask ${name} again with the bleib prompt.`, `Diese Antwort ist zu lang für bleib. Frag ${name} noch einmal mit dem bleib-Prompt.`)
+          : t(`This answer isn’t a list bleib can read. Ask ${name} again with the bleib prompt.`, `Diese Antwort ist keine Liste, die bleib lesen kann. Frag ${name} noch einmal mit dem bleib-Prompt.`), copyPrompt);
+        reply.focus();
+      }
+    }
     const check = button(t('Review Memories and Preferences', 'Erinnerungen und Vorlieben prüfen'), checkAnswer, true);
     reply.addEventListener('keydown', event => {
       if (event.isTrusted && !event.isComposing && (event.metaKey || event.ctrlKey) && event.key === 'Enter' && reply.value.trim()) {
@@ -287,8 +351,12 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
         void checkAnswer();
       }
     });
-    reply.addEventListener('input', () => { if (reply.value.trim() && primary !== check) changePrimary(check); });
-    primary = button(t('Paste Answer', 'Antwort einfügen'), async () => {
+    reply.addEventListener('input', () => {
+      problem.clear();
+      if (reply.value.trim() && primary !== check) changePrimary(check);
+      else if (!reply.value.trim() && primary === check) changePrimary(paste);
+    });
+    const paste = button(t('Paste Answer', 'Antwort einfügen'), async () => {
       const request = !pasteAllowed;
       try {
         if (request && !await chrome.permissions.request(clipboard)) throw new Error('Clipboard access declined');
@@ -299,16 +367,17 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
           text = await navigator.clipboard.readText();
         }
         finally { if (!readChecklist()) releaseClipboard(); }
-        if (shell.open && document.hasFocus()) await review(text);
+        if (!shell.open || !document.hasFocus()) return;
+        reply.value = text;
+        await checkAnswer();
       } catch {
         if (!shell.open) return;
-        output.textContent = t('Paste the copied answer into the field below.', 'Füge die kopierte Antwort in das Feld ein.');
-        input.hidden = false;
-        manual.hidden = true;
+        output.textContent = t(`Press ${pasteKeys(view.language)} to paste ${name}’s answer.`, `Drück ${pasteKeys(view.language)}, um die Antwort von ${name} einzufügen.`);
+        output.setAttribute('role', 'status');
         reply.focus();
       }
     }, true);
-    primary.autofocus = true;
+    primary = paste;
     const cancel = button(view.copy.cancel, () => requestDialogClose(shell));
     cancel.classList.add('plain');
     shell.addEventListener('close', () => {
@@ -317,7 +386,9 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       if (!continueTour) void tourMessage('clear');
       leave();
     }, { once: true });
-    return { body: [output, input, manual, choices], primary, cancel,
+    const step = element('div', '', 'paste-step');
+    step.append(box, problem.root);
+    return { body: [output, step, choices], primary, cancel,
       subtitle: t('Keep what’s right.', 'Behalte, was stimmt.') };
   });
   sheet.classList.add('import-review-sheet');

@@ -136,6 +136,9 @@
   --removable-inset: calc(var(--target-accessory) + var(--space-1));
   --field-inset: var(--space-3);
   --field-block-inset: var(--space-1);
+  /* The import's paste box: six 20 px lines of --type-instructions and an 8 px inset per edge (blueprint 08). */
+  --paste-field-line: 1.25rem;
+  --paste-field-height: calc(6 * var(--paste-field-line) + 2 * var(--space-2));
   --symbol-size: 1em;
   --disclosure-open-angle: 135deg;
   --disclosure-angle: 45deg;
@@ -1841,6 +1844,48 @@ progress { max-inline-size: 100%; accent-color: var(--btn); }
 .owner .import-review-extra > .secondary { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); overflow-wrap: anywhere; }
 .import-review-extra > .checkbox { margin-block-start: var(--space-1); }
 [aria-invalid="true"] { outline: var(--rule) solid var(--danger); }
+/* The import's paste step: a borderless well with the paste keys in its corner until something is pasted. */
+.paste-step { display: grid; }
+.paste-box { position: relative; display: grid; }
+textarea.paste-field {
+  min-block-size: var(--paste-field-height); padding: var(--space-2); border: 0; border-radius: var(--radius-control);
+  background: var(--fill); resize: none; font: var(--type-instructions); letter-spacing: var(--track-instructions);
+}
+textarea.paste-field::placeholder { color: var(--label-2); }
+.paste-keys {
+  position: absolute; inset-inline-end: var(--space-2); inset-block-end: var(--space-2); pointer-events: none;
+  color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote);
+}
+textarea.paste-field:not(:placeholder-shown) + .paste-keys { visibility: hidden; }
+/* A field's error sits 8 px under it: the warning glyph, one sentence, and its action trailing. */
+.field-error {
+  display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--control-height); margin-block-start: var(--space-2);
+  font: var(--type-body); letter-spacing: var(--track-body);
+}
+.field-error-glyph { flex: none; inline-size: var(--symbol-size); block-size: var(--symbol-size); color: var(--danger); }
+.owner .field-error > p { flex: 1; min-inline-size: 0; margin: 0; color: var(--label); font: var(--type-body); letter-spacing: var(--track-body); }
+.field-error > button { flex: none; }
+/* The review's unread lines: a count with Show Lines, then each line as an unticked row whose text can be fixed in place. */
+.import-review-tally { display: grid; }
+.owner .import-review-tally > p.secondary { margin: 0; }
+.import-unread-notice { display: flex; align-items: center; gap: var(--action-gap); min-block-size: var(--control-height); }
+.owner .import-unread-notice > p { flex: 1; min-inline-size: 0; margin: 0; }
+/* Show Lines stays inside the scrolling body, so it never adds a sideways scroll. */
+.owner .import-unread-notice > .quiet-action { margin-inline: 0; }
+.owner .import-unread-copy { display: flex; align-items: center; gap: var(--action-gap); min-block-size: var(--row-height-single); }
+/* Only the checkbox is the label here, a 24 px target centred on the 16 px box, so the box and the line's text sit where a
+   found row's do; the line's text, not the label, takes the row's width. */
+.import-review-row > .import-unread-copy > .checkbox {
+  flex: none; justify-content: center; min-inline-size: var(--target-accessory);
+  margin-inline: calc((var(--checkbox-glyph) - var(--target-accessory)) / 2);
+}
+/* The line's text is a 24 px target: one 16 px line with 4 px above and below. */
+textarea.import-unread-text {
+  flex: 1; min-inline-size: 0; min-block-size: var(--target-accessory); inline-size: auto; margin: 0; border: 0; border-radius: var(--rule);
+  padding: calc((var(--target-accessory) - var(--space-4)) / 2) 0;
+  background: transparent; color: var(--label); resize: none; field-sizing: content; overflow-wrap: anywhere;
+  font: var(--type-subhead); letter-spacing: var(--track-subhead);
+}
 .gallery-title { grid-column: 1 / -1; }
 /* A list column specimen at Your bleib's list width, on the list's own surface. */
 .gallery-column { inline-size: min(100%, var(--memory-list-width)); background: var(--cell); border-radius: var(--radius-group); overflow: hidden; }
