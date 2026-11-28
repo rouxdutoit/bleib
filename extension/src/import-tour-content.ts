@@ -80,16 +80,21 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     mark(active.length === 1 ? active[0] : undefined);
     if (previousState === state) return;
     previousState = state;
-    const done = button(t('Continue', 'Weiter'), async () => {
-      await sendTour('continue', { off: memoryState(site) === 'off' });
-    }, true);
-    if (state === 'off') {
+    const off = state === 'off';
+    const advance = async () => { await sendTour('continue', { off: memoryState(site) === 'off' }); };
+    // Continue is the primary only once Memory is off; until then the person can leave with Not Now (journey A P1-6).
+    const done = button(off ? t('Continue', 'Weiter') : t('Not Now', 'Nicht jetzt'), advance, off);
+    if (!off) done.classList.add('plain');
+    if (off) {
       const name = providers[site].name;
       const notice = element('p', '', 'setup-success done');
       notice.setAttribute('role', 'status');
-      // Decision 4: the founder's line, split as the headline and the ticked line.
+      // Decision 4: the founder's line, split as the headline and the ticked line. Switching Memory off stops new
+      // memories; what the AI already saved stays there, so the headline says only that (journey A P1-7).
       notice.append(drawTick(), element('span', t('Your bleib does, so do you.', 'Dein bleib behält sie – und du auch.')));
-      card(t(`${name} doesn’t keep your memories anymore.`, `${name} behält deine Erinnerungen nicht mehr.`), notice, actions(done));
+      card(t(`${name} won’t keep new memories.`, `${name} behält keine neuen Erinnerungen mehr.`), notice, actions(done));
+      // bleib sees the switch flip, so it carries on by itself after a moment, as Setup Assistant does.
+      setTimeout(() => { if (!signal.aborted && memoryState(site) === 'off' && done.isConnected) void advance(); }, 2000);
     } else show(memoryGuide(site, state, true, current?.language, undefined, actions(done), true));
 
   }

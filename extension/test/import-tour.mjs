@@ -400,7 +400,8 @@ async function provider(page, locale, site, first) {
   await memory.click();
   await ai.locator('.tour-card').getByRole('status').filter({ hasText: t('Your bleib does, so do you.', 'Dein bleib behält sie – und du auch.') }).waitFor();
   await capture(ai, locale, 'ap-off-' + site, 'aside > .chat-card', 'providers');
-  await byName(ai, t('Continue', 'Weiter')).click();
+  // bleib carries on by itself two seconds after Memory goes off; Continue only gets there first.
+  await byName(ai, t('Continue', 'Weiter')).click({ timeout: 1500 }).catch(() => {});
   if (first) {
     // The example draft shows bleib's ask at once instead of the coach line and its button.
     await byName(ai, t('Add', 'Hinzufügen')).waitFor();
@@ -643,7 +644,7 @@ async function firefoxTour() {
     await toggle.click();
     await ai.locator('.tour-card').getByRole('status').filter({ hasText: 'Your bleib does, so do you.' }).waitFor();
     await audit();
-    await byName(ai, 'Continue').click();
+    await byName(ai, 'Continue').click({ timeout: 1500 }).catch(() => {});
     if (index === 0) {
       await byName(ai, 'Add').click();
       await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();

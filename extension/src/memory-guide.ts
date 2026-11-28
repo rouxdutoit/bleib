@@ -16,8 +16,8 @@ const settings = {
   claude: { path: '/settings/personalization', steps: [
     ['Open Your Claude in Settings. In the older layout, look for Memory or Capabilities.',
       'Öffne „Dein Claude“ in den Einstellungen. In der älteren Ansicht findest du die Option unter „Memory“ oder „Funktionen“.'],
-    ['Switch off memory from chats. If Claude asks, choose Pause memory to keep your existing memories.',
-      'Schalte Erinnerungen aus Chats aus. Wenn Claude nachfragt, wähle „Memory pausieren“, damit deine bisherigen Erinnerungen erhalten bleiben.'],
+    ['Switch off memory from chats. If Claude asks, choose Pause memory; your bleib already has what you brought over.',
+      'Schalte Erinnerungen aus Chats aus. Wenn Claude nachfragt, wähle „Memory pausieren“. Was du mitgenommen hast, ist schon in deinem bleib.'],
   ] },
   // Google documents Settings > Personal Intelligence > Memory on the web.
   // https://support.google.com/gemini/answer/16598469?co=GENIE.Platform%3DDesktop&hl=en

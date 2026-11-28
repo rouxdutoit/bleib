@@ -153,7 +153,7 @@ async function a2(session) {
   const memory = ai.getByRole('switch').last();
   await memory.waitFor();
   await memory.click();
-  await byName(ai, 'Continue').click();
+  await byName(ai, 'Continue').click({ timeout: 1500 }).catch(() => {});
   await byName(ai, 'Add').click();
   await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
   // P0-2: Undo on the staged Add keeps the tour's next step.
