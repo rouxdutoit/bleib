@@ -932,13 +932,14 @@ const importLabels = {
 const exportFixtures = {
   chatgpt: { name: 'memories.json', buffer: Buffer.from(JSON.stringify({ memories: ['I like tea.', 'I have asthma.'] })) },
   claude: { name: 'conversations.json', buffer: Buffer.from(JSON.stringify([{ chat_messages: [
-    { sender: 'assistant', text: 'I prefer winter camping.' }, { sender: 'human', content: [{ type: 'text', text: 'I prefer soft lighting.' }] },
+    { sender: 'assistant', text: 'I prefer winter camping.' }, { sender: 'human', content: [{ type: 'text', text: 'My partner is a nurse.' }] },
   ] }])) },
   gemini: { name: 'MyActivity.html', buffer: Buffer.from(`<div class="outer-cell"><div class="header-cell"><p class="mdl-typography--title">Gemini Apps<br></p></div>
-    <div class="content-cell">Prompted&nbsp;I prefer hiking boots.<br>Jun 1<br>I prefer winter camping.
+    <div class="content-cell">Prompted&nbsp;My doctor is in Berlin.<br>Jun 1<br>I prefer winter camping.
     <img src="https://takeout.google.com/untrusted"><script>window.untrustedExecuted = true</script></div></div>`) },
 };
-const expectExport = { chatgpt: 'I like tea.', claude: 'I prefer soft lighting.', gemini: 'I prefer hiking boots.' };
+// Private kinds wait for review; everyday preferences are kept at once (journey B P0-4).
+const expectExport = { chatgpt: 'I like tea.', claude: 'My partner is a nurse.', gemini: 'My doctor is in Berlin.' };
 const exportUrls = {
   chatgpt: 'https://chatgpt.com/#settings/DataControls', claude: 'https://claude.ai/settings/privacy', gemini: 'https://takeout.google.com/',
 };
