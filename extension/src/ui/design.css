@@ -1173,6 +1173,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .cell-copy strong { font: var(--type-callout); letter-spacing: var(--track-callout);  font-weight: var(--weight-semibold); }
 .owner button.owner-cell .cell-copy strong { font-weight: var(--weight-medium); }
 .owner .cell-copy .secondary { font-weight: var(--weight-regular); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+/* A label and its value (Where, When, Why): the label never folds; the value trails, and a long value wraps beside
+   it, leading-aligned (System Settings' About rows). */
+.owner .text-rows .owner-cell > .cell-copy:not(:has(.secondary)):has(+ span.secondary) { flex: none; white-space: nowrap; }
+.owner .text-rows .owner-cell > .cell-copy:not(:has(.secondary)) + span.secondary {
+  flex: 0 1 auto; min-inline-size: 0; margin-inline-start: auto; text-align: start; overflow-wrap: anywhere;
+}
 .owner .tool-row { min-block-size: var(--row-height-single); }
 .owner .tool-row h3 { flex: 1; font: var(--type-callout); letter-spacing: var(--track-callout); }
 
@@ -1218,7 +1224,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .review-split[data-empty] > .split-detail { display: none; }
 .activity-switchers { display: flex; align-items: center; flex-wrap: wrap; gap: var(--action-gap); }
 .activity-switchers .search-field { inline-size: min(100%, var(--memory-list-width)); }
-.activity-inspector .receipt-card .group-rows .secondary { min-inline-size: 0; text-align: end; }
 .activity-inspector .receipt-card { gap: var(--section-gap); }
 .activity-inspector .receipt-disclosure summary { min-block-size: var(--target-accessory); }
 .filter-pills { display: flex; flex-wrap: wrap; gap: var(--space-1); min-inline-size: 0; padding: 0; margin: 0; border: 0; }
@@ -1255,6 +1260,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .owner .receipt-disclosure summary, .owner .history-disclosure summary {
   color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote);
 }
+/* The Mac disclosure (Finder's Get Info): a chevron that turns down as the section opens, never the HTML triangle. */
+.owner .receipt-disclosure > summary { display: flex; align-items: center; gap: var(--space-2); list-style: none; }
+.owner .receipt-disclosure > summary::-webkit-details-marker { display: none; }
+.owner .receipt-disclosure > summary .chevron { margin: 0; border-color: var(--muted); }
+.owner .receipt-disclosure:dir(rtl) > summary .chevron { transform: rotate(calc(var(--disclosure-angle) + var(--full-turn) / 2)); }
+.owner .receipt-disclosure[open] > summary .chevron { transform: rotate(var(--disclosure-open-angle)); }
 .owner .receipt-disclosure code { overflow-wrap: anywhere; }
 .owner .history-disclosure { gap: var(--focus-width); padding-block: 0; }
 

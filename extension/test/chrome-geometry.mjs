@@ -13,10 +13,13 @@ import { geometryIssues } from './geometry.mjs';
 import { selectedGlyphIssues, sidebarIssues } from './owner-design-check.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { chatMoments } from './chrome-chat-moments.mjs';
+import { skipFirstImport } from './first-import.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/geometry'));
 const reportOnly = process.argv.includes('--report');
+// --only=window runs just the owner window's locale checks (the Activity receipt and Setup Check), EN and DE.
+const only = process.argv.find(value => value.startsWith('--only='))?.slice(7);
 const providerHosts = { 'chatgpt.com': 'chatgpt' };
 const marker = '<a data-testid="accounts-profile-button" data-account-id="account-a1" data-workspace-id="workspace-a1" href="/w/workspace-a1/account-a1">Profile</a>';
 const found = {};
@@ -268,6 +271,171 @@ async function sheets(page, color) {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.keyboard.press('Escape');
   await editor.waitFor({ state: 'detached' });
+}
+
+// The Activity receipt of a real three-detail add with a long purpose (loop 2 P1-3, P2-12): each label stays on one
+// line, a value trails or wraps onto its own line leading-aligned, Why names the task, the list row says what went,
+// Not shared lines up with what was sent, and Exact text and Receipt code open with the Mac disclosure chevron.
+async function activityReceipt(page, chat, cdp, say, color, base) {
+  const key = `${color} ${say.locale} activity-receipt`;
+  const inShadow = async (declaration, args = []) => {
+    const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+    const roots = [];
+    const walk = node => { for (const shadow of node.shadowRoots ?? []) roots.push(shadow); for (const child of node.children ?? []) walk(child); };
+    walk(root);
+    for (const shadow of roots) {
+      const { object } = await cdp.send('DOM.resolveNode', { nodeId: shadow.nodeId });
+      const { result } = await cdp.send('Runtime.callFunctionOn', { functionDeclaration: declaration, objectId: object.objectId,
+        arguments: [{ objectId: object.objectId }, ...args.map(value => ({ value }))], returnByValue: true });
+      if (result.value !== undefined && result.value !== null) return result.value;
+    }
+  };
+  await chat.getByRole('textbox', { name: 'Message' }).focus();
+  // Each character as its own key, as a German keyboard sends ä.
+  for (const letter of say.trip) {
+    if (/^[\x20-\x7e]$/u.test(letter)) await chat.keyboard.press(letter);
+    else for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: letter, ...(type === 'keyDown' && { text: letter, unmodifiedText: letter }) });
+  }
+  let add;
+  for (let i = 0; i < 200 && !add; i++) {
+    add = await inShadow('function (root) { const box = root.querySelector(".chat-add .share-confirm")?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }');
+    if (!add) await delay(50);
+  }
+  if (!add) throw new Error('no ask for the trip in ' + key);
+  await chat.mouse.click(add[0], add[1]);
+  await chat.getByRole('textbox', { name: 'Message' }).filter({ hasText: say.tripLine }).waitFor();
+  await chat.locator('#provider-send').click();
+  for (let i = 0; i < 200; i++) {
+    const items = await page.evaluate(() => chrome.runtime.sendMessage({ action: 'owner', command: { action: 'receipts', offset: 0 } }));
+    if (items.value?.items?.[0]?.insertion === 'sent') break;
+    await delay(50);
+  }
+  await page.goto(base + '/owner.html#receipts');
+  const card = page.locator('.activity-inspector .receipt-card');
+  await card.waitFor();
+  await measure(page, `activity-receipt-${say.locale}`, color);
+  const shape = await page.evaluate(() => {
+    const card = document.querySelector('.activity-inspector .receipt-card');
+    const lines = node => { const range = document.createRange(); range.selectNodeContents(node); return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size; };
+    const rows = [...card.querySelectorAll('.text-rows .owner-cell')].map(cell => {
+      const [label, value] = [cell.querySelector(':scope > .cell-copy'), cell.querySelector(':scope > .secondary')];
+      const [l, v, c] = [label.getBoundingClientRect(), value.getBoundingClientRect(), cell.getBoundingClientRect()];
+      const inset = parseFloat(getComputedStyle(cell).paddingInlineEnd);
+      return { label: label.textContent, value: value.textContent, labelLines: lines(label),
+        placed: Math.abs(c.right - inset - v.right) <= 0.5 && v.left > l.right && getComputedStyle(value).textAlign === 'start' };
+    });
+    const pills = [...card.querySelectorAll('.shared-values')].map(list => Math.round(list.firstElementChild?.getBoundingClientRect().left ?? -1));
+    const summaries = [...card.querySelectorAll('details > summary')].map(summary => ({ chevron: Boolean(summary.querySelector('.chevron')),
+      marker: getComputedStyle(summary).display === 'list-item' }));
+    return { rows, pills, summaries, subtitle: document.querySelector('.split-list .memory-choice[aria-pressed="true"] .secondary, .split-list .memory-choice .secondary')?.textContent };
+  });
+  const issues = [];
+  for (const row of shape.rows) {
+    if (row.labelLines !== 1) issues.push(`the ${row.label} label folds over ${row.labelLines} lines`);
+    if (!row.placed) issues.push(`the ${row.label} value does not trail beside its label`);
+  }
+  const why = shape.rows.find(row => row.label === say.why)?.value;
+  if (why !== say.task) issues.push(`Why reads ${JSON.stringify(why)}, not the task`);
+  if (shape.subtitle !== say.subtitle) issues.push(`the list row reads ${JSON.stringify(shape.subtitle)}`);
+  if (shape.pills.length !== 2 || shape.pills[0] !== shape.pills[1]) issues.push(`Not shared and the sent pills start at ${shape.pills.join(' and ')}`);
+  if (shape.summaries.length !== 2 || shape.summaries.some(item => !item.chevron || item.marker)) issues.push('a disclosure is not the Mac chevron: ' + JSON.stringify(shape.summaries));
+  // A value too long for one line (a tool's destination) wraps beside its label, leading-aligned, and the label still
+  // doesn't fold: the review's "W / h / y".
+  const long = await page.evaluate(() => {
+    const value = document.querySelector('.activity-inspector .receipt-card .text-rows .owner-cell > .secondary');
+    const label = value.previousElementSibling;
+    const before = value.textContent;
+    value.textContent = 'claude-code · claude-opus · api.anthropic.example · observed from the tool that asked for this detail, ' +
+      'on this device, while you worked in the project folder';
+    const [l, v] = [label.getBoundingClientRect(), value.getBoundingClientRect()];
+    const result = { label: l.height, value: v.height, beside: v.left > l.right, start: getComputedStyle(value).textAlign === 'start' };
+    value.textContent = before;
+    return result;
+  });
+  if (long.value < 2 * long.label || long.label > 20 || !long.beside || !long.start) issues.push('a long value does not wrap beside its label, leading-aligned: ' + JSON.stringify(long));
+  await page.locator('.receipt-disclosure summary').first().click();
+  await measure(page, `activity-receipt-open-${say.locale}`, color);
+  const turns = await page.evaluate(() => {
+    const [open, closed] = ['[open]', ':not([open])'].map(state => document.querySelector(`.receipt-disclosure${state} > summary .chevron`));
+    return Boolean(open && closed) && getComputedStyle(open).transform !== getComputedStyle(closed).transform;
+  });
+  if (!turns) issues.push('the open disclosure chevron does not turn');
+  await page.setViewportSize({ width: 360, height: 800 });
+  await measure(page, `activity-receipt-360-${say.locale}`, color);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  if (issues.length) (found[key] ??= []).push(...issues);
+}
+
+const windowWords = {
+  'en-US': { locale: 'en-US', more: 'Other Options', passphrase: 'Use a Passphrase Instead', create: 'Create Your bleib',
+    trip: 'Plan a long weekend in Lisbon in March', tripLine: 'About me: I prefer aisle seats. I am vegetarian. I prefer travelling by train.',
+    why: 'Why', task: 'Trip planning', subtitle: 'Trip planning · Aisle seat, Vegetarian, Train', edit: 'Edit', rule: 'Use British spelling.',
+    checks: { 'recovery-kit': ['Recovery kit', 'Not saved yet'], 'backup-recent': ['Backup', 'No backup yet'], 'ai:chatgpt': ['ChatGPT', 'Allowed'] },
+    memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food'],
+      ['I prefer travelling by train.', 'preferences', 'travel'], ['I work as an editor.', 'work'], ['I have asthma.', 'health']] },
+  'de-DE': { locale: 'de-DE', more: 'Weitere Optionen', passphrase: 'Passphrase verwenden', create: 'Dein bleib erstellen',
+    trip: 'Plane ein langes Wochenende in Lissabon im März', tripLine: 'Über mich: Ich bevorzuge einen Gangplatz. Ich esse vegetarisch. Ich reise am liebsten mit dem Zug.',
+    why: 'Warum', task: 'Reiseplanung', subtitle: 'Reiseplanung · Gangplatz, Vegetarisch, Zug', edit: 'Bearbeiten', rule: 'Schreib in britischem Englisch.',
+    checks: { 'recovery-kit': ['Wiederherstellungspaket', 'Noch nicht gesichert'], 'backup-recent': ['Sicherung', 'Noch keine Sicherung'], 'ai:chatgpt': ['ChatGPT', 'Erlaubt'] },
+    memories: [['Ich bevorzuge einen Gangplatz.', 'preferences', 'travel'], ['Ich esse vegetarisch.', 'preferences', 'food'],
+      ['Ich reise am liebsten mit dem Zug.', 'preferences', 'travel'], ['Ich arbeite als Redakteurin.', 'work'], ['Ich habe Asthma.', 'health']] },
+};
+
+async function windowLocale(color, locale) {
+  const say = windowWords[locale];
+    const path = await mkdtemp(join(tmpdir(), 'bleib-geometry-'));
+  const browser = await brandedChrome(locale, color, true);
+  try {
+    await cp(resolve(dir, 'dist/chrome'), path, { recursive: true });
+    const manifestPath = join(path, 'manifest.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+    await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions] }));
+    await browser.context.route(/^https?:\/\//u, route => {
+      const url = new URL(route.request().url());
+      if (!providerHosts[url.host]) return route.abort();
+      return route.fulfill({ contentType: 'text/html', body: fixture(new URL(fixturePaths.chatgpt.chat, url.origin)).replace('</main>', marker + '</main>') });
+    });
+    await browser.context.addInitScript(() => {
+      window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('Backups', { create: true });
+    });
+    const id = await browser.install(path);
+    const base = `chrome-extension://${id}`;
+    let page;
+    for (let i = 0; i < 200 && !page; i++) {
+      page = browser.context.pages().find(item => item.url() === base + '/owner.html');
+      if (!page) await delay(30);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole('button', { name: say.more, exact: true }).click();
+    await page.getByRole('menuitem', { name: say.passphrase }).click();
+    await page.getByLabel('Passphrase', { exact: true }).first().fill('geometry fixture passphrase');
+    await page.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill('geometry fixture passphrase');
+    await page.getByRole('button', { name: say.create, exact: true }).click();
+    await skipFirstImport(page);
+    for (const [body, kind, category] of say.memories) await owner({ action: 'new-memory', body, kind, category, sensitive: kind === 'health' }, page);
+    await owner({ action: 'working-rule-save', text: say.rule, fields: { target: 'all' } }, page);
+    await page.evaluate(async () => {
+      await chrome.storage.local.set({ providerTextConsentV1: true });
+      await chrome.runtime.sendMessage({ action: 'consent-status' });
+    });
+    const chat = await browser.context.newPage();
+    await chat.setViewportSize({ width: 1280, height: 800 });
+    await chat.goto('https://chatgpt.com/');
+    await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+    await activityReceipt(page, chat, await browser.context.newCDPSession(chat), say, color, base);
+    await chat.close();
+    // Setup Check names each item and puts its state underneath (loop 2 P2-9).
+    await page.goto(base + '/owner.html#settings/setupCheck');
+    await page.locator('[data-check-id]').first().waitFor();
+    for (const [check, lines] of Object.entries(say.checks)) {
+      const read = (await page.locator(`[data-check-id="${check}"] .cell-copy`).innerText()).split('\n');
+      if (JSON.stringify(read) !== JSON.stringify(lines)) (found[`${color} ${locale} setup-check`] ??= []).push(`${check} reads ${read.join(' · ')}`);
+    }
+    await measure(page, `setup-check-${locale}`, color);
+  } finally {
+    await browser.close();
+    await rm(path, { recursive: true, force: true });
+  }
 }
 
 async function owner(command, page) {
@@ -680,9 +848,10 @@ async function run(color) {
 
 if (!process.env.BLEIB_SKIP_BUILD) execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
 await mkdir(output, { recursive: true });
-for (const color of ['light', 'dark']) await run(color);
+if (!only) for (const color of ['light', 'dark']) await run(color);
+for (const color of ['light', 'dark']) for (const locale of ['en-US', 'de-DE']) await windowLocale(color, locale);
 // Every in-page moment on the three provider fixtures, light and dark, English and German.
-for (const color of ['light', 'dark']) for (const locale of ['en-US', 'de-DE']) surfaces += await chatMoments({ color, locale, output, found });
+if (!only) for (const color of ['light', 'dark']) for (const locale of ['en-US', 'de-DE']) surfaces += await chatMoments({ color, locale, output, found });
 await writeFile(join(output, 'geometry.json'), JSON.stringify(found, null, 2) + '\n');
 const count = Object.values(found).flat().length;
 console.log(JSON.stringify({ geometrySurfaces: surfaces, geometryIssues: count }));
