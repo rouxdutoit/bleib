@@ -771,6 +771,9 @@ html:has(> body.popup) { overflow: hidden; }
 .surface > .ask-tip { contain: inline-size; border-end-start-radius: 0; border-end-end-radius: 0; border-block-end: var(--rule) solid var(--notice-hairline); }
 .surface > .ask-tip + :is(.chat-ask, .bleib-card, .card) { border-start-start-radius: 0; border-start-end-radius: 0; box-shadow: none; border-block-start: 0; }
 .surface > .ask-tip + .chat-ask > .chat-ask-info { flex: 1; }
+/* One × per card: over a row with its own × (the before-you-send warning), the folded tip has none. Using the row,
+   its × included, retires the tip (loop-2 P2-2). */
+.surface > .ask-tip:has(+ .chat-ask > .chat-ask-dismiss) > .tip-dismiss { display: none; }
 /* In a tell the tip runs to the card's edges, with its own symmetric insets, so its symbol lines up with the tell's. */
 .bleib-card > .card-tip {
   margin: 0 calc(-1 * var(--bleib-card-inset)) calc(-1 * var(--bleib-card-inset)) calc(-1 * var(--bleib-card-leading));
@@ -1662,7 +1665,8 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
   max-inline-size: calc(100vw - 2 * var(--space-3));
 }
 .popover-panel { inline-size: var(--floating-width); }
-.receipt-popover .popover-panel { padding: 0; border: 0; max-block-size: var(--dialog-max-height); overflow: auto; color: var(--ink); }
+/* The panel only positions and shadows the yellow card, so no glass fill or edge shows around it (loop-2 P2-3). */
+.receipt-popover .popover-panel { padding: 0; border: 0; background: none; backdrop-filter: none; max-block-size: var(--dialog-max-height); overflow: auto; color: var(--ink); }
 /* The panel only carries the site's card, edge to edge, so it takes the card's corner. */
 .receipt-popover .popover-panel { border-radius: var(--radius-chat-card); }
 .receipt-popover .popover-panel[popover] { position-area: none; }

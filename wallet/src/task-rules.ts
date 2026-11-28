@@ -33,6 +33,8 @@ const families = [
       [{ en: /\b(?:trip|vacation|holiday|getaway|city break|weekend|meal|food|eat|restaurant)\b/u, de: /\b(?:\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenend\p{L}*|ausflug\p{L}*|essen|restaurant)\b/u }, 'food.diet'],
       // How the person likes to travel decides how they get there (review P1-3).
       [{ en: /\b(?:trip|vacation|holiday|getaway|city break|weekend|itinerary)\b/u, de: /\b(?:\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenend\p{L}*|ausflug\p{L}*)\b/u }, 'travel.transport'],
+      // What goes in the bag decides what to pack and which fares fit (promise audit 2 N02).
+      [{ en: /\b(?:flights?|fligths?|flying|fly|trip|vacation|holiday|getaway|city break|weekend|pack(?:ing)?|luggage)\b/u, de: /\b(?:fl[uü]g\p{L}*|flieg\p{L}*|\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenend\p{L}*|pack\p{L}*|gepäck)\b/u }, 'travel.luggage'],
       [{ en: /\b(?:hotels?|accommodation|where to stay|overnight)\b/u, de: /\b(?:hotels?|unterkunft|übernacht\p{L}*)\b/u }, 'travel.hotel_budget'],
       [{ en: /\b(?:from home|near me|my (?:home )?airport|closest airport)\b/u, de: /\b(?:von zu hause|ab zuhause|in meiner nähe|mein\p{L}* (?:heim)?flughafen|nächsten flughafen)\b/u }, 'location.home'],
     ],

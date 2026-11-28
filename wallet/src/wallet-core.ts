@@ -1281,7 +1281,9 @@ export class WalletCore {
       previousTitle: event.previous && store.entries.get(event.previous.id)?.title })), authorize);
   }
 
-  private async saveCaptured(store: Store, captureBy: string, content: string, assessment = assessFact(content), ownerOnly = false) {
+  // A confirmed save ("Save to bleib?", or something told to bleib that it can't place) is Private: it is offered when
+  // it helps and asks each time, never added by itself (promise audit 2 P61b, N02, N03).
+  private async saveCaptured(store: Store, captureBy: string, content: string, assessment = assessFact(content), confirmedPrivate = false) {
     const time = new Date(this.now()).toISOString();
     for (const entry of store.entries.values()) {
       if (!entry.supersededBy && cleanFact(splitMarkdown(await store.readEntry(entry)).body) === cleanFact(content)) {
@@ -1291,16 +1293,16 @@ export class WalletCore {
     const id = randomUUID();
     const slot = await this.classifySlot(content);
     const captureSlot = assessment.slot;
-    const previous = !ownerOnly && captureSlot && [...store.entries.values()].find(entry =>
+    const previous = !confirmedPrivate && captureSlot && [...store.entries.values()].find(entry =>
       replacementSlot(entry) === captureSlot && !entry.supersededBy && entry.automaticCapture &&
       (entry.captureAgentId === captureBy || captureBy === 'owner') && entry.version === 1 && !entry.sensitive && !entry.ownerOnly);
     const replaced = captureBy === 'owner' && previous
       ? { id: previous.id, text: splitMarkdown(await store.readEntry(previous)).body } : undefined;
     const markdown = formatMemory(content, { source: { origin: captureBy === 'owner' ? 'user' : 'chat', basis: 'provided', at: time } },
       { id, title: proposalTitle({ content } as Proposal), kind: assessment.kind,
-        sensitive: ownerOnly, updated: time, created: time });
+        sensitive: confirmedPrivate, updated: time, created: time });
     const entry = await store.putEntry({ id, title: content.slice(0, 80), kind: assessment.kind,
-      sensitive: ownerOnly, addedAt: Date.parse(time), version: 1, ...(ownerOnly ? { ownerOnly, ...(captureBy === 'owner' && { captureAgentId: captureBy }) } : { automaticCapture: true, captureAgentId: captureBy }), slot, captureSlot }, markdown);
+      sensitive: confirmedPrivate, addedAt: Date.parse(time), version: 1, ...(confirmedPrivate ? captureBy === 'owner' ? { captureAgentId: captureBy } : {} : { automaticCapture: true, captureAgentId: captureBy }), slot, captureSlot }, markdown);
     await store.commit({ entries: [entry, ...(previous ? [{ ...previous, supersededBy: id }] : [])],
       memoryChanges: [{ id: randomUUID(), time, action: previous ? 'superseded' : 'saved', entry: { id, version: 1 },
         ...(previous ? { previous: { id: previous.id, version: previous.version } } : {}) }] });
@@ -1368,7 +1370,7 @@ export class WalletCore {
 
   private async undoCaptured(store: Store, captureBy: string, id: string, confirmed = false) {
     const entry = store.entries.get(id);
-    if (!entry || (confirmed ? !entry.ownerOnly || !entry.sensitive :
+    if (!entry || (confirmed ? !entry.sensitive || entry.automaticCapture :
         entry.captureAgentId !== captureBy || (!entry.automaticCapture && captureBy !== 'owner')) ||
         entry.version !== 1 || entry.supersededBy) {
       return { state: 'stale' } as const;
@@ -1880,7 +1882,8 @@ export class WalletCore {
       };
       const markdown = formatMemory(content, metadata, { id: entryId, title, kind, sensitive, updated: time, created: time });
       const entry = await store.putEntry({ id: entryId, title, kind, sensitive, addedAt: now, version: 1,
-        ownerOnly: Boolean(previous && previous.ownerOnly) || !(share && assessment.automatic && !sensitive), slot: await this.classifySlot(content), captureSlot }, markdown);
+        // A Private save asks each time it is offered; only an everyday one the person chose not to share stays out.
+        ownerOnly: Boolean(previous && previous.ownerOnly) || !sensitive && !share, slot: await this.classifySlot(content), captureSlot }, markdown);
       await store.commit({ entries: [entry, ...(previous ? [{ ...previous, supersededBy: entryId }] : [])],
         ...(previous ? { memoryChanges: [{ id: randomUUID(), time, action: 'superseded' as const,
           entry: { id: entryId, version: 1 }, previous: { id: previous.id, version: previous.version } }] } : {}),
@@ -1989,10 +1992,16 @@ export class WalletCore {
       const defaults = memoryDefaults(body);
       const kind = requestedKind ?? defaults.kind;
       if (kind === workingRulesKind) throw new UserError('Create this from Working rules.');
-      // With a kind the person chose, only a clearly sensitive sentence (health, money, family…) stays Private; bleib's
-      // "can't tell" guess no longer overrides their choice.
-      const sensitive = requestedPrivacy || (requestedKind ? sensitiveMemory(body) : defaults.sensitive) ||
-        sensitiveKind(kind) || store.privateKinds.has(kind);
+      // The same sentence again, differing only in case, spacing or closing punctuation, is the memory already kept:
+      // it is found before any privacy decision, so two copies can never end up with different flags (loop-2 P1-5).
+      const fact = cleanFact(body);
+      for (const entry of store.entries.values()) {
+        if (!entry.supersededBy && !entry.workingRule && (entry.sensitive || !requestedPrivacy) &&
+            cleanFact(splitMarkdown(await store.readEntry(entry)).body) === fact) return { id: entry.id };
+      }
+      // The person's own Private choice is kept either way: off stays off unless the words are clearly sensitive
+      // (health, money, family…), as with a kind they chose; bleib's "can't tell" guess never overrides it.
+      const sensitive = requestedPrivacy || sensitiveMemory(body) || sensitiveKind(kind) || store.privateKinds.has(kind);
       const id = randomUUID();
       const title = body.split(/\r?\n/u).find(line => line.trim())!.trim().slice(0, 120);
       const time = new Date(now).toISOString();

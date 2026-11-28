@@ -125,8 +125,9 @@ it('keeps sensitive captures private and limits review reminders to once a week'
   await daemon.wallet.markReviewSeen();
   expect(await ipc({ action: 'review-status', credential })).toMatchObject({ count: 0 });
   await daemon.wallet.keepAllProposals();
-  expect((await daemon.wallet.entries())[0]!.ownerOnly).toBe(true);
-  expect((await quiet('Where do I live?')).state).toBe('no_match');
+  // Private, so it asks every time it would help, and is never kept from the AIs altogether (promise audit 2 N03).
+  expect((await daemon.wallet.entries())[0]).toMatchObject({ sensitive: true, ownerOnly: false });
+  expect((await quiet('Where do I live?')).state).toBe('approval_required');
   await capture('I moved to Munich');
   now += 7 * 24 * 60 * 60_000;
   await daemon.wallet.unlock(phrase);
@@ -149,7 +150,8 @@ it('only undoes an explicit private capture with its live bound ticket', async (
   expect(await ipc(undo)).toEqual({ state: 'stale' });
   expect(await ipc({ ...undo, ticket: offer.ticket })).toEqual({ state: 'stale' });
   expect(await ipc({ ...undo, ticket: saved.undo, site: 'claude' })).toEqual({ state: 'stale' });
-  expect(await daemon.wallet.entries()).toMatchObject([{ id: saved.id, sensitive: true, ownerOnly: true }]);
+  expect(await daemon.wallet.entries()).toMatchObject([{ id: saved.id, sensitive: true }]);
+  expect((await daemon.wallet.entries())[0]!.ownerOnly).toBeFalsy();
   expect(await ipc({ ...undo, ticket: saved.undo })).toEqual({ state: 'undone' });
   expect(await ipc({ ...undo, ticket: saved.undo })).toEqual({ state: 'stale' });
   expect(await daemon.wallet.entries()).toHaveLength(0);
@@ -372,7 +374,8 @@ it('queues changes to owner-protected captured slots and retains their privacy t
   await daemon.wallet.keepAllProposals();
   const [replacement] = await daemon.wallet.entries();
   expect(replacement).toMatchObject({ sensitive: true, ownerOnly: true });
-  expect((await quiet('Plan a flight')).state).toBe('no_match');
+  // Still Private: offered only with an ask, never added by itself.
+  expect((await quiet('Plan a flight')).state).toBe('approval_required');
 });
 
 it('binds manual approval to its exact browser tab scope and drops pending decisions on lock', async () => {
@@ -424,10 +427,29 @@ it('keeps per-memory automatic choices behind the first share and rechecks a pen
     .toMatchObject({ state: 'suggested', automatic: false });
 });
 
+it('keeps everyday memories shared and the same sentence once, in English and German (loop-2 P1-5)', async () => {
+  const wallet = daemon.wallet;
+  for (const [first, again] of [['Ich mag dunkle Schokolade.', 'ich mag dunkle Schokolade'], ['I like dark chocolate', 'I like dark chocolate!'],
+    ['Always answer in British English.', 'always answer in British English'], ['Antworte immer auf britischem Englisch.', 'Antworte immer auf britischem Englisch']]) {
+    const { id } = await wallet.newMemory(first!, undefined, false, undefined);
+    expect(await wallet.entry(id), first).toMatchObject({ sensitive: false, kind: 'preferences' });
+    expect((await wallet.newMemory(again!, undefined, false, undefined)).id, again).toBe(id);
+  }
+  // The person's "not Private" is kept for a sentence bleib can't place; clearly sensitive words stay Private anyway.
+  expect(await wallet.entry((await wallet.newMemory('The blue mug is mine', undefined, false, undefined)).id)).toMatchObject({ sensitive: false });
+  expect(await wallet.entry((await wallet.newMemory('My salary is 50k', undefined, false, undefined)).id)).toMatchObject({ sensitive: true });
+  // Asking for a Private copy of a shared memory keeps them apart rather than quietly sharing it.
+  const shared = (await wallet.newMemory('I like sushi.', undefined, false, undefined)).id;
+  expect((await wallet.newMemory('I like sushi', undefined, true, undefined)).id).not.toBe(shared);
+  expect(await wallet.entries()).toHaveLength(8);
+});
+
 it('binds a merge to the displayed proposal and restores both memories with Undo', async () => {
   const wallet = daemon.wallet;
+  // A second copy now comes from an edit (or a restore, sync or import), since adding the same sentence finds the first.
   const { id } = await wallet.newMemory('I like dark chocolate.', undefined, false, undefined);
-  await wallet.newMemory('I like dark chocolate', undefined, false, undefined);
+  const { id: second } = await wallet.newMemory('I like milk chocolate', undefined, false, undefined);
+  await wallet.edit(second, 1, { title: 'I like dark chocolate', body: 'I like dark chocolate', sensitive: false, kind: 'preferences' });
   const [preview] = await wallet.tidyMemories();
   expect(preview).toMatchObject({ type: 'duplicate', safe: true });
   await wallet.edit(id, 1, { title: 'Chocolate', body: 'I like dark chocolate.', sensitive: false, kind: 'preferences' });
@@ -461,7 +483,7 @@ it('reuses chat capture for owner drafts and keeps confirmation and undo scoped'
   const saved = await wallet.captureOwner(privateNote, review.ticket);
   expect(saved.state).toBe('saved');
   if (saved.state !== 'saved') return;
-  expect(await wallet.memoryDetail(saved.id)).toMatchObject({ privateEntry: true, fixedPrivacy: true, ownerOnly: true });
+  expect(await wallet.memoryDetail(saved.id)).toMatchObject({ privateEntry: true, fixedPrivacy: true, sensitive: true });
   expect(await wallet.undoOwnerCapture(saved.id)).toEqual({ state: 'undone' });
 });
 

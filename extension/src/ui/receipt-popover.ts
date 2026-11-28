@@ -39,7 +39,8 @@ export function receiptPopover(copy: ReceiptCopy, getMeta: () => Promise<Receipt
     }
     const line = element('p', '', 'receipt-line');
     line.append(element('span', [...purposeTasks(meta.why), meta.date].join(' · ')), element('span', meta.state ?? copy.state, 'secondary'));
-    const exact = element('pre', meta.exact ?? '', 'save-exact');
+    // The exact text reads as plain secondary text on the card, as in the Activity detail, never as a field (loop-2 P2-3).
+    const exact = element('p', meta.exact ?? '', 'save-exact secondary');
     exact.dir = 'auto';
     output.replaceChildren(line, ...(meta.pills.length ? [cardPills(...meta.pills)] : []), ...(meta.exact ? [exact] : []));
     place();

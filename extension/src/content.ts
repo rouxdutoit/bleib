@@ -21,6 +21,7 @@ import type { TabStatus } from './tab-status';
 import { chatPanel as card, notification, status } from './ui/layout';
 import { copy, language, statusPlace, statusText } from './copy';
 import { TypedDraft } from './typed-draft';
+import { inputPayload } from './draft-provenance';
 import { candidateFact, looksLikeCode } from './detect';
 import { actions, button, element, link } from './ui/elements';
 import { draft, emptyDraft, prependDraft, replaceDraftRange, undoPrefix } from './insert';
@@ -120,6 +121,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const pauses = typingPauses();
   let insertion: Insertion | undefined;
   let activeOffer: { ticket: string; at: string } | undefined;
+  // From the click on Add until its text is in the draft: what the draft was, so typing on at its end neither loses
+  // the Add nor counts as a new draft (loop-2 P2-1). bleib's text goes at the start, so later keys never meet it.
+  let adding: { editor: HTMLElement; base: string } | undefined;
+  const typedOn = (editor: HTMLElement, base: string) => adding?.editor === editor && adding.base === base && draft(editor).startsWith(base);
   let dismissOffer: (() => Promise<void>) | undefined;
   // The private share waiting on an approval in the bleib window, if any.
   let approvalWait: { id: string; run: () => Promise<void>; dismiss: () => Promise<void> } | undefined;
@@ -684,7 +689,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     activeOffer = { ticket, at };
     const choose = (mode: string, include: number[] = []) => request('quiet-choice', { ticket, include, mode, draft: expected });
     let expected = original;
-    const matches = () => !signal.aborted && !muted && sameDraft(editor, expected, at) && recipient === currentRecipient();
+    const matches = () => !signal.aborted && !muted && (sameDraft(editor, expected, at) || sameEditor(editor, at) && typedOn(editor, expected)) &&
+      recipient === currentRecipient();
     const scope = scopeOf(at);
     const keyOf = (item: NonNullable<Reply['pills']>[number]) => item.privateDetail ? 'private' : item.kind;
     const rememberDismissal = (keys: string[]) => {
@@ -702,14 +708,21 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     };
     const release = async (include: number[], mode: string) => {
       if (!matches() || activeOffer?.ticket !== ticket) { resting(); return; }
-      const outcome = await choose(mode, include);
-      if (!matches() || activeOffer?.ticket !== ticket) return;
-      if (outcome.state !== 'released') return outcome;
-      const write = await request('claim-composer-release', {
-        writeTicket: outcome.writeTicket, stableAccount: mode === 'automatic' && stableAccount(recipient),
-      });
-      if (!matches() || activeOffer?.ticket !== ticket) return;
-      return { ...outcome, ...write };
+      afterInput.settle();
+      adding = { editor, base: expected };
+      try {
+        const outcome = await choose(mode, include);
+        if (!matches() || activeOffer?.ticket !== ticket) return;
+        if (outcome.state !== 'released') return outcome;
+        const write = await request('claim-composer-release', {
+          writeTicket: outcome.writeTicket, stableAccount: mode === 'automatic' && stableAccount(recipient),
+        });
+        if (!matches() || activeOffer?.ticket !== ticket) return;
+        // What the person typed on meanwhile stays where they typed it; bleib's line goes in before it.
+        afterInput.settle();
+        expected = draft(editor);
+        return { ...outcome, ...write };
+      } finally { adding = undefined; }
     };
     let pills = result.pills!.filter(item => !dismissed.get(scope)?.has(keyOf(item)));
     if (result.automaticIndices?.length && result.automaticIndices.every(index => pills.some(item => item.index === index))) {
@@ -1004,32 +1017,39 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   function onInput(event: Event) {
-    if (muted || editing || privacy.mutating() || page.state !== 'chat' || event.target !== page.editor ||
-        event instanceof InputEvent && event.isComposing) return;
+    if (muted || editing || privacy.mutating() || page.state !== 'chat' || event.target !== page.editor) return;
+    // Each step of a composition (a dead key, press-and-hold, an IME, dictation) is the person's text and is followed
+    // as it changes; the draft is checked once it is committed, so nothing interrupts the composition (loop-2 P1-2).
+    const composing = event instanceof InputEvent && event.isComposing;
+    if (composing) {
+      if (event.isTrusted && event.inputType === 'insertCompositionText') follow(page.editor, event);
+      return;
+    }
     if (tour.blocking()) { void tour.paint(); return; }
+    // A committed composition ends with compositionend, which Chrome may not mark trusted; it only starts the check of
+    // edits already followed above, so it adds no text of its own.
+    const committed = event.type === 'compositionend';
+    if (adding) {
+      if (event.isTrusted && event instanceof InputEvent) follow(page.editor, event);
+      return;
+    }
     heldFact = undefined;
     shortcutDraft = undefined;
     keyCycle = undefined;
     // Typing on keeps the add ask where it is: it is checked again for the new draft and changes in place, or goes
     // quietly if nothing fits. Only its own × or Escape count as "Not Now".
     if (awaitingDraft) {
-      if (event.isTrusted && event instanceof InputEvent && !emptyDraft(page.editor) && controls.querySelector(':scope > .chat-add')) holdAsk();
+      if ((event.isTrusted && event instanceof InputEvent || committed) && !emptyDraft(page.editor) && controls.querySelector(':scope > .chat-add')) holdAsk();
       else resting();
     }
-    if (!event.isTrusted) return;
+    if (!event.isTrusted && !committed) return;
     pauses.typed();
     clearTimeout(timer);
     clearTimeout(ruleTimer);
     const editor = page.editor;
-    if (!(event instanceof InputEvent)) return;
-    // Reading the draft now would make the page lay out mid-keystroke; it is read once the edit is drawn.
-    const now = Date.now();
-    let typedHere = false;
-    afterInput.defer(() => {
-      if (signal.aborted) return;
-      privacy.input(editor, event);
-      typedHere = typed.input(draft(editor), event.data, event.inputType, now);
-    });
+    if (!(event instanceof InputEvent) && !committed) return;
+    let typedHere = committed;
+    if (event instanceof InputEvent) follow(editor, event, typed => { typedHere = typed; });
     const at = href;
     timer = setTimeout(async () => {
       afterInput.settle();
@@ -1055,6 +1075,17 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
             controls.querySelector(':scope > [data-refreshing]')) resting();
       }
     }, 115);
+  }
+
+  // Reading the draft now would make the page lay out mid-keystroke; it is read once the edit is drawn.
+  function follow(editor: HTMLElement, event: InputEvent, done?: (typed: boolean) => void) {
+    const now = Date.now();
+    afterInput.defer(() => {
+      if (signal.aborted) return;
+      privacy.input(editor, event);
+      const typedHere = typed.input(draft(editor), event.data, event.inputType, now);
+      done?.(typedHere);
+    });
   }
 
   async function checkOrInsert(message: ChatScope & Record<string, unknown>) {
@@ -1170,7 +1201,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (message?.action === 'chat-check') {
         const current = surface(destination(location.href));
         const ok = matchesChat(message, documentKey) && current.state === 'chat' &&
-          (message.draft === undefined || draft(current.editor) === message.draft);
+          (message.draft === undefined || draft(current.editor) === message.draft || typedOn(current.editor, String(message.draft)));
         return respond({ ok, stableAccount: ok && message.accountCheck === true && stableAccount(message.recipient) });
       }
       return respond({ ok: matchesChat(message, documentKey) && await checkOrInsert(message) });
@@ -1199,7 +1230,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       return;
     }
     if (['Alt', 'Control', 'Meta', 'Shift'].includes(event.key)) return;
-    typed.key(event.key, draft(page.editor), Date.now(), event.ctrlKey || event.metaKey || event.altKey);
+    // Option on a Mac and AltGr elsewhere type characters (⌥U, AltGr+E for €); only Control and Command are shortcuts.
+    typed.key(event.key, draft(page.editor), Date.now(), (event.ctrlKey || event.metaKey) && !event.getModifierState('AltGraph'));
   }, listening);
   // L4: Tab adds the showing ask. It listens last, on the window, so the provider's own Tab handling wins.
   watchTabAdds(signal, enabled => { tabEnabled = enabled; });
@@ -1255,8 +1287,13 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }, listening);
   document.addEventListener('beforeinput', event => {
     afterInput.settle();
-    if (!muted && event instanceof InputEvent && event.isTrusted && !editing && !privacy.mutating() && page.state === 'chat' &&
-        event.target instanceof Node && page.editor.contains(event.target)) privacy.beforeInput(page.editor, event);
+    if (!(event instanceof InputEvent)) return;
+    if (!muted && event.isTrusted && !editing && !privacy.mutating() && page.state === 'chat' &&
+        event.target instanceof Node && page.editor.contains(event.target)) {
+      const text = draft(page.editor);
+      privacy.beforeInput(page.editor, event, text);
+      typed.beforeInput(event.inputType, inputPayload(event), text);
+    } else typed.beforeInput(event.inputType, null, '');
   }, listening);
   document.addEventListener('focusin', event => {
     if (muted || !event.isTrusted || !isSendControl(event.target) || page.state !== 'chat' || tour.blocking()) return;

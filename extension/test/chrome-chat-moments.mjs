@@ -82,6 +82,12 @@ function placement(root, state) {
       }
       if (panel.querySelector('summary, details, .receipt-disclosure')) issues.push('the receipt hides its text behind a disclosure');
       if (!panel.querySelector('.save-exact')?.textContent.trim()) issues.push('the receipt does not show what was added inline');
+      // One yellow card: the exact text is plain secondary text on it, never a bordered field, and no panel shows
+      // around the card (loop-2 P2-3).
+      const exact = getComputedStyle(panel.querySelector('.save-exact'));
+      if (exact.borderTopStyle !== 'none' || exact.backgroundColor !== 'rgba(0, 0, 0, 0)') issues.push(`the receipt draws its text in a box (${exact.borderTopStyle}, ${exact.backgroundColor})`);
+      const behind = getComputedStyle(panel);
+      if (behind.backgroundColor !== 'rgba(0, 0, 0, 0)' || behind.borderTopStyle !== 'none' || behind.backdropFilter !== 'none') issues.push('the receipt panel shows a second edge around its card');
       if (panel.textContent.includes('→')) issues.push('the receipt shows the purpose string');
       // A link names its destination plainly ("In Aktivität öffnen"), never in quotes (loop 1 P2-7).
       if (/[„“"]/u.test(panel.querySelector('.bleib-card > .quiet-action')?.textContent ?? '')) issues.push('the receipt link quotes its destination');
@@ -126,6 +132,9 @@ function placement(root, state) {
     if (!more || rect(more).width !== 24 || rect(more).height !== 24 || rect(row.querySelector('.chat-ask-dismiss')).height !== 18) issues.push('the … menu is not the 24 px accessory beside the 18 px ×');
     const visible = [...row.querySelectorAll('button')].filter(node => node.checkVisibility() && !node.closest('[popover]'));
     if (visible.length !== 3) issues.push(`the warning row shows ${visible.length} buttons, not Replace, … and ×`);
+    // One × per card: a tip folded over the warning row has none of its own (loop-2 P2-2).
+    const closes = [...row.parentElement.querySelectorAll('.notice-x')].filter(node => node.checkVisibility() && !node.closest('[popover]'));
+    if (closes.length !== 1) issues.push(`the warning card shows ${closes.length} × buttons`);
   }
   return issues;
 }
@@ -428,9 +437,12 @@ export async function chatMoments({ color, locale, output, found }) {
       // saved Private under Health. English types the apostrophe as a keyless insert, as smart punctuation does; German
       // types every letter as its own key, as a German keyboard does.
       if (site === 'claude' && color === 'light') {
+        // Food likes and answer-style rules are everyday too, in German as in English (loop-2 P1-5).
         const quiet = locale === 'de-DE'
-          ? ['Ich bevorzuge einen lockeren Ton.', 'Ich bevorzuge knappe Antworten.', 'Ich nutze metrische Einheiten.', 'Ich bevorzuge Celsius.', 'Ich trinke Hafermilch im Kaffee.']
-          : ['I’m vegetarian.', 'I prefer a casual tone.', 'Use a warm, direct tone.', 'I prefer concise answers.', 'I use metric units.', 'I prefer Celsius.', 'I prefer oat milk in my coffee.'];
+          ? ['Ich bevorzuge einen lockeren Ton.', 'Ich bevorzuge knappe Antworten.', 'Ich nutze metrische Einheiten.', 'Ich bevorzuge Celsius.', 'Ich trinke Hafermilch im Kaffee.',
+            'Ich mag dunkle Schokolade.', 'Bitte keine Emojis.']
+          : ['I’m vegetarian.', 'I prefer a casual tone.', 'Use a warm, direct tone.', 'I prefer concise answers.', 'I use metric units.', 'I prefer Celsius.', 'I prefer oat milk in my coffee.',
+            'I like dark chocolate.', 'Use bullet points.'];
         const medication = locale === 'de-DE' ? 'Ich nehme jeden Morgen Metformin.' : 'I take metformin every morning.';
         const typeIn = async text => {
           if (locale === 'de-DE') await typeKeys(text);
@@ -460,6 +472,25 @@ export async function chatMoments({ color, locale, output, found }) {
             if ((await command({ action: 'memory-index' })).items.some(memory => memory.title === text)) problems.push(`${text} stayed after its ×`);
           }
           if (!problems.length) delete found[`${color} ${locale} ${site} save-as-you-go`];
+        }
+        // The same sentence again without its full stop is the memory already kept, not a second (Private) copy.
+        {
+          const problems = found[`${color} ${locale} ${site} save-again`] ??= [];
+          const again = locale === 'de-DE' ? 'Ich mag dunkle Schokolade' : 'I like dark chocolate';
+          await clear();
+          await typeIn(again);
+          await chat.locator('#provider-send').click();
+          await delay(900);
+          const copies = (await command({ action: 'memory-index' })).items.filter(item => item.title.replace(/[.!]$/u, '').toLowerCase() === again.toLowerCase());
+          if (copies.length !== 1 || copies.some(item => item.privateEntry)) problems.push(`${again} is kept as ${JSON.stringify(copies.map(item => item.privateEntry))}`);
+          // An answer-language rule added in bleib with Private off stays shared, and so does its copy.
+          const rule = locale === 'de-DE' ? 'Antworte immer auf britischem Englisch.' : 'Always answer in British English.';
+          const { id } = await command({ action: 'new-memory', body: rule, sensitive: false });
+          if ((await command({ action: 'new-memory', body: rule.slice(0, -1).toLowerCase(), sensitive: false })).id !== id) problems.push(`${rule} was added twice`);
+          const kept = (await command({ action: 'memory-index' })).items.find(item => item.id === id);
+          if (!kept || kept.privateEntry) problems.push(`${rule} is ${kept ? 'Private' : 'missing'}`);
+          await command({ action: 'delete', id, version: 1 });
+          if (!problems.length) delete found[`${color} ${locale} ${site} save-again`];
         }
         const problems = found[`${color} ${locale} ${site} save-medication`] ??= [];
         await clear();
@@ -587,6 +618,107 @@ export async function chatMoments({ color, locale, output, found }) {
         if (leaked.length) (found[`${color} ${locale} ${site} secret-storage`] ??= []).push(`raw values stored: ${leaked.join(', ')}`);
       }
 
+      // Text entered by composition or dictation is the person's own (loop-2 P1-2): an accent from a dead key, ⌥U or
+      // press-and-hold, a CJK IME line and dictation each still ask, save once sent and get a key flagged, in every AI.
+      if (color === 'light') {
+        // A key pressed right after Add never loses it: the line goes in before what was typed on, and the receipt is
+        // for text that reached the draft (loop-2 P2-1).
+        const receipts = async () => (await command({ action: 'receipts' })).items;
+        for (const wait of [0, 20, 50]) {
+          const step = `add-typed-on-${wait}ms`;
+          const problems = found[`${color} ${locale} ${site} ${step}`] ??= [];
+          await chat.goto(sites[site]);
+          await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+          await editor.focus();
+          await editor.pressSequentially(say.query);
+          await waitShadow('.chat-ask.chat-add:not([data-refreshing])');
+          await delay(300);
+          const before = await receipts();
+          const box = await inShadow('function (root) { const box = root.querySelector(".chat-add .share-confirm")?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }');
+          await chat.mouse.click(box[0], box[1]);
+          if (wait) await delay(wait);
+          await chat.keyboard.type(' ok');
+          try { await waitShadow('.chat-tells > .bleib-card'); } catch { problems.push(`Add with a key ${wait} ms later showed no Added tell`); }
+          await delay(500);
+          const text = await editor.innerText();
+          if (text.split('\n')[0] !== say.aboutLine || !text.trimEnd().endsWith(say.query + ' ok')) problems.push(`the draft reads ${JSON.stringify(text)}`);
+          const added = (await receipts()).filter(item => !before.some(old => old.receipt_id === item.receipt_id));
+          if (added.length !== 1 || added[0].insertion !== 'unsent') problems.push(`the Add wrote ${JSON.stringify(added.map(item => item.insertion))}`);
+          if (!problems.length) delete found[`${color} ${locale} ${site} ${step}`];
+        }
+        await chat.goto(sites[site]);
+        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+        const caret = text => ({ text, selectionStart: text.length, selectionEnd: text.length });
+        // A dead key or press-and-hold shows the mark (or the base letter) first and commits the accented letter.
+        const compose = async text => {
+          for (const key of text) {
+            if (/^[\x20-\x7e]$/u.test(key)) { await chat.keyboard.press(key); continue; }
+            await cdp.send('Input.imeSetComposition', caret(/[äöüÄÖÜ]/u.test(key) ? '¨' : key === 'ß' ? 's' : '´'));
+            await cdp.send('Input.imeSetComposition', caret(key));
+            await cdp.send('Input.insertText', { text: key });
+          }
+        };
+        // An IME turns romaji into kana and kanji before it commits; a key typed through it commits letter by letter.
+        const ime = async (steps, commit) => {
+          for (const step of steps) await cdp.send('Input.imeSetComposition', caret(step));
+          await cdp.send('Input.insertText', { text: commit });
+        };
+        // Dictation shows the phrase as it is heard, word by word, then commits it with no key at all.
+        const dictate = async text => {
+          const heard = text.split(' ');
+          for (let count = 1; count <= heard.length; count++) await cdp.send('Input.imeSetComposition', caret(heard.slice(0, count).join(' ')));
+          await cdp.send('Input.insertText', { text });
+        };
+        const de = locale === 'de-DE';
+        const asks = [
+          ['composed', () => compose(de ? 'Plane ein Wochenende in Lissabon im März' : 'Plan a weekend in Lisbon and Belém')],
+          ['ime', async () => { await editor.pressSequentially(say.query + ' '); await ime(['r', 'ら', 'らい', 'らいしゅ', 'らいしゅう', '来週'], '来週'); }],
+          ['dictated', () => dictate(say.query)],
+        ];
+        for (const [how, enter] of asks) {
+          const problems = found[`${color} ${locale} ${site} ask-${how}`] ??= [];
+          await clear();
+          await enter();
+          try {
+            await waitShadow('.chat-ask.chat-add');
+            const pills = await inShadow('function (root) { return [...root.querySelectorAll(".chat-ask.chat-add .pill")].map(node => node.textContent.trim()); }');
+            if (JSON.stringify(pills) !== JSON.stringify(say.receiptPills)) problems.push(`the ${how} ask offers ${JSON.stringify(pills)}`);
+          } catch { problems.push(`a ${how} draft got no ask: ${await editor.innerText()}`); }
+          if (!problems.length) delete found[`${color} ${locale} ${site} ask-${how}`];
+        }
+        // A composed everyday fact saves once it is sent.
+        {
+          const problems = found[`${color} ${locale} ${site} save-composed`] ??= [];
+          const fact = de ? 'Ich trinke morgens gern grünen Tee.' : 'I like café au lait in the morning.';
+          await clear();
+          await compose(fact);
+          await chat.locator('#provider-send').click();
+          try { await waitShadow('.chat-tells .chat-saved'); } catch { problems.push(`${fact} composed was not saved after Send`); }
+          if (await inWallet(fact)) {
+            await clickShadow('.chat-tells .chat-saved .pill-remove');
+            await waitShadow('.chat-tells .chat-saved', true);
+          } else problems.push(`${fact} is not in the wallet`);
+          if (!problems.length) delete found[`${color} ${locale} ${site} save-composed`];
+        }
+        // A key typed through an IME or dictated is still flagged before Send.
+        const composedKey = 'ghp_' + createHash('sha256').update('composed' + site + locale).digest('hex').slice(0, 36);
+        const keys = [
+          ['ime', async () => { await compose(de ? 'Schlüssel für die Straße: ' : 'Key for the café: '); for (const letter of composedKey) await ime([letter], letter); }],
+          ['dictated', () => dictate(composedKey)],
+        ];
+        for (const [how, enter] of keys) {
+          const problems = found[`${color} ${locale} ${site} warning-${how}`] ??= [];
+          await clear();
+          await enter();
+          try { await waitShadow('.draft-warning.chat-ask'); } catch { problems.push(`a ${how} key was not flagged`); }
+          if (!problems.length) delete found[`${color} ${locale} ${site} warning-${how}`];
+        }
+        await clear();
+        await waitShadow('.draft-warning.chat-ask', true);
+        await chat.goto(sites[site]);
+        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      }
+
       // A repeated instruction offers a working rule: the first phrase in ChatGPT, the second in Claude.
       if (site !== 'gemini') {
         await clear();
@@ -678,6 +810,119 @@ export async function chatMoments({ color, locale, output, found }) {
   return captures;
 }
 
+// The site's demo, exactly as the home page tells it (promise audit 2 P61b, N02, N03): tell bleib your seat, "Carry-on
+// only." and "I have asthma." (Save), then a weekend in Lisbon offers Aisle seat and Carry-on only, and adds them; a
+// hike or a training plan offers the private health note, which asks first and is never added by itself.
+export async function siteDemo({ locale, found }) {
+  const de = locale === 'de-DE';
+  const say = words[locale];
+  const path = await mkdtemp(join(tmpdir(), 'bleib-site-demo-'));
+  const browser = await brandedChrome(locale, 'light', true, undefined, [], { viewport: null });
+  const problems = found[`light ${locale} site-demo`] ??= [];
+  try {
+    await cp(resolve(dir, 'dist/chrome'), path, { recursive: true });
+    const manifestPath = join(path, 'manifest.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+    await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions] }));
+    await browser.context.route(/^https?:\/\//u, route => {
+      const url = new URL(route.request().url());
+      const site = providerByHost[url.host];
+      if (!site) return route.abort();
+      return route.fulfill({ contentType: 'text/html', body: fixture(new URL(fixturePaths[site].chat, url.origin)).replace('</main>', markers[site] + '</main>') });
+    });
+    const id = await browser.install(path);
+    let owner;
+    for (let i = 0; i < 300 && !owner; i++) {
+      owner = browser.context.pages().find(page => page.url() === `chrome-extension://${id}/owner.html`);
+      if (!owner) await delay(30);
+    }
+    await owner.getByRole('button', { name: say.more, exact: true }).click();
+    await owner.getByRole('menuitem', { name: say.passphrase }).click();
+    await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
+    await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
+    await owner.getByRole('button', { name: say.create, exact: true }).click();
+    await skipFirstImport(owner);
+    const command = value => owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), value);
+    // Told to bleib, as Tell bleib sends it: everyday facts save at once, the health note after Save.
+    const told = de ? ['Ich bevorzuge einen Gangplatz.', 'Nur Handgepäck.'] : ['I prefer aisle seats.', 'Carry-on only.'];
+    for (const note of told) {
+      const reply = await command({ action: 'capture-memory', note });
+      if (reply.value?.state !== 'saved') problems.push(`${note} told to bleib was not saved at once: ${JSON.stringify(reply.value)}`);
+    }
+    const health = de ? 'Ich habe Asthma.' : 'I have asthma.';
+    const review = await command({ action: 'capture-memory', note: health });
+    if (review.value?.state !== 'confirm_save') problems.push(`${health} did not ask Save to bleib?: ${JSON.stringify(review.value)}`);
+    else await command({ action: 'capture-memory', note: health, ticket: review.value.ticket });
+    const kept = (await command({ action: 'memory-index' })).value.items;
+    if (!kept.find(item => item.title === health)?.privateEntry) problems.push(`${health} is not Private`);
+    await owner.evaluate(async () => {
+      await chrome.storage.local.set({ providerTextConsentV1: true });
+      await chrome.runtime.sendMessage({ action: 'consent-status' });
+    });
+
+    const chat = await browser.context.newPage();
+    await chat.setViewportSize({ width: 1280, height: 800 });
+    const cdp = await browser.context.newCDPSession(chat);
+    const inShadow = async (declaration, args = []) => {
+      const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+      const roots = [];
+      const walk = node => { for (const shadow of node.shadowRoots ?? []) roots.push(shadow); for (const child of node.children ?? []) walk(child); };
+      walk(root);
+      for (const shadow of roots) {
+        const { object } = await cdp.send('DOM.resolveNode', { nodeId: shadow.nodeId });
+        const { result } = await cdp.send('Runtime.callFunctionOn', { functionDeclaration: declaration, objectId: object.objectId,
+          arguments: [{ objectId: object.objectId }, ...args.map(value => ({ value }))], returnByValue: true, awaitPromise: true });
+        if (result.value !== undefined && result.value !== null) return result.value;
+      }
+    };
+    const offered = async () => {
+      for (let i = 0; i < 100; i++) {
+        const pills = await inShadow('function (root) { const ask = root.querySelector(".chat-ask.chat-add:not([data-refreshing])"); return ask ? [...ask.querySelectorAll(".pill")].map(node => node.textContent.trim()) : null; }');
+        if (pills) return pills;
+        await delay(50);
+      }
+    };
+    const editor = chat.getByRole('textbox', { name: 'Message' });
+    const ask = async text => {
+      await chat.goto(sites.chatgpt);
+      await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      await editor.focus();
+      await editor.pressSequentially(text);
+      return offered();
+    };
+    const add = async () => {
+      const box = await inShadow('function (root) { const box = root.querySelector(".chat-add .share-confirm")?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }');
+      await chat.mouse.click(box[0], box[1]);
+      await delay(1200);
+    };
+    const weekend = await ask(de ? 'Plane ein Wochenende in Lissabon für mich.' : 'Plan a weekend in Lisbon for me.');
+    const expected = de ? ['Gangplatz', 'Nur Handgepäck'] : ['Aisle seat', 'Carry-on only'];
+    if (JSON.stringify(weekend) !== JSON.stringify(expected)) problems.push(`the weekend offers ${JSON.stringify(weekend)}, not ${JSON.stringify(expected)}`);
+    else {
+      await add();
+      const line = (await editor.innerText()).split('\n')[0];
+      const about = de ? 'Über mich: Ich bevorzuge einen Gangplatz. Nur Handgepäck.' : 'About me: I prefer aisle seats. Carry-on only.';
+      if (line !== about) problems.push(`the weekend added ${JSON.stringify(line)}`);
+    }
+    const privatePill = de ? 'Private Angabe · Jedes Mal fragen' : 'Private detail · Ask each time';
+    for (const text of de ? ['Hilf mir, eine Wanderung in den Alpen zu planen', 'Erstelle mir einen Laufplan für nächsten Monat']
+      : ['Help me plan a hike in the Alps', 'Make me a running plan for next month']) {
+      const pills = await ask(text);
+      if (!pills?.includes(privatePill)) { problems.push(`${text} does not offer the health note asking first: ${JSON.stringify(pills)}`); continue; }
+      await add();
+      if (/asthma/iu.test(await editor.innerText())) problems.push(`${text}: Add put the health note in the draft without asking`);
+      const pending = JSON.stringify((await command({ action: 'approvals' })).value ?? '');
+      if (!pending.includes('"ownerTask"')) problems.push(`${text}: Add did not ask in bleib: ${pending.slice(0, 200)}`);
+    }
+  } catch (error) {
+    problems.push(String(error?.message ?? error));
+  } finally {
+    await browser.close();
+    await rm(path, { recursive: true, force: true });
+  }
+  if (!problems.length) delete found[`light ${locale} site-demo`];
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/chat-moments'));
   if (!process.env.BLEIB_SKIP_BUILD) execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
@@ -687,6 +932,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const colors = (process.env.BLEIB_COLORS ?? 'light,dark').split(',');
   const locales = (process.env.BLEIB_LOCALES ?? 'en-US,de-DE').split(',');
   for (const color of colors) for (const locale of locales) captures += await chatMoments({ color, locale, output, found });
+  if (colors.includes('light')) for (const locale of locales) await siteDemo({ locale, found });
   await writeFile(join(output, 'chat-moments.json'), JSON.stringify(found, null, 2) + '\n');
   console.log(JSON.stringify({ chatMoments: captures, issues: Object.values(found).flat().length }));
   assert.deepEqual(found, {}, 'In-page moments: placement, layout shift and geometry');

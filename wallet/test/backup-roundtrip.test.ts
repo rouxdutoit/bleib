@@ -101,7 +101,7 @@ it('restores every kind of memory, its privacy, the receipts and their sent stat
   const entries = contents.entries.map(item => item.entry);
   // The shapes this run must cover, so the round trip below means something.
   expect(entries.some(entry => entry.captureAgentId === 'owner' && entry.automaticCapture)).toBe(true);
-  expect(entries.some(entry => entry.captureAgentId === 'owner' && entry.ownerOnly)).toBe(true);
+  expect(entries.some(entry => entry.captureAgentId === 'owner' && entry.sensitive && !entry.automaticCapture)).toBe(true);
   expect(entries.some(entry => entry.automaticCapture && entry.captureAgentId !== 'owner')).toBe(true);
   expect(entries.filter(entry => entry.providerScope).map(entry => entry.providerScope).sort()).toEqual(['chatgpt', 'claude']);
   expect(entries.some(entry => entry.workingRule?.pack)).toBe(true);
