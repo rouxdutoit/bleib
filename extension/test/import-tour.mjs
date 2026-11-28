@@ -989,6 +989,7 @@ async function dailyMoments(owner, locale) {
     await editor.press('ControlOrMeta+a');
     await editor.press('Backspace');
     await editor.pressSequentially(saved);
+    await ai.locator('#provider-send').click();
     await ai.getByRole('heading', { name: t('Saved. It’s yours now.', 'Gespeichert. Jetzt gehört es dir.'), exact: true }).waitFor();
     await ai.screenshot({ path: join(output, 'moments', id + '-saved.png') });
     await undo.click();
@@ -998,6 +999,7 @@ async function dailyMoments(owner, locale) {
       await editor.press('ControlOrMeta+a');
       await editor.press('Backspace');
       await editor.pressSequentially(note);
+      await ai.locator('#provider-send').click();
       const offer = ai.locator('.save-offer');
       await offer.waitFor();
       // The fact shows once: the exact sentence is the pill's tooltip and accessible name (decision 2, P2-18).
@@ -1012,6 +1014,7 @@ async function dailyMoments(owner, locale) {
       await ai.reload();
       await ai.locator('html > div[popover]').waitFor({ state: 'attached' });
       await editor.pressSequentially(note);
+      await ai.locator('#provider-send').click();
       await offer.getByRole('button', { name: t('Save', 'Speichern'), exact: true }).press('Enter');
       const done = ai.locator('.chat-saved');
       await done.waitFor();

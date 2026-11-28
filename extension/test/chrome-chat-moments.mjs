@@ -296,12 +296,61 @@ export async function chatMoments({ color, locale, output, found }) {
         await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
       }
 
-      await typeAsk(say.save, '.chat-tells .chat-saved');
+      // bleib saves what you say once you send it, never while you type, as Passwords offers after you submit
+      // (loop 1 P1-7): typing alone saves nothing, Send or Return saves, and a fact typed then changed is dropped.
+      const shown = selector => inShadow('function (root, selector) { return root.querySelector(selector)?.checkVisibility() ? true : null; }', [selector]);
+      const inWallet = async text => (await command({ action: 'memory-index' })).items.some(item => item.title === text);
+      const held = async (text, step) => {
+        await delay(900);
+        const early = [await shown('.chat-tells .chat-saved') && 'a Saved tell', await shown('.save-offer') && 'Save to bleib?',
+          await inWallet(text) && 'a saved memory'].filter(Boolean);
+        if (early.length) (found[`${color} ${locale} ${site} ${step}`] ??= []).push(`typing alone showed ${early.join(', ')}`);
+      };
+      if (site === 'chatgpt') {
+        // Sending a new chat's first message moves it to its own address; the save still shows.
+        await chat.evaluate(() => document.querySelector('#provider-send').addEventListener('click', () => setTimeout(() => {
+          history.pushState(null, '', '/c/moments-' + Date.now());
+          document.body.append(document.createElement('span'));
+        }, 100), { once: true }));
+      }
+      await clear();
+      await editor.pressSequentially(say.save);
+      await held(say.save, 'saved');
+      await chat.locator('#provider-send').click();
+      await waitShadow('.chat-tells .chat-saved');
+      await delay(600);
+      if (!await shown('.chat-tells .chat-saved')) (found[`${color} ${locale} ${site} saved`] ??= []).push('the Saved tell left when the chat changed address');
       await capture('saved');
       await clickShadow('.chat-tells .chat-saved .pill-remove');
-      const saveShift = await typeAsk(say.private, '.save-offer');
-      await capture('save-ask', saveShift);
+      await waitShadow('.chat-tells .chat-saved', true);
+      await clear();
+      await editor.pressSequentially(say.save);
+      await delay(400);
+      await chat.keyboard.press('ControlOrMeta+a');
+      await editor.pressSequentially(locale === 'de-DE' ? 'Danke' : 'Thanks');
+      await chat.locator('#provider-send').click();
+      await held(say.save, 'saved-edited');
+      // Return sends too: the page sends on Enter, as every AI does.
+      await editor.evaluate(node => node.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.shiftKey) return;
+        event.preventDefault();
+        node.parentElement.querySelector('#provider-send').click();
+      }));
+      await clear();
+      const before = await chat.evaluate(composerState);
+      await editor.pressSequentially(say.private);
+      await held(say.private, 'save-ask');
+      await chat.keyboard.press('Enter');
+      await waitShadow('.save-offer');
+      await delay(250);
+      const after = await chat.evaluate(composerState);
+      await capture('save-ask', before === after ? [] : [`the composer moved: ${before} → ${after}`]);
       await chat.keyboard.press('Escape');
+      await waitShadow('.save-offer', true);
+      if (site === 'chatgpt') {
+        await chat.goto(sites[site]);
+        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      }
 
       const token = 'ghp_' + createHash('sha256').update(site + locale + color).digest('hex').slice(0, 36);
       await clear();

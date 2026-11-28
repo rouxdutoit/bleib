@@ -62,6 +62,8 @@ export async function checkAYTells({ context, ai, editor, id, width, output, t }
     await editor.press('ControlOrMeta+a');
     await editor.press('Backspace');
     await editor.pressSequentially(value);
+    // A fact is saved once its message is sent (loop 1 P1-7).
+    await ai.locator('#provider-send').click();
   };
   const tells = ai.locator('.chat-tells > .bleib-card');
   const saved = t('Saved. It’s yours now.', 'Gespeichert. Jetzt gehört es dir.');

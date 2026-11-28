@@ -290,9 +290,14 @@ async function claimComposerRelease(message: Record<string, unknown>, sender: ch
     reply('released_but_changed');
 }
 
+// A sent message is answered for the address it was sent from: sending the first message moves a new chat to its own
+// address, and the save or receipt for that message still belongs to it (loop 1 P1-7, P1-8).
+const afterSend = new Set(['capture', 'undo-save', 'composer-sent']);
+
 async function chatMessage(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string) {
   const target = scope(message, sender, url);
-  if (!target || (await chrome.tabs.get(target.tab)).url !== target.href) return reply('changed');
+  const sent = message.sent === true && afterSend.has(String(message.action));
+  if (!target || !sent && (await chrome.tabs.get(target.tab)).url !== target.href) return reply('changed');
   const { site, href } = target;
   if (message.action === 'account-document' || message.action === 'account-changed') {
     if (sender.documentLifecycle && sender.documentLifecycle !== 'active') return reply('changed');
@@ -308,8 +313,9 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'capture': {
       if (message.ticket && !scopedTicket(message.ticket, target)) return reply('stale');
       if (!message.ticket && quietOnSite(await loadAskPreferences(), site)) return reply('quiet');
-      if (typeof message.note !== 'string' || typeof message.draft !== 'string' || message.draft.length > 1024 ||
-          message.note !== message.draft.trim() || !await activeChat(target, 'chat-check', { draft: message.draft })) return reply('changed');
+      // Only a message that was sent is saved, never a draft still being typed (loop 1 P1-7).
+      if (!sent || typeof message.note !== 'string' || typeof message.draft !== 'string' || message.draft.length > 1024 ||
+          message.note !== message.draft.trim()) return reply('changed');
       const result = await walletRequest({ action: 'propose', note: message.note, capture: 'offer', ticket: message.ticket }, target);
       if (result.ticket) remember(result.ticket, target);
       if (result.id) remember(result.id, target);
@@ -331,7 +337,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       return await activeChat(target, 'chat-check') ? ruleChoice(message, targetKey(target)) : reply('changed');
     case 'undo-save':
       return scopedTicket(message.id, target) && (!message.ticket || scopedTicket(message.ticket, target)) &&
-          await activeChat(target, 'chat-check')
+          (sent || await activeChat(target, 'chat-check'))
         ? walletRequest({ action: 'undo-save', id: message.id, ticket: message.ticket }, target) : reply('stale');
     case 'quiet-fill': {
       if (typeof message.request !== 'string') return reply('changed');
@@ -706,8 +712,11 @@ function dispatch(message: Record<string, unknown>, sender: chrome.runtime.Messa
 async function chatAccessStatus(sender: chrome.runtime.MessageSender) {
   if (!fromExtension(sender) || sender.frameId !== 0 || !sender.url || sender.tab?.id === undefined || sender.tab.incognito) return reply('denied');
   const route = destination(sender.url);
-  if (!route || sender.origin && sender.origin !== new URL(sender.url).origin ||
-      (await chrome.tabs.get(sender.tab.id)).url !== sender.url) return reply('denied');
+  // Chrome keeps a content script's sender URL from its last full load, while a chat's own navigation (a new chat
+  // moving to its own address after the first message) changes the tab's: the tab must still show the same AI.
+  const tab = (await chrome.tabs.get(sender.tab.id)).url;
+  if (!route || !tab || sender.origin && sender.origin !== new URL(sender.url).origin ||
+      new URL(tab).origin !== new URL(sender.url).origin || destination(tab)?.site !== route.site) return reply('denied');
   return reply(await providerTextAccess(route.site));
 }
 

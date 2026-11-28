@@ -42,6 +42,8 @@ import { typingPauses } from './typing-pause';
 type Target = { id: string; href: string; editor: HTMLElement };
 type InsertedPart = { text: string };
 type Insertion = { editor: HTMLElement; prefix: string; tickets: string[]; parts?: InsertedPart[] };
+// A message seen to go: its draft as it was at Send or Return, where it was written, and the fact it states.
+type SentDraft = { editor: HTMLElement; text: string; at: string; recipient?: string; fact?: string };
 
 function initialize(signal: AbortSignal, muted: boolean, documentKey: string, stableAccount: (recipient?: string) => boolean) {
   const initialRoute = destination(location.href)!;
@@ -97,6 +99,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let attempted = '';
   let observedMemory: ReturnType<typeof memoryState> | undefined;
   let lastCapture = '';
+  // A typed fact waits here until its message is sent, and goes the moment the draft changes (loop 1 P1-7).
+  let heldFact: { editor: HTMLElement; text: string; note: string } | undefined;
+  let lastSend = { at: '', time: 0 };
   let awaitingDraft = false;
   let shortcutAdd: (() => Promise<void>) | undefined;
   let shortcutDraft: { editor: HTMLElement; text: string; at: string } | undefined;
@@ -335,13 +340,46 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     });
   }
 
-  // Once the message is sent (or the added line is gone), the Added tell and its undo no longer apply (journey B P1-2).
+  // Once the message is sent, the Added tell and its undo no longer apply (journey B P1-2).
   function retireSentTell() {
-    const added = insertion;
-    if (!added || draft(added.editor).startsWith(added.prefix.trimEnd())) return;
+    if (!insertion) return;
     insertion = undefined;
     if (tells.region.querySelector('.pill-remove')) tells.clear();
   }
+
+  // Passwords offers to save after you submit, never while you type (§16): bleib acts on a message only once it is seen
+  // to go, when the composer empties after Send or Return (loop 1 P1-7).
+  function watchSend() {
+    if (muted || page.state !== 'chat' || tour.blocking()) return;
+    afterInput.settle();
+    const editor = page.editor;
+    const text = draft(editor);
+    if (!text.trim()) return;
+    const typedText = heldFact?.editor === editor && heldFact.text === text ? undefined : typed.read(text, Date.now());
+    const fact = heldFact?.editor === editor && heldFact.text === text ? heldFact.note : typedText && candidateFact(typedText);
+    const sent: SentDraft = { editor, text, at: href, recipient: currentRecipient(), fact };
+    lastSend = { at: href, time: Date.now() };
+    void composerEmptied(editor).then(gone => { if (gone && !signal.aborted) afterSend(sent); });
+  }
+
+  async function composerEmptied(editor: HTMLElement) {
+    for (let waited = 0; waited <= 2000; waited += 50) {
+      if (!editor.isConnected || emptyDraft(editor)) return true;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    return false;
+  }
+
+  function afterSend(sent: SentDraft) {
+    heldFact = undefined;
+    retireSentTell();
+    if (sent.fact) void saveFact(sent, sent.fact);
+  }
+
+  // Requests about a sent message carry the address it was sent from, which a new chat may since have left.
+  const requestFrom = (sent: SentDraft, action: string, values: Record<string, unknown> = {}) => signal.aborted
+    ? Promise.resolve(reply('consent_required'))
+    : send({ action, href: sent.at, document: documentKey, recipient: sent.recipient, sent: true, ...values });
 
   // Lets go of the add ask's ticket, which belongs to the old draft, but leaves the row on screen until the
   // new draft has been checked.
@@ -393,9 +431,13 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const changed = href !== location.href || next.state !== page.state ||
       next.state === 'chat' && page.state === 'chat' && next.editor !== page.editor;
     if (changed) {
+      // Sending the first message moves a new chat to its own address; what bleib says about that message stays.
+      const carried = Date.now() - lastSend.time < 10_000 && destination(lastSend.at)?.site === route?.site;
+      const saveOffer = carried ? controls.querySelector<HTMLElement>(':scope > .save-offer') : null;
       clearTimeout(ruleTimer);
-      tells.clear();
+      if (!carried) tells.clear();
       resumeAfterUnlock = undefined;
+      heldFact = undefined;
       href = location.href;
       page = next;
       target = undefined;
@@ -410,6 +452,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       privacy.reset();
       observedMemory = undefined;
       resting();
+      if (saveOffer) { controls.replaceChildren(saveOffer); awaitingDraft = true; }
     } else if (route && isMemorySettings(route) && !document.hidden && memoryState(route.site) !== observedMemory) resting();
     // A chat route without its composer means the page changed, unless a dialog or settings simply cover it.
     if (route && providers[route.site].route.test(route.path) && !document.hidden) {
@@ -483,40 +526,39 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       { 'working-rules': async () => { await request('open-place', { place: 'working-rules' }); } });
   }
 
-  async function saveFact(editor: HTMLElement, note: string, at: string) {
+  async function saveFact(sent: SentDraft, note: string) {
     if (note === lastCapture || inspectDraft(note).length) return;
     lastCapture = note;
-    const original = draft(editor);
-    const result = await request('capture', { note, draft: original });
+    const result = await requestFrom(sent, 'capture', { note, draft: sent.text });
     if (result.state === 'quiet' && lastCapture === note) lastCapture = '';
-    const route = destination(at);
-    if (!route || (await send({ action: 'chat-access-status' })).state !== 'allowed' || !sameDraft(editor, original, at)) return;
+    if (signal.aborted || (await send({ action: 'chat-access-status' })).state !== 'allowed') return;
     if (result.state === 'saved' && result.id) {
-      showSaved(editor, note, result, at);
+      showSaved(sent, note, result);
     } else if (result.state === 'duplicate') {
-      const saved = savedCard(note, result.kind);
-      tells.show(saved);
+      tells.show(savedCard(note, result.kind));
     } else if (result.state === 'confirm_save' && result.ticket) {
-      confirmSave(editor, original, note, result.ticket, result.kind, at);
+      confirmSave(sent, note, result.ticket, result.kind);
     } else if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) {
       lastCapture = '';
-      walletUnavailable(result.state, () => saveFact(editor, draft(editor).trim(), at));
+      walletUnavailable(result.state, () => saveFact(sent, note));
     }
   }
 
-  function showSaved(editor: HTMLElement, note: string, result: Reply, at: string) {
+  const focusDraft = () => { if (page.state === 'chat') page.editor.focus({ preventScroll: true }); };
+
+  function showSaved(sent: SentDraft, note: string, result: Reply) {
     const id = result.id;
     const saved = savedCard(note, result.kind, id ? async () => {
-      if (!sameEditor(editor, at)) return;
-      const outcome = await request('undo-save', { id, ticket: result.undo });
-      if (!memoryButton?.isConnected || !sameEditor(editor, at)) return;
+      if (signal.aborted) return;
+      const outcome = await requestFrom(sent, 'undo-save', { id, ticket: result.undo });
+      if (!memoryButton?.isConnected) return;
       if (outcome.state === 'undone') {
         const row = memoryButton.closest('li');
         const visibleCard = row?.closest<HTMLElement>('.chat-saved');
         row?.remove();
         if (!visibleCard?.querySelector('.pill-remove')) {
           tells.clear();
-          editor.focus({ preventScroll: true });
+          focusDraft();
           tells.show(notification(copy.undone));
         } else visibleCard.querySelector('button')?.focus({ preventScroll: true });
       } else memoryButton.closest('.chat-saved')?.append(status(statusText(outcome.state)));
@@ -530,17 +572,17 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     return saved;
   }
 
-  function dismissSave(editor: HTMLElement) {
+  function dismissSave() {
     resting();
-    editor.focus({ preventScroll: true });
+    focusDraft();
   }
 
-  function confirmSave(editor: HTMLElement, original: string, note: string, ticket: string, kind: string | undefined, at: string) {
+  // Save to bleib? for a private fact asks once its message is sent, as Passwords asks after you submit.
+  function confirmSave(sent: SentDraft, note: string, ticket: string, kind: string | undefined) {
     const save = button(copy.save, async () => {
-      if (!sameDraft(editor, original, at)) return resting();
       skip.disabled = true;
-      const result = await request('capture', { note, ticket, draft: original });
-      if (!save.isConnected || !sameDraft(editor, original, at)) return;
+      const result = await requestFrom(sent, 'capture', { note, ticket, draft: sent.text });
+      if (!save.isConnected) return;
       skip.disabled = false;
       if (result.state !== 'saved' && result.state !== 'duplicate') {
         error.textContent = statusText(result.state);
@@ -548,10 +590,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       }
       awaitingDraft = false;
       resting();
-      editor.focus({ preventScroll: true });
-      showSaved(editor, note, result, at);
+      focusDraft();
+      showSaved(sent, note, result);
     }, true);
-    const skip = button(copy.notNow, () => dismissSave(editor));
+    const skip = button(copy.notNow, dismissSave);
     skip.classList.add('plain');
     const footer = actions(skip, save);
     footer.classList.add('save-footer');
@@ -904,6 +946,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (muted || editing || privacy.mutating() || page.state !== 'chat' || event.target !== page.editor ||
         event instanceof InputEvent && event.isComposing) return;
     if (tour.blocking()) { void tour.paint(); return; }
+    heldFact = undefined;
     shortcutDraft = undefined;
     keyCycle = undefined;
     // Typing on keeps the add ask where it is: it is checked again for the new draft and changes in place, or goes
@@ -940,7 +983,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         const text = typed.read(draft(editor), Date.now());
         if (text === undefined) return;
         const fact = candidateFact(text);
-        if (fact) void saveFact(editor, fact, at);
+        if (fact) heldFact = { editor, text, note: fact };
         else {
           if (ruleCandidate(text)) ruleTimer = setTimeout(() => { void offerWorkingRule(editor, text, at); }, 500);
           await quietFill(editor, text, at);
@@ -1082,7 +1125,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (!muted) noteActivity(event);
     if (event.key === 'Escape' && privacy.dismiss()) return;
     if (event.key === 'Escape' && dismissOffer) { void dismissOffer(); return; }
-    if (event.key === 'Escape' && controls.querySelector('.save-offer')) { dismissSave(page.editor); return; }
+    if (event.key === 'Escape' && controls.querySelector('.save-offer')) { dismissSave(); return; }
     if (event.altKey && event.shiftKey && event.key === 'ArrowDown' && focusBleib()) {
       event.preventDefault();
       return;
@@ -1109,7 +1152,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (!event.isTrusted || event.defaultPrevented) return;
     if (event.key === 'Escape' && page.state === 'chat' && controls.querySelector('.save-offer, .chat-saved')) {
       event.preventDefault();
-      dismissSave(page.editor);
+      dismissSave();
       return;
     }
     if (leaveForComposer(event)) return;
@@ -1156,9 +1199,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       page.state === 'chat' && page.editor === editor && editor.isConnected);
   }, listening);
   document.addEventListener('input', onInput, listening);
-  document.addEventListener('click', event => { if (isSendControl(event.target)) setTimeout(retireSentTell, 400); }, listening);
+  document.addEventListener('click', event => { if (event.isTrusted && isSendControl(event.target)) watchSend(); }, listening);
   document.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && !event.shiftKey && page.state === 'chat' && page.editor.contains(event.target as Node)) setTimeout(retireSentTell, 400);
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.isTrusted && page.state === 'chat' &&
+      page.editor.contains(event.target as Node)) watchSend();
   }, listening);
   document.addEventListener('input', syncUse, listening);
   document.addEventListener('focusin', syncUse, listening);
@@ -1200,7 +1244,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       else if (['suggestion', 'added', 'locked'].includes(mode)) {
         await quietFill(editor, text, href);
         if (mode === 'added') await shortcutAdd?.();
-      } else void saveFact(editor, text, href);
+      } else void saveFact({ editor, text, at: href, recipient: currentRecipient(), fact: text }, text);
     } });
   }
   paint();
