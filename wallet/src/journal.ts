@@ -110,9 +110,8 @@ export abstract class JournalStore {
     const { entries, receipts, proposals, privateKinds, rules, insertedBrowserReceipts, sentBrowserReceipts, ruleLearning } = parseBackup(await openBackup(this.identity, ciphertext));
     const restored = [];
     for (const { entry, markdown } of entries) {
-      const { sourceId, kind, title, sensitive, ownerOnly, alwaysAdd, slot, captureSlot, supersededBy, category, addedAt, reviewedAt, workingRule } = entry;
-      restored.push(await this.putEntry({ sourceId, kind, title, sensitive, ownerOnly, alwaysAdd, slot, captureSlot, supersededBy,
-        id: entry.id, version: entry.version, category, addedAt, reviewedAt, workingRule }, markdown));
+      // Everything but the per-app sharing choices comes back: those name apps connected in the old browser only.
+      restored.push(await this.putEntry({ ...entry, sharing: undefined }, markdown));
     }
     await this.commit({ entries: restored, receipts, proposals, privateKinds, rules, insertedBrowserReceipts, sentBrowserReceipts, ruleLearning });
   }
