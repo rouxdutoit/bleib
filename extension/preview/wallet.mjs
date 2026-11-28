@@ -131,8 +131,8 @@ export function makeDemo(state, navigate) {
       case 'unlock-from-chat': state.mode = ''; return { state: 'ready' };
       case 'quiet-choice': return { state: 'released', content: added, undo: id(), writeTicket: id() };
       case 'claim-composer-release': return { state: 'released', content: added, writeUntil: Date.now() + 60_000, receipt_id: id() };
-      case 'receipt-meta': return { state: 'ready', value: { time, kinds: ['preferences'], purpose: t('Dinner → diet and food exclusions', 'Abendessen → Ernährung') } };
-      case 'receipt-exact': return { state: 'ready', value: { exact: added } };
+      case 'receipt-meta': return { state: 'ready', value: { time, purpose: t('Dinner → diet and food exclusions', 'Abendessen → Ernährung'),
+        exact: added, details: [{ kind: 'preferences', detail: t('I am vegetarian', 'Ich esse vegetarisch') }] } };
       case 'working-rule-observe': return state.mode === 'rule'
         ? { state: 'suggested', value: { ticket: id(), text: t('Use plain words.', 'Schreib verständlich.') } } : { state: 'quiet' };
       case 'working-rule-choice': return message.mode === 'save' ? { state: 'saved', value: { text: message.text } }
