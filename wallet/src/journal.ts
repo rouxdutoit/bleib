@@ -1,8 +1,8 @@
 import * as z from 'zod';
-import { createBackup, openBackup } from './backup.js';
+import { createBackup, openBackup, unverifiedBackup } from './backup.js';
 import { parseBackup, validKept, type BackupContents, type SentBrowserReceipt } from './backup-records.js';
-import { canonical, equal, sha256 } from './domain.js';
-import { authenticate, base64url, journalKey, macHex } from './primitives.js';
+import { canonical, equal, sha256, UserError } from './domain.js';
+import { authenticate, base64url, journalKey, macHex, randomUUID } from './primitives.js';
 import type { Rule } from './policy.js';
 import type { PickerLearning } from './picker-learning.js';
 import type { LearningRecord } from './rule-learning.js';
@@ -129,7 +129,9 @@ export abstract class JournalStore {
     if (this.insertedBrowserReceipts.size) data.insertedBrowserReceipts = [...this.insertedBrowserReceipts];
     if (this.sentBrowserReceipts.size) data.sentBrowserReceipts = this.sentList();
     if (this.ruleLearning.length) data.ruleLearning = this.ruleLearning;
-    return createBackup(this.identity, this.recipient, JSON.stringify(data));
+    const ciphertext = await createBackup(this.identity, this.recipient, JSON.stringify(data));
+    await RestoreRehearsal.verify(this.identity, this.recipient, ciphertext, data);
+    return ciphertext;
   }
 
   close() {
@@ -267,4 +269,36 @@ export abstract class JournalStore {
     }
     for (const id of this.memoryChanges.keys()) if (!target.memoryChanges.has(id)) this.memoryChanges.delete(id);
   }
+}
+
+// Runs the restore a new browser or profile runs, on the exact bytes just written and with the identity the recovery kit
+// holds, on a store that keeps nothing. A backup is only called verified when it restores everything it holds.
+class RestoreRehearsal extends JournalStore {
+  static async verify(identity: string, recipient: string, ciphertext: Uint8Array, data: BackupContents) {
+    const rehearsal = new RestoreRehearsal(identity, recipient);
+    try {
+      await rehearsal.restoreContents(ciphertext);
+      if (rehearsal.entries.size !== data.entries.length || rehearsal.receipts.size !== data.receipts.length ||
+          rehearsal.proposals.size !== data.proposals.length || rehearsal.rules.size !== data.rules.length ||
+          rehearsal.privateKinds.size !== data.privateKinds.length) throw new Error('Restore rehearsal lost records');
+    } catch {
+      throw new UserError(unverifiedBackup);
+    } finally {
+      rehearsal.close();
+    }
+  }
+
+  async commit(change: Change) {
+    const transaction = this.transaction(change);
+    this.accept(transaction, this.mac(transaction));
+  }
+
+  async putEntry(entry: Omit<Entry, 'file' | 'digest'>, markdown: string): Promise<Entry> {
+    return { ...entry, file: `${entry.id}.${entry.version}.${randomUUID()}.md.age`, digest: sha256(markdown) };
+  }
+
+  async readEntry(): Promise<string> { throw new Error('A rehearsal keeps no memories'); }
+  async verifyReceipts() { return { count: this.receipts.size, head: this.lastReceipt }; }
+  async purgeDeletions() {}
+  async erase(): Promise<void> { throw new Error('A rehearsal keeps no memories'); }
 }

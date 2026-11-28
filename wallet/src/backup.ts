@@ -3,6 +3,8 @@ import { byteLength, journalKey, macHex } from './primitives.js';
 import { equal, UserError } from './domain.js';
 
 export const backupLimit = 32 * 1024 ** 2;
+// The one sentence for a backup that would not restore; the browser shows its own words for it.
+export const unverifiedBackup = 'The backup could not be verified.';
 
 function fingerprint(identity: string, data: string) {
   const key = journalKey(identity);
@@ -31,6 +33,6 @@ export async function createBackup(identity: string, recipient: string, data: st
   if (byteLength(data) > backupLimit) throw new UserError('Your bleib is too large for one backup file.');
   const ciphertext = await seal(recipient, JSON.stringify({ format: 'bleib-backup/1', data, mac: fingerprint(identity, data) }));
   if (ciphertext.byteLength > backupLimit) throw new UserError('Your bleib is too large for one backup file.');
-  if (await openBackup(identity, ciphertext) !== data) throw new UserError('The backup could not be verified.');
+  if (await openBackup(identity, ciphertext) !== data) throw new UserError(unverifiedBackup);
   return ciphertext;
 }

@@ -89,8 +89,11 @@ function backUpNow(view: OwnerView, vault: VaultStatus | undefined, row: HTMLEle
   if (desktop || !vault) return manual;
   void ownerMessage({ action: 'vault-folder-status' }).then(answer => {
     const folder = answer.state === 'owner_ok' ? answer.value as { active?: boolean; issue?: string } | undefined : undefined;
-    if (!folder?.active || folder.issue || !manual.isConnected) return;
-    const direct = doneAction(view, label, t('Backed Up', 'Gesichert'), () => ownerMessage({ action: 'vault-folder-backup-now' }), undefined, reply => {
+    // A folder bleib can no longer reach needs Choose…; any other issue is retried here, in the same folder.
+    if (!folder?.active || folder.issue === 'permission' || !manual.isConnected) return;
+    const direct = doneAction(view, label, t('Backed Up', 'Gesichert'), () => ownerMessage({ action: 'vault-folder-backup-now' }), undefined, async reply => {
+      // A retry that worked clears the folder's issue, so the pane shows its state afresh.
+      if (folder.issue) return view.reload();
       const last = (reply.value as { last?: number } | undefined)?.last;
       if (!last) return;
       const line = row.querySelector('.secondary') ?? row.appendChild(element('span', '', 'secondary'));

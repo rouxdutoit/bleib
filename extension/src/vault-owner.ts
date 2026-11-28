@@ -1,5 +1,5 @@
 import { backupNow, configureFolder, folderStatus, stopFolderBackup } from './folder-backup';
-import { backupLimit, openBackup } from '../../wallet/src/backup';
+import { backupLimit, openBackup, unverifiedBackup } from '../../wallet/src/backup';
 import { parseBackup, type BackupContents } from '../../wallet/src/backup-records';
 import { splitMarkdown } from '../../wallet/src/memory';
 import { UserError } from '../../wallet/src/domain';
@@ -31,7 +31,12 @@ async function exportFile(wallet: WalletCore, file: unknown, verify: ReturnType<
   let data: string | undefined;
   const save = async (contents: string) => { data = contents; };
   switch (file) {
-    case 'backup': await wallet.backup(verify, async bytes => save(encode(bytes))); break;
+    case 'backup':
+      // The wallet restores the bytes it just wrote before handing them out; one that would not restore is never saved.
+      await wallet.backup(verify, async bytes => save(encode(bytes))).catch(error => {
+        throw error instanceof UserError && error.message === unverifiedBackup ? new UserError('backup_unverified') : error;
+      });
+      break;
     case 'export-all': await wallet.exportEverything(verify, save); break;
     case 'export-readable': await save(JSON.stringify(await wallet.readableMemories(verify))); break;
     case 'export-receipts':

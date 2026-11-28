@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { openBackup } from '../src/backup.js';
+import { openBackup, unverifiedBackup } from '../src/backup.js';
 import { parseBackup } from '../src/backup-records.js';
 import { browserCredential } from '../src/browser-memory.js';
 import { LocalPicker, type Picker } from '../src/picker.js';
@@ -11,7 +11,7 @@ import { Wallet } from '../src/wallet.js';
 import type { Entry } from '../src/domain.js';
 
 // Promise audit P46/X07: a backup and recovery kit from the same bleib restore everything it holds in a new bleib,
-// whichever way each memory was written.
+// whichever way each memory was written, and a backup that would not restore is never called verified.
 const passphrase = 'synthetic backup round trip wallet';
 const options = { idleMs: 60_000, acknowledgeBrowserWrites: true, kindScopedBrowserAutomatic: true } as const;
 const model: Picker = { needs: async () => [{ slot: 'travel.seat', score: 0.99 }], memory: async () => [] };
@@ -127,4 +127,20 @@ it('restores every kind of memory, its privacy, the receipts and their sent stat
   expect((await restored.proposals()).map(item => item.content)).toEqual((await wallet.proposals()).map(item => item.content));
   // And the restored bleib backs up and verifies in turn.
   await expect(backupBytes(restored)).resolves.toBeInstanceOf(Uint8Array);
+});
+
+it('never calls a backup verified that would not restore', async () => {
+  await wallet.newMemory('I prefer mint tea.', 'preferences', false, 'food');
+  await wallet.lock();
+  const store = await Store.unlock(join(root, 'wallet'), passphrase);
+  try {
+    const [entry] = store.entries.values();
+    // A record the restore rejects, as a memory told to bleib once was: the backup is refused before anyone saves it.
+    store.entries.set(entry!.id, { ...entry!, captureAgentId: 'someone' });
+    await expect(store.backup()).rejects.toThrow(unverifiedBackup);
+    store.entries.set(entry!.id, entry!);
+    await expect(store.backup()).resolves.toBeInstanceOf(Uint8Array);
+  } finally {
+    store.close();
+  }
 });

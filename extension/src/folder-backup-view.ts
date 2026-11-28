@@ -16,7 +16,9 @@ function statusText(language: OwnerView['language'], state?: BackupState) {
   const t = (en: string, de: string) => words(language, en, de);
   if (state?.issue === 'permission') return t('Backup paused. Choose the folder again.', 'Sicherung pausiert. Wähle den Ordner erneut.');
   if (state?.issue === 'space') return t('Backup paused. Free some space in the folder.', 'Sicherung pausiert. Gib im Ordner Speicherplatz frei.');
-  if (state?.issue) return t('The last backup could not be verified.', 'Die letzte Sicherung ließ sich nicht prüfen.');
+  // Nothing unverified reaches the folder; Back Up Now writes the next copy there and checks it again.
+  if (state?.issue) return t('The last backup couldn’t be verified. Choose Back Up Now to try again.',
+    'Die letzte Sicherung ließ sich nicht prüfen. Wähle „Jetzt sichern“, um es noch einmal zu versuchen.');
   // The switch already says On or Off; the line only adds what the switch can't.
   if (!state?.active || !state.last) return '';
   const saved = new Date(state.last);
