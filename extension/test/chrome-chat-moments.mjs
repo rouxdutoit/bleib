@@ -83,6 +83,22 @@ function placement(root, state) {
       if (panel.textContent.includes('→')) issues.push('the receipt shows the purpose string');
     }
   }
+  if (state === 'use-tip') {
+    // TipKit's popover tip points at the key it teaches and never takes it away (loop-1 P0-1).
+    const tip = root.querySelector('.tip-popover:popover-open');
+    const key = [...root.querySelectorAll('.composer-use')].find(node => node.checkVisibility());
+    if (!tip) issues.push('the Use from bleib tip did not show');
+    else if (!key) issues.push('the tip took the Use from bleib key away');
+    else {
+      if (tip.closest('aside.surface')) issues.push('the tip sits inside the composer surface');
+      const box = rect(tip);
+      const target = rect(key);
+      const centre = target.left + target.width / 2;
+      if (box.bottom > target.top || target.top - box.bottom > 16) issues.push(`the tip is ${target.top - box.bottom} px above its key, not beside it`);
+      if (centre < box.left || centre > box.right) issues.push('the tip is not over its key');
+      if (Math.abs(box.left + parseFloat(tip.style.getPropertyValue('--tip-arrow')) - centre) > 1) issues.push('the tip’s arrow does not point at its key');
+    }
+  }
   if (state === 'save-ask') {
     const offer = root.querySelector('.save-offer');
     if (offer.querySelector('.save-exact') || !offer.querySelector('.pill[title]')) issues.push('Save to bleib? shows the fact twice');
@@ -311,6 +327,24 @@ export async function chatMoments({ color, locale, output, found }) {
           await capture('working-rule');
           await chat.keyboard.press('Escape');
         } else await delay(800);
+      }
+
+      if (site === 'gemini') {
+        // From the third chat visit, the first focused empty composer of a later day teaches Use from bleib once: a
+        // popover tip beside the key, in its own layer, that keeps the key and leaves when the key does (loop-1 P0-1).
+        await owner.evaluate(async () => {
+          const { bleibTipsV1: tips } = await chrome.storage.local.get('bleibTipsV1');
+          for (const key of Object.keys(tips.lastShown)) tips.lastShown[key] -= 2 * 864e5;
+          await chrome.storage.local.set({ bleibTipsV1: tips });
+        });
+        await chat.reload();
+        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+        await editor.focus();
+        await waitShadow('.tip-popover:popover-open [data-tip="use-from-bleib"]');
+        await delay(600);
+        await capture('use-tip');
+        await editor.pressSequentially('P');
+        await waitShadow('.tip-popover:popover-open', true);
       }
 
       // Locked: the ask offers Unlock in place. A fresh page, since bleib fills a draft once.

@@ -753,6 +753,8 @@ html:has(> body.popup) { overflow: hidden; }
 }
 .tip-popover.tip-above > .guidance-tip::before { inset-block: auto calc(var(--space-3) / -2); }
 .queue-tip:empty { display: none; }
+/* The chat's popover tips hang in the top layer; their layer takes no room on the page. */
+.chat-tip-layer { display: contents; }
 .memory-list-header > .library-tip { padding-inline: var(--space-3); }
 .tour-card .tip-dismiss { margin-inline-start: auto; }
 .chat-tells > .bleib-card, .tour-card { animation: chat-tell-enter var(--fade) var(--ease); }

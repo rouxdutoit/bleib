@@ -80,7 +80,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const tells = chatTells(label('bleib notifications', 'bleib-Mitteilungen'), signal, badge, card =>
     live.say([cardSentence(card), card.querySelector('.pill-remove') ? copy.keysUndo(keysLabel) : ''].filter(Boolean).join(' ')));
   tells.region.lang = language;
-  shadow.append(anchor.proxy, controls, outline, tells.region, live.node);
+  // Popover tips live in their own layer, never inside `controls`, whose children decide what rests at the composer.
+  const tipLayer = element('div', '', 'chat-tip-layer');
+  tipLayer.lang = language;
+  shadow.append(anchor.proxy, controls, outline, tells.region, tipLayer, live.node);
   document.documentElement.append(host);
   host.showPopover?.();
   if (!isMemorySettings(initialRoute)) void recordTipEvent('chat-visit').then(() => recordTipEvent(visitEvent(initialRoute.site)));
@@ -141,13 +144,18 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   picksMenu.trigger.title = copy.use;
   picksMenu.trigger.replaceChildren(mark());
   picksMenu.trigger.addEventListener('pointerdown', event => event.preventDefault());
+  // Opening the key's menu is what the Use from bleib tip teaches, so it retires the tip.
+  picksMenu.trigger.addEventListener('click', () => { void tipActionPerformed('manual-fill'); });
   picksMenu.root.classList.add('composer-status-anchor');
   let picksFor: string | undefined;
+  // The key settles once its picks are known, so a tip never points at a key that is about to be swapped.
+  let picksLoaded: string | undefined;
   async function loadPicks() {
     const at = href;
     const result = await request('composer-picks');
     if (at !== href || signal.aborted) return;
     picksFor = at;
+    picksLoaded = at;
     const picks = result.state === 'picks' ? (result as Reply & { picks?: Pick[] }).picks ?? [] : [];
     pickEntries.splice(0, pickEntries.length, ...(!picks.length ? [] : [
       { heading: copy.fromBleib },
@@ -220,15 +228,17 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const wanted = page.state === 'chat' && resting && !tour.blocking() && emptyDraft(page.editor) &&
       (editorFocused() || Boolean(shown?.contains(shadow.activeElement) || shown?.querySelector(':popover-open')));
     if (wanted && picksFor !== href && !pausedHere()) { picksFor = href; void loadPicks(); }
-    if (wanted === Boolean(shown) && (!wanted || shown === key)) return;
-    if (wanted) controls.replaceChildren(key);
-    else shown?.remove();
-    positionBanner();
-    if (wanted && key === use && !nudged) {
+    if (wanted !== Boolean(shown) || wanted && shown !== key) {
+      if (wanted) controls.replaceChildren(key);
+      else shown?.remove();
+      positionBanner();
+    }
+    const point = key === use ? use : key === picksMenu.root ? picksMenu.trigger : undefined;
+    if (wanted && point && picksLoaded === href && !nudged) {
       nudged = true;
       const site = destination(href)?.site;
       void chatTip(undefined, ['use-from-bleib', ...sites.map(importTip)], id =>
-        id === 'use-from-bleib' || id === importTip(site ?? 'chatgpt') ? { anchor: use, above: true } : undefined, {},
+        id === 'use-from-bleib' || id === importTip(site ?? 'chatgpt') ? { anchor: point, above: true, layer: tipLayer } : undefined, {},
         Object.fromEntries(sites.map(item => [importTip(item), async () => { await request('import-start'); }])));
     }
   }
