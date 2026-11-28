@@ -10,7 +10,7 @@ import { ownerCall } from './owner-transport';
 import { bleibCard, cardPills } from './ui/bleib-card';
 import { actions, button, element } from './ui/elements';
 import { alert, field, input, symbolPill } from './ui/forms';
-import { groupFooter, listRows, navigationRow, notification, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { groupFooter, listRows, navigationRow, notification, providerIcon, rowList, textPair } from './ui/layout';
 import type { VaultStatus } from './vault-onboarding';
 import { ruleOfferKey, workingRuleAsk, type RuleOffer } from './working-rule-ask';
 
@@ -102,13 +102,15 @@ export async function connectApps(view: OwnerView, paired: PairedApp[]) {
   const rows = listRows();
   const group = rowList(de ? 'App verbinden' : 'Connect an app', rows);
   const states = new Map<string, HTMLElement>();
+  // Each app is a navigation row (rule 9): its state, then the chevron that opens its sheet.
+  const notConnected = de ? 'Nicht verbunden' : 'Not Connected';
   for (const [client, name] of Object.entries(mcpClients) as [McpClient, string][]) {
-    const status = element('span', '', 'cell-status');
-    states.set(name, status);
-    const control = button('', () => connectApp(view, client, name, paired.find(app => app.mcp && app.name === name)));
-    control.setAttribute('aria-haspopup', 'dialog');
+    const open = () => connectApp(view, client, name, paired.find(app => app.mcp && app.name === name));
+    const row = navigationRow(textPair(name), providerIcon(name), open, notConnected);
+    row.setAttribute('aria-haspopup', 'dialog');
+    states.set(name, row.querySelector<HTMLElement>('.row-accessory .secondary')!);
     const item = element('li');
-    item.append(rowContent(control, providerIcon(name), textPair(name), status));
+    item.append(row);
     rows.append(item);
   }
 
@@ -116,7 +118,7 @@ export async function connectApps(view: OwnerView, paired: PairedApp[]) {
     for (const [name, status] of states) {
       const app = paired.find(item => item.mcp && item.name === name);
       status.textContent = app && values[name] === app.id ? view.copy.connected :
-        app ? (de ? 'Warte auf die App' : 'Waiting for the app') : '';
+        app ? (de ? 'Warte auf die App' : 'Waiting for the App') : notConnected;
     }
   }
 

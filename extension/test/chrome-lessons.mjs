@@ -458,7 +458,7 @@ async function whatsNewView({ owner, id, send }) {
   await owner.goto(ownerUrl(id) + '#settings');
   await owner.reload();
   const tell = owner.locator('.chat-tells .bleib-card');
-  await tell.getByText('New: Tab adds bleib’s suggestion while it’s showing. Change in Settings.', { exact: true }).waitFor();
+  await tell.getByText('New: Tab adds bleib’s suggestion while it’s showing.', { exact: true }).waitFor();
   await waitFor(async () => (await send({ action: 'whats-new' })).state === 'quiet', 'the tell retires as soon as it shows');
   await titleCase(owner, 'What’s New tell');
   await tell.getByRole('button', { name: 'Settings', exact: true }).click();

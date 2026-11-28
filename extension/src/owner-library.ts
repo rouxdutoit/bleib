@@ -15,10 +15,11 @@ import { kindLabel, kindSymbol, type OwnerView, type Page } from './owner-contro
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { changeMemory, changeSharing, memoryDetailView, removeMemory } from './memory-detail-view';
 import { memoryComposer } from './memory-composer';
+import { mergeIdenticalCopies } from './memory-review';
 import { formatDate, words, type MemoryDetail, type MemoryIndex } from './memory-library-copy';
 
 type Sort = 'recent' | 'name' | 'category';
-type Filter = 'all' | 'private' | 'always';
+type Filter = 'all' | 'always';
 // The window's sidebar lists the categories (Passwords); the library reports them and hears which one is chosen.
 type CategoryList = { selected: Category; show(items: ReturnType<typeof categoryItems>, selected: Category): void;
   listen(choose: (key: Category) => void): void };
@@ -88,8 +89,8 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   function renderSorter(focus = false) {
     const sorting: [Sort, string][] = [['recent', t('Recently Added', 'Zuletzt hinzugefügt')],
       ['name', t('Name', 'Name')], ['category', copy.kind]];
-    const viewing: [Filter, string][] = [['all', t('All', 'Alle')],
-      ['private', t('Private Only', 'Nur private')], ['always', t('Always Add', 'Immer hinzufügen')]];
+    // Private is one place, the sidebar's scope (the category pop-up when narrow), so View does not repeat it.
+    const viewing: [Filter, string][] = [['all', t('All', 'Alle')], ['always', t('Always Added', 'Immer hinzugefügt')]];
     const menu = menuButton(t('View', 'Ansicht'), [
       { heading: t('Sort by', 'Sortieren nach') },
       ...sorting.map(([value, label]) => ({ label, checked: sort === value, run: () => { sort = value; rerender(true); } })),
@@ -120,7 +121,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     const found = entries.filter(entry => {
       const kind = memoryCategory(entry);
       if (category !== 'all' && (category === 'private' ? !entry.privateEntry : category !== kind)) return false;
-      if (filter === 'private' && !entry.privateEntry || filter === 'always' && !entry.alwaysAdd &&
+      if (filter === 'always' && !entry.alwaysAdd &&
           !Object.values(entry.sharing ?? {}).includes('always') && !entry.automaticFor?.length) return false;
       return !query || semantic.has(entry.id) || [entry.title, kindLabel(view, kind), entry.privateEntry ? copy.private : '']
         .some(value => value.toLocaleLowerCase(language).includes(query)) || relevance(query, entry.title, entry.kind);
@@ -309,7 +310,9 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     if (new Set(titles).size !== titles.length) {
       const tidy = await ownerCall({ action: 'tidy-memories' });
       if (ticket !== indexVersion || !stage.isConnected) return;
-      repeats = tidy.state === 'owner_ok' && (tidy.value as { type: string }[]).some(item => item.type === 'duplicate');
+      const found = tidy.state === 'owner_ok' ? tidy.value as Parameters<typeof mergeIdenticalCopies>[1] : [];
+      if (await mergeIdenticalCopies(view, found, () => refresh(id, false))) return;
+      repeats = found.some(item => item.type === 'duplicate');
     }
     await libraryTip(repeats);
     const tipShown = tips.hasChildNodes();

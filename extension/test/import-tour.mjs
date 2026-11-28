@@ -1189,7 +1189,7 @@ async function reviewFixture(page, locale) {
   const choice = split.locator('.split-detail fieldset');
   await choice.waitFor();
   assert.equal(await choice.locator('input:checked').count(), 0);
-  const keep = split.getByRole('button', { name: t('Keep selected', 'Auswahl behalten'), exact: true });
+  const keep = split.getByRole('button', { name: t('Keep Selected', 'Auswahl behalten'), exact: true });
   assert.equal(await keep.isDisabled(), true);
   await capture(page, locale, 'review-conflict');
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -1264,7 +1264,7 @@ async function settingsFixture(page, locale) {
   await page.locator('[data-owner-route="settings"]').click();
   await page.locator('[data-settings-link=backup]').waitFor();
   await capture(page, locale, 'settings-overview');
-  for (const pane of ['suggestions', 'backup', 'export', 'providerMemory', 'unlockMethods', 'chatAccess', 'defaults', 'ais']) {
+  for (const pane of ['suggestions', 'backup', 'providerMemory', 'unlockMethods', 'chatAccess', 'defaults', 'ais']) {
     await page.setViewportSize({ width: 1280, height: 800 });
     const row = page.locator(`[data-settings-link="${pane}"]`);
     if (await row.count()) await row.press('Enter');

@@ -16,12 +16,45 @@ export async function sharingDefaults(view: OwnerView) {
   return view.stage.isConnected && response.state === 'owner_ok' ? response.value as SharingDefault[] : [];
 }
 
+// The sidebar's counts follow any change made outside Your bleib, such as a merge here.
+const memoriesChanged = () => document.dispatchEvent(new Event('bleib-memories-changed'));
+
+const identicalCopies = (item: Tidy) => item.type === 'duplicate' && item.safe && new Set(item.entries.map(row => row.body.trim())).size === 1;
+
+// Identical copies need no decision, as Photos merges exact duplicates: bleib merges them by itself and says so once.
+// The tell's × undoes the merge and keeps both copies, so bleib never merges them again.
+export async function mergeIdenticalCopies(view: OwnerView, all: readonly Tidy[], done: () => Promise<void>) {
+  const identical = all.filter(identicalCopies);
+  if (!identical.length) return false;
+  const reply = await ownerCall({ action: 'tidy-memory', keys: identical.map(item => item.key), choice: 'merge', batch: true });
+  if (reply.state !== 'owner_ok') return false;
+  const { token } = reply.value as { token: string };
+  const t = (en: string, de: string) => words(view.language, en, de);
+  const ids = new Set(identical.flatMap(item => item.entries.map(row => row.entry.id)));
+  const pill = symbolPill(identical.length === 1 ? identical[0]!.entries[0]!.body.trim()
+    : t(`${identical.length} memories`, `${identical.length} Erinnerungen`));
+  pillRemove(pill, view.copy.undo, async () => {
+    if (!view.report(await ownerCall({ action: 'undo-tidy', token }))) return;
+    const fresh = await ownerCall({ action: 'tidy-memories' });
+    const restored = fresh.state === 'owner_ok' ? (fresh.value as Tidy[]).filter(item => item.entries.some(row => ids.has(row.entry.id))) : [];
+    for (const item of restored) await ownerCall({ action: 'tidy-memory', keys: [item.key], choice: 'keep' });
+    await done();
+    memoriesChanged();
+    view.banner(view.copy.restored);
+  });
+  await done();
+  memoriesChanged();
+  view.banner(t('Identical copies merged.', 'Gleiche Kopien zusammengeführt.'), cardPills(pill));
+  return true;
+}
+
 export async function reviewAssistance(view: OwnerView, root: HTMLElement) {
   const { language, copy } = view;
   const t = (en: string, de: string) => words(language, en, de);
   const [defaults, review] = await Promise.all([sharingDefaults(view), ownerCall({ action: 'tidy-memories' })]);
   if (!root.isConnected || review.state !== 'owner_ok') return;
   const all = review.value as Tidy[];
+  if (await mergeIdenticalCopies(view, all, () => reviewAssistance(view, root))) return;
   const safe = all.filter(item => item.safe);
   const offer = defaults.find(item => item.proposed && !item.active);
   const output = alert();
@@ -35,9 +68,11 @@ export async function reviewAssistance(view: OwnerView, root: HTMLElement) {
     const undo = pillRemove(affected, copy.undo, async () => {
       if (!view.report(await ownerCall({ action: 'undo-tidy', token }))) return;
       await reviewAssistance(view, root);
+      memoriesChanged();
       view.banner(copy.restored);
     });
     await reviewAssistance(view, root);
+    memoriesChanged();
     view.banner(label, cardPills(affected));
     undo.focus();
     return true;
@@ -90,8 +125,8 @@ export async function reviewAssistance(view: OwnerView, root: HTMLElement) {
     retain.classList.add('plain');
     const choices = element('fieldset', '', 'stack review-conflict-choice');
     const decision = suggestion.type === 'stale' ? button(t('Still Current', 'Stimmt noch'), async () => { await apply([suggestion], 'keep'); }, true)
-      : button(suggestion.safe ? t('Merge', 'Zusammenführen') : suggestion.type === 'conflict' ?
-        t('Keep selected', 'Auswahl behalten') : t('Keep newest', 'Neueste behalten'), async () => {
+      // Duplicates have one verb, Merge (Photos), whether the copies merge as they are or into the newest.
+      : button(suggestion.type === 'conflict' ? t('Keep Selected', 'Auswahl behalten') : t('Merge', 'Zusammenführen'), async () => {
         const selected = choices.querySelector<HTMLInputElement>('input:checked')?.value;
         await apply([suggestion], suggestion.safe ? 'merge' : suggestion.type === 'conflict' ? 'selected' : 'newest', false, selected);
       }, true);

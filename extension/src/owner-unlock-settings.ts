@@ -21,12 +21,17 @@ function changeMethod(view: OwnerView, vault: VaultStatus, action: Change, title
     const output = alert();
     const proof = ownerVerification(view, vault, method, signal, output);
     const passphrase = action === 'vault-set-passphrase' ? newPassphrase() : undefined;
+    // A new passphrase is typed twice, as Users & Groups asks for New and Verify; a typo here would lock you out later.
+    const confirmation = passphrase ? newPassphrase() : undefined;
+    const mismatch = alert();
+    const matches = () => !passphrase || passphrase.checkValidity() && confirmation!.value === passphrase.value;
     const save = doneAction(view, title, done, async () => {
-      if (!proof.valid() || passphrase && !passphrase.reportValidity()) return { state: 'cancelled' };
+      if (!matches() || !proof.valid()) return { state: 'cancelled' };
       if (enroll) return registerAndUse({ action }, proof.run, signal);
       if (!passphrase) return proof.run({ action });
       const pending = proof.run({ action, newPassphrase: passphrase.value });
       passphrase.value = '';
+      confirmation!.value = '';
       return pending;
     }, output, () => {
       shell.addEventListener('close', () => void view.reload(), { once: true });
@@ -41,7 +46,22 @@ function changeMethod(view: OwnerView, vault: VaultStatus, action: Change, title
     });
     const steps = element('div', '', 'stack');
     steps.append(...(enroll ? [element('p', vaultCopy(view.language).passkeyDomainHelp)] : []),
-      ...(passphrase ? [field(vaultCopy(view.language).newPassphrase, passphrase)] : []), ...proof.controls, output);
+      ...(passphrase ? [field(vaultCopy(view.language).newPassphrase, passphrase),
+        field(words(view.language, 'Confirm', 'Bestätigen'), confirmation!), mismatch] : []), ...proof.controls, output);
+    if (passphrase) {
+      // The mismatch shows under Confirm once it is fully typed or left; the primary waits until both agree.
+      const check = (left = false) => {
+        const typed = confirmation!.value;
+        const wrong = Boolean(typed) && typed !== passphrase.value && (left || typed.length >= passphrase.value.length);
+        mismatch.textContent = wrong ? words(view.language, 'The passphrases don’t match.', 'Die Passphrasen stimmen nicht überein.') : '';
+        if (wrong) confirmation!.setAttribute('aria-invalid', 'true');
+        else confirmation!.removeAttribute('aria-invalid');
+        save.disabled = !matches() || !proof.ready();
+      };
+      steps.addEventListener('input', () => check());
+      confirmation!.addEventListener('blur', () => check(true));
+      check();
+    }
     const cancel = button(view.copy.cancel, () => requestDialogClose(shell));
     cancel.classList.add('plain');
     const footer = element('div');

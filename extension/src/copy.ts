@@ -11,9 +11,9 @@ const en = {
   sharingRules: 'bleib always asks before sharing contact details, identity, sign-in details and anything else sensitive. “Always Add” switches itself off after 90 days without use.',
   reviewNeeded: 'Review Sharing',
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Your bleib has shared nothing this week.'
-    : `${agents} ${agents === 1 ? 'AI' : 'AIs'} saw ${facts} ${facts === 1 ? 'detail' : 'details'}. ${privacy === 'ordinary' ? 'Nothing sensitive.' : 'Review your receipts for details.'}`,
+    : `${agents} ${agents === 1 ? 'AI' : 'AIs'} saw ${facts} ${facts === 1 ? 'detail' : 'details'}. ${privacy === 'ordinary' ? 'Nothing sensitive.' : 'Some of it was sensitive.'}`,
   weekly: (count: number) => count === 1 ? 'One memory is ready to review in your bleib.' : `${count} memories are ready to review in your bleib.`,
-  bring: 'Bring Your Memories',
+  receipts: 'Receipts', bring: 'Bring Your Memories',
   firstAdded: (name: string) => `${name} knows just enough. Nothing more.`,
   undone: 'Undone.', removeDraft: 'Remove About me from draft', draftRemoved: 'Removed from your draft.',
 
@@ -69,9 +69,9 @@ const de: typeof en = {
   sharingRules: 'Bei Kontaktdaten, Angaben zu deiner Identität, Anmeldedaten und anderen sensiblen Angaben fragt bleib jedes Mal. „Immer hinzufügen“ schaltet sich nach 90 Tagen ohne Nutzung von selbst aus.',
   reviewNeeded: 'Freigabe prüfen',
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Dein bleib hat diese Woche noch nichts geteilt.'
-    : `${agents} ${agents === 1 ? 'KI hat' : 'KIs haben'} ${facts} ${facts === 1 ? 'Angabe' : 'Angaben'} gesehen. ${privacy === 'ordinary' ? 'Keine sensiblen Daten.' : 'Die Einzelheiten findest du in deinen Belegen.'}`,
+    : `${agents} ${agents === 1 ? 'KI hat' : 'KIs haben'} ${facts} ${facts === 1 ? 'Angabe' : 'Angaben'} gesehen. ${privacy === 'ordinary' ? 'Keine sensiblen Daten.' : 'Darunter war Sensibles.'}`,
   weekly: (count: number) => count === 1 ? 'In deinem bleib wartet eine Erinnerung auf dich.' : `In deinem bleib warten ${count} Erinnerungen auf dich.`,
-  bring: 'Erinnerungen mitnehmen',
+  receipts: 'Belege', bring: 'Erinnerungen mitnehmen',
   firstAdded: (name: string) => `${name} weiß genau so viel wie nötig. Mehr nicht.`,
   undone: 'Rückgängig gemacht.', removeDraft: '„Über mich“ aus Entwurf entfernen', draftRemoved: 'Aus deinem Entwurf entfernt.',
 
@@ -123,6 +123,9 @@ export const language = german ? 'de' : 'en';
 export function statusPlace(state: string): { label: string; action: string; values?: Record<string, unknown> } | undefined {
   if (state === 'consent_required') return { label: copy.allowAccess, action: 'open-place', values: { place: 'chatAccess' } };
   if (state === 'denied') return { label: copy.access, action: 'open-place', values: { place: 'ais' } };
+  // The popup's weekly line: memories waiting open Review, what AIs saw opens the receipts in Activity.
+  if (state === 'review_waiting') return { label: copy.review, action: 'open-place', values: { place: 'review' } };
+  if (state === 'week_shared') return { label: copy.receipts, action: 'open-place', values: { place: 'activity' } };
   if (['locked', 'storage_lost', 'storage_full'].includes(state)) return { label: state === 'locked' ? copy.unlock : copy.wallet, action: 'wallet' };
   return undefined;
 }

@@ -73,7 +73,7 @@ export async function automaticFolder(page, worker, german, picture) {
   const footer = protection.locator('.sheet-actions');
   const kit = footer.getByRole('button', { name: t('Save Recovery Kit', 'Wiederherstellungspaket speichern'), exact: true });
   const [download] = await Promise.all([page.waitForEvent('download'), kit.click()]);
-  assert.match(await readFile(await download.path(), 'utf8'), /^bleib recovery kit/u);
+  assert.match(await readFile(await download.path(), 'utf8'), t(/^bleib recovery kit/u, /^Wiederherstellungspaket für bleib/u));
   await protection.getByText(t('Recovery kit saved', 'Wiederherstellungspaket gespeichert'), { exact: true }).waitFor();
   // Time Machine's Choose Disk: no switch, the chosen folder is the Folder row's value with Choose Again… beside it.
   assert.equal(await protection.getByRole('switch').count(), 0);

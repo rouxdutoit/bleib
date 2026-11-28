@@ -12,6 +12,7 @@ import { callOwner, startDaemon } from './daemon.js';
 import { credentialPattern, UserError, type Receipt } from './domain.js';
 import { serveStdio } from './mcp.js';
 import { clientName, setupSnippet } from './setup.js';
+import { recoveryKeyLine } from './age.js';
 import { prepareKit } from './store.js';
 import { installBrowserHost, serveBrowserHost } from './native-host.js';
 import { restoreBackupFile } from './owner-files.js';
@@ -131,7 +132,7 @@ async function main(argv: string[]) {
     case 'recover': {
       if (!first) throw new UserError('Usage: bleib recover <kit-file>');
       const file = await readFile(resolve(first), 'utf8').catch(() => { throw new UserError('That recovery kit could not be opened.'); });
-      const identity = /^Recovery key: (AGE-SECRET-KEY-1[A-Z0-9]{58})\r?$/m.exec(file)?.[1];
+      const identity = recoveryKeyLine.exec(file)?.[1];
       if (!identity) throw new UserError('That file does not contain a bleib recovery key.');
       await prompt(async ask => { await callOwner(home, { action: 'recover', identity, passphrase: await newPassphrase(ask) }); });
       console.log('Passphrase reset. Run bleib unlock to open the wallet.');

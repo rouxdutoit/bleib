@@ -230,8 +230,9 @@ test('L7: the setup check gives one ok or warn row per item, each with the actio
     ['ai:claude', 'resume-ai', undefined], ['page-recognised', 'report-page', ['chatgpt']],
     ['recovery-kit', 'save-recovery-kit', undefined], ['backup-recent', 'back-up-now', undefined], ['lock-timer', 'lock-settings', undefined],
   ]);
-  assert.deepEqual(setupRows({ ...healthy, access: { chatgpt: 'consent_required', claude: 'consent_required', gemini: 'consent_required' } })
-    .slice(0, 1), [{ id: 'ai-access', state: 'warn', fix: 'allow-ai' }], 'no AI chosen yet is one row, not three');
+  const unchosen = setupRows({ ...healthy, access: { chatgpt: 'consent_required', claude: 'consent_required', gemini: 'consent_required' } });
+  assert.deepEqual(unchosen.slice(0, 1), [{ id: 'ai-access', state: 'warn', fix: 'allow-ai' }], 'no AI chosen yet is one row, not three');
+  assert.equal(unchosen.some(row => row.id === 'page-recognised'), false, 'pages are checked only once an AI is allowed');
   assert.equal(setupRows({ ...healthy, backupAt: undefined }).find(row => row.id === 'backup-recent').state, 'warn');
   assert.deepEqual(setupRows({ ...healthy, folder: { issue: 'permission' } }).find(row => row.id === 'backup-recent'),
     { id: 'backup-recent', state: 'warn', fix: 'fix-backup-folder' });
@@ -279,21 +280,25 @@ test('L10: an update queues each new default once, a fresh install queues nothin
   assert.deepEqual(news.readWhatsNew({ queue: ['tab', 'evil', 'tab'], seen: 'x' }, registry), { queue: ['tab'], seen: [] });
 });
 
-test('L10: the shipped registry names a version, both languages and "Change in Settings" for every entry', async () => {
+test('L10: the shipped registry names a version and both languages, and a setting is a link, never directions', async () => {
   const { whatsNew, whatsNewReply, recordInstall } = await bundle('whats-new');
+  const { placeRoute } = await bundle('bleib-places');
   for (const entry of whatsNew) {
     assert.match(entry.version, /^\d+\.\d+\.\d+$/u);
-    assert.match(entry.text.en, /^(New|Changed): .+ Change in Settings\.$/u);
-    assert.match(entry.text.de, /^(Neu|Geändert): .+ Ändern in den Einstellungen\.$/u);
+    assert.match(entry.text.en, entry.kind === 'new' ? /^New: .+\.$/u : /^Changed: .+\.$/u);
+    assert.match(entry.text.de, entry.kind === 'new' ? /^Neu: .+\.$/u : /^Geändert: .+\.$/u);
+    assert.doesNotMatch(entry.text.en + entry.text.de, /Change in Settings|Einstellungen/u, entry.id);
+    if (entry.settings) assert.equal(placeRoute(entry.settings.split('/')[1]), entry.settings, entry.id);
   }
+  const ids = whatsNew.map(entry => entry.id);
   const area = memoryArea();
   await recordInstall('update', '0.9.4', '0.9.5', area);
   const tell = await whatsNewReply({ action: 'whats-new' }, '0.9.5', area);
-  assert.equal(tell.value.id, 'tab-adds');
+  assert.equal(tell.value.id, ids[0]);
   assert.deepEqual(await whatsNewReply({ action: 'whats-new-dismiss', id: 'nope' }, '0.9.5', area), { state: 'invalid' });
-  assert.deepEqual(await whatsNewReply({ action: 'whats-new-dismiss', id: 'tab-adds' }, '0.9.5', area), { state: 'updated' });
+  for (const id of ids) assert.deepEqual(await whatsNewReply({ action: 'whats-new-dismiss', id }, '0.9.5', area), { state: 'updated' });
   assert.deepEqual(await whatsNewReply({ action: 'whats-new' }, '0.9.5', area), { state: 'quiet' });
-  assert.deepEqual((await whatsNewReply({ action: 'whats-new-list' }, '0.9.5', area)).value.map(entry => entry.id), ['tab-adds']);
+  assert.deepEqual((await whatsNewReply({ action: 'whats-new-list' }, '0.9.5', area)).value.map(entry => entry.id), ids);
 });
 
 test('L3: draft reads after an edit wait for the paint, and anything that reads the draft settles them first, in order', async () => {

@@ -79,6 +79,15 @@ async function writeBackup(vault: BrowserVault, folder: Folder, revision: number
   }
 }
 
+// Back Up Now with a folder chosen writes the next copy there at once, as Time Machine does. It needs no proof, like
+// the automatic copies: the folder only ever receives this bleib's encrypted, verified backups.
+export async function backupNow(vault: BrowserVault) {
+  if (FIREFOX) return false;
+  const [folder, root] = await Promise.all([folderRecord(), readRoot()]);
+  if (!folder || !root || root.id !== folder.vault) return false;
+  return writeBackup(vault, folder, root.revision, true);
+}
+
 export async function scheduledBackup(vault: BrowserVault) {
   if (FIREFOX) return;
   const folder = await folderRecord();

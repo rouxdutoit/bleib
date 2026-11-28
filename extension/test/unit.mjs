@@ -1307,6 +1307,10 @@ test('tips and status lines that name a place open it in one click', async () =>
     assert.doesNotMatch(statuses.statusText(state), directions, state);
   }
   assert.equal(statuses.statusPlace('ready'), undefined);
+  // The popup's weekly line ends in the button for the place it is about.
+  assert.equal(placeRoute(statuses.statusPlace('week_shared').values.place), 'receipts');
+  assert.equal(placeRoute(statuses.statusPlace('review_waiting').values.place), 'review');
+  assert.doesNotMatch(statuses.copy.week(1, 2, 'sensitive'), /receipts|Belegen/iu);
 });
 
 test('only the count of code-like drafts is noted for the Connect an app tip', async () => {

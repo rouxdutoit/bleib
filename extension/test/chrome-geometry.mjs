@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { geometryIssues } from './geometry.mjs';
-import { sidebarIssues } from './owner-design-check.mjs';
+import { selectedGlyphIssues, sidebarIssues } from './owner-design-check.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { chatMoments } from './chrome-chat-moments.mjs';
 
@@ -38,7 +38,7 @@ async function measure(page, name, color) {
     if (sidebarTitle) issues.push(`the sidebar shows the title "${sidebarTitle}"`);
     // A split pane never scrolls as a whole and never cuts off what it holds.
     if (clipped) issues.push('a split pane is taller than the window');
-    issues.push(...await page.evaluate(tipIssues), ...await page.evaluate(sidebarIssues));
+    issues.push(...await page.evaluate(tipIssues), ...await page.evaluate(sidebarIssues), ...await page.evaluate(selectedGlyphIssues));
   }
   if (issues.length) found[`${color} ${name}`] = issues;
 }
@@ -233,7 +233,7 @@ async function run(color) {
     await measure(page, 'library-empty', color);
     for (const [body, kind, category] of [['I prefer aisle seats.', 'preferences', 'travel'], ['I like dark chocolate.', 'preferences', 'food'],
       ['I work as an editor.', 'work'], ['I have asthma.', 'health'], ['I prefer short answers.', 'preferences'],
-      ['I like dark chocolate.', 'preferences', 'food'], ['I prefer short answers.', 'preferences']]) {
+      ['I like dark chocolate', 'preferences', 'food'], ['I prefer short answers.', 'preferences']]) {
       await owner({ action: 'new-memory', body, kind, category, sensitive: kind === 'health' }, page);
     }
     await owner({ action: 'working-rule-save', text: 'Use British spelling.', fields: { target: 'all' } }, page);
@@ -357,6 +357,16 @@ async function run(color) {
     await measure(page, 'tell-bleib-saved', color);
     await page.keyboard.press('Escape');
     await protect(page, color);
+    // With a folder chosen, Back Up Now writes there at once (Time Machine): no proof sheet, and the row shows the time.
+    await page.locator('.owner-nav').getByRole('link', { name: 'Settings', exact: true }).click();
+    await page.locator('[data-settings-link="backup"]').click();
+    const backUpNow = page.locator('[data-settings-pane="backup"] .complete-action').filter({ hasText: 'Back Up Now' });
+    await backUpNow.waitFor();
+    await measure(page, 'backup-now-folder', color);
+    await backUpNow.click();
+    await page.getByRole('button', { name: 'Backed Up', exact: true }).waitFor();
+    if (await page.locator('dialog[open]').count()) (found[`${color} backup-now-folder`] ??= []).push('Back Up Now opened a sheet with a folder chosen');
+    await page.goBack();
     // A new passkey ends on the founder's success moment (decision 4); the lock then offers it first.
     const webauthn = await browser.context.newCDPSession(page);
     await webauthn.send('WebAuthn.enable');

@@ -1,4 +1,4 @@
-import { configureFolder, folderStatus, stopFolderBackup } from './folder-backup';
+import { backupNow, configureFolder, folderStatus, stopFolderBackup } from './folder-backup';
 import { backupLimit } from '../../wallet/src/backup';
 import { UserError } from '../../wallet/src/domain';
 import { ownerCommand, runOwnerCore } from '../../wallet/src/owner-core';
@@ -210,6 +210,9 @@ export class VaultOwner {
       case 'vault-folder-status':
         await this.unlockedRoot();
         return ok(await folderStatus());
+      case 'vault-folder-backup-now':
+        await this.unlockedRoot();
+        return await backupNow(this.vault) ? ok(await folderStatus()) : reply('folder_backup_failed');
       case 'vault-folder-stop':
         await this.unlockedRoot();
         await stopFolderBackup();
@@ -251,7 +254,7 @@ export class VaultOwner {
       case 'vault-backup-confirm': return this.confirmDownload(message, caller, false);
       case 'vault-recovery-kit': {
         const root = await this.unlockedRoot();
-        const kit = await this.vault.recoveryKit(await this.verifyOwner(root, message, caller, true));
+        const kit = await this.vault.recoveryKit(await this.verifyOwner(root, message, caller, true), message.language === 'de' ? 'de' : 'en');
         return ok({ kit, ticket: await this.downloadTicket(recoveryDownloadKey, caller),
           ...(message.protect === true && { protectTicket: await this.protectTicket(caller) }) });
       }

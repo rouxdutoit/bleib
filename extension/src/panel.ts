@@ -227,8 +227,20 @@ async function popup(initialized: boolean, unlocked: boolean) {
     }, { passphrase: protection?.value === 'passphrase' }), { mount: node => main.append(node) }, { protect: protection?.state === 'tip' });
   }
   const result = await send({ action: 'review-status' });
-  if (module.isConnected) summary.textContent = result.count ? copy.weekly(result.count) :
-    result.week ? copy.week(result.week.agents, result.week.facts, result.week.privacy) : '';
+  if (!module.isConnected) return;
+  if (result.count) weeklyLine(summary, 'review_waiting', copy.weekly(result.count));
+  else if (result.week?.agents) weeklyLine(summary, 'week_shared', copy.week(result.week.agents, result.week.facts, result.week.privacy));
+  else summary.textContent = result.week ? copy.week(0, 0, 'ordinary') : '';
+}
+
+// The weekly line ends in the quiet button for the place it is about: Review, or the receipts in Activity.
+function weeklyLine(summary: HTMLElement, state: string, text: string) {
+  const place = statusPlace(state)!;
+  const open = button(place.label, async () => {
+    if ((await send({ action: place.action, ...place.values })).state === 'opened') window.close();
+  });
+  open.classList.add('plain');
+  summary.replaceChildren(element('span', text), open);
 }
 
 // L3: the active AI tab's status, first under the title like a Control Center module's status line, ending in the

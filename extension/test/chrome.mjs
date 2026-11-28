@@ -202,7 +202,7 @@ async function settingsPanes(owner, locale, prefix) {
   await form.locator('[data-settings-link="backup"]').waitFor();
   assert.equal(await owner.title(), name + ' — bleib');
   await ownerPictures(owner, prefix, 'settings-overview');
-  for (const route of ['suggestions', 'backup', 'export', 'providerMemory', 'unlockMethods', 'chatAccess']) {
+  for (const route of ['suggestions', 'backup', 'providerMemory', 'unlockMethods', 'chatAccess']) {
     const row = form.locator(`[data-settings-link="${route}"]`);
     await row.press('Enter');
     const pane = owner.locator(`[data-settings-pane="${route}"]`);

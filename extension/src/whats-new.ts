@@ -1,7 +1,8 @@
 import { reply, type Reply } from './messages';
 
-// L10: when an update changes a default or adds automatic behaviour, bleib tells the person once
-// ("New: … Change in Settings."), and Settings keeps the full list under What's New.
+// L10: when an update changes a default or adds automatic behaviour, bleib tells the person once ("New: …" or
+// "Changed: …"), and Settings keeps the full list under What's New. An entry with a setting opens it (rule 9), so the
+// text never gives directions.
 
 export type WhatsNewEntry = {
   id: string;
@@ -15,9 +16,29 @@ export type WhatsNewEntry = {
 
 // Add an entry with every release that changes a default or adds something bleib does by itself.
 export const whatsNew: readonly WhatsNewEntry[] = [
+  { id: 'use-from-bleib', version: '0.9.5', kind: 'new', text: {
+    en: 'New: Use from bleib lists your memories at the message box, and one click adds one.',
+    de: 'Neu: „Aus bleib einfügen“ zeigt deine Erinnerungen direkt am Eingabefeld, ein Klick fügt eine hinzu.',
+  } },
+  { id: 'always-add-adds', version: '0.9.5', kind: 'default-changed', settings: 'settings/ais', text: {
+    en: 'Changed: Always Add now adds by itself in your next chats of that kind.',
+    de: 'Geändert: „Immer hinzufügen“ fügt in deinen nächsten Chats dieser Art jetzt von selbst hinzu.',
+  } },
+  { id: 'everyday-not-private', version: '0.9.5', kind: 'default-changed', settings: 'settings/ais', text: {
+    en: 'Changed: Everyday memories are no longer Private by default. bleib still asks for health, money and other private kinds.',
+    de: 'Geändert: Alltägliche Erinnerungen sind nicht mehr von vornherein privat. Bei Gesundheit, Geld und anderem Privatem fragt bleib weiter.',
+  } },
+  { id: 'typed-secrets', version: '0.9.5', kind: 'new', text: {
+    en: 'New: bleib also catches secrets you type, such as an API key, before you send.',
+    de: 'Neu: bleib erkennt auch Geheimnisse, die du tippst, etwa einen API-Schlüssel, bevor du sendest.',
+  } },
+  { id: 'live-library', version: '0.9.5', kind: 'new', text: {
+    en: 'New: Your bleib shows a memory saved elsewhere without a reload.',
+    de: 'Neu: Dein bleib zeigt eine anderswo gespeicherte Erinnerung, ohne neu zu laden.',
+  } },
   { id: 'tab-adds', version: '0.9.5', kind: 'new', settings: 'settings/suggestions', text: {
-    en: 'New: Tab adds bleib’s suggestion while it’s showing. Change in Settings.',
-    de: 'Neu: Tab fügt bleibs Vorschlag hinzu, solange er angezeigt wird. Ändern in den Einstellungen.',
+    en: 'New: Tab adds bleib’s suggestion while it’s showing.',
+    de: 'Neu: Tab fügt bleibs Vorschlag hinzu, solange er angezeigt wird.',
   } },
 ];
 

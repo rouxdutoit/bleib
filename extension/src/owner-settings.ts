@@ -41,7 +41,7 @@ export function settingsPane(value: string | undefined): SettingsPane | undefine
 function labels(view: OwnerView) {
   const { copy, language } = view;
   return {
-    suggestions: copy.learning, backup: copy.backupLabel, export: copy.exportLabel,
+    suggestions: copy.learning, backup: copy.backupLabel,
     providerMemory: copy.memory, unlockMethods: vaultCopy(language).unlockMethods,
     chatAccess: copy.chatAccess, defaults: words(language, 'Sharing Defaults', 'Voreinstellungen zum Teilen'),
     ais: copy.ais, setupCheck: words(language, 'Setup Check', 'Einrichtungscheck'), whatsNew: words(language, 'What’s New', 'Neuigkeiten'),
@@ -60,23 +60,50 @@ function detailRow(title: string, pane: SettingsPane, open: Navigation['open'], 
 
 function recoveryControl(view: OwnerView, label: string, vault?: VaultStatus) {
   const copy = vaultCopy(view.language);
+  const t = (en: string, de: string) => words(view.language, en, de);
   return button(label, () => {
     dialog(view, copy.kit, shell => {
       const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
       const output = alert();
-      const action = doneAction(view, copy.kit, copy.kitSaved, async () => {
-        const result = await proof.run({ action: 'vault-recovery-kit' });
+      const action = doneAction(view, t('Save…', 'Sichern …'), copy.kitSaved, async () => {
+        const result = await proof.run({ action: 'vault-recovery-kit', language: view.language });
         return result.state === 'owner_ok' ? saveKit(result.value as { kit: string; ticket: string }) : result;
       }, output, () => { shell.addEventListener('close', () => void view.reload(), { once: true }); });
-      return { body: [...proof.controls, output], primary: action };
+      return { body: [...proof.controls, output], primary: action, subtitle: t(
+        'The kit opens your backup if you lose your passkey or passphrase. Confirm it’s you to save it.',
+        'Das Paket öffnet deine Sicherung, falls du deinen Passkey oder deine Passphrase verlierst. Bestätige, dass du es bist, um es zu speichern.') };
     });
   });
+}
+
+// Back Up Now, as Time Machine's: with a folder chosen it writes the next encrypted copy there at once and the row
+// shows the new time; without one it asks for proof, then a Save panel.
+function backUpNow(view: OwnerView, vault: VaultStatus | undefined, row: HTMLElement) {
+  const { copy, language } = view;
+  const t = (en: string, de: string) => words(language, en, de);
+  const label = t('Back Up Now', 'Jetzt sichern');
+  const manual = exportButton(view, 'backup', { trigger: label, title: copy.backup, save: t('Save…', 'Sichern …'), done: copy.backupDone,
+    why: t('Confirm it’s you, then choose where to save the encrypted copy.', 'Bestätige, dass du es bist, und wähle dann einen Ort für die verschlüsselte Kopie.') }, vault);
+  if (desktop || !vault) return manual;
+  void ownerMessage({ action: 'vault-folder-status' }).then(answer => {
+    const folder = answer.state === 'owner_ok' ? answer.value as { active?: boolean; issue?: string } | undefined : undefined;
+    if (!folder?.active || folder.issue || !manual.isConnected) return;
+    const direct = doneAction(view, label, t('Backed Up', 'Gesichert'), () => ownerMessage({ action: 'vault-folder-backup-now' }), undefined, reply => {
+      const last = (reply.value as { last?: number } | undefined)?.last;
+      if (!last) return;
+      const line = row.querySelector('.secondary') ?? row.appendChild(element('span', '', 'secondary'));
+      line.textContent = t('Last verified ' + formatDateTime(last, language), 'Zuletzt geprüft ' + formatDateTime(last, language));
+    });
+    // A row's command is a regular control; the window's one primary belongs to a footer.
+    direct.classList.remove('primary');
+    manual.replaceWith(direct);
+  });
+  return manual;
 }
 
 function backupForm(view: OwnerView, vault?: VaultStatus) {
   const { copy, language } = view;
   const t = (en: string, de: string) => words(language, en, de);
-  const backUp = t('Back Up Now', 'Jetzt sichern');
   const kit = t('Save Recovery Kit…', 'Sichern …');
   const restore = t('Restore from Backup…', 'Aus Sicherung wiederherstellen …');
   const restoreHint = desktop ? copy.restoreExplain : t(
@@ -87,11 +114,13 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
   });
   const automatic = vault ? automaticBackupControl(view, vault) : [];
   const last = vault?.backupAt ? formatDateTime(vault.backupAt, language) : undefined;
+  const encrypted = textPair(t('Encrypted backup', 'Verschlüsselte Sicherung'), last ? t('Last verified ' + last, 'Zuletzt geprüft ' + last) : undefined);
   const files = formGroup(t('Backup files', 'Sicherungsdateien'), [
-    [textPair(t('Encrypted backup', 'Verschlüsselte Sicherung'), last ? t('Last verified ' + last, 'Zuletzt geprüft ' + last) : undefined),
-      exportButton(view, 'backup', copy.backup, copy.backupDone, vault, backUp)],
-    // The desktop owner has no route for the readable export yet, so it shows only where it works.
-    ...(desktop ? [] : [readableExportRow(view, vault)]),
+    [encrypted, backUpNow(view, vault, encrypted)],
+    // One export route, under the backup (Passwords' File → Export): the desktop owner exports its Markdown file here.
+    desktop ? [textPair(t('Readable copy', 'Lesbare Kopie'), copy.exportExplain), exportButton(view, 'export-all',
+      { trigger: copy.exportAll, title: copy.exportAll, save: copy.exportAll, why: copy.exportExplain, done: copy.exported }, vault)] as const
+      : readableExportRow(view, vault),
     [textPair(t('Recovery kit', 'Wiederherstellungspaket')), desktop
       ? doneAction(view, kit, copy.reviewed, () => ownerMessage({ action: 'show-kit' }))
       : recoveryControl(view, kit, vault)],
@@ -146,7 +175,7 @@ function providerMemory(view: OwnerView) {
 async function chatAccess(view: OwnerView) {
   const { copy, language } = view;
   const output = alert();
-  if (desktop) return [formGroup(copy.privacySettings, [[textPair(copy.disconnectBrowsersExplain),
+  if (desktop) return [formGroup('', [[textPair(copy.disconnectBrowsersExplain),
     doneAction(view, copy.disconnectBrowsers, copy.browsersDisconnected,
       () => ownerCall({ action: 'disconnect-browsers' }), output)]]), output];
   const status = await ownerMessage({ action: 'consent-status' });
@@ -159,7 +188,7 @@ async function chatAccess(view: OwnerView) {
   // A row's command is a regular control; the window's one primary belongs to a footer.
   stop.classList.remove('primary');
   // Each AI's access is the list below, in this pane; nothing here opens another window (journey C P0-3).
-  return [formGroup(copy.privacySettings, [[pair, element('span')]]), siteAccessView(language),
+  return [formGroup('', [[pair, element('span')]]), siteAccessView(language),
     ...(allowed ? [formGroup(words(language, 'Switch off access', 'Zugriff ausschalten'), [[textPair(copy.chatAccess), stop]])] : []), output];
 }
 
@@ -221,17 +250,16 @@ async function contents(view: OwnerView, pane: SettingsPane, navigation: Navigat
         await resetTips();
         view.banner(words(language, 'Tips will show again as you use bleib.', 'Tipps erscheinen wieder, während du bleib nutzt.'));
       });
-      const learning = formGroup(copy.learning, [[textPair(copy.learningExplain), reset],
+      // System Settings never repeats the pane's title as a group heading (journey C P2-8).
+      const learning = formGroup('', [[textPair(copy.learningExplain), reset],
         [textPair(words(language, 'Tips', 'Tipps'), words(language, 'Show each tip again at the moment it helps.',
           'Zeigt jeden Tipp wieder, wenn er gerade hilft.')), tips]]);
       const preferences = desktop ? [] : await suggestionPreferences(view);
       return GRANITE_ENABLED
-        ? [formGroup(words(language, 'Suggestions', 'Vorschläge'), [smarterSuggestionsRow(view)]), ...preferences, learning]
+        ? [formGroup('', [smarterSuggestionsRow(view)]), ...preferences, learning]
         : [...preferences, learning];
     }
     case 'backup': return backupForm(view, vault);
-    case 'export': return [formGroup(copy.exportLabel, [[textPair(copy.exportExplain),
-      exportButton(view, 'export-all', copy.exportAll, copy.exported, vault, copy.exportAll)]])];
     case 'providerMemory': return providerMemory(view);
     case 'unlockMethods': return vault ? [unlockMethods(view, vault), ...desktop ? [] : [await lockGroup(view)]] : [];
     case 'chatAccess': return chatAccess(view);
@@ -266,7 +294,7 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
   general.append(rowContent(element('div', '', 'setting-choice'), ownerSymbol('language'), textPair(copy.language), languagePicker),
     row('suggestions'), row('ais'), ...(desktop ? [] : [row('setupCheck', setupCheckValue(language, checks))]));
   const files = element('div', '', 'group-rows');
-  files.append(row('backup'), row('export'), ...(!desktop && vault ? [row('unlockMethods', method)] : []));
+  files.append(row('backup'), ...(!desktop && vault ? [row('unlockMethods', method)] : []));
   const privacy = element('div', '', 'group-rows');
   const erase = rowContent(button('', () => deleteEverything(view, vault)), ownerSymbol('delete'), textPair(copy.deleteButton));
   erase.classList.add('destructive');
