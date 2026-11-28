@@ -1973,8 +1973,10 @@ export class WalletCore {
       const defaults = memoryDefaults(body);
       const kind = requestedKind ?? defaults.kind;
       if (kind === workingRulesKind) throw new UserError('Create this from Working rules.');
-      // A kind the person chose decides privacy; bleib's guess decides only when they didn't choose one.
-      const sensitive = requestedPrivacy || (requestedKind ? false : defaults.sensitive) || sensitiveKind(kind) || store.privateKinds.has(kind);
+      // With a kind the person chose, only a clearly sensitive sentence (health, money, family…) stays Private; bleib's
+      // "can't tell" guess no longer overrides their choice.
+      const sensitive = requestedPrivacy || (requestedKind ? defaults.kind !== 'private' && defaults.sensitive : defaults.sensitive) ||
+        sensitiveKind(kind) || store.privateKinds.has(kind);
       const id = randomUUID();
       const title = body.split(/\r?\n/u).find(line => line.trim())!.trim().slice(0, 120);
       const time = new Date(now).toISOString();
