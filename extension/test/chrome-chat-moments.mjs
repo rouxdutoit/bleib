@@ -612,6 +612,31 @@ export async function chatMoments({ color, locale, output, found }) {
       // Text entered by composition or dictation is the person's own (loop-2 P1-2): an accent from a dead key, ⌥U or
       // press-and-hold, a CJK IME line and dictation each still ask, save once sent and get a key flagged, in every AI.
       if (color === 'light') {
+        // A key pressed right after Add never loses it: the line goes in before what was typed on, and the receipt is
+        // for text that reached the draft (loop-2 P2-1).
+        const receipts = async () => (await command({ action: 'receipts' })).items;
+        for (const wait of [0, 20, 50]) {
+          const step = `add-typed-on-${wait}ms`;
+          const problems = found[`${color} ${locale} ${site} ${step}`] ??= [];
+          await chat.goto(sites[site]);
+          await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+          await editor.focus();
+          await editor.pressSequentially(say.query);
+          await waitShadow('.chat-ask.chat-add:not([data-refreshing])');
+          await delay(300);
+          const before = await receipts();
+          const box = await inShadow('function (root) { const box = root.querySelector(".chat-add .share-confirm")?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }');
+          await chat.mouse.click(box[0], box[1]);
+          if (wait) await delay(wait);
+          await chat.keyboard.type(' ok');
+          try { await waitShadow('.chat-tells > .bleib-card'); } catch { problems.push(`Add with a key ${wait} ms later showed no Added tell`); }
+          await delay(500);
+          const text = await editor.innerText();
+          if (text.split('\n')[0] !== say.aboutLine || !text.trimEnd().endsWith(say.query + ' ok')) problems.push(`the draft reads ${JSON.stringify(text)}`);
+          const added = (await receipts()).filter(item => !before.some(old => old.receipt_id === item.receipt_id));
+          if (added.length !== 1 || added[0].insertion !== 'unsent') problems.push(`the Add wrote ${JSON.stringify(added.map(item => item.insertion))}`);
+          if (!problems.length) delete found[`${color} ${locale} ${site} ${step}`];
+        }
         await chat.goto(sites[site]);
         await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
         const caret = text => ({ text, selectionStart: text.length, selectionEnd: text.length });

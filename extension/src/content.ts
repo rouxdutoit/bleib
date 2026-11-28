@@ -121,6 +121,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const pauses = typingPauses();
   let insertion: Insertion | undefined;
   let activeOffer: { ticket: string; at: string } | undefined;
+  // From the click on Add until its text is in the draft: what the draft was, so typing on at its end neither loses
+  // the Add nor counts as a new draft (loop-2 P2-1). bleib's text goes at the start, so later keys never meet it.
+  let adding: { editor: HTMLElement; base: string } | undefined;
+  const typedOn = (editor: HTMLElement, base: string) => adding?.editor === editor && adding.base === base && draft(editor).startsWith(base);
   let dismissOffer: (() => Promise<void>) | undefined;
   // The private share waiting on an approval in the bleib window, if any.
   let approvalWait: { id: string; run: () => Promise<void>; dismiss: () => Promise<void> } | undefined;
@@ -685,7 +689,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     activeOffer = { ticket, at };
     const choose = (mode: string, include: number[] = []) => request('quiet-choice', { ticket, include, mode, draft: expected });
     let expected = original;
-    const matches = () => !signal.aborted && !muted && sameDraft(editor, expected, at) && recipient === currentRecipient();
+    const matches = () => !signal.aborted && !muted && (sameDraft(editor, expected, at) || sameEditor(editor, at) && typedOn(editor, expected)) &&
+      recipient === currentRecipient();
     const scope = scopeOf(at);
     const keyOf = (item: NonNullable<Reply['pills']>[number]) => item.privateDetail ? 'private' : item.kind;
     const rememberDismissal = (keys: string[]) => {
@@ -703,14 +708,21 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     };
     const release = async (include: number[], mode: string) => {
       if (!matches() || activeOffer?.ticket !== ticket) { resting(); return; }
-      const outcome = await choose(mode, include);
-      if (!matches() || activeOffer?.ticket !== ticket) return;
-      if (outcome.state !== 'released') return outcome;
-      const write = await request('claim-composer-release', {
-        writeTicket: outcome.writeTicket, stableAccount: mode === 'automatic' && stableAccount(recipient),
-      });
-      if (!matches() || activeOffer?.ticket !== ticket) return;
-      return { ...outcome, ...write };
+      afterInput.settle();
+      adding = { editor, base: expected };
+      try {
+        const outcome = await choose(mode, include);
+        if (!matches() || activeOffer?.ticket !== ticket) return;
+        if (outcome.state !== 'released') return outcome;
+        const write = await request('claim-composer-release', {
+          writeTicket: outcome.writeTicket, stableAccount: mode === 'automatic' && stableAccount(recipient),
+        });
+        if (!matches() || activeOffer?.ticket !== ticket) return;
+        // What the person typed on meanwhile stays where they typed it; bleib's line goes in before it.
+        afterInput.settle();
+        expected = draft(editor);
+        return { ...outcome, ...write };
+      } finally { adding = undefined; }
     };
     let pills = result.pills!.filter(item => !dismissed.get(scope)?.has(keyOf(item)));
     if (result.automaticIndices?.length && result.automaticIndices.every(index => pills.some(item => item.index === index))) {
@@ -1017,6 +1029,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     // A committed composition ends with compositionend, which Chrome may not mark trusted; it only starts the check of
     // edits already followed above, so it adds no text of its own.
     const committed = event.type === 'compositionend';
+    if (adding) {
+      if (event.isTrusted && event instanceof InputEvent) follow(page.editor, event);
+      return;
+    }
     heldFact = undefined;
     shortcutDraft = undefined;
     keyCycle = undefined;
@@ -1185,7 +1201,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (message?.action === 'chat-check') {
         const current = surface(destination(location.href));
         const ok = matchesChat(message, documentKey) && current.state === 'chat' &&
-          (message.draft === undefined || draft(current.editor) === message.draft);
+          (message.draft === undefined || draft(current.editor) === message.draft || typedOn(current.editor, String(message.draft)));
         return respond({ ok, stableAccount: ok && message.accountCheck === true && stableAccount(message.recipient) });
       }
       return respond({ ok: matchesChat(message, documentKey) && await checkOrInsert(message) });
