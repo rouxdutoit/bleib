@@ -209,7 +209,6 @@ function sheetStates() {
       const remove = button(text('Delete', 'Löschen'), () => { outcome.textContent = text('Deleted.', 'Gelöscht.'); dialog.close(); });
       remove.classList.add('destructive');
       return { object: text('I prefer aisle seats.', 'Ich sitze am liebsten am Gang.'),
-        message: text('You can undo this from Your bleib.', 'Du kannst das in deinem bleib rückgängig machen.'),
         cancel: button(cancel, () => requestDialogClose(dialog)), actions: [remove] };
     });
     shell.addEventListener('cancel', () => { outcome.textContent = text('Cancelled.', 'Abgebrochen.'); });

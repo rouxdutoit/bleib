@@ -69,8 +69,8 @@ export function removeMemory(view: OwnerView, entry: Entry, update: Updated) {
     });
     erase.classList.add('destructive');
     const cancel = button(copy.cancel, () => dialog.close());
-    return { object: entry.title, message: words(language, 'You can undo this from Your bleib.', 'Du kannst das in deinem bleib rückgängig machen.'),
-      body: [output], cancel, actions: [erase] };
+    // The tell after Delete carries the undo, so the alert names only the memory (decision 3).
+    return { object: entry.title, body: [output], cancel, actions: [erase] };
   });
   shell.classList.add('memory-delete');
 }
