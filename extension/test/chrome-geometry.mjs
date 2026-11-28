@@ -38,7 +38,8 @@ async function measure(page, name, color) {
     if (sidebarTitle) issues.push(`the sidebar shows the title "${sidebarTitle}"`);
     // A split pane never scrolls as a whole and never cuts off what it holds.
     if (clipped) issues.push('a split pane is taller than the window');
-    issues.push(...await page.evaluate(tipIssues), ...await page.evaluate(sidebarIssues), ...await page.evaluate(selectedGlyphIssues));
+    issues.push(...await page.evaluate(tipIssues), ...await page.evaluate(tellIssues), ...await page.evaluate(sidebarIssues),
+      ...await page.evaluate(selectedGlyphIssues));
   }
   if (issues.length) found[`${color} ${name}`] = issues;
 }
@@ -127,6 +128,32 @@ function tipIssues() {
   const bands = [...document.querySelectorAll('.memory-list-header > :is(.nudge-row, .library-tip, .memory-nudge)')]
     .filter(node => node.checkVisibility() && node.getBoundingClientRect().height > 0);
   if (bands.length > 1) issues.push(`${bands.length} bands sit above the list`);
+  return issues;
+}
+
+// A window tell sits top right under the toolbar band (at the foot of a narrow window) and never covers the detail
+// heading or a toolbar or band control (loop 1 P1-10).
+function tellIssues() {
+  const issues = [];
+  const tells = [...document.querySelectorAll('.owner-window .status-banner > *, body.owner > .surface.chat-tells > *')]
+    .filter(node => node.checkVisibility() && node.getBoundingClientRect().height > 0);
+  // A heading is measured by its text, a control by its box.
+  const extent = node => {
+    if (node.matches('button')) return [node.getBoundingClientRect()];
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return [...range.getClientRects()];
+  };
+  for (const tell of tells) {
+    const box = tell.getBoundingClientRect();
+    if (box.left < 0 || box.right > innerWidth || box.bottom > innerHeight) issues.push('a tell leaves the window');
+    for (const node of document.querySelectorAll('.split-detail h1, .memory-detail-title, .owner-toolbar button, ' +
+      '.memory-detail-toolbar button, .memory-list-header button')) {
+      if (node.checkVisibility() && extent(node).some(rect => rect.width && rect.left < box.right && rect.right > box.left &&
+        rect.top < box.bottom && rect.bottom > box.top))
+        issues.push('a tell covers ' + (node.getAttribute('aria-label') || node.textContent).trim().slice(0, 30));
+    }
+  }
   return issues;
 }
 
@@ -244,9 +271,17 @@ async function run(color) {
     });
     await page.reload();
     await page.locator('.memory-choice').first().waitFor();
+    // The identical copies merge on load and say so in a tell, which the measure checks against the heading and controls.
+    const merged = page.locator('.status-banner .notification').filter({ hasText: 'Identical copies merged.' });
+    await merged.waitFor();
+    // The pointer rests on it, which holds it as on a macOS banner, so it is still there for each measure.
+    await merged.hover();
     await measure(page, 'library', color);
     await page.setViewportSize({ width: 360, height: 800 });
+    await merged.hover();
     await measure(page, 'library-360', color);
+    if (!await merged.isVisible()) (found[`${color} library-360`] ??= []).push('the tell left before it was measured at 360 px');
+    await page.mouse.move(0, 400);
     // Without a sidebar the categories are one pop-up button, never a row of pills (founder decision, 27 Nov).
     // The selected memory fills a 360 px window, so Back leads to the list first.
     const backToList = page.locator('.memory-detail-toolbar .split-back');

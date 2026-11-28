@@ -199,6 +199,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--chat-ask-gap` | `var(--space-1)` |
 | `--chat-anchor-gap` | `var(--space-2)` |
 | `--chat-tell-inset` | `var(--space-3)` |
+| `--window-tell-inset` | `var(--space-3)` |
+| `--window-tell-narrow-inset` | `var(--space-2)` |
 | `--tell-fill` | `var(--bleib)` |
 | `--tell-ink` | `var(--brand-ink)` |
 | `--hover-ink-mix` | `6%` |

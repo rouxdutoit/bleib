@@ -221,6 +221,10 @@
   --chat-ask-gap: var(--space-1);
   --chat-anchor-gap: var(--space-2);
   --chat-tell-inset: var(--space-3);
+  /* A window tell sits in the trailing corner under the toolbar band (macOS banners, apple-reference §17); in a narrow
+     window it runs the width less 8 px a side. */
+  --window-tell-inset: var(--space-3);
+  --window-tell-narrow-inset: var(--space-2);
   --tell-fill: var(--bleib);
   --tell-ink: var(--brand-ink);
   /* A yellow surface under the pointer takes this much of its ink. */
@@ -1999,15 +2003,28 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 /* The browser owns the window title. The wallet owns its sidebar and pane tools. */
 .owner #app.owner-window > .workspace:focus { outline: none; }
 .owner-window > .workspace { background: var(--card); }
-.owner-window .status-banner {
-  /* Tells come in at the top centre, like the chat tells (decision 10), under the toolbar band and above every sticky
-     toolbar, so they never hide their own headline or cover a toolbar's controls (journey C P0-1). */
+.owner-window .status-banner, body.owner:has(> .owner-window) > .surface.chat-tells {
+  /* Tells sit top right under the toolbar band, as macOS banners do, clear of the list band, the detail heading and
+     every toolbar control (loop 1 P1-10), and above every sticky toolbar. */
   position: fixed; z-index: calc(var(--z-toolbar) + 2);
-  inset: calc(var(--toolbar-height) + var(--space-2)) 0 auto; inline-size: max-content; max-inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-4)));
-  margin: 0 auto; padding: 0;
+  inset: calc(var(--toolbar-height) + var(--window-tell-inset)) var(--window-tell-inset) auto auto;
+  inline-size: max-content; max-inline-size: min(var(--floating-width), calc(100vw - 2 * var(--window-tell-inset)));
+  margin: 0; padding: 0;
 }
-/* The window's own tells (What's New, rules updated) sit under the toolbar band too. */
-body.owner:has(> .owner-window) > .surface.chat-tells { inset-block-start: calc(var(--toolbar-height) + var(--space-2)); }
+/* Without the split, Back, Edit and the heading fill the top of the window, so the tell comes in at its foot instead
+   (Mail's Undo Send on a narrow screen); at 400 px and below it runs the width less 8 px a side. */
+@media (max-width: 44.999em) {
+  .owner-window .status-banner, body.owner:has(> .owner-window) > .surface.chat-tells {
+    inset: auto 0 var(--window-tell-narrow-inset); margin-inline: auto;
+    max-inline-size: min(var(--floating-width), calc(100vw - 2 * var(--window-tell-narrow-inset)));
+  }
+}
+@media (max-width: 400px) {
+  .owner-window .status-banner, body.owner:has(> .owner-window) > .surface.chat-tells {
+    inline-size: auto; max-inline-size: none; inset-inline: var(--window-tell-narrow-inset);
+  }
+  .owner-window .status-banner > * { flex: 1 1 auto; }
+}
 .owner-window > .owner-nav { background: var(--owner-sidebar); }
 .owner-toolbar {
   display: flex; align-items: center; min-block-size: var(--toolbar-height); gap: var(--action-gap);
