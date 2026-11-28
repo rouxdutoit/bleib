@@ -252,7 +252,8 @@ function receiptSubtitle(view: OwnerView, entry: ActivityReceipt) {
 
 function sharedDetails({ copy, language }: OwnerView, entry: ActivityReceipt) {
   if (!entry.content) return [element('p', copy.nothingShared, 'secondary')];
-  const exact = element('pre', entry.content);
+  // Plain secondary text, as the chat receipt shows it (loop 2 P2-3): a box would read as a field to type in.
+  const exact = element('p', entry.content, 'secondary receipt-exact');
   exact.dir = 'auto';
   return [pillList(sharedLabels(language, entry).map(label => symbolPill(label.text, label.symbol))), disclosure(copy.exactText, exact)];
 }

@@ -382,6 +382,16 @@ async function activityReceipt(page, chat, cdp, say, color, base) {
     return Boolean(open && closed) && getComputedStyle(open).transform !== getComputedStyle(closed).transform;
   });
   if (!turns) issues.push('the open disclosure chevron does not turn');
+  // The exact text reads as plain secondary text, as the chat receipt's does (loop 2 P2-3), never as a text field.
+  const exact = await page.evaluate(() => {
+    const text = document.querySelector('.receipt-disclosure[open] .receipt-exact');
+    if (!text) return null;
+    const style = getComputedStyle(text);
+    return { border: style.borderTopWidth, background: style.backgroundColor, field: text.matches('pre, textarea, input') };
+  });
+  if (!exact || exact.border !== '0px' || exact.field || !/rgba\(0, 0, 0, 0\)|transparent/u.test(exact.background)) {
+    issues.push('the exact text is drawn as a field: ' + JSON.stringify(exact));
+  }
   await page.setViewportSize({ width: 360, height: 800 });
   await measure(page, `activity-receipt-360-${say.locale}`, color);
   await page.setViewportSize({ width: 1280, height: 800 });

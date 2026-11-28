@@ -1311,10 +1311,10 @@ async function ownerReceipts(page, t, photo, nav, de) {
   await listed.click();
   await exact.waitFor();
   await exact.locator('summary').press('Enter');
-  await exact.locator('pre').waitFor();
+  await exact.locator('.receipt-exact').waitFor();
   const card = inspector.locator('.split-detail .receipt-card');
   await card.getByText(summary, { exact: true }).waitFor();
-  assert.match(await exact.locator('pre').textContent(), /^(?:About me|Über mich): /u);
+  assert.match(await exact.locator('.receipt-exact').textContent(), /^(?:About me|Über mich): /u);
   const destination = card.locator('.owner-cell').filter({ hasText: de ? /^Wo/u : /^Where/u }).locator(':scope > .secondary').first();
   assert.match(await destination.textContent(), de ? /^Chat in (?:ChatGPT|Claude|Gemini)$/u : /^(?:ChatGPT|Claude|Gemini)’s chat$/u);
   assert.ok(await card.locator('.shared-values .pill [data-symbol]').count());
