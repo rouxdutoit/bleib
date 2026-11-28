@@ -1,4 +1,4 @@
-import { activeMemory, availableToProvider } from './memory.js';
+import { activeMemory, availableToProvider, keptFromAIs } from './memory.js';
 import type { Ask, Entry, Kind, Preview } from './domain.js';
 import { memoryCategory, type MemoryCategory } from './memory-assistance.js';
 import type { JournalStore as Store } from './journal.js';
@@ -50,7 +50,7 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
   const pinTasks = new Map<string, TaskPick>();
   const available = new Map<Slot, Candidate | null>();
   for (const entry of store.entries.values()) {
-    if (entry.ownerOnly || entry.supersededBy || !ask.kinds.includes(entry.kind) || !availableToProvider(entry, site)) continue;
+    if (keptFromAIs(entry) || entry.supersededBy || !ask.kinds.includes(entry.kind) || !availableToProvider(entry, site)) continue;
     const scope = usePins && pins.length < alwaysAddLimit ? pinFor(entry) : undefined;
     const task = scope === 'task' ? rules.find(rule => rule.slot === entry.slot) : undefined;
     if (scope === true || task) {
@@ -145,7 +145,7 @@ export async function browserPicks(store: Store, now: number, agentId: string, p
   const ask: Ask = { purpose: '', kinds: [] };
   const picks: (BrowserPick & { rank: number })[] = [];
   for (const entry of store.entries.values()) {
-    if (entry.ownerOnly || entry.supersededBy || entry.workingRule || entry.kind === workingRulesKind || !availableToProvider(entry, site)) continue;
+    if (keptFromAIs(entry) || entry.supersededBy || entry.workingRule || entry.kind === workingRulesKind || !availableToProvider(entry, site)) continue;
     const body = (await activeMemory(store, entry, now))?.trim();
     if (!body || /[\r\n]/u.test(body) || body.length > 240) continue;
     const isPrivate = browserFactSensitive(store, entry, body);
@@ -163,7 +163,7 @@ export async function browserPicks(store: Store, now: number, agentId: string, p
 export async function chosenBrowser(store: Store, ask: Ask, now: number, id: string, site?: BrowserSite) {
   const entry = store.entries.get(id);
   const pinned = new Set<string>(entry ? [entry.id] : []);
-  const body = entry && !entry.ownerOnly && !entry.supersededBy && !entry.workingRule && availableToProvider(entry, site)
+  const body = entry && !keptFromAIs(entry) && !entry.supersededBy && !entry.workingRule && availableToProvider(entry, site)
     ? (await activeMemory(store, entry, now))?.trim() : undefined;
   if (!entry || !body || /[\r\n]/u.test(body) || body.length > 240) {
     return { projection: draftProjection({ content: '', entries: [], releasedKinds: [], sensitiveKinds: [] }), privateEntries: new Set<string>(), scored: [], pinned, tasks: new Map<string, TaskPick>() };

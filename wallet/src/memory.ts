@@ -92,8 +92,13 @@ const dateExpired = (input: unknown, now: number, endOfDay = false) => {
   return !Number.isFinite(parsed) || parsed < now;
 };
 
+// An everyday memory kept out of every AI (an export the person chose not to share). A Private memory is never kept
+// out this way: it is offered and asks each time, as "Save to bleib?" promises (promise audit 2 P61b, N02, N03), even
+// one an earlier version stored as owner-only.
+export const keptFromAIs = (entry: Pick<Entry, 'ownerOnly' | 'sensitive'>) => entry.ownerOnly === true && !entry.sensitive;
+
 export async function activeMemory(store: Store, entry: Entry, now: number) {
-  if (entry.ownerOnly || entry.supersededBy) return;
+  if (keptFromAIs(entry) || entry.supersededBy) return;
   const { body, metadata } = splitMarkdown(await store.readEntry(entry));
   if (metadata.lifecycle === 'archived' || metadata.lifecycle === 'stale' ||
       dateExpired(metadata.valid_until, now, true) || dateExpired(metadata.expires, now) ||
@@ -111,7 +116,7 @@ export async function project(store: Store, ask: Ask, now: number, site?: Browse
   const terms = [...new Set(query.filter(word => word.length > 1 && !stopWords.has(word)))];
   const matching = new Map<Kind, { entry: Entry; line: string; score: number }>();
   for (const entry of store.entries.values()) {
-    if (entry.ownerOnly || entry.supersededBy || entry.kind === 'working-rules' || !ask.kinds.includes(entry.kind) || !availableToProvider(entry, site)) continue;
+    if (keptFromAIs(entry) || entry.supersededBy || entry.kind === 'working-rules' || !ask.kinds.includes(entry.kind) || !availableToProvider(entry, site)) continue;
     const body = await activeMemory(store, entry, now);
     if (body === undefined) continue;
     let fence = '';

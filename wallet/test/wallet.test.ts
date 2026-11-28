@@ -412,7 +412,8 @@ describe('reviewing proposed and pasted memories', { timeout: 15_000 }, () => {
       await x.wallet.decideProposal(queue[0]!.id, 'dismiss');
       await x.wallet.decideProposal(queue[1]!.id, 'save');
       const [saved] = await x.wallet.entries();
-      expect(saved).toMatchObject({ ownerOnly: true, kind: 'work' });
+      // A pasted note bleib can't call everyday is Private and asks first; it is not kept from the AIs (promise audit 2 N03).
+      expect(saved).toMatchObject({ sensitive: true, ownerOnly: false, kind: 'work' });
       const store = await Store.unlock(x.home, passphrase);
       try {
         const { metadata } = splitMarkdown(await store.readEntry(saved!));

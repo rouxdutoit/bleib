@@ -125,8 +125,9 @@ it('keeps sensitive captures private and limits review reminders to once a week'
   await daemon.wallet.markReviewSeen();
   expect(await ipc({ action: 'review-status', credential })).toMatchObject({ count: 0 });
   await daemon.wallet.keepAllProposals();
-  expect((await daemon.wallet.entries())[0]!.ownerOnly).toBe(true);
-  expect((await quiet('Where do I live?')).state).toBe('no_match');
+  // Private, so it asks every time it would help, and is never kept from the AIs altogether (promise audit 2 N03).
+  expect((await daemon.wallet.entries())[0]).toMatchObject({ sensitive: true, ownerOnly: false });
+  expect((await quiet('Where do I live?')).state).toBe('approval_required');
   await capture('I moved to Munich');
   now += 7 * 24 * 60 * 60_000;
   await daemon.wallet.unlock(phrase);
@@ -149,7 +150,8 @@ it('only undoes an explicit private capture with its live bound ticket', async (
   expect(await ipc(undo)).toEqual({ state: 'stale' });
   expect(await ipc({ ...undo, ticket: offer.ticket })).toEqual({ state: 'stale' });
   expect(await ipc({ ...undo, ticket: saved.undo, site: 'claude' })).toEqual({ state: 'stale' });
-  expect(await daemon.wallet.entries()).toMatchObject([{ id: saved.id, sensitive: true, ownerOnly: true }]);
+  expect(await daemon.wallet.entries()).toMatchObject([{ id: saved.id, sensitive: true }]);
+  expect((await daemon.wallet.entries())[0]!.ownerOnly).toBeFalsy();
   expect(await ipc({ ...undo, ticket: saved.undo })).toEqual({ state: 'undone' });
   expect(await ipc({ ...undo, ticket: saved.undo })).toEqual({ state: 'stale' });
   expect(await daemon.wallet.entries()).toHaveLength(0);
@@ -372,7 +374,8 @@ it('queues changes to owner-protected captured slots and retains their privacy t
   await daemon.wallet.keepAllProposals();
   const [replacement] = await daemon.wallet.entries();
   expect(replacement).toMatchObject({ sensitive: true, ownerOnly: true });
-  expect((await quiet('Plan a flight')).state).toBe('no_match');
+  // Still Private: offered only with an ask, never added by itself.
+  expect((await quiet('Plan a flight')).state).toBe('approval_required');
 });
 
 it('binds manual approval to its exact browser tab scope and drops pending decisions on lock', async () => {
@@ -480,7 +483,7 @@ it('reuses chat capture for owner drafts and keeps confirmation and undo scoped'
   const saved = await wallet.captureOwner(privateNote, review.ticket);
   expect(saved.state).toBe('saved');
   if (saved.state !== 'saved') return;
-  expect(await wallet.memoryDetail(saved.id)).toMatchObject({ privateEntry: true, fixedPrivacy: true, ownerOnly: true });
+  expect(await wallet.memoryDetail(saved.id)).toMatchObject({ privateEntry: true, fixedPrivacy: true, sensitive: true });
   expect(await wallet.undoOwnerCapture(saved.id)).toEqual({ state: 'undone' });
 });
 

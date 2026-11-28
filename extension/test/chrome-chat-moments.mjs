@@ -810,6 +810,119 @@ export async function chatMoments({ color, locale, output, found }) {
   return captures;
 }
 
+// The site's demo, exactly as the home page tells it (promise audit 2 P61b, N02, N03): tell bleib your seat, "Carry-on
+// only." and "I have asthma." (Save), then a weekend in Lisbon offers Aisle seat and Carry-on only, and adds them; a
+// hike or a training plan offers the private health note, which asks first and is never added by itself.
+export async function siteDemo({ locale, found }) {
+  const de = locale === 'de-DE';
+  const say = words[locale];
+  const path = await mkdtemp(join(tmpdir(), 'bleib-site-demo-'));
+  const browser = await brandedChrome(locale, 'light', true, undefined, [], { viewport: null });
+  const problems = found[`light ${locale} site-demo`] ??= [];
+  try {
+    await cp(resolve(dir, 'dist/chrome'), path, { recursive: true });
+    const manifestPath = join(path, 'manifest.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+    await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions] }));
+    await browser.context.route(/^https?:\/\//u, route => {
+      const url = new URL(route.request().url());
+      const site = providerByHost[url.host];
+      if (!site) return route.abort();
+      return route.fulfill({ contentType: 'text/html', body: fixture(new URL(fixturePaths[site].chat, url.origin)).replace('</main>', markers[site] + '</main>') });
+    });
+    const id = await browser.install(path);
+    let owner;
+    for (let i = 0; i < 300 && !owner; i++) {
+      owner = browser.context.pages().find(page => page.url() === `chrome-extension://${id}/owner.html`);
+      if (!owner) await delay(30);
+    }
+    await owner.getByRole('button', { name: say.more, exact: true }).click();
+    await owner.getByRole('menuitem', { name: say.passphrase }).click();
+    await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
+    await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
+    await owner.getByRole('button', { name: say.create, exact: true }).click();
+    await skipFirstImport(owner);
+    const command = value => owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), value);
+    // Told to bleib, as Tell bleib sends it: everyday facts save at once, the health note after Save.
+    const told = de ? ['Ich bevorzuge einen Gangplatz.', 'Nur Handgepäck.'] : ['I prefer aisle seats.', 'Carry-on only.'];
+    for (const note of told) {
+      const reply = await command({ action: 'capture-memory', note });
+      if (reply.value?.state !== 'saved') problems.push(`${note} told to bleib was not saved at once: ${JSON.stringify(reply.value)}`);
+    }
+    const health = de ? 'Ich habe Asthma.' : 'I have asthma.';
+    const review = await command({ action: 'capture-memory', note: health });
+    if (review.value?.state !== 'confirm_save') problems.push(`${health} did not ask Save to bleib?: ${JSON.stringify(review.value)}`);
+    else await command({ action: 'capture-memory', note: health, ticket: review.value.ticket });
+    const kept = (await command({ action: 'memory-index' })).value.items;
+    if (!kept.find(item => item.title === health)?.privateEntry) problems.push(`${health} is not Private`);
+    await owner.evaluate(async () => {
+      await chrome.storage.local.set({ providerTextConsentV1: true });
+      await chrome.runtime.sendMessage({ action: 'consent-status' });
+    });
+
+    const chat = await browser.context.newPage();
+    await chat.setViewportSize({ width: 1280, height: 800 });
+    const cdp = await browser.context.newCDPSession(chat);
+    const inShadow = async (declaration, args = []) => {
+      const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+      const roots = [];
+      const walk = node => { for (const shadow of node.shadowRoots ?? []) roots.push(shadow); for (const child of node.children ?? []) walk(child); };
+      walk(root);
+      for (const shadow of roots) {
+        const { object } = await cdp.send('DOM.resolveNode', { nodeId: shadow.nodeId });
+        const { result } = await cdp.send('Runtime.callFunctionOn', { functionDeclaration: declaration, objectId: object.objectId,
+          arguments: [{ objectId: object.objectId }, ...args.map(value => ({ value }))], returnByValue: true, awaitPromise: true });
+        if (result.value !== undefined && result.value !== null) return result.value;
+      }
+    };
+    const offered = async () => {
+      for (let i = 0; i < 100; i++) {
+        const pills = await inShadow('function (root) { const ask = root.querySelector(".chat-ask.chat-add:not([data-refreshing])"); return ask ? [...ask.querySelectorAll(".pill")].map(node => node.textContent.trim()) : null; }');
+        if (pills) return pills;
+        await delay(50);
+      }
+    };
+    const editor = chat.getByRole('textbox', { name: 'Message' });
+    const ask = async text => {
+      await chat.goto(sites.chatgpt);
+      await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      await editor.focus();
+      await editor.pressSequentially(text);
+      return offered();
+    };
+    const add = async () => {
+      const box = await inShadow('function (root) { const box = root.querySelector(".chat-add .share-confirm")?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top + box.height / 2]; }');
+      await chat.mouse.click(box[0], box[1]);
+      await delay(1200);
+    };
+    const weekend = await ask(de ? 'Plane ein Wochenende in Lissabon für mich.' : 'Plan a weekend in Lisbon for me.');
+    const expected = de ? ['Gangplatz', 'Nur Handgepäck'] : ['Aisle seat', 'Carry-on only'];
+    if (JSON.stringify(weekend) !== JSON.stringify(expected)) problems.push(`the weekend offers ${JSON.stringify(weekend)}, not ${JSON.stringify(expected)}`);
+    else {
+      await add();
+      const line = (await editor.innerText()).split('\n')[0];
+      const about = de ? 'Über mich: Ich bevorzuge einen Gangplatz. Nur Handgepäck.' : 'About me: I prefer aisle seats. Carry-on only.';
+      if (line !== about) problems.push(`the weekend added ${JSON.stringify(line)}`);
+    }
+    const privatePill = de ? 'Private Angabe · Jedes Mal fragen' : 'Private detail · Ask each time';
+    for (const text of de ? ['Hilf mir, eine Wanderung in den Alpen zu planen', 'Erstelle mir einen Laufplan für nächsten Monat']
+      : ['Help me plan a hike in the Alps', 'Make me a running plan for next month']) {
+      const pills = await ask(text);
+      if (!pills?.includes(privatePill)) { problems.push(`${text} does not offer the health note asking first: ${JSON.stringify(pills)}`); continue; }
+      await add();
+      if (/asthma/iu.test(await editor.innerText())) problems.push(`${text}: Add put the health note in the draft without asking`);
+      const pending = JSON.stringify((await command({ action: 'approvals' })).value ?? '');
+      if (!pending.includes('"ownerTask"')) problems.push(`${text}: Add did not ask in bleib: ${pending.slice(0, 200)}`);
+    }
+  } catch (error) {
+    problems.push(String(error?.message ?? error));
+  } finally {
+    await browser.close();
+    await rm(path, { recursive: true, force: true });
+  }
+  if (!problems.length) delete found[`light ${locale} site-demo`];
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/chat-moments'));
   if (!process.env.BLEIB_SKIP_BUILD) execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
@@ -819,6 +932,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const colors = (process.env.BLEIB_COLORS ?? 'light,dark').split(',');
   const locales = (process.env.BLEIB_LOCALES ?? 'en-US,de-DE').split(',');
   for (const color of colors) for (const locale of locales) captures += await chatMoments({ color, locale, output, found });
+  if (colors.includes('light')) for (const locale of locales) await siteDemo({ locale, found });
   await writeFile(join(output, 'chat-moments.json'), JSON.stringify(found, null, 2) + '\n');
   console.log(JSON.stringify({ chatMoments: captures, issues: Object.values(found).flat().length }));
   assert.deepEqual(found, {}, 'In-page moments: placement, layout shift and geometry');
