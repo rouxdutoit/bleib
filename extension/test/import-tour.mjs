@@ -942,7 +942,7 @@ async function dailyMoments(owner, locale) {
       assert.ok(await view.evaluate(node => node.getRootNode().activeElement === node));
       await view.click();
       const chip = peek;
-      const opened = await ownerAfter(() => chip.getByRole('button', { name: t('Open Activity', '„Aktivität“ öffnen') }).click());
+      const opened = await ownerAfter(() => chip.getByRole('button', { name: t('Open Activity', 'In Aktivität öffnen') }).click());
       const activity = opened.page;
       await activity.waitForURL(/#receipt\/[0-9a-f-]{36}$/u);
       await activity.emulateMedia({ colorScheme: color });

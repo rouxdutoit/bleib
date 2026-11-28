@@ -81,6 +81,8 @@ function placement(root, state) {
       if (panel.querySelector('summary, details')) issues.push('the receipt uses a browser disclosure');
       if (!panel.querySelector('.receipt-disclosure .chevron')) issues.push('the receipt has no disclosure chevron');
       if (panel.textContent.includes('→')) issues.push('the receipt shows the purpose string');
+      // A link names its destination plainly ("In Aktivität öffnen"), never in quotes (loop 1 P2-7).
+      if (/[„“"]/u.test(panel.querySelector('.bleib-card > .quiet-action')?.textContent ?? '')) issues.push('the receipt link quotes its destination');
     }
   }
   if (state === 'save-ask') {

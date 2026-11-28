@@ -18,6 +18,7 @@ import { chatPanel, detailHeading, emptyState, formGroup, groupFooter, listRows,
 import { popoverButton } from './popover';
 import { focusQuietly } from './focus';
 import { receiptPopover } from './receipt-popover';
+import { providerCopy } from '../copy';
 import { comparison } from './comparison';
 import { guideOutline, placeGuideOutline } from './position';
 import { contextMenu, menuButton } from './menu';
@@ -296,13 +297,7 @@ function displayStates() {
     { label: text('Don’t Suggest Travel', 'Reisen nicht vorschlagen'), run() {} }], text('More Options', 'Weitere Optionen'), 'more').root);
   ask.addAction(askButton(text('Add', 'Hinzufügen'), () => { ask.row.hidden = true; }, true));
   makeToolbar(ask.row);
-  const receipt = receiptPopover({
-    button: text('View Receipt', 'Beleg ansehen'), title: text('Added for ChatGPT', 'Für ChatGPT hinzugefügt'),
-    loading: text('Opening receipt…', 'Beleg wird geöffnet …'),
-    unavailable: text('Open Activity to see this receipt.', 'Öffne „Aktivität“, um den Beleg zu sehen.'),
-    state: text('Added to your draft', 'In deinen Entwurf eingefügt'),
-    exact: text('What Was Added', 'Was hinzugefügt wurde'), activity: text('Open Activity', '„Aktivität“ öffnen'),
-  }, async () => ({ destination: 'ChatGPT', date: '09:12', why: text('Trip planning → seat on a plane', 'Reiseplanung → Sitzplatz im Flugzeug'),
+  const receipt = receiptPopover(providerCopy(german ? 'de' : 'en').receipt('ChatGPT'), async () => ({ destination: 'ChatGPT', date: '09:12', why: text('Trip planning → seat on a plane', 'Reiseplanung → Sitzplatz im Flugzeug'),
     pills: [symbolPill(text('Aisle seat', 'Gangplatz'), 'flight')] }),
   async () => text('About me: aisle seats', 'Über mich: einen Gangplatz'), async () => {});
   const backDemo = detailHeading(text('Backup and Recovery', 'Sicherung und Wiederherstellung'), {

@@ -827,17 +827,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   function receiptAction(id: string, site: keyof typeof providers) {
-    const t = (en: string, de: string) => language === 'de' ? de : en;
     const provider = providers[site].name;
-    return receiptPopover({
-      button: t('View Receipt', 'Beleg ansehen'),
-      title: t('Added for ' + provider, 'Für ' + provider + ' hinzugefügt'),
-      loading: t('Opening receipt…', 'Beleg wird geöffnet …'),
-      unavailable: t('Open Activity to see this receipt.', 'Öffne „Aktivität“, um den Beleg zu sehen.'),
-      state: t('Added to your draft', 'In deinen Entwurf eingefügt'),
-      exact: t('What Was Added', 'Was hinzugefügt wurde'),
-      activity: t('Open Activity', '„Aktivität“ öffnen'),
-    }, async () => {
+    return receiptPopover(copy.receipt(provider), async () => {
       const result = await request('receipt-meta', { id });
       if (result.state !== 'ready') return;
       badge();
