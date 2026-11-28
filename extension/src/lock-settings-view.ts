@@ -63,7 +63,12 @@ export function confirmNever(view: OwnerView) {
     // keeps focus either way.
     const footer = shell.querySelector('.sheet-actions');
     const keepLocked = footer?.querySelector('.primary');
-    if (footer && keepLocked) { footer.append(keepLocked); footer.classList.add('alert-stacked'); }
+    if (footer && keepLocked instanceof HTMLElement) {
+      // Moving the focused default blurs it, so it takes focus again.
+      footer.append(keepLocked);
+      footer.classList.add('alert-stacked');
+      keepLocked.focus();
+    }
     shell.addEventListener('close', () => resolve(keep), { once: true });
   });
 }
