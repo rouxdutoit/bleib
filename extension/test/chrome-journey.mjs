@@ -305,7 +305,7 @@ async function c1({ owner }) {
   results.push('C P0-1 the window’s tell sits under the toolbars, unobstructed, and leaves on its own');
 }
 
-// C P0-2: a memory an AI has seen never reads "Not shared with any AI yet", even once it is Private.
+// C P0-2: a memory an AI has seen never reads "Not shared yet", even once it is Private.
 async function c2({ owner, context }) {
   const ai = await chat(context, 'chatgpt');
   await ai.getByRole('textbox', { name: 'Message' }).click();
@@ -322,7 +322,7 @@ async function c2({ owner, context }) {
   await sheet.waitFor({ state: 'detached' });
   const detail = owner.locator('.memory-detail-content');
   await detail.getByText('Shared with', { exact: true }).waitFor();
-  assert.equal(await detail.getByText('Not shared with any AI yet.', { exact: true }).count(), 0, 'C P0-2: a shared memory says it was never shared');
+  assert.equal(await detail.getByText('Not shared yet', { exact: true }).count(), 0, 'C P0-2: a shared memory says it was never shared');
   assert.match(await detail.innerText(), /ChatGPT[\s\S]*Shared /u, 'C P0-2: Shared with names the AI that saw it');
   results.push('C P0-2 Shared with names the AI from the receipt, also after the memory turns Private');
 }
@@ -430,6 +430,19 @@ async function p14({ owner, base }) {
   results.push('P2-14 a duplicate in Review shows its category glyph and Merge 2 Items');
 }
 
+// Loop 1 P2-16: a memory nobody has seen says so in one grouped row under Shared with, never as bare text between groups.
+async function p16({ owner }) {
+  await owner.reload();
+  await rows(owner).filter({ hasText: 'I am vegetarian.' }).click();
+  const detail = owner.locator('.memory-detail-content');
+  const group = detail.locator('.grouped-list').filter({ has: owner.getByRole('heading', { name: 'Shared with', exact: true }) });
+  await group.waitFor();
+  assert.equal(await group.locator('.group-rows .owner-cell').getByText('Not shared yet', { exact: true }).count(), 1,
+    'P2-16: Shared with is not one grouped row reading “Not shared yet”');
+  assert.equal(await group.locator(':scope > p').count(), 0, 'P2-16: Shared with still has bare text');
+  results.push('P2-16 Shared with is one grouped row, “Not shared yet”');
+}
+
 // A P0-4: Use from bleib at an empty composer lists what fits, in place, and one choice adds it; no retype tab.
 async function a4({ context, call }) {
   const first = await chat(context, 'chatgpt');
@@ -476,6 +489,7 @@ const checks = {
   c3: { setup: () => ({}), run: c3 },
   c13: { setup: () => ({}), run: c13 },
   p12: { setup: () => ({}), run: p12 },
+  p16: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: p16 },
   p14: { setup: () => ({ memories: [['I like dark chocolate.', 'preferences', 'food'], ['I like dark chocolate.', 'preferences', 'food', true]] }), run: p14 },
   b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: b2 },
 };

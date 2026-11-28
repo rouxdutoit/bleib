@@ -2226,8 +2226,6 @@ body.owner:has(> .owner-window) > .surface.chat-tells { inset-block-start: calc(
 }
 /* A footer's inline link back to the control it is about, in the footer's own type (System Settings' "Learn More…"). */
 .owner .group-footer > .footer-link { color: var(--ink); text-decoration: underline; }
-/* An empty record section: its heading, then one secondary line on the same inset, with no group box. */
-.owner .group-empty { margin: 0; padding-inline: var(--row-inset); color: var(--muted); font: var(--type-body); letter-spacing: var(--track-body); }
 /* With one column, the band and its tip sit on the window gutter like every other pane. */
 .split-view[data-empty] .memory-column-toolbar { padding-inline: var(--window-gutter); }
 .split-view[data-empty] .memory-list-header > .library-tip { padding-inline: var(--window-gutter); }
