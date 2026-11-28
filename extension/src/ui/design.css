@@ -2275,6 +2275,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   flex: 1; min-inline-size: 0; white-space: pre; overflow-x: auto; scrollbar-width: none;
   font: var(--type-code);
 }
+.copy-pill > code[data-cut] { mask-image: linear-gradient(to right, #000 calc(100% - var(--space-8)), transparent); }
 .copy-pill > .copy-command {
   display: grid; place-items: center; flex: none; padding: 0;
   inline-size: var(--control-height); min-inline-size: var(--control-height); block-size: var(--control-height);

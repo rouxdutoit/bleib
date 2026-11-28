@@ -426,6 +426,10 @@ async function run(color) {
         await page.locator('[data-settings-pane="ais"] button').filter({ hasText: 'Claude Code' }).click();
         await page.locator('dialog[open] [data-copy-command]').waitFor();
         await measure(page, 'connect-app', color);
+        // A command cut by its pill fades where it is cut and names itself in full (P2-20).
+        const command = await page.locator('dialog[open] [data-copy-command]').evaluate(node => ({ cut: node.scrollWidth > node.clientWidth,
+          fades: getComputedStyle(node).maskImage.includes('gradient'), full: node.title === node.textContent }));
+        if (command.cut && !command.fades || !command.full) (found[`${color} connect-app`] ??= []).push('the command pill: ' + JSON.stringify(command));
         await page.keyboard.press('Escape');
         await page.locator('dialog[open]').waitFor({ state: 'hidden' });
       }
