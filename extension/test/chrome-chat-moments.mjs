@@ -82,6 +82,12 @@ function placement(root, state) {
       }
       if (panel.querySelector('summary, details, .receipt-disclosure')) issues.push('the receipt hides its text behind a disclosure');
       if (!panel.querySelector('.save-exact')?.textContent.trim()) issues.push('the receipt does not show what was added inline');
+      // One yellow card: the exact text is plain secondary text on it, never a bordered field, and no panel shows
+      // around the card (loop-2 P2-3).
+      const exact = getComputedStyle(panel.querySelector('.save-exact'));
+      if (exact.borderTopStyle !== 'none' || exact.backgroundColor !== 'rgba(0, 0, 0, 0)') issues.push(`the receipt draws its text in a box (${exact.borderTopStyle}, ${exact.backgroundColor})`);
+      const behind = getComputedStyle(panel);
+      if (behind.backgroundColor !== 'rgba(0, 0, 0, 0)' || behind.borderTopStyle !== 'none' || behind.backdropFilter !== 'none') issues.push('the receipt panel shows a second edge around its card');
       if (panel.textContent.includes('→')) issues.push('the receipt shows the purpose string');
       // A link names its destination plainly ("In Aktivität öffnen"), never in quotes (loop 1 P2-7).
       if (/[„“"]/u.test(panel.querySelector('.bleib-card > .quiet-action')?.textContent ?? '')) issues.push('the receipt link quotes its destination');

@@ -1662,7 +1662,8 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
   max-inline-size: calc(100vw - 2 * var(--space-3));
 }
 .popover-panel { inline-size: var(--floating-width); }
-.receipt-popover .popover-panel { padding: 0; border: 0; max-block-size: var(--dialog-max-height); overflow: auto; color: var(--ink); }
+/* The panel only positions and shadows the yellow card, so no glass fill or edge shows around it (loop-2 P2-3). */
+.receipt-popover .popover-panel { padding: 0; border: 0; background: none; backdrop-filter: none; max-block-size: var(--dialog-max-height); overflow: auto; color: var(--ink); }
 /* The panel only carries the site's card, edge to edge, so it takes the card's corner. */
 .receipt-popover .popover-panel { border-radius: var(--radius-chat-card); }
 .receipt-popover .popover-panel[popover] { position-area: none; }
