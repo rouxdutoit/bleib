@@ -1,5 +1,5 @@
 import type { Kind } from './domain.js';
-import { replyToneFact } from './everyday-facts.js';
+import { replyStyleFact } from './everyday-facts.js';
 import { assessFact, foods } from './local-memory.js';
 import { plainQuotes } from './plain-text.js';
 
@@ -43,7 +43,7 @@ export function assessBrowserCapture(text: string): ReturnType<typeof assessFact
   if (workStyle.test(content)) return { kind: 'work' as const, automatic: true };
   if (servings.test(content)) return { kind: 'preferences' as const, automatic: true };
   if (regularSeatChoice.test(content)) return { kind: 'preferences' as const, automatic: true, slot: 'seat' };
-  if (replyToneFact(content)) return { kind: 'preferences' as const, automatic: true };
+  if (replyStyleFact(content)) return { kind: 'preferences' as const, automatic: true };
   if (formatPreference.test(content) || ordinaryBrowserPreference.test(content) || guidedReplyStyles.test(content)) return { kind: 'preferences' as const, automatic: true };
   const matches = privateKinds.filter(([, pattern]) => pattern.test(content));
   if (!matches.length && taste.test(content) && foods.test(content)) return { kind: 'preferences' as const, automatic: false };

@@ -49,7 +49,8 @@ const drinks: Values = {
   'black coffee': ['Black coffee', 'Schwarzer Kaffee'], 'schwarzen kaffee': ['Black coffee', 'Schwarzer Kaffee'],
   decaf: ['Decaf', 'Entkoffeinierter Kaffee'], 'decaf coffee': ['Decaf', 'Entkoffeinierter Kaffee'],
   'entkoffeinierten kaffee': ['Decaf', 'Entkoffeinierter Kaffee'], espresso: ['Espresso', 'Espresso'], cappuccino: ['Cappuccino', 'Cappuccino'],
-  'flat white': ['Flat white', 'Flat White'], latte: ['Latte', 'Latte'], 'oat milk': ['Oat milk', 'Hafermilch'], hafermilch: ['Oat milk', 'Hafermilch'],
+  'flat white': ['Flat white', 'Flat White'], latte: ['Latte', 'Latte'], 'café au lait': ['Café au lait', 'Milchkaffee'],
+  'cafe au lait': ['Café au lait', 'Milchkaffee'], milchkaffee: ['Café au lait', 'Milchkaffee'], 'oat milk': ['Oat milk', 'Hafermilch'], hafermilch: ['Oat milk', 'Hafermilch'],
   'soy milk': ['Soy milk', 'Sojamilch'], sojamilch: ['Soy milk', 'Sojamilch'], 'sparkling water': ['Sparkling water', 'Sprudelwasser'],
   sprudelwasser: ['Sparkling water', 'Sprudelwasser'], 'still water': ['Still water', 'Stilles Wasser'], 'stilles wasser': ['Still water', 'Stilles Wasser'],
 };
@@ -95,7 +96,36 @@ const replyLanguages: Values = Object.fromEntries(([
 ] as const).flatMap(([en, de, name, sprache]) => {
   const label: Label = [`${name} replies`, `Antworten auf ${sprache}`];
   return [[en, label], [de, label], [de + 'e', label]];
-}));
+}).concat(([
+  // A variety of English is still an answer language: "Always answer in British English" (loop-2 P1-5).
+  ['british', 'britisch', 'British English', 'britischem Englisch', 'uk'], ['american', 'amerikanisch', 'American English', 'amerikanischem Englisch', 'us'],
+] as const).flatMap(([en, de, name, sprache, short]) => {
+  const label: Label = [`${name} replies`, `Antworten auf ${sprache}`];
+  return [`${en} english`, `${short} english`, `${en} spelling`, `${de}em englisch`, `${de}es englisch`, `${de}e rechtschreibung`].map(key => [key, label]);
+})));
+
+// Foods the person likes, so "Ich mag dunkle Schokolade" is as everyday as "I like dark chocolate" (loop-2 P1-5).
+const sweets: Values = {
+  'dark chocolate': ['Dark chocolate', 'Dunkle Schokolade'], 'dunkle schokolade': ['Dark chocolate', 'Dunkle Schokolade'],
+  zartbitterschokolade: ['Dark chocolate', 'Dunkle Schokolade'], 'milk chocolate': ['Milk chocolate', 'Vollmilchschokolade'],
+  vollmilchschokolade: ['Milk chocolate', 'Vollmilchschokolade'], 'white chocolate': ['White chocolate', 'Weiße Schokolade'],
+  'weiße schokolade': ['White chocolate', 'Weiße Schokolade'], chocolate: ['Chocolate', 'Schokolade'], schokolade: ['Chocolate', 'Schokolade'],
+  'ice cream': ['Ice cream', 'Eis'], eis: ['Ice cream', 'Eis'], cake: ['Cake', 'Kuchen'], kuchen: ['Cake', 'Kuchen'],
+  cheesecake: ['Cheesecake', 'Käsekuchen'], käsekuchen: ['Cheesecake', 'Käsekuchen'], desserts: ['Desserts', 'Desserts'],
+  nachtisch: ['Desserts', 'Desserts'], sweets: ['Sweets', 'Süßigkeiten'], süßigkeiten: ['Sweets', 'Süßigkeiten'],
+  liquorice: ['Liquorice', 'Lakritz'], licorice: ['Liquorice', 'Lakritz'], lakritz: ['Liquorice', 'Lakritz'], marzipan: ['Marzipan', 'Marzipan'],
+  pastries: ['Pastries', 'Gebäck'], gebäck: ['Pastries', 'Gebäck'],
+};
+const dishes: Values = {
+  pasta: ['Pasta', 'Pasta'], pizza: ['Pizza', 'Pizza'], sushi: ['Sushi', 'Sushi'], curry: ['Curry', 'Curry'], ramen: ['Ramen', 'Ramen'],
+  noodles: ['Noodles', 'Nudeln'], nudeln: ['Noodles', 'Nudeln'], 'spicy food': ['Spicy food', 'Scharfes Essen'],
+  'scharfes essen': ['Spicy food', 'Scharfes Essen'], cheese: ['Cheese', 'Käse'], käse: ['Cheese', 'Käse'], salad: ['Salad', 'Salat'],
+  salads: ['Salad', 'Salat'], salat: ['Salad', 'Salat'], soup: ['Soup', 'Suppe'], soups: ['Soup', 'Suppe'], suppe: ['Soup', 'Suppe'],
+  suppen: ['Soup', 'Suppe'], fish: ['Fish', 'Fisch'], fisch: ['Fish', 'Fisch'], seafood: ['Seafood', 'Meeresfrüchte'],
+  meeresfrüchte: ['Seafood', 'Meeresfrüchte'], tofu: ['Tofu', 'Tofu'], fruit: ['Fruit', 'Obst'], obst: ['Fruit', 'Obst'],
+  vegetables: ['Vegetables', 'Gemüse'], gemüse: ['Vegetables', 'Gemüse'], mushrooms: ['Mushrooms', 'Pilze'], pilze: ['Mushrooms', 'Pilze'],
+  olives: ['Olives', 'Oliven'], oliven: ['Olives', 'Oliven'], avocado: ['Avocado', 'Avocado'], avocados: ['Avocado', 'Avocado'],
+};
 
 const v = (values: Values) => `(${alternatives(values)})`;
 const often = '(?:(?:really|usually|mostly|normally|always|often|generally) )?';
@@ -139,8 +169,15 @@ const forms: Form[] = [
     `|ich (?:mag|bevorzuge|möchte|will|hätte gern|hätte gerne) ${value} antworten|antworte (?:mir )?(?:immer |bitte |grundsätzlich )*${value})$`, 'u') },
   { slot: 'format.language', values: replyLanguages, pattern: value => new RegExp(
     `^(?:(?:always |please )?(?:answer|reply|respond|write)(?: to me)? in ${value}|i (?:prefer|like|want) (?:answers|replies|responses) in ${value}` +
-    `|i prefer ${value} (?:answers|replies)|antworte (?:mir )?(?:immer |bitte |grundsätzlich )*(?:auf|in) ${value}` +
+    `|i prefer ${value} (?:answers|replies)|(?:always |please )?use ${value}|antworte (?:mir )?(?:immer |bitte |grundsätzlich )*(?:auf|in) ${value}` +
+    `|(?:bitte )?(?:verwende|benutze|nutze|schreib|schreibe) (?:immer |bitte )*(?:in )?${value}` +
     `|ich (?:mag|bevorzuge|möchte) (?:antworten (?:auf|in) ${value}|${value} antworten))$`, 'u') },
+  { slot: 'food.dessert', values: sweets, pattern: value => new RegExp(
+    `^(?:i ${often}(?:like|love|enjoy|prefer) ${value}|my (?:favorite|favourite) (?:dessert|sweet|treat|snack) is ${value}` +
+    `|ich (?:mag|liebe|esse|nasche) ${oft}${value}|mein (?:lieblingsdessert|lieblingsnachtisch) ist ${value})$`, 'u') },
+  { slot: 'food.cuisine', values: dishes, pattern: value => new RegExp(
+    `^(?:i ${often}(?:like|love|enjoy|prefer) ${value}|my (?:favorite|favourite) (?:food|dish|meal) is ${value}` +
+    `|ich (?:mag|liebe|esse) ${oft}${value}|(?:mein lieblingsessen|meine lieblingsspeise) (?:ist|sind) ${value})$`, 'u') },
 ];
 
 // A reply tone the person prefers, as a statement or a standing instruction: "I prefer a casual tone", "Use a warm,
@@ -154,16 +191,36 @@ const replyTone = new RegExp(`^(?:i ${often}(?:prefer|like|want|love) ${tones}(?
   `|ich (?:bevorzuge|mag|möchte|will|hätte gern|hätte gerne) ${oft}einen ${töne}(?: in antworten)?` +
   `|(?:bitte )?(?:verwende|nutze|benutze|schreib|schreibe|antworte|sprich)(?: mir| mit mir)? (?:bitte |immer )*(?:einen|in einem) ${töne}(?: bitte)?)$`, 'u');
 
-export const replyToneFact = (text: string) => replyTone.test(plainQuotes(text).trim().replace(/\s+/gu, ' ').replace(/[\s.!]+$/u, '').toLowerCase());
+// How the person likes answers laid out, as a standing instruction or statement: bullet points, no emojis, step by step,
+// examples, sources, plain language, "du" (loop-2 P1-5). Only these closed forms match.
+const replyStyle = new RegExp('^(?:' + [
+  `(?:please )?(?:always )?(?:use|answer in|reply in|respond in|write in|give me answers in|format answers as) (?:short )?(?:bullet points|bullets|lists|tables)`,
+  `i ${often}(?:prefer|like|want) (?:answers in |replies in )?(?:bullet points|bullets|tables|step-by-step (?:answers|explanations|instructions)|examples|plain language)`,
+  `(?:please )?(?:don['’]t|do not|never) use (?:any )?emojis?|(?:please )?(?:no|avoid) emojis?(?: please)?|(?:answer|reply|write) without emojis?|i prefer no emojis?`,
+  `(?:please )?(?:always )?(?:explain|answer|walk me through (?:it|things)|go) step by step`,
+  `(?:please )?(?:always )?(?:include|give|add|show) (?:me )?(?:code )?examples|(?:please )?(?:always )?(?:cite|include|give|add|link) (?:your )?sources`,
+  `(?:please )?(?:always )?(?:use|write in|answer in|explain things in) (?:plain|simple) (?:english|language|words)|(?:please )?(?:always )?explain things simply`,
+  `(?:please )?(?:always )?(?:start|lead) with the answer|(?:please )?(?:always )?get (?:straight )?to the point|(?:please )?no small talk`,
+  `(?:bitte )?(?:antworte|schreib|schreibe) (?:mir )?(?:immer |bitte )*in (?:stichpunkten|aufzählungen|tabellen)|ich (?:mag|bevorzuge|möchte) ${oft}(?:antworten in )?(?:stichpunkte|stichpunkten|aufzählungen|tabellen|beispiele)`,
+  `(?:bitte )?(?:verwende|benutze|nutze) (?:immer |bitte )*(?:stichpunkte|aufzählungen|tabellen|einfache sprache|einfache wörter)`,
+  `(?:bitte )?keine emojis?(?: bitte)?|(?:bitte )?(?:verwende|benutze|nutze) (?:bitte )?keine emojis?|(?:antworte|schreib|schreibe) (?:mir )?(?:bitte )?ohne emojis?`,
+  `(?:bitte )?(?:erkläre|erklär|antworte) (?:mir )?(?:es |alles |dinge )?(?:immer |bitte )*(?:schritt für schritt|einfach)`,
+  `(?:bitte )?(?:gib|zeig|nenne) (?:mir )?(?:immer |bitte )*(?:code-?)?beispiele|(?:bitte )?(?:nenne|gib) (?:immer |bitte )*(?:deine )?quellen(?: an)?`,
+  `(?:bitte )?(?:komm|komme) (?:immer |bitte )*(?:direkt |gleich )?zur sache|(?:bitte )?kein smalltalk`,
+  `(?:bitte )?(?:duz|duze) mich|(?:bitte )?sprich mich mit du an|du kannst mich duzen|(?:bitte )?(?:siez|sieze) mich|(?:bitte )?sprich mich mit sie an`,
+].join('|') + ')$', 'u');
+
+const statement = (text: string) => plainQuotes(text).trim().replace(/\s+/gu, ' ').replace(/[\s.!]+$/u, '').toLowerCase();
+export const replyStyleFact = (text: string) => replyTone.test(statement(text)) || replyStyle.test(statement(text));
 
 const compiled = forms.map(form => ({ ...form, regex: form.pattern(v(form.values)) }));
 
 // The everyday fact a whole sentence states, if it is one of the closed forms above.
 export function everydayFact(text: string): EverydayFact | undefined {
-  const statement = plainQuotes(text).trim().replace(/\s+/gu, ' ').replace(/[\s.!]+$/u, '').toLowerCase();
-  if (statement.length > 120) return;
+  const sentence = statement(text);
+  if (sentence.length > 120) return;
   for (const form of compiled) {
-    const match = form.regex.exec(statement);
+    const match = form.regex.exec(sentence);
     if (!match) continue;
     const value = match.slice(1).find(Boolean);
     const label = value ? form.values[value] : Object.values(form.values)[0];

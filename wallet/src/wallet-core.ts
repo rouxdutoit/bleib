@@ -1989,10 +1989,16 @@ export class WalletCore {
       const defaults = memoryDefaults(body);
       const kind = requestedKind ?? defaults.kind;
       if (kind === workingRulesKind) throw new UserError('Create this from Working rules.');
-      // With a kind the person chose, only a clearly sensitive sentence (health, money, family…) stays Private; bleib's
-      // "can't tell" guess no longer overrides their choice.
-      const sensitive = requestedPrivacy || (requestedKind ? sensitiveMemory(body) : defaults.sensitive) ||
-        sensitiveKind(kind) || store.privateKinds.has(kind);
+      // The same sentence again, differing only in case, spacing or closing punctuation, is the memory already kept:
+      // it is found before any privacy decision, so two copies can never end up with different flags (loop-2 P1-5).
+      const fact = cleanFact(body);
+      for (const entry of store.entries.values()) {
+        if (!entry.supersededBy && !entry.workingRule && (entry.sensitive || !requestedPrivacy) &&
+            cleanFact(splitMarkdown(await store.readEntry(entry)).body) === fact) return { id: entry.id };
+      }
+      // The person's own Private choice is kept either way: off stays off unless the words are clearly sensitive
+      // (health, money, family…), as with a kind they chose; bleib's "can't tell" guess never overrides it.
+      const sensitive = requestedPrivacy || sensitiveMemory(body) || sensitiveKind(kind) || store.privateKinds.has(kind);
       const id = randomUUID();
       const title = body.split(/\r?\n/u).find(line => line.trim())!.trim().slice(0, 120);
       const time = new Date(now).toISOString();

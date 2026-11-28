@@ -8,6 +8,7 @@ import type { JournalStore } from '../src/journal.js';
 import { templateSlot } from '../src/picker.js';
 import { assessBrowserCapture } from '../src/browser-capture.js';
 import { memoryCategory, memoryDefaults } from '../src/memory-assistance.js';
+import { cleanFact } from '../src/local-memory.js';
 import type { Language, Slot } from '../src/slots.js';
 import { taskNeeds } from '../src/task-rules.js';
 
@@ -161,7 +162,35 @@ const reviewSentences: [string, Kind, boolean, Slot | undefined, string][] = [
   ['I’m vegetarian.', 'preferences', false, 'food.diet', 'food'],
   ['I take metformin every morning.', 'health', true, 'health.medication', 'health'],
   ['Ich nehme jeden Morgen Metformin.', 'health', true, 'health.medication', 'health'],
+  // Loop-2 P1-5: answer-language and answer-style rules and food likes are everyday in English and German, whatever
+  // the closing punctuation.
+  ['Always answer in British English.', 'preferences', false, 'format.language', 'preferences'],
+  ['Always answer in British English', 'preferences', false, 'format.language', 'preferences'],
+  ['Use British spelling.', 'preferences', false, 'format.language', 'preferences'],
+  ['Antworte immer auf britischem Englisch.', 'preferences', false, 'format.language', 'preferences'],
+  ['Schreib immer in amerikanischem Englisch.', 'preferences', false, 'format.language', 'preferences'],
+  ['Use bullet points.', 'preferences', false, undefined, 'preferences'],
+  ["Don't use emojis.", 'preferences', false, undefined, 'preferences'],
+  ['Explain step by step.', 'preferences', false, undefined, 'preferences'],
+  ['Antworte in Stichpunkten.', 'preferences', false, undefined, 'preferences'],
+  ['Bitte keine Emojis.', 'preferences', false, undefined, 'preferences'],
+  ['Erkläre alles Schritt für Schritt.', 'preferences', false, undefined, 'preferences'],
+  ['Duz mich.', 'preferences', false, undefined, 'preferences'],
+  ['Ich mag dunkle Schokolade.', 'preferences', false, 'food.dessert', 'food'],
+  ['Ich mag dunkle Schokolade', 'preferences', false, 'food.dessert', 'food'],
+  ['I like dark chocolate.', 'preferences', false, 'food.dessert', 'food'],
+  ['Ich liebe Pizza.', 'preferences', false, 'food.cuisine', 'food'],
+  ['Ich esse gern Sushi.', 'preferences', false, 'food.cuisine', 'food'],
+  ['I love sushi.', 'preferences', false, 'food.cuisine', 'food'],
+  ['Mein Lieblingsessen ist Pasta.', 'preferences', false, 'food.cuisine', 'food'],
+  ['I like café au lait in the morning.', 'preferences', false, 'food.drink', 'food'],
+  ['Ich trinke morgens gern Milchkaffee.', 'preferences', false, 'food.drink', 'food'],
 ];
+
+it('treats copies that differ only in case, spacing or closing punctuation as one sentence, in German too', () => {
+  expect(cleanFact('Ich mag dunkle Schokolade.')).toBe(cleanFact('ich mag  dunkle Schokolade'));
+  expect(cleanFact('Always answer in British English!')).toBe(cleanFact('always answer in british english'));
+});
 
 it.each(reviewSentences)('files %s under a real category with the right privacy', (text, kind, sensitive, slot, category) => {
   expect(memoryDefaults(text)).toEqual({ kind, sensitive });

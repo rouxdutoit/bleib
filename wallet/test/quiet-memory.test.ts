@@ -424,10 +424,29 @@ it('keeps per-memory automatic choices behind the first share and rechecks a pen
     .toMatchObject({ state: 'suggested', automatic: false });
 });
 
+it('keeps everyday memories shared and the same sentence once, in English and German (loop-2 P1-5)', async () => {
+  const wallet = daemon.wallet;
+  for (const [first, again] of [['Ich mag dunkle Schokolade.', 'ich mag dunkle Schokolade'], ['I like dark chocolate', 'I like dark chocolate!'],
+    ['Always answer in British English.', 'always answer in British English'], ['Antworte immer auf britischem Englisch.', 'Antworte immer auf britischem Englisch']]) {
+    const { id } = await wallet.newMemory(first!, undefined, false, undefined);
+    expect(await wallet.entry(id), first).toMatchObject({ sensitive: false, kind: 'preferences' });
+    expect((await wallet.newMemory(again!, undefined, false, undefined)).id, again).toBe(id);
+  }
+  // The person's "not Private" is kept for a sentence bleib can't place; clearly sensitive words stay Private anyway.
+  expect(await wallet.entry((await wallet.newMemory('The blue mug is mine', undefined, false, undefined)).id)).toMatchObject({ sensitive: false });
+  expect(await wallet.entry((await wallet.newMemory('My salary is 50k', undefined, false, undefined)).id)).toMatchObject({ sensitive: true });
+  // Asking for a Private copy of a shared memory keeps them apart rather than quietly sharing it.
+  const shared = (await wallet.newMemory('I like sushi.', undefined, false, undefined)).id;
+  expect((await wallet.newMemory('I like sushi', undefined, true, undefined)).id).not.toBe(shared);
+  expect(await wallet.entries()).toHaveLength(8);
+});
+
 it('binds a merge to the displayed proposal and restores both memories with Undo', async () => {
   const wallet = daemon.wallet;
+  // A second copy now comes from an edit (or a restore, sync or import), since adding the same sentence finds the first.
   const { id } = await wallet.newMemory('I like dark chocolate.', undefined, false, undefined);
-  await wallet.newMemory('I like dark chocolate', undefined, false, undefined);
+  const { id: second } = await wallet.newMemory('I like milk chocolate', undefined, false, undefined);
+  await wallet.edit(second, 1, { title: 'I like dark chocolate', body: 'I like dark chocolate', sensitive: false, kind: 'preferences' });
   const [preview] = await wallet.tidyMemories();
   expect(preview).toMatchObject({ type: 'duplicate', safe: true });
   await wallet.edit(id, 1, { title: 'Chocolate', body: 'I like dark chocolate.', sensitive: false, kind: 'preferences' });

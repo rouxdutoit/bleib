@@ -428,9 +428,12 @@ export async function chatMoments({ color, locale, output, found }) {
       // saved Private under Health. English types the apostrophe as a keyless insert, as smart punctuation does; German
       // types every letter as its own key, as a German keyboard does.
       if (site === 'claude' && color === 'light') {
+        // Food likes and answer-style rules are everyday too, in German as in English (loop-2 P1-5).
         const quiet = locale === 'de-DE'
-          ? ['Ich bevorzuge einen lockeren Ton.', 'Ich bevorzuge knappe Antworten.', 'Ich nutze metrische Einheiten.', 'Ich bevorzuge Celsius.', 'Ich trinke Hafermilch im Kaffee.']
-          : ['I’m vegetarian.', 'I prefer a casual tone.', 'Use a warm, direct tone.', 'I prefer concise answers.', 'I use metric units.', 'I prefer Celsius.', 'I prefer oat milk in my coffee.'];
+          ? ['Ich bevorzuge einen lockeren Ton.', 'Ich bevorzuge knappe Antworten.', 'Ich nutze metrische Einheiten.', 'Ich bevorzuge Celsius.', 'Ich trinke Hafermilch im Kaffee.',
+            'Ich mag dunkle Schokolade.', 'Bitte keine Emojis.']
+          : ['I’m vegetarian.', 'I prefer a casual tone.', 'Use a warm, direct tone.', 'I prefer concise answers.', 'I use metric units.', 'I prefer Celsius.', 'I prefer oat milk in my coffee.',
+            'I like dark chocolate.', 'Use bullet points.'];
         const medication = locale === 'de-DE' ? 'Ich nehme jeden Morgen Metformin.' : 'I take metformin every morning.';
         const typeIn = async text => {
           if (locale === 'de-DE') await typeKeys(text);
@@ -460,6 +463,25 @@ export async function chatMoments({ color, locale, output, found }) {
             if ((await command({ action: 'memory-index' })).items.some(memory => memory.title === text)) problems.push(`${text} stayed after its ×`);
           }
           if (!problems.length) delete found[`${color} ${locale} ${site} save-as-you-go`];
+        }
+        // The same sentence again without its full stop is the memory already kept, not a second (Private) copy.
+        {
+          const problems = found[`${color} ${locale} ${site} save-again`] ??= [];
+          const again = locale === 'de-DE' ? 'Ich mag dunkle Schokolade' : 'I like dark chocolate';
+          await clear();
+          await typeIn(again);
+          await chat.locator('#provider-send').click();
+          await delay(900);
+          const copies = (await command({ action: 'memory-index' })).items.filter(item => item.title.replace(/[.!]$/u, '').toLowerCase() === again.toLowerCase());
+          if (copies.length !== 1 || copies.some(item => item.privateEntry)) problems.push(`${again} is kept as ${JSON.stringify(copies.map(item => item.privateEntry))}`);
+          // An answer-language rule added in bleib with Private off stays shared, and so does its copy.
+          const rule = locale === 'de-DE' ? 'Antworte immer auf britischem Englisch.' : 'Always answer in British English.';
+          const { id } = await command({ action: 'new-memory', body: rule, sensitive: false });
+          if ((await command({ action: 'new-memory', body: rule.slice(0, -1).toLowerCase(), sensitive: false })).id !== id) problems.push(`${rule} was added twice`);
+          const kept = (await command({ action: 'memory-index' })).items.find(item => item.id === id);
+          if (!kept || kept.privateEntry) problems.push(`${rule} is ${kept ? 'Private' : 'missing'}`);
+          await command({ action: 'delete', id, version: 1 });
+          if (!problems.length) delete found[`${color} ${locale} ${site} save-again`];
         }
         const problems = found[`${color} ${locale} ${site} save-medication`] ??= [];
         await clear();
