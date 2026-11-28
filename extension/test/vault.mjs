@@ -298,6 +298,10 @@ async function lowEndCard(browser, page, end) {
   await chat.getByRole('button', { name: 'Check Again', exact: true }).click();
   await chat.getByRole('heading', { name: 'Added', exact: true }).waitFor();
   assert.equal((await command(page, { action: 'verify-receipts' })).count, 2);
+  // An AI has seen an add only once its message is sent (loop 1 P1-8).
+  assert.equal((await command(page, { action: 'summary' })).agents, 0);
+  await chat.locator('#provider-send').click();
+  for (let i = 0; i < 100 && (await command(page, { action: 'summary' })).agents !== 1; i++) await delay(50);
   assert.equal((await command(page, { action: 'summary' })).agents, 1);
   const latest = (await command(page, { action: 'receipts', offset: 0 })).items[0];
   await chat.goto(origin + '/claude/new');
@@ -306,13 +310,15 @@ async function lowEndCard(browser, page, end) {
   await adb.evaluate(editor => editor.addEventListener('focus', () => {
     document.querySelector('[data-fixture-recipient]').dataset.fixtureRecipient = 'account-after-authorization';
   }, { once: true }));
+  // The write puts the caret back in the draft; start from outside it so that focus is the moment the account changes.
+  await adb.evaluate(editor => editor.blur());
   await chat.getByRole('button', { name: 'Add', exact: true }).click();
   await chat.getByText('Your message changed while bleib was adding details, so it stopped. Check Activity.', { exact: true }).waitFor();
   assert.equal(await adb.innerText(), draft);
   const interrupted = (await command(page, { action: 'receipts', offset: 0 })).items[0];
   assert.equal(interrupted.insertion, 'unconfirmed');
   assert.equal((await command(page, { action: 'verify-receipts' })).count, 3);
-  assert.equal((await command(page, { action: 'receipts', id: latest.receipt_id, offset: 0 })).items[0].insertion, 'confirmed');
+  assert.equal((await command(page, { action: 'receipts', id: latest.receipt_id, offset: 0 })).items[0].insertion, 'sent');
 
   cases += 5;
   end({ cardMilliseconds: latency });
@@ -1288,7 +1294,7 @@ async function verify() {
   assert.equal((await command(fresh, { action: 'verify-receipts' })).head, receipt.hash);
   const restored = (await command(fresh, { action: 'receipts', offset: 0 })).items;
   assert.equal(restored.find(item => item.receipt_id === receipt.receipt_id).insertion, 'unconfirmed');
-  assert.equal(restored.some(item => item.insertion === 'confirmed'), true);
+  assert.equal(restored.some(item => ['unsent', 'sent'].includes(item.insertion)), true);
   await command(fresh, { action: 'delete-all', confirmation: 'ALLES LÖSCHEN', passphrase: phrase });
   assert.equal((await owner(fresh, { action: 'vault-status' })).value.phase, 'ready');
   await unlock(fresh);

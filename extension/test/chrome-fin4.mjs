@@ -93,7 +93,7 @@ export async function checkStableAutomatic(dist, output, waitFor) {
       await waitFor(() => control('heading', 'Add to your message?'), 'Missing explicit share offer');
       assert.equal(await editor.innerText(), text);
     };
-    const latest = async (insertion = 'confirmed') => waitFor(async () => {
+    const latest = async (insertion = 'unsent') => waitFor(async () => {
       const { items } = await command({ action: 'receipts', offset: 0 });
       return items[0]?.insertion === insertion && items[0];
     }, 'No matching insertion receipt');

@@ -87,12 +87,21 @@ const receipt = z.strictObject({
   entries: z.array(entryRef).max(32), prev_hash: digest.nullable(), hash: digest,
 });
 
+export type SentBrowserReceipt = { id: string; kept?: number[] };
+// The entries of a sent receipt still in the message: a strict, ordered subset, as all entries are recorded as no list.
+export function validKept(kept: number[], count: number) {
+  return kept.length > 0 && kept.length < count && kept.every((index, at) => Number.isInteger(index) && index >= 0 && index < count &&
+    (at === 0 || index > kept[at - 1]!));
+}
+const sentReceipt = z.strictObject({ id, kept: z.array(z.number().int().min(0)).max(64).optional() });
+
 const markdown = z.string().min(1).max(backupLimit)
   .refine(text => byteLength(splitMarkdown(text).body) <= maxMemoryBytes);
 const backup = z.strictObject({
   entries: z.array(z.strictObject({ entry, markdown })),
   rules: z.array(rule), proposals: z.array(proposal), receipts: z.array(receipt), privateKinds: kindList,
   insertedBrowserReceipts: z.array(id).optional(),
+  sentBrowserReceipts: z.array(sentReceipt).optional(),
   ruleLearning: z.array(ruleLearning).max(256).optional(),
 });
 
@@ -127,7 +136,10 @@ export function parseBackup(data: string): BackupContents {
     const records = backup.parse(JSON.parse(data));
     const prepared = new Set(records.receipts.filter(receipt => receipt.browser_write).map(receipt => receipt.receipt_id));
     const inserted = records.insertedBrowserReceipts ?? [];
+    const sent = records.sentBrowserReceipts ?? [];
+    const sizes = new Map(records.receipts.map(receipt => [receipt.receipt_id, receipt.entries.length]));
     if (!unique(inserted) || inserted.some(id => !prepared.has(id)) ||
+        !unique(sent.map(item => item.id)) || sent.some(({ id, kept }) => !prepared.has(id) || kept && !validKept(kept, sizes.get(id)!)) ||
         !unique(records.entries.map(item => item.entry.id)) ||
         !unique(records.rules.map(item => item.id)) ||
         !unique(records.proposals.map(item => item.id)) ||

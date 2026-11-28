@@ -31,6 +31,7 @@ import { onConsentWithdrawn } from './provider-consent';
 import { importTourContent, insertTourDraft } from './import-tour-content';
 import { destination, providers, sites, surface, type Site } from './providers';
 import { ruleCandidate } from '../../wallet/src/rule-learning';
+import { aboutFacts, aboutLine } from '../../wallet/src/about-line';
 import { workingRuleAsk, type RuleOffer } from './working-rule-ask';
 import { activityReporter } from './vault-activity';
 import { cycleChoices, detailKey, nextCycleStep, shortcutAction, tabAdds, watchTabAdds } from './ask-keys';
@@ -40,7 +41,13 @@ import { typingPauses } from './typing-pause';
 
 type Target = { id: string; href: string; editor: HTMLElement };
 type InsertedPart = { text: string };
-type Insertion = { editor: HTMLElement; prefix: string; tickets: string[]; parts?: InsertedPart[] };
+// A receipt for text bleib put in this draft: its memories' sentences in receipt order, or the whole line.
+type InsertedReceipt = { id: string; facts?: string[]; line: string };
+type Insertion = { editor: HTMLElement; prefix: string; tickets: string[]; parts?: InsertedPart[]; receipts: InsertedReceipt[] };
+type SentReceipt = { id: string; kept?: number[] };
+// A message seen to go: its draft as it was at Send or Return, where it was written, the fact it states and the
+// receipts whose text it still held.
+type SentDraft = { editor: HTMLElement; text: string; at: string; recipient?: string; fact?: string; receipts?: SentReceipt[] };
 
 function initialize(signal: AbortSignal, muted: boolean, documentKey: string, stableAccount: (recipient?: string) => boolean) {
   const initialRoute = destination(location.href)!;
@@ -96,6 +103,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let attempted = '';
   let observedMemory: ReturnType<typeof memoryState> | undefined;
   let lastCapture = '';
+  // A typed fact waits here until its message is sent, and goes the moment the draft changes (loop 1 P1-7).
+  let heldFact: { editor: HTMLElement; text: string; note: string } | undefined;
+  let lastSend = { at: '', time: 0 };
   let awaitingDraft = false;
   let shortcutAdd: (() => Promise<void>) | undefined;
   let shortcutDraft: { editor: HTMLElement; text: string; at: string } | undefined;
@@ -334,13 +344,58 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     });
   }
 
-  // Once the message is sent (or the added line is gone), the Added tell and its undo no longer apply (journey B P1-2).
+  // Once the message is sent, the Added tell and its undo no longer apply (journey B P1-2).
   function retireSentTell() {
-    const added = insertion;
-    if (!added || draft(added.editor).startsWith(added.prefix.trimEnd())) return;
+    if (!insertion) return;
     insertion = undefined;
     if (tells.region.querySelector('.pill-remove')) tells.clear();
   }
+
+  // Passwords offers to save after you submit, never while you type (§16): bleib acts on a message only once it is seen
+  // to go, when the composer empties after Send or Return (loop 1 P1-7).
+  function watchSend() {
+    if (muted || page.state !== 'chat' || tour.blocking()) return;
+    afterInput.settle();
+    const editor = page.editor;
+    const text = draft(editor);
+    if (!text.trim()) return;
+    const typedText = heldFact?.editor === editor && heldFact.text === text ? undefined : typed.read(text, Date.now());
+    const fact = heldFact?.editor === editor && heldFact.text === text ? heldFact.note : typedText && candidateFact(typedText);
+    const sent: SentDraft = { editor, text, at: href, recipient: currentRecipient(), fact, receipts: sentReceipts(editor, text) };
+    lastSend = { at: href, time: Date.now() };
+    void composerEmptied(editor).then(gone => { if (gone && !signal.aborted) afterSend(sent); });
+  }
+
+  // An add counts as shared only for the details its message still held when it went (loop 1 P1-8): a detail taken
+  // out with its × or edited away is left out, and an add taken out entirely never counts.
+  function sentReceipts(editor: HTMLElement, text: string): SentReceipt[] {
+    if (insertion?.editor !== editor) return [];
+    return insertion.receipts.flatMap(({ id, facts, line }) => {
+      if (!facts) return text.includes(line) ? [{ id }] : [];
+      const kept = facts.flatMap((fact, index) => text.includes(fact) ? [index] : []);
+      return !kept.length ? [] : kept.length === facts.length ? [{ id }] : [{ id, kept }];
+    });
+  }
+
+  async function composerEmptied(editor: HTMLElement) {
+    for (let waited = 0; waited <= 2000; waited += 50) {
+      if (!editor.isConnected || emptyDraft(editor)) return true;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    return false;
+  }
+
+  function afterSend(sent: SentDraft) {
+    heldFact = undefined;
+    retireSentTell();
+    if (sent.receipts?.length) void requestFrom(sent, 'composer-sent', { receipts: sent.receipts });
+    if (sent.fact) void saveFact(sent, sent.fact);
+  }
+
+  // Requests about a sent message carry the address it was sent from, which a new chat may since have left.
+  const requestFrom = (sent: SentDraft, action: string, values: Record<string, unknown> = {}) => signal.aborted
+    ? Promise.resolve(reply('consent_required'))
+    : send({ action, href: sent.at, document: documentKey, recipient: sent.recipient, sent: true, ...values });
 
   // Lets go of the add ask's ticket, which belongs to the old draft, but leaves the row on screen until the
   // new draft has been checked.
@@ -392,9 +447,13 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const changed = href !== location.href || next.state !== page.state ||
       next.state === 'chat' && page.state === 'chat' && next.editor !== page.editor;
     if (changed) {
+      // Sending the first message moves a new chat to its own address; what bleib says about that message stays.
+      const carried = Date.now() - lastSend.time < 10_000 && destination(lastSend.at)?.site === route?.site;
+      const saveOffer = carried ? controls.querySelector<HTMLElement>(':scope > .save-offer') : null;
       clearTimeout(ruleTimer);
-      tells.clear();
+      if (!carried) tells.clear();
       resumeAfterUnlock = undefined;
+      heldFact = undefined;
       href = location.href;
       page = next;
       target = undefined;
@@ -409,6 +468,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       privacy.reset();
       observedMemory = undefined;
       resting();
+      if (saveOffer) { controls.replaceChildren(saveOffer); awaitingDraft = true; }
     } else if (route && isMemorySettings(route) && !document.hidden && memoryState(route.site) !== observedMemory) resting();
     // A chat route without its composer means the page changed, unless a dialog or settings simply cover it.
     if (route && providers[route.site].route.test(route.path) && !document.hidden) {
@@ -482,40 +542,39 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       { 'working-rules': async () => { await request('open-place', { place: 'working-rules' }); } });
   }
 
-  async function saveFact(editor: HTMLElement, note: string, at: string) {
+  async function saveFact(sent: SentDraft, note: string) {
     if (note === lastCapture || inspectDraft(note).length) return;
     lastCapture = note;
-    const original = draft(editor);
-    const result = await request('capture', { note, draft: original });
+    const result = await requestFrom(sent, 'capture', { note, draft: sent.text });
     if (result.state === 'quiet' && lastCapture === note) lastCapture = '';
-    const route = destination(at);
-    if (!route || (await send({ action: 'chat-access-status' })).state !== 'allowed' || !sameDraft(editor, original, at)) return;
+    if (signal.aborted || (await send({ action: 'chat-access-status' })).state !== 'allowed') return;
     if (result.state === 'saved' && result.id) {
-      showSaved(editor, note, result, at);
+      showSaved(sent, note, result);
     } else if (result.state === 'duplicate') {
-      const saved = savedCard(note, result.kind);
-      tells.show(saved);
+      tells.show(savedCard(note, result.kind));
     } else if (result.state === 'confirm_save' && result.ticket) {
-      confirmSave(editor, original, note, result.ticket, result.kind, at);
+      confirmSave(sent, note, result.ticket, result.kind);
     } else if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) {
       lastCapture = '';
-      walletUnavailable(result.state, () => saveFact(editor, draft(editor).trim(), at));
+      walletUnavailable(result.state, () => saveFact(sent, note));
     }
   }
 
-  function showSaved(editor: HTMLElement, note: string, result: Reply, at: string) {
+  const focusDraft = () => { if (page.state === 'chat') page.editor.focus({ preventScroll: true }); };
+
+  function showSaved(sent: SentDraft, note: string, result: Reply) {
     const id = result.id;
     const saved = savedCard(note, result.kind, id ? async () => {
-      if (!sameEditor(editor, at)) return;
-      const outcome = await request('undo-save', { id, ticket: result.undo });
-      if (!memoryButton?.isConnected || !sameEditor(editor, at)) return;
+      if (signal.aborted) return;
+      const outcome = await requestFrom(sent, 'undo-save', { id, ticket: result.undo });
+      if (!memoryButton?.isConnected) return;
       if (outcome.state === 'undone') {
         const row = memoryButton.closest('li');
         const visibleCard = row?.closest<HTMLElement>('.chat-saved');
         row?.remove();
         if (!visibleCard?.querySelector('.pill-remove')) {
           tells.clear();
-          editor.focus({ preventScroll: true });
+          focusDraft();
           tells.show(notification(copy.undone));
         } else visibleCard.querySelector('button')?.focus({ preventScroll: true });
       } else memoryButton.closest('.chat-saved')?.append(status(statusText(outcome.state)));
@@ -529,17 +588,17 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     return saved;
   }
 
-  function dismissSave(editor: HTMLElement) {
+  function dismissSave() {
     resting();
-    editor.focus({ preventScroll: true });
+    focusDraft();
   }
 
-  function confirmSave(editor: HTMLElement, original: string, note: string, ticket: string, kind: string | undefined, at: string) {
+  // Save to bleib? for a private fact asks once its message is sent, as Passwords asks after you submit.
+  function confirmSave(sent: SentDraft, note: string, ticket: string, kind: string | undefined) {
     const save = button(copy.save, async () => {
-      if (!sameDraft(editor, original, at)) return resting();
       skip.disabled = true;
-      const result = await request('capture', { note, ticket, draft: original });
-      if (!save.isConnected || !sameDraft(editor, original, at)) return;
+      const result = await requestFrom(sent, 'capture', { note, ticket, draft: sent.text });
+      if (!save.isConnected) return;
       skip.disabled = false;
       if (result.state !== 'saved' && result.state !== 'duplicate') {
         error.textContent = statusText(result.state);
@@ -547,10 +606,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       }
       awaitingDraft = false;
       resting();
-      editor.focus({ preventScroll: true });
-      showSaved(editor, note, result, at);
+      focusDraft();
+      showSaved(sent, note, result);
     }, true);
-    const skip = button(copy.notNow, () => dismissSave(editor));
+    const skip = button(copy.notNow, dismissSave);
     skip.classList.add('plain');
     const footer = actions(skip, save);
     footer.classList.add('save-footer');
@@ -797,10 +856,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     }
     const previous = insertion?.editor === editor && original.startsWith(insertion.prefix) ? insertion : undefined;
     const userDraft = previous ? original.slice(previous.prefix.length) : original;
-    // The second receipt covers the new details. Keep the already shared details in the same line.
-    const prefix = previous
-      ? previous.prefix.trimEnd() + ' · ' + result.content.slice(copy.aboutMe.length + 2) + '\n'
-      : result.content + '\n';
+    // Each memory goes in as its stored sentence (loop 1 P1-4). The second receipt covers the new details; the
+    // already shared ones stay in the same line.
+    const facts = result.facts?.length === indices.length ? result.facts : aboutFacts(result.content, indices.length);
+    const earlier = previous?.parts?.map(part => part.text);
+    const prefix = (previous ? earlier && facts ? aboutLine(language, [...earlier, ...facts])
+      : previous.prefix.trimEnd() + ' ' + result.content.slice(result.content.indexOf(': ') + 2) : result.content) + '\n';
     const focusedControl = shadow.activeElement;
     editing = true;
     const ready = !previous || undoPrefix(editor, userDraft, previous.prefix);
@@ -817,10 +878,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     void request('composer-inserted', { writeTicket: result.writeTicket });
     if (!previous) privacy.shiftPrefix(original, prefix);
     const tickets = [...(previous?.tickets ?? []), ...(result.undo ? [result.undo] : [])];
-    const parts = result.content.startsWith(copy.aboutMe + ': ') ? result.content.slice(copy.aboutMe.length + 2).split(' · ') : [];
-    const newParts: InsertedPart[] = parts.length === indices.length ? parts.map(text => ({ text })) : [];
+    const newParts: InsertedPart[] = facts?.map(text => ({ text })) ?? [];
     const selectable = (!previous || previous.parts) && newParts.length;
-    const added = trackInsertion(editor, prefix, tickets, selectable ? [...(previous?.parts ?? []), ...newParts] : undefined);
+    // Receipts for text still in the draft stay with it until the message goes, whichever add came first.
+    const kept = insertion?.editor === editor ? insertion.receipts : [];
+    const receipt = result.receipt_id ? [{ id: result.receipt_id, facts, line: result.content.slice(result.content.indexOf(': ') + 2) }] : [];
+    const added = trackInsertion(editor, prefix, tickets, selectable ? [...(previous?.parts ?? []), ...newParts] : undefined, [...kept, ...receipt]);
     return (index: number) => {
       const part = newParts[indices.indexOf(index)];
       return part ? removeInserted(added, part) : false;
@@ -828,34 +891,26 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   function receiptAction(id: string, site: keyof typeof providers) {
-    const t = (en: string, de: string) => language === 'de' ? de : en;
     const provider = providers[site].name;
-    return receiptPopover({
-      button: t('View Receipt', 'Beleg ansehen'),
-      title: t('Added for ' + provider, 'Für ' + provider + ' hinzugefügt'),
-      loading: t('Opening receipt…', 'Beleg wird geöffnet …'),
-      unavailable: t('Open Activity to see this receipt.', 'Öffne „Aktivität“, um den Beleg zu sehen.'),
-      state: t('Added to your draft', 'In deinen Entwurf eingefügt'),
-      exact: t('What Was Added', 'Was hinzugefügt wurde'),
-      activity: t('Open Activity', '„Aktivität“ öffnen'),
-    }, async () => {
+    const words = copy.receipt(provider);
+    return receiptPopover(words, async () => {
       const result = await request('receipt-meta', { id });
       if (result.state !== 'ready') return;
       badge();
       void tipActionPerformed('receipt-opened');
-      const meta = result.value as { time: string; kinds: string[]; purpose?: string };
-      return { date: new Date(meta.time).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }),
-        destination: provider, why: meta.purpose, pills: [...new Set(meta.kinds)].map(kind => pill('', kind)) };
-    }, async () => {
-      const result = await request('receipt-exact', { id });
-      if (result.state === 'ready') return (result.value as { exact: string }).exact;
+      const meta = result.value as { time: string; purpose?: string; exact: string; details: { kind: string; detail?: string }[]; sent: boolean };
+      // The same labels as the ask's pills (loop 1 P1-5): "Gangplatz", not the kind "Vorlieben".
+      // Until the message goes, the receipt says the AI has not received it (loop 1 P1-8).
+      return { date: new Date(meta.time).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }), why: meta.purpose,
+        state: meta.sent ? words.sent : words.state,
+        exact: meta.exact, pills: meta.details.map(({ kind, detail }) => pill('', kind, factLabel(detail ?? '', kind, language, true))) };
     }, async () => {
       if ((await request('receipt-open', { id })).state !== 'opened') await request('activity');
     }, true);
   }
 
-  function trackInsertion(editor: HTMLElement, prefix: string, tickets: string[], parts?: InsertedPart[]) {
-    const added: Insertion = { editor, prefix, tickets, parts };
+  function trackInsertion(editor: HTMLElement, prefix: string, tickets: string[], parts: InsertedPart[] | undefined, receipts: InsertedReceipt[]) {
+    const added: Insertion = { editor, prefix, tickets, parts, receipts };
     insertion = added;
     return added;
   }
@@ -868,7 +923,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const current = draft(editor);
     if (!current.startsWith(prefix)) return false;
     const rest = part ? parts!.filter(item => item !== part) : [];
-    const revised = rest.length ? copy.aboutMe + ': ' + rest.map(item => item.text).join(' · ') + '\n' : '';
+    const revised = rest.length ? aboutLine(language, rest.map(item => item.text)) + '\n' : '';
     editing = true;
     const restored = revised
       ? replaceDraftRange(editor, current, 0, prefix.length - 1, revised.slice(0, -1))
@@ -914,6 +969,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (muted || editing || privacy.mutating() || page.state !== 'chat' || event.target !== page.editor ||
         event instanceof InputEvent && event.isComposing) return;
     if (tour.blocking()) { void tour.paint(); return; }
+    heldFact = undefined;
     shortcutDraft = undefined;
     keyCycle = undefined;
     // Typing on keeps the add ask where it is: it is checked again for the new draft and changes in place, or goes
@@ -950,7 +1006,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         const text = typed.read(draft(editor), Date.now());
         if (text === undefined) return;
         const fact = candidateFact(text);
-        if (fact) void saveFact(editor, fact, at);
+        if (fact) heldFact = { editor, text, note: fact };
         else {
           if (ruleCandidate(text)) ruleTimer = setTimeout(() => { void offerWorkingRule(editor, text, at); }, 500);
           await quietFill(editor, text, at);
@@ -988,7 +1044,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     filled = ok;
     if (ok) {
       void request('composer-inserted', { writeTicket: message.writeTicket });
-      const added = trackInsertion(editor, prefix, []);
+      const line = prefix.trimEnd();
+      const added = trackInsertion(editor, prefix, [], undefined, write.receipt_id ? [{ id: write.receipt_id, line: line.slice(line.indexOf(': ') + 2) }] : []);
       const detail = pill('', undefined, { text: copy.aboutMe, symbol: 'badge' });
       pillRemove(detail, copy.removeDraft, () => { removeInserted(added); });
       const site = destination(href)?.site;
@@ -1092,7 +1149,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (!muted) noteActivity(event);
     if (event.key === 'Escape' && privacy.dismiss()) return;
     if (event.key === 'Escape' && dismissOffer) { void dismissOffer(); return; }
-    if (event.key === 'Escape' && controls.querySelector('.save-offer')) { dismissSave(page.editor); return; }
+    if (event.key === 'Escape' && controls.querySelector('.save-offer')) { dismissSave(); return; }
     if (event.altKey && event.shiftKey && event.key === 'ArrowDown' && focusBleib()) {
       event.preventDefault();
       return;
@@ -1119,7 +1176,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (!event.isTrusted || event.defaultPrevented) return;
     if (event.key === 'Escape' && page.state === 'chat' && controls.querySelector('.save-offer, .chat-saved')) {
       event.preventDefault();
-      dismissSave(page.editor);
+      dismissSave();
       return;
     }
     if (leaveForComposer(event)) return;
@@ -1166,9 +1223,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       page.state === 'chat' && page.editor === editor && editor.isConnected);
   }, listening);
   document.addEventListener('input', onInput, listening);
-  document.addEventListener('click', event => { if (isSendControl(event.target)) setTimeout(retireSentTell, 400); }, listening);
+  document.addEventListener('click', event => { if (event.isTrusted && isSendControl(event.target)) watchSend(); }, listening);
   document.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && !event.shiftKey && page.state === 'chat' && page.editor.contains(event.target as Node)) setTimeout(retireSentTell, 400);
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.isTrusted && page.state === 'chat' &&
+      page.editor.contains(event.target as Node)) watchSend();
   }, listening);
   document.addEventListener('input', syncUse, listening);
   document.addEventListener('focusin', syncUse, listening);
@@ -1210,7 +1268,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       else if (['suggestion', 'added', 'locked'].includes(mode)) {
         await quietFill(editor, text, href);
         if (mode === 'added') await shortcutAdd?.();
-      } else void saveFact(editor, text, href);
+      } else void saveFact({ editor, text, at: href, recipient: currentRecipient(), fact: text }, text);
     } });
   }
   paint();

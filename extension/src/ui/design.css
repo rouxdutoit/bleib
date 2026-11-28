@@ -1652,6 +1652,8 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
 .menu-items:focus { outline: none; }
 @supports (position-area: block-end) {
   .menu-items[popover] { position-area: block-end span-inline-end; }
+  /* On a row that sits on the composer a menu opens upward and keeps the draft and Send in view (loop 1 P2-6). */
+  .menu-items.opens-up[popover] { position-area: block-start span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
   /* A tip extends toward the trailing side and stays below its control, so its arrow always points up at it. */
   .tip-popover[popover] { position-area: block-end span-inline-end; position-try-fallbacks: flip-inline; }
   /* Over a chat ask the tip opens upward, centred on the control it teaches and kept inside the window. */

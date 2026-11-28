@@ -254,6 +254,9 @@ async function axe(page, name, width, color, selector) {
   scans++;
 }
 
+// bleib saves a fact once its message is sent, as Passwords offers after you submit (loop 1 P1-7).
+const sendDraft = page => page.locator('#provider-send').click();
+
 async function pageAt(address) {
   const page = await context.newPage();
   await page.goto(address);
@@ -386,6 +389,7 @@ async function capture(t, note, label, save = true, width = 360, color = 'light'
   await sized(page, width, color);
   await bleibReady(page);
   await page.getByRole('textbox', { name: 'Message' }).pressSequentially(note);
+  await sendDraft(page);
   await page.getByText(t.savedTo, { exact: true }).or(page.getByText(t.alreadySaved, { exact: true })).waitFor();
   await page.locator('.pill').getByText(label, { exact: true }).waitFor();
   await axe(page, 'quiet saved note', width, color, 'aside');
@@ -510,6 +514,9 @@ async function saveCards(t, locale, color) {
   const before = (await daemon.wallet.entries()).length;
   const queued = (await daemon.wallet.proposals()).length;
   await editor.pressSequentially(note);
+  await setTimeout(400);
+  assert.equal(await page.getByRole('heading', { name: t.saveTitle }).count(), 0, 'Save to bleib? waits for Send');
+  await sendDraft(page);
   await page.getByRole('heading', { name: t.saveTitle }).waitFor();
   // A private save names what it saves, with the lock (review P2-4).
   const detail = color === 'light' ? 'Asthma' : locale === 'en-US' ? 'Unknown blend' : 'Unbekannte Sorten';
@@ -532,6 +539,7 @@ async function saveCards(t, locale, color) {
   await page.reload();
   await bleibReady(page);
   await editor.pressSequentially(note);
+  await sendDraft(page);
   await page.getByRole('button', { name: t.save, exact: true }).press('Enter');
   await page.locator('.chat-saved .pill-remove').waitFor();
   const stored = (await daemon.wallet.entries()).find(entry => entry.title === note);
@@ -632,6 +640,7 @@ async function providerDesignMatrix(t, locale) {
 
     const sensitive = await pageAt(url(fixturePaths[site].chat + '?memoryOff=1'));
     await sensitive.getByRole('textbox', { name: 'Message' }).pressSequentially(de ? 'Ich habe Diabetes' : 'I have diabetes');
+    await sendDraft(sensitive);
     await sensitive.getByRole('heading', { name: t.saveTitle }).waitFor();
     for (const color of ['light', 'dark']) {
       await axe(sensitive, site + ' sensitive save card', 360, color, 'aside');
@@ -723,7 +732,7 @@ async function automaticAndShortcut(t, locale) {
   assert.equal(await addAction(mixed, t).count(), 0, 'Always Add stops asking for the details it covers');
   const lines = (await mixedDraft.innerText()).split('\n');
   assert.equal(lines.length, 2);
-  assert.match(lines[0], /^(?:About me|Über mich): .+ · .+/u);
+  assert.match(lines[0], /^(?:About me|Über mich): .+[.!?] .+[.!?]$/u);
   assert.equal(lines[1], draft);
   const [automatic] = await daemon.wallet.receipts();
   assert.equal(automatic.decisions[0].mode, 'automatic');
@@ -1614,6 +1623,7 @@ async function firefoxFixtures() {
     assert.equal(await captured.locator('html').getAttribute('data-session-probe'), 'blocked');
     await bleibReady(captured);
     await captured.getByRole('textbox', { name: 'Message' }).pressSequentially('I prefer aisle seats');
+    await sendDraft(captured);
     await captured.getByText(t.savedTo, { exact: true }).waitFor();
     await owner.statuses('/owner.html', result => result.entries === 1);
     const chat = await pageAt(url(fixturePaths.claude.chat));

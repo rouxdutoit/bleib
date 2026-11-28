@@ -9,6 +9,7 @@ import { canonical, credentialPattern, destination, equal, kinds, normalize, sec
 import type { ActivityReceipt, Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, Scope, ToolReply } from './domain.js';
 import { availableToProvider, formatMemory, maxMemoryBytes, project, splitMarkdown, type ImportDialect } from './memory.js';
 import type { JournalStore as Store } from './journal.js';
+import { validKept } from './backup-records.js';
 import { splitPastedMemory, type MemoryApp } from './paste.js';
 import { blocked, constraints, parseRule } from './policy.js';
 import { exportReceipts } from './receipt-export.js';
@@ -16,7 +17,8 @@ import { summarize } from './summary.js';
 import { effectiveChoice, learnedChoice, memoryCategory, memoryDefaults, observeChoice, privateMemory, memoryKind, sensitiveMemory, tidySuggestions, type MemoryCategory, type SharingChoice } from './memory-assistance.js';
 import { assessFact, cleanFact } from './local-memory.js';
 import { assessBrowserCapture } from './browser-capture.js';
-import { browserCredential, browserFactParts, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
+import { aboutDetail, aboutFacts } from './about-line.js';
+import { browserCredential, browserFacts, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
 
 import { alwaysAddCandidate, alwaysAddLimit, browserPicks, chosenBrowser, suggestBrowser, revalidateSuggestion } from './browser-suggestions.js';
 import { type LocalPicker, memorySlot, pickerAbstains, templateSlot } from './picker.js';
@@ -461,7 +463,7 @@ export class WalletCore {
 
   private reviewOverview(store: Store) {
     const count = [...store.proposals.values()].filter(item => !item.status && !item.importId).length;
-    const summary = summarize(store.receipts.values(), this.now());
+    const summary = summarize(this.sharedReceipts(store), this.now());
     return { state: 'ready' as const, count: this.now() - store.reviewShownAt >= 7 * 24 * 60 * 60_000 ? count : 0,
       summary: summary.summary + ' ' + summary.reassurance, week: { agents: summary.agents, facts: summary.facts, privacy: summary.privacy } };
   }
@@ -1030,12 +1032,12 @@ export class WalletCore {
       this.#browserOffers.set(ticket, offer);
       const repeated = !first && !input.confirmedOnly
         ? this.repeatedBrowserKinds(store, agent, projection.releasedKinds) : new Set<Kind>();
-      const facts = browserFactParts(projection.content);
+      const facts = browserFacts(projection);
       const pills = projection.entries.map((ref, index) => {
         const kind = projection.releasedKinds[index]!;
         const privateDetail = privateEntries.has(ref.id);
         return privateDetail ? { index, privateDetail: true as const }
-          : { index, kind, detail: facts[index], slot: store.entries.get(ref.id)?.slot, canAlwaysAdd: repeated.has(kind) };
+          : { index, kind, detail: facts[index] && aboutDetail(facts[index]), slot: store.entries.get(ref.id)?.slot, canAlwaysAdd: repeated.has(kind) };
       });
       return { state: 'suggested', ticket, pills, automatic: automatic.length > 0, automaticIndices: automatic, first: first && !agent.browserRecipientUnknown } as const;
     }, input.site);
@@ -1214,7 +1216,8 @@ export class WalletCore {
     const undo = secret();
     this.#addUndo.set(undo, { agentId: agent.id, observations: include.map(index => offer.observations[index]!),
       expires: now + tenMinutes });
-    return this.live() ? { state: 'released', receipt_id: receipt.receipt_id, content: receipt.content, undo } as const : { state: 'locked' } as const;
+    return this.live() ? { state: 'released', receipt_id: receipt.receipt_id, content: receipt.content, facts: browserFacts(projection), undo } as const
+      : { state: 'locked' } as const;
   }
 
   undoBrowserAdd({ credential, site, ticket }: Extract<BrowserCommand, { action: 'undo-add' }>) {
@@ -1567,12 +1570,12 @@ export class WalletCore {
 
   timeline(authorize?: OwnerGuard) {
     return this.owner((store, now) => ({
-      receipts: [...store.receipts.values()].reverse(), report: summarize(this.confirmedReceipts(store), now),
+      receipts: [...store.receipts.values()].reverse(), report: summarize(this.sharedReceipts(store), now),
     }), authorize);
   }
 
   summary(authorize?: OwnerGuard) {
-    return this.owner((store, now) => summarize(this.confirmedReceipts(store), now), authorize);
+    return this.owner((store, now) => summarize(this.sharedReceipts(store), now), authorize);
   }
 
   approve(id: string, choice: 'once' | 'always' | 'introduce' | 'no', _confirmed: boolean, authorize?: OwnerGuard, fresh?: OwnerGuard) {
@@ -1938,7 +1941,7 @@ export class WalletCore {
 
   private memoryActivity(store: Store) {
     const activity = new Map<string, string>();
-    for (const receipt of store.receipts.values()) for (const { id } of receipt.entries) {
+    for (const receipt of this.sharedReceipts(store)) for (const { id } of receipt.entries) {
       if (receipt.time > (activity.get(id) ?? '')) activity.set(id, receipt.time);
     }
     return activity;
@@ -1952,7 +1955,7 @@ export class WalletCore {
       const origin = (metadata.source as { origin?: string } | undefined)?.origin;
       const source = (metadata.x_import as { format?: string } | undefined)?.format ??
         (entry.captureAgentId && store.agents.get(entry.captureAgentId)?.name);
-      const history = [...store.receipts.values()].filter(receipt => receipt.entries.some(ref => ref.id === id))
+      const history = this.sharedReceipts(store).filter(receipt => receipt.entries.some(ref => ref.id === id))
         .slice(-3).reverse().map(({ time, agent, receipt_id }) => ({ time, agent, id: receipt_id }));
       const always = !!await alwaysAddCandidate(store, entry, now);
       const choices = [...store.agents.values()].filter(agent => agent.browserSite && !agent.revoked && availableToProvider(entry, agent.browserSite)).map(agent => ({
@@ -2300,14 +2303,40 @@ export class WalletCore {
     });
   }
 
+  // The message the receipt's draft text went into was seen to go (loop 1 P1-8). `kept` is the entries still in it.
+  acknowledgeBrowserSend(id: string, kept: number[] | undefined, current: () => boolean) {
+    return this.serial(async () => {
+      const store = this.#state;
+      const receipt = store?.receipts.get(id);
+      if (!store || !receipt?.browser_write || !store.insertedBrowserReceipts.has(id) || store.sentBrowserReceipts.has(id) ||
+          kept && !validKept(kept, receipt.entries.length) || !this.live() || !current()) return false;
+      await store.commit({ sentBrowserReceipts: [kept ? { id, kept } : { id }] });
+      return true;
+    });
+  }
+
   private confirmedReceipts(store: Store) {
     return [...store.receipts.values()].filter(receipt => !receipt.browser_write || store.insertedBrowserReceipts.has(receipt.receipt_id));
   }
 
+  // What an AI actually received: a composer receipt counts once its message was sent, and only for the details still
+  // in it. Counts, Used and Shared with read this, never a draft that was not sent (loop 1 P1-8).
+  private sharedReceipts(store: Store) {
+    return [...store.receipts.values()].flatMap(receipt => {
+      if (!receipt.browser_write) return [receipt];
+      if (!store.sentBrowserReceipts.has(receipt.receipt_id)) return [];
+      const kept = store.sentBrowserReceipts.get(receipt.receipt_id);
+      return [kept ? { ...receipt, entries: kept.map(index => receipt.entries[index]!), kinds: kept.map(index => receipt.kinds[index]!) } : receipt];
+    });
+  }
+
   activityReceipts(id: string | undefined, authorize?: OwnerGuard) {
-    return this.readReceipts(id, authorize, (receipt, store): ActivityReceipt => receipt.browser_write ? {
-      ...receipt, insertion: store.insertedBrowserReceipts.has(receipt.receipt_id) ? 'confirmed' : 'unconfirmed',
-    } : receipt);
+    return this.readReceipts(id, authorize, (receipt, store): ActivityReceipt => {
+      if (!receipt.browser_write) return receipt;
+      const kept = store.sentBrowserReceipts.get(receipt.receipt_id);
+      return { ...receipt, insertion: store.sentBrowserReceipts.has(receipt.receipt_id) ? 'sent'
+        : store.insertedBrowserReceipts.has(receipt.receipt_id) ? 'unsent' : 'unconfirmed', ...(kept && { sent_entries: kept }) };
+    });
   }
 
   receipts(id?: string, authorize?: OwnerGuard) {
@@ -2327,7 +2356,7 @@ export class WalletCore {
     return this.owner(store => {
       const sources = new Map<string, { id: string; title?: string; kind: Kind }>();
       for (const receipt of [...store.receipts.values()].reverse()) {
-        const facts = /^(?:About me|Über mich): /u.test(receipt.content) ? browserFactParts(receipt.content) : receipt.content.split('\n');
+        const facts = aboutFacts(receipt.content, receipt.entries.length) ?? receipt.content.split('\n');
         receipt.entries.forEach(({ id }, index) => {
           if (sources.has(id)) return;
           const entry = store.entries.get(id);

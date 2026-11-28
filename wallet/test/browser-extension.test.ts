@@ -116,7 +116,7 @@ describe('local extension boundary', () => {
     const credential = await pair();
     await shareable(credential, 'I prefer aisle seats.');
     const shown = await allowed(credential);
-    expect(shown.content).toBe('About me: aisle seats');
+    expect(shown.content).toBe('About me: I prefer aisle seats.');
     expect(await daemon.wallet.receipts()).toHaveLength(0);
     expect(await release(credential, shown.ticket, 'gemini')).toMatchObject({ state: 'stale' });
     expect(await daemon.wallet.status(browserCredential(credential, 'claude'))).toEqual({ state: 'denied' });

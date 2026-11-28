@@ -10,6 +10,7 @@ import { browserCommand } from '../../wallet/src/browser-memory';
 import { runBrowserCore } from '../../wallet/src/browser-route';
 import { UserError } from '../../wallet/src/domain';
 import { relevance } from '../../wallet/src/local-memory';
+import { aboutDetail, aboutFacts } from '../../wallet/src/about-line';
 import { sha256 } from '../../wallet/src/primitives';
 import type { ChatScope } from './chat-scope';
 import { fromExtension, reply, type Binding, type Reply } from './messages';
@@ -32,6 +33,7 @@ import { BrowserVault, memoryStorage } from './vault-session';
 import { placeRoute } from './bleib-places';
 
 const life = 10 * 60_000;
+const receiptLife = 3 * 60 * 60_000;
 const identifier = /^[0-9a-f-]{36}$/u;
 const token = /^[A-Za-z0-9_-]{43}$/u;
 const storage = chrome.storage.local;
@@ -216,10 +218,11 @@ function scopedTicket(value: unknown, target: Target) {
   if (item?.expires && item.expires > Date.now() && item.key === targetKey(target)) return item;
 }
 
+// A receipt stays reachable from its chat for as long as a draft may wait before it is sent.
 function rememberReceipt(id: string | undefined, target: Target) {
   if (!id || !identifier.test(id)) return;
   remember(id, target);
-  tickets.get(id)!.receipt = true;
+  Object.assign(tickets.get(id)!, { receipt: true, expires: Date.now() + receiptLife });
 }
 
 async function chatReceipt(target: Target, id: unknown, action: unknown) {
@@ -229,10 +232,14 @@ async function chatReceipt(target: Target, id: unknown, action: unknown) {
   const wallet = await vault.ready();
   if (!wallet) return reply('locked');
   const allowed = () => generation === releaseGeneration && vault.activeNow();
-  const [receipt] = await wallet.receipts(id, allowed);
+  const [receipt] = await wallet.activityReceipts(id, allowed);
   if (!receipt || receipt.browser_site !== target.site || !await activeChat(target, 'chat-check', {}, generation) || !allowed()) return reply('stale');
-  return { state: 'ready', value: { time: receipt.time, kinds: receipt.kinds, purpose: receipt.purpose,
-    ...(action === 'receipt-exact' && { exact: receipt.content }) } };
+  // Each detail as the ask named it; a detail that asked first is named by its kind only, as in the ask.
+  const facts = aboutFacts(receipt.content, receipt.entries.length);
+  const details = receipt.kinds.map((kind, index) => ({ kind,
+    ...(facts?.[index] && !receipt.sensitive_kinds?.includes(kind) && { detail: aboutDetail(facts[index]) }) }));
+  return { state: 'ready', value: { time: receipt.time, purpose: receipt.purpose, exact: receipt.content, details,
+    sent: receipt.insertion === 'sent' } };
 }
 
 function scope(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string): Target | undefined {
@@ -286,9 +293,14 @@ async function claimComposerRelease(message: Record<string, unknown>, sender: ch
     reply('released_but_changed');
 }
 
+// A sent message is answered for the address it was sent from: sending the first message moves a new chat to its own
+// address, and the save or receipt for that message still belongs to it (loop 1 P1-7, P1-8).
+const afterSend = new Set(['capture', 'undo-save', 'composer-sent']);
+
 async function chatMessage(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string) {
   const target = scope(message, sender, url);
-  if (!target || (await chrome.tabs.get(target.tab)).url !== target.href) return reply('changed');
+  const sent = message.sent === true && afterSend.has(String(message.action));
+  if (!target || !sent && (await chrome.tabs.get(target.tab)).url !== target.href) return reply('changed');
   const { site, href } = target;
   if (message.action === 'account-document' || message.action === 'account-changed') {
     if (sender.documentLifecycle && sender.documentLifecycle !== 'active') return reply('changed');
@@ -304,8 +316,9 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'capture': {
       if (message.ticket && !scopedTicket(message.ticket, target)) return reply('stale');
       if (!message.ticket && quietOnSite(await loadAskPreferences(), site)) return reply('quiet');
-      if (typeof message.note !== 'string' || typeof message.draft !== 'string' || message.draft.length > 1024 ||
-          message.note !== message.draft.trim() || !await activeChat(target, 'chat-check', { draft: message.draft })) return reply('changed');
+      // Only a message that was sent is saved, never a draft still being typed (loop 1 P1-7).
+      if (!sent || typeof message.note !== 'string' || typeof message.draft !== 'string' || message.draft.length > 1024 ||
+          message.note !== message.draft.trim()) return reply('changed');
       const result = await walletRequest({ action: 'propose', note: message.note, capture: 'offer', ticket: message.ticket }, target);
       if (result.ticket) remember(result.ticket, target);
       if (result.id) remember(result.id, target);
@@ -327,7 +340,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       return await activeChat(target, 'chat-check') ? ruleChoice(message, targetKey(target)) : reply('changed');
     case 'undo-save':
       return scopedTicket(message.id, target) && (!message.ticket || scopedTicket(message.ticket, target)) &&
-          await activeChat(target, 'chat-check')
+          (sent || await activeChat(target, 'chat-check'))
         ? walletRequest({ action: 'undo-save', id: message.id, ticket: message.ticket }, target) : reply('stale');
     case 'quiet-fill': {
       if (typeof message.request !== 'string') return reply('changed');
@@ -372,6 +385,18 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'undo-add':
       return scopedTicket(message.ticket, target) ? walletRequest({ action: 'undo-add', ticket: message.ticket }, target) : reply('stale');
     case 'quiet-choice': return choice(message, target);
+    // The message holding bleib's text was seen to go: its receipts now count as shared (loop 1 P1-8).
+    case 'composer-sent': {
+      const items = Array.isArray(message.receipts) ? message.receipts.slice(0, 16) as { id?: unknown; kept?: unknown }[] : [];
+      const wallet = sent ? await vault.ready() : undefined;
+      if (!wallet) return reply(sent ? 'locked' : 'denied');
+      for (const { id, kept } of items) {
+        if (typeof id !== 'string' || !scopedTicket(id, target)?.receipt) continue;
+        const subset = Array.isArray(kept) && kept.every(Number.isInteger) ? kept as number[] : undefined;
+        await wallet.acknowledgeBrowserSend(id, subset, () => vault.activeNow());
+      }
+      return reply('ready');
+    }
     case 'composer-inserted': {
       if (typeof message.writeTicket !== 'string' || !identifier.test(message.writeTicket)) return reply('denied');
       const generation = releaseGeneration;
@@ -382,8 +407,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       return reply('ready');
     }
     case 'receipt-meta':
-    case 'receipt-open':
-    case 'receipt-exact': return chatReceipt(target, message.id, message.action);
+    case 'receipt-open': return chatReceipt(target, message.id, message.action);
     case 'approval':
       return typeof message.id === 'string' && [...tickets.values()].some(item => item.approval === message.id && item.key === targetKey(target))
         ? openWallet('approvals', message.id) : reply('invalid');
@@ -703,8 +727,11 @@ function dispatch(message: Record<string, unknown>, sender: chrome.runtime.Messa
 async function chatAccessStatus(sender: chrome.runtime.MessageSender) {
   if (!fromExtension(sender) || sender.frameId !== 0 || !sender.url || sender.tab?.id === undefined || sender.tab.incognito) return reply('denied');
   const route = destination(sender.url);
-  if (!route || sender.origin && sender.origin !== new URL(sender.url).origin ||
-      (await chrome.tabs.get(sender.tab.id)).url !== sender.url) return reply('denied');
+  // Chrome keeps a content script's sender URL from its last full load, while a chat's own navigation (a new chat
+  // moving to its own address after the first message) changes the tab's: the tab must still show the same AI.
+  const tab = (await chrome.tabs.get(sender.tab.id)).url;
+  if (!route || !tab || sender.origin && sender.origin !== new URL(sender.url).origin ||
+      new URL(tab).origin !== new URL(sender.url).origin || destination(tab)?.site !== route.site) return reply('denied');
   return reply(await providerTextAccess(route.site));
 }
 

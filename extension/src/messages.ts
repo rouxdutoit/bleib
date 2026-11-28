@@ -10,6 +10,8 @@ export type Reply = {
   summary?: string;
   week?: { agents: number; facts: number; privacy: string };
   content?: string;
+  // The released memories, one stored sentence each, in the order of the draft line.
+  facts?: string[];
   writeTicket?: string;
   writeUntil?: number;
   previewUntil?: number;

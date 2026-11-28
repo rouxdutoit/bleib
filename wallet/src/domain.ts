@@ -102,6 +102,8 @@ type SkippedFact = { entry: EntryRef; reason: 'unsafe_fact' | 'fact_limit' };
 export interface Preview {
   skipped?: SkippedFact[];
   content: string;
+  // A browser draft line's memories, one stored sentence each, in `entries` order (browser-memory.ts).
+  facts?: string[];
   entries: EntryRef[];
   sensitiveKinds: Kind[];
   releasedKinds: Kind[];
@@ -163,7 +165,9 @@ export interface Receipt {
   prev_hash: string | null;
   hash: string;
 }
-export type ActivityReceipt = Receipt & { insertion?: 'confirmed' | 'unconfirmed' };
+// A composer receipt is unconfirmed until bleib's text is in the draft, then unsent until the message is seen to go
+// (loop 1 P1-8); `sent_entries` lists the entries still in a message from which some were removed.
+export type ActivityReceipt = Receipt & { insertion?: 'unconfirmed' | 'unsent' | 'sent'; sent_entries?: number[] };
 export type ToolReply =
   | { state: 'locked' | 'denied' | 'unavailable' }
   | { state: 'no_match'; constraints?: string[]; ruleOffer?: true }

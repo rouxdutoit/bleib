@@ -1,7 +1,8 @@
 import { performance } from 'node:perf_hooks';
 import { expect, it } from 'vitest';
 import { suggestBrowser } from '../src/browser-suggestions.js';
-import { browserFactParts } from '../src/browser-memory.js';
+import { browserFacts } from '../src/browser-memory.js';
+import { aboutDetail } from '../src/about-line.js';
 import { kinds, type Entry, type Kind } from '../src/domain.js';
 import type { JournalStore } from '../src/journal.js';
 import { templateSlot } from '../src/picker.js';
@@ -51,9 +52,9 @@ function memoryStore(memories: Memory[]) {
 
 const siteDemos: [Language, string, Memory[], string[], Slot[]][] = [
   ['en', 'Plan a weekend in Lisbon for me.', [['I prefer an aisle seat', 'preferences'], ['I am vegetarian', 'preferences']],
-    ['an aisle seat', 'I am vegetarian'], ['travel.seat', 'food.diet']],
+    ['I prefer an aisle seat', 'I am vegetarian'], ['travel.seat', 'food.diet']],
   ['de', 'Plane ein Wochenende in Lissabon für mich.', [['Ich bevorzuge einen Gangplatz', 'preferences'], ['Ich esse vegetarisch', 'preferences']],
-    ['einen Gangplatz', 'Ich esse vegetarisch'], ['travel.seat', 'food.diet']],
+    ['Ich bevorzuge einen Gangplatz', 'Ich esse vegetarisch'], ['travel.seat', 'food.diet']],
   ['en', 'Write a cover letter for this job.', [['I am a product designer', 'work'], ['I live in Berlin', 'location']],
     ['I am a product designer', 'I live in Berlin'], ['work.role', 'location.home']],
   ['de', 'Schreib ein Anschreiben für diese Stelle.', [['Ich arbeite als Produktdesigner', 'work'], ['Ich wohne in Berlin', 'location']],
@@ -66,14 +67,14 @@ const siteDemos: [Language, string, Memory[], string[], Slot[]][] = [
   ['en', 'What should I cook tonight?', [['I love spicy food', 'preferences'], ['I cook for two', 'preferences']],
     ['I love spicy food', 'I cook for two'], ['food.cuisine', 'food.servings']],
   ['de', 'Was soll ich heute Abend kochen?', [['Ich mag es scharf', 'preferences'], ['Ich koche für zwei', 'preferences']],
-    ['es scharf', 'Ich koche für zwei'], ['food.cuisine', 'food.servings']],
+    ['Ich mag es scharf', 'Ich koche für zwei'], ['food.cuisine', 'food.servings']],
 ];
 
 it.each(siteDemos)('matches the %s site demo %s through the sharing projection', async (language, question, memories, expected, expectedSlots) => {
   const store = memoryStore([...memories, ['I prefer green tea', 'preferences']]);
   const result = await suggestBrowser(store, { language, question, purpose: '', kinds: [...kinds] }, Date.now(),
     expectedSlots.map(slot => ({ slot, score: 0.8 })));
-  expect(browserFactParts(result.projection.content).sort()).toEqual(expected.sort());
+  expect(browserFacts(result.projection).map(aboutDetail).sort()).toEqual(expected.sort());
   expect([...result.tasks.values()].map(rule => rule.slot).sort()).toEqual(expectedSlots.sort());
   // A job and a home city are everyday facts, so a cover letter gets them without a private-detail ask (journey B P0-4).
   if (expectedSlots.includes('location.home')) expect(result.privateEntries.size).toBe(0);

@@ -925,12 +925,11 @@ async function dailyMoments(owner, locale) {
       const view = byName(ai, t('View Receipt', 'Beleg ansehen'));
       await view.press('Enter');
       const peek = ai.getByRole('dialog', { name: t('View Receipt', 'Beleg ansehen'), exact: true });
-      await peek.getByText(t('Added to your draft', 'In deinen Entwurf eingefügt'), { exact: true }).waitFor();
-      assert.equal(await peek.locator('pre').textContent(), '');
+      await peek.getByText(t('Added to a draft · not sent', 'Zu einem Entwurf hinzugefügt · nicht gesendet'), { exact: true }).waitFor();
       await expectTopCentre(ai, '.chat-receipt-tell:popover-open', width);
       if (width === 1280 && !axDaily) await expectAYBadge(context, ai);
       await ai.screenshot({ path: join(output, 'moments', id + '-receipt.png') });
-      await peek.locator('.receipt-disclosure').press('Enter');
+      // What was added shows inline, with no disclosure to open (loop 1 P1-5).
       const disclosed = await editor.innerText();
       await peek.getByText(disclosed.split('\n')[0], { exact: true }).waitFor();
       if (width !== 360) await checkDesktopDesign(ai, id + ' receipt preview', '.chat-receipt-tell:popover-open');
@@ -938,11 +937,11 @@ async function dailyMoments(owner, locale) {
       assert.deepEqual(receiptAudit.violations.map(item => item.id), []);
       scans++;
       await ai.screenshot({ path: join(output, 'moments', id + '-receipt-exact.png') });
-      await peek.locator('.receipt-disclosure').press('Escape');
+      await ai.keyboard.press('Escape');
       assert.ok(await view.evaluate(node => node.getRootNode().activeElement === node));
       await view.click();
       const chip = peek;
-      const opened = await ownerAfter(() => chip.getByRole('button', { name: t('Open Activity', '„Aktivität“ öffnen') }).click());
+      const opened = await ownerAfter(() => chip.getByRole('button', { name: t('Open Activity', 'In Aktivität öffnen') }).click());
       const activity = opened.page;
       await activity.waitForURL(/#receipt\/[0-9a-f-]{36}$/u);
       await activity.emulateMedia({ colorScheme: color });
@@ -990,6 +989,7 @@ async function dailyMoments(owner, locale) {
     await editor.press('ControlOrMeta+a');
     await editor.press('Backspace');
     await editor.pressSequentially(saved);
+    await ai.locator('#provider-send').click();
     await ai.getByRole('heading', { name: t('Saved. It’s yours now.', 'Gespeichert. Jetzt gehört es dir.'), exact: true }).waitFor();
     await ai.screenshot({ path: join(output, 'moments', id + '-saved.png') });
     await undo.click();
@@ -999,6 +999,7 @@ async function dailyMoments(owner, locale) {
       await editor.press('ControlOrMeta+a');
       await editor.press('Backspace');
       await editor.pressSequentially(note);
+      await ai.locator('#provider-send').click();
       const offer = ai.locator('.save-offer');
       await offer.waitFor();
       // The fact shows once: the exact sentence is the pill's tooltip and accessible name (decision 2, P2-18).
@@ -1013,6 +1014,7 @@ async function dailyMoments(owner, locale) {
       await ai.reload();
       await ai.locator('html > div[popover]').waitFor({ state: 'attached' });
       await editor.pressSequentially(note);
+      await ai.locator('#provider-send').click();
       await offer.getByRole('button', { name: t('Save', 'Speichern'), exact: true }).press('Enter');
       const done = ai.locator('.chat-saved');
       await done.waitFor();

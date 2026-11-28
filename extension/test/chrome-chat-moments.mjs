@@ -29,9 +29,11 @@ const markers = {
 const phrase = 'offline chat moments fixture passphrase';
 const words = {
   'en-US': { query: 'Plan a weekend in Lisbon', save: 'I prefer window seats.', private: 'I have diabetes.', rules: ['Do it how Apple would', 'Make it look like Apple would'],
+    aboutLine: 'About me: I prefer aisle seats. I am vegetarian.', receiptPills: ['Aisle seat', 'Vegetarian'],
     more: 'Other Options', passphrase: 'Use a Passphrase Instead', create: 'Create Your bleib', memories: [['I prefer aisle seats.', 'preferences', 'travel'],
       ['I am vegetarian.', 'preferences', 'food'], ['I have asthma.', 'health']] },
   'de-DE': { query: 'Plane ein Wochenende in Lissabon', save: 'Ich mag eiskalten Tee.', private: 'Ich habe Diabetes.', rules: ['Mach es wie Apple', 'Gestalte es im Stil von Apple'],
+    aboutLine: 'Über mich: Ich bevorzuge einen Gangplatz. Ich esse vegetarisch.', receiptPills: ['Gangplatz', 'Vegetarisch'],
     more: 'Weitere Optionen', passphrase: 'Passphrase verwenden', create: 'Dein bleib erstellen', memories: [['Ich bevorzuge einen Gangplatz.', 'preferences', 'travel'],
       ['Ich esse vegetarisch.', 'preferences', 'food'], ['Ich habe Asthma.', 'health']] },
 };
@@ -78,14 +80,28 @@ function placement(root, state) {
       if (getComputedStyle(panel).outlineStyle !== 'none' || focused && getComputedStyle(focused).outlineStyle !== 'none' && focused.matches('.chat-title')) {
         issues.push('the receipt outlines its container');
       }
-      if (panel.querySelector('summary, details')) issues.push('the receipt uses a browser disclosure');
-      if (!panel.querySelector('.receipt-disclosure .chevron')) issues.push('the receipt has no disclosure chevron');
+      if (panel.querySelector('summary, details, .receipt-disclosure')) issues.push('the receipt hides its text behind a disclosure');
+      if (!panel.querySelector('.save-exact')?.textContent.trim()) issues.push('the receipt does not show what was added inline');
       if (panel.textContent.includes('→')) issues.push('the receipt shows the purpose string');
+      // A link names its destination plainly ("In Aktivität öffnen"), never in quotes (loop 1 P2-7).
+      if (/[„“"]/u.test(panel.querySelector('.bleib-card > .quiet-action')?.textContent ?? '')) issues.push('the receipt link quotes its destination');
     }
   }
   if (state === 'save-ask') {
     const offer = root.querySelector('.save-offer');
     if (offer.querySelector('.save-exact') || !offer.querySelector('.pill[title]')) issues.push('Save to bleib? shows the fact twice');
+  }
+  // The warning's … menu opens upward from the row on the composer and covers neither the draft nor Send (loop 1 P2-6).
+  if (state === 'warning-menu') {
+    const menu = root.querySelector('.menu-items:popover-open');
+    const row = root.querySelector('.draft-warning.chat-ask');
+    if (!menu) issues.push('the warning menu did not open');
+    else {
+      const box = rect(menu);
+      if (overlaps(box, frame) || overlaps(box, send)) issues.push('the warning menu covers the composer or Send');
+      const more = rect(row.querySelector('.more-menu'));
+      if (box.bottom > more.top + 0.5) issues.push(`the warning menu does not open upward from … (bottom ${box.bottom}, … top ${more.top})`);
+    }
   }
   if (state === 'warning') {
     const row = root.querySelector('.draft-warning.chat-ask');
@@ -233,13 +249,17 @@ export async function chatMoments({ color, locale, output, found }) {
       if (gaps) (found[`${color} ${locale} ${site} ask`] ??= []).push(`typing on hid the ask ${gaps} times`);
       await clickShadow('.chat-add .share-confirm');
       await waitShadow('.chat-tells > .bleib-card');
+      // The draft gets each memory as its stored sentence, never a fragment such as "einen Gangplatz" (loop 1 P1-4).
+      const line = (await editor.innerText()).split('\n')[0];
+      if (line !== say.aboutLine) (found[`${color} ${locale} ${site} added`] ??= []).push(`the draft line reads ${JSON.stringify(line)}`);
       await capture('added');
       await clickShadow('.chat-tells .receipt-popover > button');
-      await waitShadow('.chat-receipt-tell .receipt-disclosure');
-      await capture('receipt');
-      await clickShadow('.chat-receipt-tell .receipt-disclosure');
       await waitShadow('.chat-receipt-tell .save-exact');
-      await capture('receipt-exact');
+      // The receipt's pills name what was shared, as the ask did, not its kinds (loop 1 P1-5).
+      const receiptPills = await inShadow('function (root) { return [...root.querySelectorAll(".chat-receipt-tell .pill")].map(node => node.textContent.trim()); }');
+      if (JSON.stringify(receiptPills) !== JSON.stringify(say.receiptPills))
+        (found[`${color} ${locale} ${site} receipt`] ??= []).push(`the receipt pills read ${JSON.stringify(receiptPills)}`);
+      await capture('receipt');
       await chat.keyboard.press('Escape');
 
       if (site === 'chatgpt') {
@@ -276,12 +296,61 @@ export async function chatMoments({ color, locale, output, found }) {
         await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
       }
 
-      await typeAsk(say.save, '.chat-tells .chat-saved');
+      // bleib saves what you say once you send it, never while you type, as Passwords offers after you submit
+      // (loop 1 P1-7): typing alone saves nothing, Send or Return saves, and a fact typed then changed is dropped.
+      const shown = selector => inShadow('function (root, selector) { return root.querySelector(selector)?.checkVisibility() ? true : null; }', [selector]);
+      const inWallet = async text => (await command({ action: 'memory-index' })).items.some(item => item.title === text);
+      const held = async (text, step) => {
+        await delay(900);
+        const early = [await shown('.chat-tells .chat-saved') && 'a Saved tell', await shown('.save-offer') && 'Save to bleib?',
+          await inWallet(text) && 'a saved memory'].filter(Boolean);
+        if (early.length) (found[`${color} ${locale} ${site} ${step}`] ??= []).push(`typing alone showed ${early.join(', ')}`);
+      };
+      if (site === 'chatgpt') {
+        // Sending a new chat's first message moves it to its own address; the save still shows.
+        await chat.evaluate(() => document.querySelector('#provider-send').addEventListener('click', () => setTimeout(() => {
+          history.pushState(null, '', '/c/moments-' + Date.now());
+          document.body.append(document.createElement('span'));
+        }, 100), { once: true }));
+      }
+      await clear();
+      await editor.pressSequentially(say.save);
+      await held(say.save, 'saved');
+      await chat.locator('#provider-send').click();
+      await waitShadow('.chat-tells .chat-saved');
+      await delay(600);
+      if (!await shown('.chat-tells .chat-saved')) (found[`${color} ${locale} ${site} saved`] ??= []).push('the Saved tell left when the chat changed address');
       await capture('saved');
       await clickShadow('.chat-tells .chat-saved .pill-remove');
-      const saveShift = await typeAsk(say.private, '.save-offer');
-      await capture('save-ask', saveShift);
+      await waitShadow('.chat-tells .chat-saved', true);
+      await clear();
+      await editor.pressSequentially(say.save);
+      await delay(400);
+      await chat.keyboard.press('ControlOrMeta+a');
+      await editor.pressSequentially(locale === 'de-DE' ? 'Danke' : 'Thanks');
+      await chat.locator('#provider-send').click();
+      await held(say.save, 'saved-edited');
+      // Return sends too: the page sends on Enter, as every AI does.
+      await editor.evaluate(node => node.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.shiftKey) return;
+        event.preventDefault();
+        node.parentElement.querySelector('#provider-send').click();
+      }));
+      await clear();
+      const before = await chat.evaluate(composerState);
+      await editor.pressSequentially(say.private);
+      await held(say.private, 'save-ask');
+      await chat.keyboard.press('Enter');
+      await waitShadow('.save-offer');
+      await delay(250);
+      const after = await chat.evaluate(composerState);
+      await capture('save-ask', before === after ? [] : [`the composer moved: ${before} → ${after}`]);
       await chat.keyboard.press('Escape');
+      await waitShadow('.save-offer', true);
+      if (site === 'chatgpt') {
+        await chat.goto(sites[site]);
+        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      }
 
       const token = 'ghp_' + createHash('sha256').update(site + locale + color).digest('hex').slice(0, 36);
       await clear();
