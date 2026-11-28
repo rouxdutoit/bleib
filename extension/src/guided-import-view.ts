@@ -70,7 +70,9 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     return;
   }
   const saveLabel = summary.querySelector('.action-label');
+  const count = element('p', '', 'secondary');
   const choose = () => {
+    count.textContent = t(`${rows.length} found · ${selection.size} kept`, `${rows.length} gefunden · ${selection.size} behalten`);
     if (!options.skipped) { summary.disabled = !selection.size; return; }
     if (saveLabel) saveLabel.textContent = selection.size ? t('Save to bleib', 'In bleib speichern') : t('Done', 'Fertig');
   };
@@ -83,7 +85,9 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   };
   for (const row of rows) {
     const check = input('', 'checkbox');
-    check.checked = !row.choiceNeeded && (provider === 'bleib' || !row.sensitive);
+    // Everything comes over, as Safari's import does; sensitive kinds are kept Private, never dropped (journey A P0-3).
+    // Only a real conflict between two answers waits for the person's choice.
+    check.checked = !row.choiceNeeded;
     if (check.checked) selection.set(row.index, { index: row.index });
     if (options.compact && !row.choiceNeeded) continue;
     const category = memoryCategory({ title: row.content, kind: row.kind });
@@ -130,8 +134,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     if (section) list.append(section);
   }
   choose();
-  const itemsToCheck = rows.filter(row => row.sensitive || row.choiceNeeded).length;
-  if (!options.compact && itemsToCheck) list.prepend(element('p', t(`${itemsToCheck} to check`, `${itemsToCheck} zum Prüfen`), 'secondary'));
+  if (!options.compact) list.prepend(count);
   root.append(list, ...(!options.primary ? [actions(summary)] : []), saved);
   options.primary?.(summary);
 }

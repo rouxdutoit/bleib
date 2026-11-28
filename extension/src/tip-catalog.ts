@@ -84,7 +84,7 @@ export function tipContents(language: Language, actions: Actions = {}, options: 
     shortcut: { title: t('Add faster', 'Schneller hinzufügen'),
       message: t(`Press ${options.shortcut ?? 'Ctrl+N'} for a new memory.`, `Drück ${options.shortcut ?? 'Strg+N'} für eine neue Erinnerung.`) },
     'first-visit-review': { title: t('Keep what’s right', 'Behalte, was stimmt'),
-      message: t('Imports and anything bleib wasn’t sure about wait here for you.', 'Importe und alles, bei dem bleib unsicher war, warten hier auf dich.') },
+      message: t('Anything bleib wasn’t sure about waits here for you.', 'Alles, bei dem bleib unsicher war, wartet hier auf dich.') },
     'first-visit-activity': { title: t('Every share has a receipt', 'Jede Weitergabe hat einen Beleg'),
       message: t('See what each AI got, and when.', 'Sieh, was jede KI bekommen hat und wann.') },
     'first-card': { title: t('Add it to your message', 'Füg es deiner Nachricht hinzu'),

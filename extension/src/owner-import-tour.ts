@@ -87,7 +87,7 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
       if (existing) {
         const state = element('span', '', 'import-checklist-state done');
         if (count !== undefined) state.append(drawTick());
-        const detail = count !== undefined ? t(`${count} in your bleib`, `${count} in deinem bleib`)
+        const detail = count === 0 ? t('Nothing new', 'Nichts Neues') : count !== undefined ? t(`${count} in your bleib`, `${count} in deinem bleib`)
           : checklist.skipped.includes(site) ? t('Skipped', 'Übersprungen') : undefined;
         row.append(state, providerIcon(site), textPair(name, detail));
         if (count === undefined) {
@@ -224,6 +224,9 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
         groups: facts.map(item => item.group), primary: changePrimary,
         skipped() {
           unsavedReview = false;
+          // The loop was done, so this AI is finished with nothing new, not skipped, and still offers Switch Off Memory.
+          const finished = readChecklist();
+          if (finished) storeChecklist(imported(finished, site, 0));
           shell.close();
           if (readChecklist()) importPicker(view, undefined, undefined, true);
         },
@@ -237,6 +240,8 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
         },
         saved(_result, contents) {
           unsavedReview = false;
+          // The library behind the sheet shows what was saved as soon as the sheet closes, however it closes.
+          shell.addEventListener('close', () => void view.reload(), { once: true });
           localStorage.setItem(providerKey, 'yes');
           const checklist = readChecklist();
           if (checklist) storeChecklist(imported(checklist, site, contents.length));
