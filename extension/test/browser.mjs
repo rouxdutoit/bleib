@@ -353,7 +353,9 @@ async function providerConsent(t) {
   await settings.bringToFront();
   await allow.click();
   await settings.getByRole('button', { name: t.open }).waitFor();
-  await settings.waitForFunction(async () => (await chrome.scripting.getRegisteredContentScripts()).length > 0);
+  // Registration finishes in the worker after the click answers; wait for it, then check it stays.
+  for (let tries = 0; tries < 50 && !(await scripts()).some(script => script.id === 'bleib-providers'); tries++) await setTimeout(100);
+  await setTimeout(300);
   assert.deepEqual((await scripts()).map(script => script.id), ['bleib-providers']);
   assert.equal(await chat.locator('html > div').count(), 0);
   await chat.reload();
