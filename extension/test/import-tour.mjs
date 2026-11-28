@@ -505,10 +505,23 @@ async function exportsGuide(page, locale, site) {
   await sheet.locator('bdi').filter({ hasText: 'bleib-import.json' }).waitFor();
   await capture(page, locale, 'ap-export-file-' + site);
   await byName(sheet, t('Import Memories', 'Erinnerungen importieren')).click();
-  const save = byName(sheet, t('Save to bleib', 'In bleib speichern'));
+  // One footer (loop 1 P1-14): Cancel and the one default, which counts the ticked memories; no primary in the body.
+  const save = byName(sheet.locator('.sheet-actions'), t('Save 1 Memory', '1 Erinnerung speichern'));
   const already = sheet.getByText(new RegExp(t('already in your bleib', 'schon in deinem bleib'), 'i'));
   await save.or(already).first().waitFor();
-  if (await save.isVisible()) await save.click();
+  if (await save.isVisible()) {
+    const footer = await sheet.locator('.sheet-actions > button').evaluateAll(nodes => nodes.map(node =>
+      [(node.querySelector('.action-label') ?? node).textContent.trim(), node.classList.contains('primary')]));
+    assert.deepEqual(footer, [[t('Cancel', 'Abbrechen'), false], [t('Save 1 Memory', '1 Erinnerung speichern'), true]]);
+    assert.equal(await sheet.locator('.sheet-body button.primary').count(), 0, 'no primary in the sheet body');
+    // The count follows the ticks.
+    const tick = sheet.locator('.sheet-body input[type=checkbox]').first();
+    await tick.uncheck();
+    assert.equal(await save.count(), 0);
+    await byName(sheet.locator('.sheet-actions'), t('Save', 'Speichern')).waitFor();
+    await tick.check();
+    await save.click();
+  }
   await byName(sheet, t('Saved', 'Gespeichert')).or(already).first().waitFor();
   await capture(page, locale, 'ap-export-imported-' + site);
   await byName(sheet.locator('.sheet-actions'), t('Done', 'Fertig')).click();
@@ -578,7 +591,7 @@ async function questions(page, locale) {
     await byName(sheet, t('Continue', 'Weiter')).click();
   }
   await capture(page, locale, 'ap-question-summary');
-  await byName(sheet, t('Save to bleib', 'In bleib speichern')).click();
+  await sheet.locator('.sheet-actions').getByRole('button', { name: t(/^Save \d+ Memor(?:y|ies)$/u, /^\d+ Erinnerungen? speichern$/u) }).click();
   await sheet.locator('.notification').getByText(/Saved [0-9]|[0-9] Erinnerungen gespeichert/).waitFor();
   await capture(page, locale, 'ap-question-saved');
   await byName(sheet, t('Undo import', 'Import rückgängig machen')).click();

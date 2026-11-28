@@ -28,8 +28,10 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   const selection = new Map<number, GuidedSelection>();
   const list = element('div', '', 'stack');
   const saved = element('div', '', 'stack');
-  const saveText = options.saveLabel ?? t('Save to bleib', 'In bleib speichern');
-  const summary = doneAction(view, saveText, view.copy.saved, async () => {
+  // The default names what it saves and follows the ticks (Photos' Import 3 Selected); nothing ticked reads Save.
+  const saveText = (count: number) => options.saveLabel ?? (!count ? t('Save', 'Speichern') : count === 1
+    ? t('Save 1 Memory', '1 Erinnerung speichern') : t(`Save ${count} Memories`, `${count} Erinnerungen speichern`));
+  const summary = doneAction(view, saveText(0), view.copy.saved, async () => {
     if (!selection.size) { options.skipped?.(); return { state: 'cancelled' }; }
     const result = await ownerCall({ action: 'guided-import-save', provider, facts, revision, selection: [...selection.values()] });
     if (result.state !== 'review_changed') return result;
@@ -74,8 +76,8 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   const count = element('p', '', 'secondary');
   const choose = () => {
     count.textContent = t(`${rows.length} found · ${selection.size} kept`, `${rows.length} gefunden · ${selection.size} behalten`);
-    if (!options.skipped) { summary.disabled = !selection.size; return; }
-    if (saveLabel) saveLabel.textContent = selection.size ? saveText : t('Done', 'Fertig');
+    if (saveLabel) saveLabel.textContent = selection.size || !options.skipped ? saveText(selection.size) : t('Done', 'Fertig');
+    if (!options.skipped) summary.disabled = !selection.size;
   };
   const groups = new Map<ImportFact['group'], HTMLElement>();
   const sections = new Map<ImportFact['group'], HTMLElement>();

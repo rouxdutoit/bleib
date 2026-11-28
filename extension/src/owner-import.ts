@@ -77,10 +77,16 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
             if (!shell.open || !shell.isConnected) return { state: 'cancelled' };
             form.hidden = true;
             file.clear();
-            finished();
+            // One footer: Cancel and the one default, which names what it saves; Done replaces both once it is saved.
+            const footer = shell.querySelector('.sheet-actions');
+            const cancel = footer?.firstElementChild;
             await showGuidedReview(view, finish, providers[parsed.site].name, parsed.facts.map(item => item.content), {
               groups: parsed.facts.map(item => item.group),
-              saved() { if (guided) void ownerMessage({ action: 'tour-export-dismiss', site: parsed.site }); },
+              primary: control => footer?.replaceChildren(...(cancel ? [cancel] : []), control),
+              saved() {
+                finished();
+                if (guided) void ownerMessage({ action: 'tour-export-dismiss', site: parsed.site });
+              },
             });
             return { state: 'cancelled' };
           }
