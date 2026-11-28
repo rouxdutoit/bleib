@@ -89,8 +89,18 @@ test('draft ranges exclude page changes and generated prefixes while keeping lat
   assert.equal(active.owns(prefix + token, own), false);
   const second = { start: prefix.length, end: prefix.length + token.length };
   assert.equal(active.owns(prefix + token, second), true);
+  // The page's own change between edits stays unowned; the person's earlier text and later typing stay theirs.
   active.observe(prefix + token + 'Page:', prefix + token + 'Page:!', '!', false);
-  assert.equal(active.owns(prefix + token + 'Page:!', second), false);
+  assert.equal(active.owns(prefix + token + 'Page:!', second), true);
+  const page = { start: prefix.length + token.length, end: prefix.length + token.length + 5 };
+  assert.equal(active.owns(prefix + token + 'Page:!', page), false);
+  assert.equal(active.owns(prefix + token + 'Page:!', { start: page.end, end: page.end + 1 }), true);
+  // A space the editor swapped for a no-break space is not a page change (journey B P0-1).
+  const typing = new DraftProvenance();
+  let text = '';
+  for (const key of 'key ' + token) { const next = (text + key).replace(/ $/u, '\u00a0'); typing.observe(text, next, key, false); text = next.replace('\u00a0' + key, ' ' + key); }
+  const at = text.indexOf(token);
+  assert.equal(typing.owns(text, { start: at, end: at + token.length }), true);
   active.observe('', token + ' ' + token, token + ' ' + token, false);
   const replaced = '[Removed] ' + token;
   active.replaceRange(token + ' ' + token, replaced, 0, token.length, '[Removed]', false);

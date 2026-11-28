@@ -2,7 +2,7 @@ import { assessBrowserCapture } from './browser-capture.js';
 import { sensitiveKind, type Agent, type Entry, type Kind } from './domain.js';
 import { templateSlot } from './picker.js';
 import { cleanFact, foods, relevance } from './local-memory.js';
-import { classifyMemory } from './paste.js';
+import { classifyMemory } from './memory-kinds.js';
 
 export type MemoryCategory = Kind | 'food' | 'travel';
 

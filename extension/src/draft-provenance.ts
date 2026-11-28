@@ -2,6 +2,20 @@ import { inspectionLimit } from './draft-secrets';
 
 export type Span = { start: number; end: number };
 
+const spaces = (text: string) => text.replaceAll('\u00a0', ' ');
+
+// Where two drafts differ, treating a no-break space and a space as the same character (lengths are unchanged).
+function difference(original: string, changed: string) {
+  const before = spaces(original);
+  const after = spaces(changed);
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  let oldEnd = before.length;
+  let newEnd = after.length;
+  while (oldEnd > start && newEnd > start && before[oldEnd - 1] === after[newEnd - 1]) { oldEnd--; newEnd--; }
+  return { start, oldEnd, inserted: after.slice(start, newEnd) };
+}
+
 // A trusted edit only contributes text that agrees with the browser's edit payload.
 // In particular, a page mutation cannot promote its text to a user-authored span.
 export class DraftProvenance {
@@ -9,31 +23,34 @@ export class DraftProvenance {
   private owned: Span[] = [];
 
   observe(before: string, after: string, payload: string | null, deletion: boolean, selection?: Span) {
-    if (before !== this.known) this.owned = [];
     if (before.length > inspectionLimit || after.length > inspectionLimit) { this.clear(); return; }
-    const typed = payload?.replace(/\r\n/g, '\n').replaceAll('\u00a0', ' ');
+    // Editors swap a trailing space for a no-break space and back as typing goes on; that is not a page change.
+    if (spaces(before) !== spaces(this.known)) this.rebase(before);
+    else this.known = before;
+    const typed = payload === null ? undefined : spaces(payload.replace(/\r\n/g, '\n'));
     if (selection && typed !== undefined) {
       const { start, end } = selection;
       const insert = after.slice(start, start + typed.length);
-      if (insert.replaceAll('\u00a0', ' ') === typed && before.slice(0, start) === after.slice(0, start) &&
-          before.slice(end) === after.slice(start + typed.length)) {
+      if (spaces(insert) === typed && spaces(before.slice(0, start)) === spaces(after.slice(0, start)) &&
+          spaces(before.slice(end)) === spaces(after.slice(start + typed.length))) {
         this.replaceRange(before, after, start, end, insert, true);
         return;
       }
     }
-    let start = 0;
-    while (start < before.length && start < after.length && before[start] === after[start]) start++;
-    let oldEnd = before.length;
-    let newEnd = after.length;
-    while (oldEnd > start && newEnd > start && before[oldEnd - 1] === after[newEnd - 1]) { oldEnd--; newEnd--; }
-    const inserted = after.slice(start, newEnd);
-    const verified = deletion && !inserted || typed !== undefined && typed === inserted.replaceAll('\u00a0', ' ');
-    if (!verified) { this.clear(); return; }
-    this.replaceRange(before, after, start, oldEnd, inserted, true);
+    const { start, oldEnd, inserted } = difference(before, after);
+    const verified = deletion && !inserted || typed !== undefined && typed === spaces(inserted);
+    // Text that doesn't match what the browser said was typed is the page's, so only that range is left unowned.
+    this.replaceRange(before, after, start, oldEnd, inserted, verified);
+  }
+
+  // A change made between trusted edits (the page's own) is excluded; the person's earlier text stays theirs.
+  private rebase(current: string) {
+    const { start, oldEnd, inserted } = difference(this.known, current);
+    this.replaceRange(this.known, current, start, oldEnd, inserted, false);
   }
 
   replaceRange(before: string, after: string, start: number, oldEnd: number, inserted: string, owned: boolean) {
-    if (before !== this.known) this.owned = [];
+    if (spaces(before) !== spaces(this.known)) this.owned = [];
     if (after.length > inspectionLimit) { this.clear(); return; }
     this.known = after;
     const newEnd = start + inserted.length;
@@ -53,7 +70,7 @@ export class DraftProvenance {
   }
 
   owns(value: string, span: Span) {
-    return value === this.known && this.owned.some(range => range.start <= span.start && range.end >= span.end);
+    return spaces(value) === spaces(this.known) && this.owned.some(range => range.start <= span.start && range.end >= span.end);
   }
 
   shiftPrefix(before: string, prefix: string) {

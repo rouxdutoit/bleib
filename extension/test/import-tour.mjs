@@ -370,7 +370,12 @@ async function provider(page, locale, site, first) {
     const vegetarian = dialog.locator('.import-review-row').filter({ hasText: t('I am vegetarian.', 'Ich esse vegetarisch.') });
     assert.equal(await vegetarian.locator('.pill').innerText(), t('Food', 'Essen'));
   }
-  assert.equal(await page.getByLabel(t('I have asthma.', 'Ich habe Asthma.'), { exact: true }).isChecked(), false);
+  // Everything is kept by default; the health detail is kept Private (journey A P0-3), so a later AI doesn't offer it again.
+  const asthma = page.getByLabel(t('I have asthma.', 'Ich habe Asthma.'), { exact: true });
+  if (first) {
+    assert.equal(await asthma.isChecked(), true);
+    assert.match(await dialog.locator('.import-review-row').filter({ hasText: t('I have asthma.', 'Ich habe Asthma.') }).innerText(), de ? /Privat/u : /Private/u);
+  } else assert.equal(await asthma.count(), 0);
   if (first) assert.equal(await page.getByLabel(answer.preferences[0], { exact: true }).isChecked(), true);
   else {
     const conflict = page.getByLabel(answer.memories[0], { exact: true });

@@ -163,9 +163,34 @@ async function a2(session) {
   await ai.close();
 }
 
+// B P0-1: a secret typed key by key is flagged, and the warning survives Return while the secret is still in the draft.
+async function b1({ context }) {
+  const ai = await chat(context, 'gemini');
+  if (process.env.JOURNEY_DEBUG) ai.on('console', message => { if (message.text().startsWith('DBG')) console.log(message.text().slice(0, 300)); });
+  const editor = ai.getByRole('textbox', { name: 'Message' });
+  const warning = ai.getByRole('heading', { name: 'Possible API key', exact: true });
+  await editor.click();
+  await ai.keyboard.type('my key is ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8', { delay: 30 });
+  await warning.waitFor({ timeout: 4000 }).catch(() => { throw new Error('B P0-1: a typed token is never flagged'); });
+  assert.ok(await editor.evaluate(node => document.activeElement === node), 'B P0-1: the warning leaves focus in the composer');
+  await ai.keyboard.press('Enter');
+  await ai.keyboard.type('x', { delay: 30 });
+  await delay(600);
+  assert.equal(await warning.isVisible(), true, 'B P0-1: the warning is gone after Return while the token is still in the draft');
+  await ai.close();
+  const typed = await chat(context, 'claude');
+  await typed.getByRole('textbox', { name: 'Message' }).click();
+  await typed.keyboard.type('password: mJ3!D53zQ5y#', { delay: 60 });
+  await typed.getByRole('heading', { name: 'Possible password', exact: true }).waitFor({ timeout: 4000 })
+    .catch(() => { throw new Error('B P0-1: a typed password is never flagged'); });
+  await typed.close();
+  results.push('B P0-1 typed token and password are flagged, and the warning outlives Return');
+}
+
 const checks = {
   a1: { setup: () => ({}), run: a1 },
   a2: { setup: () => ({ skip: false }), run: a2 },
+  b1: { setup: () => ({}), run: b1 },
 };
 
 const server = serve();
