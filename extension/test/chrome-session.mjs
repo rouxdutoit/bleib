@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 
+// `contextOptions` go to Playwright as they are, e.g. `{ viewport: null }` so windows bleib opens keep their own size.
 export async function brandedChrome(locale = 'en-US', colorScheme = 'light', headless = true,
-  profileRoot = process.env.BLEIB_CHROME_PROFILE_ROOT ?? tmpdir(), extraArgs = []) {
+  profileRoot = process.env.BLEIB_CHROME_PROFILE_ROOT ?? tmpdir(), extraArgs = [], contextOptions = {}) {
   await mkdir(profileRoot, { recursive: true });
   const profile = await mkdtemp(join(profileRoot, 'bleib-chrome-'));
   let context;
@@ -20,6 +21,7 @@ export async function brandedChrome(locale = 'en-US', colorScheme = 'light', hea
       ignoreDefaultArgs: ['--disable-extensions'],
       args: ['--enable-unsafe-extension-debugging', '--disable-background-networking', ...(!headless ? ['--ozone-platform=x11'] : []),
         ...(colorScheme === 'dark' ? ['--force-dark-mode'] : []), ...extraArgs],
+      ...contextOptions,
     });
     const protocol = await context.browser().newBrowserCDPSession();
     return {

@@ -81,23 +81,27 @@ function recoveryUnlock(view: OwnerView, back: () => void, recovered: () => Prom
 }
 
 // The lock panel uses the Setup Assistant footer: other ways leading, the unlock action trailing, on one line.
-export function vaultUnlockControls(view: OwnerView, panel: HTMLElement, recovered: () => Promise<void>, vault?: VaultStatus) {
+// `atOnce` starts the passkey request as the panel opens, as AutoFill asks for Touch ID at the field: the window was
+// opened by pressing Unlock, so one touch is all that is left.
+export function vaultUnlockControls(view: OwnerView, panel: HTMLElement, recovered: () => Promise<void>, vault?: VaultStatus, atOnce = false) {
   const copy = vaultCopy(view.language);
   const intro = [...panel.children] as HTMLElement[];
   const passkey = vault?.passkey;
   const labelledBy = panel.getAttribute('aria-labelledby');
   let method: 'key' | 'phrase' = canUsePasskey && passkey ? 'key' : 'phrase';
+  let unlockWithKey: (() => Promise<void>) | undefined;
   function render(focus = false) {
     const output = alert();
-    const unlock = button(copy.withPasskey, async () => {
-      if (!passkey) return;
+    unlockWithKey = async () => {
+      if (!passkey || unlock.disabled) return;
       unlock.disabled = true;
       try {
         const result = await passkeyAction(passkey, { action: 'vault-passkey-unlock' });
         if (view.report(result, output)) await view.reload();
         else if (unlock.isConnected) unlock.focus();
       } finally { unlock.disabled = false; }
-    }, true);
+    };
+    const unlock = button(copy.withPasskey, unlockWithKey, true);
     unlock.autofocus = true;
     const alternatives = [
       ...(method === 'key' && vault?.passphrase ? [{ label: view.copy.passphrase, run: () => { method = 'phrase' as const; render(true); } }] : []),
@@ -124,6 +128,7 @@ export function vaultUnlockControls(view: OwnerView, panel: HTMLElement, recover
     recovery.choose.focus({ preventScroll: true });
   }
   render();
+  if (atOnce && method === 'key') void unlockWithKey?.();
 }
 
 // Focus bleib moves on load stays quiet: the default button answers Return without a ring (founder item 6).

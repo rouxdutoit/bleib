@@ -394,6 +394,9 @@ async function run(color) {
     } else await page.locator('.toolbar-lock').click();
     const passkeyUnlock = page.getByRole('button', { name: 'Unlock with a Passkey', exact: true });
     await passkeyUnlock.waitFor();
+    // The lock screen says what state bleib is in, as "Passwords Is Locked" (loop-1 P2-17).
+    if (!await page.getByRole('heading', { name: 'bleib is locked', exact: true }).isVisible())
+      (found[`${color} lock-passkey`] ??= []).push('the lock screen is not titled “bleib is locked”');
     // With a passkey set up, the lock screen leads with it: one tap, so short timers never hurt (Passwords).
     if (!await passkeyUnlock.evaluate(node => node === document.activeElement && node.classList.contains('primary')))
       (found[`${color} lock-passkey`] ??= []).push('the passkey is not the focused default');
@@ -417,6 +420,14 @@ async function run(color) {
     await page.getByLabel('Passphrase', { exact: true }).first().fill('geometry fixture passphrase');
     await page.keyboard.press('Enter');
     await page.locator('.owner-nav').waitFor();
+    // Opened from a chat's Unlock, the lock panel asks for the passkey at once: one touch and bleib is open, with
+    // nothing to press first (loop-1 P1-6).
+    await page.locator('.toolbar-lock').click();
+    await passkeyUnlock.waitFor();
+    await page.evaluate(() => { location.hash = '#unlock/chatgpt'; });
+    if (!await page.locator('.owner-nav').waitFor({ timeout: 5000 }).then(() => true, () => false))
+      (found[`${color} unlock-window`] ??= []).push('the chat’s unlock panel did not ask for the passkey at once');
+    else if (!page.url().endsWith('#your')) (found[`${color} unlock-window`] ??= []).push('after unlocking in a tab the page stays on ' + page.url());
 
     const popup = await browser.context.newPage();
     await popup.setViewportSize({ width: 344, height: 600 });

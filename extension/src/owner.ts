@@ -29,7 +29,7 @@ import { undoFromKeyboard } from './ui/bleib-card';
 import { ownerSymbol } from './ui/owner-symbols';
 import { notification, ownerFrame, ownerIcon, ownerToolbar, founderLine, showMoment } from './ui/layout';
 import { importDialog } from './owner-import';
-import { sites, type Site } from './providers';
+import { providers, sites, type Site } from './providers';
 import { importAnswer, importPicker } from './owner-import-tour';
 import { desktop, endSession, ownClient, ownerCall, ownerMessage } from './owner-transport';
 import { ruleUpdatesKey } from './working-rule-ask';
@@ -173,13 +173,21 @@ function focusSettingsRow(pane: SettingsPane) {
   app.querySelector<HTMLElement>(`[data-settings-link="${pane}"]`)?.focus();
 }
 
+// Opened from a chat's Unlock, the window is only the lock panel, named for what unlocking does there (loop-1 P1-6).
+function unlockFor() {
+  const [page, target] = location.hash.slice(1).split('/');
+  return !desktop && page === 'unlock' && sites.includes(target as Site) ? target as Site : undefined;
+}
+
 function unlockCard(view: OwnerView, vault?: VaultStatus) {
   const { copy } = view;
   const panel = element('section', '', 'card lock-card');
-  const heading = element('h1', copy.your);
+  const site = unlockFor();
+  // Passwords names its lock screen for the state it is in: "Passwords Is Locked" (loop-1 P2-17).
+  const heading = element('h1', site ? copy.unlockToAdd(providers[site].name) : copy.lockedTitle);
   heading.id = 'lock-title';
   panel.setAttribute('aria-labelledby', heading.id);
-  panel.append(ownerIcon('lock'), heading, element('p', copy.locked));
+  panel.append(ownerIcon('lock'), heading, ...site ? [] : [element('p', copy.locked)]);
   if (desktop) {
     const buttonControl = button(copy.unlock, async () => {
       if (!view.report(await ownerMessage({ action: 'native-unlock' }))) return;
@@ -191,7 +199,7 @@ function unlockCard(view: OwnerView, vault?: VaultStatus) {
     controls.append(setupActions(buttonControl));
     panel.append(controls);
   }
-  else vaultUnlockControls({ ...view, stage: panel }, panel, () => openSettings('unlockMethods', false), vault);
+  else vaultUnlockControls({ ...view, stage: panel }, panel, () => openSettings('unlockMethods', false), vault, Boolean(site));
   return panel;
 }
 
@@ -274,9 +282,18 @@ async function render() {
   if (GRANITE_ENABLED) setModelHostUnlocked(unlocked && vault?.phase === 'ready');
   document.documentElement.lang = view.language;
   live.node.lang = view.language;
-  document.title = lockedTitle(view.language, unlocked || vault?.phase === 'new' || vault?.phase === 'storage_lost');
+  // The chat's unlock window has done its job once bleib is open; the chat already has its ask back. Opened in a tab
+  // instead, the page simply goes on to the library.
+  if (unlockFor() && unlocked) {
+    if ((await chrome.windows.getCurrent().catch(() => undefined))?.type === 'popup') { window.close(); return; }
+    history.replaceState(history.state, '', '#your');
+    if (revision !== version) return;
+  }
+  document.title = unlockFor() && !unlocked ? view.copy.unlockToAdd(providers[unlockFor()!].name)
+    : lockedTitle(view.language, unlocked || vault?.phase === 'new' || vault?.phase === 'storage_lost');
   app.classList.toggle('owner-unlocked', unlocked);
   app.classList.remove('owner-window', 'lock-screen');
+  app.classList.toggle('unlock-window', Boolean(unlockFor()));
   flash = element('div', '', 'status-banner');
   info = alert();
   if (!unlocked) {
@@ -514,6 +531,11 @@ async function start() {
       showVaultChange(false);
     });
     window.addEventListener('focus', () => showVaultChange(true));
+    // Unlocked elsewhere (the small window a chat's Unlock opens), this window's lock screen opens too, as the
+    // keychain unlocks every app that waits on it.
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'session' && changes.vaultUnlock?.newValue && !changes.vaultUnlock.oldValue && !unlocked && !document.querySelector('dialog[open]')) void render();
+    });
     // A merge or undo in Review changes what the sidebar counts; Your bleib recounts on its own refresh.
     document.addEventListener('bleib-memories-changed', () => {
       categoryCache = undefined;

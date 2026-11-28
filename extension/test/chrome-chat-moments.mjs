@@ -124,7 +124,8 @@ function composerState() {
 export async function chatMoments({ color, locale, output, found }) {
   const say = words[locale];
   const path = await mkdtemp(join(tmpdir(), 'bleib-chat-moments-'));
-  const browser = await brandedChrome(locale, color, true);
+  // No default viewport, so the small unlock window keeps the size bleib gives it; each chat page sets its own.
+  const browser = await brandedChrome(locale, color, true, undefined, [], { viewport: null });
   let captures = 0;
   try {
     await cp(resolve(dir, 'dist/chrome'), path, { recursive: true });
@@ -397,8 +398,50 @@ export async function chatMoments({ color, locale, output, found }) {
       await command({ action: 'lock' });
       const shiftLocked = await typeAsk(say.query, 'aside.surface:not(.chat-tells) > .chat-card');
       await capture('locked', shiftLocked);
-      await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
-      await owner.keyboard.press('Enter');
+      // Unlock opens a small window with only the lock panel, centred on the chat and named for it, never a full tab.
+      // Unlocking closes it, brings the chat back and the same draft gets its ask again (loop-1 P1-6).
+      const opened = browser.context.waitForEvent('page');
+      await clickShadow('aside.surface:not(.chat-tells) > .chat-card .primary');
+      const sheet = await opened;
+      await sheet.waitForLoadState();
+      const key = `${color} ${locale} ${site} unlock-window`;
+      const problems = found[key] ??= [];
+      if (!sheet.url().endsWith('#unlock/' + site)) problems.push('the unlock window opened ' + sheet.url());
+      const windows = await owner.evaluate(async () => (await chrome.windows.getAll({ populate: true })).map(item =>
+        ({ type: item.type, focused: item.focused, left: item.left, top: item.top, width: item.width, height: item.height,
+          tabs: item.tabs.map(tab => ({ url: tab.url ?? tab.pendingUrl ?? '', active: tab.active, width: tab.width, height: tab.height })) })));
+      const small = windows.find(item => item.tabs.some(tab => tab.url.includes('#unlock/')));
+      const main = windows.find(item => item !== small);
+      if (!small || small.type !== 'popup' || small.tabs.length !== 1) problems.push('the unlock window is not its own small window: ' + JSON.stringify(windows));
+      else {
+        if (small.width > 420 || small.height > 360) problems.push(`the unlock window is ${small.width} × ${small.height}`);
+        const offset = [small.left + small.width / 2 - (main.left + main.width / 2), small.top + small.height / 2 - (main.top + main.height / 2)];
+        if (offset.some(value => Math.abs(value) > 1)) problems.push('the unlock window is not centred on the chat: ' + offset.join(', '));
+        await sheet.setViewportSize({ width: small.tabs[0].width, height: small.tabs[0].height });
+      }
+      const name = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' }[site];
+      const title = locale === 'de-DE' ? `Entsperren, um zu ${name} hinzuzufügen` : `Unlock to add to ${name}`;
+      await sheet.getByRole('heading', { name: title, exact: true }).waitFor();
+      if (await sheet.title() !== title) problems.push(`the unlock window is titled ${await sheet.title()}`);
+      await delay(350);
+      await sheet.screenshot({ path: join(output, `chat-${locale}-${color}-${site}-unlock-window.png`) });
+      captures++;
+      const fits = await sheet.evaluate(() => document.scrollingElement.scrollHeight <= innerHeight + 0.5 && document.scrollingElement.scrollWidth <= innerWidth + 0.5);
+      if (!fits) problems.push('the unlock window scrolls');
+      // A headed popup spends up to 60 px of its height on the title bar, so the panel must end well inside it.
+      const end = await sheet.evaluate(() => Math.max(...[...document.querySelectorAll('.lock-card > *')].map(node => node.getBoundingClientRect().bottom)));
+      if (small && end > small.height - 60 - 24) problems.push(`the unlock panel ends at ${Math.round(end)} px, too low for a ${small.height} px window`);
+      const footer = await sheet.evaluate(() => [...document.querySelectorAll('.lock-card .setup-actions > *')].map(node => Math.round(node.getBoundingClientRect().top)));
+      if (new Set(footer).size > 1) problems.push('the unlock footer wraps');
+      problems.push(...await sheet.evaluate(geometryIssues));
+      const closed = sheet.waitForEvent('close');
+      await sheet.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
+      await sheet.keyboard.press('Enter');
+      await closed;
+      await waitShadow('.chat-ask.chat-add');
+      const back = await owner.evaluate(async href => (await chrome.tabs.query({ active: true })).some(tab => tab.url?.startsWith(href)), new URL(sites[site]).origin);
+      if (!back) problems.push('the chat is not brought back after unlocking');
+      if (!problems.length) delete found[key];
       await owner.locator('.owner-nav').waitFor();
       await chat.close();
     }
