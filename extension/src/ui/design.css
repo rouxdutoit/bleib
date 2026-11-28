@@ -2158,6 +2158,11 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .owner .group-footer {
   margin: 0; padding-inline: var(--row-inset); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote);
 }
+/* A footer's inline link back to the control it is about, in the footer's own type (System Settings' "Learn More…"). */
+.owner .group-footer > .footer-link {
+  display: inline; min-block-size: 0; padding: 0; border: 0; background: none; backdrop-filter: none;
+  color: var(--ink); font: inherit; letter-spacing: inherit; text-decoration: underline;
+}
 /* An empty record section: its heading, then one secondary line on the same inset, with no group box. */
 .owner .group-empty { margin: 0; padding-inline: var(--row-inset); color: var(--muted); font: var(--type-body); letter-spacing: var(--track-body); }
 /* With one column, the band and its tip sit on the window gutter like every other pane. */

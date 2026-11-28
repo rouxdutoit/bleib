@@ -45,7 +45,8 @@ export function lockWarning(lock: LockSettings & { deviceSignal: boolean }, t: T
   return t('Doesn’t lock when your computer locks.', 'Sperrt nicht, wenn dein Computer gesperrt wird.');
 }
 
-// Never is allowed, not recommended: NSAlert with Cancel as the default and the destructive choice trailing.
+// Never is allowed, not recommended: NSAlert with Keep Locked as the default and the destructive choice trailing.
+// Its message teaches the core idea in the founder's words: leaving memories readable is what an AI company does.
 export function confirmNever(view: OwnerView) {
   const t: T = (en, de) => words(view.language, en, de);
   return new Promise<boolean>(resolve => {
@@ -53,9 +54,9 @@ export function confirmNever(view: OwnerView) {
     const shell = showAlert(view.stage, t('Keep bleib unlocked?', 'bleib entsperrt lassen?'), dialog => {
       const unlocked = button(t('Keep Unlocked', 'Entsperrt lassen'), () => { keep = true; dialog.close(); });
       unlocked.classList.add('destructive');
-      return { message: t('Anyone who uses this browser can open your bleib and read your memories.',
-        'Wer diesen Browser nutzt, kann dein bleib öffnen und deine Erinnerungen lesen.'),
-      cancel: button(view.copy.cancel, () => requestDialogClose(dialog)), actions: [unlocked] };
+      return { message: t('Anyone who uses this browser could read your memories, the same way an AI company can read the memories it keeps for you. Locked, they’re yours alone.',
+        'Jeder, der diesen Browser nutzt, könnte deine Erinnerungen lesen – so wie ein KI-Unternehmen die Erinnerungen lesen kann, die es für dich speichert. Gesperrt gehören sie nur dir.'),
+      cancel: button(t('Keep Locked', 'Gesperrt lassen'), () => requestDialogClose(dialog), true), actions: [unlocked] };
     });
     shell.classList.add('lock-never');
     shell.addEventListener('close', () => resolve(keep), { once: true });
@@ -105,10 +106,12 @@ export async function lockGroup(view: OwnerView): Promise<HTMLElement> {
     next.dataset.lockSettings = current.after;
     // While Never is on, Settings says so plainly, as Bitwarden's vault timeout warning does.
     if (current.after === 'never') {
-      next.append(groupFooter(current.withDevice
-        ? t('Always unlocked, even after the browser restarts. bleib still locks when your computer locks.',
-          'Immer entsperrt, auch nach einem Neustart des Browsers. bleib sperrt sich weiter, wenn dein Computer gesperrt wird.')
-        : t('Always unlocked, even after the browser restarts.', 'Immer entsperrt, auch nach einem Neustart des Browsers.')));
+      const note = groupFooter(t('Always unlocked. Anyone using this browser can read your bleib.',
+        'Immer entsperrt. Jeder, der diesen Browser nutzt, kann dein bleib lesen.'));
+      const back = button(label, () => popup.open());
+      back.classList.add('footer-link');
+      note.append(' ', back);
+      next.append(note);
     }
     return next;
   }

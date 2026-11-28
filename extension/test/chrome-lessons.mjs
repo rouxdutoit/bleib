@@ -485,11 +485,11 @@ async function lockViews(bleib, browser) {
   await choose('When the Browser Quits');
   await waitFor(async () => (await settings()).after === 'quit', 'quit');
   assert.equal(await deadline(), Number.MAX_SAFE_INTEGER, 'only quitting the browser locks');
-  // Never: the alert keeps Cancel as the default; Escape leaves the choice as it was.
+  // Never: the alert keeps Keep Locked as the default; Escape leaves the choice as it was.
   await choose('Never');
   const alert = owner.getByRole('alertdialog', { name: 'Keep bleib unlocked?' });
-  await alert.getByText('Anyone who uses this browser can open your bleib and read your memories.', { exact: true }).waitFor();
-  assert.equal(await owner.evaluate(() => document.activeElement?.textContent), 'Cancel');
+  await alert.getByText('Anyone who uses this browser could read your memories, the same way an AI company can read the memories it keeps for you. Locked, they’re yours alone.', { exact: true }).waitFor();
+  assert.equal(await owner.evaluate(() => document.activeElement?.textContent), 'Keep Locked');
   assert.equal(await alert.getByRole('button', { name: 'Keep Unlocked' }).evaluate(node => node.classList.contains('destructive')), true);
   await titleCase(owner, 'Keep bleib unlocked? alert');
   await owner.keyboard.press('Escape');
@@ -498,7 +498,11 @@ async function lockViews(bleib, browser) {
   await choose('Never');
   await alert.getByRole('button', { name: 'Keep Unlocked' }).click();
   await waitFor(async () => (await settings()).after === 'never', 'never');
-  await owner.getByText('Always unlocked, even after the browser restarts. bleib still locks when your computer locks.', { exact: true }).waitFor();
+  await owner.getByText('Always unlocked. Anyone using this browser can read your bleib.', { exact: false }).waitFor();
+  // The note's inline link goes back to the pop-up and opens it.
+  await owner.locator('.group-footer > .footer-link', { hasText: 'Lock Automatically' }).click();
+  await owner.getByRole('menuitemradio', { name: 'Never' }).waitFor();
+  await owner.keyboard.press('Escape');
   // The persisted key is sealed, never plain: a non-exportable AES-GCM key in the extension's IndexedDB.
   const kept = await owner.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {

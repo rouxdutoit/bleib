@@ -240,14 +240,14 @@ function sheetStates() {
   const quiet = button(text('Default Button', 'Standardtaste'), () => {});
   const focusQuiet = button(text('Focus Quietly', 'Leise fokussieren'), () => focusQuietly(quiet));
   const open = (selector: string) => () => document.querySelector(selector);
-  // Never lowers protection, so it asks first: the consequence only, Cancel holding focus, Keep Unlocked destructive.
+  // Never lowers protection, so it asks first: the consequence only, Keep Locked the default, Keep Unlocked destructive.
   const keepUnlocked = button(text('Keep Unlocked…', 'Entsperrt lassen …'), () => {
     const shell = showAlert(content, text('Keep bleib unlocked?', 'bleib entsperrt lassen?'), dialog => {
       const keep = button(text('Keep Unlocked', 'Entsperrt lassen'), () => { outcome.textContent = text('Always unlocked.', 'Immer entsperrt.'); dialog.close(); });
       keep.classList.add('destructive');
-      return { message: text('Anyone who uses this browser can open your bleib and read your memories.',
-        'Wer diesen Browser nutzt, kann dein bleib öffnen und deine Erinnerungen lesen.'),
-      cancel: button(cancel, () => requestDialogClose(dialog)), actions: [keep] };
+      return { message: text('Anyone who uses this browser could read your memories, the same way an AI company can read the memories it keeps for you. Locked, they’re yours alone.',
+        'Jeder, der diesen Browser nutzt, könnte deine Erinnerungen lesen – so wie ein KI-Unternehmen die Erinnerungen lesen kann, die es für dich speichert. Gesperrt gehören sie nur dir.'),
+      cancel: button(text('Keep Locked', 'Gesperrt lassen'), () => requestDialogClose(dialog), true), actions: [keep] };
     });
     shell.addEventListener('cancel', () => { outcome.textContent = text('Cancelled.', 'Abgebrochen.'); });
   });
@@ -646,7 +646,11 @@ function settingsListStates() {
   deviceToggle.checked = true;
   const lockSettings = formGroup(text('Lock', 'Sperren'), [[textPair(text('Lock Automatically', 'Automatisch sperren')), lockAfter],
     [textPair(device), switchField(device, deviceToggle, false)]]);
-  lockSettings.append(groupFooter(text('Always unlocked, even after the browser restarts.', 'Immer entsperrt, auch nach einem Neustart des Browsers.')));
+  const neverNote = groupFooter(text('Always unlocked. Anyone using this browser can read your bleib.', 'Immer entsperrt. Jeder, der diesen Browser nutzt, kann dein bleib lesen.'));
+  const neverBack = button(text('Lock Automatically', 'Automatisch sperren'), () => {});
+  neverBack.classList.add('footer-link');
+  neverNote.append(' ', neverBack);
+  lockSettings.append(neverNote);
   const lists = element('div', '', 'grouped-form');
   lists.append(rowList(text('Exceptions', 'Ausnahmen'), removable), rowList(text('Backup and Recovery', 'Sicherung und Wiederherstellung'), checks),
     lockSettings);
