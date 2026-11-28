@@ -654,9 +654,15 @@ export async function chatMoments({ color, locale, output, found }) {
       captures++;
       const fits = await sheet.evaluate(() => document.scrollingElement.scrollHeight <= innerHeight + 0.5 && document.scrollingElement.scrollWidth <= innerWidth + 0.5);
       if (!fits) problems.push('the unlock window scrolls');
-      // A headed popup spends up to 60 px of its height on the title bar, so the panel must end well inside it.
-      const end = await sheet.evaluate(() => Math.max(...[...document.querySelectorAll('.lock-card > *')].map(node => node.getBoundingClientRect().bottom)));
-      if (small && end > small.height - 60 - 24) problems.push(`the unlock panel ends at ${Math.round(end)} px, too low for a ${small.height} px window`);
+      // A headed popup spends up to 60 px of its height on the title bar. The card is centred in what is left (loop 2
+      // P2-4), so its contents and its block padding must fit inside that.
+      const needs = await sheet.evaluate(() => {
+        const card = document.querySelector('.lock-card');
+        const parts = [...card.children].map(node => node.getBoundingClientRect());
+        const style = getComputedStyle(card);
+        return Math.max(...parts.map(box => box.bottom)) - Math.min(...parts.map(box => box.top)) + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      });
+      if (small && needs > small.height - 60) problems.push(`the unlock panel needs ${Math.round(needs)} px, too tall for a ${small.height} px window`);
       const footer = await sheet.evaluate(() => [...document.querySelectorAll('.lock-card .setup-actions > *')].map(node => Math.round(node.getBoundingClientRect().top)));
       if (new Set(footer).size > 1) problems.push('the unlock footer wraps');
       problems.push(...await sheet.evaluate(geometryIssues));

@@ -130,5 +130,6 @@ export async function passkeyAction(passkey: RegisteredPasskey, message: Record<
       if (signal?.aborted) return { state: 'cancelled' };
       return await ownerMessage({ ...message, proof });
     } finally { proof.prf.fill(0); }
-  } catch { return { state: 'passkey_failed' }; }
+  // A request the page withdrew (Other Ways to Unlock, Escape) is the person's choice, not a failure.
+  } catch { return { state: signal?.aborted ? 'cancelled' : 'passkey_failed' }; }
 }

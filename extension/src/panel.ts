@@ -1,4 +1,7 @@
-import { kindLabels } from './owner-copy';
+import { deutsch, english, kindLabels } from './owner-copy';
+import { focusLockDefault, lockHead, vaultUnlockControls } from './vault-lock-view';
+import { vaultError } from './vault-copy';
+import type { VaultStatus } from './vault-onboarding';
 import { watchActivity } from './vault-activity';
 import { PreviewSession } from './preview-session';
 import { consentKey, providerTextAccess } from './provider-consent';
@@ -155,6 +158,30 @@ function memorySearch(output: HTMLElement) {
   return { root, focusForSearch: search.focusForSearch };
 }
 
+// Locked, the popup is the bleib window's lock card sized to the popover, and unlocks in place as the Passwords
+// menu-bar window does: the mark, the state, the passkey or passphrase, and Other Ways to Unlock (loop 2 P2-5).
+async function lockedPopup(module: HTMLElement) {
+  const owner = language === 'de' ? deutsch : english;
+  const head = lockHead(owner.lockedTitle, owner.locked);
+  module.classList.add('lock-card', 'popup-locked');
+  module.setAttribute('aria-labelledby', head.heading.id);
+  module.replaceChildren(...head.nodes);
+  const found = await send({ action: 'vault-status' });
+  if (!module.isConnected) return;
+  const report = (reply: { state: string }, output: HTMLElement = head.line) => {
+    if (reply.state === 'owner_ok') return true;
+    if (reply.state !== 'cancelled') output.textContent = vaultError(language, reply.state) ?? vaultError(language, 'request_failed')!;
+    return false;
+  };
+  vaultUnlockControls({
+    language, report,
+    unlocked: async () => { if (module.isConnected) await popup(true, true); },
+    // A file chooser would close the popup, so the recovery kit opens in the bleib window.
+    recover: () => { void send({ action: 'unlock-recovery' }).then(result => { if (result.state === 'opened') window.close(); }); },
+  }, module, head, found.state === 'owner_ok' ? found.value as VaultStatus : undefined);
+  focusLockDefault(module);
+}
+
 async function popup(initialized: boolean, unlocked: boolean) {
   refreshAppRequest = undefined;
   const de = language === 'de';
@@ -168,10 +195,14 @@ async function popup(initialized: boolean, unlocked: boolean) {
   const module = card(header);
   module.classList.add('popup-module');
   app.replaceChildren(module);
+  if (!unlocked && initialized) {
+    await lockedPopup(module);
+    performance.mark('bleib-popup-interactive');
+    return;
+  }
   if (!unlocked) {
-    const line = initialized ? (de ? 'Dein bleib ist gesperrt.' : 'Your bleib is locked.') :
-      (de ? 'Richte dein bleib fertig ein.' : 'Finish setting up your bleib.');
-    module.append(element('p', line), actions(action('wallet', initialized ? copy.wallet : setupTitle, output, undefined, true)), output);
+    module.append(element('p', de ? 'Richte dein bleib fertig ein.' : 'Finish setting up your bleib.'),
+      actions(action('wallet', setupTitle, output, undefined, true)), output);
     performance.mark('bleib-popup-interactive');
     return;
   }
@@ -542,5 +573,8 @@ void openPanel();
 if (document.body.classList.contains('popup')) watchAppRequests(() => { void refreshAppRequest?.(); });
 if (document.body.classList.contains('popup')) watchActivity(document, () => send({ action: 'vault-activity' }));
 if (document.body.classList.contains('popup')) chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'session' && changes.vaultUnlock?.oldValue && !changes.vaultUnlock.newValue) void popup(true, false);
+  if (area !== 'session' || !changes.vaultUnlock) return;
+  if (changes.vaultUnlock.oldValue && !changes.vaultUnlock.newValue) void popup(true, false);
+  // Unlocked elsewhere (the bleib window, a chat's unlock window) while the lock card is up: the popup opens too.
+  else if (!changes.vaultUnlock.oldValue && changes.vaultUnlock.newValue && app.querySelector('.popup-locked')) void popup(true, true);
 });

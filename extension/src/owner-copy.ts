@@ -14,7 +14,7 @@ export const english = {
   exportSource: (source: 'memory' | 'chat'): string => source === 'memory' ? 'Saved memory in your export' : 'Your words in an exported chat',
   your: 'Your bleib', review: 'Review', approvals: 'Sharing Requests', ais: 'AIs and Tools',
   receipts: 'Receipts', settings: 'Settings', unlock: 'Unlock', lock: 'Lock',
-  lockedTitle: 'bleib is locked', unlockToAdd: (name: string) => `Unlock to add to ${name}`,
+  lockedTitle: 'bleib is locked', unlockToAdd: (name: string) => `Unlock to add to ${name}`, unlockToAddLine: 'Then bleib takes you back to the chat.',
   locked: 'Unlock your bleib to see your memories.', passphrase: 'Passphrase',
   // Desktop-only lines (P49): the store build has no desktop app, so desktopBuild drops them from its bundles.
   offline: desktopBuild ? 'Open the bleib desktop app to start your bleib.' : 'bleib couldn’t do that. Try again.', owner_locked: 'Unlock your bleib to continue.',
@@ -103,7 +103,7 @@ export const deutsch: typeof english = {
   exportSource: (source: 'memory' | 'chat'): string => source === 'memory' ? 'Gespeicherte Erinnerung aus deinem Export' : 'Deine eigenen Worte aus einem exportierten Chat',
   your: 'Dein bleib', review: 'Überprüfen', approvals: 'Anfragen zum Teilen', ais: 'KIs und Programme',
   receipts: 'Belege', settings: 'Einstellungen', unlock: 'Entsperren', lock: 'Sperren',
-  lockedTitle: 'bleib ist gesperrt', unlockToAdd: (name: string) => `Entsperren, um zu ${name} hinzuzufügen`,
+  lockedTitle: 'bleib ist gesperrt', unlockToAdd: (name: string) => `Entsperren, um zu ${name} hinzuzufügen`, unlockToAddLine: 'Danach bringt dich bleib zurück in den Chat.',
   locked: 'Entsperre dein bleib, um deine Erinnerungen zu sehen.', passphrase: 'Passphrase',
   offline: desktopBuild ? 'Öffne die bleib-App, um dein bleib zu starten.' : 'Das hat nicht geklappt. Versuch es noch einmal.', owner_locked: 'Entsperre dein bleib, um fortzufahren.',
   wait: 'Warte kurz, bevor du es noch einmal versuchst.', wrong_passphrase: 'Prüfe deine Passphrase und versuch es noch einmal.',

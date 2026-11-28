@@ -520,7 +520,7 @@ async function run(color) {
       await item.click();
       await page.setViewportSize({ width: 1280, height: 800 });
     } else await page.locator('.toolbar-lock').click();
-    const passkeyUnlock = page.getByRole('button', { name: 'Unlock with a Passkey', exact: true });
+    const passkeyUnlock = page.getByRole('button', { name: 'Unlock with Passkey', exact: true });
     await passkeyUnlock.waitFor();
     // The lock screen says what state bleib is in, as "Passwords Is Locked" (loop-1 P2-17).
     if (!await page.getByRole('heading', { name: 'bleib is locked', exact: true }).isVisible())
@@ -529,14 +529,14 @@ async function run(color) {
     if (!await passkeyUnlock.evaluate(node => node === document.activeElement && node.classList.contains('primary')))
       (found[`${color} lock-passkey`] ??= []).push('the passkey is not the focused default');
     await measure(page, 'lock-passkey', color);
-    // Passwords centres its locked state: the lock symbol, the title and its line sit on the card's centre (±0.5 px).
+    // Passwords centres its locked state: the bleib mark, the title and its line sit on the card's centre (±0.5 px).
     const offCentre = await page.locator('.lock-card').evaluate(card => {
       const box = card.getBoundingClientRect();
       const centre = box.left + box.width / 2;
-      return [...card.querySelectorAll(':scope > :is(.owner-icon, h1, p:not(.secondary))')].map(node => {
+      return [...card.querySelectorAll(':scope > :is(.lock-mark, h1, .lock-line)')].map(node => {
         const range = document.createRange();
         range.selectNodeContents(node);
-        const ink = node.matches('.owner-icon') ? node.getBoundingClientRect() : range.getBoundingClientRect();
+        const ink = node.matches('.lock-mark') ? node.getBoundingClientRect() : range.getBoundingClientRect();
         return Math.abs(ink.left + ink.width / 2 - centre);
       }).filter(gap => gap > 0.5);
     });
@@ -546,11 +546,11 @@ async function run(color) {
       .map(box => ({ top: box.top, bottom: box.bottom, left: box.left })));
     if (footer.length !== 2 || footer[0].top !== footer[1].top || footer[0].left >= footer[1].left)
       (found[`${color} lock-passkey`] ??= []).push('the lock footer is not one line with the alternative leading');
-    await page.getByRole('button', { name: 'Other Options', exact: true }).click();
+    await page.getByRole('button', { name: 'Other Ways to Unlock', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Passphrase', exact: true }).click();
     await page.getByLabel('Passphrase', { exact: true }).waitFor();
     await measure(page, 'lock', color);
-    await page.getByRole('button', { name: 'Other Options', exact: true }).click();
+    await page.getByRole('button', { name: 'Other Ways to Unlock', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Open with Recovery Kit', exact: true }).click();
     // Recovery replaces the lock panel's contents; nothing stacks on the lock card.
     await page.getByRole('region', { name: 'Open with Recovery Kit' }).waitFor();

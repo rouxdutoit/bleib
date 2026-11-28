@@ -1,22 +1,48 @@
-import { sentenceCase } from './copy-case';
 import { button, element, submitButton } from './ui/elements';
-import { doneAction, type OwnerView } from './owner-controls';
 import { alert, field, password } from './ui/forms';
-import { readKit } from './owner-proof-view';
-import { ownerCall, ownerMessage } from './owner-transport';
+import { mark } from './ui/icons';
+import { ownerCall } from './owner-transport';
 import { canUsePasskey, passkeyAction } from './passkey';
 import { vaultCopy } from './vault-copy';
-import { filePicker } from './ui/file-picker';
+import { deutsch, english } from './owner-copy';
 import { focusQuietly } from './ui/focus';
 import { menuButton } from './ui/menu';
-import { setupActions, type VaultStatus } from './vault-onboarding';
+import { setupActions } from './ui/setup';
+import type { Reply } from './messages';
+import type { VaultStatus } from './vault-onboarding';
 
-function phraseUnlock(view: OwnerView, other?: HTMLElement) {
-  const { copy } = view;
+// What a lock surface (the bleib window, the chat's unlock window, the toolbar popup) gives the shared lock card.
+export type LockSurface = {
+  language: 'en' | 'de';
+  // Writes a failed reply's one sentence into `output` and answers whether the reply succeeded.
+  report(reply: Reply, output?: HTMLElement): boolean;
+  unlocked(): Promise<void>;
+  // Open with Recovery Kit; `back` returns to the resting card.
+  recover?(back: () => void): void;
+};
+
+export type LockHead = { nodes: Element[]; heading: HTMLElement; line: HTMLElement; resting: string };
+
+let heads = 0;
+// Every lock surface leads with the bleib mark at Setup Assistant's size, then the state and one line, as Passwords'
+// locked window ("Passwords Is Locked"). The line also says what is happening while a passkey request waits.
+export function lockHead(title: string, resting = ''): LockHead {
+  const symbol = mark();
+  symbol.classList.add('lock-mark');
+  symbol.setAttribute('aria-hidden', 'true');
+  const heading = element('h1', title);
+  heading.id = `lock-title-${++heads}`;
+  const line = element('p', resting, 'lock-line');
+  line.setAttribute('aria-live', 'polite');
+  return { nodes: [symbol, heading, line], heading, line, resting };
+}
+
+function phraseUnlock(surface: LockSurface, other?: HTMLElement) {
+  const copy = surface.language === 'de' ? deutsch : english;
   const proof = password();
   proof.autofocus = true;
   const output = alert();
-  output.id = 'unlock-feedback';
+  output.id = `unlock-feedback-${heads}`;
   proof.setAttribute('aria-describedby', output.id);
   const form = element('form', '', 'unlock-form');
   const submit = submitButton(copy.unlock);
@@ -29,7 +55,7 @@ function phraseUnlock(view: OwnerView, other?: HTMLElement) {
       const pending = ownerCall({ action: 'unlock', passphrase: proof.value });
       proof.value = '';
       const result = await pending;
-      if (view.report(result, output)) await view.reload();
+      if (surface.report(result, output)) await surface.unlocked();
       else if (proof.isConnected) {
         // The field says it holds the mistake while the error shows, and stops once the person types again (P2-19).
         proof.setAttribute('aria-invalid', 'true');
@@ -41,95 +67,88 @@ function phraseUnlock(view: OwnerView, other?: HTMLElement) {
   return form;
 }
 
-// Recovery replaces the lock panel's contents, as the Mac login window does, with Back to return.
-function recoveryUnlock(view: OwnerView, back: () => void, recovered: () => Promise<void>) {
-  const copy = vaultCopy(view.language);
-  const output = alert();
-  output.classList.add('file-notice');
-  const kit = filePicker(copy.chooseKit, '.txt', () => {
-    open.disabled = !kit.file;
-    output.textContent = '';
-  });
-  const open = doneAction(view, view.copy.unlock, copy.unlocked, async () => {
-    kit.choose.disabled = true;
-    try {
-      const text = await readKit(kit.file);
-      if (!kit.root.isConnected) return { state: 'cancelled' };
-      const result = text ? await ownerMessage({ action: 'vault-recovery-unlock', kit: text }) : { state: 'recovery_proof_failed' };
-      if (kit.root.isConnected && result.state !== 'owner_ok') {
-        kit.choose.disabled = false;
-        kit.choose.focus();
-        kit.clear();
-      }
-      return result;
-    } finally {
-      kit.choose.disabled = false;
-    }
-  }, output, recovered);
-  open.disabled = true;
-  const leave = button(copy.back, back);
-  leave.classList.add('plain');
-  const heading = element('h1', sentenceCase(view.language, copy.withRecovery));
-  heading.id = `lock-recovery-${crypto.randomUUID()}`;
-  const root = element('div', '', 'lock-recovery');
-  root.append(heading, element('p', copy.recoveryUnlockHelp, 'recovery-explanation'), kit.root, output, setupActions(open, leave));
-  root.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || event.defaultPrevented) return;
-    event.preventDefault();
-    back();
-  });
-  return { root, heading, choose: kit.choose };
-}
-
-// The lock panel uses the Setup Assistant footer: other ways leading, the unlock action trailing, on one line.
-// `atOnce` starts the passkey request as the panel opens, as AutoFill asks for Touch ID at the field: the window was
-// opened by pressing Unlock, so one touch is all that is left.
-export function vaultUnlockControls(view: OwnerView, panel: HTMLElement, recovered: () => Promise<void>, vault?: VaultStatus, atOnce = false) {
-  const copy = vaultCopy(view.language);
-  const intro = [...panel.children] as HTMLElement[];
+// The lock card's controls: Other Ways to Unlock leading and the unlock action trailing on one line, as Setup
+// Assistant's footer and Apple's button order. `atOnce` starts the passkey request as the card opens, as AutoFill asks
+// for Touch ID at the field: the chat's unlock window was opened by pressing Unlock, so one touch is all that is left.
+//
+// While the browser's passkey sheet is up the card stays calm, as Passwords does under the system sheet: the default
+// button keeps its look, the line reads "Waiting for your passkey…", and Other Ways to Unlock or Escape withdraws the
+// request. A dismissed or failed request returns to the resting card with Try Again.
+export function vaultUnlockControls(surface: LockSurface, panel: HTMLElement, head: LockHead, vault?: VaultStatus, atOnce = false) {
+  const copy = vaultCopy(surface.language);
+  const intro = [...panel.children];
   const passkey = vault?.passkey;
   const labelledBy = panel.getAttribute('aria-labelledby');
   let method: 'key' | 'phrase' = canUsePasskey && passkey ? 'key' : 'phrase';
-  let unlockWithKey: (() => Promise<void>) | undefined;
-  function render(focus = false) {
-    const output = alert();
-    unlockWithKey = async () => {
-      if (!passkey || unlock.disabled) return;
-      unlock.disabled = true;
-      try {
-        const result = await passkeyAction(passkey, { action: 'vault-passkey-unlock' });
-        if (view.report(result, output)) await view.reload();
-        else if (unlock.isConnected) unlock.focus();
-      } finally { unlock.disabled = false; }
-    };
-    const unlock = button(copy.withPasskey, unlockWithKey, true);
+  let ceremony: AbortController | undefined;
+  let start: (() => Promise<void>) | undefined;
+
+  const rest = () => {
+    head.line.textContent = head.resting;
+    panel.classList.remove('lock-waiting');
+  };
+  function cancel() {
+    if (!ceremony) return;
+    ceremony.abort();
+    ceremony = undefined;
+    rest();
+  }
+  const escape = (event: KeyboardEvent) => {
+    if (!panel.isConnected) { panel.ownerDocument.removeEventListener('keydown', escape); return; }
+    if (event.key !== 'Escape' || !ceremony || event.defaultPrevented) return;
+    event.preventDefault();
+    cancel();
+  };
+  panel.ownerDocument.addEventListener('keydown', escape);
+
+  function passkeyButton() {
+    // The action returns at once, so the button never takes the dimmed busy look while the sheet is up.
+    const unlock = button(copy.withPasskey, () => { void start?.(); }, true);
     unlock.autofocus = true;
+    start = async () => {
+      if (!passkey || ceremony) return;
+      const stop = ceremony = new AbortController();
+      head.line.textContent = copy.waitingPasskey;
+      panel.classList.add('lock-waiting');
+      const result = await passkeyAction(passkey, { action: 'vault-passkey-unlock' }, stop.signal);
+      if (stop.signal.aborted || !unlock.isConnected) return;
+      ceremony = undefined;
+      rest();
+      if (surface.report(result, head.line)) { await surface.unlocked(); return; }
+      // Try Again stays the default button, answering Return without a ring (founder item 6).
+      unlock.textContent = copy.tryAgain;
+      focusQuietly(unlock);
+    };
+    return unlock;
+  }
+
+  function render(focus = false) {
+    cancel();
+    const owner = surface.language === 'de' ? deutsch : english;
     const alternatives = [
-      ...(method === 'key' && vault?.passphrase ? [{ label: view.copy.passphrase, run: () => { method = 'phrase' as const; render(true); } }] : []),
+      ...(method === 'key' && vault?.passphrase ? [{ label: owner.passphrase, run: () => { method = 'phrase' as const; render(true); } }] : []),
       ...(method === 'phrase' && canUsePasskey && passkey ? [{ label: copy.withPasskey, run: () => { method = 'key' as const; render(true); } }] : []),
-      ...(vault ? [{ label: copy.withRecovery, run: recover }] : []),
+      ...(vault && surface.recover ? [{ label: copy.withRecovery, run: () => surface.recover!(back) }] : []),
     ];
-    // Named as on Setup Assistant's footer, so the alternative reads the same in both places (founder item 3).
-    const more = alternatives.length ? menuButton(copy.otherOptions, alternatives).root : undefined;
+    const more = alternatives.length ? menuButton(copy.otherWays, alternatives).root : undefined;
+    // Choosing another way withdraws a passkey request still waiting, as Cancel on the system sheet would.
+    more?.addEventListener('click', cancel, true);
+    more?.addEventListener('keydown', event => { if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) cancel(); }, true);
     const methods = element('div', '', 'unlock-methods');
-    if (method === 'key') methods.append(output, setupActions(unlock, more));
-    else if (vault?.passphrase !== false) methods.append(phraseUnlock(view, more));
+    if (method === 'key') methods.append(setupActions(passkeyButton(), more));
+    else if (vault?.passphrase !== false) methods.append(phraseUnlock(surface, more));
     else if (more) methods.append(setupActions(more));
     panel.replaceChildren(...intro, methods);
     if (labelledBy) panel.setAttribute('aria-labelledby', labelledBy);
     if (focus) panel.querySelector<HTMLElement>('[autofocus]')?.focus({ preventScroll: true });
   }
-  function recover() {
-    const recovery = recoveryUnlock(view, () => {
-      render();
-      panel.querySelector<HTMLElement>('.menu-trigger')?.focus({ preventScroll: true });
-    }, recovered);
-    panel.replaceChildren(recovery.root);
-    panel.setAttribute('aria-labelledby', recovery.heading.id);
-    recovery.choose.focus({ preventScroll: true });
+  function back() {
+    render();
+    panel.querySelector<HTMLElement>('.menu-trigger')?.focus({ preventScroll: true });
   }
   render();
-  if (atOnce && method === 'key') void unlockWithKey?.();
+  if (atOnce && method === 'key') void start?.();
+  return { recover: () => { if (vault) surface.recover?.(back); } };
 }
 
 // Focus bleib moves on load stays quiet: the default button answers Return without a ring (founder item 6).
