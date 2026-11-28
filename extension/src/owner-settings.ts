@@ -16,6 +16,9 @@ import { saveKit } from './vault-files';
 import { button, element, link } from './ui/elements';
 import { memorySettingsUrl, memorySteps } from './memory-guide';
 import { dialog, doneAction, kindLabel, type OwnerView } from './owner-controls';
+import { menuButton } from './ui/menu';
+import type { SharingChoice } from '../../wallet/src/memory-assistance';
+import { sharingLabel } from './memory-library-copy';
 import { alert, input, switchField } from './ui/forms';
 import { formGroup, groupFooter, listRows, navigationRow, placeholderGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { formatDateTime } from './memory-library-copy';
@@ -170,15 +173,32 @@ async function chatAccess(view: OwnerView) {
 
 type Defaults = Awaited<ReturnType<typeof sharingDefaults>>;
 
+// One row per AI account and category, each with the macOS pop-up button, as Safari's Websites settings list a pop-up
+// per website. A choice applies at once and holds from the next draft; Ask Each Time switches the category off there,
+// including each of its memories' own Always Add (promise audit X04).
 function defaultsForm(view: OwnerView, defaults: Defaults, title: string) {
+  const { language } = view;
   const active = defaults.filter(item => item.active);
-  if (!active.length) return placeholderGroup(title, words(view.language, 'No sharing defaults yet.', 'Du hast noch keine Voreinstellungen zum Teilen.'));
-  return formGroup(title, active.map(item => {
-    const clear = doneAction(view, words(view.language, 'Remove default', 'Standard entfernen'), view.copy.saved,
-      () => ownerCall({ action: 'sharing-default', agent: item.id, kind: item.kind, choice: null }));
-    const choice = item.active === 'always' ? words(view.language, 'Always Add', 'Immer hinzufügen') : words(view.language, 'Ask Each Time', 'Jedes Mal fragen');
-    return [textPair(`${item.name} · ${kindLabel(view, item.kind)}`, choice), clear];
+  if (!active.length) return placeholderGroup(title, words(language, 'No sharing defaults yet.', 'Du hast noch keine Voreinstellungen zum Teilen.'));
+  const output = alert();
+  const group = formGroup(title, active.map(item => {
+    const name = `${item.name} · ${kindLabel(view, item.kind)}`;
+    const holder = element('div');
+    const render = (current: SharingChoice) => holder.replaceChildren(menuButton(sharingLabel(language, current),
+      (['always', 'ask'] as const).map(choice => ({
+        label: sharingLabel(language, choice), checked: choice === current, disabled: choice === 'always' && !item.allowed,
+        run: async () => {
+          if (choice === current || !view.report(await ownerCall({ action: 'sharing-default', agent: item.id, kind: item.kind, choice }), output)) return;
+          render(choice);
+          holder.querySelector('button')?.focus();
+        },
+      })), name + ', ' + sharingLabel(language, current), 'popup').root);
+    render(item.active!);
+    return [textPair(name), holder];
   }));
+  group.append(groupFooter(words(language, 'Choose Ask Each Time and bleib stops adding that category by itself in that AI.',
+    'Wähle „Jedes Mal fragen“, und bleib fügt diese Kategorie in dieser KI nicht mehr von selbst hinzu.')), output);
+  return group;
 }
 
 function smarterSuggestionsRow(view: OwnerView) {
@@ -239,7 +259,8 @@ async function contents(view: OwnerView, pane: SettingsPane, navigation: Navigat
     case 'providerMemory': return providerMemory(view);
     case 'unlockMethods': return vault ? [unlockMethods(view, vault), ...desktop ? [] : [await lockGroup(view)]] : [];
     case 'chatAccess': return chatAccess(view);
-    case 'defaults': return [defaultsForm(view, await sharingDefaults(view), labels(view).defaults)];
+    // System Settings never repeats the pane's title as a group heading (journey C P2-8).
+    case 'defaults': return [defaultsForm(view, await sharingDefaults(view), '')];
     case 'setupCheck': return setupCheckPane(view, vault, navigation.open);
     case 'whatsNew': return whatsNewPane(view, route => openRoute(navigation, route));
     case 'keyboard': return desktop ? [] : keyboardShortcuts(view);

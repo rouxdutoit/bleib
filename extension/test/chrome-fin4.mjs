@@ -237,8 +237,9 @@ export async function checkStableAutomatic(dist, output, waitFor) {
   }
 }
 
-// Promise audit P61: Always Add adds a memory only where the request's task needs its category, only in the account
-// and workspace that chose it, with the task on the receipt.
+// Promise audit P61 and X04: Always Add adds a memory only where the request's task needs its category, only in the
+// account and workspace that chose it, with the task on the receipt; the memory shows that it is added for you, and the
+// person can switch it off on the memory and for its whole category. Each switch-off holds from the next draft.
 export async function checkAlwaysAddScope(dist, output, waitFor) {
   const path = await mkdtemp(join(tmpdir(), 'bleib-always-scope-'));
   let browser;
@@ -324,12 +325,55 @@ export async function checkAlwaysAddScope(dist, output, waitFor) {
     const automatic = await added('second cooking draft');
     assert.match(automatic.purpose, /^Meal planning/u, 'P61: the receipt does not name the task: ' + automatic.purpose);
     await chat.screenshot({ path: join(output, 'always-cooking-automatic.png') });
-    // P61: another account or workspace of the same AI never inherits it.
+    // X04: the memory says it is added for you in ChatGPT, and Edit switches it to Ask Each Time.
+    const detail = async () => {
+      await owner.goto(`${base}/owner.html`);
+      await owner.locator('.memory-row').filter({ hasText: 'I am vegetarian.' }).click();
+      const content = owner.locator('.memory-detail-content');
+      await content.getByText('Shared with', { exact: true }).waitFor();
+      return content;
+    };
+    const sharingValue = async () => (await detail()).locator('.group-rows li, .group-rows > *').filter({ hasText: 'ChatGPT' }).first().innerText();
+    assert.match(await sharingValue(), /Always Add/u, 'X04: the memory does not show that bleib adds it automatically');
+    await owner.screenshot({ path: join(output, 'always-memory-detail.png') });
+    const choose = async (from, to) => {
+      await owner.locator('.memory-detail-toolbar').getByRole('button', { name: 'Edit', exact: true }).click();
+      const sheet = owner.getByRole('dialog');
+      await sheet.getByRole('button', { name: `ChatGPT, ${from}`, exact: true }).click();
+      await owner.getByRole('menuitemradio', { name: to, exact: true }).click();
+      await sheet.getByRole('button', { name: 'Done', exact: true }).click();
+      await sheet.waitFor({ state: 'detached' });
+    };
+    await choose('Always Add', 'Ask Each Time');
+    assert.match(await sharingValue(), /Ask Each Time/u, 'X04: the switch-off does not show on the memory');
+    await draft('What should I cook on Sunday?');
+    await asks('What should I cook on Sunday?', 'X04: after Ask Each Time on the memory the next cooking draft does not ask');
+    await chat.screenshot({ path: join(output, 'always-memory-switched-off.png') });
+    // On again from the memory, then off for the whole category in Settings → Sharing Defaults.
+    await detail();
+    await choose('Ask Each Time', 'Always Add');
+    await draft('What should I cook on Monday?');
+    await added('cooking draft after switching back on');
+    await owner.goto(`${base}/owner.html#settings/defaults`);
+    const pane = owner.locator('[data-settings-pane="defaults"]');
+    await pane.getByRole('button', { name: 'ChatGPT · Food, Always Add', exact: true }).click();
+    await owner.getByRole('menuitemradio', { name: 'Ask Each Time', exact: true }).click();
+    await pane.getByRole('button', { name: 'ChatGPT · Food, Ask Each Time', exact: true }).waitFor();
+    await owner.screenshot({ path: join(output, 'always-category-switched-off.png') });
+    assert.match(await sharingValue(), /Ask Each Time/u, 'X04: the category switch-off does not show on the memory');
+    await draft('What should I cook on Tuesday?');
+    await asks('What should I cook on Tuesday?', 'X04: after the category switch-off the next cooking draft does not ask');
+    // P61: another account or workspace of the same AI never inherits it; on again in this one, they still ask.
+    await owner.goto(`${base}/owner.html#settings/defaults`);
+    await pane.getByRole('button', { name: 'ChatGPT · Food, Ask Each Time', exact: true }).click();
+    await owner.getByRole('menuitemradio', { name: 'Always Add', exact: true }).click();
+    await draft('What should I cook on Wednesday?');
+    await added('cooking draft after the category is back on');
     for (const query of ['?otherAccount=1', '?otherWorkspace=1']) {
       await draft('What should I cook on Thursday?', query);
       await asks('What should I cook on Thursday?', `P61: ${query} got the diet without asking`);
     }
-    console.log(JSON.stringify({ alwaysAddScope: 'P61 holds' }));
+    console.log(JSON.stringify({ alwaysAddScope: 'P61 and X04 hold' }));
   } finally {
     await browser?.close();
     await rm(path, { recursive: true, force: true });

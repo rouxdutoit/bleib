@@ -1972,7 +1972,8 @@ export class WalletCore {
         id: agent.id, name: agent.name,
         allowed: always && !agent.browserRecipientUnknown && this.isAutomatic(store, agent, now) && this.hasReleasedTo(store, agent.id),
         override: entry.sharing?.[agent.id],
-        choice: always && !agent.browserRecipientUnknown && this.isAutomatic(store, agent, now) &&
+        // The memory says Always Add only while bleib really adds it by itself for this AI account (promise audit X04).
+        choice: always && !agent.browserRecipientUnknown && this.isAutomatic(store, agent, now) && this.automaticKind(store, agent, entry.kind, now) &&
           (effectiveChoice(entry, agent) === 'always' || effectiveChoice(entry, agent) !== 'ask' && entry.alwaysAdd) ? 'always' : 'ask',
       }));
       return { ...entry, body, created: String(metadata.recorded_at ?? metadata.x_created ?? ''), origin, source, history, choices,
@@ -2025,20 +2026,53 @@ export class WalletCore {
       const histories = { ...agent.memoryChoices };
       if (choice && entry.sharing?.[agentId] !== choice && !privateMemory(entry, store.privateKinds) &&
           await alwaysAddCandidate(store, entry, now)) histories[memoryCategory(entry)] = observeChoice(histories[memoryCategory(entry)], choice, id);
-      await store.commit({ entries: [{ ...entry, sharing }], agents: [{ ...agent, memoryChoices: histories }] });
+      // Always Add on the memory is the same choice as Always Add in the chat, so it also opens the memory's kind for
+      // this AI account when the chat never did.
+      const grants: Grant[] = choice === 'always' && !this.automaticKind(store, agent, entry.kind, now)
+        ? [{ ...scopeFor(agent, entry.kind, browserPurpose), id: `automatic:${agent.id}:${entry.kind}`, duration: 'automatic',
+          sensitive: false, revoked: false, lastUsed: now, decidedAt: new Date(now).toISOString() }] : [];
+      await store.commit({ entries: [{ ...entry, sharing }], agents: [{ ...agent, memoryChoices: histories }], ...(grants.length ? { grants } : {}) });
       return { prior: entry.sharing?.[agentId] ?? null };
     }, authorize);
   }
 
+  // Per AI account and category: Always Add while anything in the category adds by itself there, so the person can
+  // switch the whole category off in one place (promise audit X04), plus the defaults bleib learned.
   sharingDefaults(authorize?: OwnerGuard) {
-    return this.owner(store => [...store.agents.values()].filter(agent => agent.browserSite && !agent.revoked)
-      .flatMap(agent => ([...kinds, 'food', 'travel'] as const).flatMap(kind => {
-        const policyKind = kind === 'food' || kind === 'travel' ? 'preferences' : kind;
-        if (sensitiveKind(policyKind) || store.privateKinds.has(policyKind)) return [];
-        const active = agent.memoryDefaults?.[kind];
-        const proposed = learnedChoice(agent.memoryChoices?.[kind]);
-        return active || proposed ? [{ kind, id: agent.id, name: agent.name, active, proposed }] : [];
-      })), authorize);
+    return this.owner(async (store, now) => {
+      const rows = [];
+      for (const agent of [...store.agents.values()].filter(agent => agent.browserSite && !agent.revoked)) {
+        const adding = await this.alwaysAddedCategories(store, agent, now);
+        for (const kind of [...kinds, 'food', 'travel'] as const) {
+          const policyKind = kind === 'food' || kind === 'travel' ? 'preferences' : kind;
+          if (sensitiveKind(policyKind) || store.privateKinds.has(policyKind)) continue;
+          const active = adding.has(kind) ? 'always' as const : agent.memoryDefaults?.[kind];
+          const proposed = learnedChoice(agent.memoryChoices?.[kind]);
+          const allowed = this.isAutomatic(store, agent, now) && this.hasReleasedTo(store, agent.id) && this.automaticKind(store, agent, policyKind, now);
+          if (active || proposed) rows.push({ kind, id: agent.id, name: agent.name, active, proposed, allowed });
+        }
+      }
+      return rows;
+    }, authorize);
+  }
+
+  private async alwaysAddedCategories(store: Store, agent: Agent, now: number) {
+    const categories = new Set<MemoryCategory>();
+    if (!this.isAutomatic(store, agent, now)) return categories;
+    for (const entry of store.entries.values()) {
+      if (entry.supersededBy || entry.ownerOnly || !availableToProvider(entry, agent.browserSite) || !this.automaticKind(store, agent, entry.kind, now) ||
+          !(this.pinFor(entry, agent) || effectiveChoice(entry, agent) === 'always') || !await alwaysAddCandidate(store, entry, now)) continue;
+      categories.add(memoryCategory(entry));
+    }
+    return categories;
+  }
+
+  // In kind-scoped mode a memory adds by itself only once its kind was Always Added for this AI account.
+  private automaticKind(store: Store, agent: Agent, kind: Kind, now: number) {
+    if (!agent.browserSite || !this.options.kindScopedBrowserAutomatic) return true;
+    return [...store.grants.values()].some(grant => grant.agentId === agent.id && grant.kind === kind &&
+      grant.destination === agent.destination.value && grant.duration === 'automatic' && Boolean(grant.decidedAt) &&
+      !grant.revoked && now - grant.lastUsed < grantLifetime);
   }
 
   dismissSharingDefault(agentId: string, kind: MemoryCategory, authorize?: OwnerGuard) {
@@ -2055,16 +2089,24 @@ export class WalletCore {
     return this.owner(async (store, now) => {
       const agent = store.agents.get(agentId);
       const policyKind = kind === 'food' || kind === 'travel' ? 'preferences' : kind;
-      if (!agent?.browserSite || agent.revoked || (choice && (sensitiveKind(policyKind) || store.privateKinds.has(policyKind) ||
-          learnedChoice(agent.memoryChoices?.[kind]) !== choice ||
-          choice === 'always' && (!this.isAutomatic(store, agent, now) || !this.hasReleasedTo(store, agentId))))) {
+      // Ask Each Time is always there to choose; Always Add needs what bleib learned or the kind already Always Added.
+      if (!agent?.browserSite || agent.revoked || (choice === 'always' && (sensitiveKind(policyKind) || store.privateKinds.has(policyKind) ||
+          learnedChoice(agent.memoryChoices?.[kind]) !== choice && !this.automaticKind(store, agent, policyKind, now) ||
+          !this.isAutomatic(store, agent, now) || !this.hasReleasedTo(store, agentId)))) {
         throw new UserError('This sharing suggestion is no longer available.');
       }
       const memoryDefaults = { ...agent.memoryDefaults };
       const memoryChoices = { ...agent.memoryChoices };
       if (choice) memoryDefaults[kind] = choice;
       else { delete memoryDefaults[kind]; delete memoryChoices[kind]; }
-      await store.commit({ agents: [{ ...agent, memoryDefaults, memoryChoices }] });
+      // Ask Each Time for a category also ends each of its memories' own Always Add for this AI account.
+      const entries = choice !== 'ask' ? [] : [...store.entries.values()].filter(entry => !entry.supersededBy &&
+        entry.sharing?.[agentId] === 'always' && memoryCategory(entry) === kind).map(entry => {
+        const sharing = { ...entry.sharing };
+        delete sharing[agentId];
+        return { ...entry, sharing };
+      });
+      await store.commit({ agents: [{ ...agent, memoryDefaults, memoryChoices }], ...(entries.length ? { entries } : {}) });
     }, authorize);
   }
 
