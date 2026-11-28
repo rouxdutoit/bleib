@@ -903,7 +903,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       // Until the message goes, the receipt says the AI has not received it (loop 1 P1-8).
       return { date: new Date(meta.time).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }), why: meta.purpose,
         state: meta.sent ? words.sent : words.state,
-        exact: meta.exact, pills: meta.details.map(({ kind, detail }) => pill('', kind, factLabel(detail ?? '', kind, language, true))) };
+        exact: meta.exact, pills: meta.details.map(({ kind, detail }) => pill('', kind, shortLabel(detail ?? '', kind, language))) };
     }, async () => {
       if ((await request('receipt-open', { id })).state !== 'opened') await request('activity');
     }, true);

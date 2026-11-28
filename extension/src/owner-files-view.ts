@@ -6,7 +6,7 @@ import { downloadFile, type FileAction } from './vault-files';
 import type { ActivityReceipt, Kind, Receipt } from '../../wallet/src/domain';
 import type { Wallet } from '../../wallet/src/wallet';
 import { actions, button, element } from './ui/elements';
-import { factLabel } from './fact-labels';
+import { shortLabel } from './short-label';
 import { dialog, doneAction, kindLabel, kindPill, paginate, type OwnerView, type Page } from './owner-controls';
 import { radioGroup, alert, searchField, symbolPill } from './ui/forms';
 import { formGroup, listRows, ownerIcon, placeholderRow, providerIcon, rowContent, textPair } from './ui/layout';
@@ -241,7 +241,7 @@ function sharedDetails({ copy, language }: OwnerView, entry: ActivityReceipt) {
   entry.kinds.forEach((kind, index) => {
     // A message sent without some of the added details shows only those it held.
     if (entry.sent_entries && !entry.sent_entries.includes(index)) return;
-    const label = factLabel(facts.length === entry.kinds.length ? facts[index]! : '', kind, language);
+    const label = shortLabel(facts.length === entry.kinds.length ? facts[index]! : '', kind, language);
     const item = element('li');
     item.append(symbolPill(label.text, label.symbol));
     list.append(item);
