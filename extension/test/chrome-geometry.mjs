@@ -357,6 +357,15 @@ async function run(color) {
     await measure(page, 'tell-bleib-saved', color);
     await page.keyboard.press('Escape');
     await protect(page, color);
+    // With a folder chosen, Back Up Now writes there at once (Time Machine): no proof sheet, and the row shows the time.
+    await page.locator('.owner-nav').getByRole('link', { name: 'Settings', exact: true }).click();
+    await page.locator('[data-settings-link="backup"]').click();
+    const backUpNow = page.locator('[data-settings-pane="backup"] .complete-action').filter({ hasText: 'Back Up Now' });
+    await backUpNow.click();
+    await page.getByRole('button', { name: 'Backed Up', exact: true }).waitFor();
+    if (await page.locator('dialog[open]').count()) (found[`${color} backup-now-folder`] ??= []).push('Back Up Now opened a sheet with a folder chosen');
+    await measure(page, 'backup-now-folder', color);
+    await page.goBack();
     // A new passkey ends on the founder's success moment (decision 4); the lock then offers it first.
     const webauthn = await browser.context.newCDPSession(page);
     await webauthn.send('WebAuthn.enable');

@@ -22,16 +22,20 @@ import { providers } from './providers';
 type Summary = Awaited<ReturnType<Wallet['summary']>>;
 type Change = Awaited<ReturnType<Wallet['memoryChanges']>>[number];
 
-export function exportButton(view: OwnerView, file: FileAction, title: string, done: string, vault?: VaultStatus, trigger?: string) {
-  if (desktop) return doneAction(view, trigger ?? title, done, () => ownerMessage({ action: 'owner-file', file, language: view.language }));
-  return button(trigger ?? title, () => {
-    dialog(view, title, shell => {
+// The row's button opens a proof sheet whose title names the task, a line says why it asks, and the primary is the
+// short verb for the Save panel that follows, so the sheet never repeats its own title.
+export type ExportLabels = { trigger: string; title: string; why: string; save: string; done: string };
+
+export function exportButton(view: OwnerView, file: FileAction, labels: ExportLabels, vault?: VaultStatus) {
+  if (desktop) return doneAction(view, labels.trigger, labels.done, () => ownerMessage({ action: 'owner-file', file, language: view.language }));
+  return button(labels.trigger, () => {
+    dialog(view, labels.title, shell => {
       const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
       const output = alert();
-      const save = doneAction(view, title, done, () => downloadFile(file, view.language, proof.run), output);
-      return { body: [...proof.controls, output], primary: save };
+      const save = doneAction(view, labels.save, labels.done, () => downloadFile(file, view.language, proof.run), output);
+      return { body: [...proof.controls, output], subtitle: labels.why, primary: save };
     });
-  }, !trigger);
+  });
 }
 
 export async function receipts(view: OwnerView, vault?: VaultStatus, memory?: string, id?: string, back?: () => Promise<void>) {
@@ -67,11 +71,14 @@ async function openReceiptExport(view: OwnerView, vault?: VaultStatus) {
     if (view.report(await ownerMessage({ action: 'owner-file', file: 'export-receipts', language: view.language }))) view.banner(copy.exported);
     return;
   }
+  const t = (en: string, de: string) => view.language === 'de' ? de : en;
   dialog(view, copy.exportReceipts, shell => {
     const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
     const feedback = alert();
-    const save = doneAction(view, copy.exportReceipts, copy.exported, () => downloadFile('export-receipts', view.language, proof.run), feedback);
-    return { body: [...proof.controls, feedback], primary: save };
+    const save = doneAction(view, t('Export…', 'Exportieren …'), copy.exported, () => downloadFile('export-receipts', view.language, proof.run), feedback);
+    return { body: [...proof.controls, feedback], primary: save,
+      subtitle: t('Receipts show what each AI got. Confirm it’s you to save them as one JSON file.',
+        'Belege zeigen, was jede KI bekommen hat. Bestätige, dass du es bist, um sie als JSON-Datei zu speichern.') };
   });
 }
 

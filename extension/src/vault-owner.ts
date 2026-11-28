@@ -1,4 +1,4 @@
-import { configureFolder, folderStatus, stopFolderBackup } from './folder-backup';
+import { backupNow, configureFolder, folderStatus, stopFolderBackup } from './folder-backup';
 import { backupLimit } from '../../wallet/src/backup';
 import { UserError } from '../../wallet/src/domain';
 import { ownerCommand, runOwnerCore } from '../../wallet/src/owner-core';
@@ -210,6 +210,9 @@ export class VaultOwner {
       case 'vault-folder-status':
         await this.unlockedRoot();
         return ok(await folderStatus());
+      case 'vault-folder-backup-now':
+        await this.unlockedRoot();
+        return await backupNow(this.vault) ? ok(await folderStatus()) : reply('folder_backup_failed');
       case 'vault-folder-stop':
         await this.unlockedRoot();
         await stopFolderBackup();

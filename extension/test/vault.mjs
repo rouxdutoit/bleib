@@ -673,7 +673,7 @@ async function passkeyOwnerActions(flow) {
   await page.locator('nav').getByRole('link', { name: 'Settings' }).click();
   await page.getByText('Backup and Recovery', { exact: true }).click();
   const dialog = page.getByRole('dialog');
-  const kit = 'Download Recovery Kit';
+  const kit = 'Save…';
   await page.getByRole('button', { name: 'Save Recovery Kit…', exact: true }).click();
   assert.equal(await dialog.getByLabel('Passphrase', { exact: true }).count(), 0);
   const savedKit = await download(page, kit, join(root, 'passkey-recheck.txt'), dialog);
@@ -1043,7 +1043,7 @@ async function deferredProtection(browser, reason) {
 async function browserArchive(page, identity, receipt, run) {
   await page.locator('nav').getByRole('link', { name: 'Settings' }).click();
   await page.getByText('Backup and Recovery', { exact: true }).click();
-  const title = 'Create Encrypted Backup';
+  const title = 'Save…';
   await page.getByRole('button', { name: 'Back Up Now', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Passphrase', { exact: true }).fill(phrase);
@@ -1079,7 +1079,7 @@ async function browserArchive(page, identity, receipt, run) {
 }
 
 async function settingsRecoveryKit(page, identity) {
-  const title = 'Download Recovery Kit';
+  const title = 'Save…';
   await page.getByRole('button', { name: 'Save Recovery Kit…', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Passphrase', { exact: true }).fill(phrase);

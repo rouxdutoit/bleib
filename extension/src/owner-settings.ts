@@ -60,23 +60,50 @@ function detailRow(title: string, pane: SettingsPane, open: Navigation['open'], 
 
 function recoveryControl(view: OwnerView, label: string, vault?: VaultStatus) {
   const copy = vaultCopy(view.language);
+  const t = (en: string, de: string) => words(view.language, en, de);
   return button(label, () => {
     dialog(view, copy.kit, shell => {
       const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
       const output = alert();
-      const action = doneAction(view, copy.kit, copy.kitSaved, async () => {
+      const action = doneAction(view, t('Save…', 'Sichern …'), copy.kitSaved, async () => {
         const result = await proof.run({ action: 'vault-recovery-kit', language: view.language });
         return result.state === 'owner_ok' ? saveKit(result.value as { kit: string; ticket: string }) : result;
       }, output, () => { shell.addEventListener('close', () => void view.reload(), { once: true }); });
-      return { body: [...proof.controls, output], primary: action };
+      return { body: [...proof.controls, output], primary: action, subtitle: t(
+        'The kit opens your backup if you lose your passkey or passphrase. Confirm it’s you to save it.',
+        'Das Paket öffnet deine Sicherung, falls du deinen Passkey oder deine Passphrase verlierst. Bestätige, dass du es bist, um es zu speichern.') };
     });
   });
+}
+
+// Back Up Now, as Time Machine's: with a folder chosen it writes the next encrypted copy there at once and the row
+// shows the new time; without one it asks for proof, then a Save panel.
+function backUpNow(view: OwnerView, vault: VaultStatus | undefined, row: HTMLElement) {
+  const { copy, language } = view;
+  const t = (en: string, de: string) => words(language, en, de);
+  const label = t('Back Up Now', 'Jetzt sichern');
+  const manual = exportButton(view, 'backup', { trigger: label, title: copy.backup, save: t('Save…', 'Sichern …'), done: copy.backupDone,
+    why: t('Confirm it’s you, then choose where to save the encrypted copy.', 'Bestätige, dass du es bist, und wähle dann einen Ort für die verschlüsselte Kopie.') }, vault);
+  if (desktop || !vault) return manual;
+  void ownerMessage({ action: 'vault-folder-status' }).then(answer => {
+    const folder = answer.state === 'owner_ok' ? answer.value as { active?: boolean; issue?: string } | undefined : undefined;
+    if (!folder?.active || folder.issue || !manual.isConnected) return;
+    const direct = doneAction(view, label, t('Backed Up', 'Gesichert'), () => ownerMessage({ action: 'vault-folder-backup-now' }), undefined, reply => {
+      const last = (reply.value as { last?: number } | undefined)?.last;
+      if (!last) return;
+      const line = row.querySelector('.secondary') ?? row.appendChild(element('span', '', 'secondary'));
+      line.textContent = t('Last verified ' + formatDateTime(last, language), 'Zuletzt geprüft ' + formatDateTime(last, language));
+    });
+    // A row's command is a regular control; the window's one primary belongs to a footer.
+    direct.classList.remove('primary');
+    manual.replaceWith(direct);
+  });
+  return manual;
 }
 
 function backupForm(view: OwnerView, vault?: VaultStatus) {
   const { copy, language } = view;
   const t = (en: string, de: string) => words(language, en, de);
-  const backUp = t('Back Up Now', 'Jetzt sichern');
   const kit = t('Save Recovery Kit…', 'Sichern …');
   const restore = t('Restore from Backup…', 'Aus Sicherung wiederherstellen …');
   const restoreHint = desktop ? copy.restoreExplain : t(
@@ -87,12 +114,13 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
   });
   const automatic = vault ? automaticBackupControl(view, vault) : [];
   const last = vault?.backupAt ? formatDateTime(vault.backupAt, language) : undefined;
+  const encrypted = textPair(t('Encrypted backup', 'Verschlüsselte Sicherung'), last ? t('Last verified ' + last, 'Zuletzt geprüft ' + last) : undefined);
   const files = formGroup(t('Backup files', 'Sicherungsdateien'), [
-    [textPair(t('Encrypted backup', 'Verschlüsselte Sicherung'), last ? t('Last verified ' + last, 'Zuletzt geprüft ' + last) : undefined),
-      exportButton(view, 'backup', copy.backup, copy.backupDone, vault, backUp)],
+    [encrypted, backUpNow(view, vault, encrypted)],
     // One export route, under the backup (Passwords' File → Export): the desktop owner exports its Markdown file here.
-    desktop ? [textPair(t('Readable copy', 'Lesbare Kopie'), copy.exportExplain),
-      exportButton(view, 'export-all', copy.exportAll, copy.exported, vault, copy.exportAll)] as const : readableExportRow(view, vault),
+    desktop ? [textPair(t('Readable copy', 'Lesbare Kopie'), copy.exportExplain), exportButton(view, 'export-all',
+      { trigger: copy.exportAll, title: copy.exportAll, save: copy.exportAll, why: copy.exportExplain, done: copy.exported }, vault)] as const
+      : readableExportRow(view, vault),
     [textPair(t('Recovery kit', 'Wiederherstellungspaket')), desktop
       ? doneAction(view, kit, copy.reviewed, () => ownerMessage({ action: 'show-kit' }))
       : recoveryControl(view, kit, vault)],
