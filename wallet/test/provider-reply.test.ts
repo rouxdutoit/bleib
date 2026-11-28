@@ -62,12 +62,12 @@ describe('parseProviderReply', () => {
     expect(german.facts.map(fact => fact.group)).toEqual(['preferences', 'about']);
   });
 
-  it('reads every JSON block, ignores header and note keys, and reads dictionaries as labelled facts', () => {
+  it('reads every JSON block, skips header keys, shows a too-short note as unread, and reads dictionaries as labelled facts', () => {
     const fence = '\x60\x60\x60';
     const reply = parseProviderReply(`${fence}json\n{}\n${fence}\n\n${fence}json\n{"format":"other","notes":"x","about":{"name":"Sam","job":"Nurse"},"memories":[{"text":"I am vegetarian.","kind":"food.diet"}]}\n${fence}`);
     expect(reply.facts).toEqual([{ content: 'My name is Sam.', group: 'about' }, { content: 'I work as a nurse.', group: 'about' },
       { content: 'I am vegetarian.', group: 'memories' }]);
-    expect(reply.unread).toEqual([]);
+    expect(reply.unread).toEqual(['x']);
   });
 
   it('drops only the item that carries markup, a link or too much text, and hands it back', () => {
@@ -130,4 +130,24 @@ it('asks each AI for the bleib JSON in the person’s language', () => {
     expect(prompt).toContain(`"language":"${language}"`);
     expect(prompt).toMatch(language === 'de' ? /Erfinde nichts/u : /Invent nothing/u);
   }
+});
+
+describe('nothing under any key is dropped silently', () => {
+  it('reads facts under notes, comments and summary, and skips only bookkeeping keys', () => {
+    const reply = JSON.stringify({
+      format: 'bleib-v1', version: 2, created_at: '2026-11-28',
+      memories: ['Lives in Berlin.'],
+      notes: ['Prefers an aisle seat.', 'Is vegetarian.'],
+      comments: 'Likes short answers.',
+      summary: ['Works as a product designer.'],
+      extra: { hobby: 'Climbing' },
+    });
+    const { facts, unread } = parseProviderReply(reply);
+    const text = facts.map(fact => fact.content).join(' | ');
+    for (const expected of ['Berlin', 'aisle seat', 'vegetarian', 'short answers', 'product designer', 'Climbing']) {
+      expect(text).toContain(expected);
+    }
+    expect(text).not.toContain('bleib-v1');
+    expect(facts.length + unread.length).toBeGreaterThanOrEqual(6);
+  });
 });

@@ -448,7 +448,9 @@ function readTable(lines: string[], start: number, group: ImportGroup, out: Coll
 
 const groupKeys: Record<string, ImportGroup> = { about: 'about', preferences: 'preferences', memories: 'memories' };
 const groupKey = (key: string) => groupKeys[key.toLocaleLowerCase()];
-const metaKeys = /^(?:format|version|source|language|lang|notes?|comments?|summary|message|status|id|date|created(?:_at)?|updated(?:_at)?|timestamp|confidence|count|total)$/iu;
+// Pure bookkeeping keys carry no facts. Keys like notes or summary can hold facts, so they are read as plain statements, never skipped.
+const metaKeys = /^(?:format|version|source|language|lang|status|id|date|created(?:_at)?|updated(?:_at)?|timestamp|confidence|count|total)$/iu;
+const remarkKeys = /^(?:notes?|comments?|summary|message|remarks?|hinweise?|anmerkungen?)$/iu;
 const textKeys = ['text', 'memory', 'fact', 'content', 'value', 'detail', 'details', 'statement', 'description', 'preference', 'info',
   'information', 'note', 'item', 'entry', 'erinnerung', 'inhalt', 'wert'];
 const labelKeys = ['label', 'key', 'name', 'title', 'topic', 'attribute', 'field'];
@@ -461,6 +463,19 @@ function field(data: Record<string, unknown>, keys: string[]) {
     if (actual !== undefined && typeof data[actual] === 'string') return { key, value: data[actual] as string };
   }
   return undefined;
+}
+
+// A remark about the export itself ("Nothing else stored.") is not a fact, but it is shown, never dropped.
+const selfRemark = /\b(?:nothing else|that'?s (?:all|everything)|these are (?:all|the)|no (?:other|more) (?:memories|details)|i (?:don'?t|do not|can'?t|cannot) (?:have|store|remember|keep)|as an ai|stored memor|saved memor|nichts weiter|das ist alles|keine weiteren)\b/iu;
+
+function readRemarks(value: unknown, group: ImportGroup, out: Collector, depth: number) {
+  if (typeof value === 'string') {
+    if (selfRemark.test(value)) out.miss(value);
+    else out.add(statement(value, true, out.language), group, value);
+    return;
+  }
+  if (Array.isArray(value)) { for (const item of value) readRemarks(item, group, out, depth + 1); return; }
+  walk(value, group, out, depth);
 }
 
 function walk(value: unknown, group: ImportGroup | undefined, out: Collector, depth = 0) {
@@ -479,6 +494,7 @@ function walk(value: unknown, group: ImportGroup | undefined, out: Collector, de
   }
   for (const [key, entry] of Object.entries(data)) {
     if (metaKeys.test(key) || hintKeys.includes(key.toLocaleLowerCase())) continue;
+    if (remarkKeys.test(key)) { readRemarks(entry, known ?? 'memories', out, depth + 1); continue; }
     const section = groupKey(key) ?? known;
     if (typeof entry === 'string' || typeof entry === 'number') {
       out.add(fromLabel(key, unmark(String(entry)), out.language), section ?? groupFor(key, 'memories'), `${key}: ${entry}`);
@@ -495,7 +511,7 @@ function readLoose(block: string, out: Collector) {
     try { text = JSON.parse(`"${text}"`) as string; } catch { /* Keep the raw string. */ }
     if (match[2]) { key = text; group = groupKey(text) ?? group; continue; }
     if (key && (metaKeys.test(key) || hintKeys.includes(key.toLocaleLowerCase()))) continue;
-    const labelled = key && !groupKey(key) && !textKeys.includes(key.toLocaleLowerCase());
+    const labelled = key && !groupKey(key) && !remarkKeys.test(key) && !textKeys.includes(key.toLocaleLowerCase());
     out.add(labelled ? fromLabel(key!, unmark(text), out.language) : statement(text, true, out.language), group ?? 'memories', text);
   }
 }
