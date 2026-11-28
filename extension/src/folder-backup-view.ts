@@ -12,16 +12,18 @@ import type { VaultStatus } from './vault-onboarding';
 const picker = (window as Window & { showDirectoryPicker?: (options: { mode: 'readwrite'; id: string }) => Promise<Directory> }).showDirectoryPicker;
 type BackupState = { active: boolean; issue?: 'permission' | 'space' | 'write'; last?: number; name?: string };
 
-function statusText(language: OwnerView['language'], state?: BackupState) {
+function statusText(language: OwnerView['language'], state?: BackupState, backupAt?: number) {
   const t = (en: string, de: string) => words(language, en, de);
   if (state?.issue === 'permission') return t('Backup paused. Choose the folder again.', 'Sicherung pausiert. Wähle den Ordner erneut.');
   if (state?.issue === 'space') return t('Backup paused. Free some space in the folder.', 'Sicherung pausiert. Gib im Ordner Speicherplatz frei.');
   // Nothing unverified reaches the folder; Back Up Now writes the next copy there and checks it again.
   if (state?.issue) return t('The last backup couldn’t be verified. Choose Back Up Now to try again.',
     'Die letzte Sicherung ließ sich nicht prüfen. Wähle „Jetzt sichern“, um es noch einmal zu versuchen.');
-  // The switch already says On or Off; the line only adds what the switch can't.
-  if (!state?.active || !state.last) return '';
-  const saved = new Date(state.last);
+  // The switch already says On or Off; the line says when bleib last backed up, on or off, so flipping the switch never
+  // adds or removes a line (System Settings' Time Machine keeps its Latest backup line).
+  const last = state?.active && state.last ? state.last : backupAt;
+  if (!last) return t('No backup yet', 'Noch keine Sicherung');
+  const saved = new Date(last);
   const today = saved.toDateString() === new Date().toDateString();
   const time = new Intl.DateTimeFormat(language, { timeStyle: 'short' }).format(saved);
   if (today) return t(`Last backup today at ${time}`, `Letzte Sicherung heute um ${time}`);
@@ -33,7 +35,8 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
   const t = (en: string, de: string) => words(view.language, en, de);
   const label = t('Automatic backups', 'Automatische Sicherungen');
   const output = alert();
-  const status = element('span', '', 'secondary');
+  // Filled before the folder's state arrives, so the row keeps its height from the first paint.
+  const status = element('span', statusText(view.language, undefined, vault?.backupAt), 'secondary');
   status.setAttribute('role', 'status');
   const folder = textPair(t('Folder', 'Ordner'), t('No folder chosen', 'Kein Ordner ausgewählt'));
   const toggle = input('', 'checkbox');
@@ -57,7 +60,7 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
     current = answer.value as BackupState | undefined;
     toggle.checked = current?.active === true;
     toggle.disabled = false;
-    status.textContent = statusText(view.language, current);
+    status.textContent = statusText(view.language, current, vault?.backupAt);
     const name = folder.querySelector('.secondary');
     if (name) name.textContent = current?.name ?? t('No folder chosen', 'Kein Ordner ausgewählt');
     pick.textContent = current?.issue === 'permission' ? t('Choose Again…', 'Erneut auswählen …') : t('Choose…', 'Auswählen …');

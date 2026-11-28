@@ -3,7 +3,7 @@ import { cleanFact, relevance } from '../../wallet/src/local-memory';
 import { actions, button, element, iconButton } from './ui/elements';
 import { searchField } from './ui/forms';
 import { categoryItems, type Category } from './owner-categories';
-import { recordTipEvent, showTip, tipActionPerformed } from './ui/tips';
+import { recordTipEvent, showTip, tipActionPerformed, visibleTip } from './ui/tips';
 import { shortcutLabel, tipContents, tipRules } from './tip-catalog';
 import { askQuestions } from './onboarding-questions-view';
 import { plusGlyph } from './ui/icons';
@@ -334,7 +334,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       'try-chat': async () => { await ownerMessage({ action: 'provider-settings' }); },
       'connect-app': () => { location.hash = 'ais'; },
     }, { passphrase: protection === 'passphrase', shortcut: shortcutLabel() });
-    await showTip(tipRules, 'library', contents, id => id === 'shortcut' ? { anchor: newButton, compact: node => tips.replaceChildren(node) } : { mount: node => tips.replaceChildren(node) }, {
+    const shown = await showTip(tipRules, 'library', contents, id => id === 'shortcut' ? { anchor: newButton, compact: node => tips.replaceChildren(node) } : { mount: node => tips.replaceChildren(node) }, {
       // While the duplicates row holds the band, only a tip that outranks it or points at a control may show.
       'chat-access': Boolean(access), 'passkey-domain': false, protect: !band && Boolean(entries.length && protection && options.protect),
       answers: !band && entries.length > 0,
@@ -342,6 +342,11 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       'try-chat': !band && entries.length > 0 && !entries.some(entry => entry.lastUsed), shortcut: entries.length > 0,
       'connect-app': !band,
     });
+    // The offer counts as made only once its tip is on screen; until then it waits for the next library visit (P1-4).
+    if (shown && visibleTip() === 'protect') {
+      protection = undefined;
+      await ownerMessage({ action: 'protection-shown' });
+    }
   }
 
   function compose() {

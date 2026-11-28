@@ -25,5 +25,5 @@ Add these shared values to the existing scale and regenerate the token reference
 | `--owner-pane-width` | `calc(var(--memory-list-width) + var(--memory-detail-width))` (1024 px at desktop) |
 | `--composer-radius`, `--composer-send-size`, `--composer-gap` | `1.375rem`, `1.75rem`, `.625rem` (22, 28, 10 px), approved composer |
 | `--switch-mini-width`, `--switch-mini-height`, `--switch-mini-thumb` | 36, 16, 12 px: macOS mini switch for a single grouped-form row (default `--switch-*`). |
-| `--switch-regular-width`, `--switch-regular-height`, `--switch-regular-thumb` | 48, 22, 18 px: macOS regular switch for the one primary setting of a pane. Both keep the site look, `--switch-pad` 2 px and `--switch-checked-fill` as the site’s `--ok` (#34c759 light, #30d158 dark). Measurement in `apple-spec.md`. |
+| `--switch-regular-width`, `--switch-regular-height`, `--switch-regular-thumb` | 48, 22, 18 px: macOS regular switch for the one primary setting of a pane. Both keep the site look and `--switch-pad` 2 px; on takes the accent colour as macOS switches do: `--switch-checked-fill` is bleib yellow and `--switch-checked-knob` black ink, which keeps 3:1 against the yellow and the cell (loop 2 P2-8). Measurement in `apple-spec.md`. |
 | `--busy-delay` | 200 ms visual progress threshold. |

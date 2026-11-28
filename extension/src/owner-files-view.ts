@@ -9,11 +9,12 @@ import { actions, button, element } from './ui/elements';
 import { shortLabel } from './short-label';
 import { dialog, doneAction, kindLabel, kindPill, paginate, type OwnerView, type Page } from './owner-controls';
 import { radioGroup, alert, searchField, symbolPill } from './ui/forms';
-import { formGroup, listRows, ownerIcon, placeholderRow, providerIcon, rowContent, textPair } from './ui/layout';
+import { chevron, formGroup, listRows, ownerIcon, placeholderRow, providerIcon, rowContent, textPair } from './ui/layout';
 import { formatDate, formatDateTime } from './memory-library-copy';
 import { menuButton } from './ui/menu';
 import { reviewQueue } from './ui/review-queue';
 import { cardPills, pillRemove } from './ui/bleib-card';
+import { purposeTasks } from './ui/receipt-popover';
 import { relevance } from '../../wallet/src/local-memory';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { kindLabels } from './owner-copy';
@@ -211,8 +212,7 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
     next = page.next;
     queue.update(receipts.map(receipt => ({
       group: formatDate(receipt.time, language),
-      title: receipt.agent, detail: [receipt.purpose, receipt.insertion === 'unsent' || receipt.insertion === 'unconfirmed' ? t('Not sent', 'Nicht gesendet') : '',
-        new Date(receipt.time).toLocaleTimeString(language, { timeStyle: 'short' })].filter(Boolean).join(' · '),
+      title: receipt.agent, detail: receiptSubtitle(view, receipt),
       view: receiptCard(view, receipt), icon: () => providerIcon(receipt.agent, receipt.provider),
     })), { header: summary, footer: next === null ? undefined : actions(more) });
     if (!receipts.length && (agent || kind || memory)) {
@@ -233,24 +233,48 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
   await refresh();
 }
 
+// The short labels of what a receipt shared ("Aisle seat", "Vegetarian", "Train"), as the ask and the chat receipt
+// name them; a message sent without some of the added details names only those it held.
+function sharedLabels(language: OwnerView['language'], entry: ActivityReceipt) {
+  if (!entry.content) return [];
+  const facts = aboutFacts(entry.content, entry.kinds.length) ?? entry.content.split('\n');
+  return entry.kinds.flatMap((kind, index) => entry.sent_entries && !entry.sent_entries.includes(index) ? []
+    : [shortLabel(facts.length === entry.kinds.length ? facts[index]! : '', kind, language)]);
+}
+
+// A list row reads as a person would say it: the task, then what went ("Trip planning · Aisle seat, Vegetarian, Train").
+function receiptSubtitle(view: OwnerView, entry: ActivityReceipt) {
+  const t = (en: string, de: string) => view.language === 'de' ? de : en;
+  const shared = sharedLabels(view.language, entry).map(label => label.text).join(', ');
+  const unsent = entry.insertion === 'unsent' || entry.insertion === 'unconfirmed' ? t('Not sent', 'Nicht gesendet') : '';
+  return [purposeTasks(entry.purpose).join(', '), shared, unsent].filter(Boolean).join(' · ');
+}
+
 function sharedDetails({ copy, language }: OwnerView, entry: ActivityReceipt) {
   if (!entry.content) return [element('p', copy.nothingShared, 'secondary')];
   const exact = element('pre', entry.content);
   exact.dir = 'auto';
-  const facts = aboutFacts(entry.content, entry.kinds.length) ?? entry.content.split('\n');
+  return [pillList(sharedLabels(language, entry).map(label => symbolPill(label.text, label.symbol))), disclosure(copy.exactText, exact)];
+}
+
+function pillList(pills: HTMLElement[]) {
   const list = element('ul', '', 'shared-values');
   list.setAttribute('role', 'list');
-  entry.kinds.forEach((kind, index) => {
-    // A message sent without some of the added details shows only those it held.
-    if (entry.sent_entries && !entry.sent_entries.includes(index)) return;
-    const label = shortLabel(facts.length === entry.kinds.length ? facts[index]! : '', kind, language);
+  for (const pill of pills) {
     const item = element('li');
-    item.append(symbolPill(label.text, label.symbol));
+    item.append(pill);
     list.append(item);
-  });
-  const disclosure = element('details', '', 'receipt-disclosure');
-  disclosure.append(element('summary', copy.exactText), exact);
-  return [list, disclosure];
+  }
+  return list;
+}
+
+// The Mac disclosure: a chevron that turns down as the section opens (Finder's Get Info), never the HTML triangle.
+function disclosure(title: string, contents: HTMLElement) {
+  const root = element('details', '', 'receipt-disclosure');
+  const summary = element('summary');
+  summary.append(chevron(), document.createTextNode(title));
+  root.append(summary, contents);
+  return root;
 }
 
 function receiptDestination({ copy }: OwnerView, entry: Receipt) {
@@ -279,11 +303,11 @@ function receiptCard(view: OwnerView, entry: ActivityReceipt) {
   head.append(providerIcon(entry.agent, entry.provider), name);
   const where = receiptDestination(view, entry);
   const date = formatDateTime(entry.time, language);
+  // The details that stayed are pills like the ones sent, in the same leading-aligned row.
   const stayed = !entry.not_shared_kinds ? element('p', copy.withheldUnavailable, 'secondary')
-    : entry.not_shared_kinds.length ? actions(...entry.not_shared_kinds.map(kind => kindPill(view, kind)))
+    : entry.not_shared_kinds.length ? pillList(entry.not_shared_kinds.map(kind => kindPill(view, kind)))
       : element('p', copy.nothingElse, 'secondary');
-  const fingerprint = element('details', '', 'receipt-disclosure');
-  fingerprint.append(element('summary', copy.fingerprint), element('code', entry.hash));
+  const fingerprint = disclosure(copy.fingerprint, element('code', entry.hash));
   const withheld = element('div', '', 'receipt-withheld');
   const label = element('h3', '');
   label.append(ownerIcon('lock'), document.createTextNode(copy.stayed));
@@ -292,7 +316,7 @@ function receiptCard(view: OwnerView, entry: ActivityReceipt) {
   const account: [string, string][] = automatic ? [[language === 'de' ? 'Kontohinweis' : 'Account hint', automatic.slice(0, 8)]] : [];
   const working: [string, string][] = entry.working_rules ? [[language === 'de' ? 'Arbeitsregeln' : 'Working rules', String(entry.working_rules.count)],
     ...(entry.working_rules.project ? [[language === 'de' ? 'Projekt' : 'Project', entry.working_rules.project] as [string, string]] : [])] : [];
-  const fields = formGroup(copy.receipts, ([[copy.where, where], [copy.when, date], [copy.why, entry.purpose], ...account, ...working] as const)
+  const fields = formGroup(copy.receipts, ([[copy.where, where], [copy.when, date], [copy.why, purposeTasks(entry.purpose).join(', ')], ...account, ...working] as const)
     .map(([label, value]) => [textPair(label), element('span', value, 'secondary')]));
   const disclosed = receiptState(view, entry) ?? (automatic ? t('Added automatically', 'Automatisch hinzugefügt')
     : entry.browser_site ? t('Added to your draft', 'In deinen Entwurf eingefügt') : copy.shared);

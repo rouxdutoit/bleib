@@ -88,7 +88,6 @@ export function chatAccessPane(language: 'en' | 'de') {
   const t = (en: string, de: string) => language === 'de' ? de : en;
   const result = status();
   const label = t('Chat access', 'Chat-Zugriff');
-  const offLine = t('bleib doesn’t read or add to any chat.', 'bleib liest und ergänzt keinen Chat.');
   const main = input('', 'checkbox');
   const mainCopy = textPair(label);
   const mainRows = listRows();
@@ -102,11 +101,8 @@ export function chatAccessPane(language: 'en' | 'de') {
   perSite.append(groupFooter(t('Let bleib check your drafts in these AIs on this device.',
     'Erlaube bleib, deine Entwürfe in diesen KIs auf diesem Gerät zu prüfen.')));
   // With chat access off every site reads off; switching one on turns chat access back on for it (do it for the person).
-  const show = (on: boolean) => {
-    main.checked = on;
-    mainCopy.querySelector('.secondary')?.remove();
-    if (!on) mainCopy.append(element('span', offLine, 'secondary'));
-  };
+  // The switch confirms itself, as in System Settings: flipping it adds no line and moves no row.
+  const show = (on: boolean) => { main.checked = on; };
   main.addEventListener('change', async event => {
     if (!event.isTrusted) return;
     const on = main.checked;

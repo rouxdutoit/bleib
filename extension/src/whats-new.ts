@@ -40,6 +40,34 @@ export const whatsNew: readonly WhatsNewEntry[] = [
     en: 'New: Tab adds bleib’s suggestion while it’s showing.',
     de: 'Neu: Tab fügt bleibs Vorschlag hinzu, solange er angezeigt wird.',
   } },
+  { id: 'unlock-window', version: '0.9.6', kind: 'new', text: {
+    en: 'New: Unlocking from a chat opens a small window and brings you straight back to your draft.',
+    de: 'Neu: Entsperren aus einem Chat öffnet ein kleines Fenster und bringt dich direkt zu deinem Entwurf zurück.',
+  } },
+  { id: 'sent-receipts', version: '0.9.6', kind: 'default-changed', text: {
+    en: 'Changed: An AI counts as having seen a detail only once you send your message. Activity says when an add wasn’t sent.',
+    de: 'Geändert: Eine KI hat eine Angabe erst gesehen, wenn du deine Nachricht sendest. Die Aktivität zeigt, wenn etwas nicht gesendet wurde.',
+  } },
+  { id: 'save-after-send', version: '0.9.6', kind: 'default-changed', text: {
+    en: 'Changed: bleib offers to save what you said only after you send it, never while you type.',
+    de: 'Geändert: bleib bietet erst nach dem Senden an, etwas zu speichern, nie während du tippst.',
+  } },
+  { id: 'always-add-where-needed', version: '0.9.6', kind: 'default-changed', settings: 'settings/defaults', text: {
+    en: 'Changed: Always Add adds a detail only where a chat needs it, and you can switch it off for a whole category.',
+    de: 'Geändert: „Immer hinzufügen“ fügt eine Angabe nur dort hinzu, wo ein Chat sie braucht, und du kannst es für eine ganze Kategorie ausschalten.',
+  } },
+  { id: 'chat-access-per-ai', version: '0.9.6', kind: 'new', settings: 'settings/chatAccess', text: {
+    en: 'New: Chat Access has one switch for each AI.',
+    de: 'Neu: Der Chat-Zugriff hat einen Schalter für jede KI.',
+  } },
+  { id: 'restore-in-window', version: '0.9.6', kind: 'new', settings: 'settings/backup', text: {
+    en: 'New: A backup brings back missing memories right in this window.',
+    de: 'Neu: Eine Sicherung holt fehlende Erinnerungen direkt in diesem Fenster zurück.',
+  } },
+  { id: 'card-numbers', version: '0.9.6', kind: 'new', text: {
+    en: 'New: The before-you-send check also spots card numbers and AWS keys.',
+    de: 'Neu: Die Prüfung vor dem Senden erkennt auch Kartennummern und AWS-Schlüssel.',
+  } },
 ];
 
 export const whatsNewKey = 'whatsNewV1';

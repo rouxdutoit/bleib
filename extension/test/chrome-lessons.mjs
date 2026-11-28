@@ -416,14 +416,15 @@ async function suggestionsView({ owner, id, send }) {
   await waitFor(async () => (await send({ action: 'ask-preferences' })).value.exclusions.length === 1, 'the − undid the site');
   assert.equal(await owner.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Remove Food', 'focus moves to the next −');
   await button(owner, 'Remove Food').click();
-  // Loop 1 P2-13: with no exceptions there is no placeholder group, only the Tab group's footer.
-  await owner.locator('.grouped-list[data-tab-adds] .group-footer').getByText('bleib suggests on every AI and for every kind.', { exact: true }).waitFor();
+  // Loop 1 P2-13: with no exceptions there is no placeholder group; loop 2 P2-13: and no footer sentence without a control.
+  await waitFor(async () => !await owner.locator('.grouped-list[data-exceptions]').count(), 'the last − left the Exceptions group');
+  assert.equal(await owner.locator('[data-settings-pane="suggestions"] .group-footer').count(), 0, 'loop 2 P2-13: Suggestions shows a footer with no control');
   assert.equal(await owner.locator('[data-settings-pane="suggestions"] .group-heading').getByText('Exceptions', { exact: true }).count(), 0,
     'P2-13: an empty Exceptions group is still drawn');
   // Loop 1 P2-13: the pane holds only suggestions; the learning row has a title, and the browser keys live in General.
   const pane = owner.locator('[data-settings-pane="suggestions"]');
   await pane.getByText('Learned choices', { exact: true }).waitFor();
-  assert.equal(await pane.getByText(/^(?:Lock bleib|Keyboard Shortcuts|Add suggested details)$/iu).count(), 0, 'P2-13: Suggestions still lists the browser keys');
+  assert.equal(await pane.getByText(/^(?:Lock bleib|Keyboard Shortcuts|Add from bleib)$/iu).count(), 0, 'P2-13: Suggestions still lists the browser keys');
   const tab = owner.getByRole('switch', { name: 'Tab adds suggestions' });
   assert.equal(await tab.isChecked(), true);
   await tab.setChecked(false);
@@ -435,9 +436,11 @@ async function suggestionsView({ owner, id, send }) {
   const keys = owner.locator('[data-settings-pane="keyboard"]');
   await keys.getByText('Lock bleib', { exact: true }).waitFor();
   assert.match(await keys.innerText(), /Lock bleib\s+Alt\+Shift\+L/u, 'P2-13: Keyboard Shortcuts shows the browser key');
+  // Loop 2 P2-11: the shortcut has the one name its tip uses.
+  assert.match(await keys.innerText(), /Add from bleib\s+Alt\+Shift\+U/u, 'loop 2 P2-11: Keyboard Shortcuts names the add shortcut differently');
   await keys.getByRole('button', { name: 'Change Shortcuts…', exact: true }).waitFor();
   await titleCase(owner, 'Settings → Keyboard Shortcuts');
-  results.push('L4 Settings → Suggestions lists, removes and switches; an empty Exceptions is a footer and the browser keys live in General → Keyboard Shortcuts');
+  results.push('L4 Settings → Suggestions lists, removes and switches; no exceptions draws nothing and the browser keys live in General → Keyboard Shortcuts');
 }
 
 // L7: one grouped list of ticks and warnings; each warn row carries the button that fixes it, and no summary line
@@ -454,6 +457,11 @@ async function setupCheckView({ owner, id }) {
   const kit = owner.locator('[data-check-id="recovery-kit"]');
   assert.equal(await kit.getAttribute('data-check'), 'warn');
   assert.equal(await kit.getByRole('img', { name: 'Needs attention' }).count(), 1, 'the warning symbol is named');
+  // Loop 2 P2-9: each title names the thing checked and its state is the secondary line, never a title that isn't true.
+  const lines = async check => (await owner.locator(`[data-check-id="${check}"] .cell-copy`).innerText()).split('\n');
+  assert.deepEqual(await lines('ai:chatgpt'), ['ChatGPT', 'Allowed'], 'P2-9: the AI row');
+  assert.deepEqual(await lines('recovery-kit'), ['Recovery kit', 'Not saved yet'], 'P2-9: the kit row');
+  assert.deepEqual(await lines('backup-recent'), ['Backup', 'No backup yet'], 'P2-9: the backup row');
   assert.equal(await owner.getByText('Everything’s set up.', { exact: true }).count(), 0);
   for (const warn of await owner.locator('[data-check="warn"]').all()) {
     const id = await warn.getAttribute('data-check-id');
@@ -471,6 +479,11 @@ async function setupCheckView({ owner, id }) {
 async function whatsNewView({ owner, id, send }) {
   await owner.goto(ownerUrl(id) + '#settings/whatsNew');
   await owner.locator('.settings-form[data-settings-pane="whatsNew"] .grouped-list').waitFor();
+  // Loop 2 P2-10: the version Settings names has its own lines, and the list reads newest first.
+  const { version } = await owner.evaluate(() => chrome.runtime.getManifest());
+  const versions = await owner.locator('[data-settings-pane="whatsNew"] .cell-copy .secondary').allInnerTexts();
+  assert.equal(versions[0], 'Version ' + version, 'loop 2 P2-10: What’s New does not lead with the installed version');
+  assert.ok(versions.includes('Version 0.9.6') && versions.includes('Version 0.9.5'), 'loop 2 P2-10: What’s New lacks a version: ' + versions.join(', '));
   await owner.evaluate(() => chrome.storage.local.set({ whatsNewV1: { queue: ['tab-adds'], seen: [] } }));
   // Only a hash changes, so the window is reloaded to open it afresh.
   await owner.goto(ownerUrl(id) + '#settings');
@@ -674,8 +687,9 @@ async function lockViews(bleib, browser) {
     fields: ['id', 'iv', 'key', 'sealed', 'viaRecovery'], local: false });
   await owner.goto(ownerUrl(id) + '#settings/setupCheck');
   const row = owner.locator('[data-check-id="lock-timer"]');
-  await row.getByText('Always unlocked', { exact: true }).waitFor();
-  await row.getByText('Anyone who uses this browser can open your bleib.', { exact: true }).waitFor();
+  // Loop 2 P2-9: the row names the check; what locks bleib and what that leaves open is its secondary line.
+  await row.getByText('Automatic lock', { exact: true }).waitFor();
+  await row.getByText('Always unlocked. Anyone who uses this browser can open your bleib.', { exact: true }).waitFor();
   // A reload clears the browser's session storage exactly as quitting does; Never opens bleib again from the sealed key.
   const before = bleib.worker;
   // Branded Chrome keeps a reloaded unpacked extension only in developer mode.

@@ -1346,8 +1346,9 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await browserSwitch.check();
   for (const color of ['light', 'dark']) {
     await sized(options, 360, color);
-    assert.equal(await browserSwitch.evaluate(node => getComputedStyle(node.nextElementSibling).backgroundColor),
-      color === 'light' ? 'rgb(52, 199, 89)' : 'rgb(48, 209, 88)');
+    // Loop 2 P2-8: on is bleib yellow with a black knob in both appearances (macOS's accent switch), never iOS green.
+    assert.deepEqual(await browserSwitch.evaluate(node => [getComputedStyle(node.nextElementSibling).backgroundColor,
+      getComputedStyle(node.nextElementSibling, '::after').backgroundColor]), ['rgb(246, 231, 154)', 'rgb(10, 10, 10)']);
   }
   await aiRow.press('Enter');
   const aiDetails = page.getByRole('dialog', { name: 'Claude' });
@@ -1478,7 +1479,8 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await nav(t.owner.settings).click();
   await control(de ? 'Chat-Zugriff' : 'Chat Access').click();
   await chatPane.getByRole('switch', { name: access, exact: true }).click();
-  await chatPane.getByText(de ? 'bleib liest und ergänzt keinen Chat.' : 'bleib doesn’t read or add to any chat.', { exact: true }).waitFor();
+  // The switch confirms itself (founder rule, 28 Nov): off is the switch's own state, with no line added under it.
+  await chatPane.getByRole('switch', { name: access, exact: true, checked: false, disabled: false }).waitFor();
   assert.equal(await page.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length), 0);
   await photo('chat-access-off');
 }

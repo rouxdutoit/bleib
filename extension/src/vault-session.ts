@@ -293,7 +293,9 @@ export class BrowserVault {
     await this.activate(id, identity);
   }
 
-  async protectionNotice(surface: 'owner' | 'popup' | 'chat') {
+  // Whether the Protect offer is due on this surface. `record` marks it offered; the window asks without it and records
+  // only once its tip is actually on screen, so an offer the person never saw is never used up (loop 2 P1-4).
+  async protectionNotice(surface: 'owner' | 'popup' | 'chat', record = true) {
     const marker = await this.recovery();
     if (!marker || marker.ready && marker.backupAt) return;
     const now = Date.now();
@@ -304,7 +306,7 @@ export class BrowserVault {
     if (!wallet || !await wallet.needsProtectionNotice() || !this.activeNow()) return;
     const root = await readRoot();
     if (root?.id !== marker.id || this.active?.id !== root.id) return;
-    await this.saveRecovery({ ...marker, protectionNotice: now, protectionContextShown: true,
+    if (record) await this.saveRecovery({ ...marker, protectionNotice: now, protectionContextShown: true,
       ...(surface === 'popup' && { protectionPopup: now }) });
     return !root.wrappers.passkey && root.wrappers.passphrase ? 'passphrase' : 'unlock';
   }

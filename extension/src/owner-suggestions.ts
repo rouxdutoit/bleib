@@ -7,7 +7,8 @@ import { providers, type Site } from './providers';
 import { button, element } from './ui/elements';
 import { commandKey, type KeyEquivalent } from './lock-keys';
 import { alert, input, switchField } from './ui/forms';
-import { formGroup, groupFooter, listRows, ownerIcon, providerIcon, rowList, textPair } from './ui/layout';
+import { addFromBleib } from './tip-catalog';
+import { formGroup, listRows, ownerIcon, providerIcon, rowList, textPair } from './ui/layout';
 import { removableRow } from './ui/settings-rows';
 
 // L4, Settings → Suggestions: the Tab key's switch and the exceptions the ask's "…" menu added, each removable as in
@@ -44,7 +45,7 @@ export async function keyboardShortcuts(view: OwnerView): Promise<HTMLElement[]>
   const key = (equivalent?: KeyEquivalent) => element('span', equivalent?.label ?? t('None', 'Keiner'), 'secondary');
   const change = changeShortcuts(view);
   const group = formGroup('', [[textPair(t('Lock bleib', 'bleib sperren')), key(lock)],
-    [textPair(t('Add suggested details', 'Vorgeschlagene Angaben hinzufügen')), key(add)],
+    [textPair(addFromBleib(view.language)), key(add)],
     ...change ? [[textPair(t('Browser shortcuts', 'Kurzbefehle im Browser'), t('Your browser keeps them for all your extensions.',
       'Dein Browser verwaltet sie für alle Erweiterungen.')), change] as [HTMLElement, HTMLElement]] : []]);
   group.dataset.keyboard = '';
@@ -72,7 +73,7 @@ function tabGroup(view: OwnerView, enabled: boolean, output: HTMLElement) {
   return group;
 }
 
-// With no exceptions there is no group: the Tab group's footer says so (System Settings never shows an empty group).
+// With no exceptions there is no group and no sentence in its place (System Settings never shows an empty group).
 function exceptionsGroup(view: OwnerView, exclusions: readonly Exclusion[], output: HTMLElement, changed: (reply: Reply) => void) {
   const t = (en: string, de: string) => words(view.language, en, de);
   if (!exclusions.length) {
@@ -107,11 +108,6 @@ export async function suggestionPreferences(view: OwnerView): Promise<HTMLElemen
   }
   const preferences = reply.value as Preferences;
   const tab = tabGroup(view, preferences.tabAdds, output);
-  const none = groupFooter(t('bleib suggests on every AI and for every kind.', 'bleib macht auf jeder KI und für jede Art Vorschläge.'));
-  none.dataset.noExceptions = '';
-  tab.append(none);
-  const showNone = (exclusions: readonly Exclusion[]) => { none.hidden = exclusions.length > 0; };
-  showNone(preferences.exclusions);
   // After a removal the list redraws in place, and focus moves to the next row's − or, with none left, the Tab switch.
   const show = (next: Reply, position = 0) => {
     const current = root[1]!;
@@ -119,7 +115,6 @@ export async function suggestionPreferences(view: OwnerView): Promise<HTMLElemen
     const replacement = exceptionsGroup(view, exclusions, output, result => show(result, positionOf(current)));
     current.replaceWith(replacement);
     root[1] = replacement;
-    showNone(exclusions);
     const removes = replacement.querySelectorAll<HTMLElement>('.row-remove');
     const focus = removes[Math.min(position, removes.length - 1)] ?? tab.querySelector<HTMLElement>('[role=switch]');
     focus?.focus();
