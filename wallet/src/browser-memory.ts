@@ -8,6 +8,7 @@ import { templateSlot } from './picker.js';
 import { ruleFlag, workingRulesKind } from './working-rules.js';
 import type { TaskPick } from './task-rules.js';
 import { project } from './memory.js';
+import { aboutFacts, aboutLine, aboutSentence } from './about-line.js';
 
 export const browserSites = {
   chatgpt: { name: 'ChatGPT', origin: 'https://chatgpt.com' },
@@ -111,10 +112,9 @@ function relevantBrowserFact(line: string, question: string) {
 
 export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en', question?: string,
   pinned = new Set<string>(), ruleEntries: ReadonlyMap<string, TaskPick> = new Map()): Preview {
-  const label = language === 'de' ? 'Über mich: ' : 'About me: ';
-  const result: Preview = { content: '', entries: [], releasedKinds: [], sensitiveKinds: [], skipped: [] };
-  if (question && noPersonalDetails.test(question)) return result;
   const facts: string[] = [];
+  const result: Preview = { content: '', entries: [], releasedKinds: [], sensitiveKinds: [], skipped: [], facts };
+  if (question && noPersonalDetails.test(question)) return result;
   projection.content.split('\n').forEach((line, index) => {
     const entry = projection.entries[index];
     if (!entry) return;
@@ -126,7 +126,7 @@ export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en
     if (recognized?.relevant === false || topic !== undefined && !relevantBrowserFact(normalized, topic) &&
         (!rule || templateSlot(normalized) !== rule.slot)) return;
     const fact = kind === workingRulesKind ? safeChatRule(normalized) : shortFact(normalized, recognized);
-    if (!fact || (label + [...facts, fact].join(' · ')).length > 280) {
+    if (!fact || aboutLine(language, [...facts, fact]).length > 280) {
       result.skipped!.push({ entry, reason: fact ? 'fact_limit' : 'unsafe_fact' });
       return;
     }
@@ -135,12 +135,12 @@ export function draftProjection(projection: Preview, language: 'en' | 'de' = 'en
     result.releasedKinds.push(kind);
     if (projection.sensitiveKinds.includes(kind)) result.sensitiveKinds.push(kind);
   });
-  result.content = facts.length ? label + facts.join(' · ') : '';
+  result.content = aboutLine(language, facts);
   return result;
 }
 
 function safeChatRule(text: string) {
-  if (text.length <= 180 && !/[\p{Cc}\p{Cf}<>·]/u.test(text) && !ruleFlag(text, false)) return text;
+  if (text.length <= 180 && !/[\p{Cc}\p{Cf}<>·]/u.test(text) && !ruleFlag(text, false)) return aboutSentence(text);
 }
 
 // Capitalization alone cannot distinguish a place from a title-cased instruction.
@@ -167,9 +167,10 @@ function shortFact(text: string, recognized: ReturnType<typeof recognizedFact>) 
     const template = templateSlot(text);
     if (template !== 'work.role' && template !== 'food.cuisine' && template !== 'travel.seat') return;
   }
-  const fact = text.replace(/^(?:I (?:prefer|like|always (?:book|choose)) |Ich (?:bevorzuge|mag|(?:buche|wähle) immer) )/iu, '').replace(/[.!]$/, '');
-  if (fact.split(/\s+/u).length > (recognized ? 24 : 12) || fact.length > 120 || !fact) return;
-  return fact;
+  // The limits apply to what the memory says; the draft gets the whole stored sentence.
+  const value = text.replace(/^(?:I (?:prefer|like|always (?:book|choose)) |Ich (?:bevorzuge|mag|(?:buche|wähle) immer) )/iu, '').replace(/[.!]$/, '');
+  if (value.split(/\s+/u).length > (recognized ? 24 : 12) || value.length > 120 || !value) return;
+  return aboutSentence(text);
 }
 
 // A memory the person keeps in one of these kinds, not marked Private, is an everyday fact; draftProjection still
@@ -187,15 +188,18 @@ export function browserFactSensitive(store: MemoryStore, entry: { kind: Kind; se
     !everydayKinds.has(entry.kind) && !ordinaryBrowserFact(entry.kind, statement);
 }
 
-export function browserFactParts(content: string) {
-  return content.slice(content.indexOf(': ') + 2).split(' · ');
+// Each released memory's sentence, in the projection's order.
+export function browserFacts(projection: Preview) {
+  return projection.facts ?? aboutFacts(projection.content, projection.entries.length) ?? [];
 }
 
 export function subsetBrowserProjection(projection: Preview, include: number[], language?: 'en' | 'de', privateEntries?: ReadonlySet<string>): Preview {
-  const facts = browserFactParts(projection.content);
+  const facts = browserFacts(projection);
+  const chosen = include.map(index => facts[index]!);
   const releasedKinds = include.map(index => projection.releasedKinds[index]!);
   return {
-    content: include.length ? (language === 'de' ? 'Über mich: ' : 'About me: ') + include.map(index => facts[index]).join(' · ') : '',
+    content: aboutLine(language, chosen),
+    facts: chosen,
     entries: include.map(index => projection.entries[index]!),
     releasedKinds,
     sensitiveKinds: include.flatMap((index, included) => {

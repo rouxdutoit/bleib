@@ -31,6 +31,7 @@ import { onConsentWithdrawn } from './provider-consent';
 import { importTourContent, insertTourDraft } from './import-tour-content';
 import { destination, providers, sites, surface, type Site } from './providers';
 import { ruleCandidate } from '../../wallet/src/rule-learning';
+import { aboutFacts, aboutLine } from '../../wallet/src/about-line';
 import { workingRuleAsk, type RuleOffer } from './working-rule-ask';
 import { activityReporter } from './vault-activity';
 import { cycleChoices, detailKey, nextCycleStep, shortcutAction, tabAdds, watchTabAdds } from './ask-keys';
@@ -796,10 +797,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     }
     const previous = insertion?.editor === editor && original.startsWith(insertion.prefix) ? insertion : undefined;
     const userDraft = previous ? original.slice(previous.prefix.length) : original;
-    // The second receipt covers the new details. Keep the already shared details in the same line.
-    const prefix = previous
-      ? previous.prefix.trimEnd() + ' · ' + result.content.slice(copy.aboutMe.length + 2) + '\n'
-      : result.content + '\n';
+    // Each memory goes in as its stored sentence (loop 1 P1-4). The second receipt covers the new details; the
+    // already shared ones stay in the same line.
+    const facts = result.facts?.length === indices.length ? result.facts : aboutFacts(result.content, indices.length);
+    const earlier = previous?.parts?.map(part => part.text);
+    const prefix = (previous ? earlier && facts ? aboutLine(language, [...earlier, ...facts])
+      : previous.prefix.trimEnd() + ' ' + result.content.slice(result.content.indexOf(': ') + 2) : result.content) + '\n';
     const focusedControl = shadow.activeElement;
     editing = true;
     const ready = !previous || undoPrefix(editor, userDraft, previous.prefix);
@@ -816,8 +819,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     void request('composer-inserted', { writeTicket: result.writeTicket });
     if (!previous) privacy.shiftPrefix(original, prefix);
     const tickets = [...(previous?.tickets ?? []), ...(result.undo ? [result.undo] : [])];
-    const parts = result.content.startsWith(copy.aboutMe + ': ') ? result.content.slice(copy.aboutMe.length + 2).split(' · ') : [];
-    const newParts: InsertedPart[] = parts.length === indices.length ? parts.map(text => ({ text })) : [];
+    const newParts: InsertedPart[] = facts?.map(text => ({ text })) ?? [];
     const selectable = (!previous || previous.parts) && newParts.length;
     const added = trackInsertion(editor, prefix, tickets, selectable ? [...(previous?.parts ?? []), ...newParts] : undefined);
     return (index: number) => {
@@ -858,7 +860,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const current = draft(editor);
     if (!current.startsWith(prefix)) return false;
     const rest = part ? parts!.filter(item => item !== part) : [];
-    const revised = rest.length ? copy.aboutMe + ': ' + rest.map(item => item.text).join(' · ') + '\n' : '';
+    const revised = rest.length ? aboutLine(language, rest.map(item => item.text)) + '\n' : '';
     editing = true;
     const restored = revised
       ? replaceDraftRange(editor, current, 0, prefix.length - 1, revised.slice(0, -1))

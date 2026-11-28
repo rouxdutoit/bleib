@@ -29,9 +29,11 @@ const markers = {
 const phrase = 'offline chat moments fixture passphrase';
 const words = {
   'en-US': { query: 'Plan a weekend in Lisbon', save: 'I prefer window seats.', private: 'I have diabetes.', rules: ['Do it how Apple would', 'Make it look like Apple would'],
+    aboutLine: 'About me: I prefer aisle seats. I am vegetarian.',
     more: 'Other Options', passphrase: 'Use a Passphrase Instead', create: 'Create Your bleib', memories: [['I prefer aisle seats.', 'preferences', 'travel'],
       ['I am vegetarian.', 'preferences', 'food'], ['I have asthma.', 'health']] },
   'de-DE': { query: 'Plane ein Wochenende in Lissabon', save: 'Ich mag eiskalten Tee.', private: 'Ich habe Diabetes.', rules: ['Mach es wie Apple', 'Gestalte es im Stil von Apple'],
+    aboutLine: 'Über mich: Ich bevorzuge einen Gangplatz. Ich esse vegetarisch.',
     more: 'Weitere Optionen', passphrase: 'Passphrase verwenden', create: 'Dein bleib erstellen', memories: [['Ich bevorzuge einen Gangplatz.', 'preferences', 'travel'],
       ['Ich esse vegetarisch.', 'preferences', 'food'], ['Ich habe Asthma.', 'health']] },
 };
@@ -247,6 +249,9 @@ export async function chatMoments({ color, locale, output, found }) {
       if (gaps) (found[`${color} ${locale} ${site} ask`] ??= []).push(`typing on hid the ask ${gaps} times`);
       await clickShadow('.chat-add .share-confirm');
       await waitShadow('.chat-tells > .bleib-card');
+      // The draft gets each memory as its stored sentence, never a fragment such as "einen Gangplatz" (loop 1 P1-4).
+      const line = (await editor.innerText()).split('\n')[0];
+      if (line !== say.aboutLine) (found[`${color} ${locale} ${site} added`] ??= []).push(`the draft line reads ${JSON.stringify(line)}`);
       await capture('added');
       await clickShadow('.chat-tells .receipt-popover > button');
       await waitShadow('.chat-receipt-tell .receipt-disclosure');

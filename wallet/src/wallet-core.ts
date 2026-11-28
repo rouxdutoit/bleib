@@ -16,7 +16,8 @@ import { summarize } from './summary.js';
 import { effectiveChoice, learnedChoice, memoryCategory, memoryDefaults, observeChoice, privateMemory, tidySuggestions, type MemoryCategory, type SharingChoice } from './memory-assistance.js';
 import { assessFact, cleanFact } from './local-memory.js';
 import { assessBrowserCapture } from './browser-capture.js';
-import { browserCredential, browserFactParts, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
+import { aboutDetail, aboutFacts } from './about-line.js';
+import { browserCredential, browserFacts, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
 
 import { alwaysAddCandidate, alwaysAddLimit, browserPicks, chosenBrowser, suggestBrowser, revalidateSuggestion } from './browser-suggestions.js';
 import { type LocalPicker, memorySlot, pickerAbstains, templateSlot } from './picker.js';
@@ -1030,12 +1031,12 @@ export class WalletCore {
       this.#browserOffers.set(ticket, offer);
       const repeated = !first && !input.confirmedOnly
         ? this.repeatedBrowserKinds(store, agent, projection.releasedKinds) : new Set<Kind>();
-      const facts = browserFactParts(projection.content);
+      const facts = browserFacts(projection);
       const pills = projection.entries.map((ref, index) => {
         const kind = projection.releasedKinds[index]!;
         const privateDetail = privateEntries.has(ref.id);
         return privateDetail ? { index, privateDetail: true as const }
-          : { index, kind, detail: facts[index], slot: store.entries.get(ref.id)?.slot, canAlwaysAdd: repeated.has(kind) };
+          : { index, kind, detail: facts[index] && aboutDetail(facts[index]), slot: store.entries.get(ref.id)?.slot, canAlwaysAdd: repeated.has(kind) };
       });
       return { state: 'suggested', ticket, pills, automatic: automatic.length > 0, automaticIndices: automatic, first: first && !agent.browserRecipientUnknown } as const;
     }, input.site);
@@ -1214,7 +1215,8 @@ export class WalletCore {
     const undo = secret();
     this.#addUndo.set(undo, { agentId: agent.id, observations: include.map(index => offer.observations[index]!),
       expires: now + tenMinutes });
-    return this.live() ? { state: 'released', receipt_id: receipt.receipt_id, content: receipt.content, undo } as const : { state: 'locked' } as const;
+    return this.live() ? { state: 'released', receipt_id: receipt.receipt_id, content: receipt.content, facts: browserFacts(projection), undo } as const
+      : { state: 'locked' } as const;
   }
 
   undoBrowserAdd({ credential, site, ticket }: Extract<BrowserCommand, { action: 'undo-add' }>) {
@@ -2325,7 +2327,7 @@ export class WalletCore {
     return this.owner(store => {
       const sources = new Map<string, { id: string; title?: string; kind: Kind }>();
       for (const receipt of [...store.receipts.values()].reverse()) {
-        const facts = /^(?:About me|Über mich): /u.test(receipt.content) ? browserFactParts(receipt.content) : receipt.content.split('\n');
+        const facts = aboutFacts(receipt.content, receipt.entries.length) ?? receipt.content.split('\n');
         receipt.entries.forEach(({ id }, index) => {
           if (sources.has(id)) return;
           const entry = store.entries.get(id);

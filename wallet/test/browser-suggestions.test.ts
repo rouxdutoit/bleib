@@ -61,7 +61,7 @@ async function ticket(request = draft) {
 it('suggests before asking and binds approval and the receipt to the kept pill', async () => {
   const shown = await offer();
   expect(shown).toMatchObject({ state: 'suggested', automatic: false,
-    pills: [{ detail: 'aisle seats' }, { detail: en.diet }] });
+    pills: [{ detail: 'I prefer aisle seats' }, { detail: en.diet }] });
   const token = await ticket();
   expect(await wallet.receipts()).toEqual([]);
   await expect(pick(token, [0], 'automatic')).resolves.toEqual({ state: 'stale' });
@@ -75,8 +75,8 @@ it('suggests before asking and binds approval and the receipt to the kept pill',
   const parallel = await ticket();
   await expect(pick(parallel, [0])).resolves.toMatchObject({ state: 'approval_required' });
   await expect(pick(parallel, [], 'dismiss')).resolves.toMatchObject({ state: 'dismissed' });
-  await expect(pick(token, [0])).resolves.toMatchObject({ state: 'released', content: 'About me: aisle seats' });
-  expect((await wallet.receipts())[0]).toMatchObject({ content: 'About me: aisle seats' });
+  await expect(pick(token, [0])).resolves.toMatchObject({ state: 'released', content: 'About me: I prefer aisle seats.' });
+  expect((await wallet.receipts())[0]).toMatchObject({ content: 'About me: I prefer aisle seats.' });
   await expect(pick(token, [0])).resolves.toEqual({ state: 'stale' });
   const declined = await ticket();
   await expect(pick(declined, [], 'dismiss')).resolves.toEqual({ state: 'dismissed' });
@@ -126,7 +126,7 @@ it('keeps pins automatic and lower scores manual, and revalidates settings and k
   const request = 'Plan a flight';
   const first = await offer(request);
   if (first.state !== 'suggested') throw new Error('Expected pinned detail.');
-  expect(first.pills).toMatchObject([{ detail: en.diet }, { detail: 'aisle seats' }]);
+  expect(first.pills).toMatchObject([{ detail: en.diet }, { detail: 'I prefer aisle seats' }]);
   await expect(pick(first.ticket, [0], 'once')).resolves.toMatchObject({ state: 'released' });
   const ai = (await wallet.grants()).agents.find(agent => agent.browserSite === 'claude')!;
   expect(ai.automatic).toBe(false);
@@ -135,8 +135,8 @@ it('keeps pins automatic and lower scores manual, and revalidates settings and k
   if (mixed.state !== 'suggested') throw new Error('Expected automatic and manual details.');
   expect(mixed.automaticIndices).toEqual([0]);
   await expect(pick(mixed.ticket, [0, 1], 'automatic')).resolves.toEqual({ state: 'stale' });
-  await expect(pick(mixed.ticket, [0], 'automatic')).resolves.toMatchObject({ state: 'released', content: 'About me: I am vegetarian' });
-  await expect(pick(mixed.ticket, [1], 'once')).resolves.toMatchObject({ state: 'released', content: 'About me: aisle seats' });
+  await expect(pick(mixed.ticket, [0], 'automatic')).resolves.toMatchObject({ state: 'released', content: 'About me: I am vegetarian.' });
+  await expect(pick(mixed.ticket, [1], 'once')).resolves.toMatchObject({ state: 'released', content: 'About me: I prefer aisle seats.' });
   expect(await offer('Explain the tides')).toMatchObject({ automaticIndices: [0] });
   expect(await offer('No personal information')).toMatchObject({ state: 'no_match' });
   const stale = await ticket(request);
@@ -209,10 +209,10 @@ it('uses the keyword fallback while the model is loading and after it fails', as
   await wallet.unlock(passphrase);
   expect((await wallet.entries()).find(entry => entry.title === en.seat)?.slot).toBe('travel.seat');
   const request = 'Plan a flight';
-  expect(await offer(request)).toMatchObject({ automatic: false, pills: [{ detail: 'aisle seats' }] });
+  expect(await offer(request)).toMatchObject({ automatic: false, pills: [{ detail: 'I prefer aisle seats' }] });
   fail(new Error('Missing model'));
   await picker.load();
-  expect(await offer(request)).toMatchObject({ automatic: false, pills: [{ detail: 'aisle seats' }] });
+  expect(await offer(request)).toMatchObject({ automatic: false, pills: [{ detail: 'I prefer aisle seats' }] });
 });
 
 it('assigns older memories using the same templates and labels as a new save', async () => {

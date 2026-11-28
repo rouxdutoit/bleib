@@ -114,7 +114,8 @@ test('pills use fixed labels for both stored facts and browser projections, in e
     const { kind } = assessBrowserCapture(stored);
     const projection = draftProjection({ content: stored, entries: [{ id: 'fixture', version: 1 }],
       releasedKinds: [kind], sensitiveKinds: [] });
-    assert.equal(projection.content, 'About me: ' + projected);
+    // The draft gets the stored sentence (loop 1 P1-4); the projected fragment is how older receipts read.
+    assert.equal(projection.content, 'About me: ' + stored + '.');
     for (const fact of [stored, projected]) {
       assert.deepEqual(factLabel(fact, kind, 'en'), { text: en, symbol });
       assert.deepEqual(factLabel(fact, kind, 'de'), { text: de, symbol });
@@ -182,7 +183,7 @@ test('a weekend offer selects flight and food details, with owner privacy taking
   const store = { entries, privateKinds: new Set(), readEntry: async entry => entry.body };
   const ask = { question: 'Plan a weekend in Lisbon', purpose: 'New chat', kinds: ['preferences', 'work'] };
   const ordinary = await projectBrowser(store, ask, 0);
-  assert.equal(ordinary.content, 'About me: an aisle seat · I am vegetarian');
+  assert.equal(ordinary.content, 'About me: I always book an aisle seat. I am vegetarian.');
   assert.deepEqual(ordinary.sensitiveKinds, []);
   entries.get('seat').sensitive = true;
   assert.ok((await projectBrowser(store, ask, 0)).sensitiveKinds.includes('preferences'));

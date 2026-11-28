@@ -721,7 +721,7 @@ async function automaticAndShortcut(t, locale) {
   assert.equal(await addAction(mixed, t).count(), 0, 'Always Add stops asking for the details it covers');
   const lines = (await mixedDraft.innerText()).split('\n');
   assert.equal(lines.length, 2);
-  assert.match(lines[0], /^(?:About me|Über mich): .+ · .+/u);
+  assert.match(lines[0], /^(?:About me|Über mich): .+[.!?] .+[.!?]$/u);
   assert.equal(lines[1], draft);
   const [automatic] = await daemon.wallet.receipts();
   assert.equal(automatic.decisions[0].mode, 'automatic');

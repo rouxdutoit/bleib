@@ -18,6 +18,7 @@ import { relevance } from '../../wallet/src/local-memory';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { kindLabels } from './owner-copy';
 import { providers } from './providers';
+import { aboutFacts } from '../../wallet/src/about-line';
 
 type Summary = Awaited<ReturnType<Wallet['summary']>>;
 type Change = Awaited<ReturnType<Wallet['memoryChanges']>>[number];
@@ -229,14 +230,11 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
   await refresh();
 }
 
-const aboutMe = /^(?:About me|Über mich): /u;
-
 function sharedDetails({ copy, language }: OwnerView, entry: Receipt) {
   if (!entry.content) return [element('p', copy.nothingShared, 'secondary')];
   const exact = element('pre', entry.content);
   exact.dir = 'auto';
-  const prefix = aboutMe.exec(entry.content);
-  const facts = prefix ? entry.content.slice(prefix[0].length).split(' · ') : entry.content.split('\n');
+  const facts = aboutFacts(entry.content, entry.kinds.length) ?? entry.content.split('\n');
   const list = element('ul', '', 'shared-values');
   list.setAttribute('role', 'list');
   entry.kinds.forEach((kind, index) => {

@@ -102,6 +102,8 @@ type SkippedFact = { entry: EntryRef; reason: 'unsafe_fact' | 'fact_limit' };
 export interface Preview {
   skipped?: SkippedFact[];
   content: string;
+  // A browser draft line's memories, one stored sentence each, in `entries` order (browser-memory.ts).
+  facts?: string[];
   entries: EntryRef[];
   sensitiveKinds: Kind[];
   releasedKinds: Kind[];

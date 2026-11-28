@@ -2,7 +2,8 @@ import { activeMemory, availableToProvider } from './memory.js';
 import type { Ask, Entry, Kind, Preview } from './domain.js';
 import { memoryCategory, type MemoryCategory } from './memory-assistance.js';
 import type { JournalStore as Store } from './journal.js';
-import { browserFactParts, browserFactSensitive, draftProjection, noPersonalDetails, projectBrowser, type BrowserSite } from './browser-memory.js';
+import { aboutDetail } from './about-line.js';
+import { browserFacts, browserFactSensitive, draftProjection, noPersonalDetails, projectBrowser, type BrowserSite } from './browser-memory.js';
 import { pickerAbstains, rankedNeeds, type SlotScore, type SuggestionScores } from './picker.js';
 import { isSlot, type Slot } from './slots.js';
 import { taskAbstains, taskNeeds, type TaskPick } from './task-rules.js';
@@ -60,12 +61,12 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
     const tasks = new Map<string, TaskPick>();
     const fallback = await projectBrowser(store, ask, now, site);
     if (!pins.length) return { projection: fallback, privateEntries: privacyFromProjection(fallback), scored: [], pinned, tasks };
-    const others = browserFactParts(fallback.content);
+    const others = browserFacts(fallback);
     for (const [index, ref] of fallback.entries.entries()) {
       if (pinned.has(ref.id)) continue;
       const entry = store.entries.get(ref.id)!;
       const body = (await activeMemory(store, entry, now))?.split(/\r?\n/u).map(line => line.trim().replace(/^(?:[-*+] |\d+\. )/u, ''))
-        .find(line => browserFactParts(renderCandidates([{ entry, body: line }], store, ask).content)[0] === others[index]);
+        .find(line => browserFacts(renderCandidates([{ entry, body: line }], store, ask))[0] === others[index]);
       if (body) pins.push({ entry, body });
       if (pins.length === pinned.size + 2) break;
     }
@@ -100,7 +101,7 @@ function renderCandidates(candidates: Candidate[], store: Store, ask: Ask, pinne
 
 export async function revalidateSuggestion(store: Store, ask: Ask, expected: Preview, now: number, pinned?: Set<string>, site?: BrowserSite, tasks?: ReadonlyMap<string, TaskPick>) {
   const candidates = [];
-  const facts = browserFactParts(expected.content);
+  const facts = browserFacts(expected);
   for (const [index, ref] of expected.entries.entries()) {
     const entry = store.entries.get(ref.id);
     if (!entry || entry.version !== ref.version || entry.kind !== expected.releasedKinds[index] || !availableToProvider(entry, site)) return;
@@ -112,7 +113,7 @@ export async function revalidateSuggestion(store: Store, ask: Ask, expected: Pre
     const match = bodies.find(body => {
       if (!body) return false;
       const rendered = renderCandidates([{ entry, body }], store, ask, pinned, tasks);
-      return rendered.content && browserFactParts(rendered.content)[0] === facts[index];
+      return rendered.content && browserFacts(rendered)[0] === facts[index];
     });
     if (!match) return;
     candidates.push({ entry, body: match });
@@ -137,8 +138,9 @@ export async function browserPicks(store: Store, now: number, agentId: string, p
     const body = (await activeMemory(store, entry, now))?.trim();
     if (!body || /[\r\n]/u.test(body) || body.length > 240) continue;
     const isPrivate = browserFactSensitive(store, entry, body);
-    const detail = browserFactParts(renderCandidates([{ entry, body }], store, { ...ask, kinds: [entry.kind] }, new Set([entry.id])).content)[0];
-    if (!detail) continue;
+    const fact = browserFacts(renderCandidates([{ entry, body }], store, { ...ask, kinds: [entry.kind] }, new Set([entry.id])))[0];
+    if (!fact) continue;
+    const detail = aboutDetail(fact);
     picks.push({ id: entry.id, kind: entry.kind, category: memoryCategory(entry), ...(!isPrivate && { detail }), private: isPrivate,
       rank: (pinFor(entry) ? 4e15 : 0) + (used.get(entry.id) ?? 0) * 2 + (entry.addedAt ?? 0) / 1e6 });
   }
