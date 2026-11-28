@@ -20,7 +20,7 @@ import { assessBrowserCapture } from './browser-capture.js';
 import { aboutDetail, aboutFacts } from './about-line.js';
 import { browserCredential, browserFacts, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
 
-import { alwaysAddCandidate, alwaysAddLimit, browserPicks, chosenBrowser, suggestBrowser, revalidateSuggestion } from './browser-suggestions.js';
+import { alwaysAddCandidate, alwaysAddLimit, browserPicks, chosenBrowser, suggestBrowser, revalidateSuggestion, type PinScope } from './browser-suggestions.js';
 import { type LocalPicker, memorySlot, pickerAbstains, templateSlot } from './picker.js';
 import { isSlot, slotLabels } from './slots.js';
 import { highConfidence, learnChoices, type Observation } from './picker-learning.js';
@@ -1003,7 +1003,7 @@ export class WalletCore {
       const automaticEnabled = !input.confirmedOnly && !first && this.isAutomatic(store, agent, now);
       const { projection, privateEntries, scored, pinned, tasks } = input.entry
         ? await chosenBrowser(store, ask, now, input.entry, input.site)
-        : await suggestBrowser(store, ask, now, scores, first || automaticEnabled || input.confirmedOnly === true, entry => this.pinFor(entry, agent), input.site);
+        : await suggestBrowser(store, ask, now, scores, first || automaticEnabled || input.confirmedOnly === true, entry => this.pinScope(entry, agent), input.site);
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' } as const;
       const consent = this.consent(store, agent, ask, projection, now, undefined, !input.confirmedOnly);
       if (!consent) return { state: 'denied' } as const;
@@ -1021,9 +1021,11 @@ export class WalletCore {
         const slot = value && isSlot(value) ? value : 'unclassified';
         return { slot, score: scored.find(item => item.slot === slot)?.score ?? 0 };
       });
+      // Kind-scoped Always Add adds by itself only what this draft's task needs, so the receipt can name the task (P61).
+      const scoped = this.options.kindScopedBrowserAutomatic;
       const candidates = automaticEnabled ? projection.entries.flatMap((ref, index) =>
-        !privateEntries.has(ref.id) && (!this.options.kindScopedBrowserAutomatic ||
-          consent.grants.get(projection.releasedKinds[index]!)?.duration === 'automatic') &&
+        !privateEntries.has(ref.id) && (!scoped || consent.grants.get(projection.releasedKinds[index]!)?.duration === 'automatic' &&
+          (pinned.has(ref.id) || tasks.has(ref.id) || projection.releasedKinds[index] === workingRulesKind)) &&
           this.autoCandidate(store, agent, ref.id, observations[index]!, ask.language) ? [index] : []) : [];
       const autoSelection = subsetBrowserProjection(projection, candidates, ask.language, privateEntries);
       const automatic = candidates.length && this.hasAutomaticGrants(store, agent, ask, autoSelection, now) ? candidates : [];
@@ -1057,13 +1059,21 @@ export class WalletCore {
     return effectiveChoice(entry, agent) !== 'ask' && (entry.alwaysAdd || entry.sharing?.[agent.id] === 'always');
   }
 
+  // Always add to new chats joins every new chat; Always Add for this AI account only a draft whose task needs it.
+  private pinScope(entry: Entry, agent: Agent): PinScope {
+    if (!this.pinFor(entry, agent)) return false;
+    return entry.alwaysAdd || !this.options.kindScopedBrowserAutomatic ? true : 'task';
+  }
+
   private autoCandidate(store: Store, agent: Agent, id: string, { slot, score }: Observation, language: Ask['language']) {
     const entry = store.entries.get(id);
     if (entry?.workingRule?.pack) return false;
+    // A kind-scoped Always Add covers the memories and categories the person chose, never others learned in that kind.
     return !!entry && effectiveChoice(entry, agent) !== 'ask' && (this.pinFor(entry, agent) ||
       entry.kind === workingRulesKind && Boolean(entry.workingRule) ||
       effectiveChoice(entry, agent) === 'always' ||
-      language !== undefined && isSlot(slot) && highConfidence(store.pickerLearning, { slot, score }, language));
+      !this.options.kindScopedBrowserAutomatic && language !== undefined && isSlot(slot) &&
+        highConfidence(store.pickerLearning, { slot, score }, language));
   }
 
   alwaysAddEntries(authorize?: OwnerGuard) {

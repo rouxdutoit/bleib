@@ -236,3 +236,102 @@ export async function checkStableAutomatic(dist, output, waitFor) {
     await rm(path, { recursive: true, force: true });
   }
 }
+
+// Promise audit P61: Always Add adds a memory only where the request's task needs its category, only in the account
+// and workspace that chose it, with the task on the receipt.
+export async function checkAlwaysAddScope(dist, output, waitFor) {
+  const path = await mkdtemp(join(tmpdir(), 'bleib-always-scope-'));
+  let browser;
+  try {
+    await cp(dist, path, { recursive: true });
+    const manifestPath = join(path, 'manifest.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+    await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions] }));
+    browser = await brandedChrome();
+    await browser.context.route(/^https?:\/\//u, route => {
+      const url = new URL(route.request().url());
+      if (url.host !== 'chatgpt.com') return route.abort();
+      let identity = markers.chatgpt;
+      if (url.searchParams.has('otherAccount')) identity = identity.replaceAll('account-a1', 'account-b1');
+      if (url.searchParams.has('otherWorkspace')) identity = identity.replaceAll('workspace-a1', 'workspace-b1');
+      return route.fulfill({ contentType: 'text/html', body: fixture(new URL(fixturePaths.chatgpt.chat, url.origin)).replace('</main>', `${identity}</main>`) });
+    });
+    const id = await browser.install(path);
+    const base = `chrome-extension://${id}`;
+    const owner = await waitFor(() => browser.context.pages().find(page => page.url() === `${base}/owner.html`), 'Missing setup');
+    await setup(owner);
+    const command = async command => {
+      const reply = await owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }), command);
+      assert.equal(reply.state, 'owner_ok', command.action);
+      return reply.value;
+    };
+    await command({ action: 'new-memory', body: 'I am vegetarian.', kind: 'preferences', category: 'food', sensitive: false });
+    await owner.evaluate(async () => {
+      await chrome.storage.local.set({ providerTextConsentV1: true });
+      await chrome.runtime.sendMessage({ action: 'consent-status' });
+    });
+    let chat = await browser.context.newPage();
+    let editor, cdp;
+    const control = async (role, name) => {
+      const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+      return nodes.find(node => !node.ignored && node.role?.value === role && node.name?.value === name);
+    };
+    const click = async (role, name) => {
+      const element = await waitFor(() => control(role, name), `Missing ${name}`);
+      const { model: { border } } = await cdp.send('DOM.getBoxModel', { backendNodeId: element.backendDOMNodeId });
+      await chat.mouse.click((border[0] + border[4]) / 2, (border[1] + border[5]) / 2);
+    };
+    const receipts = async () => (await command({ action: 'receipts', offset: 0 })).items;
+    const draft = async (text, query = '') => {
+      await chat.close();
+      chat = await browser.context.newPage();
+      cdp = await browser.context.newCDPSession(chat);
+      await chat.goto('https://chatgpt.com/' + query);
+      editor = chat.getByRole('textbox', { name: 'Message' });
+      await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      await editor.pressSequentially(text);
+    };
+    const added = async text => {
+      await chat.waitForFunction(() => document.querySelector('[role="textbox"]').innerText.startsWith('About me: '));
+      const receipt = (await receipts())[0];
+      assert.equal(receipt.browser_share_mode, 'automatic', `${text}: not an automatic add`);
+      return receipt;
+    };
+    const asks = async (text, message) => {
+      await waitFor(() => control('heading', 'Add to your message?'), message);
+      assert.equal(await editor.innerText(), text, message);
+    };
+    // Founder decision 9: Always Add is offered after two confirmed one-time adds of the kind, here on cooking drafts.
+    const cooking = ['What should I cook tonight?', 'Find a dinner recipe for tonight', 'Plan dinner for this evening'];
+    for (const [index, text] of cooking.entries()) {
+      await draft(text);
+      await asks(text, 'A cooking draft does not offer the diet');
+      await click('button', index === 2 ? 'Always Add' : 'Add');
+      await waitFor(() => control('heading', 'Added'), 'Missing added confirmation');
+      await waitFor(async () => (await receipts())[0]?.insertion === 'unsent', 'The add is not confirmed');
+    }
+    // P61: a request whose task does not need the diet gets nothing, and no receipt is written for it.
+    const before = (await receipts()).length;
+    for (const text of ['Explain how photosynthesis works', 'Write a haiku about autumn', 'Make me a running plan for next month']) {
+      await draft(text);
+      await chat.waitForTimeout(2500);
+      assert.equal(await editor.innerText(), text, `P61: "${text}" got the diet added`);
+    }
+    assert.equal((await receipts()).length, before, 'P61: an unrelated draft wrote a receipt');
+    await chat.screenshot({ path: join(output, 'always-unrelated-nothing.png') });
+    // A second cooking draft adds by itself, and the receipt names the task rather than "New chat on ChatGPT".
+    await draft('What should I cook for lunch?');
+    const automatic = await added('second cooking draft');
+    assert.match(automatic.purpose, /^Meal planning/u, 'P61: the receipt does not name the task: ' + automatic.purpose);
+    await chat.screenshot({ path: join(output, 'always-cooking-automatic.png') });
+    // P61: another account or workspace of the same AI never inherits it.
+    for (const query of ['?otherAccount=1', '?otherWorkspace=1']) {
+      await draft('What should I cook on Thursday?', query);
+      await asks('What should I cook on Thursday?', `P61: ${query} got the diet without asking`);
+    }
+    console.log(JSON.stringify({ alwaysAddScope: 'P61 holds' }));
+  } finally {
+    await browser?.close();
+    await rm(path, { recursive: true, force: true });
+  }
+}

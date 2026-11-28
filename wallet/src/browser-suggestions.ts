@@ -33,7 +33,11 @@ export async function alwaysAddCandidate(store: Store, entry: Entry, now: number
   if (preview.content) return { entry, body };
 }
 
-export async function suggestBrowser(store: Store, ask: Ask, now: number, prediction?: SlotScore[] | SuggestionScores, usePins = false, pinFor = (entry: Entry): boolean | undefined => entry.alwaysAdd, site?: BrowserSite, rules = taskNeeds(ask.question ?? '', ask.language ?? 'en')) {
+// How a pinned memory joins a draft: `true` in every new chat (Always add to new chats), `'task'` only when the draft's
+// task needs its category (Always Add for one AI account, promise audit P61), so the receipt can name that task.
+export type PinScope = boolean | 'task' | undefined;
+
+export async function suggestBrowser(store: Store, ask: Ask, now: number, prediction?: SlotScore[] | SuggestionScores, usePins = false, pinFor = (entry: Entry): PinScope => entry.alwaysAdd, site?: BrowserSite, rules = taskNeeds(ask.question ?? '', ask.language ?? 'en')) {
   const question = ask.question ?? '';
   if (pickerAbstains(question) || noPersonalDetails.test(question) || sendPrivate.test(question) || taskAbstains(question)) {
     return { projection: draftProjection({ content: '', entries: [], releasedKinds: [], sensitiveKinds: [] }), privateEntries: new Set<string>(), scored: [], pinned: new Set<string>(), tasks: new Map<string, TaskPick>() };
@@ -43,12 +47,19 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
   const floor = model ? Math.min(...model.floors) : 0.44;
   const slots = new Set([...rules.map(({ slot }) => slot), ...(scores ?? []).filter(({ score }) => score >= floor).map(({ slot }) => slot)]);
   const pins: Candidate[] = [];
+  const pinTasks = new Map<string, TaskPick>();
   const available = new Map<Slot, Candidate | null>();
   for (const entry of store.entries.values()) {
     if (entry.ownerOnly || entry.supersededBy || !ask.kinds.includes(entry.kind) || !availableToProvider(entry, site)) continue;
-    if (usePins && pins.length < alwaysAddLimit && pinFor(entry)) {
+    const scope = usePins && pins.length < alwaysAddLimit ? pinFor(entry) : undefined;
+    const task = scope === 'task' ? rules.find(rule => rule.slot === entry.slot) : undefined;
+    if (scope === true || task) {
       const candidate = await alwaysAddCandidate(store, entry, now);
-      if (candidate) { pins.push(candidate); continue; }
+      if (candidate) {
+        pins.push(candidate);
+        if (task) pinTasks.set(entry.id, task);
+        continue;
+      }
     }
     if (!entry.slot || !isSlot(entry.slot) || !slots.has(entry.slot) || available.get(entry.slot) === null) continue;
     const body = (await activeMemory(store, entry, now))?.trim();
@@ -77,7 +88,7 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
   const matchedRules = rules.filter(({ slot }) => eligible.has(slot));
   const picks = new Set([...matchedRules, ...modelPicks].map(({ slot }) => slot));
   const candidates = [...pins, ...[...picks].map(slot => available.get(slot)!)];
-  const tasks = new Map(matchedRules.map(rule => [available.get(rule.slot)!.entry.id, rule]));
+  const tasks = new Map([...pinTasks, ...matchedRules.map(rule => [available.get(rule.slot)!.entry.id, rule] as const)]);
   const result = renderSuggestions(candidates, store, ask, pinned, tasks);
   const released = new Set(result.projection.entries.map(ref => ref.id));
   for (const id of tasks.keys()) if (!released.has(id)) tasks.delete(id);
