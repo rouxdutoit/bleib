@@ -416,8 +416,9 @@ async function suggestionsView({ owner, id, send }) {
   await waitFor(async () => (await send({ action: 'ask-preferences' })).value.exclusions.length === 1, 'the − undid the site');
   assert.equal(await owner.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Remove Food', 'focus moves to the next −');
   await button(owner, 'Remove Food').click();
-  // Loop 1 P2-13: with no exceptions there is no placeholder group, only the Tab group's footer.
-  await owner.locator('.grouped-list[data-tab-adds] .group-footer').getByText('bleib suggests on every AI and for every kind.', { exact: true }).waitFor();
+  // Loop 1 P2-13: with no exceptions there is no placeholder group; loop 2 P2-13: and no footer sentence without a control.
+  await waitFor(async () => !await owner.locator('.grouped-list[data-exceptions]').count(), 'the last − left the Exceptions group');
+  assert.equal(await owner.locator('[data-settings-pane="suggestions"] .group-footer').count(), 0, 'loop 2 P2-13: Suggestions shows a footer with no control');
   assert.equal(await owner.locator('[data-settings-pane="suggestions"] .group-heading').getByText('Exceptions', { exact: true }).count(), 0,
     'P2-13: an empty Exceptions group is still drawn');
   // Loop 1 P2-13: the pane holds only suggestions; the learning row has a title, and the browser keys live in General.
