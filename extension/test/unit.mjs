@@ -1355,7 +1355,8 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // What's New, skills); their YAML and zip readers stay in the worker. The bilingual everyday-fact corpus and the
     // short labels it gives every pill add about 11 KB (review P1-2, P2-3). The wallet's answer parser, which reads every
     // shape the AIs reply in, EN and DE, and the review’s unread lines and paste step add about 25 KB (loop 2 P0-1, P1-1).
-    for (const [file, maximum] of [['owner.js', 492 * 1024], ['background.js', 900 * 1024]]) {
+    // The lock card's mark and recovery view, Activity's receipt rows and the switches add about 3 KB (loop 2 P1-3, P1-6, P2-8).
+    for (const [file, maximum] of [['owner.js', 500 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }
