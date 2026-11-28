@@ -12,7 +12,7 @@ import { field, inlineProgress, input, searchField } from './ui/forms';
 import { brandLockup } from './ui/brand';
 import { detailHeading, notification, panel as card, rowContent, status, textPair } from './ui/layout';
 import { markIcon } from './ui/owner-symbols';
-import { showTip } from './ui/tips';
+import { showTip, visibleTip } from './ui/tips';
 import { tipContents, tipRules } from './tip-catalog';
 import { duration } from './ui/position';
 import { copy, language, statusPlace, statusText } from './copy';
@@ -261,12 +261,14 @@ async function popup(initialized: boolean, unlocked: boolean) {
   // One tip at a time: Protect your bleib when it is due, else choosing the AIs, else Connect an app for someone who
   // codes with AIs.
   if (!site && module.isConnected) {
-    await showTip(tipRules, 'popup', tipContents(language, {
+    const shown = await showTip(tipRules, 'popup', tipContents(language, {
       protect: async () => { await send({ action: 'owner-backup' }); },
       'popup-chat-access': () => access?.open(),
       'connect-app': async () => { await send({ action: 'access' }); },
     }, { passphrase: protection?.value === 'passphrase' }), { mount: node => main.append(node) },
     { protect: protection?.state === 'tip', 'popup-chat-access': noAI });
+    // The offer counts as made only once its tip is on screen, as in the window (loop 2 P1-4).
+    if (shown && visibleTip() === 'protect') await send({ action: 'protection-shown' });
   }
   const result = await send({ action: 'review-status' });
   if (!module.isConnected) return;

@@ -723,7 +723,7 @@ async function a8({ context, base, call }) {
 // Loop 2 P1-4 (founder item 19): Protect your bleib is offered where it is taught. With three memories the library
 // shows its Protect tip by day 2 at the latest, exactly once, and the offer is recorded only when the tip was on
 // screen: asking whether it is due never uses it up while another tip holds the band.
-async function p4({ owner }) {
+async function p4({ owner, context, base }) {
   const read = () => owner.evaluate(async () => {
     const { bleibTipsV1: tips, vaultRecovery: recovery } = await chrome.storage.local.get(['bleibTipsV1', 'vaultRecovery']);
     return { protect: tips?.displays?.protect ?? 0, offered: Boolean(recovery?.protectionContextShown),
@@ -737,6 +737,7 @@ async function p4({ owner }) {
     return read();
   };
   // Chat access not given yet, as on the review's day 1: its tip outranks the rest and holds the band.
+  const consent = await owner.evaluate(async () => (await chrome.storage.local.get('providerTextConsentV1')).providerTextConsentV1);
   await owner.evaluate(async () => {
     await chrome.storage.local.remove('providerTextConsentV1');
     await chrome.runtime.sendMessage({ action: 'consent-status' });
@@ -757,7 +758,35 @@ async function p4({ owner }) {
   const day3 = await visit();
   assert.equal(day3.protect, 1, 'P1-4: Protect showed again after it was offered');
   assert.notEqual(day3.showing, 'protect', 'P1-4: Protect is still in the library after its offer');
-  results.push(`Loop 2 P1-4 Protect your bleib shows once by day 2 (day 1: ${day1.showing}), recorded only when on screen`);
+  // The popup too: the offer is due again, but the popup can't show its tip (here its tip was closed, as when the popup
+  // shuts before the tip mounts). Asking must not use the offer up; only a Protect tip on the popup's screen does.
+  await owner.evaluate(async given => {
+    const { vaultRecovery: recovery } = await chrome.storage.local.get('vaultRecovery');
+    for (const key of ['protectionNotice', 'protectionContextShown', 'protectionPopup']) delete recovery[key];
+    // Chat access back, so the popup shows its commands rather than the consent screen.
+    const { bleibTipsV1: tips } = await chrome.storage.local.get('bleibTipsV1');
+    tips.closed = [...new Set([...tips.closed, 'protect'])];
+    await chrome.storage.local.set({ vaultRecovery: recovery, providerTextConsentV1: given,
+      bleibTipsV1: { ...tips, generation: (tips.generation ?? 0) + 1 } });
+    await chrome.runtime.sendMessage({ action: 'consent-status' });
+  }, consent);
+  const popup = await context.newPage();
+  await popup.goto(base + '/popup.html');
+  // The popup has asked and settled its tip once its weekly line is written, the last thing it does.
+  await waitFor(async () => (await popup.locator('.popup-status').textContent())?.trim(), 'the popup never settled');
+  await delay(500);
+  const popupState = await popup.evaluate(async () => {
+    const tip = document.querySelector('[data-tip]')?.dataset.tip ?? 'none';
+    const { vaultRecovery: recovery } = await chrome.storage.local.get('vaultRecovery');
+    const asked = await chrome.runtime.sendMessage({ action: 'needs-protection' });
+    return { tip, recorded: Boolean(recovery?.protectionNotice), due: asked?.state === 'tip' };
+  });
+  await popup.close();
+  assert.ok(popupState.due || popupState.recorded, 'P1-4: the popup check needs the Protect offer due');
+  assert.equal(popupState.tip, 'none', `P1-4: the popup showed ${popupState.tip} although its Protect tip was closed`);
+  assert.equal(popupState.recorded, popupState.tip === 'protect',
+    `P1-4: the popup ${popupState.recorded ? 'used up' : 'kept'} the offer while showing ${popupState.tip}`);
+  results.push(`Loop 2 P1-4 Protect your bleib shows once by day 2 (day 1: ${day1.showing}), recorded only when on screen, in the popup too (${popupState.tip})`);
 }
 
 const checks = {

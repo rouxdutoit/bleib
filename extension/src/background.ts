@@ -630,10 +630,13 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   const ownerTab = owned && url.pathname === '/owner.html' && sender.tab?.id !== undefined;
   // The window asks whether Protect is due without using it up, and says when its tip actually showed.
   if (message.action === 'needs-protection' && (ownerTab || panel && !options)) {
-    const value = await vault.protectionNotice(ownerTab ? 'owner' : 'popup', !ownerTab);
+    const value = await vault.protectionNotice(ownerTab ? 'owner' : 'popup', false);
     return value ? { state: 'tip', value } : reply('quiet');
   }
-  if (message.action === 'protection-shown' && ownerTab) return await vault.protectionNotice('owner') ? reply('updated') : reply('quiet');
+  // The window and the popup each use up the offer only once its tip is on screen (loop 2 P1-4).
+  if (message.action === 'protection-shown' && (ownerTab || panel && !options)) {
+    return await vault.protectionNotice(ownerTab ? 'owner' : 'popup') ? reply('updated') : reply('quiet');
+  }
   if (typeof message.action === 'string' && message.action.startsWith('tour-')) {
     if (!['tour-exports', 'tour-export-dismiss', 'tour-clear', 'tour-open-export'].includes(message.action) &&
         !await vault.ready()) return reply('owner_locked');
