@@ -249,8 +249,11 @@ function unreadRow(view: OwnerView, line: string, rows: { check: HTMLInputElemen
     show(message && extra.hidden ? '' : message);
     changed();
   });
+  // The checkbox's label is its hit target, as the found rows' are; its name says which line it adds.
+  const tick = element('label', '', 'checkbox');
+  tick.append(check);
   const keep = element('div', '', 'cell-copy import-unread-copy');
-  keep.append(check, text);
+  keep.append(tick, text);
   item.append(rowContent(element('div', '', 'import-review-row'), null, keep), extra);
   rows.push({ check, text });
   return item;

@@ -63,22 +63,13 @@ export async function checkPasteStep(page, { locale, provider, capture, site }) 
   await capture(page, locale, 'ap-paste-' + site);
 }
 
-// Playwright tells every page it has focus; switching that off lets the owner tab really lose focus to the AI tab and
-// get it back, as the person does when they come back from the AI.
+// Coming back from the AI tab. Headless Chrome keeps every tab focused (and with Playwright's focus emulation off it
+// does not reliably move focus between tabs), so after switching tabs the window gets the focus event Chrome sends
+// when the person comes back to it.
 export async function returnFrom(ai, page) {
-  const sessions = await Promise.all([page, ai].map(tab => tab.context().newCDPSession(tab)));
-  try {
-    await Promise.all(sessions.map(session => session.send('Emulation.setFocusEmulationEnabled', { enabled: false })));
-    await ai.bringToFront();
-    await page.waitForFunction(() => !document.hasFocus());
-    await page.bringToFront();
-    await page.waitForFunction(() => document.hasFocus());
-  } finally {
-    await Promise.all(sessions.map(async session => {
-      await session.send('Emulation.setFocusEmulationEnabled', { enabled: true });
-      await session.detach();
-    }));
-  }
+  await ai.bringToFront();
+  await page.bringToFront();
+  await page.evaluate(() => { dispatchEvent(new FocusEvent('focus')); });
 }
 
 // Coming back from the AI puts focus back in the box.
@@ -171,6 +162,7 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site,
   assert.ok(describedBy.includes(await error.locator('p').getAttribute('id')), 'the error describes the paste box');
   assert.equal(await error.locator('svg[data-symbol=warning]').count(), 1, 'the warning glyph leads the error');
   assert.equal(await sheet.getByText(/Copy the whole answer|Kopiere die ganze Antwort/u).count(), 0);
+  await capture(page, locale, 'ap-paste-error-' + site);
   await page.evaluate(() => {
     const write = navigator.clipboard.writeText.bind(navigator.clipboard);
     navigator.clipboard.writeText = async text => { window.bleibCopiedPrompt = text; return write(text); };
@@ -190,7 +182,6 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site,
   assert.ok(near(geometry.gap, 8), `the error sits 8 px under the field: ${geometry.gap}`);
   assert.ok(near(geometry.glyph, geometry.row) && near(geometry.action, geometry.row), `glyph and Copy Prompt centre on the error row: ${JSON.stringify(geometry)}`);
   assert.ok(near(geometry.leading, 0) && near(geometry.trailing, 0), `the error spans the field: ${JSON.stringify(geometry)}`);
-  await capture(page, locale, 'ap-paste-error-' + site);
 }
 
 // Item 17: the unread rows line up with the found rows, the checkbox centres on its line and Show Lines on its sentence.
@@ -202,7 +193,7 @@ async function measureReview(sheet, locale) {
     const notice = dialog.querySelector('.import-unread-notice');
     const scroller = dialog.querySelector('.import-review-scroll');
     return {
-      foundCheck: box(found.querySelector('input')), foundRow: box(found),
+      foundCheck: box(found.querySelector('input')), foundText: box(found.querySelector('.checkbox span')), foundRow: box(found),
       unread: unread.map(row => ({ row: box(row), check: box(row.querySelector('input')), text: box(row.querySelector('textarea')) })),
       sentence: box(notice.querySelector('p')), toggle: box(notice.querySelector('button')), sideways: scroller.scrollWidth - scroller.clientWidth,
     };
@@ -212,6 +203,8 @@ async function measureReview(sheet, locale) {
   if (!near(centre(metrics.sentence), centre(metrics.toggle))) issues.push('Show Lines is off its sentence’s centre');
   for (const [index, row] of metrics.unread.entries()) {
     if (!near(row.check.left, metrics.foundCheck.left)) issues.push(`unread row ${index} checkbox x ${row.check.left} ≠ ${metrics.foundCheck.left}`);
+    if (!near(row.text.left, metrics.foundText.left)) issues.push(`unread row ${index} text x ${row.text.left} ≠ ${metrics.foundText.left}`);
+    if (!near(row.text.right, metrics.foundRow.right - 16)) issues.push(`unread row ${index} text ends at ${row.text.right}, not the row inset`);
     if (!near(row.row.height, metrics.foundRow.height)) issues.push(`unread row ${index} is ${row.row.height} px, found rows ${metrics.foundRow.height} px`);
     if (!near(centre(row.check), centre(row.text))) issues.push(`unread row ${index} checkbox off its line`);
     if (!near(row.row.top + row.row.height / 2, centre(row.text))) issues.push(`unread row ${index} line off the row centre`);
