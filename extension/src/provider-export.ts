@@ -91,10 +91,9 @@ function* chatJson(site: Site, record: RecordValue) {
 }
 
 function* htmlDetails(site: Site, source: string, memory: boolean) {
-  // Template contents are inert. The export never enters the live document.
-  const template = document.createElement('template');
-  template.innerHTML = source;
-  const root = template.content;
+  // A parsed document has no browsing context, so the export's scripts never run and its images never load.
+  // It never enters the live document.
+  const root = new DOMParser().parseFromString(source, 'text/html');
   for (const node of root.querySelectorAll('script, style, template, iframe, object, embed')) node.remove();
   if (memory) {
     for (const node of root.querySelectorAll('[data-memory], .saved-memory, .saved-info')) {

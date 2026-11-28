@@ -17,9 +17,10 @@
     for (let index = 0; index < 25 && !heading(); index++) await new Promise(resolve => setTimeout(resolve, 100));
     check(['Choose a passphrase', 'Create your bleib'].includes(heading()), 'First-run offers an available unlock method');
     await scan();
-    check(!(await chrome.scripting.getRegisteredContentScripts()).length, 'Chat scripts need prior consent');
-    const origins = (await browser.permissions.getAll()).origins;
-    check(!origins.includes('https://bleib.dev/*'), 'Passkey site access requires a separate grant');
+    // bleib.dev is granted at install for passkeys, and its installation marker is the only script before consent.
+    const scripts = await chrome.scripting.getRegisteredContentScripts();
+    check(scripts.every(script => script.id === 'bleib-installation-marker'), 'Chat scripts need prior consent');
+    check((await browser.permissions.getAll()).origins.includes('https://bleib.dev/*'), 'Passkey site access is granted at install');
     const before = await send({ action: 'vault-status' });
     check(before.value?.phase === 'new', 'Initial status: ' + JSON.stringify(before));
     check(before.value.storagePersistence === 'persistent', 'Persistent extension storage');

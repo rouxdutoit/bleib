@@ -1597,7 +1597,8 @@ async function firefoxFixtures() {
     const landing = 'https://bleib.dev/fin-fixture';
     await site.route(landing, route => route.fulfill({ contentType: 'text/html', body: '<title>Installation fixture</title>' }));
     await site.goto(landing);
-    assert.equal(await site.locator('html').getAttribute('data-bleib-installed'), null, 'Firefox has no bleib.dev grant at install');
+    // bleib.dev is a required host, so the installation marker runs from first install.
+    await site.waitForFunction(() => document.documentElement.dataset.bleibInstalled === 'true');
     await site.close();
     const captured = await pageAt(url(fixturePaths.chatgpt.chat));
     assert.equal(await captured.locator('html').getAttribute('data-bleib-installed'), null);
