@@ -65,7 +65,7 @@ function recoveryControl(view: OwnerView, label: string, vault?: VaultStatus) {
       const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
       const output = alert();
       const action = doneAction(view, copy.kit, copy.kitSaved, async () => {
-        const result = await proof.run({ action: 'vault-recovery-kit' });
+        const result = await proof.run({ action: 'vault-recovery-kit', language: view.language });
         return result.state === 'owner_ok' ? saveKit(result.value as { kit: string; ticket: string }) : result;
       }, output, () => { shell.addEventListener('close', () => void view.reload(), { once: true }); });
       return { body: [...proof.controls, output], primary: action };

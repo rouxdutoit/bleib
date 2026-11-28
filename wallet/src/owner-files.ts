@@ -1,6 +1,7 @@
 import { constants } from 'node:fs';
 import { mkdir, open, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { recoveryKeyLine } from './age.js';
 import { backupLimit } from './backup.js';
 import { UserError } from './domain.js';
 import { hasWallet, missing, publish, requirePrivateHome, Store } from './store.js';
@@ -42,7 +43,7 @@ async function readLocalFile(path: string, limit: number) {
 export async function restoreBackupFile(home: string, backup: string, kit: string, passphrase: string) {
   if (await hasWallet(home)) throw new UserError('Restore your backup in a new bleib.');
   const kitText = (await readLocalFile(kit, 8192)).toString('utf8');
-  const identity = /^Recovery key: (AGE-SECRET-KEY-1[A-Z0-9]{58})\r?$/m.exec(kitText)?.[1];
+  const identity = recoveryKeyLine.exec(kitText)?.[1];
   if (!identity) throw new UserError('Choose your bleib recovery kit.');
   const ciphertext = await readLocalFile(backup, backupLimit);
   await mkdir(home, { mode: 0o700, recursive: true });

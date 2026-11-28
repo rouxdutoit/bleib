@@ -58,7 +58,7 @@ export function protectWallet(view: OwnerView, initial: VaultStatus) {
       const done = kitSaved ? view.copy.backupDone : copy.kitSaved;
       const action = doneAction(view, label, done, async () => {
         if (kitSaved) return downloadFile('backup', view.language, ticket ? message => ownerMessage({ ...message, protectTicket: ticket }) : proof.run);
-        const result = await proof.run({ action: 'vault-recovery-kit', protect: true });
+        const result = await proof.run({ action: 'vault-recovery-kit', protect: true, language: view.language });
         if (result.state !== 'owner_ok') return result;
         protectTicket = (result.value as { protectTicket?: string }).protectTicket;
         return saveKit(result.value as { kit: string; ticket: string });

@@ -251,7 +251,7 @@ export class VaultOwner {
       case 'vault-backup-confirm': return this.confirmDownload(message, caller, false);
       case 'vault-recovery-kit': {
         const root = await this.unlockedRoot();
-        const kit = await this.vault.recoveryKit(await this.verifyOwner(root, message, caller, true));
+        const kit = await this.vault.recoveryKit(await this.verifyOwner(root, message, caller, true), message.language === 'de' ? 'de' : 'en');
         return ok({ kit, ticket: await this.downloadTicket(recoveryDownloadKey, caller),
           ...(message.protect === true && { protectTicket: await this.protectTicket(caller) }) });
       }

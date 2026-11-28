@@ -1,4 +1,4 @@
-import { identityToRecipient, recoveryText } from '../../wallet/src/age';
+import { identityToRecipient, recoveryKeyLine, recoveryText } from '../../wallet/src/age';
 import { closeModels } from './model-client';
 import { canonical, UserError } from '../../wallet/src/domain';
 import { LocalPicker } from '../../wallet/src/picker';
@@ -23,8 +23,7 @@ const throttleKey = 'vaultProofThrottle';
 const markersKey = 'vaultRecovery';
 // bleib locks after the chosen idle time (ten minutes unless the person chose otherwise), when the device locks, and
 // when the browser quits; "Never" alone survives a restart (lock-store.ts).
-const kitKey = /^Recovery key: (AGE-SECRET-KEY-1[A-Z0-9]{58})\r?$/mu;
-export const recoveryIdentity = (kit: unknown) => typeof kit === 'string' && kit.length <= 8192 ? kitKey.exec(kit)?.[1] : undefined;
+export const recoveryIdentity = (kit: unknown) => typeof kit === 'string' && kit.length <= 8192 ? recoveryKeyLine.exec(kit)?.[1] : undefined;
 
 // The persisted ready flag records a verified recovery kit in older installs.
 type Recovery = { id: string; ready: boolean; backupAt?: number; consentScope?: string;
@@ -309,9 +308,9 @@ export class BrowserVault {
     return !root.wrappers.passkey && root.wrappers.passphrase ? 'passphrase' : 'unlock';
   }
 
-  async recoveryKit(identity: string) {
+  async recoveryKit(identity: string, language: 'en' | 'de') {
     if (!await this.ready()) throw new UserError('owner_locked');
-    return recoveryText(identity);
+    return recoveryText(identity, '', language);
   }
 
   backupGeneration() {
