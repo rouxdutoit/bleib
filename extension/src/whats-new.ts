@@ -68,6 +68,22 @@ export const whatsNew: readonly WhatsNewEntry[] = [
     en: 'New: The before-you-send check also spots card numbers and AWS keys.',
     de: 'Neu: Die Prüfung vor dem Senden erkennt auch Kartennummern und AWS-Schlüssel.',
   } },
+  { id: 'import-reveal', version: '0.9.7', kind: 'new', text: {
+    en: 'New: After an import, bleib shows what the AI kept about you, and one click switches its memory off.',
+    de: 'Neu: Nach einem Import zeigt bleib, was die KI über dich gespeichert hat, und ein Klick schaltet ihr Gedächtnis aus.',
+  } },
+  { id: 'private-offered', version: '0.9.7', kind: 'default-changed', settings: 'settings/defaults', text: {
+    en: 'Changed: What you keep with Save to bleib? is offered when a chat needs it. bleib asks before it adds anything private.',
+    de: 'Geändert: Was du mit „In bleib speichern?“ behältst, wird angeboten, wenn ein Chat es braucht. Bevor bleib etwas Privates hinzufügt, fragt es dich.',
+  } },
+  { id: 'more-everyday', version: '0.9.7', kind: 'default-changed', settings: 'settings/defaults', text: {
+    en: 'Changed: More everyday memories save by themselves, such as how you pack, how answers should sound, foods you like and places you travel to.',
+    de: 'Geändert: Mehr alltägliche Erinnerungen werden von selbst gespeichert, etwa wie du packst, wie Antworten klingen sollen, was du gern isst und wohin du reist.',
+  } },
+  { id: 'import-reads-answer', version: '0.9.7', kind: 'new', text: {
+    en: 'New: When you come back from the AI during an import, bleib reads the answer you copied for you.',
+    de: 'Neu: Kommst du während eines Imports von der KI zurück, liest bleib die kopierte Antwort für dich ein.',
+  } },
 ];
 
 export const whatsNewKey = 'whatsNewV1';
