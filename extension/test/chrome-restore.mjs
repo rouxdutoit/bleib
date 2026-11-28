@@ -338,7 +338,7 @@ export async function checkRestoreRoundTrip(dist) {
         // The run must hold each shape for the round trip to mean anything.
         assert.ok(before.entries.some(entry => entry.captureAgentId === 'owner'), 'a memory told to bleib');
         assert.ok(before.entries.some(entry => entry.automaticCapture && entry.captureAgentId !== 'owner'), 'a quiet save from a chat');
-        assert.ok(before.entries.some(entry => entry.ownerOnly) && before.entries.some(entry => entry.sensitive), 'private memories');
+        assert.ok(before.entries.some(entry => entry.sensitive && entry.captureAgentId === 'owner'), 'a Private memory told to bleib');
         assert.ok(before.entries.some(entry => entry.providerScope), 'a memory kept for one AI');
         assert.ok(before.entries.some(entry => entry.workingRule?.pack) && before.entries.some(entry => entry.workingRule?.disabled), 'working rules');
         assert.ok(before.receipts.some(receipt => receipt.insertion === 'sent'), 'a sent receipt');

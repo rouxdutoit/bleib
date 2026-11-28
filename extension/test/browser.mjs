@@ -546,7 +546,8 @@ async function saveCards(t, locale, color) {
   await page.getByRole('button', { name: t.save, exact: true }).press('Enter');
   await page.locator('.chat-saved .pill-remove').waitFor();
   const stored = (await daemon.wallet.entries()).find(entry => entry.title === note);
-  assert.ok(stored?.ownerOnly && stored.sensitive);
+  // Private and offered asking first, never kept from the AIs altogether (promise audit 2 N03).
+  assert.ok(stored?.sensitive && !stored.ownerOnly);
   // It stays Private by its flag and gets a real category, never Private as a category (review P1-2).
   assert.equal(stored.kind, color === 'light' ? 'health' : 'preferences');
   assert.equal((await daemon.wallet.proposals()).length, queued);
