@@ -36,7 +36,7 @@ function names(sites: readonly Site[] | undefined, language: 'en' | 'de') {
 
 function title(row: SetupRow, t: T) {
   switch (row.id) {
-    case 'ai-access': return t('An AI allowed', 'Eine KI erlaubt');
+    case 'ai-access': return t('AI access', 'KI-Zugriff');
     case 'page-recognised': return t('Chat pages recognised', 'Chatseiten erkannt');
     case 'recovery-kit': return t('Recovery kit saved', 'Wiederherstellungspaket gesichert');
     case 'backup-recent': return t('Backed up this week', 'Diese Woche gesichert');
@@ -118,8 +118,10 @@ export async function setupCheckPane(view: OwnerView, vault: VaultStatus | undef
     const list = listRows();
     for (const row of members) {
       const ok = row.state === 'ok';
+      // The lock row names a setting, so even when it passes it opens Lock Automatically (rule 9).
+      const change = row.id === 'lock-timer' ? button(t('Change…', 'Ändern …'), () => open('unlockMethods')) : undefined;
       const item = checkRow(ok, ok ? states.ok : states.warn, title(row, t), detail(row, view, vault, t),
-        ok ? undefined : fixControl(row, view, vault, open, t));
+        ok ? change : fixControl(row, view, vault, open, t));
       item.dataset.checkId = row.id;
       list.append(item);
     }

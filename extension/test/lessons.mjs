@@ -230,8 +230,9 @@ test('L7: the setup check gives one ok or warn row per item, each with the actio
     ['ai:claude', 'resume-ai', undefined], ['page-recognised', 'report-page', ['chatgpt']],
     ['recovery-kit', 'save-recovery-kit', undefined], ['backup-recent', 'back-up-now', undefined], ['lock-timer', 'lock-settings', undefined],
   ]);
-  assert.deepEqual(setupRows({ ...healthy, access: { chatgpt: 'consent_required', claude: 'consent_required', gemini: 'consent_required' } })
-    .slice(0, 1), [{ id: 'ai-access', state: 'warn', fix: 'allow-ai' }], 'no AI chosen yet is one row, not three');
+  const unchosen = setupRows({ ...healthy, access: { chatgpt: 'consent_required', claude: 'consent_required', gemini: 'consent_required' } });
+  assert.deepEqual(unchosen.slice(0, 1), [{ id: 'ai-access', state: 'warn', fix: 'allow-ai' }], 'no AI chosen yet is one row, not three');
+  assert.equal(unchosen.some(row => row.id === 'page-recognised'), false, 'pages are checked only once an AI is allowed');
   assert.equal(setupRows({ ...healthy, backupAt: undefined }).find(row => row.id === 'backup-recent').state, 'warn');
   assert.deepEqual(setupRows({ ...healthy, folder: { issue: 'permission' } }).find(row => row.id === 'backup-recent'),
     { id: 'backup-recent', state: 'warn', fix: 'fix-backup-folder' });

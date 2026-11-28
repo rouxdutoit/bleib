@@ -36,9 +36,10 @@ export function setupRows(input: SetupInput): SetupRow[] {
     : [{ id: 'ai-access', state: 'warn', fix: 'allow-ai' }];
   const changed = chosen.filter(site => input.recognition[site]?.recognised === false);
   const backupFresh = input.backupAt !== undefined && input.now - input.backupAt < backupFreshFor;
+  // A check that depends on another shows once its parent passes: pages are recognised only in an AI you allowed.
   return [
     ...ais,
-    { id: 'page-recognised', state: changed.length ? 'warn' : 'ok', fix: 'report-page', ...(changed.length && { sites: changed }) },
+    ...chosen.length ? [{ id: 'page-recognised', state: changed.length ? 'warn' : 'ok', fix: 'report-page', ...(changed.length && { sites: changed }) } as const] : [],
     { id: 'recovery-kit', state: input.kitSaved ? 'ok' : 'warn', fix: 'save-recovery-kit' },
     input.folder?.issue ? { id: 'backup-recent', state: 'warn', fix: 'fix-backup-folder' }
       : { id: 'backup-recent', state: backupFresh ? 'ok' : 'warn', fix: 'back-up-now' },
