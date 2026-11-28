@@ -277,12 +277,37 @@ async function b4({ context, owner }) {
   results.push('B P0-4 a typed job and city stay everyday, and a cover letter adds the job in one tap');
 }
 
+// C P0-1: a tell in the bleib window sits above every toolbar, shows its own headline and leaves on its own.
+async function c1({ owner }) {
+  await owner.reload();
+  await rows(owner).first().waitFor();
+  await rows(owner).filter({ hasText: 'I am vegetarian.' }).click();
+  await owner.locator('.memory-detail-toolbar').getByRole('button', { name: 'Edit', exact: true }).click();
+  await owner.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await owner.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  const tell = owner.locator('.status-banner .bleib-card');
+  await tell.getByText('Gone from your bleib.', { exact: true }).waitFor();
+  const covered = await tell.evaluate(card => [card.querySelector('h2'), ...card.querySelectorAll('button')].filter(node => {
+    const box = node.getBoundingClientRect();
+    const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return !node.contains(top) && !top?.contains(node);
+  }).map(node => node.textContent || node.getAttribute('aria-label')));
+  assert.deepEqual(covered, [], 'C P0-1: the tell is covered by the window’s toolbars');
+  const overlapsToolbar = await tell.evaluate(card => [...document.querySelectorAll('.owner-toolbar, .memory-detail-toolbar, .memory-column-toolbar')]
+    .some(bar => { const a = card.getBoundingClientRect(); const b = bar.getBoundingClientRect(); return a.top < b.bottom && a.bottom > b.top && a.left < b.right && a.right > b.left; }));
+  assert.equal(overlapsToolbar, false, 'C P0-1: the tell sits across a toolbar');
+  await owner.mouse.move(5, 700);
+  await tell.waitFor({ state: 'detached', timeout: 9000 }).catch(() => { throw new Error('C P0-1: the tell never leaves'); });
+  results.push('C P0-1 the window’s tell sits under the toolbars, unobstructed, and leaves on its own');
+}
+
 const checks = {
   a1: { setup: () => ({}), run: a1 },
   a2: { setup: () => ({ skip: false }), run: a2 },
   b1: { setup: () => ({}), run: b1 },
   b3: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel', true], ['I am vegetarian.', 'preferences', 'food']] }), run: b3 },
   b4: { setup: () => ({ memories: [['I work as a product designer.'], ['I live in Berlin.'], ['I have asthma.']] }), run: b4 },
+  c1: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: c1 },
   b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: b2 },
 };
 

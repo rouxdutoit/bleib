@@ -59,13 +59,13 @@ export function removeMemory(view: OwnerView, entry: Entry, update: Updated) {
       await update();
       const { token } = reply.value as { token: string };
       const memory = symbolPill(entry.title, kindSymbol(memoryCategory(entry)));
-      const undo = pillRemove(memory, copy.undo + ': ' + entry.title, async () => {
+      pillRemove(memory, copy.undo + ': ' + entry.title, async () => {
         if (!view.report(await ownerCall({ action: 'undo-delete', token }))) return;
         await update(entry.id);
         view.banner(copy.restored);
       });
+      // The undo stays one Command-Z away; moving focus into the tell would hold it on screen (journey C P0-1).
       view.banner(copy.gone, cardPills(memory));
-      undo.focus();
     });
     erase.classList.add('destructive');
     const cancel = button(copy.cancel, () => dialog.close());

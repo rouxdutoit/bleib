@@ -34,6 +34,7 @@ import { importAnswer, importPicker } from './owner-import-tour';
 import { desktop, endSession, ownClient, ownerCall, ownerMessage } from './owner-transport';
 import { ruleUpdatesKey } from './working-rule-ask';
 import { chatTells } from './ui/chat-tells';
+import { duration } from './ui/position';
 import { showWhatsNew } from './owner-whats-new';
 import { commandKey, isPageLockKey, lockTooltip, pageLockKey, type KeyEquivalent } from './lock-keys';
 
@@ -225,10 +226,20 @@ function setupView(stage: HTMLElement, version: number): OwnerView {
 const live = announcer();
 document.body.append(live.node);
 
+// A tell leaves on its own after the notification time, as a macOS banner does, unless the pointer or focus is on it
+// (journey C P0-1).
+let bannerTimer: ReturnType<typeof setTimeout> | undefined;
 function showBanner(message: string, extra?: HTMLElement) {
   const card = notification(message, ...(extra ? [extra] : []));
   flash.replaceChildren(card);
   live.say(cardSentence(card));
+  clearTimeout(bannerTimer);
+  const leave = () => {
+    if (!card.isConnected) return;
+    if (card.matches(':hover') || card.contains(document.activeElement)) bannerTimer = setTimeout(leave, 1000);
+    else card.remove();
+  };
+  bannerTimer = setTimeout(leave, duration(card, '--notification-time'));
 }
 
 async function hideMemories(reply?: Reply) {

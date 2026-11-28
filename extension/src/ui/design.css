@@ -1994,11 +1994,14 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .owner #app.owner-window > .workspace:focus { outline: none; }
 .owner-window > .workspace { background: var(--card); }
 .owner-window .status-banner {
-  /* Tells come in at the top centre, like the chat tells (decision 10). */
-  position: fixed; z-index: var(--z-toolbar);
-  inset: var(--chat-tell-inset) 0 auto; inline-size: max-content; max-inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-4)));
+  /* Tells come in at the top centre, like the chat tells (decision 10), under the toolbar band and above every sticky
+     toolbar, so they never hide their own headline or cover a toolbar's controls (journey C P0-1). */
+  position: fixed; z-index: calc(var(--z-toolbar) + 2);
+  inset: calc(var(--toolbar-height) + var(--space-2)) 0 auto; inline-size: max-content; max-inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-4)));
   margin: 0 auto; padding: 0;
 }
+/* The window's own tells (What's New, rules updated) sit under the toolbar band too. */
+body.owner:has(> .owner-window) > .surface.chat-tells { inset-block-start: calc(var(--toolbar-height) + var(--space-2)); }
 .owner-window > .owner-nav { background: var(--owner-sidebar); }
 .owner-toolbar {
   display: flex; align-items: center; min-block-size: var(--toolbar-height); gap: var(--action-gap);
