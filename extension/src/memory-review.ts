@@ -1,4 +1,5 @@
 import type { MemoryCategory, SharingChoice, TidySuggestion } from '../../wallet/src/memory-assistance';
+import { cleanFact } from '../../wallet/src/local-memory';
 import { formatDate, words } from './memory-library-copy';
 import { ownerCall } from './owner-transport';
 import { actions, button, element } from './ui/elements';
@@ -19,7 +20,7 @@ export async function sharingDefaults(view: OwnerView) {
 // The sidebar's counts follow any change made outside Your bleib, such as a merge here.
 const memoriesChanged = () => document.dispatchEvent(new Event('bleib-memories-changed'));
 
-const identicalCopies = (item: Tidy) => item.type === 'duplicate' && item.safe && new Set(item.entries.map(row => row.body.trim())).size === 1;
+const identicalCopies = (item: Tidy) => item.type === 'duplicate' && item.safe && new Set(item.entries.map(row => cleanFact(row.body))).size === 1;
 
 // Identical copies need no decision, as Photos merges exact duplicates: bleib merges them by itself and says so once.
 // The tell's × undoes the merge and keeps both copies, so bleib never merges them again.

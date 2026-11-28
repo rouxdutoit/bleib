@@ -60,6 +60,14 @@ it('finds exact duplicates, bounded contradictions and stale memories without su
   expect(tidySuggestions([row('1', 'I do not eat fish'), row('2', 'I am vegetarian')], new Set(), now)).toEqual([]);
 });
 
+it('treats copies that differ only in case or closing punctuation as identical (review P2-15)', () => {
+  const [group, ...rest] = tidySuggestions([row('1', 'I like dark chocolate'), row('2', 'I like dark chocolate.'),
+    row('3', 'i like dark chocolate!! '), row('4', 'I like dark chocolate…')], new Set(), now);
+  expect(rest).toEqual([]);
+  expect(group).toMatchObject({ type: 'duplicate', safe: true });
+  expect(group!.entries).toHaveLength(4);
+});
+
 it('learns after three distinct choices for the same direction and resets on change', () => {
   const first = observeChoice(undefined, 'ask', 'one');
   expect(learnedChoice(observeChoice(first, 'ask', 'one'))).toBeUndefined();

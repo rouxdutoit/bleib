@@ -1233,7 +1233,8 @@ async function ownerAssistances(page, t, photo, nav, de) {
     await owner({ action: 'memory-sharing', id, version: 1, agent: ai.id, choice: 'ask' });
   }
   await owner({ action: 'new-memory', body: 'I like dark chocolate.', sensitive: false });
-  await owner({ action: 'new-memory', body: 'I like dark chocolate', sensitive: false });
+  // Copies that differ only in punctuation merge by themselves (review P2-15); one kept Private waits for a decision.
+  await owner({ action: 'new-memory', body: 'I like dark chocolate', sensitive: true });
   await nav(t.owner.review).click();
   const row = (title, german) => page.locator('.review-split .memory-choice').filter({ hasText: de ? german : title }).first();
   const duplicate = page.locator('.review-split .split-detail .tidy-suggestion');

@@ -1,6 +1,7 @@
 import type { CaptureSlot, Kind } from './domain.js';
 
-export const cleanFact = (text: string) => text.normalize('NFKC').trim().replace(/\s+/gu, ' ').replace(/[.!]$/, '').toLowerCase();
+// Two memories that differ only in case, spacing or closing punctuation are the same memory (review P2-15).
+export const cleanFact = (text: string) => text.normalize('NFKC').trim().replace(/\s+/gu, ' ').replace(/[\s.!…]+$/u, '').toLowerCase();
 
 const sensitive = /\b(health|doctor|dentist|allerg\w*|diagnos\w*|medication|therapy|salary|income|bank|debt|mortgage|tax|partner|spouse|family|child\w*|parents?|address|email|phone|password|passphrase|token|secret|api key|recovery|gesund\w*|arzt|zahnarzt|allergie\w*|medikament\w*|gehalt|konto|steuer\w*|familie|kinder|adresse|passwort|kennwort)\b/iu;
 const transient = /\b(today|tonight|this time|right now|for now|if|unless|heute|diesmal|gerade|wenn|falls)\b/iu;

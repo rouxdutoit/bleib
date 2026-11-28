@@ -240,13 +240,13 @@ async function libraryRepairs(owner, locale, prefix) {
   const de = locale.startsWith('de');
   const samples = [
     ['I like dark chocolate.', 'preferences', 'food'], ['I like dark chocolate', 'preferences', 'food'],
-    ['I prefer green tea.', 'preferences', 'food'], ['I prefer green tea.', 'preferences', 'food'],
+    ['I prefer green tea.', 'preferences', 'food'], ['I prefer green tea.', 'preferences', 'food', true],
     ['I like rail travel.', 'preferences', 'travel'], ['I prefer short answers.', 'preferences'],
     ['I work as an editor.', 'work'], ['I have asthma.', 'health'], ['I cycle on weekends.', 'activities'],
   ];
-  for (const [body, kind, category] of samples) {
+  for (const [body, kind, category, sensitive = kind === 'health'] of samples) {
     const written = await owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }),
-      { action: 'new-memory', body, kind, category, sensitive: kind === 'health' });
+      { action: 'new-memory', body, kind, category, sensitive });
     assert.equal(written.state, 'owner_ok');
   }
   const nav = owner.locator('.owner-nav');
@@ -290,8 +290,11 @@ async function libraryRepairs(owner, locale, prefix) {
   const duplicates = owner.locator('.review-split .split-list .memory-choice').filter({
     hasText: de ? 'Kopien' : 'copies',
   });
-  // Identical copies are merged for the person (journey C P1-5); only near-duplicates wait here.
+  // Identical copies are merged for the person (journey C P1-5), also when they differ only in closing punctuation
+  // (review P2-15); only copies that need a decision, such as one kept Private, wait here.
+  await owner.locator('.status-banner').getByText(de ? 'Gleiche Kopien zusammengeführt.' : 'Identical copies merged.', { exact: true }).waitFor();
   await duplicates.first().waitFor();
+  assert.equal(await duplicates.filter({ hasText: 'dark chocolate' }).count(), 0);
   const groups = await duplicates.count();
   assert.ok(groups >= 1);
   const merge = owner.locator('.review-split .split-detail').getByRole('button', {
