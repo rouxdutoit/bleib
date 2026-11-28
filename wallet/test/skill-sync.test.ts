@@ -94,8 +94,10 @@ function startHost(managed: string, connector: string) {
   return { child, frames };
 }
 
-async function until(check: () => boolean) {
-  for (let attempt = 0; attempt < 200 && !check(); attempt++) await new Promise(resolve => setTimeout(resolve, 25));
+// Waits for the native host's reply, not for a fixed number of polls: a host started under a loaded full gate can take
+// several seconds, so the deadline is generous and the test's own timeout above it.
+async function until(check: () => boolean, deadline = Date.now() + 20_000) {
+  while (!check() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));
   expect(check()).toBe(true);
 }
 
@@ -137,4 +139,4 @@ it('keeps the skill folders current through the native host, like the managed bl
     host?.stdin.end();
     host?.kill();
   }
-});
+}, 60_000);
