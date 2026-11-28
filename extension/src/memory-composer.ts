@@ -5,13 +5,13 @@ import { memoryStatements } from './detect';
 import { ownerCall } from './owner-transport';
 import type { OwnerView } from './owner-controls';
 import { actions, button, element } from './ui/elements';
-import { alert } from './ui/forms';
+import { alert, symbolPill } from './ui/forms';
 import { chatPanel } from './ui/layout';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { chatComposer } from './ui/chat-composer';
 import { confirmDiscard, showChatSheet } from './ui/dialog';
 import { acceptFileDrop } from './ui/file-picker';
-import { editWorkingRule, importRuleTitle, importWorkingRulesView } from './working-rule-view';
+import { importRuleTitle, importWorkingRulesView, workingRuleForm } from './working-rule-view';
 import { menuButton } from './ui/menu';
 import { isRuleFile } from '../../wallet/src/working-rules';
 
@@ -32,10 +32,12 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
   let changed = false;
   let selected: string | undefined;
   let confirmation: HTMLDialogElement | undefined;
-  // Working rules live behind the composer's + (Messages' apps button), not in a second row under it (P1-12).
+  let leaveRule: (() => void) | undefined;
+  // Working rules live behind the composer's + (Messages' apps button), not in a second row under it (P1-12). One
+  // sheet at a time (HIG Sheets, journey C P1-18): Add replaces the conversation in place; Import closes Tell bleib first.
   const more = menuButton('', [
-    { label: t('Add a Working Rule…', 'Arbeitsregel hinzufügen …'), run: () => editWorkingRule(view, undefined, id => { changed = true; selected = id; }) },
-    { label: importRuleTitle(view), run: () => importWorkingRulesView(view, undefined, () => { changed = true; }) },
+    { label: t('Add a Working Rule…', 'Arbeitsregel hinzufügen …'), run: addRule },
+    { label: importRuleTitle(view), run: () => importAfter(undefined) },
   ], t('More', 'Mehr'), 'add');
   const composer = chatComposer(t('Tell bleib something about you…', 'Erzähl bleib etwas über dich …'),
     t('Send', 'Senden'), submit, undefined, more.root);
@@ -124,6 +126,71 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     } finally { busy = false; }
   }
 
+  // The rule form takes the conversation's place, with Back and Save; the saved rule then answers in the conversation.
+  function addRule() {
+    if (busy || leaveRule) return;
+    const heading = sheet.querySelector('.chat-sheet-header h2');
+    const done = sheet.querySelector<HTMLElement>('.chat-sheet-header > button');
+    const title = heading?.textContent ?? '';
+    const conversation = [log, output, composer.form, ...(done ? [done] : [])];
+    const form = workingRuleForm(view);
+    const panel = element('div', '', 'chat-rule-form');
+    const back = button(t('Back', 'Zurück'), () => leaveRule?.());
+    back.classList.add('plain');
+    const keep = button(copy.save, async () => {
+      keep.disabled = true;
+      try {
+        const saved = await form.save();
+        if (!saved) return;
+        changed = true;
+        selected = saved.id;
+        leaveRule?.();
+        ruleSaved(form.text.value.trim(), saved.id);
+      } finally { keep.disabled = false; }
+    }, true);
+    const footer = element('div', '', 'sheet-actions');
+    footer.append(back, keep);
+    panel.append(...form.fields, form.output, footer);
+    for (const node of conversation) node.hidden = true;
+    if (heading) heading.textContent = t('Add a Working Rule', 'Arbeitsregel hinzufügen');
+    sheet.append(panel);
+    form.text.focus();
+    leaveRule = () => {
+      leaveRule = undefined;
+      panel.remove();
+      for (const node of conversation) node.hidden = false;
+      if (heading) heading.textContent = title;
+      composer.draft.focus();
+    };
+  }
+
+  // "Saved. It's yours now." with the rule's pill; its × takes the new rule out again.
+  function ruleSaved(text: string, id: string) {
+    const rule = symbolPill(text, 'checklist');
+    const replies = element('div', '', 'chat-replies');
+    pillRemove(rule, copy.undo + ': ' + text, async () => {
+      if (!view.report(await ownerCall({ action: 'delete', id, version: 1 }), output)) return;
+      if (selected === id) selected = undefined;
+      replies.remove();
+      composer.draft.focus();
+    });
+    const card = chatPanel(copy.savedYours, cardPills(rule));
+    card.classList.add('chat-saved');
+    replies.append(card);
+    log.append(replies);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  // Importing is its own sheet, so Tell bleib closes first (what it saved stays saved), then the import opens.
+  function importAfter(file: File | undefined) {
+    if (busy || pending.size || composer.draft.value.trim()) {
+      output.textContent = t('Send or clear your draft first.', 'Sende oder leere zuerst deinen Entwurf.');
+      return;
+    }
+    sheet.addEventListener('close', () => importWorkingRulesView(view, file), { once: true });
+    sheet.close();
+  }
+
   async function submit(text: string) {
     if (busy) return;
     const notes = memoryStatements(text, view.language);
@@ -163,11 +230,13 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
       output.textContent = t('Choose a supported rules file or skill zip.', 'Wähle eine passende Regeldatei oder Skill-ZIP.');
       return;
     }
-    importWorkingRulesView(view, file, () => { changed = true; });
-  }, () => !busy);
+    importAfter(file);
+  }, () => !busy && !leaveRule);
   sheet.addEventListener('cancel', event => {
     event.preventDefault();
     if (busy || confirmation?.open) return;
+    // Escape in the rule form goes Back to the conversation.
+    if (leaveRule) { leaveRule(); return; }
     if (!composer.draft.value.trim() && !pending.size) { sheet.close(); return; }
     confirmation = confirmDiscard(sheet, {
       title: t('Discard this draft?', 'Diesen Entwurf verwerfen?'),

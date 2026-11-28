@@ -1356,6 +1356,8 @@ dialog > .card > .sheet-actions { flex: none; }
 .chat-sheet-header { display: flex; align-items: center; gap: var(--space-2); }
 .chat-sheet-header > button:last-child { margin-inline-start: auto; }
 .chat-sheet-header h2 { font: var(--type-title); letter-spacing: var(--track-title); }
+/* Add a Working Rule in Tell bleib takes the conversation's place: its fields, then Back and Save trailing. */
+.chat-rule-form { display: grid; gap: var(--space-4); }
 /* Messages' rhythm: every bubble and reply 8 px apart, each as wide as its words. */
 .chat-transcript { display: grid; gap: var(--space-2); overflow: auto; min-block-size: 0; }
 .chat-transcript:empty, .chat-replies:empty { display: none; }

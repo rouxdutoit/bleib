@@ -27,34 +27,45 @@ function projectFields(view: OwnerView, value?: RuleMeta['project']) {
   return { read, controls: [field(t('Project type', 'Projektart'), kind), field(t('Project (optional)', 'Projekt (optional)'), address)] };
 }
 
+// The rule's fields and their save, shared by the Edit sheet and Tell bleib's in-place form.
+export function workingRuleForm(view: OwnerView, entry?: MemoryDetail) {
+  const t = wording(view);
+  const text = element('textarea', entry?.body ?? '');
+  text.rows = 4;
+  text.maxLength = 500;
+  text.autofocus = true;
+  const target = select((['all', 'coding', 'chat'] as const).map(value => [value, targetName(view, value)]), entry?.workingRule?.target ?? 'all');
+  const project = projectFields(view, entry?.workingRule?.project);
+  const output = alert();
+  // Resolves to the saved rule's id, or nothing when it could not be saved (the reason shows in the form).
+  async function save() {
+    if (!text.value.trim()) { output.textContent = t('Write a rule first.', 'Schreib zuerst eine Regel.'); return undefined; }
+    const result = await ownerCall({ action: 'working-rule-save', id: entry?.id, version: entry?.version, text: text.value,
+      fields: { target: target.value as RuleFields['target'], project: project.read(), topic: entry?.workingRule?.topic } });
+    return view.report(result, output) ? result.value as { id: string; version?: number } : undefined;
+  }
+  return { text, output, save, fields: [field(t('Rule', 'Regel'), text), field(t('Applies to', 'Gilt für'), target), ...project.controls] };
+}
+
 export function editWorkingRule(view: OwnerView, entry: MemoryDetail | undefined, updated: (id?: string) => void | Promise<void>,
   remove?: () => void) {
   const t = wording(view);
   dialog(view, entry ? t('Edit Working Rule', 'Arbeitsregel bearbeiten') : t('Add a Working Rule', 'Arbeitsregel hinzufügen'), shell => {
-    const text = element('textarea', entry?.body ?? '');
-    text.rows = 4;
-    text.maxLength = 500;
-    text.autofocus = true;
-    const target = select((['all', 'coding', 'chat'] as const).map(value => [value, targetName(view, value)]), entry?.workingRule?.target ?? 'all');
-    const project = projectFields(view, entry?.workingRule?.project);
-    const output = alert();
+    const form = workingRuleForm(view, entry);
     const keep = button(view.copy.save, async () => {
-      if (!text.value.trim()) { output.textContent = t('Write a rule first.', 'Schreib zuerst eine Regel.'); return; }
       keep.disabled = true;
       try {
-        const result = await ownerCall({ action: 'working-rule-save', id: entry?.id, version: entry?.version, text: text.value,
-          fields: { target: target.value as RuleFields['target'], project: project.read(), topic: entry?.workingRule?.topic } });
-        if (!view.report(result, output)) return;
+        const saved = await form.save();
+        if (!saved) return;
         shell.close();
-        await updated((result.value as { id: string }).id);
+        await updated(saved.id);
       } finally { keep.disabled = false; }
     }, true);
     const cancel = button(view.copy.cancel, () => shell.close());
     // Delete lives at the bottom of Edit, as in Passwords, never in the read view (decision 3).
     const erase = remove ? button(view.copy.delete, () => { shell.close(); remove(); }) : undefined;
     erase?.classList.add('destructive');
-    return { body: [field(t('Rule', 'Regel'), text), field(t('Applies to', 'Gilt für'), target), ...project.controls,
-      ...(erase ? [actions(erase)] : []), output], primary: keep, cancel };
+    return { body: [...form.fields, ...(erase ? [actions(erase)] : []), form.output], primary: keep, cancel };
   });
 }
 
