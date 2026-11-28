@@ -127,7 +127,10 @@ async function run(path, output, locale, color) {
     const metrics = async () => { await page.mouse.move(1, 1); return page.evaluate(lockMetrics); };
 
     await button(t.create).click({ timeout: 15_000 });
-    await skipFirstImport(page);
+    await skipFirstImport(page).catch(async error => {
+      await shot('setup-failed');
+      throw new Error(`${prefix}: creating the bleib did not finish: ${(await page.locator('main').innerText()).slice(0, 400)}`, { cause: error });
+    });
     // A passphrase as well, so Other Ways to Unlock offers it and its row is measured too.
     await page.locator('.owner-nav').getByRole('link', { name: t.settings, exact: true }).click();
     await page.locator('[data-settings-link="unlockMethods"]').click();

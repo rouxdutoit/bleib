@@ -1302,7 +1302,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Every lock surface leads with the bleib mark at Setup Assistant's size (loop 2 P1-6). Passwords centres its locked
    state: the mark, "Passwords Is Locked" and its one line, as Setup Assistant centres its pages; the field and the
    footer keep their edges. The line keeps its height while empty, so "Waiting for your passkey…" moves nothing. */
-.lock-card > .lock-mark { --symbol-size: var(--setup-mark); }
+.lock-card { --symbol-size: var(--setup-mark); }
 .lock-card > :is(.lock-mark, h1, .lock-line) { justify-self: center; text-align: center; }
 /* Sized to the popover: Title 2 and the body line, as the Passwords menu-bar window's locked state. */
 .popup .popup-locked > h1 { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
