@@ -522,7 +522,8 @@ async function exportsGuide(page, locale, site) {
     await tick.check();
     await save.click();
   }
-  await byName(sheet, t('Saved', 'Gespeichert')).or(already).first().waitFor();
+  // Saved, the footer's one Done replaces Cancel and the save.
+  await byName(sheet.locator('.sheet-actions'), t('Done', 'Fertig')).waitFor();
   await capture(page, locale, 'ap-export-imported-' + site);
   await byName(sheet.locator('.sheet-actions'), t('Done', 'Fertig')).click();
   await settings.close();
