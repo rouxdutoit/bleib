@@ -62,6 +62,33 @@ test('draft detector reports exact ranges and precision on an EN/DE corpus', () 
   console.info(JSON.stringify({ detector: { positives, negatives, falsePositives, precision: positives / (positives + falsePositives) } }));
 });
 
+// Promise audit P37: the site names card numbers; AWS keys are the other common paste. Typed or pasted, plain or grouped.
+test('draft detector flags Luhn-valid card numbers and AWS keys, and not look-alikes', () => {
+  const flagged = (text, kind) => inspectDraft(text).filter(hit => hit.kind === kind).map(hit => text.slice(hit.start, hit.end));
+  for (const card of ['4111 1111 1111 1111', '4111-1111-1111-1111', '4111111111111111', '5555 5555 5555 4444', '3782 822463 10005', '6011 0009 9013 9424']) {
+    assert.deepEqual(flagged(`My card is ${card}.`, 'card'), [card], card);
+    assert.deepEqual(flagged(`Meine Karte: ${card}`, 'card'), [card], card);
+  }
+  // A CVV or an expiry typed straight after the number stays outside the range.
+  assert.deepEqual(flagged('4111 1111 1111 1111 123', 'card'), ['4111 1111 1111 1111']);
+  assert.deepEqual(flagged('4111 1111 1111 1111, exp 12/28', 'card'), ['4111 1111 1111 1111']);
+  for (const text of ['Order 4111 1111 1111 1112', 'Bestellnummer 5109-7723-8912-2142', 'Call +49 4111 1111 1111 1111', 'Tel 0151 2345 6789',
+    'Phone: +1 415 555 0123 4567', '2026-11-26 18:31:29', 'Rechnung 2026 1126 1831', 'ISBN 9783161484100', 'Test card 4242 4242 4242 4242',
+    'Testkarte: 4111 1111 1111 1111', '4444 4444 4444 4444', '1234 5678 9012 3456']) assert.deepEqual(flagged(text, 'card'), [], text);
+  const key = 'AKIAIOSFODNN7EXAMPLE';
+  const secret = 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY';
+  assert.deepEqual(flagged(key, 'token'), [key]);
+  assert.deepEqual(flagged('ASIA' + 'Q3T7XK2M9PLR4WZB', 'token'), ['ASIAQ3T7XK2M9PLR4WZB']);
+  for (const text of [`aws_secret_access_key = ${secret}`, `AWS_SECRET_ACCESS_KEY=${secret}`, `"SecretAccessKey": "${secret}"`,
+    `My AWS secret key is ${secret}`, `aws_secret_access_key = ${secret.slice(0, 30)}z${secret.slice(30)}`]) {
+    assert.equal(flagged(text, 'token').length, 1, text);
+  }
+  // Next to a key ID, the 40-character secret needs no label.
+  assert.deepEqual(flagged(`${key}\n${secret}`, 'token'), [key, secret]);
+  for (const text of [secret, 'AKIAXXXXXXXXXXXXXXXX', 'Commit: 445da6d15f55ecdf7f07d0633dfee40749ee2710',
+    `${key} commit 445da6d15f55ecdf7f07d0633dfee40749ee2710`.replace(key, '')]) assert.deepEqual(inspectDraft(text), [], text);
+});
+
 test('draft detection is bounded, skips beyond the limit and finds the first 24 items', () => {
   assert.deepEqual(inspectDraft(' '.repeat(inspectionLimit) + token), []);
   const entries = Array(100).fill('j.tan@paperlake-mail.com').join(' ');

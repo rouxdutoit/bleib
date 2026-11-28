@@ -1,5 +1,7 @@
+import { medicationFact } from './browser-capture.js';
 import { everydayFact } from './everyday-facts.js';
 import { assessFact } from './local-memory.js';
+import { plainQuotes } from './plain-text.js';
 import type { Language, Slot } from './slots.js';
 
 export type SlotScore = { slot: Slot; score: number };
@@ -21,6 +23,8 @@ const rules: [Slot, RegExp][] = [
   ['format.units', /^(?:i prefer (?:metric|imperial) units|ich bevorzuge (?:metrische|imperiale) einheiten)$/iu],
   ['format.language', /^(?:i prefer (?:english|german) (?:replies|answers)|ich bevorzuge (?:englische|deutsche) antworten)$/iu],
   ['format.length', /^(?:i prefer (?:short|long) answers|ich (?:mag|bevorzuge) (?:kurze|lange) antworten)$/iu],
+  // A health condition or a medicine the person states, so a training plan or a hike can ask about it (it stays private).
+  ['health.condition', /^(?:i have|i['’]ve got|i live with|ich habe|ich lebe mit) (?:mild |severe |chronic |leichtes |leichte |chronisches |chronische )?(?:asthma|diabetes|type [12] diabetes|typ[- ][12][- ]diabetes|epilepsy|epilepsie|migraines?|migräne|a heart condition|eine herzerkrankung|high blood pressure|bluthochdruck|arthritis|arthrose|copd|hay fever|heuschnupfen|coeliac disease|celiac disease|zöliakie)$/iu],
   ['work.writing_style', /^(?:i prefer (?:brief meeting agendas|short status updates)|ich bevorzuge (?:kurze tagesordnungen|kurze statusberichte))$/iu],
   ['travel.hotel_budget', /^(?:i prefer (?:budget hotels|hotels under [€$£]\d{1,5})|ich bevorzuge günstige hotels)$/iu],
   // Who someone close is: a gift for "my partner" can then ask about the partner's memory (it stays private).
@@ -38,14 +42,15 @@ const exclusions = [
   /\b(?:don't personalise|don't personalize|no personalisation|no personalization|no personal information|kein\w* persönlichen? (?:angaben|daten)|nichts auf mich zuschneiden|mein\w* persönlich\w* geschmack spielt keine rolle|meine ernährung spielt dabei keine rolle)\b/iu,
 ];
 
-export const pickerAbstains = (text: string) => exclusions.some(pattern => pattern.test(text.normalize('NFKC')));
+export const pickerAbstains = (text: string) => exclusions.some(pattern => pattern.test(plainQuotes(text)));
 
 export function templateSlot(text: string): Slot | undefined {
-  const statement = text.normalize('NFKC').trim().replace(/[.!]$/u, '');
+  const statement = plainQuotes(text).trim().replace(/[.!]$/u, '');
   const slot = rules.find(([, pattern]) => pattern.test(statement))?.[0];
   if (slot) return slot;
   const everyday = everydayFact(statement)?.slot;
   if (everyday) return everyday;
+  if (medicationFact(statement)) return 'health.medication';
   switch (assessFact(statement).slot) {
     case 'seat': return 'travel.seat';
     case 'tea': return 'food.drink';

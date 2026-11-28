@@ -27,6 +27,8 @@ function phone(value: string) {
   if (/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
   return digits.length >= 8 && digits.length <= 15 && new Set(digits).size >= 4;
 }
+// An AWS secret access key is 40 characters of mixed-case base64; a git hash (lowercase hex) never qualifies.
+const awsSecret = (value: string) => /[a-z]/u.test(value) && /[A-Z]/u.test(value) && /[\d/+]/u.test(value) && new Set(value).size >= 16;
 function jwt(value: string) {
   try {
     const [header, , signature] = value.split('.');
@@ -37,12 +39,14 @@ function jwt(value: string) {
 
 const rules: Rule[] = [
   // Known formats checked against the MIT Gitleaks rules. No network validation.
-  { kind: 'token', pattern: /\b((?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{82}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{35}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{20,128}|sk-(?:proj-|ant-api\d{2}-)?[A-Za-z0-9_-]{20,180}|xox[baprs]-[A-Za-z0-9-]{16,120}|npm_[A-Za-z0-9]{36}))(?![A-Za-z0-9_-])/gu, valid: token },
+  { kind: 'token', pattern: /\b((?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{82}|AIza[A-Za-z0-9_-]{35}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{20,128}|sk-(?:proj-|ant-api\d{2}-)?[A-Za-z0-9_-]{20,180}|xox[baprs]-[A-Za-z0-9-]{16,120}|npm_[A-Za-z0-9]{36}))(?![A-Za-z0-9_-])/gu, valid: token },
   { kind: 'token', pattern: /\b(eyJ[A-Za-z0-9_-]{6,180}\.[A-Za-z0-9_-]{8,512}\.[A-Za-z0-9_-]{24,180})(?![A-Za-z0-9_-])/gu, valid: jwt },
   { kind: 'token', pattern: /\b(?:api[-_ ]?key|access[-_ ]?token|bearer|zugangstoken)\s{0,8}(?:[:=]\s{0,8})?["']?([A-Za-z0-9_+-]{24,160})(?![\w.-])/giu, valid: token },
   { kind: 'password', pattern: /\b(?:password|passwort|kennwort)\s{0,8}(?:[:=]|\bis\b|\bist\b)\s{0,8}(?:"([^"\r\n]{8,160})"|'([^'\r\n]{8,160})'|([^\s<>"',;]{8,128}))/giu, valid: password },
+  // AWS access key IDs have a fixed shape, so even the documentation's own example is flagged: it is one tap to keep.
+  { kind: 'token', pattern: /\b((?:AKIA|ASIA)[A-Z0-9]{16})(?![A-Za-z0-9_-])/gu, valid: value => new Set(value.slice(4)).size >= 4 },
+  { kind: 'token', pattern: /\b(?:aws[_ -]?secret(?:[_ -]?access)?(?:[_ -]?key)?|secret[_ -]?access[_ -]?key)["']?\s{0,8}(?:[:=]|=>|\bis\b|\bist\b)\s{0,8}["']?([A-Za-z0-9/+]{30,64})(?![A-Za-z0-9/+=])/giu, valid: awsSecret },
   { kind: 'iban', pattern: /\b([A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?)(?!\w)/gu, valid: iban },
-  { kind: 'card', pattern: /(?<![\w+\d])([3-6](?:[ -]?\d){12,18})(?!\d)/gu, valid: cardNumber },
   { kind: 'tax', pattern: /\b(?:steuer(?:identifikationsnummer|[- ]?id)|tax (?:id|identification number))\s{0,8}(?:[:=]\s{0,8})?((?:\d ?){10}\d)(?!\d)/giu, valid: germanTaxId },
   { kind: 'insurance', pattern: /\b(?:sozialversicherungsnummer|rentenversicherungsnummer|german social security number|social insurance number)\s{0,8}(?:[:=]\s{0,8})?(\d{2} ?\d{6} ?[A-Z] ?\d{3})(?!\w)/giu, valid: germanInsuranceId },
   { kind: 'address', pattern: /\b(\d{1,5} (?:[A-Z][\p{L}'-]{1,30} ){1,4}(?:Street|St\.|Road|Rd\.|Avenue|Ave\.|Lane|Drive|Court|Boulevard),? [A-Z][\p{L} .'-]{1,34},? [A-Z]{2} \d{5}(?:-\d{4})?)\b/gu },
@@ -66,19 +70,55 @@ function privateKeys(text: string): Finding[] {
   return findings;
 }
 
+// Card numbers: 13 to 19 digits that pass the Luhn check, written plain or in the usual groups (4-4-4-4, up to
+// 4-4-4-4-3, or Amex 4-6-5) with one kind of separator. A CVV or expiry typed straight after is not part of the number,
+// and a number the person labels as a test card is left alone. A phone number with its +country code never matches.
+const cardPattern = /(?<![\w.+-]|\+\d{1,3}[ -]?)([3-6]\d{3}([ -])\d{4}(?:\2\d{4}){1,2}(?:\2\d{1,4})?|3[47]\d{2}([ -])\d{6}\3\d{4,5}|[3-6]\d{12,18})(?![\d.,]?\d)/gu;
+const testCard = /\b(?:test|sample|dummy|beispiel|muster)[ -]?(?:card|karte|kreditkarte|number|nummer)\b[^\d]{0,12}$/iu;
+
+function cards(text: string): Finding[] {
+  const findings: Finding[] = [];
+  for (const match of text.matchAll(cardPattern)) {
+    if (testCard.test(text.slice(Math.max(0, match.index - 40), match.index))) continue;
+    let value = match[1]!;
+    // "4111 1111 1111 1111 123": the last short group is a CVV when the number without it is valid.
+    if (!cardNumber(value) && match[2] && /\d{4}$/u.test(value.slice(0, value.lastIndexOf(match[2])))) value = value.slice(0, value.lastIndexOf(match[2]));
+    if (cardNumber(value)) findings.push({ kind: 'card', start: match.index, end: match.index + value.length });
+  }
+  return findings;
+}
+
+// The 40-character secret that sits right next to an AWS key ID ("AKIA… / wJalr…") is flagged without a label.
+function awsSecrets(text: string, findings: Finding[]): Finding[] {
+  const keys = findings.filter(item => item.kind === 'token' && /^A[KS]IA/u.test(text.slice(item.start, item.start + 4)));
+  if (!keys.length) return [];
+  const found: Finding[] = [];
+  for (const match of text.matchAll(/(?<![A-Za-z0-9/+=])([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=])/gu)) {
+    const start = match.index, end = start + 40;
+    if (keys.some(key => Math.abs(start - key.end) <= 160 || Math.abs(key.start - end) <= 160) && awsSecret(match[1]!)) found.push({ kind: 'token', start, end });
+  }
+  return found;
+}
+
 export function inspectDraft(text: string): Finding[] {
   const bounded = text.slice(0, inspectionLimit);
   const findings = privateKeys(bounded).slice(0, 24);
   if (findings.length === 24) return findings;
+  const add = (found: Finding) => {
+    if (!findings.some(item => found.start < item.end && item.start < found.end)) findings.push(found);
+    return findings.length === 24;
+  };
   for (const { kind, pattern, valid } of rules) {
     for (const match of bounded.matchAll(pattern)) {
       const value = match.slice(1).find(part => part !== undefined)!;
       if (valid && !valid(value)) continue;
       const start = match.index + match[0].lastIndexOf(value);
-      const end = start + value.length;
-      if (!findings.some(item => start < item.end && item.start < end)) findings.push({ kind, start, end });
-      if (findings.length === 24) return findings.sort((a, b) => a.start - b.start);
+      if (add({ kind, start, end: start + value.length })) return findings.sort((a, b) => a.start - b.start);
+    }
+    if (kind === 'iban') {
+      for (const card of cards(bounded)) if (add(card)) return findings.sort((a, b) => a.start - b.start);
     }
   }
+  for (const secret of awsSecrets(bounded, findings)) if (add(secret)) break;
   return findings.sort((a, b) => a.start - b.start);
 }

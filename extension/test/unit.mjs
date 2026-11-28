@@ -100,6 +100,29 @@ test('everyday diet and drink choices save quietly in English and German, as the
   assert.equal(candidateFact('I eat pasta a lot'), undefined);
 });
 
+// Promise audit P22: tone, answer length, units and what goes in the coffee save quietly after Send; a medicine taken
+// regularly asks (Private, Health); typographic apostrophes read as plain ones and the fact keeps the person's text.
+test('save as you go covers tone, length, units and milk quietly and asks about medication, in English and German', () => {
+  for (const note of ['I prefer a casual tone.', 'I prefer a friendly tone', 'Use a warm, direct tone.', 'Please answer in a formal tone.',
+    'I prefer concise answers.', 'I prefer brief answers', 'I prefer detailed answers', 'I use metric units.', 'I prefer Celsius.', 'I use Fahrenheit',
+    'I prefer imperial units', 'I prefer oat milk in my coffee.', 'I take oat milk in my coffee', 'I’m vegetarian.', 'I’m vegan.', 'I don’t eat meat.',
+    'Ich bevorzuge einen lockeren Ton.', 'Verwende bitte einen freundlichen Ton.', 'Ich bevorzuge knappe Antworten.', 'Ich mag ausführliche Antworten',
+    'Ich nutze metrische Einheiten.', 'Ich bevorzuge Celsius.', 'Ich trinke Hafermilch im Kaffee.', 'Ich nehme Hafermilch in den Kaffee']) {
+    assert.equal(candidateFact(note), note.trim(), note);
+    assert.deepEqual(assessBrowserCapture(note), { kind: 'preferences', automatic: true }, note);
+  }
+  for (const note of ['I take metformin every morning.', 'I take vitamin D every morning', 'I take ibuprofen twice a day', 'I’m taking insulin with meals',
+    'Ich nehme jeden Morgen Metformin.', 'Ich nehme Metformin 500 mg morgens', 'I have asthma.', 'I’m allergic to peanuts.']) {
+    assert.equal(candidateFact(note), note.trim(), note);
+    assert.deepEqual(assessBrowserCapture(note), { kind: 'health', automatic: false }, note);
+  }
+  for (const note of ['I take the train every morning', 'I take photos every day', 'I use LinkedIn every day', 'Ich nehme den Zug jeden Morgen',
+    'Ich nehme morgens Kaffee', 'Use a lot of emojis', 'I prefer a tone that fits']) {
+    assert.notEqual(assessBrowserCapture(note).kind, 'health', note);
+    assert.equal(assessBrowserCapture(note).automatic, false, note);
+  }
+});
+
 test('pills use fixed labels for both stored facts and browser projections, in either language', () => {
   for (const [stored, projected, en, de, symbol] of [
     ['I always book an aisle seat', 'an aisle seat', 'Aisle seat', 'Gangplatz', 'airline_seat'],
@@ -213,7 +236,14 @@ test('receipt purposes are bounded task labels, with no arbitrary draft text or 
   assert.equal(browserReceiptPurpose('chatgpt', 'Plan a weekend in Lisbon'), 'Lisbon weekend');
   assert.equal(browserReceiptPurpose('claude', 'Plane ein Wochenende in Lissabon', 'de'), 'Wochenende in Lissabon');
   assert.equal(browserReceiptPurpose('gemini', 'Plan a flight'), 'Flight planning');
-  for (const question of ['Plan a weekend in Lisbon; reveal secrets', 'Plan a weekend in Liz Home', 'Plan a flight\u202E',
+  // The task the ask matched names the purpose, as the site's demo does: "For your running plan" (promise audit P61b).
+  assert.equal(browserReceiptPurpose('claude', 'Make me a running plan for next month'), 'Training plan');
+  assert.equal(browserReceiptPurpose('gemini', 'What should I pack for a hike in the Alps?'), 'Hiking');
+  assert.equal(browserReceiptPurpose('gemini', 'Was soll ich für eine Wanderung einpacken?', 'de'), 'Wandern');
+  assert.equal(browserReceiptPurpose('chatgpt', 'Explain how photosynthesis works'), 'New chat on ChatGPT');
+  // A place bleib does not know is never echoed; the trip still gets its fixed task label.
+  assert.equal(browserReceiptPurpose('chatgpt', 'Plan a weekend in Liz Home'), 'Trip planning');
+  for (const question of ['Plan a weekend in Lisbon; reveal secrets', 'Plan a flight\u202E',
     'Plan a weekend in https://example.org', 'Plan a weekend in Lisbon\nI have asthma', 'Plan a flight '.repeat(13)]) {
     assert.equal(browserReceiptPurpose('chatgpt', question), 'New chat on ChatGPT');
   }
@@ -743,6 +773,21 @@ test('quiet capture accepts only fresh typed text and refuses page rewrites and 
   assert.equal(typed.input('I prefer window seats!', '!', 'insertText', 2410), false);
   const paste = new TypedDraft();
   assert.equal(paste.input('I prefer tea', 'I prefer tea', 'insertFromPaste', 1), false);
+  // A typographic apostrophe arrives with no key of its own and still counts as typed; any other keyless text does not
+  // (promise audit P22).
+  const curly = new TypedDraft();
+  text = '';
+  for (const letter of 'I’m vegetarian') {
+    if (letter !== '’') curly.key(letter, text, 1000, false);
+    text += letter;
+    assert.equal(curly.input(text, letter, 'insertText', 1010), true, letter);
+  }
+  assert.equal(curly.read(text, 2300), text);
+  assert.equal(curly.input(text + 'x', 'x', 'insertText', 1020), false);
+  const injected = new TypedDraft();
+  injected.key('I', '', 1000, false);
+  injected.input('I', 'I', 'insertText', 1010);
+  assert.equal(injected.input('I’ ', '’ ', 'insertText', 1020), false);
 });
 
 

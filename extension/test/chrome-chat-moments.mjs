@@ -209,6 +209,13 @@ export async function chatMoments({ color, locale, output, found }) {
         await chat.mouse.move(1, 1);
       };
       const editor = chat.getByRole('textbox', { name: 'Message' });
+      // Types every character as its own key, as a German keyboard does for ü or ß, where Playwright would insert text.
+      const typeKeys = async text => {
+        for (const key of text) {
+          if (/^[\x20-\x7e]$/u.test(key)) await chat.keyboard.press(key);
+          else for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key, ...(type === 'keyDown' && { text: key, unmodifiedText: key }) });
+        }
+      };
       const clear = async () => {
         await editor.focus();
         await chat.keyboard.press('ControlOrMeta+a');
@@ -410,6 +417,89 @@ export async function chatMoments({ color, locale, output, found }) {
         await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
       }
 
+      // Save as you go (promise audit P22): tone, answer length, units and what goes in the coffee save quietly once sent,
+      // never as Private; a typographic apostrophe counts as typed; a medicine taken regularly asks Save to bleib? and is
+      // saved Private under Health. English types the apostrophe as a keyless insert, as smart punctuation does; German
+      // types every letter as its own key, as a German keyboard does.
+      if (site === 'claude' && color === 'light') {
+        const quiet = locale === 'de-DE'
+          ? ['Ich bevorzuge einen lockeren Ton.', 'Ich bevorzuge knappe Antworten.', 'Ich nutze metrische Einheiten.', 'Ich bevorzuge Celsius.', 'Ich trinke Hafermilch im Kaffee.']
+          : ['I’m vegetarian.', 'I prefer a casual tone.', 'Use a warm, direct tone.', 'I prefer concise answers.', 'I use metric units.', 'I prefer Celsius.', 'I prefer oat milk in my coffee.'];
+        const medication = locale === 'de-DE' ? 'Ich nehme jeden Morgen Metformin.' : 'I take metformin every morning.';
+        const typeIn = async text => {
+          if (locale === 'de-DE') await typeKeys(text);
+          else await editor.pressSequentially(text);
+        };
+        const stored = async text => {
+          for (let i = 0; i < 60; i++) {
+            const item = (await command({ action: 'memory-index' })).items.find(memory => memory.title === text);
+            if (item) return item;
+            await delay(100);
+          }
+        };
+        for (const text of quiet) {
+          const problems = found[`${color} ${locale} ${site} save-as-you-go`] ??= [];
+          await clear();
+          await typeIn(text);
+          await chat.locator('#provider-send').click();
+          const item = await stored(text);
+          if (await shown('.save-offer')) { problems.push(`${text} asked first`); await chat.keyboard.press('Escape'); }
+          else if (!await shown('.chat-tells .chat-saved')) problems.push(`${text} showed no Saved tell`);
+          if (!item || item.privateEntry || item.kind !== 'preferences') problems.push(`${text} is stored as ${JSON.stringify(item && { kind: item.kind, private: item.privateEntry })}`);
+          // The second diet memory would make the later trip asks ambiguous, so it is taken back with its ×.
+          if (text === 'I’m vegetarian.' && item) {
+            await clickShadow('.chat-tells .chat-saved .pill-remove');
+            await waitShadow('.chat-tells .chat-saved', true);
+            await delay(300);
+            if ((await command({ action: 'memory-index' })).items.some(memory => memory.title === text)) problems.push(`${text} stayed after its ×`);
+          }
+          if (!problems.length) delete found[`${color} ${locale} ${site} save-as-you-go`];
+        }
+        const problems = found[`${color} ${locale} ${site} save-medication`] ??= [];
+        await clear();
+        await typeIn(medication);
+        await chat.locator('#provider-send').click();
+        try {
+          await waitShadow('.save-offer');
+          await clickShadow('.save-offer .save-footer .primary');
+          const item = await stored(medication);
+          if (!item || !item.privateEntry || item.kind !== 'health') problems.push(`the medicine is stored as ${JSON.stringify(item && { kind: item.kind, private: item.privateEntry })}`);
+        } catch { problems.push(`${medication} got no Save to bleib?`); }
+        if (!problems.length) delete found[`${color} ${locale} ${site} save-medication`];
+        await clear();
+      }
+
+      // The site's health demo (promise audit P61b): with a private asthma note, a running plan, workouts, a 5k schedule
+      // and a hike offer it as a private detail, and Add asks in bleib instead of adding it.
+      if (site === 'gemini' && color === 'light') {
+        const drafts = locale === 'de-DE'
+          ? ['Erstelle mir einen Laufplan für nächsten Monat', 'Hilf mir, mein Training für diese Woche zu planen', 'Was soll ich für eine Wanderung in den Alpen einpacken?']
+          : ['Make me a running plan for next month', 'Help me plan workouts for this week', 'Plan a 5k training schedule for me', 'What should I pack for a hike in the Alps?'];
+        const privatePill = locale === 'de-DE' ? 'Private Angabe · Jedes Mal fragen' : 'Private detail · Ask each time';
+        for (const text of drafts) {
+          const problems = found[`${color} ${locale} ${site} health-offer`] ??= [];
+          await chat.goto(sites[site]);
+          await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+          await editor.focus();
+          await typeKeys(text);
+          try { await waitShadow('.chat-ask.chat-add'); } catch { problems.push(`${text} offered nothing`); continue; }
+          const ask = await inShadow('function (root) { return root.querySelector(".chat-ask.chat-add")?.textContent ?? ""; }');
+          if (!ask.includes(privatePill)) problems.push(`${text} did not offer the private health note: ${ask}`);
+          else if (text === drafts[0]) {
+            await clickShadow('.chat-add .share-confirm');
+            await delay(800);
+            if (/asthma/iu.test(await editor.innerText())) problems.push('Add put the private health note in the draft without asking');
+            // The request in bleib names the task, as the site's demo does: "For your running plan".
+            const task = locale === 'de-DE' ? 'Trainingsplanung' : 'Training plan';
+            const pending = JSON.stringify(await command({ action: 'approvals' }));
+            if (!pending.includes(`"ownerTask":"${task}"`)) problems.push(`the request in bleib does not name ${task}: ${pending.slice(0, 300)}`);
+          }
+          if (!problems.length) delete found[`${color} ${locale} ${site} health-offer`];
+        }
+        await chat.goto(sites[site]);
+        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      }
+
       const token = 'ghp_' + createHash('sha256').update(site + locale + color).digest('hex').slice(0, 36);
       await clear();
       await chat.keyboard.insertText(token);
@@ -428,6 +518,67 @@ export async function chatMoments({ color, locale, output, found }) {
         await delay(6500);
         const left = await inShadow('function (root) { return root.querySelector(".chat-tells .draft-warning") ? "showing" : "gone"; }');
         if (left !== 'gone') (found[`${color} ${locale} ${site} warning-replaced`] ??= []).push('the tell did not leave after 6 s');
+      }
+
+      // The before-you-send check spots card numbers and AWS keys typed key by key and pasted, Replace leaves the
+      // placeholder, and the raw value is stored nowhere: not in storage.session or .local, not in the wallet (P37).
+      if (color === 'light') {
+        await chat.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(sites[site]).origin });
+        const placeholders = locale === 'de-DE' ? { card: ['Mögliche Kartennummer', '[Kartennummer entfernt]'], token: ['Möglicher API-Schlüssel', '[API-Schlüssel entfernt]'] }
+          : { card: ['Possible card number', '[Card number removed]'], token: ['Possible API key', '[API key removed]'] };
+        const secrets = [['card', '4111 1111 1111 1111'], ['token', 'AKIAIOSFODNN7EXAMPLE'], ['token', 'aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY']];
+        for (const [kind, value] of secrets) for (const how of ['typed', 'pasted']) {
+          const step = `secret-${kind}-${how}`;
+          const problems = found[`${color} ${locale} ${site} ${step}`] ??= [];
+          await clear();
+          if (how === 'typed') await editor.pressSequentially(value);
+          else {
+            await chat.evaluate(text => navigator.clipboard.writeText(text), value);
+            await chat.keyboard.press('ControlOrMeta+v');
+          }
+          try { await waitShadow('.draft-warning.chat-ask'); } catch { problems.push(`${how} ${value} was not flagged`); continue; }
+          const heading = await inShadow('function (root) { return root.querySelector(".draft-warning.chat-ask")?.getAttribute("aria-label") ?? ""; }');
+          if (heading !== placeholders[kind][0]) problems.push(`the warning reads ${JSON.stringify(heading)}, not ${placeholders[kind][0]}`);
+          await clickShadow('.draft-warning .chat-ask-button.primary');
+          await waitShadow('.chat-tells .draft-warning');
+          const after = await editor.innerText();
+          const secret = kind === 'card' ? value : value.split(' = ').at(-1);
+          if (!after.includes(placeholders[kind][1]) || after.includes(secret)) problems.push(`Replace left ${JSON.stringify(after)}`);
+          if (!problems.length) delete found[`${color} ${locale} ${site} ${step}`];
+        }
+        await clear();
+        // Not a Secret keeps only a salted digest for the session, for every AI, so each AI uses its own number here.
+        const kept = { chatgpt: '5555 5555 5555 4444', claude: '4000 0566 5566 5556', gemini: '6011 0009 9013 9424' }[site];
+        await editor.pressSequentially(kept);
+        await waitShadow('.draft-warning.chat-ask');
+        await clickShadow('.draft-warning .more-menu');
+        await waitShadow('.menu-items:popover-open');
+        const first = await inShadow('function (root) { return root.querySelector(".menu-items:popover-open .menu-item")?.textContent.trim() ?? ""; }');
+        if (!/^(?:Not a Secret|Nicht geheim)$/u.test(first)) (found[`${color} ${locale} ${site} secret-not-secret`] ??= []).push(`the menu leads with ${first}`);
+        await clickShadow('.menu-items:popover-open .menu-item');
+        await waitShadow('.draft-warning.chat-ask', true);
+        await clear();
+        const stored = await owner.evaluate(async () => {
+          const bytes = value => {
+            if (value instanceof ArrayBuffer) value = new Uint8Array(value);
+            if (ArrayBuffer.isView(value)) return Array.from(new Uint8Array(value.buffer, value.byteOffset, value.byteLength), byte => String.fromCharCode(byte)).join('');
+            if (value && typeof value === 'object') return Object.values(value).map(bytes).join('\n');
+            return String(value);
+          };
+          const parts = [JSON.stringify(await chrome.storage.local.get()), JSON.stringify(await chrome.storage.session.get())];
+          for (const { name } of await indexedDB.databases()) {
+            const db = await new Promise((done, fail) => { const open = indexedDB.open(name); open.onsuccess = () => done(open.result); open.onerror = () => fail(open.error); });
+            for (const store of db.objectStoreNames) {
+              parts.push(...await new Promise(done => { const items = []; const cursor = db.transaction(store).objectStore(store).openCursor();
+                cursor.onsuccess = () => { if (!cursor.result) return done(items); items.push(bytes(cursor.result.key) + bytes(cursor.result.value)); cursor.result.continue(); }; }));
+            }
+            db.close();
+          }
+          return parts.join('\n');
+        });
+        const leaked = ['4111 1111 1111 1111', '4111111111111111', kept, kept.replaceAll(' ', ''), 'AKIAIOSFODNN7EXAMPLE', 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY']
+          .filter(value => stored.includes(value));
+        if (leaked.length) (found[`${color} ${locale} ${site} secret-storage`] ??= []).push(`raw values stored: ${leaked.join(', ')}`);
       }
 
       // A repeated instruction offers a working rule: the first phrase in ChatGPT, the second in Claude.

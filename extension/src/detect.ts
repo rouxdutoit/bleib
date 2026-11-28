@@ -1,4 +1,6 @@
-import { everydayFact } from '../../wallet/src/everyday-facts';
+import { medicationFact } from '../../wallet/src/browser-capture';
+import { everydayFact, replyToneFact } from '../../wallet/src/everyday-facts';
+import { plainQuotes } from '../../wallet/src/plain-text';
 
 const closedDiet = /^I (?:eat (?:vegetarian|vegan|pescatarian)|(?:don['’]t|do not|never) eat meat)[.!]?$/iu;
 
@@ -6,12 +8,15 @@ const closedDiet = /^I (?:eat (?:vegetarian|vegan|pescatarian)|(?:don['’]t|do 
 // ("Ich reise am liebsten mit dem Zug", "I cook with a cast-iron pan"), so a request that only starts like one
 // ("Ich fahre morgen nach Hamburg und …") still gets an ask, and an instruction ("Antworte auf Deutsch") stays a
 // working-rule candidate.
+// A reply tone or a medicine taken regularly counts too, as a standing instruction or statement (promise audit P22).
+// Typographic apostrophes read as plain ones; the fact keeps the person's own text.
 export function candidateFact(value: string): string | undefined {
-  const text = value.trim();
-  return text.length <= 240 && !text.endsWith('?') && !/[\p{Cc}\p{Cf}]/u.test(text) &&
+  const original = value.trim();
+  const text = plainQuotes(original);
+  return text.length <= 240 && !text.endsWith('?') && !/[\p{Cc}\p{Cf}]/u.test(text) && (replyToneFact(text) || medicationFact(text) ||
     (/^(?:I(?:['’]m| am| prefer| like| love| avoid| live| moved| work| use| cook for| usually cook for| have| always (?:book|choose|use)| (?:only |usually |mostly )?drink| take my)|My [\p{L} ]{1,40} is|Ich (?:bin|mag|bevorzuge|meide|wohne|arbeite|koche (?:meistens |normalerweise )?für|habe|esse|trinke|sitze (?:gern|gerne|lieber|am liebsten)|buche immer|wähle immer|heiße)|Mein(?:e|er)? [\p{L} ]{1,40} (?:ist|heißt))\s+\S/iu.test(text) ||
-      closedDiet.test(text) || /^(?:I|Ich|Am liebsten|Morgens|Abends)\s/iu.test(text) && everydayFact(text) !== undefined)
-    ? text : undefined;
+      closedDiet.test(text) || /^(?:I|Ich|Am liebsten|Morgens|Abends)\s/iu.test(text) && everydayFact(text) !== undefined))
+    ? original : undefined;
 }
 
 // An explicit owner entry can be uncertain. Only split prose at sentence

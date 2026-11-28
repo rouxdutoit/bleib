@@ -6,7 +6,7 @@ import { askSchema } from './request-schema.js';
 import { kinds, type Kind, type Preview, sensitiveKind } from './domain.js';
 import { templateSlot } from './picker.js';
 import { ruleFlag, workingRulesKind } from './working-rules.js';
-import type { TaskPick } from './task-rules.js';
+import { taskNeeds, type TaskPick } from './task-rules.js';
 import { project } from './memory.js';
 import { aboutFacts, aboutLine, aboutSentence } from './about-line.js';
 
@@ -67,7 +67,8 @@ export function browserReceiptPurpose(site: BrowserSite, question?: string, lang
     return language === 'de' ? `Wochenende in ${destination}` : `${destination} weekend`;
   }
   const task = tasks.find(([pattern]) => pattern.test(text));
-  return task ? task[language === 'de' ? 2 : 1] : fallback;
+  // Otherwise the task the draft names, as the ask matched it: "Training plan" for a running plan (promise audit P61b).
+  return task ? task[language === 'de' ? 2 : 1] : taskNeeds(text, language ?? 'en')[0]?.label ?? fallback;
 }
 
 type MemoryStore = Parameters<typeof project>[0];

@@ -31,6 +31,9 @@ const examples: [string, string, string, string, Slot[]][] = [
     'What is a Michelin restaurant?', 'Was bedeutet Restaurant?', ['food.diet', 'location.home']],
   ['Help me study for an exam', 'Erstell mir einen Lernplan',
     'What is a study plan?', 'Was bedeutet Lernplan?', ['education.course', 'format.language']],
+  // Promise audit P61b: a hike asks about health as a training plan does; packing also asks about medicine.
+  ['What should I pack for a hike in the Alps?', 'Was soll ich für eine Wanderung in den Alpen einpacken?',
+    'What is a hike in interest rates?', 'Was bedeutet Wanderung?', ['health.condition', 'health.injury', 'health.medication']],
   ['Can I take this with my medication?', 'Was muss ich bei meinem Medikament beachten?',
     'What is diabetes?', 'Was ist Diabetes?', ['health.condition', 'health.medication']],
 ];
@@ -100,6 +103,18 @@ it('keeps rule picks distinct from model scores and includes a relevant model-on
   expect([...result.privateEntries]).toEqual(['1']);
 });
 
+// Promise audit P61b, the site's demo: with a private asthma note, a running plan, workouts, a 5k schedule and a hike
+// offer it, and it stays private, so bleib asks each time.
+it.each([
+  ['en', 'Make me a running plan for next month'], ['en', 'Help me plan workouts for this week'], ['en', 'Plan a 5k training schedule'],
+  ['en', 'What should I pack for a hike?'], ['de', 'Erstelle mir einen Laufplan für nächsten Monat'], ['de', 'Was soll ich für eine Wanderung einpacken?'],
+] as const)('offers the private health note for the %s draft %s', async (language, question) => {
+  const store = memoryStore([['I have asthma.', 'health'], ['I am vegetarian.', 'preferences']]);
+  const result = await suggestBrowser(store, { language, question, purpose: '', kinds: [...kinds] }, Date.now());
+  expect(result.projection.entries.map(item => item.id)).toEqual(['0']);
+  expect([...result.privateEntries]).toEqual(['0']);
+});
+
 it('keeps the matcher within 2 ms per draft', () => {
   const drafts = [...examples.flatMap(example => example.slice(0, 4) as string[]),
     'z'.repeat(500), ...siteDemos.map(row => row[1])];
@@ -120,7 +135,7 @@ const reviewSentences: [string, Kind, boolean, Slot | undefined, string][] = [
   ['I cook with a cast-iron pan.', 'preferences', false, 'food.equipment', 'food'],
   ['I am vegetarian.', 'preferences', false, 'food.diet', 'food'],
   ['I prefer short answers.', 'preferences', false, 'format.length', 'preferences'],
-  ['I have asthma.', 'health', true, undefined, 'health'],
+  ['I have asthma.', 'health', true, 'health.condition', 'health'],
   ['Ich bevorzuge einen Gangplatz.', 'preferences', false, 'travel.seat', 'travel'],
   ['Ich reise am liebsten mit dem Zug.', 'preferences', false, 'travel.transport', 'travel'],
   ['Ich wohne in Berlin.', 'location', false, 'location.home', 'location'],
@@ -128,12 +143,24 @@ const reviewSentences: [string, Kind, boolean, Slot | undefined, string][] = [
   ['Ich koche mit einer gusseisernen Pfanne.', 'preferences', false, 'food.equipment', 'food'],
   ['Ich esse vegetarisch.', 'preferences', false, 'food.diet', 'food'],
   ['Ich mag kurze Antworten.', 'preferences', false, 'format.length', 'preferences'],
-  ['Ich habe Asthma.', 'health', true, undefined, 'health'],
+  ['Ich habe Asthma.', 'health', true, 'health.condition', 'health'],
   ['I like green tea in the morning.', 'preferences', false, 'food.drink', 'food'],
   ['Ich trinke morgens gern grünen Tee.', 'preferences', false, 'food.drink', 'food'],
   ['My partner is called Sam.', 'relationships', true, 'people.partner', 'relationships'],
   ['Mein Partner heißt Sam.', 'relationships', true, 'people.partner', 'relationships'],
   ['Antworte immer auf Deutsch.', 'preferences', false, 'format.language', 'preferences'],
+  // Promise audit P22: tone, units and what goes in the coffee are everyday; a medicine is health, and stays private.
+  ['I prefer a casual tone.', 'preferences', false, undefined, 'preferences'],
+  ['Ich bevorzuge einen lockeren Ton.', 'preferences', false, undefined, 'preferences'],
+  ['I use metric units.', 'preferences', false, 'format.units', 'preferences'],
+  ['I prefer Celsius.', 'preferences', false, 'format.units', 'preferences'],
+  ['Ich nutze metrische Einheiten.', 'preferences', false, 'format.units', 'preferences'],
+  ['I prefer concise answers.', 'preferences', false, 'format.length', 'preferences'],
+  ['I prefer oat milk in my coffee.', 'preferences', false, 'food.drink', 'food'],
+  ['Ich trinke Hafermilch im Kaffee.', 'preferences', false, 'food.drink', 'food'],
+  ['I’m vegetarian.', 'preferences', false, 'food.diet', 'food'],
+  ['I take metformin every morning.', 'health', true, 'health.medication', 'health'],
+  ['Ich nehme jeden Morgen Metformin.', 'health', true, 'health.medication', 'health'],
 ];
 
 it.each(reviewSentences)('files %s under a real category with the right privacy', (text, kind, sensitive, slot, category) => {
