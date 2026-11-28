@@ -141,7 +141,7 @@ export async function automaticFolder(page, worker, german, picture) {
   const restoreLabel = t('Restore from Backup…', 'Aus Sicherung wiederherstellen …');
   await backup.getByRole('button', { name: restoreLabel, exact: true }).click();
   // Restore starts here (journey C P1-7): the backup and its kit, then Open Backup, never directions to another profile.
-  const restore = page.getByRole('dialog', { name: t('Restore a Backup', 'Sicherung wiederherstellen'), exact: true });
+  const restore = page.getByRole('dialog', { name: t('Restore a backup', 'Sicherung wiederherstellen'), exact: true });
   await restore.getByRole('button', { name: t('Choose Encrypted Backup…', 'Verschlüsselte Sicherung auswählen …'), exact: true }).waitFor();
   await restore.getByRole('button', { name: t('Choose Recovery Kit…', 'Wiederherstellungspaket auswählen …'), exact: true }).waitFor();
   assert.equal(await restore.getByRole('button', { name: t('Open Backup', 'Sicherung öffnen'), exact: true }).isDisabled(), true);
