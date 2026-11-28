@@ -1395,7 +1395,8 @@ async function ownerSettings(page, t, photo, nav, control, locale) {
   await photo('settings');
   await control(de ? 'Alles löschen' : 'Delete Everything').click();
   const erase = page.getByRole('alertdialog');
-  assert.equal(await erase.locator('.destructive-fill').isDisabled(), true);
+  // The one alert: the destructive action on Cancel's bezel in destructive ink, off until the words match (loop 1 P1-12).
+  assert.equal(await erase.locator('.sheet-actions > .destructive:not(.primary)').isDisabled(), true);
   const safe = erase.getByRole('button', { name: t.owner.cancel, exact: true });
   assert.equal(await safe.evaluate(node => node === document.activeElement), true);
   assert.equal(await erase.getByRole('button').count(), 2);

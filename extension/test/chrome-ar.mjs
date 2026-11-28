@@ -136,9 +136,13 @@ export async function automaticFolder(page, worker, german, picture) {
   assert.equal(await toggle.isChecked(), false);
   const restoreLabel = t('Restore from Backup…', 'Aus Sicherung wiederherstellen …');
   await backup.getByRole('button', { name: restoreLabel, exact: true }).click();
-  const restore = page.getByRole('dialog');
-  await restore.getByText(german ? /neuen Browserprofil/u : /new browser profile/u).waitFor();
-  await picture('backup-restore-help');
+  // Restore starts here (journey C P1-7): the backup and its kit, then Open Backup, never directions to another profile.
+  const restore = page.getByRole('dialog', { name: t('Restore a Backup', 'Sicherung wiederherstellen'), exact: true });
+  await restore.getByRole('button', { name: t('Choose Encrypted Backup…', 'Verschlüsselte Sicherung auswählen …'), exact: true }).waitFor();
+  await restore.getByRole('button', { name: t('Choose Recovery Kit…', 'Wiederherstellungspaket auswählen …'), exact: true }).waitFor();
+  assert.equal(await restore.getByRole('button', { name: t('Open Backup', 'Sicherung öffnen'), exact: true }).isDisabled(), true);
+  assert.equal(await restore.getByText(german ? /Browserprofil/u : /browser profile/u).count(), 0);
+  await picture('backup-restore');
   await page.keyboard.press('Escape');
 }
 
