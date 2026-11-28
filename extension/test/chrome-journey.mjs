@@ -465,6 +465,32 @@ async function p19({ owner, context, base }) {
   results.push('P2-19 Activity hides its filters until the first receipt, then shows them on one line');
 }
 
+// C P1-14: approving a private share is one step. Allow (with the passphrase) closes the alert, brings the chat back and
+// adds the detail there by itself: no disabled "✓ Allowed", no Close, no Check Again.
+async function c14({ owner, context }) {
+  const ai = await chat(context, 'chatgpt');
+  const editor = ai.getByRole('textbox', { name: 'Message' });
+  await editor.click();
+  await ai.keyboard.type('What should I cook tonight?', { delay: 15 });
+  await byName(ai, 'Add').click();
+  const review = byName(ai, 'Review in Your bleib');
+  await review.waitFor();
+  assert.equal(await byName(ai, 'Check Again').count(), 0, 'C P1-14: the chat still asks the person to Check Again');
+  await review.click();
+  const alert = owner.getByRole('alertdialog');
+  await alert.waitFor();
+  assert.equal(await alert.locator('blockquote').innerText(), 'About me: I am vegetarian', 'C P1-14: the shared text is not quoted read-only text');
+  assert.equal(await alert.locator('pre, textarea, input[type=text]').count(), 0, 'C P1-14: the shared text is drawn like a field');
+  await alert.getByLabel('Passphrase', { exact: true }).fill(phrase);
+  await alert.getByRole('button', { name: 'Allow Once', exact: true }).click();
+  await alert.waitFor({ state: 'detached' }).catch(() => { throw new Error('C P1-14: the alert stays open after Allow'); });
+  await waitFor(async () => /About me: I am vegetarian/u.test(await editor.innerText()), 'C P1-14: back in the chat, the detail was not added');
+  await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+  assert.equal(await ai.evaluate(() => document.visibilityState), 'visible', 'C P1-14: the chat tab did not come back');
+  await ai.close();
+  results.push('C P1-14 Allow closes the alert, returns to the chat and adds the private detail there, with no Check Again');
+}
+
 // A P0-4: Use from bleib at an empty composer lists what fits, in place, and one choice adds it; no retype tab.
 async function a4({ context, call }) {
   const first = await chat(context, 'chatgpt');
@@ -513,6 +539,7 @@ const checks = {
   p12: { setup: () => ({}), run: p12 },
   p16: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: p16 },
   p19: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: p19 },
+  c14: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food', true]] }), run: c14 },
   p14: { setup: () => ({ memories: [['I like dark chocolate.', 'preferences', 'food'], ['I like dark chocolate.', 'preferences', 'food', true]] }), run: p14 },
   b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: b2 },
 };

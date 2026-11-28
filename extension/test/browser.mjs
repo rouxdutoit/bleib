@@ -428,7 +428,8 @@ async function fill(t, site, width, color, textarea = false, abandon = false) {
     const proof = approval.getByLabel(t.owner.pass, { exact: true });
     if (await proof.isVisible()) await proof.fill(passphrase);
     await approval.getByRole('button', { name: t.owner.allow, exact: true }).click();
-    await approval.getByRole('button', { name: t.allowed, exact: true }).waitFor().catch(async error => {
+    // Allow is one step: the alert closes by itself (journey C P1-14).
+    await approval.getByRole('alertdialog').waitFor({ state: 'detached' }).catch(async error => {
       throw new Error(`Approval for ${site}: ${await approval.locator('main').innerText()}`, { cause: error });
     });
     await approval.close();
@@ -1093,7 +1094,7 @@ async function ownerScreens(t, locale, options) {
       });
       await page.mouse.move(0, 0);
       await page.screenshot({ path: join(ownerDir, `${locale}-${color}-${name}-${width}.png`) });
-      if (name === 'sharing' || name === 'sharing-allowed' || name === 'delete') {
+      if (name === 'sharing' || name === 'delete') {
         const card = await page.getByRole('alertdialog').screenshot({
           path: join(ownerDir, `${locale}-${color}-${name}-card-${width}.png`),
         });
@@ -1297,7 +1298,7 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   await control(de ? 'Anfrage prüfen' : 'Review Request').press('Enter');
   const approval = page.getByRole('alertdialog');
   const disclosure = approval.locator('summary');
-  assert.ok((await approval.locator('pre:visible').textContent()).includes(original.replace(/\.$/u, '')));
+  assert.ok((await approval.locator('blockquote:visible').textContent()).includes(original.replace(/\.$/u, '')));
   await disclosure.press('Enter');
   await disclosure.press('Enter');
   assert.equal(await approval.locator('.sheet-header > .owner-icon').getAttribute('data-symbol'), 'favorite');
@@ -1309,9 +1310,8 @@ async function ownerSharing(page, t, photo, nav, control, options, original, de)
   assert.equal(await heart.evaluate(node => getComputedStyle(node).color), 'rgb(255, 45, 85)');
   await approval.getByLabel(t.owner.pass, { exact: true }).fill(passphrase);
   await approval.getByRole('button', { name: t.owner.allow, exact: true }).press('Enter');
-  await approval.getByRole('button', { name: t.allowed, exact: true }).waitFor();
-  await photo('sharing-allowed');
-  await page.keyboard.press('Escape');
+  // Allow is one step: the alert closes by itself, with nothing left to dismiss (journey C P1-14).
+  await approval.waitFor({ state: 'detached' });
   await page.setViewportSize({ width: 1280, height: 800 });
 
   await nav(de ? 'KIs und Programme' : 'AIs and Tools').click();

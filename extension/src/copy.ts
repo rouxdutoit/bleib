@@ -1,6 +1,6 @@
 const en = {
   undo: 'Undo', undoDetail: (detail: string) => 'Undo: ' + detail, autoSaved: 'Saved', savedTo: 'Saved. It’s yours now.', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', notNow: 'Not Now',
-  add: 'Add', added: 'Added', allowed: 'Allowed', aboutMe: 'About me',
+  add: 'Add', added: 'Added', aboutMe: 'About me',
   shareTitle: 'Add to your message?', alwaysAdd: 'Always Add', alwaysOn: 'Always add is on',
   ordinaryScope: (name: string) => `Allow bleib to add details from these categories in this ${name} account. It still asks about private details.`,
   exactFor: (name: string) => `Only these details go into this ${name} draft.`,
@@ -58,7 +58,7 @@ const en = {
 };
 const de: typeof en = {
   undo: 'Rückgängig', undoDetail: (detail: string) => 'Rückgängig: ' + detail, autoSaved: 'Gespeichert', savedTo: 'Gespeichert. Jetzt gehört es dir.', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', notNow: 'Nicht jetzt',
-  add: 'Hinzufügen', added: 'Hinzugefügt', allowed: 'Erlaubt', aboutMe: 'Über mich',
+  add: 'Hinzufügen', added: 'Hinzugefügt', aboutMe: 'Über mich',
   shareTitle: 'Zu deiner Nachricht hinzufügen?', alwaysAdd: 'Immer hinzufügen', alwaysOn: '„Immer hinzufügen“ ist an',
   ordinaryScope: (name: string) => `bleib darf Angaben dieser Art in diesem ${name}-Konto hinzufügen. Bei Privatem fragt bleib jedes Mal.`,
   exactFor: (name: string) => `Nur diese Angaben kommen in deinen Entwurf bei ${name}.`,

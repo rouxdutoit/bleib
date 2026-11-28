@@ -18,7 +18,6 @@ import { menuButton, type MenuEntry } from './ui/menu';
 import { mark } from './ui/icons';
 import { symbolPill } from './ui/forms';
 import type { TabStatus } from './tab-status';
-import { complete, completeButton } from './ui/button-state';
 import { chatPanel as card, notification, status } from './ui/layout';
 import { copy, language, statusPlace, statusText } from './copy';
 import { TypedDraft } from './typed-draft';
@@ -109,6 +108,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let insertion: Insertion | undefined;
   let activeOffer: { ticket: string; at: string } | undefined;
   let dismissOffer: (() => Promise<void>) | undefined;
+  // The private share waiting on an approval in the bleib window, if any.
+  let approvalWait: { id: string; run: () => Promise<void>; dismiss: () => Promise<void> } | undefined;
   let resumeAfterUnlock: (() => Promise<void>) | undefined;
   // A locked rule save runs again in its own card once bleib is open.
   let retryRule: (() => Promise<void>) | undefined;
@@ -757,21 +758,29 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     tells.show(tell);
   }
 
+  // A private share waits for the person in their bleib. Approving there returns them to this tab and adds the detail by
+  // itself (journey C P1-14): the worker says so, and coming back to the tab checks once more, so there is no Check Again.
   function showApproval(id: string, recheck: () => Promise<Reply | undefined>,
     insert: (result: Reply) => void, dismiss: () => Promise<void>) {
-    const check = completeButton(copy.check, copy.allowed, async () => {
-      const result = await recheck();
-      if (!result || !check.isConnected || result.state === 'approval_required') return;
-      if (result.state !== 'released') { showStatus(result.state); return; }
-      complete(check);
-      insert(result);
-    });
+    let running = false;
+    const run = async () => {
+      if (running || !ask.row.isConnected) return;
+      running = true;
+      try {
+        const result = await recheck();
+        if (!result || !ask.row.isConnected || result.state === 'approval_required') return;
+        if (approvalWait?.id === id) approvalWait = undefined;
+        if (result.state !== 'released') { showStatus(result.state); return; }
+        insert(result);
+      } finally { running = false; }
+    };
     const ask = chatAsk(copy.reviewNeeded, copy.notNow, dismiss, true);
     const review = askButton(copy.request, async () => { await request('approval', { id }); }, true);
-    check.classList.remove('primary');
-    check.classList.add('chat-ask-button', 'plain');
-    ask.info.append(check);
     ask.addAction(review);
+    approvalWait = { id, run, dismiss: async () => {
+      if (approvalWait?.id === id) approvalWait = undefined;
+      if (ask.row.isConnected) await dismiss();
+    } };
     // The approval row never takes the keyboard from the draft (journey B P0-3); a keyboard user already in the row moves on.
     const fromRow = controls.contains(shadow.activeElement);
     controls.replaceChildren(ask.row);
@@ -1058,6 +1067,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         }
         return respond({ ok: true });
       }
+      if (message?.action === 'approval-decided' && typeof message.id === 'string') {
+        // Answer first, as for vault-unlocked: the release this starts goes through the worker.
+        respond({ ok: approvalWait?.id === message.id });
+        const waiting = approvalWait?.id === message.id ? approvalWait : undefined;
+        return void (message.allowed === true ? waiting?.run() : waiting?.dismiss());
+      }
       if (message?.action === 'vault-unlocked') {
         // Answer first: the worker sends this while it holds its queue, and the ask needs that queue.
         respond({ ok: true });
@@ -1175,6 +1190,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   controls.addEventListener('focusout', () => queueMicrotask(syncUse), { signal });
   document.addEventListener('compositionend', onInput, listening);
   document.addEventListener('visibilitychange', paint, { signal });
+  // Back from the bleib window, a share that was approved there goes in without another click.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void approvalWait?.run(); }, { signal });
   document.addEventListener('change', () => { if (isMemorySettings(destination(location.href))) paint(); }, listening);
   window.addEventListener('hashchange', paint, { signal });
   window.addEventListener('popstate', paint, { signal });

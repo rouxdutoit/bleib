@@ -295,7 +295,7 @@ async function lowEndCard(browser, page, end) {
   assert.match(approval.content, /^About me: /u);
   await command(page, { action: 'unlock', passphrase: phrase });
   await command(page, { action: 'approve', id: approval.id, choice: 'once' });
-  await chat.getByRole('button', { name: 'Check Again', exact: true }).click();
+  // Journey C P1-14: the chat waiting on this request adds the detail by itself once it is approved; there is no Check Again.
   await chat.getByRole('heading', { name: 'Added', exact: true }).waitFor();
   assert.equal((await command(page, { action: 'verify-receipts' })).count, 2);
   assert.equal((await command(page, { action: 'summary' })).agents, 1);
@@ -651,8 +651,8 @@ async function sensitivePasskeyApproval(page) {
   assert.equal(await prompt.getByLabel('Passphrase', { exact: true }).count(), 0);
   await scan(page);
   await prompt.getByRole('button', { name: 'Allow Once', exact: true }).click();
-  await prompt.getByRole('button', { name: 'Allowed', exact: true }).waitFor();
-  await page.keyboard.press('Escape');
+  // Allow is one step: the alert closes by itself (journey C P1-14).
+  await prompt.waitFor({ state: 'detached' });
   await panel.bringToFront();
   await panel.getByRole('button', { name: 'Check Again', exact: true }).click();
   const exact = await panel.locator('pre').textContent();
