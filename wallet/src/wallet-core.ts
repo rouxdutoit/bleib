@@ -1174,7 +1174,20 @@ export class WalletCore {
       ? [...new Set(projection.releasedKinds)].map(kind => ({ ...scopeFor(agent, kind, offer.ask.purpose),
         id: `automatic:${agent.id}:${kind}`, duration: 'automatic', sensitive: false, revoked: false,
         lastUsed: now, decidedAt: introduced.time })) : [];
+    // Always Add in the chat is the same choice as Always Add on the memory: these details now add by themselves for
+    // this AI, up to the limit, and the person can turn each off in their bleib (journey B P0-2).
+    const alwaysEntries: Entry[] = [];
+    if (mode === 'introduce' && this.options.kindScopedBrowserAutomatic) {
+      let pins = [...store.entries.values()].filter(item => !item.supersededBy && this.pinFor(item, agent)).length;
+      for (const ref of projection.entries) {
+        const entry = store.entries.get(ref.id);
+        if (!entry || entry.workingRule || this.pinFor(entry, agent) || pins >= alwaysAddLimit || !await alwaysAddCandidate(store, entry, now)) continue;
+        alwaysEntries.push({ ...entry, sharing: { ...entry.sharing, [agent.id]: 'always' } });
+        pins++;
+      }
+    }
     await store.commit({ receipts: [receipt], grants: [...this.usedGrants(consent.grants, projection, now), ...automaticGrants],
+      ...(alwaysEntries.length ? { entries: alwaysEntries } : {}),
       ...(mode === 'introduce' ? { agents: [{ ...agent, introduced }] } : {}),
       ...(mode !== 'automatic' ? { pickerLearning: this.feedback(store, offer, include, 'add') } : {}) });
     for (const index of include) offer.removed.add(index);

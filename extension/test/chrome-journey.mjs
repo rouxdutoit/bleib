@@ -29,6 +29,14 @@ async function waitFor(read, message, timeout = 8000) {
   throw new Error(message);
 }
 
+// Signed-in account markers, as chrome-fin4.mjs draws them, so automatic adds know whose chat it is.
+const markers = {
+  chatgpt: '<a data-testid="accounts-profile-button" data-account-id="account-a1" data-workspace-id="workspace-a1" href="/w/workspace-a1/account-a1">Profile</a>',
+  claude: '<button data-testid="user-menu-trigger" data-account-id="account-a1" data-organization-id="workspace-a1">Profile</button>' +
+    '<button data-testid="user-menu-button" data-account-id="account-a1" data-organization-id="workspace-a1">Account</button>',
+  gemini: '<a href="https://accounts.google.com/SignOutOptions?authuser=0" aria-label="Google Account: Test (a@example.test)">Profile</a>',
+};
+
 // The fixture pages, with each AI's Memory switch on its settings page, as import-tour.mjs serves them.
 function serve() {
   const server = createServer((request, response) => {
@@ -36,7 +44,7 @@ function serve() {
     const site = url.pathname.split('/')[1];
     const label = { chatgpt: 'Enable memory', claude: 'Memory from chats', gemini: 'Past Gemini chats' }[site];
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
-    response.end(fixture(url).replace('</main>', `<script>
+    response.end(fixture(url).replace('</main>', `${markers[site] ?? ''}<script>
   const refresh = () => {
     document.getElementById('journey-settings')?.remove();
     if (!/settings|personalization-settings|saved-info/i.test(location.href)) return;
@@ -187,10 +195,37 @@ async function b1({ context }) {
   results.push('B P0-1 typed token and password are flagged, and the warning outlives Return');
 }
 
+// B P0-2: after Always Add, the next chat of that kind adds by itself and stops asking.
+async function b2({ context }) {
+  const draftText = page => page.getByRole('textbox', { name: 'Message' }).innerText();
+  const ask = async question => {
+    const ai = await chat(context, 'chatgpt');
+    await ai.getByRole('textbox', { name: 'Message' }).click();
+    await ai.keyboard.type(question, { delay: 15 });
+    return ai;
+  };
+  for (const question of ['Plan a weekend in Lisbon', 'Plan a trip to Rome in May']) {
+    const ai = await ask(question);
+    await byName(ai, 'Add').click();
+    await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+    await ai.close();
+  }
+  const third = await ask('Plan a weekend in Copenhagen');
+  await byName(third, 'Always Add').click();
+  await third.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+  await third.close();
+  const fourth = await ask('Plan a long weekend in Amsterdam');
+  await waitFor(async () => /About me/u.test(await draftText(fourth)), 'B P0-2: after Always Add the next travel draft is not added automatically', 6000);
+  assert.equal(await byName(fourth, 'Always Add').count(), 0, 'B P0-2: Always Add is still offered once it is on');
+  await fourth.close();
+  results.push('B P0-2 Always Add adds the next travel draft by itself and is not offered again');
+}
+
 const checks = {
   a1: { setup: () => ({}), run: a1 },
   a2: { setup: () => ({ skip: false }), run: a2 },
   b1: { setup: () => ({}), run: b1 },
+  b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: b2 },
 };
 
 const server = serve();
