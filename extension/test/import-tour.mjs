@@ -200,7 +200,8 @@ async function firstAdd(owner, ai, locale) {
   const ask = ai.locator('aside > [data-first-share]');
   await ask.waitFor();
   assert.equal(await byName(ai, t('Always Add', 'Immer hinzufügen')).count(), 0);
-  assert.equal(await ask.locator('.receipt-popover, .menu-trigger').count(), 0);
+  // The ask's only menu is its … (Not on This Site, Don't Suggest), as every add ask has since APPLY 3 (L4).
+  assert.equal(await ask.locator('.receipt-popover, .menu-trigger:not(.more-menu)').count(), 0);
   await expectComposerAsk(ai, 'aside > [data-first-share]');
   await capture(ai, locale, 'ap-first-add', 'aside > .chat-card', 'providers');
   assert.equal((await command(owner, { action: 'verify-receipts' })).value.count, 0);
@@ -888,7 +889,7 @@ async function dailyMoments(owner, locale) {
     const id = `${locale}-${color}-${site}-${width}`;
     await expectComposerAsk(ai, 'aside:not(.chat-tells) > .chat-card');
     assert.equal(await sendControl.isEnabled(), true);
-    assert.equal(await card.locator('.receipt-popover, .menu-trigger').count(), 0);
+    assert.equal(await card.locator('.receipt-popover, .menu-trigger:not(.more-menu)').count(), 0);
     if (width !== 360) await checkDesktopDesign(ai, id + ' compact chat ask', '.chat-add');
     await expectSeparateChatOverlays(ai);
     if (width === 1280 && !axDaily) {
