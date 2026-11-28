@@ -16,7 +16,7 @@ export interface OwnerView {
   reload(): Promise<void>;
   locked(message?: string): Promise<void>;
   report(reply: Reply, output?: HTMLElement): boolean;
-  banner(message: string, extra?: HTMLElement): void;
+  banner(message: string, ...extra: HTMLElement[]): void;
 }
 
 

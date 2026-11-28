@@ -253,11 +253,21 @@ async function run(color) {
     await setupStep(page, 'import-picker', color, true);
     await picker.getByRole('button', { name: 'Skip', exact: true }).click();
     await page.locator('.owner-nav').waitFor();
-    const moment = page.locator('.moment-overlay');
+    // The setup moment is the window's tell (the one success primitive, loop 1 P1-12), never a HUD over the empty state,
+    // and the library's first tip waits until it has gone (P2-8).
+    const moment = page.locator('.status-banner .notification');
     await moment.getByRole('heading', { name: 'That’s it.', exact: true }).waitFor();
     await measure(page, 'setup-complete', color);
-    await page.mouse.click(1, 1);
-    await moment.waitFor({ state: 'detached' });
+    const welcome = await page.evaluate(() => {
+      const tell = document.querySelector('.status-banner .notification').getBoundingClientRect();
+      const covered = [...document.querySelectorAll('.empty-state *, .library-tip > *')].filter(node => {
+        const box = node.getBoundingClientRect();
+        return box.width && box.left < tell.right && box.right > tell.left && box.top < tell.bottom && box.bottom > tell.top;
+      });
+      return { hud: document.querySelectorAll('.moment-overlay').length, covered: covered.map(node => node.textContent.trim().slice(0, 30)) };
+    });
+    if (welcome.hud || welcome.covered.length) (found[`${color} setup-complete`] ??= []).push('the setup moment: ' + JSON.stringify(welcome));
+    await moment.waitFor({ state: 'detached', timeout: 10_000 });
     await measure(page, 'library-empty', color);
     for (const [body, kind, category] of [['I prefer aisle seats.', 'preferences', 'travel'], ['I like dark chocolate.', 'preferences', 'food'],
       ['I work as an editor.', 'work'], ['I have asthma.', 'health'], ['I prefer short answers.', 'preferences'],

@@ -27,7 +27,7 @@ import { sidebarKeys, sidebarRow, sidebarSection } from './ui/sidebar';
 import { categoryHref, categoryItems, categoryKey, indexEntries, type Category } from './owner-categories';
 import { undoFromKeyboard } from './ui/bleib-card';
 import { ownerSymbol } from './ui/owner-symbols';
-import { notification, ownerFrame, ownerIcon, ownerToolbar, founderLine, showMoment } from './ui/layout';
+import { notification, ownerFrame, ownerIcon, ownerToolbar, successTell } from './ui/layout';
 import { importDialog } from './owner-import';
 import { sites, type Site } from './providers';
 import { importAnswer, importPicker } from './owner-import-tour';
@@ -219,7 +219,7 @@ function setupView(stage: HTMLElement, version: number): OwnerView {
       if (reply.state === 'storage_full' && !desktop) target.append(' ', button(copy.backupLabel, () => openSettings('backup')));
       return false;
     },
-    banner(message, extra) { if (revision === version) showBanner(message, extra); },
+    banner(message, ...extra) { if (revision === version) showBanner(message, ...extra); },
   };
 }
 
@@ -230,17 +230,25 @@ document.body.append(live.node);
 // A tell leaves on its own after the notification time, as a macOS banner does, unless the pointer or focus is on it
 // (journey C P0-1).
 let bannerTimer: ReturnType<typeof setTimeout> | undefined;
-function showBanner(message: string, extra?: HTMLElement) {
-  const card = notification(message, ...(extra ? [extra] : []));
+let bannerGone: (() => void) | undefined;
+// Resolves once the tell has left, on its own or for the next one.
+function showBanner(message: string, ...extra: HTMLElement[]) {
+  const card = notification(message, ...extra);
+  bannerGone?.();
+  const gone = new Promise<void>(resolve => { bannerGone = resolve; });
   flash.replaceChildren(card);
   live.say(cardSentence(card));
   clearTimeout(bannerTimer);
   const leave = () => {
     if (!card.isConnected) return;
     if (card.matches(':hover') || card.contains(document.activeElement)) bannerTimer = setTimeout(leave, 1000);
-    else card.remove();
+    else {
+      card.remove();
+      bannerGone?.();
+    }
   };
   bannerTimer = setTimeout(leave, duration(card, '--notification-time'));
+  return gone;
 }
 
 async function hideMemories(reply?: Reply) {
@@ -375,6 +383,7 @@ async function render() {
       { mount: node => flash.append(node) });
   }
   (back ? toolbar.querySelector('h1') ?? stage : stage).focus({ preventScroll: true });
+  let welcomed: Promise<void> | undefined;
   if (!desktop && revision === version) {
     const route = location.hash.slice(1);
     if (route === 'protect' && vault) {
@@ -385,8 +394,9 @@ async function render() {
     if (sessionStorage.getItem(welcomeKey)) {
       sessionStorage.removeItem(welcomeKey);
       // The moment plays only where it is seen; when Start has opened an AI, "Welcome home" is the first success
-      // (journey A P1-3).
-      if (!document.hidden) showMoment(app, ...founderLine(vaultCopy(view.language).created));
+      // (journey A P1-3). It is the window's tell (the one success primitive), so it never sits over the empty state.
+      // The library's first tip waits for it, so one yellow card shows at a time (TipKit).
+      if (!document.hidden) welcomed = showBanner(...successTell(vaultCopy(view.language).created));
     }
     const exportSite = route.startsWith('export-') && sites.includes(route.slice(7) as Site) ? route.slice(7) as Site : undefined;
     if (exportSite) {
@@ -424,7 +434,7 @@ async function render() {
           },
           listen(choose) { categoryChoose = choose; },
         },
-        protect: vault && (!vault.kitSaved || !vault.backupAt) ? () => protectWallet(view, vault) : undefined,
+        protect: vault && (!vault.kitSaved || !vault.backupAt) ? () => protectWallet(view, vault) : undefined, tipsAfter: welcomed,
         shortcuts: handler => { libraryShortcuts = handler; }, guard: handler => { libraryLeave = handler; } });
       break;
     }

@@ -95,6 +95,40 @@ export async function checkSheets(browser, url) {
     await alert.waitFor({ state: 'detached' });
     assert.equal(await outcome.textContent(), 'Deleted.');
 
+    // The same alert with an accessory (loop 1 P1-12): only wider. The mark, title and text stay centred, the field runs
+    // the full width, and the destructive action sits on Cancel's bezel in destructive ink, neither of them filled.
+    await page.getByRole('button', { name: 'Delete Everything…', exact: true }).click();
+    const wide = page.getByRole('alertdialog', { name: 'Delete everything in your bleib?' });
+    await wide.waitFor();
+    const layout = await wide.evaluate(node => {
+      const header = node.querySelector('.sheet-header');
+      const centre = box => Math.round(box.left + box.width / 2);
+      const field = node.querySelector('input').getBoundingClientRect();
+      const [cancel, erase] = [...node.querySelectorAll('.sheet-actions > button')];
+      const style = button => { const css = getComputedStyle(button); return { fill: css.backgroundColor, ink: css.color }; };
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--danger)';
+      node.append(probe);
+      const danger = getComputedStyle(probe).color;
+      probe.remove();
+      return { align: getComputedStyle(header).textAlign,
+        centred: [header.querySelector('.alert-glyph'), header.querySelector('.sheet-title')].map(item => centre(item.getBoundingClientRect()))
+          .every(value => Math.abs(value - centre(node.getBoundingClientRect())) <= 1),
+        fieldWidth: Math.round(field.width) === Math.round(header.getBoundingClientRect().width), primary: [cancel, erase].some(item => item.classList.contains('primary')),
+        sameBezel: style(cancel).fill === style(erase).fill && style(cancel).fill !== 'rgba(0, 0, 0, 0)', danger: style(erase).ink === danger,
+        equal: Math.abs(cancel.getBoundingClientRect().width - erase.getBoundingClientRect().width) < 1, disabled: erase.disabled };
+    });
+    assert.deepEqual(layout, { align: 'center', centred: true, fieldWidth: true, primary: false, sameBezel: true, danger: true, equal: true,
+      disabled: true }, 'one alert layout with an accessory');
+    assert.equal(await focusedName(page), 'Cancel', 'the wide alert opens on Cancel');
+    await page.keyboard.press('Escape');
+    await wide.waitFor({ state: 'detached' });
+
+    // The one success primitive is the window's tell: the bleib card with the founder's headline as its title.
+    const success = page.locator('.gallery-success');
+    assert.equal(await success.getByRole('heading', { name: 'That’s it.', exact: true }).count(), 1);
+    assert.equal(await success.evaluate(node => node.matches('.bleib-card.notification') && node.querySelectorAll('p').length), 1);
+
     // Three answers stack with the default on top and Cancel at the foot (NSAlert).
     await page.getByRole('button', { name: 'Unsaved Memory', exact: true }).click();
     const dirty = page.getByRole('alertdialog', { name: 'Save your changes?' });

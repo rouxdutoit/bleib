@@ -42,8 +42,8 @@ export function deleteEverything(view: OwnerView, vault?: VaultStatus) {
       clearChecklist(localStorage);
       shell.close();
       await view.locked(copy.deleted);
-    }, true);
-    erase.classList.add('destructive-fill');
+    });
+    erase.classList.add('destructive');
     const update = () => { erase.disabled = typed.value !== copy.deleteWords || !proof.ready(); };
     update();
     shell.addEventListener('input', update);

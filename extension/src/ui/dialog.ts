@@ -90,7 +90,7 @@ function present(stage: HTMLElement, shell: HTMLDialogElement, defaultButton: ()
 
 // The default button: the footer's one primary, or a lone dismissal. A destructive action is never the default.
 function footerDefault(footer: HTMLElement) {
-  const safe = (node: Element) => !node.matches('.destructive, .destructive-fill');
+  const safe = (node: Element) => !node.matches('.destructive');
   const primary = [...footer.querySelectorAll<HTMLButtonElement>('button.primary')].filter(safe).at(-1);
   const only = [...footer.querySelectorAll<HTMLButtonElement>('button')];
   return primary ?? (only.length === 1 && safe(only[0]!) ? only[0] : null);
@@ -132,9 +132,12 @@ export function showDialog(stage: HTMLElement, title: string, build: (shell: HTM
 type AlertContent = { message?: string; object?: string; body?: HTMLElement[]; cancel: HTMLButtonElement;
   actions: HTMLButtonElement[]; wide?: boolean };
 
-// An alert is NSAlert: the app's mark, a sentence-style title, the consequence and the exact object, then Cancel
-// leading and the action trailing on one row (three buttons stack, the default on top). Focus starts on Cancel, so
-// Return and Escape are both safe. `wide` makes room for typed confirmation and proof fields.
+// The one alert (NSAlert, macOS 27): the app's mark centred over a bold sentence-style title, the exact object and the
+// consequence, an optional accessory (typed confirmation, proof) at full width, then Cancel leading and the action
+// trailing on one row at equal widths (three, or a label that would not fit, stack with the default on top). Cancel is
+// the quiet bezel (the default only where the safe answer is the action, as Keep Locked) and holds focus, so Return and
+// Escape are both safe; a destructive action is never the default and keeps the same bezel in destructive ink. `wide`
+// only makes room for the accessory.
 export function showAlert(stage: HTMLElement, title: string, build: (shell: HTMLDialogElement) => AlertContent) {
   const { shell, heading } = labelledDialog(title, 'alert-panel');
   shell.setAttribute('role', 'alertdialog');
@@ -160,6 +163,7 @@ export function showAlert(stage: HTMLElement, title: string, build: (shell: HTML
   const body = element('div', '', 'sheet-body');
   body.append(...content.body ?? []);
   const footer = element('div', '', 'sheet-actions');
+  for (const action of content.actions) if (action.classList.contains('destructive')) action.classList.remove('primary', 'plain');
   footer.append(content.cancel, ...content.actions);
   if (content.actions.length > 1) footer.classList.add('alert-stacked');
   content.cancel.autofocus = true;

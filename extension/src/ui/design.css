@@ -1285,13 +1285,12 @@ dialog > .card > .sheet-actions { flex: none; }
 .sheet-body:empty { display: none; }
 /* An alert's error line takes no room until it has something to say. */
 .alert-panel .sheet-body:not(:has(:not(:empty))) { display: none; }
-/* An alert is NSAlert: compact, centred, the app's mark over a short title and its consequence, equal buttons. */
+/* The one alert is NSAlert: compact, centred, the app's mark over a short title and its consequence, equal buttons.
+   Wide only makes room for an accessory (typed confirmation, proof), which reads from the leading edge below. */
 :is(.owner, .popup) dialog.alert-panel { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--alert-compact-width)); }
 :is(.owner, .popup) dialog.alert-panel.alert-wide { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--alert-width)); }
 :is(.owner, .popup) dialog.alert-panel > .card { padding: var(--space-5); }
 .alert-panel .sheet-header, .alert-panel:not(.alert-wide) .sheet-body { justify-items: center; text-align: center; }
-/* With fields or a consent record in its body, an alert reads from the leading edge throughout. */
-.alert-panel.alert-wide .sheet-header { justify-items: start; text-align: start; }
 .alert-panel .alert-glyph { inline-size: var(--alert-glyph); block-size: var(--alert-glyph); color: var(--ink); }
 .alert-panel .sheet-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
 .alert-text { display: grid; gap: var(--space-1); }
@@ -1452,7 +1451,6 @@ dialog > .card > .sheet-actions { flex: none; }
 .owner dd { min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
 .owner .destructive { color: var(--danger); }
 .owner .destructive .row-symbol { color: var(--danger); }
-.owner .destructive-fill { color: var(--danger); background: transparent; backdrop-filter: none; }
 .owner .destructive .cell-copy strong { color: var(--danger); }
 .owner .grant-row { margin-block: var(--space-1); }
 
@@ -2223,12 +2221,6 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .success-moment { display: grid; justify-items: center; gap: var(--space-2); padding-block: var(--space-4); text-align: center; }
 .success-moment > .tick { inline-size: var(--space-8); block-size: var(--space-8); padding: var(--space-1); border-radius: var(--radius-round); color: var(--brand-ink); background: var(--bleib); }
 .owner .success-moment > h3 { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
-/* A window-level moment floats as one HUD panel over the content and lets clicks through to it. */
-.moment-overlay { position: fixed; inset: 0; z-index: var(--z-toolbar); display: grid; place-items: center; padding: var(--space-4); pointer-events: none; }
-.moment-overlay > .success-moment {
-  inline-size: min(var(--alert-width), 100%); padding: var(--panel-inset); border-radius: var(--radius-panel);
-  background: var(--cell); box-shadow: var(--shadow); animation: chat-tell-enter var(--fade) var(--ease);
-}
 /* Pop-ups: the chevron's drawing leaves a quarter of its box empty, so the trailing inset gives that back. */
 .menu-trigger { padding-inline-end: calc(var(--control-inline-inset) - var(--chevron-optical-inset)); }
 .menu-trigger.form-popup { padding-inline: var(--form-popup-inset) calc(var(--form-popup-inset) - var(--chevron-optical-inset)); }

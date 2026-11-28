@@ -14,7 +14,7 @@ import { closeGlyph, mark, materialSymbol, plusGlyph } from './icons';
 import { makeToolbar } from '../ask-toolbar';
 import { brandLockup } from './brand';
 import { chatPanel, detailHeading, emptyState, formGroup, groupFooter, listRows, lockedValue, navigationRow, nudgeRow, ownerIcon, ownerToolbar, panel, placeholderRow, rowContent, rowList,
-  showMoment, status, successMoment, textPair, windowLayout } from './layout';
+  notification, status, successMoment, successTell, textPair, windowLayout } from './layout';
 import { popoverButton } from './popover';
 import { focusQuietly } from './focus';
 import { receiptPopover } from './receipt-popover';
@@ -232,9 +232,22 @@ function sheetStates() {
       save: text('Save', 'Speichern'),
     }, async () => true);
   });
-  // A founder success moment in a sheet, and the one-time window moment that leaves on the first click or key.
-  const moment = button(text('Show Success Moment', 'Erfolgsmoment zeigen'), () => {
-    showMoment(document.body, text('That’s it.', 'Das war’s.'), text('Your bleib is yours, and only yours.', 'Dein bleib gehört dir, nur dir.'));
+  // The same alert with an accessory: typed confirmation at full width under the centred text, the destructive action
+  // on Cancel's bezel in destructive ink, enabled only once the words match.
+  const eraseAll = button(text('Delete Everything…', 'Alles löschen …'), () => {
+    const words = text('DELETE EVERYTHING', 'ALLES LÖSCHEN');
+    const shell = showAlert(content, text('Delete everything in your bleib?', 'Alles in deinem bleib löschen?'), dialog => {
+      const typed = input();
+      const erase = button(text('Delete Everything', 'Alles löschen'), () => { outcome.textContent = text('Deleted.', 'Gelöscht.'); dialog.close(); });
+      erase.classList.add('destructive');
+      erase.disabled = true;
+      typed.addEventListener('input', () => { erase.disabled = typed.value !== words; });
+      return { message: text('This removes your memories, receipts, rules and connections from this device.',
+        'Das entfernt deine Erinnerungen, Belege, Regeln und Verbindungen von diesem Gerät.'),
+      body: [field(text(`Type ${words}`, `Gib ${words} ein`), typed)], cancel: button(cancel, () => requestDialogClose(dialog)),
+      actions: [erase], wide: true };
+    });
+    shell.addEventListener('cancel', () => { outcome.textContent = text('Cancelled.', 'Abgebrochen.'); });
   });
   // Focus bleib moves on load answers Return without a ring until the keyboard is used.
   const quiet = button(text('Default Button', 'Standardtaste'), () => {});
@@ -254,12 +267,15 @@ function sheetStates() {
     if (footer && keepLocked) { footer.append(keepLocked); footer.classList.add('alert-stacked'); }
     shell.addEventListener('cancel', () => { outcome.textContent = text('Cancelled.', 'Abgebrochen.'); });
   });
-  return [actions(sheet, destructive, keepUnlocked, chat, dirty, moment), outcome,
+  // The one success primitive is the window's tell: the founder's line in the bleib card (decisions 4 and 6).
+  const success = notification(...successTell(text('That’s it. Your bleib is yours, and only yours.', 'Das war’s. Dein bleib gehört dir, nur dir.')));
+  success.classList.add('gallery-success');
+  return [actions(sheet, destructive, keepUnlocked, chat, dirty, eraseAll), outcome,
     spec(element('p', text('Open a sheet or alert to measure it.', 'Öffne einen Dialog, um ihn zu messen.'), 'secondary'),
       measure(open('.owner dialog[open]:not(.alert-panel, .chat-sheet)'), '--sheet-width', 'width', text('Sheet', 'Dialog')),
       measure(open('.owner dialog.alert-panel[open]'), '--alert-compact-width', 'width', text('Alert', 'Warnung')),
       measure(open('.owner dialog.chat-sheet[open]'), '--chat-window-width', 'width', text('Composer', 'Eingabe'))),
-    successMoment(text('Backed up.', 'Gesichert.'),
+    success, successMoment(text('Backed up.', 'Gesichert.'),
     text('Lose the laptop, keep the memories.', 'Laptop weg, Erinnerungen noch da.')), actions(focusQuiet, quiet)];
 }
 

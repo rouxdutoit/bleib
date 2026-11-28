@@ -128,7 +128,7 @@ try {
       await checkDesktopDesign(page, 'sidebar disclosure on hover');
       await page.mouse.move(0, 0);
       await page.emulateMedia({ contrast: 'more' });
-      const material = page.locator('.notification');
+      const material = page.locator('.notification').first();
       assert.equal(await material.evaluate(node => getComputedStyle(node).backdropFilter), 'none');
       await page.emulateMedia({ contrast: 'no-preference' });
     }

@@ -481,7 +481,8 @@ async function readableExportView({ owner, id }) {
   assert.deepEqual(await owner.evaluate(() => window.bleibSaves.map(name => name.replace(/\d{4}-\d{2}-\d{2}/u, 'date'))), ['bleib-date.md']);
   const text = await readFile(await file.path(), 'utf8');
   assert.match(text, /I am vegetarian\./u);
-  await owner.locator('.moment-overlay').getByText('Exported.', { exact: true }).waitFor();
+  // The success is the window's tell, the one success primitive: the founder's headline as the card title.
+  await owner.locator('.status-banner .notification').getByRole('heading', { name: 'Exported.', exact: true }).waitFor();
   await sheet.waitFor({ state: 'detached' });
   results.push('L1 Export Readable Copy… proves, saves Markdown and shows the success moment');
 }
