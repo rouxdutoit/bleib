@@ -2215,7 +2215,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .split-view[data-empty] .memory-column-toolbar > :not(.memory-add) { display: none; }
 /* Empty groups and group footers: one quiet line on the row text inset (System Settings). */
 .owner .placeholder-row { min-block-size: var(--row-height-single); }
-.owner .placeholder-row > .secondary { font: var(--type-body); letter-spacing: var(--track-body); }
+.owner .placeholder-row > .secondary { min-inline-size: 0; font: var(--type-body); letter-spacing: var(--track-body); white-space: normal; overflow-wrap: break-word; }
 .owner .group-footer {
   margin: 0; padding-inline: var(--row-inset); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote);
 }
