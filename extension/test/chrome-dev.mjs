@@ -10,7 +10,7 @@ const privateFixture = 'password: test-only-secret-123';
 
 export async function checkWorkingRules(page, locale, photo) {
   const t = (en, de) => locale.startsWith('de') ? de : en;
-  const scope = t('How AIs should work with me', 'Wie KIs mit mir arbeiten sollen');
+  const scope = t('Working Rules', 'Arbeitsregeln');
   const text = t('Design: Use compact controls.', 'Design: Nutze kompakte Bedienelemente.');
   const tell = page.getByRole('dialog', { name: t('Tell bleib', 'Erzähl bleib'), exact: true });
   const more = tell.getByRole('button', { name: t('More', 'Mehr'), exact: true });

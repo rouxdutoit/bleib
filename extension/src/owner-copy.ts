@@ -187,7 +187,7 @@ export const kindLabels = {
   health: ['Health', 'Gesundheit'], finances: ['Money', 'Geld'], relationships: ['People', 'Personen'],
   credentials: ['Sign-in details', 'Anmeldedaten'], private: ['Private', 'Privat'],
   travel: ['Travel', 'Reisen'], food: ['Food', 'Essen'],
-  'working-rules': ['How AIs should work with me', 'Wie KIs mit mir arbeiten sollen'],
+  'working-rules': ['Working Rules', 'Arbeitsregeln'],
 } as const;
 
 const kindSymbols: Record<keyof typeof kindLabels, SymbolName> = {

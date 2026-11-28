@@ -411,7 +411,7 @@ function galleryCategories(): SidebarItem[] {
     { key: 'private', label: text('Private', 'Privat'), count: 3, symbol: 'lock' },
     { key: 'travel', label: text('Travel', 'Reisen'), count: 4, symbol: 'flight' },
     { key: 'work', label: text('Work', 'Arbeit'), count: 2, symbol: 'work' },
-    { key: 'working-rules', label: text('How AIs should work with me', 'Wie KIs mit mir arbeiten sollen'), count: 3, symbol: 'checklist' },
+    { key: 'working-rules', label: text('Working Rules', 'Arbeitsregeln'), count: 3, symbol: 'checklist' },
   ];
 }
 
@@ -618,7 +618,7 @@ function variantStates() {
   const longSidebar = sidebarSample('Seitenleiste mit langen Namen', 'Dein bleib', [
     { key: 'all', label: 'Alle', count: 31, symbol: 'collections_bookmark' },
     { key: 'health', label: 'Gesundheitsinformationen', count: 4, symbol: 'favorite' },
-    { key: 'working-rules', label: 'Wie KIs mit mir arbeiten sollen', count: 3, symbol: 'checklist' }], 'Kategorien',
+    { key: 'working-rules', label: 'Arbeitsregeln', count: 3, symbol: 'checklist' }], 'Kategorien',
     { show: 'Kategorien einblenden', hide: 'Kategorien ausblenden' }, []);
   const germanAsk = chatAsk('Zu deiner Nachricht hinzufügen?', undefined, () => {});
   const germanPill = symbolPill('Gangplatz bei Langstreckenflügen', 'flight');
