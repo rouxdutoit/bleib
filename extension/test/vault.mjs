@@ -721,7 +721,7 @@ async function passkeyOwnerActions(flow) {
   await unlock(page);
   await page.locator('nav').getByRole('link', { name: 'Settings', exact: true }).click();
   await page.locator('[data-settings-link="unlockMethods"]').click();
-  await page.locator('.settings-form .menu-trigger').click();
+  await page.locator('.settings-form').getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Remove Passphrase', exact: true }).click();
   await dialog.getByRole('button', { name: 'Remove Passphrase', exact: true }).click();
   await dialog.getByRole('button', { name: 'Passphrase removed', exact: true }).waitFor();
@@ -1022,9 +1022,10 @@ async function deferredProtection(browser, reason) {
   await input.fill(phrase);
   await picture(page, 'en-US', 'protection-kit');
   await download(page, 'Save Recovery Kit', join(root, 'protection-kit.txt'), sheet);
-  await sheet.getByText('Recovery kit saved', { exact: true }).waitFor();
-  // The kit's proof covers the backup step, so the sheet asks for the passphrase once.
-  assert.equal(await input.count(), 0);
+  await sheet.getByText('Recovery kit saved', { exact: true }).first().waitFor();
+  // The kit's proof covers the backup step, so the sheet asks for the passphrase once. The finished button shows the
+  // same words a moment before the sheet moves on, so this waits for the step rather than reading the count at once.
+  await input.waitFor({ state: 'detached', timeout: 5000 });
   const bytes = await download(page, 'Create Encrypted Backup', join(root, 'protection-backup.age'), sheet);
   assert.match(bytes.toString(), /^age-encryption.org\/v1/u);
   await sheet.getByRole('heading', { name: 'Backed up.', exact: true }).waitFor();
