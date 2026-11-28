@@ -234,6 +234,12 @@ export async function chatMoments({ color, locale, output, found }) {
           if (shown !== id) await delay(50);
         }
         if (shown !== id) (found[`${color} ${locale} ${site} ${state}`] ??= []).push(`the ${id} tip did not show at its moment (${shown})`);
+        // Promise audit X05: the site can read its composer before Send, so the tip says so and never promises otherwise.
+        const said = await inShadow('function (root, id) { return root.querySelector(`.guidance-tip[data-tip="${id}"]`)?.textContent ?? ""; }', [id]);
+        if (/nothing is sent until|gesendet wird erst/iu.test(said) || (['first-card', 'first-warning'].includes(id) &&
+          !(locale.startsWith('de') ? /auch vor dem Senden/u : /even before you press Send/u).test(said))) {
+          (found[`${color} ${locale} ${site} ${state}`] ??= []).push(`the ${id} tip does not say the site can read the box before Send: ${said}`);
+        }
       };
       // An ask never moves the provider's composer, its draft or Send (layout shift 0).
       const typeAsk = async (text, selector) => {

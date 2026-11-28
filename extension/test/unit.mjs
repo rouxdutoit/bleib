@@ -1547,7 +1547,12 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   // A tip's sentences name what to do, never a symbol such as × (founder, 27 Nov).
   for (const content of [...Object.values(en), ...Object.values(de)]) assert.doesNotMatch(content.title + content.message, /[×✕⌫]/u, content.title);
   assert.equal(en['first-card'].title, 'Add it to your message');
-  assert.equal(en['first-card'].message, 'Remove any detail you don’t want. Nothing is sent until you press Send.');
+  assert.equal(en['first-card'].message, 'Remove any detail you don’t want. Once it’s in the box, the site can read it, even before you press Send.');
+  // Promise audit X05: the site can read its composer before Send, so no tip promises that nothing leaves until then.
+  for (const content of [...Object.values(en), ...Object.values(de)]) {
+    assert.doesNotMatch(content.title + content.message, /nothing is sent until|until you press send|gesendet wird erst|erst, wenn du auf senden/iu, content.title);
+  }
+  assert.match(de['first-warning'].message, /Die Seite kann deine Nachricht lesen, sobald sie im Feld steht, auch vor dem Senden\.$/u);
 });
 
 // No dead ends (founder, 27 Nov): copy that names a place comes with the one button that opens it.
