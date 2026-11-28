@@ -344,9 +344,11 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await owner.bringToFront();
     const cdp = await browser.context.newCDPSession(owner);
     await cdp.send('WebAuthn.enable');
+    // Light runs create with PRF evaluated during create (one prompt); dark runs keep the hmac-secret fallback (two).
+    const prfAtCreate = color === 'light';
     const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1',
       transport: 'usb', hasResidentKey: true, hasUserVerification: true, isUserVerified: true,
-      hasHmacSecret: true, automaticPresenceSimulation: true } });
+      ...prfAtCreate ? { hasPrf: true } : { hasHmacSecret: true }, automaticPresenceSimulation: true } });
     const create = owner.getByRole('button', { name: passkey[i], exact: true });
     if (!await create.isVisible()) await owner.reload();
     await setupMenu(owner, prefix, i === 1);
@@ -355,7 +357,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     // bleib.dev is granted at install, so creating the passkey opens no browser prompt.
     await create.click({ timeout: 10000 });
     await skipFirstImport(owner);
-    await checkPasskeyMetrics(owner, cdp, authenticatorId, i === 1);
+    await checkPasskeyMetrics(owner, cdp, authenticatorId, i === 1, prfAtCreate);
     const health = await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' }));
     assert.equal(health.value.kitSaved, false);
     assert.equal(health.value.backupAt, undefined);
@@ -422,6 +424,8 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     const unlock = owner.getByRole('button', { name: i ? 'Mit Passkey entsperren' : 'Unlock with a Passkey', exact: true });
     await unlock.click();
     await owner.locator('.owner-window .owner-nav').waitFor();
+    // Unlock is a real assertion: the key wrapped with the output from create opens with the output from get.
+    assert.equal((await owner.evaluate(() => window.arOptions)).at(-1).operation, 'get');
     if (i === 0 && color === 'light') await checkLowEndDetector(browser, output);
     await owner.locator('.owner-nav').getByRole('link', { name: i ? 'Einstellungen' : 'Settings', exact: true }).click();
     await owner.getByRole('button', { name: i ? 'KIs und Programme' : 'AIs and Tools', exact: true }).click();

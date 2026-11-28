@@ -1,6 +1,6 @@
 import { UserError } from '../../wallet/src/domain';
 import { randomBytes } from '../../wallet/src/primitives';
-import { actionDigest, credentialId, passkeyAlgorithm, passkeyBytes, passkeyChallengeLifetime, passkeyPublicKey, verifyAssertion } from './passkey-proof';
+import { actionDigest, credentialId, passkeyAlgorithm, passkeyBytes, passkeyChallengeLifetime, passkeyPublicKey, verifyAssertion, verifyCreation } from './passkey-proof';
 import type { RegisteredPasskey } from './vault-crypto';
 import type { VaultRoot } from './vault-db';
 import { passkeyDomain } from './passkey-rp';
@@ -72,7 +72,12 @@ export async function registeredPasskey(message: Record<string, unknown>) {
   if (!credentialId(data?.id) || data.rpId !== passkeyDomain || !passkeyAlgorithm(data.algorithm)) throw new UserError('passkey_failed');
   const key: RegisteredPasskey = { id: data.id, rpId: passkeyDomain, evaluation: [...passkeyBytes(data.evaluation, 32)], algorithm: data.algorithm,
     publicKey: [...passkeyPublicKey(data.publicKey, data.algorithm)] };
-  const prf = await verifyAssertion(key, passkeyBytes(message.registrationChallenge, 32), message.registration);
+  const challenge = passkeyBytes(message.registrationChallenge, 32);
+  // One ceremony when the authenticator evaluated PRF during create; otherwise the page's follow-up assertion.
+  // A message never carries both, so there is one answer to which output wraps the key.
+  if ((message.creation === undefined) === (message.registration === undefined)) throw new UserError('passkey_failed');
+  const prf = message.creation !== undefined ? await verifyCreation(key, challenge, message.creation)
+    : await verifyAssertion(key, challenge, message.registration);
   return { key, prf };
 }
 

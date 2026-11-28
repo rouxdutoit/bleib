@@ -321,16 +321,25 @@ async function lowEndCard(browser, page, end) {
   return interrupted;
 }
 
-async function authenticator(page, cdp, prf = true) {
+// prfAtCreate: the authenticator evaluates PRF during create (hasPrf, CTAP 2.2 hmac-secret-mc), so one prompt is enough.
+// Otherwise it only reports PRF enabled (CTAP 2.1 hmac-secret) and bleib asks for one assertion after create.
+async function authenticator(page, cdp, prf = true, prfAtCreate = false) {
   await page.bringToFront();
   await cdp.send('WebAuthn.enable');
   return (await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1',
     transport: 'usb', hasResidentKey: true, hasUserVerification: true, isUserVerified: true,
-    hasHmacSecret: prf, automaticPresenceSimulation: true } })).authenticatorId;
+    ...prfAtCreate ? { hasPrf: true } : { hasHmacSecret: prf }, automaticPresenceSimulation: true } })).authenticatorId;
+}
+
+function countAssertions(cdp) {
+  const count = { value: 0 };
+  cdp.on('WebAuthn.credentialAsserted', () => count.value++);
+  return count;
 }
 
 async function passkey(page, cdp) {
-  await authenticator(page, cdp);
+  await authenticator(page, cdp, true, true);
+  const assertions = countAssertions(cdp);
   await page.locator('nav').getByRole('link', { name: 'Settings', exact: true }).click();
   await page.locator('[data-settings-link="unlockMethods"]').click();
   await page.getByRole('button', { name: 'Set Up a Passkey', exact: true }).click();
@@ -340,6 +349,7 @@ async function passkey(page, cdp) {
   await dialog.getByRole('heading', { name: 'Passkey ready.', exact: true }).waitFor().catch(async error => {
     throw new Error(await dialog.innerText(), { cause: error });
   });
+  assert.equal(assertions.value, 0, 'Adding a passkey with PRF at create asks once');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Lock', exact: true }).click();
   const inaccessibleFolder = await owner(page, { action: 'vault-folder-status' });
@@ -347,6 +357,7 @@ async function passkey(page, cdp) {
   assert.equal(inaccessibleFolder.value, undefined);
   await page.getByRole('button', { name: 'Unlock with a Passkey', exact: true }).click();
   await page.getByRole('navigation').waitFor();
+  assert.equal(assertions.value, 1);
   cases++;
 }
 
@@ -462,7 +473,10 @@ async function passkeyFirst(browser, locale) {
   const page = await browser.newPage();
   await page.goto(new URL('owner.html', (await background(browser)).url()).href);
   const cdp = await browser.newCDPSession(page);
-  const device = await authenticator(page, cdp);
+  // English creates with PRF at create (one prompt), German with the hmac-secret fallback (two).
+  const prfAtCreate = locale === 'en-US';
+  const device = await authenticator(page, cdp, true, prfAtCreate);
+  const assertions = countAssertions(cdp);
   const t = labels[locale];
   const create = page.getByRole('button', { name: t.passkey, exact: true });
   await create.waitFor();
@@ -476,6 +490,8 @@ async function passkeyFirst(browser, locale) {
   await page.keyboard.press('Escape');
   await page.bringToFront();
   await create.click();
+  await page.getByRole('region', { name: /^(?:Bring Your Memories|Erinnerungen mitnehmen)$/u }).waitFor({ timeout: 15_000 });
+  assert.equal(assertions.value, prfAtCreate ? 0 : 1, prfAtCreate ? 'One passkey prompt creates bleib' : 'PRF fallback');
   const files = await finishBackup(page, locale, 'passkey-' + locale);
   const record = await rawRoot(page);
   assert.equal(record.version, 2);
@@ -492,8 +508,11 @@ async function passkeyFirst(browser, locale) {
   await recoverySheet(page, locale, files.kit);
   await recoverySettings(page, locale, files.kit);
   await page.bringToFront();
+  const before = assertions.value;
   await passkeyUnlock.click();
   await page.getByRole('navigation').waitFor();
+  // The key wrapped with the PRF output from create opens with the output of a real unlock assertion.
+  assert.equal(assertions.value, before + 1);
   cases++;
   return { page, cdp, device, files };
 }

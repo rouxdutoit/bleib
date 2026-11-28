@@ -202,6 +202,7 @@ export class VaultOwner {
     finally {
       clearPasskeyProof(message.proof);
       clearPasskeyProof(message.registration);
+      clearPasskeyProof(message.creation);
     }
   }
 

@@ -862,6 +862,81 @@ test('passkey assertions verify the pinned key, challenge, origin, RP and user v
   }
 });
 
+test('a passkey created with PRF is accepted only as one coherent create ceremony for bleib', async () => {
+  const { outputFiles } = await build({ entryPoints: [new URL('../src/passkey-proof.ts', import.meta.url).pathname],
+    bundle: true, platform: 'node', format: 'esm', define: { FIREFOX: 'false' }, write: false });
+  const { verifyCreation } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+  const origin = 'chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const originalLocation = globalThis.location;
+  globalThis.location = { origin };
+  try {
+    const encoder = new TextEncoder();
+    const bytes = value => Buffer.from(value, 'base64url');
+    const ec = async () => {
+      const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+      const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+      return { algorithm: -7, spki: new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey)),
+        cose: [0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20, ...bytes(jwk.x), 0x22, 0x58, 0x20, ...bytes(jwk.y)] };
+    };
+    const rsa = async () => {
+      const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256', modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]) }, true, ['sign', 'verify']);
+      const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+      return { algorithm: -257, spki: new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey)),
+        cose: [0xa4, 0x01, 0x03, 0x03, 0x39, 0x01, 0x00, 0x20, 0x59, 0x01, 0x00, ...bytes(jwk.n), 0x21, 0x43, ...bytes(jwk.e)] };
+    };
+    const rp = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode('bleib.dev')));
+    for (const made of [await ec(), await rsa()]) {
+      const rawId = crypto.getRandomValues(new Uint8Array(16));
+      const key = { id: Buffer.from(rawId).toString('base64url'), rpId: 'bleib.dev', algorithm: made.algorithm,
+        evaluation: new Array(32).fill(0), publicKey: [...made.spki] };
+      const challenge = crypto.getRandomValues(new Uint8Array(32));
+      const client = (type = 'webauthn.create', from = origin, value = challenge) =>
+        [...encoder.encode(JSON.stringify({ type, origin: from, challenge: Buffer.from(value).toString('base64url') }))];
+      const authenticator = ({ flags = 0x45, id = rawId, cose = made.cose, hash = rp } = {}) =>
+        [...hash, flags, 0, 0, 0, 0, ...new Array(16).fill(0), id.length >> 8, id.length & 255, ...id, ...cose];
+      const creation = { id: key.id, clientData: client(), authenticatorData: authenticator(), prf: new Array(32).fill(7) };
+      assert.deepEqual([...await verifyCreation(key, challenge, creation)], creation.prf);
+      // Extension outputs after the key (flag ED) do not change which key is attested.
+      assert.deepEqual([...await verifyCreation(key, challenge, { ...creation,
+        authenticatorData: authenticator({ flags: 0xc5, cose: [...made.cose, 0xa0] }) })], creation.prf);
+      const other = made.algorithm === -7 ? await ec() : await rsa();
+      const rejected = [
+        { ...creation, id: 'other' },
+        { ...creation, clientData: client('webauthn.get') },
+        { ...creation, clientData: client(undefined, 'https://bleib.dev') },
+        { ...creation, clientData: client(undefined, undefined, new Uint8Array(32)) },
+        { ...creation, authenticatorData: authenticator({ hash: rp.map((byte, index) => index ? byte : byte ^ 1) }) },
+        { ...creation, authenticatorData: authenticator({ flags: 0x41 }) },
+        { ...creation, authenticatorData: authenticator({ flags: 0x05 }) },
+        { ...creation, authenticatorData: authenticator({ id: rawId.map((byte, index) => index ? byte : byte ^ 1) }) },
+        { ...creation, authenticatorData: authenticator({ cose: other.cose }) },
+        { ...creation, authenticatorData: authenticator({ cose: made.cose.slice(0, -1) }) },
+        { ...creation, authenticatorData: authenticator().slice(0, 37) },
+        { ...creation, prf: creation.prf.slice(1) },
+        { ...creation, prf: undefined },
+        undefined,
+      ];
+      for (const input of rejected) await assert.rejects(verifyCreation(key, challenge, input), /passkey_failed/u);
+    }
+  } finally {
+    if (originalLocation === undefined) delete globalThis.location;
+    else globalThis.location = originalLocation;
+  }
+});
+
+test('a passkey registration carries exactly one PRF source', async () => {
+  const { outputFiles } = await build({ entryPoints: [new URL('../src/vault-passkey-actions.ts', import.meta.url).pathname],
+    bundle: true, platform: 'node', format: 'esm', define: { FIREFOX: 'false' }, write: false });
+  const { registeredPasskey } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const key = { id: 'credential', rpId: 'bleib.dev', algorithm: -7, evaluation: new Array(32).fill(0),
+    publicKey: [...new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey))] };
+  const base = { key, registrationChallenge: new Array(32).fill(1) };
+  await assert.rejects(registeredPasskey(base), /passkey_failed/u);
+  await assert.rejects(registeredPasskey({ ...base, creation: {}, registration: {} }), /passkey_failed/u);
+});
+
 test('passkey challenge capacity and caller slots survive a fresh worker instance', async () => {
   const { outputFiles } = await build({ entryPoints: [new URL('../src/vault-passkey-actions.ts', import.meta.url).pathname],
     bundle: true, platform: 'node', format: 'esm', write: false });

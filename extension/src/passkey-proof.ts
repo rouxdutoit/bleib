@@ -13,6 +13,14 @@ export type Assertion = {
   prf: number[];
 };
 
+// The registration response itself, sent when the authenticator already evaluated PRF during create.
+export type Creation = {
+  id: string;
+  clientData: number[];
+  authenticatorData: number[];
+  prf: number[];
+};
+
 export function passkeyBytes(value: unknown, min: number, max = min) {
   if (!Array.isArray(value) || value.length < min || value.length > max ||
       value.some(byte => !Number.isInteger(byte) || byte < 0 || byte > 255)) throw new UserError('passkey_failed');
@@ -86,6 +94,85 @@ export async function verifyAssertion(key: RegisteredPasskey, challenge: Uint8Ar
     signed.set(data);
     signed.set(clientHash, data.length);
     if (!await verifySignature(key, value.signature, signed)) throw new UserError('passkey_failed');
+    return passkeyBytes(value.prf, 32);
+  } catch {
+    throw new UserError('passkey_failed');
+  }
+}
+
+// The few CBOR items a COSE public key uses: integers, byte and text strings, and one map.
+function cborItem(bytes: Uint8Array, start: number): [unknown, number] {
+  const head = bytes[start];
+  if (head === undefined) throw new UserError('passkey_failed');
+  const major = head >> 5;
+  const info = head & 31;
+  let index = start + 1;
+  let argument: number;
+  if (info < 24) argument = info;
+  else if (info === 24 || info === 25) {
+    const size = info === 24 ? 1 : 2;
+    if (index + size > bytes.length) throw new UserError('passkey_failed');
+    argument = size === 1 ? bytes[index]! : bytes[index]! << 8 | bytes[index + 1]!;
+    index += size;
+  } else throw new UserError('passkey_failed');
+  if (major === 0) return [argument, index];
+  if (major === 1) return [-1 - argument, index];
+  if (major === 2 || major === 3) {
+    if (index + argument > bytes.length) throw new UserError('passkey_failed');
+    return [bytes.subarray(index, index + argument), index + argument];
+  }
+  if (major === 5 && start === 0) {
+    const map = new Map<unknown, unknown>();
+    for (let entry = 0; entry < argument; entry++) {
+      const [key, next] = cborItem(bytes, index);
+      const [value, after] = cborItem(bytes, next);
+      if (typeof key !== 'number' || map.has(key)) throw new UserError('passkey_failed');
+      map.set(key, value);
+      index = after;
+    }
+    return [map, index];
+  }
+  throw new UserError('passkey_failed');
+}
+
+const unsigned = (value: unknown) => {
+  if (!(value instanceof Uint8Array)) throw new UserError('passkey_failed');
+  let start = 0;
+  while (start < value.length - 1 && value[start] === 0) start++;
+  return base64url(value.subarray(start));
+};
+
+// The public key bleib pins must be the one the authenticator attested in this response.
+async function attestedKeyMatches(key: RegisteredPasskey, cose: Uint8Array) {
+  if (!passkeyAlgorithm(key.algorithm)) return false;
+  const ec = key.algorithm === -7;
+  const params = ec ? { name: 'ECDSA', namedCurve: 'P-256' } : { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
+  const pinned = await crypto.subtle.exportKey('jwk',
+    await crypto.subtle.importKey('spki', passkeyPublicKey(key.publicKey, key.algorithm), params, true, ['verify']));
+  const [map] = cborItem(cose, 0);
+  if (!(map instanceof Map) || map.get(3) !== key.algorithm) return false;
+  if (ec) return map.get(1) === 2 && map.get(-1) === 1 && unsigned(map.get(-2)) === pinned.x && unsigned(map.get(-3)) === pinned.y;
+  return map.get(1) === 3 && unsigned(map.get(-1)) === pinned.n && unsigned(map.get(-2)) === pinned.e;
+}
+
+// A registration with attestation "none" carries no signature, so this checks that the response is one coherent
+// create ceremony for bleib: its challenge and origin, bleib's RP, user presence and verification, and the credential
+// ID and public key that later unlocks verify against. Possession of the private key is proven at every unlock, where
+// the worker issues the challenge.
+export async function verifyCreation(key: RegisteredPasskey, challenge: Uint8Array, input: unknown) {
+  const value = input as Partial<Creation> | undefined;
+  if (value?.id !== key.id) throw new UserError('passkey_failed');
+  try {
+    const client = passkeyBytes(value.clientData, 1, 4096);
+    const data = passkeyBytes(value.authenticatorData, 55, 4096);
+    checkClientData(client, challenge, 'create');
+    await checkAuthenticatorData(data, key);
+    if (!(data[32]! & 0x40)) throw new UserError('passkey_failed');
+    const length = data[53]! << 8 | data[54]!;
+    if (length < 1 || 55 + length >= data.length || base64url(data.subarray(55, 55 + length)) !== key.id) {
+      throw new UserError('passkey_failed');
+    }
+    if (!await attestedKeyMatches(key, data.subarray(55 + length))) throw new UserError('passkey_failed');
     return passkeyBytes(value.prf, 32);
   } catch {
     throw new UserError('passkey_failed');
