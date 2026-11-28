@@ -4,7 +4,7 @@ import { duration } from './position';
 import { anchoredPopover } from './popover';
 
 // Menus are text-led, as macOS 27 hides menu item icons: no leading symbols on commands.
-// `shortcut` is the key equivalent shown trailing, as `{ label: '⌃⌘L', keys: 'Control+Meta+L' }`.
+// `shortcut` is the key equivalent shown trailing, as `{ label: '⌥⇧L', keys: 'Alt+Shift+L' }`.
 // `name` marks an item that is a name rather than a command (a category), which keeps its own case.
 type Item = { label: string; run?: () => void | Promise<void>; checked?: boolean; disabled?: boolean; destructive?: boolean;
   submenu?: Entry[]; shortcut?: { label: string; keys: string }; name?: boolean };

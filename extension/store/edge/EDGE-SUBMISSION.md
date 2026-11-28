@@ -28,7 +28,8 @@ Keep a local memory wallet and let people add relevant details they approve to d
 | `scripting` | Registers draft controls only on a supported site after the user grants access. Removes registration when they revoke access. |
 | `unlimitedStorage` | Lets the encrypted wallet, receipts and local restore data exceed the browser’s ordinary storage quota. |
 | `downloads` | Saves and checks requested backups, recovery kits and exports. After the user starts a provider export, it recognises the matching completed archive. |
-| `idle` | Locks bleib as soon as the device’s screen locks, as the system keychain does. bleib reads only the locked state and never records activity. Separately, bleib locks itself after 15 minutes without use. |
+| `idle` | Locks bleib as soon as the device’s screen locks, as the system keychain does. bleib reads only the locked state and never records activity. The person can switch this off in Settings. Separately, bleib locks itself after the idle time the person chooses (10 minutes unless they change it). |
+| `contextMenus` | Adds one **Lock bleib** item to the menu of bleib’s own toolbar icon. bleib adds no items to web pages or other menus. |
 | `alarms` | Checks whether an enabled encrypted folder backup is due and schedules local connector retries and request expiry. |
 | `nativeMessaging` (optional) | Connects a local AI app only when requested. The app starts with Ask. The native host relays encrypted messages and the browser wallet applies the sharing rules. |
 | `clipboardRead` (optional) | Reads text only when the person selects **Paste answer** for an import. Access is asked once per import checklist and handed back when the checklist ends. |

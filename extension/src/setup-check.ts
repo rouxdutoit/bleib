@@ -1,11 +1,12 @@
 import { reply, reportUrl, type Reply } from './messages';
 import type { Site } from './providers';
+import { lockIsSafe, type LockSettings } from './lock-settings';
 
 // L7: one Settings screen of ticks, like System Settings' checks. Each row is ok or warn and names the action that
 // fixes it, so a warn row links straight to its fix.
 export type SetupFix = 'allow-ai' | 'resume-ai' | 'report-page' | 'save-recovery-kit' | 'back-up-now' | 'fix-backup-folder' | 'lock-settings';
 export type SetupRowId = `ai:${Site}` | 'ai-access' | 'page-recognised' | 'recovery-kit' | 'backup-recent' | 'lock-timer';
-export type SetupRow = { id: SetupRowId; state: 'ok' | 'warn'; fix: SetupFix; site?: Site; sites?: Site[] };
+export type SetupRow = { id: SetupRowId; state: 'ok' | 'warn'; fix: SetupFix; site?: Site; sites?: Site[]; lock?: LockSettings & { deviceSignal: boolean } };
 
 export type SetupInput = {
   // providerTextAccess per AI: 'allowed', 'quiet' (paused by the person) or 'consent_required'.
@@ -15,8 +16,9 @@ export type SetupInput = {
   kitSaved: boolean;
   backupAt?: number;
   folder?: { issue?: string };
-  idleMinutes: number;
-  lockWithDevice: boolean;
+  // The person's Lock Automatically choice, and whether the browser reports the device locking at all.
+  lock: LockSettings;
+  deviceSignal: boolean;
   now: number;
 };
 
@@ -40,14 +42,15 @@ export function setupRows(input: SetupInput): SetupRow[] {
     { id: 'recovery-kit', state: input.kitSaved ? 'ok' : 'warn', fix: 'save-recovery-kit' },
     input.folder?.issue ? { id: 'backup-recent', state: 'warn', fix: 'fix-backup-folder' }
       : { id: 'backup-recent', state: backupFresh ? 'ok' : 'warn', fix: 'back-up-now' },
-    { id: 'lock-timer', state: input.idleMinutes > 0 && input.idleMinutes <= 60 && input.lockWithDevice ? 'ok' : 'warn', fix: 'lock-settings' },
+    { id: 'lock-timer', state: lockIsSafe(input.lock, input.deviceSignal) ? 'ok' : 'warn', fix: 'lock-settings',
+      lock: { ...input.lock, deviceSignal: input.deviceSignal } },
   ];
 }
 
 // Where each fix lives in the owner window; report-page opens the public report form instead.
 export const setupFixSection: Record<Exclude<SetupFix, 'report-page'>, string> = {
   'allow-ai': 'ais', 'resume-ai': 'ais', 'save-recovery-kit': 'protect', 'back-up-now': 'protect',
-  'fix-backup-folder': 'protect', 'lock-settings': 'settings',
+  'fix-backup-folder': 'protect', 'lock-settings': 'settings/unlockMethods',
 };
 
 const fixes: readonly string[] = ['allow-ai', 'resume-ai', 'report-page', 'save-recovery-kit', 'back-up-now', 'fix-backup-folder', 'lock-settings'];

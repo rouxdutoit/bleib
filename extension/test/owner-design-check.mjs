@@ -251,15 +251,21 @@ export function sidebarIssues() {
   const toolbarHeight = parseFloat(getComputedStyle(probe).width);
   const hover = getComputedStyle(probe).color;
   probe.remove();
-  // Nothing critical at the foot: Lock is a toolbar item in the band over the sidebar, centred on the toolbar line, with a key.
-  const lock = sidebar.querySelector('.owner-nav-heading > .toolbar-lock');
-  if (!lock || lock.getAttribute('aria-keyshortcuts') === null) problem(frame, 'needs the Lock toolbar button with its shortcut');
-  else if (innerWidth >= 720) {
-    const { top, height, bottom } = lock.getBoundingClientRect();
+  // Nothing critical at the foot: Lock ends the window toolbar (Passwords, Safari), centred on the toolbar line, at the
+  // window's trailing edge and after every other toolbar item, with the browser key in its tooltip.
+  const lock = frame.querySelector('.owner-toolbar > .toolbar-lock');
+  if (!lock || !lock.checkVisibility()) problem(frame, 'needs the Lock toolbar button');
+  else {
+    const { top, height, bottom, right } = lock.getBoundingClientRect();
     if (Math.abs(top + height / 2 - toolbarHeight / 2) > 0.5) problem(lock, 'is off the toolbar centre line');
     if (bottom > toolbarHeight) problem(lock, 'sits below the toolbar band');
+    if (lock.nextElementSibling) problem(lock, 'is not the toolbar’s last item');
+    const trailing = [...frame.querySelectorAll('.owner-toolbar > :not(.detail-heading), .memory-column-toolbar button')]
+      .filter(node => node !== lock && node.checkVisibility() && node.getBoundingClientRect().top < toolbarHeight);
+    if (trailing.some(node => node.getBoundingClientRect().right > right)) problem(lock, 'has a toolbar item after it');
+    if (!/^(?:Lock bleib|bleib sperren)\b/u.test(lock.title)) problem(lock, 'needs the “Lock bleib” tooltip');
   }
-  if (sidebar.querySelector('.sidebar-lock')) problem(frame, 'Lock is back at the foot of the sidebar');
+  if (sidebar.querySelector('.toolbar-lock, .sidebar-lock')) problem(frame, 'Lock is back in the sidebar');
   if (innerWidth < 720) return issues;
   // Accent-tinted symbols keep 3:1 on the sidebar and the hovered row (WCAG 1.4.11); the selected ink keeps 4.5:1 (1.4.3).
   const channels = value => {

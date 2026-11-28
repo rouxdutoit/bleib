@@ -12,7 +12,9 @@ import { showTip } from './ui/tips';
 import { tipContents, tipRules } from './tip-catalog';
 import { duration } from './ui/position';
 import { copy, language, statusPlace, statusText } from './copy';
-import { actions, button, buttonLabel, element } from './ui/elements';
+import { actions, button, buttonLabel, element, iconButton } from './ui/elements';
+import { materialSymbol } from './ui/icons';
+import { commandKey, lockTooltip } from './lock-keys';
 import { send } from './messages';
 import { memoryGuide } from './memory-guide';
 import { providers, sites, type Site } from './providers';
@@ -38,6 +40,21 @@ function action(type: string, title: string, output: HTMLElement, values?: Recor
 }
 
 let refreshAppRequest: (() => Promise<void>) | undefined;
+
+// Lock trails the header, as the toolbar's trailing Lock in the bleib window, with the browser key in its tooltip.
+function popupLock(output: HTMLElement) {
+  const lock = iconButton(language === 'de' ? 'Sperren' : 'Lock', materialSymbol('lock'), async () => {
+    const result = await send({ action: 'lock-now' });
+    if (result.state !== 'locked') report(output, result.state);
+  });
+  lock.classList.add('plain', 'toolbar-lock');
+  lock.title = lockTooltip(language);
+  void commandKey('lock').then(key => {
+    lock.title = lockTooltip(language, key);
+    if (key) lock.setAttribute('aria-keyshortcuts', key.keys);
+  });
+  return lock;
+}
 const setupTitle = language === 'de' ? 'bleib einrichten' : 'Set up bleib';
 
 function memorySearch(output: HTMLElement) {
@@ -136,6 +153,7 @@ async function popup(initialized: boolean, unlocked: boolean) {
     performance.mark('bleib-popup-interactive');
     return;
   }
+  header.append(popupLock(output));
   // Open your bleib carries the app's own mark, as the Passwords menu-bar window opens Passwords.
   const appGlyph = markIcon();
   const shortcuts = [

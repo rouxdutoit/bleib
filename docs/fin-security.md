@@ -50,7 +50,19 @@ The browser wallet now locks after 15 minutes without use instead of 15 minutes 
 
 When an ask finds bleib locked, its card offers **Unlock**. That opens a small bleib unlock window with the usual passkey or passphrase proof. The chat page never sees a proof or a secret. After unlocking, bleib closes the window, returns to the same chat tab and runs the ask again for the draft that is still in the message box. Nothing is inserted until the person chooses Add, as before.
 
-Residual risk: someone who uses the unlocked browser within 15 minutes can still reach the wallet, as before. Turning on the device lock closes that gap.
+Residual risk: someone who uses the unlocked browser before the timer runs out can still reach the wallet, as before. The device lock closes that gap.
+
+## APPLY · Choosing when bleib locks
+
+Settings → How Your bleib Opens → Lock lets the person choose **Lock Automatically**: after 1, 5, 10 (the default), or 30 minutes, after 1 or 4 hours of idle time, when the browser quits, or never. Installs that never chose follow the default, so the earlier fixed 15 minutes became 10 without a stored migration. **Lock When Your Computer Locks** is on by default. Lock is also in the window toolbar, the popup header, the toolbar icon's menu and the browser key Alt+Shift+L (⌥⇧L on a Mac), which the person can change at the browser's shortcut page.
+
+What is stored where:
+
+- **Every timed choice and When the Browser Quits.** The unlocked age identity lives only in `chrome.storage.session` (memory, trusted extension contexts only), as before. The browser clears it when it quits or reloads bleib. "When the Browser Quits" only removes the idle timer.
+- **The choice itself.** It lives in the extension's own IndexedDB (`bleib-lock`), which content scripts on an AI's page can't open, so a page can't switch bleib to Never. Changing it needs an unlocked bleib window.
+- **Never.** Choosing it opens an alert: "Keep bleib unlocked? Anyone who uses this browser can open your bleib and read your memories." With Cancel as the default. Keep Unlocked seals the open identity with a fresh AES-GCM key created as non-exportable and binds it to the vault's id. The key and the sealed identity are stored together in `bleib-lock`, never in plain form and never in `chrome.storage.local` or sync. After a browser restart bleib opens the vault again from it. Any lock (the toolbar, the key, the menu, the popup or the device lock) deletes the sealed identity, and so does leaving Never.
+
+What Never doesn't protect against, plainly: the non-exportable key only stops scripts, the page and storage dumps from reading the identity. The key's bytes still sit in this browser profile on disk, so anyone who can use this computer account, or copies the profile folder, can open the wallet without a passkey or passphrase. Never therefore means "this browser profile is as private as your computer account". Settings says "Always unlocked, even after the browser restarts" while it is on, and the Setup Check's Locking row warns. The device lock still applies unless the person switched it off too.
 
 ## APPLY · Rules from connected apps
 

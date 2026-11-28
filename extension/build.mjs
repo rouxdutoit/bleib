@@ -47,14 +47,18 @@ async function browser(target, folder, fixtureOrigin = '') {
     manifest_version: 3, name: 'bleib', version,
     default_locale: 'en',
     description: '__MSG_extensionDescription__',
-    permissions: ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', ...(target === 'chrome' ? ['alarms'] : [])],
+    permissions: ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', ...(target === 'chrome' ? ['alarms'] : [])],
     // Passkeys use bleib.dev as their relying party, so its access is granted at install and never prompts mid-ceremony.
     host_permissions: fixtureOrigin ? [...matches, installationSite] : [installationSite],
     ...(!fixtureOrigin ? { optional_host_permissions: matches } : {}),
     optional_permissions: ['nativeMessaging', ...(target === 'chrome' ? ['clipboardRead'] : [])],
     incognito: 'not_allowed',
     content_security_policy: { extension_pages: policy },
-    commands: { 'add-details': { suggested_key: { default: 'Alt+Shift+U' }, description: '__MSG_addDetails__' } },
+    // Lock bleib works from any tab, as a Mac app's menu key equivalent does. Chrome allows four suggested keys; bleib uses two.
+    commands: {
+      'add-details': { suggested_key: { default: 'Alt+Shift+U' }, description: '__MSG_addDetails__' },
+      lock: { suggested_key: { default: 'Alt+Shift+L' }, description: '__MSG_lockBleib__' },
+    },
     action: { default_popup: 'popup.html', default_icon: icons },
     options_ui: { page: 'options.html', open_in_tab: true }, icons,
     ...(target === 'firefox' ? {
@@ -78,13 +82,13 @@ async function browser(target, folder, fixtureOrigin = '') {
   });
   const metafiles = [metafile, ...(model ? [await packageGranite(outdir, model)] : [])];
   await writeNotices(outdir, folder, metafiles, Boolean(model));
-  for (const [locale, shortcut, description] of [
-    ['en', 'Add suggested details', 'Own your AI memory. Bring it in from ChatGPT, Claude and Gemini, turn their memory off, and keep yours encrypted on your device.'],
-    ['de', 'Vorgeschlagene Angaben hinzufügen', 'Dein KI-Gedächtnis gehört dir. Hol es aus ChatGPT, Claude und Gemini, schalte ihres aus und behalte deins verschlüsselt bei dir.'],
+  for (const [locale, shortcut, lock, description] of [
+    ['en', 'Add suggested details', 'Lock bleib', 'Own your AI memory. Bring it in from ChatGPT, Claude and Gemini, turn their memory off, and keep yours encrypted on your device.'],
+    ['de', 'Vorgeschlagene Angaben hinzufügen', 'bleib sperren', 'Dein KI-Gedächtnis gehört dir. Hol es aus ChatGPT, Claude und Gemini, schalte ihres aus und behalte deins verschlüsselt bei dir.'],
   ]) {
     const folder = `${outdir}/_locales/${locale}`;
     await mkdir(folder, { recursive: true });
-    await writeFile(`${folder}/messages.json`, JSON.stringify({ addDetails: { message: shortcut }, extensionDescription: { message: description } }) + '\n');
+    await writeFile(`${folder}/messages.json`, JSON.stringify({ addDetails: { message: shortcut }, lockBleib: { message: lock }, extensionDescription: { message: description } }) + '\n');
   }
   await Promise.all([
     writeFile(`${outdir}/manifest.json`, JSON.stringify(manifest, null, 2) + '\n'),

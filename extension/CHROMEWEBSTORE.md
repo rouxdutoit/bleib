@@ -1,6 +1,6 @@
 # bleib on the Chrome Web Store
 
-Updated 26 November 2026 for pilot version `0.9.4`. The package supplies the name and both localized short descriptions, which must match the short descriptions in the listings. Copy the detailed descriptions and single-purpose statements from the [English listing](store/CHROME-EN.md) and [German listing](store/CHROME-DE.md). Choose **Productivity → Workflow & Planning**. Set English as the default locale and add German. [Chrome Web Store category guidance](https://developer.chrome.com/docs/webstore/best-practices).
+Updated 28 November 2026 for pilot version `0.9.4`. The package supplies the name and both localized short descriptions, which must match the short descriptions in the listings. Copy the detailed descriptions and single-purpose statements from the [English listing](store/CHROME-EN.md) and [German listing](store/CHROME-DE.md). Choose **Productivity → Workflow & Planning**. Set English as the default locale and add German. [Chrome Web Store category guidance](https://developer.chrome.com/docs/webstore/best-practices).
 
 ## Permission justifications
 
@@ -11,7 +11,8 @@ Updated 26 November 2026 for pilot version `0.9.4`. The package supplies the nam
 | `scripting` | Registers draft controls only on supported AI sites the person allows and removes the registration when access is withdrawn. |
 | `unlimitedStorage` | Allows the encrypted wallet and its receipts to grow and restores larger wallets without the normal browser quota interrupting a write. |
 | `downloads` | Saves requested backup, recovery kit and export files, verifies that the setup downloads completed, and recognises a matching provider archive after the person starts that export. |
-| `idle` | Locks bleib as soon as the device’s screen locks, as the system keychain does. bleib reads only the locked state and never records activity. Separately, bleib locks itself after 15 minutes without use. |
+| `idle` | Locks bleib as soon as the device’s screen locks, as the system keychain does. bleib reads only the locked state and never records activity. The person can switch this off in Settings. Separately, bleib locks itself after the idle time the person chooses (10 minutes unless they change it). |
+| `contextMenus` | Adds one **Lock bleib** item to the menu of bleib’s own toolbar icon. bleib adds no items to web pages or other menus. |
 | `alarms` | Checks whether an enabled Chrome folder backup is due. Only the unlocked wallet can write an encrypted backup to the chosen folder. |
 | `nativeMessaging` (optional) | Lets bleib exchange requests with the local connector after the person sets up an AI app. Each app starts with Ask. Approved details and their receipts follow the wallet’s privacy rules. |
 | `clipboardRead` (optional) | Reads text only when the person chooses **Paste answer** during import. Access is asked once per import checklist and handed back when the checklist ends. |

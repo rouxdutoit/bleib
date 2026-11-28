@@ -11,6 +11,7 @@ import { readRoot, type VaultRoot } from './vault-db';
 import { passkeyAccess, passphraseAccess } from './vault-store';
 import { clearPasskeyProof, registeredPasskey } from './vault-passkey-actions';
 import { memoryStorage, recoveryIdentity, type BrowserVault } from './vault-session';
+import { lockSettings } from './lock-settings';
 
 const phrase = (value: unknown) => {
   if (typeof value !== 'string' || value.length > 1024) throw new UserError('invalid');
@@ -219,6 +220,11 @@ export class VaultOwner {
         return await configureFolder(this.vault, message.token) ? ok() : reply('folder_backup_failed');
       }
       case 'vault-status': return ok(await this.vault.status());
+      case 'lock-settings': return ok(await this.vault.lockSettings());
+      // Only an unlocked owner changes how bleib locks; Never then seals the open identity for the next restart.
+      case 'lock-settings-change':
+        await this.unlockedRoot();
+        return ok(await this.vault.changeLockSettings(lockSettings(message.settings)));
       case 'vault-create':
         await memoryStorage.remove([backupKey, recoveryDownloadKey, protectKey]);
         return ok(await this.vault.setup(passphraseAccess(phrase(message.passphrase))));

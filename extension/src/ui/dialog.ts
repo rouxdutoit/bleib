@@ -166,7 +166,10 @@ export function showAlert(stage: HTMLElement, title: string, build: (shell: HTML
   card.append(header, body, footer);
   shell.append(card);
   shell.addEventListener('close', () => shell.remove(), { once: true });
-  return present(stage, shell, () => footerDefault(footer));
+  const shown = present(stage, shell, () => footerDefault(footer));
+  // NSAlert stacks two buttons when a label would not fit beside the other (a long German label, larger text).
+  if ([...footer.children].some(control => control.scrollWidth > control.clientWidth)) footer.classList.add('alert-stacked');
+  return shown;
 }
 
 export function confirmEditedMemory(stage: HTMLElement, labels: {

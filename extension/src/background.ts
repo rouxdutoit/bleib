@@ -149,6 +149,24 @@ async function lockNow() {
   await owner.handle({ action: 'owner', command: { action: 'lock' } }, 'system');
 }
 
+// Lock bleib in the toolbar icon's own menu (right-click), next to Chrome's Pin and Manage Extension. It is greyed out
+// while bleib is locked, as a Mac menu item that does not apply is.
+const lockMenu = 'lock';
+let lockMenuEnabled = false;
+function showLockMenu() {
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({ id: lockMenu, title: chrome.i18n.getMessage('lockBleib'), contexts: ['action'], enabled: false },
+      () => { void chrome.runtime.lastError; void serialize(async () => updateLockMenu(Boolean(await vault.ready().catch(() => undefined)))); });
+  });
+}
+function updateLockMenu(enabled: boolean) {
+  lockMenuEnabled = enabled;
+  chrome.contextMenus.update(lockMenu, { enabled }, () => { void chrome.runtime.lastError; });
+}
+function lockMenuClicked({ menuItemId }: { menuItemId: string | number }) {
+  if (menuItemId === lockMenu) void serialize(lockNow).catch(() => {});
+}
+
 async function createBinding(target: Target, editor: string) {
   const current = await memoryStorage.get();
   const old = Object.entries(current).filter(([key, value]) => key.startsWith('fill:') && (value as Binding).expires <= Date.now());
@@ -570,6 +588,10 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     return reply(await syncProviderScripts() ? 'consent_granted' : 'consent_required');
   }
   if ((ownerTab || panel && !options) && message.action === 'vault-activity') return reply(await vault.touch() ? 'ready' : 'locked');
+  if (panel && !options && message.action === 'lock-now') {
+    await lockNow();
+    return reply('locked');
+  }
   if ((panel || ownerTab) && message.action === 'mcp-pending') return { state: 'ready', value: await mcp.pending() };
   if (panel && !options && message.action === 'working-rule-pending') {
     return { state: 'ready', value: await (await vault.ready())?.pendingRuleOffer() };
@@ -726,24 +748,31 @@ async function openFirstSetup(reason: string) {
 }
 
 chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
+  showLockMenu();
   void startBackupAlarm().catch(() => {});
   void recordInstall(reason, previousVersion, chrome.runtime.getManifest().version).catch(() => {});
   void openFirstSetup(reason).catch(error => console.error('bleib could not open setup', error));
   void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
 });
 chrome.runtime.onStartup.addListener(() => {
+  showLockMenu();
   void startBackupAlarm().catch(() => {});
   void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
 });
 
-chrome.commands.onCommand.addListener((command, tab) => {
+function keyCommand(command: string, tab?: chrome.tabs.Tab) {
+  if (command === 'lock') void serialize(lockNow).catch(() => {});
   if (command !== 'add-details') return;
   void (async () => {
     const active = tab ?? (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
     if (active?.id === undefined || !active.url || !destination(active.url)) return;
     await chrome.tabs.sendMessage(active.id, { action: 'add-shortcut', href: active.url }, { frameId: 0 });
   })().catch(() => {});
-});
+}
+chrome.commands.onCommand.addListener(keyCommand);
+// Headless Chrome delivers neither browser keys nor the toolbar icon's menu, so fixture builds let the real-Chrome
+// tests press them through the same handlers.
+if (FIXTURE_ORIGIN) Object.assign(globalThis, { bleibBrowserEvents: { command: keyCommand, menu: lockMenuClicked, menuEnabled: () => lockMenuEnabled } });
 
 if (!FIREFOX) chrome.alarms?.onAlarm.addListener(({ name }) => {
   if (isBackupAlarm(name)) queue = queue.then(() => scheduledBackup(vault)).catch(() => {});
@@ -758,6 +787,9 @@ function statusesChanged(changes: Record<string, chrome.storage.StorageChange>, 
 }
 chrome.storage.onChanged.addListener((changes, area) => {
   if (statusesChanged(changes, area)) void serialize(async () => pushStatuses(Boolean(await vault.ready().catch(() => undefined)))).catch(() => {});
+  if (area === 'session' && changes.vaultUnlock && Boolean(changes.vaultUnlock.newValue) !== Boolean(changes.vaultUnlock.oldValue)) {
+    updateLockMenu(Boolean(changes.vaultUnlock.newValue));
+  }
   if (area === 'session' && changes.vaultUnlock?.newValue && !changes.vaultUnlock.oldValue) {
     void serialize(() => mcp.syncRules(true)).catch(() => {});
     void serialize(returnAfterUnlock).catch(() => {});
@@ -798,10 +830,11 @@ chrome.permissions.onAdded.addListener(({ origins, permissions }) => {
   }).catch(() => {});
 });
 
-// Lock with the device, as the keychain does when the screen locks.
+// Lock with the device, as the keychain does when the screen locks, unless the person switched that off.
 chrome.idle?.onStateChanged.addListener(state => {
-  if (state === 'locked') void serialize(lockNow).catch(() => {});
+  if (state === 'locked') void serialize(async () => { if ((await vault.lockSettings()).withDevice) await lockNow(); }).catch(() => {});
 });
+chrome.contextMenus.onClicked.addListener(lockMenuClicked);
 chrome.windows.onRemoved.addListener(id => {
   void memoryStorage.get(unlockReturnKey).then(async stored => {
     if ((stored[unlockReturnKey] as UnlockReturn | undefined)?.window === id) await memoryStorage.remove(unlockReturnKey);

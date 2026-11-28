@@ -372,10 +372,20 @@ async function run(color) {
     await measure(page, 'passkey-ready', color);
     await enroll.getByRole('button', { name: 'Done', exact: true }).click();
     await enroll.waitFor({ state: 'detached' });
-    // Lock is a toolbar button with a key equivalent (HIG Sidebars); light clicks it, dark uses Control-Shift-L.
-    if (color === 'dark') await page.keyboard.press('Control+Shift+L');
-    else await page.locator('.toolbar-lock').click();
-    await page.getByRole('button', { name: 'Unlock with a Passkey', exact: true }).waitFor();
+    // Lock ends the window toolbar; light clicks it, dark uses the navigation menu's Lock, which shows the browser key.
+    if (color === 'dark') {
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.getByRole('button', { name: 'Main navigation', exact: true }).click();
+      const item = page.getByRole('menuitem', { name: 'Lock', exact: true });
+      if (await item.getAttribute('aria-keyshortcuts') !== 'Alt+Shift+L') (found[`${color} lock-menu`] ??= []).push('Lock in the menu lacks Alt+Shift+L');
+      await item.click();
+      await page.setViewportSize({ width: 1280, height: 800 });
+    } else await page.locator('.toolbar-lock').click();
+    const passkeyUnlock = page.getByRole('button', { name: 'Unlock with a Passkey', exact: true });
+    await passkeyUnlock.waitFor();
+    // With a passkey set up, the lock screen leads with it: one tap, so short timers never hurt (Passwords).
+    if (!await passkeyUnlock.evaluate(node => node === document.activeElement && node.classList.contains('primary')))
+      (found[`${color} lock-passkey`] ??= []).push('the passkey is not the focused default');
     await measure(page, 'lock-passkey', color);
     // The lock footer is Setup Assistant's: the alternative leading and the unlock action trailing on one line.
     const footer = await page.locator('.lock-card .setup-actions').evaluate(row => [...row.children].map(node => node.getBoundingClientRect())

@@ -1,7 +1,7 @@
 // Competitor lessons in real Chrome on the offline provider fixtures: the readable export (L1), each tab's status and
 // keystroke latency with bleib on and off (L3), the ask's keys and sticky exclusions (L4), the setup check (L7) and
 // What's New (L10), then the owner window's Settings views for them and the skills export and import.
-// node test/chrome-lessons.mjs   BLEIB_LATENCY_ROUNDS sets the typing rounds per site and mode.
+// node test/chrome-lessons.mjs [--no-latency | --only-latency | --only-lock]   BLEIB_LATENCY_ROUNDS sets the typing rounds.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { crc32 } from 'node:zlib';
@@ -10,7 +10,7 @@ import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readFile } from 'node:fs/promises';
-import { attachPopup, brandedChrome } from './chrome-session.mjs';
+import { attachPopup, brandedChrome, developerMode } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
@@ -441,6 +441,141 @@ async function skillsViews({ owner, id, call }) {
   results.push('Skills: a skill zip imports through Review, and the rules export as a skill zip and sized instructions');
 }
 
+// Lock: each Lock Automatically span moves the idle deadline, Never asks first and seals the key so bleib opens after a
+// restart, and every way to lock works: the toolbar, the popup, the browser key and the toolbar icon's menu.
+// Headless Chrome delivers neither browser keys nor the icon's menu, so those go through the fixture build's handlers.
+async function lockViews(bleib, browser) {
+  const { owner, id, call } = bleib;
+  const settings = async () => (await call({ action: 'lock-settings' })).value;
+  const unlocked = page => page.evaluate(async () => Boolean((await chrome.storage.session.get('vaultUnlock')).vaultUnlock));
+  const deadline = () => owner.evaluate(async () => (await chrome.storage.session.get('vaultUnlock')).vaultUnlock?.expires);
+  const unlock = async page => {
+    assert.equal((await page.evaluate(passphrase => window.bleibFixtureOwner(
+      { action: 'owner', command: { action: 'unlock', passphrase } }), phrase)).state, 'owner_ok');
+    await page.goto(ownerUrl(id));
+    // A background tab draws no frames, so the window under test stays in front.
+    await page.bringToFront();
+    await page.locator('.owner-nav').waitFor();
+  };
+  const trigger = () => owner.getByRole('button', { name: /^Lock Automatically, /u });
+  const choose = async label => {
+    await trigger().click();
+    await owner.getByRole('menuitemradio', { name: label, exact: true }).click();
+  };
+  await owner.goto(ownerUrl(id) + '#settings/unlockMethods');
+  await owner.locator('[data-lock-settings]').waitFor();
+  assert.deepEqual(await settings(), { after: '10', withDevice: true }, 'ten minutes and the device lock by default');
+  assert.equal(await trigger().getAttribute('aria-label'), 'Lock Automatically, After 10 Minutes');
+  assert.equal(await owner.getByRole('switch', { name: 'Lock When Your Computer Locks' }).isChecked(), true);
+  await trigger().click();
+  assert.deepEqual(await owner.getByRole('menuitemradio').allInnerTexts().then(items => items.map(text => text.replace('✓', '').trim())),
+    ['After 1 Minute', 'After 5 Minutes', 'After 10 Minutes', 'After 30 Minutes', 'After 1 Hour', 'After 4 Hours', 'When the Browser Quits', 'Never']);
+  await titleCase(owner, 'Lock Automatically menu');
+  await owner.keyboard.press('Escape');
+  const spans = [['After 1 Minute', '1', 1], ['After 5 Minutes', '5', 5], ['After 30 Minutes', '30', 30], ['After 1 Hour', '60', 60],
+    ['After 4 Hours', '240', 240], ['After 10 Minutes', '10', 10]];
+  for (const [label, after, minutes] of spans) {
+    const before = Date.now();
+    await choose(label);
+    await waitFor(async () => (await settings()).after === after, label);
+    const expires = await deadline();
+    assert.ok(expires >= before + minutes * 60_000 && expires <= Date.now() + minutes * 60_000, `${label} counts from the choice`);
+    assert.equal(await owner.evaluate(() => document.activeElement?.getAttribute('aria-label')), `Lock Automatically, ${label}`, 'focus stays on the pop-up');
+  }
+  await choose('When the Browser Quits');
+  await waitFor(async () => (await settings()).after === 'quit', 'quit');
+  assert.equal(await deadline(), Number.MAX_SAFE_INTEGER, 'only quitting the browser locks');
+  // Never: the alert keeps Cancel as the default; Escape leaves the choice as it was.
+  await choose('Never');
+  const alert = owner.getByRole('alertdialog', { name: 'Keep bleib unlocked?' });
+  await alert.getByText('Anyone who uses this browser can open your bleib and read your memories.', { exact: true }).waitFor();
+  assert.equal(await owner.evaluate(() => document.activeElement?.textContent), 'Cancel');
+  assert.equal(await alert.getByRole('button', { name: 'Keep Unlocked' }).evaluate(node => node.classList.contains('destructive')), true);
+  await titleCase(owner, 'Keep bleib unlocked? alert');
+  await owner.keyboard.press('Escape');
+  await alert.waitFor({ state: 'detached' });
+  assert.equal((await settings()).after, 'quit');
+  await choose('Never');
+  await alert.getByRole('button', { name: 'Keep Unlocked' }).click();
+  await waitFor(async () => (await settings()).after === 'never', 'never');
+  await owner.getByText('Always unlocked, even after the browser restarts. bleib still locks when your computer locks.', { exact: true }).waitFor();
+  // The persisted key is sealed, never plain: a non-exportable AES-GCM key in the extension's IndexedDB.
+  const kept = await owner.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('bleib-lock');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const record = await new Promise(resolve => { const get = db.transaction('lock').objectStore('lock').get('kept'); get.onsuccess = () => resolve(get.result); });
+    db.close();
+    const exported = await crypto.subtle.exportKey('raw', record.key).then(() => 'exported', error => error.name);
+    const text = [...new Uint8Array(record.sealed)].map(byte => String.fromCharCode(byte)).join('');
+    return { extractable: record.key.extractable, algorithm: record.key.algorithm.name, exported, plain: /AGE-SECRET-KEY/u.test(text),
+      fields: Object.keys(record).sort(), local: JSON.stringify(await chrome.storage.local.get()).includes('AGE-SECRET-KEY') };
+  });
+  assert.deepEqual(kept, { extractable: false, algorithm: 'AES-GCM', exported: 'InvalidAccessError', plain: false,
+    fields: ['id', 'iv', 'key', 'sealed', 'viaRecovery'], local: false });
+  await owner.goto(ownerUrl(id) + '#settings/setupCheck');
+  const row = owner.locator('[data-check-id="lock-timer"]');
+  await row.getByText('Always unlocked', { exact: true }).waitFor();
+  await row.getByText('Anyone who uses this browser can open your bleib.', { exact: true }).waitFor();
+  // A reload clears the browser's session storage exactly as quitting does; Never opens bleib again from the sealed key.
+  const before = bleib.worker;
+  // Branded Chrome keeps a reloaded unpacked extension only in developer mode.
+  await developerMode(browser.context);
+  await owner.evaluate(() => chrome.runtime.reload()).catch(() => {});
+  await waitFor(() => owner.isClosed(), 'the reload closes the bleib window');
+  const page = await browser.context.newPage();
+  await waitFor(async () => {
+    await page.goto(ownerUrl(id)).catch(() => {});
+    return page.locator('.owner-nav, .lock-card').first().isVisible();
+  }, 'bleib opens after the reload', 15_000);
+  const worker = await waitFor(() => browser.context.serviceWorkers().find(item => item !== before && item.url().startsWith(`chrome-extension://${id}/`)),
+    'the new worker');
+  assert.equal(await page.locator('.lock-card').count(), 0, 'Never survives the restart');
+  bleib.owner = page;
+  bleib.call = message => page.evaluate(message => window.bleibFixtureOwner(message), message);
+  bleib.worker = worker;
+  // Leaving Never forgets the sealed key at once.
+  await page.goto(ownerUrl(id) + '#settings/unlockMethods');
+  await page.getByRole('button', { name: 'Lock Automatically, Never' }).click();
+  await page.getByRole('menuitemradio', { name: 'After 10 Minutes', exact: true }).click();
+  await waitFor(async () => (await bleib.call({ action: 'lock-settings' })).value.after === '10', 'back to ten minutes');
+  assert.equal(await page.evaluate(() => new Promise(resolve => {
+    const request = indexedDB.open('bleib-lock');
+    request.onsuccess = () => { const get = request.result.transaction('lock').objectStore('lock').get('kept'); get.onsuccess = () => resolve(get.result ?? null); };
+  })), null);
+  // The toolbar's trailing Lock.
+  await page.locator('.owner-toolbar > .toolbar-lock').click();
+  await page.locator('.lock-card').waitFor();
+  assert.equal(await unlocked(page), false, 'the toolbar locks');
+  await unlock(page);
+  // The popup header's Lock, with the browser key in its tooltip.
+  const popup = await browser.context.newPage();
+  await popup.setViewportSize({ width: 344, height: 560 });
+  await popup.goto(`chrome-extension://${id}/popup.html`);
+  const popupLock = popup.locator('.popup-header > .toolbar-lock');
+  await waitFor(async () => await popupLock.getAttribute('title') === 'Lock bleib  Alt+Shift+L', 'popup Lock tooltip');
+  await popupLock.click();
+  await popup.getByText('Your bleib is locked.', { exact: true }).waitFor();
+  await page.locator('.lock-card').waitFor();
+  await popup.close();
+  await unlock(page);
+  // The browser key and the toolbar icon's menu, which is greyed out while bleib is locked.
+  assert.deepEqual(await page.evaluate(async () => (await chrome.commands.getAll()).find(command => command.name === 'lock')),
+    { description: 'Lock bleib', name: 'lock', shortcut: 'Alt+Shift+L' });
+  assert.equal(await page.locator('.owner-toolbar > .toolbar-lock').getAttribute('title'), 'Lock bleib  Alt+Shift+L');
+  await worker.evaluate(() => self.bleibBrowserEvents.command('lock'));
+  await page.locator('.lock-card').waitFor();
+  await waitFor(async () => !await worker.evaluate(() => self.bleibBrowserEvents.menuEnabled()), 'menu greyed out when locked');
+  await unlock(page);
+  await waitFor(() => worker.evaluate(() => self.bleibBrowserEvents.menuEnabled()), 'menu enabled when unlocked');
+  await worker.evaluate(() => self.bleibBrowserEvents.menu({ menuItemId: 'lock' }));
+  await page.locator('.lock-card').waitFor();
+  assert.equal(await unlocked(page), false, 'the icon menu locks');
+  results.push('Lock: each span and Never with its alert and sealed key, a restart, and the toolbar, popup, key and icon menu');
+}
+
 // Types realistic drafts with word pauses long enough for bleib's checks to run between keys, alternating
 // bleib on and off so both see the same machine load.
 async function typeRound(page) {
@@ -501,7 +636,8 @@ try {
   for (const browser of [on, off]) await browser.context.route(/^https?:\/\//u, route =>
     new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   const bleib = await setUp(on);
-  if (!process.argv.includes('--only-latency')) {
+  if (process.argv.includes('--only-lock')) await lockViews(bleib, on);
+  else if (!process.argv.includes('--only-latency')) {
     await readableExport(bleib);
     await statuses(bleib, on.context);
     await popupStatus(bleib, on);
@@ -514,8 +650,11 @@ try {
     await readableExportView(bleib);
     await skillsViews(bleib);
   }
-  if (!process.argv.includes('--no-latency')) await latency(on.context, off.context);
-  if (!process.argv.includes('--only-latency')) await refusedExport(bleib);
+  if (!process.argv.includes('--no-latency') && !process.argv.includes('--only-lock')) await latency(on.context, off.context);
+  if (!process.argv.includes('--only-latency') && !process.argv.includes('--only-lock')) {
+    await refusedExport(bleib);
+    await lockViews(bleib, on);
+  }
   console.log(results.join('\n'));
 } finally {
   await on?.close();

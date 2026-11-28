@@ -211,16 +211,21 @@ test('L7: the setup check gives one ok or warn row per item, each with the actio
   const now = Date.UTC(2026, 10, 27);
   const healthy = {
     access: { chatgpt: 'allowed', claude: 'allowed', gemini: 'consent_required' }, recognition: { chatgpt: { recognised: true } },
-    kitSaved: true, backupAt: now - 2 * 86_400_000, idleMinutes: 15, lockWithDevice: true, now,
+    kitSaved: true, backupAt: now - 2 * 86_400_000, lock: { after: '10', withDevice: true }, deviceSignal: true, now,
   };
   const rows = setupRows(healthy);
   assert.deepEqual(rows.map(row => [row.id, row.state, row.fix]), [
     ['ai:chatgpt', 'ok', 'allow-ai'], ['ai:claude', 'ok', 'allow-ai'], ['page-recognised', 'ok', 'report-page'],
     ['recovery-kit', 'ok', 'save-recovery-kit'], ['backup-recent', 'ok', 'back-up-now'], ['lock-timer', 'ok', 'lock-settings'],
   ]);
+  // The Locking row carries the person's choice, so its title follows it; Never warns while it is on.
+  assert.deepEqual(rows.at(-1).lock, { after: '10', withDevice: true, deviceSignal: true });
+  assert.equal(setupRows({ ...healthy, lock: { after: 'never', withDevice: true } }).at(-1).state, 'warn');
+  assert.equal(setupRows({ ...healthy, lock: { after: 'quit', withDevice: true } }).at(-1).state, 'ok');
+  assert.equal(setupRows({ ...healthy, deviceSignal: false }).at(-1).state, 'warn');
   const troubled = setupRows({ ...healthy, access: { chatgpt: 'allowed', claude: 'quiet', gemini: 'consent_required' },
     recognition: { chatgpt: { recognised: false }, gemini: { recognised: false } }, kitSaved: false,
-    backupAt: now - 8 * 86_400_000, lockWithDevice: false });
+    backupAt: now - 8 * 86_400_000, lock: { after: '10', withDevice: false } });
   assert.deepEqual(troubled.filter(row => row.state === 'warn').map(row => [row.id, row.fix, row.sites]), [
     ['ai:claude', 'resume-ai', undefined], ['page-recognised', 'report-page', ['chatgpt']],
     ['recovery-kit', 'save-recovery-kit', undefined], ['backup-recent', 'back-up-now', undefined], ['lock-timer', 'lock-settings', undefined],
