@@ -1647,12 +1647,27 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   state.events['imported-claude'] = 1;
   assert.equal(nextTip(tipRules, state, 'chat', later + 1, onlyTips('import-claude')), undefined, 'importing that AI retires its nudge');
 
+  // While no AI is allowed the popup teaches Use bleib with an AI with a tip, not by moving its row (loop 2 P2-6), on up
+  // to three days; Protect outranks it when due.
+  const noAI = { protect: false, 'popup-chat-access': true };
+  assert.equal(nextTip(tipRules, state, 'popup', now, { ...noAI, protect: true })?.id, 'protect');
+  assert.equal(nextTip(tipRules, state, 'popup', now, noAI)?.id, 'popup-chat-access');
+  const popupState = structuredClone(state);
+  for (const [index, at] of [now, now + day, now + 2 * day].entries()) {
+    assert.equal(nextTip(tipRules, popupState, 'popup', at, noAI)?.id, 'popup-chat-access', `day ${index + 1}`);
+    popupState.displays['popup-chat-access'] = index + 1;
+    popupState.lastShown.popup = at;
+    assert.notEqual(nextTip(tipRules, popupState, 'popup', at + 1, noAI)?.id, 'popup-chat-access', 'once a day');
+  }
+  assert.notEqual(nextTip(tipRules, popupState, 'popup', now + 4 * day, noAI)?.id, 'popup-chat-access', 'three days at most');
+
   // A developer gets Connect an app in the wallet and popup, once.
-  assert.equal(nextTip(tipRules, state, 'popup', now, { protect: false })?.id, undefined);
+  const anAI = { protect: false, 'popup-chat-access': false };
+  assert.equal(nextTip(tipRules, state, 'popup', now, anAI)?.id, undefined);
   state.events['chat-code'] = 3;
-  assert.equal(nextTip(tipRules, state, 'popup', now, { protect: false })?.id, 'connect-app');
+  assert.equal(nextTip(tipRules, state, 'popup', now, anAI)?.id, 'connect-app');
   state.events['app-connected'] = 1;
-  assert.equal(nextTip(tipRules, state, 'popup', now, { protect: false }), undefined);
+  assert.equal(nextTip(tipRules, state, 'popup', now, anAI), undefined);
 
   assert.deepEqual(Object.keys(onlyTips()).sort(), chatTipIds.sort());
   for (const language of ['en', 'de']) {

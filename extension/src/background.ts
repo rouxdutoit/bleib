@@ -672,6 +672,12 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     await lockNow();
     return reply('locked');
   }
+  // The popup unlocks in place, as the Passwords menu-bar window does: it reads the lock state and sends the lock's own
+  // requests (passkey or passphrase), nothing else of the bleib window's. Recovery needs a file, so it opens the window.
+  if (panel && !options && popupUnlockRequest(message)) {
+    return withProofDerivation(FIREFOX ? deriveInWorker : derive, () => owner.handle(message, `popup:${sender.documentId ?? ''}`));
+  }
+  if (panel && !options && message.action === 'unlock-recovery') return openWallet('recover');
   if ((panel || ownerTab) && message.action === 'mcp-pending') return { state: 'ready', value: await mcp.pending() };
   if (panel && !options && message.action === 'working-rule-pending') {
     return { state: 'ready', value: await (await vault.ready())?.pendingRuleOffer() };
@@ -720,6 +726,12 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if (!owned) return chatMessage(message, sender, url.href);
   if (url.pathname === '/fill.html') return fillMessage(message, url);
   return reply('denied');
+}
+
+function popupUnlockRequest(message: Record<string, unknown>) {
+  const command = message.command as { action?: unknown } | undefined;
+  return message.action === 'vault-status' || message.action === 'vault-passkey-unlock' ||
+    message.action === 'vault-passkey-challenge' && message.unlock === true || message.action === 'owner' && command?.action === 'unlock';
 }
 
 function invalidateReleases() {
@@ -812,8 +824,10 @@ if (!FIREFOX && !FIXTURE_ORIGIN) chrome.runtime.onMessageExternal.addListener((m
 if (!FIREFOX) chrome.runtime.onConnect.addListener(port => {
   if (port.name !== proofChannel) return;
   const sender = port.sender;
-  if (!sender || !fromExtension(sender) || sender.tab?.id === undefined || sender.tab.incognito ||
-      sender.frameId !== 0 || sender.url?.split(/[?#]/u, 1)[0] !== chrome.runtime.getURL('owner.html')) {
+  // The bleib window and the popup, which unlocks in place with a passphrase too.
+  const page = sender?.url?.split(/[?#]/u, 1)[0];
+  const ownerPage = page === chrome.runtime.getURL('owner.html') && sender?.tab?.id !== undefined;
+  if (!sender || !fromExtension(sender) || sender.tab?.incognito || sender.frameId !== 0 || !ownerPage && page !== chrome.runtime.getURL('popup.html')) {
     port.disconnect();
     return;
   }

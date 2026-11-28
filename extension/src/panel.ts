@@ -1,4 +1,7 @@
-import { kindLabels } from './owner-copy';
+import { deutsch, english, kindLabels } from './owner-copy';
+import { focusLockDefault, lockHead, vaultUnlockControls } from './vault-lock-view';
+import { vaultError } from './vault-copy';
+import type { VaultStatus } from './vault-onboarding';
 import { watchActivity } from './vault-activity';
 import { PreviewSession } from './preview-session';
 import { consentKey, providerTextAccess } from './provider-consent';
@@ -7,7 +10,7 @@ import { siteAccessPopup, type PopupSubview } from './site-access-view';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
 import { field, inlineProgress, input, searchField } from './ui/forms';
 import { brandLockup } from './ui/brand';
-import { detailHeading, notification, ownerIcon, panel as card, rowContent, status, textPair } from './ui/layout';
+import { detailHeading, notification, panel as card, rowContent, status, textPair } from './ui/layout';
 import { markIcon } from './ui/owner-symbols';
 import { showTip } from './ui/tips';
 import { tipContents, tipRules } from './tip-catalog';
@@ -155,6 +158,30 @@ function memorySearch(output: HTMLElement) {
   return { root, focusForSearch: search.focusForSearch };
 }
 
+// Locked, the popup is the bleib window's lock card sized to the popover, and unlocks in place as the Passwords
+// menu-bar window does: the mark, the state, the passkey or passphrase, and Other Ways to Unlock (loop 2 P2-5).
+async function lockedPopup(module: HTMLElement) {
+  const owner = language === 'de' ? deutsch : english;
+  const head = lockHead(owner.lockedTitle, owner.locked);
+  module.classList.add('lock-card', 'popup-locked');
+  module.setAttribute('aria-labelledby', head.heading.id);
+  module.replaceChildren(...head.nodes);
+  const found = await send({ action: 'vault-status' });
+  if (!module.isConnected) return;
+  const report = (reply: { state: string }, output: HTMLElement = head.line) => {
+    if (reply.state === 'owner_ok') return true;
+    if (reply.state !== 'cancelled') output.textContent = vaultError(language, reply.state) ?? vaultError(language, 'request_failed')!;
+    return false;
+  };
+  vaultUnlockControls({
+    language, report,
+    unlocked: async () => { if (module.isConnected) await popup(true, true); },
+    // A file chooser would close the popup, so the recovery kit opens in the bleib window.
+    recover: () => { void send({ action: 'unlock-recovery' }).then(result => { if (result.state === 'opened') window.close(); }); },
+  }, module, head, found.state === 'owner_ok' ? found.value as VaultStatus : undefined);
+  focusLockDefault(module);
+}
+
 async function popup(initialized: boolean, unlocked: boolean) {
   refreshAppRequest = undefined;
   const de = language === 'de';
@@ -168,42 +195,36 @@ async function popup(initialized: boolean, unlocked: boolean) {
   const module = card(header);
   module.classList.add('popup-module');
   app.replaceChildren(module);
+  if (!unlocked && initialized) {
+    await lockedPopup(module);
+    performance.mark('bleib-popup-interactive');
+    return;
+  }
   if (!unlocked) {
-    const line = initialized ? (de ? 'Dein bleib ist gesperrt.' : 'Your bleib is locked.') :
-      (de ? 'Richte dein bleib fertig ein.' : 'Finish setting up your bleib.');
-    module.append(element('p', line), actions(action('wallet', initialized ? copy.wallet : setupTitle, output, undefined, true)), output);
+    module.append(element('p', de ? 'Richte dein bleib fertig ein.' : 'Finish setting up your bleib.'),
+      actions(action('wallet', setupTitle, output, undefined, true)), output);
     performance.mark('bleib-popup-interactive');
     return;
   }
   header.append(popupLock(output));
-  // Open your bleib carries the app's own mark, as the Passwords menu-bar window opens Passwords.
-  const appGlyph = markIcon();
+  // Commands are text-led and keep one order on every day, as macOS 27 menus hide item symbols (loop 2 P2-6).
   const shortcuts = [
-    ['wallet', copy.wallet, appGlyph],
-    // SF Symbols' tray.and.arrow.down for import: outlined, like the other symbols in the column.
-    ['import-start', copy.bring, ownerIcon('inbox')],
-    ['owner-settings', copy.setup, ownerIcon('tune')],
+    ['wallet', copy.wallet],
+    ['import-start', copy.bring],
+    ['owner-settings', copy.setup],
   ] as const;
   // An unfinished import checklist reopens from here with its progress (Migration Assistant keeps its list).
   const checklist = readChecklist(localStorage, sites);
   const imported = checklist && progress(checklist, sites);
   const importDetail = imported ? (de ? `${imported.done} von ${imported.total} importiert` : `${imported.done} of ${imported.total} imported`) : undefined;
-  for (const [route, label, icon] of shortcuts) {
-    list.append(rowContent(action(route, '', output), icon, textPair(label, route === 'import-start' ? importDetail : undefined)));
+  for (const [route, label] of shortcuts) {
+    list.append(rowContent(action(route, '', output), null, textPair(label, route === 'import-start' ? importDetail : undefined)));
   }
   void chatFillRow(list, output);
   const search = memorySearch(output);
   const main = element('div', '', 'popup-main');
-  if (!FIXTURE_ORIGIN) {
-    const access = siteAccessPopup(language, popupSubview(module, header, main));
-    list.append(access);
-    // Until an AI is allowed bleib does nothing in chats, so that row comes first, as one promoted 44 px row.
-    void Promise.all(sites.map(site => providerTextAccess(site))).then(states => {
-      if (states.includes('allowed') || !list.isConnected) return;
-      access.classList.add('popup-promoted');
-      list.prepend(access);
-    });
-  }
+  const access = FIXTURE_ORIGIN ? undefined : siteAccessPopup(language, popupSubview(module, header, main));
+  if (access) list.append(access.row);
   const requests = element('div');
   requests.hidden = true;
   const summary = element('p', '', 'popup-status');
@@ -235,12 +256,17 @@ async function popup(initialized: boolean, unlocked: boolean) {
     main.append(notice);
   }
   const protection = site ? undefined : await send({ action: 'needs-protection' });
-  // One tip at a time: Protect your bleib when it is due, else Connect an app for someone who codes with AIs.
+  // Until an AI is allowed bleib does nothing in chats; a tip says so, while Use bleib with an AI keeps its place.
+  const noAI = access ? !(await Promise.all(sites.map(site => providerTextAccess(site)))).includes('allowed') : false;
+  // One tip at a time: Protect your bleib when it is due, else choosing the AIs, else Connect an app for someone who
+  // codes with AIs.
   if (!site && module.isConnected) {
     await showTip(tipRules, 'popup', tipContents(language, {
       protect: async () => { await send({ action: 'owner-backup' }); },
+      'popup-chat-access': () => access?.open(),
       'connect-app': async () => { await send({ action: 'access' }); },
-    }, { passphrase: protection?.value === 'passphrase' }), { mount: node => main.append(node) }, { protect: protection?.state === 'tip' });
+    }, { passphrase: protection?.value === 'passphrase' }), { mount: node => main.append(node) },
+    { protect: protection?.state === 'tip', 'popup-chat-access': noAI });
   }
   const result = await send({ action: 'review-status' });
   if (!module.isConnected) return;
@@ -308,19 +334,19 @@ async function whatsNewTell(main: HTMLElement) {
   main.prepend(notification(entry.text[language], ...settings));
 }
 
-// Use from bleib in this chat leads the rows while the active tab is a chat bleib may read, as Passwords' AutoFill entry.
+// Use from bleib in this chat leads the rows while the active tab is a chat bleib may read, as Passwords' AutoFill entry;
+// the other rows keep their order under it.
 async function chatFillRow(list: HTMLElement, output: HTMLElement) {
   const found = await send({ action: 'popup-site' });
   const site = found.state === 'ready' ? found.site as Site | undefined : undefined;
   if (!site || await providerTextAccess(site) !== 'allowed' || !list.isConnected) return;
-  const glyph = markIcon();
   const fill = button('', async () => {
     const result = await send({ action: 'popup-chat-fill' });
     if (result.state === 'opened') window.close();
     else report(output, result.state);
   });
   const label = language === 'de' ? 'In diesem Chat aus bleib einfügen' : 'Use from bleib in this chat';
-  list.prepend(rowContent(fill, glyph, textPair(label)));
+  list.prepend(rowContent(fill, null, textPair(label)));
 }
 
 // The site-access subview replaces the popup's main rows and puts a 32 px Back in the header (Passwords menu bar).
@@ -542,5 +568,8 @@ void openPanel();
 if (document.body.classList.contains('popup')) watchAppRequests(() => { void refreshAppRequest?.(); });
 if (document.body.classList.contains('popup')) watchActivity(document, () => send({ action: 'vault-activity' }));
 if (document.body.classList.contains('popup')) chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'session' && changes.vaultUnlock?.oldValue && !changes.vaultUnlock.newValue) void popup(true, false);
+  if (area !== 'session' || !changes.vaultUnlock) return;
+  if (changes.vaultUnlock.oldValue && !changes.vaultUnlock.newValue) void popup(true, false);
+  // Unlocked elsewhere (the bleib window, a chat's unlock window) while the lock card is up: the popup opens too.
+  else if (!changes.vaultUnlock.oldValue && changes.vaultUnlock.newValue && app.querySelector('.popup-locked')) void popup(true, true);
 });

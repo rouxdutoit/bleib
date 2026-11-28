@@ -26,6 +26,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--type-site-foot` | `var(--weight-regular) 13px/18px var(--font-ui)` |
 | `--type-button` | `var(--weight-medium) .875rem/1.4285715 var(--font-ui)` |
 | `--type-control` | `var(--weight-medium) .8125rem/1.2307693 var(--font-ui)` |
+| `--type-control-small` | `var(--weight-medium) .75rem/1.3333334 var(--font-ui)` |
 | `--type-code` | `var(--weight-regular) .8125rem/1.2307693 var(--font-mono)` |
 | `--track-large-title` | `.008em` |
 | `--track-title` | `-.012em` |
@@ -58,6 +59,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--target-accessory` | `1.5rem` |
 | `--control-height` | `var(--target)` |
 | `--control-inline-inset` | `var(--space-3)` |
+| `--control-small-inset` | `.625rem` |
 | `--radius-control` | `.5rem` |
 | `--radius-group` | `.75rem` |
 | `--radius-panel` | `1rem` |

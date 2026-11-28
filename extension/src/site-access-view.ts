@@ -3,7 +3,7 @@ import { permissionExplanation, providerTextAccess, requestSite } from './provid
 import { providers, sites, type Site } from './providers';
 import { actions, button, element, quietButton } from './ui/elements';
 import { input, switchField } from './ui/forms';
-import { groupFooter, listRows, ownerIcon, providerIcon, rowContent, rowList, status, textPair } from './ui/layout';
+import { groupFooter, listRows, providerIcon, rowContent, rowList, status, textPair } from './ui/layout';
 
 async function allow(site: Site) {
   if (!await requestSite(site)) return false;
@@ -26,13 +26,15 @@ export function siteAccessPopup(language: 'en' | 'de', subview: PopupSubview) {
   const choose = element('div', '', 'popup-provider-options');
   const rows = element('div', '', 'popup-provider-rows');
   const label = t('Use bleib with an AI', 'bleib mit einer KI nutzen');
-  const toggle = rowContent(button('', async () => {
+  async function open() {
     clear();
     subview.show(label, [rows, choose, result], leave);
     rows.querySelector('button')?.focus();
     const current = (await send({ action: 'popup-site' })).site;
     if (rows.isConnected && current) await select(current);
-  }), ownerIcon('smart_toy'), textPair(label));
+  }
+  // A text-led command row, as macOS 27 menus hide item symbols (loop 2 P2-6).
+  const toggle = rowContent(button('', open), null, textPair(label));
   function leave() {
     clear();
     subview.hide();
@@ -77,7 +79,7 @@ export function siteAccessPopup(language: 'en' | 'de', subview: PopupSubview) {
     event.preventDefault();
     choices[(next + choices.length) % choices.length]?.focus();
   });
-  return toggle;
+  return { row: toggle, open };
 }
 
 // Settings → Chat Access, as System Settings' Bluetooth pane: one switch for the whole feature, then one switch per AI

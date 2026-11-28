@@ -6,7 +6,8 @@ import { canRegisterPasskey, offerPasskey } from './passkey';
 import { offerPasskeyMove } from './owner-unlock-settings';
 import { showTip } from './ui/tips';
 import { tipContents, tipRules } from './tip-catalog';
-import { focusLockDefault, vaultUnlockControls } from './vault-lock-view';
+import { focusLockDefault, lockHead, vaultUnlockControls } from './vault-lock-view';
+import { showRecovery } from './vault-recovery-view';
 import { firstImportKey, setupActions, setupPanel, welcome, type VaultStatus } from './vault-onboarding';
 import { protectWallet } from './owner-protection';
 import { vaultCopy, vaultError } from './vault-copy';
@@ -27,7 +28,7 @@ import { sidebarKeys, sidebarRow, sidebarSection } from './ui/sidebar';
 import { categoryHref, categoryItems, categoryKey, indexEntries, type Category } from './owner-categories';
 import { undoFromKeyboard } from './ui/bleib-card';
 import { ownerSymbol } from './ui/owner-symbols';
-import { notification, ownerFrame, ownerIcon, ownerToolbar, successTell } from './ui/layout';
+import { notification, ownerFrame, ownerToolbar, successTell } from './ui/layout';
 import { importDialog } from './owner-import';
 import { providers, sites, type Site } from './providers';
 import { importAnswer, importPicker } from './owner-import-tour';
@@ -185,10 +186,9 @@ function unlockCard(view: OwnerView, vault?: VaultStatus) {
   const panel = element('section', '', 'card lock-card');
   const site = unlockFor();
   // Passwords names its lock screen for the state it is in: "Passwords Is Locked" (loop-1 P2-17).
-  const heading = element('h1', site ? copy.unlockToAdd(providers[site].name) : copy.lockedTitle);
-  heading.id = 'lock-title';
-  panel.setAttribute('aria-labelledby', heading.id);
-  panel.append(ownerIcon('lock'), heading, ...site ? [] : [element('p', copy.locked)]);
+  const head = lockHead(site ? copy.unlockToAdd(providers[site].name) : copy.lockedTitle, site ? copy.unlockToAddLine : copy.locked);
+  panel.setAttribute('aria-labelledby', head.heading.id);
+  panel.append(...head.nodes);
   if (desktop) {
     const buttonControl = button(copy.unlock, async () => {
       if (!view.report(await ownerMessage({ action: 'native-unlock' }))) return;
@@ -199,8 +199,16 @@ function unlockCard(view: OwnerView, vault?: VaultStatus) {
     const controls = element('div', '', 'unlock-methods');
     controls.append(setupActions(buttonControl));
     panel.append(controls);
+    return panel;
   }
-  else vaultUnlockControls({ ...view, stage: panel }, panel, () => openSettings('unlockMethods', false), vault, Boolean(site));
+  const recovered = () => openSettings('unlockMethods', false);
+  const recover = (back: () => void) => showRecovery(view, panel, back, recovered);
+  const controls = vaultUnlockControls({ language: view.language, report: view.report, unlocked: view.reload, recover }, panel, head, vault, Boolean(site));
+  // The toolbar popup's Open with Recovery Kit lands here, on the recovery panel (a file chooser would close the popup).
+  if (location.hash === '#recover') {
+    history.replaceState(history.state, '', '#your');
+    controls.recover();
+  }
   return panel;
 }
 

@@ -13,6 +13,7 @@ import { checkPopup, popupMetrics } from './popup-design.mjs';
 import { checkChatSheet } from './chrome-av.mjs';
 import { checkAlwaysAddScope, checkStableAutomatic } from './chrome-fin4.mjs';
 import { checkRestoreRoundTrip } from './chrome-restore.mjs';
+import { checkLockSurfaces } from './chrome-lock.mjs';
 import { checkWorkingRules } from './chrome-dev.mjs';
 import { skipFirstImport } from './first-import.mjs';
 
@@ -353,6 +354,8 @@ await mkdir(output, { recursive: true });
 await checkStableAutomatic(resolve(dir, 'dist/chrome'), output, waitFor);
 // Promise audit P46/X07: backup and kit restore everything in a brand-new profile, passkey and passphrase, both files.
 await checkRestoreRoundTrip(resolve(dir, 'dist/chrome'));
+// Loop 2 P1-6, P2-4 to P2-6: the mark, one row and a calm waiting state on every lock surface; the popup unlocks in place.
+await checkLockSurfaces(resolve(dir, 'dist/chrome'), resolve(output, 'lock'));
 await checkAlwaysAddScope(resolve(dir, 'dist/chrome'), output, waitFor);
 for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['light', 'dark']) {
   const browser = await brandedChrome(locale, color, !permissionDriver);
@@ -466,7 +469,7 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     const locked = await nativePopup(browser, worker, base, prefix + '-popup-locked');
     assert.ok(await locked.read('!document.querySelector("input[type=search]")'));
     await locked.read('window.close()');
-    const unlock = owner.getByRole('button', { name: i ? 'Mit Passkey entsperren' : 'Unlock with a Passkey', exact: true });
+    const unlock = owner.getByRole('button', { name: i ? 'Mit Passkey entsperren' : 'Unlock with Passkey', exact: true });
     await unlock.click();
     await owner.locator('.owner-window .owner-nav').waitFor();
     // Unlock is a real assertion: the key wrapped with the output from create opens with the output from get.

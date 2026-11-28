@@ -33,6 +33,8 @@
   --type-button: var(--weight-medium) .875rem/1.4285715 var(--font-ui);
   /* One control size for rows, toolbars, pop-ups and segmented controls (macOS regular, 13 pt). */
   --type-control: var(--weight-medium) .8125rem/1.2307693 var(--font-ui);
+  /* macOS small, 12 pt: the popover's lock footer, where two regular controls can't share its 312 px measure. */
+  --type-control-small: var(--weight-medium) .75rem/1.3333334 var(--font-ui);
   --type-code: var(--weight-regular) .8125rem/1.2307693 var(--font-mono);
   --track-large-title: .008em;
   --track-title: -.012em;
@@ -61,13 +63,14 @@
   --space-16: 4rem;
   --space-12: 3rem;
   --target: 2rem;
-  /* A touch-size row (the toolbar popup's promoted row, the compact navigation trigger, the site composer). */
+  /* A touch-size row (the compact navigation trigger, the site composer). */
   --target-large: 2.75rem;
   /* macOS large control size: the one primary capsule per view, a step above the 32 px regular control. */
   --target-capsule: 2.25rem;
   --target-accessory: 1.5rem;
   --control-height: var(--target);
   --control-inline-inset: var(--space-3);
+  --control-small-inset: .625rem;
   --radius-control: .5rem;
   --radius-group: .75rem;
   --radius-panel: 1rem;
@@ -625,8 +628,6 @@ html:has(> body.popup) { overflow: hidden; }
 .popup .popup-status:has(> button) { display: flex; align-items: center; gap: var(--row-gap); }
 .popup .popup-status > span { flex: 1; min-inline-size: 0; }
 .popup .popup-status > button { flex: none; min-block-size: var(--target); }
-/* While no AI is allowed, Use bleib with an AI leads as one 44 px row on the group fill. */
-.popup .popup-main > .module-list > .owner-cell.popup-promoted { min-block-size: var(--target-large); background: var(--owner-group); }
 .chevron {
   flex: none;
   inline-size: var(--chevron-size);
@@ -1270,24 +1271,49 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 .owner .lock-card { padding: var(--panel-inset); gap: var(--space-3); border: var(--rule) solid var(--line); border-radius: var(--radius-panel); }
 .lock-screen > .status-banner:empty { display: none; }
-/* Opened from a chat's Unlock, the window is the lock panel alone, edge to edge, as a small Mac window (loop-1 P1-6). */
+/* Opened from a chat's Unlock, the window is the lock panel alone, edge to edge, as a small Mac window (loop-1 P1-6),
+   its card centred top to bottom (loop 2 P2-4) and titled at Title 2, as a small window's title. */
 .owner #app.lock-screen.unlock-window { grid-template-columns: minmax(0, 1fr); align-content: start; padding: 0; gap: 0; }
-.owner .unlock-window > .lock-card { min-block-size: 100dvh; align-content: start; border: 0; border-radius: 0; }
-/* Its footer stays on one line, the default button at a small dialog's width rather than Setup Assistant's. */
-.unlock-window .lock-card .setup-actions { flex-wrap: nowrap; }
-.unlock-window .lock-card .setup-actions > .primary { min-inline-size: min(var(--setup-footer-primary), 50%); }
+.owner .unlock-window > .lock-card {
+  min-block-size: 100dvh; align-content: center; padding-block: var(--space-4); border: 0; border-radius: 0;
+}
+.owner .unlock-window > .lock-card > h1 { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
 .lock-card :is(.unlock-methods, .unlock-form) { display: grid; gap: var(--space-2); margin: 0; }
-/* The footer is Setup Assistant's: one centre line, the alternative leading and the unlock action trailing. */
-.lock-card .setup-actions { margin-block-start: var(--space-2); }
+/* The footer is Setup Assistant's: one centre line, the alternative leading and the unlock action trailing, on every
+   lock surface (loop 2 P1-6). It wraps only when even the compact size can't hold both, as at 200% zoom. */
+.lock-card .setup-actions { margin-block-start: var(--space-2); gap: var(--action-gap); }
+/* The default button keeps Setup Assistant's width where the row has room and gives way to the alternative's longer
+   name, never narrower than its own words. */
+.lock-card .setup-actions > button.primary { flex: 1 1 auto; min-inline-size: max-content; max-inline-size: var(--setup-footer-primary); }
+/* In the chat's small unlock window and in the popover, the footer takes the regular control size, as macOS 27 resets
+   controls inside popovers and as a small panel's buttons are: one 32 px height, 13 px labels, the regular inset. */
+:is(.unlock-window .lock-card, .popup-locked) .setup-actions > button,
+:is(.unlock-window .lock-card, .popup-locked) .setup-actions > .menu-anchor > .menu-trigger {
+  min-block-size: var(--control-height); block-size: var(--control-height); padding-block: 0;
+  padding-inline: var(--control-inline-inset); font: var(--type-control); letter-spacing: var(--track-control);
+}
+:is(.unlock-window .lock-card, .popup-locked) .setup-actions > .menu-anchor > .menu-trigger {
+  padding-inline-end: calc(var(--control-inline-inset) - var(--chevron-optical-inset));
+}
+/* The popover's 312 px measure holds "Other Ways to Unlock" and "Unlock with Passkey" side by side at the small size. */
+.popup .popup-locked .setup-actions > button, .popup .popup-locked .setup-actions > .menu-anchor > .menu-trigger {
+  padding-inline: var(--control-small-inset); font: var(--type-control-small); letter-spacing: var(--track-footnote);
+}
+.popup .popup-locked .setup-actions > .menu-anchor > .menu-trigger { padding-inline-end: calc(var(--control-small-inset) - var(--chevron-optical-inset)); }
+.popup-locked .setup-actions .button-label + .button-icon { margin-inline-start: var(--space-1); }
 /* Recovery replaces the panel's contents rather than stacking a sheet on it (login window). */
 .owner .lock-recovery { display: grid; gap: var(--space-3); }
 .owner .lock-recovery > h1 { font: var(--type-title); letter-spacing: var(--track-title); }
 .owner .lock-recovery .recovery-explanation { font: var(--type-body); letter-spacing: var(--track-body); }
-.owner .lock-card > .owner-icon { inline-size: var(--space-8); block-size: var(--space-8); }
-/* Passwords centres its locked state: the lock symbol, "Passwords Is Locked" and its one line, as Setup Assistant centres its
-   pages; the field and the footer keep their edges. */
-.owner .lock-card > :is(.owner-icon, h1, p:not(.secondary)) { justify-self: center; text-align: center; }
-.owner .lock-card > p:not(.secondary) { font: var(--type-instructions); letter-spacing: var(--track-instructions); }
+/* Every lock surface leads with the bleib mark at Setup Assistant's size (loop 2 P1-6). Passwords centres its locked
+   state: the mark, "Passwords Is Locked" and its one line, as Setup Assistant centres its pages; the field and the
+   footer keep their edges. The line keeps its height while empty, so "Waiting for your passkey…" moves nothing. */
+.lock-card { --symbol-size: var(--setup-mark); }
+.lock-card > :is(.lock-mark, h1, .lock-line) { justify-self: center; text-align: center; }
+/* Sized to the popover: Title 2 and the body line, as the Passwords menu-bar window's locked state. */
+.popup .popup-locked > h1 { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
+.popup .popup-locked > .lock-line { font: var(--type-body); letter-spacing: var(--track-body); }
+.lock-card > .lock-line { margin: 0; min-block-size: 1lh; text-wrap: pretty; font: var(--type-instructions); letter-spacing: var(--track-instructions); }
 .owner .restore-link { padding-block-start: var(--space-1); border-block-start: var(--rule) solid var(--line); }
 .owner .restore-link summary { color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 .owner .restore-link .actions { margin-block-start: var(--space-2); }
