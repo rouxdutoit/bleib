@@ -152,7 +152,8 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     footer.append(back, keep);
     panel.append(...form.fields, form.output, footer);
     for (const node of conversation) node.hidden = true;
-    if (heading) heading.textContent = t('Add a Working Rule', 'Arbeitsregel hinzufügen');
+    // A sheet's title reads as a sentence, like the menu command's own sheet (Apple HIG Writing).
+    if (heading) heading.textContent = t('Add a working rule', 'Arbeitsregel hinzufügen');
     sheet.append(panel);
     form.text.focus();
     leaveRule = () => {
