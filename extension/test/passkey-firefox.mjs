@@ -66,9 +66,12 @@ async function exercise(syntheticPrf) {
       result = await readStage(driver, ['done']);
       assert.equal(result.assertions, 2);
       assert.deepEqual(result.wallet, { ready: true, unlocked: true, passkey: true });
+      assert.equal(result.signedData, 'all');
     } else {
       assert.equal(syntheticPrf, false, 'A signed response must open and unlock the wallet');
       assert.equal(result.assertions, 1);
+      // The passphrase fallback is caused by the virtual authenticator's unsigned PRF output, not by bleib.
+      assert.equal(result.signedData, 'first 37 bytes', 'Native rejection reason');
       assert.deepEqual(result.wallet, { ready: false, unlocked: false, passkey: false });
     }
     assert.equal(result.rp, 'bleib.dev');

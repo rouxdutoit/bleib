@@ -9,8 +9,26 @@
   };
   const create = navigator.credentials.create.bind(navigator.credentials);
   const get = navigator.credentials.get.bind(navigator.credentials);
+  let publicKey;
+  // Which part of the authenticator data the ES256 signature covers: all of it, as WebAuthn requires, or only the
+  // 37 bytes before the extension output.
+  const signedData = async response => {
+    const key = await crypto.subtle.importKey('spki', publicKey, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    const client = new Uint8Array(await crypto.subtle.digest('SHA-256', response.clientDataJSON));
+    const der = new Uint8Array(response.signature);
+    const signature = new Uint8Array(64);
+    for (let index = 2, offset = 0; offset < 64; offset += 32, index += 2 + der[index + 1]) {
+      const scalar = der.slice(index + 2, index + 2 + der[index + 1]).slice(-32);
+      signature.set(scalar, offset + 32 - scalar.length);
+    }
+    const data = new Uint8Array(response.authenticatorData);
+    const verifies = bytes => crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, signature, new Uint8Array([...bytes, ...client]));
+    if (await verifies(data)) return 'all';
+    return await verifies(data.slice(0, 37)) ? 'first 37 bytes' : 'none';
+  };
   navigator.credentials.create = async options => {
     const credential = await create(options);
+    publicKey = credential.response.getPublicKey();
     evidence.origin = JSON.parse(new TextDecoder().decode(credential.response.clientDataJSON)).origin;
     evidence.rp = options.publicKey.rp.id;
     evidence.rpHash = [...new Uint8Array(credential.response.getAuthenticatorData()).slice(0, 32)]
@@ -20,9 +38,10 @@
   };
   navigator.credentials.get = async options => {
     const { extensions, ...publicKey } = options.publicKey;
-    // The Gecko softtoken adds PRF extensions to authenticator data after
-    // signing it. Keep Gecko's real signature, and supply a test-only PRF
-    // result separately in the positive case. The native response is also
+    // Gecko's virtual authenticator (Firefox 153 and 159) appends the
+    // hmac-secret output to the authenticator data after signing it, without
+    // the extension flag. Keep Gecko's real signature, and supply a test-only
+    // PRF result separately in the positive case. The native response is also
     // tested unchanged to ensure that the app rejects the invalid signature.
     const credential = await get(globalThis.bleibFixturePrf ? { ...options, publicKey } : options);
     if (globalThis.bleibFixturePrf) {
@@ -31,6 +50,7 @@
     }
     evidence.assertions = (evidence.assertions ?? 0) + 1;
     evidence.assertionPRFBytes = credential.getClientExtensionResults().prf?.results?.first?.byteLength ?? 0;
+    evidence.signedData = await signedData(credential.response);
     return credential;
   };
 
