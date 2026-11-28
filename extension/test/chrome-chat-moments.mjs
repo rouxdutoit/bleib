@@ -208,6 +208,16 @@ export async function chatMoments({ color, locale, output, found }) {
           ...await inShadow(`function (root, state) { return (${placement.toString()})(root, state); }`, [state])];
         if (issues.length) (found[`${color} ${locale} ${site} ${state}`] ??= []).push(...issues);
       };
+      // Founder item 19: each chat moment teaches once, the first time it comes, whatever other asks were used before
+      // it (loop-1 P1-1). Only the first AI sees them; a later AI has nothing left to teach.
+      const expectTip = async (state, id) => {
+        let shown = '';
+        for (let i = 0; i < 40 && shown !== id; i++) {
+          shown = await inShadow('function (root) { return [...root.querySelectorAll(".guidance-tip")].filter(node => node.checkVisibility()).map(node => node.dataset.tip).join(",") || "none"; }');
+          if (shown !== id) await delay(50);
+        }
+        if (shown !== id) (found[`${color} ${locale} ${site} ${state}`] ??= []).push(`the ${id} tip did not show at its moment (${shown})`);
+      };
       // An ask never moves the provider's composer, its draft or Send (layout shift 0).
       const typeAsk = async (text, selector) => {
         await clear();
@@ -241,6 +251,7 @@ export async function chatMoments({ color, locale, output, found }) {
       if (askShape.close || !askShape.names.length || !askShape.names.every(name => leaveOut.test(name)))
         shift.push('the add ask is not pills with their own ×: ' + JSON.stringify(askShape));
       await capture('ask', shift);
+      if (site === 'chatgpt') await expectTip('ask', 'first-card');
       let gaps = 0;
       const watch = (async () => { for (let i = 0; i < 40; i++) { if (!await inShadow('function (root) { return root.querySelector(".chat-ask.chat-add") ? true : null; }')) gaps++; await delay(20); } })();
       await editor.pressSequentially(locale === 'de-DE' ? ' bitte' : ' please');
@@ -270,6 +281,7 @@ export async function chatMoments({ color, locale, output, found }) {
           } else {
             await typeAsk(say.query, '.chat-ask.chat-add .share-always:not([hidden])');
             await capture('always-add');
+            await expectTip('always-add', 'always-add');
             // Escape dismisses the whole ask.
             await chat.keyboard.press('Escape');
             await waitShadow('.chat-ask.chat-add', true);
@@ -294,9 +306,13 @@ export async function chatMoments({ color, locale, output, found }) {
 
       await typeAsk(say.save, '.chat-tells .chat-saved');
       await capture('saved');
+      if (site === 'chatgpt') await expectTip('saved', 'first-saved');
       await clickShadow('.chat-tells .chat-saved .pill-remove');
+      // One tip at a time: the next moment's tip waits until the saved tell and its tip have gone.
+      if (site === 'chatgpt') await waitShadow('.chat-tells > *', true);
       const saveShift = await typeAsk(say.private, '.save-offer');
       await capture('save-ask', saveShift);
+      if (site === 'chatgpt') await expectTip('save-ask', 'first-save-ask');
       await chat.keyboard.press('Escape');
 
       const token = 'ghp_' + createHash('sha256').update(site + locale + color).digest('hex').slice(0, 36);
@@ -304,6 +320,7 @@ export async function chatMoments({ color, locale, output, found }) {
       await chat.keyboard.insertText(token);
       await waitShadow('.draft-warning.chat-ask');
       await capture('warning');
+      if (site === 'chatgpt') await expectTip('warning', 'first-warning');
       await clickShadow('.draft-warning .more-menu');
       await waitShadow('.menu-items:popover-open');
       await capture('warning-menu');
@@ -325,6 +342,7 @@ export async function chatMoments({ color, locale, output, found }) {
         if (site === 'claude') {
           await waitShadow('.working-rule-ask');
           await capture('working-rule');
+          await expectTip('working-rule', 'working-rule');
           await chat.keyboard.press('Escape');
         } else await delay(800);
       }

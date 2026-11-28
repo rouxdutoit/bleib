@@ -19,18 +19,19 @@ export const tipRules: TipRule[] = [
   { id: 'protect', surface: 'popup', maxDisplays: Infinity, cooldown: 0, reminder: true },
   { id: 'connect-app', surface: 'popup', after: { 'chat-code': 3 }, invalidatedBy: ['app-connected'] },
   // Chat: taught the first time each moment happens there, at bleib's own control. Protection is paced by the
-  // background (decision 12: at most one automatic offer a day), so it outranks the moment it rides on.
+  // background (decision 12: at most one automatic offer a day), so it outranks the moment it rides on. Using one kind
+  // of ask retires only that ask's tip (`add-ask-used`, `warning-used`, …), as TipKit invalidates one tip per action.
   { id: 'protect', surface: 'chat', maxDisplays: Infinity, cooldown: 0, reminder: true },
-  { id: 'first-warning', surface: 'chat', after: { 'draft-warning': 1 }, invalidatedBy: ['draft-replaced', 'chat-ask-used'], cooldown: 0 },
+  { id: 'first-warning', surface: 'chat', after: { 'draft-warning': 1 }, invalidatedBy: ['draft-replaced', 'warning-used'], cooldown: 0 },
   // Always add is offered after two confirmed one-time adds of a kind (decision 9); its first offer is taught.
-  { id: 'always-add', surface: 'chat', after: { 'always-add-offered': 1 }, invalidatedBy: ['always-add-chosen', 'chat-ask-used'], cooldown: 0 },
+  { id: 'always-add', surface: 'chat', after: { 'always-add-offered': 1 }, invalidatedBy: ['always-add-chosen', 'always-used'], cooldown: 0 },
   // The first ask's tip goes on first use of the ask: Add, a pill's × or Escape.
-  { id: 'first-card', surface: 'chat', after: { 'chat-ask-shown': 1 }, invalidatedBy: ['chat-added', 'chat-ask-used'], cooldown: 0 },
+  { id: 'first-card', surface: 'chat', after: { 'chat-ask-shown': 1 }, invalidatedBy: ['chat-added', 'add-ask-used'], cooldown: 0 },
   { id: 'first-automatic', surface: 'chat', after: { 'chat-automatic': 1 }, cooldown: 0 },
   { id: 'first-added', surface: 'chat', after: { 'chat-added': 1 }, invalidatedBy: ['receipt-opened'], cooldown: 0 },
-  { id: 'first-save-ask', surface: 'chat', after: { 'save-ask-shown': 1 }, invalidatedBy: ['chat-ask-used'], cooldown: 0 },
+  { id: 'first-save-ask', surface: 'chat', after: { 'save-ask-shown': 1 }, invalidatedBy: ['save-ask-used'], cooldown: 0 },
   { id: 'first-saved', surface: 'chat', after: { 'chat-saved': 1 }, cooldown: 0 },
-  { id: 'working-rule', surface: 'chat', after: { 'rule-offered': 1 }, invalidatedBy: ['rule-saved', 'chat-ask-used'], cooldown: 0 },
+  { id: 'working-rule', surface: 'chat', after: { 'rule-offered': 1 }, invalidatedBy: ['rule-saved', 'rule-ask-used'], cooldown: 0 },
   // Gentle nudges wait for the day's cooldown: manual fill after a few visits, an AI not yet imported after days of use.
   { id: 'use-from-bleib', surface: 'chat', after: { 'chat-visit': 3 }, invalidatedBy: ['manual-fill'] },
   ...sites.map(site => ({ id: importTip(site), surface: 'chat' as const, after: { [visitEvent(site)]: 5, imported: 1 },

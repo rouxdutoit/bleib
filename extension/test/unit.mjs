@@ -1216,8 +1216,21 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   assert.equal(chat('first-card', 'always-add'), 'first-card', 'the first ask teaches Add and ×');
   assert.equal(chat('first-saved'), undefined, 'a moment never presents another moment’s tip');
   const used = structuredClone(state);
-  used.events['chat-ask-used'] = 1;
+  used.events['add-ask-used'] = 1;
   assert.equal(nextTip(tipRules, used, 'chat', now, onlyTips('first-card')), undefined, 'any first use of the ask retires its tip');
+  // Using one kind of ask retires only its own tip (loop-1 P1-1): the warning, Save to bleib?, a working rule and
+  // Always add still teach at their first moment.
+  for (const [event, tip] of [['draft-warning', 'first-warning'], ['save-ask-shown', 'first-save-ask'], ['rule-offered', 'working-rule'], ['always-add-offered', 'always-add']]) {
+    const later = structuredClone(used);
+    later.events[event] = 1;
+    assert.equal(nextTip(tipRules, later, 'chat', now, onlyTips(tip))?.id, tip, `using an Add ask leaves ${tip} eligible`);
+  }
+  for (const [event, tip] of [['warning-used', 'first-warning'], ['save-ask-used', 'first-save-ask'], ['rule-ask-used', 'working-rule'], ['always-used', 'always-add']]) {
+    const own = structuredClone(state);
+    Object.assign(own.events, { 'draft-warning': 1, 'save-ask-shown': 1, 'rule-offered': 1, 'always-add-offered': 1, [event]: 1 });
+    assert.equal(nextTip(tipRules, own, 'chat', now, onlyTips(tip)), undefined, `${event} retires ${tip}`);
+    assert.equal(nextTip(tipRules, own, 'chat', now, onlyTips('first-card'))?.id, 'first-card', `${event} leaves the first card's tip`);
+  }
   state.events['always-add-offered'] = 1;
   assert.equal(chat('first-card', 'always-add'), 'always-add', 'the first Always add offer is taught where it appears');
   state.events['always-add-chosen'] = 1;

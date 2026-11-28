@@ -268,7 +268,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       controls.replaceChildren(node);
       positionBanner();
       const replace = node.querySelector<HTMLElement>('.chat-ask .primary');
-      if (replace) chatTip('draft-warning', ['first-warning'], () => askTip(node, replace));
+      if (replace) {
+        askUsed(node, 'warning-used');
+        chatTip('draft-warning', ['first-warning'], () => askTip(node, replace));
+      }
     }
   }, node => {
     if (node.parentElement === tells.region) tells.clear();
@@ -318,13 +321,21 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   // An ask sits on the composer, so its tip is a TipKit popover anchored to the control it teaches, opening upward
-  // with its arrow at that control; it never covers the composer, the typed text or Send. Using the ask in any way
-  // (a pill's ×, Add, Escape) retires it, as TipKit's invalidate(reason: .actionPerformed). Inline, it stacks above the ask.
+  // with its arrow at that control; it never covers the composer, the typed text or Send. Inline, it stacks above the ask.
   function askTip(ask: HTMLElement, target: HTMLElement): TipPresentation {
-    const used = () => { void tipActionPerformed('chat-ask-used'); };
-    ask.addEventListener('pointerdown', used, { once: true, capture: true });
-    ask.addEventListener('keydown', used, { once: true, capture: true });
     return { anchor: target, above: true, compact: node => { if (ask.isConnected) { ask.before(node); positionBanner(); } } };
+  }
+
+  // Using an ask in any way (a pill's ×, Add, Escape) retires that ask's own tip only, as TipKit's
+  // invalidate(reason: .actionPerformed); the other moments still teach when they first come (loop-1 P1-1). The
+  // listeners go on once per card, however often the tip engine asks for a presentation.
+  function askUsed(ask: HTMLElement, ...events: string[]) {
+    const done = new AbortController();
+    const used = () => {
+      done.abort();
+      for (const event of events) void tipActionPerformed(event);
+    };
+    for (const type of ['pointerdown', 'keydown']) ask.addEventListener(type, used, { capture: true, signal: done.signal });
   }
 
   // A tell's tip opens below the whole tell with its arrow at the control it teaches, so it never covers anything in
@@ -488,6 +499,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     controls.replaceChildren(ask.card);
     positionBanner();
     const save = ask.card.querySelector<HTMLElement>('.save-footer .primary');
+    askUsed(ask.card, 'rule-ask-used');
     if (save) chatTip('rule-offered', ['working-rule'], () => askTip(ask.card, save), {},
       { 'working-rules': async () => { await request('open-place', { place: 'working-rules' }); } });
   }
@@ -570,6 +582,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     awaitingDraft = true;
     controls.replaceChildren(offer);
     positionBanner();
+    askUsed(offer, 'save-ask-used');
     chatTip('save-ask-shown', ['first-save-ask'], () => askTip(offer, save));
   }
 
@@ -736,6 +749,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const always = offer.card.querySelector<HTMLElement>('.share-always:not([hidden])');
     if (always) void recordTipEvent('always-add-offered');
     const add = offer.card.querySelector<HTMLElement>('.share-confirm')!;
+    askUsed(offer.card, 'add-ask-used', ...always ? ['always-used'] : []);
     void chatTip('chat-ask-shown', ['always-add', 'first-card'], id =>
       id === 'always-add' ? always ? askTip(offer.card, always) : undefined : askTip(offer.card, add), {},
       { 'sharing-defaults': async () => { await request('open-place', { place: 'defaults' }); } });
