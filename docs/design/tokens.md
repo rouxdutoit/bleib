@@ -190,6 +190,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--tick-lag` | `120ms` |
 | `--chat-sheet-motion` | `280ms` |
 | `--notification-time` | `6000ms` |
+| `--notification-tip-time` | `8000ms` |
 | `--chat-ask-height` | `var(--space-10)` |
 | `--chat-ask-button-height` | `var(--target-accessory)` |
 | `--chat-ask-mark` | `var(--space-4)` |

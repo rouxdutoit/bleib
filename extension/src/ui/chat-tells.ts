@@ -8,6 +8,8 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void,
   let timer: ReturnType<typeof setTimeout> | undefined;
   let remaining = 0;
   let started = 0;
+  // When the current tell appeared, so a tip folded into it is read inside the tell's own time (loop-1 P2-2).
+  let shownAt = 0;
   let hovered = false;
   let focused = false;
   // A tip about the tell holds it until the tip goes (TipKit tips stay until answered).
@@ -61,6 +63,7 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void,
       // A tell carrying the next step of a guided flow (Continue Tour) stays until that step is chosen.
       held = card.querySelector('[data-next-step]') ? 1 : 0;
       generation++;
+      shownAt = performance.now();
     }
     remaining = duration(region, '--notification-time');
     speak(list && incoming && merge ? previous! : card);
@@ -81,5 +84,13 @@ export function chatTells(label: string, signal: AbortSignal, badge: () => void,
     };
   }
 
-  return { region, show, clear, hold };
+  // A tell carrying a tip stays the tip-bearing time in all, counted from when the tell appeared, never longer.
+  function lengthen() {
+    if (!region.firstChild) return;
+    pause();
+    remaining = Math.max(remaining, duration(region, '--notification-tip-time') - (performance.now() - shownAt));
+    resume();
+  }
+
+  return { region, show, clear, hold, lengthen };
 }

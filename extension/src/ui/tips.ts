@@ -127,13 +127,12 @@ function tipView(rule: TipRule, content: TipContent, finish: (closed: boolean) =
 
 // Inline tips mount where the caller puts them; popover tips point at the control they teach. A popover tip
 // can name an inline place too, which it uses at compact widths, where a popover would cover what you need.
-// `above` opens the popover over its anchor (a chat ask sits on the composer, so its tip must not cover it), and
-// `target` is the control the arrow points at when the popover sits on a larger anchor, such as the whole ask.
+// `above` opens the popover over its anchor (the composer key sits on the composer, so its tip must not cover it).
 // `layer` is where the popover lives in the DOM when the anchor's own container must stay as it is (a chat surface
 // whose resting state counts its children). `closed` runs when the tip goes away by its × or its action.
 type Closing = { closed?(): void };
 export type TipPresentation = ({ mount(node: HTMLElement): void } |
-  { anchor: HTMLElement; compact?(node: HTMLElement): void; above?: boolean; target?: HTMLElement; layer?: HTMLElement }) & Closing;
+  { anchor: HTMLElement; compact?(node: HTMLElement): void; above?: boolean; layer?: HTMLElement }) & Closing;
 // A popover tip needs its control on the page; one pointing at a detached node would draw at the window's corner.
 const placeable = (place: TipPresentation | undefined) => Boolean(place && (!('anchor' in place) || place.anchor.isConnected));
 const compactWidth = '(max-width: 44.99em)';
@@ -186,7 +185,7 @@ export async function showTip(rules: TipRule[], surface: TipSurface, contents: R
     if (place.layer) place.layer.append(popover.panel);
     else place.anchor.after(popover.panel);
     popover.show(place.anchor);
-    pointAt(popover.panel, place.anchor, place.target ?? place.anchor);
+    pointAt(popover.panel, place.anchor);
     // When its control leaves the page (the composer lost focus, the person typed), the tip goes with it.
     const anchor = place.anchor;
     watch = new ResizeObserver(() => { if (!anchor.isConnected) finish(false); });
@@ -196,12 +195,12 @@ export async function showTip(rules: TipRule[], surface: TipSurface, contents: R
 }
 
 // TipKit's popover tip points its arrow at the control it teaches.
-function pointAt(panel: HTMLElement, anchor: HTMLElement, control: HTMLElement) {
-  const target = control.getBoundingClientRect();
+function pointAt(panel: HTMLElement, anchor: HTMLElement) {
+  const target = anchor.getBoundingClientRect();
   const box = panel.getBoundingClientRect();
   panel.style.setProperty('--tip-arrow', `${Math.round(target.left + target.width / 2 - box.left)}px`);
   // Without anchor positioning the fallback may flip a tip over its control; the arrow follows.
-  panel.classList.toggle('tip-above', box.bottom <= anchor.getBoundingClientRect().top + 1);
+  panel.classList.toggle('tip-above', box.bottom <= target.top + 1);
 }
 
 // Doing the thing a tip teaches closes it at once, as TipKit's invalidate(reason: .actionPerformed).

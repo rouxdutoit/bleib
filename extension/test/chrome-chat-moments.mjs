@@ -258,16 +258,40 @@ export async function chatMoments({ color, locale, output, found }) {
       await watch;
       await waitShadow('.chat-ask.chat-add:not([data-refreshing])');
       if (gaps) (found[`${color} ${locale} ${site} ask`] ??= []).push(`typing on hid the ask ${gaps} times`);
+      const receipt = async () => {
+        await clickShadow('.chat-tells .receipt-popover > button');
+        await waitShadow('.chat-receipt-tell .receipt-disclosure');
+        await capture('receipt');
+        await clickShadow('.chat-receipt-tell .receipt-disclosure');
+        await waitShadow('.chat-receipt-tell .save-exact');
+        await capture('receipt-exact');
+        await chat.keyboard.press('Escape');
+      };
+      if (site === 'chatgpt') {
+        // The first Add, with the first card's tip open, always adds: nothing in the card moves between the press and
+        // the click (loop-1 P2-5).
+        await expectTip('ask-typed-on', 'first-card');
+        await inShadow(`function (root) {
+          const at = () => JSON.stringify(root.querySelector('.chat-add .share-confirm')?.getBoundingClientRect());
+          root.addEventListener('pointerdown', () => { root.bleibPressed = at(); }, { capture: true, once: true });
+          root.addEventListener('click', () => { root.bleibMoved = root.bleibPressed !== at(); }, { capture: true, once: true });
+          return true;
+        }`);
+      }
       await clickShadow('.chat-add .share-confirm');
       await waitShadow('.chat-tells > .bleib-card');
+      const addedAt = performance.now();
       await capture('added');
-      await clickShadow('.chat-tells .receipt-popover > button');
-      await waitShadow('.chat-receipt-tell .receipt-disclosure');
-      await capture('receipt');
-      await clickShadow('.chat-receipt-tell .receipt-disclosure');
-      await waitShadow('.chat-receipt-tell .save-exact');
-      await capture('receipt-exact');
-      await chat.keyboard.press('Escape');
+      if (site === 'chatgpt') {
+        if (await inShadow('function (root) { return root.bleibMoved ?? "no click"; }') !== false)
+          (found[`${color} ${locale} ${site} added`] ??= []).push('Add moved under the pointer while the tip was open');
+        // The first Added tell reads its tip inside its own time: 8 s in all from when it appeared, not 6 s plus a
+        // 12 s hold (loop-1 P2-2). Its receipt is opened on the next add.
+        await expectTip('added', 'first-added');
+        await waitShadow('.chat-tells > .bleib-card', true);
+        const stayed = performance.now() - addedAt;
+        if (stayed < 7500 || stayed > 8800) (found[`${color} ${locale} ${site} added`] ??= []).push(`the first Added tell stayed ${Math.round(stayed)} ms, not 8 s`);
+      } else await receipt();
 
       if (site === 'chatgpt') {
         // Always add is offered after two confirmed one-time adds of a kind (decision 9), and taught there.
@@ -278,6 +302,7 @@ export async function chatMoments({ color, locale, output, found }) {
             await typeAsk(say.query, '.chat-ask.chat-add');
             await clickShadow('.chat-add .share-confirm');
             await waitShadow('.chat-tells > .bleib-card');
+            await receipt();
           } else {
             await typeAsk(say.query, '.chat-ask.chat-add .share-always:not([hidden])');
             await capture('always-add');

@@ -458,7 +458,7 @@ function tipStates() {
     await resetTips();
     await showTip(rules, 'review', content, { anchor });
   });
-  // A chat ask's tip opens upward, so it never covers the composer below the ask.
+  // The composer key's tip opens upward, so it never covers the composer below the key.
   const above = button(text('Show Tip Above', 'Tipp darüber zeigen'), async () => {
     await resetTips();
     await showTip(rules, 'activity', content, { anchor: above, above: true });
