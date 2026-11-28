@@ -22,7 +22,7 @@ Encrypted on your device. Your bleib, the before-you-send check and your imports
 
 You can also connect an AI app on your computer, such as a coding tool, and decide what it may receive, including the working rules you approve.
 
-Works in the EU. No account, no tracking. For Microsoft Edge 116 or later on a computer. bleib is also available for Firefox.
+Works in the EU. No account, no tracking. For Microsoft Edge 116 or later on a computer. A Firefox version is coming.
 
 Free and open source. The site, the wallet and the docs are on GitHub, and the extension’s code joins them with its first public release.
 

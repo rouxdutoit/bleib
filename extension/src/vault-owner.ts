@@ -39,7 +39,7 @@ async function exportFile(wallet: WalletCore, file: unknown, verify: ReturnType<
       });
       break;
     case 'export-all': await wallet.exportEverything(verify, save); break;
-    case 'export-readable': await save(JSON.stringify(await wallet.readableMemories(verify))); break;
+    case 'export-readable': await save(JSON.stringify(await wallet.readableExport(verify))); break;
     case 'export-receipts':
       await wallet.exportReceipts(undefined, verify, async receipts => save(JSON.stringify(receipts, null, 2) + '\n'));
       break;

@@ -113,9 +113,10 @@ async function readableExport({ call }) {
   const result = await call({ action: 'owner-file', file: 'export-readable', passphrase: phrase });
   assert.equal(result.state, 'owner_ok');
   const exported = JSON.parse(result.value.data);
-  assert.deepEqual(exported.map(item => [item.text, item.category, item.private, item.source.origin]).sort(), [
+  assert.deepEqual(exported.memories.map(item => [item.text, item.category, item.private, item.source.origin]).sort(), [
     ['I am vegetarian.', 'food', false, 'user'], ['I prefer aisle seats.', 'travel', false, 'user'],
   ]);
+  assert.ok(Array.isArray(exported.receipts), 'the readable export carries the receipts (promise audit X09)');
   results.push('L1 readable export carries text, category, private flag and source');
 }
 
@@ -483,8 +484,9 @@ async function whatsNewView({ owner, id, send }) {
   results.push('L10 What\'s New tells once at the top centre and opens Settings → Suggestions');
 }
 
-// L1 in Backup and Recovery: the alert, the Format pop-up, proof, the Save panel and the success moment.
-async function readableExportView({ owner, id }) {
+// L1 in Backup and Recovery: the alert, the Format pop-up, proof, the Save panel and the success moment. Then both
+// files again, read from disk: memories and every receipt with its sent state (promise audit X09).
+async function readableExportView({ owner, id, call }, context) {
   await owner.goto(ownerUrl(id) + '#settings/backup');
   await button(owner, 'Export Readable Copy…').click();
   const sheet = owner.getByRole('alertdialog', { name: 'Export a readable copy?' });
@@ -501,6 +503,51 @@ async function readableExportView({ owner, id }) {
   await owner.locator('.status-banner .notification').getByRole('heading', { name: 'Exported.', exact: true }).waitFor();
   await sheet.waitFor({ state: 'detached' });
   results.push('L1 Export Readable Copy… proves, saves Markdown and shows the success moment');
+  // One add that goes with the message, so the files hold a sent receipt beside the earlier unsent ones.
+  const chat = await chatPage(context, 'claude');
+  await bleibReady(chat);
+  const editor = chat.getByRole('textbox', { name: 'Message' });
+  await editor.pressSequentially(query);
+  await waitFor(() => askShowing(chat), 'ask for the draft');
+  await editor.press('Tab');
+  await waitFor(async () => (await draft(chat)).startsWith('About me: '), 'Tab added');
+  await chat.locator('#provider-send').click();
+  const receiptsNow = async () => { const reply = await call({ action: 'owner', command: { action: 'receipts' } });
+    return Array.isArray(reply.value) ? reply.value : reply.value.items; };
+  await waitFor(async () => (await receiptsNow())[0]?.insertion === 'sent', 'Send is recorded on the receipt');
+  await chat.close();
+  const kept = await receiptsNow();
+  assert.ok(kept.some(item => item.insertion === 'unsent'), 'the earlier lessons leave unsent receipts');
+  await owner.waitForTimeout(1100);
+  await button(owner, 'Export Readable Copy…').click();
+  const again = owner.getByRole('alertdialog', { name: 'Export a readable copy?' });
+  await again.getByLabel('Passphrase', { exact: true }).fill(phrase);
+  await recordSaves(owner);
+  const downloads = [];
+  owner.on('download', file => downloads.push(file));
+  await button(again, 'Export…').click();
+  await again.waitFor({ state: 'detached' });
+  await waitFor(() => downloads.length === 2, 'both readable files saved');
+  assert.deepEqual(await owner.evaluate(() => window.bleibSaves.map(name => name.replace(/\d{4}-\d{2}-\d{2}/u, 'date'))),
+    ['bleib-date.md', 'bleib-date.json']);
+  const [markdown, json] = await Promise.all(downloads.map(async file => readFile(await file.path(), 'utf8')));
+  const state = item => item.insertion === 'unconfirmed' ? 'not_confirmed' : item.insertion === 'unsent' ? 'not_sent'
+    : item.insertion === 'sent' ? item.browser_share_mode === 'automatic' ? 'sent_automatically' : 'sent' : item.content ? 'shared' : 'nothing_shared';
+  const parsed = JSON.parse(json);
+  assert.deepEqual(parsed.receipts.map(item => [item.id, item.ai, item.time, item.state, item.purpose]),
+    kept.map(item => [item.receipt_id, item.agent, item.time, state(item), item.purpose]));
+  assert.ok(parsed.receipts.every(item => typeof item.where === 'string' && Array.isArray(item.shared)));
+  assert.ok(markdown.indexOf('## Memories') < markdown.indexOf('## Receipts'), 'Markdown has a Receipts section after Memories');
+  const states = { sent: 'Sent with your message', sent_automatically: 'Added automatically · sent', not_sent: 'Added to a draft · not sent',
+    not_confirmed: 'Insertion not confirmed', shared: 'Shared', nothing_shared: 'Nothing was shared.' };
+  for (const item of parsed.receipts) {
+    assert.ok(markdown.includes(`### ${item.ai} · ${item.time.slice(0, 10)}`), `Markdown lists the ${item.ai} receipt`);
+    assert.ok(markdown.includes(`- Why: ${item.purpose}\n`) && markdown.includes(`- State: ${states[item.state]}`));
+  }
+  assert.equal(parsed.receipts[0].state, 'sent');
+  assert.ok(parsed.receipts[0].shared.length > 0 && markdown.includes('- What was shared:\n  - '));
+  results.push(`X09 the readable files on disk carry ${kept.length} receipt(s) with AI, date, sent state, purpose and what was shared ` +
+    `(${[...new Set(parsed.receipts.map(item => item.state))].join(', ')})`);
 }
 
 // Skills 3 and 4: a skill zip imports through the rules review, and the everyday rules leave as a skill zip and as
@@ -760,7 +807,7 @@ try {
     await suggestionsView(bleib);
     await setupCheckView(bleib);
     await whatsNewView(bleib);
-    await readableExportView(bleib);
+    await readableExportView(bleib, on.context);
     await skillsViews(bleib);
   }
   if (!process.argv.includes('--no-latency') && (!only || only === '--only-latency')) await latency(on.context, off.context);

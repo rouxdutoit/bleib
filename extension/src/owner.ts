@@ -37,6 +37,7 @@ import { chatTells } from './ui/chat-tells';
 import { duration } from './ui/position';
 import { showWhatsNew } from './owner-whats-new';
 import { commandKey, isPageLockKey, lockTooltip, pageLockKey, type KeyEquivalent } from './lock-keys';
+import { desktopBuild } from './desktop-build';
 
 const routes = ['your', 'review', 'approvals', 'receipts', 'settings'] as const;
 const sections = ['your', 'review', 'receipts', 'settings'] as const;
@@ -268,7 +269,7 @@ async function hideMemories(reply?: Reply) {
   await render();
   if (reply) {
     const copy = language() === 'de' ? deutsch : english;
-    info.textContent = reply.state === 'offline' ? copy.offline : copy.owner_locked;
+    info.textContent = desktopBuild && reply.state === 'offline' ? copy.offline : copy.owner_locked;
   }
 }
 
@@ -559,7 +560,7 @@ async function start() {
       if (area === 'session' && changes.vaultUnlock?.oldValue && !changes.vaultUnlock.newValue) void checkLock();
     });
   }
-  if (status.state === 'offline' || status.state === 'host_missing') info.textContent = language() === 'de' ? deutsch.offline : english.offline;
+  if (desktopBuild && (status.state === 'offline' || status.state === 'host_missing')) info.textContent = language() === 'de' ? deutsch.offline : english.offline;
   window.setInterval(() => { void checkLock(); }, 3000);
   document.addEventListener('visibilitychange', async () => {
     if (document.hidden) return;

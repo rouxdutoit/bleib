@@ -33,6 +33,7 @@ import { keyboardShortcuts, suggestionPreferences } from './owner-suggestions';
 import { readSetupCheck, setupCheckPane, setupCheckValue } from './owner-setup-check';
 import { whatsNewPane } from './owner-whats-new';
 import { readableExportRow } from './owner-readable-export';
+import { desktopBuild } from './desktop-build';
 
 export type { SettingsPane };
 
@@ -114,7 +115,7 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
   const t = (en: string, de: string) => words(language, en, de);
   const kit = t('Save Recovery Kit…', 'Sichern …');
   // The desktop app restores in its own Restore; in the browser the row starts the restore here (journey C P1-7).
-  const restore = desktop ? [textPair(t('Restore in another profile', 'In einem anderen Profil wiederherstellen')),
+  const restore = desktopBuild && desktop ? [textPair(t('Restore in another profile', 'In einem anderen Profil wiederherstellen')),
     button(t('Restore from Backup…', 'Aus Sicherung wiederherstellen …'), () => {
       dialog(view, copy.restore, () => [element('p', copy.restoreExplain)], words(language, 'Done', 'Fertig'));
     })] as const : restoreRow(view);

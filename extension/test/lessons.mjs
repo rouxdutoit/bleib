@@ -20,19 +20,33 @@ const memories = [
     source: { origin: 'chat', app: 'Claude' } },
 ];
 const exportedAt = new Date('2026-11-27T12:00:00.000Z');
+// Receipts as Activity reads them (ActivityReceipt): a sent automatic chat add, an unsent draft add, and a tool share.
+const receiptBase = { destination_basis: 'observed', provider: null, model: null, grant_id: 'g', grant_ids: ['g'],
+  content_digest: 'd', entries: [], prev_hash: null };
+const receipts = [
+  { ...receiptBase, receipt_id: 'r3', time: '2026-11-26T09:30:00.000Z', agent: 'ChatGPT', agent_id: 'a1', destination: 'chatgpt.com',
+    browser_site: 'chatgpt', browser_share_mode: 'automatic', browser_account_hint: '0123456789abcdef0123456789abcdef',
+    purpose: 'Plan a trip to Lisbon', kinds: ['travel', 'food'], content: 'About me: I prefer an aisle seat. I’m vegetarian.',
+    not_shared_kinds: ['health'], insertion: 'sent', hash: 'h3' },
+  { ...receiptBase, receipt_id: 'r2', time: '2026-11-25T08:00:00.000Z', agent: 'Claude', agent_id: 'a2', destination: 'claude.ai',
+    browser_site: 'claude', browser_write: 'acknowledge', purpose: 'Dinner ideas', kinds: ['food'], content: 'About me: I’m vegetarian.',
+    not_shared_kinds: [], insertion: 'unsent', hash: 'h2' },
+  { ...receiptBase, receipt_id: 'r1', time: '2026-11-24T07:00:00.000Z', agent: 'Cursor', agent_id: 'a3', destination: 'api.example.com',
+    provider: 'Example', purpose: 'Code review', kinds: [], content: '', hash: 'h1' },
+];
 
 test('L1: the readable export lists every memory under its category with the private flag and its source', async () => {
   const { readableMarkdown, readableExportNote } = await bundle('readable-export');
   const english = readableMarkdown(memories, 'en', exportedAt);
   assert.match(english, /^# Your bleib\n\nExported 2026-11-27\. This copy isn’t encrypted\./u);
   assert.ok(english.includes(readableExportNote.en));
-  assert.ok(english.indexOf('## Food') < english.indexOf('## Health') && english.indexOf('## Health') < english.indexOf('## Travel'));
+  assert.ok(english.indexOf('### Food') < english.indexOf('### Health') && english.indexOf('### Health') < english.indexOf('### Travel'));
   assert.ok(english.includes('- I’m vegetarian.\n  _Imported from ChatGPT · Added 2026-11-20_'));
   assert.ok(english.includes('- I have asthma. (Private)\n  Mild, since childhood.\n  _You added it · Added 2026-11-21_'));
   assert.ok(english.includes('- I prefer an aisle seat.\n  _Saved from Claude_'));
   const german = readableMarkdown(memories, 'de', exportedAt);
   assert.match(german, /^# Dein bleib\n\nExportiert 2026-11-27\. Diese Kopie ist nicht verschlüsselt\./u);
-  assert.ok(german.includes('## Essen') && german.includes('## Gesundheit') && german.includes('## Reisen'));
+  assert.ok(german.includes('### Essen') && german.includes('### Gesundheit') && german.includes('### Reisen'));
   assert.ok(german.includes('- I have asthma. (Privat)'));
   assert.ok(german.includes('_Importiert aus ChatGPT · Hinzugefügt 2026-11-20_'));
 });
@@ -51,8 +65,37 @@ test('L1: the JSON export keeps every field, says it is unencrypted, and the fil
   assert.deepEqual(files.map(file => [file.name, file.type, file.blob instanceof Blob]), [
     ['bleib-2026-11-27.md', 'text/markdown', true], ['bleib-2026-11-27.json', 'application/json', true],
   ]);
-  assert.match(await files[0].blob.text(), /## Food/u);
+  assert.match(await files[0].blob.text(), /### Food/u);
   assert.equal(JSON.parse(await files[1].blob.text()).memories.length, 3);
+});
+
+test('X09: the readable export carries every receipt with its AI, account, date, sent state, purpose and what was shared', async () => {
+  const { readableMarkdown, readableJson } = await bundle('readable-export');
+  const english = readableMarkdown({ memories, receipts }, 'en', exportedAt);
+  assert.ok(english.indexOf('## Memories') < english.indexOf('## Receipts'));
+  assert.ok(english.includes(['### ChatGPT · 2026-11-26', '', '- Where: ChatGPT’s chat', '- When: 2026-11-26 09:30 UTC',
+    '- Why: Plan a trip to Lisbon', '- Account hint: 01234567', '- State: Added automatically · sent', '- What was shared:',
+    '  - I prefer an aisle seat.', '  - I’m vegetarian.', '- Not shared: Health'].join('\n')));
+  assert.ok(english.includes('- Where: Claude’s chat\n- When: 2026-11-25 08:00 UTC\n- Why: Dinner ideas\n- State: Added to a draft · not sent'));
+  assert.ok(english.includes('### Cursor · 2026-11-24\n\n- Where: Example\n- When: 2026-11-24 07:00 UTC\n- Why: Code review\n- State: Nothing was shared.'));
+  const german = readableMarkdown({ memories, receipts }, 'de', exportedAt);
+  assert.ok(german.includes('## Erinnerungen') && german.includes('## Belege'));
+  assert.ok(german.includes('- Wo: Chat in ChatGPT\n- Wann: 2026-11-26 09:30 UTC\n- Warum: Plan a trip to Lisbon\n- Kontohinweis: 01234567\n' +
+    '- Status: Automatisch hinzugefügt · gesendet\n- Was geteilt wurde:'));
+  assert.ok(german.includes('- Status: Zu einem Entwurf hinzugefügt · nicht gesendet'));
+  assert.ok(german.includes('- Nicht geteilt: Gesundheit'));
+  assert.ok(readableMarkdown({ memories: [], receipts: [] }, 'de', exportedAt).includes('Noch keine Erinnerungen.\n\n## Belege\n\nNoch keine Belege.'));
+  const json = JSON.parse(readableJson({ memories, receipts }, exportedAt));
+  assert.deepEqual(Object.keys(json), ['format', 'version', 'exportedAt', 'encrypted', 'memories', 'receipts']);
+  assert.deepEqual(json.receipts.map(item => [item.ai, item.site, item.account, item.time, item.state, item.purpose, item.shared]), [
+    ['ChatGPT', 'chatgpt', '01234567', '2026-11-26T09:30:00.000Z', 'sent_automatically', 'Plan a trip to Lisbon', ['I prefer an aisle seat.', 'I’m vegetarian.']],
+    ['Claude', 'claude', undefined, '2026-11-25T08:00:00.000Z', 'not_sent', 'Dinner ideas', ['I’m vegetarian.']],
+    ['Cursor', undefined, undefined, '2026-11-24T07:00:00.000Z', 'nothing_shared', 'Code review', []],
+  ]);
+  assert.equal(json.receipts[0].fingerprint, 'h3');
+  // A message sent without one of the added details lists only the detail it held.
+  const trimmed = JSON.parse(readableJson({ memories, receipts: [{ ...receipts[0], sent_entries: [1] }] }, exportedAt));
+  assert.deepEqual([trimmed.receipts[0].shared, trimmed.receipts[0].kinds], [['I’m vegetarian.'], ['Food']]);
 });
 
 test('L1: the readable export asks the owner proof runner every time and passes its refusal on unchanged', async () => {
@@ -65,6 +108,9 @@ test('L1: the readable export asks the owner proof runner every time and passes 
   assert.equal(done.state, 'owner_ok');
   assert.deepEqual(done.files.map(file => file.name), ['bleib-' + new Date().toISOString().slice(0, 10) + '.json']);
   assert.deepEqual(await requestReadableExport(async () => ({ state: 'owner_ok', value: { data: '{' } }), 'en'), { state: 'request_failed' });
+  const both = await requestReadableExport(async () => ({ state: 'owner_ok', value: { data: JSON.stringify({ memories, receipts }) } }), 'en');
+  assert.match(await both.files[0].blob.text(), /## Receipts\n\n### ChatGPT/u);
+  assert.equal(JSON.parse(await both.files[1].blob.text()).receipts.length, 3);
 });
 
 function memoryArea(initial = {}) {

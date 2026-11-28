@@ -1592,7 +1592,12 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   // A tip's sentences name what to do, never a symbol such as × (founder, 27 Nov).
   for (const content of [...Object.values(en), ...Object.values(de)]) assert.doesNotMatch(content.title + content.message, /[×✕⌫]/u, content.title);
   assert.equal(en['first-card'].title, 'Add it to your message');
-  assert.equal(en['first-card'].message, 'Remove any detail you don’t want. Nothing is sent until you press Send.');
+  assert.equal(en['first-card'].message, 'Remove any detail you don’t want. Once it’s in the box, the site can read it, even before you press Send.');
+  // Promise audit X05: the site can read its composer before Send, so no tip promises that nothing leaves until then.
+  for (const content of [...Object.values(en), ...Object.values(de)]) {
+    assert.doesNotMatch(content.title + content.message, /nothing is sent until|until you press send|gesendet wird erst|erst, wenn du auf senden/iu, content.title);
+  }
+  assert.match(de['first-warning'].message, /Die Seite kann deine Nachricht lesen, sobald sie im Feld steht, auch vor dem Senden\.$/u);
 });
 
 // No dead ends (founder, 27 Nov): copy that names a place comes with the one button that opens it.
@@ -1779,4 +1784,29 @@ test('A sheet or step titled from a command is sentence-style; names, the brand 
   assert.equal(sentenceCase('en', 'Use in Claude, ChatGPT, Gemini Apps'), 'Use in Claude, ChatGPT, Gemini apps');
   assert.equal(sentenceCase('en', 'Switch Off Memory in ChatGPT'), 'Switch off Memory in ChatGPT');
   assert.equal(sentenceCase('de', 'Erinnerung bearbeiten'), 'Erinnerung bearbeiten');
+});
+
+// Promise audit X03: no store listing says bleib is on Firefox Add-ons before that listing is live.
+test('store listings never claim a Firefox version that is not out yet', async () => {
+  for (const path of ['store/edge/EDGE-EN.md', 'store/edge/EDGE-DE.md', 'store/CHROME-EN.md', 'store/CHROME-DE.md']) {
+    const text = await readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(text, /available (?:for|on) Firefox|gibt es auch für Firefox|für Firefox verfügbar|addons\.mozilla\.org/iu, path);
+  }
+  assert.match(await readFile(new URL('../store/edge/EDGE-EN.md', import.meta.url), 'utf8'), /A Firefox version is coming\./u);
+  assert.match(await readFile(new URL('../store/edge/EDGE-DE.md', import.meta.url), 'utf8'), /Eine Version für Firefox kommt\./u);
+});
+
+// Promise audit P49: there is no desktop app and no Touch ID unlock, so no browser build names them (EN or DE).
+// The desktop owner build alone keeps those lines (desktop-build.ts); test:package checks the packaged archives too.
+test('the store builds never mention a desktop app or Touch ID', async () => {
+  const { readdir } = await import('node:fs/promises');
+  for (const browser of ['chrome', 'firefox']) {
+    const root = new URL(`../dist/${browser}/`, import.meta.url);
+    const files = (await readdir(root, { recursive: true })).filter(name => /\.(?:js|html|json|css)$/u.test(name));
+    assert.ok(files.includes('owner.js'), `${browser} build is missing owner.js`);
+    for (const name of files) {
+      const found = /desktop[ -]app|Touch ID|bleib-App/iu.exec(await readFile(new URL(name, root), 'utf8'));
+      assert.equal(found, null, `dist/${browser}/${name} names ${found?.[0]}`);
+    }
+  }
 });
