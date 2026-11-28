@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { build } from 'esbuild';
 
@@ -327,7 +328,7 @@ test('L10: an update queues each new default once, a fresh install queues nothin
 });
 
 test('L10: the shipped registry names a version and both languages, and a setting is a link, never directions', async () => {
-  const { whatsNew, whatsNewReply, recordInstall } = await bundle('whats-new');
+  const { whatsNew, whatsNewReply, recordInstall, compareVersions } = await bundle('whats-new');
   const { placeRoute } = await bundle('bleib-places');
   for (const entry of whatsNew) {
     assert.match(entry.version, /^\d+\.\d+\.\d+$/u);
@@ -344,7 +345,14 @@ test('L10: the shipped registry names a version and both languages, and a settin
   assert.deepEqual(await whatsNewReply({ action: 'whats-new-dismiss', id: 'nope' }, '0.9.5', area), { state: 'invalid' });
   for (const id of ids) assert.deepEqual(await whatsNewReply({ action: 'whats-new-dismiss', id }, '0.9.5', area), { state: 'updated' });
   assert.deepEqual(await whatsNewReply({ action: 'whats-new' }, '0.9.5', area), { state: 'quiet' });
-  assert.deepEqual((await whatsNewReply({ action: 'whats-new-list' }, '0.9.5', area)).value.map(entry => entry.id), ids);
+  assert.deepEqual((await whatsNewReply({ action: 'whats-new-list' }, '0.9.5', area)).value.map(entry => entry.id),
+    whatsNew.filter(entry => entry.version === '0.9.5').map(entry => entry.id));
+  // Loop 2 P2-10: every version Settings names has its lines, newest first.
+  const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  const listed = (await whatsNewReply({ action: 'whats-new-list' }, version, area)).value;
+  assert.ok(listed.some(entry => entry.version === '0.9.6'), 'What’s New has no 0.9.6 lines');
+  assert.deepEqual(listed.map(entry => entry.id), [...whatsNew].filter(entry => compareVersions(entry.version, version) <= 0)
+    .sort((a, b) => compareVersions(b.version, a.version)).map(entry => entry.id));
 });
 
 test('L3: draft reads after an edit wait for the paint, and anything that reads the draft settles them first, in order', async () => {
