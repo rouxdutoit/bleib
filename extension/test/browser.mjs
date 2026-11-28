@@ -958,7 +958,8 @@ const exportFixtures = {
 };
 // Private kinds wait for review; everyday preferences are kept at once (journey B P0-4).
 const expectExport = { chatgpt: 'I like tea.', claude: 'My partner is a nurse.', gemini: 'I have asthma when hiking.' };
-const memorySettings = { chatgpt: 'https://chatgpt.com/#settings/Personalization' };
+// ChatGPT's Memory settings (memory-guide.ts), on the fixture's origin.
+const memorySettings = { chatgpt: /\/chatgpt\/#settings\/Personalization$/u };
 const exportUrls = {
   chatgpt: 'https://chatgpt.com/#settings/DataControls', claude: 'https://claude.ai/settings/privacy', gemini: 'https://takeout.google.com/',
 };
@@ -999,7 +1000,7 @@ async function importExport(t, locale, site, width, color, opener) {
     assert.deepEqual(await modal.locator('.import-reveal-row > .cell-copy').allTextContents(), ['I like tea.']);
     assert.deepEqual(await modal.locator('.sheet-actions > *').allTextContents(),
       de ? ['Nicht jetzt', `Gedächtnis von ${name} ausschalten`] : ['Not Now', `Switch Off ${name}’s Memory`]);
-    assert.equal(await modal.locator('.sheet-actions > a.primary').getAttribute('href'), memorySettings[site]);
+    assert.match(await modal.locator('.sheet-actions > a.primary').getAttribute('href'), memorySettings[site]);
     assert.equal(await modal.locator('.import-summary').count(), 0);
   } else {
     // Nothing everyday came in: the summary, the memory guide, and Done leading the switch-off.

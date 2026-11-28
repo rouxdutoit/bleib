@@ -142,9 +142,18 @@ async function importConflict(page, color) {
   await reveal.locator('.sheet-note').waitFor();
   await measure(page, 'import-reveal', color);
   const issues = await page.evaluate(revealIssues);
-  const shown = await reveal.evaluate(node => [node.querySelector('.sheet-description-row > p')?.textContent,
-    [...node.querySelectorAll('.sheet-actions > *')].map(control => control.textContent.trim())]);
-  if (JSON.stringify(shown) !== JSON.stringify(['1 memory, 1 preference', [words.notNow, words.primary]])) issues.push('the reveal reads ' + JSON.stringify(shown));
+  // The count says what the list shows: “How AIs should answer” rows are preferences, every other row a memory.
+  const shown = await reveal.evaluate((node, answer) => {
+    const sections = [...node.querySelectorAll('.sheet-body .grouped-list')];
+    const rows = section => section.querySelectorAll('.import-reveal-row').length;
+    const preferences = sections.filter(section => section.querySelector('.group-heading')?.textContent === answer).reduce((sum, section) => sum + rows(section), 0);
+    const memories = sections.reduce((sum, section) => sum + rows(section), 0) - preferences;
+    const part = (count, one, many) => count ? [`${count} ${count === 1 ? one : many}`] : [];
+    return { count: node.querySelector('.sheet-description-row > p')?.textContent,
+      expected: [...part(memories, 'memory', 'memories'), ...part(preferences, 'preference', 'preferences')].join(', '),
+      footer: [...node.querySelectorAll('.sheet-actions > *')].map(control => control.textContent.trim()) };
+  }, words.groups.preferences);
+  if (!shown.expected || shown.count !== shown.expected || JSON.stringify(shown.footer) !== JSON.stringify([words.notNow, words.primary])) issues.push('the reveal reads ' + JSON.stringify(shown));
   if (issues.length) (found[`${color} import-reveal`] ??= []).push(...issues);
   await reveal.getByRole('button', { name: words.notNow, exact: true }).click();
   await reveal.waitFor({ state: 'detached' });
@@ -630,9 +639,12 @@ async function run(color) {
     for (const [body, kind, category, sensitive] of [['I prefer aisle seats.', 'preferences', 'travel'], ['I like dark chocolate.', 'preferences', 'food'],
       ['I work as an editor.', 'work'], ['I have asthma.', 'health'], ['I prefer short answers.', 'preferences'],
       // Copies that differ only in punctuation merge by themselves (review P2-15); one kept Private waits in Review.
-      ['I like dark chocolate', 'preferences', 'food', true], ['I prefer short answers.', 'preferences']]) {
+      ['I like dark chocolate', 'preferences', 'food', true]]) {
       await owner({ action: 'new-memory', body, kind, category, sensitive: kind === 'health' || sensitive === true }, page);
     }
+    // Adding the same sentence again finds the first (30fe3e2), so the identical copy comes from an edit, as from a restore.
+    const copy = await owner({ action: 'new-memory', body: 'I prefer brief replies.', kind: 'preferences', sensitive: false }, page);
+    await owner({ action: 'edit', id: copy.id, version: 1, title: 'I prefer short answers.', body: 'I prefer short answers.', kind: 'preferences', sensitive: false }, page);
     await owner({ action: 'working-rule-save', text: 'Use British spelling.', fields: { target: 'all' } }, page);
     await page.evaluate(async () => {
       await chrome.storage.local.set({ providerTextConsentV1: true });
