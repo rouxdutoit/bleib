@@ -303,8 +303,10 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
         },
         saved(_result, contents, finished) {
           unsavedReview = false;
-          // The library behind the sheet shows what was saved as soon as the sheet closes, however it closes.
-          shell.addEventListener('close', () => void view.reload(), { once: true });
+          // The library behind the sheet shows what was saved as soon as the sheet closes. When the tour carries on, the
+          // background has already sent this window to its next step (#next-ai), which renders the library itself; a
+          // reload then would race that render and could close the checklist it just opened.
+          shell.addEventListener('close', () => { if (!continueTour) void view.reload(); }, { once: true });
           localStorage.setItem(providerKey, 'yes');
           const checklist = readChecklist();
           if (checklist) storeChecklist(imported(checklist, site, contents.length));
