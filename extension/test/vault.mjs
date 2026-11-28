@@ -713,6 +713,11 @@ async function passkeyOwnerActions(flow) {
 
   await page.getByRole('button', { name: 'Add a Passphrase', exact: true }).click();
   await dialog.getByLabel('New passphrase', { exact: true }).fill(phrase);
+  // The primary waits for a matching Confirm, and a mismatch says so under it.
+  assert.equal(await dialog.getByRole('button', { name: 'Add a Passphrase', exact: true }).isDisabled(), true);
+  await dialog.getByLabel('Confirm', { exact: true }).fill(phrase + 'x');
+  await dialog.getByText('The passphrases don’t match.', { exact: true }).waitFor();
+  await dialog.getByLabel('Confirm', { exact: true }).fill(phrase);
   await dialog.getByRole('button', { name: 'Add a Passphrase', exact: true }).click();
   await dialog.getByRole('button', { name: 'Passphrase added', exact: true }).waitFor();
   await page.keyboard.press('Escape');
