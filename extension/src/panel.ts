@@ -326,6 +326,9 @@ function popupSubview(module: HTMLElement, header: HTMLElement, main: HTMLElemen
 }
 
 async function options() {
+  // Chat access lives in Settings → Chat Access; the browser's Extension options link goes there (journey C P0-3).
+  // The offline fixtures keep this page as their consent surface.
+  if (!FIXTURE_ORIGIN) { location.replace(chrome.runtime.getURL('owner.html#settings/chatAccess')); return; }
   const output = status();
   const prefs = element('section', '', 'card');
   prefs.append(element('h2', copy.siteSettings));

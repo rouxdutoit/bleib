@@ -152,17 +152,14 @@ async function chatAccess(view: OwnerView) {
   const status = await ownerMessage({ action: 'consent-status' });
   const allowed = status.state === 'consent_granted';
   const pair = textPair(copy.chatAccess, allowed ? copy.consentExplain : copy.accessOff);
-  const manage = button(copy.browserSettings, async () => {
-    const result = await ownerMessage({ action: 'provider-settings' });
-    if (result.state !== 'opened') view.report(result, output);
-  });
   const stop = doneAction(view, copy.disableChatAccess, copy.accessDisabled, async () => {
     const result = await ownerMessage({ action: 'consent-withdraw' });
     return result.state === 'consent_required' ? { state: 'owner_ok' } : result;
   }, output, () => { const hint = pair.querySelector('.secondary'); if (hint) hint.textContent = copy.accessOff; });
   // A row's command is a regular control; the window's one primary belongs to a footer.
   stop.classList.remove('primary');
-  return [formGroup(copy.privacySettings, [[pair, manage]]), siteAccessView(language),
+  // Each AI's access is the list below, in this pane; nothing here opens another window (journey C P0-3).
+  return [formGroup(copy.privacySettings, [[pair, element('span')]]), siteAccessView(language),
     ...(allowed ? [formGroup(words(language, 'Switch off access', 'Zugriff ausschalten'), [[textPair(copy.chatAccess), stop]])] : []), output];
 }
 

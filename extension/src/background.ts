@@ -559,10 +559,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
         !await vault.ready()) return reply('owner_locked');
     return handleTour(message, sender, ownerTab, panel);
   }
-  if (ownerTab && message.action === 'provider-settings') {
-    await chrome.runtime.openOptionsPage();
-    return reply('opened');
-  }
+  if (ownerTab && message.action === 'provider-settings') return openWallet('settings/chatAccess');
   if ((panel || ownerTab) && message.action === 'consent-accept') {
     const site = message.site as Site;
     if (sites.includes(site)) return reply(await grantSite(site) ? 'consent_granted' : 'consent_required');

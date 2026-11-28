@@ -323,6 +323,23 @@ async function c2({ owner, context }) {
   results.push('C P0-2 Shared with names the AI from the receipt, also after the memory turns Private');
 }
 
+// C P0-3: Chat Access never sends the person to the old options page.
+async function c3({ owner, context, base }) {
+  await owner.goto(base + '/owner.html#settings/chatAccess');
+  const pane = owner.locator('[data-settings-pane="chatAccess"]');
+  await pane.locator('.grouped-list').first().waitFor();
+  assert.equal(await pane.getByRole('button', { name: 'Manage Chat Access', exact: true }).count(), 0, 'C P0-3: the pane still links the legacy page');
+  const opened = [];
+  context.on('page', page => opened.push(page));
+  await owner.goto(base + '/owner.html');
+  await owner.locator('.owner-nav').waitFor();
+  assert.equal((await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'provider-settings' }))).state, 'opened');
+  await waitFor(() => owner.url().endsWith('#settings/chatAccess'), 'C P0-3: chat access opens Settings → Chat Access in the bleib window');
+  await delay(300);
+  assert.deepEqual(opened.map(page => page.url()).filter(url => url.includes('options.html')), [], 'C P0-3: the legacy options page opened');
+  results.push('C P0-3 Chat Access stays in Settings; no control opens the legacy options page');
+}
+
 const checks = {
   a1: { setup: () => ({}), run: a1 },
   a2: { setup: () => ({ skip: false }), run: a2 },
@@ -331,6 +348,7 @@ const checks = {
   b4: { setup: () => ({ memories: [['I work as a product designer.'], ['I live in Berlin.'], ['I have asthma.']] }), run: b4 },
   c1: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: c1 },
   c2: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: c2 },
+  c3: { setup: () => ({}), run: c3 },
   b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: b2 },
 };
 
