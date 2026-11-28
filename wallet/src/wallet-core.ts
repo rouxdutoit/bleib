@@ -1802,9 +1802,9 @@ export class WalletCore {
 
   importProviderExport(app: MemoryApp, entries: ProviderDetail[], authorize?: OwnerGuard) {
     return this.owner(async (store, now) => {
-      const { summary, undo } = await importDetails(store, app, entries, now, content => this.classifySlot(content));
+      const { summary, undo, added } = await importDetails(store, app, entries, now, content => this.classifySlot(content));
       this.rememberImportUndo(summary.id, undo, summary.sensitive);
-      return { ...summary, canUndo: this.#importUndo.has(summary.id) };
+      return { ...summary, canUndo: this.#importUndo.has(summary.id), added };
     }, authorize);
   }
 

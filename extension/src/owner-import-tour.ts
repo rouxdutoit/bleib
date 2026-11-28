@@ -5,6 +5,8 @@ import { exclusiveAnswer } from '../../wallet/src/guided-answers';
 import { providerCopy } from './copy';
 import { importPrompt, parseProviderReply } from '../../wallet/src/provider-reply';
 import { showGuidedReview } from './guided-import-view';
+import { showReveal } from './import-reveal';
+import { switchOffMemory } from './import-reveal-copy';
 import { importDialog } from './owner-import';
 import { ownerMessage } from './owner-transport';
 import { dialog, type OwnerView } from './owner-controls';
@@ -131,9 +133,8 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
       const offered = memoryOffers(checklist, choices, sites);
       for (const [index, site] of offered.entries()) {
         const name = providers[site].name;
-        const label = t(`Switch Off Memory in ${name}`, `Memory in ${name} ausschalten`);
         if (index === 0 && !upcoming && primary.isConnected) {
-          const next = link(label, memorySettingsUrl(site), true);
+          const next = link(switchOffMemory(view.language, name), memorySettingsUrl(site), true);
           next.classList.add('primary');
           primary.classList.remove('primary');
           primary.classList.add('plain');
@@ -141,8 +142,14 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
           continue;
         }
         const switchOff = link(t('Switch Off Memory…', 'Memory ausschalten …'), memorySettingsUrl(site), true);
-        switchOff.setAttribute('aria-label', label + '…');
-        offers.get(site)?.append(switchOff);
+        // Its name is the words it shows (label in name); the row's AI describes it, so each row's link says which AI.
+        const row = offers.get(site);
+        const aiName = row?.querySelector<HTMLElement>('.cell-copy strong');
+        if (aiName) {
+          aiName.id = `checklist-ai-${site}`;
+          switchOff.setAttribute('aria-describedby', aiName.id);
+        }
+        row?.append(switchOff);
       }
     });
     const upcoming = pendingSite(checklist);
@@ -206,6 +213,8 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
     const problem = fieldError(reply);
     const choices = element('div', '', 'stack import-review-scroll');
     let continueTour = false;
+    // While the reveal shows, closing the sheet in any way is Not Now's choice, which carries the tour on itself.
+    let revealing = false;
     let unsavedReview = false;
     let later: HTMLButtonElement | undefined;
     let discardAlert: HTMLDialogElement | undefined;
@@ -273,8 +282,8 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       output.textContent = '';
       await showGuidedReview(view, choices, providers[site].name, facts.map(item => item.content), {
         groups: facts.map(item => item.group), unread, primary: changePrimary,
-        // One step saves and goes on to switching that AI's Memory off (journey A target: Save and Switch Off merged).
-        saveLabel: t(`Save and Switch Off Memory in ${name}`, 'Speichern und Memory ausschalten'),
+        // Saving shows the reveal, which offers switching that AI's Memory off; the button says only what it does.
+        saveLabel: t('Save to bleib', 'In bleib speichern'),
         skipped() {
           unsavedReview = false;
           // The loop was done, so this AI is finished with nothing new, not skipped, and still offers Switch Off Memory.
@@ -285,40 +294,43 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
         },
         undone() {
           unsavedReview = true;
+          revealing = false;
           later?.remove();
           cancel.hidden = false;
           if (!previouslyImported) localStorage.removeItem(providerKey);
           const checklist = readChecklist();
           if (checklist) storeChecklist(undone(checklist, site));
         },
-        saved(_result, contents) {
+        saved(_result, contents, finished) {
           unsavedReview = false;
           // The library behind the sheet shows what was saved as soon as the sheet closes, however it closes.
           shell.addEventListener('close', () => void view.reload(), { once: true });
           localStorage.setItem(providerKey, 'yes');
           const checklist = readChecklist();
           if (checklist) storeChecklist(imported(checklist, site, contents.length));
-          // The save is committed, so Cancel goes. The next step is switching off this AI's Memory: one tap opens its
-          // settings with the memory guide (founder). Not Now carries on with the tour.
-          cancel.hidden = true;
+          // The next step is switching off this AI's Memory: one tap opens its settings with the memory guide (founder).
+          // Not Now carries on with the tour. Neither happens by itself.
+          let report = output;
           const move = (later: boolean) => async () => {
             await tourMessage('example-type', { example: sample(contents) });
             const result = await tourMessage('memory', later ? { later } : {});
             if (result.state === 'opened') { continueTour = true; shell.close(); }
-            else view.report(result, output);
+            else view.report(result, report);
           };
-          later = button(t('Not Now', 'Nicht jetzt'), move(true));
-          later.classList.add('plain');
+          const notNow = button(t('Not Now', 'Nicht jetzt'), move(true));
+          notNow.classList.add('plain');
+          const switchOff = button(switchOffMemory(view.language, name), move(false), true);
+          if (finished.items.length) {
+            revealing = true;
+            report = showReveal(view, shell, { name, items: finished.items, footer: [notNow, switchOff], undo: finished.undo });
+            return;
+          }
+          // Nothing new came in (already in your bleib): the sheet says so and offers the same next step, without a reveal.
+          later = notNow;
+          cancel.hidden = true;
           cancel.after(later);
-          const switchOff = button(t(`Switch Off Memory in ${name}`, `Memory in ${name} ausschalten`), move(false), true);
           changePrimary(switchOff);
           switchOff.focus();
-          // The person already chose Save and Switch Off: after a moment to see "Welcome home" it carries on, unless
-          // they reach for the import's undo or Not Now first.
-          let reached = false;
-          shell.addEventListener('pointerdown', () => { reached = true; }, { once: true });
-          shell.addEventListener('keydown', () => { reached = true; }, { once: true });
-          setTimeout(() => { if (!reached && shell.open && switchOff.isConnected) void move(false)(); }, 1500);
         },
       });
     }
@@ -383,7 +395,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
     shell.addEventListener('close', () => {
       reply.value = '';
       choices.replaceChildren();
-      if (!continueTour) void tourMessage('clear');
+      if (!continueTour && !revealing) void tourMessage('clear');
       leave();
     }, { once: true });
     const step = element('div', '', 'paste-step');

@@ -13,6 +13,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { checkAYRules, checkAYTells, expectAYBadge, expectComposerAsk, expectSeparateChatOverlays, expectTopCentre } from './ay-chat.mjs';
 import { checkLearnedRule } from './chrome-dev2.mjs';
 import { checkAnswerShapes, checkPasteStep, checkReturnFocus, pasteAnswer, returnFrom } from './import-paste.mjs';
+import { checkReveal, revealWords } from './import-reveal.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { checkDesktopDesign, desktopChecksPassed, desktopSizes } from './design-check.mjs';
 import { brandedChrome, developerMode, extensionErrors } from './chrome-session.mjs';
@@ -133,6 +134,19 @@ async function capture(page, locale, name, selector = 'body', folder = 'owner') 
 }
 
 const byName = (page, name) => page.getByRole('button', { name, exact: true });
+const memoryChoices = page => page.evaluate(async () => (await chrome.storage.local.get('importTourChoicesV1')).importTourChoicesV1 ?? {});
+// What each AI's answer brings in, as the review groups it, and the reveal's count (founder, 28 Nov).
+const revealExpected = {
+  chatgpt: t => ({ count: t('3 memories, 1 preference', '3 Erinnerungen, 1 Vorliebe'), privateRow: t('I have asthma.', 'Ich habe Asthma.'), groups: {
+    preferences: [t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')],
+    memories: [t('I am vegetarian.', 'Ich esse vegetarisch.'), t('I have asthma.', 'Ich habe Asthma.'), t('I read the news every morning.', 'Ich lese jeden Morgen Zeitung.')],
+  } }),
+  claude: t => ({ count: t('1 memory', '1 Erinnerung'), groups: { memories: [t('I prefer long answers.', 'Ich bevorzuge lange Antworten.')] } }),
+  gemini: t => ({ count: t('1 memory, 1 preference', '1 Erinnerung, 1 Vorliebe'), groups: {
+    preferences: [t('I prefer a casual tone in answers.', 'Ich bevorzuge einen lockeren Ton in Antworten.')],
+    memories: [t('I prefer metric units.', 'Ich bevorzuge metrische Einheiten.')],
+  } }),
+};
 async function openOwner(locale) {
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
   const url = new URL(worker.url());
@@ -398,14 +412,47 @@ async function provider(page, locale, site, first) {
   }
   await capture(page, locale, 'ap-review-' + site);
   const brand = brands[places.indexOf(site)];
-  // One step saves and goes on to switching that AI's Memory off; the sheet shows "Welcome home" for a moment first.
-  const save = byName(page, t(`Save and Switch Off Memory in ${brand}`, 'Speichern und Memory ausschalten'));
-  if (await save.count()) await save.click();
-  const switchOff = t(`Switch Off Memory in ${brand}`, `Memory in ${brand} ausschalten`);
-  const next = byName(page, switchOff);
-  await next.click({ timeout: 1200 }).catch(() => {});
+  // Saving says only what it does; the sheet itself then becomes the reveal (founder, 28 Nov).
+  await byName(page, t('Save to bleib', 'In bleib speichern')).click();
+  const expected = revealExpected[site](t);
+  const { sheet: reveal, words } = await checkReveal(page, ai, { locale, provider: brand, ...expected });
+  await capture(page, locale, 'ap-reveal-' + site);
+  // Not Now carries on for one AI per language (Gemini in English, Claude in German); every AI's primary is pressed in one.
+  const later = !primary && (de ? site === 'claude' : site === 'gemini');
+  if (later && !de) {
+    // Undo Import steps the sheet back to the review, with nothing saved; saving again brings the reveal back.
+    await byName(reveal, words.undo).click();
+    const review = page.getByRole('dialog', { name: t(`From ${brand}`, `Von ${brand}`), exact: true });
+    await review.locator('.import-review-row').first().waitFor();
+    assert.equal(await review.locator('.sheet-note').count(), 0);
+    assert.deepEqual(await review.locator('.sheet-actions > button:not([hidden])').evaluateAll(nodes => nodes.map(node =>
+      (node.querySelector('.action-label') ?? node).textContent.trim())), [t('Cancel', 'Abbrechen'), t('Save to bleib', 'In bleib speichern')]);
+    const titles = (await command(page, { action: 'memory-index' })).value.items.map(item => item.title);
+    for (const items of Object.values(expected.groups)) for (const item of items) assert.ok(!titles.includes(item), `Undo Import removed "${item}"`);
+    await byName(review, t('Save to bleib', 'In bleib speichern')).click();
+    await reveal.locator('.sheet-note').waitFor();
+    assert.equal(await reveal.locator('.sheet-description-row > p').textContent(), expected.count);
+  }
+  if (later) {
+    // In German, Escape answers the reveal as Not Now does.
+    if (de) await page.keyboard.press('Escape');
+    else await byName(reveal, words.notNow).click();
+    await reveal.waitFor({ state: 'detached' });
+    await page.getByRole('dialog').getByRole('heading', { name: t('Bring your memories', 'Erinnerungen mitnehmen') }).waitFor();
+    assert.equal((await memoryChoices(page))[site], 'later', 'Not Now leaves that AI’s Memory as it was');
+    assert.doesNotMatch(ai.url(), /settings|personalization/iu, 'Not Now never opens the AI’s settings');
+    await importChecklist(page.getByRole('dialog'), locale, provider, false);
+    await capture(page, locale, 'ap-next-' + site);
+    await ai.close();
+    flows++;
+    return;
+  }
+  // The one primary opens that AI's Memory settings, where bleib's memory guide outlines the switch.
+  await byName(reveal, words.primary).click();
+  await reveal.waitFor({ state: 'detached' });
   const memory = ai.getByRole('switch').last();
   await memory.waitFor();
+  assert.match(ai.url(), /settings|personalization/iu, 'the primary opens the AI’s Memory settings');
   if (first) {
     const saved = (await command(page, { action: 'memory-index' })).value.items.map(item => item.title);
     assert.ok(saved.includes(fixedLine), `the fixed line is saved with the answer: ${saved.join(' | ')}`);
@@ -442,15 +489,22 @@ async function provider(page, locale, site, first) {
   flows++;
 }
 
-// After an import its row shows the drawn tick and the count; Memory was switched off in the tour, so that AI offers
-// nothing more, and every AI not yet brought in is offered the same way, one tap each.
-async function importChecklist(sheet, locale, provider) {
+// After an import its row shows the drawn tick and the count. Where Memory was switched off in the tour that AI offers
+// nothing more; after Not Now it still offers switching Memory off, in its row or, once every AI is in, as the primary.
+// Every AI not yet brought in is offered the same way, one tap each.
+async function importChecklist(sheet, locale, provider, memoryOff = true) {
   const t = (en, de) => locale === 'de-DE' ? de : en;
   const row = sheet.locator('.import-checklist-row').filter({ hasText: provider });
   await row.locator('.tick').waitFor();
   assert.match(await row.textContent(), t(/\d+ in your bleib/u, /\d+ in deinem bleib/u));
   await sheet.page().waitForTimeout(300);
-  assert.equal(await row.getByRole('link').count(), 0, 'Memory is already off there');
+  if (memoryOff) assert.equal(await row.getByRole('link').count(), 0, 'Memory is already off there');
+  else {
+    const offer = row.getByRole('link', { name: t('Switch Off Memory…', 'Memory ausschalten …'), exact: true })
+      .or(sheet.locator('.sheet-actions').getByRole('link', { name: revealWords(locale, provider).primary, exact: true }));
+    await offer.waitFor();
+    assert.equal(await offer.count(), 1, 'after Not Now the checklist still offers switching that AI’s Memory off');
+  }
   for (const name of brands) {
     const item = sheet.locator('.import-checklist-row').filter({ hasText: name });
     if (await item.locator('.tick').count()) continue;
@@ -533,11 +587,21 @@ async function exportsGuide(page, locale, site) {
     await byName(sheet.locator('.sheet-actions'), t('Save', 'Speichern')).waitFor();
     await tick.check();
     await save.click();
+    // A data export from an AI ends in the same reveal as a pasted answer; Not Now closes the sheet.
+    const words = revealWords(locale, brands[places.indexOf(site)]);
+    const reveal = page.getByRole('dialog', { name: words.title, exact: true });
+    await reveal.locator('.sheet-description-row > p').filter({ hasText: t('1 memory', '1 Erinnerung') }).waitFor();
+    assert.deepEqual(await reveal.locator('.import-reveal-row > .cell-copy').allTextContents(), [t('I always book an aisle seat.', 'Ich buche immer einen Gangplatz.')]);
+    assert.deepEqual(await reveal.locator('.sheet-actions > *').allTextContents(), [words.notNow, words.primary]);
+    await capture(page, locale, 'ap-export-reveal-' + site);
+    await byName(reveal, words.notNow).click();
+    await reveal.waitFor({ state: 'detached' });
+  } else {
+    // Nothing new: the footer's one Done replaces Cancel and the save.
+    await byName(sheet.locator('.sheet-actions'), t('Done', 'Fertig')).waitFor();
+    await capture(page, locale, 'ap-export-imported-' + site);
+    await byName(sheet.locator('.sheet-actions'), t('Done', 'Fertig')).click();
   }
-  // Saved, the footer's one Done replaces Cancel and the save.
-  await byName(sheet.locator('.sheet-actions'), t('Done', 'Fertig')).waitFor();
-  await capture(page, locale, 'ap-export-imported-' + site);
-  await byName(sheet.locator('.sheet-actions'), t('Done', 'Fertig')).click();
   await settings.close();
   flows++;
 }

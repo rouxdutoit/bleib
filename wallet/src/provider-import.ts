@@ -103,6 +103,8 @@ export async function importDetails(store: Store, app: MemoryApp, input: Provide
   const proposals: Proposal[] = [];
   const undo: ImportUndo = { entries: [], previous: [], expires: now + 10 * 60_000 };
   const updates = [];
+  // What was kept, newest wording of each, so the owner can show the person exactly what came in.
+  const added: { content: string; kind: Kind }[] = [];
   for (const group of groups.values()) {
     const latest = group.details.at(-1)!;
     const earlier = group.details.at(-2);
@@ -121,6 +123,7 @@ export async function importDetails(store: Store, app: MemoryApp, input: Provide
     undo.entries.push(...entries);
     if (!entries[0]!.supersededBy) {
       summary.kept++;
+      added.push({ content: latest.content, kind: group.kind });
       if (group.prior) {
         undo.previous.push(group.prior);
         updates.push({ ...group.prior, supersededBy: entries[0]!.id });
@@ -132,7 +135,7 @@ export async function importDetails(store: Store, app: MemoryApp, input: Provide
     throw new UserError('Review your earlier imports before adding more.');
   }
   if (undo.entries.length || proposals.length) await store.commit({ entries: [...undo.entries, ...updates], proposals });
-  return { summary, undo };
+  return { summary, undo, added };
 }
 
 export async function settleImport(store: Store, id: string, choice: 'keep' | 'remove', now: number, classifySlot: Classify, item?: string) {

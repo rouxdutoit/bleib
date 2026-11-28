@@ -130,7 +130,7 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
   if (owner) {
     if (here !== tour.owner) return reply('denied');
     if (action === 'tour-owner') return { state: 'owner_ok', value: { site: tour.site, stage: tour.stage } };
-    // Switch Off Memory in the review goes straight to that AI's Memory settings, where the guide waits; Not Now carries on.
+    // The reveal's Switch Off {AI}'s Memory goes straight to that AI's Memory settings, where the guide waits; Not Now carries on.
     if (action === 'tour-memory' && tour.stage === 'review') {
       if (message.later !== true) return tourMove(tour, 'settings', memorySettingsUrl(tour.site));
       await recordMemoryChoice(tour.site, 'later');

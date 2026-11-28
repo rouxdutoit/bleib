@@ -12,6 +12,7 @@ import { fixture, fixturePaths } from './fixtures.mjs';
 import { geometryIssues } from './geometry.mjs';
 import { selectedGlyphIssues, sidebarIssues } from './owner-design-check.mjs';
 import { titleCaseIssues } from './title-case.mjs';
+import { revealIssues, revealWords } from './import-reveal.mjs';
 import { chatMoments } from './chrome-chat-moments.mjs';
 import { skipFirstImport } from './first-import.mjs';
 
@@ -117,13 +118,14 @@ async function setupStep(page, name, color, loaded = false) {
   if (issues.length) (found[`${color} ${name}`] ??= []).push(...issues);
 }
 
-// An import that conflicts with a saved memory shows the comparison as plain lines under its row (P1-15).
+// An import that conflicts with a saved memory shows the comparison as plain lines under its row (P1-15). Saving the
+// rest shows the reveal (founder, 28 Nov), measured as a surface of its own.
 async function importConflict(page, color) {
   await page.locator('.owner-toolbar').getByRole('button', { name: 'Import', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Import a Data Export', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Import a Data Export' });
   const file = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
-    about: [], preferences: ['I prefer long answers.'], memories: ['I prefer window seats.'] });
+    about: ['I grew up in Porto.'], preferences: ['I prefer long answers.'], memories: ['I prefer window seats.'] });
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), sheet.getByRole('button', { name: 'Downloaded File', exact: true }).click()]);
   await chooser.setFiles({ name: 'bleib-import.json', mimeType: 'application/json', buffer: Buffer.from(file) });
   await sheet.getByRole('button', { name: 'Import Memories', exact: true }).click();
@@ -133,8 +135,28 @@ async function importConflict(page, color) {
   const nested = await sheet.locator('.import-review-extra').evaluateAll(nodes => nodes.flatMap(node =>
     [...node.querySelectorAll('ul, li, .card, section')].map(child => child.tagName + '.' + child.className)));
   if (nested.length) (found[`${color} import-conflict`] ??= []).push('the conflict nests ' + nested.join(', '));
-  await page.keyboard.press('Escape');
-  await sheet.waitFor({ state: 'detached' });
+  await conflict.uncheck();
+  await sheet.getByRole('button', { name: /^Save \d+ Memor(?:y|ies)$/u }).click();
+  const words = revealWords('en-US', 'ChatGPT');
+  const reveal = page.getByRole('dialog', { name: words.title, exact: true });
+  await reveal.locator('.sheet-note').waitFor();
+  await measure(page, 'import-reveal', color);
+  const issues = await page.evaluate(revealIssues);
+  // The count says what the list shows: “How AIs should answer” rows are preferences, every other row a memory.
+  const shown = await reveal.evaluate((node, answer) => {
+    const sections = [...node.querySelectorAll('.sheet-body .grouped-list')];
+    const rows = section => section.querySelectorAll('.import-reveal-row').length;
+    const preferences = sections.filter(section => section.querySelector('.group-heading')?.textContent === answer).reduce((sum, section) => sum + rows(section), 0);
+    const memories = sections.reduce((sum, section) => sum + rows(section), 0) - preferences;
+    const part = (count, one, many) => count ? [`${count} ${count === 1 ? one : many}`] : [];
+    return { count: node.querySelector('.sheet-description-row > p')?.textContent,
+      expected: [...part(memories, 'memory', 'memories'), ...part(preferences, 'preference', 'preferences')].join(', '),
+      footer: [...node.querySelectorAll('.sheet-actions > *')].map(control => control.textContent.trim()) };
+  }, words.groups.preferences);
+  if (!shown.expected || shown.count !== shown.expected || JSON.stringify(shown.footer) !== JSON.stringify([words.notNow, words.primary])) issues.push('the reveal reads ' + JSON.stringify(shown));
+  if (issues.length) (found[`${color} import-reveal`] ??= []).push(...issues);
+  await reveal.getByRole('button', { name: words.notNow, exact: true }).click();
+  await reveal.waitFor({ state: 'detached' });
 }
 
 // Protect your bleib: the kit, then Time Machine's folder step (the chosen folder in the row, one action), then the moment.
@@ -617,9 +639,12 @@ async function run(color) {
     for (const [body, kind, category, sensitive] of [['I prefer aisle seats.', 'preferences', 'travel'], ['I like dark chocolate.', 'preferences', 'food'],
       ['I work as an editor.', 'work'], ['I have asthma.', 'health'], ['I prefer short answers.', 'preferences'],
       // Copies that differ only in punctuation merge by themselves (review P2-15); one kept Private waits in Review.
-      ['I like dark chocolate', 'preferences', 'food', true], ['I prefer short answers.', 'preferences']]) {
+      ['I like dark chocolate', 'preferences', 'food', true]]) {
       await owner({ action: 'new-memory', body, kind, category, sensitive: kind === 'health' || sensitive === true }, page);
     }
+    // Adding the same sentence again finds the first (30fe3e2), so the identical copy comes from an edit, as from a restore.
+    const copy = await owner({ action: 'new-memory', body: 'I prefer brief replies.', kind: 'preferences', sensitive: false }, page);
+    await owner({ action: 'edit', id: copy.id, version: 1, title: 'I prefer short answers.', body: 'I prefer short answers.', kind: 'preferences', sensitive: false }, page);
     await owner({ action: 'working-rule-save', text: 'Use British spelling.', fields: { target: 'all' } }, page);
     await page.evaluate(async () => {
       await chrome.storage.local.set({ providerTextConsentV1: true });

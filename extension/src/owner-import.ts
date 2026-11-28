@@ -15,6 +15,9 @@ import { providers, sites, type Site } from './providers';
 
 import { exportGuides } from './export-guide-data';
 import { showGuidedReview } from './guided-import-view';
+import { showReveal } from './import-reveal';
+import { switchOffMemory } from './import-reveal-copy';
+import { memoryCategory } from '../../wallet/src/memory-assistance';
 import { importLimit, parseImportFile } from '../../wallet/src/provider-reply';
 
 export function exportImportButton(view: OwnerView) {
@@ -27,6 +30,19 @@ export function exportSteps(site: Site, view: OwnerView) {
   steps.append(...instructions.map(step => element('li', step[view.language === 'de' ? 1 : 0])));
   const title = view.copy.openExport(providers[site].name);
   return [steps, desktop ? button(title, async () => { await ownerMessage({ action: 'export-settings', site }); }) : link(title, url, true)];
+}
+
+// The reveal's footer outside the tour: Not Now closes the sheet, and the one primary opens that AI's Memory settings,
+// where bleib's memory guide waits (in the desktop app, through the app).
+function revealFooter(view: OwnerView, shell: HTMLDialogElement, site: Site): [HTMLButtonElement, HTMLElement] {
+  const notNow = button(view.language === 'de' ? 'Nicht jetzt' : 'Not Now', () => shell.close());
+  notNow.classList.add('plain');
+  const label = switchOffMemory(view.language, providers[site].name);
+  const switchOff = desktop
+    ? button(label, async () => { view.report(await ownerMessage({ action: 'memory-settings', site })); }, true)
+    : link(label, memorySettingsUrl(site), true);
+  switchOff.classList.add('primary');
+  return [notNow, switchOff];
 }
 
 export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided = false) {
@@ -83,9 +99,12 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
             await showGuidedReview(view, finish, providers[parsed.site].name, parsed.facts.map(item => item.content), {
               groups: parsed.facts.map(item => item.group), unread: parsed.unread,
               primary: control => footer?.replaceChildren(...(cancel ? [cancel] : []), control),
-              saved() {
-                finished();
+              saved(_summary, _contents, done) {
                 if (guided) void ownerMessage({ action: 'tour-export-dismiss', site: parsed.site });
+                shell.addEventListener('close', () => void view.reload(), { once: true });
+                if (!done.items.length) { finished(); return; }
+                showReveal(view, shell, { name: providers[parsed.site].name, items: done.items, undo: done.undo,
+                  footer: revealFooter(view, shell, parsed.site) });
               },
             });
             return { state: 'cancelled' };
@@ -108,43 +127,55 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
       if (guided) await ownerMessage({ action: 'tour-export-dismiss', site: site() });
       void recordImported(providers[site()].name);
       file.clear();
-      const summary = reply.value as ImportSummary & { canUndo: boolean };
+      const summary = reply.value as ImportSummary & { canUndo: boolean; added?: { content: string; kind: Kind }[] };
+      const chosen = site();
       const review = element('div', '', 'stack');
+      form.hidden = true;
+      shell.addEventListener('close', () => void view.reload(), { once: true });
+      if (summary.added?.length) {
+        // Every import from an AI ends in the same reveal; private memories from the export wait below the list.
+        const items = summary.added.map(({ content, kind }) => ({ content, group: 'memories' as const,
+          category: memoryCategory({ title: content, kind }), sensitive: false }));
+        showReveal(view, shell, { name: providers[chosen].name, items, after: summary.sensitive ? [review] : [],
+          footer: revealFooter(view, shell, chosen), undo: !summary.canUndo ? undefined : async (report, back) => {
+            if (!view.report(await ownerCall({ action: 'undo-import', id: summary.id }), report)) return;
+            back();
+            undone();
+          } });
+        if (summary.sensitive) await importReview(view, summary.id, review);
+        return;
+      }
+      // Nothing everyday came in: the summary says what was found and what waits, with the memory guide below.
       const confirmation = element('div');
       const de = view.language === 'de';
       const count = summary.kept;
       const label = de ? `${count} ${count === 1 ? 'Erinnerung' : 'Erinnerungen'}` : `${count} ${count === 1 ? 'memory' : 'memories'}`;
       const detail = symbolPill(label);
-      const notice = notification(copy.exportSummary(providers[site()].name, summary), ...(summary.canUndo ? [cardPills(detail)] : []));
+      const notice = notification(copy.exportSummary(providers[chosen].name, summary), ...(summary.canUndo ? [cardPills(detail)] : []));
       notice.classList.add('import-summary');
       notice.tabIndex = -1;
       if (summary.canUndo) pillRemove(detail, copy.undoImport, async () => {
         if (!view.report(await ownerCall({ action: 'undo-import', id: summary.id }), output)) return;
         review.replaceChildren();
-        const undone = notification(copy.importUndone);
-        undone.tabIndex = -1;
-        confirmation.replaceChildren(undone);
-        undone.focus();
+        undone();
       });
       confirmation.append(notice);
-      form.hidden = true;
       finished();
-      // Founder: once the memories are in, switching off that AI's Memory is the next step, one tap away in the footer.
-      // The guide's steps stay in the sheet, and the AI's settings page shows the same guide.
-      const footer = shell.querySelector('.sheet-actions');
-      footer?.querySelector('button')?.classList.replace('primary', 'plain');
-      const name = providers[site()].name;
-      const switchLabel = de ? `Memory in ${name} ausschalten` : `Switch Off Memory in ${name}`;
-      const switchOff = desktop
-        ? button(switchLabel, async () => { view.report(await ownerMessage({ action: 'memory-settings', site: site() })); }, true)
-        : link(switchLabel, memorySettingsUrl(site()), true);
-      switchOff.classList.add('primary');
-      footer?.append(switchOff);
-      finish.append(confirmation, review, memoryGuide(site(), 'unknown', true, view.language, undefined, undefined, true));
+      const [, switchOff] = revealFooter(view, shell, chosen);
+      shell.querySelector('.sheet-actions button')?.classList.replace('primary', 'plain');
+      shell.querySelector('.sheet-actions')?.append(switchOff);
+      finish.append(confirmation, review, memoryGuide(chosen, 'unknown', true, view.language, undefined, undefined, true));
       notice.focus();
       if (summary.sensitive) await importReview(view, summary.id, review);
-      shell.addEventListener('close', () => void view.reload(), { once: true });
     });
+    // Undoing the import leaves the sheet finished, saying so.
+    const undone = () => {
+      const notice = notification(copy.importUndone);
+      notice.tabIndex = -1;
+      finish.replaceChildren(notice);
+      finished();
+      notice.focus();
+    };
     const form = element('div', '', 'stack');
     form.append(field(copy.from, provider), instructions, element('p', copy.exportLocal), file.root);
     return { body: [form, output, finish], primary: importFile };

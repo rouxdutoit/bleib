@@ -184,6 +184,18 @@ try {
     await page.screenshot({ path: file.replace(/\.png$/u, '-alert.png'), fullPage: true });
     await page.keyboard.press('Escape');
     await page.getByRole('alertdialog').waitFor({ state: 'hidden' });
+    // A sheet's next step, as an import ends in its reveal.
+    await page.getByRole('button', { name: language === 'en' ? 'Show Next Step' : 'Nächsten Schritt zeigen', exact: true }).press('Enter');
+    await page.getByRole('button', { name: language === 'en' ? 'Save to bleib' : 'In bleib speichern', exact: true }).press('Enter');
+    await page.locator('dialog.import-reveal .sheet-note').waitFor();
+    if (width !== 360) {
+      await checkDesktopDesign(page, 'gallery next step');
+      checks++;
+    }
+    await axe(page);
+    await page.screenshot({ path: file.replace(/\.png$/u, '-next-step.png'), fullPage: true });
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
     const toggle = page.getByRole('switch').first();
     assert.equal(await toggle.isChecked(), true);
     await toggle.press('Space');

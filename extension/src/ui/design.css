@@ -143,6 +143,8 @@
   --paste-field-line: 1.25rem;
   --paste-field-height: calc(6 * var(--paste-field-line) + 2 * var(--space-2));
   --symbol-size: 1em;
+  /* One line of the element's own text, so a line that is briefly empty keeps its place. */
+  --one-line: 1lh;
   --disclosure-open-angle: 135deg;
   --disclosure-angle: 45deg;
   --reading-length: 67ch;
@@ -1328,7 +1330,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Sized to the popover: Title 2 and the body line, as the Passwords menu-bar window's locked state. */
 .popup .popup-locked > h1 { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
 .popup .popup-locked > .lock-line { font: var(--type-body); letter-spacing: var(--track-body); }
-.lock-card > .lock-line { margin: 0; min-block-size: 1lh; text-wrap: pretty; font: var(--type-instructions); letter-spacing: var(--track-instructions); }
+.lock-card > .lock-line { margin: 0; min-block-size: var(--one-line); text-wrap: pretty; font: var(--type-instructions); letter-spacing: var(--track-instructions); }
 .owner .restore-link { padding-block-start: var(--space-1); border-block-start: var(--rule) solid var(--line); }
 .owner .restore-link summary { color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 .owner .restore-link .actions { margin-block-start: var(--space-2); }
@@ -1910,6 +1912,18 @@ textarea.paste-field:not(:placeholder-shown) + .paste-keys { visibility: hidden;
 .field-error-glyph { flex: none; inline-size: var(--symbol-size); block-size: var(--symbol-size); color: var(--danger); }
 .owner .field-error > p { flex: 1; min-inline-size: 0; margin: 0; color: var(--label); font: var(--type-body); letter-spacing: var(--track-body); }
 .field-error > button { flex: none; }
+/* A sheet's next step (restageSheet): the description with one quiet control trailing it on its line, and a closing
+   line that stays between the scrolling body and the footer. */
+.sheet-description-row { display: flex; align-items: center; justify-self: stretch; gap: var(--action-gap); min-inline-size: 0; }
+.owner .sheet-description-row > p { flex: 1; min-inline-size: 0; margin: 0; }
+.sheet-description-row > .quiet-action { flex: none; }
+.owner dialog > .card > .sheet-note {
+  flex: none; margin: 0; color: var(--label); text-wrap: pretty;
+  font: var(--type-instructions); letter-spacing: var(--track-instructions);
+}
+/* The reveal lists what came in, read-only, under the review's headings: one-line rows at the 40 px list height with the
+   statement leading and its pills trailing. */
+.owner .import-reveal-row { min-block-size: var(--row-height-single); padding-block: var(--space-1); }
 /* The review's unread lines: a count with Show Lines, then each line as an unticked row whose text can be fixed in place. */
 .import-review-tally { display: grid; }
 .owner .import-review-tally > p.secondary { margin: 0; }

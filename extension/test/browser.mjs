@@ -958,6 +958,8 @@ const exportFixtures = {
 };
 // Private kinds wait for review; everyday preferences are kept at once (journey B P0-4).
 const expectExport = { chatgpt: 'I like tea.', claude: 'My partner is a nurse.', gemini: 'I have asthma when hiking.' };
+// ChatGPT's Memory settings (memory-guide.ts), on the fixture's origin.
+const memorySettings = { chatgpt: /\/chatgpt\/#settings\/Personalization$/u };
 const exportUrls = {
   chatgpt: 'https://chatgpt.com/#settings/DataControls', claude: 'https://claude.ai/settings/privacy', gemini: 'https://takeout.google.com/',
 };
@@ -989,11 +991,25 @@ async function importExport(t, locale, site, width, color, opener) {
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), modal.getByRole('button', { name: strings.file, exact: true }).press('Enter')]);
   await chooser.setFiles({ ...exportFixtures[site], mimeType: 'application/octet-stream' });
   await modal.getByRole('button', { name: strings.find, exact: true }).click();
-  await modal.getByRole('heading', { name: t.guide(providerNames[site]) }).waitFor();
-  assert.equal(await modal.locator('.import-summary').count(), 1);
-  // The import is done, so the sheet's footer keeps one Done (blueprint 15).
-  await modal.getByRole('button', { name: de ? 'Fertig' : 'Done', exact: true }).waitFor();
-  assert.deepEqual(await modal.locator('.sheet-actions > button').allTextContents(), [de ? 'Fertig' : 'Done']);
+  const name = providerNames[site];
+  if (site === 'chatgpt') {
+    // An everyday memory came in, so the sheet becomes the reveal (founder, 28 Nov): what ChatGPT kept, counted and listed,
+    // the private one waiting below, Not Now leading and the one primary opening ChatGPT's Memory settings.
+    await modal.getByRole('heading', { name: de ? `Das hat ${name} über dich gespeichert.` : `This is what ${name} kept about you.`, exact: true }).waitFor();
+    assert.equal(await modal.locator('.sheet-description-row > p').textContent(), de ? '1 Erinnerung' : '1 memory');
+    assert.deepEqual(await modal.locator('.import-reveal-row > .cell-copy').allTextContents(), ['I like tea.']);
+    assert.deepEqual(await modal.locator('.sheet-actions > *').allTextContents(),
+      de ? ['Nicht jetzt', `Gedächtnis von ${name} ausschalten`] : ['Not Now', `Switch Off ${name}’s Memory`]);
+    assert.match(await modal.locator('.sheet-actions > a.primary').getAttribute('href'), memorySettings[site]);
+    assert.equal(await modal.locator('.import-summary').count(), 0);
+  } else {
+    // Nothing everyday came in: the summary, the memory guide, and Done leading the switch-off.
+    await modal.getByRole('heading', { name: t.guide(name) }).waitFor();
+    assert.equal(await modal.locator('.import-summary').count(), 1);
+    // The import is done, so the sheet's footer keeps one Done (blueprint 15).
+    await modal.getByRole('button', { name: de ? 'Fertig' : 'Done', exact: true }).waitFor();
+    assert.deepEqual(await modal.locator('.sheet-actions > button').allTextContents(), [de ? 'Fertig' : 'Done']);
+  }
   for (const appearance of ['light', 'dark']) {
     await screenshot(page, locale, appearance, 'import-' + site, 'dialog > .card');
     if (site === 'chatgpt') await screenshot(page, locale, appearance, 'import-summary', 'dialog > .card');
@@ -1009,8 +1025,9 @@ async function importExport(t, locale, site, width, color, opener) {
   assert.deepEqual(requests, []);
   await axe(page, `${site} file import and Memory guide`, width, color);
   if (site === 'chatgpt') {
-    await modal.getByRole('button', { name: strings.undo, exact: true }).click();
+    await modal.getByRole('button', { name: de ? strings.undo : 'Undo Import', exact: true }).click();
     await modal.locator('.import-private').waitFor({ state: 'detached' });
+    await modal.getByText(de ? 'Import rückgängig gemacht' : 'Import undone', { exact: true }).waitFor();
     assert.deepEqual((await daemon.wallet.entries()).map(entry => entry.id), entries);
   } else if (site === 'claude') {
     assert.equal(await modal.getByRole('button', { name: /Keep all|Alle behalten/iu }).count(), 0);

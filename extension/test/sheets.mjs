@@ -2,6 +2,7 @@
 // behind is inert, the footer trails Cancel then the default, Tab stays inside, Return presses the default from a
 // field, Escape cancels, and focus goes back to what opened it. In a narrow window a sheet takes the full width.
 import assert from 'node:assert/strict';
+import { revealIssues } from './import-reveal.mjs';
 
 const modalHit = dialog => dialog.evaluate(node => {
   // The window's corner is outside the sheet; a pointer there lands on the sheet's backdrop, never on the window.
@@ -63,6 +64,27 @@ export async function checkSheets(browser, url) {
     await sheet.waitFor({ state: 'detached' });
     assert.equal(await outcome.textContent(), 'Cancelled.', 'Escape cancels');
     assert.equal(await opener.evaluate(node => node === document.activeElement), true, 'focus returns after Escape');
+
+    // A sheet's next step (restageSheet), as an import ends in its reveal: the words, list, closing line and footer change
+    // in place with the primary focused, the geometry holds, and Undo Import steps back to the step before, exactly.
+    await page.getByRole('button', { name: 'Show Next Step', exact: true }).click();
+    const step = page.getByRole('dialog', { name: 'From ChatGPT' });
+    await step.waitFor();
+    const before = await step.innerHTML();
+    await step.getByRole('button', { name: 'Save to bleib', exact: true }).click();
+    const reveal = page.getByRole('dialog', { name: 'This is what ChatGPT kept about you.' });
+    await reveal.waitFor();
+    assert.equal(await reveal.locator('.sheet-description-row > p').textContent(), '2 memories');
+    assert.equal(await reveal.locator('.sheet-note').textContent(), 'Now you see what ChatGPT owns of yours. Now you own it all.');
+    assert.deepEqual((await reveal.locator('.sheet-actions > *').allTextContents()), ['Not Now', 'Switch Off ChatGPT’s Memory']);
+    assert.equal(await focusedName(page), 'Switch Off ChatGPT’s Memory', 'the next step focuses its primary');
+    assert.deepEqual(await page.evaluate(revealIssues), [], 'the next step’s measured geometry');
+    await reveal.getByRole('button', { name: 'Undo Import', exact: true }).click();
+    await step.waitFor();
+    assert.equal(await step.innerHTML(), before, 'Undo steps back to the sheet as it was');
+    assert.equal(await step.locator('.sheet-note').count(), 0);
+    await page.keyboard.press('Escape');
+    await step.waitFor({ state: 'detached' });
 
     // Alert: NSAlert's compact width, the mark, Cancel focused, equal buttons on one row, destructive never the default.
     const alertOpener = page.getByRole('button', { name: 'Show Alert', exact: true });

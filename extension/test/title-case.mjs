@@ -65,7 +65,7 @@ export function titleCaseIssues(root = document) {
   // keys, and words written with inner capitals or digits (ChatGPT, AIs) are skipped like the brand. A word after a
   // sentence's end or a colon starts again, and quoted text is the person's own.
   const names = new Set(['Claude', 'Gemini', 'Cursor', 'Codex', 'Chrome', 'Firefox', 'Google', 'Edge', 'Safari', 'Mac', 'Windows',
-    'Linux', 'English', 'Deutsch', 'German', 'Markdown', 'Git', 'Alt', 'Shift', 'Tab', 'Return', 'Enter', 'Escape',
+    'Linux', 'English', 'British', 'American', 'Deutsch', 'German', 'Markdown', 'Git', 'Alt', 'Shift', 'Tab', 'Return', 'Enter', 'Escape',
     'Personal', 'Intelligence', 'Desktop', 'Code', 'CLI', 'Pilot', 'Skills', 'Settings', 'Personalization', 'I',
     ...'Jan Feb Mar Apr May Jun Jul Aug Sep Sept Oct Nov Dec January February March April June July August September October November December'.split(' ')]);
   const sentence = (node, text, what) => {
