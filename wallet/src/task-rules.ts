@@ -23,23 +23,36 @@ const families = [
   {
     label: { en: 'Trip planning', de: 'Reiseplanung' },
     intent: {
-      en: /\b(?:plan(?:ning)?|find|book|organise|organize|recommend)\b.{0,55}\b(?:trip|holiday|vacation|flights?|fligths?|fly|flying|hotels?|itinerary|weekend (?:in|to|away|trip))\b|^(?:flights?|hotels?) (?:to|from|in)\b/u,
-      de: /(?:plan\p{L}*|buch\p{L}*|such\p{L}*|find\p{L}*|empfiehl\p{L}*).{0,55}(?:\breise\p{L}*|\bfl[uü]g\p{L}*|\bhotel\p{L}*|wochenende (?:in|nach)|kurztrip)|^fl[uü]g\p{L}* (?:nach|ab|von)\b|\bflieg\p{L}*\b.{0,100}\b(?:was sollte|wo kann|wie buch)\p{L}*/u,
+      en: /\b(?:plan(?:ning)?|find|book|organise|organize|recommend)\b.{0,55}\b(?:trip|holiday|vacation|getaway|city break|flights?|fligths?|fly|flying|hotels?|itinerary|weekend(?: \p{L}+){0,3} (?:in|to)|weekend (?:away|trip))\b|^(?:flights?|hotels?) (?:to|from|in)\b/u,
+      de: /(?:plan\p{L}*|buch\p{L}*|such\p{L}*|find\p{L}*|empfiehl\p{L}*|organisier\p{L}*).{0,55}(?:\p{L}*reise\p{L}*|\bfl[uü]g\p{L}*|\bhotel\p{L}*|\p{L}*urlaub\p{L}*|\bwochenende(?: \p{L}+){0,3} (?:in|nach)|\bwochenendtrip|\p{L}*trip\b|\bausflug\p{L}*)|^fl[uü]g\p{L}* (?:nach|ab|von)\b|\bflieg\p{L}*\b.{0,100}\b(?:was sollte|wo kann|wie buch)\p{L}*/u,
     },
     slots: [],
     when: [
-      [{ en: /\b(?:flights?|fligths?|flying|plane|trip|vacation|holiday|weekend (?:in|to|away|trip))\b/u, de: /\b(?:fl[uü]g\p{L}*|flieg\p{L}*|flugzeug|reise\p{L}*|kurztrip|wochenende (?:in|nach))\b/u }, 'travel.seat'],
-      [{ en: /\b(?:trip|vacation|holiday|weekend|meal|food|eat|restaurant)\b/u, de: /\b(?:reise\p{L}*|kurztrip|wochenende|essen|restaurant)\b/u }, 'food.diet'],
+      [{ en: /\b(?:flights?|fligths?|flying|plane|trip|vacation|holiday|getaway|city break|weekend(?: \p{L}+){0,3} (?:in|to)|weekend (?:away|trip))\b/u, de: /\b(?:fl[uü]g\p{L}*|flieg\p{L}*|flugzeug|\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenende(?: \p{L}+){0,3} (?:in|nach))\b/u }, 'travel.seat'],
+      [{ en: /\b(?:trip|vacation|holiday|getaway|city break|weekend|meal|food|eat|restaurant)\b/u, de: /\b(?:\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenend\p{L}*|ausflug\p{L}*|essen|restaurant)\b/u }, 'food.diet'],
+      // How the person likes to travel decides how they get there (review P1-3).
+      [{ en: /\b(?:trip|vacation|holiday|getaway|city break|weekend|itinerary)\b/u, de: /\b(?:\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenend\p{L}*|ausflug\p{L}*)\b/u }, 'travel.transport'],
       [{ en: /\b(?:hotels?|accommodation|where to stay|overnight)\b/u, de: /\b(?:hotels?|unterkunft|übernacht\p{L}*)\b/u }, 'travel.hotel_budget'],
       [{ en: /\b(?:from home|near me|my (?:home )?airport|closest airport)\b/u, de: /\b(?:von zu hause|ab zuhause|in meiner nähe|mein\p{L}* (?:heim)?flughafen|nächsten flughafen)\b/u }, 'location.home'],
     ],
   }, {
+    label: { en: 'Getting there', de: 'Anreise' },
+    intent: {
+      en: /\bhow (?:do|can|should|would) (?:i|we) (?:best )?get (?:from \p{L}.{0,40} )?to \p{L}|\b(?:best|fastest|cheapest|easiest|quickest) way (?:to get |to travel )?(?:from|to) \p{L}|\b(?:get(?:ting)?|travel(?:l?ing)?|go(?:ing)?) from \p{L}.{0,40} to \p{L}|\b(?:route|journey|connections?) (?:from|to) \p{L}|\b(?:trains?|bus(?:es)?|ferr(?:y|ies)) (?:from|to) \p{L}/u,
+      de: /\bwie (?:komme|kommt|gelange|gelangt|fahre|reise|kommen) (?:ich|man|wir) (?:am besten |am schnellsten |am günstigsten |am einfachsten )?(?:von \p{L}.{0,40} )?(?:nach|zu[mr]?) \p{L}|\b(?:verbindung\p{L}*|anreise|route|zugverbindung\p{L}*|fahrt|weg) (?:von|nach) \p{L}|\bvon \p{L}.{0,40} nach \p{L}.{0,40} (?:fahren|kommen|reisen|gelangen)\b|\b(?:zug|züge|bus|busse|fähre) (?:von|nach) \p{L}/u,
+    },
+    slots: ['travel.transport'],
+  }, {
     label: { en: 'Meal planning', de: 'Essensplanung' },
     intent: {
-      en: /\b(?:plan|find|suggest|recommend|give me|make|choose|looking for)\b.{0,55}\b(?:dinner|supper|meals?|recipes?|menu|lunch|takeout|takeaway)\b|\bwhat (?:should|can) (?:i|we) cook\b|^(?:dinner|meal|recipe) (?:ideas?|for)\b/u,
-      de: /\b(?:plan\p{L}*|such\p{L}*|find\p{L}*|empfiehl\p{L}*|mach\p{L}*|gib mir)\b.{0,55}\b(?:abendessen|mittagessen|rezept\p{L}*|menü|speiseplan)\b|\bwas (?:soll|kann|können) (?:ich|wir)\b.{0,35}\bkoch\p{L}*|\bwas (?:soll|kann) ich heute abend aus .{1,70} machen\b|^(?:abendessen|essen|rezepte?) (?:für|ideen)\b/u,
+      en: /\b(?:plan|find|suggest|recommend|give me|make|choose|looking for)\b.{0,55}\b(?:dinner|supper|meals?|recipes?|menu|lunch|breakfast|takeout|takeaway)\b|\bwhat (?:should|can) (?:i|we) cook\b|^(?:dinner|meal|recipe) (?:ideas?|for)\b/u,
+      de: /\b(?:plan\p{L}*|such\p{L}*|find\p{L}*|empfiehl\p{L}*|mach\p{L}*|gib mir)\b.{0,55}\b(?:abendessen|mittagessen|frühstück\p{L}*|rezept\p{L}*|menü|speiseplan)\b|\bwas (?:soll|kann|können) (?:ich|wir)\b.{0,35}\bkoch\p{L}*|\bwas (?:soll|kann) ich heute abend aus .{1,70} machen\b|^(?:abendessen|essen|rezepte?) (?:für|ideen)\b/u,
     },
     slots: ['food.diet', 'food.allergy', 'food.cuisine', 'food.servings'],
+    when: [
+      [{ en: /\b(?:cook|cooking|recipes?|bake|baking|make)\b/u, de: /\b(?:koch\p{L}*|rezept\p{L}*|back\p{L}*|zubereit\p{L}*|mach\p{L}*)\b/u }, 'food.equipment'],
+      [{ en: /\b(?:breakfast|brunch)\b/u, de: /\b(?:frühstück\p{L}*|brunch)\b/u }, 'food.drink'],
+    ],
   }, {
     label: { en: 'Job application', de: 'Bewerbung' },
     intent: {
@@ -80,7 +93,7 @@ const families = [
       en: /\b(?:plan|build|make|put together|give me|suggest|start)\b.{0,55}\b(?:work[ -]?outs?|running|a run|strength (?:training|session)|fitness|marathon|5k)\b|\b(?:workout|running|fitness|training) plan\b/u,
       de: /\b(?:trainingsplan|laufplan|krafttraining|fitnessplan)\b|\b(?:plan\p{L}*|erstell\p{L}*|beginn\p{L}*|anfangen)\b.{0,55}\b(?:training|marathon|joggen|laufen|workout)\b/u,
     },
-    slots: ['activities.sport', 'health.injury'],
+    slots: ['activities.sport', 'health.injury', 'health.condition'],
     when: [
       [{ en: /\b(?:at home|for home|home workout|(?:my|our) living room)\b/u, de: /\b(?:zu hause|daheim|heimtraining|wohnzimmer)\b/u }, 'activities.home_equipment'],
     ],
@@ -106,6 +119,7 @@ const families = [
     slots: [],
     when: [
       [{ en: /\b(?:restaurants?|caf[eé]s?|tables?|dinner|food)\b/u, de: /\b(?:restaurant\p{L}*|caf[eé]s?|tisch|abendessen|essen)\b/u }, 'food.diet'],
+      [{ en: /\b(?:caf[eé]s?|coffee shops?|tea ?rooms?|brunch)\b/u, de: /\b(?:caf[eé]s?|teestuben?|brunch)\b/u }, 'food.drink'],
       [{ en: /\b(?:near me|nearby|local|my area)\b/u, de: /\b(?:in meiner nähe|in der nähe|in meinem viertel|bei mir)\b/u }, 'location.home'],
     ],
   }, {
@@ -131,8 +145,19 @@ const families = [
 
 export type TaskPick = SlotScore & { label: string };
 
+// JavaScript's \b only knows ASCII letters, so "café", "Menü" or "Übernachtung" never matched at a word edge. Every
+// pattern here gets a boundary that knows all letters, so German and accented words match as English ones do (P1-3).
+const edge = '(?:(?<![\\p{L}\\p{N}])(?=[\\p{L}\\p{N}])|(?<=[\\p{L}\\p{N}])(?![\\p{L}\\p{N}]))';
+const words = (pattern: RegExp) => new RegExp(pattern.source.replaceAll('\\b', edge), pattern.flags);
+const wordsIn = (patterns: Patterns): Patterns => ({ en: words(patterns.en), de: words(patterns.de) });
+const rules = (families as readonly Family[]).map(family => ({
+  ...family, intent: wordsIn(family.intent), when: family.when?.map(([pattern, ...slots]) => [wordsIn(pattern), ...slots] as const),
+}));
+const excludeWords = wordsIn(exclude);
+const editOnlyWords = wordsIn(editOnly);
+
 function excluded(text: string) {
-  return exclude.en.test(text) || exclude.de.test(text);
+  return excludeWords.en.test(text) || excludeWords.de.test(text);
 }
 
 export function taskAbstains(draft: string) {
@@ -142,9 +167,9 @@ export function taskAbstains(draft: string) {
 export function taskNeeds(draft: string, language: Language, available?: ReadonlySet<Slot>): TaskPick[] {
   if (draft.length > 500) return [];
   const text = draft.normalize('NFKC').trim().toLowerCase();
-  if (excluded(text) || editOnly.en.test(text) || editOnly.de.test(text)) return [];
+  if (excluded(text) || editOnlyWords.en.test(text) || editOnlyWords.de.test(text)) return [];
   const picks = new Map<Slot, TaskPick>();
-  for (const family of families as readonly Family[]) {
+  for (const family of rules) {
     if (!family.intent.en.test(text) && !family.intent.de.test(text)) continue;
     const add = (slot: Slot, score: number) => {
       if (available && !available.has(slot) || (picks.get(slot)?.score ?? 0) >= score) return;

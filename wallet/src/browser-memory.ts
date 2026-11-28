@@ -165,7 +165,7 @@ function shortFact(text: string, recognized: ReturnType<typeof recognizedFact>) 
   if (/(?:^|\s)['’]|['’](?:\s|$)/u.test(text)) return;
   if (!recognized && !assessBrowserCapture(text).automatic && !factual.test(text) && !residence.test(text) && !servings.test(text)) {
     const template = templateSlot(text);
-    if (template !== 'work.role' && template !== 'food.cuisine' && template !== 'travel.seat') return;
+    if (template !== 'work.role' && template !== 'food.cuisine' && template !== 'travel.seat' && !template?.startsWith('people.')) return;
   }
   const fact = text.replace(/^(?:I (?:prefer|like|always (?:book|choose)) |Ich (?:bevorzuge|mag|(?:buche|wähle) immer) )/iu, '').replace(/[.!]$/, '');
   if (fact.split(/\s+/u).length > (recognized ? 24 : 12) || fact.length > 120 || !fact) return;

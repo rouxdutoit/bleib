@@ -12,9 +12,10 @@ import { taskNeeds } from '../src/task-rules.js';
 
 const examples: [string, string, string, string, Slot[]][] = [
   ['Book a trip with a hotel near my closest airport', 'Buche eine Reise mit Hotel ab meinem Heimflughafen',
-    'What does a hotel rating mean?', 'Was bedeutet der Begriff Fluggast?', ['travel.seat', 'food.diet', 'travel.hotel_budget', 'location.home']],
-  ['Suggest a dinner for 4', 'Finde ein Rezept fürs Abendessen', 'Convert the recipe from cups to grams',
-    'Rechne das Rezept in Gramm um', ['food.diet', 'food.allergy', 'food.servings', 'food.cuisine']],
+    'What does a hotel rating mean?', 'Was bedeutet der Begriff Fluggast?', ['travel.seat', 'food.diet', 'travel.hotel_budget', 'location.home', 'travel.transport']],
+  // A recipe also asks what the kitchen has (review P1-3).
+  ['Suggest a dinner recipe for 4', 'Finde ein Rezept fürs Abendessen', 'Convert the recipe from cups to grams',
+    'Rechne das Rezept in Gramm um', ['food.diet', 'food.allergy', 'food.servings', 'food.cuisine', 'food.equipment']],
   ['Help me write a cover letter for the job', 'Hilf mir beim Anschreiben für diese Stelle',
     'What is a CV?', 'Was bedeutet Bewerbung?', ['work.role', 'work.experience', 'work.stack', 'location.home']],
   ['Draft an email to my boss', 'Formuliere eine Mail an meine Chefin',
@@ -22,7 +23,7 @@ const examples: [string, string, string, string, Slot[]][] = [
   ['Suggest a gift for my brother', 'Such ein Geschenk für meinen Bruder',
     'How do gift cards work?', 'Was bedeutet Geschenk?', ['money.budget', 'people.sibling']],
   ['Build a workout plan for home', 'Erstell einen Trainingsplan für zu Hause',
-    'How many runners enter a marathon?', 'Wie lange ist ein Marathon?', ['activities.sport', 'health.injury', 'activities.home_equipment']],
+    'How many runners enter a marathon?', 'Wie lange ist ein Marathon?', ['activities.sport', 'health.injury', 'activities.home_equipment', 'health.condition']],
   ['Compare trainers for me', 'Vergleiche Sneaker für mich',
     'How are trainers manufactured?', 'Wie werden Sneaker hergestellt?', ['money.budget', 'shopping.shoe_size']],
   ['Recommend a restaurant near me', 'Such ein Restaurant in meiner Nähe',
@@ -141,4 +142,22 @@ it.each(reviewSentences)('files %s under a real category with the right privacy'
   // Everyday sentences typed in a chat save quietly; the sensitive ones ask first.
   if (!sensitive && kind === 'preferences') expect(assessBrowserCapture(text)).toMatchObject({ kind: 'preferences', automatic: true });
   if (sensitive) expect(assessBrowserCapture(text).automatic).toBe(false);
+});
+
+// Review P1-3: travel modes serve trips and routes; German tolerates modifiers and umlaut words like English does.
+const reviewDrafts: [Language, string, Slot[]][] = [
+  ['en', 'Plan a long weekend in Lisbon for me in March', ['travel.seat', 'food.diet', 'travel.transport']],
+  ['en', 'How do I get from Lisbon to Porto?', ['travel.transport']],
+  ['de', 'Plane ein langes Wochenende in Lissabon im März', ['travel.seat', 'food.diet', 'travel.transport']],
+  ['de', 'Plane im März ein Wochenende mit Freunden in Lissabon', ['travel.seat', 'food.diet', 'travel.transport']],
+  ['de', 'Wie komme ich von Lissabon nach Porto?', ['travel.transport']],
+  ['de', 'Plane meinen Sommerurlaub in Italien', ['travel.seat', 'food.diet', 'travel.transport']],
+  ['de', 'Such ein Café in meiner Nähe', ['food.diet', 'food.drink', 'location.home']],
+  ['de', 'Such eine Übernachtung und plane die Reise nach Wien', ['travel.seat', 'food.diet', 'travel.transport', 'travel.hotel_budget']],
+  ['en', 'Find a café near me', ['food.diet', 'food.drink', 'location.home']],
+  ['de', 'Schreib mir ein Anschreiben für eine Stelle als Designerin', ['work.role', 'work.experience', 'work.stack', 'location.home']],
+];
+
+it.each(reviewDrafts)('matches the review draft (%s) %s', (language, draft, expected) => {
+  expect(taskNeeds(draft, language).map(pick => pick.slot).sort()).toEqual([...expected].sort());
 });

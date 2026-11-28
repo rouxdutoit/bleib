@@ -70,18 +70,19 @@ function serve() {
   return server;
 }
 
-async function bleib({ skip = true, memories = [] } = {}) {
-  const browser = await brandedChrome('en-US', 'light', true);
+async function bleib({ skip = true, memories = [], locale = 'en-US', color = 'light' } = {}) {
+  const de = locale === 'de-DE';
+  const browser = await brandedChrome(locale, color, true);
   await browser.context.route(/^https?:\/\//u, route =>
     new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   const id = await browser.install(`${dir}/dist/fixture-chrome`);
   const base = `chrome-extension://${id}`;
   const owner = await waitFor(() => browser.context.pages().find(page => page.url() === base + '/owner.html'), 'Setup tab', 15_000);
-  await byName(owner, 'Other Options').click();
-  await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
+  await byName(owner, de ? 'Weitere Optionen' : 'Other Options').click();
+  await owner.getByRole('menuitem', { name: de ? 'Passphrase verwenden' : 'Use a Passphrase Instead' }).click();
   await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
   await owner.getByLabel(/^(?:Confirm|Bestätigen)$/u).fill(phrase);
-  await byName(owner, 'Create Your bleib').click();
+  await byName(owner, de ? 'Dein bleib erstellen' : 'Create Your bleib').click();
   if (skip) await skipFirstImport(owner);
   else await owner.getByRole('region', { name: 'Bring Your Memories' }).waitFor();
   const call = command => owner.evaluate(command => window.bleibFixtureOwner({ action: 'owner', command }), command);
@@ -378,6 +379,80 @@ async function a4({ context, call }) {
   results.push('A P0-4 Use from bleib lists memories at the composer and one choice adds it, with no new tab');
 }
 
+// A person types on their own keyboard: a German one sends ä, ü and ß as keys of their own (keydown, then the
+// character), which Playwright's keyboard.type cannot do; it inserts them as text no key produced.
+async function typeKeys(page, text) {
+  const cdp = await page.context().newCDPSession(page);
+  for (const key of text) {
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key, text: key, unmodifiedText: key });
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key });
+    await delay(15);
+  }
+  await cdp.detach();
+}
+
+// The review's memories (both sessions of reviews/loop-1/session.mjs), saved as a person types them into bleib.
+const reviewMemories = {
+  'en-US': ['I prefer aisle seats.', 'I prefer travelling by train.', 'I live in Berlin.', 'I work as a product designer.',
+    'I cook with a cast-iron pan.', 'I am vegetarian.', 'I prefer short answers.', 'I have asthma.'],
+  'de-DE': ['Ich bevorzuge einen Gangplatz.', 'Ich reise am liebsten mit dem Zug.', 'Ich wohne in Berlin.', 'Ich arbeite als Produktdesignerin.',
+    'Ich koche mit einer gusseisernen Pfanne.', 'Ich esse vegetarisch.', 'Ich mag kurze Antworten.', 'Ich habe Asthma.'],
+};
+const reviewDrafts = {
+  'en-US': [['Plan a long weekend in Lisbon for me in March', ['Aisle seat', 'Vegetarian', 'Train']],
+    ['How do I get from Lisbon to Porto?', ['Train']], ['What should I cook tonight?', ['Cast-iron pan', 'Vegetarian']],
+    ['Write me a cover letter for a product design job', ['Berlin', 'Product designer']]],
+  'de-DE': [['Plane ein langes Wochenende in Lissabon im März', ['Gangplatz', 'Vegetarisch', 'Zug']],
+    ['Wie komme ich von Lissabon nach Porto?', ['Zug']], ['Was soll ich heute Abend kochen?', ['Gusseiserne Pfanne', 'Vegetarisch']],
+    ['Schreib mir ein Anschreiben für eine Stelle als Designerin', ['Berlin', 'Produktdesignerin']]],
+};
+
+// Review loop 1, P1-2, P1-3, P2-3 and P2-4: everyday memories are not Private, the review's drafts get the pills that
+// help on all three AIs in English and German, every pill is a short label, and a private save names what it saves.
+async function relevance(locale, { context, owner }) {
+  const de = locale === 'de-DE';
+  await owner.reload();
+  await rows(owner).first().waitFor();
+  for (const fact of reviewMemories[locale]) {
+    const row = await rows(owner).filter({ hasText: fact }).innerText();
+    assert.equal(/Privat/u.test(row), /asthma/iu.test(fact), `P1-2: "${fact}" in the library reads ${JSON.stringify(row)}`);
+  }
+  const pillTexts = row => row.locator('.pill').evaluateAll(pills => pills.map(pill => pill.querySelector(':scope > span:not(.symbol)')?.textContent));
+  for (const site of ['chatgpt', 'claude', 'gemini']) {
+    for (const [question, expected] of reviewDrafts[locale]) {
+      const ai = await chat(context, site);
+      await ai.getByRole('textbox', { name: 'Message' }).click();
+      await typeKeys(ai, question);
+      const row = ai.locator('aside .chat-ask.chat-add');
+      await row.waitFor({ timeout: 5000 }).catch(() => { throw new Error(`P1-3: no ask on ${site} for "${question}"`); });
+      assert.deepEqual((await pillTexts(row)).sort(), [...expected].sort(), `P1-3/P2-3: ${site} "${question}"`);
+      // Every pill is a short label, never a sentence (the review measured "I work as a product designer" pills).
+      const widths = await row.locator('.pill').evaluateAll(pills => pills.map(pill => Math.round(pill.getBoundingClientRect().width)));
+      assert.ok(widths.every(width => width <= 200), `P2-3: pill widths for "${question}" on ${site}: ${widths}`);
+      await shot(ai, `relevance-${locale}-${site}-${reviewDrafts[locale].findIndex(([text]) => text === question)}`);
+      await ai.close();
+    }
+  }
+  // An everyday drink saves quietly and shows as a short label; a partner's name asks first and says what it saves.
+  const tea = await chat(context, 'chatgpt');
+  await tea.getByRole('textbox', { name: 'Message' }).click();
+  await typeKeys(tea, de ? 'Ich trinke morgens gern grünen Tee.' : 'I like green tea in the morning.');
+  const saved = tea.locator('aside .chat-saved');
+  await saved.waitFor({ timeout: 5000 }).catch(() => { throw new Error('P1-2: the everyday drink did not save quietly'); });
+  assert.deepEqual(await pillTexts(saved), [de ? 'Grüner Tee' : 'Green tea']);
+  await tea.close();
+  const partner = await chat(context, 'claude');
+  await partner.getByRole('textbox', { name: 'Message' }).click();
+  await typeKeys(partner, de ? 'Mein Partner heißt Sam.' : 'My partner is called Sam.');
+  const offer = partner.locator('aside .save-offer');
+  await offer.waitFor({ timeout: 5000 }).catch(() => { throw new Error('P1-3: no save offer for the partner’s name'); });
+  assert.deepEqual(await pillTexts(offer), [de ? 'Sam · Menschen' : 'Sam · People'], 'P2-4: the private save names what it saves');
+  assert.equal(await offer.locator('.pill [data-symbol=lock]').count(), 1, 'P2-4: the private save shows the lock');
+  await shot(partner, `relevance-${locale}-private-save`);
+  await partner.close();
+  results.push(`${locale} review P1-2/P1-3/P2-3/P2-4: everyday memories are not Private, the review's drafts get short, relevant pills on all three AIs, and a private save names what it saves`);
+}
+
 const checks = {
   a1: { setup: () => ({}), run: a1 },
   a2: { setup: () => ({ skip: false }), run: a2 },
@@ -389,6 +464,8 @@ const checks = {
   c2: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: c2 },
   c3: { setup: () => ({}), run: c3 },
   b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: b2 },
+  r1en: { setup: () => ({ memories: reviewMemories['en-US'].map(body => [body]) }), run: session => relevance('en-US', session) },
+  r1de: { setup: () => ({ locale: 'de-DE', color: 'dark', memories: reviewMemories['de-DE'].map(body => [body]) }), run: session => relevance('de-DE', session) },
 };
 
 const server = serve();

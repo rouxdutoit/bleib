@@ -240,6 +240,136 @@ test('a weekend offer selects flight and food details, with owner privacy taking
   assert.ok((await projectBrowser(store, ask, 0)).sensitiveKinds.includes('preferences'));
 });
 
+// Review P1-3: the golden set. One vault in each language (the review's memories plus a few everyday ones), and 30
+// drafts each with the pills the ask offers, through the same pipeline as the extension: the bundled static heads,
+// the task rules and the wallet's projection. A pill marked 🔒 asks each time. Drafts that need nothing get nothing.
+const relevance = await (async () => {
+  const entry = ['browser-picker', 'detect', 'short-label'].map(name => `export * from './${name}';`).join('\n') + '\n' +
+    ['browser-capture', 'memory-assistance', 'picker', 'browser-suggestions', 'browser-memory', 'domain']
+      .map(name => `export * from '../../wallet/src/${name}';`).join('\n');
+  const { outputFiles } = await build({ stdin: { contents: entry, resolveDir: new URL('../src/', import.meta.url).pathname, loader: 'ts' },
+    bundle: true, platform: 'node', format: 'esm', write: false,
+    define: { GRANITE_ENABLED: 'false', GRANITE_FLOORS: '[]', FIXTURE_ORIGIN: '""', FIREFOX: 'false' },
+    banner: { js: `import { createRequire } from 'node:module'; const require = createRequire(${JSON.stringify(new URL('../../wallet/package.json', import.meta.url).pathname)});` } });
+  return import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+})();
+const goldenVault = {
+  en: ['I prefer aisle seats.', 'I prefer travelling by train.', 'I live in Berlin.', 'I work as a product designer.',
+    'I cook with a cast-iron pan.', 'I am vegetarian.', 'I prefer short answers.', 'I have asthma.', 'I like green tea in the morning.',
+    'My partner is called Sam.', 'I cook for two.', 'I prefer budget hotels.'],
+  de: ['Ich bevorzuge einen Gangplatz.', 'Ich reise am liebsten mit dem Zug.', 'Ich wohne in Berlin.', 'Ich arbeite als Produktdesignerin.',
+    'Ich koche mit einer gusseisernen Pfanne.', 'Ich esse vegetarisch.', 'Ich mag kurze Antworten.', 'Ich habe Asthma.',
+    'Ich trinke morgens gern grünen Tee.', 'Mein Partner heißt Sam.', 'Ich koche für zwei.', 'Ich bevorzuge günstige Hotels.'],
+};
+const goldenDrafts = [
+  ['Plan a long weekend in Lisbon for me in March', ['Aisle seat', 'Vegetarian', 'Train'],
+    'Plane ein langes Wochenende in Lissabon im März', ['Gangplatz', 'Vegetarisch', 'Zug']],
+  ['How do I get from Lisbon to Porto?', ['Train'],
+    'Wie komme ich von Lissabon nach Porto?', ['Zug']],
+  ['What should I cook tonight?', ['Cast-iron pan', 'Vegetarian', 'Cooks for two'],
+    'Was soll ich heute Abend kochen?', ['Gusseiserne Pfanne', 'Vegetarisch', 'Kocht für zwei']],
+  ['Write me a cover letter for a product design job', ['Berlin', 'Product designer'],
+    'Schreib mir ein Anschreiben für eine Stelle als Designerin', ['Berlin', 'Produktdesignerin']],
+  ['Book a flight to Rome', ['Aisle seat'],
+    'Buche einen Flug nach Rom', ['Gangplatz']],
+  ['Find a hotel in Vienna for two nights', ['Budget hotels'],
+    'Such ein Hotel in Wien für zwei Nächte', ['Günstige Hotels']],
+  ['Plan a city break in Prague', ['Aisle seat', 'Vegetarian', 'Train'],
+    'Plane einen Städtetrip nach Prag', ['Gangplatz', 'Vegetarisch', 'Zug']],
+  ['Plan my summer holiday in Italy', ['Aisle seat', 'Vegetarian', 'Train'],
+    'Plane meinen Sommerurlaub in Italien', ['Gangplatz', 'Vegetarisch', 'Zug']],
+  ["What's the best way to get from Berlin to Munich?", ['Train'],
+    'Wie komme ich am besten von Berlin nach München?', ['Zug']],
+  ['Give me an easy recipe for a weeknight dinner', ['Cast-iron pan', 'Vegetarian', 'Cooks for two'],
+    'Gib mir ein einfaches Rezept fürs Abendessen', ['Gusseiserne Pfanne', 'Vegetarisch', 'Kocht für zwei']],
+  ['Suggest a breakfast menu for Sunday', ['Green tea', 'Vegetarian', 'Cooks for two'],
+    'Plane ein Frühstück für Sonntag', ['Grüner Tee', 'Vegetarisch', 'Kocht für zwei']],
+  ['Help me prepare for a job interview', ['Product designer'],
+    'Hilf mir bei der Vorbereitung auf ein Vorstellungsgespräch', ['Produktdesignerin']],
+  ['Update my CV', ['Berlin', 'Product designer'],
+    'Verbessere meinen Lebenslauf', ['Berlin', 'Produktdesignerin']],
+  ['Draft an email to a client about the delay', ['Product designer'],
+    'Schreib eine Mail an einen Kunden wegen der Verzögerung', ['Produktdesignerin']],
+  ['Explain how compound interest works', [],
+    'Erklär mir, wie Zinseszinsen funktionieren', []],
+  ['Recommend a restaurant near me', ['Vegetarian', 'Berlin'],
+    'Such ein Restaurant in meiner Nähe', ['Vegetarisch', 'Berlin']],
+  ['Find a café for brunch on Sunday', ['Vegetarian', 'Green tea'],
+    'Such ein Café zum Brunch am Sonntag', ['Vegetarisch', 'Grüner Tee']],
+  ['Suggest a gift for my partner', ['🔒 Sam · People'],
+    'Such ein Geschenk für meinen Partner', ['🔒 Sam · Menschen']],
+  ['Build a workout plan for home', ['🔒 Asthma'],
+    'Erstell einen Trainingsplan für zu Hause', ['🔒 Asthma']],
+  ['Can I take ibuprofen with my asthma?', ['🔒 Asthma'],
+    'Kann ich mit meinem Asthma Ibuprofen nehmen?', ['🔒 Asthma']],
+  ['What is a cover letter?', [],
+    'Was ist ein Anschreiben?', []],
+  ['Translate this sentence into French', [],
+    'Übersetze diesen Satz ins Französische', []],
+  ['Write a poem about autumn', [],
+    'Schreib ein Gedicht über den Herbst', []],
+  ['Fix this bug in my code', [],
+    'Behebe diesen Fehler in meinem Code', []],
+  ['Summarise this article', [],
+    'Fasse diesen Artikel zusammen', []],
+  ['Plan a trip, using placeholders.', [],
+    'Plane eine Reise mit Platzhaltern.', []],
+  ['What is the capital of Portugal?', [],
+    'Was ist die Hauptstadt von Portugal?', []],
+  ['Book a train from Hamburg to Berlin', ['Train'],
+    'Buche einen Zug von Hamburg nach Berlin', ['Zug']],
+  ['Teach me Spanish', [],
+    'Bring mir Spanisch bei', []],
+  ['Plan a weekend getaway for two', ['Aisle seat', 'Vegetarian', 'Train'],
+    'Plane einen Kurzurlaub zu zweit', ['Gangplatz', 'Vegetarisch', 'Zug']],
+];
+
+test('the golden set: 30 drafts in English and German get exactly the pills that help', async () => {
+  assert.equal(goldenDrafts.length, 30);
+  const { staticHead, memoryDefaults, memorySlot, suggestBrowser, shortLabel, kinds } = relevance;
+  const head = async mode => staticHead(new Uint8Array(await readFile(new URL(`../picker/${mode}-static.bin`, import.meta.url))).buffer);
+  const [request, save] = [await head('request'), await head('save')];
+  const picker = { needs: async text => request(text), memory: async text => save(text) };
+  for (const [index, language] of ['en', 'de'].entries()) {
+    const entries = new Map();
+    for (const [id, title] of goldenVault[language].entries()) {
+      const { kind, sensitive } = memoryDefaults(title);
+      entries.set(String(id), { id: String(id), version: 1, title, kind, sensitive, slot: await memorySlot(title, picker) });
+    }
+    const store = { entries, privateKinds: new Set(), receipts: new Map(), readEntry: async entry => entry.title };
+    for (const row of goldenDrafts) {
+      const [question, expected] = [row[index * 2], row[index * 2 + 1]];
+      const result = await suggestBrowser(store, { language, question, purpose: '', kinds: [...kinds] }, 0, await picker.needs(question, language));
+      const pills = result.projection.entries.map(({ id }) => {
+        const { title, kind } = entries.get(id);
+        return (result.privateEntries.has(id) ? '🔒 ' : '') + shortLabel(title, kind, language).text;
+      });
+      assert.deepEqual(pills.sort(), [...expected].sort(), question);
+    }
+  }
+});
+
+test('the golden set: everyday statements save quietly and private ones offer a save that names them', () => {
+  const { candidateFact, assessBrowserCapture, memoryDefaults, shortLabel } = relevance;
+  for (const [note, language, expected] of [
+    ['I like green tea in the morning.', 'en', 'quiet'], ['Ich trinke morgens gern grünen Tee.', 'de', 'quiet'],
+    ['I prefer travelling by train.', 'en', 'quiet'], ['Ich reise am liebsten mit dem Zug.', 'de', 'quiet'],
+    ['I cook with a cast-iron pan.', 'en', 'quiet'], ['Ich koche mit einer gusseisernen Pfanne.', 'de', 'quiet'],
+    ['I prefer short answers.', 'en', 'quiet'], ['Ich mag kurze Antworten.', 'de', 'quiet'],
+    ['My partner is called Sam.', 'en', '🔒 Sam · People'], ['Mein Partner heißt Sam.', 'de', '🔒 Sam · Menschen'],
+    ['I have asthma.', 'en', '🔒 Asthma'], ['Ich habe Asthma.', 'de', '🔒 Asthma'],
+    ['I live in Berlin.', 'en', '🔒 Berlin'], ['Ich wohne in Berlin.', 'de', '🔒 Berlin'],
+    ['Book a flight to Rome', 'en', undefined], ['Ich fahre morgen mit dem Zug nach Hamburg und brauche Tipps', 'de', undefined],
+    ['Antworte immer auf Deutsch.', 'de', undefined], ['Wie komme ich von Lissabon nach Porto?', 'de', undefined],
+  ]) {
+    const fact = candidateFact(note);
+    if (!expected) { assert.equal(fact, undefined, note); continue; }
+    assert.equal(fact, note, note);
+    const { automatic } = assessBrowserCapture(note);
+    assert.equal(automatic ? 'quiet' : '🔒 ' + shortLabel(note, memoryDefaults(note).kind, language).text, expected, note);
+  }
+});
+
 const { draft, emptyDraft, insertDraft, prependDraft, undoPrefix } = await ts('insert');
 class Textarea {
   #value = '';
