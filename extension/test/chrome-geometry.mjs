@@ -46,6 +46,17 @@ async function measure(page, name, color) {
       '.memory-detail-toolbar button, .memory-column-toolbar button:not(.pop-up)')].filter(node => node.checkVisibility() &&
       !node.matches(':hover, :active, :disabled, .primary') && !node.closest('.menu-items')).map(node => getComputedStyle(node).backgroundColor))]);
     if (toolbar.length > 1 || toolbar.includes('rgba(0, 0, 0, 0)')) issues.push('toolbar items differ: ' + toolbar.join(', '));
+    // One selection in bleib yellow at a time; the list not in use shows the inactive grey (P2-21).
+    const accents = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.background = 'var(--selection-fill)';
+      document.body.append(probe);
+      const accent = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return [...document.querySelectorAll('.owner-nav .nav-item[aria-current="page"], .workspace .memory-choice[aria-pressed="true"]')]
+        .filter(node => node.checkVisibility() && getComputedStyle(node).backgroundColor === accent).map(node => node.textContent.trim().slice(0, 30));
+    });
+    if (accents.length > 1) issues.push('two selections in bleib yellow: ' + accents.join(', '));
     issues.push(...await page.evaluate(tipIssues), ...await page.evaluate(tellIssues), ...await page.evaluate(sidebarIssues),
       ...await page.evaluate(selectedGlyphIssues));
   }

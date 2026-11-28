@@ -2082,8 +2082,12 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   background: var(--selection-fill); color: var(--selection-ink); font-weight: var(--weight-semibold);
 }
 :is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current="page"] .owner-icon { color: currentColor; }
-/* While a list in the content has focus, the sidebar's selection turns the inactive grey, as a macOS source list does. */
-.owner-window:has(.split-view .owner-cell:focus) .owner-nav .nav-item[aria-current="page"] { background: var(--fill); color: var(--ink); }
+/* One selection in bleib yellow at a time (loop 1 P2-21): as in a macOS window, only the list in use takes the accent.
+   While the content shows a selected row or has a list's focus, the sidebar's selection is the inactive grey unless the
+   sidebar itself has focus; while the sidebar has focus, the content's selection is grey. */
+.owner-window:is(:has(.workspace .memory-choice[aria-pressed="true"]), :has(.split-view .owner-cell:focus)):not(:has(.owner-nav:focus-within))
+  .owner-nav .nav-item[aria-current="page"],
+.owner-window:has(.owner-nav:focus-within) .workspace .memory-choice[aria-pressed="true"] { background: var(--fill); color: var(--ink); }
 .owner-window:has(.split-view .owner-cell:focus) .owner-nav .nav-item[aria-current="page"] .owner-icon { color: var(--sidebar-glyph); }
 .owner-window:has(.split-view .owner-cell:focus) .owner-nav .nav-item[aria-current="page"] > .nav-count,
 .owner-window:has(.split-view .owner-cell:focus) .sidebar-section > .nav-item[aria-current="page"] + .sidebar-disclosure { color: var(--muted); }
