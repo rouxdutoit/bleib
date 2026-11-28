@@ -34,6 +34,8 @@ export function titleCaseIssues(root = document) {
   const check = (node, text, what) => {
     const words = text.replace(/[…“”"()]/gu, ' ').split(/\s+/u).filter(Boolean);
     const wrong = words.filter((word, index) => {
+      // A file extension such as “(.md)” is a value, not a word.
+      if (/^\(?\./u.test(word)) return false;
       const letters = word.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
       // Brand and product names keep their own case (bleib, iCloud, macOS); words with digits or symbols are values.
       if (!letters || /[^\p{L}'’-]/u.test(letters) || /^bleib$/u.test(letters) || /\p{Lu}/u.test(letters.slice(1))) return false;
@@ -84,7 +86,8 @@ export function titleCaseIssues(root = document) {
     .filter(live).filter(english).filter(node => !node.matches(navigation) && !node.closest(content) && !node.closest('button, a, label'));
   for (const heading of headings) {
     const text = heading.textContent.replace(/\s+/gu, ' ').trim();
-    if (text && text.length <= 80) sentence(heading, text, 'heading');
+    // Two sentences are prose, which names the controls it points at in their own case (“Press Send.”).
+    if (text && text.length <= 80 && !/[.!?] \S/u.test(text)) sentence(heading, text, 'heading');
   }
   return issues;
 }
