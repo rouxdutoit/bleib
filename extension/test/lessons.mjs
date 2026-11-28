@@ -249,7 +249,7 @@ test('L7: a fix from the popup opens its place in the owner window and refuses u
   assert.deepEqual(await runSetupFix('resume-ai', open, openUrl), { state: 'opened' });
   assert.deepEqual(await runSetupFix('report-page', open, openUrl), { state: 'opened' });
   assert.deepEqual(await runSetupFix('https://example.org', open, openUrl), { state: 'invalid' });
-  assert.deepEqual(opened, ['protect', 'ais']);
+  assert.deepEqual(opened, ['protect', 'settings/chatAccess']);
   assert.match(urls[0], /^https:\/\/github\.com\/rouxdutoit\/bleib\/issues\/new/u);
 });
 
