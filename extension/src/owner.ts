@@ -49,6 +49,7 @@ let settingsDetail: SettingsPane | undefined;
 // Your bleib's selected category, kept in the URL; the sidebar lists the categories under Your bleib.
 let category: Category = 'all';
 let categoryCache: ReturnType<typeof categoryItems> | undefined;
+let recountCategories: (() => void) | undefined;
 let categoryRows: ReturnType<typeof sidebarSection> | undefined;
 let categoryChoose: ((key: Category) => void) | undefined;
 const categoriesFolded = 'bleib-sidebar-categories-folded';
@@ -338,10 +339,11 @@ async function render() {
     categoryRows.select(section === 'your' ? category : undefined);
     nav.append(categoryRows.root);
   }
-  if (categoryCache) showCategories(categoryCache);
-  else if (current !== 'your') void indexEntries(view).then(entries => {
+  recountCategories = () => void indexEntries(view).then(entries => {
     if (entries && revision === version) showCategories(categoryItems(view, entries));
   });
+  if (categoryCache) showCategories(categoryCache);
+  else if (current !== 'your') recountCategories();
   sidebarKeys(nav);
   stage.tabIndex = -1;
   stage.setAttribute('role', 'region');
@@ -502,6 +504,11 @@ async function start() {
       showVaultChange(false);
     });
     window.addEventListener('focus', () => showVaultChange(true));
+    // A merge or undo in Review changes what the sidebar counts; Your bleib recounts on its own refresh.
+    document.addEventListener('bleib-memories-changed', () => {
+      categoryCache = undefined;
+      if (current !== 'your') recountCategories?.();
+    });
     document.addEventListener('close', () => queueMicrotask(() => showVaultChange(false)), true);
     // Locked from the key, the toolbar icon's menu or the popup: this window shows the lock screen at once.
     chrome.storage.onChanged.addListener((changes, area) => {

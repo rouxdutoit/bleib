@@ -1189,7 +1189,7 @@ async function reviewFixture(page, locale) {
   const choice = split.locator('.split-detail fieldset');
   await choice.waitFor();
   assert.equal(await choice.locator('input:checked').count(), 0);
-  const keep = split.getByRole('button', { name: t('Keep selected', 'Auswahl behalten'), exact: true });
+  const keep = split.getByRole('button', { name: t('Keep Selected', 'Auswahl behalten'), exact: true });
   assert.equal(await keep.isDisabled(), true);
   await capture(page, locale, 'review-conflict');
   await page.setViewportSize({ width: 1280, height: 800 });

@@ -15,6 +15,7 @@ import { kindLabel, kindSymbol, type OwnerView, type Page } from './owner-contro
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { changeMemory, changeSharing, memoryDetailView, removeMemory } from './memory-detail-view';
 import { memoryComposer } from './memory-composer';
+import { mergeIdenticalCopies } from './memory-review';
 import { formatDate, words, type MemoryDetail, type MemoryIndex } from './memory-library-copy';
 
 type Sort = 'recent' | 'name' | 'category';
@@ -309,7 +310,9 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     if (new Set(titles).size !== titles.length) {
       const tidy = await ownerCall({ action: 'tidy-memories' });
       if (ticket !== indexVersion || !stage.isConnected) return;
-      repeats = tidy.state === 'owner_ok' && (tidy.value as { type: string }[]).some(item => item.type === 'duplicate');
+      const found = tidy.state === 'owner_ok' ? tidy.value as Parameters<typeof mergeIdenticalCopies>[1] : [];
+      if (await mergeIdenticalCopies(view, found, () => refresh(id, false))) return;
+      repeats = found.some(item => item.type === 'duplicate');
     }
     await libraryTip(repeats);
     const tipShown = tips.hasChildNodes();
