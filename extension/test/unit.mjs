@@ -152,7 +152,7 @@ test('Tell bleib shows the memory itself with its category symbol, and food like
   for (const [note, en, de, symbol] of [
     ['I love anchovies', 'Anchovies', 'Anchovies', 'restaurant'],
     ['Ich liebe Sardellen.', 'Sardellen', 'Sardellen', 'restaurant'],
-    ['I like olives.', 'Olives', 'Olives', 'restaurant'],
+    ['I like olives.', 'Olives', 'Oliven', 'restaurant'],
     ['I hate coriander.', 'I hate coriander.', 'I hate coriander.', 'restaurant'],
     ['Ich mag keine Oliven.', 'Ich mag keine Oliven.', 'Ich mag keine Oliven.', 'restaurant'],
     ['I prefer aisle seats.', 'Aisle seat', 'Gangplatz', 'airline_seat'],
