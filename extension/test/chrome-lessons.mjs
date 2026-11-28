@@ -446,7 +446,7 @@ async function setupCheckView({ owner, id }) {
   const row = owner.locator('[data-settings-link="setupCheck"]');
   assert.match(await row.innerText(), /\d+ to fix/u);
   // Loop 1 P2-11: the row's glyph agrees with its value: a warning while anything is left to fix.
-  assert.equal(await row.locator('[data-owner-symbol="setupCheck"]').getAttribute('data-symbol'), 'warning', 'P2-11: Setup Check shows a tick while it says “to fix”');
+  assert.equal(await row.locator('.row-symbol').getAttribute('data-symbol'), 'warning', 'P2-11: Setup Check shows a tick while it says “to fix”');
   await row.click();
   await owner.locator('[data-check-id]').first().waitFor();
   assert.equal(await owner.locator('[data-check-id="ai:chatgpt"]').getAttribute('data-check'), 'ok');

@@ -22,6 +22,8 @@ export const ownerSymbols = {
   delete: 'delete',
   lock: 'lock',
   setupCheck: 'check_circle',
+  // Setup Check while something is left to fix.
+  setupCheckOpen: 'warning',
   keyboard: 'keyboard',
   whatsNew: 'info',
 } as const satisfies Record<string, SymbolName>;

@@ -16,7 +16,7 @@ import { button, element, link } from './ui/elements';
 import { memorySettingsUrl, memorySteps } from './memory-guide';
 import { dialog, doneAction, kindLabel, type OwnerView } from './owner-controls';
 import { alert, input, switchField } from './ui/forms';
-import { formGroup, groupFooter, listRows, navigationRow, ownerIcon, placeholderGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { formGroup, groupFooter, listRows, navigationRow, placeholderGroup, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { formatDateTime } from './memory-library-copy';
 import { deleteEverything } from './owner-memories';
 import { ais } from './owner-sharing';
@@ -267,13 +267,7 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
   if (!form.isConnected) return;
   const row = (key: SettingsPane, value?: string) => detailRow(names[key], key, navigation.open, value);
   // Setup Check's glyph says what its value says: a warning while anything is left to fix (System Settings' alert badge).
-  const checkRowSymbol = () => {
-    if (!checks?.some(item => item.state === 'warn')) return ownerSymbol('setupCheck');
-    const symbol = ownerIcon('warning');
-    symbol.dataset.ownerSymbol = 'setupCheck';
-    symbol.dataset.state = 'warn';
-    return symbol;
-  };
+  const checkRowSymbol = () => ownerSymbol(checks?.some(item => item.state === 'warn') ? 'setupCheckOpen' : 'setupCheck');
   // The row says how your bleib opens today, as Touch ID & Password shows what is set up.
   const method = vault?.passkey ? 'Passkey' : vault?.passphrase ? copy.passphrase : undefined;
   const general = element('div', '', 'group-rows');
