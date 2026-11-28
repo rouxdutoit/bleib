@@ -11,7 +11,7 @@ import { dialog, kindLabel, kindSymbol, type OwnerView } from './owner-controls'
 import { kindLabels } from './owner-copy';
 import { desktop, ownerCall } from './owner-transport';
 import { formatDate, storedCategory, words, type MemoryDetail } from './memory-library-copy';
-import { editWorkingRule, workingRuleDetails } from './working-rule-view';
+import { editWorkingRule, removePack, workingRuleDetails } from './working-rule-view';
 
 type Updated = (id?: string) => Promise<void>;
 type EditValues = { title: string; body: string; category: MemoryCategory; sensitive: boolean; ownerOnly?: boolean };
@@ -68,7 +68,8 @@ export function changeMemory(view: OwnerView, entry: MemoryDetail, patch: Partia
 }
 
 export function removeMemory(view: OwnerView, entry: Entry, update: Updated) {
-  if (entry.workingRule?.pack) return;
+  // A pack's rule goes with its pack (Delete key, context menu): one alert removes every rule the pack brought.
+  if (entry.workingRule?.pack) return removePack(view, entry, update);
   const { copy, language } = view;
   const shell = showAlert(view.stage, words(language, 'Delete this memory?', 'Diese Erinnerung löschen?'), dialog => {
     const output = alert();

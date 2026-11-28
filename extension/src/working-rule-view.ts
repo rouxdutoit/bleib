@@ -6,7 +6,8 @@ import { actions, button, element } from './ui/elements';
 import { alert, field, input, select, switchField, symbolPill } from './ui/forms';
 import { filePicker } from './ui/file-picker';
 import { cardPills, pillRemove } from './ui/bleib-card';
-import { formGroup, listRows, notification, rowContent, rowList, textPair } from './ui/layout';
+import { formGroup, groupFooter, listRows, notification, ownerIcon, rowContent, rowList, textPair } from './ui/layout';
+import { showAlert } from './ui/dialog';
 import { isSkillZip, skillsLeftOut, skillZipRules } from './owner-skills';
 
 const wording = (view: OwnerView) => (en: string, de: string) => view.language === 'de' ? de : en;
@@ -72,10 +73,13 @@ export function workingRuleDetails(view: OwnerView, entry: MemoryDetail, updated
     else enabled.checked = !enabled.checked;
     enabled.disabled = false;
   });
+  const pack = rule.pack;
+  const removeControl = pack ? button(t('Remove Pack…', 'Paket entfernen …'), () => removePack(view, entry, updated)) : undefined;
+  removeControl?.classList.add('destructive');
   const library = formGroup(workingRuleTitle(view), [
     [textPair(t('Enabled', 'Aktiv')), switchField(t('Enabled', 'Aktiv'), enabled, false)],
-    ...(rule.pack ? [[textPair(t('Source', 'Herkunft')),
-      element('span', (rule.pack.signer ? t('Team', 'Team') : t('Unsigned', 'Unsigniert')) + ' · ' + rule.pack.publisher + ' · ' + rule.pack.name + ' · v' + rule.pack.revision, 'secondary')] as const] : []),
+    // A pack's rules are not edited one by one; the pack is named with who made it and is removed as a whole.
+    ...(pack && removeControl ? [[textPair(pack.name, packLine(view, pack)), removeControl] as const] : []),
   ]);
   const use = formGroup(t('Where this rule applies', 'Wo diese Regel gilt'), [
     [textPair(t('Applies to', 'Gilt für')), element('span', targetName(view, rule.target), 'secondary')],
@@ -87,6 +91,60 @@ export function workingRuleDetails(view: OwnerView, entry: MemoryDetail, updated
   if (entry.privateEntry) library.append(element('p', t('Private. bleib asks before sharing.', 'Privat. bleib fragt vor dem Teilen.'), 'secondary'));
   library.append(output);
   return [library, use];
+}
+
+type Pack = NonNullable<RuleMeta['pack']>;
+
+// Who made a pack and whether bleib can confirm it, as Safari names an extension's developer before it is added.
+function packLine(view: OwnerView, pack: Pack) {
+  const t = wording(view);
+  return [pack.signer ? t('Signed', 'Signiert') : t('Unsigned', 'Unsigniert'), pack.publisher, t('Version ', 'Version ') + pack.revision].join(' · ');
+}
+
+function packGroup(view: OwnerView, pack: Pack, rules: number) {
+  const t = wording(view);
+  const symbol = ownerIcon(pack.signer ? 'check_circle' : 'warning');
+  symbol.dataset.state = pack.signer ? 'ok' : 'warn';
+  symbol.classList.add('check-state');
+  const rows = listRows();
+  const item = element('li');
+  item.append(rowContent(element('div'), symbol, textPair(pack.name, packLine(view, pack))));
+  rows.append(item);
+  const group = rowList('', rows);
+  group.dataset.rulePack = pack.signer ? 'signed' : 'unsigned';
+  group.append(groupFooter(pack.signer
+    ? t(`${pack.publisher} signed this pack. It adds ${rules === 1 ? '1 rule' : rules + ' rules'}, and you can remove it any time.`,
+      `${pack.publisher} hat dieses Paket signiert. Es fügt ${rules === 1 ? '1 Regel' : rules + ' Regeln'} hinzu, und du kannst es jederzeit entfernen.`)
+    : t(`bleib can’t confirm who made this pack. Add it only if you trust ${pack.publisher}. You can remove it any time.`,
+      `bleib kann nicht bestätigen, wer dieses Paket erstellt hat. Füge es nur hinzu, wenn du ${pack.publisher} vertraust. Du kannst es jederzeit entfernen.`)));
+  return group;
+}
+
+// Remove Pack… takes out every rule the pack brought, in one step with an alert, and the tell's × brings them back.
+export function removePack(view: OwnerView, entry: Pick<MemoryDetail, 'id' | 'version' | 'workingRule'>, update: (id?: string) => void | Promise<void>) {
+  const pack = entry.workingRule?.pack;
+  if (!pack) return;
+  const t = wording(view);
+  showAlert(view.stage, t(`Remove “${pack.name}”?`, `„${pack.name}“ entfernen?`), dialog => {
+    const output = alert();
+    const remove = button(t('Remove Pack', 'Paket entfernen'), async () => {
+      const reply = await ownerCall({ action: 'remove-working-pack', id: entry.id, version: entry.version });
+      if (!view.report(reply, output)) return;
+      dialog.close();
+      await update();
+      const { tokens, count } = reply.value as { tokens: string[]; count: number };
+      const summary = symbolPill(pack.name);
+      pillRemove(summary, view.copy.undo + ': ' + pack.name, async () => {
+        for (const token of tokens) if (!view.report(await ownerCall({ action: 'undo-delete', token }))) return;
+        await update(entry.id);
+        view.banner(view.copy.restored);
+      });
+      view.banner(t(count === 1 ? '1 rule removed.' : `${count} rules removed.`, count === 1 ? '1 Regel entfernt.' : `${count} Regeln entfernt.`), cardPills(summary));
+    });
+    remove.classList.add('destructive');
+    return { message: t(`Every rule from ${pack.publisher} in this pack leaves your bleib.`, `Alle Regeln von ${pack.publisher} aus diesem Paket verlassen dein bleib.`),
+      body: [output], cancel: button(view.copy.cancel, () => dialog.close()), actions: [remove] };
+  });
 }
 
 // `from` is the connected app that staged the file; its rules start unticked and only reach that app.
@@ -125,7 +183,7 @@ function ruleReview(view: OwnerView, plan: WorkingImportReview, host: HTMLElemen
     const label = rule.flag === 'secret' ? t('Secret left out', 'Geheimnis ausgelassen') : rule.text;
     const qualifier = rule.flag === 'reference' ? t('Check this path or address', 'Pfad oder Adresse prüfen')
       : rule.flag === 'project' ? t('Choose a project for this command', 'Wähle ein Projekt für diesen Befehl') : '';
-    const details = [rule.meta.project?.value, rule.meta.pack?.name, qualifier].filter(Boolean).join(' · ');
+    const details = [rule.meta.project?.value, qualifier].filter(Boolean).join(' · ');
     check.addEventListener('change', () => {
       if (check.checked) selected.add(index);
       else selected.delete(index);
@@ -142,7 +200,9 @@ function ruleReview(view: OwnerView, plan: WorkingImportReview, host: HTMLElemen
   keep.disabled = !selected.size;
   const intro = plan.from ? [element('p', t(`Tick the rules you want ${plan.from} to follow. Only ${plan.from} gets them.`,
     `Wähle die Regeln, denen ${plan.from} folgen soll. Nur ${plan.from} bekommt sie.`), 'secondary')] : [];
-  host.replaceChildren(...intro, rowList(workingRuleTitle(view), list), output);
+  const pack = plan.rows.find(row => row.meta.pack)?.meta.pack;
+  const provenance = pack ? [packGroup(view, pack, plan.rows.filter(row => row.flag !== 'secret').length)] : [];
+  host.replaceChildren(...intro, ...provenance, rowList(workingRuleTitle(view), list), output);
   const cancel = button(view.copy.cancel, () => shell.close());
   cancel.classList.add('plain');
   footer.replaceChildren(cancel, keep);
@@ -161,7 +221,8 @@ export function importWorkingRulesView(view: OwnerView, supplied?: File | Workin
       review(supplied);
     } else {
       const output = alert();
-      const file = filePicker(t('Choose Rules File…', 'Regeldatei auswählen …'), '.md,.mdc,.cursorrules,.json,.zip', undefined,
+      // A new choice clears the last file's error (journey C P1-16).
+      const file = filePicker(t('Choose Rules File…', 'Regeldatei auswählen …'), '.md,.mdc,.cursorrules,.json,.zip', () => { output.textContent = ''; },
         t('You can also drop a rules file, SKILL.md or skill zip here.', 'Du kannst auch eine Regeldatei, SKILL.md oder Skill-ZIP hierher ziehen.'));
       const project = projectFields(view);
       const inspect = button(t('Review Rules', 'Regeln prüfen'), async () => {

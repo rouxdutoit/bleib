@@ -491,6 +491,55 @@ async function c14({ owner, context }) {
   results.push('C P1-14 Allow closes the alert, returns to the chat and adds the private detail there, with no Check Again');
 }
 
+// C P1-16: a rule pack names who made it and says plainly when nobody signed it, in the one sheet that lists its rules
+// and asks; once added, Remove Pack… takes out every rule it brought, and the tell's × brings them back.
+async function c16({ owner, base }) {
+  const pack = { format: 'bleib-rules', version: 1, name: 'Team style', publisher: 'Verlag Nord', revision: 1,
+    rules: [{ text: 'Design: Follow the team style.' }, { text: 'Copy: Use simple words.' }] };
+  await owner.goto(base + '/owner.html#review');
+  await byName(owner, 'Import').click();
+  await owner.getByRole('menuitem', { name: 'Import working rules…' }).click();
+  const importer = owner.getByRole('dialog', { name: /^Import working rules$/iu });
+  await importer.locator('input[type=file]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+  await byName(importer, 'Review Rules').click();
+  const error = importer.getByText('Choose a supported rules file up to 24 KiB, or a skill zip.', { exact: true });
+  await error.waitFor();
+  await importer.locator('input[type=file]').setInputFiles({ name: 'bleib-rules.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(pack)) });
+  assert.equal(await error.count(), 0, 'C P1-16: the last file’s error stays after a new choice');
+  await byName(importer, 'Review Rules').click();
+  const provenance = importer.locator('[data-rule-pack="unsigned"]');
+  await provenance.waitFor().catch(async () => { throw new Error('C P1-16: the sheet never says who made the pack or that it is unsigned: ' + await importer.innerText()); });
+  assert.match(await provenance.innerText(), /Team style\s+Unsigned · Verlag Nord · Version 1/u);
+  await provenance.getByText('bleib can’t confirm who made this pack. Add it only if you trust Verlag Nord. You can remove it any time.', { exact: true }).waitFor();
+  assert.equal(await provenance.locator('[data-symbol="warning"]').count(), 1, 'C P1-16: an unsigned pack has no caution glyph');
+  for (const rule of pack.rules) await importer.getByText(rule.text, { exact: true }).waitFor();
+  await shot(owner, 'c16-review');
+  await importer.getByRole('button', { name: /^Save to bleib$/iu }).click();
+  await byName(importer, 'Done').click();
+  await importer.waitFor({ state: 'detached' });
+  // The pack's rule shows its source and Remove Pack…; one alert removes both rules.
+  await owner.goto(base + '/owner.html#your/working-rules');
+  await rows(owner).filter({ hasText: 'Copy: Use simple words.' }).click();
+  const detail = owner.locator('.memory-detail-content');
+  await detail.getByText('Unsigned · Verlag Nord · Version 1', { exact: true }).waitFor();
+  await shot(owner, 'c16-detail');
+  await detail.getByRole('button', { name: 'Remove Pack…', exact: true }).click();
+  await shot(owner, 'c16-alert');
+  const alert = owner.getByRole('alertdialog');
+  await alert.getByText('Every rule from Verlag Nord in this pack leaves your bleib.', { exact: true }).waitFor();
+  await byName(alert, 'Remove Pack').click();
+  await alert.waitFor({ state: 'detached' });
+  await owner.locator('.status-banner').getByText('2 rules removed.', { exact: true }).waitFor();
+  await waitFor(async () => await rows(owner).filter({ hasText: /Design: Follow the team style\.|Copy: Use simple words\./u }).count() === 0,
+    'C P1-16: the pack’s rules are still in the library');
+  await owner.locator('.status-banner .pill-remove').click();
+  await owner.locator('.status-banner').getByText('Restored', { exact: true }).waitFor();
+  await owner.goto(base + '/owner.html#your/working-rules');
+  await waitFor(async () => await rows(owner).filter({ hasText: /Design: Follow the team style\.|Copy: Use simple words\./u }).count() === 2,
+    'C P1-16: Undo did not bring the pack’s rules back');
+  results.push('C P1-16 an unsigned pack is named and flagged before it is added; Remove Pack… takes all its rules out, and Undo brings them back');
+}
+
 // A P0-4: Use from bleib at an empty composer lists what fits, in place, and one choice adds it; no retype tab.
 async function a4({ context, call }) {
   const first = await chat(context, 'chatgpt');
@@ -540,6 +589,7 @@ const checks = {
   p16: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: p16 },
   p19: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food']] }), run: p19 },
   c14: { setup: () => ({ memories: [['I am vegetarian.', 'preferences', 'food', true]] }), run: c14 },
+  c16: { setup: () => ({}), run: c16 },
   p14: { setup: () => ({ memories: [['I like dark chocolate.', 'preferences', 'food'], ['I like dark chocolate.', 'preferences', 'food', true]] }), run: p14 },
   b2: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: b2 },
 };

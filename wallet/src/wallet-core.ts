@@ -2145,6 +2145,27 @@ export class WalletCore {
     }, authorize);
   }
 
+  // A rule pack comes and goes as one thing, as an installed extension does: removing it removes every rule it brought,
+  // in every revision, each with the same ten-minute undo as Delete.
+  removeWorkingPack(id: string, version: number, authorize?: OwnerGuard) {
+    return this.owner(async (store, now) => {
+      const entry = store.entries.get(id);
+      const pack = entry?.workingRule?.pack;
+      if (!entry || !pack || entry.supersededBy || entry.version !== version) throw new UserError('This rule changed. Open it again before removing its pack.');
+      const same = (other?: typeof pack) => other?.publisher === pack.publisher && other.name === pack.name && other.signer === pack.signer;
+      const members = [...store.entries.values()].filter(item => item.kind === workingRulesKind && same(item.workingRule?.pack));
+      const expires = now + tenMinutes;
+      await store.commit({ deletions: members.map(item => ({ id: item.id, expires })) });
+      const tokens = members.map(item => {
+        const token = secret();
+        this.#deletionUndo.set(token, { entry: item, expires });
+        return token;
+      });
+      this.scheduleDeletion();
+      return { tokens, count: members.filter(item => !item.supersededBy).length };
+    }, authorize);
+  }
+
   undoDeletion(token: string, authorize?: OwnerGuard) {
     return this.owner(async (store, now) => {
       const record = this.#deletionUndo.get(token);
