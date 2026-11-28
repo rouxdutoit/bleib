@@ -390,7 +390,7 @@ async function provider(page, locale, site, first) {
   await capture(page, locale, 'ap-review-' + site);
   const brand = brands[places.indexOf(site)];
   // One step saves and goes on to switching that AI's Memory off; the sheet shows "Welcome home" for a moment first.
-  const save = byName(page, t(`Save and Switch Off Memory in ${brand}`, `Speichern und Memory in ${brand} ausschalten`));
+  const save = byName(page, t(`Save and Switch Off Memory in ${brand}`, 'Speichern und Memory ausschalten'));
   if (await save.count()) await save.click();
   const switchOff = t(`Switch Off Memory in ${brand}`, `Memory in ${brand} ausschalten`);
   const next = byName(page, switchOff);

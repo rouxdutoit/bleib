@@ -97,8 +97,7 @@ async function allowChatGPT(context, owner, id) {
   const cdp = await context.newCDPSession(owner);
   try {
     const grant = await cdp.send('Runtime.evaluate', {
-      // Start asks for the AIs and paste access in one prompt; grant both up front in this disposable profile.
-      expression: 'chrome.permissions.request({ origins: ["https://chatgpt.com/*"], permissions: ["clipboardRead"] })',
+      expression: 'chrome.permissions.request({ origins: ["https://chatgpt.com/*"] })',
       awaitPromise: true, userGesture: true,
     });
     assert.equal(grant.result.value, true, JSON.stringify(grant));
@@ -132,10 +131,20 @@ async function library(owner, t, capture) {
 async function reviewImport(context, owner, lang, t, capture) {
   await owner.goto(new URL('#bring', owner.url()).href);
   await owner.getByRole('checkbox', { name: 'ChatGPT', exact: true }).check();
+  for (const other of ['Claude', 'Gemini']) await owner.getByRole('checkbox', { name: other, exact: true }).uncheck();
+  // Start asks for the AIs and paste access in one prompt, which a headless profile can't answer; the site access is
+  // already granted, and these scenes paste by hand.
+  await owner.evaluate(() => {
+    const request = chrome.permissions.request.bind(chrome.permissions);
+    chrome.permissions.request = permissions => request({ origins: permissions.origins });
+  });
   const [chat] = await Promise.all([
     context.waitForEvent('page'),
     byName(owner, t('Start', 'Starten')).click(),
-  ]);
+  ]).catch(async error => {
+    await owner.screenshot({ path: join(output, 'start-failed.png') });
+    throw new Error('Start opened no chat: ' + (await owner.locator('dialog[open], .setup-panel').first().innerText().catch(() => '')), { cause: error });
+  });
   try {
     await chat.waitForURL(provider + '/');
     await chat.setViewportSize(viewport);
@@ -226,7 +235,9 @@ async function openChat(context, scene, t) {
   await page.goto(`${provider}/?scene=${scene}`);
   await page.bringToFront();
   const controls = await closedShadow(page, context);
-  await controls.wait('aside > button', t('Use from bleib', 'Aus bleib einfügen'));
+  // Use from bleib rests at the composer while it is focused and empty, as AutoFill's key does.
+  await page.locator('#prompt-textarea').focus();
+  await controls.wait('aside .composer-use', t('Use from bleib', 'Aus bleib einfügen'));
   return { page, controls, editor: page.locator('#prompt-textarea') };
 }
 
@@ -245,11 +256,11 @@ async function addMoment(context, owner, t, capture) {
   try {
     const draft = t('Plan a weekend in Lisbon', 'Plane ein Wochenende in Lissabon');
     await editor.pressSequentially(draft);
-    await controls.wait('.chat-add h2', t('Add to your message?', 'Zum Entwurf hinzufügen?'));
+    await controls.wait('.chat-add h2', t('Add to your message?', 'Zu deiner Nachricht hinzufügen?'));
     assert.equal(await editor.innerText(), draft);
     const ask = await expectComposerAsk(page, controls);
     assert.ok(ask.bottom - ask.top <= 44);
-    assert.equal((await controls.locate(`${asks} .receipt-popover, .composer-control, ${asks} .menu-trigger`)).length, 0);
+    assert.equal((await controls.locate(`${asks} .receipt-popover, .composer-control`)).length, 0);
     await capture(page, 2, 'ChatGPT');
   } finally {
     await page.close();
@@ -277,7 +288,7 @@ async function typeLocalized(context, page, editor, text) {
 async function savedMoment(context, t, capture) {
   const { page, controls, editor } = await openChat(context, 'saved', t);
   try {
-    const title = t('Saved to bleib', 'In bleib gespeichert');
+    const title = t('Saved. It’s yours now.', 'Gespeichert. Jetzt gehört es dir.');
     const statements = [
       t('I prefer cold tea', 'Ich mag eiskalten Tee'),
       t('I like green tea', 'Ich mag grünen Tee'),
@@ -294,9 +305,6 @@ async function savedMoment(context, t, capture) {
     const tell = await controls.wait(tells);
     assert.ok(Math.abs(viewport.width - tell.right - tell.left) < 1 && tell.top <= 12.5, JSON.stringify(tell));
     assert.ok(tell.bottom < (await page.locator('.user-message').boundingBox()).y);
-    const use = await controls.wait('aside:not(.chat-tells) > button');
-    const composer = await page.locator('.composer-dock form').boundingBox();
-    assert.ok(composer.y + composer.height < use.top);
     await controls.hover(tells);
     assert.equal((await controls.locate(pills)).length, 3);
     await capture(page, 3, 'ChatGPT');

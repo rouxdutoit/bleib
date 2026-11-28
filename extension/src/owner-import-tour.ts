@@ -226,7 +226,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       await showGuidedReview(view, choices, providers[site].name, facts.map(item => item.content), {
         groups: facts.map(item => item.group), primary: changePrimary,
         // One step saves and goes on to switching that AI's Memory off (journey A target: Save and Switch Off merged).
-        saveLabel: t(`Save and Switch Off Memory in ${name}`, `Speichern und Memory in ${name} ausschalten`),
+        saveLabel: t(`Save and Switch Off Memory in ${name}`, 'Speichern und Memory ausschalten'),
         skipped() {
           unsavedReview = false;
           // The loop was done, so this AI is finished with nothing new, not skipped, and still offers Switch Off Memory.
