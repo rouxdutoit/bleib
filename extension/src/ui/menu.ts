@@ -28,7 +28,8 @@ function menuItem(entry: Entry, dismiss: () => void, sub: (items: Entry[]) => vo
   });
   control.classList.add('menu-item');
   control.tabIndex = -1;
-  control.disabled = entry.disabled ?? false;
+  // Dimmed items stay reachable and are read as dimmed (P2-12); button() ignores activating them.
+  if (entry.disabled) control.setAttribute('aria-disabled', 'true');
   control.classList.toggle('destructive', entry.destructive ?? false);
   if (entry.name) control.dataset.name = '';
   control.setAttribute('role', entry.checked === undefined ? 'menuitem' : 'menuitemradio');
@@ -48,7 +49,7 @@ function menuItem(entry: Entry, dismiss: () => void, sub: (items: Entry[]) => vo
     arrow.setAttribute('aria-hidden', 'true');
     control.append(arrow);
     control.addEventListener('keydown', event => {
-      if (event.key !== 'ArrowRight' || control.disabled) return;
+      if (event.key !== 'ArrowRight' || entry.disabled) return;
       event.preventDefault();
       sub(entry.submenu!);
     });
@@ -116,7 +117,10 @@ export function menuButton(label: string, entries: Entry[], accessibleName = lab
     if (pointer) {
       panel.tabIndex = -1;
       panel.focus({ preventScroll: true });
-    } else (last ? enabled.at(-1) : enabled[0])?.focus({ preventScroll: true });
+    } else {
+      const available = enabled.filter(item => item.getAttribute('aria-disabled') !== 'true');
+      (last ? available.at(-1) : available[0])?.focus({ preventScroll: true });
+    }
   }
 
   panel.addEventListener('pointermove', event => {

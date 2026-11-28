@@ -727,7 +727,7 @@ async function draftGuard(ai, editor, prefix) {
   // Replace and × stay in the row; Not a secret and Send anyway wait in the 24 px … menu, led by a warning symbol (P2-18).
   const more = byName(ai, t('More options', 'Weitere Optionen'));
   const menuItem = name => ai.getByRole('menuitem', { name, exact: true });
-  const keep = { async click() { await more.click(); await menuItem(t('Send Anyway', 'Trotzdem senden')).click(); } };
+  const keep = { async click() { await more.click(); await menuItem(t('Keep as Written', 'So lassen')).click(); } };
   assert.equal(await notice.locator(':scope > .chat-ask-symbol[data-symbol="warning"]').count(), 1);
   assert.equal(await notice.locator(':scope > .brand-mark').count(), 0);
   assert.equal((await more.boundingBox()).width, 24);

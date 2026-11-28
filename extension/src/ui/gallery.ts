@@ -332,7 +332,7 @@ function displayStates() {
   const guard = chatAsk(text('Possible API key', 'Möglicher API-Schlüssel'), text('Not Now', 'Nicht jetzt'),
     () => { guard.row.hidden = true; }, true, materialSymbol('warning'));
   guard.addAction(menuButton('', [{ label: text('Not a Secret', 'Nicht geheim'), run() {} },
-    { label: text('Send Anyway', 'Trotzdem senden'), run() {} }], text('More options', 'Weitere Optionen'), 'more').root);
+    { label: text('Keep as Written', 'So lassen'), run() {} }], text('More options', 'Weitere Optionen'), 'more').root);
   guard.addAction(askButton(text('Replace', 'Ersetzen'), () => {}, true));
   const settingsRows = rowList(text('Settings', 'Einstellungen'), rows);
   const empty = emptyState(text('No matching memories.', 'Keine passenden Erinnerungen.'));

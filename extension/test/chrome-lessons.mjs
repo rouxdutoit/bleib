@@ -221,6 +221,94 @@ async function keys({ send, worker }, context) {
   results.push(`L4 keys: Tab adds, Alt+Shift+U cycles ${details > 1 ? details + 1 : 1} choices, Escape dismisses, Tab stays the provider's otherwise`);
 }
 
+// The ask is a WAI-ARIA toolbar every control of which the keyboard and a screen reader reach (APPLY 3): the composer
+// describes the key path, a mounted status speaks the ask, Alt+Shift+↓ moves in, arrows move, Tab goes back, and the
+// … menu's Not on This Site and Don't Suggest {Kind} stick and undo from their tell.
+async function askAccess({ send }, context) {
+  const chat = await chatPage(context, 'claude');
+  await bleibReady(chat);
+  const editor = chat.getByRole('textbox', { name: 'Message' });
+  const focused = selector => chat.locator(selector).first().evaluate(node => node.getRootNode().activeElement === node);
+  const inEditor = () => editor.evaluate(node => node.contains(document.activeElement));
+  await editor.pressSequentially(query);
+  await waitFor(() => askShowing(chat), 'ask for the draft');
+  const described = await editor.evaluate(node => (node.getAttribute('aria-describedby') ?? '').split(' ')
+    .map(id => document.getElementById(id)?.textContent ?? '').join(' '));
+  assert.equal(described, 'bleib suggestion available. Tab adds it. Alt+Shift+Down Arrow for options.');
+  const spoken = await waitFor(async () => {
+    const text = await chat.locator('aside ~ p[role=status], p.visually-hidden[role=status]').first().textContent();
+    return text?.startsWith('Add to your message?') && text;
+  }, 'the ask is spoken');
+  assert.ok(spoken.endsWith('Alt+Shift+Down Arrow for options.'), spoken);
+  const ask = chat.locator('aside .chat-add');
+  assert.equal(await ask.getAttribute('role'), 'toolbar');
+  assert.deepEqual(await ask.locator('button[tabindex="0"]').evaluateAll(nodes => nodes.map(node => node.textContent)), ['Add']);
+  const exact = await ask.locator('.pill-remove').first().getAttribute('aria-description');
+  assert.match(exact ?? '', /^Adds: /u);
+  // Into the ask, across it, into its menu and back.
+  await editor.press('Alt+Shift+ArrowDown');
+  await waitFor(() => focused('aside .chat-add .share-confirm'), 'Alt+Shift+Down focuses Add');
+  await chat.keyboard.press('ArrowLeft');
+  await waitFor(() => focused('aside .chat-add .share-more .menu-trigger'), 'ArrowLeft reaches the menu');
+  assert.equal(await chat.locator('aside .chat-add .share-more .menu-trigger').getAttribute('aria-label'), 'More Options');
+  await chat.keyboard.press('Enter');
+  const items = await waitFor(async () => {
+    const names = await chat.locator('aside .chat-add [role=menuitem]').allTextContents();
+    return names.length > 1 && names;
+  }, 'the ask menu opens');
+  assert.equal(items[0], 'Not on This Site');
+  assert.ok(items.slice(1).every(name => /^Don’t Suggest \p{Lu}/u.test(name)), items.join());
+  await chat.keyboard.press('Escape');
+  await waitFor(() => focused('aside .chat-add .share-more .menu-trigger'), 'Escape returns to the menu button');
+  await chat.keyboard.press('Home');
+  await waitFor(() => focused('aside .chat-add .pill-remove'), 'Home reaches the first pill');
+  await chat.keyboard.press('Tab');
+  await waitFor(inEditor, 'Tab goes back to the draft');
+  // Not on This Site from the keyboard: the ask goes, a tell says so, and the tell's × undoes it.
+  await editor.press('Alt+Shift+ArrowDown');
+  await chat.keyboard.press('ArrowLeft');
+  await chat.keyboard.press('Enter');
+  await waitFor(() => focused('aside .chat-add [role=menuitem]'), 'the first item has focus');
+  await chat.keyboard.press('Enter');
+  const tell = chat.locator('aside.chat-tells .bleib-card');
+  await tell.getByText('bleib won’t suggest here anymore.').waitFor();
+  assert.equal(await chat.locator('aside .chat-add').count(), 0);
+  await waitFor(async () => (await send({ action: 'ask-preferences' })).value.exclusions.some(item => item.id === 'claude.ai'), 'stored');
+  await waitFor(async () => await status(chat) === 'paused-on-site', 'paused on this site');
+  await waitFor(inEditor, 'the caret is back in the draft');
+  await editor.press('Alt+Shift+ArrowDown');
+  await waitFor(() => focused('aside.chat-tells .pill-remove'), 'Alt+Shift+Down reaches the tell');
+  await chat.keyboard.press('Enter');
+  await tell.getByText('Undone.').waitFor();
+  await waitFor(async () => !(await send({ action: 'ask-preferences' })).value.exclusions.length, 'undone');
+  await waitFor(inEditor, 'undo returns to the draft');
+  await chat.keyboard.press('Escape');
+  // Paused on this site, the composer's key is grey and says so; Resume brings bleib back.
+  await send({ action: 'ask-preference-change', change: { type: 'not-on-site', site: 'claude' } });
+  await chat.reload();
+  await bleibReady(chat);
+  await editor.click();
+  const mark = chat.locator('aside .composer-status');
+  await mark.waitFor();
+  assert.equal(await mark.getAttribute('aria-label'), 'bleib is paused on this site');
+  await mark.click();
+  await chat.locator('aside [role=menuitem]', { hasText: 'Resume on This Site' }).click();
+  await waitFor(async () => await status(chat) === 'active', 'resumed');
+  // A keyboard Add returns the caret to the draft and speaks what was added.
+  await chat.reload();
+  await bleibReady(chat);
+  await editor.pressSequentially(query);
+  await waitFor(() => askShowing(chat), 'ask again');
+  await editor.press('Alt+Shift+ArrowDown');
+  await chat.keyboard.press('Enter');
+  await waitFor(async () => (await draft(chat)).startsWith('About me: '), 'Enter on Add added');
+  await waitFor(inEditor, 'the caret is back in the draft after Add');
+  await waitFor(async () => /^Added .+ Alt\+Shift\+Down Arrow to undo\.$/u.test(await chat.locator('p.visually-hidden[role=status]').first().textContent() ?? ''),
+    'the added tell is spoken with its undo key');
+  await chat.close();
+  results.push('Ask access: described on the composer, spoken once, a toolbar reached by Alt+Shift+Down, menu and tell by keyboard, paused key resumes');
+}
+
 async function exclusions({ send }, context) {
   const chat = await chatPage(context, 'claude');
   await bleibReady(chat);
@@ -640,12 +728,15 @@ try {
   for (const browser of [on, off]) await browser.context.route(/^https?:\/\//u, route =>
     new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   const bleib = await setUp(on);
-  if (process.argv.includes('--only-lock')) await lockViews(bleib, on);
+  const only = ['--only-access', '--only-lock', '--only-latency'].find(flag => process.argv.includes(flag));
+  if (only === '--only-access') await askAccess(bleib, on.context);
+  else if (only === '--only-lock') await lockViews(bleib, on);
   else if (!process.argv.includes('--only-latency')) {
     await readableExport(bleib);
     await statuses(bleib, on.context);
     await popupStatus(bleib, on);
     await keys(bleib, on.context);
+    await askAccess(bleib, on.context);
     await exclusions(bleib, on.context);
     await setupAndNews(bleib);
     await suggestionsView(bleib);
@@ -654,8 +745,8 @@ try {
     await readableExportView(bleib);
     await skillsViews(bleib);
   }
-  if (!process.argv.includes('--no-latency') && !process.argv.includes('--only-lock')) await latency(on.context, off.context);
-  if (!process.argv.includes('--only-latency') && !process.argv.includes('--only-lock')) {
+  if (!process.argv.includes('--no-latency') && (!only || only === '--only-latency')) await latency(on.context, off.context);
+  if (!only) {
     await refusedExport(bleib);
     await lockViews(bleib, on);
   }

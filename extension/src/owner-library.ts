@@ -31,7 +31,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   const t = (en: string, de: string) => words(language, en, de);
   const split = splitView(t('Memory list', 'Erinnerungsliste'), t('Memory details', 'Details zur Erinnerung'));
   const header = element('div', '', 'memory-list-header');
-  const search = searchField(t('Search memories', 'Erinnerungen suchen'), 120, t('Clear Search', 'Suche leeren'));
+  const search = searchField(t('Search memories', 'Erinnerungen suchen'), 120, t('Clear Search', 'Suche leeren'), t('Search', 'Suchen'));
   // Without a sidebar (below 45em) the categories are one pop-up button at the head of the list.
   const picker = element('div', '', 'category-popup');
   let category: Category = options.categories.selected;

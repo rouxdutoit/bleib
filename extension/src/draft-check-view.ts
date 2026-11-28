@@ -180,7 +180,7 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
       shortAskLabel(ask.heading, t(englishLabel, germanLabel) + '?');
       const more = menuButton('', [
         { label: t('Not a Secret', 'Nicht geheim'), run: ignore },
-        { label: t('Send Anyway', 'Trotzdem senden'), run: leave },
+        { label: t('Keep as Written', 'So lassen'), run: leave },
       ], t('More options', 'Weitere Optionen'), 'more');
       ask.addAction(more.root);
       ask.addAction(replace);

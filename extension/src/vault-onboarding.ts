@@ -74,17 +74,19 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
     return panel;
   }
   const output = alert();
-  const back = button(copy.back, () => open());
+  // A step the person chose takes focus to its first field, or to its title, as Setup Assistant does (P1-7).
+  const back = button(copy.back, () => { open(); panel.querySelector<HTMLElement>('h1')?.focus(); });
   back.classList.add('plain');
   const restore = () => {
     const form = restoreForm(view, back);
     setupStep(panel, copy.restore, [element('p', copy.restoreHelp), ...form.body], form.footer, form.form);
+    panel.querySelector<HTMLElement>('.file-picker button')?.focus();
   };
   const alternatives = menuButton(copy.otherOptions, [
-    ...(passkeyOffered ? [{ label: copy.usePassphrase, run: () => choosePhrase() }] : []),
+    ...(passkeyOffered ? [{ label: copy.usePassphrase, run: () => choosePhrase(false, true) }] : []),
     { label: copy.restore, run: restore },
   ]);
-  function choosePhrase(failed = false) {
+  function choosePhrase(failed = false, chosen = false) {
     const { form, submit, passphrase } = phraseForm(copy.create, async value => {
       await requestVaultPersistence();
       const reply = await ownerMessage({ action: 'vault-create', passphrase: value });
@@ -93,8 +95,13 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
       await view.reload();
     });
     output.textContent = failed ? copy.passkeySetupFailed : '';
-    setupStep(panel, copy.proofTitle, [element('p', copy.firstProof), output, field(view.copy.passphrase, passphrase)],
+    // The step's line names the rule, so the field points at it (P2-19).
+    const rule = element('p', copy.firstProof);
+    rule.id = 'passphrase-rule';
+    passphrase.setAttribute('aria-describedby', rule.id);
+    setupStep(panel, copy.proofTitle, [rule, output, field(view.copy.passphrase, passphrase)],
       setupActions(submit, passkeyOffered ? back : alternatives.root), form);
+    if (chosen || failed) passphrase.focus();
   }
   const passkey = doneAction(view, copy.continuePasskey, copy.passkeyReady, async () => {
     alternatives.trigger.disabled = true;

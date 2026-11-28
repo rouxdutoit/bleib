@@ -29,7 +29,12 @@ function phraseUnlock(view: OwnerView, other?: HTMLElement) {
       proof.value = '';
       const result = await pending;
       if (view.report(result, output)) await view.reload();
-      else if (proof.isConnected) proof.focus();
+      else if (proof.isConnected) {
+        // The field says it holds the mistake while the error shows, and stops once the person types again (P2-19).
+        proof.setAttribute('aria-invalid', 'true');
+        proof.addEventListener('input', () => proof.removeAttribute('aria-invalid'), { once: true });
+        proof.focus();
+      }
     } finally { submit.disabled = false; }
   });
   return form;

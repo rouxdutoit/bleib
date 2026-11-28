@@ -15,7 +15,8 @@ import { copy, language, statusPlace, statusText } from './copy';
 import { actions, button, buttonLabel, element, iconButton } from './ui/elements';
 import { materialSymbol } from './ui/icons';
 import { commandKey, lockTooltip } from './lock-keys';
-import { send } from './messages';
+import { reportUrl, send } from './messages';
+import { announcer } from './ui/announcer';
 import { memoryGuide } from './memory-guide';
 import { providers, sites, type Site } from './providers';
 import { progress, readChecklist } from './import-checklist';
@@ -59,10 +60,12 @@ const setupTitle = language === 'de' ? 'bleib einrichten' : 'Set up bleib';
 
 function memorySearch(output: HTMLElement) {
   const de = language === 'de';
-  const search = searchField(de ? 'Erinnerungen suchen' : 'Search memories', 120, de ? 'Suche leeren' : 'Clear Search');
+  const search = searchField(de ? 'Erinnerungen suchen' : 'Search memories', 120, de ? 'Suche leeren' : 'Clear Search', de ? 'Suchen' : 'Search');
   const results = element('div', '', 'module-list popup-search-results');
   const root = element('div', '', 'stack');
-  root.append(search.root, results);
+  // The count is spoken from a status mounted with the field (P2-18).
+  const live = announcer();
+  root.append(search.root, results, live.node);
   let revision = 0;
   let timer: ReturnType<typeof setTimeout>;
   let loading: ReturnType<typeof setTimeout>;
@@ -86,13 +89,16 @@ function memorySearch(output: HTMLElement) {
     clearTimeout(loading);
     if (result.state !== 'owner_ok') { results.replaceChildren(); return; }
     matches = result.value as typeof matches;
+    const count = matches.length;
+    live.say(!count ? (de ? 'Keine passenden Erinnerungen.' : 'No matching memories.')
+      : de ? `${count} ${count === 1 ? 'Erinnerung' : 'Erinnerungen'}` : `${count} ${count === 1 ? 'memory' : 'memories'}`);
     results.replaceChildren(...matches.map(memory => {
       const control = button(memory.title, () => copyMemory(memory));
       control.replaceChildren(buttonLabel(memory.title), element('span', de ? 'Kopieren' : 'Copy', 'secondary'));
       control.setAttribute('aria-label', (de ? 'Kopieren: ' : 'Copy: ') + memory.title);
       return control;
     }));
-    if (!matches.length) results.append(status(de ? 'Keine passenden Erinnerungen.' : 'No matching memories.'));
+    if (!matches.length) results.append(element('p', de ? 'Keine passenden Erinnerungen.' : 'No matching memories.', 'status'));
   }
   search.control.addEventListener('input', () => {
     const version = ++revision;
@@ -194,6 +200,8 @@ async function popup(initialized: boolean, unlocked: boolean) {
     requests.replaceChildren(...(request ? [request] : []));
   };
   void refreshAppRequest();
+  void tabStatusRow(main, output);
+  void whatsNewTell(main);
   search.focusForSearch();
   performance.mark('bleib-popup-interactive');
   const waiting = (await send({ action: 'tour-exports' })).value as Partial<Record<Site, { arrived?: boolean }>> | undefined;
@@ -221,6 +229,55 @@ async function popup(initialized: boolean, unlocked: boolean) {
   const result = await send({ action: 'review-status' });
   if (module.isConnected) summary.textContent = result.count ? copy.weekly(result.count) :
     result.week ? copy.week(result.week.agents, result.week.facts, result.week.privacy) : '';
+}
+
+// L3: the active AI tab's status, first under the title like a Control Center module's status line, ending in the
+// button that changes it. A tab that isn't an AI shows nothing.
+async function tabStatusRow(main: HTMLElement, output: HTMLElement) {
+  const found = await send({ action: 'popup-tab-status' });
+  const site = found.state === 'ready' ? found.site as Site | undefined : undefined;
+  if (!site || !main.isConnected) return;
+  const de = language === 'de';
+  const name = providers[site].name;
+  const close = (result: { state: string }) => { if (result.state === 'opened') window.close(); else report(output, result.state); };
+  const allow = button(de ? 'Erlauben …' : 'Allow…', async () => close(await send({ action: 'access' })));
+  // Resume first lifts "Not on This Site"; a pause set in Settings opens Settings, where it was set.
+  const resume = button(de ? 'Fortsetzen' : 'Resume', async () => {
+    await send({ action: 'ask-preference-change', change: { type: 'restore-site', host: new URL(providers[site].origin).host } });
+    const after = await send({ action: 'popup-tab-status' });
+    if (after.value === 'paused-on-site') close(await send({ action: 'access' }));
+    else void tabStatusRow(main, output).then(() => row.remove());
+  });
+  const reportLink = element('a', de ? 'Melden …' : 'Report…', 'button');
+  reportLink.href = reportUrl;
+  reportLink.target = '_blank';
+  reportLink.rel = 'noopener';
+  const states: Record<string, [string, HTMLElement?]> = {
+    active: [de ? `Aktiv in ${name}` : `Active on ${name}`],
+    'paused-on-site': [de ? `In ${name} pausiert` : `Paused on ${name}`, resume],
+    'needs-access': [de ? `bleib braucht Zugriff auf ${name}` : `bleib needs access to ${name}`, allow],
+    'page-changed': [de ? `${name} hat seine Seite geändert` : `${name} changed its page`, reportLink],
+  };
+  const state = states[String(found.value)];
+  if (!state) return;
+  const [text, control] = state;
+  control?.classList.add('plain');
+  const row = rowContent(element('div', '', 'popup-tab-status'), markIcon(), textPair(text), control);
+  row.dataset.tabStatus = String(found.value);
+  main.prepend(row);
+}
+
+// L10: a new default or automatic behaviour is told once, here or in the bleib window, whichever opens first.
+async function whatsNewTell(main: HTMLElement) {
+  const found = await send({ action: 'whats-new' });
+  const entry = found.state === 'ready' ? found.value as { id: string; text: Record<'en' | 'de', string>; settings?: string } : undefined;
+  if (!entry || !main.isConnected) return;
+  void send({ action: 'whats-new-dismiss', id: entry.id });
+  const place = entry.settings?.split('/')[1];
+  const settings = place ? [actions(button(language === 'de' ? 'Einstellungen' : 'Settings', async () => {
+    if ((await send({ action: 'open-place', place })).state === 'opened') window.close();
+  }))] : [];
+  main.prepend(notification(entry.text[language], ...settings));
 }
 
 // Use from bleib in this chat leads the rows while the active tab is a chat bleib may read, as Passwords' AutoFill entry.

@@ -147,9 +147,10 @@ export function radioGroup(label: string, name: string, choices: readonly (reado
   return group;
 }
 
-export function searchField(label: string, maximum = 120, clearLabel?: string) {
+// `placeholder` is the short word the field shows, as Passwords shows "Search" (P2-20); `label` names it in full.
+export function searchField(label: string, maximum = 120, clearLabel?: string, placeholder = label) {
   const control = input('', 'search', maximum);
-  control.placeholder = label;
+  control.placeholder = placeholder;
   control.setAttribute('aria-label', label);
   const root = element('div', '', 'search-field');
   root.append(ownerIcon('search'), control);

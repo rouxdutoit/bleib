@@ -534,11 +534,15 @@ button:disabled, button[aria-busy="true"]:not(.done) { opacity: var(--dimmed-opa
   stroke-linejoin: round;
 }
 
+/* A Safari popover sizes to its content: the window is as tall as the module, up to its cap, and only the module
+   scrolls, vertically. Nothing in it is wider than the popover, so it never shows a horizontal scroller. */
 html:has(> body.popup), body.popup { inline-size: var(--popup-width); background: var(--cell); }
-.popup main { padding: 0; max-block-size: var(--popup-max-height); overflow: auto; }
+html:has(> body.popup) { overflow: hidden; }
+.popup main { padding: 0; }
 .popup .card { overflow-wrap: normal; word-break: normal; }
+.popup .popup-module > *, .popup :is(.popup-main, .popup-subview) > * { min-inline-size: 0; max-inline-size: 100%; }
 .popup .popup-module {
-  max-block-size: var(--popup-max-height); overflow: auto;
+  max-block-size: var(--popup-max-height); overflow: hidden auto; overscroll-behavior: contain;
   padding: var(--space-4); gap: var(--space-3); background: var(--cell); border-radius: var(--radius-group);
 }
 .popup .popup-module > .actions { justify-content: end; }
@@ -566,6 +570,14 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 .popup-provider-options:empty, .popup-provider-options > .status:empty { display: none; }
 .popup :is(.popup-main, .popup-subview) { display: grid; gap: var(--space-3); min-inline-size: 0; }
 .popup .popup-header { display: flex; align-items: center; min-block-size: var(--target); }
+/* L3: the active AI's status as one quiet row, the mark leading and the change trailing. */
+.popup .popup-tab-status {
+  display: flex; align-items: center; gap: var(--row-gap); min-block-size: var(--control-height); padding: 0 var(--space-2);
+  border-radius: var(--radius-control); background: var(--fill); font: var(--type-body); letter-spacing: var(--track-body);
+}
+.popup .popup-tab-status > .cell-copy { flex: 1; min-inline-size: 0; }
+.popup .popup-tab-status strong { font-weight: var(--weight-regular); }
+.popup .popup-tab-status > :is(button, a) { flex: none; min-block-size: var(--chat-ask-button-height); }
 .popup .popup-header .pane-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
 /* The popup's commands are menu rows, as in Passwords' menu-bar window and a Safari extension popover: the control
    height, one symbol column on the content edge, regular labels, and the menu's full-width highlight inset by
@@ -767,6 +779,9 @@ html:has(> body.popup), body.popup { inline-size: var(--popup-width); background
 }
 .composer-use:hover { background: var(--tell-fill-hover); }
 .composer-use > .brand-mark { --symbol-size: var(--chat-ask-mark); color: inherit; }
+/* L3: paused on this site, the key keeps its place and turns grey, as a dimmed AutoFill key; it opens a menu. */
+.composer-use.composer-status { background: var(--btn2); color: var(--label-2); }
+@media (hover: hover) { .composer-use.composer-status:hover { background: var(--button-secondary-hover); } }
 .chat-ask-label {
   margin: 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis;
   font: var(--type-site-foot); letter-spacing: var(--track-site-foot); font-weight: var(--weight-semibold); white-space: nowrap;
@@ -953,6 +968,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   box-shadow: var(--switch-shadow);
   transition: transform var(--switch-time) var(--ease), scale var(--chat-sheet-motion) var(--spring);
 }
+/* With Increase Contrast the off track's edge takes the row's border colour, so the off state reads at 3:1 (P2-17). */
+@media (prefers-contrast: more) { .switch-track { box-shadow: inset 0 0 0 var(--rule) var(--owner-border); } }
 .switch-control input:checked + .switch-track { background: var(--switch-checked-fill); }
 .switch-control input:checked + .switch-track::after { transform: translateX(var(--switch-travel)); }
 .switch-control input:is(:active, [data-state=pressed]) + .switch-track::after { scale: var(--switch-pressed-scale); }
@@ -1086,7 +1103,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   box-shadow: inset 0 0 0 var(--focus-ring-width) var(--focus);
 }
 /* On a selected row the ring takes the selection ink, so it shows on bleib yellow in both themes. */
-.owner .owner-cell[aria-pressed="true"]:is(:focus-visible, [data-state=focus])::after { box-shadow: inset 0 0 0 var(--focus-ring-width) var(--selection-ink); }
+.owner .owner-cell:is([aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"]):is(:focus-visible, [data-state=focus])::after { box-shadow: inset 0 0 0 var(--focus-ring-width) var(--selection-ink); }
+/* Any other selected control keeps a ring that shows on its yellow: dark mode's focus colour is the selection's own (P1-2). */
+:is([aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"]):is(:focus-visible, [data-state=focus]) { outline-color: var(--selection-ink); }
 @media (forced-colors: active) {
   .owner :is(button, summary).owner-cell:is(:focus-visible, [data-state=focus])::after { border: var(--focus-ring-width) solid Highlight; box-shadow: none; }
 }
@@ -1616,19 +1635,25 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
   letter-spacing: var(--track-body);
   text-align: start;
 }
-.menu-items button:not(:disabled):focus-visible,
-.menu-items:not([data-pointer-open]) button:not(:disabled):hover {
+.menu-items button:not(:disabled, [aria-disabled=true]):focus-visible,
+.menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover {
   background: var(--selection-fill);
   color: var(--selection-ink);
   outline: none;
 }
-.menu-items:not([data-pointer-open]):has(button:hover:not(:disabled)) button:focus-visible:not(:hover) {
+/* The keyboard's item also carries the ring, so it reads at more than 3:1 on the menu's glass in light mode (P1-3). */
+.menu-items button:not(:disabled, [aria-disabled=true]):focus-visible { box-shadow: inset 0 0 0 var(--focus-ring-width) var(--selection-ink); }
+/* A dimmed item stays in the menu for the keyboard and VoiceOver (P2-12): it takes the ring, never the selection. */
+.menu-items button[aria-disabled=true] { opacity: var(--dimmed-opacity); cursor: default; }
+.menu-items button[aria-disabled=true]:focus-visible { outline: none; box-shadow: inset 0 0 0 var(--focus-ring-width) var(--focus); }
+.menu-items:not([data-pointer-open]):has(button:hover:not(:disabled, [aria-disabled=true])) button:focus-visible:not(:hover) {
   background: transparent;
   color: inherit;
+  box-shadow: none;
 }
 @media (forced-colors: active) {
-  .menu-items button:not(:disabled):focus-visible,
-  .menu-items:not([data-pointer-open]) button:not(:disabled):hover {
+  .menu-items button:not(:disabled, [aria-disabled=true]):focus-visible,
+  .menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover {
     background: Highlight;
     color: HighlightText;
     forced-color-adjust: none;
@@ -1882,8 +1907,8 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .menu-item .menu-label { grid-column: 2; }
 .menu-item :is(.menu-submenu, .menu-shortcut) { grid-column: 3; }
 .menu-shortcut { margin-inline-start: var(--space-4); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
-.menu-items button:not(:disabled):focus-visible .menu-shortcut,
-.menu-items:not([data-pointer-open]) button:not(:disabled):hover .menu-shortcut { color: inherit; }
+.menu-items button:not(:disabled, [aria-disabled=true]):focus-visible .menu-shortcut,
+.menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover .menu-shortcut { color: inherit; }
 .menu-item .menu-check { grid-column: 1; }
 .menu-submenu { margin-inline-start: var(--space-2); }
 .menu-items { max-block-size: var(--dialog-max-height); overflow: auto; }
@@ -1984,6 +2009,11 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   background: var(--selection-fill); color: var(--selection-ink); font-weight: var(--weight-semibold);
 }
 :is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current="page"] .owner-icon { color: currentColor; }
+/* While a list in the content has focus, the sidebar's selection turns the inactive grey, as a macOS source list does. */
+.owner-window:has(.split-view .owner-cell:focus) .owner-nav .nav-item[aria-current="page"] { background: var(--fill); color: var(--ink); }
+.owner-window:has(.split-view .owner-cell:focus) .owner-nav .nav-item[aria-current="page"] .owner-icon { color: var(--sidebar-glyph); }
+.owner-window:has(.split-view .owner-cell:focus) .owner-nav .nav-item[aria-current="page"] > .nav-count,
+.owner-window:has(.split-view .owner-cell:focus) .sidebar-section > .nav-item[aria-current="page"] + .sidebar-disclosure { color: var(--muted); }
 /* A sidebar row's name ellipsizes; a count trails in the secondary colour (Passwords' All, Passkeys, Codes). */
 .owner-nav .nav-item > .nav-label { flex: 1; min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .owner-nav .nav-item > .nav-count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }

@@ -127,7 +127,7 @@ async function receiptList(view: OwnerView, initialMemory?: string, summary?: HT
   const filters = element('div', '', 'receipt-filters');
   const queue = reviewQueue(t('Receipts', 'Belege'), t('Receipt details', 'Details zum Beleg'), t('Back to receipts', 'Zurück zu den Belegen'), copy.receiptEmpty);
   queue.root.classList.add('activity-inspector');
-  const search = searchField(t('Search memories', 'Erinnerungen suchen'), 120, t('Clear Search', 'Suche leeren'));
+  const search = searchField(t('Search memories', 'Erinnerungen suchen'), 120, t('Clear Search', 'Suche leeren'), t('Search', 'Suchen'));
   const more = button(copy.more, () => refresh(true));
   const switchers = element('div', '', 'activity-switchers');
   filters.append(scope, switchers);

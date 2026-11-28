@@ -161,7 +161,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const shown = [use, statusMark.root].find(item => item.isConnected);
     const resting = !controls.firstElementChild || controls.firstElementChild === shown && controls.childElementCount === 1;
     const wanted = page.state === 'chat' && resting && !tour.blocking() && emptyDraft(page.editor) &&
-      (editorFocused() || Boolean(shown?.contains(shadow.activeElement)));
+      (editorFocused() || Boolean(shown?.contains(shadow.activeElement) || shown?.querySelector(':popover-open')));
     if (wanted === Boolean(shown) && (!wanted || shown === key)) return;
     if (wanted) controls.replaceChildren(key);
     else shown?.remove();
