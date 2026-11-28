@@ -493,9 +493,11 @@ test('production manifests require the passkey host and keep AI sites optional',
     assert.equal(manifest.content_scripts, undefined);
     assert.equal(manifest.commands['add-details'].suggested_key.default, 'Alt+Shift+U');
     assert.equal(manifest.commands['add-details'].description, '__MSG_addDetails__');
+    const { addFromBleib } = await bundle('tip-catalog', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
     for (const locale of ['de', 'en']) {
       const messages = JSON.parse(await readFile(new URL(`../dist/${browser}/_locales/${locale}/messages.json`, import.meta.url)));
-      assert.ok(messages.addDetails.message);
+      // Loop 2 P2-11: one shortcut, one name; the browser's shortcut page says what the tip and Keyboard Shortcuts say.
+      assert.equal(messages.addDetails.message, addFromBleib(locale));
       const description = messages.extensionDescription.message;
       assert.doesNotMatch(description, /chrome/iu);
       assert.ok(description.length <= 132);

@@ -423,7 +423,7 @@ async function suggestionsView({ owner, id, send }) {
   // Loop 1 P2-13: the pane holds only suggestions; the learning row has a title, and the browser keys live in General.
   const pane = owner.locator('[data-settings-pane="suggestions"]');
   await pane.getByText('Learned choices', { exact: true }).waitFor();
-  assert.equal(await pane.getByText(/^(?:Lock bleib|Keyboard Shortcuts|Add suggested details)$/iu).count(), 0, 'P2-13: Suggestions still lists the browser keys');
+  assert.equal(await pane.getByText(/^(?:Lock bleib|Keyboard Shortcuts|Add from bleib)$/iu).count(), 0, 'P2-13: Suggestions still lists the browser keys');
   const tab = owner.getByRole('switch', { name: 'Tab adds suggestions' });
   assert.equal(await tab.isChecked(), true);
   await tab.setChecked(false);
@@ -435,6 +435,8 @@ async function suggestionsView({ owner, id, send }) {
   const keys = owner.locator('[data-settings-pane="keyboard"]');
   await keys.getByText('Lock bleib', { exact: true }).waitFor();
   assert.match(await keys.innerText(), /Lock bleib\s+Alt\+Shift\+L/u, 'P2-13: Keyboard Shortcuts shows the browser key');
+  // Loop 2 P2-11: the shortcut has the one name its tip uses.
+  assert.match(await keys.innerText(), /Add from bleib\s+Alt\+Shift\+U/u, 'loop 2 P2-11: Keyboard Shortcuts names the add shortcut differently');
   await keys.getByRole('button', { name: 'Change Shortcuts…', exact: true }).waitFor();
   await titleCase(owner, 'Settings → Keyboard Shortcuts');
   results.push('L4 Settings → Suggestions lists, removes and switches; an empty Exceptions is a footer and the browser keys live in General → Keyboard Shortcuts');

@@ -613,7 +613,10 @@ export async function chatMoments({ color, locale, output, found }) {
         await editor.focus();
         await waitShadow('.tip-popover:popover-open [data-tip="use-from-bleib"]');
         await delay(600);
-        await capture('use-tip');
+        // One shortcut, one name: the tip calls it what Keyboard Shortcuts and the browser call it (loop 2 P2-11).
+        const useTitle = await inShadow('function (root) { return root.querySelector(\'.tip-popover:popover-open [data-tip="use-from-bleib"] h2\')?.textContent.trim() ?? ""; }');
+        const useName = locale === 'de-DE' ? 'Aus bleib einfügen' : 'Add from bleib';
+        await capture('use-tip', useTitle === useName ? [] : [`the Use from bleib tip is titled ${JSON.stringify(useTitle)}, not ${useName}`]);
         await editor.pressSequentially('P');
         await waitShadow('.tip-popover:popover-open', true);
       }

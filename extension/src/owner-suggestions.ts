@@ -7,6 +7,7 @@ import { providers, type Site } from './providers';
 import { button, element } from './ui/elements';
 import { commandKey, type KeyEquivalent } from './lock-keys';
 import { alert, input, switchField } from './ui/forms';
+import { addFromBleib } from './tip-catalog';
 import { formGroup, groupFooter, listRows, ownerIcon, providerIcon, rowList, textPair } from './ui/layout';
 import { removableRow } from './ui/settings-rows';
 
@@ -44,7 +45,7 @@ export async function keyboardShortcuts(view: OwnerView): Promise<HTMLElement[]>
   const key = (equivalent?: KeyEquivalent) => element('span', equivalent?.label ?? t('None', 'Keiner'), 'secondary');
   const change = changeShortcuts(view);
   const group = formGroup('', [[textPair(t('Lock bleib', 'bleib sperren')), key(lock)],
-    [textPair(t('Add suggested details', 'Vorgeschlagene Angaben hinzufügen')), key(add)],
+    [textPair(addFromBleib(view.language)), key(add)],
     ...change ? [[textPair(t('Browser shortcuts', 'Kurzbefehle im Browser'), t('Your browser keeps them for all your extensions.',
       'Dein Browser verwaltet sie für alle Erweiterungen.')), change] as [HTMLElement, HTMLElement]] : []]);
   group.dataset.keyboard = '';

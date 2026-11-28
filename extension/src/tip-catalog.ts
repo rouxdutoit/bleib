@@ -113,7 +113,7 @@ export function tipContents(language: Language, actions: Actions = {}, options: 
       message: t('A rule goes to every AI you use, when it fits. You can change it any time.',
         'Eine Regel bekommt jede KI, die du nutzt, wenn sie passt. Du kannst sie jederzeit ändern.'),
       action: action('working-rules', t('Working Rules', 'Arbeitsregeln')) },
-    'use-from-bleib': { title: t('Add from your bleib', 'Aus deinem bleib einfügen'),
+    'use-from-bleib': { title: addFromBleib(language),
       message: t(`Choose what this AI should know. Or press ${options.fillShortcut ?? 'Alt+Shift+U'}.`,
         `Wähl, was diese KI wissen soll. Oder drück ${options.fillShortcut ?? 'Alt+Shift+U'}.`) },
     'connect-app': { title: t('Use bleib in your coding tools', 'Nutze bleib in deinen Coding-Tools'),
@@ -128,6 +128,12 @@ export function tipContents(language: Language, actions: Actions = {}, options: 
     })),
   };
   return Object.fromEntries(Object.entries(contents).map(([id, content]) => [id, { ...content, close }])) as Record<string, TipContent>;
+}
+
+// The Alt+Shift+U command has one name wherever it shows: its tip, Keyboard Shortcuts and the browser's shortcut page
+// (build.mjs writes the same words into the manifest's messages).
+export function addFromBleib(language: Language) {
+  return language === 'de' ? 'Aus bleib einfügen' : 'Add from bleib';
 }
 
 export function protectionTitle(language: Language) {
