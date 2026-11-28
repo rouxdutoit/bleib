@@ -695,33 +695,28 @@ async function automaticAndShortcut(t, locale) {
   const next = await pageAt(url(fixturePaths.gemini.chat + '?memoryOff=1'));
   const box = next.getByRole('textbox', { name: 'Message' });
   await box.pressSequentially('Explain the tides');
-  const chip = next.locator('.chat-tells .pill-remove');
-  await chip.waitFor();
+  // Always Add in the chat made the travel detail automatic for this AI too (journey B P0-2), so both arrive.
+  const chips = next.locator('.chat-tells .pill-remove');
+  await chips.first().waitFor();
   assert.match(await box.innerText(), /^(?:About me|Über mich): /u);
   assert.equal((await daemon.wallet.receipts())[0].decisions[0].mode, 'automatic');
   assert.equal(await addAction(next, t).count(), 0);
   await axe(next, 'automatic tell', 360, 'light', '.chat-tells');
   for (const color of ['light', 'dark']) await screenshot(next, locale, color, 'automatic-tell', 'body', '.chat-tells');
-  await chip.press('Enter');
+  for (let left = await chips.count(); left > 0; left--) await chips.first().press('Enter');
   assert.equal(await box.innerText(), 'Explain the tides');
   await next.close();
   const mixed = await pageAt(url(fixturePaths.gemini.chat));
   const mixedDraft = mixed.getByRole('textbox', { name: 'Message' });
   await mixedDraft.pressSequentially(draft);
-  await mixed.locator('.chat-tells .pill-remove').waitFor();
-  await addAction(mixed, t).press('Enter');
-  const insertedSeat = locale === 'en-US' ? 'Undo: Aisle seat' : 'Rückgängig: Gangplatz';
-  await mixed.getByRole('button', { name: insertedSeat, exact: true }).waitFor();
+  await mixed.locator('.chat-tells .pill-remove').first().waitFor();
+  assert.equal(await addAction(mixed, t).count(), 0, 'Always Add stops asking for the details it covers');
   const lines = (await mixedDraft.innerText()).split('\n');
   assert.equal(lines.length, 2);
   assert.match(lines[0], /^(?:About me|Über mich): .+ · .+/u);
   assert.equal(lines[1], draft);
-  const [manual, automatic] = await daemon.wallet.receipts();
-  assert.equal(manual.decisions[0].mode, 'once');
+  const [automatic] = await daemon.wallet.receipts();
   assert.equal(automatic.decisions[0].mode, 'automatic');
-  await mixed.locator('.chat-tells .pill-remove').first().press('Enter');
-  assert.ok((await mixedDraft.innerText()).startsWith(automatic.content + '\n'));
-  assert.ok((await mixedDraft.innerText()).endsWith(draft));
   await mixed.close();
   await daemon.wallet.setAlwaysAdd(id, version, false);
   await settings.bringToFront();
@@ -935,11 +930,11 @@ const exportFixtures = {
     { sender: 'assistant', text: 'I prefer winter camping.' }, { sender: 'human', content: [{ type: 'text', text: 'My partner is a nurse.' }] },
   ] }])) },
   gemini: { name: 'MyActivity.html', buffer: Buffer.from(`<div class="outer-cell"><div class="header-cell"><p class="mdl-typography--title">Gemini Apps<br></p></div>
-    <div class="content-cell">Prompted&nbsp;My doctor is in Berlin.<br>Jun 1<br>I prefer winter camping.
+    <div class="content-cell">Prompted&nbsp;I have asthma when hiking.<br>Jun 1<br>I prefer winter camping.
     <img src="https://takeout.google.com/untrusted"><script>window.untrustedExecuted = true</script></div></div>`) },
 };
 // Private kinds wait for review; everyday preferences are kept at once (journey B P0-4).
-const expectExport = { chatgpt: 'I like tea.', claude: 'My partner is a nurse.', gemini: 'My doctor is in Berlin.' };
+const expectExport = { chatgpt: 'I like tea.', claude: 'My partner is a nurse.', gemini: 'I have asthma when hiking.' };
 const exportUrls = {
   chatgpt: 'https://chatgpt.com/#settings/DataControls', claude: 'https://claude.ai/settings/privacy', gemini: 'https://takeout.google.com/',
 };
