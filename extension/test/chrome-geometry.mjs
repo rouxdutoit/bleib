@@ -233,7 +233,7 @@ async function run(color) {
     await measure(page, 'library-empty', color);
     for (const [body, kind, category] of [['I prefer aisle seats.', 'preferences', 'travel'], ['I like dark chocolate.', 'preferences', 'food'],
       ['I work as an editor.', 'work'], ['I have asthma.', 'health'], ['I prefer short answers.', 'preferences'],
-      ['I like dark chocolate.', 'preferences', 'food'], ['I prefer short answers.', 'preferences']]) {
+      ['I like dark chocolate', 'preferences', 'food'], ['I prefer short answers.', 'preferences']]) {
       await owner({ action: 'new-memory', body, kind, category, sensitive: kind === 'health' }, page);
     }
     await owner({ action: 'working-rule-save', text: 'Use British spelling.', fields: { target: 'all' } }, page);
