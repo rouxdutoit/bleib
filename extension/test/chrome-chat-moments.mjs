@@ -609,6 +609,82 @@ export async function chatMoments({ color, locale, output, found }) {
         if (leaked.length) (found[`${color} ${locale} ${site} secret-storage`] ??= []).push(`raw values stored: ${leaked.join(', ')}`);
       }
 
+      // Text entered by composition or dictation is the person's own (loop-2 P1-2): an accent from a dead key, ⌥U or
+      // press-and-hold, a CJK IME line and dictation each still ask, save once sent and get a key flagged, in every AI.
+      if (color === 'light') {
+        await chat.goto(sites[site]);
+        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+        const caret = text => ({ text, selectionStart: text.length, selectionEnd: text.length });
+        // A dead key or press-and-hold shows the mark (or the base letter) first and commits the accented letter.
+        const compose = async text => {
+          for (const key of text) {
+            if (/^[\x20-\x7e]$/u.test(key)) { await chat.keyboard.press(key); continue; }
+            await cdp.send('Input.imeSetComposition', caret(/[äöüÄÖÜ]/u.test(key) ? '¨' : key === 'ß' ? 's' : '´'));
+            await cdp.send('Input.imeSetComposition', caret(key));
+            await cdp.send('Input.insertText', { text: key });
+          }
+        };
+        // An IME turns romaji into kana and kanji before it commits; a key typed through it commits letter by letter.
+        const ime = async (steps, commit) => {
+          for (const step of steps) await cdp.send('Input.imeSetComposition', caret(step));
+          await cdp.send('Input.insertText', { text: commit });
+        };
+        // Dictation shows the phrase as it is heard, word by word, then commits it with no key at all.
+        const dictate = async text => {
+          const heard = text.split(' ');
+          for (let count = 1; count <= heard.length; count++) await cdp.send('Input.imeSetComposition', caret(heard.slice(0, count).join(' ')));
+          await cdp.send('Input.insertText', { text });
+        };
+        const de = locale === 'de-DE';
+        const asks = [
+          ['composed', () => compose(de ? 'Plane ein Wochenende in Lissabon im März' : 'Plan a weekend in Lisbon and Belém')],
+          ['ime', async () => { await editor.pressSequentially(say.query + ' '); await ime(['r', 'ら', 'らい', 'らいしゅ', 'らいしゅう', '来週'], '来週'); }],
+          ['dictated', () => dictate(say.query)],
+        ];
+        for (const [how, enter] of asks) {
+          const problems = found[`${color} ${locale} ${site} ask-${how}`] ??= [];
+          await clear();
+          await enter();
+          try {
+            await waitShadow('.chat-ask.chat-add');
+            const pills = await inShadow('function (root) { return [...root.querySelectorAll(".chat-ask.chat-add .pill")].map(node => node.textContent.trim()); }');
+            if (JSON.stringify(pills) !== JSON.stringify(say.receiptPills)) problems.push(`the ${how} ask offers ${JSON.stringify(pills)}`);
+          } catch { problems.push(`a ${how} draft got no ask: ${await editor.innerText()}`); }
+          if (!problems.length) delete found[`${color} ${locale} ${site} ask-${how}`];
+        }
+        // A composed everyday fact saves once it is sent.
+        {
+          const problems = found[`${color} ${locale} ${site} save-composed`] ??= [];
+          const fact = de ? 'Ich trinke morgens gern grünen Tee.' : 'I like café au lait in the morning.';
+          await clear();
+          await compose(fact);
+          await chat.locator('#provider-send').click();
+          try { await waitShadow('.chat-tells .chat-saved'); } catch { problems.push(`${fact} composed was not saved after Send`); }
+          if (await inWallet(fact)) {
+            await clickShadow('.chat-tells .chat-saved .pill-remove');
+            await waitShadow('.chat-tells .chat-saved', true);
+          } else problems.push(`${fact} is not in the wallet`);
+          if (!problems.length) delete found[`${color} ${locale} ${site} save-composed`];
+        }
+        // A key typed through an IME or dictated is still flagged before Send.
+        const composedKey = 'ghp_' + createHash('sha256').update('composed' + site + locale).digest('hex').slice(0, 36);
+        const keys = [
+          ['ime', async () => { await compose(de ? 'Schlüssel für die Straße: ' : 'Key for the café: '); for (const letter of composedKey) await ime([letter], letter); }],
+          ['dictated', () => dictate(composedKey)],
+        ];
+        for (const [how, enter] of keys) {
+          const problems = found[`${color} ${locale} ${site} warning-${how}`] ??= [];
+          await clear();
+          await enter();
+          try { await waitShadow('.draft-warning.chat-ask'); } catch { problems.push(`a ${how} key was not flagged`); }
+          if (!problems.length) delete found[`${color} ${locale} ${site} warning-${how}`];
+        }
+        await clear();
+        await waitShadow('.draft-warning.chat-ask', true);
+        await chat.goto(sites[site]);
+        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      }
+
       // A repeated instruction offers a working rule: the first phrase in ChatGPT, the second in Claude.
       if (site !== 'gemini') {
         await clear();

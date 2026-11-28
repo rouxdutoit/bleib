@@ -1,4 +1,4 @@
-import { DraftProvenance, type Span } from './draft-provenance';
+import { DraftProvenance, inputPayload, type Span } from './draft-provenance';
 import { inspectDraft, inspectionLimit, type SecretKind } from './draft-secrets';
 import type { Reply } from './messages';
 import { draft, replaceDraftRange } from './insert';
@@ -89,7 +89,7 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
   function input(editor: HTMLElement, event: InputEvent) {
     revision++;
     if (showing?.isConnected) discardNotice();
-    if (!event.isTrusted || !before || event.isComposing || event.inputType !== before.type) {
+    if (!event.isTrusted || !before || event.isComposing && event.inputType !== 'insertCompositionText' || event.inputType !== before.type) {
       provenance.clear();
       before = undefined;
       return;
@@ -196,13 +196,12 @@ export function draftCheck(signal: AbortSignal, language: 'en' | 'de',
   return { reset, check, capturePaste, input, mutating: () => mutating,
     visible: () => showing?.isConnected === true,
     dismiss: () => showing?.isConnected && dismissKind?.() === true,
-    beforeInput(editor: HTMLElement, event: InputEvent) {
-      const text = draft(editor);
+    beforeInput(editor: HTMLElement, event: InputEvent, text: string) {
       if (text.length > inspectionLimit) { before = undefined; return; }
       const type = event.inputType;
-      // Compare the actual edit with the browser payload captured before the page edits the DOM.
-      const payload = type === 'insertFromPaste' ? pasted ?? event.dataTransfer?.getData('text/plain') ?? event.data :
-        ['insertLineBreak', 'insertParagraph'].includes(type) ? '\n' : event.data;
+      // Compare the actual edit with the browser payload captured before the page edits the DOM. Text counts as pasted
+      // only on a real paste; a composed or dictated key is the person's typing and is checked the same way.
+      const payload = type === 'insertFromPaste' ? pasted ?? event.dataTransfer?.getData('text/plain') ?? event.data : inputPayload(event);
       before = { text, type, payload, selection: draftSelection(editor) };
     },
     shiftPrefix: (before: string, prefix: string) => provenance.shiftPrefix(before, prefix),

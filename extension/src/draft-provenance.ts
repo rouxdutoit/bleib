@@ -4,6 +4,29 @@ export type Span = { start: number; end: number };
 
 const spaces = (text: string) => text.replaceAll('\u00a0', ' ');
 
+// What the browser says an edit puts in the draft. A spelling or press-and-hold replacement in an editable element
+// carries its text in dataTransfer, not data (Input Events Level 2).
+export function inputPayload(event: InputEvent) {
+  if (['insertLineBreak', 'insertParagraph'].includes(event.inputType)) return '\n';
+  return event.data ?? (event.inputType === 'insertReplacementText' ? event.dataTransfer?.getData('text/plain') ?? null : null);
+}
+
+// Where `after` is `before` with one range replaced by exactly `payload`, as a composition update, a dictated phrase or a
+// spelling replacement does wherever the caret is. A change the payload doesn't explain has no range.
+export function replacedRange(original: string, changed: string, payload: string): Span | undefined {
+  const before = spaces(original);
+  const after = spaces(changed);
+  const typed = spaces(payload);
+  const removed = before.length - after.length + typed.length;
+  if (removed < 0 || removed > before.length) return;
+  let prefix = 0;
+  while (prefix < before.length && prefix < after.length && before[prefix] === after[prefix]) prefix++;
+  for (let start = Math.min(prefix, before.length - removed); start >= 0; start--) {
+    // The text before `start` is shared (start ≤ prefix); the rest must be `before`'s tail after the removed range.
+    if (after.startsWith(typed, start) && before.endsWith(after.slice(start + typed.length))) return { start, end: start + removed };
+  }
+}
+
 // Where two drafts differ, treating a no-break space and a space as the same character (lengths are unchanged).
 function difference(original: string, changed: string) {
   const before = spaces(original);
@@ -39,6 +62,12 @@ export class DraftProvenance {
     }
     const { start, oldEnd, inserted } = difference(before, after);
     const verified = deletion && !inserted || typed !== undefined && typed === spaces(inserted);
+    // A composition update replaces the text it composed so far ("ka" → "kai"), so only part of it differs.
+    const composed = !verified && typed !== undefined ? replacedRange(before, after, typed) : undefined;
+    if (composed) {
+      this.replaceRange(before, after, composed.start, composed.end, after.slice(composed.start, composed.start + typed!.length), true);
+      return;
+    }
     // Text that doesn't match what the browser said was typed is the page's, so only that range is left unowned.
     this.replaceRange(before, after, start, oldEnd, inserted, verified);
   }

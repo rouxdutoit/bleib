@@ -757,7 +757,7 @@ test('the watcher skips absent sessions and rejects malformed session state', ()
   assert.deepEqual(session(JSON.stringify(state)), state);
 });
 
-const { TypedDraft } = await ts('typed-draft');
+const { TypedDraft } = await bundle('typed-draft');
 test('quiet capture accepts only fresh typed text and refuses page rewrites and paste', () => {
   const typed = new TypedDraft();
   let text = '';
@@ -788,6 +788,56 @@ test('quiet capture accepts only fresh typed text and refuses page rewrites and 
   injected.key('I', '', 1000, false);
   injected.input('I', 'I', 'insertText', 1010);
   assert.equal(injected.input('I’ ', '’ ', 'insertText', 1020), false);
+});
+
+test('quiet capture follows composed, dictated and replaced text the browser announced, and refuses a page insert', () => {
+  // US-International dead key, ⌥U or press-and-hold: "caf" typed, then ´ composed into é (loop-2 P1-2).
+  const composed = new TypedDraft();
+  let text = '';
+  for (const letter of 'caf') {
+    composed.key(letter, text, 1000, false);
+    composed.beforeInput('insertText', letter, text);
+    text += letter;
+    assert.equal(composed.input(text, letter, 'insertText', 1010), true);
+  }
+  composed.key('Dead', text, 1020, false);
+  for (const step of ['´', 'é']) {
+    composed.beforeInput('insertCompositionText', step, text);
+    text = 'caf' + step;
+    assert.equal(composed.input(text, step, 'insertCompositionText', 1030), true, step);
+  }
+  // An IME replaces what it composed so far, so only part of it differs ("ka" → "kai"), and may commit it unchanged.
+  composed.key(' ', text, 1035, false);
+  composed.beforeInput('insertText', ' ', text);
+  text += ' ';
+  assert.equal(composed.input(text, ' ', 'insertText', 1036), true);
+  for (const step of ['k', 'ka', 'kai', '会', '会']) {
+    composed.beforeInput('insertCompositionText', step, text);
+    text = 'café ' + step;
+    assert.equal(composed.input(text, step, 'insertCompositionText', 1040), true, step);
+  }
+  assert.equal(composed.read(text, 2000), text);
+  // Dictation or the character viewer inserts a phrase with no key, announced by the browser; a spelling fix replaces a word.
+  composed.beforeInput('insertText', ' in Lisbon', text);
+  text += ' in Lisbon';
+  assert.equal(composed.input(text, ' in Lisbon', 'insertText', 1500), true);
+  composed.beforeInput('insertReplacementText', 'Lisboa', text);
+  text = text.replace('Lisbon', 'Lisboa');
+  assert.equal(composed.input(text, null, 'insertReplacementText', 1600), true);
+  assert.equal(composed.read(text, 3000), text);
+  // A page's execCommand insert fires input with no beforeinput; an announced edit the page swapped is refused too.
+  const page = new TypedDraft();
+  page.beforeInput('insertText', 'I', '');
+  assert.equal(page.input('I', 'I', 'insertText', 1000), true);
+  assert.equal(page.input('I like tea', ' like tea', 'insertText', 1010), false);
+  const swapped = new TypedDraft();
+  swapped.beforeInput('insertCompositionText', 'ä', '');
+  assert.equal(swapped.input('evil', 'ä', 'insertCompositionText', 1000), false);
+  assert.equal(swapped.read('evil', 1000), undefined);
+  // Pasted text is never quiet-captured, whatever the browser announced.
+  const pasted = new TypedDraft();
+  pasted.beforeInput('insertFromPaste', 'I prefer tea', '');
+  assert.equal(pasted.input('I prefer tea', 'I prefer tea', 'insertFromPaste', 1000), false);
 });
 
 

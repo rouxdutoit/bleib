@@ -135,6 +135,19 @@ test('draft ranges exclude page changes and generated prefixes while keeping lat
   assert.equal(active.owns(replaced, { start: 0, end: 9 }), false);
   active.observe('a page says keep it', 'a user pasted it', 'a user pasted it', false, { start: 0, end: 19 });
   assert.equal(active.owns('a user pasted it', { start: 0, end: 16 }), true);
+  // A key composed through an IME or dictated stays the person's: each composition update replaces what it composed so
+  // far, and the committed text is owned, so a composed key is still flagged (loop-2 P1-2).
+  const composing = new DraftProvenance();
+  let draft = 'key ';
+  composing.observe('', draft, draft, false);
+  for (let end = 1; end <= token.length; end++) {
+    const next = 'key ' + token.slice(0, end);
+    composing.observe(draft, next, token.slice(0, end), false);
+    draft = next;
+  }
+  assert.equal(composing.owns(draft, { start: 4, end: 4 + token.length }), true);
+  composing.observe(draft, draft.replace(token, 'page'), token, false);
+  assert.equal(composing.owns(draft.replace(token, 'page'), { start: 4, end: 8 }), false);
 });
 
 function directoryFixture() {
