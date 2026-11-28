@@ -38,6 +38,9 @@ async function measure(page, name, color) {
     if (sidebarTitle) issues.push(`the sidebar shows the title "${sidebarTitle}"`);
     // A split pane never scrolls as a whole and never cuts off what it holds.
     if (clipped) issues.push('a split pane is taller than the window');
+    // One sheet at a time (HIG Sheets): an alert may sit on a sheet, a sheet never on a sheet (journey C P1-18).
+    const sheets = await page.evaluate(() => document.querySelectorAll('dialog[open]:not([role=alertdialog])').length);
+    if (sheets > 1) issues.push(`${sheets} sheets are open at once`);
     issues.push(...await page.evaluate(tipIssues), ...await page.evaluate(tellIssues), ...await page.evaluate(sidebarIssues),
       ...await page.evaluate(selectedGlyphIssues));
   }
