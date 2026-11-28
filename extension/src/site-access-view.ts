@@ -90,6 +90,7 @@ export function chatAccessPane(language: 'en' | 'de') {
   const main = input('', 'checkbox');
   const mainCopy = textPair(label);
   const mainRows = listRows();
+  mainRows.classList.add('text-rows');
   const mainItem = element('li');
   mainItem.append(rowContent(element('div'), null, mainCopy, switchField(label, main, false, 'regular')));
   mainRows.append(mainItem);
@@ -98,9 +99,9 @@ export function chatAccessPane(language: 'en' | 'de') {
   perSite.dataset.chatAccessSites = '';
   perSite.append(groupFooter(t('Let bleib check your drafts in these AIs on this device.',
     'Erlaube bleib, deine Entwürfe in diesen KIs auf diesem Gerät zu prüfen.')));
+  // With chat access off every site reads off; switching one on turns chat access back on for it (do it for the person).
   const show = (on: boolean) => {
     main.checked = on;
-    perSite.hidden = !on;
     mainCopy.querySelector('.secondary')?.remove();
     if (!on) mainCopy.append(element('span', offLine, 'secondary'));
   };
@@ -113,7 +114,7 @@ export function chatAccessPane(language: 'en' | 'de') {
     result.textContent = changed ? '' : t('Chat access stayed as it was.', 'Der Chat-Zugriff bleibt wie bisher.');
     main.disabled = false;
     show(changed ? on : !on);
-    if (changed && on) await render();
+    await render();
   });
   const siteRow = (site: Site, allowed: boolean) => {
     const name = providers[site].name;
@@ -133,13 +134,11 @@ export function chatAccessPane(language: 'en' | 'de') {
     return item;
   };
   async function render() {
-    const states = await Promise.all(sites.map(site => providerTextAccess(site)));
+    const [consent, ...states] = await Promise.all([send({ action: 'consent-status' }), ...sites.map(site => providerTextAccess(site))]);
+    show(consent.state === 'consent_granted');
     rows.replaceChildren(...sites.map((site, index) => siteRow(site, states[index] === 'allowed')));
   }
-  void send({ action: 'consent-status' }).then(async answer => {
-    show(answer.state === 'consent_granted');
-    await render();
-  });
+  void render();
   const root = element('div', '', 'stack');
   root.dataset.chatAccess = '';
   root.append(rowList('', mainRows), perSite, result);

@@ -419,9 +419,15 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     await owner.locator('.owner-window .owner-nav').waitFor();
     if (i === 0 && color === 'light') await checkLowEndDetector(browser, output);
     await owner.locator('.owner-nav').getByRole('link', { name: i ? 'Einstellungen' : 'Settings', exact: true }).click();
-    await owner.getByRole('button', { name: i ? 'KIs und Programme' : 'AIs and Tools', exact: true }).click();
-    await owner.getByRole('button', { name: i ? 'ChatGPT · Zugriff erlauben' : 'ChatGPT · Allow Access', exact: true }).waitFor();
+    // Per-site access lives only in Settings → Chat Access, one switch per AI (loop 1 P1-11); nothing is granted yet.
+    await owner.getByRole('button', { name: i ? 'Chat-Zugriff' : 'Chat Access', exact: true }).click();
+    const chatgptAccess = owner.locator('[data-settings-pane="chatAccess"]').getByRole('switch', { name: 'ChatGPT', exact: true });
+    await chatgptAccess.waitFor();
+    assert.equal(await chatgptAccess.isChecked(), false);
     await ownerPictures(owner, prefix, 'site-settings');
+    await owner.getByRole('button', { name: i ? 'Zurück zu den Einstellungen' : 'Back to Settings', exact: true }).click();
+    await owner.getByRole('button', { name: i ? 'KIs und Programme' : 'AIs and Tools', exact: true }).click();
+    await owner.getByRole('heading', { name: i ? 'App verbinden' : 'Connect an app', exact: true }).waitFor();
     await appCommand(owner, locale, id, prefix);
     const sitePanel = await browser.context.newPage();
     await sitePanel.goto(base + '/popup.html');

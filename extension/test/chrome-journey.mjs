@@ -391,12 +391,17 @@ async function c13({ owner, base }) {
   await main.click();
   await waitFor(async () => await owner.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length === 0),
     'C P1-13: the main switch leaves the chat script registered');
-  await pane.locator('[data-chat-access-sites]').waitFor({ state: 'hidden' });
   await pane.getByText('bleib doesn’t read or add to any chat.', { exact: true }).waitFor();
   assert.equal(await main.isChecked(), false);
+  await waitFor(async () => !await site('Claude').isChecked(), 'C P1-13: with chat access off, a site still reads on');
   await main.click();
-  await waitFor(async () => await main.isChecked(), 'C P1-13: the main switch does not turn back on');
-  await pane.locator('[data-chat-access-sites]').waitFor();
+  await waitFor(async () => await main.isChecked() && await site('Claude').isChecked(), 'C P1-13: the main switch does not turn back on');
+  // With chat access off, switching one AI on turns chat access back on for it, in one step.
+  await main.click();
+  await waitFor(async () => !await main.isChecked(), 'C P1-13: the main switch does not turn off');
+  await owner.evaluate(() => { chrome.permissions.request = async () => true; });
+  await site('Gemini').click();
+  await waitFor(async () => await main.isChecked() && await site('Gemini').isChecked(), 'C P1-13: switching an AI on leaves chat access off');
   // The per-site list lives only here, not again in AIs and Tools.
   await owner.goto(base + '/owner.html#settings/ais');
   await owner.locator('[data-settings-pane="ais"] .grouped-list').first().waitFor();
