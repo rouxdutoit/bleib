@@ -684,8 +684,9 @@ function settingsListStates() {
     text('Remove Food', 'Essen entfernen'), () => { kind.remove(); });
   removable.append(site, kind);
   const checks = listRows();
-  checks.append(checkRow(true, text('Done', 'Erledigt'), text('ChatGPT allowed', 'ChatGPT erlaubt')),
-    checkRow(false, text('Needs attention', 'Braucht Aufmerksamkeit'), text('Recovery kit saved', 'Wiederherstellungspaket gesichert'),
+  // As Setup Check names its rows: the item, with its state underneath (loop 2 P2-9).
+  checks.append(checkRow(true, text('Done', 'Erledigt'), 'ChatGPT', text('Allowed', 'Erlaubt')),
+    checkRow(false, text('Needs attention', 'Braucht Aufmerksamkeit'), text('Recovery kit', 'Wiederherstellungspaket'),
       text('Not saved yet', 'Noch nicht gesichert'), button(text('Fix…', 'Beheben …'), () => {})));
   // How Your bleib Opens → Lock: the checked "Lock after" pop-up, the device switch and, while Never is on, the footer.
   let after = text('Never', 'Nie');
