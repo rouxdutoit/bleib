@@ -2079,9 +2079,10 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .owner-window:is(:has(.workspace .memory-choice[aria-pressed="true"]), :has(.split-view .owner-cell:focus)):not(:has(.owner-nav:focus-within))
   .owner-nav .nav-item[aria-current="page"],
 .owner-window:has(.owner-nav:focus-within) .workspace .memory-choice[aria-pressed="true"] { background: var(--fill); color: var(--ink); }
-.owner-window:has(.split-view .owner-cell:focus) .owner-nav .nav-item[aria-current="page"] .owner-icon { color: var(--sidebar-glyph); }
-.owner-window:has(.split-view .owner-cell:focus) .owner-nav .nav-item[aria-current="page"] > .nav-count,
-.owner-window:has(.split-view .owner-cell:focus) .sidebar-section > .nav-item[aria-current="page"] + .sidebar-disclosure { color: var(--muted); }
+.owner-window:is(:has(.workspace .memory-choice[aria-pressed="true"]), :has(.split-view .owner-cell:focus)):not(:has(.owner-nav:focus-within))
+  .owner-nav .nav-item[aria-current="page"] .owner-icon { color: var(--sidebar-glyph); }
+.owner-window:is(:has(.workspace .memory-choice[aria-pressed="true"]), :has(.split-view .owner-cell:focus)):not(:has(.owner-nav:focus-within))
+  :is(.owner-nav .nav-item[aria-current="page"] > .nav-count, .sidebar-section > .nav-item[aria-current="page"] + .sidebar-disclosure) { color: var(--muted); }
 /* A sidebar row's name ellipsizes; a count trails in the secondary colour (Passwords' All, Passkeys, Codes). */
 .owner-nav .nav-item > .nav-label { flex: 1; min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .owner-nav .nav-item > .nav-count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
