@@ -17,6 +17,8 @@ const origin = `http://127.0.0.1:${port}`;
 const phrase = 'offline journey fixture passphrase';
 const only = process.argv.find(value => value.startsWith('--only='))?.slice(7).split(',');
 const results = [];
+const shots = process.env.BLEIB_JOURNEY_SHOTS;
+const shot = (page, name) => shots ? page.screenshot({ path: `${shots}/${name}.png` }) : undefined;
 const byName = (scope, name) => scope.getByRole('button', { name, exact: true });
 
 async function waitFor(read, message, timeout = 8000) {
@@ -175,7 +177,6 @@ async function a2(session) {
 // B P0-1: a secret typed key by key is flagged, and the warning survives Return while the secret is still in the draft.
 async function b1({ context }) {
   const ai = await chat(context, 'gemini');
-  if (process.env.JOURNEY_DEBUG) ai.on('console', message => { if (message.text().startsWith('DBG')) console.log(message.text().slice(0, 300)); });
   const editor = ai.getByRole('textbox', { name: 'Message' });
   const warning = ai.getByRole('heading', { name: 'Possible API key', exact: true });
   await editor.click();
@@ -340,9 +341,44 @@ async function c3({ owner, context, base }) {
   results.push('C P0-3 Chat Access stays in Settings; no control opens the legacy options page');
 }
 
+// A P0-4: Use from bleib at an empty composer lists what fits, in place, and one choice adds it; no retype tab.
+async function a4({ context, call }) {
+  const first = await chat(context, 'chatgpt');
+  await first.getByRole('textbox', { name: 'Message' }).click();
+  await first.keyboard.type('What should I cook tonight?', { delay: 15 });
+  await byName(first, 'Add').click();
+  await first.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+  await first.close();
+  const ai = await chat(context, 'chatgpt');
+  const opened = [];
+  context.on('page', page => opened.push(page));
+  const editor = ai.getByRole('textbox', { name: 'Message' });
+  await editor.click();
+  const key = ai.locator('aside .composer-use');
+  await key.waitFor();
+  await waitFor(async () => (await key.getAttribute('aria-haspopup')) !== null || await ai.locator('aside .composer-status-anchor .composer-use').count(),
+    'A P0-4: Use from bleib has nothing to list in place');
+  await key.click();
+  const menu = ai.getByRole('menu');
+  await menu.getByText('From Your bleib', { exact: true }).waitFor();
+  await shot(ai, 'a4-menu');
+  const items = await menu.getByRole('menuitem').allInnerTexts();
+  assert.ok(items.some(item => /aisle/iu.test(item)), 'A P0-4: the menu lists the aisle seat: ' + items.join(' | '));
+  await menu.getByRole('menuitem').filter({ hasText: /aisle/iu }).click();
+  await waitFor(async () => /About me/u.test(await editor.innerText()), 'A P0-4: choosing a memory does not add it to the draft');
+  assert.match(await editor.innerText(), /aisle/iu);
+  await shot(ai, 'a4-added');
+  assert.deepEqual(opened.map(page => page.url()), [], 'A P0-4: Use from bleib opened a tab');
+  await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
+  assert.equal((await call({ action: 'verify-receipts' })).value.count, 2, 'A P0-4: the add from the menu has its receipt');
+  await ai.close();
+  results.push('A P0-4 Use from bleib lists memories at the composer and one choice adds it, with no new tab');
+}
+
 const checks = {
   a1: { setup: () => ({}), run: a1 },
   a2: { setup: () => ({ skip: false }), run: a2 },
+  a4: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel'], ['I am vegetarian.', 'preferences', 'food']] }), run: a4 },
   b1: { setup: () => ({}), run: b1 },
   b3: { setup: () => ({ memories: [['I prefer aisle seats.', 'preferences', 'travel', true], ['I am vegetarian.', 'preferences', 'food']] }), run: b3 },
   b4: { setup: () => ({ memories: [['I work as a product designer.'], ['I live in Berlin.'], ['I have asthma.']] }), run: b4 },

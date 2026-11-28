@@ -17,7 +17,8 @@ const en = {
   firstAdded: (name: string) => `${name} knows just enough. Nothing more.`,
   undone: 'Undone.', removeDraft: 'Remove About me from draft', draftRemoved: 'Removed from your draft.',
 
-  review: 'Review in Your bleib', use: 'Use from bleib',
+  review: 'Review in Your bleib', use: 'Use from bleib', fromBleib: 'From Your bleib', searchBleib: 'Search Your bleib…',
+  privatePick: (category: string) => `${category} · Private`,
   paused: 'bleib paused here: the page changed.', report: 'Report a Page Change',
   setup: 'Settings', wallet: 'Open bleib', ready: 'Your bleib is ready.',
   storage_lost: 'Open your bleib to restore your memories from a backup.',
@@ -74,7 +75,8 @@ const de: typeof en = {
   firstAdded: (name: string) => `${name} weiß genau so viel wie nötig. Mehr nicht.`,
   undone: 'Rückgängig gemacht.', removeDraft: '„Über mich“ aus Entwurf entfernen', draftRemoved: 'Aus deinem Entwurf entfernt.',
 
-  review: 'In deinem bleib prüfen', use: 'Aus bleib einfügen',
+  review: 'In deinem bleib prüfen', use: 'Aus bleib einfügen', fromBleib: 'Aus deinem bleib', searchBleib: 'In deinem bleib suchen …',
+  privatePick: (category: string) => `${category} · Privat`,
   paused: 'bleib pausiert hier, weil sich die Seite geändert hat.', report: 'Seitenänderung melden',
   setup: 'Einstellungen', wallet: 'Dein bleib öffnen', ready: 'Dein bleib ist bereit.',
   storage_lost: 'Öffne dein bleib, um deine Erinnerungen aus einer Sicherung wiederherzustellen.',

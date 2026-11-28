@@ -18,7 +18,7 @@ import { assessFact, cleanFact } from './local-memory.js';
 import { assessBrowserCapture } from './browser-capture.js';
 import { browserCredential, browserFactParts, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
 
-import { alwaysAddCandidate, alwaysAddLimit, suggestBrowser, revalidateSuggestion } from './browser-suggestions.js';
+import { alwaysAddCandidate, alwaysAddLimit, browserPicks, chosenBrowser, suggestBrowser, revalidateSuggestion } from './browser-suggestions.js';
 import { type LocalPicker, memorySlot, pickerAbstains, templateSlot } from './picker.js';
 import { isSlot, slotLabels } from './slots.js';
 import { highConfidence, learnChoices, type Observation } from './picker-learning.js';
@@ -977,7 +977,7 @@ export class WalletCore {
       const now = this.now();
       const picker = this.picker.ready();
       let scores;
-      if (picker && !pickerAbstains(input.request) && !taskAbstains(input.request)) {
+      if (!input.entry && picker && !pickerAbstains(input.request) && !taskAbstains(input.request)) {
         try {
           const language = input.language ?? 'en';
           scores = await picker.suggestions?.(input.request, language) ?? await picker.needs(input.request, language);
@@ -988,8 +988,9 @@ export class WalletCore {
       this.startSlotMigration(store);
       const first = Boolean(agent.browserRecipientUnknown) || !this.hasReleasedTo(store, agent.id, this.options.kindScopedBrowserAutomatic);
       const automaticEnabled = !input.confirmedOnly && !first && this.isAutomatic(store, agent, now);
-      const { projection, privateEntries, scored, pinned, tasks } = await suggestBrowser(store, ask, now, scores,
-        first || automaticEnabled || input.confirmedOnly === true, entry => this.pinFor(entry, agent), input.site);
+      const { projection, privateEntries, scored, pinned, tasks } = input.entry
+        ? await chosenBrowser(store, ask, now, input.entry, input.site)
+        : await suggestBrowser(store, ask, now, scores, first || automaticEnabled || input.confirmedOnly === true, entry => this.pinFor(entry, agent), input.site);
       if (blocked(store.rules.values(), agent, { ...ask, kinds: projection.releasedKinds })) return { state: 'denied' } as const;
       const consent = this.consent(store, agent, ask, projection, now, undefined, !input.confirmedOnly);
       if (!consent) return { state: 'denied' } as const;
@@ -1027,6 +1028,11 @@ export class WalletCore {
       });
       return { state: 'suggested', ticket, pills, automatic: automatic.length > 0, automaticIndices: automatic, first: first && !agent.browserRecipientUnknown } as const;
     }, input.site);
+  }
+
+  picksBrowser(input: Extract<BrowserCommand, { action: 'picks' }>) {
+    return this.withAgent(input.credential, async (store, agent) =>
+      ({ state: 'picks', picks: await browserPicks(store, this.now(), agent.id, entry => this.pinFor(entry, agent), input.site) }) as const, input.site);
   }
 
   private hasAutomaticGrants(store: Store, agent: Agent, ask: Ask, projection: Preview, now: number) {

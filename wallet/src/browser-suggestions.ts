@@ -1,5 +1,6 @@
 import { activeMemory, availableToProvider } from './memory.js';
-import type { Ask, Entry, Preview } from './domain.js';
+import type { Ask, Entry, Kind, Preview } from './domain.js';
+import { memoryCategory, type MemoryCategory } from './memory-assistance.js';
 import type { JournalStore as Store } from './journal.js';
 import { browserFactParts, browserFactSensitive, draftProjection, noPersonalDetails, projectBrowser, type BrowserSite } from './browser-memory.js';
 import { pickerAbstains, rankedNeeds, type SlotScore, type SuggestionScores } from './picker.js';
@@ -117,4 +118,42 @@ export async function revalidateSuggestion(store: Store, ask: Ask, expected: Pre
     candidates.push({ entry, body: match });
   }
   return { ...renderCandidates(candidates, store, ask, pinned, tasks), skipped: expected.skipped };
+}
+
+// Use from bleib at an empty composer (journey A P0-4): the memories this AI is most likely to need, as AutoFill lists
+// what it can fill. Always Add first, then what was shared with this AI most recently, then the newest. A private
+// memory is listed by its category only.
+export type BrowserPick = { id: string; kind: Kind; category: MemoryCategory; detail?: string; private: boolean };
+export async function browserPicks(store: Store, now: number, agentId: string, pinFor: (entry: Entry) => boolean, site?: BrowserSite) {
+  const used = new Map<string, number>();
+  for (const receipt of store.receipts.values()) {
+    if (receipt.agent_id !== agentId) continue;
+    for (const ref of receipt.entries) used.set(ref.id, Math.max(used.get(ref.id) ?? 0, Date.parse(receipt.time) || 0));
+  }
+  const ask: Ask = { purpose: '', kinds: [] };
+  const picks: (BrowserPick & { rank: number })[] = [];
+  for (const entry of store.entries.values()) {
+    if (entry.ownerOnly || entry.supersededBy || entry.workingRule || entry.kind === workingRulesKind || !availableToProvider(entry, site)) continue;
+    const body = (await activeMemory(store, entry, now))?.trim();
+    if (!body || /[\r\n]/u.test(body) || body.length > 240) continue;
+    const isPrivate = browserFactSensitive(store, entry, body);
+    const detail = browserFactParts(renderCandidates([{ entry, body }], store, { ...ask, kinds: [entry.kind] }, new Set([entry.id])).content)[0];
+    if (!detail) continue;
+    picks.push({ id: entry.id, kind: entry.kind, category: memoryCategory(entry), ...(!isPrivate && { detail }), private: isPrivate,
+      rank: (pinFor(entry) ? 4e15 : 0) + (used.get(entry.id) ?? 0) * 2 + (entry.addedAt ?? 0) / 1e6 });
+  }
+  return picks.sort((a, b) => b.rank - a.rank).slice(0, 6)
+    .map(({ id, kind, category, detail, private: hidden }): BrowserPick => ({ id, kind, category, ...(detail && { detail }), private: hidden }));
+}
+
+// The one memory the person chose from Use from bleib, offered exactly as an ask would offer it.
+export async function chosenBrowser(store: Store, ask: Ask, now: number, id: string, site?: BrowserSite) {
+  const entry = store.entries.get(id);
+  const pinned = new Set<string>(entry ? [entry.id] : []);
+  const body = entry && !entry.ownerOnly && !entry.supersededBy && !entry.workingRule && availableToProvider(entry, site)
+    ? (await activeMemory(store, entry, now))?.trim() : undefined;
+  if (!entry || !body || /[\r\n]/u.test(body) || body.length > 240) {
+    return { projection: draftProjection({ content: '', entries: [], releasedKinds: [], sensitiveKinds: [] }), privateEntries: new Set<string>(), scored: [], pinned, tasks: new Map<string, TaskPick>() };
+  }
+  return { ...renderSuggestions([{ entry, body }], store, ask, pinned), scored: [], pinned, tasks: new Map<string, TaskPick>() };
 }

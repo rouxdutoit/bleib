@@ -60,7 +60,9 @@ export function prependDraft(editor: HTMLElement, expected: string, prefix: stri
     selection?.removeAllRanges();
     selection?.addRange(range);
   }
-  return draft(editor) === prefix + expected;
+  const result = draft(editor);
+  // In an empty editor the closing line break is drawn as a second, empty line.
+  return result === prefix + expected || !expected && prefix.endsWith('\n') && result === prefix + '\n';
 }
 
 export function undoPrefix(editor: HTMLElement, expected: string, prefix: string, root: Document = document) {

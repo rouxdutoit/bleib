@@ -207,7 +207,7 @@ function remember(value: string, target: Target, draft?: string) {
   const now = Date.now();
   for (const [key, item] of tickets) if (item.expires <= now) tickets.delete(key);
   if (tickets.size >= 256) tickets.delete(tickets.keys().next().value!);
-  tickets.set(value, { key: targetKey(target), expires: now + life, draft: draft && sha256(draft) });
+  tickets.set(value, { key: targetKey(target), expires: now + life, draft: draft === undefined ? undefined : sha256(draft) });
 }
 
 function scopedTicket(value: unknown, target: Target) {
@@ -342,6 +342,21 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       if (offered.ticket && !result.ticket) await walletRequest({ action: 'pick', ticket: offered.ticket, include: [], mode: 'cancel' }, target);
       if (result.ticket) remember(result.ticket, target, message.request);
       return result;
+    }
+    // Use from bleib at an empty composer lists what fits this AI, and a choice is offered as an ask would offer it
+    // (journey A P0-4), so receipts and approvals stay exactly as for any add.
+    case 'composer-picks': {
+      if (!await chatCheck(target, 'chat-check', { draft: '' })) return reply('changed');
+      return walletRequest({ action: 'picks' }, target);
+    }
+    case 'composer-pick': {
+      if (typeof message.entry !== 'string' || !identifier.test(message.entry)) return reply('invalid');
+      const check = await chatCheck(target, 'chat-check', { draft: '', accountCheck: true });
+      if (!check) return reply('changed');
+      const offered = withCategories(await walletRequest({ action: 'quiet', request: 'Use from bleib', entry: message.entry,
+        language: message.language, offer: true, ...(!check.stableAccount && { confirmedOnly: true }) }, target));
+      if (offered.ticket) remember(offered.ticket, target, '');
+      return offered;
     }
     case 'ask-exclude': return askExclusionFromChat(site, message.change);
     case 'whats-new':

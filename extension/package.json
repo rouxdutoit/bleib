@@ -29,7 +29,8 @@
     "brand:build": "node tools/brand/build-lockup.mjs",
     "test:brand": "node tools/brand/build-lockup.mjs --check",
     "test:geometry": "node test/chrome-geometry.mjs",
-    "test:lessons": "node test/chrome-lessons.mjs"
+    "test:lessons": "node test/chrome-lessons.mjs",
+    "test:journey": "node test/chrome-journey.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",

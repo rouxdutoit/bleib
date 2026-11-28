@@ -10,6 +10,7 @@ import { composerAnchor, composerFrame, guideOutline, leaveRoomForAsk } from './
 import { chatTells } from './ui/chat-tells';
 import { cardPills, exactPill, pillRemove } from './ui/bleib-card';
 import { receiptPopover } from './ui/receipt-popover';
+import { factLabel } from './fact-labels';
 import { categoryName, pill, savedCard, shareCard, type AskExclusion } from './cards';
 import { announcer, cardSentence } from './ui/announcer';
 import { composerDescription, focusKeysLabel, makeToolbar, moveInToolbar } from './ask-toolbar';
@@ -28,7 +29,7 @@ import { fromExtension, reply, reportUrl, send, type Reply } from './messages';
 import { isMemorySettings, memoryGuide, memoryState } from './memory-guide';
 import { onConsentWithdrawn } from './provider-consent';
 import { importTourContent, insertTourDraft } from './import-tour-content';
-import { destination, providers, sites, surface } from './providers';
+import { destination, providers, sites, surface, type Site } from './providers';
 import { ruleCandidate } from '../../wallet/src/rule-learning';
 import { workingRuleAsk, type RuleOffer } from './working-rule-ask';
 import { activityReporter } from './vault-activity';
@@ -129,6 +130,54 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   // Manual fill rests at the composer only while it is focused and empty; the popup and Alt+Shift+U reach it too.
   const use = composerUse(copy.use, 'Alt+Shift+U', async () => { await manualFill(); });
+  // With memories that fit this AI, the same key opens them as a menu at the composer, as AutoFill's key lists what it
+  // can fill; one choice adds it (journey A P0-4). Searching all of bleib stays the last item.
+  type Pick = { id: string; kind: string; category: string; detail?: string; private: boolean };
+  const pickEntries: MenuEntry[] = [];
+  const picksMenu = menuButton('', pickEntries, copy.use, 'plain');
+  picksMenu.trigger.classList.remove('plain');
+  picksMenu.trigger.classList.add('composer-use');
+  picksMenu.trigger.setAttribute('aria-keyshortcuts', 'Alt+Shift+U');
+  picksMenu.trigger.title = copy.use;
+  picksMenu.trigger.replaceChildren(mark());
+  picksMenu.trigger.addEventListener('pointerdown', event => event.preventDefault());
+  picksMenu.root.classList.add('composer-status-anchor');
+  let picksFor: string | undefined;
+  async function loadPicks() {
+    const at = href;
+    const result = await request('composer-picks');
+    if (at !== href || signal.aborted) return;
+    picksFor = at;
+    const picks = result.state === 'picks' ? (result as Reply & { picks?: Pick[] }).picks ?? [] : [];
+    pickEntries.splice(0, pickEntries.length, ...(!picks.length ? [] : [
+      { heading: copy.fromBleib },
+      ...picks.map(pick => ({ label: pick.private ? copy.privatePick(categoryName(pick.category).name) : factLabel(pick.detail!, pick.kind, language, true).text, name: true,
+        run: () => usePick(pick.id) })),
+      'separator' as const,
+      { label: copy.searchBleib, run: async () => { await manualFill(); } },
+    ]));
+    syncUse();
+  }
+  let picking = false;
+  async function usePick(id: string) {
+    const site = destination(href)?.site;
+    if (picking) return;
+    if (!site || page.state !== 'chat' || !emptyDraft(page.editor)) { show(copy.changed); return; }
+    picking = true;
+    try { await offerPick(site, page.editor, id); } finally { picking = false; }
+  }
+  async function offerPick(site: Site, editor: HTMLElement, id: string) {
+    const at = href;
+    const recipient = currentRecipient();
+    const result = await request('composer-pick', { entry: id, language });
+    if (at !== href || signal.aborted || !emptyDraft(editor)) return;
+    if (result.state === 'suggested' && result.ticket && result.pills?.length) {
+      await offerChoice(site, editor, '', at, recipient, result);
+      // A first share or a private detail still asks; anything else is added by the one choice.
+      if (!result.first && !result.pills.some(item => item.privateDetail) && emptyDraft(editor)) await shortcutAdd?.();
+    } else if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) walletUnavailable(result.state, () => usePick(id));
+    else showStatus(result.state);
+  }
   // L3: paused on this site, the same key at the composer turns grey and opens a menu that says so and resumes,
   // as Safari's AutoFill key stays where it is and only changes what it offers.
   const statusEntries: MenuEntry[] = [];
@@ -141,7 +190,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   statusMark.root.classList.add('composer-status-anchor');
   const pausedHere = () => tabStatus === 'paused-on-site' || muted;
   function restingControl() {
-    if (!pausedHere()) return use;
+    if (!pausedHere()) return pickEntries.length ? picksMenu.root : use;
     const site = destination(href)?.site;
     statusEntries.splice(0, statusEntries.length,
       { label: copy.resumeHere, run: async () => {
@@ -158,10 +207,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   const editorFocused = () => page.state === 'chat' && (document.activeElement === page.editor || page.editor.contains(document.activeElement));
   function syncUse() {
     const key = restingControl();
-    const shown = [use, statusMark.root].find(item => item.isConnected);
+    const shown = [use, statusMark.root, picksMenu.root].find(item => item.isConnected);
     const resting = !controls.firstElementChild || controls.firstElementChild === shown && controls.childElementCount === 1;
     const wanted = page.state === 'chat' && resting && !tour.blocking() && emptyDraft(page.editor) &&
       (editorFocused() || Boolean(shown?.contains(shadow.activeElement) || shown?.querySelector(':popover-open')));
+    if (wanted && picksFor !== href && !pausedHere()) { picksFor = href; void loadPicks(); }
     if (wanted === Boolean(shown) && (!wanted || shown === key)) return;
     if (wanted) controls.replaceChildren(key);
     else shown?.remove();
