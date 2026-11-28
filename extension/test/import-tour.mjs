@@ -1264,7 +1264,7 @@ async function settingsFixture(page, locale) {
   await page.locator('[data-owner-route="settings"]').click();
   await page.locator('[data-settings-link=backup]').waitFor();
   await capture(page, locale, 'settings-overview');
-  for (const pane of ['suggestions', 'backup', 'export', 'providerMemory', 'unlockMethods', 'chatAccess', 'defaults', 'ais']) {
+  for (const pane of ['suggestions', 'backup', 'providerMemory', 'unlockMethods', 'chatAccess', 'defaults', 'ais']) {
     await page.setViewportSize({ width: 1280, height: 800 });
     const row = page.locator(`[data-settings-link="${pane}"]`);
     if (await row.count()) await row.press('Enter');

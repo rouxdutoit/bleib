@@ -16,7 +16,6 @@ export const ownerSymbols = {
   suggestions: 'lightbulb',
   defaults: 'tune',
   backup: 'settings_backup_restore',
-  export: 'ios_share',
   providerMemory: 'history_toggle_off',
   unlockMethods: 'key',
   chatAccess: 'visibility_off',

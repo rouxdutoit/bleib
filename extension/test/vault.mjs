@@ -680,14 +680,15 @@ async function passkeyOwnerActions(flow) {
   assert.ok(savedKit.includes(files.identity));
   await dialog.getByRole('button', { name: 'Recovery kit saved', exact: true }).waitFor();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Back to Settings', exact: true }).click();
-  await page.locator('[data-settings-link="export"]').click();
-  await page.getByRole('button', { name: 'Export Everything', exact: true }).click();
-  assert.equal(await dialog.getByLabel('Passphrase', { exact: true }).count(), 0);
-  const markdown = await download(page, 'Export Everything', join(root, 'passkey-export.md'), dialog);
-  assert.match(markdown.toString(), /^# bleib\n/u);
-  await dialog.getByRole('button', { name: 'Exported', exact: true }).waitFor();
-  await page.keyboard.press('Escape');
+  // The one export route: Backup and Recovery → Export Readable Copy…, the Passwords-style alert.
+  await page.getByRole('button', { name: 'Export Readable Copy…', exact: true }).click();
+  const readable = page.getByRole('alertdialog', { name: 'Export a readable copy?', exact: true });
+  assert.equal(await readable.getByLabel('Passphrase', { exact: true }).count(), 0);
+  await readable.getByLabel('Format', { exact: true }).selectOption('markdown');
+  const markdown = await download(page, 'Export…', join(root, 'passkey-export.md'), readable);
+  assert.match(markdown.toString(), /^# /u);
+  await readable.waitFor({ state: 'detached' });
+  await page.mouse.click(1, 1);
   cases += 2;
 
   const action = { action: 'owner-file', file: 'export-all', language: 'en' };
@@ -1053,14 +1054,13 @@ async function browserArchive(page, identity, receipt, run) {
   assert.deepEqual(await page.evaluate(() => chrome.downloads.search({})), []);
   await page.keyboard.press('Escape');
   await settingsRecoveryKit(page, identity);
-  await page.getByRole('button', { name: 'Back to Settings', exact: true }).click();
-  await page.locator('[data-settings-link="export"]').click();
-  const exportTitle = 'Export Everything';
-  await page.getByRole('button', { name: exportTitle, exact: true }).click();
-  await dialog.getByLabel('Passphrase', { exact: true }).fill(phrase);
-  const plaintext = await download(page, exportTitle, join(root, 'export.md'), dialog);
+  await page.getByRole('button', { name: 'Export Readable Copy…', exact: true }).click();
+  const readable = page.getByRole('alertdialog', { name: 'Export a readable copy?', exact: true });
+  await readable.getByLabel('Passphrase', { exact: true }).fill(phrase);
+  await readable.getByLabel('Format', { exact: true }).selectOption('markdown');
+  const plaintext = await download(page, 'Export…', join(root, 'export.md'), readable);
   assert.match(plaintext.toString(), /aisle seats/i);
-  await dialog.getByRole('button', { name: 'Exported', exact: true }).waitFor();
+  await readable.waitFor({ state: 'detached' });
   assert.deepEqual(await page.evaluate(() => chrome.downloads.search({})), []);
   cases++;
   const { Store } = await import('../../wallet/dist/store.js');

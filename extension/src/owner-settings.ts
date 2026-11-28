@@ -41,7 +41,7 @@ export function settingsPane(value: string | undefined): SettingsPane | undefine
 function labels(view: OwnerView) {
   const { copy, language } = view;
   return {
-    suggestions: copy.learning, backup: copy.backupLabel, export: copy.exportLabel,
+    suggestions: copy.learning, backup: copy.backupLabel,
     providerMemory: copy.memory, unlockMethods: vaultCopy(language).unlockMethods,
     chatAccess: copy.chatAccess, defaults: words(language, 'Sharing Defaults', 'Voreinstellungen zum Teilen'),
     ais: copy.ais, setupCheck: words(language, 'Setup Check', 'Einrichtungscheck'), whatsNew: words(language, 'What’s New', 'Neuigkeiten'),
@@ -90,8 +90,9 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
   const files = formGroup(t('Backup files', 'Sicherungsdateien'), [
     [textPair(t('Encrypted backup', 'Verschlüsselte Sicherung'), last ? t('Last verified ' + last, 'Zuletzt geprüft ' + last) : undefined),
       exportButton(view, 'backup', copy.backup, copy.backupDone, vault, backUp)],
-    // The desktop owner has no route for the readable export yet, so it shows only where it works.
-    ...(desktop ? [] : [readableExportRow(view, vault)]),
+    // One export route, under the backup (Passwords' File → Export): the desktop owner exports its Markdown file here.
+    desktop ? [textPair(t('Readable copy', 'Lesbare Kopie'), copy.exportExplain),
+      exportButton(view, 'export-all', copy.exportAll, copy.exported, vault, copy.exportAll)] as const : readableExportRow(view, vault),
     [textPair(t('Recovery kit', 'Wiederherstellungspaket')), desktop
       ? doneAction(view, kit, copy.reviewed, () => ownerMessage({ action: 'show-kit' }))
       : recoveryControl(view, kit, vault)],
@@ -230,8 +231,6 @@ async function contents(view: OwnerView, pane: SettingsPane, navigation: Navigat
         : [...preferences, learning];
     }
     case 'backup': return backupForm(view, vault);
-    case 'export': return [formGroup(copy.exportLabel, [[textPair(copy.exportExplain),
-      exportButton(view, 'export-all', copy.exportAll, copy.exported, vault, copy.exportAll)]])];
     case 'providerMemory': return providerMemory(view);
     case 'unlockMethods': return vault ? [unlockMethods(view, vault), ...desktop ? [] : [await lockGroup(view)]] : [];
     case 'chatAccess': return chatAccess(view);
@@ -266,7 +265,7 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
   general.append(rowContent(element('div', '', 'setting-choice'), ownerSymbol('language'), textPair(copy.language), languagePicker),
     row('suggestions'), row('ais'), ...(desktop ? [] : [row('setupCheck', setupCheckValue(language, checks))]));
   const files = element('div', '', 'group-rows');
-  files.append(row('backup'), row('export'), ...(!desktop && vault ? [row('unlockMethods', method)] : []));
+  files.append(row('backup'), ...(!desktop && vault ? [row('unlockMethods', method)] : []));
   const privacy = element('div', '', 'group-rows');
   const erase = rowContent(button('', () => deleteEverything(view, vault)), ownerSymbol('delete'), textPair(copy.deleteButton));
   erase.classList.add('destructive');
