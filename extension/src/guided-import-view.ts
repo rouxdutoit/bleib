@@ -13,7 +13,7 @@ import { alert, field, input, symbolPill } from './ui/forms';
 type ReviewRow = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[]; conflictSites: (string | null)[] };
 type Plan = { revision: string; rows: ReviewRow[] };
 type Saved = ImportSummary & { canUndo: boolean };
-type Options = { compact?: boolean; groups?: ImportFact['group'][]; primary?: (control: HTMLButtonElement) => void; saved(summary: Saved, contents: string[]): void; undone?: () => void;
+type Options = { compact?: boolean; groups?: ImportFact['group'][]; saveLabel?: string; primary?: (control: HTMLButtonElement) => void; saved(summary: Saved, contents: string[]): void; undone?: () => void;
   // With nothing ticked the trailing button reads Done and finishes the step instead of sitting disabled.
   skipped?: () => void };
 
@@ -28,7 +28,8 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   const selection = new Map<number, GuidedSelection>();
   const list = element('div', '', 'stack');
   const saved = element('div', '', 'stack');
-  const summary = doneAction(view, t('Save to bleib', 'In bleib speichern'), view.copy.saved, async () => {
+  const saveText = options.saveLabel ?? t('Save to bleib', 'In bleib speichern');
+  const summary = doneAction(view, saveText, view.copy.saved, async () => {
     if (!selection.size) { options.skipped?.(); return { state: 'cancelled' }; }
     const result = await ownerCall({ action: 'guided-import-save', provider, facts, revision, selection: [...selection.values()] });
     if (result.state !== 'review_changed') return result;
@@ -74,7 +75,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   const choose = () => {
     count.textContent = t(`${rows.length} found · ${selection.size} kept`, `${rows.length} gefunden · ${selection.size} behalten`);
     if (!options.skipped) { summary.disabled = !selection.size; return; }
-    if (saveLabel) saveLabel.textContent = selection.size ? t('Save to bleib', 'In bleib speichern') : t('Done', 'Fertig');
+    if (saveLabel) saveLabel.textContent = selection.size ? saveText : t('Done', 'Fertig');
   };
   const groups = new Map<ImportFact['group'], HTMLElement>();
   const sections = new Map<ImportFact['group'], HTMLElement>();

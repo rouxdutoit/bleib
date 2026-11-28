@@ -151,8 +151,8 @@ async function a2(session) {
     assert.doesNotMatch(await sheet.locator('.import-review-row').filter({ hasText: fact }).innerText(), /Private/u, `B P0-4: "${fact}" is an everyday fact`);
   }
   await sheet.getByText(`${facts.length} found · ${facts.length} kept`, { exact: true }).waitFor();
-  await byName(owner, 'Save to bleib').click();
-  await byName(owner, 'Switch Off Memory in ChatGPT').click();
+  // Journey A target: one step saves and goes on to switching ChatGPT's Memory off.
+  await byName(owner, 'Save and Switch Off Memory in ChatGPT').click();
   const memory = ai.getByRole('switch').last();
   await memory.waitFor();
   await memory.click();

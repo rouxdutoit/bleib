@@ -77,7 +77,10 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
       } else view.report(result, output);
     };
     // One browser prompt covers the AIs being brought in. It must start before any other await in the click.
-    const ask = (chosen: readonly Site[]) => chrome.permissions.request({ origins: [...new Set(chosen.map(sitePattern))] }).catch(() => false);
+    // Chrome asks for paste access in the same prompt, so Paste Answer later opens no second one (journey A target).
+    // The offline fixtures already hold their site access and can't answer a browser prompt, so they ask for sites only.
+    const ask = (chosen: readonly Site[]) => chrome.permissions.request({ origins: [...new Set(chosen.map(sitePattern))],
+      ...(!FIREFOX && !FIXTURE_ORIGIN && { permissions: clipboard.permissions }) }).catch(() => false);
     // Migration Assistant's order: the checkbox (or the finished tick), the source's symbol, then its name.
     const offers = new Map<Site, HTMLElement>();
     for (const site of sites) {
@@ -222,6 +225,8 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       output.textContent = '';
       await showGuidedReview(view, choices, providers[site].name, facts.map(item => item.content), {
         groups: facts.map(item => item.group), primary: changePrimary,
+        // One step saves and goes on to switching that AI's Memory off (journey A target: Save and Switch Off merged).
+        saveLabel: t(`Save and Switch Off Memory in ${name}`, `Speichern und Memory in ${name} ausschalten`),
         skipped() {
           unsavedReview = false;
           // The loop was done, so this AI is finished with nothing new, not skipped, and still offers Switch Off Memory.
@@ -260,6 +265,12 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
           const switchOff = button(t(`Switch Off Memory in ${name}`, `Memory in ${name} ausschalten`), move(false), true);
           changePrimary(switchOff);
           switchOff.focus();
+          // The person already chose Save and Switch Off: after a moment to see "Welcome home" it carries on, unless
+          // they reach for the import's undo or Not Now first.
+          let reached = false;
+          shell.addEventListener('pointerdown', () => { reached = true; }, { once: true });
+          shell.addEventListener('keydown', () => { reached = true; }, { once: true });
+          setTimeout(() => { if (!reached && shell.open && switchOff.isConnected) void move(false)(); }, 1500);
         },
       });
     }
