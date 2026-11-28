@@ -1973,7 +1973,8 @@ export class WalletCore {
       const defaults = memoryDefaults(body);
       const kind = requestedKind ?? defaults.kind;
       if (kind === workingRulesKind) throw new UserError('Create this from Working rules.');
-      const sensitive = requestedPrivacy || defaults.sensitive || sensitiveKind(kind) || store.privateKinds.has(kind);
+      // A kind the person chose decides privacy; bleib's guess decides only when they didn't choose one.
+      const sensitive = requestedPrivacy || (requestedKind ? false : defaults.sensitive) || sensitiveKind(kind) || store.privateKinds.has(kind);
       const id = randomUUID();
       const title = body.split(/\r?\n/u).find(line => line.trim())!.trim().slice(0, 120);
       const time = new Date(now).toISOString();

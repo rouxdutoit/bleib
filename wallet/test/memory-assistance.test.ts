@@ -74,7 +74,7 @@ it('files everyday memories under a real category and keeps only sensitive kinds
     ['I like hiking in the Alps.', 'activities', false], ['I have a dog named Max.', 'activities', false],
     ['8 years in UX.', 'work', false], ['I work as a product designer.', 'work', false], ['I live in Berlin.', 'location', false],
     ['I prefer rail travel.', 'preferences', false], ['I like a calm, direct tone.', 'preferences', false],
-    ['My name is Sam.', 'identity', true], ['I have asthma.', 'health', true], ['My partner is called Alex.', 'relationships', true],
+    ['Ich arbeite als Produktdesigner.', 'work', false], ['My name is Sam.', 'identity', true], ['I have asthma.', 'health', true], ['My partner is called Alex.', 'relationships', true],
   ];
   for (const [text, kind, sensitive] of expected) expect(memoryDefaults(text), text).toEqual({ kind, sensitive });
 });

@@ -15,7 +15,7 @@ export function memoryCategory(entry: Pick<Entry, 'kind' | 'title' | 'slot' | 'c
   return entry.kind;
 }
 
-const workFacts = /\b(?:years? (?:of experience|in|as)|designer|engineer|developer|programmer|manager|consultant|teacher|nurse|freelanc\p{L}*|ux|startup|Jahre (?:Erfahrung|als)|Entwickler\p{L}*|Designer\p{L}*|Ingenieur\p{L}*|Berater\p{L}*|Lehrer\p{L}*)\b/iu;
+const workFacts = /\b(?:I work as|I am an? (?:\p{L}+ )?(?:designer|engineer|developer|editor|writer|nurse|teacher|lawyer|doctor)|ich arbeite als|years? (?:of experience|in|as)|designer|engineer|developer|programmer|manager|consultant|teacher|nurse|freelanc\p{L}*|ux|startup|Jahre (?:Erfahrung|als)|Entwickler\p{L}*|Designer\p{L}*|Ingenieur\p{L}*|Berater\p{L}*|Lehrer\p{L}*)\b/iu;
 const everydayActivities = /\b(?:dog|cat|bike|hik\p{L}*|walk\p{L}*|yoga|cycl\p{L}*|run(?:ning)?|swim\p{L}*|climb\p{L}*|garden\p{L}*|piano|guitar|Hund|Katze|Fahrrad|Rad fahren|laufen|schwimmen|klettern|Garten|Klavier|Gitarre)\b/iu;
 
 // The kind a memory the person typed or kept belongs to: a real category wherever one fits, so "Private" stays a
