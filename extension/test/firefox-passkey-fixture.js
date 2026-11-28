@@ -45,11 +45,15 @@
   try {
     await waitFor(() => document.querySelector('.setup-actions .primary'));
     await report('create');
-    const result = await waitFor(() => document.querySelector('.owner-nav, .setup-form input[type="password"]'));
+    // A created bleib ends on Bring Your Memories. Its Skip needs a trusted click, so the runner presses it.
+    const skip = () => [...document.querySelectorAll('button')].find(button => button.textContent === 'Skip');
+    const result = await waitFor(() => document.querySelector('.setup-form input[type="password"]') ?? skip());
     if (result instanceof HTMLInputElement) {
       await report('fallback');
       return;
     }
+    await report('skip');
+    await waitFor(() => document.querySelector('.owner-nav'));
     await report('lock');
     await waitFor(() => document.querySelector('.lock-card button.primary'));
     await report('unlock');

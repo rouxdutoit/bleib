@@ -11,7 +11,12 @@ import { launchFirefox } from './firefox.mjs';
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const temp = await mkdtemp(join(tmpdir(), 'bleib-firefox-passkey-'));
 const hash = text => createHash('sha256').update(text).digest('hex');
-const elements = { create: '.setup-actions .primary', lock: '.toolbar-lock', unlock: '.lock-card button.primary' };
+const elements = {
+  create: ['css selector', '.setup-actions .primary'],
+  skip: ['xpath', '//button[normalize-space()="Skip"]'],
+  lock: ['css selector', '.toolbar-lock'],
+  unlock: ['css selector', '.lock-card button.primary'],
+};
 
 async function readStage(driver, wanted) {
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -45,13 +50,16 @@ async function exercise(syntheticPrf) {
   });
   try {
     async function click(stage) {
-      const { value } = await driver.call('WebDriver:FindElement', { using: 'css selector', value: elements[stage] });
+      const [using, selector] = elements[stage];
+      const { value } = await driver.call('WebDriver:FindElement', { using, value: selector });
       await driver.call('WebDriver:ElementClick', { id: Object.values(value)[0] });
     }
     await readStage(driver, ['create']);
     await click('create');
-    let result = await readStage(driver, ['lock', 'fallback']);
-    if (result.stage === 'lock') {
+    let result = await readStage(driver, ['skip', 'fallback']);
+    if (result.stage === 'skip') {
+      await click('skip');
+      await readStage(driver, ['lock']);
       await click('lock');
       await readStage(driver, ['unlock']);
       await click('unlock');
