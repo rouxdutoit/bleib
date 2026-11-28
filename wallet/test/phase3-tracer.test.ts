@@ -45,7 +45,7 @@ beforeAll(async () => {
   const kit = join(root, 'kit.txt');
   const setup = await prepareKit(home, kit);
   await setup.confirm(/Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))![1]!, passphrase);
-  await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>(resolve => upstream.listen(Number(process.env.BLEIB_TRACER_PORT ?? 0), '127.0.0.1', resolve));
   const address = upstream.address();
   if (!address || typeof address === 'string') throw new Error('Upstream did not start');
   host = `127.0.0.1:${address.port}`;

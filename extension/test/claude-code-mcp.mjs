@@ -41,7 +41,7 @@ export async function checkClaudeInstructions(binary, cwd, root, entry, expected
     else response.end(JSON.stringify({ id: 'msg_bleib_fixture', type: 'message', role: 'assistant', model,
       stop_reason: 'end_turn', usage: { input_tokens: 20, output_tokens: 3 }, content: [{ type: 'text', text: 'Offline fixture.' }] }));
   });
-  api.listen(0, '127.0.0.1');
+  api.listen(Number(process.env.BLEIB_MCP_API_PORT ?? 0), '127.0.0.1');
   await once(api, 'listening');
   try {
     const debug = join(root, 'claude-acceptance.log');
