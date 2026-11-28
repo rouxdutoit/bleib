@@ -215,7 +215,7 @@ async function settingsPanes(owner, locale, prefix) {
     await owner.setViewportSize({ width: 360, height: 800 });
     const wide = await pane.evaluate(node => node.scrollWidth <= node.clientWidth + 1 ? [] : [...node.querySelectorAll('*')]
       .filter(item => item.getBoundingClientRect().right > node.getBoundingClientRect().right + 1)
-      .map(item => `${item.tagName.toLowerCase()}.${item.className} “${item.textContent.slice(0, 40)}”`).slice(0, 6));
+      .map(item => `${item.tagName.toLowerCase()}.${item.className} “${item.textContent.slice(0, 40)}” ${Math.round(item.getBoundingClientRect().width)}px ${getComputedStyle(item).whiteSpace} in ${Math.round(node.clientWidth)}px ` + (() => { const out = []; for (let at = item; at && at !== node; at = at.parentElement) { const r = at.getBoundingClientRect(); out.push(`${at.tagName}.${at.className}[${Math.round(r.left)},${Math.round(r.width)}]`); } return out.join(' < '); })()).slice(0, 6));
     assert.deepEqual(wide, [], route + ' should fit at 360 px');
     const audit = await new AxeBuilder({ page: owner }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
     assert.deepEqual(audit.violations.map(item => ({ id: item.id, targets: item.nodes.map(node => node.target) })), [], route + ' accessibility');
