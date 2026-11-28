@@ -1,8 +1,9 @@
 import type { CaptureSlot, Kind } from './domain.js';
 import { everydayFact } from './everyday-facts.js';
+import { plainQuotes } from './plain-text.js';
 
 // Two memories that differ only in case, spacing or closing punctuation are the same memory (review P2-15).
-export const cleanFact = (text: string) => text.normalize('NFKC').trim().replace(/\s+/gu, ' ').replace(/[\s.!…]+$/u, '').toLowerCase();
+export const cleanFact = (text: string) => plainQuotes(text).trim().replace(/\s+/gu, ' ').replace(/[\s.!…]+$/u, '').toLowerCase();
 
 const sensitive = /\b(health|doctor|dentist|allerg\w*|diagnos\w*|medication|therapy|salary|income|bank|debt|mortgage|tax|partner|spouse|family|child\w*|parents?|address|email|phone|password|passphrase|token|secret|api key|recovery|gesund\w*|arzt|zahnarzt|allergie\w*|medikament\w*|gehalt|konto|steuer\w*|familie|kinder|adresse|passwort|kennwort)\b/iu;
 const transient = /\b(today|tonight|this time|right now|for now|if|unless|heute|diesmal|gerade|wenn|falls)\b/iu;
@@ -72,7 +73,8 @@ function ordinaryPreference(content: string) {
   return ordinaryValues.test(value) || /^(?:my (?:preferred|favorite|favourite) tea is (?:jasmine|mint|oolong|saffron|cardamom)|i(?: am|['’]m) (?:a )?(?:vegetarian|vegan)|ich (?:bin|esse) (?:vegetarier(?:in)?|veganer(?:in)?|vegetarisch|vegan))[.!]?$/iu.test(content);
 }
 
-export function assessFact(content: string): { kind: Kind; automatic: boolean; slot?: CaptureSlot } {
+export function assessFact(text: string): { kind: Kind; automatic: boolean; slot?: CaptureSlot } {
+  const content = plainQuotes(text);
   if (content.length > 240 || /[\p{Cc}\p{Cf}]/u.test(content)) return { kind: 'private', automatic: false };
   if (residence.test(content)) return { kind: 'location', automatic: false, slot: 'residence' };
   const closed = diet.test(content) || drinks.test(content) || germanSeat.test(content) || everydayFact(content) !== undefined;

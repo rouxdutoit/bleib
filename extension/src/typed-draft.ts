@@ -16,6 +16,13 @@ export class TypedDraft {
 
   input(current: string, data: string | null, kind: string, now: number) {
     current = current.replaceAll('\u00a0', ' ');
+    // A typographic apostrophe or quote arrives as text with no key of its own (a keyboard's smart punctuation, the
+    // character viewer), so "I’m vegetarian" typed still counts as typed (promise audit P22). Nothing else does.
+    if (this.valid && this.expected === undefined && kind === 'insertText' && data && /^[‘’‚‛“”„«»]$/u.test(data) &&
+        now - this.keyAt <= 2000 && current === this.value + data) {
+      this.value = current;
+      return true;
+    }
     if (now - this.keyAt > 500 || !['insertText', 'deleteContentBackward'].includes(kind) ||
         this.expected === undefined || current !== this.expected || kind === 'insertText' && data !== current.slice(this.value.length)) {
       this.valid = false;

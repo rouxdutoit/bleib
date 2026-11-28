@@ -209,6 +209,13 @@ export async function chatMoments({ color, locale, output, found }) {
         await chat.mouse.move(1, 1);
       };
       const editor = chat.getByRole('textbox', { name: 'Message' });
+      // Types every character as its own key, as a German keyboard does for ü or ß, where Playwright would insert text.
+      const typeKeys = async text => {
+        for (const key of text) {
+          if (/^[\x20-\x7e]$/u.test(key)) await chat.keyboard.press(key);
+          else for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key, ...(type === 'keyDown' && { text: key, unmodifiedText: key }) });
+        }
+      };
       const clear = async () => {
         await editor.focus();
         await chat.keyboard.press('ControlOrMeta+a');
@@ -408,6 +415,58 @@ export async function chatMoments({ color, locale, output, found }) {
       if (site === 'chatgpt') {
         await chat.goto(sites[site]);
         await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      }
+
+      // Save as you go (promise audit P22): tone, answer length, units and what goes in the coffee save quietly once sent,
+      // never as Private; a typographic apostrophe counts as typed; a medicine taken regularly asks Save to bleib? and is
+      // saved Private under Health. English types the apostrophe as a keyless insert, as smart punctuation does; German
+      // types every letter as its own key, as a German keyboard does.
+      if (site === 'claude' && color === 'light') {
+        const quiet = locale === 'de-DE'
+          ? ['Ich bevorzuge einen lockeren Ton.', 'Ich bevorzuge knappe Antworten.', 'Ich nutze metrische Einheiten.', 'Ich bevorzuge Celsius.', 'Ich trinke Hafermilch im Kaffee.']
+          : ['I’m vegetarian.', 'I prefer a casual tone.', 'Use a warm, direct tone.', 'I prefer concise answers.', 'I use metric units.', 'I prefer Celsius.', 'I prefer oat milk in my coffee.'];
+        const medication = locale === 'de-DE' ? 'Ich nehme jeden Morgen Metformin.' : 'I take metformin every morning.';
+        const typeIn = async text => {
+          if (locale === 'de-DE') await typeKeys(text);
+          else await editor.pressSequentially(text);
+        };
+        const stored = async text => {
+          for (let i = 0; i < 60; i++) {
+            const item = (await command({ action: 'memory-index' })).items.find(memory => memory.title === text);
+            if (item) return item;
+            await delay(100);
+          }
+        };
+        for (const text of quiet) {
+          const problems = found[`${color} ${locale} ${site} save-as-you-go`] ??= [];
+          await clear();
+          await typeIn(text);
+          await chat.locator('#provider-send').click();
+          const item = await stored(text);
+          if (await shown('.save-offer')) { problems.push(`${text} asked first`); await chat.keyboard.press('Escape'); }
+          else if (!await shown('.chat-tells .chat-saved')) problems.push(`${text} showed no Saved tell`);
+          if (!item || item.privateEntry || item.kind !== 'preferences') problems.push(`${text} is stored as ${JSON.stringify(item && { kind: item.kind, private: item.privateEntry })}`);
+          // The second diet memory would make the later trip asks ambiguous, so it is taken back with its ×.
+          if (text === 'I’m vegetarian.' && item) {
+            await clickShadow('.chat-tells .chat-saved .pill-remove');
+            await waitShadow('.chat-tells .chat-saved', true);
+            await delay(300);
+            if ((await command({ action: 'memory-index' })).items.some(memory => memory.title === text)) problems.push(`${text} stayed after its ×`);
+          }
+          if (!problems.length) delete found[`${color} ${locale} ${site} save-as-you-go`];
+        }
+        const problems = found[`${color} ${locale} ${site} save-medication`] ??= [];
+        await clear();
+        await typeIn(medication);
+        await chat.locator('#provider-send').click();
+        try {
+          await waitShadow('.save-offer');
+          await clickShadow('.save-offer .save-footer .primary');
+          const item = await stored(medication);
+          if (!item || !item.privateEntry || item.kind !== 'health') problems.push(`the medicine is stored as ${JSON.stringify(item && { kind: item.kind, private: item.privateEntry })}`);
+        } catch { problems.push(`${medication} got no Save to bleib?`); }
+        if (!problems.length) delete found[`${color} ${locale} ${site} save-medication`];
+        await clear();
       }
 
       const token = 'ghp_' + createHash('sha256').update(site + locale + color).digest('hex').slice(0, 36);

@@ -1,3 +1,4 @@
+import { plainQuotes } from './plain-text.js';
 import type { Slot } from './slots.js';
 
 // Everyday facts people tell an AI about themselves, in closed English and German forms (review P1-2): how they like
@@ -51,6 +52,20 @@ const drinks: Values = {
   'flat white': ['Flat white', 'Flat White'], latte: ['Latte', 'Latte'], 'oat milk': ['Oat milk', 'Hafermilch'], hafermilch: ['Oat milk', 'Hafermilch'],
   'soy milk': ['Soy milk', 'Sojamilch'], sojamilch: ['Soy milk', 'Sojamilch'], 'sparkling water': ['Sparkling water', 'Sprudelwasser'],
   sprudelwasser: ['Sparkling water', 'Sprudelwasser'], 'still water': ['Still water', 'Stilles Wasser'], 'stilles wasser': ['Still water', 'Stilles Wasser'],
+};
+
+// What goes in the coffee: "I take oat milk in my coffee", "Ich nehme Hafermilch im Kaffee" (promise audit P22).
+const milks: Values = {
+  'oat milk': ['Oat milk', 'Hafermilch'], hafermilch: ['Oat milk', 'Hafermilch'], 'soy milk': ['Soy milk', 'Sojamilch'], sojamilch: ['Soy milk', 'Sojamilch'],
+  'almond milk': ['Almond milk', 'Mandelmilch'], mandelmilch: ['Almond milk', 'Mandelmilch'],
+  'lactose-free milk': ['Lactose-free milk', 'Laktosefreie Milch'], 'laktosefreie milch': ['Lactose-free milk', 'Laktosefreie Milch'],
+};
+
+// Units the person measures in: metric or imperial, Celsius or Fahrenheit (promise audit P22).
+const units: Values = {
+  metric: ['Metric units', 'Metrische Einheiten'], metrische: ['Metric units', 'Metrische Einheiten'], metrischen: ['Metric units', 'Metrische Einheiten'],
+  imperial: ['Imperial units', 'Imperiale Einheiten'], imperiale: ['Imperial units', 'Imperiale Einheiten'], imperialen: ['Imperial units', 'Imperiale Einheiten'],
+  celsius: ['Celsius', 'Celsius'], fahrenheit: ['Fahrenheit', 'Fahrenheit'],
 };
 
 const cuisines: Values = Object.fromEntries(([
@@ -108,6 +123,14 @@ const forms: Form[] = [
     `^(?:i ${often}${drinkVerbs} (?:a )?(?:(?:cup|mug|glass) of )?${value}${daytime}` +
     `|ich trinke ${tageszeit}${oft}${tageszeit}${value}(?: (?:zum frühstück|am morgen|am abend|morgens|abends))?` +
     `|(?:morgens|abends|zum frühstück) trinke ich ${oft}${value}|ich (?:mag|liebe) ${tageszeit}${value}(?: (?:zum frühstück|am morgen|morgens))?)$`, 'u') },
+  { slot: 'food.drink', values: milks, pattern: value => new RegExp(
+    `^(?:i ${often}(?:like|prefer|take|have|use|want|drink|put) ${value} (?:in|with) my (?:coffee|tea|latte|cereal|muesli)` +
+    `|ich (?:nehme|trinke|mag|möchte|tue) ${oft}${value} (?:in den|in meinen|im|in meinem|zum) (?:kaffee|tee|müsli)` +
+    `|ich trinke meinen (?:kaffee|tee) ${oft}mit ${value})$`, 'u') },
+  { slot: 'format.units', values: units, pattern: value => new RegExp(
+    `^(?:i ${often}(?:prefer|use|like|want|work in|think in|measure in|go by)(?: (?:temperatures?|units|measurements|distances|weights) in)? (?:the )?(?:degrees )?${value}` +
+    `(?: (?:units|system|measurements|degrees|for temperatures?))?(?: please)?` +
+    `|ich (?:bevorzuge|nutze|verwende|benutze|mag|rechne ${oft}in|messe ${oft}in|denke in) (?:das |die |dem )?(?:grad )?${value}(?: (?:einheiten|system|maße|maßeinheiten))?)$`, 'u') },
   { slot: 'food.cuisine', values: cuisines, pattern: value => new RegExp(
     `^(?:i ${often}(?:like|love|enjoy|prefer) ${value} (?:food|cuisine|cooking|dishes)` +
     `|ich (?:mag|liebe|bevorzuge|(?:esse|koche)(?: (?:am liebsten|gern|gerne|oft|meistens))*) (?:die )?${value} (?:essen|gerichte|küche))$`, 'u') },
@@ -120,11 +143,24 @@ const forms: Form[] = [
     `|ich (?:mag|bevorzuge|möchte) (?:antworten (?:auf|in) ${value}|${value} antworten))$`, 'u') },
 ];
 
+// A reply tone the person prefers, as a statement or a standing instruction: "I prefer a casual tone", "Use a warm,
+// direct tone", "Ich bevorzuge einen lockeren Ton". Only the listed tones match (promise audit P22).
+const tone = '(?:casual|friendly|warm|direct|formal|informal|neutral|professional|relaxed|polite|plain|conversational|encouraging|gentle|calm|playful|serious|matter-of-fact)';
+const tones = `(?:an? )?${tone}(?:(?:,| and|, and) ${tone}){0,2} tone`;
+const ton = '(?:lockeren|freundlichen|warmen|herzlichen|direkten|förmlichen|formellen|informellen|sachlichen|neutralen|professionellen|entspannten|höflichen|ruhigen|lässigen|verspielten|ernsten)';
+const töne = `${ton}(?:(?:,| und) ${ton}){0,2} ton`;
+const replyTone = new RegExp(`^(?:i ${often}(?:prefer|like|want|love) ${tones}(?: in (?:answers|replies|responses))?` +
+  `|(?:please )?(?:always )?(?:use|keep|write in|answer in|reply in|respond in|talk to me in) ${tones}(?: with me| in (?:your )?(?:answers|replies|responses))?(?:,? please)?` +
+  `|ich (?:bevorzuge|mag|möchte|will|hätte gern|hätte gerne) ${oft}einen ${töne}(?: in antworten)?` +
+  `|(?:bitte )?(?:verwende|nutze|benutze|schreib|schreibe|antworte|sprich)(?: mir| mit mir)? (?:bitte |immer )*(?:einen|in einem) ${töne}(?: bitte)?)$`, 'u');
+
+export const replyToneFact = (text: string) => replyTone.test(plainQuotes(text).trim().replace(/\s+/gu, ' ').replace(/[\s.!]+$/u, '').toLowerCase());
+
 const compiled = forms.map(form => ({ ...form, regex: form.pattern(v(form.values)) }));
 
 // The everyday fact a whole sentence states, if it is one of the closed forms above.
 export function everydayFact(text: string): EverydayFact | undefined {
-  const statement = text.normalize('NFKC').trim().replace(/\s+/gu, ' ').replace(/[\s.!]+$/u, '').toLowerCase();
+  const statement = plainQuotes(text).trim().replace(/\s+/gu, ' ').replace(/[\s.!]+$/u, '').toLowerCase();
   if (statement.length > 120) return;
   for (const form of compiled) {
     const match = form.regex.exec(statement);

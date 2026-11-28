@@ -3,6 +3,7 @@ import { sensitiveKind, type Agent, type Entry, type Kind } from './domain.js';
 import { templateSlot } from './picker.js';
 import { cleanFact, foods, relevance } from './local-memory.js';
 import { classifyMemory, kindMatches } from './memory-kinds.js';
+import { plainQuotes } from './plain-text.js';
 
 export type MemoryCategory = Kind | 'food' | 'travel';
 
@@ -22,7 +23,7 @@ const everydayActivities = /\b(?:dog|cat|bike|hik\p{L}*|walk\p{L}*|yoga|cycl\p{L
 
 // The kind bleib can name for a memory the person typed or kept, or undefined when it can't tell.
 function namedKind(text: string): Kind | undefined {
-  const content = text.trim();
+  const content = plainQuotes(text).trim();
   const captured = assessBrowserCapture(content).kind;
   if (captured !== 'private') return captured;
   const named = classifyMemory(content).kind;

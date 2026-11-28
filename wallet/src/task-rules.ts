@@ -1,4 +1,5 @@
 import type { SlotScore } from './picker.js';
+import { plainQuotes } from './plain-text.js';
 import type { Language, Slot } from './slots.js';
 
 type Patterns = Readonly<Record<Language, RegExp>>;
@@ -161,12 +162,12 @@ function excluded(text: string) {
 }
 
 export function taskAbstains(draft: string) {
-  return excluded(draft.normalize('NFKC').toLowerCase());
+  return excluded(plainQuotes(draft).toLowerCase());
 }
 
 export function taskNeeds(draft: string, language: Language, available?: ReadonlySet<Slot>): TaskPick[] {
   if (draft.length > 500) return [];
-  const text = draft.normalize('NFKC').trim().toLowerCase();
+  const text = plainQuotes(draft).trim().toLowerCase();
   if (excluded(text) || editOnlyWords.en.test(text) || editOnlyWords.de.test(text)) return [];
   const picks = new Map<Slot, TaskPick>();
   for (const family of rules) {
