@@ -5,7 +5,17 @@ export const ownerSymbols = Object.fromEntries([...map.matchAll(/^  (\w+): '(\w+
 
 export async function checkOwnerDesign(surface) {
   const owner = await surface.evaluate(body => body.classList.contains('owner'));
-  return [...await ownerIssues(surface), ...owner ? await surface.page().evaluate(sidebarIssues) : []];
+  return [...await ownerIssues(surface), ...owner ? await surface.page().evaluate(sidebarIssues) : [],
+    ...owner ? await surface.page().evaluate(selectedGlyphIssues) : []];
+}
+
+// A selected row's glyph takes the selection ink (blueprint 01). The black brand marks are inverted only for the dark
+// window, so on the yellow selection they must stay black. Runs inside the page, so the real-Chrome gate uses it too.
+export function selectedGlyphIssues() {
+  const selected = ':is([aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"])';
+  return [...document.querySelectorAll(`${selected} .provider-icon:is([data-brand="openai"], [data-brand="gemini"])`)]
+    .filter(glyph => glyph.getClientRects().length && getComputedStyle(glyph).filter.includes('invert'))
+    .map(glyph => `${glyph.dataset.brand} mark in a selected row does not take the selection ink`);
 }
 
 async function ownerIssues(surface) {

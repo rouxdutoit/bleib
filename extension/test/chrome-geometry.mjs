@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { brandedChrome } from './chrome-session.mjs';
 import { fixture, fixturePaths } from './fixtures.mjs';
 import { geometryIssues } from './geometry.mjs';
-import { sidebarIssues } from './owner-design-check.mjs';
+import { selectedGlyphIssues, sidebarIssues } from './owner-design-check.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { chatMoments } from './chrome-chat-moments.mjs';
 
@@ -38,7 +38,7 @@ async function measure(page, name, color) {
     if (sidebarTitle) issues.push(`the sidebar shows the title "${sidebarTitle}"`);
     // A split pane never scrolls as a whole and never cuts off what it holds.
     if (clipped) issues.push('a split pane is taller than the window');
-    issues.push(...await page.evaluate(tipIssues), ...await page.evaluate(sidebarIssues));
+    issues.push(...await page.evaluate(tipIssues), ...await page.evaluate(sidebarIssues), ...await page.evaluate(selectedGlyphIssues));
   }
   if (issues.length) found[`${color} ${name}`] = issues;
 }
