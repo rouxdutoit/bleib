@@ -396,8 +396,9 @@ async function c13({ owner, base }) {
   await main.click();
   await waitFor(async () => await owner.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length === 0),
     'C P1-13: the main switch leaves the chat script registered');
-  await pane.getByText('bleib doesn’t read or add to any chat.', { exact: true }).waitFor();
-  assert.equal(await main.isChecked(), false);
+  await waitFor(async () => !await main.isChecked() && !await main.isDisabled(), 'C P1-13: the main switch does not turn off');
+  // The switch confirms itself (founder rule, 28 Nov): no line appears under it.
+  assert.equal(await pane.locator('.secondary').count(), 0, 'switching chat access off inserted text');
   await waitFor(async () => !await site('Claude').isChecked(), 'C P1-13: with chat access off, a site still reads on');
   await main.click();
   await waitFor(async () => await main.isChecked() && await site('Claude').isChecked(), 'C P1-13: the main switch does not turn back on');

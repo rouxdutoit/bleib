@@ -18,7 +18,7 @@ import { skipFirstImport } from './first-import.mjs';
 const dir = fileURLToPath(new URL('..', import.meta.url));
 const output = resolve(process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/geometry'));
 const reportOnly = process.argv.includes('--report');
-// --only=window runs just the owner window's locale checks (the Activity receipt and Setup Check), EN and DE.
+// --only=window runs just the owner window's locale checks (the Activity receipt and every switch), EN and DE.
 const only = process.argv.find(value => value.startsWith('--only='))?.slice(7);
 const providerHosts = { 'chatgpt.com': 'chatgpt' };
 const marker = '<a data-testid="accounts-profile-button" data-account-id="account-a1" data-workspace-id="workspace-a1" href="/w/workspace-a1/account-a1">Profile</a>';
@@ -366,6 +366,58 @@ async function activityReceipt(page, chat, cdp, say, color, base) {
   if (issues.length) (found[key] ??= []).push(...issues);
 }
 
+// Every switch in the bleib window confirms itself, as in System Settings: flipping it moves no other row (±0.5 px),
+// adds or removes nothing and changes no description. Each switch is put back as it was.
+function switchSnapshot(scope) {
+  const root = document.querySelector(scope);
+  const nodes = [...root.querySelectorAll('.grouped-list, .group-rows > *, .owner-cell, .group-footer, .group-heading, .status, .alert, p, h2, h3')]
+    .filter(node => node.checkVisibility());
+  return { boxes: nodes.map(node => { const box = node.getBoundingClientRect(); return [box.x, box.y, box.width, box.height]; }),
+    names: nodes.map(node => (node.className || node.tagName).toString().slice(0, 24)), text: root.innerText };
+}
+
+async function switchesIn(page, scope, where, key) {
+  const problems = [];
+  const switches = page.locator(`${scope} input[role=switch]`);
+  const count = await switches.count();
+  let flipped = 0;
+  for (let index = 0; index < count; index++) {
+    const control = switches.nth(index);
+    const name = await control.getAttribute('aria-label');
+    const target = page.locator(scope).getByRole('switch', { name, exact: true });
+    const shell = page.locator(`${scope} .check`).filter({ has: page.getByRole('switch', { name, exact: true }) });
+    if (!await shell.isVisible() || await target.isDisabled()) continue;
+    const flip = async () => {
+      await shell.click();
+      for (let i = 0; i < 100 && await target.isDisabled().catch(() => false); i++) await delay(30);
+      await delay(500);
+    };
+    const was = await target.isChecked();
+    flipped++;
+    const before = await page.evaluate(switchSnapshot, scope);
+    await flip();
+    const after = await page.evaluate(switchSnapshot, scope);
+    const label = `${where} “${name}” ${was ? 'off' : 'on'}`;
+    if (before.names.join() !== after.names.join()) problems.push(`${label} adds or removes rows: ${before.boxes.length} → ${after.boxes.length}`);
+    else {
+      const moved = before.boxes.flatMap((box, row) => box.some((value, side) => Math.abs(value - after.boxes[row][side]) > 0.5)
+        ? [`${before.names[row]} ${box.join(',')} → ${after.boxes[row].join(',')}`] : []);
+      if (moved.length) problems.push(`${label} moves ${moved.slice(0, 3).join('; ')}`);
+    }
+    if (before.text !== after.text) problems.push(`${label} changes the text: ${JSON.stringify(after.text.slice(0, 160))}`);
+    // A switch that asks for more first (Automatic Backups' folder) opens its sheet; it is cancelled here.
+    if (await page.locator('dialog[open]').count() && scope !== 'dialog[open]') {
+      await page.keyboard.press('Escape');
+      await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    }
+    const checked = await target.isChecked();
+    if (checked !== was) await flip();
+    if (await target.isChecked() !== was) problems.push(`${where} “${name}” did not go back to ${was ? 'on' : 'off'}`);
+  }
+  if (problems.length) (found[key] ??= []).push(...problems);
+  return flipped;
+}
+
 const windowWords = {
   'en-US': { locale: 'en-US', more: 'Other Options', passphrase: 'Use a Passphrase Instead', create: 'Create Your bleib',
     trip: 'Plan a long weekend in Lisbon in March', tripLine: 'About me: I prefer aisle seats. I am vegetarian. I prefer travelling by train.',
@@ -383,7 +435,8 @@ const windowWords = {
 
 async function windowLocale(color, locale) {
   const say = windowWords[locale];
-    const path = await mkdtemp(join(tmpdir(), 'bleib-geometry-'));
+  const key = `${color} ${locale} switches`;
+  const path = await mkdtemp(join(tmpdir(), 'bleib-geometry-'));
   const browser = await brandedChrome(locale, color, true);
   try {
     await cp(resolve(dir, 'dist/chrome'), path, { recursive: true });
@@ -432,6 +485,29 @@ async function windowLocale(color, locale) {
       if (JSON.stringify(read) !== JSON.stringify(lines)) (found[`${color} ${locale} setup-check`] ??= []).push(`${check} reads ${read.join(' · ')}`);
     }
     await measure(page, `setup-check-${locale}`, color);
+    let switches = 0;
+    for (const pane of ['suggestions', 'backup', 'chatAccess', 'unlockMethods', 'ais']) {
+      await page.goto(base + '/owner.html#settings/' + pane);
+      await page.locator(`[data-settings-pane="${pane}"] .grouped-list`).first().waitFor();
+      await page.locator(`[data-settings-pane="${pane}"] input[role=switch]`).first().waitFor();
+      await delay(400);
+      switches += await switchesIn(page, `[data-settings-pane="${pane}"]`, pane, key);
+      // Escape from Automatic Backups' sheet rightly leaves its switch ringed; the capture is of the pane at rest.
+      await page.evaluate(() => document.activeElement?.blur());
+      await measure(page, `switches-${pane}-${locale}`, color);
+    }
+    // A working rule's Enabled, and a memory's Private in its Edit sheet.
+    await page.goto(base + '/owner.html#your');
+    await page.locator('.memory-choice').filter({ hasText: say.rule }).click();
+    await page.locator('.memory-detail-content input[role=switch]').waitFor();
+    switches += await switchesIn(page, '.memory-detail-content', 'working rule', key);
+    await page.locator('.memory-choice').filter({ hasText: say.memories[0][0] }).click();
+    await page.locator('.memory-detail-toolbar').getByRole('button', { name: say.edit, exact: true }).click();
+    await page.locator('dialog[open] input[role=switch]').waitFor();
+    switches += await switchesIn(page, 'dialog[open]', 'edit sheet', key);
+    await page.keyboard.press('Escape');
+    await page.locator('dialog[open]').waitFor({ state: 'detached' });
+    if (switches < 11) (found[key] ??= []).push(`only ${switches} switches were flipped`);
   } finally {
     await browser.close();
     await rm(path, { recursive: true, force: true });
