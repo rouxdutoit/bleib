@@ -16,6 +16,9 @@ const categories: [Kind, RegExp][] = [
   ['preferences', /\b(prefer\w*|favou?rite|likes?|dislikes?|enjoys?)\b/i],
 ];
 
+// Every kind whose words appear, most specific first in the list above.
+export const kindMatches = (content: string) => categories.filter(([, pattern]) => pattern.test(content)).map(([kind]) => kind);
+
 export function classifyMemory(content: string) {
   const matching = categories.filter(([, pattern]) => pattern.test(content));
   const kind = matching.length === 1 ? matching[0]![0] : 'private';

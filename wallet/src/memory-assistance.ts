@@ -2,7 +2,7 @@ import { assessBrowserCapture } from './browser-capture.js';
 import { sensitiveKind, type Agent, type Entry, type Kind } from './domain.js';
 import { templateSlot } from './picker.js';
 import { cleanFact, foods, relevance } from './local-memory.js';
-import { classifyMemory } from './memory-kinds.js';
+import { classifyMemory, kindMatches } from './memory-kinds.js';
 
 export type MemoryCategory = Kind | 'food' | 'travel';
 
@@ -16,7 +16,7 @@ export function memoryCategory(entry: Pick<Entry, 'kind' | 'title' | 'slot' | 'c
 }
 
 const workFacts = /\b(?:years? (?:of experience|in|as)|designer|engineer|developer|programmer|manager|consultant|teacher|nurse|freelanc\p{L}*|ux|startup|Jahre (?:Erfahrung|als)|Entwickler\p{L}*|Designer\p{L}*|Ingenieur\p{L}*|Berater\p{L}*|Lehrer\p{L}*)\b/iu;
-const everydayActivities = /\b(?:dog|cat|bike|cycl\p{L}*|run(?:ning)?|swim\p{L}*|climb\p{L}*|garden\p{L}*|piano|guitar|Hund|Katze|Fahrrad|Rad fahren|laufen|schwimmen|klettern|Garten|Klavier|Gitarre)\b/iu;
+const everydayActivities = /\b(?:dog|cat|bike|hik\p{L}*|walk\p{L}*|yoga|cycl\p{L}*|run(?:ning)?|swim\p{L}*|climb\p{L}*|garden\p{L}*|piano|guitar|Hund|Katze|Fahrrad|Rad fahren|laufen|schwimmen|klettern|Garten|Klavier|Gitarre)\b/iu;
 
 // The kind a memory the person typed or kept belongs to: a real category wherever one fits, so "Private" stays a
 // choice and not a bin for anything bleib can't name (journey C P1-1).
@@ -26,6 +26,9 @@ export function memoryKind(text: string): Kind {
   if (captured !== 'private') return captured;
   const named = classifyMemory(content).kind;
   if (named !== 'private') return named;
+  // "I like hiking" names a liking and an activity: the activity is the more useful category.
+  const specific = kindMatches(content).filter(kind => kind !== 'preferences');
+  if (specific.length === 1 && !sensitiveKind(specific[0]!)) return specific[0]!;
   if (workFacts.test(content)) return 'work';
   if (everydayActivities.test(content)) return 'activities';
   return 'private';

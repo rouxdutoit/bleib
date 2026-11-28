@@ -1297,7 +1297,8 @@ export class WalletCore {
     if (this.#captureOffers.size >= 256) return { state: 'unavailable' } as const;
     const key = secret();
     this.#captureOffers.set(key, { agentId: captureBy, digest, expires: now + tenMinutes });
-    return { state: 'confirm_save', ticket: key, kind: assessment.kind } as const;
+    // Tell bleib names the real category the memory will have, so a hobby shows Activities, not a lock.
+    return { state: 'confirm_save', ticket: key, kind: captureBy === 'owner' ? memoryDefaults(note).kind : assessment.kind } as const;
   }
 
   captureOwner(note: string, ticket?: string, authorize?: OwnerGuard) {
@@ -1305,7 +1306,10 @@ export class WalletCore {
   }
 
   private async saveConfirmedCapture(store: Store, captureBy: string, note: string, assessment: ReturnType<typeof assessFact>, now: number) {
-    const result = await this.saveCaptured(store, captureBy, note, assessment, true);
+    // What the person tells bleib directly is Private only when its kind is sensitive (journey C P1-1).
+    const owner = captureBy === 'owner' ? memoryDefaults(note) : undefined;
+    const result = await this.saveCaptured(store, captureBy, note, owner ? { ...assessment, kind: owner.kind } : assessment,
+      owner ? owner.sensitive || store.privateKinds.has(owner.kind) : true);
     if (result.state !== 'saved' || captureBy === 'owner' || !this.live()) return result;
     for (const [key, item] of this.#confirmedCaptureUndo) if (item.expires <= now) this.#confirmedCaptureUndo.delete(key);
     if (this.#confirmedCaptureUndo.size >= 256) this.#confirmedCaptureUndo.delete(this.#confirmedCaptureUndo.keys().next().value!);
