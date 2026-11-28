@@ -67,6 +67,10 @@ function renderBlock(block: Block, site: URL) {
   if ('compare' in block) {
     return bullets(block.compare.rows);
   }
+  if ('memory' in block) {
+    const m = block.memory;
+    return [`${m.title} (${m.note})`, ...m.groups.map((g) => `${g.h}:\n${bullets(g.items.map(({ t, q }) => `${t} (${m.from}: ${m.quotes[0]}${q}${m.quotes[1]})`))}`)].join('\n\n');
+  }
   return block.p;
 }
 

@@ -10,6 +10,7 @@ import RichText from '../components/RichText.astro';
 import reserveScenes from '../scripts/reserve.js?raw';
 import { icon } from '../components/icons';
 import Plans from '../components/Plans.astro';
+import MemorySample from '../components/MemorySample.astro';
 import { INSTALL } from '../config/install';
 import { docs, type Block } from '../i18n/pages';
 import { routes, type Lang, type RouteKey } from '../i18n/strings';
@@ -61,6 +62,8 @@ const is = <K extends string>(b: Block, k: K): b is Extract<Block, Record<K, unk
               {sec.blocks.map((b) =>
                 is(b, 'plans') ? (
                   <Plans plans={b.plans} />
+                ) : is(b, 'memory') ? (
+                  <MemorySample memory={b.memory} />
                 ) : is(b, 'never') ? (
                   <ul class="never">{b.never.map((x) => <li><span class="ni" set:html={icon('verified_user')} /><span>{x}</span></li>)}</ul>
                 ) : is(b, 'refs') ? (

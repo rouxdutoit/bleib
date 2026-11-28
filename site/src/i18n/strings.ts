@@ -8,6 +8,7 @@ export const GITHUB_URL: string = 'https://github.com/rouxdutoit/bleib';
 
 export const routes = {
   home: { en: '/', de: '/de/' },
+  why: { en: '/why-bleib/', de: '/de/warum-bleib/' },
   how: { en: '/how-it-works/', de: '/de/so-funktionierts/' },
   developers: { en: '/developers/', de: '/de/entwickler/' },
   pricing: { en: '/pricing/', de: '/de/preise/' },
@@ -39,6 +40,7 @@ const en = {
     home: 'bleib home',
     github: 'GitHub',
     early: 'Get bleib',
+    why: 'Why bleib',
     how: 'How it works',
     security: 'Security',
     developers: 'Developers',
@@ -203,6 +205,7 @@ const en = {
     email: 'Email',
     label: 'Footer navigation',
     links: {
+      why: 'Why bleib',
       how: 'How it works',
       works: 'Works with',
       permissions: 'Permissions',
@@ -236,6 +239,7 @@ const de: Strings = {
     home: 'bleib Startseite',
     github: 'GitHub',
     early: 'Hol dir bleib',
+    why: 'Warum bleib',
     how: 'So funktioniert’s',
     security: 'Sicherheit',
     developers: 'Entwickler',
@@ -397,6 +401,7 @@ const de: Strings = {
     email: 'E-Mail',
     label: 'Fußzeilennavigation',
     links: {
+      why: 'Warum bleib',
       how: 'So funktioniert’s',
       works: 'Kompatibilität',
       permissions: 'Berechtigungen',

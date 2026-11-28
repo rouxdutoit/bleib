@@ -1,0 +1,45 @@
+---
+/**
+ * Why bleib: what one AI could remember about a made-up person, as an inset grouped list (Apple Settings). Each detail
+ * shows the everyday question it came from, so the reader sees how ordinary chats become a profile. Always labelled
+ * as a sample in its header, never presented as a real export.
+ */
+import type { MemoryBlock } from '../i18n/pages';
+interface Props { memory: MemoryBlock }
+const { memory: m } = Astro.props;
+---
+<figure class="mem">
+  <figcaption class="mem-head">
+    <span class="t-headline">{m.title}</span>
+    <span class="mem-note">{m.note}</span>
+  </figcaption>
+  {m.groups.map((g) => (
+    <section class="grp">
+      <h3 class="grp-h">{g.h}</h3>
+      <ul class="rows">
+        {g.items.map((it) => (
+          <li class="row">
+            <p class="row-t">{it.t}</p>
+            <p class="row-q"><span class="sr-only">{m.from}: </span>{m.quotes[0]}{it.q}{m.quotes[1]}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
+</figure>
+
+<style>
+  .mem { margin: 0 0 24px; padding: 20px 16px 8px; border-radius: 24px; background: var(--card); color: var(--on-card); border: var(--card-border); }
+  .mem-head { display: grid; gap: 2px; padding: 0 4px 4px; }
+  .mem-note { font-size: 13px; line-height: 18px; color: var(--on-card-muted); }
+  .grp { margin-top: 16px; }
+  /* Section labels: sentence case, semibold Footnote. */
+  .grp-h { margin: 0 0 6px; padding: 0 4px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--on-card-muted); }
+  /* Inset group: concentric radius (card 24 − padding 16 = 8, rounded up to the system's 12 for a grouped cell). */
+  .rows { list-style: none; margin: 0; padding: 0; border-radius: 12px; background: var(--fill); overflow: hidden; }
+  .row { padding: 11px 14px 12px; }
+  .row + .row { border-top: 1px solid var(--hairline); }
+  .row-t { margin: 0; font-size: 17px; line-height: 22px; }
+  .row-q { margin: 2px 0 0; font-size: 15px; line-height: 20px; color: var(--on-card-muted); }
+  @media (max-width: 400px) { .mem { padding: 16px 12px 4px; border-radius: 20px; } .row-t { font-size: 16px; line-height: 21px; } }
+</style>

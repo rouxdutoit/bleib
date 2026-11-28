@@ -10,6 +10,7 @@ import { INSTALL } from '../config/install';
  *   tiles   two-up tiles with an optional tag               address  postal lines
  *   compare a checklist: what bleib does, each with a tick (no claims about other products)
  *   commands terminal lines as pills, each with a Copy button
+ *   memory  a sample of what an AI remembers: grouped details, each with the everyday question it came from
  */
 /** `ai` shows that AI's own logo beside the title and detail (ProviderLogo). */
 export type Tile = { t: string; d: string; icon?: IconName; tag?: string; ai?: string };
@@ -24,7 +25,19 @@ export type Block =
   | { refs: { name: string; href: string; v: string }[] }
   | { commands: string[] }
   | { compare: { head: string; yes: string; rows: string[] } }
-  | { plans: PlansBlock };
+  | { plans: PlansBlock }
+  | { memory: MemoryBlock };
+
+/** Why bleib: a made-up person's AI memory (components/MemorySample.astro). Always labelled as a sample. */
+export interface MemoryBlock {
+  title: string;
+  note: string;
+  /** How the question it came from is introduced ("From"). */
+  from: string;
+  /** Opening and closing quotation marks for the questions, as the language writes them. */
+  quotes: [string, string];
+  groups: { h: string; items: { t: string; q: string }[] }[];
+}
 
 /** Launch-day plans on Pricing (components/Plans.astro). */
 export interface PlansBlock {
@@ -61,6 +74,88 @@ const OPERATOR_DE = ['Ruan „Roux“ du Toit', 'Emeranstraße 23', '85622 Feldk
 const SECURITY_MAIL = 'mailto:security@bleib.dev?subject=bleib%20security';
 
 const en: Docs = {
+  why: {
+    title: 'Why bleib',
+    description: 'What AI assistants learn about you from a year of everyday questions, and why that memory should be yours.',
+    intro: [
+      'Every AI you talk to keeps notes on you. After a year, they add up to more than you’d tell most people.',
+      'Here’s what one AI could remember about a made-up person. Every detail is the kind people share with AI every day.',
+    ],
+    sections: [
+      {
+        id: 'sample',
+        h: 'A year of questions, remembered',
+        blocks: [
+          {
+            memory: {
+              title: 'What an AI remembers about Lena',
+              note: 'Sample. Lena is made up.',
+              from: 'From',
+              quotes: ['“', '”'],
+              groups: [
+                { h: 'Her life', items: [
+                  { t: 'Lives in Leipzig with her partner, Tom', q: 'Good brunch places in Leipzig for two?' },
+                  { t: 'Her father died in March', q: 'How do I write a eulogy for my dad?' },
+                ] },
+                { h: 'Health', items: [
+                  { t: 'Takes sertraline every day', q: 'Is a glass of wine okay on sertraline?' },
+                  { t: 'Trying for a baby since last summer', q: 'How long does it usually take to get pregnant at 34?' },
+                ] },
+                { h: 'Money', items: [
+                  { t: 'Earns about €4,100 a month before tax', q: 'Is €4,100 gross a good salary for a UX researcher?' },
+                  { t: 'Owes €7,800 on her car', q: 'Should I pay off my car loan early? €7,800 left.' },
+                ] },
+                { h: 'Work', items: [
+                  { t: 'Interviewing elsewhere; her manager doesn’t know', q: 'How do I take time off for an interview without saying why?' },
+                  { t: 'Thinking of reporting her manager to HR', q: 'Is this message from my manager harassment?' },
+                ] },
+                { h: 'Beliefs and family', items: [
+                  { t: 'Left the church in 2021', q: 'Do I still pay church tax after leaving?' },
+                  { t: 'Torn between two parties in the next election', q: 'Compare the Greens’ and the SPD’s housing plans.' },
+                  { t: 'Hasn’t spoken to her brother since Christmas', q: 'How do I apologise to my brother after a big fight?' },
+                ] },
+              ],
+            },
+          },
+          { p: 'Not one of these was a confession. Each came from an ordinary question, asked to get something done.' },
+        ],
+      },
+      {
+        h: 'More than a memory list',
+        blocks: [
+          { list: [
+            'The data export from ChatGPT, Claude or Gemini also holds your chats, word for word, often back to the very first one.',
+            'Health, religion and political views are what the GDPR calls special categories of personal data. People share them with AI without a second thought.',
+            'Each AI keeps its own copy, so the same picture of you exists several times, in places you rarely look.',
+            'Most people never see any of it, because seeing it means asking for an export.',
+          ] },
+        ],
+      },
+      {
+        h: 'What bleib changes',
+        blocks: [
+          { never: [
+            'Your memory lives in your bleib, encrypted on your device. We can’t read it.',
+            'You see every detail, and you can change or delete any of it.',
+            'Each AI gets only what a request needs, and a receipt shows what went.',
+            'Health and other sensitive details always ask first.',
+            'You can switch each AI’s own memory off and keep everything in bleib.',
+          ] },
+        ],
+      },
+      {
+        h: 'See what they keep about you',
+        blocks: [
+          { p: 'Under the GDPR, you can ask any provider for a copy of your data, free of charge. bleib reads these exports on your device.' },
+          { refs: [
+            { name: 'ChatGPT', href: 'https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data', v: 'Settings, Data controls, Export data.' },
+            { name: 'Claude', href: 'https://support.claude.com/en/articles/9450526-export-your-claude-data', v: 'Settings, Privacy, Export data.' },
+            { name: 'Gemini', href: 'https://takeout.google.com/', v: 'Google Takeout, then My Activity, Gemini Apps.' },
+          ] },
+        ],
+      },
+    ],
+  },
   how: {
     title: 'How it works',
     visual: 0,
@@ -584,6 +679,88 @@ const en: Docs = {
 };
 
 const de: Docs = {
+  why: {
+    title: 'Warum bleib',
+    description: 'Was KI-Assistenten aus einem Jahr alltäglicher Fragen über dich lernen, und warum dieses Gedächtnis dir gehören sollte.',
+    intro: [
+      'Jede KI, mit der du sprichst, macht sich Notizen über dich. Nach einem Jahr ist das mehr, als du den meisten Menschen erzählen würdest.',
+      'So viel könnte eine KI über eine erfundene Person wissen. Jedes Detail ist von der Art, die Menschen täglich mit KI teilen.',
+    ],
+    sections: [
+      {
+        id: 'beispiel',
+        h: 'Ein Jahr Fragen, gespeichert',
+        blocks: [
+          {
+            memory: {
+              title: 'Was eine KI über Lena weiß',
+              note: 'Beispiel. Lena ist erfunden.',
+              from: 'Aus',
+              quotes: ['„', '“'],
+              groups: [
+                { h: 'Ihr Leben', items: [
+                  { t: 'Wohnt mit ihrem Partner Tom in Leipzig', q: 'Gute Brunch-Cafés in Leipzig für zwei?' },
+                  { t: 'Ihr Vater ist im März gestorben', q: 'Wie schreibe ich eine Trauerrede für meinen Vater?' },
+                ] },
+                { h: 'Gesundheit', items: [
+                  { t: 'Nimmt täglich Sertralin', q: 'Ist ein Glas Wein mit Sertralin okay?' },
+                  { t: 'Versucht seit letztem Sommer, schwanger zu werden', q: 'Wie lange dauert es mit 34 meist, schwanger zu werden?' },
+                ] },
+                { h: 'Geld', items: [
+                  { t: 'Verdient etwa 4.100 € brutto im Monat', q: 'Sind 4.100 € brutto ein gutes Gehalt als UX-Researcherin?' },
+                  { t: 'Hat noch 7.800 € Autokredit', q: 'Soll ich meinen Autokredit früher abzahlen? Noch 7.800 €.' },
+                ] },
+                { h: 'Arbeit', items: [
+                  { t: 'Bewirbt sich woanders, ihre Chefin weiß nichts', q: 'Wie nehme ich mir für ein Vorstellungsgespräch frei, ohne den Grund zu nennen?' },
+                  { t: 'Überlegt, ihre Chefin bei HR zu melden', q: 'Ist diese Nachricht meiner Chefin Belästigung?' },
+                ] },
+                { h: 'Überzeugungen und Familie', items: [
+                  { t: 'Ist 2021 aus der Kirche ausgetreten', q: 'Zahle ich nach dem Austritt noch Kirchensteuer?' },
+                  { t: 'Schwankt bei der nächsten Wahl zwischen zwei Parteien', q: 'Vergleich die Wohnungspolitik von Grünen und SPD.' },
+                  { t: 'Spricht seit Weihnachten nicht mit ihrem Bruder', q: 'Wie entschuldige ich mich nach einem großen Streit bei meinem Bruder?' },
+                ] },
+              ],
+            },
+          },
+          { p: 'Nichts davon war ein Geständnis. Alles kam aus gewöhnlichen Fragen, gestellt, um etwas zu erledigen.' },
+        ],
+      },
+      {
+        h: 'Mehr als eine Gedächtnisliste',
+        blocks: [
+          { list: [
+            'Der Datenexport von ChatGPT, Claude oder Gemini enthält auch deine Chats, Wort für Wort, oft bis zum allerersten.',
+            'Gesundheit, Religion und politische Meinungen sind laut DSGVO besondere Kategorien personenbezogener Daten. Mit KI teilen Menschen sie, ohne nachzudenken.',
+            'Jede KI hat ihre eigene Kopie. Dasselbe Bild von dir liegt also mehrfach vor, an Orten, an die du selten schaust.',
+            'Die meisten sehen nichts davon, denn dafür muss man einen Export anfordern.',
+          ] },
+        ],
+      },
+      {
+        h: 'Was bleib ändert',
+        blocks: [
+          { never: [
+            'Dein Gedächtnis liegt in deinem bleib, verschlüsselt auf deinem Gerät. Wir können es nicht lesen.',
+            'Du siehst jedes Detail und kannst alles ändern oder löschen.',
+            'Jede KI bekommt nur, was eine Anfrage braucht, und ein Beleg zeigt, was geteilt wurde.',
+            'Gesundheit und andere sensible Details fragen immer zuerst.',
+            'Du kannst das Gedächtnis jeder KI ausschalten und alles in bleib behalten.',
+          ] },
+        ],
+      },
+      {
+        h: 'Sieh nach, was sie über dich speichern',
+        blocks: [
+          { p: 'Nach der DSGVO kannst du von jedem Anbieter kostenlos eine Kopie deiner Daten verlangen. bleib liest diese Exporte auf deinem Gerät.' },
+          { refs: [
+            { name: 'ChatGPT', href: 'https://help.openai.com/de-de/articles/7260999-exporting-your-chatgpt-history-and-data', v: 'Einstellungen, Datenkontrollen, Daten exportieren.' },
+            { name: 'Claude', href: 'https://support.claude.com/de/articles/9450526-exportieren-sie-ihre-claude-daten', v: 'Einstellungen, Datenschutz, Daten exportieren.' },
+            { name: 'Gemini', href: 'https://takeout.google.com/', v: 'Google Takeout, dann Meine Aktivitäten, Gemini-Apps.' },
+          ] },
+        ],
+      },
+    ],
+  },
   how: {
     title: 'So funktioniert’s',
     visual: 0,
