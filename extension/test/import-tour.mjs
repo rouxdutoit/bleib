@@ -979,7 +979,8 @@ async function dailyMoments(owner, locale) {
     assert.ok(remaining.endsWith(question));
     await addedPills.first().click();
     assert.equal(await editor.innerText(), question);
-    const undo = byName(ai, t('Undo', 'Rückgängig'));
+    // The saved tell's undo names its detail ("Undo: Cold tea", accessibility P2-9).
+    const undo = ai.getByRole('button', { name: new RegExp(`^${t('Undo', 'Rückgängig')}: `, 'u') }).first();
     if (axDaily === '10') {
       await ai.close();
       continue;
