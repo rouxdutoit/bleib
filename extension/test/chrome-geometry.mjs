@@ -529,6 +529,18 @@ async function run(color) {
     if (!await passkeyUnlock.evaluate(node => node === document.activeElement && node.classList.contains('primary')))
       (found[`${color} lock-passkey`] ??= []).push('the passkey is not the focused default');
     await measure(page, 'lock-passkey', color);
+    // Passwords centres its locked state: the lock symbol, the title and its line sit on the card's centre (±0.5 px).
+    const offCentre = await page.locator('.lock-card').evaluate(card => {
+      const box = card.getBoundingClientRect();
+      const centre = box.left + box.width / 2;
+      return [...card.querySelectorAll(':scope > :is(.owner-icon, h1, p:not(.secondary))')].map(node => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const ink = node.matches('.owner-icon') ? node.getBoundingClientRect() : range.getBoundingClientRect();
+        return Math.abs(ink.left + ink.width / 2 - centre);
+      }).filter(gap => gap > 0.5);
+    });
+    if (offCentre.length) (found[`${color} lock-passkey`] ??= []).push(`the lock card's header is ${offCentre.join(', ')} px off centre`);
     // The lock footer is Setup Assistant's: the alternative leading and the unlock action trailing on one line.
     const footer = await page.locator('.lock-card .setup-actions').evaluate(row => [...row.children].map(node => node.getBoundingClientRect())
       .map(box => ({ top: box.top, bottom: box.bottom, left: box.left })));
