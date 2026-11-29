@@ -81,8 +81,8 @@ const { tabs, tablist, id = 'tab', cycle = false } = Astro.props;
     :global([data-step='0']) .cyc-0 .fav, :global([data-step='1']) .cyc-0 .fav, :global([data-step='2']) .cyc-0 .fav, :global([data-step='3']) .cyc-1 .fav, :global([data-step='4']) .cyc-2 .fav { display: block; }
   }
   @media (max-width: 400px) { :global([data-step]) .tab.cyc .fav { display: none; } }
-  /* The narrowest phones: only the open tab keeps its icon, so every name fits in full. */
+  /* The narrowest phones: the tabs drop their icons, so every name fits in full, ChatGPT's too. */
   @media (max-width: 360px) {
-    .tabs[role='tablist'] .tab[aria-selected='false'] .fav { display: none; }
+    .tabs[role='tablist'] .tab .fav { display: none; }
   }
 </style>

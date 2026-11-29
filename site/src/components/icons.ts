@@ -39,7 +39,6 @@ import straighten from '@material-symbols/svg-400/rounded/straighten-fill.svg?ra
 import language from '@material-symbols/svg-400/rounded/language.svg?raw';
 import menuBook from '@material-symbols/svg-400/rounded/menu_book-fill.svg?raw';
 import ticket from '@material-symbols/svg-400/rounded/confirmation_number-fill.svg?raw';
-import timer from '@material-symbols/svg-400/rounded/timer-fill.svg?raw';
 import quiet from '@material-symbols/svg-400/rounded/volume_off-fill.svg?raw';
 import shortText from '@material-symbols/svg-400/rounded/short_text.svg?raw';
 
@@ -73,7 +72,6 @@ const raw = {
   short_text: shortText,
   airline_seat: airlineSeat,
   ticket,
-  timer,
   volume_off: quiet,
   eco,
   location_on: locationOn,

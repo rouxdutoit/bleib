@@ -9,6 +9,7 @@
 import DrawTick from './DrawTick.astro';
 import Window from './Window.astro';
 import BleibCard from './BleibCard.astro';
+import AttachChip from './AttachChip.astro';
 import Composer from './Composer.astro';
 import ProviderLogo from './ProviderLogo.astro';
 import Mark from './Mark.astro';
@@ -17,11 +18,11 @@ import { t, type Lang } from '../i18n/strings';
 interface Props { lang: Lang; scene: number; tray?: boolean }
 const { lang, scene, tray = false } = Astro.props;
 const c = t(lang).cards;
-const STEPS = [1, 3, c.any.providers.length - 1, 2, 1, 3];
+const STEPS = [1, 3, c.any.providers.length - 1, 3, 1, 3];
 const INTERVAL = [900, 900, 1250, 900, 900, 1000];
 /** Reading time: before step 1, the card as it first appears; GAPS, what a step reveals (see scripts/story.ts). */
 const START = [2600, 1000, 2200, 800, 1000, 1600];
-const GAPS = ['', ',900', '', '700', '', ''];
+const GAPS = ['', ',900', '', '700,2200', '', ''];
 
 import { icon, type IconName } from './icons';
 const svg = (name: string, cls = 'g') => icon(name as IconName, cls);
@@ -39,7 +40,7 @@ const caption = [
   `${c.wallet.title}: ${c.wallet.rows.map((r) => `${r.k}, ${r.v}, ${c.wallet.fromLabel} ${r.from}`).join('; ')}. ${c.wallet.footer}`,
   `${c.propose.app}: “${c.propose.said}” ${c.propose.title}: ${c.propose.fact}.`,
   `${c.wallet.title}: ${c.any.rows.map((r) => `${r.k}, ${r.v}`).join('; ')}. ${c.any.usedBy} ${names}. ${c.any.caption}`,
-  `${c.ask.draft} ${c.ask.title} ${c.ask.sub}: ${c.ask.fact}.`,
+  `${c.ask.draft} ${c.ask.title} ${c.ask.sub}: ${c.ask.fact}. ${c.ask.action}: ${c.ask.done}, ${t(lang).preview.attachment}: ${c.ask.fact}.`,
   `${c.receipt.title}: ${c.receipt.rows.map((r) => `${r.ai}, ${r.shared}, ${r.time}`).join('; ')}. ${c.receipt.footer}`,
   `${c.off.yours}: ${c.off.imported}, ${c.off.from}. ${c.off.theirs}: ${names}, off.`,
 ][scene];
@@ -55,7 +56,7 @@ const caption = [
         <div class="card list-card import-card">
           <p class="head"><span class="t-headline">{c.wallet.title}</span><span class="t-sub c-2">{c.wallet.rows.length}</span></p>
           <ul class="group">
-            {c.wallet.rows.map((r, i) => (
+            {c.wallet.rows.map((r) => (
               <li>
                 <div class="cell">
                   <span class="ico ico-2" set:html={svg(r.icon)} />
@@ -113,11 +114,11 @@ const caption = [
 
       {scene === 3 && (
         /* It only asks when it matters: you type a request that needs your health notes, and before it goes, bleib's
-           yellow notice drops in above the message box to ask, as all its notices do. It ends on the question: the
-           point is that bleib asks. */
+           yellow notice drops in above the message box to ask, as all its notices do; Share is tapped and the notes
+           land in the message as bleib's About me attachment, as in the hero. */
         <div class="card need-draft">
-          <BleibCard title={c.ask.title} sub={c.ask.sub} facts={[{ t: c.ask.fact, icon: 'favorite' }]} ask={{ q: c.ask.title, add: c.ask.action }} />
-          <Composer typed={c.ask.draft} filled />
+          <BleibCard title={c.ask.done} sub={c.ask.sub} facts={[{ t: c.ask.fact, icon: 'favorite' }]} ask={{ q: c.ask.title, add: c.ask.action }} removable />
+          <Composer typed={c.ask.draft} filled><AttachChip title={t(lang).preview.attachment} facts={c.ask.fact} /></Composer>
         </div>
       )}
 

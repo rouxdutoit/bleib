@@ -1,10 +1,9 @@
 ---
-import Mark from './Mark.astro';
 import Window from './Window.astro';
 import BleibCard from './BleibCard.astro';
+import AttachChip from './AttachChip.astro';
 import Composer from './Composer.astro';
 import Rails from './Rails.astro';
-import { icon } from './icons';
 import reserveScenes from '../scripts/reserve.js?raw';
 import { INSTALL } from '../config/install';
 import LaunchCta from './LaunchCta.astro';
@@ -46,13 +45,7 @@ const githubHref = GITHUB_URL || routes.developers[lang];
               <BleibCard title={title} sub={pv.sub.replace('{ai}', x.ai)} facts={x.facts} controls={s.leaveOut} ask={{ q: pv.ask, add: pv.add }} />
               <div aria-hidden="true">
                 <Composer typed={x.typed} filled>
-                  <div class="attach reveal at-3"><div class="reveal-in">
-                    <div class="chip land at-3">
-                      <span class="chip-app"><Mark size={14} /></span>
-                      <span class="chip-text"><span class="t-foot chip-title">{pv.attachment}</span><span class="t-foot chip-facts">{facts}</span></span>
-                      <span class="chip-x" set:html={icon('close')} />
-                    </div>
-                  </div></div>
+                  <AttachChip title={pv.attachment} facts={facts} />
                 </Composer>
               </div>
             </div>
@@ -111,14 +104,6 @@ const githubHref = GITHUB_URL || routes.developers[lang];
   /* The open panel can be reached with Tab (WAI-ARIA tabs); its ring sits inside the window's rounded corners. */
   .body:focus-visible { outline-offset: -4px; border-radius: 0 0 16px 16px; }
 
-  /* Once bleib's card has been read, the chip lands in the message box. */
-  .chip { position: relative; display: flex; align-items: center; gap: 10px; width: fit-content; max-width: calc(100% - 16px); margin: 8px 8px 0; padding: 8px 30px 8px 8px; border-radius: 14px; background: var(--fill); }
-  .chip-app { flex: none; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; background: #0a0a0a; color: #f6e79a; }
-  .chip-text { min-width: 0; display: flex; flex-direction: column; }
-  .chip-title { font-weight: 600; color: var(--label); }
-  .chip-facts { color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .chip-x { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--label-3); color: var(--cell); }
-  .chip-x :global(svg) { width: 13px; height: 13px; display: block; }
   /* A standing promise, not a step: there from the start, centred under the field. */
   /* On phones the lines use Callout size; a line that still wraps breaks evenly, at its natural pause. */
   @media (max-width: 480px) { .sub { font-size: 16px; line-height: 21px; } }

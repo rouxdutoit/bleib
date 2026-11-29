@@ -1,0 +1,29 @@
+---
+/**
+ * What bleib adds to a message, as an attachment in the message box (inside Composer's slot): bleib's tile, "About
+ * me" and the details it carries, with the provider's own × in the corner. At step `at` its space opens and it lands,
+ * once bleib's notice above has been answered. Hero.astro and the story's ask card both use it.
+ */
+import Mark from './Mark.astro';
+import { icon } from './icons';
+interface Props { title: string; facts: string; at?: 2 | 3 }
+const { title, facts, at = 3 } = Astro.props;
+---
+<div class={`attach reveal at-${at}`}><div class="reveal-in">
+  <div class={`chip land at-${at}`}>
+    <span class="chip-app"><Mark size={14} /></span>
+    <span class="chip-text"><span class="t-foot chip-title">{title}</span><span class="t-foot chip-facts">{facts}</span></span>
+    <span class="chip-x" set:html={icon('close')} />
+  </div>
+</div></div>
+
+<style>
+  /* Once bleib's card has been read, the chip lands in the message box. */
+  .chip { position: relative; display: flex; align-items: center; gap: 10px; width: fit-content; max-width: calc(100% - 16px); margin: 8px 8px 0; padding: 8px 30px 8px 8px; border-radius: 14px; background: var(--fill); }
+  .chip-app { flex: none; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; background: #0a0a0a; color: #f6e79a; }
+  .chip-text { min-width: 0; display: flex; flex-direction: column; }
+  .chip-title { font-weight: 600; color: var(--label); }
+  .chip-facts { color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip-x { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--label-3); color: var(--cell); }
+  .chip-x :global(svg) { width: 13px; height: 13px; display: block; }
+</style>

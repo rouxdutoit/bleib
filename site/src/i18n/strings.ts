@@ -83,16 +83,16 @@ const en = {
     attachment: 'About me',
     tabs: [
       {
+        ai: 'ChatGPT', icon: 'openai', typed: 'What should I cook tonight?',
+        facts: [{ t: 'Spicy food', icon: 'restaurant' }, { t: 'Cooks for two', icon: 'group' }],
+      },
+      {
         ai: 'Gemini', icon: 'gemini-color', typed: 'How do I get to Hamburg on Friday?',
         facts: [{ t: 'Deutschland-Ticket', icon: 'ticket' }, { t: 'Window seat', icon: 'airline_seat' }],
       },
       {
         ai: 'Claude', icon: 'claude-color', typed: 'Find a restaurant for tonight.',
         facts: [{ t: 'Vegetarian', icon: 'eco' }, { t: 'Quiet places', icon: 'volume_off' }],
-      },
-      {
-        ai: 'ChatGPT', icon: 'openai', typed: 'What should I cook tonight?',
-        facts: [{ t: 'Spicy food', icon: 'restaurant' }, { t: 'Cooks for two', icon: 'group' }, { t: '30 minutes max', icon: 'timer' }],
       },
     ],
   },
@@ -148,6 +148,7 @@ const en = {
     ask: {
       title: 'Share with Claude?',
       action: 'Share',
+      done: 'Added',
       sub: 'For your running plan',
       fact: 'Health notes',
       draft: 'Plan my running week.',
@@ -277,16 +278,16 @@ const de: Strings = {
     attachment: 'Über mich',
     tabs: [
       {
+        ai: 'ChatGPT', icon: 'openai', typed: 'Was soll ich heute Abend kochen?',
+        facts: [{ t: 'Scharfes Essen', icon: 'restaurant' }, { t: 'Kocht für zwei', icon: 'group' }],
+      },
+      {
         ai: 'Gemini', icon: 'gemini-color', typed: 'Wie komme ich am Freitag nach Hamburg?',
         facts: [{ t: 'Deutschlandticket', icon: 'ticket' }, { t: 'Fensterplatz', icon: 'airline_seat' }],
       },
       {
         ai: 'Claude', icon: 'claude-color', typed: 'Such mir ein Restaurant für heute Abend.',
         facts: [{ t: 'Vegetarisch', icon: 'eco' }, { t: 'Ruhige Lokale', icon: 'volume_off' }],
-      },
-      {
-        ai: 'ChatGPT', icon: 'openai', typed: 'Was soll ich heute Abend kochen?',
-        facts: [{ t: 'Scharfes Essen', icon: 'restaurant' }, { t: 'Kocht für zwei', icon: 'group' }, { t: 'Max. 30 Minuten', icon: 'timer' }],
       },
     ],
   },
@@ -341,6 +342,7 @@ const de: Strings = {
     ask: {
       title: 'Mit Claude teilen?',
       action: 'Teilen',
+      done: 'Hinzugefügt',
       sub: 'Für deinen Laufplan',
       fact: 'Gesundheitsnotizen',
       draft: 'Plane meine Laufwoche.',
