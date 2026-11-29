@@ -3,14 +3,13 @@ import { exclusiveAnswer } from '../../wallet/src/guided-answers';
 import { providerCopy } from './copy';
 import { bleibImportBlock, importPrompt, parseProviderReply } from '../../wallet/src/provider-reply';
 import { revealImport } from './import-review-reveal';
-import { switchOffMemory } from './import-reveal-copy';
+import { possessive, switchOffMemory } from './import-reveal-copy';
 import { importDialog } from './owner-import';
 import { ownerMessage } from './owner-transport';
 import { dialog, type OwnerView } from './owner-controls';
 import { providers, sites, type Site } from './providers';
 import { begin, clearChecklist, emptyMemoryKey, imported, memoryOffers, nothingAnywhere, pendingSite, readChecklist as readStored, rememberedNothing, returned, startChecklist,
   storeChecklist as storeStored, type Checklist, type MemoryChoices } from './import-checklist';
-import { memorySettingsUrl } from './memory-guide';
 import { setupActions, setupStep, type VaultStatus } from './vault-onboarding';
 import { protectWallet } from './owner-protection';
 import { actions, button, element, link, quietButton } from './ui/elements';
@@ -159,14 +158,14 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
     if (offers.size) void tourMessage('memory-choices').then(result => {
       const choices = (result.state === 'owner_ok' ? result.value : {}) as MemoryChoices;
       for (const site of memoryOffers(checklist, choices, sites)) {
-        const switchOff = link(t('Switch Off Memory…', 'Gedächtnis ausschalten …'), memorySettingsUrl(site), true);
-        const row = offers.get(site);
-        const aiName = row?.querySelector<HTMLElement>('.cell-copy strong');
-        if (aiName) {
-          aiName.id = `checklist-ai-${site}`;
-          switchOff.setAttribute('aria-describedby', aiName.id);
-        }
-        row?.append(switchOff);
+        // One tap: bleib switches that AI's memory off itself on its settings page and confirms it there.
+        const output = alert();
+        const switchOff = button(switchOffMemory(view.language, providers[site].name), async () => {
+          const result = await ownerMessage({ action: 'memory-switch-off', site });
+          if (result.state !== 'opened') view.report(result, output);
+        });
+        switchOff.classList.add('small');
+        offers.get(site)?.append(switchOff, output);
       }
     });
     const upcoming = pendingSite(checklist);
@@ -492,11 +491,12 @@ export function emptyLine(language: 'en' | 'de', names: string[], state: EmptySt
   const de = language === 'de';
   const many = names.length > 1;
   const list = many ? `${names.slice(0, -1).join(', ')} ${de ? 'und' : 'and'} ${names.at(-1)}` : names[0] ?? '';
-  if (de) return state === 'off' ? `${list} ${many ? 'wissen' : 'weiß'} nichts über dich, und ${many ? 'ihr' : 'das'} Gedächtnis ist aus.`
-    : state === 'on' ? `${list} ${many ? 'wissen' : 'weiß'} noch nichts über dich, aber ${many ? 'ihr' : 'das'} Gedächtnis ist an.`
+  // Whose memory it is, on the same line: "memory" alone reads as bleib's own (founder, loop 5).
+  if (de) return state === 'off' ? `${list} ${many ? 'wissen' : 'weiß'} nichts über dich, und ${many ? 'ihr eigenes' : 'sein eigenes'} Gedächtnis ist aus.`
+    : state === 'on' ? `${list} ${many ? 'wissen' : 'weiß'} noch nichts über dich, aber ${many ? 'ihr eigenes' : 'sein eigenes'} Gedächtnis ist noch an.`
     : `${list} ${many ? 'wissen' : 'weiß'} nichts über dich.`;
-  return state === 'off' ? `${list} ${many ? 'remember' : 'remembers'} nothing about you, and ${many ? 'their' : 'its'} memory is off.`
-    : state === 'on' ? `${list} ${many ? 'remember' : 'remembers'} nothing yet, but ${many ? 'their' : 'its'} memory is on.`
+  return state === 'off' ? `${list} ${many ? 'remember' : 'remembers'} nothing about you, and ${many ? 'their' : 'its'} own memory is off.`
+    : state === 'on' ? `${list} ${many ? 'remember' : 'remembers'} nothing yet, but ${many ? 'their' : 'its'} own memory is still on.`
     : `${list} ${many ? 'remember' : 'remembers'} nothing about you.`;
 }
 
@@ -516,7 +516,11 @@ async function emptyResult(view: OwnerView, empty: Site[]): Promise<HTMLElement[
     const line = element('p', emptyLine(view.language, group.map(site => providers[site].name), state), 'secondary');
     if (state !== 'on') return [line];
     const output = alert();
-    const off = button(t('Switch It Off', 'Ausschalten'), async () => {
+    // The button names whose memory it switches off, never "it".
+    const names = group.map(site => providers[site].name);
+    const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} ${view.language === 'de' ? 'und' : 'and'} ${names.at(-1)}` : names[0]!;
+    const off = button(names.length > 1 ? t(`Switch Off ${names.slice(0, -1).map(possessive).join(', ')} and ${possessive(names.at(-1)!)} Memory`,
+      `Gedächtnis von ${list} ausschalten`) : switchOffMemory(view.language, list), async () => {
       for (const site of group) {
         const result = await ownerMessage({ action: 'memory-switch-off', site });
         if (result.state !== 'opened') { view.report(result, output); return; }

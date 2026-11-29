@@ -39,21 +39,21 @@ Apple's pattern throughout: a dimmed primary until the step can go (never a brow
 | No answer yet | "bleib reads ChatGPT's answer when it's ready." with Review the Answer (the paste step). | Wait, or Review the Answer | `checkImportRead` |
 | Answer without the list, cut off, an error or rate-limit reply | Once the reply has finished: "bleib couldn't find the list in ChatGPT's answer." with Paste Answer. | Copy the answer, Paste Answer | `checkImportRead` |
 | Answer with lines bleib can't read | The reveal's "Show Unread Lines"; a fixed line ticks itself. | Fix it in place | `import-tour.mjs`, `import-paste.mjs` |
-| The AI remembers nothing (every list empty), memory switch off | No reveal and no tick list. bleib looks at the AI's memory switch in the same tab without clicking anything, then: "Claude remembers nothing about you, and its memory is off ✓". | The run goes on to the next AI | `checkEmptyAnswer` (off) |
-| The AI remembers nothing, memory switch on | "Claude remembers nothing yet, but its memory is on." and, at the end of the run, Switch It Off…, which switches it off for you and checks it. | Switch It Off… | `checkEmptyAnswer` (on) |
+| The AI remembers nothing (every list empty), memory switch off | No reveal and no tick list. bleib looks at the AI's memory switch in the same tab without clicking anything, then: "Claude remembers nothing about you, and its own memory is off.". | The run goes on to the next AI | `checkEmptyAnswer` (off) |
+| The AI remembers nothing, memory switch on | "Claude remembers nothing yet, but its own memory is still on." and, at the end of the run, Switch Off Claude’s Memory, which switches Claude’s memory off for you and checks it. | Switch Off Claude’s Memory | `checkEmptyAnswer` (on) |
 | The AI remembers nothing, switch not found (page changed, Gemini, signed out of settings) | "Claude remembers nothing about you ✓"; bleib never guesses that memory is on. | The run goes on | `checkEmptyAnswer` (unknown) |
-| Every chosen AI remembers nothing | "Your AIs remember nothing about you." then Protect your bleib (skipped while a memory is still on, so Switch It Off… stays in view). | Switch It Off…, or Done | `checkEmptyAnswer` |
+| Every chosen AI remembers nothing | "Your AIs remember nothing about you." then Protect your bleib (skipped while a memory is still on, so the Switch Off button stays in view). | Switch Off {AI}’s Memory, or Done | `checkEmptyAnswer` |
 | A very long answer (hundreds of lines; the cap is 1,000) | All lines come in; the reveal groups them by category, shows the first ones and Show All N; rows that need a decision are always shown. | Show All N | `checkImportVolume` (400 lines); unit importItemsLimit |
 | AI tab closed mid-import | The bleib window comes forward on Bring your memories. | Continue opens that AI again | `checkImportTabClosed` |
 | One AI fails mid-run | Its row stays "Waiting" or shows "Not used" after Not Now; the run goes on to the next AI. | Continue | `import-tour.mjs` (Not Now carries on) |
 | Closing the bleib tab before choosing in the reveal | Nothing is saved. | Bring your memories again | `checkImportRead` (nothing saved while the reveal waits) |
 
-## Switching memory off (after Switch Off or Switch It Off…)
+## Switching an AI’s memory off (after Switch Off {AI}’s Memory)
 
 | Fail | What bleib shows | Way forward | Test |
 | --- | --- | --- | --- |
 | Normal case | After the person's one tap, bleib opens the AI's memory settings, switches each memory switch off, reads them again and says "ChatGPT's memory is off ✓". Two switches (Claude, Gemini) are switched together. Nothing is ever deleted. | — | `import-tour.mjs` (on → off, verified) |
-| The switch doesn't turn off, or isn't found | "bleib couldn't switch it off here. Switch off the outlined switch." with the switch outlined (the old guide); bleib never says it's off unless it read it off. | Flip the outlined switch | `checkSwitchOffFails` (EN); `import-tour.mjs` (DE) |
+| The switch doesn't turn off, or isn't found | "bleib couldn’t switch off ChatGPT’s memory here. Switch off the outlined switch." with the switch outlined (the old guide); bleib never says it's off unless it read it off. | Flip the outlined switch | `checkSwitchOffFails` (EN); `import-tour.mjs` (DE) |
 | Settings page signed out or changed | No switch is found, so bleib falls back the same way and never claims it's off. | The AI's own settings | `checkSwitchOffFails` (same path); Founder: `tools/live-canary.mjs` |
 | Gemini Apps Activity | A guide only: bleib links to the activity page and says what to switch; it never clicks there. | The AI's own page | Founder (the activity link is real Google, not in fixtures); `browser.mjs` memory guide for Gemini |
 | Deleting what an AI remembers | bleib never deletes; the guide shows where to delete on the AI's own page. | The AI's own page | `browser.mjs` memory guide (no delete control is ever clicked) |

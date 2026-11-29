@@ -290,7 +290,7 @@ const labels = {
       memory: 'Memory', cancel: 'Cancel', save: 'Save', saved: 'Saved', settings: 'Settings', receipts: 'Receipts',
       requests: 'Sharing Requests', disconnect: 'Disconnect', lock: 'Lock', delete: 'Delete', restored: 'Restored',
       withdraw: 'Withdraw access', language: 'Language', recovery: 'Open with Recovery Kit' },
-    guide: name => `Switch off Memory in ${name}?`, imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => `Memory is ${state} in ${name}.`, checkMemory: name => `Check in ${name}`,
+    guide: name => `Switch off ${name}’s memory?`, imported: 'Your memories are in your bleib.', memoryStatus: (name, state) => state === 'on' ? `${name}’s own memory is still on.` : `${name}’s memory is off.`, checkMemory: name => `Check in ${name}`,
     share: 'Add to your message?', once: 'Add just this once', alwaysOn: 'Always add is on', private: 'Private details stay in your bleib.',
     undo: 'Undo', remove: 'Remove About me from draft', question: 'What are you asking your AI?', open: 'Open bleib', ready: 'Your bleib is ready.',
     consent: 'Allow bleib to Read Drafts', local: 'bleib processes the text it reads on this device.',
@@ -308,7 +308,7 @@ const labels = {
       memory: 'Erinnerung', cancel: 'Abbrechen', save: 'Speichern', saved: 'Gespeichert', settings: 'Einstellungen', receipts: 'Belege',
       requests: 'Anfragen zum Teilen', disconnect: 'Trennen', lock: 'Sperren', delete: 'Löschen', restored: 'Wiederhergestellt',
       withdraw: 'Zugriff entziehen', language: 'Sprache', recovery: 'Mit Wiederherstellungspaket öffnen' },
-    guide: name => `Gedächtnis von ${name} ausschalten?`, imported: 'Deine Erinnerungen sind in deinem bleib.', memoryStatus: (name, state) => `In ${name} ist das Gedächtnis ${state === 'on' ? 'an' : 'aus'}.`, checkMemory: name => `In ${name} prüfen`,
+    guide: name => `Gedächtnis von ${name} ausschalten?`, imported: 'Deine Erinnerungen sind in deinem bleib.', memoryStatus: (name, state) => state === 'on' ? `Das eigene Gedächtnis von ${name} ist noch an.` : `Das Gedächtnis von ${name} ist aus.`, checkMemory: name => `In ${name} prüfen`,
     share: 'Zu deiner Nachricht hinzufügen?', once: 'Einmal hinzufügen', alwaysOn: '„Immer hinzufügen“ ist an', private: 'Private Angaben bleiben in deinem bleib.',
     undo: 'Rückgängig', remove: '„Über mich“ aus Entwurf entfernen', question: 'Was möchtest du deine KI fragen?', open: 'Dein bleib öffnen', ready: 'Dein bleib ist bereit.',
     consent: 'Lesen von Entwürfen erlauben', local: 'bleib verarbeitet den gelesenen Text auf diesem Gerät.',
@@ -1001,7 +1001,8 @@ async function importExport(t, locale, site, width, color, opener) {
     assert.deepEqual(await modal.locator('.import-reveal-row > .cell-copy').allTextContents(), ['I like tea.']);
     assert.deepEqual(await modal.locator('.sheet-actions > *').allTextContents(),
       de ? ['Nicht jetzt', `Gedächtnis von ${name} ausschalten`] : ['Not Now', `Switch Off ${name}’s Memory`]);
-    assert.match(await modal.locator('.sheet-actions > a.primary').getAttribute('href'), memorySettings[site]);
+    // One tap: bleib switches the memory off itself, so the primary is a button, not a link to the settings.
+    assert.equal(await modal.locator('.sheet-actions > button.primary').count(), 1);
     assert.equal(await modal.locator('.import-summary').count(), 0);
   } else {
     // Nothing everyday came in: the summary, the memory guide, and Done leading the switch-off.
@@ -1009,7 +1010,7 @@ async function importExport(t, locale, site, width, color, opener) {
     assert.equal(await modal.locator('.import-summary').count(), 1);
     // The import is done, so the sheet's footer keeps one Done (blueprint 15).
     await modal.getByRole('button', { name: de ? 'Fertig' : 'Done', exact: true }).waitFor();
-    assert.deepEqual(await modal.locator('.sheet-actions > button').allTextContents(), [de ? 'Fertig' : 'Done']);
+    assert.deepEqual(await modal.locator('.sheet-actions > button').allTextContents(), [de ? 'Fertig' : 'Done', de ? `Gedächtnis von ${name} ausschalten` : `Switch Off ${name}’s Memory`]);
   }
   for (const appearance of ['light', 'dark']) {
     await screenshot(page, locale, appearance, 'import-' + site, 'dialog > .card');

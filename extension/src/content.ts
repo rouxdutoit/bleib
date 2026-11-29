@@ -554,7 +554,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     observedMemory = memoryState(site);
     resting();
     if (off) void send({ action: 'tour-memory-off' });
-    tells.show(notification(off ? copy.memoryOff(providers[site].name) : copy.memoryNotOff));
+    tells.show(notification(off ? copy.memoryOff(providers[site].name) : copy.memoryNotOff(providers[site].name)));
   }
 
   async function manualFill() {

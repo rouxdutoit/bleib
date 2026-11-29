@@ -530,3 +530,43 @@ test('L3: the ask changes only once typing pauses, and knows when newer typing t
   assert.equal(await typedOn.settled(), false, 'typing during the wait hands the change to the newer check');
   assert.equal(waits.length, 3);
 });
+
+// Founder, loop 5: every label says whose thing it is. "Memory" alone reads as bleib's own, so a line that says a memory
+// is on or off names the AI ("ChatGPT’s memory is off", "Claude’s own memory is still on"), or says "its"/"their"
+// beside the AI's name. UI strings, What's New and the store notes.
+test('L11: no bare "Memory on/off": every memory switch line says whose memory it is', async () => {
+  const { readdir } = await import('node:fs/promises');
+  const root = new URL('../', import.meta.url);
+  const files = [];
+  for (const folder of ['src', 'src/ui']) {
+    for (const name of await readdir(new URL(folder + '/', root))) if (name.endsWith('.ts')) files.push(`${folder}/${name}`);
+  }
+  for (const folder of ['store', 'store/edge']) {
+    for (const name of await readdir(new URL(folder + '/', root))) if (name.endsWith('.md')) files.push(`${folder}/${name}`);
+  }
+  files.push('CHROMEWEBSTORE.md');
+  // "on"/"off" as the switch's state, not "memory on this device".
+  const state = '(?=[.,;:!?)’"\'`]|\\s*$|\\s+(?:in|for|again|now|here|and|but|✓))';
+  const english = new RegExp(`(\\S+\\s+)?\\b[Mm]emory (?:setting )?(?:is (?:still )?|was |stays )?(?:on|off)${state}`, 'gu');
+  const german = new RegExp(`(\\S+\\s+)?\\bGedächtnis (?:ist (?:noch )?)?(?:an|aus)${state}`, 'gu');
+  const owner = /(?:[’']s?|\bown|\beigenes?|\$\{[^}]+\})$/u;
+  const pronoun = /^(?:its|their|ihr|ihre|sein|seine|deren)$/iu;
+  const named = /ChatGPT|Claude|Gemini|\bAIs?\b|\bKIs?\b|\$\{/u;
+  const found = [];
+  for (const file of files) {
+    const text = await readFile(new URL(file, root), 'utf8');
+    // TypeScript: only string literals, never comments or code; Markdown: each line.
+    const pieces = file.endsWith('.ts') ? text.match(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/gu) ?? [] : text.split('\n');
+    for (const piece of pieces) {
+      for (const pattern of [english, german]) {
+        for (const match of piece.matchAll(pattern)) {
+          const before = (match[1] ?? '').trim();
+          if (owner.test(before) || owner.test(before.replace(/['"`}]+$/u, ''))) continue;
+          if (pronoun.test(before) && named.test(piece)) continue;
+          found.push(`${file}: ${piece.trim().slice(0, 140)}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(found, [], 'a memory on/off line without its owner');
+});

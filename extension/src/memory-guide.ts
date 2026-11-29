@@ -1,4 +1,5 @@
 import { german } from './copy';
+import { possessive } from './import-reveal-copy';
 import { chatPanel as card } from './ui/layout';
 import { button, element, link } from './ui/elements';
 import { destination, providers, visible, type Site } from './providers';
@@ -8,8 +9,8 @@ const settings = {
   // "Enable ChatGPT memory"; ?about_you=summary leads to Delete and turn off memory.
   chatgpt: { path: '/settings/personalization', steps: [
     ['Open Personalization in Settings.', 'Öffne in den Einstellungen „Personalisierung“.'],
-    ['Switch off Enable ChatGPT memory. To remove what it kept, open the About You menu and choose Delete and turn off memory.',
-      'Schalte „ChatGPT-Gedächtnis aktivieren“ aus. Um Gespeichertes zu entfernen, öffne das Menü „Über dich“ und wähle „Gedächtnis löschen und ausschalten“.'],
+    ['Switch off Enable ChatGPT memory. To remove what ChatGPT kept, open the About You menu and choose Delete and turn off memory.',
+      'Schalte „ChatGPT-Gedächtnis aktivieren“ aus. Um zu entfernen, was ChatGPT gespeichert hat, öffne das Menü „Über dich“ und wähle „Gedächtnis löschen und ausschalten“.'],
   ] },
   // Claude's Personalization is a settings sheet over a chat today: /new#settings/personalization, with "Search and
   // reference chats" and "Generate memory from chats"; the memory itself is at #settings/memory.
@@ -115,15 +116,17 @@ export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImp
   // On the settings page after an import, the person already chose Switch Off: the guide says only what is left to do,
   // and never asks again or repeats the step bleib took them through (journey loop 4 P2-2).
   const here = toured && afterImport && inSettings;
-  const title = here ? (de ? 'Gedächtnis ausschalten' : 'Switch off memory') : de ? `Gedächtnis von ${name} ausschalten?` : `Switch off Memory in ${name}?`;
-  const intro = element('p', de ? 'Wenn du die gewünschten Angaben behalten hast, kannst du das Gedächtnis hier ausschalten.'
-    : 'Once you’ve kept the details you want, you can switch off Memory here.');
+  // Every line says whose memory it is: "memory" alone reads as bleib's own (founder, loop 5).
+  const title = here ? (de ? `Gedächtnis von ${name} ausschalten` : `Switch off ${possessive(name)} memory`) : de ? `Gedächtnis von ${name} ausschalten?` : `Switch off ${possessive(name)} memory?`;
+  const intro = element('p', de ? `Wenn du die gewünschten Angaben behalten hast, kannst du das Gedächtnis von ${name} hier ausschalten.`
+    : `Once you’ve kept the details you want, you can switch off ${possessive(name)} memory here.`);
   const steps = element('ol', '', 'memory-steps');
   steps.append(...memorySteps(site, language).slice(here ? 1 : 0).map(step => element('li', step)));
   const outlined = element('p', de ? 'Schalte den markierten Schalter aus.' : 'Switch off the outlined switch.');
   const status = element('p', state === 'unknown'
-    ? (de ? `Prüfe in ${name}, ob das Gedächtnis eingeschaltet ist.` : `Check in ${name} to see if Memory is on.`)
-    : (de ? `In ${name} ist das Gedächtnis ${state === 'on' ? 'an' : 'aus'}.` : `Memory is ${state} in ${name}.`), 'secondary');
+    ? (de ? `Prüfe, ob das eigene Gedächtnis von ${name} an ist.` : `Check whether ${possessive(name)} own memory is on.`)
+    : (de ? (state === 'on' ? `Das eigene Gedächtnis von ${name} ist noch an.` : `Das Gedächtnis von ${name} ist aus.`)
+      : state === 'on' ? `${possessive(name)} own memory is still on.` : `${possessive(name)} memory is off.`), 'secondary');
   status.setAttribute('role', 'status');
   const buttonLabel = de ? `In ${name} prüfen` : `Check in ${name}`;
   const href = memorySettingsUrl(site);

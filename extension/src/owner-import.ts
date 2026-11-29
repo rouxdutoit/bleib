@@ -2,7 +2,7 @@ import { recordImported } from './tip-catalog';
 import type { ImportSummary } from '../../wallet/src/provider-import';
 import type { Kind } from '../../wallet/src/domain';
 import { actions, button, element, link } from './ui/elements';
-import { memoryGuide, memorySettingsUrl } from './memory-guide';
+import { memoryGuide } from './memory-guide';
 import { dialog, doneAction, kindPill, paginate, type OwnerView } from './owner-controls';
 import { alert, field, section, select, symbolPill } from './ui/forms';
 import { cardPills, pillRemove } from './ui/bleib-card';
@@ -38,9 +38,13 @@ function revealFooter(view: OwnerView, shell: HTMLDialogElement, site: Site): [H
   const notNow = button(view.language === 'de' ? 'Nicht jetzt' : 'Not Now', () => shell.close());
   notNow.classList.add('plain');
   const label = switchOffMemory(view.language, providers[site].name);
+  // One tap: bleib switches that AI's memory off itself on its settings page and confirms it there (founder, loop 5).
   const switchOff = desktop
     ? button(label, async () => { view.report(await ownerMessage({ action: 'memory-settings', site })); }, true)
-    : link(label, memorySettingsUrl(site), true);
+    : button(label, async () => {
+      const result = await ownerMessage({ action: 'memory-switch-off', site });
+      if (result.state !== 'opened') view.report(result);
+    }, true);
   switchOff.classList.add('primary');
   return [notNow, switchOff];
 }

@@ -169,7 +169,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       notice.setAttribute('role', 'status');
       // Decision 4: the founder's line, split as the headline and the ticked line. Switching Memory off stops new
       // memories; what the AI already saved stays there, so the headline says only that (journey A P1-7).
-      notice.append(drawTick(), element('span', t('Your bleib keeps them, and so do you.', 'Dein bleib behält sie – und du auch.')));
+      notice.append(drawTick(), element('span', t('Your bleib keeps your memories, and so do you.', 'Dein bleib behält deine Erinnerungen – und du auch.')));
       card(t(`${name} won’t keep new memories.`, `${name} behält keine neuen Erinnerungen mehr.`), notice, actions(done));
       // bleib sees the switch flip, so it carries on by itself after a moment, as Setup Assistant does.
       setTimeout(() => { if (!signal.aborted && memoryState(site) === 'off' && done.isConnected) void advance(); }, 2000);
@@ -181,8 +181,8 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       const forward = state === 'unknown' ? [button(t('Done', 'Fertig'), async () => { await sendTour('continue', { off: false }); }, true)] : [];
       const guide = memoryGuide(site, state, true, current?.language, undefined, actions(later, ...forward), true, true);
       // Said plainly: bleib tried and the page didn't confirm it; the outlined switch is the person's.
-      if (switchFailed) guide.querySelector('h2')?.after(element('p', t('bleib couldn’t switch it off here. Switch off the outlined switch.',
-        'bleib konnte es hier nicht ausschalten. Schalte den markierten Schalter aus.'), 'secondary'));
+      if (switchFailed) guide.querySelector('h2')?.after(element('p', t(`bleib couldn’t switch off ${providers[site].name}’s memory here. Switch off the outlined switch.`,
+        `bleib konnte das Gedächtnis von ${providers[site].name} hier nicht ausschalten. Schalte den markierten Schalter aus.`), 'secondary'));
       show(guide, null);
     }
 

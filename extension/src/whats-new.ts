@@ -115,8 +115,8 @@ export const whatsNew: readonly WhatsNewEntry[] = [
     de: 'Geändert: Ein Import speichert nichts, bis du in der Übersicht das Gedächtnis der KI ausschaltest oder „Nicht jetzt“ wählst. Zeilen, die wie Anweisungen an eine KI klingen, bleiben wie Passwörter und Schlüssel unangehakt.',
   } },
   { id: 'switch-off-for-you', version: '0.9.10', kind: 'default-changed', text: {
-    en: 'Changed: Switch Off now switches the AI’s memory off for you in its settings and checks it; if it can’t, it shows you the switch.',
-    de: 'Geändert: „Ausschalten“ schaltet das Gedächtnis der KI jetzt auf ihrer Seite für dich aus und prüft es; klappt das nicht, zeigt es dir den Schalter.',
+    en: 'Changed: After your tap on Switch Off, bleib switches off the AI’s own memory in the AI’s settings and checks the switch. If bleib can’t, it shows you the AI’s switch.',
+    de: 'Geändert: Nach deinem Tipp auf „Ausschalten“ schaltet bleib das eigene Gedächtnis der KI auf deren Seite aus und prüft den Schalter. Klappt das nicht, zeigt bleib dir den Schalter der KI.',
   } },
   { id: 'turn-on-window', version: '0.9.10', kind: 'default-changed', text: {
     en: 'Changed: Turn On in a chat asks in a small bleib window before an AI you disconnected gets your memories again.',

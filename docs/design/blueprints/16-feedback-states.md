@@ -25,7 +25,7 @@ Use macOS 27 Finder’s stable browsing chrome around an empty collection, Photo
 | Popup | “No matching memories.” · “Looking for memories…” | “Open your bleib to copy.” · “Memory copied.” |
 | Chat | Quiet when there is no moment. “Looking for memories…” after an explicit request. | “Your draft changed. Try adding again.” · “Added to your draft.” / Undo · “Saved to bleib.” / Undo |
 
-Use one action when someone can fix or advance the issue. Return activates the focused action, Tab traverses actual controls, Escape closes the current overlay without affecting the host draft. For errors reachable through a form submission, associate the sentence with the input and focus the invalid input or its summary. Use “du” in German. Distinguish cancellation from error, zero results from pending, and a true result from an optimistic value. Never claim privacy or delivery without evidence. The readiness voice is brief and personal, as in “Your bleib keeps them, and so do you.”
+Use one action when someone can fix or advance the issue. Return activates the focused action, Tab traverses actual controls, Escape closes the current overlay without affecting the host draft. For errors reachable through a form submission, associate the sentence with the input and focus the invalid input or its summary. Use “du” in German. Distinguish cancellation from error, zero results from pending, and a true result from an optimistic value. Never claim privacy or delivery without evidence. The readiness voice is brief and personal, as in “Your bleib keeps your memories, and so do you.” Every label says whose thing it is: never a bare “Memory on/off”, always “ChatGPT’s memory is off” (lessons check L11).
 
 ## What bleib does
 

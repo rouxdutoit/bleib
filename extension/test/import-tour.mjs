@@ -460,7 +460,7 @@ async function provider(page, locale, site, first) {
   const guide = ai.locator('aside > .chat-card');
   if (stuck) {
     // Never a claimed success: the switch is still on, bleib says it couldn't, and the outlined switch is the person's.
-    await guide.getByText('bleib konnte es hier nicht ausschalten. Schalte den markierten Schalter aus.', { exact: true }).waitFor({ timeout: 10_000 });
+    await guide.getByText('bleib konnte das Gedächtnis von Claude hier nicht ausschalten. Schalte den markierten Schalter aus.', { exact: true }).waitFor({ timeout: 10_000 });
     assert.equal(await memory.getAttribute('aria-checked'), 'true');
     await ai.locator('.guide-outline:visible').waitFor();
     assert.equal(await guide.locator('.tip-dismiss').count(), 0, 'the memory guide has a second dismissal');
@@ -469,7 +469,7 @@ async function provider(page, locale, site, first) {
     mockModes.delete(site);
     await memory.evaluate(node => node.setAttribute('aria-checked', 'false'));
   } else await waitFor(async () => await memory.getAttribute('aria-checked') === 'false', `bleib did not switch ${site}’s memory off`, 10_000);
-  await ai.locator('.tour-card').getByRole('status').filter({ hasText: t('Your bleib keeps them, and so do you.', 'Dein bleib behält sie – und du auch.') }).waitFor();
+  await ai.locator('.tour-card').getByRole('status').filter({ hasText: t('Your bleib keeps your memories, and so do you.', 'Dein bleib behält deine Erinnerungen – und du auch.') }).waitFor();
   await capture(ai, locale, 'ap-off-' + site, 'aside > .chat-card', 'providers');
   // bleib carries on by itself two seconds after Memory goes off; Continue only gets there first.
   await byName(ai, t('Continue', 'Weiter')).click({ timeout: 1500 }).catch(() => {});
@@ -512,10 +512,11 @@ async function importChecklist(sheet, locale, provider, memoryOff = true) {
   await row.locator('.tick').waitFor();
   assert.match(await row.textContent(), t(/\d+ in your bleib/u, /\d+ in deinem bleib/u));
   await sheet.page().waitForTimeout(300);
-  if (memoryOff) assert.equal(await row.getByRole('link').count(), 0, 'Memory is already off there');
+  const switchOff = revealWords(locale, provider).primary;
+  if (memoryOff) assert.equal(await row.getByRole('button', { name: switchOff, exact: true }).count(), 0, 'Memory is already off there');
   else {
-    const offer = row.getByRole('link', { name: t('Switch Off Memory…', 'Gedächtnis ausschalten …'), exact: true })
-      .or(sheet.locator('.sheet-actions').getByRole('link', { name: revealWords(locale, provider).primary, exact: true }));
+    const offer = row.getByRole('button', { name: switchOff, exact: true })
+      .or(sheet.locator('.sheet-actions').getByRole('button', { name: switchOff, exact: true }));
     await offer.waitFor();
     assert.equal(await offer.count(), 1, 'after Not Now the checklist still offers switching that AI’s Memory off');
   }
@@ -733,7 +734,7 @@ async function firefoxTour() {
     await ai.locator('#provider-send').click();
     await review.click();
     // bleib switches the memory off itself and confirms it (founder, loop 5).
-    await ai.locator('.tour-card').getByRole('status').filter({ hasText: 'Your bleib keeps them, and so do you.' }).waitFor({ timeout: 15_000 });
+    await ai.locator('.tour-card').getByRole('status').filter({ hasText: 'Your bleib keeps your memories, and so do you.' }).waitFor({ timeout: 15_000 });
     assert.equal(await ai.getByRole('switch').last().getAttribute('aria-checked'), 'false');
     await audit();
     await byName(ai, 'Continue').click({ timeout: 1500 }).catch(() => {});

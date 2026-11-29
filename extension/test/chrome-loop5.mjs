@@ -538,21 +538,21 @@ export async function checkEmptyAnswer(build, memory) {
     assert.equal(await s.owner.getByRole('dialog', { name: /kept about you/u }).count(), 0, 'an empty answer opened a reveal');
     const banner = s.owner.locator('.status-banner');
     await banner.getByText('Your AIs remember nothing about you.', { exact: false }).waitFor({ timeout: 30_000 });
-    const line = { off: 'ChatGPT remembers nothing about you, and its memory is off.', on: 'ChatGPT remembers nothing yet, but its memory is on.',
+    const line = { off: 'ChatGPT remembers nothing about you, and its own memory is off.', on: 'ChatGPT remembers nothing yet, but its own memory is still on.',
       none: 'ChatGPT remembers nothing about you.' }[memory];
     await banner.getByText(line, { exact: true }).waitFor();
-    assert.equal(await banner.getByRole('button', { name: 'Switch It Off', exact: true }).count(), memory === 'on' ? 1 : 0);
+    assert.equal(await banner.getByRole('button', { name: 'Switch Off ChatGPT’s Memory', exact: true }).count(), memory === 'on' ? 1 : 0);
     assert.equal(await s.titles().then(list => list.length), 0, 'an empty answer saved something');
     if (memory === 'on') {
       // One tap in bleib: bleib switches ChatGPT's memory off on its page and confirms it.
-      await banner.getByRole('button', { name: 'Switch It Off', exact: true }).click();
+      await banner.getByRole('button', { name: 'Switch Off ChatGPT’s Memory', exact: true }).click();
       await ai.waitForURL(/\/settings\/personalization/u, { timeout: 15_000 });
       const toggle = ai.getByRole('switch', { name: memorySwitchLabels.chatgpt[0] });
       await waitFor(async () => await toggle.getAttribute('aria-checked') === 'false', 'Switch It Off did not switch it off', 15_000);
       await waitFor(async () => (await chatCardText(ai)).includes('ChatGPT’s memory is off.'), 'no confirmation in the chat', 10_000);
       // The confirmation says it all: no guide asking the person to switch off what bleib just switched off.
       await delay(800);
-      assert.doesNotMatch(await chatCardText(ai), /Switch off Memory in ChatGPT\?/u, 'the memory guide still asks after bleib switched it off');
+      assert.doesNotMatch(await chatCardText(ai), /Switch off ChatGPT’s memory\?/u, 'the memory guide still asks after bleib switched it off');
     }
   } finally { await s.close(); }
 }
@@ -565,7 +565,7 @@ export async function checkSwitchOffFails(build) {
     const opened = await s.owner.evaluate(() => chrome.runtime.sendMessage({ action: 'memory-switch-off', site: 'chatgpt' }));
     assert.equal(opened.state, 'opened');
     const ai = await waitFor(() => s.context.pages().find(page => page.url().includes('/settings/personalization')), 'no settings tab', 15_000);
-    await waitFor(async () => (await chatCardText(ai)).includes('bleib couldn’t switch it off here. Switch off the outlined switch.'), 'no honest fallback', 15_000);
+    await waitFor(async () => (await chatCardText(ai)).includes('bleib couldn’t switch off ChatGPT’s memory here. Switch off the outlined switch.'), 'no honest fallback', 15_000);
     assert.equal(await ai.getByRole('switch').getAttribute('aria-checked'), 'true');
     assert.doesNotMatch(await chatCardText(ai), /memory is off\./u, 'a stuck switch was reported off');
   } finally { await s.close(); }
@@ -597,7 +597,7 @@ export async function checkTourSwitchOff(build) {
     await ai.waitForURL(/settings\/personalization/u, { timeout: 15_000 });
     await waitFor(async () => (await chatCardText(ai)).includes('ChatGPT won’t keep new memories.'), 'the tour card did not say the memory is off', 15_000);
     assert.equal(await ai.getByRole('switch').getAttribute('aria-checked'), 'false', 'bleib did not switch the memory off');
-    assert.doesNotMatch(await chatCardText(ai), /Switch off Memory in ChatGPT\?/u, 'the plain memory guide covered the tour');
+    assert.doesNotMatch(await chatCardText(ai), /Switch off ChatGPT’s memory\?/u, 'the plain memory guide covered the tour');
     // The tour carries on by itself: the try-it example in a chat.
     await ai.waitForURL(url => !/settings/u.test(url.pathname), { timeout: 15_000 });
   } finally { await s.close(); }

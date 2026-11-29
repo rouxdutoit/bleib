@@ -445,7 +445,7 @@ async function p12({ owner, base }) {
     assert.equal(controls.length, 1, 'P2-12: a Memory row carries more than one control: ' + controls.join(' | '));
     assert.match(controls[0], /^Check in (?:ChatGPT|Claude|Gemini)$/u);
   }
-  assert.match(await rows.first().innerText(), /Switch off Memory/u, 'P2-12: the row does not say the step left');
+  assert.match(await rows.first().innerText(), /Switch off/u, 'P2-12: the row does not say the step left');
   assert.equal(await owner.locator('[data-settings-pane="providerMemory"] .group-heading').count(), 0, 'P2-12: the pane repeats its title as a heading');
   // Journey loop 4 P2-18: an AI whose Memory bleib saw off, or where you said Done, says so.
   await choices({ chatgpt: 'off', claude: 'done', gemini: 'later' });
@@ -453,8 +453,8 @@ async function p12({ owner, base }) {
   await waitFor(async () => await rows.count() === 3, 'loop 4 P2-18: the pane has no provider rows');
   const said = await rows.evaluateAll(nodes => nodes.map(node => [node.dataset.providerMemory, node.hasAttribute('data-memory-off'), node.innerText]));
   assert.deepEqual(said.map(([site, off]) => [site, off]), [['chatgpt', true], ['claude', true], ['gemini', false]], 'loop 4 P2-18: ' + JSON.stringify(said));
-  assert.match(said[0][2], /Memory is off/u);
-  assert.match(said[2][2], /Switch off Memory/u);
+  assert.match(said[0][2], /ChatGPT’s memory is off/u);
+  assert.match(said[2][2], /Switch off/u);
   await choices(kept);
   results.push('P2-12 each Switch Off Memory row has one control and says the step left, or that Memory is off');
 }
