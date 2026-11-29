@@ -126,7 +126,7 @@ const caption = [
           </div>
           <div class="card need-draft">
             <div class={cx(3)}><div class="reveal-in">
-              <div class="yc"><p class="yc-h"><span class="yc-tile"><Mark size={12} /></span><span class="t-foot yc-t">{t(lang).preview.title.replace('{ai}', 'ChatGPT')}</span></p><p class="yc-pills">{c.need.rows.filter((r) => r.use).map((r) => <span class="ycp t-foot"><span class="ycs" set:html={svg(r.icon === 'flight' ? 'airline_seat' : r.icon)} />{r.v}</span>)}</p></div>
+              <div class="yc"><p class="yc-h"><span class="yc-tile"><Mark size={12} /></span><span class="t-foot yc-t">{t(lang).preview.title.replace('{ai}', 'Gemini')}</span></p><p class="yc-pills">{c.need.rows.filter((r) => r.use).map((r) => <span class="ycp t-foot"><span class="ycs" set:html={svg(r.icon === 'flight' ? 'airline_seat' : r.icon)} />{r.v}</span>)}</p></div>
             </div></div>
             <Composer typed={c.need.draft} filled />
           </div>

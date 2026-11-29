@@ -82,16 +82,16 @@ const en = {
     attachment: 'About me',
     tabs: [
       {
-        ai: 'Gemini', icon: 'gemini-color', typed: 'Plan a weekend in Lisbon for me.',
-        facts: [{ t: 'Aisle seat', icon: 'airline_seat' }, { t: 'Carry-on only', icon: 'luggage' }],
+        ai: 'Gemini', icon: 'gemini-color', typed: 'How do I get to Hamburg on Friday?',
+        facts: [{ t: 'Train', icon: 'train' }],
       },
       {
-        ai: 'Claude', icon: 'claude-color', typed: 'Write a cover letter for this job.',
-        facts: [{ t: 'Product designer', icon: 'work' }, { t: 'Warm, direct tone', icon: 'chat_bubble' }],
+        ai: 'Claude', icon: 'claude-color', typed: 'Find a restaurant for tonight.',
+        facts: [{ t: 'Vegetarian', icon: 'eco' }],
       },
       {
         ai: 'ChatGPT', icon: 'openai', typed: 'What should I cook tonight?',
-        facts: [{ t: 'Loves spicy food', icon: 'restaurant' }, { t: 'Cooks for two', icon: 'group' }],
+        facts: [{ t: 'Spicy food', icon: 'restaurant' }, { t: 'Cooks for two', icon: 'group' }],
       },
     ],
   },
@@ -135,10 +135,11 @@ const en = {
     wallet: {
       title: 'Your bleib',
       rows: [
-        { k: 'Family', v: 'Two kids, 4 and 7', icon: 'family_restroom', from: 'ChatGPT' },
-        { k: 'Pets', v: 'A dog named Bruno', icon: 'pets', from: 'Gemini' },
-        { k: 'Languages', v: 'Learning Spanish', icon: 'translate', from: 'Claude' },
-        { k: 'Money', v: 'Private', icon: 'savings', locked: true, from: 'ChatGPT' },
+        /* bleib's own categories (Activities, Learning, Travel), and the kids as bleib stores them: Private. */
+        { k: 'Activities', v: 'A dog named Bruno', icon: 'pets', from: 'Gemini' },
+        { k: 'Learning', v: 'Learning Spanish', icon: 'translate', from: 'Claude' },
+        { k: 'Travel', v: 'Prefers the train', icon: 'train', from: 'ChatGPT' },
+        { k: 'Private', v: 'Two kids, 4 and 7', icon: 'lock', locked: true, from: 'ChatGPT' },
       ],
       fromLabel: 'From',
       footer: 'Encrypted on this device.',
@@ -152,20 +153,20 @@ const en = {
     },
     need: {
       rows: [
-        { k: 'Mum', v: 'Loves gardening', icon: 'local_florist', use: true },
-        { k: 'Budget', v: 'Around €50', icon: 'euro', use: true },
-        { k: 'Music', v: 'Plays the cello', icon: 'music_note' },
+        { k: 'Travel', v: 'Aisle seat', icon: 'airline_seat', use: true },
+        { k: 'Travel', v: 'Carry-on only', icon: 'luggage', use: true },
+        { k: 'Work', v: 'Product designer', icon: 'work' },
         { k: 'Health', v: 'Private', icon: 'favorite', locked: true },
       ],
       asks: 'Asks first',
-      draft: 'Find a birthday gift for my mum.',
+      draft: 'Plan a weekend in Lisbon for me.',
     },
     receipt: {
-      title: 'Added for Claude',
-      purpose: 'For your flat search',
+      title: 'Added for Gemini',
+      purpose: 'For your Lisbon trip',
       time: '21:40',
-      shared: [{ t: 'Moving to Berlin', icon: 'location_on' }, { t: 'Works from home', icon: 'home' }],
-      notShared: 'Not shared: Money, Health',
+      shared: [{ t: 'Aisle seat', icon: 'airline_seat' }, { t: 'Carry-on only', icon: 'luggage' }],
+      notShared: 'Not shared: Work, Health',
     },
     any: {
       /** Scene 3: choices about how any AI should answer, which you'd otherwise set again in every new one. */
@@ -280,16 +281,16 @@ const de: Strings = {
     attachment: 'Über mich',
     tabs: [
       {
-        ai: 'Gemini', icon: 'gemini-color', typed: 'Plane ein Wochenende in Lissabon für mich.',
-        facts: [{ t: 'Gangplatz', icon: 'airline_seat' }, { t: 'Vegetarisch', icon: 'eco' }],
+        ai: 'Gemini', icon: 'gemini-color', typed: 'Wie komme ich am Freitag nach Hamburg?',
+        facts: [{ t: 'Zug', icon: 'train' }],
       },
       {
-        ai: 'Claude', icon: 'claude-color', typed: 'Schreib ein Anschreiben für diese Stelle.',
-        facts: [{ t: 'Produktdesign', icon: 'work' }, { t: 'Warmer, direkter Ton', icon: 'chat_bubble' }],
+        ai: 'Claude', icon: 'claude-color', typed: 'Such mir ein Restaurant für heute Abend.',
+        facts: [{ t: 'Vegetarisch', icon: 'eco' }],
       },
       {
         ai: 'ChatGPT', icon: 'openai', typed: 'Was soll ich heute Abend kochen?',
-        facts: [{ t: 'Mag es scharf', icon: 'restaurant' }, { t: 'Kocht für zwei', icon: 'group' }],
+        facts: [{ t: 'Scharfes Essen', icon: 'restaurant' }, { t: 'Kocht für zwei', icon: 'group' }],
       },
     ],
   },
@@ -333,10 +334,10 @@ const de: Strings = {
     wallet: {
       title: 'Dein bleib',
       rows: [
-        { k: 'Familie', v: 'Zwei Kinder', icon: 'family_restroom', from: 'ChatGPT' },
-        { k: 'Haustier', v: 'Hund Bruno', icon: 'pets', from: 'Gemini' },
-        { k: 'Sprachen', v: 'Lernt Spanisch', icon: 'translate', from: 'Claude' },
-        { k: 'Finanzen', v: 'Privat', icon: 'savings', locked: true, from: 'ChatGPT' },
+        { k: 'Aktivitäten', v: 'Hund Bruno', icon: 'pets', from: 'Gemini' },
+        { k: 'Lernen', v: 'Lernt Spanisch', icon: 'translate', from: 'Claude' },
+        { k: 'Reisen', v: 'Fährt gern Zug', icon: 'train', from: 'ChatGPT' },
+        { k: 'Privat', v: 'Zwei Kinder', icon: 'lock', locked: true, from: 'ChatGPT' },
       ],
       fromLabel: 'Von',
       footer: 'Verschlüsselt auf diesem Gerät.',
@@ -350,25 +351,25 @@ const de: Strings = {
     },
     need: {
       rows: [
-        { k: 'Mama', v: 'Gärtnert gern', icon: 'local_florist', use: true },
-        { k: 'Budget', v: 'Etwa 50 €', icon: 'euro', use: true },
-        { k: 'Musik', v: 'Spielt Cello', icon: 'music_note' },
+        { k: 'Reisen', v: 'Gangplatz', icon: 'airline_seat', use: true },
+        { k: 'Reisen', v: 'Nur Handgepäck', icon: 'luggage', use: true },
+        { k: 'Arbeit', v: 'Produktdesign', icon: 'work' },
         { k: 'Gesundheit', v: 'Privat', icon: 'favorite', locked: true },
       ],
       asks: 'Fragt zuerst',
-      draft: 'Finde ein Geburtstagsgeschenk für meine Mama.',
+      draft: 'Plane ein Wochenende in Lissabon für mich.',
     },
     receipt: {
-      title: 'Für Claude hinzugefügt',
-      purpose: 'Für deine Wohnungssuche',
+      title: 'Für Gemini hinzugefügt',
+      purpose: 'Für deine Lissabon-Reise',
       time: '21:40',
-      shared: [{ t: 'Zieht nach Berlin', icon: 'location_on' }, { t: 'Arbeitet von zu Hause', icon: 'home' }],
-      notShared: 'Nicht geteilt: Finanzen, Gesundheit',
+      shared: [{ t: 'Gangplatz', icon: 'airline_seat' }, { t: 'Nur Handgepäck', icon: 'luggage' }],
+      notShared: 'Nicht geteilt: Arbeit, Gesundheit',
     },
     any: {
       rows: [
         { k: 'Einheiten', v: 'Metrisch, °C', icon: 'straighten' },
-        { k: 'Anrede', v: 'Per Du', icon: 'language' },
+        { k: 'Sprache', v: 'Auf Deutsch', icon: 'language' },
         { k: 'Quellen', v: 'Immer angeben', icon: 'menu_book' },
       ],
       usedBy: 'Gerade genutzt von',

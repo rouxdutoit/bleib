@@ -33,16 +33,11 @@ import restaurant from '@material-symbols/svg-400/rounded/restaurant-fill.svg?ra
 import luggage from '@material-symbols/svg-400/rounded/luggage-fill.svg?raw';
 import contentCopy from '@material-symbols/svg-400/rounded/content_copy.svg?raw';
 import download from '@material-symbols/svg-400/rounded/download.svg?raw';
-import familyRestroom from '@material-symbols/svg-400/rounded/family_restroom-fill.svg?raw';
+import train from '@material-symbols/svg-400/rounded/train-fill.svg?raw';
 import pets from '@material-symbols/svg-400/rounded/pets-fill.svg?raw';
-import savings from '@material-symbols/svg-400/rounded/savings-fill.svg?raw';
 import straighten from '@material-symbols/svg-400/rounded/straighten-fill.svg?raw';
 import language from '@material-symbols/svg-400/rounded/language.svg?raw';
 import menuBook from '@material-symbols/svg-400/rounded/menu_book-fill.svg?raw';
-import localFlorist from '@material-symbols/svg-400/rounded/local_florist-fill.svg?raw';
-import euro from '@material-symbols/svg-400/rounded/euro.svg?raw';
-import musicNote from '@material-symbols/svg-400/rounded/music_note-fill.svg?raw';
-import home from '@material-symbols/svg-400/rounded/home-fill.svg?raw';
 import shortText from '@material-symbols/svg-400/rounded/short_text.svg?raw';
 
 const raw = {
@@ -67,16 +62,11 @@ const raw = {
   arrow_upward: arrowUpward,
   sync,
   download,
-  family_restroom: familyRestroom,
   pets,
-  savings,
+  train,
   straighten,
   language,
   menu_book: menuBook,
-  local_florist: localFlorist,
-  euro,
-  music_note: musicNote,
-  home,
   short_text: shortText,
   airline_seat: airlineSeat,
   eco,
