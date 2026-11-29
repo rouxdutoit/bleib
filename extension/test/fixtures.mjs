@@ -1,6 +1,8 @@
 export const fixturePaths = {
-  chatgpt: { chat: '/chatgpt/', memory: '/chatgpt/?memory=1#settings/Personalization' },
-  claude: { chat: '/claude/new', memory: '/claude/settings/your-claude' },
+  // The memory settings where each AI keeps them today (spike, 29 Nov 2026): ChatGPT's page, Claude's sheet over a chat,
+  // Gemini's Saved info.
+  chatgpt: { chat: '/chatgpt/', memory: '/chatgpt/settings/personalization' },
+  claude: { chat: '/claude/new', memory: '/claude/new#settings/personalization' },
   gemini: { chat: '/gemini/app', memory: '/gemini/saved-info' },
 };
 
@@ -10,7 +12,7 @@ const send = (type, right = false) => `<button id="provider-send" type="${type}"
 <path d="${right ? 'm4 4 16 8-16 8 3-8-3-8Zm3 8h13' : upward}"/></svg></button>`;
 const chat = {
   chatgpt: `<form data-type="unified-composer">
-<div id="prompt-textarea" class="ProseMirror" contenteditable="true" role="textbox" aria-label="Message" data-placeholder="Ask anything"><p><br></p></div>${send('submit')}</form>`,
+<div class="ProseMirror" contenteditable="true" role="textbox" aria-label="Message" data-composer-markdown="" data-placeholder="Ask anything"><p><br></p></div>${send('submit')}<button type="button" data-testid="stop-button" aria-label="Stop streaming" class="stop-idle"></button></form>`,
   claude: `<fieldset aria-label="Draft">
 <div class="tiptap ProseMirror" contenteditable="true" role="textbox" aria-label="Message" data-placeholder="Write a message"><p><br></p></div>${send('button')}</fieldset>`,
   gemini: `<rich-textarea><div class="ql-editor" contenteditable="true" role="textbox" aria-label="Message" data-placeholder="Ask Gemini"><p><br></p></div>${send('button', true)}</rich-textarea>`,
@@ -26,6 +28,13 @@ const memories = {
 <li data-testid="saved-info-item"><p>I avoid spicy food.</p><button aria-label="Edit instruction">Edit</button></li></ul></section>`,
 };
 
+// Each AI's own account control, which a signed-in page shows and a signed-out one doesn't (structure as of 29 Nov 2026).
+const accountControls = {
+  chatgpt: '<button type="button" class="account" aria-label="Open profile menu">P</button>',
+  claude: '<button type="button" class="account" data-testid="user-menu-button">Account</button>',
+  gemini: '<a class="account" href="#account" aria-label="Google Account: Test (a@example.test)">G</a>',
+};
+const signInLink = '<a class="account" href="login">Sign in</a>';
 const signIn = site => `<section data-fixture-page="sign-in"><h2>Log in to ${{ chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' }[site] ?? site}</h2>
 <form><label>Email <input type="email" autocomplete="username"></label><button type="submit">Continue</button></form></section>`;
 
@@ -43,14 +52,21 @@ const exchanges = [
 // Each AI marks its own turns as its real page does, so bleib can tell the AI's reply from the person's message (loop 5
 // security P1-2). The wrappers draw nothing.
 const turns = {
-  chatgpt: { user: ['<div class="turn" data-message-author-role="user">', '</div>'], ai: ['<div class="turn" data-message-author-role="assistant">', '</div>'] },
-  claude: { user: ['<div class="turn" data-testid="user-message">', '</div>'], ai: ['<div class="turn" data-is-streaming="false">', '</div>'] },
+  chatgpt: { user: ['<div class="turn" data-turn="user">', '</div>'], ai: ['<div class="turn" data-markdown-text-style="assistant-message">', '</div>'] },
+  claude: { user: ['<div class="turn" data-testid="user-message">', '</div>'], ai: ['<div class="turn" data-testid="assistant-message" data-is-streaming="false">', '</div>'] },
   gemini: { user: ['<user-query class="turn">', '</user-query>'], ai: ['<model-response class="turn">', '</model-response>'] },
 };
 const conversation = site => exchanges.map(([question, answer]) => {
   const turn = turns[site] ?? { user: ['', ''], ai: ['', ''] };
   return `${turn.user[0]}<p class="user-message">${question}</p>${turn.user[1]}${turn.ai[0]}<p class="assistant-message">${answer}</p>${turn.ai[1]}`;
 }).join('');
+
+// The memory switches as each AI labels them today (spike, 29 Nov 2026).
+export const memorySwitchLabels = {
+  chatgpt: ['Enable ChatGPT memory'],
+  claude: ['Generate memory from chats', 'Search and reference chats'],
+  gemini: ['Enables or disables the use of personal Gemini context', 'Enables or disables the saved info feature'],
+};
 
 export function fixture(url) {
   const site = url.pathname.split('/')[1];
@@ -62,7 +78,7 @@ export function fixture(url) {
   // Each AI's sign-in page, where bleib's Log In leads (loginUrl): a form and no message box.
   if (/^\/[a-z]+\/(?:login|auth\/login)\/?$/u.test(url.pathname)) content = signIn(site);
   if (url.searchParams.has('memorySwitch')) {
-    const label = { chatgpt: 'Enable memory', claude: 'Memory from chats', gemini: 'Past Gemini chats' }[site];
+    const label = memorySwitchLabels[site]?.[0];
     const control = `<button type="button" role="switch" aria-label="${label}" aria-checked="${url.searchParams.get('memorySwitch') === 'on'}">${label}</button>`;
     content = site === 'chatgpt' ? content.replace('</dialog>', `${control}</dialog>`) : content + control;
   }
@@ -80,6 +96,8 @@ dialog[open]{position:fixed;inset:56px auto auto 24px;max-height:80vh;overflow:a
 .conversation > h1{position:fixed;top:0;margin:0;padding:12px 24px;font-size:16px}
 .history{box-sizing:border-box;height:100dvh;overflow:auto;padding:72px max(16px,calc((100vw - var(--column))/2)) 240px}
 .history .turn{display:contents}
+.account-bar{position:fixed;top:8px;right:16px}
+.stop-idle{inline-size:0;block-size:0;padding:0;border:0;overflow:hidden}
 .history p{max-width:85%;margin:0 0 24px}
 .history .user-message{margin-left:auto;width:max-content;border-radius:18px;background:var(--bubble);padding:12px 18px}
 .composer-dock{position:fixed;bottom:20px;left:50%;translate:-50%;width:min(var(--column),calc(100% - 32px));display:grid;gap:4px}
@@ -105,7 +123,7 @@ dialog[open]{position:fixed;inset:56px auto auto 24px;max-height:80vh;overflow:a
 @media(max-height:380px){.composer-dock{bottom:8px}}
 </style></head>
 <body><main class="${isChat ? 'conversation ' + site : ''}" ${url.searchParams.has('unknownAccount') ? '' : url.searchParams.has('freshRecipient') ? 'data-fixture-recipient="account-b"' : 'data-fixture-recipient="account-a"'} data-provider-memory="${url.searchParams.has('memoryOff') ? 'off' : 'on'}">${title}${isChat
-  ? `<section class="history" tabindex="0" aria-label="${name} conversation">${conversation(site)}</section><div class="composer-dock">${content}</div>` : content}
+  ? `<header class="account-bar">${url.searchParams.has('signedOut') ? signInLink : accountControls[site] ?? ''}</header><section class="history" tabindex="0" aria-label="${name} conversation">${conversation(site)}</section><div class="composer-dock">${content}</div>` : content}
 <script>
 window.events = [];
 const historyPanel = document.querySelector('.history');
@@ -152,14 +170,18 @@ window.fixtureReply = (text, { before = '', after = '', where = 'reply', streamM
     holder.innerHTML = turns.ai[0] + turns.ai[1];
     const turn = holder.content.firstElementChild;
     turn.append(body);
-    const writing = { chatgpt: () => body.classList.toggle('result-streaming', true), claude: () => turn.setAttribute('data-is-streaming', 'true'),
+    // While writing: ChatGPT shows its Stop button at size, Claude marks the turn streaming, Gemini marks it busy.
+    const stop = document.querySelector('[data-testid="stop-button"]');
+    const writing = { chatgpt: () => stop?.classList.remove('stop-idle'), claude: () => turn.setAttribute('data-is-streaming', 'true'),
       gemini: () => body.setAttribute('aria-busy', 'true') }[site];
     writing?.();
     history.append(turn);
     code.textContent = text.slice(0, Math.floor(text.length / 2));
     setTimeout(() => {
       code.textContent = text;
-      body.classList.remove('result-streaming');
+      // Done: ChatGPT's Stop button stays in the page at zero size and the turn gains Copy message.
+      stop?.classList.add('stop-idle');
+      if (site === 'chatgpt') turn.insertAdjacentHTML('beforeend', '<button type="button" aria-label="Copy message">Copy</button>');
       body.removeAttribute('aria-busy');
       if (site === 'claude') turn.setAttribute('data-is-streaming', 'false');
     }, streamMs);

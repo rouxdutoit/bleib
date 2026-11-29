@@ -6,17 +6,23 @@ import { importGroups, importLimit, type ReplySite } from '../../wallet/src/prov
 // from them only the bleib-import JSON object, never the words around it. Blocks that were on the page before Send, in the
 // person's own message, or anywhere outside the AI's replies (sidebars, menus, drafts) are never read.
 
-// Each AI's own reply turn. The person's turn and the page's chrome never match.
+// Each AI's own reply turn, today's mark first (spike, 29 Nov 2026), then older layouts. The person's turn and the
+// page's chrome never match.
 const replies: Record<ReplySite, string> = {
-  chatgpt: '[data-message-author-role="assistant"]',
-  claude: '[data-is-streaming], .font-claude-response',
+  chatgpt: '[data-markdown-text-style^="assistant-message"], [data-message-author-role="assistant"]',
+  claude: '[data-testid="assistant-message"], [data-is-streaming], .font-claude-response',
   gemini: 'model-response',
 };
-// What each AI shows while it is still writing a reply.
+// What each AI shows while it is still writing a reply. ChatGPT keeps its Stop button in the page at zero size once the
+// reply is done, so only a Stop button with a size counts.
 const writing: Record<ReplySite, string> = {
   chatgpt: '[data-testid="stop-button"], .result-streaming',
   claude: '[data-is-streaming="true"], button[aria-label="Stop response"]',
   gemini: 'model-response [aria-busy="true"], button[aria-label="Stop response"]',
+};
+// What each AI adds to a reply once it is finished: ChatGPT's Copy message button under the turn.
+const finished: Partial<Record<ReplySite, string>> = {
+  chatgpt: 'button[aria-label="Copy message"], button[data-testid="copy-turn-action-button"]',
 };
 const outside = '[contenteditable], textarea, form, fieldset, rich-textarea, nav, aside, header, footer, [role="navigation"], ' +
   '[data-message-author-role="user"], [data-testid="user-message"], user-query';
@@ -40,28 +46,37 @@ export function newReply(site: ReplySite, baseline: AnswerBaseline, root: Parent
   return latest && !baseline.turns.has(latest) && !latest.closest(outside) ? latest : undefined;
 }
 
-export const stillWriting = (site: ReplySite, reply: Element, root: ParentNode = document) =>
-  reply.matches(writing[site]) || Boolean(reply.querySelector(writing[site]) || root.querySelector(writing[site]));
+const sized = (node: Element) => node.matches('.result-streaming, [data-is-streaming="true"], [aria-busy="true"]') ||
+  node.getClientRects().length > 0 && node.getBoundingClientRect().width > 0 && node.getBoundingClientRect().height > 0;
+export function stillWriting(site: ReplySite, reply: Element, root: ParentNode = document) {
+  const done = finished[site];
+  const turn = reply.closest('article, [data-testid^="conversation-turn"]') ?? reply;
+  if (done && turn.querySelector(done)) return false;
+  return reply.matches(writing[site]) || [...reply.querySelectorAll(writing[site]), ...root.querySelectorAll(writing[site])].some(sized);
+}
 
 // The bleib-import JSON in the AI's new reply, or nothing while there is none.
 export function importAnswerText(site: ReplySite, reply: Element, baseline: AnswerBaseline) {
   let found: string | undefined;
+  let empty: string | undefined;
   for (const block of reply.querySelectorAll<HTMLElement>('pre, code')) {
     if (baseline.blocks.has(block) || block.closest(outside) || block.parentElement?.closest('pre, code')) continue;
     const text = block.textContent ?? '';
     if (text.length > importLimit) continue;
-    found = answerJson(text, site) ?? found;
+    // A list with something in it wins over an empty one the reply may also quote.
+    found = answerJson(text, site, false) ?? found;
+    empty = answerJson(text, site) ?? empty;
   }
-  return found;
+  return found ?? empty;
 }
 
 // The one bleib-import object in a block's text, exactly as written, with anything before or after it dropped.
-export function answerJson(text: string, site?: ReplySite) {
+export function answerJson(text: string, site?: ReplySite, empty = true) {
   for (let start = text.indexOf('{'); start >= 0; start = text.indexOf('{', start + 1)) {
     const end = objectEnd(text, start);
     if (end < 0) continue;
     const json = text.slice(start, end + 1);
-    if (answerObject(json, site)) return json;
+    if (answerObject(json, site, empty)) return json;
   }
   return undefined;
 }
@@ -82,13 +97,17 @@ function objectEnd(text: string, start: number) {
   return -1;
 }
 
-// A complete bleib-import object for this AI with something in it: the prompt's own empty example never counts.
-export function answerObject(json: string, site?: ReplySite) {
+// A complete bleib-import object for this AI. In the AI's own reply after Send, a block with every list empty is an
+// answer too: that AI remembers nothing (spike: Claude with memory off), which is a result, not a wait. Elsewhere (the
+// clipboard) the prompt's own empty example never counts, so `empty` is false there.
+export function answerObject(json: string, site?: ReplySite, empty = true) {
   try {
     const value = JSON.parse(json) as Record<string, unknown>;
     if (!value || typeof value !== 'object' || Array.isArray(value) || value.format !== 'bleib-import') return false;
     if (value.source !== undefined && site && value.source !== site) return false;
-    return importGroups.some(group => Array.isArray(value[group]) && (value[group] as unknown[]).some(item => typeof item === 'string' && item.trim()));
+    const lists = importGroups.filter(group => Array.isArray(value[group]));
+    if (lists.length !== importGroups.length) return false;
+    return empty || lists.some(group => (value[group] as unknown[]).some(item => typeof item === 'string' && item.trim()));
   } catch { return false; }
 }
 

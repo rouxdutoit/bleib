@@ -8,10 +8,11 @@ import { importDialog } from './owner-import';
 import { ownerMessage } from './owner-transport';
 import { dialog, type OwnerView } from './owner-controls';
 import { providers, sites, type Site } from './providers';
-import { begin, clearChecklist, imported, memoryOffers, pendingSite, readChecklist as readStored, returned, startChecklist,
+import { begin, clearChecklist, emptyMemoryKey, imported, memoryOffers, nothingAnywhere, pendingSite, readChecklist as readStored, rememberedNothing, returned, startChecklist,
   storeChecklist as storeStored, type Checklist, type MemoryChoices } from './import-checklist';
 import { memorySettingsUrl } from './memory-guide';
-import { setupActions, setupStep } from './vault-onboarding';
+import { setupActions, setupStep, type VaultStatus } from './vault-onboarding';
+import { protectWallet } from './owner-protection';
 import { actions, button, element, link, quietButton } from './ui/elements';
 import { alert, field, fieldError, input } from './ui/forms';
 import { confirmDiscard, requestDialogClose } from './ui/dialog';
@@ -109,11 +110,13 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
         // Screen 2: what is happening with each AI, as a row of progress; nothing to press per row.
         const state = element('span', '', 'import-checklist-state done');
         if (count !== undefined) state.append(drawTick());
-        const detail = count === 0 ? t('Nothing new', 'Nichts Neues') : count !== undefined ? t(`${count} found`, `${count} gefunden`)
+        const empty = checklist.empty?.includes(site);
+        const detail = empty ? t(`${name} remembers nothing about you`, `${name} weiß nichts über dich`)
+          : count === 0 ? t('Nothing new', 'Nichts Neues') : count !== undefined ? t(`${count} found`, `${count} gefunden`)
           : checklist.skipped.includes(site) || !checklist.selected.includes(site) ? t('Not used', 'Nicht genutzt')
           : checklist.active === site ? t('Reading…', 'Wird gelesen …') : t('Waiting', 'Wartet');
         row.append(state, providerIcon(site), textPair(name, detail));
-        if (count !== undefined) offers.set(site, row);
+        if (!empty && count !== undefined) offers.set(site, row);
       } else {
         const control = input('', 'checkbox');
         control.checked = true;
@@ -181,13 +184,16 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
       }
       await start(site, granted!);
     }, true);
-    const notice = existing ? [] : [privacyNotice(view)];
+    const notice = existing ? undefined : privacyNotice(view);
     if (!existing) void paintAccounts();
-    return { body: [intro, rows, ...notice, output], primary, after };
+    return { body: [intro, rows, ...(notice && !mount ? [notice] : []), output], primary, after, notice };
   };
   if (mount) {
     const picker = body(() => {});
-    setupStep(mount, title, picker.body, setupActions(picker.primary, picker.after));
+    // In Setup Assistant the privacy line sits with the buttons, so the list keeps the step's room.
+    const footer = element('div', '', 'setup-footer-stack');
+    footer.append(...(picker.notice ? [picker.notice] : []), setupActions(picker.primary, picker.after));
+    setupStep(mount, title, picker.body, footer);
   } else dialog(view, title, shell => {
     shell.classList.add('import-checklist-dialog');
     const picker = body(() => shell.close());
@@ -216,7 +222,10 @@ function privacyNotice(view: OwnerView) {
       'bleib stellt jeder KI, die du wählst, eine Frage und speichert, was du aus den Antworten behältst, verschlüsselt auf diesem Mac. Nichts geht an bleib.')
     : t('bleib sends one question to each AI you choose and keeps what you choose from the answers, encrypted on this computer. Nothing goes to bleib.',
       'bleib stellt jeder KI, die du wählst, eine Frage und speichert, was du aus den Antworten behältst, verschlüsselt auf diesem Computer. Nichts geht an bleib.'), 'secondary');
-  const more = quietButton(t('How bleib handles your data…', 'So geht bleib mit deinen Daten um …'), () => dataSheet(view));
+  // A link in the sentence's style, as Setup Assistant's "See how your data is managed…".
+  const more = element('a', t('How bleib handles your data…', 'So geht bleib mit deinen Daten um …'), 'import-privacy-link');
+  more.href = '#';
+  more.addEventListener('click', event => { event.preventDefault(); dataSheet(view); });
   const text = element('div', '', 'import-privacy-text');
   text.append(line, more);
   notice.append(glyph, text);
@@ -339,9 +348,30 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       primary.replaceWith(control);
       primary = control;
     }
+    // The next step is switching off this AI's Memory: one tap saves what is ticked and opens its settings with the
+    // memory guide (founder). Not Now saves too and carries the import on to the next AI; it never ends it (P1-2).
+    const footerFor = (contents: string[]) => (settle: () => Promise<boolean>): [HTMLButtonElement, HTMLButtonElement] => {
+      const move = (later: boolean) => async () => {
+        if (!await settle()) return;
+        await tourMessage('example-type', { example: sample(contents) });
+        const result = await tourMessage('memory', later ? { later } : {});
+        if (result.state !== 'opened') { view.report(result, output); return; }
+        continueTour = true;
+        // The checklist or the closing line return on the sheet's own close, never on a timer racing it (loop 3 P2-8).
+        if (result.value === 'next-ai') shell.addEventListener('close', () => importPicker(view, undefined, undefined, true), { once: true });
+        else if (result.value === 'import-done') shell.addEventListener('close', () => void importDone(view), { once: true });
+        shell.close();
+      };
+      const notNow = button(t('Not Now', 'Nicht jetzt'), move(true));
+      notNow.classList.add('plain');
+      return [notNow, button(switchOffMemory(view.language, name), move(false), true)];
+    };
     async function review(text: string) {
       // What bleib read from the AI's page is its bleib-import JSON alone; a paste is read in full (loop 5 security P1-2).
       const { facts, unread } = parseProviderReply(text, view.language, { jsonOnly: text === answer });
+      // The AI answered with every list empty: it remembers nothing about the person. That is a result, said calmly,
+      // and the tour goes on as after any reveal (spike, 29 Nov 2026: Claude with memory off).
+      if (!facts.length && !unread.length && text === answer) { await nothingKept(); return; }
       if (!facts.length) throw new Error('Empty reply');
       await rememberReviewed(text);
       reply.value = '';
@@ -353,24 +383,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       // The library behind the sheet shows each change at once; when the tour carries on, the background has already sent
       // this window to its next step, which renders the library itself.
       shell.addEventListener('close', () => { if (!continueTour) void view.reload(); }, { once: true });
-      // The next step is switching off this AI's Memory: one tap saves what is ticked and opens its settings with the
-      // memory guide (founder). Not Now saves too and carries the import on to the next AI; it never ends it (P1-2).
-      const footer = (settle: () => Promise<boolean>): [HTMLButtonElement, HTMLElement] => {
-        const move = (later: boolean) => async () => {
-          if (!await settle()) return;
-          await tourMessage('example-type', { example: sample(contents) });
-          const result = await tourMessage('memory', later ? { later } : {});
-          if (result.state !== 'opened') { view.report(result, output); return; }
-          continueTour = true;
-          // The checklist or the closing line return on the sheet's own close, never on a timer racing it (loop 3 P2-8).
-          if (result.value === 'next-ai') shell.addEventListener('close', () => importPicker(view, undefined, undefined, true), { once: true });
-          else if (result.value === 'import-done') shell.addEventListener('close', () => void importDone(view), { once: true });
-          shell.close();
-        };
-        const notNow = button(t('Not Now', 'Nicht jetzt'), move(true));
-        notNow.classList.add('plain');
-        return [notNow, button(switchOffMemory(view.language, name), move(false), true)];
-      };
+      const footer = footerFor(contents);
       const shown = await revealImport(view, shell, output, { name, site, facts: contents, groups: facts.map(item => item.group), unread, footer,
         saved(count) {
           if (count) localStorage.setItem(providerKey, 'yes');
@@ -380,6 +393,19 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
           if (checklist) storeChecklist(imported(checklist, site, count));
         } });
       if (!shown && !shell.classList.contains('import-reveal')) { revealing = false; step.hidden = false; }
+    }
+    // The AI answered with an empty list: no reveal and no Switch Off step. This window stays behind; bleib reads that
+    // AI's memory switch in its tab with no click and goes on to the next AI. The end of the run says what it found
+    // (founder, loop 5).
+    async function nothingKept() {
+      reply.value = '';
+      revealing = true;
+      const checklist = readChecklist();
+      if (checklist) storeChecklist(rememberedNothing(checklist, site));
+      const result = await tourMessage('check-empty');
+      if (result.state !== 'opened') { revealing = false; view.report(result, output); return; }
+      continueTour = true;
+      shell.close();
     }
     // Nothing bleib can read: say what to do, on the field, with the prompt one tap away (loop 2 P1-1).
     const copyPrompt = button(t('Copy Prompt', 'Prompt kopieren'), async () => {
@@ -458,13 +484,73 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
   takeAnswer?.();
 }
 
+// After the run, what bleib found for the AIs that remembered nothing, in one line per finding (founder, loop 5): memory
+// off, memory on (with Switch It Off, which bleib does after this one tap), or only that it remembers nothing when bleib
+// couldn't read the switch. Nothing per row during the import.
+type EmptyState = 'on' | 'off' | 'unknown';
+export function emptyLine(language: 'en' | 'de', names: string[], state: EmptyState) {
+  const de = language === 'de';
+  const many = names.length > 1;
+  const list = many ? `${names.slice(0, -1).join(', ')} ${de ? 'und' : 'and'} ${names.at(-1)}` : names[0] ?? '';
+  if (de) return state === 'off' ? `${list} ${many ? 'wissen' : 'weiß'} nichts über dich, und ${many ? 'ihr' : 'das'} Gedächtnis ist aus.`
+    : state === 'on' ? `${list} ${many ? 'wissen' : 'weiß'} noch nichts über dich, aber ${many ? 'ihr' : 'das'} Gedächtnis ist an.`
+    : `${list} ${many ? 'wissen' : 'weiß'} nichts über dich.`;
+  return state === 'off' ? `${list} ${many ? 'remember' : 'remembers'} nothing about you, and ${many ? 'their' : 'its'} memory is off.`
+    : state === 'on' ? `${list} ${many ? 'remember' : 'remembers'} nothing yet, but ${many ? 'their' : 'its'} memory is on.`
+    : `${list} ${many ? 'remember' : 'remembers'} nothing about you.`;
+}
+
+async function emptyStates(): Promise<Partial<Record<Site, EmptyState>>> {
+  const stored: Record<string, unknown> = await chrome.storage.local.get(emptyMemoryKey).catch(() => ({}));
+  return (stored[emptyMemoryKey] ?? {}) as Partial<Record<Site, EmptyState>>;
+}
+
+async function emptyResult(view: OwnerView, empty: Site[]): Promise<HTMLElement[] & { memoryOn?: boolean }> {
+  if (!empty.length) return [];
+  const t = translate(view);
+  const states = await emptyStates();
+  await chrome.storage.local.remove(emptyMemoryKey).catch(() => {});
+  const nodes: HTMLElement[] & { memoryOn?: boolean } = (['off', 'on', 'unknown'] as const).flatMap(state => {
+    const group = empty.filter(site => (states[site] ?? 'unknown') === state);
+    if (!group.length) return [];
+    const line = element('p', emptyLine(view.language, group.map(site => providers[site].name), state), 'secondary');
+    if (state !== 'on') return [line];
+    const output = alert();
+    const off = button(t('Switch It Off', 'Ausschalten'), async () => {
+      for (const site of group) {
+        const result = await ownerMessage({ action: 'memory-switch-off', site });
+        if (result.state !== 'opened') { view.report(result, output); return; }
+      }
+    });
+    return [line, actions(off), output];
+  });
+  nodes.memoryOn = empty.some(site => states[site] === 'on');
+  return nodes;
+}
+
+// Every AI answered with nothing: a calm result instead of a reveal, then straight on to protecting bleib.
+async function rememberedNothingAnywhere(view: OwnerView) {
+  const t = translate(view);
+  const keep = await emptyResult(view, readChecklist()?.empty ?? []);
+  clearChecklist(localStorage);
+  releaseClipboard();
+  view.banner(...successTell(t('Your AIs remember nothing about you.', 'Deine KIs wissen nichts über dich.'), ...keep));
+  // Switch It Off comes first where a memory is still on; Protect then waits for the library's own tip.
+  if (keep.memoryOn) return;
+  const status = await ownerMessage({ action: 'vault-status' });
+  if (status.state === 'owner_ok') protectWallet(view, status.value as VaultStatus);
+}
+
 // The last AI is in: the window says so once and the checklist is finished; nothing else opens on top (journey loop 4 P1-1,
 // P2-9: Protect waits for the library's own tip, a calm later moment).
 export async function importDone(view: OwnerView) {
   const t = translate(view);
+  const checklist = readChecklist();
+  if (checklist && nothingAnywhere(checklist)) { await rememberedNothingAnywhere(view); return; }
+  const keep = await emptyResult(view, checklist?.empty ?? []);
   clearChecklist(localStorage);
   releaseClipboard();
-  view.banner(...successTell(t('Your memories are in your bleib.', 'Deine Erinnerungen sind in deinem bleib.')));
+  view.banner(...successTell(t('Your memories are in your bleib.', 'Deine Erinnerungen sind in deinem bleib.'), ...keep));
   await finishTour(view);
 }
 

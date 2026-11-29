@@ -144,13 +144,16 @@ async function statuses({ call, send }, context) {
   await bleibReady(changed);
   await waitFor(async () => await status(changed) === 'page-changed', 'page changed', 6000);
   // Journey loop 4 P2-17: the paused notice copies a report anyone can email, never a GitHub page.
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
   const paused = changed.locator('aside .notification').filter({ hasText: 'bleib paused here: the page changed.' });
   assert.equal(await paused.locator('a[href*="github"]').count(), 0);
-  await paused.getByRole('button', { name: 'Copy Report', exact: true }).click();
-  await changed.locator('aside .notification').getByText('Report copied. Paste it into an email to hello@bleib.dev.', { exact: true }).waitFor();
-  const report = await changed.evaluate(() => navigator.clipboard.readText());
-  assert.match(report, /^bleib: page change\nAI: Gemini \(gemini\.google\.com\)\nWhat changed: bleib can’t find the message box\.\nbleib version: \d+\.\d+\.\d+\nBrowser: Chrome \d+\nDate: \d{4}-\d{2}-\d{2}$/u);
+  // Report… opens bleib's own report window (founder, loop 5), whose details name the AI's host and nothing of the page.
+  const reportWindow = context.waitForEvent('page');
+  await paused.getByRole('button', { name: 'Report…', exact: true }).click();
+  const reportPage = await reportWindow;
+  await reportPage.waitForURL(/#report\/gemini\/chat$/u);
+  const report = await reportPage.getByLabel('Technical details', { exact: true }).inputValue();
+  assert.match(report, /^bleib: page change\nAI: Gemini \(gemini\.google\.com\)\nStep: chat\nPage check: a chat page has no message box\.\nbleib version: \d+\.\d+\.\d+\nBrowser: Chrome \d+\nSystem: \w+\nDate: \d{4}-\d{2}-\d{2}$/u);
+  await reportPage.close();
   await changed.close();
   results.push('L3 status: active, locked, paused-on-site and page-changed reach the page; the popup reads the same');
 }
@@ -497,15 +500,12 @@ async function setupCheckView({ owner, id }) {
   }
   await titleCase(owner, 'Setup Check');
   // Journey loop 4 P2-17: the changed page's row copies the report in place.
-  // An extension page can't be granted clipboard reading, so the test notes what bleib writes.
-  await owner.evaluate(() => {
-    const write = navigator.clipboard.writeText.bind(navigator.clipboard);
-    window.bleibCopied = [];
-    navigator.clipboard.writeText = text => { window.bleibCopied.push(text); return write(text); };
-  });
-  await owner.locator('[data-check-id="page-recognised"]').getByRole('button', { name: 'Copy Report', exact: true }).click();
-  await owner.locator('.status-banner .notification').getByText('Report copied. Paste it into an email to hello@bleib.dev.', { exact: true }).waitFor();
-  assert.match((await owner.evaluate(() => window.bleibCopied))[0], /^AI: Gemini \(gemini\.google\.com\)$/mu);
+  const checkReport = context.waitForEvent('page');
+  await owner.locator('[data-check-id="page-recognised"]').getByRole('button', { name: 'Report…', exact: true }).click();
+  const checkPage = await checkReport;
+  await checkPage.waitForURL(/#report\/gemini\/chat$/u);
+  assert.match(await checkPage.getByLabel('Technical details', { exact: true }).inputValue(), /^AI: Gemini \(gemini\.google\.com\)$/mu);
+  await checkPage.close();
   await kit.getByRole('button', { name: 'Set Up…' }).click();
   await owner.getByRole('dialog', { name: 'Protect your bleib' }).waitFor();
   await owner.keyboard.press('Escape');

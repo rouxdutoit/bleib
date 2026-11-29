@@ -11,7 +11,9 @@ export type ImportFact = { content: string; group: ImportGroup };
 export type ProviderReply = { facts: ImportFact[]; unread: string[] };
 
 export const importLimit = 96 * 1024;
-export const importItemsLimit = 200;
+// Real ChatGPT answers run past 300 items (spike, 29 Nov 2026); the reveal groups and folds them, so the bound is only a
+// guard against runaway text (the byte limit above).
+export const importItemsLimit = 1000;
 const factLength = 500;
 export const unsafeImportText = /[<>\p{Cf}\p{Cc}]|(?:https?:\/\/|javascript:|data:text\/html|www\.)/iu;
 

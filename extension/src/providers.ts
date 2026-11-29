@@ -1,13 +1,14 @@
 declare global { const FIREFOX: boolean; }
 
 export const providers = {
+  // Role and ARIA first, then each older layout (spike, 29 Nov 2026: ChatGPT's composer lost #prompt-textarea in main).
   chatgpt: { name: 'ChatGPT', origin: 'https://chatgpt.com', chat: '/',
-    composer: 'main #prompt-textarea', route: /^(?:\/|\/c\/[\w-]+\/?|\/g\/[\w-]+(?:\/c\/[\w-]+)?\/?)$/ },
+    composer: ['[role="textbox"][contenteditable="true"][data-composer-markdown]', 'main #prompt-textarea', '#prompt-textarea[contenteditable="true"]'], route: /^(?:\/|\/c\/[\w-]+\/?|\/g\/[\w-]+(?:\/c\/[\w-]+)?\/?)$/ },
   claude: { name: 'Claude', origin: 'https://claude.ai', chat: '/new',
-    composer: '.tiptap.ProseMirror[contenteditable="true"], .ProseMirror[contenteditable="true"][data-placeholder]',
+    composer: ['[role="textbox"].tiptap.ProseMirror[contenteditable="true"]', '.tiptap.ProseMirror[contenteditable="true"], .ProseMirror[contenteditable="true"][data-placeholder]'],
     route: /^(?:\/|\/new\/?|\/chat\/[\w-]+\/?)$/ },
   gemini: { name: 'Gemini', origin: 'https://gemini.google.com', chat: '/app',
-    composer: 'rich-textarea .ql-editor[contenteditable="true"], rich-textarea [role="textbox"][contenteditable="true"]',
+    composer: ['rich-textarea [role="textbox"][contenteditable="true"]', 'rich-textarea .ql-editor[contenteditable="true"]'],
     route: /^\/app(?:\/[\w-]+)?\/?$/ },
 } as const;
 
@@ -19,7 +20,7 @@ export const sites = Object.keys(providers) as Site[];
 const logins: Record<Site, string> = {
   chatgpt: 'https://chatgpt.com/auth/login',
   claude: 'https://claude.ai/login',
-  gemini: 'https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fgemini.google.com%2Fapp',
+  gemini: 'https://accounts.google.com/ServiceLogin?passive=1209600&osid=1&continue=https://gemini.google.com/app',
 };
 export const loginUrl = (site: Site) => FIXTURE_ORIGIN ? `${FIXTURE_ORIGIN}/${site}/login` : logins[site];
 
@@ -42,12 +43,26 @@ export function visible(node: HTMLElement) {
 const visibleMatches = (root: ParentNode, selector: string) =>
   [...root.querySelectorAll<HTMLElement>(selector)].filter(visible);
 
+// The one composer on the page: the first selector in the chain that finds exactly one usable message box.
 export function composer(site: Site, root: Document = document) {
-  const matches = visibleMatches(root, providers[site].composer).filter(node =>
-    node instanceof HTMLTextAreaElement ? !node.readOnly && !node.disabled
-      : node.getAttribute('contenteditable') === 'true' && node.isContentEditable);
-  return matches.length === 1 ? matches[0] : undefined;
+  for (const selector of providers[site].composer) {
+    const matches = visibleMatches(root, selector).filter(node =>
+      node instanceof HTMLTextAreaElement ? !node.readOnly && !node.disabled
+        : node.getAttribute('contenteditable') === 'true' && node.isContentEditable);
+    if (matches.length === 1) return matches[0];
+    if (matches.length > 1) return undefined;
+  }
+  return undefined;
 }
+
+// The page's own account control: signed-out ChatGPT and Gemini still show a composer, so bleib drafts nothing until
+// this is there (spike, 29 Nov 2026).
+const accounts: Record<Site, string> = {
+  chatgpt: 'button[aria-label="Open profile menu"], [data-testid="accounts-profile-button"], [data-testid="profile-button"]',
+  claude: '[data-testid="user-menu-button"]',
+  gemini: 'a[aria-label^="Google Account"], a[aria-label^="Google-Konto"]',
+};
+export const signedIn = (site: Site, root: Document = document) => Boolean(root.querySelector(accounts[site]));
 
 export function surface(route: ReturnType<typeof destination>, root: Document = document) {
   if (!route) return { state: 'paused' } as const;

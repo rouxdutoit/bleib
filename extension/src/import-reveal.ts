@@ -138,6 +138,9 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
 
 const t = (view: OwnerView, en: string, de: string) => view.language === 'de' ? de : en;
 
+const foldAfter = 12;
+const foldShow = 8;
+
 // What came in, read-only, grouped and ordered as the review showed it: the exact statement, then its category and
 // Private pills trailing. What bleib already had follows in each group, in secondary text with one quiet pill.
 function revealGroups(view: OwnerView, items: RevealItem[]) {
@@ -147,7 +150,13 @@ function revealGroups(view: OwnerView, items: RevealItem[]) {
     const rows = listRows();
     rows.classList.add('text-rows');
     const quiet = (entry: RevealItem) => entry.already || entry.left;
-    for (const item of [...kept.filter(entry => !quiet(entry)), ...kept.filter(quiet)]) {
+    // A long answer (ChatGPT keeps 300 and more, spike 29 Nov 2026) reads by category, and a long group shows its first
+    // rows with Show All; a row that waits for the person (a reason, a choice) always shows (founder, loop 5).
+    const byCategory = (list: RevealItem[]) => kept.length > foldAfter ? [...list].sort((a, b) => a.category.localeCompare(b.category)) : list;
+    const ordered = [...byCategory(kept.filter(entry => !quiet(entry))), ...kept.filter(quiet)];
+    let shown = 0;
+    const folded: HTMLElement[] = [];
+    for (const item of ordered) {
       const text = item.control ?? element('span', item.content, 'cell-copy');
       text.dir = 'auto';
       const pills = item.already ? actions(symbolPill(alreadyPill(view.language))) : item.left ? actions(symbolPill(leftPill(view.language)))
@@ -155,7 +164,19 @@ function revealGroups(view: OwnerView, items: RevealItem[]) {
       const row = element('li');
       row.append(rowContent(element('div', '', `import-review-row import-reveal-row${item.already ? ' already' : item.left ? ' left' : ''}`), null, text, pills));
       if (item.extra) row.append(item.extra);
+      const waits = Boolean(item.extra || item.counted);
+      if (kept.length > foldAfter && !waits && shown >= foldShow) { row.hidden = true; folded.push(row); } else if (!waits) shown++;
       rows.append(row);
+    }
+    if (folded.length) {
+      const all = quietButton(view.language === 'de' ? `Alle ${kept.length} anzeigen` : `Show All ${kept.length}`, () => {
+        for (const row of folded) row.hidden = false;
+        more.remove();
+      });
+      all.classList.add('reveal-show-all');
+      const more = element('li', '', 'reveal-more');
+      more.append(all);
+      rows.append(more);
     }
     return [rowList(importGroupLabel(view.language, group), rows)];
   });

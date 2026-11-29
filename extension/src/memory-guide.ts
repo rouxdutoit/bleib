@@ -4,40 +4,44 @@ import { button, element, link } from './ui/elements';
 import { destination, providers, visible, type Site } from './providers';
 
 const settings = {
-  // OpenAI documents the Memory controls under Personalization (or Memory in newer layouts).
-  // https://help.openai.com/en/articles/8590148-memory-in-chatgpt
-  chatgpt: { path: '/#settings/Personalization', steps: [
-    ['Open Memory under Personalization in Settings.', 'Öffne in den Einstellungen unter „Personalisierung“ den Punkt „Memory“.'],
-    ['Switch off Memory. If you see separate switches for saved memories and chat history, check that both are off.',
-      'Schalte „Memory“ aus. Wenn du getrennte Schalter für gespeicherte Erinnerungen und den Chatverlauf siehst, prüfe, ob beide aus sind.'],
+  // ChatGPT's Personalization is a full page today (spike, 29 Nov 2026): /settings/personalization with the switch
+  // "Enable ChatGPT memory"; ?about_you=summary leads to Delete and turn off memory.
+  chatgpt: { path: '/settings/personalization', steps: [
+    ['Open Personalization in Settings.', 'Öffne in den Einstellungen „Personalisierung“.'],
+    ['Switch off Enable ChatGPT memory. To remove what it kept, open the About You menu and choose Delete and turn off memory.',
+      'Schalte „ChatGPT-Gedächtnis aktivieren“ aus. Um Gespeichertes zu entfernen, öffne das Menü „Über dich“ und wähle „Gedächtnis löschen und ausschalten“.'],
   ] },
-  // Anthropic links Your Claude to /settings/personalization in its account-level instructions.
-  // https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context
-  claude: { path: '/settings/personalization', steps: [
-    ['Open Your Claude in Settings.', 'Öffne „Dein Claude“ in den Einstellungen.'],
-    ['Switch off memory from chats. If Claude asks, choose Pause memory; your bleib already has what you brought over.',
-      'Schalte Erinnerungen aus Chats aus. Wenn Claude nachfragt, wähle „Memory pausieren“. Was du mitgenommen hast, ist schon in deinem bleib.'],
+  // Claude's Personalization is a settings sheet over a chat today: /new#settings/personalization, with "Search and
+  // reference chats" and "Generate memory from chats"; the memory itself is at #settings/memory.
+  claude: { path: '/new#settings/personalization', steps: [
+    ['Open Personalization in Settings.', 'Öffne in den Einstellungen „Personalisierung“.'],
+    ['Switch off Generate memory from chats, and Search and reference chats. Your bleib already has what you brought over.',
+      'Schalte „Erinnerungen aus Chats erstellen“ und „Chats durchsuchen und darauf verweisen“ aus. Was du mitgenommen hast, ist schon in deinem bleib.'],
   ] },
-  // Google documents Settings > Personal Intelligence > Memory on the web.
-  // https://support.google.com/gemini/answer/16598469?co=GENIE.Platform%3DDesktop&hl=en
-  gemini: { path: '/personalization-settings', steps: [
-    ['Open Personal Intelligence from the Settings menu.', 'Öffne „Personal Intelligence“ über das Einstellungsmenü.'],
-    ['Switch off Memory or Past Gemini chats.', 'Schalte „Memory“ oder „Frühere Gemini-Chats“ aus.'],
+  // Gemini's memory settings are at /saved-info today (/personalization-settings redirects there): the switches for
+  // personal Gemini context and Saved info. Gemini Apps Activity lives on myactivity.google.com, where bleib has no
+  // access, so the guide only opens it and says what to choose (spike, 29 Nov 2026).
+  gemini: { path: '/saved-info', steps: [
+    ['Open Saved info in Gemini’s settings.', 'Öffne „Gespeicherte Infos“ in den Einstellungen von Gemini.'],
+    ['Switch off personal Gemini context and Saved info.', 'Schalte den persönlichen Gemini-Kontext und „Gespeicherte Infos“ aus.'],
+    ['For Gemini Apps Activity, open it and choose Turn off, or Turn off and delete activity.',
+      'Öffne für „Gemini-Apps-Aktivitäten“ die Seite und wähle „Deaktivieren“ oder „Deaktivieren und Aktivitäten löschen“.'],
   ] },
 } as const;
 
 type MemoryState = 'on' | 'off' | 'unknown';
 const labels: Record<Site, RegExp> = {
-  chatgpt: /^(?:memory|enable memory|reference saved memories|reference chat history|erinnerungen|memory aktivieren|gespeicherte erinnerungen (?:berücksichtigen|verwenden)|chatverlauf (?:berücksichtigen|verwenden))$/iu,
-  claude: /^(?:memory from chats|generate memory from (?:chat history|chats)|erinnerungen aus (?:chats|dem chatverlauf)(?: erstellen)?)$/iu,
-  gemini: /^(?:memory|past gemini chats|frühere gemini-chats)$/iu,
+  chatgpt: /^(?:memory|enable (?:chatgpt )?memory|reference saved memories|reference chat history|erinnerungen|(?:chatgpt-)?(?:memory|gedächtnis) aktivieren|gespeicherte erinnerungen (?:berücksichtigen|verwenden)|chatverlauf (?:berücksichtigen|verwenden))$/iu,
+  claude: /^(?:memory from chats|generate memory from (?:chat history|chats)|search and reference chats|erinnerungen aus (?:chats|dem chatverlauf)(?: erstellen)?|chats durchsuchen und (?:darauf )?verweisen)$/iu,
+  gemini: /^(?:memory|past gemini chats|frühere gemini-chats|enables or disables the use of personal gemini context|enables or disables the saved info feature|aktiviert oder deaktiviert die (?:nutzung|verwendung) des persönlichen gemini-kontexts|aktiviert oder deaktiviert die funktion „?gespeicherte infos“?)$/iu,
 };
 
 export function isMemorySettings(route: ReturnType<typeof destination>) {
   if (!route) return false;
-  if (route.site === 'chatgpt') return /^#settings\/(?:personalization|memory)\/?$/i.test(route.hash);
-  if (route.site === 'claude') return /^\/settings\/(?:personalization|your-claude|memory|capabilities)\/?$/i.test(route.path);
-  return /^\/personalization-settings\/?$/i.test(route.path);
+  if (route.site === 'chatgpt') return /^\/settings\/personalization\/?$/i.test(route.path) || /^#settings\/(?:personalization|memory)\/?$/i.test(route.hash);
+  if (route.site === 'claude') return /^#settings\/(?:personalization|memory)\/?$/i.test(route.hash) ||
+    /^\/settings\/(?:personalization|your-claude|memory|capabilities)\/?$/i.test(route.path);
+  return /^\/(?:saved-info|personalization-settings)\/?$/i.test(route.path);
 }
 
 function label(control: HTMLElement, root: Document) {
@@ -48,7 +52,9 @@ function label(control: HTMLElement, root: Document) {
 }
 
 export function memorySwitches(site: Site, root: Document = document) {
-  const scope = site === 'chatgpt' ? '[role="dialog"], dialog[open]' : 'main, [role="main"]';
+  // ChatGPT's settings are a page, Claude's a sheet over the chat, and each still has an older layout: a switch counts in
+  // the page's main area or in an open dialog.
+  const scope = '[role="dialog"], dialog[open], main, [role="main"]';
   return [...root.querySelectorAll<HTMLElement>('[role="switch"], input[type="checkbox"]')]
     .filter(node => visible(node) && node.closest(scope) && labels[site].test(label(node, root)));
 }
@@ -58,7 +64,7 @@ export function memoryState(site: Site, root: Document = document): MemoryState 
   const states = controls.map(node => node instanceof HTMLInputElement ? String(node.checked) : node.getAttribute('aria-checked'));
   if (!states.length || states.some(state => state !== 'true' && state !== 'false')) return 'unknown';
   const names = controls.map(node => label(node, root).toLowerCase());
-  if (new Set(names).size !== states.length || states.length > (site === 'chatgpt' ? 2 : 1)) return 'unknown';
+  if (new Set(names).size !== states.length || states.length > 2) return 'unknown';
   if (states.includes('true')) return 'on';
   if (site === 'chatgpt' && names.every(name => /^(?:reference |gespeicherte erinnerungen |chatverlauf )/iu.test(name))) {
     const saved = names.some(name => /^(?:reference saved|gespeicherte)/iu.test(name));
@@ -66,6 +72,32 @@ export function memoryState(site: Site, root: Document = document): MemoryState 
     if (!saved || !history) return 'unknown';
   }
   return 'off';
+}
+
+// Switch Off, after the person's one tap in bleib (founder, loop 5: the least work for them): bleib flips each memory
+// switch that is on, waits for the page to settle and reads them again. Only a page that then reads off counts as off;
+// anything else returns false and the guide takes over, saying so.
+export async function switchMemoryOff(site: Site, root: Document = document, settle = 3000) {
+  const on = memorySwitches(site, root).filter(control =>
+    control instanceof HTMLInputElement ? control.checked : control.getAttribute('aria-checked') === 'true');
+  if (!on.length) return memoryState(site, root) === 'off';
+  for (const control of on) control.click();
+  const until = performance.now() + settle;
+  while (performance.now() < until) {
+    await new Promise(resolve => setTimeout(resolve, 150));
+    if (memoryState(site, root) === 'off') return true;
+  }
+  return false;
+}
+
+// Reads the memory switch once the settings page has drawn it: on, off, or unknown after a while.
+export async function settledMemoryState(site: Site, root: Document = document, wait = 8000) {
+  const until = performance.now() + wait;
+  for (;;) {
+    const state = memoryState(site, root);
+    if (state !== 'unknown' || performance.now() >= until) return state;
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
 }
 
 export function memorySettingsUrl(site: Site) {
@@ -95,9 +127,11 @@ export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImp
   status.setAttribute('role', 'status');
   const buttonLabel = de ? `In ${name} prüfen` : `Check in ${name}`;
   const href = memorySettingsUrl(site);
+  // Gemini Apps Activity is Google's own page; bleib opens it and never claims to check it.
+  const activity = site === 'gemini' && !FIXTURE_ORIGIN ? [link(de ? 'Gemini-Apps-Aktivitäten öffnen' : 'Open Gemini Apps Activity', 'https://myactivity.google.com/product/gemini', true)] : [];
   const single = state === 'on' && memorySwitches(site).length === 1;
-  if (here) return card(title, ...(single ? [outlined] : [steps]), ...(single ? [] : [status]), ...(extra ? [extra] : []));
+  if (here) return card(title, ...(single ? [outlined] : [steps]), ...(single ? [] : [status]), ...activity, ...(extra ? [extra] : []));
   return card(title, ...(afterImport ? [intro] : []), steps, status,
-    ...(inSettings ? [] : [openInDesktop ? button(buttonLabel, openInDesktop) : link(buttonLabel, href, true)]),
+    ...(inSettings ? [] : [openInDesktop ? button(buttonLabel, openInDesktop) : link(buttonLabel, href, true)]), ...activity,
     ...(extra ? [extra] : []));
 }

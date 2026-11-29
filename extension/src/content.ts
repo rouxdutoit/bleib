@@ -28,7 +28,7 @@ import { actions, button, element } from './ui/elements';
 import { draft, emptyDraft, prependDraft, replaceDraftRange, undoPrefix } from './insert';
 import { fromExtension, reply, send, type Reply } from './messages';
 import { challengePage } from './page-challenge';
-import { isMemorySettings, memoryGuide, memoryState } from './memory-guide';
+import { isMemorySettings, memoryGuide, memoryState, settledMemoryState, switchMemoryOff } from './memory-guide';
 import { onConsentWithdrawn } from './provider-consent';
 import { importTourContent, insertTourDraft } from './import-tour-content';
 import { destination, providers, sites, surface, type Site } from './providers';
@@ -517,6 +517,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const route = destination(href);
     if (route && isMemorySettings(route)) {
       observedMemory = document.hidden ? undefined : memoryState(route.site);
+      if (!autoOffAsked) {
+        autoOffAsked = true;
+        void autoSwitchOff(route.site);
+      }
       controls.replaceChildren(memoryGuide(route.site, observedMemory));
       // The import checklist stops offering "Switch Off Memory" once the person has switched it off here.
       if (observedMemory === 'off') void send({ action: 'tour-memory-off' });
@@ -531,6 +535,19 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       const site = destination(href)?.site ?? initialRoute.site;
       show(copy.paused, button(copy.reportChange, async () => { await request('page-report', { site, step: tour.blocking() ? 'import' : 'chat' }); }));
     }
+  }
+
+  // Switch It Off from bleib opened this page: bleib switches the memory off here and confirms it, or says it couldn't
+  // and leaves the outlined switch to the person (founder, loop 5).
+  let autoOffAsked = false;
+  async function autoSwitchOff(site: Site) {
+    if ((await request('memory-auto-off')).state !== 'ready') return;
+    await settledMemoryState(site);
+    const off = await switchMemoryOff(site);
+    observedMemory = memoryState(site);
+    resting();
+    if (off) void send({ action: 'tour-memory-off' });
+    tells.show(notification(off ? copy.memoryOff(providers[site].name) : copy.memoryNotOff));
   }
 
   async function manualFill() {

@@ -1,5 +1,5 @@
 import type { Reply } from './messages';
-import type { Site } from './providers';
+import { destination, signedIn, type Site } from './providers';
 
 // L3: what bleib is doing on one AI tab, for the quiet status mark at the composer and for the popup.
 export const tabStatuses = ['active', 'paused-on-site', 'needs-access', 'disconnected', 'page-changed', 'locked'] as const;
@@ -70,7 +70,9 @@ export function watchTabStatus(signal: AbortSignal, request: (action: string, va
     current = value;
     changed(value);
   };
-  const reporter = pageReporter(recognised => { void request('page-state', { recognised }).then(result => take(result.value)); });
+  // Whether the page shows its own account control goes with each report, for Bring your memories' Signed In.
+  const account = () => { const site = destination(location.href)?.site; return Boolean(site && signedIn(site)); };
+  const reporter = pageReporter(recognised => { void request('page-state', { recognised, account: account() }).then(result => take(result.value)); });
   const refresh = () => request('tab-status').then(result => take(result.value));
   // A push without a status asks the tab to look again with its own account, which only the tab knows.
   const listener = (message: { action?: unknown; status?: unknown }, sender: chrome.runtime.MessageSender) => {
@@ -80,5 +82,14 @@ export function watchTabStatus(signal: AbortSignal, request: (action: string, va
   };
   chrome.runtime.onMessage.addListener(listener);
   signal.addEventListener('abort', () => { reporter.stop(); chrome.runtime.onMessage.removeListener(listener); }, { once: true });
-  return { observe: reporter.observe, current: () => current, refresh };
+  // The account control can appear a moment after the chat box: a recognised page reports again when it does.
+  let reportedAccount: boolean | undefined;
+  const observe = (recognised: boolean) => {
+    reporter.observe(recognised);
+    if (!recognised) return;
+    const now = account();
+    if (reportedAccount !== undefined && now !== reportedAccount) void request('page-state', { recognised: true, account: now }).then(result => take(result.value));
+    reportedAccount = now;
+  };
+  return { observe, current: () => current, refresh };
 }

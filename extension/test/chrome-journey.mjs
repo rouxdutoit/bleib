@@ -8,7 +8,7 @@ import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { brandedChrome } from './chrome-session.mjs';
-import { fixture, fixturePaths } from './fixtures.mjs';
+import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
 import { skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 import { giveChatAccess, setPolicyKeys } from './policy-keys.mjs';
@@ -46,7 +46,7 @@ function serve() {
   const server = createServer((request, response) => {
     const url = new URL(request.url, origin);
     const site = url.pathname.split('/')[1];
-    const label = { chatgpt: 'Enable memory', claude: 'Memory from chats', gemini: 'Past Gemini chats' }[site];
+    const label = memorySwitchLabels[site][0];
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
     response.end(fixture(url).replace('</main>', `${markers[site] ?? ''}<script>
   const refresh = () => {
@@ -162,7 +162,8 @@ async function a2(session) {
   assert.equal(await owner.getByText('Your memories will appear here.', { exact: true }).count(), 0);
   results.push('loop 5 security P1-1 the reveal saves nothing until Switch Off; the library is full when you come back');
   await ai.bringToFront();
-  await memory.click();
+  // bleib switched ChatGPT's memory off itself after the tap, and confirms it (founder, loop 5).
+  await waitFor(async () => await memory.getAttribute('aria-checked') === 'false', 'bleib did not switch ChatGPT’s memory off', 10_000);
   await byName(ai, 'Continue').click({ timeout: 1500 }).catch(() => {});
   await byName(ai, 'Add').click();
   await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();

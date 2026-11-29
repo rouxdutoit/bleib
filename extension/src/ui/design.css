@@ -1675,6 +1675,9 @@ dialog > .card > .sheet-actions { flex: none; }
 .owner .import-privacy > .owner-icon { flex: none; color: var(--muted); }
 .owner .import-privacy-text { display: grid; justify-items: start; gap: var(--space-1); }
 .owner .import-privacy-text > p { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.owner .import-privacy-link { font: var(--type-footnote); letter-spacing: var(--track-footnote); color: var(--ink); }
+.owner .setup-footer-stack { display: grid; gap: var(--space-2); }
+.owner .setup-footer-stack > .import-privacy { margin: 0; }
 .owner .data-plain { display: grid; gap: var(--space-2); margin: 0; }
 .owner .data-plain > dt { font-weight: var(--weight-semibold); }
 .owner .data-plain > dd { margin: 0 0 var(--space-1); color: var(--muted); }

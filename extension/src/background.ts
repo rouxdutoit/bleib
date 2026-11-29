@@ -23,7 +23,8 @@ import { withProofDerivation } from './vault-crypto';
 import { VaultOwner } from './vault-owner';
 import { deriveInWorker, proofChannel, type DeriveKey } from './vault-proof';
 import { serveProof } from './vault-proof-port';
-import { handleTour, watchExport, tourTabClosed } from './import-tour-state';
+import { isMemorySettings, memorySettingsUrl } from './memory-guide';
+import { handleTour, openAiTab, watchExport, tourTabClosed } from './import-tour-state';
 import { askExclusionFromChat, askPreferenceReply, askPreferencesKey, loadAskPreferences, quietOnSite, withCategories, withoutExcludedKinds } from './ask-preferences';
 import { forgetTab, pushStatuses, recordPage, statusFor } from './tab-status-service';
 import { setupCheck } from './setup-check-service';
@@ -211,6 +212,18 @@ async function openReport(sites: unknown, step: unknown, tab?: number) {
   if (!chosen.length) return reply('invalid');
   const route = `owner.html#report/${chosen.join(',')}/${step === 'import' ? 'import' : 'chat'}`;
   await chrome.windows.create({ url: chrome.runtime.getURL(route), type: 'popup', ...(tab !== undefined ? await centredOnChat(tab, reportWindow) : reportWindow) });
+  return reply('opened');
+}
+
+// Switch It Off in bleib (an AI that remembers nothing yet but has memory on): the person's tap is the consent. bleib
+// opens that AI's memory setting in its tab and the page there switches it off and confirms it (founder, loop 5).
+const autoSwitchKey = 'autoSwitchOffV1';
+async function switchOffFromOwner(site: Site, windowId?: number) {
+  const url = memorySettingsUrl(site);
+  const tab = await openAiTab(site, windowId) ?? (await chrome.tabs.create({ url: 'about:blank', active: true, windowId })).id;
+  if (tab === undefined) return reply('unavailable');
+  await chrome.storage.session.set({ [autoSwitchKey]: { site, tab, expires: Date.now() + 60_000 } });
+  await chrome.tabs.update(tab, { url, active: true });
   return reply('opened');
 }
 
@@ -438,6 +451,13 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     const access = await providerTextAccess(site);
     return access === 'allowed' || access === 'quiet' ? trackTabAccount(target, message) : reply(access);
   }
+  // Only the tab bleib opened for Switch It Off, on that AI's memory setting, once, within a minute (founder, loop 5).
+  if (message.action === 'memory-auto-off') {
+    const flag = (await chrome.storage.session.get(autoSwitchKey))[autoSwitchKey] as { site: Site; tab: number; expires: number } | undefined;
+    if (!flag || flag.site !== site || flag.tab !== target.tab || flag.expires < Date.now() || !isMemorySettings(destination(href))) return reply('denied');
+    await chrome.storage.session.remove(autoSwitchKey);
+    return reply('ready');
+  }
   if (!providers[site].route.test(destination(href)!.path)) return reply('changed');
   switch (message.action) {
     case 'draft-guard-preferences':
@@ -508,7 +528,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'whats-new-dismiss': return whatsNewReply(message, chrome.runtime.getManifest().version);
     case 'page-state':
       await recordPage(target.tab, site, href, message.recognised === true);
-      await recordSignIn(site, href, Boolean(target.recipient), message.recognised === true);
+      await recordSignIn(site, href, message.account === true, message.recognised === true);
       return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status };
     case 'tab-status': return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status };
     // "bleib is off for ChatGPT · Turn On" asks bleib's window to reconnect this tab's own account (journey loop 4 P0-1);
@@ -775,6 +795,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   }
   if (ownerTab && message.action === 'provider-settings') return openWallet('settings/chatAccess');
   if (ownerTab && message.action === 'reconnect-confirm') return confirmReconnect(message.site);
+  if (ownerTab && message.action === 'memory-switch-off' && sites.includes(message.site as Site)) return switchOffFromOwner(message.site as Site, sender.tab?.windowId);
   if ((ownerTab || panel && !options) && message.action === 'open-report') return openReport(message.sites, 'chat');
   if ((panel || ownerTab) && message.action === 'consent-accept') {
     const site = message.site as Site;
@@ -912,8 +933,9 @@ function interruptRelease(message: Record<string, unknown>, sender: chrome.runti
       message.action === 'owner' && ['lock', 'delete-all', 'revoke'].includes(command?.action ?? ''))) invalidateReleases();
 }
 
-// Whether this browser was last seen signed in to each AI, for Bring your memories (founder, loop 5): an account mark on
-// a recognised chat page is signed in; its sign-in page, or a chat with no account, is signed out. Session only.
+// Whether this browser was last seen signed in to each AI, for Bring your memories (founder, loop 5): the page's own
+// account control on a recognised chat page is signed in; its sign-in page, or a chat without it, is signed out.
+// Session only.
 const signedInKey = 'aiSignedInV1';
 async function recordSignIn(site: Site, href: string, account: boolean, recognised: boolean) {
   const signInPage = /\/(?:login|sign-in|auth)\b/iu.test(destination(href)?.path ?? '');

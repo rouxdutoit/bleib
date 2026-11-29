@@ -2,11 +2,14 @@ import type { Site } from './providers';
 
 // Migration Assistant's checklist for bringing memories in from each AI. It lives in local storage, so it survives
 // closing the browser, until the person finishes it (Done) or dismisses it (Skip). It holds only AI names and counts.
-export type Checklist = { selected: Site[]; done: Partial<Record<Site, number>>; skipped: Site[]; active?: Site };
+// `empty`: the AIs whose answer was an empty list; they remember nothing about the person (founder, loop 5).
+export type Checklist = { selected: Site[]; done: Partial<Record<Site, number>>; skipped: Site[]; active?: Site; empty?: Site[] };
 export type MemoryChoices = Partial<Record<Site, string>>;
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export const checklistKey = 'bleib-import-checklist-v2';
+// What bleib found for each AI that answered with nothing: its memory switch on, off, or unknown (storage.local).
+export const emptyMemoryKey = 'importEmptyMemoryV1';
 const known = (sites: readonly Site[], value: unknown): value is Site => sites.includes(value as Site);
 
 export function readChecklist(store: Store, sites: readonly Site[]): Checklist | undefined {
@@ -15,8 +18,9 @@ export function readChecklist(store: Store, sites: readonly Site[]): Checklist |
     if (!value || !Array.isArray(value.selected) || !Array.isArray(value.skipped) || typeof value.done !== 'object' || !value.done) return undefined;
     const done = Object.fromEntries(Object.entries(value.done).filter(([site, count]) =>
       known(sites, site) && Number.isInteger(count) && (count as number) >= 0)) as Checklist['done'];
+    const empty = Array.isArray(value.empty) ? value.empty.filter(site => known(sites, site)) : [];
     return { selected: value.selected.filter(site => known(sites, site)), skipped: value.skipped.filter(site => known(sites, site)), done,
-      ...(known(sites, value.active) && { active: value.active }) };
+      ...(known(sites, value.active) && { active: value.active }), ...(empty.length && { empty }) };
   } catch {
     return undefined;
   }
@@ -51,6 +55,15 @@ export function returned(checklist: Checklist): Checklist {
   return { ...rest, skipped: [...checklist.skipped, active] };
 }
 
+// The AI answered with nothing: done, with nothing to switch off or bring in.
+export function rememberedNothing(checklist: Checklist, site: Site): Checklist {
+  return { ...imported(checklist, site, 0), empty: [...new Set([...checklist.empty ?? [], site])] };
+}
+
+// Every AI that was asked answered with nothing.
+export const nothingAnywhere = (checklist: Checklist) => checklist.selected.length > 0 &&
+  checklist.selected.every(site => checklist.empty?.includes(site) || checklist.skipped.includes(site)) && Boolean(checklist.empty?.length);
+
 export function imported(checklist: Checklist, site: Site, count: number): Checklist {
   return { ...checklist, done: { ...checklist.done, [site]: count }, skipped: checklist.skipped.filter(item => item !== site) };
 }
@@ -64,7 +77,7 @@ export function undone(checklist: Checklist, site: Site): Checklist {
 // Each finished AI offers to switch its own Memory off until bleib sees it off; the person flips the switch there.
 // The guide's Done, where bleib couldn't see the switch, is believed: that AI counts as off too (journey loop 4 P2-7).
 export function memoryOffers(checklist: Checklist, choices: MemoryChoices, sites: readonly Site[]) {
-  return sites.filter(site => checklist.done[site] !== undefined && choices[site] !== 'off' && choices[site] !== 'done');
+  return sites.filter(site => checklist.done[site] !== undefined && !checklist.empty?.includes(site) && choices[site] !== 'off' && choices[site] !== 'done');
 }
 
 export function progress(checklist: Checklist, sites: readonly Site[]) {

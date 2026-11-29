@@ -1,3 +1,4 @@
+import { importItemsLimit } from './provider-reply.js';
 import { byteLength } from './primitives.js';
 import * as z from 'zod';
 import { pairingCode } from './browser-memory.js';
@@ -24,10 +25,10 @@ const confirmation = z.enum(['DELETE EVERYTHING', 'ALLES LÖSCHEN']);
 const recoveryIdentity = z.string().regex(/^AGE-SECRET-KEY-1[A-Z0-9]{58}$/);
 
 const guidedFacts = z.array(z.string().trim().min(2).max(500)
-  .refine(text => !/[<>\p{Cc}\p{Cf}]|(?:https?:\/\/|javascript:|data:text\/html|www\.)/iu.test(text))).min(1).max(200)
+  .refine(text => !/[<>\p{Cc}\p{Cf}]|(?:https?:\/\/|javascript:|data:text\/html|www\.)/iu.test(text))).min(1).max(importItemsLimit)
   .refine(facts => byteLength(JSON.stringify(facts)) <= 96 * 1024);
 // The facts a restored backup kept Private stay Private, whatever their words suggest.
-const privateFacts = z.array(z.int().min(0).max(199)).max(200).optional();
+const privateFacts = z.array(z.int().min(0).max(importItemsLimit - 1)).max(importItemsLimit).optional();
 
 export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('owner-status') }),
@@ -71,7 +72,7 @@ export const ownerCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('guided-import-preview'), facts: guidedFacts, private: privateFacts }),
   z.strictObject({ action: z.literal('guided-import-save'), facts: guidedFacts, private: privateFacts, revision: digest,
     provider: z.enum(['ChatGPT', 'Claude', 'Gemini', 'bleib']),
-    selection: z.array(z.strictObject({ index: z.number().int().min(0).max(199), replace: z.boolean().optional() })).max(200) }),
+    selection: z.array(z.strictObject({ index: z.number().int().min(0).max(importItemsLimit - 1), replace: z.boolean().optional() })).max(importItemsLimit) }),
   z.strictObject({ action: z.literal('import-provider-export'), provider: z.enum(['ChatGPT', 'Claude', 'Gemini']),
     entries: z.array(z.strictObject({ content: z.string().trim().min(2).max(8000).regex(/^[^\p{Cc}\p{Cf}]+$/u),
       source: z.enum(['memory', 'chat']), observedAt: z.number().int().positive().max(8.64e15).optional() })).min(1).max(600)

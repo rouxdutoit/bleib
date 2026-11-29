@@ -4,14 +4,15 @@ import { exportGuides } from './export-guide-data';
 import { downloadQuery, matchesExport } from './export-download';
 import { grantSite, providerTextAccess } from './provider-consent';
 import { memorySettingsUrl, isMemorySettings } from './memory-guide';
-import { importLimit } from '../../wallet/src/provider-reply';
+import { importGroups, importLimit } from '../../wallet/src/provider-reply';
 import { answerObject } from './import-answer';
+import { emptyMemoryKey } from './import-checklist';
 
 const tourKey = 'importTourV1';
 const waitingKey = 'waitingExportsV1';
 const choicesKey = 'importTourChoicesV1';
 const duration = 40 * 60_000;
-type Stage = 'draft' | 'sent' | 'review' | 'settings' | 'example' | 'practice' | 'export';
+type Stage = 'draft' | 'sent' | 'review' | 'settings' | 'checking' | 'example' | 'practice' | 'export';
 // `queue` holds the AIs the person chose at Start that come after this one, so the tour goes straight on to the next AI
 // (journey loop 4 P1-1); `answer` is the bleib-import block read from the AI's page, handed to the owner window once.
 type Tour = { site: Site; stage: Stage; tab: number; owner: number; language: 'en' | 'de'; expires: number; example?: string;
@@ -43,6 +44,13 @@ export async function openAiTab(site: Site, windowId?: number) {
   if (!tab?.id) return undefined;
   await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
   return tab.id;
+}
+
+function emptyAnswer(text: string) {
+  try {
+    const value = JSON.parse(text) as Record<string, unknown>;
+    return importGroups.every(group => Array.isArray(value[group]) && !(value[group] as unknown[]).some(item => typeof item === 'string' && item.trim()));
+  } catch { return false; }
 }
 
 async function tourMove(tour: Tour, stage: Stage, url: string) {
@@ -179,6 +187,12 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
       // instead of being sent to #next-ai while the sheet is still up (loop 3 P2-8).
       return beginExample(tour, tour.example, true);
     }
+    // An AI that remembers nothing: no reveal and no Switch Off step. bleib reads its memory switch in the same tab, with
+    // no click, and goes on to the next AI (founder, loop 5).
+    if (action === 'tour-check-empty' && tour.stage === 'review') {
+      await chrome.tabs.update(tour.tab, { active: true }).catch(() => {});
+      return tourMove(tour, 'checking', memorySettingsUrl(tour.site));
+    }
     if (action === 'tour-example-type' && tour.stage === 'review') {
       const example = exampleType(message.example);
       await session.set({ [tourKey]: { ...tour, example } });
@@ -193,7 +207,7 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
   if ((sender.frameId ?? 0) !== 0 || !route || !at || route.site !== tour.site || at.site !== tour.site) return reply('denied');
   const normal = !at.hash && providers[tour.site].route.test(at.path);
   const signIn = /^(?:\/login|\/sign-in|\/auth\/login)\/?$/u.test(at.path);
-  if (action === 'tour-status' && (normal || signIn && tour.stage === 'draft' || tour.stage === 'settings' && isMemorySettings(at) || tour.stage === 'export')) {
+  if (action === 'tour-status' && (normal || signIn && tour.stage === 'draft' || (tour.stage === 'settings' || tour.stage === 'checking') && isMemorySettings(at) || tour.stage === 'export')) {
     return { state: 'owner_ok', value: { stage: tour.stage, language: tour.language, example: tour.example,
       position: tour.position, total: tour.total } };
   }
@@ -202,9 +216,19 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
   if (action === 'tour-answer' && normal && tour.stage === 'sent' && typeof message.text === 'string' &&
       message.text.length <= importLimit && answerObject(message.text, tour.site)) {
     await writeTour({ ...tour, answer: message.text }, 'review');
-    await chrome.tabs.update(tour.owner, { url: ownerUrl('import-reply'), active: true });
-    await focusWindowOf(tour.owner);
+    // An empty answer has nothing to review: the bleib window notes it behind the scenes, and the person stays here
+    // while bleib checks this AI's memory switch (founder, loop 5).
+    const empty = emptyAnswer(message.text);
+    await chrome.tabs.update(tour.owner, { url: ownerUrl('import-reply'), ...(!empty && { active: true }) });
+    if (!empty) await focusWindowOf(tour.owner);
     return reply('opened');
+  }
+  // The AI's memory switch as its settings page shows it, read with no click after an empty answer; then the next AI.
+  if (action === 'tour-memory-checked' && tour.stage === 'checking' && isMemorySettings(at)) {
+    const state = message.state === 'on' || message.state === 'off' ? message.state : 'unknown';
+    const stored = (await store.get(emptyMemoryKey))[emptyMemoryKey] ?? {};
+    await store.set({ [emptyMemoryKey]: { ...stored, [tour.site]: state } });
+    return nextAi(tour);
   }
   // After the try-it Add the tour goes straight on to the next AI the person chose (journey loop 4 P1-1).
   if (action === 'tour-skip' && message.next === true && tour.stage === 'practice') return nextAi(tour);

@@ -2,14 +2,20 @@ import { exportGuides } from './export-guide-data';
 import { importPrompt } from '../../wallet/src/provider-reply';
 import { answerBaseline, answerWatcher, extendBaseline, importAnswerText, newReply, stillWriting, type AnswerBaseline } from './import-answer';
 import { draft, emptyDraft, insertDraft } from './insert';
-import { memoryGuide, memoryState, memorySwitches } from './memory-guide';
+import { memoryGuide, memoryState, memorySwitches, settledMemoryState, switchMemoryOff } from './memory-guide';
 import { send } from './messages';
-import { destination, loginUrl, providers, surface, visible, type Site } from './providers';
+import { destination, loginUrl, providers, signedIn, surface, visible, type Site } from './providers';
 import { actions, button, element } from './ui/elements';
 import { chatPanel, status } from './ui/layout';
 import { placeGuideOutline, placePopover } from './ui/position';
 import { drawTick } from './ui/icons';
 import { noticeClose } from './ui/bleib-card';
+
+// A temporary chat, as each AI marks it today (spike, 29 Nov 2026): ChatGPT's data-state, Gemini's button label that
+// offers to turn it off, and the older aria-pressed.
+const temporaryChat = ['[data-testid="temporary-chat-button"]:is([data-state="on"], [data-state="active"], [data-state="checked"], [aria-pressed="true"])',
+  '[aria-label="Temporary chat"][aria-pressed="true"]', '[aria-label="Incognito chat"][aria-pressed="true"]',
+  'button[aria-label="Turn off temporary chat"]', 'button[aria-label="Temporären Chat deaktivieren"]'].join(', ');
 
 type Tour = { stage: string; language: 'en' | 'de'; example?: string; position?: number; total?: number };
 const sendTour = (action: string, args: Record<string, unknown> = {}) => send({ action: 'tour-' + action, ...args });
@@ -37,6 +43,8 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   // bleib reads its own answer block once the AI has finished writing it, so nobody copies it (journey loop 4 P1-1), and
   // only from the reply the AI wrote after Send (loop 5 security P1-2): the page as it was when the prompt was written,
   // and again at Send, is the baseline nothing in which is ever read.
+  let settingsSince = performance.now();
+  let settingsTimer: ReturnType<typeof setTimeout> | undefined;
   let watchAnswer = answerWatcher();
   let watchReply = answerWatcher(3000);
   let baseline: AnswerBaseline | undefined;
@@ -119,7 +127,31 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       element('p', t('The download link arrives by email.', 'Der Downloadlink kommt per E-Mail.')), actions(skip(t('Done', 'Fertig'))));
   }
 
+  // The quiet check after an empty answer: the switch's state, read with no click, then the next AI (founder, loop 5).
+  let checking = false;
+  async function checkEmpty(site: Site) {
+    if (checking) return;
+    checking = true;
+    card(t(`Checking ${providers[site].name}’s memory…`, `bleib prüft das Gedächtnis von ${providers[site].name} …`));
+    const state = await settledMemoryState(site);
+    if (!signal.aborted) await sendTour('memory-checked', { state });
+  }
+
+  // Switch Off was the person's tap in bleib: bleib flips the switch here itself and confirms it (founder, loop 5).
+  // When the page doesn't confirm it, the guide points at the switch and says bleib couldn't.
+  let switchTried = false;
+  let switchFailed = false;
   function renderSettings(site: Site) {
+    if (!switchTried && memoryState(site) === 'on') {
+      switchTried = true;
+      card(t(`Switching off ${providers[site].name}’s memory…`, `bleib schaltet das Gedächtnis von ${providers[site].name} aus …`));
+      void switchMemoryOff(site).then(off => { switchFailed = !off; previousState = undefined; if (!signal.aborted) renderSettings(site); });
+      return;
+    }
+    if (!switchTried && memoryState(site) === 'unknown' && performance.now() - settingsSince < 6000) {
+      if (!settingsTimer) settingsTimer = setTimeout(() => { settingsTimer = undefined; if (!signal.aborted) renderSettings(site); }, 300);
+      return;
+    }
     const state = memoryState(site);
     const active = memorySwitches(site).filter(control =>
       control instanceof HTMLInputElement ? control.checked : control.getAttribute('aria-checked') === 'true');
@@ -147,17 +179,28 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       const later = button(t('Not Now', 'Nicht jetzt'), async () => { await sendTour('continue', {}); });
       later.classList.add('plain');
       const forward = state === 'unknown' ? [button(t('Done', 'Fertig'), async () => { await sendTour('continue', { off: false }); }, true)] : [];
-      show(memoryGuide(site, state, true, current?.language, undefined, actions(later, ...forward), true, true), null);
+      const guide = memoryGuide(site, state, true, current?.language, undefined, actions(later, ...forward), true, true);
+      // Said plainly: bleib tried and the page didn't confirm it; the outlined switch is the person's.
+      if (switchFailed) guide.querySelector('h2')?.after(element('p', t('bleib couldn’t switch it off here. Switch off the outlined switch.',
+        'bleib konnte es hier nicht ausschalten. Schalte den markierten Schalter aus.'), 'secondary'));
+      show(guide, null);
     }
 
   }
 
   async function paintStage(site: Site) {
     const route = destination(location.href);
-    if (!route || !current || signal.aborted || document.hidden) return;
+    if (!route || !current || signal.aborted) return;
+    // A reply finishes in a background tab too (spike, 29 Nov 2026): bleib reads it there, so the person comes back to a
+    // finished result and the next AI can follow. Nothing else is drawn while the tab is hidden.
+    if (document.hidden) {
+      if (current.stage === 'sent' && previousState === 'sent') void readAnswer(site);
+      return;
+    }
     controls.lang = current.language;
     if (current.stage === 'export') { renderExport(site); return; }
     if (current.stage === 'settings') { renderSettings(site); return; }
+    if (current.stage === 'checking') { void checkEmpty(site); return; }
     const page = surface(route);
     if (previousState === current.stage && controls.querySelector('.chat-card')) {
       if (review?.isConnected && page.state === 'chat') {
@@ -181,8 +224,12 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     }
     const name = providers[site].name;
     if (current.stage === 'draft' || current.stage === 'example') {
-      if (page.state !== 'chat') {
-        const signIn = /login|sign-in|auth/iu.test(route.path) || [...document.querySelectorAll<HTMLElement>('main a, main button, header a, header button')]
+      // Signed-out ChatGPT and Gemini still show a message box, so bleib drafts only once the page's own account control
+      // is there; it usually appears within a second (spike, 29 Nov 2026).
+      const accountMissing = page.state === 'chat' && !signedIn(site);
+      const waitedForAccount = performance.now() - (draftDeadline - 15_000) >= 4000;
+      if (page.state !== 'chat' || accountMissing) {
+        const signIn = accountMissing ? waitedForAccount : /login|sign-in|auth/iu.test(route.path) || [...document.querySelectorAll<HTMLElement>('main a, main button, header a, header button')]
           .some(control => visible(control) && /^(?:sign in|log in|anmelden|einloggen)$/iu.test(control.textContent?.trim() ?? ''));
         const expired = performance.now() >= draftDeadline;
         if (!expired && !draftTimer) draftTimer = setTimeout(() => { draftTimer = undefined; void paint(); }, 200);
@@ -198,7 +245,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
         return;
       }
       if (route.path !== providers[site].chat || route.hash || new URL(location.href).search ||
-          document.querySelector('[data-testid="temporary-chat-button"][aria-pressed="true"], [aria-label="Temporary chat"][aria-pressed="true"], [aria-label="Incognito chat"][aria-pressed="true"]')) {
+          document.querySelector(temporaryChat)) {
         if (previousState === 'normal') return;
         previousState = 'normal';
         // One click opens the regular new chat the import needs, instead of saying where to find it.
@@ -257,6 +304,10 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
         lastRoute = location.href;
         watchAnswer = answerWatcher();
         watchReply = answerWatcher(3000);
+        settingsSince = performance.now();
+        switchTried = false;
+        switchFailed = false;
+        checking = false;
         answerSent = false;
         pasteOffered = false;
         draftDeadline = performance.now() + 15_000;
@@ -269,7 +320,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       await paintStage(route.site);
     } finally { pending = false; }
   }
-  signal.addEventListener('abort', () => { clearTimeout(draftTimer); clearTimeout(answerTimer); mark(); }, { once: true });
+  signal.addEventListener('abort', () => { clearTimeout(draftTimer); clearTimeout(answerTimer); clearTimeout(settingsTimer); mark(); }, { once: true });
   return {
     paint, skip, sending, continued: (auto = true) => {
       completedPractice = true;

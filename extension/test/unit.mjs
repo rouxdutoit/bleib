@@ -1366,7 +1366,7 @@ for (const site of ['chatgpt', 'claude', 'gemini']) for (const language of ['en'
     assert.deepEqual(read((de ? 'Erinnerung' : 'memory') + ': <img src=x>'), { facts: [], unread: ['<img src=x>'] });
     assert.throws(() => read('x'.repeat(importLimit + 1)));
     assert.throws(() => parseImportFile(json.replace('"version":1', '"version":2'), site));
-    assert.throws(() => parseImportFile(JSON.stringify({ ...envelope, memories: Array(201).fill(memory) }), site));
+    assert.throws(() => parseImportFile(JSON.stringify({ ...envelope, memories: Array(1001).fill(memory) }), site));
     const prompt = importPrompt(site, language);
     assert.ok(prompt.includes(`"source":"${site}"`));
     assert.ok(prompt.includes(`"language":"${language}"`));
@@ -2250,7 +2250,11 @@ test('bleib reads only the bleib-import JSON in the AI’s new reply, and only a
   const answer = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en', about: [], preferences: ['I prefer short answers.'], memories: [] });
   const prompt = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en', about: [], preferences: [], memories: [] });
   assert.equal(importAnswerText('chatgpt', reply([block(prompt), block(answer)]), fresh()), answer);
-  assert.equal(importAnswerText('chatgpt', reply([block(prompt)]), fresh()), undefined, 'the prompt’s empty example is not an answer');
+  // In the AI's own new reply an empty list is an answer: that AI remembers nothing (spike, 29 Nov 2026); a list with
+  // something in it still wins over an empty one quoted beside it.
+  assert.equal(importAnswerText('chatgpt', reply([block(prompt)]), fresh()), prompt, 'an empty answer is a result');
+  assert.equal(importAnswerText('chatgpt', reply([block(answer), block(prompt)]), fresh()), answer);
+  assert.equal(answerJson(prompt, 'chatgpt', false), undefined, 'outside a new reply the empty example never counts');
   assert.equal(importAnswerText('chatgpt', reply([block(answer, 'contenteditable')]), fresh()), undefined, 'a draft is never read');
   assert.equal(importAnswerText('chatgpt', reply([block(answer, 'nav')]), fresh()), undefined, 'a sidebar is never read');
   assert.equal(importAnswerText('chatgpt', reply([block(answer, 'data-message-author-role="user"')]), fresh()), undefined, 'the person’s own message is never read');

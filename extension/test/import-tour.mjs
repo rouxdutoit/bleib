@@ -14,7 +14,7 @@ import { checkAYRules, checkAYTells, expectAYBadge, expectComposerAsk, expectSep
 import { checkLearnedRule } from './chrome-dev2.mjs';
 import { checkAnswerShapes, checkPasteStep, checkReturnFocus, pasteAnswer, returnFrom } from './import-paste.mjs';
 import { checkReveal, revealWords } from './import-reveal.mjs';
-import { fixture, fixturePaths } from './fixtures.mjs';
+import { fixture, fixturePaths, memorySwitchLabels } from './fixtures.mjs';
 import { checkDesktopDesign, desktopChecksPassed, desktopSizes } from './design-check.mjs';
 import { brandedChrome, developerMode, extensionErrors } from './chrome-session.mjs';
 import { launchFirefox } from './firefox.mjs';
@@ -41,6 +41,11 @@ let context;
 let driver;
 let branded;
 const mockModes = new Map();
+async function waitFor(read, message, timeout = 10_000) {
+  const expires = performance.now() + timeout;
+  do { if (await read()) return; await delay(100); } while (performance.now() < expires);
+  throw new Error(message);
+}
 const timings = [];
 const moments = [];
 
@@ -49,7 +54,7 @@ const server = createServer((request, response) => {
   response.setHeader('Content-Type', 'text/html; charset=utf-8');
   const site = url.pathname.split('/')[1];
   if (!places.includes(site)) return response.end('Not found');
-  const label = { chatgpt: 'Enable memory', claude: 'Memory from chats', gemini: 'Past Gemini chats' }[site];
+  const label = memorySwitchLabels[site][0];
   const mode = mockModes.get(site);
   if (mode && url.pathname === fixturePaths[site].chat) mockModes.delete(site);
   const signedOut = url.pathname.endsWith('/login');
@@ -82,7 +87,8 @@ const server = createServer((request, response) => {
       control.setAttribute('aria-checked', 'true');
       control.textContent = ${JSON.stringify(label)};
       control.setAttribute('aria-label', control.textContent);
-      control.addEventListener('click', () => control.setAttribute('aria-checked', 'false'));
+      // A switch the page won't let go of, for bleib's honest fallback (mode stuck-switch).
+      if (${JSON.stringify(mode)} !== 'stuck-switch') control.addEventListener('click', () => control.setAttribute('aria-checked', 'false'));
     }
     dialog.append(control);
     document.querySelector('main').append(dialog);
@@ -441,23 +447,28 @@ async function provider(page, locale, site, first) {
     flows++;
     return;
   }
-  // The one primary saves what is ticked and opens that AI's Memory settings, where bleib's memory guide outlines the switch.
+  // The one primary saves what is ticked, and bleib switches that AI's memory off itself in its settings and confirms it
+  // (founder, loop 5). In German, Claude's switch won't move: bleib says so and the guide points at it instead.
+  const stuck = de && site === 'claude';
+  if (stuck) mockModes.set(site, 'stuck-switch');
   await byName(sheet, words.primary).click();
   await sheet.waitFor({ state: 'detached' });
   if (first) assert.ok((await titles()).includes(fixedLine), 'the primary saved the fixed line with the answer');
   const memory = ai.getByRole('switch').last();
   await memory.waitFor();
-  assert.match(ai.url(), /settings|personalization/iu, 'the primary opens the AI’s Memory settings');
-  assert.equal(await memory.getAttribute('aria-checked'), 'true');
-  await ai.locator('.guide-outline:visible').waitFor();
-  // Loop 3 P2-5: the memory guide has one way out, Not Now, and no × beside it; it never repeats the step bleib took (P2-2).
+  assert.match(ai.url(), /settings|personalization|saved-info/iu, 'the primary opens the AI’s Memory settings');
   const guide = ai.locator('aside > .chat-card');
-  assert.equal(await guide.locator('.tip-dismiss').count(), 0, 'the memory guide has a second dismissal');
-  assert.equal(await byName(guide, t('Not Now', 'Nicht jetzt')).count(), 1);
-  await guide.getByText(t('Switch off the outlined switch.', 'Schalte den markierten Schalter aus.'), { exact: true }).waitFor();
-  assert.equal(await guide.getByText(/Personalization|Personalisierung|older layout|älteren Ansicht/u).count(), 0, 'the guide repeats a step bleib already took');
-  await capture(ai, locale, 'ap-highlight-' + site, 'aside > .chat-card', 'providers');
-  await memory.click();
+  if (stuck) {
+    // Never a claimed success: the switch is still on, bleib says it couldn't, and the outlined switch is the person's.
+    await guide.getByText('bleib konnte es hier nicht ausschalten. Schalte den markierten Schalter aus.', { exact: true }).waitFor({ timeout: 10_000 });
+    assert.equal(await memory.getAttribute('aria-checked'), 'true');
+    await ai.locator('.guide-outline:visible').waitFor();
+    assert.equal(await guide.locator('.tip-dismiss').count(), 0, 'the memory guide has a second dismissal');
+    assert.equal(await byName(guide, t('Not Now', 'Nicht jetzt')).count(), 1);
+    await capture(ai, locale, 'ap-highlight-' + site, 'aside > .chat-card', 'providers');
+    mockModes.delete(site);
+    await memory.evaluate(node => node.setAttribute('aria-checked', 'false'));
+  } else await waitFor(async () => await memory.getAttribute('aria-checked') === 'false', `bleib did not switch ${site}’s memory off`, 10_000);
   await ai.locator('.tour-card').getByRole('status').filter({ hasText: t('Your bleib keeps them, and so do you.', 'Dein bleib behält sie – und du auch.') }).waitFor();
   await capture(ai, locale, 'ap-off-' + site, 'aside > .chat-card', 'providers');
   // bleib carries on by itself two seconds after Memory goes off; Continue only gets there first.
@@ -721,11 +732,9 @@ async function firefoxTour() {
     await audit();
     await ai.locator('#provider-send').click();
     await review.click();
-    const toggle = ai.getByRole('switch').last();
-    await toggle.waitFor();
-    assert.equal(await toggle.getAttribute('aria-checked'), 'true');
-    await toggle.click();
-    await ai.locator('.tour-card').getByRole('status').filter({ hasText: 'Your bleib keeps them, and so do you.' }).waitFor();
+    // bleib switches the memory off itself and confirms it (founder, loop 5).
+    await ai.locator('.tour-card').getByRole('status').filter({ hasText: 'Your bleib keeps them, and so do you.' }).waitFor({ timeout: 15_000 });
+    assert.equal(await ai.getByRole('switch').last().getAttribute('aria-checked'), 'false');
     await audit();
     await byName(ai, 'Continue').click({ timeout: 1500 }).catch(() => {});
     if (index === 0) {
