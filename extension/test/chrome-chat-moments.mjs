@@ -503,6 +503,38 @@ export async function chatMoments({ color, locale, output, found }) {
           if (!item || !item.privateEntry || item.kind !== 'health') problems.push(`the medicine is stored as ${JSON.stringify(item && { kind: item.kind, private: item.privateEntry })}`);
         } catch { problems.push(`${medication} got no Save to bleib?`); }
         if (!problems.length) delete found[`${color} ${locale} ${site} save-medication`];
+        // Facts said on the way to a task (journey loop 4 P1-5): the everyday one saves by itself once sent, and a move
+        // offers to update the home in the same card. Both are taken back, so the later asks see the same bleib.
+        {
+          const problems = found[`${color} ${locale} ${site} save-inside-task`] ??= [];
+          const de = locale === 'de-DE';
+          const fact = de ? 'Ich trinke abends gern Kräutertee.' : 'I like herbal tea in the evening.';
+          await clear();
+          await typeIn(fact + (de ? ' Schlag mir einen Snack für heute Abend vor.' : ' Suggest a snack for tonight.'));
+          await chat.locator('#provider-send').click();
+          const tea = await stored(fact);
+          if (!tea || tea.privateEntry || tea.kind !== 'preferences') problems.push(`${fact} inside a task is stored as ${JSON.stringify(tea && { kind: tea.kind, private: tea.privateEntry })}`);
+          if (tea) await command({ action: 'delete', id: tea.id, version: tea.version ?? 1 });
+          const home = de ? 'Ich wohne in Berlin.' : 'I live in Berlin.';
+          const moved = de ? 'Ich bin gerade nach Hamburg gezogen' : 'I just moved to Hamburg';
+          await command({ action: 'new-memory', body: home, sensitive: false });
+          await clear();
+          await typeIn(moved + (de ? ', kannst du mir ein paar Cafés empfehlen?' : ', can you suggest some cafés?'));
+          await chat.locator('#provider-send').click();
+          try {
+            await waitShadow('.save-offer');
+            const text = await inShadow("function (root) { return root.querySelector('.save-offer')?.innerText ?? null; }");
+            const title = de ? '„Ich wohne in Berlin.“ auf Hamburg aktualisieren' : 'Update “I live in Berlin.” → Hamburg';
+            if (!text?.includes(title)) problems.push(`the move offers ${JSON.stringify(text)}`);
+            await clickShadow('.save-offer .save-footer .primary');
+            const item = await stored(moved);
+            const titles = (await command({ action: 'memory-index' })).items.map(memory => memory.title);
+            if (!item || item.privateEntry) problems.push(`the new home is stored as ${JSON.stringify(item && { private: item.privateEntry })}`);
+            if (titles.includes(home)) problems.push('the old home stayed after Update');
+            if (item) await command({ action: 'delete', id: item.id, version: item.version ?? 1 });
+          } catch (error) { problems.push(`${moved} got no update offer: ${error.message}`); }
+          if (!problems.length) delete found[`${color} ${locale} ${site} save-inside-task`];
+        }
         await clear();
       }
 
