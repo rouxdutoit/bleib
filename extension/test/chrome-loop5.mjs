@@ -13,6 +13,7 @@
 // - P2-4: a second chat's approval waits for the open window instead of replacing it, and its window starts nothing by
 //   itself once the first is decided.
 // - Journey P2-4: on a passphrase vault the window opens with its field focused.
+// - Journey P2-7: German facts said on the way to a task, in natural phrasing, get the ask and the Update.
 // - Journey P2-5: Not Now on the Private detail in the window declines only that detail; the everyday one goes in.
 // node test/chrome-loop5.mjs [unpacked-dir | release.zip] (chrome.mjs runs it in the gate on dist/chrome).
 import assert from 'node:assert/strict';
@@ -54,9 +55,9 @@ async function unpacked(build, { clipboard = false } = {}) {
 
 // A fresh bleib on the store build: Chrome, the routed AI pages, a vault (passphrase, or passkey on a virtual
 // authenticator), and the owner page's own calls.
-export async function session(build, { clipboard = false, passkey = false } = {}) {
+export async function session(build, { clipboard = false, passkey = false, locale = 'en-US' } = {}) {
   const path = await unpacked(build, { clipboard });
-  const browser = await brandedChrome();
+  const browser = await brandedChrome(locale);
   const context = browser.context;
   await context.route(/^https?:\/\//u, route => {
     const url = new URL(route.request().url());
@@ -76,11 +77,12 @@ export async function session(build, { clipboard = false, passkey = false } = {}
     authenticator = { cdp, authenticatorId };
     await owner.getByRole('button', { name: 'Continue with Passkey', exact: true }).click({ timeout: 15_000 });
   } else {
-    await owner.getByRole('button', { name: 'Other Options', exact: true }).click();
-    await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
+    const de = locale.startsWith('de');
+    await owner.getByRole('button', { name: de ? 'Weitere Optionen' : 'Other Options', exact: true }).click();
+    await owner.getByRole('menuitem', { name: de ? 'Passphrase verwenden' : 'Use a Passphrase Instead' }).click();
     await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
-    await owner.getByLabel('Confirm').fill(phrase);
-    await owner.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
+    await owner.getByLabel(de ? 'Bestätigen' : 'Confirm').fill(phrase);
+    await owner.getByRole('button', { name: de ? 'Dein bleib erstellen' : 'Create Your bleib', exact: true }).click();
   }
   await skipFirstImport(owner);
   const call = command => owner.evaluate(value => chrome.runtime.sendMessage({ action: 'owner', command: value }), command);
@@ -242,6 +244,23 @@ export async function checkDeclinePrivate(build) {
   } finally { await s.close(); }
 }
 
+export async function checkGermanTaskFacts(build) {
+  const s = await session(build, { locale: 'de-DE' });
+  try {
+    const facts = ['Ich wohne in Berlin.', 'Ich esse vegetarisch.'];
+    const plan = await s.call({ action: 'guided-import-preview', facts });
+    assert.equal((await s.call({ action: 'guided-import-save', provider: 'ChatGPT', facts, revision: plan.value.revision,
+      selection: [{ index: 0 }, { index: 1 }] })).state, 'owner_ok');
+    await giveChatAccess(s.owner);
+    const chat = await chatPage(s.context, 'https://chatgpt.com/?de');
+    await chat.editor.pressSequentially('Ich bin gerade nach Hamburg gezogen, kannst du mir Cafés empfehlen?');
+    await waitFor(async () => (await chatCardText(chat.page)).includes('Vegetarisch'), 'journey P2-7: a German verb-last task got no ask');
+    await chat.page.locator('#provider-send').click();
+    await waitFor(async () => (await chatCardText(chat.page)).includes('„Ich wohne in Berlin.“ auf Hamburg aktualisieren'),
+      'journey P2-7: "Ich bin gerade nach Hamburg gezogen" offered no Update');
+  } finally { await s.close(); }
+}
+
 // A chat page whose bleib controls (in a closed shadow root) are found in the accessibility tree and clicked for real.
 async function chatPage(context, url = 'https://chatgpt.com/') {
   const page = await context.newPage();
@@ -335,5 +354,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'tell') { await checkPopupTell(build); console.log('loop 5 P2-3: Tell bleib in the popup holds a likely secret for Save Anyway'); }
   if (!only || only === 'queue') { await checkApprovalQueue(build); console.log('loop 5 P2-4: a second approval waits its turn'); }
   if (!only || only === 'decline') { await checkDeclinePrivate(build); console.log('loop 5 journey P2-5: Not Now declines only the Private detail'); }
+  if (!only || only === 'german') { await checkGermanTaskFacts(build); console.log('loop 5 journey P2-7: German task facts ask and update'); }
   if (!only || only === 'dual') { await checkDualApproval(build); console.log('loop 5 P1-3: a passkey-and-passphrase vault approves with either one'); }
 }
