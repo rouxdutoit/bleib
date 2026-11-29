@@ -228,9 +228,7 @@ export function unreadLines(view: OwnerView, lines: string[], factCount: number,
   const added = () => rows.flatMap(row => row.check.checked ? [importFact(row.text.value)!] : []);
   // The lines still not added, as they read now, for the reveal.
   const left = () => rows.flatMap(row => row.check.checked ? [] : [row.text.value.trim()]).filter(Boolean);
-  // Undo Import in the reveal takes fixed lines back out too.
-  const clear = () => { for (const row of rows) row.check.checked = false; };
-  if (!lines.length) return { count: 0, added, left, clear, notice: undefined, section: undefined };
+  if (!lines.length) return { count: 0, added, left, notice: undefined, section: undefined };
   const one = lines.length === 1;
   const group = listRows();
   group.classList.add('text-rows', 'import-unread-rows');
@@ -249,7 +247,7 @@ export function unreadLines(view: OwnerView, lines: string[], factCount: number,
   notice.append(element('p', t(one ? 'bleib couldn’t read 1 line.' : `bleib couldn’t read ${lines.length} lines.`,
     one ? 'bleib konnte 1 Zeile nicht lesen.' : `bleib konnte ${lines.length} Zeilen nicht lesen.`), 'secondary'), toggle);
   for (const line of lines) group.append(unreadRow(view, line, rows, () => factCount + added().length < importItemsLimit, changed));
-  return { count: lines.length, added, left, clear, notice, section };
+  return { count: lines.length, added, left, notice, section };
 }
 
 function unreadRow(view: OwnerView, line: string, rows: { check: HTMLInputElement; text: HTMLTextAreaElement }[], room: () => boolean, changed: () => void) {

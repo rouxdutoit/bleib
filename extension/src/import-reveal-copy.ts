@@ -35,6 +35,16 @@ export const revealLine = (language: Language, name: string, complete = true) =>
   ? words(language, `Now you see what ${name} owns of yours. Now you own it all.`, `Jetzt siehst du, was ${name} von dir hat. Jetzt gehört alles dir.`)
   : words(language, `Now you see what ${name} owns of yours. Now you own what you kept.`, `Jetzt siehst du, was ${name} von dir hat. Jetzt gehört dir, was du behalten hast.`);
 
+// The quiet line under the founder's line when bleib itself left lines out for safety (loop 5 journey P2-1): the line
+// keeps "all", and this says what bleib held back, with Show beside it.
+export function heldBackLine(language: Language, secrets: number, instructions: number) {
+  const parts = [
+    secrets ? counted(language, secrets, words(language, 'secret', 'Geheimnis'), words(language, 'secrets', 'Geheimnisse')) : '',
+    instructions ? counted(language, instructions, words(language, 'instruction', 'Anweisung'), words(language, 'instructions', 'Anweisungen')) : '',
+  ].filter(Boolean);
+  return parts.length ? `${parts.join(', ')} ${words(language, 'left out', 'weggelassen')}` : '';
+}
+
 // The closing line as the reveal sets it, one sentence per line; the words are revealLine's, unchanged.
 export const revealSentences = (line: string) => line.split(/(?<=\.) /u);
 

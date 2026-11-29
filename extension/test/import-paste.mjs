@@ -112,12 +112,13 @@ async function rows(sheet) {
   return sheet.locator('.import-reveal-row .checkbox span').allInnerTexts();
 }
 
-// Each answer is saved the moment its reveal shows (journey loop 4 P1-1); Undo Import takes it back out, so the next
-// shape starts from the same bleib.
-async function undoShape(page, sheet, locale, provider) {
-  await sheet.getByRole('button', { name: revealWords(locale, provider).undo, exact: true }).click();
-  await page.waitForFunction(() => [...document.querySelectorAll('dialog.import-reveal input[type=checkbox]')].every(box => !box.checked));
-  await page.waitForFunction(() => !document.querySelector('dialog.import-reveal .sheet-description-row > button:not([hidden])'));
+// The reveal saves nothing until the person chooses (loop 5 security P1-1), so the next shape starts from the same bleib.
+async function nothingSaved(page, sheet) {
+  await page.waitForTimeout(600);
+  const shown = await sheet.locator('.import-reveal-row .checkbox span').allInnerTexts();
+  const saved = await page.evaluate(async () => (await window.bleibFixtureOwner({ action: 'owner', command: { action: 'memory-index' } }))
+    .value.items.map(item => item.title));
+  for (const line of shown) assert.ok(!saved.includes(line), `the reveal saved "${line}" before the person chose`);
 }
 
 // Every shape is driven through the real sheet. Reloading the owner page keeps the tour at its review step, so each
@@ -136,7 +137,7 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site,
     assert.equal(await sheet.getByRole('button', { name: t('Show Unread Line', 'Ungelesene Zeile anzeigen') }).count(), 0, `${locale} ${name}: nothing left unread`);
     assert.equal(await figure.textContent(), String(facts.length));
     assert.equal(await sheet.locator('.sheet-note').textContent(), words.line);
-    await undoShape(page, sheet, locale, provider);
+    await nothingSaved(page, sheet);
   }
 
   // A copied password or key is never read by itself and never ticked: the row waits, saying why (promise audit 3 N24),
@@ -152,7 +153,7 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site,
   await sheet.getByText(t('Looks like a password or key, so bleib leaves it out unless you tick it.',
     'Sieht aus wie ein Passwort oder Schlüssel. bleib lässt es weg, außer du hakst es an.'), { exact: true }).waitFor();
   assert.equal(await figure.textContent(), '1', 'the line bleib left out is not counted');
-  await undoShape(page, sheet, locale, provider);
+  await nothingSaved(page, sheet);
 
   // 2 of 5: Show Unread Lines lists the three unticked, and a fixed line ticks itself and counts.
   const [text, facts, unread] = set.partly;
@@ -184,7 +185,7 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site,
   await page.waitForFunction(() => document.querySelector('dialog.import-reveal .reveal-figure')?.textContent === '3');
   await capture(page, locale, 'ap-paste-lines-' + site);
   await page.waitForTimeout(700);
-  await undoShape(page, sheet, locale, provider);
+  await nothingSaved(page, sheet);
   const left = (await page.evaluate(() => window.bleibFixtureOwner({ action: 'owner', command: { action: 'memory-index' } }))).value.items;
   assert.equal(left.length, 0, 'Undo Import took every shape back out: ' + left.map(item => item.title).join(' | '));
 

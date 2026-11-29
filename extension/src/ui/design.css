@@ -1990,6 +1990,9 @@ textarea.paste-field:not(:placeholder-shown) + .paste-keys { visibility: hidden;
 .owner dialog.import-reveal .sheet-header > .sheet-description-row { justify-content: center; justify-self: center; max-inline-size: 100%; }
 .owner dialog.import-reveal .sheet-description-row > p { flex: 0 1 auto; }
 .owner dialog.import-reveal .sheet-header > .sheet-note-row { justify-content: center; row-gap: var(--space-1); margin-block-start: var(--reveal-statement-gap); }
+/* The quiet line under the statement when bleib left lines out for safety: secondary text with Show, as a footnote. */
+.owner .sheet-note-row :is(.reveal-held-back, .reveal-note-accessories) { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--action-gap); }
+.owner .reveal-held-back[hidden] { display: none; }
 /* In a short window the moment tightens (a smaller figure, closer steps), so the list still shows a run of rows. */
 @media (max-height: 40rem) {
   :root {

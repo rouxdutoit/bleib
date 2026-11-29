@@ -164,7 +164,7 @@ async function reviewImport(context, owner, lang, t, capture) {
     const health = [t('I have asthma.', 'Ich habe Asthma.'), t('I am allergic to penicillin.', 'Ich bin allergisch gegen Penicillin.')];
     await sheet.getByRole('textbox', { name: t('ChatGPT’s answer', 'Antwort von ChatGPT'), exact: true }).fill(chatgptAnswer(lang));
     await byName(sheet, t('Review Memories and Preferences', 'Erinnerungen und Vorlieben prüfen')).click();
-    // The reveal is the review (journey loop 4 P1-1): it opens on the answer, already saved with bleib's ticks.
+    // The reveal is the review (journey loop 4 P1-1): it opens on the answer with bleib's ticks and saves on the person's choice.
     await sheet.getByRole('heading', { name: t('This is what ChatGPT kept about you.', 'Das hat ChatGPT über dich gespeichert.'), exact: true }).waitFor();
     const rows = sheet.locator('.import-review-row');
     await rows.nth(total - 1).waitFor();
@@ -178,14 +178,14 @@ async function reviewImport(context, owner, lang, t, capture) {
     assert.equal(await sheet.locator('.reveal-figure').textContent(), String(total));
     // The list runs on past the footer: the soft scroll edge shows there is more.
     await until(async () => await sheet.locator('.sheet-body[data-more-below]').count() === 1, 'the reveal’s list scrolls on under the footer');
-    // Behind the reveal, the library already holds everything imported, and nothing else.
-    await until(async () => await owner.locator('.memory-row').count() === total, 'the library behind the reveal shows the import');
     await capture(owner, 1, 'bleib');
-    // Undo Import takes the import back out, so the next shots start from the same empty bleib; then the sheet closes.
-    await byName(sheet, t('Undo Import', 'Import widerrufen')).click();
-    await until(async () => await owner.locator('.memory-row').count() === 0, 'Undo Import left memories in the library');
+    // The reveal saves nothing until the person chooses (loop 5 security P1-1); with every row unticked, Not Now (Escape)
+    // keeps the same empty bleib for the next shots.
+    assert.equal(await owner.locator('.memory-row').count(), 0, 'the reveal saved before the person chose');
+    for (const box of await rows.locator('input:checked').all()) await box.uncheck();
     await owner.keyboard.press('Escape');
     await until(async () => await owner.locator('dialog[open]').count() === 0 || (await owner.keyboard.press('Escape'), false), 'the import sheet stays open');
+    assert.equal(await owner.locator('.memory-row').count(), 0, 'Not Now saved unticked rows');
   } finally {
     await chat.close();
   }

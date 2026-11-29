@@ -1,7 +1,7 @@
 import type { ImportGroup } from '../../wallet/src/provider-reply';
 import type { MemoryCategory } from '../../wallet/src/memory-assistance';
 import { kindPill, type OwnerView } from './owner-controls';
-import { alreadyPill, leftPill, importGroupLabel, importGroupOrder, revealCount, revealLine, revealSentences, revealTitle, unreadHeading, unreadToggle } from './import-reveal-copy';
+import { alreadyPill, heldBackLine, leftPill, importGroupLabel, importGroupOrder, revealCount, revealLine, revealSentences, revealTitle, unreadHeading, unreadToggle } from './import-reveal-copy';
 import { announcer } from './ui/announcer';
 import { focusQuietly } from './ui/focus';
 import { restageSheet } from './ui/dialog';
@@ -28,6 +28,8 @@ type Reveal = {
   // isn't in bleib (an unread line, a row left unticked), so the closing line never says "all" (promise audit 3 N21).
   unread?: string[];
   complete?: boolean | (() => boolean);
+  // Lines bleib itself left out for safety (a secret, an instruction to an AI), still unticked, and the first one's tick.
+  held?: () => { secrets: number; instructions: number; first?: HTMLElement };
   // An editable list of the unread lines (the review's own), shown in place of the read-only one.
   unreadSection?: HTMLElement;
   // Lines the person fixed in that list, counted with the rest.
@@ -85,13 +87,32 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
     toggle.setAttribute('aria-expanded', 'false');
     toggle.setAttribute('aria-controls', unreadSection.id);
   }
+  // "1 secret left out · Show": quiet, under the founder's line, gone once nothing bleib held back is still left out.
+  const heldText = element('span', '', 'secondary');
+  const showHeld = quietButton(t(view, 'Show', 'Anzeigen'), () => {
+    const first = reveal.held?.().first;
+    first?.scrollIntoView({ block: 'center' });
+    first?.focus();
+  });
+  const held = reveal.held ? element('span', '', 'reveal-held-back') : undefined;
+  held?.append(heldText, showHeld);
+  const paintHeld = () => {
+    if (!held || !reveal.held) return;
+    const { secrets, instructions } = reveal.held();
+    heldText.textContent = heldBackLine(view.language, secrets, instructions);
+    held.hidden = !heldText.textContent;
+  };
+  paintHeld();
+  const accessories = [toggle, held].filter((node): node is HTMLElement => Boolean(node));
+  const noteAccessory = accessories.length > 1 ? element('span', '', 'reveal-note-accessories') : accessories[0];
+  if (accessories.length > 1) noteAccessory!.append(...accessories);
   const lead = reveal.site ? providerIcon(reveal.site) : undefined;
   lead?.classList.add('reveal-glyph');
   // The one hero: how much the AI kept, as a figure, with the count spelled out under it. The figure repeats the count,
   // so assistive tech reads the words only.
   const figure = element('p', new Intl.NumberFormat(view.language).format(counted().length), 'reveal-figure');
   figure.setAttribute('aria-hidden', 'true');
-  restore = restageSheet(shell, { title, description: count, accessory: undo, note: revealSentences(line), noteAccessory: toggle, lead, figure,
+  restore = restageSheet(shell, { title, description: count, accessory: undo, note: revealSentences(line), noteAccessory, lead, figure,
     body: [output, ...revealGroups(view, reveal.items), ...(unreadSection ? [unreadSection] : []), ...reveal.after ?? [], spoken.node],
     footer: reveal.footer });
   shell.classList.add('import-reveal');
@@ -99,10 +120,11 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   markCounted();
   // Focus goes to the primary, so the sheet's own title is spoken from the polite status instead. bleib moved it, so it
   // shows no ring until the keyboard is used (founder item 6), even when the reveal follows an Escape on the last one.
-  spoken.say(`${title} ${count} ${line}`);
+  spoken.say([title, count, line, heldText.textContent].filter(Boolean).join(' '));
   focusQuietly(reveal.footer[1]);
   reveal.bind?.({ undo, refresh() {
     markCounted();
+    paintHeld();
     figure.textContent = new Intl.NumberFormat(view.language).format(counted().length);
     const description = shell.querySelector('.sheet-description-row > p');
     if (description) description.textContent = countText();

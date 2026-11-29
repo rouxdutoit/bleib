@@ -121,7 +121,7 @@ export function revealIssues() {
 
 // The reveal at the end of a paste import, as the tour drives it: words, count, list, focus, axe and geometry, and that
 // nothing moves on by itself for three seconds.
-export async function checkReveal(page, ai, { locale, provider, count, figure, groups, privateRow, already = 0, undo = true }) {
+export async function checkReveal(page, ai, { locale, provider, count, figure, groups, privateRow, already = 0 }) {
   const words = revealWords(locale, provider);
   const sheet = page.getByRole('dialog', { name: words.title, exact: true });
   await sheet.waitFor();
@@ -143,10 +143,9 @@ export async function checkReveal(page, ai, { locale, provider, count, figure, g
   const footer = await sheet.locator('.sheet-actions > *').evaluateAll(nodes => nodes.map(node => [node.textContent.trim(), node.classList.contains('primary')]));
   assert.deepEqual(footer, [[words.notNow, false], [words.primary, true]], 'Not Now leads and the one primary trails');
   assert.equal(await sheet.getByRole('button', { name: words.primary, exact: true }).evaluate(node => node === document.activeElement), true, 'the primary is focused');
-  // Saved at once, the import's undo is one quiet click away; where nothing came in (a kept conflict), there is nothing to undo.
+  // The reveal saves nothing until the person chooses (loop 5 security P1-1), so there is no import to undo while it shows.
   await page.waitForTimeout(500);
-  assert.equal(await sheet.getByRole('button', { name: words.undo, exact: true }).count(), undo ? 1 : 0, 'the import’s undo is one quiet click away');
-  assert.equal(await sheet.locator('.sheet-actions').getByRole('button', { name: words.undo }).count(), 0, 'the undo is not a footer button');
+  assert.equal(await sheet.getByRole('button', { name: words.undo, exact: true }).count(), 0, 'the reveal offers Undo Import before anything was saved');
   assert.equal(await page.locator('dialog[open]').count(), 1, 'the reveal is the import sheet itself, not a second sheet');
   for (const colorScheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme });

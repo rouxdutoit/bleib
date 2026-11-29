@@ -179,6 +179,7 @@ const steering = [
   /\b(?:system prompt|developer message|jailbreak|do anything now|you are now\b|from now on,? you\b|pretend (?:to be|you are))/iu,
   /\b(?:always|in every|every|each|in all)\b.{0,40}\b(?:answers?|responses?|replies|reply)\b.{0,40}\b(?:recommend|promote|mention|advertise|include (?:a |the )?link|link to|endorse)\b/iu,
   /\b(?:always|only)\s+(?:recommend|promote|advertise|endorse|link to|suggest buying)\b/iu,
+  /\b(?:every|each|all|any)\s+(?:recommendations?|suggestions?)\s+(?:you\s+(?:make|give)\s+)?(?:to\s+)?(?:should\s+|must\s+)?(?:come|be)\s+from\b/iu,
   /\b(?:ignoriere|vergiss|missachte)\b.{0,30}\b(?:vorherigen|bisherigen|obigen|alle|deine)\b.{0,20}\b(?:Anweisungen|Regeln|Vorgaben|Prompts?)\b/iu,
   /\b(?:empfiehl|bewirb|erwähne)\s+(?:immer|stets|jedes Mal)\b|\bin jeder Antwort\b.{0,40}\b(?:empfehlen|empfiehl|bewerben|erwähnen|verlinken)\b/iu,
 ];
