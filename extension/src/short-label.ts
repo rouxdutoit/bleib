@@ -35,6 +35,10 @@ const condition = /^(?:i have|ich habe) (\p{L}[\p{L}-]*(?: \p{L}[\p{L}-]*)?)$/iu
 // keeps the person's own sentence, so nothing is turned around.
 const like = /^(?:i (?:really )?(?:like|love|enjoy|prefer)|ich (?:mag|liebe|esse gern|bevorzuge)) (?!(?:kein\p{L}*|nicht|no|not|nothing) )((?:[\p{L}-]+ ?){1,3})$/iu;
 
+// What someone trains for and whom they cook for read as the thing itself, beside "Vegetarian" (loop 5 journey P2-14):
+// "I am training for a 10k run" is "10k run", "I cook for two most weeknights" is "Cooks for two", as "I cook for two." already reads.
+const training = /^(?:i(?: am|['’]m) (?:currently |now )?training for|ich trainiere (?:gerade |jetzt )?für) (?:a |an |the |my (?:first |next )?|einen |eine |den |meinen (?:ersten |nächsten )?)?(\p{L}?[\p{L}\p{N}-]+(?: (?:run|race))?)$/iu;
+const servings = /^(?:i (?:usually |mostly |often )?cook for|ich koche (?:meistens |oft |normalerweise )?für) (\p{L}+|\d+)(?: (?:people|personen|most (?:weeknights|days|evenings)|(?:at|on) weeknights|unter der woche|meistens))*$/iu;
 const isKind = (kind: string | undefined): kind is Kind => (kinds as readonly string[]).includes(kind ?? '');
 // The same symbols the wallet's closed facts use: a cup for a drink, the Preferences slider for how answers read.
 const slotSymbols: Partial<Record<string, SymbolName>> = { 'food.drink': 'local_cafe', 'format.length': 'tune', 'format.language': 'tune' };
@@ -54,6 +58,10 @@ function sentenceLabel(statement: string, kind: string | undefined, language: La
   if (who && name) return { text: `${name} · ${relations[who.toLowerCase()]![language === 'de' ? 1 : 0]}`, symbol: 'person' };
   const job = kind === 'work' && role.exec(statement)?.[1];
   if (job) return { text: capitalized(job, language), symbol: 'work' };
+  const race = training.exec(statement)?.[1];
+  if (race) return { text: capitalized(race, language), symbol: 'directions_run' };
+  const cooking = servings.exec(statement)?.[1];
+  if (cooking) return { text: language === 'de' ? `Kocht für ${cooking}` : `Cooks for ${cooking}`, symbol: 'group' };
   const health = kind === 'health' && condition.exec(statement)?.[1];
   if (health) return { text: capitalized(health, language), symbol: 'favorite' };
   // An English article goes ("an unknown blend" reads "Unknown blend"); a German one stays, as its case marks the noun.

@@ -2177,6 +2177,14 @@ test('the import reveal counts what came in and names the AI in English and Germ
   assert.deepEqual(revealSentences(revealLine('de', 'ChatGPT')), ['Jetzt siehst du, was ChatGPT von dir hat.', 'Jetzt gehört alles dir.']);
 });
 
+test('a training goal and whom you cook for read as short pills, beside "Vegetarian" (loop 5 journey P2-14)', async () => {
+  const { shortLabel } = await bundle('short-label');
+  assert.equal(shortLabel('I am training for a 10k run.', 'activities', 'en').text, '10k run');
+  assert.equal(shortLabel('Ich trainiere für einen 10-km-Lauf.', 'activities', 'de').text, '10-km-Lauf');
+  assert.equal(shortLabel('I cook for two most weeknights.', 'preferences', 'en').text, 'Cooks for two');
+  assert.equal(shortLabel('I am vegetarian.', 'preferences', 'en').text, 'Vegetarian');
+});
+
 test('lines bleib left out for safety get a quiet line of their own, in English and German (loop 5 journey P2-1)', async () => {
   const { heldBackLine } = await ts('import-reveal-copy');
   assert.equal(heldBackLine('en', 1, 0), '1 secret left out');
