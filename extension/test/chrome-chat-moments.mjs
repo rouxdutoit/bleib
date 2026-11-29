@@ -328,12 +328,14 @@ export async function chatMoments({ color, locale, output, found }) {
       if (site === 'chatgpt') {
         if (await inShadow('function (root) { return root.bleibMoved ?? "no click"; }') !== false)
           (found[`${color} ${locale} ${site} added`] ??= []).push('Add moved under the pointer while the tip was open');
-        // The first Added tell reads its tip inside its own time: 8 s in all from when it appeared, not 6 s plus a
-        // 12 s hold (loop-1 P2-2). Its receipt is opened on the next add.
-        await expectTip('added', 'first-added');
+        // The Added card carries View Receipt and the pill's × itself, so no tip repeats it and it stays a tell's
+        // ordinary 6 s (design loop 4 P2-8). Its receipt is opened on the next add.
+        await delay(600);
+        const tipOnAdded = await inShadow('function (root) { return root.querySelector(".chat-tells .guidance-tip")?.dataset.tip ?? null; }');
+        if (tipOnAdded) (found[`${color} ${locale} ${site} added`] ??= []).push(`the Added tell carries the ${tipOnAdded} tip`);
         await waitShadow('.chat-tells > .bleib-card', true);
         const stayed = performance.now() - addedAt;
-        if (stayed < 7500 || stayed > 8800) (found[`${color} ${locale} ${site} added`] ??= []).push(`the first Added tell stayed ${Math.round(stayed)} ms, not 8 s`);
+        if (stayed < 5500 || stayed > 6800) (found[`${color} ${locale} ${site} added`] ??= []).push(`the first Added tell stayed ${Math.round(stayed)} ms, not 6 s`);
       } else await receipt();
 
       if (site === 'chatgpt') {
@@ -424,7 +426,12 @@ export async function chatMoments({ color, locale, output, found }) {
       await delay(250);
       const after = await chat.evaluate(composerState);
       await capture('save-ask', before === after ? [] : [`the composer moved: ${before} → ${after}`]);
-      if (site === 'chatgpt') await expectTip('save-ask', 'first-save-ask');
+      if (site === 'chatgpt') {
+        // The Saved tip was this chat session's one teaching tip, so Save to bleib? shows none (design loop 4 P2-8).
+        await delay(600);
+        const extra = await inShadow('function (root) { return [...root.querySelectorAll(".guidance-tip")].map(node => node.dataset.tip).join(",") || null; }');
+        if (extra) (found[`${color} ${locale} ${site} save-ask`] ??= []).push(`a second tip showed in one chat session: ${extra}`);
+      }
       await chat.keyboard.press('Escape');
       await waitShadow('.save-offer', true);
       if (site === 'chatgpt') {
@@ -503,6 +510,38 @@ export async function chatMoments({ color, locale, output, found }) {
           if (!item || !item.privateEntry || item.kind !== 'health') problems.push(`the medicine is stored as ${JSON.stringify(item && { kind: item.kind, private: item.privateEntry })}`);
         } catch { problems.push(`${medication} got no Save to bleib?`); }
         if (!problems.length) delete found[`${color} ${locale} ${site} save-medication`];
+        // Facts said on the way to a task (journey loop 4 P1-5): the everyday one saves by itself once sent, and a move
+        // offers to update the home in the same card. Both are taken back, so the later asks see the same bleib.
+        {
+          const problems = found[`${color} ${locale} ${site} save-inside-task`] ??= [];
+          const de = locale === 'de-DE';
+          const fact = de ? 'Ich trinke abends gern Kräutertee.' : 'I like herbal tea in the evening.';
+          await clear();
+          await typeIn(fact + (de ? ' Schlag mir einen Snack für heute Abend vor.' : ' Suggest a snack for tonight.'));
+          await chat.locator('#provider-send').click();
+          const tea = await stored(fact);
+          if (!tea || tea.privateEntry || tea.kind !== 'preferences') problems.push(`${fact} inside a task is stored as ${JSON.stringify(tea && { kind: tea.kind, private: tea.privateEntry })}`);
+          if (tea) await command({ action: 'delete', id: tea.id, version: tea.version ?? 1 });
+          const home = de ? 'Ich wohne in Berlin.' : 'I live in Berlin.';
+          const moved = de ? 'Ich bin gerade nach Hamburg gezogen' : 'I just moved to Hamburg';
+          await command({ action: 'new-memory', body: home, sensitive: false });
+          await clear();
+          await typeIn(moved + (de ? ', kannst du mir ein paar Cafés empfehlen?' : ', can you suggest some cafés?'));
+          await chat.locator('#provider-send').click();
+          try {
+            await waitShadow('.save-offer');
+            const text = await inShadow("function (root) { return root.querySelector('.save-offer')?.innerText ?? null; }");
+            const title = de ? '„Ich wohne in Berlin.“ auf Hamburg aktualisieren' : 'Update “I live in Berlin.” → Hamburg';
+            if (!text?.includes(title)) problems.push(`the move offers ${JSON.stringify(text)}`);
+            await clickShadow('.save-offer .save-footer .primary');
+            const item = await stored(moved);
+            const titles = (await command({ action: 'memory-index' })).items.map(memory => memory.title);
+            if (!item || item.privateEntry) problems.push(`the new home is stored as ${JSON.stringify(item && { private: item.privateEntry })}`);
+            if (titles.includes(home)) problems.push('the old home stayed after Update');
+            if (item) await command({ action: 'delete', id: item.id, version: item.version ?? 1 });
+          } catch (error) { problems.push(`${moved} got no update offer: ${error.message}`); }
+          if (!problems.length) delete found[`${color} ${locale} ${site} save-inside-task`];
+        }
         await clear();
       }
 
@@ -719,7 +758,12 @@ export async function chatMoments({ color, locale, output, found }) {
         await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
       }
 
-      // A repeated instruction offers a working rule: the first phrase in ChatGPT, the second in Claude.
+      // A repeated instruction offers a working rule: the first phrase in ChatGPT, the second in Claude. Claude's offer
+      // teaches in a chat session of its own, since a session shows one teaching tip (design loop 4 P2-8).
+      if (site === 'claude' && color !== 'light') {
+        await chat.goto(sites[site]);
+        await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+      }
       if (site !== 'gemini') {
         await clear();
         await editor.pressSequentially(say.rules[site === 'chatgpt' ? 0 : 1]);

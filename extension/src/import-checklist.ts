@@ -62,10 +62,22 @@ export function undone(checklist: Checklist, site: Site): Checklist {
 }
 
 // Each finished AI offers to switch its own Memory off until bleib sees it off; the person flips the switch there.
+// The guide's Done, where bleib couldn't see the switch, is believed: that AI counts as off too (journey loop 4 P2-7).
 export function memoryOffers(checklist: Checklist, choices: MemoryChoices, sites: readonly Site[]) {
-  return sites.filter(site => checklist.done[site] !== undefined && choices[site] !== 'off');
+  return sites.filter(site => checklist.done[site] !== undefined && choices[site] !== 'off' && choices[site] !== 'done');
 }
 
 export function progress(checklist: Checklist, sites: readonly Site[]) {
   return { done: sites.filter(site => checklist.done[site] !== undefined).length, total: sites.length };
+}
+
+// The import tour marks each AI it brought in under this key with the AI's name (owner-import-tour.ts), and the mark
+// outlives the checklist, which Done clears.
+const importedKey = 'importedProvidersV1';
+
+// Every AI is in: the checklist finished each one, or the tour marked it. The popup then drops Bring Your Memories,
+// which stays in Review → Import (journey loop 4 P2-10).
+export function everyAIImported(store: Pick<Storage, 'getItem'>, sites: readonly Site[]) {
+  const checklist = readChecklist({ getItem: key => store.getItem(key), setItem: () => {}, removeItem: () => {} }, sites);
+  return sites.every(site => checklist?.done[site] !== undefined || store.getItem(`${importedKey}:${site}`) !== null);
 }

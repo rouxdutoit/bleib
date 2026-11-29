@@ -281,7 +281,7 @@ async function sheetFooter(sheet, color, name) {
     (found[`${color} ${name}`] ??= []).push('the footer reads ' + JSON.stringify(footer));
 }
 
-// Edit opens a sheet over the window (macOS 27); Delete in it asks with NSAlert, which opens on Cancel.
+// Edit opens a sheet over the window (macOS 27). Delete in it deletes at once with Undo, so no alert opens (loop 4 P2-12).
 async function sheets(page, color) {
   await page.locator('.memory-choice').filter({ hasText: 'I prefer aisle seats.' }).click();
   await page.locator('.memory-detail-toolbar').getByRole('button', { name: 'Edit', exact: true }).click();
@@ -289,16 +289,6 @@ async function sheets(page, color) {
   await editor.locator('textarea').waitFor();
   await measure(page, 'memory-edit-sheet', color);
   await sheetFooter(editor, color, 'memory-edit-sheet');
-  await editor.getByRole('button', { name: 'Delete', exact: true }).click();
-  const remove = page.getByRole('alertdialog', { name: 'Delete this memory?', exact: true });
-  await remove.waitFor();
-  await measure(page, 'memory-delete-alert', color);
-  if (!await remove.getByRole('button', { name: 'Cancel', exact: true }).evaluate(node => node === document.activeElement))
-    (found[`${color} memory-delete-alert`] ??= []).push('the alert does not open on Cancel');
-  await remove.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await remove.waitFor({ state: 'detached' });
-  if (!await editor.getByRole('button', { name: 'Delete', exact: true }).evaluate(node => node === document.activeElement))
-    (found[`${color} memory-delete-alert`] ??= []).push('Cancel does not return focus to Delete');
   await page.setViewportSize({ width: 360, height: 800 });
   await measure(page, 'memory-edit-sheet-360', color);
   const width = await editor.evaluate(node => node.getBoundingClientRect().width);
@@ -310,7 +300,7 @@ async function sheets(page, color) {
 
 // The Activity receipt of a real three-detail add with a long purpose (loop 2 P1-3, P2-12): each label stays on one
 // line, a value trails or wraps onto its own line leading-aligned, Why names the task, the list row says what went,
-// Not shared lines up with what was sent, and Exact text and Receipt code open with the Mac disclosure chevron.
+// Not shared lines up with what was sent, and Exact text and More details open with the Mac disclosure chevron.
 async function activityReceipt(page, chat, cdp, say, color, base) {
   const key = `${color} ${say.locale} activity-receipt`;
   const inShadow = async (declaration, args = []) => {
@@ -716,10 +706,11 @@ async function run(color) {
       await page.locator('.memory-choice').filter({ hasText: title }).click();
       await page.locator('.memory-detail-title').filter({ hasText: title }).waitFor();
       await measure(page, name, color);
-      // A read view has no Delete (decision 3) and no switch that cannot move (blueprint 02); a memory is read-only until
-      // Edit (Passwords), so its Details are plain text: no pill, switch or pop-up. A working rule keeps its Enabled switch.
+      // A read view has no Delete (decision 3) and no switch that cannot move (blueprint 02). Its Details hold only the
+      // category pop-up and the Private switch, so marking a memory Private is two clicks (journey loop 4 P2-12); no pill
+      // or other control. A working rule keeps its Enabled switch.
       const stray = await page.locator('.memory-detail-content').evaluate((root, memory) =>
-        [...root.querySelectorAll('.destructive, input:disabled' + (memory ? ', section.grouped-list:first-of-type :is(button, input, .pill)' : ''))]
+        [...root.querySelectorAll('.destructive, input:disabled' + (memory ? ', section.grouped-list:first-of-type :is(button:not(.form-popup), input:not([role=switch]), .pill)' : ''))]
           .map(node => node.outerHTML.slice(0, 80)), name === 'library-private');
       if (stray.length) (found[`${color} ${name}`] ??= []).push(...stray.map(html => 'read view shows ' + html));
     }
@@ -791,7 +782,7 @@ async function run(color) {
     if (ring !== 'none') (found[`${color} tell-bleib`] ??= []).push('the composer shows a ring on open');
     await tell.locator('textarea').fill('I love anchovies');
     await tell.locator('textarea').press('Enter');
-    await tell.getByRole('button', { name: 'Save', exact: true }).click();
+    // Telling bleib is saving: no Save to bleib? card in between (journey loop 4 P1-6).
     const saved = tell.locator('.chat-saved .pill');
     await saved.waitFor();
     const pill = await saved.evaluate(node => ({ text: node.textContent.trim(), symbol: node.querySelector('.symbol')?.dataset.symbol }));

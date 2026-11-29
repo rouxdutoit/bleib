@@ -67,18 +67,31 @@ async function applyConsent(choice?: boolean) {
   return allowed;
 }
 
-export async function grantSite(site: Site) {
-  if (!await chrome.permissions.contains({ origins: [sitePattern(site)] })) return false;
-  await chrome.storage.local.remove(`muted:${site}`);
-  await syncProviderScripts(true);
-  // Registration covers future navigations. Existing tabs need one isolated-world injection.
+// Registration covers future navigations. Existing tabs need one isolated-world injection; a second one of the same
+// version does nothing (content-instance.ts). A discarded tab loads the registered script when it comes back.
+async function injectOpenTabs(site: Site) {
   for (const tab of await chrome.tabs.query({ url: sitePattern(site) })) {
-    if (tab.id !== undefined && !tab.incognito && tab.url && destination(tab.url)?.site === site) {
+    if (tab.id !== undefined && !tab.incognito && !tab.discarded && tab.url && destination(tab.url)?.site === site) {
       try { await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] }); }
       catch { /* Restricted or navigated tabs get the registered script on their next load. */ }
     }
   }
+}
+
+export async function grantSite(site: Site) {
+  if (!await chrome.permissions.contains({ origins: [sitePattern(site)] })) return false;
+  await chrome.storage.local.remove(`muted:${site}`);
+  await syncProviderScripts(true);
+  await injectOpenTabs(site);
   return true;
+}
+
+// Journey loop 4 P2-16: an update leaves open AI tabs with the old version's script, cut off from bleib, so the new
+// version goes into every open tab of an AI the person allowed (or paused, which the tab then shows). A tab that
+// can't take it shows "bleib was updated" with Reload from the old script.
+export async function injectAfterUpdate() {
+  if (await providerTextAccess() !== 'allowed') return;
+  for (const site of sites) if (await providerTextAccess(site) !== 'consent_required') await injectOpenTabs(site);
 }
 
 export async function providerPermissionsChanged() {

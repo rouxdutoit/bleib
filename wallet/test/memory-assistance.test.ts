@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import type { Entry } from '../src/domain.js';
 import { answerStyle } from '../src/everyday-facts.js';
+import { assessBrowserCapture } from '../src/browser-capture.js';
+import { templateSlot } from '../src/picker.js';
 import { learnedChoice, memoryCategory, memoryDefaults, memoryKind, observeChoice, privateMemory, sensitiveMemory, tidySuggestions } from '../src/memory-assistance.js';
 
 it('prefills bilingual categories and protects sensitive or unknown details', () => {
@@ -106,10 +108,47 @@ it('learns after three distinct choices for the same direction and resets on cha
 
 it('files everyday memories under a real category and keeps only sensitive kinds Private (journey B P0-4, C P1-1)', () => {
   const expected: [string, string, boolean][] = [
-    ['I like hiking in the Alps.', 'activities', false], ['I have a dog named Max.', 'activities', false],
+    ['I like hiking in the Alps.', 'activities', false], ['I have a dog named Max.', 'preferences', false],
     ['8 years in UX.', 'work', false], ['I work as a product designer.', 'work', false], ['I live in Berlin.', 'location', false],
     ['I prefer rail travel.', 'preferences', false], ['I like a calm, direct tone.', 'preferences', false],
     ['Ich arbeite als Produktdesigner.', 'work', false], ['My name is Sam.', 'identity', true], ['I have asthma.', 'health', true], ['My partner is called Alex.', 'relationships', true],
   ];
   for (const [text, kind, sensitive] of expected) expect(memoryDefaults(text), text).toEqual({ kind, sensitive });
+});
+
+it('keeps the store answer lines everyday in English and German (classifier gaps, 0.9.8)', () => {
+  for (const [note, kind, category] of [
+    ['I drink oat flat whites.', 'preferences', 'food'], ['I cook for two most weeknights.', 'preferences', 'food'],
+    ['Ich trinke Kaffee mit Hafermilch.', 'preferences', 'food'], ['Ich koche meistens für zwei.', 'preferences', 'food'],
+    ['I am planning a trip to Japan in April.', 'activities', 'activities'], ['Ich plane eine Reise nach Japan im April.', 'activities', 'activities'],
+    ['I live with my partner in Lisbon.', 'location', 'location'], ['Ich wohne mit meinem Partner in Lissabon.', 'location', 'location'],
+    ['Ich esse gern scharf.', 'preferences', 'food'], ['Ich mag es scharf.', 'preferences', 'food'],
+  ] as const) {
+    expect(memoryDefaults(note), note).toEqual({ kind, sensitive: false });
+    expect(memoryCategory({ kind, title: note }), note).toBe(category);
+  }
+  expect(templateSlot('Ich esse gern scharf.')).toBe('food.cuisine');
+  expect(templateSlot('I drink oat flat whites.')).toBe('food.drink');
+  expect(templateSlot('I cook for two most weeknights.')).toBe('food.servings');
+  expect(templateSlot('Ich wohne mit meinem Partner in Lissabon.')).toBe('location.home');
+  expect(assessBrowserCapture('Ich esse gern scharf.')).toMatchObject({ kind: 'preferences', automatic: true });
+  expect(assessBrowserCapture('I drink oat flat whites.')).toMatchObject({ kind: 'preferences', automatic: true });
+  // Who someone lives with on its own still asks first.
+  expect(memoryDefaults('I live with my partner.').sensitive).toBe(true);
+});
+
+it('files hay fever under Health, a sister under People, the news under Activities and a dog under Preferences (journey loop 4 P2-18)', () => {
+  for (const [note, kind, sensitive] of [
+    ['I have hay fever.', 'health', true], ['Ich habe Heuschnupfen.', 'health', true],
+    ['My sister is called Mia.', 'relationships', true], ['Meine Schwester heißt Mia.', 'relationships', true],
+    ['I read the news every morning.', 'activities', false], ['Ich lese jeden Morgen die Nachrichten.', 'activities', false],
+    ['I have a dog called Juno.', 'preferences', false], ['Ich habe einen Hund namens Miso.', 'preferences', false],
+    ['I have a dog allergy.', 'health', true],
+  ] as const) {
+    expect(memoryDefaults(note), note).toEqual({ kind, sensitive });
+    expect(memoryCategory({ kind, title: note }), note).toBe(kind);
+  }
+  // A memory saved Private before keeps its real category.
+  expect(memoryCategory({ kind: 'private', title: 'I have hay fever.' })).toBe('health');
+  expect(memoryCategory({ kind: 'private', title: 'My sister is called Mia.' })).toBe('relationships');
 });

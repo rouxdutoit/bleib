@@ -14,7 +14,7 @@ import { aboutDetail, aboutFacts } from '../../wallet/src/about-line';
 import { sha256 } from '../../wallet/src/primitives';
 import type { ChatScope } from './chat-scope';
 import { fromExtension, reply, type Binding, type Reply } from './messages';
-import { grantSite, providerPermissionsChanged, providerTextAccess, sitePattern, syncProviderScripts } from './provider-consent';
+import { grantSite, injectAfterUpdate, providerPermissionsChanged, providerTextAccess, sitePattern, syncProviderScripts } from './provider-consent';
 import { passkeyOriginPermission } from './passkey-rp';
 import { syncSiteMarker } from './site-marker-registration';
 import { destination, providers, sites, type Site } from './providers';
@@ -33,6 +33,7 @@ import { BrowserVault, memoryStorage, renewProviderScope } from './vault-session
 import { lockAlarm, scheduleLock } from './lock-alarm';
 import { releaseClipboardWithoutWindow } from './clipboard-grant';
 import { placeRoute } from './bleib-places';
+import { sentFact } from './detect';
 
 const life = 10 * 60_000;
 const receiptLife = 3 * 60 * 60_000;
@@ -161,13 +162,30 @@ async function returnAfterUnlock() {
 
 // Review in Your bleib from a chat: once the person decides, bleib returns to that chat, which adds the detail by itself.
 const approvalReturnKey = 'approvalReturn';
-type ApprovalReturn = { tab: number; id: string };
+type ApprovalReturn = { tab: number; id: string; window?: number };
+// A Private detail is approved in place (journey loop 4 P1-4): Add opens a small window, centred on the chat, with the
+// exact text and the device's own verification (the passkey starts at once), and it closes back to the chat.
+const approveWindow = { width: 440, height: 460 };
+async function approveFromChat(target: Target, id: string) {
+  const saved = (await memoryStorage.get(approvalReturnKey))[approvalReturnKey] as ApprovalReturn | undefined;
+  const open = saved?.window !== undefined && await chrome.windows.get(saved.window).catch(() => undefined);
+  if (open && open.id !== undefined && saved?.id === id) {
+    await chrome.windows.update(open.id, { focused: true });
+    return reply('opened');
+  }
+  if (open && open.id !== undefined) await chrome.windows.remove(open.id).catch(() => {});
+  const created = await chrome.windows.create({ url: chrome.runtime.getURL(`owner.html#approve/${id}`), type: 'popup',
+    ...await centredOnChat(target.tab, approveWindow) });
+  await memoryStorage.set({ [approvalReturnKey]: { tab: target.tab, id, window: created?.id } satisfies ApprovalReturn });
+  return reply('opened');
+}
 
 async function returnAfterApproval(id: unknown, choice: unknown) {
   if (typeof id !== 'string') return;
   const saved = (await memoryStorage.get(approvalReturnKey))[approvalReturnKey] as ApprovalReturn | undefined;
   const returning = saved?.id === id ? saved.tab : undefined;
   if (returning !== undefined) await memoryStorage.remove(approvalReturnKey);
+  if (returning !== undefined && saved?.window !== undefined) await chrome.windows.remove(saved.window).catch(() => {});
   // Every chat waiting on this request hears the decision, wherever it was made (the chat it came from, Review, the popup).
   const waiting = new Set([...tickets.values()].filter(item => item.approval === id).map(item => JSON.parse(item.key)[0] as number));
   if (returning !== undefined) waiting.add(returning);
@@ -328,6 +346,8 @@ async function claimComposerRelease(message: Record<string, unknown>, sender: ch
     reply('released_but_changed');
 }
 
+const accountOff = (target: Target) => (site: Site) => vault.disconnected(site, target.recipient, target.container);
+
 // A sent message is answered for the address it was sent from: sending the first message moves a new chat to its own
 // address, and the save or receipt for that message still belongs to it (loop 1 P1-7, P1-8).
 const afterSend = new Set(['capture', 'undo-save', 'composer-sent']);
@@ -351,9 +371,10 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'capture': {
       if (message.ticket && !scopedTicket(message.ticket, target)) return reply('stale');
       if (!message.ticket && quietOnSite(await loadAskPreferences(), site)) return reply('quiet');
-      // Only a message that was sent is saved, never a draft still being typed (loop 1 P1-7).
+      // Only a message that was sent is saved, never a draft still being typed (loop 1 P1-7): the whole message, or one
+      // fact it told on the way to a task, word for word (journey loop 4 P1-5).
       if (!sent || typeof message.note !== 'string' || typeof message.draft !== 'string' || message.draft.length > 1024 ||
-          message.note !== message.draft.trim()) return reply('changed');
+          !sentFact(message.note, message.draft)) return reply('changed');
       const result = await walletRequest({ action: 'propose', note: message.note, capture: 'offer', ticket: message.ticket }, target);
       if (result.ticket) remember(result.ticket, target);
       if (result.id) remember(result.id, target);
@@ -411,8 +432,14 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'whats-new-dismiss': return whatsNewReply(message, chrome.runtime.getManifest().version);
     case 'page-state':
       await recordPage(target.tab, site, href, message.recognised === true);
-      return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready())))?.status };
-    case 'tab-status': return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready())))?.status };
+      return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status };
+    case 'tab-status': return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status };
+    // "bleib is off for ChatGPT · Turn On": reconnects only this tab's own account (journey loop 4 P0-1).
+    case 'reconnect-site': {
+      const result = await vault.reconnect(site, target.recipient, target.container);
+      if (result.state === 'locked') return reply('locked');
+      return { state: 'ready', value: (await statusFor(target.tab, href, true, accountOff(target)))?.status };
+    }
     case 'share-hint': {
       const shortcut = (await chrome.commands.getAll()).find(command => command.name === 'add-details')?.shortcut;
       return { state: 'ready', value: { shortcut, privacy: await privacyHint() } };
@@ -447,8 +474,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       if (typeof message.id !== 'string' || ![...tickets.values()].some(item => item.approval === message.id && item.key === targetKey(target))) {
         return reply('invalid');
       }
-      await memoryStorage.set({ [approvalReturnKey]: { tab: target.tab, id: message.id } satisfies ApprovalReturn });
-      return openWallet('approvals', message.id);
+      return approveFromChat(target, message.id);
     }
     case 'wallet': return openWallet();
     case 'open-place': return openPlace(message.place);
@@ -532,6 +558,9 @@ async function release(binding: Binding, key: string, ticket: unknown) {
   return reply('inserted');
 }
 
+// Rules told from the popup in this worker's life, so the popup's Undo deletes only a rule it saved itself.
+const popupToldRules = new Set<string>();
+
 async function popupMemory(message: Record<string, unknown>): Promise<Reply> {
   const wallet = await vault.ready();
   if (!wallet) return reply('locked');
@@ -539,6 +568,21 @@ async function popupMemory(message: Record<string, unknown>): Promise<Reply> {
   if (message.action === 'popup-memory' && typeof message.id === 'string' && identifier.test(message.id)) {
     const { body } = await wallet.memoryDetail(message.id, allowed);
     return { state: 'owner_ok', value: body };
+  }
+  // Telling bleib from the popup's search is Tell bleib's own save, with its classification (journey loop 4 P1-6).
+  if (message.action === 'popup-tell' && typeof message.note === 'string' && message.note.length <= 240) {
+    const told = await wallet.captureOwner(message.note, undefined, allowed);
+    if (told.state === 'saved' && 'rule' in told) {
+      popupToldRules.add(told.id);
+      await mcp.syncRules().catch(() => {});
+    }
+    return { state: 'owner_ok', value: told };
+  }
+  if (message.action === 'popup-untell' && typeof message.id === 'string' && identifier.test(message.id)) {
+    if (!popupToldRules.delete(message.id)) return { state: 'owner_ok', value: await wallet.undoOwnerCapture(message.id, allowed) };
+    await wallet.deleteEntry(message.id, 1, allowed);
+    await mcp.syncRules().catch(() => {});
+    return { state: 'owner_ok', value: { state: 'undone' } };
   }
   if (message.action !== 'popup-search' || typeof message.query !== 'string' || message.query.length > 120) return reply('invalid');
   const query = message.query.trim().toLocaleLowerCase();
@@ -583,6 +627,11 @@ async function settings(message: Record<string, unknown>, options: boolean): Pro
       const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
       const result = active?.id !== undefined && !active.incognito && active.url ? await statusFor(active.id, active.url, Boolean(await vault.ready())) : undefined;
       return result ? { state: 'ready', site: result.site, value: result.status } : reply('quiet');
+    }
+    case 'popup-reconnect': {
+      const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      const site = active?.url && destination(active.url)?.site;
+      return !options && site && await reconnectSite(site) ? reply('updated') : reply('denied');
     }
     case 'popup-site': {
       if (options) return reply('denied');
@@ -647,7 +696,8 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if (ownerTab && message.action === 'provider-settings') return openWallet('settings/chatAccess');
   if ((panel || ownerTab) && message.action === 'consent-accept') {
     const site = message.site as Site;
-    if (sites.includes(site)) return reply(await grantSite(site) ? 'consent_granted' : 'consent_required');
+    // Switching an AI's chat access on also reconnects it where the person had disconnected it (journey loop 4 P0-1).
+    if (sites.includes(site)) return reply(await grantSite(site) && await reconnectSite(site) ? 'consent_granted' : 'consent_required');
     // Settings → Chat Access's main switch turns chat access back on for the sites that keep their permission.
     if ((FIXTURE_ORIGIN && panel) || (ownerTab && site === undefined)) {
       await syncProviderScripts(true);
@@ -698,11 +748,12 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     return askPreferenceReply(message);
   }
   if ((ownerTab || panel) && message.action === 'setup-check') return setupCheck(vault);
+  if ((ownerTab || panel) && message.action === 'disconnected-sites') return { state: 'ready', value: await (await vault.ready())?.disconnectedSites() ?? [] };
   if (ownerTab && ['skill-zip-preview', 'skill-zip-export', 'skill-instructions'].includes(String(message.action))) return skillReply(message);
   if ((ownerTab || panel) && ['whats-new', 'whats-new-dismiss', 'whats-new-list'].includes(String(message.action))) {
     return whatsNewReply(message, chrome.runtime.getManifest().version);
   }
-  if (panel && !options && message.action === 'setup-fix') return runSetupFix(message.fix, section => openWallet(section), url => chrome.tabs.create({ url }));
+  if (panel && !options && message.action === 'setup-fix') return runSetupFix(message.fix, section => openWallet(section));
   if (ownerTab && message.action === 'mcp-connections') return { state: 'ready', value: await mcp.connections() };
   if (ownerTab && message.action === 'mcp-connect') {
     const result = await mcp.pair(message.code, message.learn === true, message.sync === true);
@@ -716,16 +767,17 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     const command = message.command as { action?: string; id?: unknown; choice?: unknown } | undefined;
     if (result.state === 'owner_ok' && message.action === 'owner' &&
         ['approve', 'revoke', 'lock', 'delete-all'].includes(command?.action ?? '')) await mcp.refresh().catch(() => {});
+    if (result.state === 'owner_ok' && message.action === 'owner' && ['revoke', 'reconnect'].includes(command?.action ?? '')) await pushStatuses(true);
     if (result.state === 'owner_ok' && message.action === 'owner' && command?.action === 'approve') {
       await returnAfterApproval(command.id, command.choice).catch(() => {});
     }
     if (result.state === 'owner_ok' && message.action === 'owner' && ['working-rule-save', 'working-rule-enabled', 'working-rules-import',
-      'delete', 'undo-delete', 'undo-import', 'mark-private', 'save-rule', 'remove-rule', 'revoke', 'remove-working-pack'].includes(command?.action ?? '')) {
+      'delete', 'undo-delete', 'undo-import', 'mark-private', 'save-rule', 'remove-rule', 'revoke', 'remove-working-pack', 'capture-memory'].includes(command?.action ?? '')) {
       await mcp.syncRules().catch(() => {});
     }
     return result;
   }
-  if (panel && !options && ['popup-search', 'popup-memory'].includes(String(message.action))) return popupMemory(message);
+  if (panel && !options && ['popup-search', 'popup-memory', 'popup-tell', 'popup-untell'].includes(String(message.action))) return popupMemory(message);
   if (panel && FIXTURE_ORIGIN && !['wallet', 'access', 'open-place', 'import-start', 'setup-status'].includes(String(message.action)) &&
       await providerTextAccess() !== 'allowed') return reply('consent_required');
   if (panel) return settings(message, options);
@@ -785,6 +837,12 @@ function dispatch(message: Record<string, unknown>, sender: chrome.runtime.Messa
     const known = error instanceof UserError && /^[a-z_]+$/.test(error.message);
     return reply(known ? error.message : error instanceof UserError ? 'request_failed' : 'unavailable');
   });
+}
+
+async function reconnectSite(site: Site) {
+  const wallet = await vault.ready();
+  if (wallet && (await wallet.reconnectBrowser(site)).state === 'reconnected') await pushStatuses(true);
+  return true;
 }
 
 async function chatAccessStatus(sender: chrome.runtime.MessageSender) {
@@ -865,7 +923,9 @@ chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
   void startBackupAlarm().catch(() => {});
   void recordInstall(reason, previousVersion, chrome.runtime.getManifest().version).catch(() => {});
   void openFirstSetup(reason).catch(error => console.error('bleib could not open setup', error));
-  void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
+  // Journey loop 4 P2-16: after an update, open AI tabs get the new version instead of going silent.
+  void restoreProviderScripts().then(() => reason === 'update' ? injectAfterUpdate() : undefined)
+    .catch(error => console.error('bleib could not restore chat access', error));
 });
 chrome.runtime.onStartup.addListener(() => {
   showLockMenu();
@@ -886,7 +946,9 @@ function keyCommand(command: string, tab?: chrome.tabs.Tab) {
 chrome.commands.onCommand.addListener(keyCommand);
 // Headless Chrome delivers neither browser keys nor the toolbar icon's menu, so fixture builds let the real-Chrome
 // tests press them through the same handlers.
-if (FIXTURE_ORIGIN) Object.assign(globalThis, { bleibBrowserEvents: { command: keyCommand, menu: lockMenuClicked, menuEnabled: () => lockMenuEnabled } });
+// A CDP-loaded extension doesn't come back after runtime.reload(), so the update's injection is pressed the same way.
+if (FIXTURE_ORIGIN) Object.assign(globalThis, { bleibBrowserEvents: { command: keyCommand, menu: lockMenuClicked, menuEnabled: () => lockMenuEnabled,
+  updated: injectAfterUpdate } });
 
 // The lock check that the deadline alarm, or any idle change, runs: ready() removes the key once the deadline passed,
 // and a deadline that moved since gets its alarm again.

@@ -37,6 +37,19 @@ const examples: [string, string, string, string, Slot[]][] = [
     'What is a hike in interest rates?', 'Was bedeutet Wanderung?', ['health.condition', 'health.injury', 'health.medication']],
   ['Can I take this with my medication?', 'Was muss ich bei meinem Medikament beachten?',
     'What is diabetes?', 'Was ist Diabetes?', ['health.condition', 'health.medication']],
+  // Task coverage gaps (site testing, 29 Nov): the team, running shoes, a hike plan, packing, the weekend and gifts.
+  ['Write a message to my team about the launch', 'Schreib eine Nachricht an mein Team zum Launch',
+    'What is a team?', 'Was bedeutet Team?', ['work.writing_style', 'work.role']],
+  ['Help me choose running shoes', 'Welche Laufschuhe soll ich kaufen?',
+    'How are running shoes made?', 'Wie werden Laufschuhe hergestellt?', ['money.budget', 'shopping.shoe_size', 'activities.sport']],
+  ['Help me plan a day hike near me', 'Hilf mir, eine Tageswanderung in meiner Nähe zu planen.',
+    'What is a hike in interest rates?', 'Was bedeutet Tageswanderung?', ['health.condition', 'health.injury', 'activities.sport', 'location.home']],
+  ['What should I pack for a week in Lisbon?', 'Was soll ich für eine Woche in Lissabon einpacken?',
+    'What is a packing list?', 'Was bedeutet Handgepäck?', ['travel.luggage']],
+  ['What should I do this weekend?', 'Was kann ich am Wochenende machen?',
+    'What is a long weekend?', 'Was bedeutet Wochenende?', ['location.home', 'activities.sport']],
+  ['What should I get my sister for her birthday?', 'Was soll ich meiner Schwester zum Geburtstag schenken?',
+    'When is my sister’s birthday?', 'Wann hat meine Schwester Geburtstag?', ['money.budget', 'people.sibling']],
 ];
 
 it.each(examples)('recognizes %s in both languages and only proposes available slots', (en, de, nearEn, nearDe, expected) => {

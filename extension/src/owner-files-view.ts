@@ -84,14 +84,14 @@ async function openReceiptExport(view: OwnerView, vault?: VaultStatus) {
   });
 }
 
-function weeklyWidget({ copy, language }: OwnerView, summary: Summary) {
+function weeklyWidget({ copy }: OwnerView, summary: Summary) {
   const card = element('section', '', 'card weekly-widget');
   const heading = element('h2', copy.weekly, 'widget-heading');
   const total = element('p', '', 'weekly-total');
   const { facts, agents, hasBrowserDrafts } = summary;
-  const count = !hasBrowserDrafts ? copy.facts(facts, agents) : language === 'de'
-    ? `${facts === 1 ? 'Angabe' : 'Angaben'} in Belegen für ${agents} ${agents === 1 ? 'KI' : 'KIs'}`
-    : `${facts === 1 ? 'detail' : 'details'} in receipts for ${agents} ${agents === 1 ? 'AI' : 'AIs'}`;
+  // The figure counts details that reached an AI, so it says "sent", the word the receipts below use; a draft never
+  // sent has a receipt marked "not sent" and isn't counted (journey loop 4 P2-18).
+  const count = copy.facts(facts, agents);
   total.append(element('strong', String(facts)), document.createTextNode(' ' + count));
   const privacy = element('p', '', 'widget-privacy secondary');
   privacy.append(ownerIcon(summary.hostedHealth ? 'favorite' : 'lock'), document.createTextNode(
@@ -308,16 +308,21 @@ function receiptCard(view: OwnerView, entry: ActivityReceipt) {
   const stayed = !entry.not_shared_kinds ? element('p', copy.withheldUnavailable, 'secondary')
     : entry.not_shared_kinds.length ? pillList(entry.not_shared_kinds.map(kind => kindPill(view, kind)))
       : element('p', copy.nothingElse, 'secondary');
-  const fingerprint = disclosure(copy.fingerprint, element('code', entry.hash));
+  const automatic = entry.browser_share_mode === 'automatic' && entry.browser_account_hint;
+  // Codes a person rarely needs wait under More details: the receipt's ID and, for an automatic add, which account of
+  // the AI it was for (journey loop 4 P2-18).
+  const technical = element('div', '', 'receipt-technical');
+  technical.append(...(automatic ? [element('p', `${copy.aiAccount}: ${automatic.slice(0, 8)}`, 'secondary')] : []),
+    element('p', copy.receiptId + ': ', 'secondary'));
+  technical.lastElementChild!.append(element('code', entry.hash));
+  const fingerprint = disclosure(copy.fingerprint, technical);
   const withheld = element('div', '', 'receipt-withheld');
   const label = element('h3', '');
   label.append(ownerIcon('lock'), document.createTextNode(copy.stayed));
   withheld.append(label, stayed);
-  const automatic = entry.browser_share_mode === 'automatic' && entry.browser_account_hint;
-  const account: [string, string][] = automatic ? [[language === 'de' ? 'Kontohinweis' : 'Account hint', automatic.slice(0, 8)]] : [];
   const working: [string, string][] = entry.working_rules ? [[language === 'de' ? 'Arbeitsregeln' : 'Working rules', String(entry.working_rules.count)],
     ...(entry.working_rules.project ? [[language === 'de' ? 'Projekt' : 'Project', entry.working_rules.project] as [string, string]] : [])] : [];
-  const fields = formGroup(copy.receipts, ([[copy.where, where], [copy.when, date], [copy.why, purposeTasks(entry.purpose).join(', ')], ...account, ...working] as const)
+  const fields = formGroup(copy.receipts, ([[copy.where, where], [copy.when, date], [copy.why, purposeTasks(entry.purpose).join(', ')], ...working] as const)
     .map(([label, value]) => [textPair(label), element('span', value, 'secondary')]));
   const disclosed = receiptState(view, entry) ?? (automatic ? t('Added automatically', 'Automatisch hinzugefügt')
     : entry.browser_site ? t('Added to your draft', 'In deinen Entwurf eingefügt') : copy.shared);

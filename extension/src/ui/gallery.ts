@@ -382,7 +382,7 @@ function displayStates() {
   const emptyRow = element('li');
   emptyRow.append(placeholderRow(text('Connected AIs will appear here.', 'Verbundene KIs erscheinen hier.')));
   placeholder.append(emptyRow);
-  const emptyGroup = rowList(text('Connected AIs', 'Verbundene KIs'), placeholder);
+  const emptyGroup = rowList(text('AIs', 'KIs'), placeholder);
   emptyGroup.append(groupFooter(text('bleib asks before any AI sees something private.', 'bleib fragt, bevor eine KI etwas Privates sieht.')));
   const nudge = nudgeRow(text('Duplicate memories', 'Doppelte Erinnerungen'), button(text('Review', 'Prüfen'), () => {}));
   const learned = chatPanel(text('Make it a working rule?', 'Als Arbeitsregel merken?'),
@@ -701,7 +701,10 @@ function settingsListStates() {
   // As Setup Check names its rows: the item, with its state underneath (loop 2 P2-9).
   checks.append(checkRow(true, text('Done', 'Erledigt'), 'ChatGPT', text('Allowed', 'Erlaubt')),
     checkRow(false, text('Needs attention', 'Braucht Aufmerksamkeit'), text('Recovery kit', 'Wiederherstellungspaket'),
-      text('Not saved yet', 'Noch nicht gesichert'), button(text('Fix…', 'Beheben …'), () => {})));
+      text('Not saved yet', 'Noch nicht gesichert'), button(text('Fix…', 'Beheben …'), () => {})),
+    // A new bleib's first backup is a calm suggestion until Protect is offered (design loop 4 P2-9).
+    checkRow('suggest', text('Suggested', 'Empfohlen'), text('Backup', 'Sicherung'),
+      text('No backup yet', 'Noch keine Sicherung'), button(text('Set Up…', 'Einrichten …'), () => {})));
   // How Your bleib Opens → Lock: the checked "Lock after" pop-up, the device switch and, while Never is on, the footer.
   let after = text('Never', 'Nie');
   const lockAfter = element('div');

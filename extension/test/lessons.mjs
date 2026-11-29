@@ -218,7 +218,7 @@ test('L4: Alt+Shift+U adds, pressing again cycles each detail and back to all, a
 
 test('L3: each tab has one status, in the order the person can act on it', async () => {
   const { tabStatus, tabStatuses } = await bundle('tab-status');
-  assert.deepEqual(tabStatuses, ['active', 'paused-on-site', 'needs-access', 'page-changed', 'locked']);
+  assert.deepEqual(tabStatuses, ['active', 'paused-on-site', 'needs-access', 'disconnected', 'page-changed', 'locked']);
   const ready = { access: 'allowed', notOnSite: false, recognised: true, unlocked: true };
   assert.equal(tabStatus(ready), 'active');
   assert.equal(tabStatus({ ...ready, recognised: undefined }), 'active', 'a page not yet looked at is not reported as changed');
@@ -227,6 +227,86 @@ test('L3: each tab has one status, in the order the person can act on it', async
   assert.equal(tabStatus({ ...ready, notOnSite: true, recognised: false, unlocked: false }), 'paused-on-site');
   assert.equal(tabStatus({ ...ready, access: 'quiet' }), 'paused-on-site');
   assert.equal(tabStatus({ ...ready, access: 'consent_required', notOnSite: true }), 'needs-access');
+  // Journey loop 4 P0-1: a disconnected account says so (Turn On reconnects it), before a pause it would not lift.
+  assert.equal(tabStatus({ ...ready, disconnected: true }), 'disconnected');
+  assert.equal(tabStatus({ ...ready, disconnected: true, access: 'quiet', recognised: false }), 'disconnected');
+  assert.equal(tabStatus({ ...ready, disconnected: true, unlocked: false }), 'locked', 'only an open bleib knows the account');
+  assert.equal(tabStatus({ ...ready, disconnected: true, access: 'consent_required' }), 'needs-access');
+});
+
+test('L3: a disconnected account is checked by its own tab and remembered for the popup; pushes ask the tab again', async t => {
+  const service = await bundle('tab-status-service');
+  const area = (initial = {}) => {
+    const data = { ...initial };
+    const keys = key => key === undefined || key === null ? Object.keys(data) : Array.isArray(key) ? key : [key];
+    return { data, get: async key => Object.fromEntries(keys(key).filter(name => name in data).map(name => [name, data[name]])),
+      set: async values => { Object.assign(data, values); }, remove: async key => { for (const name of keys(key)) delete data[name]; } };
+  };
+  const local = area({ providerTextConsentV1: true });
+  const session = area();
+  const sent = [];
+  const previous = globalThis.chrome;
+  globalThis.chrome = { storage: { local, session }, permissions: { contains: async () => true },
+    tabs: { get: async () => ({ url: 'https://chatgpt.com/' }), sendMessage: async (tab, message) => { sent.push([tab, message]); } } };
+  t.after(() => { globalThis.chrome = previous; });
+  const off = async () => true;
+  assert.equal((await service.statusFor(7, 'https://chatgpt.com/', true, off)).status, 'disconnected');
+  assert.equal((await service.statusFor(7, 'https://chatgpt.com/', true)).status, 'disconnected', 'the popup reads what the tab found');
+  assert.equal((await service.statusFor(7, 'https://chatgpt.com/', false)).status, 'locked');
+  assert.equal((await service.statusFor(8, 'https://chatgpt.com/', true)).status, 'active', 'another tab has its own account');
+  await service.recordPage(7, 'chatgpt', 'https://chatgpt.com/', true);
+  await service.pushStatuses(true);
+  assert.deepEqual(sent, [[7, { action: 'tab-status', status: undefined }]], 'only the tab knows its account, so it asks again');
+  assert.equal((await service.statusFor(7, 'https://chatgpt.com/', true, async () => false)).status, 'active');
+  assert.equal((await service.statusFor(7, 'https://chatgpt.com/', true)).status, 'active', 'Turn On clears what the popup reads');
+  await service.forgetTab(7);
+  assert.deepEqual(Object.keys(session.data), []);
+});
+
+test('P2-16: one content instance per version runs in a tab, and an update replaces the old version\'s controls', async () => {
+  const { claimTab, orphanHosts } = await bundle('content-instance');
+  const tab = {};
+  assert.equal(claimTab(tab, '0.9.9', () => true), true, 'a fresh tab starts');
+  assert.equal(claimTab(tab, '0.9.9', () => true), false, 'a second injection of the same version does nothing');
+  tab.bleibContent.live = () => false;
+  assert.equal(claimTab(tab, '0.9.9', () => true), true, 'an orphaned instance of the same version is replaced');
+  assert.equal(claimTab(tab, '0.10.0', () => true), true, 'an update starts the new version');
+  assert.equal(tab.bleibContent.version, '0.10.0');
+  const shadow = hasControls => ({ querySelector: selector => hasControls && selector === ':scope > aside.surface' ? {} : null });
+  const old = { name: 'old bleib', shadow: shadow(true) };
+  const page = { name: 'the page\'s own popover', shadow: shadow(false) };
+  const plain = { name: 'no shadow' };
+  const root = { querySelectorAll: selector => selector === ':scope > div[popover]' ? [old, page, plain] : [] };
+  assert.deepEqual(orphanHosts(root, host => host.shadow).map(host => host.name), ['old bleib'], 'only bleib\'s controls go');
+});
+
+test('P2-16: after an update the new version goes into open tabs of allowed and paused AIs only', async t => {
+  const { injectAfterUpdate } = await bundle('provider-consent');
+  const local = { providerTextConsentV1: true, 'muted:claude': true };
+  const injected = [];
+  const tabs = [
+    { id: 1, url: 'https://chatgpt.com/c/1' }, { id: 2, url: 'https://chatgpt.com/', incognito: true },
+    { id: 3, url: 'https://chatgpt.com/', discarded: true }, { id: 4, url: 'https://claude.ai/new' },
+    { id: 5, url: 'https://gemini.google.com/app' }, { id: 6, url: 'https://chatgpt.com/c/2' },
+  ];
+  const previous = globalThis.chrome;
+  globalThis.chrome = {
+    storage: { local: { get: async keys => Object.fromEntries([keys].flat().filter(key => key in local).map(key => [key, local[key]])) } },
+    permissions: { contains: async ({ origins }) => !origins[0].includes('gemini') },
+    tabs: { query: async ({ url }) => tabs.filter(tab => tab.url.startsWith(url.replace('/*', ''))) },
+    scripting: { executeScript: async ({ target, files }) => {
+      injected.push([target.tabId, files[0]]);
+      if (target.tabId === 1) throw new Error('Cannot access this page');
+    } },
+  };
+  t.after(() => { globalThis.chrome = previous; });
+  await injectAfterUpdate();
+  assert.deepEqual(injected, [[1, 'content.js'], [6, 'content.js'], [4, 'content.js']],
+    'one failed tab does not stop the rest; incognito, discarded and not-allowed AIs are left alone');
+  injected.length = 0;
+  delete local.providerTextConsentV1;
+  await injectAfterUpdate();
+  assert.deepEqual(injected, [], 'nothing goes in with chat access off');
 });
 
 test('L3: the page reporter sends one message when recognition settles, and ignores a composer that only blinks', async () => {
@@ -258,7 +338,7 @@ test('L7: the setup check gives one ok or warn row per item, each with the actio
   const now = Date.UTC(2026, 10, 27);
   const healthy = {
     access: { chatgpt: 'allowed', claude: 'allowed', gemini: 'consent_required' }, recognition: { chatgpt: { recognised: true } },
-    kitSaved: true, backupAt: now - 2 * 86_400_000, lock: { after: '10', withDevice: true }, deviceSignal: true, now,
+    kitSaved: true, protectionOffered: true, backupAt: now - 2 * 86_400_000, lock: { after: '10', withDevice: true }, deviceSignal: true, now,
   };
   const rows = setupRows(healthy);
   assert.deepEqual(rows.map(row => [row.id, row.state, row.fix]), [
@@ -284,20 +364,49 @@ test('L7: the setup check gives one ok or warn row per item, each with the actio
   assert.deepEqual(setupRows({ ...healthy, folder: { issue: 'permission' } }).find(row => row.id === 'backup-recent'),
     { id: 'backup-recent', state: 'warn', fix: 'fix-backup-folder' });
   for (const row of troubled) assert.ok(row.fix === 'report-page' || setupFixSection[row.fix], row.fix);
+  // Design loop 4 P2-9: a brand-new bleib has nothing to fix. Its kit and first backup are suggestions until Protect is
+  // offered; a backup that went stale, a paused folder or Never stay real warnings.
+  const dayOne = setupRows({ ...healthy, kitSaved: false, backupAt: undefined, protectionOffered: false });
+  assert.deepEqual(dayOne.filter(row => row.state !== 'ok').map(row => [row.id, row.state]),
+    [['recovery-kit', 'suggest'], ['backup-recent', 'suggest']]);
+  assert.equal(setupRows({ ...healthy, protectionOffered: false, backupAt: now - 8 * 86_400_000 }).find(row => row.id === 'backup-recent').state, 'warn');
+  assert.equal(setupRows({ ...healthy, protectionOffered: false, folder: { issue: 'permission' } }).find(row => row.id === 'backup-recent').state, 'warn');
+  assert.equal(setupRows({ ...healthy, kitSaved: false }).find(row => row.id === 'recovery-kit').state, 'warn', 'after Protect was offered');
+  // Journey loop 4 P0-1: a disconnected AI is never "Allowed"; its row is the Reconnect.
+  const away = setupRows({ ...healthy, disconnected: ['claude'] });
+  assert.deepEqual(away.slice(0, 2).map(row => [row.id, row.state, row.fix]), [['ai:chatgpt', 'ok', 'allow-ai'], ['ai:claude', 'warn', 'reconnect-ai']]);
+  assert.equal(setupFixSection['reconnect-ai'], 'settings/ais');
 });
 
 test('L7: a fix from the popup opens its place in the owner window and refuses unknown actions', async () => {
   const { runSetupFix } = await bundle('setup-check');
   const opened = [];
-  const urls = [];
   const open = async section => { opened.push(section); return { state: 'opened' }; };
-  const openUrl = async url => { urls.push(url); };
-  assert.deepEqual(await runSetupFix('back-up-now', open, openUrl), { state: 'opened' });
-  assert.deepEqual(await runSetupFix('resume-ai', open, openUrl), { state: 'opened' });
-  assert.deepEqual(await runSetupFix('report-page', open, openUrl), { state: 'opened' });
-  assert.deepEqual(await runSetupFix('https://example.org', open, openUrl), { state: 'invalid' });
-  assert.deepEqual(opened, ['protect', 'settings/chatAccess']);
-  assert.match(urls[0], /^https:\/\/github\.com\/rouxdutoit\/bleib\/issues\/new/u);
+  assert.deepEqual(await runSetupFix('back-up-now', open), { state: 'opened' });
+  assert.deepEqual(await runSetupFix('resume-ai', open), { state: 'opened' });
+  assert.deepEqual(await runSetupFix('reconnect-ai', open), { state: 'opened' });
+  // Journey loop 4 P2-17: the page report is copied in Setup Check, never a GitHub page.
+  assert.deepEqual(await runSetupFix('report-page', open), { state: 'opened' });
+  assert.deepEqual(await runSetupFix('https://example.org', open), { state: 'invalid' });
+  assert.deepEqual(opened, ['protect', 'settings/chatAccess', 'settings/ais', 'settings/setupCheck']);
+});
+
+test('P2-17: a page report names the AI, the part, bleib and the browser, and nothing from the page or the person', async () => {
+  const { pageReport, browserName, reportCopy } = await bundle('page-report');
+  const chrome = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
+  assert.equal(browserName(chrome), 'Chrome 158');
+  assert.equal(browserName(chrome + ' Edg/158.0.1.2'), 'Edge 158');
+  assert.equal(browserName(chrome.replace('Chrome/', 'HeadlessChrome/')), 'Chrome 158');
+  assert.equal(browserName('Mozilla/5.0 (X11; Linux x86_64; rv:153.0) Gecko/20100101 Firefox/153.0'), 'Firefox 153');
+  const date = new Date('2026-11-29T10:00:00Z');
+  assert.equal(pageReport(['chatgpt'], 'en', '0.9.9', chrome, date), ['bleib: page change', 'AI: ChatGPT (chatgpt.com)',
+    'What changed: bleib can’t find the message box.', 'bleib version: 0.9.9', 'Browser: Chrome 158', 'Date: 2026-11-29'].join('\n'));
+  const german = pageReport(['claude', 'gemini'], 'de', '0.9.9', chrome, date);
+  assert.match(german, /^KI: Claude \(claude\.ai\), Gemini \(gemini\.google\.com\)$/mu);
+  assert.match(german, /bleib findet das Eingabefeld nicht\./u);
+  assert.doesNotMatch(german + pageReport(['chatgpt'], 'en', '0.9.9', chrome, date), /github|https?:|X11|Linux/iu);
+  assert.equal(reportCopy('en').copy, 'Copy Report');
+  assert.match(reportCopy('de').copied, /^Bericht kopiert\. Füg ihn in eine E-Mail an hello@bleib\.dev ein\.$/u);
 });
 
 test('L10: an update queues each new default once, a fresh install queues nothing, and dismissing retires it', async () => {

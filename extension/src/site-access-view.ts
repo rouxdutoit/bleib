@@ -115,7 +115,8 @@ export function chatAccessPane(language: 'en' | 'de') {
     show(changed ? on : !on);
     await render();
   });
-  const siteRow = (site: Site, allowed: boolean) => {
+  // A disconnected AI reads off with "Disconnected" under its name; switching it on reconnects it (journey loop 4 P0-1).
+  const siteRow = (site: Site, allowed: boolean, disconnected: boolean) => {
     const name = providers[site].name;
     const control = input('', 'checkbox');
     control.checked = allowed;
@@ -129,13 +130,19 @@ export function chatAccessPane(language: 'en' | 'de') {
       await render();
     });
     const item = element('li');
-    item.append(rowContent(element('div'), providerIcon(name), textPair(name), switchField(name, control, false)));
+    item.append(rowContent(element('div'), providerIcon(name), textPair(name, disconnected ? t('Disconnected', 'Getrennt') : undefined),
+      switchField(name, control, false)));
     return item;
   };
   async function render() {
-    const [consent, ...states] = await Promise.all([send({ action: 'consent-status' }), ...sites.map(site => providerTextAccess(site))]);
+    const [consent, off, ...states] = await Promise.all([send({ action: 'consent-status' }), send({ action: 'disconnected-sites' }),
+      ...sites.map(site => providerTextAccess(site))]);
     show(consent.state === 'consent_granted');
-    rows.replaceChildren(...sites.map((site, index) => siteRow(site, states[index] === 'allowed')));
+    const disconnected = (off.value ?? []) as Site[];
+    rows.replaceChildren(...sites.map((site, index) => {
+      const away = disconnected.includes(site);
+      return siteRow(site, states[index] === 'allowed' && !away, away);
+    }));
   }
   void render();
   const root = element('div', '', 'stack');

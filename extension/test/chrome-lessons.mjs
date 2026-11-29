@@ -1,7 +1,7 @@
 // Competitor lessons in real Chrome on the offline provider fixtures: the readable export (L1), each tab's status and
 // keystroke latency with bleib on and off (L3), the ask's keys and sticky exclusions (L4), the setup check (L7) and
 // What's New (L10), then the owner window's Settings views for them and the skills export and import.
-// node test/chrome-lessons.mjs [--no-latency | --only-latency | --only-lock]   BLEIB_LATENCY_ROUNDS sets the typing rounds.
+// node test/chrome-lessons.mjs [--no-latency | --only-latency | --only-lock | --only-access | --only-disconnect | --only-update]   BLEIB_LATENCY_ROUNDS sets the typing rounds.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { crc32 } from 'node:zlib';
@@ -145,8 +145,33 @@ async function statuses({ call, send }, context) {
   const changed = await chatPage(context, 'gemini', '?unknown=1');
   await bleibReady(changed);
   await waitFor(async () => await status(changed) === 'page-changed', 'page changed', 6000);
+  // Journey loop 4 P2-17: the paused notice copies a report anyone can email, never a GitHub page.
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+  const paused = changed.locator('aside .notification').filter({ hasText: 'bleib paused here: the page changed.' });
+  assert.equal(await paused.locator('a[href*="github"]').count(), 0);
+  await paused.getByRole('button', { name: 'Copy Report', exact: true }).click();
+  await changed.locator('aside .notification').getByText('Report copied. Paste it into an email to hello@bleib.dev.', { exact: true }).waitFor();
+  const report = await changed.evaluate(() => navigator.clipboard.readText());
+  assert.match(report, /^bleib: page change\nAI: Gemini \(gemini\.google\.com\)\nWhat changed: bleib can’t find the message box\.\nbleib version: \d+\.\d+\.\d+\nBrowser: Chrome \d+\nDate: \d{4}-\d{2}-\d{2}$/u);
   await changed.close();
   results.push('L3 status: active, locked, paused-on-site and page-changed reach the page; the popup reads the same');
+}
+
+// Journey loop 4 P2-16: after an update the worker injects the new version into open AI tabs. Injected into a tab
+// that already runs this version, it adds no second set of controls and the ask keeps working.
+async function updateInjection({ worker }, context) {
+  const chat = await chatPage(context, 'claude');
+  await bleibReady(chat);
+  await waitFor(async () => await status(chat) === 'active', 'active before the update');
+  await worker.evaluate(() => globalThis.bleibBrowserEvents.updated());
+  await delay(500);
+  assert.equal(await chat.locator('html > div[popover]').count(), 1, 'one set of bleib controls after the injection');
+  const editor = chat.getByRole('textbox', { name: 'Message' });
+  await editor.pressSequentially(query);
+  await waitFor(() => askShowing(chat), 'the ask after the injection');
+  assert.equal(await chat.locator('aside .chat-add').count(), 1);
+  await chat.close();
+  results.push('P2-16 an update injects into open AI tabs without doubling the controls; the ask keeps working');
 }
 
 async function popupStatus({ worker, id }, browser) {
@@ -343,8 +368,9 @@ async function setupAndNews({ send }) {
   const rows = Object.fromEntries(check.value.map(row => [row.id, row]));
   for (const site of ['chatgpt', 'claude', 'gemini']) assert.equal(rows[`ai:${site}`].state, 'ok', site);
   assert.deepEqual(rows['page-recognised'], { id: 'page-recognised', state: 'warn', fix: 'report-page', sites: ['gemini'] });
-  assert.equal(rows['recovery-kit'].state, 'warn');
-  assert.equal(rows['backup-recent'].state, 'warn');
+  // Design loop 4 P2-9: before Protect is offered, a new bleib's kit and backup are suggestions, not problems.
+  assert.equal(rows['recovery-kit'].state, 'suggest');
+  assert.equal(rows['backup-recent'].state, 'suggest');
   assert.equal(rows['lock-timer'].state, 'ok');
   assert.deepEqual(await send({ action: 'whats-new' }), { state: 'quiet' }, 'a fresh install has nothing to be told');
   results.push('L7 setup check rows and L10 What\'s New answer the owner window');
@@ -448,31 +474,144 @@ async function suggestionsView({ owner, id, send }) {
 async function setupCheckView({ owner, id }) {
   await owner.goto(ownerUrl(id) + '#settings');
   const row = owner.locator('[data-settings-link="setupCheck"]');
-  assert.match(await row.innerText(), /\d+ to fix/u);
+  // Design loop 4 P2-9: the count is only what needs the person, here the changed page, never the kit and backup.
+  assert.match(await row.innerText(), /\b1 to fix/u);
   // Loop 1 P2-11: the row's glyph agrees with its value: a warning while anything is left to fix.
   assert.equal(await row.locator('.row-symbol').getAttribute('data-symbol'), 'warning', 'P2-11: Setup Check shows a tick while it says “to fix”');
   await row.click();
   await owner.locator('[data-check-id]').first().waitFor();
   assert.equal(await owner.locator('[data-check-id="ai:chatgpt"]').getAttribute('data-check'), 'ok');
   const kit = owner.locator('[data-check-id="recovery-kit"]');
-  assert.equal(await kit.getAttribute('data-check'), 'warn');
-  assert.equal(await kit.getByRole('img', { name: 'Needs attention' }).count(), 1, 'the warning symbol is named');
+  // Design loop 4 P2-9: a suggestion is calm, an information glyph in secondary ink.
+  assert.equal(await kit.getAttribute('data-check'), 'suggest');
+  assert.equal(await kit.getByRole('img', { name: 'Suggested' }).count(), 1, 'the suggestion symbol is named');
+  assert.equal(await kit.locator('[data-symbol="info"]').count(), 1);
+  assert.equal(await owner.locator('[data-check-id="page-recognised"]').getByRole('img', { name: 'Needs attention' }).count(), 1, 'the warning symbol is named');
   // Loop 2 P2-9: each title names the thing checked and its state is the secondary line, never a title that isn't true.
   const lines = async check => (await owner.locator(`[data-check-id="${check}"] .cell-copy`).innerText()).split('\n');
   assert.deepEqual(await lines('ai:chatgpt'), ['ChatGPT', 'Allowed'], 'P2-9: the AI row');
   assert.deepEqual(await lines('recovery-kit'), ['Recovery kit', 'Not saved yet'], 'P2-9: the kit row');
   assert.deepEqual(await lines('backup-recent'), ['Backup', 'No backup yet'], 'P2-9: the backup row');
   assert.equal(await owner.getByText('Everything’s set up.', { exact: true }).count(), 0);
-  for (const warn of await owner.locator('[data-check="warn"]').all()) {
+  for (const warn of await owner.locator('[data-check="warn"], [data-check="suggest"]').all()) {
     const id = await warn.getAttribute('data-check-id');
     if (id !== 'lock-timer') assert.equal(await warn.locator('button, a').count(), 1, `${id} has its fix`);
   }
   await titleCase(owner, 'Setup Check');
-  await kit.getByRole('button', { name: 'Fix…' }).click();
+  // Journey loop 4 P2-17: the changed page's row copies the report in place.
+  // An extension page can't be granted clipboard reading, so the test notes what bleib writes.
+  await owner.evaluate(() => {
+    const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+    window.bleibCopied = [];
+    navigator.clipboard.writeText = text => { window.bleibCopied.push(text); return write(text); };
+  });
+  await owner.locator('[data-check-id="page-recognised"]').getByRole('button', { name: 'Copy Report', exact: true }).click();
+  await owner.locator('.status-banner .notification').getByText('Report copied. Paste it into an email to hello@bleib.dev.', { exact: true }).waitFor();
+  assert.match((await owner.evaluate(() => window.bleibCopied))[0], /^AI: Gemini \(gemini\.google\.com\)$/mu);
+  await kit.getByRole('button', { name: 'Set Up…' }).click();
   await owner.getByRole('dialog', { name: 'Protect your bleib' }).waitFor();
   await owner.keyboard.press('Escape');
   await owner.getByRole('dialog').waitFor({ state: 'detached' });
   results.push('L7 Setup Check shows ticks and warnings, each warning with its fix');
+}
+
+// Journey loop 4 P0-1: Disconnect asks first, leaves an Undo and a Reconnect, and every place tells the truth: the
+// chat says bleib is off and turns it back on, Setup Check and Chat Access read Disconnected, and Chat Access on reconnects.
+async function disconnectJourney({ owner, id, send, call }, context) {
+  const chat = await chatPage(context, 'chatgpt');
+  await bleibReady(chat);
+  const editor = chat.getByRole('textbox', { name: 'Message' });
+  await editor.pressSequentially(query);
+  await waitFor(() => askShowing(chat), 'ask before Disconnect');
+  await owner.goto(ownerUrl(id) + '#ais');
+  const row = owner.locator('.ai-settings-row').filter({ hasText: 'ChatGPT' }).first();
+  await row.click();
+  const sheet = owner.getByRole('dialog', { name: 'ChatGPT' });
+  const disconnect = button(sheet, 'Disconnect');
+  assert.deepEqual(await disconnect.evaluate(node => [node.classList.contains('destructive'), node.classList.contains('primary')]), [true, false],
+    'Disconnect is red text, never the black primary');
+  await disconnect.click();
+  const alert = owner.getByRole('alertdialog', { name: 'Disconnect ChatGPT?' });
+  await alert.getByText('bleib stops adding to ChatGPT in this account. You can reconnect any time.', { exact: true }).waitFor();
+  await titleCase(owner, 'Disconnect alert');
+  await button(alert, 'Cancel').click();
+  await alert.waitFor({ state: 'detached' });
+  assert.equal(await disconnect.isVisible(), true, 'Cancel leaves the AI connected');
+  await disconnect.click();
+  await button(alert, 'Disconnect').click();
+  const tell = owner.locator('.status-banner .notification');
+  // The sheet offers Reconnect in place; back in the list the row says Disconnected and the tell carries the Undo.
+  await button(sheet, 'Reconnect').click();
+  await disconnect.waitFor();
+  await disconnect.click();
+  await button(alert, 'Disconnect').click();
+  await button(sheet, 'Reconnect').waitFor();
+  await button(sheet, 'Done').click();
+  const away = owner.locator('.ai-settings-row[data-disconnected]').filter({ hasText: 'ChatGPT' });
+  await away.getByText('Disconnected', { exact: true }).waitFor();
+  assert.equal(await owner.evaluate(() => document.activeElement?.textContent), 'Reconnect', 'focus lands on the row’s Reconnect');
+  await tell.getByText('bleib is off for ChatGPT.', { exact: true }).waitFor();
+  await titleCase(owner, 'AIs with a disconnected AI');
+  // Undo is the tell's pill ×, as after Delete.
+  await tell.getByRole('button', { name: 'Undo: ChatGPT' }).click();
+  await owner.locator('.status-banner .notification').getByText('Reconnected', { exact: true }).waitFor();
+  await owner.locator('.ai-settings-row:not([data-disconnected])').filter({ hasText: 'ChatGPT' }).first().click();
+  await disconnect.click();
+  await button(alert, 'Disconnect').click();
+  await button(sheet, 'Done').click();
+  await away.getByText('Disconnected', { exact: true }).waitFor();
+
+  // The chat says so at the composer and when a task is typed, and turns back on from there.
+  await waitFor(async () => await status(chat) === 'disconnected', 'the open chat hears it is off');
+  await chat.reload();
+  await bleibReady(chat);
+  await waitFor(async () => await status(chat) === 'disconnected', 'disconnected after a reload');
+  await editor.click();
+  const mark = chat.locator('aside .composer-status');
+  await mark.waitFor();
+  assert.equal(await mark.getAttribute('aria-label'), 'bleib is off for ChatGPT');
+  await editor.pressSequentially(query);
+  const notice = chat.locator('aside .notification').filter({ hasText: 'bleib is off for ChatGPT' });
+  await notice.waitFor();
+  assert.equal(await chat.locator('aside .chat-add').count(), 0, 'no ask while off');
+  const checked = await send({ action: 'setup-check' });
+  assert.deepEqual(checked.value.find(item => item.id === 'ai:chatgpt'), { id: 'ai:chatgpt', state: 'warn', fix: 'reconnect-ai', site: 'chatgpt' });
+  await owner.goto(ownerUrl(id) + '#settings/setupCheck');
+  assert.deepEqual((await owner.locator('[data-check-id="ai:chatgpt"] .cell-copy').innerText()).split('\n'), ['ChatGPT', 'Disconnected']);
+  await owner.locator('[data-check-id="ai:chatgpt"]').getByRole('button', { name: 'Reconnect', exact: true }).waitFor();
+  await owner.goto(ownerUrl(id) + '#settings/chatAccess');
+  const access = owner.locator('[data-chat-access-sites] li').filter({ hasText: 'ChatGPT' });
+  await access.getByText('Disconnected', { exact: true }).waitFor();
+  assert.equal(await owner.getByRole('switch', { name: 'ChatGPT', exact: true }).isChecked(), false, 'Chat Access never reads On while off');
+  await button(notice, 'Turn On').click();
+  await waitFor(async () => await status(chat) === 'active', 'Turn On reconnects');
+  await waitFor(() => askShowing(chat), 'the ask is back for the same task');
+  assert.equal((await send({ action: 'setup-check' })).value.find(item => item.id === 'ai:chatgpt').state, 'ok');
+
+  // From the composer's mark, and then from Chat Access and the AIs row.
+  const agent = (await call({ action: 'owner', command: { action: 'grants' } })).value.agents.find(item => item.browserSite === 'chatgpt' && !item.disconnected);
+  assert.equal((await call({ action: 'owner', command: { action: 'revoke', target: agent.id } })).state, 'owner_ok');
+  await waitFor(async () => await status(chat) === 'disconnected', 'disconnected again');
+  await chat.reload();
+  await bleibReady(chat);
+  await editor.click();
+  await mark.click();
+  await chat.locator('aside [role=menuitem]', { hasText: 'Turn On' }).click();
+  await waitFor(async () => await status(chat) === 'active', 'the mark turns it on');
+  assert.equal((await call({ action: 'owner', command: { action: 'revoke', target: agent.id } })).state, 'owner_ok');
+  await owner.reload();
+  await owner.getByRole('switch', { name: 'ChatGPT', exact: true }).waitFor();
+  await waitFor(async () => !await owner.getByRole('switch', { name: 'ChatGPT', exact: true }).isChecked(), 'switch reads off');
+  await owner.getByRole('switch', { name: 'ChatGPT', exact: true }).check();
+  await waitFor(async () => (await send({ action: 'disconnected-sites' })).value.length === 0, 'Chat Access on reconnects');
+  await waitFor(async () => await status(chat) === 'active', 'the chat hears it is on');
+  assert.equal((await call({ action: 'owner', command: { action: 'revoke', target: agent.id } })).state, 'owner_ok');
+  await owner.goto(ownerUrl(id) + '#ais');
+  await button(owner.locator('.ai-settings-row[data-disconnected]').filter({ hasText: 'ChatGPT' }), 'Reconnect').click();
+  await owner.locator('.ai-settings-row:not([data-disconnected])').filter({ hasText: 'ChatGPT' }).first().waitFor();
+  await waitFor(async () => await status(chat) === 'active', 'Reconnect in the list reaches the chat');
+  await chat.close();
+  results.push('P0-1 Disconnect asks, undoes and reconnects; the chat, Setup Check and Chat Access say Disconnected; Turn On, the mark, Chat Access and Reconnect bring it back');
 }
 
 // L10: the one-time tell at the top centre on open, retired as it shows, with Settings opening the place it names.
@@ -808,12 +947,15 @@ try {
   for (const browser of [on, off]) await browser.context.route(/^https?:\/\//u, route =>
     new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   const bleib = await setUp(on);
-  const only = ['--only-access', '--only-lock', '--only-latency'].find(flag => process.argv.includes(flag));
+  const only = ['--only-access', '--only-lock', '--only-latency', '--only-disconnect', '--only-update'].find(flag => process.argv.includes(flag));
   if (only === '--only-access') await askAccess(bleib, on.context);
+  else if (only === '--only-disconnect') await disconnectJourney(bleib, on.context);
+  else if (only === '--only-update') await updateInjection(bleib, on.context);
   else if (only === '--only-lock') await lockViews(bleib, on);
   else if (!process.argv.includes('--only-latency')) {
     await readableExport(bleib);
     await statuses(bleib, on.context);
+    await updateInjection(bleib, on.context);
     await popupStatus(bleib, on);
     await keys(bleib, on.context);
     await askAccess(bleib, on.context);
@@ -821,6 +963,7 @@ try {
     await setupAndNews(bleib);
     await suggestionsView(bleib);
     await setupCheckView(bleib);
+    await disconnectJourney(bleib, on.context);
     await whatsNewView(bleib);
     await readableExportView(bleib, on.context);
     await skillsViews(bleib);

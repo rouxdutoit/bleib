@@ -37,6 +37,19 @@ export function workingRuleForm(view: OwnerView, entry?: MemoryDetail) {
   text.autofocus = true;
   const target = select((['all', 'coding', 'chat'] as const).map(value => [value, targetName(view, value)]), entry?.workingRule?.target ?? 'all');
   const project = projectFields(view, entry?.workingRule?.project);
+  // Most rules are for everything you do, so the project fields wait behind one button until a rule needs them (journey
+  // loop 4 P2-15); a rule that already has a project shows them.
+  const onlyProject = button(t('Only for a Project…', 'Nur für ein Projekt …'), () => {
+    toggle.hidden = true;
+    for (const control of project.controls) control.hidden = false;
+    project.controls[0]?.querySelector('select')?.focus();
+  });
+  onlyProject.classList.add('plain');
+  const toggle = actions(onlyProject);
+  toggle.classList.add('rule-project-toggle');
+  const scoped = Boolean(entry?.workingRule?.project);
+  toggle.hidden = scoped;
+  for (const control of project.controls) control.hidden = !scoped;
   const output = alert();
   // Resolves to the saved rule's id, or nothing when it could not be saved (the reason shows in the form).
   async function save() {
@@ -45,7 +58,7 @@ export function workingRuleForm(view: OwnerView, entry?: MemoryDetail) {
       fields: { target: target.value as RuleFields['target'], project: project.read(), topic: entry?.workingRule?.topic } });
     return view.report(result, output) ? result.value as { id: string; version?: number } : undefined;
   }
-  return { text, output, save, fields: [field(t('Rule', 'Regel'), text), field(t('Applies to', 'Gilt für'), target), ...project.controls] };
+  return { text, output, save, fields: [field(t('Rule', 'Regel'), text), field(t('Applies to', 'Gilt für'), target), toggle, ...project.controls] };
 }
 
 export function editWorkingRule(view: OwnerView, entry: MemoryDetail | undefined, updated: (id?: string) => void | Promise<void>,

@@ -3,7 +3,7 @@ import { connectionCode, mcpClients, recipientId } from './mcp-protocol.js';
 import { parsePersonalRule, ruleFlag, ruleScopeKey, workingRulesKind, type RuleFields, type RuleRow, type RuleScope } from './working-rules.js';
 import { importRuleFile } from './skill-file.js';
 import { packKey, projectWorkingRules, putWorkingRule, sharedRuleContent, workingConflict, workingRulesFor } from './working-rule-store.js';
-import { learnInstruction, ruleCandidate, sameInstruction } from './rule-learning.js';
+import { learnInstruction, ruleCandidate, sameInstruction, toldRule } from './rule-learning.js';
 import { askSchema, kindSchema, proposeSchema } from './request-schema.js';
 import { canonical, credentialPattern, destination, equal, kinds, normalize, secret, sensitiveKind, sha256, UserError } from './domain.js';
 import type { ActivityReceipt, Agent, Approval, Ask, Destination, Entry, Grant, Kind, ObservedDestination, Preview, ProxyProtocol, Proposal, Receipt, Scope, ToolReply } from './domain.js';
@@ -14,7 +14,7 @@ import { splitPastedMemory, type MemoryApp } from './paste.js';
 import { blocked, constraints, parseRule } from './policy.js';
 import { exportReceipts } from './receipt-export.js';
 import { summarize } from './summary.js';
-import { effectiveChoice, learnedChoice, memoryCategory, memoryDefaults, observeChoice, privateMemory, memoryKind, sensitiveMemory, tidySuggestions, type MemoryCategory, type SharingChoice } from './memory-assistance.js';
+import { effectiveChoice, learnedChoice, memoryCategory, memoryDefaults, observeChoice, privateMemory, memoryKind, modelSlotFits, sensitiveMemory, tidySuggestions, type MemoryCategory, type SharingChoice } from './memory-assistance.js';
 import { assessFact, cleanFact } from './local-memory.js';
 import { assessBrowserCapture } from './browser-capture.js';
 import { aboutDetail, aboutFacts } from './about-line.js';
@@ -40,6 +40,15 @@ type BrowserPreview = { agentId: string; ask: Ask; request: string; fingerprint:
 
 type Consent = { grants: Map<Kind, Grant>; needed: Kind[] };
 
+
+// A browser AI the person disconnected, once per AI and account. The newest agent for that account decides, so an
+// account that has since connected again (a new consent scope gives it a new agent) never also reads as disconnected.
+function disconnectedBrowserAgents(store: Store, site?: BrowserSite) {
+  const newest = new Map<string, Agent>();
+  for (const agent of store.agents.values()) if (agent.browserSite) newest.set(`${agent.browserSite} ${agent.destination.value}`, agent);
+  return [...newest.values()].filter(agent => agent.revoked && !agent.browserConsentWithdrawn && !agent.mcpKey &&
+    agent.browserCredentialVersion === 2 && (!site || agent.browserSite === site));
+}
 
 const scopeFor = (agent: Agent, kind: Kind, purpose: string): Scope => ({
   agentId: agent.id, kind, destination: agent.destination.value, purpose: normalize(purpose),
@@ -137,7 +146,7 @@ export class WalletCore {
   #browserOffers = new Map<string, BrowserOffer>();
   #browserPreviews = new Map<string, BrowserPreview>();
   #scopedApprovals = new Set<string>();
-  #captureOffers = new Map<string, { agentId: string; digest: string; expires: number }>();
+  #captureOffers = new Map<string, { agentId: string; digest: string; expires: number; replaces?: { id: string; version: number } }>();
   #confirmedCaptureUndo = new Map<string, { agentId: string; id: string; expires: number }>();
   #importUndo = new Map<string, ImportUndo>();
   #workingImports = new Map<string, { name: string; rows: RuleRow[]; expires: number; agent?: AppSource }>();
@@ -952,7 +961,8 @@ export class WalletCore {
     if (template) return template;
     const picker = await this.picker.load();
     try {
-      return await memorySlot(statement.trim(), picker);
+      const slot = await memorySlot(statement.trim(), picker);
+      return slot !== 'unclassified' && !modelSlotFits(slot, statement) ? 'unclassified' : slot;
     } catch {
       this.picker.failed();
       return 'unclassified';
@@ -1283,7 +1293,7 @@ export class WalletCore {
 
   // A confirmed save ("Save to bleib?", or something told to bleib that it can't place) is Private: it is offered when
   // it helps and asks each time, never added by itself (promise audit 2 P61b, N02, N03).
-  private async saveCaptured(store: Store, captureBy: string, content: string, assessment = assessFact(content), confirmedPrivate = false) {
+  private async saveCaptured(store: Store, captureBy: string, content: string, assessment = assessFact(content), confirmedPrivate = false, replace?: Entry) {
     const time = new Date(this.now()).toISOString();
     for (const entry of store.entries.values()) {
       if (!entry.supersededBy && cleanFact(splitMarkdown(await store.readEntry(entry)).body) === cleanFact(content)) {
@@ -1293,9 +1303,9 @@ export class WalletCore {
     const id = randomUUID();
     const slot = await this.classifySlot(content);
     const captureSlot = assessment.slot;
-    const previous = !confirmedPrivate && captureSlot && [...store.entries.values()].find(entry =>
+    const previous = replace ?? (!confirmedPrivate && captureSlot && [...store.entries.values()].find(entry =>
       replacementSlot(entry) === captureSlot && !entry.supersededBy && entry.automaticCapture &&
-      (entry.captureAgentId === captureBy || captureBy === 'owner') && entry.version === 1 && !entry.sensitive && !entry.ownerOnly);
+      (entry.captureAgentId === captureBy || captureBy === 'owner') && entry.version === 1 && !entry.sensitive && !entry.ownerOnly));
     const replaced = captureBy === 'owner' && previous
       ? { id: previous.id, text: splitMarkdown(await store.readEntry(previous)).body } : undefined;
     const markdown = formatMemory(content, { source: { origin: captureBy === 'owner' ? 'user' : 'chat', basis: 'provided', at: time } },
@@ -1306,10 +1316,24 @@ export class WalletCore {
     await store.commit({ entries: [entry, ...(previous ? [{ ...previous, supersededBy: id }] : [])],
       memoryChanges: [{ id: randomUUID(), time, action: previous ? 'superseded' : 'saved', entry: { id, version: 1 },
         ...(previous ? { previous: { id: previous.id, version: previous.version } } : {}) }] });
-    return { state: 'saved' as const, id, kind: assessment.kind, ...(replaced && { replaced }) };
+    return { state: 'saved' as const, id, kind: assessment.kind, ...(replaced && { replaced }), ...(confirmedPrivate && { private: true as const }) };
   }
 
-  private captureFact(store: Store, captureBy: string, note: string, ticket?: string) {
+  // The everyday home a new one from a chat would replace: "I just moved to Hamburg" offers to update "I live in Berlin."
+  // (journey loop 4 P1-5). A Private home is never named on the page, so it is left as it is.
+  private async everydayHome(store: Store, note: string) {
+    let home: { entry: Entry; text: string } | undefined;
+    for (const entry of store.entries.values()) {
+      if (entry.supersededBy || entry.sensitive || entry.ownerOnly || store.privateKinds.has(entry.kind) || sensitiveKind(entry.kind) ||
+          replacementSlot(entry) !== 'residence' && entry.slot !== 'location.home') continue;
+      const text = splitMarkdown(await store.readEntry(entry)).body.trim();
+      if (assessFact(text).slot !== 'residence' || cleanFact(text) === cleanFact(note)) continue;
+      if (!home || (entry.addedAt ?? 0) > (home.entry.addedAt ?? 0)) home = { entry, text };
+    }
+    return home;
+  }
+
+  private async captureFact(store: Store, captureBy: string, note: string, ticket?: string) {
     const now = this.now();
     if (note.length > 240 || /[\p{Cc}\p{Cf}]/u.test(note)) return { state: 'invalid' } as const;
     const assessment = assessBrowserCapture(note);
@@ -1318,6 +1342,11 @@ export class WalletCore {
       const offer = this.#captureOffers.get(ticket);
       if (!offer || offer.agentId !== captureBy || offer.expires <= now || offer.digest !== digest) return { state: 'stale' } as const;
       this.#captureOffers.delete(ticket);
+      const previous = offer.replaces && store.entries.get(offer.replaces.id);
+      if (previous && previous.version === offer.replaces!.version && !previous.supersededBy) {
+        // The person chose Update: the new home takes the old one's place and stays as everyday as it was.
+        return this.saveCaptured(store, captureBy, note, { ...assessment, kind: 'location' }, false, previous);
+      }
       return this.saveConfirmedCapture(store, captureBy, note, assessment, now);
     }
     const protectedSlot = assessment.slot && [...store.entries.values()].some(entry => replacementSlot(entry) === assessment.slot &&
@@ -1325,16 +1354,38 @@ export class WalletCore {
     if (assessment.automatic && !store.privateKinds.has(assessment.kind) && !protectedSlot) {
       return this.saveCaptured(store, captureBy, note, assessment);
     }
+    // Telling bleib is saving: what the person tells bleib directly is saved at once, Private when its kind is, and
+    // Tell bleib offers Undo instead of asking "Save to bleib?" a second time (journey loop 4 P1-6).
+    if (captureBy === 'owner') return this.saveConfirmedCapture(store, captureBy, note, assessment, now);
     for (const [key, offer] of this.#captureOffers) if (offer.expires <= now) this.#captureOffers.delete(key);
     if (this.#captureOffers.size >= 256) return { state: 'unavailable' } as const;
     const key = secret();
-    this.#captureOffers.set(key, { agentId: captureBy, digest, expires: now + tenMinutes });
+    const home = captureBy !== 'owner' && assessment.slot === 'residence' ? await this.everydayHome(store, note) : undefined;
+    this.#captureOffers.set(key, { agentId: captureBy, digest, expires: now + tenMinutes,
+      ...(home && { replaces: { id: home.entry.id, version: home.entry.version } }) });
     // Tell bleib names the real category the memory will have, so a hobby shows Activities, not a lock.
-    return { state: 'confirm_save', ticket: key, kind: memoryDefaults(note).kind } as const;
+    return { state: 'confirm_save', ticket: key, kind: memoryDefaults(note).kind, ...(home && { replaces: home.text }) } as const;
   }
 
   captureOwner(note: string, ticket?: string, authorize?: OwnerGuard) {
-    return this.owner(async store => this.captureFact(store, 'owner', note, ticket), authorize);
+    return this.owner(async (store, now) => {
+      const rule = ticket ? undefined : toldRule(note);
+      return rule ? this.saveToldRule(store, rule, now) : this.captureFact(store, 'owner', note, ticket);
+    }, authorize);
+  }
+
+  // An instruction told to bleib is a working rule for every tool, offered where the task fits (journey loop 4 P2-15).
+  private async saveToldRule(store: Store, text: string, now: number) {
+    const rule = parsePersonalRule(text, { target: 'all' });
+    const same = (value: string) => value.normalize('NFKC').trim().toLowerCase().replace(/[\s.!]+$/u, '').replace(/\s+/gu, ' ');
+    for (const entry of store.entries.values()) {
+      if (entry.workingRule && !entry.supersededBy && same(splitMarkdown(await store.readEntry(entry)).body) === same(rule.text)) {
+        return { state: 'duplicate' as const, kind: workingRulesKind };
+      }
+    }
+    const entry = await putWorkingRule(store, rule.text, rule.meta, now);
+    await store.commit({ entries: [entry] });
+    return { state: 'saved' as const, id: entry.id, kind: workingRulesKind, rule: true as const };
   }
 
   private async saveConfirmedCapture(store: Store, captureBy: string, note: string, assessment: ReturnType<typeof assessFact>, now: number) {
@@ -1911,6 +1962,46 @@ export class WalletCore {
     }, authorize);
   }
 
+  // Undoes Disconnect for a browser AI: its account adds again with the choices it had. Coding tools pair again
+  // instead, and a withdrawn chat consent is renewed by allowing chat access, never here.
+  reconnect(id: string, authorize?: OwnerGuard) {
+    return this.owner(async store => {
+      const agent = disconnectedBrowserAgents(store).find(item => item.id === id);
+      if (!agent) throw new UserError('This AI is already connected.');
+      await store.commit({ agents: [{ ...agent, revoked: false }] });
+    }, authorize);
+  }
+
+  // The worker's side of the same: "Turn On" in a chat reconnects that chat's own account, and switching an AI's
+  // chat access on reconnects every account of that AI.
+  reconnectBrowser(site: BrowserSite, credential?: string) {
+    return this.serial(async () => {
+      const store = this.#state;
+      if (!store) return { state: 'locked' } as const;
+      const hash = credential === undefined ? undefined : sha256(credential);
+      const agents = disconnectedBrowserAgents(store, site).filter(agent => !hash || equal(agent.credentialHash, hash));
+      if (agents.length) await store.commit({ agents: agents.map(agent => ({ ...agent, revoked: false })) });
+      return { state: agents.length ? 'reconnected' : 'unchanged' } as const;
+    });
+  }
+
+  // Read only, so looking at a chat never adds an AI to the list: is this chat's account one the person disconnected?
+  browserDisconnected(site: BrowserSite, credential: string) {
+    return this.serial(() => {
+      const hash = sha256(credential);
+      return Boolean(this.#state && disconnectedBrowserAgents(this.#state, site).some(agent => equal(agent.credentialHash, hash)));
+    });
+  }
+
+  disconnectedSites() {
+    return this.serial(() => {
+      const store = this.#state;
+      if (!store) return [];
+      const connected = new Set([...store.agents.values()].filter(agent => agent.browserSite && !agent.revoked).map(agent => agent.browserSite));
+      return [...new Set(disconnectedBrowserAgents(store).map(agent => agent.browserSite!))].filter(site => !connected.has(site));
+    });
+  }
+
   memoryIndex(authorize?: OwnerGuard) {
     return this.owner(async store => {
       await this.migrateSlots(store, 32);
@@ -2303,8 +2394,11 @@ export class WalletCore {
       const grants = [...store.grants.values()].filter(grant => !grant.revoked && !store.agents.get(grant.agentId)?.revoked &&
         (grant.duration !== 'always' || now - grant.lastUsed < grantLifetime) &&
         (grant.duration !== 'once' || (grant.consumePreview?.expires ?? 0) > now));
-      const agents = [...store.agents.values()].filter(agent => !agent.revoked).map(agent => ({
+      const disconnected = new Set(disconnectedBrowserAgents(store));
+      // A disconnected browser AI keeps its row, as "Disconnected" with Reconnect (journey loop 4 P0-1).
+      const agents = [...store.agents.values()].filter(agent => !agent.revoked || disconnected.has(agent)).map(agent => ({
         id: agent.id, name: agent.name, destination: agent.destination, browserSite: agent.browserSite, mcp: Boolean(agent.mcpKey),
+        disconnected: agent.revoked,
         mcpRuleHook: Boolean(agent.mcpRuleHook), mcpFileSync: Boolean(agent.mcpFileSync),
         automatic: this.isAutomatic(store, agent, now) || grants.some(grant =>
           !agent.browserSite && grant.agentId === agent.id && grant.destination === agent.destination.value && grant.duration === 'always' &&

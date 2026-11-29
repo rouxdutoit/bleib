@@ -124,13 +124,12 @@ async function fill(browser, owner, command) {
   const tell = owner.locator('dialog.chat-sheet');
   await tell.locator('textarea').fill('I love anchovies');
   await tell.locator('textarea').press('Enter');
-  await tell.getByRole('button', { name: 'Save', exact: true }).click();
   await tell.locator('.chat-saved .pill').waitFor();
   await owner.keyboard.press('Escape');
-  // Tell bleib's confirmed save of a sensitive detail is Private.
-  const review = await command({ action: 'capture-memory', note: 'I have asthma.' });
-  assert.equal(review.state, 'confirm_save');
-  assert.equal((await command({ action: 'capture-memory', note: 'I have asthma.', ticket: review.ticket })).state, 'saved');
+  // Tell bleib saves a sensitive detail at once, as Private.
+  const told = await command({ action: 'capture-memory', note: 'I have asthma.' });
+  assert.equal(told.state, 'saved');
+  assert.equal(told.private, true);
   // A private memory, a kind kept private, an edit and Always add.
   await command({ action: 'new-memory', body: 'My salary is confidential.', kind: 'finances', sensitive: true });
   // An everyday detail the person chose to keep Private: only the flag, not its words, says so.

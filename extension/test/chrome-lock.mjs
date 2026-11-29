@@ -290,6 +290,31 @@ async function run(path, output, locale, color) {
     await page.keyboard.press('Enter');
     await page.getByRole('searchbox', { name: t.search }).waitFor();
 
+    // Tell bleib from the popup (journey loop 4 P1-6): type a sentence, Return saves it in place with Undo, Private as Private.
+    const de = lang === 'de';
+    const search = page.getByRole('searchbox', { name: t.search });
+    const found = query => page.evaluate(query => chrome.runtime.sendMessage({ action: 'popup-search', query, language: document.documentElement.lang }), query);
+    const everyday = de ? 'Ich mag Jasmintee.' : 'I like jasmine tea.';
+    await search.fill(everyday);
+    const tellRow = page.locator('.popup-search-results > button').first();
+    await tellRow.filter({ hasText: de ? `„${everyday}“ in bleib speichern` : `Save “${everyday}” to bleib` }).waitFor();
+    await search.press('Enter');
+    const told = page.locator('.popup-told');
+    await told.getByRole('heading', { name: de ? 'Gespeichert. Jetzt gehört es dir.' : 'Saved. It’s yours now.', exact: true }).waitFor();
+    assert.equal(await search.inputValue(), '', `${prefix}: the field clears for the next thing`);
+    assert.ok((await found(de ? 'Jasmintee' : 'jasmine')).value.length, `${prefix}: the popup saved the sentence`);
+    await shot('popup-told');
+    await told.locator('.pill-remove').click();
+    await told.waitFor({ state: 'detached' });
+    assert.equal((await found(de ? 'Jasmintee' : 'jasmine')).value.length, 0, `${prefix}: Undo takes it out again`);
+    const sensitive = de ? 'Ich habe Diabetes.' : 'I have diabetes.';
+    await search.fill(sensitive);
+    await tellRow.filter({ hasText: sensitive }).waitFor();
+    await search.press('Enter');
+    await told.getByRole('heading', { name: de ? 'Als privat gespeichert' : 'Saved as private', exact: true }).waitFor();
+    await told.locator('.pill-remove').click();
+    await told.waitFor({ state: 'detached' });
+
     // Day 2: the same rows in the same order; the tip may teach once more (TipKit's display count), the row never moves.
     await page.evaluate(async () => {
       const { bleibTipsV1: tips } = await chrome.storage.local.get('bleibTipsV1');
@@ -304,6 +329,13 @@ async function run(path, output, locale, color) {
     await tip.waitFor();
     assert.deepEqual(await rows(), day1, `${prefix}: popup rows on day 2 keep day 1's order`);
     await shot('popup-day2');
+    // Once every AI is in, Bring Your Memories leaves the popup (journey loop 4 P2-10); Review → Import keeps it.
+    const sites = ['chatgpt', 'claude', 'gemini'];
+    await page.evaluate(sites => { for (const site of sites) localStorage.setItem('importedProvidersV1:' + site, 'yes'); }, sites);
+    await page.reload();
+    await page.getByRole('searchbox', { name: t.search }).waitFor();
+    assert.deepEqual((await rows()).labels, t.rows.filter(row => row !== t.rows[1]), `${prefix}: Bring Your Memories stays after every AI is in`);
+    await page.evaluate(sites => { for (const site of sites) localStorage.removeItem('importedProvidersV1:' + site); }, sites);
     // Loop 3 P2-4: the tip points at the row and has no button of its own; the row opens the site-access subview.
     assert.equal(await tip.locator('.tip-action').count(), 0, `${prefix}: the popup offers Use bleib with an AI twice`);
     await page.getByRole('button', { name: lang === 'de' ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI' }).click();

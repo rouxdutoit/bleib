@@ -4,13 +4,17 @@ import { exportGuides } from './export-guide-data';
 import { downloadQuery, matchesExport } from './export-download';
 import { grantSite, providerTextAccess } from './provider-consent';
 import { memorySettingsUrl, isMemorySettings } from './memory-guide';
+import { bleibImportBlock, importLimit } from '../../wallet/src/provider-reply';
 
 const tourKey = 'importTourV1';
 const waitingKey = 'waitingExportsV1';
 const choicesKey = 'importTourChoicesV1';
 const duration = 40 * 60_000;
 type Stage = 'draft' | 'sent' | 'review' | 'settings' | 'example' | 'practice' | 'export';
-type Tour = { site: Site; stage: Stage; tab: number; owner: number; language: 'en' | 'de'; expires: number; example?: string; returning?: boolean; checklist?: boolean; retried?: boolean };
+// `queue` holds the AIs the person chose at Start that come after this one, so the tour goes straight on to the next AI
+// (journey loop 4 P1-1); `answer` is the bleib-import block read from the AI's page, handed to the owner window once.
+type Tour = { site: Site; stage: Stage; tab: number; owner: number; language: 'en' | 'de'; expires: number; example?: string; returning?: boolean;
+  checklist?: boolean; retried?: boolean; queue?: Site[]; position?: number; total?: number; answer?: string };
 type Waiting = Partial<Record<Site, { requestedAt: number; arrived?: true }>>;
 
 const store = chrome.storage.local;
@@ -114,7 +118,9 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
         windowId: sender.tab?.windowId, index: sender.tab ? sender.tab.index + 1 : undefined })).id;
       if (tab === undefined) return reply('unavailable');
       const returning = (await store.get('importCoachSeenV1')).importCoachSeenV1 === true;
-      return tourMove({ site, stage: 'draft', tab, owner: here, language, expires: 0, returning, checklist: message.checklist === true }, 'draft', chat(site));
+      const queue = Array.isArray(message.queue) ? [...new Set(message.queue.filter(validSite))].filter(item => item !== site) : [];
+      return tourMove({ site, stage: 'draft', tab, owner: here, language, expires: 0, returning, checklist: message.checklist === true,
+        queue, position: 1, total: queue.length + 1 }, 'draft', chat(site));
     }
   }
   // The import checklist offers to switch off each AI's Memory until bleib has seen it off.
@@ -129,7 +135,11 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
   if (!tour) return reply('stale');
   if (owner) {
     if (here !== tour.owner) return reply('denied');
-    if (action === 'tour-owner') return { state: 'owner_ok', value: { site: tour.site, stage: tour.stage } };
+    if (action === 'tour-owner') {
+      // The answer read from the page goes to the owner window once; a reload falls back to the paste step.
+      if (tour.answer) await session.set({ [tourKey]: { ...tour, answer: undefined } });
+      return { state: 'owner_ok', value: { site: tour.site, stage: tour.stage, answer: tour.answer, queue: tour.queue ?? [] } };
+    }
     // The reveal's Switch Off {AI}'s Memory goes straight to that AI's Memory settings, where the guide waits; Not Now carries on.
     if (action === 'tour-memory' && tour.stage === 'review') {
       if (message.later !== true) return tourMove(tour, 'settings', memorySettingsUrl(tour.site));
@@ -153,8 +163,19 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
   const normal = !at.hash && providers[tour.site].route.test(at.path);
   const signIn = /^(?:\/login|\/sign-in|\/auth\/login)\/?$/u.test(at.path);
   if (action === 'tour-status' && (normal || signIn && tour.stage === 'draft' || tour.stage === 'settings' && isMemorySettings(at) || tour.stage === 'export')) {
-    return { state: 'owner_ok', value: { stage: tour.stage, language: tour.language, example: tour.example, returning: tour.returning } };
+    return { state: 'owner_ok', value: { stage: tour.stage, language: tour.language, example: tour.example, returning: tour.returning,
+      position: tour.position, total: tour.total } };
   }
+  // The AI's answer, read by bleib from its own conversation: only the bleib-import block, only after the prompt was sent.
+  if (action === 'tour-answer' && normal && tour.stage === 'sent' && typeof message.text === 'string' &&
+      message.text.length <= importLimit && bleibImportBlock(message.text)) {
+    await writeTour({ ...tour, answer: message.text }, 'review');
+    await chrome.tabs.update(tour.owner, { url: ownerUrl('import-reply'), active: true });
+    await focusWindowOf(tour.owner);
+    return reply('opened');
+  }
+  // After the try-it Add the tour goes straight on to the next AI the person chose (journey loop 4 P1-1).
+  if (action === 'tour-skip' && message.next === true && tour.stage === 'practice') return nextAi(tour);
   if (action === 'tour-skip' && tour.stage !== 'review') {
     await session.remove(tourKey);
     const pendingImport = tour.stage === 'draft' || tour.stage === 'sent';
@@ -201,14 +222,32 @@ function exampleType(value: unknown) {
   return value === 'flight' || value === 'dinner' || value === 'work' ? value : 'weekend';
 }
 
+// After an AI's Memory step (or Not Now) the first import teaches the Add once; then the tour goes on to the next AI.
 async function beginExample(tour: Tour, type: unknown, inOwner = false) {
   const { importCoachSeenV1 } = await store.get('importCoachSeenV1');
-  if (importCoachSeenV1 === true) {
-    await session.remove(tourKey);
-    if (inOwner) return { state: 'opened', value: 'next-ai' };
-    await chrome.tabs.update(tour.owner, { url: ownerUrl('next-ai'), active: true });
-    return reply('opened');
-  }
+  if (importCoachSeenV1 === true) return nextAi(tour, inOwner);
   await store.set({ importCoachSeenV1: true });
   return tourMove({ ...tour, example: exampleType(type) }, 'example', chat(tour.site));
+}
+
+async function focusWindowOf(tab: number) {
+  const { windowId } = await chrome.tabs.get(tab).catch(() => ({ windowId: undefined }));
+  if (windowId !== undefined) await chrome.windows.update(windowId, { focused: true }).catch(() => {});
+}
+
+// The next AI chosen at Start opens in the same tab with its prompt written, so no checklist stop sits between AIs and no
+// tab is left behind. With none left, the tab returns to a fresh chat and the bleib window says the import is done.
+async function nextAi(tour: Tour, inOwner = false): Promise<Reply> {
+  const [site, ...queue] = tour.queue ?? [];
+  if (site && await providerTextAccess(site) === 'allowed') {
+    return tourMove({ ...tour, site, queue, position: (tour.position ?? 1) + 1, answer: undefined, example: undefined, returning: true,
+      retried: false }, 'draft', chat(site));
+  }
+  await session.remove(tourKey);
+  const route = site ? 'next-ai' : 'import-done';
+  if (!site) await chrome.tabs.update(tour.tab, { url: chat(tour.site) }).catch(() => {});
+  if (inOwner) return { state: 'opened', value: route };
+  await chrome.tabs.update(tour.owner, { url: ownerUrl(route), active: true });
+  await focusWindowOf(tour.owner);
+  return reply('opened');
 }

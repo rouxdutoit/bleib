@@ -214,7 +214,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   options.primary?.(summary);
 }
 
-function secondaryLine(text: string) {
+export function secondaryLine(text: string) {
   const line = element('p', text, 'secondary');
   line.dir = 'auto';
   return line;
@@ -222,13 +222,15 @@ function secondaryLine(text: string) {
 
 // Migration Assistant says what it couldn't bring: "bleib couldn't read 3 lines." with Show Lines, which lists them
 // unticked. Each line can be fixed in place; a fixed line ticks itself, and only a line bleib can keep can be ticked.
-function unreadLines(view: OwnerView, lines: string[], factCount: number, changed: () => void) {
+export function unreadLines(view: OwnerView, lines: string[], factCount: number, changed: () => void) {
   const t = (en: string, de: string) => view.language === 'de' ? de : en;
   const rows: { check: HTMLInputElement; text: HTMLTextAreaElement }[] = [];
   const added = () => rows.flatMap(row => row.check.checked ? [importFact(row.text.value)!] : []);
   // The lines still not added, as they read now, for the reveal.
   const left = () => rows.flatMap(row => row.check.checked ? [] : [row.text.value.trim()]).filter(Boolean);
-  if (!lines.length) return { count: 0, added, left, notice: undefined, section: undefined };
+  // Undo Import in the reveal takes fixed lines back out too.
+  const clear = () => { for (const row of rows) row.check.checked = false; };
+  if (!lines.length) return { count: 0, added, left, clear, notice: undefined, section: undefined };
   const one = lines.length === 1;
   const group = listRows();
   group.classList.add('text-rows', 'import-unread-rows');
@@ -247,7 +249,7 @@ function unreadLines(view: OwnerView, lines: string[], factCount: number, change
   notice.append(element('p', t(one ? 'bleib couldn’t read 1 line.' : `bleib couldn’t read ${lines.length} lines.`,
     one ? 'bleib konnte 1 Zeile nicht lesen.' : `bleib konnte ${lines.length} Zeilen nicht lesen.`), 'secondary'), toggle);
   for (const line of lines) group.append(unreadRow(view, line, rows, () => factCount + added().length < importItemsLimit, changed));
-  return { count: lines.length, added, left, notice, section };
+  return { count: lines.length, added, left, clear, notice, section };
 }
 
 function unreadRow(view: OwnerView, line: string, rows: { check: HTMLInputElement; text: HTMLTextAreaElement }[], room: () => boolean, changed: () => void) {

@@ -70,17 +70,18 @@ const families = [
   }, {
     label: { en: 'Work messages', de: 'Nachrichten für die Arbeit' },
     intent: {
-      en: /\b(?:write|draft|compose|reply|help|send)\b.{0,65}\b(?:work e-?mail|e-?mail|client|colleague|customer|boss|coworker|slack message|status update)\b/u,
-      de: /\b(?:schreib\p{L}*|formulier\p{L}*|verfass\p{L}*|antwort\p{L}*|wie sag\p{L}* ich)\b.{0,65}\b(?:arbeitsmail|mail|e-mail|kund\p{L}*|kolleg\p{L}*|chef\p{L}*|statusbericht)\b/u,
+      // A message to the team or a manager is work too (task coverage, 29 Nov).
+      en: /\b(?:write|draft|compose|reply|help|send)\b.{0,65}\b(?:work e-?mail|e-?mail|client|colleague|customer|boss|coworker|slack message|status update|(?:my|our|the) team|team update|manager|stakeholders?)\b/u,
+      de: /\b(?:schreib\p{L}*|formulier\p{L}*|verfass\p{L}*|antwort\p{L}*|wie sag\p{L}* ich)\b.{0,65}\b(?:arbeitsmail|mail|e-mail|kund\p{L}*|kolleg\p{L}*|chef\p{L}*|statusbericht|(?:mein|unser|das)\p{L}* team|team\p{L}*|vorgesetzt\p{L}*|führungskraft)\b/u,
     },
     slots: ['work.writing_style'],
     when: [
-      [{ en: /\b(?:work|client|colleague|customer|boss|coworker|slack|status update)\b/u, de: /\b(?:arbeitsmail|kund\p{L}*|kolleg\p{L}*|chef\p{L}*|statusbericht)\b/u }, 'work.role'],
+      [{ en: /\b(?:work|client|colleague|customer|boss|coworker|slack|status update|team|manager|stakeholders?)\b/u, de: /\b(?:arbeitsmail|kund\p{L}*|kolleg\p{L}*|chef\p{L}*|statusbericht|team\p{L}*|vorgesetzt\p{L}*|führungskraft)\b/u }, 'work.role'],
     ],
   }, {
     label: { en: 'Gift ideas', de: 'Geschenkideen' },
     intent: {
-      en: /\b(?:suggest|recommend|find|buy|pick|choose|ideas? for)\b.{0,55}\b(?:gifts?|presents?)\b|\bgifts? (?:ideas?|for)\b|\bwhat (?:should|can|could) i bring\b.{0,65}\b(?:hosts?|thank|invited)\b/u,
+      en: /\b(?:suggest|recommend|find|buy|pick|choose|ideas? for)\b.{0,55}\b(?:gifts?|presents?)\b|\bgifts? (?:ideas?|for)\b|\bwhat (?:should|can|could) i bring\b.{0,65}\b(?:hosts?|thank|invited)\b|\bwhat (?:should|can|could) i (?:get|buy|give)\b.{0,65}\b(?:birthday|christmas|anniversary|present|gift)\b/u,
       de: /\b(?:such\p{L}*|find\p{L}*|kauf\p{L}*|empfiehl\p{L}*)\b.{0,55}\bgeschenk\p{L}*|\bgeschenkideen?|\bgeschenke? für\b|\bwas (?:soll|kann|könnte) ich\b.{0,65}\b(?:schenken|mitbringen)\b/u,
     },
     slots: ['money.budget'],
@@ -94,7 +95,7 @@ const families = [
   }, {
     label: { en: 'Training plan', de: 'Trainingsplanung' },
     intent: {
-      en: /\b(?:plan|build|make|put together|give me|suggest|start)\b.{0,55}\b(?:work[ -]?outs?|running|a run|strength (?:training|session)|fitness|marathon|5k)\b|\b(?:workout|running|fitness|training) plan\b/u,
+      en: /\b(?:plan|build|make|put together|give me|suggest|start)\b.{0,55}\b(?:work[ -]?outs?|running|a run|strength (?:training|session)|fitness|marathon|5k|10k|half[- ]marathon)\b|\b(?:workout|running|fitness|training) plan\b/u,
       de: /\b(?:trainingsplan|laufplan|krafttraining|fitnessplan)\b|\b(?:plan\p{L}*|erstell\p{L}*|beginn\p{L}*|anfangen)\b.{0,55}\b(?:training|marathon|joggen|laufen|workout)\b|\b(?:training|workouts?|lauftraining)\b.{0,55}\b(?:zu )?(?:planen|erstellen)\b/u,
     },
     slots: ['activities.sport', 'health.injury', 'health.condition'],
@@ -107,23 +108,47 @@ const families = [
     label: { en: 'Hiking', de: 'Wandern' },
     intent: {
       en: /\b(?:pack|bring|plan|prepare|wear|take|need)\b.{0,55}\b(?:hikes?|hiking|trek(?:king)?|backpacking|camping trip|mountain (?:trip|tour|walk)|day in the mountains|hill ?walk(?:ing)?|via ferrata|trail run(?:ning)?)\b|\b(?:hiking|trekking|camping) (?:trip|plan|list|gear|route)\b|\bpacking list\b.{0,40}\b(?:hike|hiking|trek|mountains?)\b/u,
-      de: /\b(?:pack\p{L}*|einpack\p{L}*|mitnehm\p{L}*|mitbring\p{L}*|plan\p{L}*|vorbereit\p{L}*|anzieh\p{L}*|brauch\p{L}*)\b.{0,55}\b(?:wanderung\p{L}*|wandern|wandertour\p{L}*|bergtour\p{L}*|trekking\p{L}*|klettersteig\p{L}*|hüttentour\p{L}*)|\b(?:wanderung\p{L}*|wandertour\p{L}*|bergtour\p{L}*|trekkingtour\p{L}*|hüttentour\p{L}*)\b.{0,80}\b(?:pack\p{L}*|einpack\p{L}*|mitnehm\p{L}*|mitbring\p{L}*|plan\p{L}*|anzieh\p{L}*|vorbereit\p{L}*)|\bpackliste\b.{0,40}\b(?:wander\p{L}*|berg\p{L}*|trekking)/u,
+      de: /\b(?:pack\p{L}*|einpack\p{L}*|mitnehm\p{L}*|mitbring\p{L}*|plan\p{L}*|vorbereit\p{L}*|anzieh\p{L}*|brauch\p{L}*)\b.{0,55}(?:\p{L}*wanderung\p{L}*|\bwandern|\bwandertour\p{L}*|\bbergtour\p{L}*|\btrekking\p{L}*|\bklettersteig\p{L}*|\bhüttentour\p{L}*)|(?:\p{L}*wanderung\p{L}*|\bwandertour\p{L}*|\bbergtour\p{L}*|\btrekkingtour\p{L}*|\bhüttentour\p{L}*)\b.{0,80}\b(?:pack\p{L}*|einpack\p{L}*|mitnehm\p{L}*|mitbring\p{L}*|plan\p{L}*|anzieh\p{L}*|vorbereit\p{L}*)|\bpackliste\b.{0,40}\b(?:wander\p{L}*|berg\p{L}*|trekking)/u,
     },
     slots: ['health.condition', 'health.injury'],
     when: [
       [{ en: /\b(?:pack|packing|bring|take)\b/u, de: /\b(?:pack\p{L}*|einpack\p{L}*|mitnehm\p{L}*|mitbring\p{L}*|packliste)\b/u }, 'health.medication'],
+      // Planning the route asks how fit the person is, and where they start from when it's close to home (task coverage, 29 Nov).
+      [{ en: /\b(?:plan|route|prepare|trail|distance|how long|difficulty)\b/u, de: /\b(?:plan\p{L}*|route|vorbereit\p{L}*|strecke|wie lang\p{L}*|schwierigkeit)\b/u }, 'activities.sport'],
+      [{ en: /\b(?:near me|nearby|close to home|from home|near where i live|day hike|day trip)\b/u, de: /\b(?:in meiner nähe|in der nähe|von zu hause|bei mir|tageswanderung|tagesausflug)\b/u }, 'location.home'],
     ],
+  }, {
+    // Packing for a trip asks how the person packs and travels (task coverage, 29 Nov).
+    label: { en: 'Packing', de: 'Packen' },
+    intent: {
+      en: /\b(?:pack(?:ing)?|what (?:should|do|shall) i (?:pack|bring|take))\b.{0,55}\b(?:trip|holiday|vacation|weekend (?:in|away|at)|week (?:in|away|abroad)|flight|travel(?:l?ing)?|getaway|city break)\b|\bpacking list\b/u,
+      de: /\b(?:pack\p{L}*|einpack\p{L}*|mitnehm\p{L}*|packliste)\b.{0,55}\b(?:\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|wochenende (?:in|am|an)|woche (?:in|nach|am)|flug|\p{L}*trip)\b|\b(?:\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|wochenende|woche (?:in|am)|\p{L}*trip)\b.{0,55}\b(?:pack\p{L}*|einpack\p{L}*|mitnehm\p{L}*)\b|\bpackliste\b/u,
+    },
+    slots: ['travel.luggage'],
+    when: [
+      [{ en: /\b(?:flight|fly|flying|plane|train|travel(?:l?ing)?)\b/u, de: /\b(?:flug|flieg\p{L}*|flugzeug|zug|bahn)\b/u }, 'travel.transport'],
+    ],
+  }, {
+    // A free weekend asks what the person likes doing and where they live (task coverage, 29 Nov).
+    label: { en: 'Weekend plans', de: 'Wochenendplanung' },
+    intent: {
+      en: /\b(?:plan|ideas?|suggest|recommend|what (?:should|can|could) (?:i|we) do)\b.{0,40}\b(?:this|the|my|next|a free|on the) weekend\b|\bweekend (?:plans?|ideas?|activities)\b|\bthings to do (?:this|at the|on the) weekend\b/u,
+      de: /\b(?:plan\p{L}*|ideen?|empfiehl\p{L}*|was (?:soll|kann|könnte|können) (?:ich|wir))\b.{0,40}\b(?:am|dieses|das|mein|nächstes|fürs) wochenende\b|\bwochenendpl\p{L}*|\bideen fürs wochenende\b/u,
+    },
+    slots: ['location.home', 'activities.sport'],
   }, {
     label: { en: 'Shopping', de: 'Einkauf' },
     intent: {
       en: /\b(?:buy|find|shop for|compare|recommend|pick|choose|looking for)\b.{0,50}\b(?:laptop[s]?|headphones|earbuds|shoes|trainers|sneakers|boots|clothes|clothing|products?)\b|^(?:laptops?|headphones|shoes) to buy\b|^which\b.{0,45}\b(?:laptops?|headphones|earbuds|shoes)\b/u,
-      de: /\b(?:kauf\p{L}*|vergleich\p{L}*|such\p{L}*|empfiehl\p{L}*|ich brauch\p{L}*|welche)\b.{0,50}\b(?:laptop\p{L}*|notebook\p{L}*|kopfhörer\p{L}*|schuhe\p{L}*|sneaker\p{L}*|stiefel\p{L}*|kleidung|produkte?)\b/u,
+      de: /\b(?:kauf\p{L}*|vergleich\p{L}*|such\p{L}*|aussuch\p{L}*|empfiehl\p{L}*|ich brauch\p{L}*|welche)\b.{0,50}\b(?:laptop\p{L}*|notebook\p{L}*|kopfhörer\p{L}*|\p{L}*schuhe\p{L}*|sneaker\p{L}*|stiefel\p{L}*|kleidung|produkte?)\b|\b(?:\p{L}*schuhe|sneaker)\b.{0,50}\b(?:aussuch\p{L}*|kauf\p{L}*|finden)\b/u,
     },
     slots: ['money.budget'],
     when: [
       [{ en: /\blaptops?\b/u, de: /\b(?:laptop|notebook)\p{L}*/u }, 'shopping.laptop'],
       [{ en: /\b(?:headphones|earbuds)\b/u, de: /\bkopfhörer\p{L}*/u }, 'shopping.headphones'],
-      [{ en: /\b(?:shoes|trainers|sneakers|boots)\b/u, de: /\b(?:schuhe\p{L}*|sneaker\p{L}*|stiefel\p{L}*)/u }, 'shopping.shoe_size'],
+      [{ en: /\b(?:shoes|trainers|sneakers|boots)\b/u, de: /(?:schuhe\p{L}*|\bsneaker\p{L}*|\bstiefel\p{L}*)/u }, 'shopping.shoe_size'],
+      // Running shoes fit the running: "I am training for a 10k run." (task coverage, 29 Nov).
+      [{ en: /\b(?:running|trail|race|racing|marathon|10k|5k) (?:shoes|trainers|sneakers)\b/u, de: /\b(?:lauf|trail|marathon|jogging)schuhe\p{L}*/u }, 'activities.sport'],
       [{ en: /\b(?:clothes|clothing|fabric)\b/u, de: /\b(?:kleidung|stoff\p{L}*)/u }, 'shopping.fabric'],
     ],
   }, {

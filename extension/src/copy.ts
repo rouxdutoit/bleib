@@ -1,5 +1,6 @@
 const en = {
   undo: 'Undo', undoDetail: (detail: string) => 'Undo: ' + detail, autoSaved: 'Saved', savedTo: 'Saved. It’s yours now.', alreadySaved: 'Already in your bleib', saveTitle: 'Save to bleib?', save: 'Save', notNow: 'Not Now',
+  updateTitle: (memory: string, value: string) => `Update “${memory}” → ${value}`, update: 'Update',
   add: 'Add', added: 'Added', aboutMe: 'About me',
   shareTitle: 'Add to your message?', alwaysAdd: 'Always Add', alwaysOn: 'Always add is on',
   ordinaryScope: (name: string) => `Allow bleib to add details from these categories in this ${name} account. It still asks about private details.`,
@@ -9,7 +10,7 @@ const en = {
   asksFirst: (label: string) => `${label} · Ask each time`,
   privateInBleib: 'Private details need your approval.',
   sharingRules: 'bleib always asks before sharing contact details, identity, sign-in details and anything else sensitive. “Always Add” switches itself off after 90 days without use.',
-  reviewNeeded: 'Review sharing',
+  reviewNeeded: 'Review sharing', approveWaiting: 'Confirm in the bleib window.', showWindow: 'Show Window',
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Your bleib has shared nothing this week.'
     : `${agents} ${agents === 1 ? 'AI' : 'AIs'} saw ${facts} ${facts === 1 ? 'detail' : 'details'}. ${privacy === 'ordinary' ? 'Nothing sensitive.' : 'Some of it was sensitive.'}`,
   weekly: (count: number) => count === 1 ? 'One memory is ready to review in your bleib.' : `${count} memories are ready to review in your bleib.`,
@@ -19,7 +20,7 @@ const en = {
 
   review: 'Review in Your bleib', use: 'Use from bleib', fromBleib: 'From Your bleib', searchBleib: 'Search Your bleib…',
   privatePick: (category: string) => `${category} · Private`,
-  paused: 'bleib paused here: the page changed.', report: 'Report a Page Change',
+  paused: 'bleib paused here: the page changed.',
   setup: 'Settings', wallet: 'Open bleib', ready: 'Your bleib is ready.',
   storage_lost: 'Open your bleib to restore your memories from a backup.',
   storage_full: 'Your bleib is out of space.',
@@ -55,12 +56,15 @@ const en = {
   moreOptions: 'More Options', notOnSite: 'Not on This Site', dontSuggest: (kind: string) => `Don’t Suggest ${kind}`,
   notHere: 'bleib won’t suggest here anymore.', notKind: (kind: string) => `bleib won’t suggest ${kind} anymore.`,
   pausedHere: 'bleib is paused on this site', resumeHere: 'Resume on This Site',
+  updated: 'bleib was updated.', reload: 'Reload',
+  offFor: (name: string) => `bleib is off for ${name}`, turnOn: 'Turn On', onFor: (name: string) => `bleib is on for ${name}.`,
   receipt: (provider: string) => ({ button: 'View Receipt', title: 'Added for ' + provider, loading: 'Opening receipt…',
     unavailable: 'Open Activity to see this receipt.', state: 'Added to a draft · not sent', sent: 'Sent with your message',
     activity: 'Open Activity' }),
 };
 const de: typeof en = {
   undo: 'Rückgängig', undoDetail: (detail: string) => 'Rückgängig: ' + detail, autoSaved: 'Gespeichert', savedTo: 'Gespeichert. Jetzt gehört es dir.', alreadySaved: 'Schon in deinem bleib', saveTitle: 'In bleib speichern?', save: 'Speichern', notNow: 'Nicht jetzt',
+  updateTitle: (memory: string, value: string) => `„${memory}“ auf ${value} aktualisieren`, update: 'Aktualisieren',
   add: 'Hinzufügen', added: 'Hinzugefügt', aboutMe: 'Über mich',
   shareTitle: 'Zu deiner Nachricht hinzufügen?', alwaysAdd: 'Immer hinzufügen', alwaysOn: '„Immer hinzufügen“ ist an',
   ordinaryScope: (name: string) => `bleib darf Angaben dieser Art in diesem ${name}-Konto hinzufügen. Bei Privatem fragt bleib jedes Mal.`,
@@ -70,7 +74,7 @@ const de: typeof en = {
   asksFirst: (label: string) => `${label} · Jedes Mal fragen`,
   privateInBleib: 'Bei privaten Angaben fragt bleib jedes Mal.',
   sharingRules: 'Bei Kontaktdaten, Angaben zu deiner Identität, Anmeldedaten und anderen sensiblen Angaben fragt bleib jedes Mal. „Immer hinzufügen“ schaltet sich nach 90 Tagen ohne Nutzung von selbst aus.',
-  reviewNeeded: 'Freigabe prüfen',
+  reviewNeeded: 'Freigabe prüfen', approveWaiting: 'Bestätige im bleib-Fenster.', showWindow: 'Fenster zeigen',
   week: (agents: number, facts: number, privacy: string) => agents === 0 ? 'Dein bleib hat diese Woche noch nichts geteilt.'
     : `${agents} ${agents === 1 ? 'KI hat' : 'KIs haben'} ${facts} ${facts === 1 ? 'Angabe' : 'Angaben'} gesehen. ${privacy === 'ordinary' ? 'Keine sensiblen Daten.' : 'Darunter war Sensibles.'}`,
   weekly: (count: number) => count === 1 ? 'In deinem bleib wartet eine Erinnerung auf dich.' : `In deinem bleib warten ${count} Erinnerungen auf dich.`,
@@ -80,7 +84,7 @@ const de: typeof en = {
 
   review: 'In deinem bleib prüfen', use: 'Aus bleib einfügen', fromBleib: 'Aus deinem bleib', searchBleib: 'In deinem bleib suchen …',
   privatePick: (category: string) => `${category} · Privat`,
-  paused: 'bleib pausiert hier, weil sich die Seite geändert hat.', report: 'Seitenänderung melden',
+  paused: 'bleib pausiert hier, weil sich die Seite geändert hat.',
   setup: 'Einstellungen', wallet: 'Dein bleib öffnen', ready: 'Dein bleib ist bereit.',
   storage_lost: 'Öffne dein bleib, um deine Erinnerungen aus einer Sicherung wiederherzustellen.',
   storage_full: 'Dein bleib hat keinen freien Speicher mehr.',
@@ -116,6 +120,8 @@ const de: typeof en = {
   moreOptions: 'Weitere Optionen', notOnSite: 'Nicht auf dieser Website', dontSuggest: (kind: string) => `${kind} nicht vorschlagen`,
   notHere: 'bleib schlägt hier nichts mehr vor.', notKind: (kind: string) => `bleib schlägt ${kind} nicht mehr vor.`,
   pausedHere: 'bleib ist auf dieser Website pausiert', resumeHere: 'Auf dieser Website fortsetzen',
+  updated: 'bleib wurde aktualisiert.', reload: 'Neu laden',
+  offFor: (name: string) => `bleib ist für ${name} ausgeschaltet`, turnOn: 'Einschalten', onFor: (name: string) => `bleib ist für ${name} eingeschaltet.`,
   // A link names where it goes, as Apple's "Show in Finder": no quoted destination (loop 1 P2-7).
   receipt: (provider: string) => ({ button: 'Beleg ansehen', title: 'Für ' + provider + ' hinzugefügt', loading: 'Beleg wird geöffnet …',
     unavailable: 'Öffne „Aktivität“, um den Beleg zu sehen.', state: 'Zu einem Entwurf hinzugefügt · nicht gesendet',

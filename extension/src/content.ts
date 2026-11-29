@@ -1,5 +1,5 @@
 import { recordTipEvent, showTip, tipActionPerformed, type TipPresentation } from './ui/tips';
-import { importTip, onlyTips, tipContents, tipRules, visitEvent } from './tip-catalog';
+import { chatSessionTips, countsTowardSessionCap, importTip, onlyTips, tipContents, tipRules, visitEvent } from './tip-catalog';
 import { askButton, chatAsk, composerUse } from './ui/chat-ask';
 import { draftCheck, isSendControl } from './draft-check-view';
 import { inspectDraft } from './draft-secrets';
@@ -23,10 +23,11 @@ import { chatPanel as card, notification, status } from './ui/layout';
 import { copy, language, statusPlace, statusText } from './copy';
 import { TypedDraft } from './typed-draft';
 import { inputPayload } from './draft-provenance';
-import { candidateFact, looksLikeCode } from './detect';
-import { actions, button, element, link } from './ui/elements';
+import { candidateFact, looksLikeCode, taskFacts } from './detect';
+import { actions, button, element } from './ui/elements';
 import { draft, emptyDraft, prependDraft, replaceDraftRange, undoPrefix } from './insert';
-import { fromExtension, reply, reportUrl, send, type Reply } from './messages';
+import { fromExtension, reply, send, type Reply } from './messages';
+import { copyPageReport, reportCopy } from './page-report';
 import { isMemorySettings, memoryGuide, memoryState } from './memory-guide';
 import { onConsentWithdrawn } from './provider-consent';
 import { importTourContent, insertTourDraft } from './import-tour-content';
@@ -37,6 +38,7 @@ import { workingRuleAsk, type RuleOffer } from './working-rule-ask';
 import { activityReporter } from './vault-activity';
 import { cycleChoices, detailKey, nextCycleStep, shortcutAction, tabAdds, watchTabAdds } from './ask-keys';
 import { watchTabStatus } from './tab-status';
+import { claimTab, extensionLive, openShadow, orphanHosts } from './content-instance';
 import { afterPaint } from './after-paint';
 import { typingPauses } from './typing-pause';
 
@@ -48,7 +50,7 @@ type Insertion = { editor: HTMLElement; prefix: string; tickets: string[]; parts
 type SentReceipt = { id: string; kept?: number[] };
 // A message seen to go: its draft as it was at Send or Return, where it was written, the fact it states and the
 // receipts whose text it still held.
-type SentDraft = { editor: HTMLElement; text: string; at: string; recipient?: string; fact?: string; receipts?: SentReceipt[] };
+type SentDraft = { editor: HTMLElement; text: string; at: string; recipient?: string; fact?: string; facts?: string[]; receipts?: SentReceipt[] };
 
 function initialize(signal: AbortSignal, muted: boolean, documentKey: string, stableAccount: (recipient?: string) => boolean) {
   const initialRoute = destination(location.href)!;
@@ -105,6 +107,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   let repaint: ReturnType<typeof setTimeout> | undefined;
   let editing = false;
   let filled = false;
+  // Whether this chat session (this page, until it reloads) already showed a capped teaching tip.
+  let sessionTipShown = false;
   let attempted = '';
   let observedMemory: ReturnType<typeof memoryState> | undefined;
   let lastCapture = '';
@@ -188,6 +192,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   // (journey B P1-8).
   async function openPicks() {
     if (picksFor !== href) await loadPicks();
+    if (switchedOff()) {
+      if (!statusMark.root.isConnected) { controls.replaceChildren(restingControl()); positionBanner(); }
+      statusMark.open(false);
+      return;
+    }
     if (!pickEntries.length || pausedHere()) { await manualFill(); return; }
     if (!picksMenu.root.isConnected) { controls.replaceChildren(picksMenu.root); positionBanner(); }
     picksMenu.open(false);
@@ -223,9 +232,41 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   statusMark.trigger.addEventListener('pointerdown', event => event.preventDefault());
   statusMark.root.classList.add('composer-status-anchor');
   const pausedHere = () => tabStatus === 'paused-on-site' || muted;
-  function restingControl() {
-    if (!pausedHere()) return pickEntries.length ? picksMenu.root : use;
+  // Journey loop 4 P0-1: an AI disconnected in Settings says so at the composer and turns back on from there.
+  const switchedOff = () => tabStatus === 'disconnected';
+  let offTold = false;
+  async function turnOn() {
     const site = destination(href)?.site;
+    const result = await request('reconnect-site');
+    if (result.state === 'locked') return walletUnavailable('locked', turnOn);
+    if (result.state !== 'ready' || !site) return showStatus(result.state);
+    await tabState.refresh();
+    if (switchedOff()) return;
+    attempted = '';
+    if (page.state === 'chat' && !emptyDraft(page.editor)) resting();
+    tells.show(notification(copy.onFor(providers[site].name)));
+    if (page.state === 'chat' && !emptyDraft(page.editor)) void quietFill(page.editor, draft(page.editor), href);
+  }
+  async function offerTurnOn() {
+    await tabState.refresh();
+    const site = destination(href)?.site;
+    if (!switchedOff() || offTold || page.state !== 'chat' || !site) return;
+    offTold = true;
+    show(copy.offFor(providers[site].name), button(copy.turnOn, turnOn, true));
+    positionBanner();
+  }
+  function restingControl() {
+    const site = destination(href)?.site;
+    const label = switchedOff() && site ? copy.offFor(providers[site].name) : copy.pausedHere;
+    statusMark.trigger.dataset.status = switchedOff() ? 'disconnected' : 'paused-on-site';
+    statusMark.trigger.setAttribute('aria-label', label);
+    statusMark.trigger.title = label;
+    if (switchedOff()) {
+      statusEntries.splice(0, statusEntries.length, { heading: label }, { label: copy.turnOn, run: turnOn }, 'separator',
+        { label: copy.wallet, run: async () => { await request('wallet'); } });
+      return statusMark.root;
+    }
+    if (!pausedHere()) return pickEntries.length ? picksMenu.root : use;
     statusEntries.splice(0, statusEntries.length,
       { label: copy.resumeHere, run: async () => {
         if (muted) await request('open-place', { place: 'ais' });
@@ -245,7 +286,17 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const resting = !controls.firstElementChild || controls.firstElementChild === shown && controls.childElementCount === 1;
     const wanted = page.state === 'chat' && resting && !tour.blocking() && emptyDraft(page.editor) &&
       (editorFocused() || Boolean(shown?.contains(shadow.activeElement) || shown?.querySelector(':popover-open')));
-    if (wanted && picksFor !== href && !pausedHere()) { picksFor = href; void loadPicks(); }
+    // An update this tab missed leaves this script without bleib: the mark's place says so, with a one-tap reload.
+    if (wanted && !extensionLive()) {
+      if (!controls.querySelector('.bleib-updated')) {
+        const notice = notification(copy.updated, actions(button(copy.reload, () => location.reload(), true)));
+        notice.classList.add('bleib-updated');
+        controls.replaceChildren(notice);
+        positionBanner();
+      }
+      return;
+    }
+    if (wanted && picksFor !== href && !pausedHere() && !switchedOff()) { picksFor = href; void loadPicks(); }
     if (wanted !== Boolean(shown) || wanted && shown !== key) {
       if (wanted) controls.replaceChildren(key);
       else shown?.remove();
@@ -331,11 +382,16 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   // Each chat moment is taught once, the first time it happens: a TipKit popover pointing at bleib's own control,
   // inline beside the card at compact widths. `ids` are the tips this moment may present; nothing else shows.
+  // One teaching tip per chat session (design loop 4 P2-8); the exempt tips still come at once.
   function chatTip(event: string | undefined, ids: string[], place: (id: string) => TipPresentation | undefined,
     parameters: Record<string, boolean> = {}, actions: Parameters<typeof tipContents>[1] = {}) {
     if (muted) return Promise.resolve(undefined);
     const recorded = event ? recordTipEvent(event) : Promise.resolve();
-    return recorded.then(() => showTip(tipRules, 'chat', tipContents(language, actions), place, { ...onlyTips(...ids), ...parameters }));
+    return recorded.then(() => showTip(tipRules, 'chat', tipContents(language, actions), place,
+      { ...onlyTips(...ids), ...parameters, ...chatSessionTips(sessionTipShown) })).then(node => {
+      if (node?.dataset.tip && countsTowardSessionCap(node.dataset.tip)) sessionTipShown = true;
+      return node;
+    });
   }
 
   // An ask's tip is folded into the ask as its first section: one yellow card, so two yellow cards never stack and
@@ -392,8 +448,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const text = draft(editor);
     if (!text.trim()) return;
     const typedText = heldFact?.editor === editor && heldFact.text === text ? undefined : typed.read(text, Date.now());
-    const fact = heldFact?.editor === editor && heldFact.text === text ? heldFact.note : typedText && candidateFact(typedText);
-    const sent: SentDraft = { editor, text, at: href, recipient: currentRecipient(), fact, receipts: sentReceipts(editor, text) };
+    // Facts told on the way to a task are offered one by one (journey loop 4 P1-5).
+    const facts = typedText ? taskFacts(typedText, language) : [];
+    const fact = heldFact?.editor === editor && heldFact.text === text ? heldFact.note : facts.length ? undefined : typedText && candidateFact(typedText);
+    const sent: SentDraft = { editor, text, at: href, recipient: currentRecipient(), fact, facts, receipts: sentReceipts(editor, text) };
     lastSend = { at: href, time: Date.now() };
     void composerEmptied(editor).then(gone => { if (gone && !signal.aborted) afterSend(sent); });
   }
@@ -422,6 +480,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     retireSentTell();
     if (sent.receipts?.length) void requestFrom(sent, 'composer-sent', { receipts: sent.receipts });
     if (sent.fact) void saveFact(sent, sent.fact);
+    else if (sent.facts?.length) void (async () => { for (const note of sent.facts!) await saveFact(sent, note); })();
   }
 
   // Requests about a sent message carry the address it was sent from, which a new chat may since have left.
@@ -460,7 +519,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       controls.replaceChildren();
       syncUse();
     } else {
-      show(copy.paused, link(copy.report, reportUrl, true));
+      // Journey loop 4 P2-17: a report anyone can send, copied on the device, never a GitHub page.
+      const site = destination(href)?.site ?? initialRoute.site;
+      show(copy.paused, button(reportCopy(language).copy, async () => { show(await copyPageReport([site], language)); }));
     }
   }
 
@@ -586,7 +647,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     } else if (result.state === 'duplicate') {
       tells.show(savedCard(note, result.kind));
     } else if (result.state === 'confirm_save' && result.ticket) {
-      confirmSave(sent, note, result.ticket, result.kind);
+      confirmSave(sent, note, result.ticket, result.kind, result.replaces);
     } else if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) {
       lastCapture = '';
       walletUnavailable(result.state, () => saveFact(sent, note));
@@ -627,8 +688,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   // Save to bleib? for a private fact asks once its message is sent, as Passwords asks after you submit.
-  function confirmSave(sent: SentDraft, note: string, ticket: string, kind: string | undefined) {
-    const save = button(copy.save, async () => {
+  // A new home offers to update the old one in the same card: "Update “I live in Berlin.” → Hamburg" (journey loop 4 P1-5).
+  function confirmSave(sent: SentDraft, note: string, ticket: string, kind: string | undefined, replaces?: string) {
+    const label = shortLabel(note, kind, language);
+    const save = button(replaces ? copy.update : copy.save, async () => {
       skip.disabled = true;
       const result = await requestFrom(sent, 'capture', { note, ticket, draft: sent.text });
       if (!save.isConnected) return;
@@ -647,8 +710,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const footer = actions(skip, save);
     footer.classList.add('save-footer');
     const error = status('');
-    // A save from a chat is private, so the pill says what is saved with the lock: "🔒 Green tea", "🔒 Sam · People" (P2-4).
-    const offer = card(copy.saveTitle, cardPills(exactPill(pill(note, kind, { ...shortLabel(note, kind, language), symbol: 'lock' }), note)), footer, error);
+    // A save from a chat is private, so the pill says what is saved with the lock: "🔒 Green tea", "🔒 Sam · Partner" (P2-4).
+    const offer = card(replaces ? copy.updateTitle(replaces, label.text) : copy.saveTitle,
+      cardPills(exactPill(pill(note, kind, replaces ? label : { ...label, symbol: 'lock' }), note)), footer, error);
     offer.classList.add('save-offer');
     awaitingDraft = true;
     controls.replaceChildren(offer);
@@ -681,7 +745,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     } else if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) {
       if (attempted === original) attempted = '';
       walletUnavailable(result.state, () => quietFill(editor, draft(editor), at));
-    }
+    } else if (result.state === 'denied') void offerTurnOn();
     if (shortcutDraft?.editor === editor && shortcutDraft.text === original) shortcutDraft = undefined;
   }
 
@@ -799,7 +863,6 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       tells.show(node);
       if ((keyboard || focused) && sameEditor(editor, at)) editor.focus({ preventScroll: true });
       positionControls();
-      tellTip(undefined, ['first-added'], node, node.querySelector<HTMLElement>('.receipt-popover > button'));
     }, change => { void excludeFromAsk(change, dismiss); });
     // A keyboard add (Alt+Shift+U or Tab) can be cycled while the draft stays as bleib left it.
     const addByKey = async () => {
@@ -878,9 +941,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         insert(result);
       } finally { running = false; }
     };
-    const ask = chatAsk(copy.reviewNeeded, copy.notNow, dismiss, true);
-    const review = askButton(copy.request, async () => { await request('approval', { id }); }, true);
+    // Add already said yes: the small approval window opens at once with the device's own verification, and this row
+    // only waits for it, with the window one click away if it went behind (journey loop 4 P1-4).
+    const ask = chatAsk(copy.approveWaiting, copy.notNow, dismiss, true);
+    const review = askButton(copy.showWindow, async () => { await request('approval', { id }); }, true);
     ask.addAction(review);
+    void request('approval', { id });
     approvalWait = { id, run, dismiss: async () => {
       if (approvalWait?.id === id) approvalWait = undefined;
       if (ask.row.isConnected) await dismiss();
@@ -989,7 +1055,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       insertion = undefined;
       resting();
       // Undo removes the detail, never the way on: the tour's next step stays in the tell (journey A P0-2).
-      const continued = tour.practice() ? tour.continued() : undefined;
+      const continued = tour.practice() ? tour.continued(false) : undefined;
       tells.show(notification(copy.draftRemoved, ...(continued ? [actions(continued)] : [])));
     } else {
       added.parts = rest;
@@ -1065,7 +1131,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         if (secret || !typedHere) return;
         const text = typed.read(draft(editor), Date.now());
         if (text === undefined) return;
-        const fact = candidateFact(text);
+        // A fact on the way to a task still lets the task get its ask; the fact is offered once the message is sent.
+        const fact = taskFacts(text, language).length ? undefined : candidateFact(text);
         if (fact) heldFact = { editor, text, note: fact };
         else {
           if (ruleCandidate(text)) ruleTimer = setTimeout(() => { void offerWorkingRule(editor, text, at); }, 500);
@@ -1123,7 +1190,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       controls.replaceChildren();
       const tell = card(copy.added, cardPills(detail), ...(write.receipt_id && site ? [receiptAction(write.receipt_id, site)] : []));
       tells.show(tell);
-      tellTip('chat-added', ['first-added'], tell, tell.querySelector<HTMLElement>('.receipt-popover > button'));
+      void recordTipEvent('chat-added');
     }
     return ok;
   }
@@ -1399,6 +1466,9 @@ async function startControls() {
       account.state === 'stable_account' ? stable : () => false);
   } catch { active.abort(); }
 }
-const isolated = globalThis as typeof globalThis & { bleibStartControls?: () => Promise<void> };
-if (!isolated.bleibStartControls) isolated.bleibStartControls = startControls;
-void isolated.bleibStartControls();
+// One instance per extension version (journey loop 4 P2-16): a second injection of this version does nothing, and an
+// update's injection replaces the old version's controls.
+if (claimTab(globalThis as Parameters<typeof claimTab>[0], chrome.runtime.getManifest().version)) {
+  for (const host of orphanHosts(document.documentElement, openShadow)) host.remove();
+  void startControls();
+}

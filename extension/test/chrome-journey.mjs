@@ -136,27 +136,24 @@ async function a2(session) {
   await ai.waitForURL(origin + fixturePaths.chatgpt.chat);
   await ai.getByText('bleib wrote this for you. Press Send.', { exact: true }).waitFor();
   await ai.locator('#provider-send').click();
-  // A P1-5: after Send the card says the next step.
-  await ai.getByText('Copy ChatGPT’s answer when it’s ready.', { exact: true }).waitFor({ timeout: 4000 });
-  await byName(ai, 'Review the Answer').click();
-  await owner.bringToFront();
-  // The paste box waits in the sheet, focused, with no Paste Manually step (loop 2).
-  await owner.getByRole('textbox', { name: 'ChatGPT’s answer', exact: true }).fill(JSON.stringify(answer));
-  await byName(owner, 'Review Memories and Preferences').click();
-  const sheet = owner.getByRole('dialog').filter({ has: owner.locator('.import-review-row') });
-  await sheet.waitFor();
-  // P0-3: everything is kept by default; the health detail is kept as Private, not dropped.
+  // A P1-5 and journey loop 4 P1-1: after Send the card says bleib reads the answer itself; nobody copies it.
+  await ai.getByText('bleib reads ChatGPT’s answer when it’s ready.', { exact: true }).waitFor({ timeout: 4000 });
+  await ai.evaluate(text => {
+    const pre = document.createElement('pre');
+    pre.textContent = text;
+    document.querySelector('.history').append(pre);
+  }, JSON.stringify(answer));
+  const reveal = owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
+  await reveal.waitFor({ timeout: 10_000 });
+  // P0-3: everything is kept by default, ticked in the reveal itself; the health detail is kept as Private, not dropped.
   const facts = [...answer.about, ...answer.preferences, ...answer.memories];
-  for (const fact of facts) assert.equal(await owner.getByLabel(fact, { exact: true }).isChecked(), true, `A P0-3: "${fact}" is ticked`);
-  const asthma = sheet.locator('.import-review-row').filter({ hasText: 'I have asthma.' });
+  for (const fact of facts) assert.equal(await reveal.getByRole('checkbox', { name: fact, exact: true }).isChecked(), true, `A P0-3: "${fact}" is ticked`);
+  const asthma = reveal.locator('.import-reveal-row').filter({ hasText: 'I have asthma.' });
   assert.match(await asthma.innerText(), /Private/u, 'A P0-3: the health detail is marked Private');
   for (const fact of ['I work as a product designer.', 'I live in Berlin.']) {
-    assert.doesNotMatch(await sheet.locator('.import-review-row').filter({ hasText: fact }).innerText(), /Private/u, `B P0-4: "${fact}" is an everyday fact`);
+    assert.doesNotMatch(await reveal.locator('.import-reveal-row').filter({ hasText: fact }).innerText(), /Private/u, `B P0-4: "${fact}" is an everyday fact`);
   }
-  await sheet.getByText(`${facts.length} found · ${facts.length} kept`, { exact: true }).waitFor();
-  // Saving shows the reveal (founder, 28 Nov), which waits for the person; its one primary switches ChatGPT's Memory off.
-  await byName(owner, 'Save to bleib').click();
-  const reveal = owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
+  // The reveal (founder, 28 Nov) waits for the person; its one primary switches ChatGPT's Memory off.
   await reveal.getByText('5 memories, 1 preference', { exact: true }).waitFor();
   // Loop 3 P1-1: the library behind the reveal already shows what was saved, before the sheet closes.
   await waitFor(async () => (await rows(owner).count()) >= facts.length, 'loop 3 P1-1: the library behind the reveal is empty', 5000);
@@ -188,8 +185,11 @@ async function a2(session) {
   await owner.bringToFront();
   await waitFor(async () => (await rows(owner).count()) >= facts.length, 'A P0-1: the library is empty after the import until a reload', 5000);
   results.push('A P0-1 the library shows the imported memories on return, without a reload');
+  // Journey loop 4 P1-1: Continue Tour goes straight on to the next AI chosen at Start, in the same tab.
   await next.click();
-  await owner.getByRole('dialog').getByRole('heading', { name: 'Bring your memories' }).waitFor();
+  await ai.waitForURL(origin + fixturePaths.claude.chat);
+  await ai.getByText('2 of 3 · Claude', { exact: true }).waitFor();
+  results.push('journey loop 4 P1-1 bleib reads the answer from the page, the reveal is the review, and the tour goes on to Claude');
   await ai.close();
 }
 
@@ -265,9 +265,13 @@ async function b3({ context }) {
   assert.equal(await focusedDraft(ai), true, 'B P0-3: a click on a pill’s × moved the keyboard out of the composer');
   await ai.keyboard.type(' soon', { delay: 15 });
   assert.match(await draftText(ai), /Lisbon soon/u, 'B P0-3: typing after a click on × reaches the draft');
+  // Add opens the small approval window (journey loop 4 P1-4); the chat keeps its caret in the draft behind it.
+  const approval = context.waitForEvent('page');
   await byName(ai, 'Add').click();
-  await ai.locator('aside .chat-ask').filter({ hasText: /review|check/iu }).first().waitFor();
+  await ai.locator('aside .chat-ask').filter({ hasText: /confirm in the bleib window/iu }).first().waitFor();
+  const window = await approval;
   assert.equal(await focusedDraft(ai), true, 'B P0-3: Add moved the keyboard out of the composer');
+  await window.close();
   await ai.keyboard.type(' with friends', { delay: 15 });
   assert.match(await draftText(ai), /with friends/u, 'B P0-3: typing after Add reaches the draft');
   await ai.close();
@@ -303,8 +307,8 @@ async function c1({ owner }) {
   await rows(owner).first().waitFor();
   await rows(owner).filter({ hasText: 'I am vegetarian.' }).click();
   await owner.locator('.memory-detail-toolbar').getByRole('button', { name: 'Edit', exact: true }).click();
+  // Delete deletes at once and the tell carries Undo; no alert asks first (journey loop 4 P2-12).
   await owner.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
-  await owner.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
   const tell = owner.locator('.status-banner .bleib-card');
   await tell.getByText('Gone from your bleib.', { exact: true }).waitFor();
   const covered = await tell.evaluate(card => [card.querySelector('h2'), ...card.querySelectorAll('button')].filter(node => {
@@ -431,6 +435,12 @@ async function c13({ owner, base }) {
 
 // Loop 1 P2-12: each Switch Off Memory row carries one control, Check in {AI}, which opens that AI's Memory setting.
 async function p12({ owner, base }) {
+  const choices = value => owner.evaluate(async value => {
+    const { importTourChoicesV1: before } = await chrome.storage.local.get('importTourChoicesV1');
+    await chrome.storage.local.set({ importTourChoicesV1: value });
+    return before ?? {};
+  }, value);
+  const kept = await choices({});
   await owner.goto(base + '/owner.html#settings/providerMemory');
   const rows = owner.locator('[data-settings-pane="providerMemory"] [data-provider-memory]');
   await waitFor(async () => await rows.count() === 3, 'P2-12: the pane has no provider rows');
@@ -441,7 +451,16 @@ async function p12({ owner, base }) {
   }
   assert.match(await rows.first().innerText(), /Switch off Memory/u, 'P2-12: the row does not say the step left');
   assert.equal(await owner.locator('[data-settings-pane="providerMemory"] .group-heading').count(), 0, 'P2-12: the pane repeats its title as a heading');
-  results.push('P2-12 each Switch Off Memory row has one control and says the step left');
+  // Journey loop 4 P2-18: an AI whose Memory bleib saw off, or where you said Done, says so.
+  await choices({ chatgpt: 'off', claude: 'done', gemini: 'later' });
+  await owner.reload();
+  await waitFor(async () => await rows.count() === 3, 'loop 4 P2-18: the pane has no provider rows');
+  const said = await rows.evaluateAll(nodes => nodes.map(node => [node.dataset.providerMemory, node.hasAttribute('data-memory-off'), node.innerText]));
+  assert.deepEqual(said.map(([site, off]) => [site, off]), [['chatgpt', true], ['claude', true], ['gemini', false]], 'loop 4 P2-18: ' + JSON.stringify(said));
+  assert.match(said[0][2], /Memory is off/u);
+  assert.match(said[2][2], /Switch off Memory/u);
+  await choices(kept);
+  results.push('P2-12 each Switch Off Memory row has one control and says the step left, or that Memory is off');
 }
 
 // Loop 1 P2-14: a duplicate's Review row carries the memory's category glyph, and Merge says how many items it merges.
@@ -493,30 +512,42 @@ async function p19({ owner, context, base }) {
   results.push('P2-19 Activity hides its filters until the first receipt, then shows them on one line');
 }
 
-// C P1-14: approving a private share is one step. Allow (with the passphrase) closes the alert, brings the chat back and
-// adds the detail there by itself: no disabled "✓ Allowed", no Close, no Check Again.
+// C P1-14 and journey loop 4 P1-4: a Private detail is approved in place. Add opens a small window over the chat with the
+// exact text and the verification (here the passphrase; with a passkey it starts at once), Allow Once closes it, and the
+// chat adds the detail by itself: no card to press first, no owner tab, no Check Again.
 async function c14({ owner, context }) {
   const ai = await chat(context, 'chatgpt');
   const editor = ai.getByRole('textbox', { name: 'Message' });
   await editor.click();
   await ai.keyboard.type('What should I cook tonight?', { delay: 15 });
+  const ownerUrl = owner.url();
+  const opened = context.waitForEvent('page');
   await byName(ai, 'Add').click();
-  const review = byName(ai, 'Review in Your bleib');
-  await review.waitFor();
+  const window = await opened;
+  await window.waitForURL(/owner\.html#approve\//u);
+  const frame = await context.serviceWorkers()[0].evaluate(async () => (await chrome.windows.getAll({ populate: true }))
+    .filter(item => item.tabs?.some(tab => tab.url?.includes('#approve/'))).map(({ type, width, height }) => ({ type, width, height })));
+  // Headless Chrome draws popup windows at its default size, so the 440 × 460 window (60 px of it title bar) is set here.
+  assert.ok(frame.length === 1 && frame[0].type === 'popup', 'P1-4: the approval is its own small window: ' + JSON.stringify(frame));
+  await window.setViewportSize({ width: 440, height: 400 });
+  await ai.getByText('Confirm in the bleib window.', { exact: true }).waitFor();
   assert.equal(await byName(ai, 'Check Again').count(), 0, 'C P1-14: the chat still asks the person to Check Again');
-  await review.click();
-  const alert = owner.getByRole('alertdialog');
-  await alert.waitFor();
-  assert.equal(await alert.locator('blockquote').innerText(), 'About me: I am vegetarian.', 'C P1-14: the shared text is not quoted read-only text');
-  assert.equal(await alert.locator('pre, textarea, input[type=text]').count(), 0, 'C P1-14: the shared text is drawn like a field');
-  await alert.getByLabel('Passphrase', { exact: true }).fill(phrase);
-  await alert.getByRole('button', { name: 'Allow Once', exact: true }).click();
-  await alert.waitFor({ state: 'detached' }).catch(() => { throw new Error('C P1-14: the alert stays open after Allow'); });
+  assert.equal(owner.url(), ownerUrl, 'P1-4: the bleib tab is not brought forward for the approval');
+  const panel = window.locator('.approve-card');
+  await panel.waitFor();
+  assert.equal(await panel.locator('blockquote').innerText(), 'About me: I am vegetarian.', 'C P1-14: the shared text is not quoted read-only text');
+  assert.equal(await panel.locator('pre, textarea, input[type=text]').count(), 0, 'C P1-14: the shared text is drawn like a field');
+  await shot(window, 'p1-4-approve-window');
+  assert.equal(await window.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth), true,
+    'P1-4: the approval fits its small window');
+  await panel.getByLabel('Passphrase', { exact: true }).fill(phrase);
+  await panel.getByRole('button', { name: 'Allow Once', exact: true }).click();
+  await window.waitForEvent('close', { timeout: 10_000 }).catch(() => { throw new Error('P1-4: the approval window stays open after Allow'); });
   await waitFor(async () => /About me: I am vegetarian/u.test(await editor.innerText()), 'C P1-14: back in the chat, the detail was not added');
   await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
   assert.equal(await ai.evaluate(() => document.visibilityState), 'visible', 'C P1-14: the chat tab did not come back');
   await ai.close();
-  results.push('C P1-14 Allow closes the alert, returns to the chat and adds the private detail there, with no Check Again');
+  results.push('P1-4 Add on a Private detail opens the small approval window; Allow Once closes it and the chat adds the detail');
 }
 
 // C P1-16: a rule pack names who made it and says plainly when nobody signed it, in the one sheet that lists its rules
@@ -675,7 +706,7 @@ async function relevance(locale, { context, owner }) {
   await partner.locator('#provider-send').click();
   const offer = partner.locator('aside .save-offer');
   await offer.waitFor({ timeout: 5000 }).catch(() => { throw new Error('P1-3: no save offer for the partner’s name'); });
-  assert.deepEqual(await pillTexts(offer), [de ? 'Sam · Menschen' : 'Sam · People'], 'P2-4: the private save names what it saves');
+  assert.deepEqual(await pillTexts(offer), ['Sam · Partner'], 'P2-4: the private save names what it saves');
   assert.equal(await offer.locator('.pill [data-symbol=lock]').count(), 1, 'P2-4: the private save shows the lock');
   await shot(partner, `relevance-${locale}-private-save`);
   await partner.close();

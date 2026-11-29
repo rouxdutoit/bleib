@@ -1,5 +1,6 @@
 import { exportGuides } from './export-guide-data';
 import { importPrompt } from '../../wallet/src/provider-reply';
+import { answerWatcher, importAnswerText } from './import-answer';
 import { draft, emptyDraft, insertDraft } from './insert';
 import { memoryGuide, memoryState, memorySwitches } from './memory-guide';
 import { send } from './messages';
@@ -10,7 +11,7 @@ import { placeGuideOutline, placePopover } from './ui/position';
 import { drawTick } from './ui/icons';
 import { noticeClose } from './ui/bleib-card';
 
-type Tour = { stage: string; language: 'en' | 'de'; example?: string; returning?: boolean };
+type Tour = { stage: string; language: 'en' | 'de'; example?: string; returning?: boolean; position?: number; total?: number };
 const sendTour = (action: string, args: Record<string, unknown> = {}) => send({ action: 'tour-' + action, ...args });
 const sample = {
   flight: ['Plan a flight.', 'Plane einen Flug.'],
@@ -33,6 +34,20 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
   let newTabRequested = false;
   let completedPractice = false;
+  // bleib reads its own answer block once the AI has finished writing it, so nobody copies it (journey loop 4 P1-1).
+  let watchAnswer = answerWatcher();
+  let answerTimer: ReturnType<typeof setTimeout> | undefined;
+  let answerSent = false;
+  async function readAnswer(site: Site) {
+    if (answerSent || signal.aborted || current?.stage !== 'sent') return;
+    const found = importAnswerText(site);
+    const settled = watchAnswer(found);
+    clearTimeout(answerTimer);
+    if (found && !settled) answerTimer = setTimeout(() => { answerTimer = undefined; void readAnswer(site); }, 400);
+    if (!settled) return;
+    answerSent = true;
+    if ((await sendTour('answer', { text: settled })).state !== 'opened') answerSent = false;
+  }
 
   const t = (en: string, de: string) => current?.language === 'de' ? de : en;
   async function skipTour(next = false) {
@@ -104,7 +119,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       const later = button(t('Not Now', 'Nicht jetzt'), async () => { await sendTour('continue', {}); });
       later.classList.add('plain');
       const forward = state === 'unknown' ? [button(t('Done', 'Fertig'), async () => { await sendTour('continue', { off: false }); }, true)] : [];
-      show(memoryGuide(site, state, true, current?.language, undefined, actions(later, ...forward), true), null);
+      show(memoryGuide(site, state, true, current?.language, undefined, actions(later, ...forward), true, true), null);
     }
 
   }
@@ -117,6 +132,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     if (current.stage === 'settings') { renderSettings(site); return; }
     const page = surface(route);
     if (previousState === current.stage && controls.querySelector('.chat-card')) {
+      if (current.stage === 'sent') void readAnswer(site);
       if (review?.isConnected && page.state === 'chat') {
         review.disabled = draft(page.editor) === original;
         // Once the prompt is sent, the card says the next step instead of "Press Send" (journey A P1-5).
@@ -125,9 +141,9 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
         if (!review.disabled && title && card && !card.hasAttribute('data-sent')) {
           card.setAttribute('data-sent', '');
           const name = providers[site].name;
-          title.textContent = t(`Copy ${name}’s answer when it’s ready.`, `Kopiere die Antwort von ${name}, sobald sie fertig ist.`);
+          title.textContent = t(`bleib reads ${name}’s answer when it’s ready.`, `bleib liest die Antwort von ${name}, sobald sie fertig ist.`);
           const hint = card.querySelector('p');
-          if (hint) hint.textContent = t('Then choose Review the Answer.', 'Wähle dann „Antwort prüfen“.');
+          if (hint) hint.textContent = t('Your bleib opens by itself.', 'Dein bleib öffnet sich von selbst.');
         }
       }
       return;
@@ -179,10 +195,14 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       review = button(t('Review the Answer', 'Antwort prüfen'), async () => { await sendTour('review'); }, true);
       review.classList.add('soft-disabled');
       review.disabled = page.state === 'chat' && draft(page.editor) === original;
+      // Between AIs the card says where the import is ("2 of 3"), as the checklist did, so no stop is needed there.
+      const step = current.position && current.total && current.total > 1
+        ? [status(t(`${current.position} of ${current.total} · ${name}`, `${current.position} von ${current.total} · ${name}`))] : [];
       card(current.returning ? t(`Press Send to ask ${name}.`, `Drück auf Senden, um ${name} zu fragen.`) :
-        t('bleib wrote this for you. Press Send.', 'bleib hat das für dich geschrieben. Drück auf Senden.'),
-        element('p', t('Copy the answer when it’s ready, then come back to your bleib.', 'Kopiere die Antwort, sobald sie fertig ist, und komm dann zurück zu deinem bleib.')),
+        t('bleib wrote this for you. Press Send.', 'bleib hat das für dich geschrieben. Drück auf Senden.'), ...step,
+        element('p', t('bleib reads the answer when it’s ready.', 'bleib liest die Antwort, sobald sie fertig ist.')),
         actions(review));
+      void readAnswer(site);
     } else if (current.stage === 'practice' && !completedPractice) {
       card(t('Now try it: ask anything.', 'Probier es aus: Frag, was du möchtest.'),
         element('p', t('bleib can bring the way you like answers to your other AIs, too.', 'bleib kann deine Antwortvorlieben auch zu deinen anderen KIs mitnehmen.')),
@@ -202,6 +222,8 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     try {
       if (lastRoute !== location.href) {
         lastRoute = location.href;
+        watchAnswer = answerWatcher();
+        answerSent = false;
         draftDeadline = performance.now() + 15_000;
         newTabRequested = false;
         previousState = undefined;
@@ -212,12 +234,15 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       await paintStage(route.site);
     } finally { pending = false; }
   }
-  signal.addEventListener('abort', () => { clearTimeout(draftTimer); mark(); }, { once: true });
+  signal.addEventListener('abort', () => { clearTimeout(draftTimer); clearTimeout(answerTimer); mark(); }, { once: true });
   return {
-    paint, skip, continued: () => {
+    paint, skip, continued: (auto = true) => {
       completedPractice = true;
       const next = skip(t('Continue Tour', 'Tour fortsetzen'), true);
       next.dataset.nextStep = '';
+      // After the Added moment the tour carries on by itself, as it does once Memory is off; Continue only gets there
+      // first. After Undo it waits for the person, who may want to try again.
+      if (auto) setTimeout(() => { if (next.isConnected && !signal.aborted && current) void skipTour(true); }, 4000);
       return next;
     },
     position: () => {

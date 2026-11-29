@@ -55,3 +55,9 @@ export const importGroupLabel = (language: Language, group: Group) => ({
   preferences: words(language, 'How AIs should answer', 'Wie KIs antworten sollen'),
   memories: words(language, 'Memories', 'Erinnerungen'),
 })[group];
+
+// A password or key bleib left out is shown with its middle hidden, so the reveal never prints it (journey loop 4 P2-6).
+export function maskSecret(text: string) {
+  return text.replace(/[^\s"“”'‘’,;:()]{6,}/gu, word => /\p{L}/u.test(word) && (/\d/u.test(word) || word.length >= 20)
+    ? `${word.slice(0, Math.min(8, Math.floor(word.length / 2)))}••••${word.slice(-3)}` : word);
+}

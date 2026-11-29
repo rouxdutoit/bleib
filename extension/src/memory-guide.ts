@@ -14,8 +14,7 @@ const settings = {
   // Anthropic links Your Claude to /settings/personalization in its account-level instructions.
   // https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context
   claude: { path: '/settings/personalization', steps: [
-    ['Open Your Claude in Settings. In the older layout, look for Memory or Capabilities.',
-      'Öffne „Dein Claude“ in den Einstellungen. In der älteren Ansicht findest du die Option unter „Memory“ oder „Funktionen“.'],
+    ['Open Your Claude in Settings.', 'Öffne „Dein Claude“ in den Einstellungen.'],
     ['Switch off memory from chats. If Claude asks, choose Pause memory; your bleib already has what you brought over.',
       'Schalte Erinnerungen aus Chats aus. Wenn Claude nachfragt, wähle „Memory pausieren“. Was du mitgenommen hast, ist schon in deinem bleib.'],
   ] },
@@ -78,20 +77,26 @@ export function memorySteps(site: Site, language: 'en' | 'de') {
 }
 
 export function memoryGuide(site: Site, state: MemoryState = 'unknown', afterImport = false,
-  language: 'en' | 'de' = german ? 'de' : 'en', openInDesktop?: () => Promise<void>, extra?: HTMLElement, inSettings = false) {
+  language: 'en' | 'de' = german ? 'de' : 'en', openInDesktop?: () => Promise<void>, extra?: HTMLElement, inSettings = false, toured = false) {
   const de = language === 'de';
   const name = providers[site].name;
-  const title = de ? `Gedächtnis von ${name} ausschalten?` : `Switch off Memory in ${name}?`;
+  // On the settings page after an import, the person already chose Switch Off: the guide says only what is left to do,
+  // and never asks again or repeats the step bleib took them through (journey loop 4 P2-2).
+  const here = toured && afterImport && inSettings;
+  const title = here ? (de ? 'Gedächtnis ausschalten' : 'Switch off memory') : de ? `Gedächtnis von ${name} ausschalten?` : `Switch off Memory in ${name}?`;
   const intro = element('p', de ? 'Wenn du die gewünschten Angaben behalten hast, kannst du das Gedächtnis hier ausschalten.'
     : 'Once you’ve kept the details you want, you can switch off Memory here.');
   const steps = element('ol', '', 'memory-steps');
-  steps.append(...memorySteps(site, language).map(step => element('li', step)));
+  steps.append(...memorySteps(site, language).slice(here ? 1 : 0).map(step => element('li', step)));
+  const outlined = element('p', de ? 'Schalte den markierten Schalter aus.' : 'Switch off the outlined switch.');
   const status = element('p', state === 'unknown'
     ? (de ? `Prüfe in ${name}, ob das Gedächtnis eingeschaltet ist.` : `Check in ${name} to see if Memory is on.`)
     : (de ? `In ${name} ist das Gedächtnis ${state === 'on' ? 'an' : 'aus'}.` : `Memory is ${state} in ${name}.`), 'secondary');
   status.setAttribute('role', 'status');
   const buttonLabel = de ? `In ${name} prüfen` : `Check in ${name}`;
   const href = memorySettingsUrl(site);
+  const single = state === 'on' && memorySwitches(site).length === 1;
+  if (here) return card(title, ...(single ? [outlined] : [steps]), ...(single ? [] : [status]), ...(extra ? [extra] : []));
   return card(title, ...(afterImport ? [intro] : []), steps, status,
     ...(inSettings ? [] : [openInDesktop ? button(buttonLabel, openInDesktop) : link(buttonLabel, href, true)]),
     ...(extra ? [extra] : []));

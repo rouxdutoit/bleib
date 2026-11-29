@@ -393,7 +393,11 @@ for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['li
     if (i === 0 && color === 'light') await siteInstallation(browser, id);
     const opened = await nativePopup(browser, worker, base, prefix + '-popup-setup');
     assert.equal(await opened.read('document.documentElement.lang'), i ? 'de' : 'en');
-    assert.ok(await opened.read(`Array.from(document.querySelectorAll('button')).some(item => /Set up bleib|bleib einrichten/u.test(item.textContent))`));
+    // Before setup the popup is one line and one primary, Set Up bleib; nothing asks to read drafts yet (journey loop 4 P2-1).
+    assert.deepEqual(JSON.parse(await opened.read(`JSON.stringify([...document.querySelectorAll('#app button')].map(item => [item.textContent.trim(), item.classList.contains('primary')]))`)),
+      [[i ? 'bleib einrichten' : 'Set Up bleib', true]]);
+    assert.equal(await opened.read(`document.querySelector('#app p')?.textContent`), i
+      ? 'Richte bleib ein, damit dein KI-Gedächtnis auf diesem Gerät bleibt.' : 'Set up bleib to keep your AI memory on this device.');
     await opened.read('window.close()');
     await owner.bringToFront();
     const cdp = await browser.context.newCDPSession(owner);

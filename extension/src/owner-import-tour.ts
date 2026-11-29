@@ -1,24 +1,21 @@
 import { permissionExplanation, requestSite, sitePattern } from './provider-consent';
-import { protectWallet } from './owner-protection';
-import type { VaultStatus } from './vault-onboarding';
 import { exclusiveAnswer } from '../../wallet/src/guided-answers';
 import { providerCopy } from './copy';
 import { bleibImportBlock, importPrompt, parseProviderReply } from '../../wallet/src/provider-reply';
-import { showGuidedReview } from './guided-import-view';
-import { showReveal } from './import-reveal';
+import { revealImport } from './import-review-reveal';
 import { switchOffMemory } from './import-reveal-copy';
 import { importDialog } from './owner-import';
 import { ownerMessage } from './owner-transport';
 import { dialog, type OwnerView } from './owner-controls';
 import { providers, sites, type Site } from './providers';
 import { begin, clearChecklist, imported, memoryOffers, pendingSite, readChecklist as readStored, returned, startChecklist,
-  storeChecklist as storeStored, undone, type Checklist, type MemoryChoices } from './import-checklist';
+  storeChecklist as storeStored, type Checklist, type MemoryChoices } from './import-checklist';
 import { memorySettingsUrl } from './memory-guide';
 import { setupActions, setupStep } from './vault-onboarding';
 import { actions, button, element, link, quietButton } from './ui/elements';
 import { alert, field, fieldError, input } from './ui/forms';
 import { confirmDiscard, requestDialogClose } from './ui/dialog';
-import { notification, ownerIcon, providerIcon, listRows, textPair } from './ui/layout';
+import { notification, ownerIcon, providerIcon, listRows, successTell, textPair } from './ui/layout';
 import { drawTick } from './ui/icons';
 import { complete, completeButton } from './ui/button-state';
 import { clipboard, releaseClipboard } from './clipboard-grant';
@@ -40,14 +37,13 @@ async function rememberReviewed(text: string) {
 }
 export const tourMessage = (action: string, values: Record<string, unknown> = {}) => ownerMessage({ action: 'tour-' + action, ...values });
 const importedKey = 'importedProvidersV1';
-const protectOfferedKey = 'importProtectOfferedV1';
 const pinnedKey = 'pinCoachSeenV1';
 
 const readChecklist = () => readStored(localStorage, sites);
 const storeChecklist = (checklist: Checklist) => { storeStored(localStorage, checklist); };
 
 
-export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => void | Promise<void>, next = false) {
+export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opened: boolean) => void | Promise<void>, next = false) {
   const t = translate(view);
   const title = t('Bring your memories', 'Erinnerungen mitnehmen');
   let existing = readChecklist();
@@ -66,17 +62,19 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
       clearChecklist(localStorage);
       releaseClipboard();
       close();
-      if (mount) await skip?.();
+      if (mount) await skip?.(false);
     };
     const after = button(t('Skip', 'Überspringen'), finish);
     after.classList.add('plain');
     const start = async (site: Site, granted: Promise<boolean>, allow = false): Promise<void> => {
       checklist = begin(checklist, site);
       storeChecklist(checklist);
-      const result = await tourMessage('start', { site, language: view.language, allow: allow || await granted === true, checklist: true });
+      // The AIs still to come after this one, in the order chosen, so the tour goes straight on to each (journey loop 4 P1-1).
+      const queue = checklist.selected.filter(item => item !== site && checklist.done[item] === undefined && !checklist.skipped.includes(item));
+      const result = await tourMessage('start', { site, language: view.language, allow: allow || await granted === true, checklist: true, queue });
       if (result.state === 'opened') {
         close();
-        if (mount) await skip?.();
+        if (mount) await skip?.(true);
       } else if (result.state === 'consent_required' && !allow) {
         intro.textContent = FIXTURE_ORIGIN
           ? [providerCopy(view.language).consentRead, providerCopy(view.language).consentLocal].join(' ')
@@ -127,16 +125,8 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
     if (offers.size) void tourMessage('memory-choices').then(result => {
       const choices = (result.state === 'owner_ok' ? result.value : {}) as MemoryChoices;
       const offered = memoryOffers(checklist, choices, sites);
-      for (const [index, site] of offered.entries()) {
-        const name = providers[site].name;
-        if (index === 0 && !upcoming && primary.isConnected) {
-          const next = link(switchOffMemory(view.language, name), memorySettingsUrl(site), true);
-          next.classList.add('primary');
-          primary.classList.remove('primary');
-          primary.classList.add('plain');
-          primary.after(next);
-          continue;
-        }
+      // Each remaining switch-off sits in its AI's row, one style for all (journey loop 4 P2-7).
+      for (const site of offered) {
         const switchOff = link(t('Switch Off Memory…', 'Gedächtnis ausschalten …'), memorySettingsUrl(site), true);
         // Its name is the words it shows (label in name); the row's AI describes it, so each row's link says which AI.
         const row = offers.get(site);
@@ -161,7 +151,7 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => 
       const granted = site ? ask(checklist.selected) : undefined;
       if (!site) {
         await finish();
-        if (!mount) await finishTour(view, Object.values(checklist.done).some(count => (count ?? 0) > 0));
+        if (!mount) await finishTour(view);
         return;
       }
       await start(site, granted!);
@@ -189,8 +179,12 @@ function sample(contents: string[]) {
 export async function importAnswer(view: OwnerView, leave: () => void) {
   const state = await tourMessage('owner');
   if (state.state !== 'owner_ok') { leave(); return; }
-  const { site, stage } = state.value as { site: Site; stage: string };
+  const { site, stage, answer } = state.value as { site: Site; stage: string; answer?: string };
   if (stage !== 'review') { leave(); return; }
+  // The tour moves between the AIs chosen at Start by itself, so the checklist learns which one is open here.
+  const started = readChecklist();
+  if (started && started.active !== site) storeChecklist(begin(started, site));
+  let takeAnswer: (() => void) | undefined;
   const t = translate(view);
   const name = providers[site].name;
   const providerKey = importedKey + ':' + site;
@@ -210,15 +204,12 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
     const box = element('div', '', 'paste-box');
     box.append(reply, keys);
     const problem = fieldError(reply);
-    const choices = element('div', '', 'stack import-review-scroll');
     let continueTour = false;
     // While the reveal shows, closing the sheet in any way is Not Now's choice, which carries the tour on itself.
     let revealing = false;
-    let unsavedReview = false;
-    let later: HTMLButtonElement | undefined;
     let discardAlert: HTMLDialogElement | undefined;
     shell.addEventListener('cancel', event => {
-      if (!reply.value.trim() && !unsavedReview) return;
+      if (!reply.value.trim()) return;
       event.preventDefault();
       if (discardAlert?.open) return;
       discardAlert = confirmDiscard(shell, {
@@ -231,7 +222,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
     // A paste, in the box or anywhere in the open sheet, reviews the answer at once, with no permission needed.
     shell.addEventListener('paste', event => {
       const text = event.clipboardData?.getData('text/plain');
-      if (!event.isTrusted || choices.hasChildNodes() || !text?.trim()) return;
+      if (!event.isTrusted || revealing || !text?.trim()) return;
       event.preventDefault();
       reply.value = text;
       void checkAnswer();
@@ -242,15 +233,15 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
     // anything else in the clipboard, a copied password included, is left alone and waits for Paste Answer (promise
     // audit 3 N24). Firefox asks for every read, so there the box and Paste Answer wait for the person.
     const readCopied = async () => {
-      if (FIREFOX || !pasteAllowed || !shell.open || !document.hasFocus() || reply.value.trim() || choices.hasChildNodes()) return;
+      if (FIREFOX || !pasteAllowed || !shell.open || !document.hasFocus() || reply.value.trim() || revealing) return;
       const text = await navigator.clipboard.readText().catch(() => '');
-      if (!bleibImportBlock(text) || !shell.open || reply.value.trim() || choices.hasChildNodes() || await reviewedBefore(text)) return;
+      if (!bleibImportBlock(text) || !shell.open || reply.value.trim() || revealing || await reviewedBefore(text)) return;
       try { if (!parseProviderReply(text, view.language).facts.length) return; } catch { return; }
       reply.value = text;
       await checkAnswer();
     };
     const returned = () => {
-      if (!shell.open || choices.hasChildNodes()) return;
+      if (!shell.open || revealing) return;
       reply.focus();
       void readCopied();
     };
@@ -275,70 +266,42 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       const { facts, unread } = parseProviderReply(text, view.language);
       if (!facts.length) throw new Error('Empty reply');
       await rememberReviewed(text);
-      unsavedReview = true;
       reply.value = '';
       problem.clear();
       step.hidden = true;
       output.textContent = '';
-      await showGuidedReview(view, choices, providers[site].name, facts.map(item => item.content), {
-        groups: facts.map(item => item.group), unread, primary: changePrimary,
-        // Saving shows the reveal, which offers switching that AI's Memory off; the button says only what it does.
-        saveLabel: t('Save to bleib', 'In bleib speichern'),
-        skipped() {
-          unsavedReview = false;
-          // The loop was done, so this AI is finished with nothing new, not skipped, and still offers Switch Off Memory.
-          const finished = readChecklist();
-          if (finished) storeChecklist(imported(finished, site, 0));
+      revealing = true;
+      const contents = facts.map(item => item.content);
+      // The library behind the sheet shows each change at once; when the tour carries on, the background has already sent
+      // this window to its next step, which renders the library itself.
+      shell.addEventListener('close', () => { if (!continueTour) void view.reload(); }, { once: true });
+      // The next step is switching off this AI's Memory: one tap saves what is ticked and opens its settings with the
+      // memory guide (founder). Not Now saves too and carries the import on to the next AI; it never ends it (P1-2).
+      const footer = (settle: () => Promise<boolean>): [HTMLButtonElement, HTMLElement] => {
+        const move = (later: boolean) => async () => {
+          if (!await settle()) return;
+          await tourMessage('example-type', { example: sample(contents) });
+          const result = await tourMessage('memory', later ? { later } : {});
+          if (result.state !== 'opened') { view.report(result, output); return; }
+          continueTour = true;
+          // The checklist or the closing line return on the sheet's own close, never on a timer racing it (loop 3 P2-8).
+          if (result.value === 'next-ai') shell.addEventListener('close', () => importPicker(view, undefined, undefined, true), { once: true });
+          else if (result.value === 'import-done') shell.addEventListener('close', () => void importDone(view), { once: true });
           shell.close();
-          if (readChecklist()) importPicker(view, undefined, undefined, true);
-        },
-        undone() {
-          unsavedReview = true;
-          revealing = false;
-          later?.remove();
-          cancel.hidden = false;
-          if (!previouslyImported) localStorage.removeItem(providerKey);
+        };
+        const notNow = button(t('Not Now', 'Nicht jetzt'), move(true));
+        notNow.classList.add('plain');
+        return [notNow, button(switchOffMemory(view.language, name), move(false), true)];
+      };
+      const shown = await revealImport(view, shell, output, { name, site, facts: contents, groups: facts.map(item => item.group), unread, footer,
+        saved(count) {
+          if (count) localStorage.setItem(providerKey, 'yes');
+          else if (!previouslyImported) localStorage.removeItem(providerKey);
           const checklist = readChecklist();
-          if (checklist) storeChecklist(undone(checklist, site));
-        },
-        saved(_result, contents, finished) {
-          unsavedReview = false;
-          // The library behind the sheet shows what was saved as soon as the sheet closes. When the tour carries on, the
-          // background has already sent this window to its next step (#next-ai), which renders the library itself; a
-          // reload then would race that render and could close the checklist it just opened.
-          shell.addEventListener('close', () => { if (!continueTour) void view.reload(); }, { once: true });
-          localStorage.setItem(providerKey, 'yes');
-          const checklist = readChecklist();
-          if (checklist) storeChecklist(imported(checklist, site, contents.length));
-          // The next step is switching off this AI's Memory: one tap opens its settings with the memory guide (founder).
-          // Not Now carries on with the tour. Neither happens by itself.
-          let report = output;
-          const move = (later: boolean) => async () => {
-            await tourMessage('example-type', { example: sample(contents) });
-            const result = await tourMessage('memory', later ? { later } : {});
-            if (result.state !== 'opened') { view.report(result, report); return; }
-            continueTour = true;
-            // The checklist returns on the sheet's own close, never on a timer or a navigation racing it (loop 3 P2-8).
-            if (result.value === 'next-ai') shell.addEventListener('close', () => importPicker(view, undefined, undefined, true), { once: true });
-            shell.close();
-          };
-          const notNow = button(t('Not Now', 'Nicht jetzt'), move(true));
-          notNow.classList.add('plain');
-          const switchOff = button(switchOffMemory(view.language, name), move(false), true);
-          if (finished.items.length) {
-            revealing = true;
-            report = showReveal(view, shell, { name, site, items: finished.items, unread: finished.unread, complete: finished.complete,
-              footer: [notNow, switchOff], undo: finished.undo });
-            return;
-          }
-          // Nothing new came in (already in your bleib): the sheet says so and offers the same next step, without a reveal.
-          later = notNow;
-          cancel.hidden = true;
-          cancel.after(later);
-          changePrimary(switchOff);
-          switchOff.focus();
-        },
-      });
+          // This AI is done either way: what is in bleib from it now, or nothing new (it still offers Switch Off Memory).
+          if (checklist) storeChecklist(imported(checklist, site, count));
+        } });
+      if (!shown && !shell.classList.contains('import-reveal')) { revealing = false; step.hidden = false; }
     }
     // Nothing bleib can read: say what to do, on the field, with the prompt one tap away (loop 2 P1-1).
     const copyPrompt = button(t('Copy Prompt', 'Prompt kopieren'), async () => {
@@ -400,31 +363,36 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
     cancel.classList.add('plain');
     shell.addEventListener('close', () => {
       reply.value = '';
-      choices.replaceChildren();
       if (!continueTour && !revealing) void tourMessage('clear');
       leave();
     }, { once: true });
     const step = element('div', '', 'paste-step');
     step.append(box, problem.root);
-    return { body: [output, step, choices], primary, cancel,
+    // bleib read the answer from the AI's page: it goes straight to the reveal, with no paste step shown.
+    if (answer) {
+      step.hidden = true;
+      takeAnswer = () => { reply.value = answer; void checkAnswer(); };
+    }
+    return { body: [output, step], primary, cancel,
       subtitle: t('Keep what’s right.', 'Behalte, was stimmt.') };
   });
   sheet.classList.add('import-review-sheet');
+  takeAnswer?.();
 }
 
-// Import ends where Protect your bleib begins: one offer, once, if anything was brought in.
-async function offerProtection(view: OwnerView, imported: boolean) {
-  if (!imported || localStorage.getItem(protectOfferedKey)) return;
-  const status = await ownerMessage({ action: 'vault-status' });
-  const vault = status.value as VaultStatus | undefined;
-  if (status.state !== 'owner_ok' || !vault?.unlocked || vault.kitSaved && vault.backupAt) return;
-  localStorage.setItem(protectOfferedKey, 'yes');
-  protectWallet(view, vault);
-}
-
-async function finishTour(view: OwnerView, imported: boolean) {
+// The last AI is in: the window says so once and the checklist is finished; nothing else opens on top (journey loop 4 P1-1,
+// P2-9: Protect waits for the library's own tip, a calm later moment).
+export async function importDone(view: OwnerView) {
   const t = translate(view);
-  const next = () => { void offerProtection(view, imported); };
+  clearChecklist(localStorage);
+  releaseClipboard();
+  view.banner(...successTell(t('Your memories are in your bleib.', 'Deine Erinnerungen sind in deinem bleib.')));
+  await finishTour(view);
+}
+
+async function finishTour(view: OwnerView) {
+  const t = translate(view);
+  const next = () => {};
   if (localStorage.getItem(pinnedKey) || typeof chrome.action.getUserSettings !== 'function') {
     next();
     return;

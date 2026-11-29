@@ -65,14 +65,13 @@ export async function checkChatSheet(page, locale, photo) {
   const sensitive = t('I have diabetes.', 'Ich habe Diabetes.');
   await draft.fill(sensitive);
   await draft.press('Enter');
-  const ask = sheet.locator('.chat-card').filter({ has: page.getByRole('heading', { name: t('Save to bleib?', 'In bleib speichern?') }) });
-  await ask.waitFor();
-  assert.equal(await has(sensitive), false);
+  // Telling bleib is saving (journey loop 4 P1-6): a Private sentence is saved at once, as Private, with Undo.
+  const privately = sheet.locator('.chat-saved[data-told="private"]');
+  await privately.getByRole('heading', { name: t('Saved as private', 'Als privat gespeichert'), exact: true }).waitFor();
+  assert.equal(await sheet.getByRole('heading', { name: t('Save to bleib?', 'In bleib speichern?') }).count(), 0);
+  assert.ok(await has(sensitive));
   await photo('av-chat-sensitive');
   await checkDesktopDesign(page, `${locale} sensitive chat sheet`);
-  await ask.getByRole('button', { name: t('Save', 'Speichern'), exact: true }).click();
-  await ask.waitFor({ state: 'detached' });
-  assert.ok(await has(sensitive));
   const undo = row => row.locator('.pill-remove');
   await undo(saved.last()).click();
   await page.waitForFunction(() => document.querySelectorAll('.chat-saved').length === 1);

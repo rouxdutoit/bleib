@@ -31,7 +31,6 @@ export const tipRules: TipRule[] = [
   // The first ask's tip goes on first use of the ask: Add, a pill's × or Escape.
   { id: 'first-card', surface: 'chat', after: { 'chat-ask-shown': 1 }, invalidatedBy: ['chat-added', 'add-ask-used'], cooldown: 0 },
   { id: 'first-automatic', surface: 'chat', after: { 'chat-automatic': 1 }, cooldown: 0 },
-  { id: 'first-added', surface: 'chat', after: { 'chat-added': 1 }, invalidatedBy: ['receipt-opened'], cooldown: 0 },
   { id: 'first-save-ask', surface: 'chat', after: { 'save-ask-shown': 1 }, invalidatedBy: ['save-ask-used'], cooldown: 0 },
   { id: 'first-saved', surface: 'chat', after: { 'chat-saved': 1 }, cooldown: 0 },
   { id: 'working-rule', surface: 'chat', after: { 'rule-offered': 1 }, invalidatedBy: ['rule-saved', 'rule-ask-used'], cooldown: 0 },
@@ -51,6 +50,17 @@ export function recordImported(name: string) {
 }
 
 export const chatTipIds = [...new Set(tipRules.filter(rule => rule.surface === 'chat').map(rule => rule.id))];
+
+// A first session would otherwise carry a tip on almost every moment (design loop 4 P2-8). TipKit caps how often tips
+// show, so one chat session presents at most one teaching tip. The first ask's tip, the secret warning's tip and
+// protection (paced by the background, decision 12) are exempt: they explain something before it matters.
+const sessionExempt = new Set(['first-card', 'first-warning', 'protect']);
+export const countsTowardSessionCap = (id: string) => chatTipIds.includes(id) && !sessionExempt.has(id);
+
+// Parameters that hold back every capped chat tip once one has shown in this chat session.
+export function chatSessionTips(shownThisSession: boolean): Record<string, boolean> {
+  return shownThisSession ? Object.fromEntries(chatTipIds.filter(countsTowardSessionCap).map(id => [id, false])) : {};
+}
 
 // Parameters that let only the named chat tips show, so one moment never presents another moment's tip.
 export function onlyTips(...ids: string[]) {
@@ -112,9 +122,6 @@ export function tipContents(language: Language, actions: Actions = {}, options: 
       message: t('bleib then adds these for you in this account, without asking. You can switch it off any time.',
         'Dann fügt bleib sie in diesem Konto ohne Nachfrage für dich hinzu. Du kannst das jederzeit ausschalten.'),
       action: action('sharing-defaults', t('Sharing Defaults', 'Voreinstellungen zum Teilen')) },
-    'first-added': { title: t('Every add has a receipt', 'Jedes Hinzufügen hat einen Beleg'),
-      message: t('View receipt shows what went into this draft. Remove a detail to take it back out.',
-        '„Beleg ansehen“ zeigt, was in diesen Entwurf kam. Nimmst du eine Angabe raus, ist sie wieder draußen.') },
     'first-save-ask': { title: t('Private things ask first', 'Privates fragt zuerst'),
       message: t('Save keeps it in your bleib, where only you can open it.', 'Speichern legt es in dein bleib. Nur du kannst es öffnen.') },
     'working-rule': { title: t('Say it once', 'Einmal sagen reicht'),

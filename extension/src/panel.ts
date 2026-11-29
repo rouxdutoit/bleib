@@ -8,7 +8,7 @@ import { consentKey, providerTextAccess } from './provider-consent';
 import { appRequestCard, watchAppRequests } from './mcp-view';
 import { siteAccessPopup, type PopupSubview } from './site-access-view';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
-import { field, inlineProgress, input, searchField } from './ui/forms';
+import { field, inlineProgress, input, searchField, symbolPill } from './ui/forms';
 import { brandLockup } from './ui/brand';
 import { detailHeading, notification, panel as card, rowContent, status, textPair } from './ui/layout';
 import { markIcon } from './ui/owner-symbols';
@@ -19,11 +19,17 @@ import { copy, language, statusPlace, statusText } from './copy';
 import { actions, button, buttonLabel, element, iconButton } from './ui/elements';
 import { materialSymbol } from './ui/icons';
 import { commandKey, lockTooltip } from './lock-keys';
-import { reportUrl, send } from './messages';
+import { send } from './messages';
+import { copyPageReport, reportCopy } from './page-report';
 import { announcer } from './ui/announcer';
 import { memoryGuide } from './memory-guide';
 import { providers, sites, type Site } from './providers';
-import { progress, readChecklist } from './import-checklist';
+import { everyAIImported, progress, readChecklist } from './import-checklist';
+import { candidateFact } from './detect';
+import { tellNotes, toldGroup, toldTitle, type TellOutcome, type Told } from './tell-bleib';
+import { pill } from './cards';
+import { shortLabel } from './short-label';
+import { cardPills, pillRemove } from './ui/bleib-card';
 
 document.documentElement.lang = language;
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -60,7 +66,14 @@ function popupLock(output: HTMLElement) {
   });
   return lock;
 }
-const setupTitle = language === 'de' ? 'bleib einrichten' : 'Set up bleib';
+const setupTitle = language === 'de' ? 'bleib einrichten' : 'Set Up bleib';
+
+// Search text that reads as a sentence, or that nothing matches, is something to tell bleib.
+function tellable(query: string, matched: number) {
+  const text = query.trim();
+  const sentence = /\s/u.test(text) && (/[.!]$/u.test(text) || Boolean(candidateFact(text)) || text.split(/\s+/u).length >= 4);
+  return sentence || !matched ? tellNotes(text, language) : undefined;
+}
 
 function memorySearch(output: HTMLElement) {
   const de = language === 'de';
@@ -94,7 +107,9 @@ function memorySearch(output: HTMLElement) {
     if (result.state !== 'owner_ok') { results.replaceChildren(); return; }
     matches = result.value as typeof matches;
     const count = matches.length;
-    live.say(!count ? (de ? 'Keine passenden Erinnerungen.' : 'No matching memories.')
+    const offered = tellable(query, count);
+    live.say(offered && !count ? (de ? `„${query.trim()}“ in bleib speichern` : `Save “${query.trim()}” to bleib`)
+      : !count ? (de ? 'Keine passenden Erinnerungen.' : 'No matching memories.')
       : de ? `${count} ${count === 1 ? 'Erinnerung' : 'Erinnerungen'}` : `${count} ${count === 1 ? 'memory' : 'memories'}`);
     results.replaceChildren(...matches.map(memory => {
       // A private memory shows its category; the first click reveals it, as the Passwords menu reveals a password.
@@ -117,8 +132,64 @@ function memorySearch(output: HTMLElement) {
       } else show(memory.title!);
       return control;
     }));
-    if (!matches.length) results.append(element('p', de ? 'Keine passenden Erinnerungen.' : 'No matching memories.', 'status'));
+    // A sentence, or text nothing matches, can be told to bleib right here: its row leads and Return saves it (P1-6).
+    if (offered) results.prepend(tellRow(query, offered));
+    else if (!count) results.append(element('p', de ? 'Keine passenden Erinnerungen.' : 'No matching memories.', 'status'));
   }
+  const tellRow = (query: string, notes: string[]) => {
+    const text = query.trim();
+    const shown = text.length > 60 ? text.slice(0, 59).trimEnd() + '…' : text;
+    const control = button('', () => tell(notes));
+    control.classList.add('popup-tell');
+    control.append(buttonLabel(de ? `„${shown}“ in bleib speichern` : `Save “${shown}” to bleib`));
+    control.setAttribute('aria-label', de ? `„${text}“ in bleib speichern` : `Save “${text}” to bleib`);
+    return control;
+  };
+  // Saved at once, in place: the field clears for the next thing, and the card's pills undo, as in Tell bleib.
+  async function tell(notes: string[]) {
+    const version = ++revision;
+    clearTimeout(timer);
+    clearTimeout(loading);
+    const saved: { told: Told; note: string }[] = [];
+    let duplicate = false;
+    for (const note of notes) {
+      const result = await send({ action: 'popup-tell', note });
+      if (result.state !== 'owner_ok') { report(output, result.state === 'locked' ? 'locked' : 'request_failed'); return; }
+      const outcome = result.value as TellOutcome;
+      if (outcome.state === 'saved') saved.push({ told: outcome, note });
+      else duplicate = true;
+    }
+    if (version !== revision || !root.isConnected) return;
+    search.control.value = '';
+    matches = [];
+    results.replaceChildren(...(saved.length ? [toldCard(saved)] : []),
+      ...(duplicate ? [element('p', de ? 'Schon in deinem bleib.' : 'Already in your bleib.', 'status')] : []));
+    live.say(saved.length ? toldTitle(cardGroup(saved), language) : de ? 'Schon in deinem bleib.' : 'Already in your bleib.');
+    search.control.focus();
+  }
+  const cardGroup = (saved: { told: Told }[]) => {
+    const groups = new Set(saved.map(item => toldGroup(item.told)));
+    return groups.size === 1 ? [...groups][0]! : 'everyday';
+  };
+  const toldCard = (saved: { told: Told; note: string }[]) => {
+    const card = notification(toldTitle(cardGroup(saved), language), cardPills(...saved.map(item => {
+      const memory = toldGroup(item.told) === 'rule' ? symbolPill(item.note, 'checklist')
+        : pill('', item.told.kind, shortLabel(item.note, item.told.kind, language));
+      pillRemove(memory, (de ? deutsch : english).undo + ': ' + item.note, async () => {
+        const result = await send({ action: 'popup-untell', id: item.told.id });
+        if (result.state !== 'owner_ok' || (result.value as { state?: string }).state !== 'undone') {
+          output.textContent = de ? 'Das hat sich seit dem Speichern geändert.' : 'That has changed since you saved it.';
+          return;
+        }
+        memory.remove();
+        if (!card.querySelector('.pill')) card.remove();
+        search.control.focus();
+      });
+      return memory;
+    })));
+    card.classList.add('popup-told');
+    return card;
+  };
   search.control.addEventListener('input', () => {
     const version = ++revision;
     matches = [];
@@ -129,7 +200,7 @@ function memorySearch(output: HTMLElement) {
   });
   search.control.addEventListener('keydown', event => {
     if (!event.isTrusted || event.isComposing) return;
-    if (event.key === 'ArrowDown' && matches.length) {
+    if (event.key === 'ArrowDown' && results.querySelector('button')) {
       event.preventDefault();
       results.querySelector('button')?.focus();
     } else if (event.key === 'Escape' && search.control.value) {
@@ -143,7 +214,10 @@ function memorySearch(output: HTMLElement) {
         clearTimeout(timer);
         const version = ++revision;
         if (!matches.length) { clearTimeout(loading); await refresh(query, version); }
-        if (version === revision && matches[0]) await copyMemory(matches[0]);
+        if (version !== revision) return;
+        const notes = tellable(query, matches.length);
+        if (notes) await tell(notes);
+        else if (matches[0]) await copyMemory(matches[0]);
       })();
     }
   });
@@ -201,18 +275,21 @@ async function popup(initialized: boolean, unlocked: boolean) {
     return;
   }
   if (!unlocked) {
-    module.append(element('p', de ? 'Richte dein bleib fertig ein.' : 'Finish setting up your bleib.'),
+    // Before setup there is nothing to allow yet: one line and one primary (journey loop 4 P2-1).
+    module.append(element('p', de ? 'Richte bleib ein, damit dein KI-Gedächtnis auf diesem Gerät bleibt.'
+      : 'Set up bleib to keep your AI memory on this device.'),
       actions(action('wallet', setupTitle, output, undefined, true)), output);
     performance.mark('bleib-popup-interactive');
     return;
   }
   header.append(popupLock(output));
   // Commands are text-led and keep one order on every day, as macOS 27 menus hide item symbols (loop 2 P2-6).
-  const shortcuts = [
+  // Once every AI is in, Bring Your Memories leaves the popup; Review → Import keeps it (journey loop 4 P2-10).
+  const shortcuts = ([
     ['wallet', copy.wallet],
     ['import-start', copy.bring],
     ['owner-settings', copy.setup],
-  ] as const;
+  ] as const).filter(([route]) => route !== 'import-start' || !everyAIImported(localStorage, sites));
   // An unfinished import checklist reopens from here with its progress (Migration Assistant keeps its list).
   const checklist = readChecklist(localStorage, sites);
   const imported = checklist && progress(checklist, sites);
@@ -303,14 +380,21 @@ async function tabStatusRow(main: HTMLElement, output: HTMLElement) {
     if (after.value === 'paused-on-site') close(await send({ action: 'open-place', place: 'chatAccess' }));
     else void tabStatusRow(main, output).then(() => row.remove());
   });
-  const reportLink = element('a', de ? 'Melden …' : 'Report…', 'button');
-  reportLink.href = reportUrl;
-  reportLink.target = '_blank';
-  reportLink.rel = 'noopener';
+  // Journey loop 4 P0-1: an AI disconnected in Settings turns back on here, for every account of that AI.
+  const turnOn = button(de ? 'Einschalten' : 'Turn On', async () => {
+    const result = await send({ action: 'popup-reconnect' });
+    if (result.state === 'updated') void tabStatusRow(main, output).then(() => row.remove());
+    else report(output, result.state);
+  });
+  // Journey loop 4 P2-17: copies a report anyone can email, instead of a GitHub page most people can't use.
+  const reportLink = button(reportCopy(language).copy, async () => {
+    output.textContent = await copyPageReport([site], language);
+  });
   const states: Record<string, [string, HTMLElement?]> = {
     active: [de ? `Aktiv in ${name}` : `Active on ${name}`],
     'paused-on-site': [de ? `In ${name} pausiert` : `Paused on ${name}`, resume],
     'needs-access': [de ? `bleib braucht Zugriff auf ${name}` : `bleib needs access to ${name}`, allow],
+    disconnected: [de ? `bleib ist für ${name} ausgeschaltet` : `bleib is off for ${name}`, turnOn],
     'page-changed': [de ? `${name} hat seine Seite geändert` : `${name} changed its page`, reportLink],
   };
   const state = states[String(found.value)];
@@ -540,9 +624,9 @@ async function openPanel() {
   const initialized = state?.state === 'ready';
   const unlocked = initialized && (state.value as { unlocked?: boolean })?.unlocked === true;
   const showPanel = () => popupPage ? popup(initialized, unlocked) : options();
-  if (!FIXTURE_ORIGIN || current.state === 'consent_granted') return showPanel();
+  // Before a vault exists, reading drafts means nothing, so the popup asks for setup alone (journey loop 4 P2-1).
+  if (!FIXTURE_ORIGIN || current.state === 'consent_granted' || popupPage && !initialized) return showPanel();
   const output = status();
-  const needsSetup = popupPage && !initialized;
   if (current.state !== 'consent_required') output.textContent = copy.unavailable;
   const allow = button(copy.consentAllow, async () => {
     const result = await send({ action: 'consent-accept' });
@@ -557,7 +641,7 @@ async function openPanel() {
     app.querySelector('h1')?.focus();
   }, true);
   app.append(card(element('h1', copy.consentTitle), element('p', copy.consentRead), element('p', copy.consentLocal), element('p', copy.consentFill),
-    actions(allow, action('wallet', needsSetup ? setupTitle : copy.wallet, output)), output));
+    actions(allow, action('wallet', copy.wallet, output)), output));
   if (popupPage) performance.mark('bleib-popup-interactive');
   if (!document.body.classList.contains('popup')) {
     app.classList.add('stack');

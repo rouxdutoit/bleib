@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { revealWords } from './import-reveal.mjs';
 
 // The import tour's paste step and review, driven with the answer shapes the round-2 review found dropped or refused
 // (loop 2 P0-1, P1-1): the 5-line mixed answer, a JSON array, a Markdown table, a partly readable answer and an
@@ -92,7 +93,7 @@ export async function pasteAnswer(page, { locale, provider }, text, auto) {
   // Only the answer the prompt asks for (its bleib-import block) is read from the clipboard by itself (promise audit 3 N24).
   if (auto && /"format"\s*:\s*"bleib-import"/u.test(text)) {
     // Read for the person: the review (or, for an answer with nothing to keep, the waiting box) is all they see.
-    await page.locator('.import-review-row').first().or(box).first().waitFor();
+    await page.locator('.import-reveal-row').first().or(box).first().waitFor();
     return box;
   }
   await box.waitFor();
@@ -100,57 +101,71 @@ export async function pasteAnswer(page, { locale, provider }, text, auto) {
     // Anything else in the clipboard is left alone until the person pastes it.
     await page.waitForTimeout(800);
     assert.equal(await box.inputValue(), '', 'bleib never reads a clipboard that holds no bleib answer');
-    assert.equal(await page.locator('.import-review-row').count(), 0, 'nothing is reviewed before the person pastes');
+    assert.equal(await page.locator('.import-reveal-row').count(), 0, 'nothing is reviewed before the person pastes');
   }
   await page.keyboard.press('ControlOrMeta+V');
   return box;
 }
 
 async function rows(sheet) {
-  await sheet.locator('.import-review-row').first().waitFor();
-  return sheet.locator('.import-review-row:not(:has(.import-unread-copy)) .checkbox span').allInnerTexts();
+  await sheet.locator('.import-reveal-row').first().waitFor();
+  return sheet.locator('.import-reveal-row .checkbox span').allInnerTexts();
+}
+
+// Each answer is saved the moment its reveal shows (journey loop 4 P1-1); Undo Import takes it back out, so the next
+// shape starts from the same bleib.
+async function undoShape(page, sheet, locale, provider) {
+  await sheet.getByRole('button', { name: revealWords(locale, provider).undo, exact: true }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll('dialog.import-reveal input[type=checkbox]')].every(box => !box.checked));
+  await page.waitForFunction(() => !document.querySelector('dialog.import-reveal .sheet-description-row > button:not([hidden])'));
 }
 
 // Every shape is driven through the real sheet. Reloading the owner page keeps the tour at its review step, so each
-// shape gets a fresh sheet without saving; the caller saves its own answer afterwards.
+// shape gets a fresh sheet; the caller saves its own answer afterwards.
 export async function checkAnswerShapes(page, { locale, provider, capture, site, auto }) {
   const de = locale === 'de-DE';
   const t = (en, german) => de ? german : en;
   const set = shapes[de ? 'de' : 'en'];
-  const sheet = page.getByRole('dialog', { name: t(`From ${provider}`, `Von ${provider}`) });
+  const words = revealWords(locale, provider);
+  const sheet = page.getByRole('dialog', { name: words.title, exact: true });
+  const figure = sheet.locator('.sheet-header > .reveal-figure');
   for (const name of ['mixed', 'json', 'table']) {
     const [text, facts] = set[name];
     await pasteAnswer(page, { locale, provider }, text, auto);
-    assert.deepEqual(await rows(sheet), facts, `${locale} ${name}: every fact is a row`);
-    assert.equal(await sheet.locator('.import-unread-notice').count(), 0, `${locale} ${name}: nothing left unread`);
-    await sheet.getByText(t(`${facts.length} found · ${facts.length} kept`, `${facts.length} gefunden · ${facts.length} behalten`), { exact: true }).waitFor();
+    assert.deepEqual(await rows(sheet), facts, `${locale} ${name}: every fact is a ticked row`);
+    assert.equal(await sheet.getByRole('button', { name: t('Show Unread Line', 'Ungelesene Zeile anzeigen') }).count(), 0, `${locale} ${name}: nothing left unread`);
+    assert.equal(await figure.textContent(), String(facts.length));
+    assert.equal(await sheet.locator('.sheet-note').textContent(), words.line);
+    await undoShape(page, sheet, locale, provider);
   }
 
-  // A copied password or key is never read by itself and never ticked: the row waits, saying why (promise audit 3 N24).
+  // A copied password or key is never read by itself and never ticked: the row waits, saying why (promise audit 3 N24),
+  // with the secret's middle hidden and left out of the count (journey loop 4 P2-5, P2-6).
   const secret = t('Password: 5b-X9r_N!qke', 'Passwort: 5b-X9r_N!qke');
+  const masked = t('Password: 5b-X9r••••qke', 'Passwort: 5b-X9r••••qke');
   if (auto) await pasteAnswer(page, { locale, provider }, secret, auto);
   await pasteAnswer(page, { locale, provider }, `- ${t('I prefer aisle seats.', 'Ich bevorzuge einen Gangplatz.')}\n- ${secret}`, auto);
-  await sheet.locator('.import-review-row').first().waitFor();
-  const secretRow = sheet.getByRole('checkbox', { name: secret, exact: true });
+  await sheet.locator('.import-reveal-row').first().waitFor();
+  const secretRow = sheet.getByRole('checkbox', { name: masked, exact: true });
   assert.equal(await secretRow.isChecked(), false, 'a line that looks like a password is not ticked');
+  assert.equal(await sheet.getByText(secret).count(), 0, 'the secret is never printed in the reveal');
   await sheet.getByText(t('Looks like a password or key, so bleib leaves it out unless you tick it.',
     'Sieht aus wie ein Passwort oder Schlüssel. bleib lässt es weg, außer du hakst es an.'), { exact: true }).waitFor();
-  await sheet.getByText(t('2 found · 1 kept', '2 gefunden · 1 behalten'), { exact: true }).waitFor();
+  assert.equal(await figure.textContent(), '1', 'the line bleib left out is not counted');
+  await undoShape(page, sheet, locale, provider);
 
-  // 2 of 5: the count says so, Show Lines lists the three unticked, and a fixed line ticks itself and counts.
+  // 2 of 5: Show Unread Lines lists the three unticked, and a fixed line ticks itself and counts.
   const [text, facts, unread] = set.partly;
   await pasteAnswer(page, { locale, provider }, text, auto);
   assert.deepEqual(await rows(sheet), facts);
-  const tally = sheet.locator('.import-review-tally');
-  await tally.getByText(t('2 of 5 found · 2 kept', '2 von 5 gefunden · 2 behalten'), { exact: true }).waitFor();
-  await tally.getByText(t('bleib couldn’t read 3 lines.', 'bleib konnte 3 Zeilen nicht lesen.'), { exact: true }).waitFor();
-  const show = sheet.getByRole('button', { name: t('Show Lines', 'Zeilen anzeigen'), exact: true });
+  assert.equal(await figure.textContent(), '2');
+  const show = sheet.getByRole('button', { name: t('Show Unread Lines', 'Ungelesene Zeilen anzeigen'), exact: true });
   assert.equal(await show.getAttribute('aria-expanded'), 'false');
   const lines = sheet.locator('.import-unread-rows');
-  assert.equal(await lines.isVisible(), false, 'the unread lines wait behind Show Lines');
+  assert.equal(await lines.isVisible(), false, 'the unread lines wait behind Show Unread Lines');
   await capture(page, locale, 'ap-paste-unread-' + site);
   await show.click();
-  const hide = sheet.getByRole('button', { name: t('Hide Lines', 'Zeilen ausblenden'), exact: true });
+  const hide = sheet.getByRole('button', { name: t('Hide Unread Lines', 'Ungelesene Zeilen ausblenden'), exact: true });
   assert.equal(await hide.getAttribute('aria-expanded'), 'true');
   assert.equal(await hide.getAttribute('aria-controls'), await sheet.locator('.import-unread-rows').evaluate(rows => rows.closest('section').id));
   assert.deepEqual(await lines.locator('textarea').evaluateAll(fields => fields.map(field => field.value)), unread);
@@ -162,16 +177,21 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site,
   assert.equal(await link.isChecked(), false);
   await lines.getByText(t('Remove the link to add this line.', 'Entferne den Link, um diese Zeile hinzuzufügen.'), { exact: true }).waitFor();
   assert.equal(await lines.locator('textarea').nth(1).getAttribute('aria-invalid'), 'true');
-  // Fixing a line ticks it, and the count follows.
+  // Fixing a line ticks it, and the figure follows.
   const fixed = t('I live in Berlin.', 'Ich wohne in Berlin.');
   await lines.locator('textarea').nth(2).fill(fixed);
   assert.equal(await lines.getByRole('checkbox', { name: t(`Add “${fixed}”`, `„${fixed}“ hinzufügen`), exact: true }).isChecked(), true);
-  await tally.getByText(t('2 of 5 found · 3 kept', '2 von 5 gefunden · 3 behalten'), { exact: true }).waitFor();
+  await page.waitForFunction(() => document.querySelector('dialog.import-reveal .reveal-figure')?.textContent === '3');
   await capture(page, locale, 'ap-paste-lines-' + site);
+  await page.waitForTimeout(700);
+  await undoShape(page, sheet, locale, provider);
+  const left = (await page.evaluate(() => window.bleibFixtureOwner({ action: 'owner', command: { action: 'memory-index' } }))).value.items;
+  assert.equal(left.length, 0, 'Undo Import took every shape back out: ' + left.map(item => item.title).join(' | '));
 
   // Nothing readable: the error belongs to the field and says what to do, with the prompt one tap away.
+  const pasteSheet = page.getByRole('dialog', { name: t(`From ${provider}`, `Von ${provider}`) });
   const box = await pasteAnswer(page, { locale, provider }, set.unreadable, false);
-  const error = sheet.locator('.field-error');
+  const error = pasteSheet.locator('.field-error');
   const sentence = t(`This answer isn’t a list bleib can read. Ask ${provider} again with the bleib prompt.`,
     `Diese Antwort ist keine Liste, die bleib lesen kann. Frag ${provider} noch einmal mit dem bleib-Prompt.`);
   await error.getByText(sentence, { exact: true }).waitFor();
@@ -179,7 +199,7 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site,
   const describedBy = (await box.getAttribute('aria-describedby')).split(' ');
   assert.ok(describedBy.includes(await error.locator('p').getAttribute('id')), 'the error describes the paste box');
   assert.equal(await error.locator('svg[data-symbol=warning]').count(), 1, 'the warning glyph leads the error');
-  assert.equal(await sheet.getByText(/Copy the whole answer|Kopiere die ganze Antwort/u).count(), 0);
+  assert.equal(await pasteSheet.getByText(/Copy the whole answer|Kopiere die ganze Antwort/u).count(), 0);
   await capture(page, locale, 'ap-paste-error-' + site);
   await page.evaluate(() => {
     const write = navigator.clipboard.writeText.bind(navigator.clipboard);
@@ -202,28 +222,24 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site,
   assert.ok(near(geometry.leading, 0) && near(geometry.trailing, 0), `the error spans the field: ${JSON.stringify(geometry)}`);
 }
 
-// Item 17: the unread rows line up with the found rows, the checkbox centres on its line and Show Lines on its sentence.
+// Item 17: the unread rows line up with the found rows and the checkbox centres on its line.
 async function measureReview(sheet, locale) {
   const metrics = await sheet.evaluate(dialog => {
     const box = node => node.getBoundingClientRect();
-    const found = dialog.querySelector('.import-review-row:not(:has(.import-unread-copy))');
+    const found = dialog.querySelector('.import-reveal-row:has(input)');
     const unread = [...dialog.querySelectorAll('.import-unread-rows .import-review-row')];
-    const notice = dialog.querySelector('.import-unread-notice');
-    const scroller = dialog.querySelector('.import-review-scroll');
+    const scroller = dialog.querySelector('.sheet-body');
     return {
       foundCheck: box(found.querySelector('input')), foundText: box(found.querySelector('.checkbox span')), foundRow: box(found),
       unread: unread.map(row => ({ row: box(row), check: box(row.querySelector('input')), text: box(row.querySelector('textarea')) })),
-      sentence: box(notice.querySelector('p')), toggle: box(notice.querySelector('button')), sideways: scroller.scrollWidth - scroller.clientWidth,
+      sideways: scroller.scrollWidth - scroller.clientWidth,
     };
   });
   const issues = [];
   if (metrics.sideways > 0) issues.push(`the review scrolls sideways by ${metrics.sideways} px`);
-  if (!near(centre(metrics.sentence), centre(metrics.toggle))) issues.push('Show Lines is off its sentence’s centre');
   for (const [index, row] of metrics.unread.entries()) {
     if (!near(row.check.left, metrics.foundCheck.left)) issues.push(`unread row ${index} checkbox x ${row.check.left} ≠ ${metrics.foundCheck.left}`);
     if (!near(row.text.left, metrics.foundText.left)) issues.push(`unread row ${index} text x ${row.text.left} ≠ ${metrics.foundText.left}`);
-    if (!near(row.text.right, metrics.foundRow.right - 16)) issues.push(`unread row ${index} text ends at ${row.text.right}, not the row inset`);
-    if (!near(row.row.height, metrics.foundRow.height)) issues.push(`unread row ${index} is ${row.row.height} px, found rows ${metrics.foundRow.height} px`);
     if (!near(centre(row.check), centre(row.text))) issues.push(`unread row ${index} checkbox off its line`);
     if (!near(row.row.top + row.row.height / 2, centre(row.text))) issues.push(`unread row ${index} line off the row centre`);
   }

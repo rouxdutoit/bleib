@@ -212,3 +212,14 @@ describe('parser edges from loop 3 (P2-3)', () => {
     expect(reply.unread).toEqual([]);
   });
 });
+
+describe('an answer’s own framing (journey loop 4 P2-6)', () => {
+  it('drops a preamble or sign-off wherever the AI put it, and keeps the facts', () => {
+    const listed = parseProviderReply('- Hier ist die Liste, die du wolltest:\n- Ich esse vegetarisch.\n- Sag Bescheid, wenn etwas fehlt.', 'de');
+    expect(listed.facts.map(fact => fact.content)).toEqual(['Ich esse vegetarisch.']);
+    expect(listed.unread).toEqual([]);
+    const json = parseProviderReply(JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en', about: [],
+      preferences: ['Here is everything I know about you:', 'I prefer short answers.'], memories: ['I am vegetarian.', 'Let me know if anything is missing.'] }));
+    expect(json.facts.map(fact => fact.content)).toEqual(['I prefer short answers.', 'I am vegetarian.']);
+  });
+});

@@ -1,12 +1,13 @@
 import type { SettingsPane } from './bleib-places';
 import { formatDate, words } from './memory-library-copy';
-import { reportUrl, send } from './messages';
+import { send } from './messages';
+import { copyPageReport, reportCopy } from './page-report';
 import type { OwnerView } from './owner-controls';
 import { protectWallet } from './owner-protection';
 import { requestSite } from './provider-consent';
 import { providers, type Site } from './providers';
 import type { SetupRow } from './setup-check';
-import { button, link } from './ui/elements';
+import { button } from './ui/elements';
 import { formGroup, groupFooter, listRows, rowList, textPair } from './ui/layout';
 import { checkRow } from './ui/settings-rows';
 import type { VaultStatus } from './vault-onboarding';
@@ -22,11 +23,12 @@ export async function readSetupCheck() {
   return reply.state === 'ready' ? reply.value as SetupRow[] : undefined;
 }
 
-// The overview row's value: how many checks need something, as Passwords counts its recommendations.
+// The overview row's value: how many checks need something, as Passwords counts its recommendations. Suggestions
+// are never counted, and while any is open nothing claims All set (design loop 4 P2-9).
 export function setupCheckValue(language: 'en' | 'de', rows?: readonly SetupRow[]) {
   if (!rows) return undefined;
   const open = rows.filter(row => row.state === 'warn').length;
-  if (!open) return words(language, 'All set', 'Alles eingerichtet');
+  if (!open) return rows.some(row => row.state === 'suggest') ? undefined : words(language, 'All set', 'Alles eingerichtet');
   return words(language, `${open} to fix`, `${open} zu beheben`);
 }
 
@@ -62,13 +64,13 @@ function detail(row: SetupRow, view: OwnerView, vault: VaultStatus | undefined, 
     }
     // What locks bleib today, and on a warning what that leaves open.
     case 'lock-timer': return row.lock && (ok ? lockSummary(row.lock, t) : `${lockSummary(row.lock, t)}. ${lockWarning(row.lock, t)}`);
-    default: return ok ? t('Allowed', 'Erlaubt') : t('Paused', 'Pausiert');
+    default: return ok ? t('Allowed', 'Erlaubt') : row.fix === 'reconnect-ai' ? t('Disconnected', 'Getrennt') : t('Paused', 'Pausiert');
   }
 }
 
 // Each warn row's button does the fix itself where it can, and otherwise opens the pane or sheet where it is done.
 function fixControl(row: SetupRow, view: OwnerView, vault: VaultStatus | undefined, open: Open, t: T) {
-  const fix = t('Fix…', 'Beheben …');
+  const fix = row.state === 'suggest' ? t('Set Up…', 'Einrichten …') : t('Fix…', 'Beheben …');
   const done = () => view.reload();
   switch (row.fix) {
     case 'allow-ai': {
@@ -80,16 +82,21 @@ function fixControl(row: SetupRow, view: OwnerView, vault: VaultStatus | undefin
         await done();
       });
     }
+    // Reconnect is the fix itself, named as the AIs list names it.
+    case 'reconnect-ai': return button(t('Reconnect', 'Erneut verbinden'), async () => {
+      const result = await send({ action: 'consent-accept', site: row.site });
+      if (result.state === 'consent_granted') await done();
+      else view.report(result);
+    });
     case 'resume-ai': return button(fix, async () => {
       const result = await send({ action: 'consent-accept', site: row.site });
       if (result.state === 'consent_granted') await done();
       else view.report(result);
     });
-    case 'report-page': {
-      const report = link(t('Report…', 'Melden …'), reportUrl, true);
-      report.setAttribute('aria-label', t('Report the changed page…', 'Geänderte Seite melden …'));
-      return report;
-    }
+    // Journey loop 4 P2-17: a report anyone can email, copied on the device, never a GitHub page.
+    case 'report-page': return button(reportCopy(view.language).copy, async () => {
+      view.banner(await copyPageReport(row.sites ?? [], view.language));
+    });
     case 'save-recovery-kit': return vault ? button(fix, () => protectWallet(view, vault)) : undefined;
     case 'back-up-now': return vault && (!vault.backupAt || !vault.kitSaved)
       ? button(fix, () => protectWallet(view, vault)) : button(fix, () => open('backup'));
@@ -106,7 +113,7 @@ export async function setupCheckPane(view: OwnerView, vault: VaultStatus | undef
     return [formGroup('', [[textPair(t('This setting didn’t load. Try again.', 'Diese Einstellung wurde nicht geladen. Versuch es noch einmal.')),
       button(t('Try Again', 'Erneut versuchen'), () => view.reload())]])];
   }
-  const states = { ok: t('Done', 'Erledigt'), warn: t('Needs attention', 'Braucht Aufmerksamkeit') };
+  const states = { ok: t('Done', 'Erledigt'), warn: t('Needs attention', 'Braucht Aufmerksamkeit'), suggest: t('Suggested', 'Empfohlen') };
   const groups = [
     { title: t('AIs', 'KIs'), ids: (row: SetupRow) => row.id.startsWith('ai') || row.id === 'page-recognised' },
     { title: t('Backup and recovery', 'Sicherung und Wiederherstellung'), ids: (row: SetupRow) => row.id === 'recovery-kit' || row.id === 'backup-recent' },
@@ -120,7 +127,7 @@ export async function setupCheckPane(view: OwnerView, vault: VaultStatus | undef
       const ok = row.state === 'ok';
       // The lock row names a setting, so even when it passes it opens Lock Automatically (rule 9).
       const change = row.id === 'lock-timer' ? button(t('Change…', 'Ändern …'), () => open('unlockMethods')) : undefined;
-      const item = checkRow(ok, ok ? states.ok : states.warn, title(row, t), detail(row, view, vault, t),
+      const item = checkRow(row.state === 'suggest' ? 'suggest' : ok, states[row.state], title(row, t), detail(row, view, vault, t),
         ok ? change : fixControl(row, view, vault, open, t));
       item.dataset.checkId = row.id;
       list.append(item);

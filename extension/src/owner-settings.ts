@@ -148,18 +148,24 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
 }
 
 // One row per provider with one control (rule 3): Check in {AI} opens that AI's Memory setting itself, so the row only
-// says the step left, switching it off.
-function providerMemory(view: OwnerView) {
+// says the step left, switching it off, or that its Memory is already off where bleib saw it off or you said Done
+// (journey loop 4 P2-18).
+async function providerMemory(view: OwnerView) {
   const t = (en: string, de: string) => words(view.language, en, de);
+  const found = desktop ? undefined : await ownerMessage({ action: 'tour-memory-choices' });
+  const choices = (found?.state === 'owner_ok' ? found.value : {}) as Partial<Record<string, string>>;
   const rows = listRows();
   for (const site of sites) {
     const { name } = providers[site];
     const label = t(`Check in ${name}`, `In ${name} prüfen`);
     const open = desktop ? button(label, async () => { view.report(await ownerMessage({ action: 'memory-settings', site })); })
       : link(label, memorySettingsUrl(site), true);
+    const off = choices[site] === 'off' || choices[site] === 'done';
     const item = element('li');
     item.dataset.providerMemory = site;
-    item.append(rowContent(element('div'), providerIcon(name), textPair(name, memorySteps(site, view.language).at(-1)), open));
+    if (off) item.dataset.memoryOff = '';
+    item.append(rowContent(element('div'), providerIcon(name),
+      textPair(name, off ? t('Memory is off', 'Gedächtnis ist aus') : memorySteps(site, view.language).at(-1)), open));
     rows.append(item);
   }
   // System Settings never repeats the pane's title as a group heading.
@@ -290,7 +296,8 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
   const [defaults, checks] = await Promise.all([sharingDefaults(view), desktop ? undefined : readSetupCheck()]);
   if (!form.isConnected) return;
   const row = (key: SettingsPane, value?: string) => detailRow(names[key], key, navigation.open, value);
-  // Setup Check's glyph says what its value says: a warning while anything is left to fix (System Settings' alert badge).
+  // Setup Check's glyph says what its value says: a warning only while something needs the person (System Settings'
+  // alert badge). A new bleib's suggestions are never a warning (design loop 4 P2-9).
   const checkRowSymbol = () => ownerSymbol(checks?.some(item => item.state === 'warn') ? 'setupCheckOpen' : 'setupCheck');
   // The row says how your bleib opens today, as Touch ID & Password shows what is set up.
   const method = vault?.passkey ? 'Passkey' : vault?.passphrase ? copy.passphrase : undefined;

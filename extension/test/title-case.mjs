@@ -32,7 +32,8 @@ export function titleCaseIssues(root = document) {
   };
   const issues = [];
   const check = (node, text, what) => {
-    const words = text.replace(/[…“”"()]/gu, ' ').split(/\s+/u).filter(Boolean);
+    // Quoted text is the person's own words ("Save “I like tea.” to bleib"), so only the command around it is checked.
+    const words = text.replace(/[“„«‹"][^”“«»‹›"]*[”“»›"]/gu, ' X ').replace(/[…“”"()]/gu, ' ').split(/\s+/u).filter(Boolean);
     const wrong = words.filter((word, index) => {
       // A file extension such as “(.md)” is a value, not a word.
       if (/^\(?\./u.test(word)) return false;

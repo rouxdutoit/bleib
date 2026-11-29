@@ -1225,13 +1225,19 @@ async function ownerScreens(t, locale, options) {
   const teaDraft = de ? 'Ich bevorzuge grünen Tee' : 'I prefer green tea';
   await compose.fill(teaDraft);
   await compose.press('Shift+Enter');
-  await compose.pressSequentially(de ? 'Ich habe Asthma.' : 'I have asthma.');
+  await compose.pressSequentially(de ? 'Ich habe eine Erdnussallergie.' : 'I have a peanut allergy.');
   await photo('memory-new');
   await compose.press('Enter');
-  await create.getByRole('heading', { name: de ? 'In bleib speichern?' : 'Save to bleib?' }).waitFor();
-  await create.getByRole('button', { name: de ? 'Nicht jetzt' : 'Not Now', exact: true }).click();
+  // Telling bleib is saving (journey loop 4 P1-6): both sentences are saved at once, the Private one as Private, and
+  // Save to bleib? never asks a second time.
   await create.getByRole('heading', { name: t.savedTo, exact: true }).waitFor();
-  await create.locator('.chat-saved .pill-remove').click();
+  await create.getByRole('heading', { name: de ? 'Als privat gespeichert' : 'Saved as private', exact: true }).waitFor();
+  assert.equal(await create.getByRole('heading', { name: de ? 'In bleib speichern?' : 'Save to bleib?' }).count(), 0);
+  // Each pill's × is its Undo; the cards redraw after each, so take them out one at a time.
+  for (let left = 2; left > 0; left--) {
+    await create.locator('.chat-saved .pill-remove').first().click();
+    await create.locator('.chat-saved .pill-remove').nth(left - 1).waitFor({ state: 'detached' });
+  }
   await create.locator('.chat-saved').waitFor({ state: 'detached' });
   assert.equal((await owner({ action: 'memory-index' })).items.some(entry => entry.title === teaDraft), false);
   await compose.fill(teaDraft);
@@ -1396,16 +1402,28 @@ async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, origi
   await detail.getByText(literal, { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => window.untrustedExecuted), undefined);
   await detail.getByRole('button', { name: t.owner.edit, exact: true }).click();
+  // Delete deletes at once and the tell carries Undo; no alert asks first (journey loop 4 P2-12).
+  const editedRow = page.locator('.memory-row').filter({ hasText: literal });
   await editor.getByRole('button', { name: t.owner.delete, exact: true }).click();
-  const confirmation = page.locator('dialog.memory-delete');
-  await confirmation.waitFor();
+  await editedRow.waitFor({ state: 'detached' });
+  assert.equal(await page.getByRole('alertdialog').count(), 0, 'Delete asks no question');
+  await page.locator('.status-banner .pill-remove').waitFor();
   await photo('memory-delete');
   await sized(page, 1280, 'light');
-  const editedRow = page.locator('.memory-row').filter({ hasText: literal });
-  await confirmation.getByRole('button', { name: t.owner.delete, exact: true }).click();
-  await editedRow.waitFor({ state: 'detached' });
   await page.locator('.status-banner .pill-remove').press('Enter');
   await editedRow.waitFor();
+  // Private and the category change right in the record: select, then flip (journey loop 4 P2-12).
+  const tea = page.locator('.memory-row').filter({ hasText: 'I like tea.' });
+  await tea.click();
+  const teaEntry = async () => (await daemon.wallet.entries()).find(item => item.title === 'I like tea.');
+  assert.equal(Boolean((await teaEntry()).sensitive), false);
+  await detail.locator('.check').filter({ has: page.getByRole('switch', { name: /^(?:Private|Privat)$/u }) }).click();
+  for (let tries = 0; tries < 50 && !(await teaEntry())?.sensitive; tries++) await setTimeout(100);
+  assert.equal((await teaEntry()).sensitive, true, 'the detail pane’s Private switch marks the memory Private');
+  await detail.getByRole('switch', { name: /^(?:Private|Privat)$/u }).waitFor({ state: 'attached' });
+  await detail.locator('.check').filter({ has: page.getByRole('switch', { name: /^(?:Private|Privat)$/u }) }).click();
+  for (let tries = 0; tries < 50 && (await teaEntry())?.sensitive; tries++) await setTimeout(100);
+  assert.equal((await teaEntry()).sensitive, false);
 }
 
 async function ownerSettings(page, t, photo, nav, control, locale) {
@@ -1584,7 +1602,9 @@ async function paused(t, width, color) {
     const page = await pageAt(url(fixturePaths.chatgpt.chat + query));
     await page.getByText(t.paused).waitFor();
     assert.equal(await page.getByRole('button', { name: t.use }).count(), 0);
-    assert.match(await page.locator('aside a').getAttribute('href'), /^https:\/\/github\.com\//);
+    // Journey loop 4 P2-17: the paused notice copies a report anyone can email, never a GitHub page.
+    assert.equal(await page.locator('aside a[href*="github"]').count(), 0);
+    await page.locator('aside').getByRole('button', { name: /^(?:Copy Report|Bericht kopieren)$/u }).waitFor();
     await axe(page, 'paused message', width, color, 'aside');
     await page.close();
   }

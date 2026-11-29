@@ -50,6 +50,14 @@ function bounded(text: string) {
 const skip = Symbol('skip');
 type Statement = string | undefined | typeof skip;
 
+// An answer's own framing is never a fact, wherever the AI put it (a list item, a JSON entry): a line that only
+// introduces what follows ("Here is the list you wanted:") or signs off ("Let me know if…") (journey loop 4 P2-6).
+const framing = /^(?:here(?:['’]s| is| are)\b|hier (?:ist|sind)\b|let me know\b|lass (?:es )?mich wissen\b|sag (?:mir )?bescheid\b|feel free\b|i hope\b|ich hoffe\b|hope this\b|anything else\b)/iu;
+const answerFrame = (line: string) => {
+  const text = line.trim().replace(/^[-*•+▪◦‣–—]\s+/u, '').replace(/^["“]|["”],?$/gu, '');
+  return /:\s*$/u.test(text) || framing.test(text);
+};
+
 class Collector {
   readonly facts: ImportFact[] = [];
   readonly unread: string[] = [];
@@ -58,7 +66,7 @@ class Collector {
   constructor(language: ImportLanguage) { this.language = language; }
 
   add(result: Statement, group: ImportGroup, original: string) {
-    if (result === skip) return;
+    if (result === skip || answerFrame(original)) return;
     const content = result === undefined ? undefined : importFact(result);
     if (!content || this.facts.length >= importItemsLimit) { this.miss(original); return; }
     const key = content.toLocaleLowerCase().replace(/[\s.!]+$/u, '');

@@ -30,9 +30,10 @@ export type Reply = {
   site?: Site;
   muted?: boolean;
   suggestProtection?: true;
+  // The everyday memory a new one would update, word for word: "I live in Berlin." (journey loop 4 P1-5).
+  replaces?: string;
 };
 export const reply = (state: string): Reply => ({ state });
-export const reportUrl = 'https://github.com/rouxdutoit/bleib/issues/new?title=Browser%20extension%20page%20changed';
 
 export function send(message: Record<string, unknown>): Promise<Reply> {
   return new Promise(resolve => chrome.runtime.sendMessage(message, (value: Reply | undefined) => {

@@ -186,8 +186,11 @@ test('one short label per memory, in English and German', () => {
     ['Antworte immer auf Deutsch.', 'preferences', 'German replies', 'Antworten auf Deutsch', 'tune'],
     ['I am vegetarian.', 'preferences', 'Vegetarian', 'Vegetarisch', 'eco'],
     ['I have asthma.', 'health', 'Asthma', 'Asthma', 'favorite'],
-    ['My partner is called Sam.', 'relationships', 'Sam · People', 'Sam · Menschen', 'person'],
-    ['Mein Partner heißt Sam.', 'relationships', 'Sam · People', 'Sam · Menschen', 'person'],
+    ['My partner is called Sam.', 'relationships', 'Sam · Partner', 'Sam · Partner', 'person'],
+    ['Mein Partner heißt Sam.', 'relationships', 'Sam · Partner', 'Sam · Partner', 'person'],
+    ['My sister is called Mia.', 'relationships', 'Mia · Sister', 'Mia · Schwester', 'person'],
+    ['Meine Schwester heißt Mia.', 'relationships', 'Mia · Sister', 'Mia · Schwester', 'person'],
+    ['My mum is called Ana.', 'relationships', 'Ana · Mum', 'Ana · Mama', 'person'],
   ]) {
     assert.deepEqual(shortLabel(memory, kind, 'en'), { text: en, symbol }, memory);
     assert.deepEqual(shortLabel(memory, kind, 'de'), { text: de, symbol }, memory);
@@ -328,8 +331,8 @@ const goldenDrafts = [
     'Such ein Restaurant in meiner Nähe', ['Vegetarisch', 'Berlin']],
   ['Find a café for brunch on Sunday', ['Vegetarian', 'Green tea'],
     'Such ein Café zum Brunch am Sonntag', ['Vegetarisch', 'Grüner Tee']],
-  ['Suggest a gift for my partner', ['🔒 Sam · People'],
-    'Such ein Geschenk für meinen Partner', ['🔒 Sam · Menschen']],
+  ['Suggest a gift for my partner', ['🔒 Sam · Partner'],
+    'Such ein Geschenk für meinen Partner', ['🔒 Sam · Partner']],
   ['Build a workout plan for home', ['🔒 Asthma'],
     'Erstell einen Trainingsplan für zu Hause', ['🔒 Asthma']],
   ['Can I take ibuprofen with my asthma?', ['🔒 Asthma'],
@@ -381,6 +384,36 @@ test('the golden set: 30 drafts in English and German get exactly the pills that
   }
 });
 
+// Journey loop 4 P1-5: a fact told on the way to a task is offered on its own, EN and DE, and the background takes only
+// a verbatim fact of the sent message.
+test('facts said inside a task are offered one by one, and only as words of the sent message', () => {
+  const { taskFacts, sentFact, shortLabel } = relevance;
+  for (const [draft, language, facts] of [
+    ['I like green tea in the morning. Suggest a breakfast for tomorrow.', 'en', ['I like green tea in the morning.']],
+    ['I just moved to Hamburg, can you suggest some cafés?', 'en', ['I just moved to Hamburg']],
+    ['I am vegetarian. I cook for two. What should I cook tonight?', 'en', ['I am vegetarian.', 'I cook for two.']],
+    ['Ich trinke morgens gern grünen Tee. Schlag mir ein Frühstück für morgen vor.', 'de', ['Ich trinke morgens gern grünen Tee.']],
+    ['Ich bin gerade nach Hamburg gezogen, kannst du mir ein paar Cafés empfehlen?', 'de', ['Ich bin gerade nach Hamburg gezogen']],
+    ['Ich wohne jetzt in Hamburg. Welche Cafés sind gut?', 'de', ['Ich wohne jetzt in Hamburg.']],
+    // No task, a task first, or a statement bleib can't place: nothing here (a lone fact keeps its own path).
+    ['I like green tea in the morning.', 'en', []], ['Plan dinner. I am vegetarian.', 'en', []],
+    ['I’m trying to write a cover letter. Can you help?', 'en', []], ['I have a question. Can you help?', 'en', []],
+    ['Ich habe eine Frage, kannst du mir helfen?', 'de', []],
+  ]) {
+    assert.deepEqual(taskFacts(draft, language), facts, draft);
+    for (const fact of facts) assert.equal(sentFact(fact, draft), true, fact);
+  }
+  assert.equal(sentFact('I just moved to Hamburg', 'I just moved to Hamburg'), true);
+  assert.equal(sentFact('I just moved to Hamburg', 'I just moved to Hamburg, can you suggest some cafés? Thanks'), true);
+  assert.equal(sentFact('I live in Berlin.', 'I just moved to Hamburg, can you suggest some cafés?'), false);
+  assert.equal(sentFact('I just moved', 'I just moved to Hamburg, can you suggest some cafés?'), false);
+  assert.equal(sentFact('Plan dinner.', 'Plan dinner. I am vegetarian.'), false);
+  for (const [note, language, label] of [['I just moved to Hamburg', 'en', 'Hamburg'], ['Ich bin gerade nach Hamburg gezogen', 'de', 'Hamburg'],
+    ['I live with my partner in Lisbon.', 'en', 'Lisbon'], ['Ich wohne mit meinem Partner in Lissabon.', 'de', 'Lissabon']]) {
+    assert.equal(shortLabel(note, 'location', language).text, label, note);
+  }
+});
+
 test('the golden set: everyday statements save quietly and private ones offer a save that names them', () => {
   const { candidateFact, assessBrowserCapture, memoryDefaults, shortLabel } = relevance;
   for (const [note, language, expected] of [
@@ -388,7 +421,8 @@ test('the golden set: everyday statements save quietly and private ones offer a 
     ['I prefer travelling by train.', 'en', 'quiet'], ['Ich reise am liebsten mit dem Zug.', 'de', 'quiet'],
     ['I cook with a cast-iron pan.', 'en', 'quiet'], ['Ich koche mit einer gusseisernen Pfanne.', 'de', 'quiet'],
     ['I prefer short answers.', 'en', 'quiet'], ['Ich mag kurze Antworten.', 'de', 'quiet'],
-    ['My partner is called Sam.', 'en', '🔒 Sam · People'], ['Mein Partner heißt Sam.', 'de', '🔒 Sam · Menschen'],
+    ['My partner is called Sam.', 'en', '🔒 Sam · Partner'], ['Mein Partner heißt Sam.', 'de', '🔒 Sam · Partner'],
+    ['My sister is called Mia.', 'en', '🔒 Mia · Sister'], ['Meine Schwester heißt Mia.', 'de', '🔒 Mia · Schwester'],
     ['I have asthma.', 'en', '🔒 Asthma'], ['Ich habe Asthma.', 'de', '🔒 Asthma'],
     ['I live in Berlin.', 'en', '🔒 Berlin'], ['Ich wohne in Berlin.', 'de', '🔒 Berlin'],
     ['Book a flight to Rome', 'en', undefined], ['Ich fahre morgen mit dem Zug nach Hamburg und brauche Tipps', 'de', undefined],
@@ -1358,10 +1392,15 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // shape the AIs reply in, EN and DE, and the review’s unread lines and paste step add about 25 KB (loop 2 P0-1, P1-1).
     // The lock card's mark and recovery view, Activity's receipt rows and the switches add about 3 KB (loop 2 P1-3, P1-6, P2-8).
     // The reveal's already-in-your-bleib and unread rows, everyday devices and routines, and the parser's prose and dated
-    // lines add about 7 KB (loop 3 P1-2, P2-1, P2-3, promise audit 3 N21).
+    // lines add about 7 KB (loop 3 P1-2, P2-1, P2-3, promise audit 3 N21). Fitness, pet, routine and residence forms, the
+    // slot guard and relation labels add about 3 KB (journey loop 4 P1-3, P2-18). Disconnect's alert, Undo and Reconnect, the
+    // calm Setup Check suggestions and the copied page report add about 4 KB (journey loop 4 P0-1, P2-17, design P2-9).
+    // Popup and Tell bleib saving at once, told rules, the record's Private switch and the plain Activity words add about
+    // 10 KB; the reveal that is the review, the tour going on to the next AI and the approval window about 8 KB (journey
+    // loop 4 P1-1, P1-4, P1-6, P2-12, P2-15, P2-18).
     // The secret check's BIP-39 word table and the added key formats, which the import review shares, add about 10 KB
     // (loop 4 security P1-2, P2-3).
-    for (const [file, maximum] of [['owner.js', 544 * 1024], ['background.js', 900 * 1024]]) {
+    for (const [file, maximum] of [['owner.js', 548 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }
@@ -1626,6 +1665,28 @@ test('a receipt shows each purpose task once, as a pill, and leaves the details 
   assert.deepEqual(purposeTasks(undefined), []);
 });
 
+test('one chat session shows one teaching tip; the first ask, the secret warning and protection still come at once', async () => {
+  const { tipRules, onlyTips, chatSessionTips, countsTowardSessionCap } = await bundle('tip-catalog', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
+  const { nextTip, emptyTipState, day } = await bundle('ui/tips');
+  const now = 30 * day;
+  const state = emptyTipState();
+  Object.assign(state.events, { 'chat-ask-shown': 1, 'chat-saved': 1, 'save-ask-shown': 1, 'rule-offered': 1, 'draft-warning': 1,
+    'chat-automatic': 1, 'always-add-offered': 1 });
+  // A session starts open: the first capped moment teaches.
+  const fresh = (id, shown) => nextTip(tipRules, state, 'chat', now, { ...onlyTips(id), ...chatSessionTips(shown) })?.id;
+  for (const id of ['first-saved', 'first-save-ask', 'working-rule', 'first-automatic', 'always-add']) {
+    assert.equal(countsTowardSessionCap(id), true, `${id} is capped`);
+    assert.equal(fresh(id, false), id, `${id} teaches when nothing showed yet`);
+    assert.equal(fresh(id, true), undefined, `${id} waits once a tip showed in this chat session`);
+  }
+  for (const id of ['first-card', 'first-warning']) {
+    assert.equal(countsTowardSessionCap(id), false);
+    assert.equal(fresh(id, true), id, `${id} stays immediate`);
+  }
+  assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect'), protect: true, ...chatSessionTips(true) })?.id, 'protect');
+  assert.deepEqual(chatSessionTips(false), {});
+});
+
 test('journey tips: each chat moment teaches once at its control, nudges wait, and doing the thing retires them', async () => {
   const { tipRules, tipContents, onlyTips, chatTipIds } = await bundle('tip-catalog', { FIREFOX: 'false', FIXTURE_ORIGIN: '""' });
   const { nextTip, emptyTipState, day } = await bundle('ui/tips');
@@ -1657,9 +1718,8 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   state.events['always-add-chosen'] = 1;
   state.events['chat-added'] = 1;
   assert.equal(chat('first-card', 'always-add'), undefined, 'choosing Always add or adding retires both');
-  assert.equal(chat('first-added'), 'first-added', 'the first add teaches the receipt and ×');
-  state.events['receipt-opened'] = 1;
-  assert.equal(chat('first-added'), undefined);
+  // The Added card already carries View Receipt and the pill's ×, so no tip repeats it (design loop 4 P2-8).
+  assert.equal(tipRules.some(rule => rule.id === 'first-added'), false);
   state.events['chat-saved'] = 1;
   assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect', 'first-saved'), protect: false }).id, 'first-saved');
   assert.equal(nextTip(tipRules, state, 'chat', now, { ...onlyTips('protect', 'first-saved'), protect: true }).id, 'protect',
@@ -1829,6 +1889,8 @@ test('the import checklist keeps its progress in storage until it is finished or
   // Each finished AI offers to turn its Memory off until bleib sees it off there.
   assert.deepEqual(checklist.memoryOffers(state, { chatgpt: 'later' }, sites), ['chatgpt', 'claude']);
   assert.deepEqual(checklist.memoryOffers(state, { chatgpt: 'off' }, sites), ['claude']);
+  // The guide's Done, where bleib couldn't see the switch, is believed (journey loop 4 P2-7).
+  assert.deepEqual(checklist.memoryOffers(state, { chatgpt: 'done' }, sites), ['claude']);
   state = checklist.undone(state, 'claude');
   assert.equal(state.done.claude, undefined);
   checklist.storeChecklist(store, state);
@@ -1859,6 +1921,25 @@ function memoryIndexedDB() {
     return request;
   }, records };
 }
+
+test('the popup drops Bring Your Memories once every AI is in, even after Done clears the checklist', async () => {
+  const checklist = await ts('import-checklist');
+  const sites = ['chatgpt', 'claude', 'gemini'];
+  const memory = new Map();
+  const store = { getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value), removeItem: key => memory.delete(key) };
+  assert.equal(checklist.everyAIImported(store, sites), false, 'nothing imported yet');
+  let state = checklist.imported(checklist.imported(checklist.startChecklist(sites), 'chatgpt', 3), 'claude', 2);
+  checklist.storeChecklist(store, state);
+  assert.equal(checklist.everyAIImported(store, sites), false, 'Gemini is still to come');
+  state = checklist.imported(state, 'gemini', 0);
+  checklist.storeChecklist(store, state);
+  assert.equal(checklist.everyAIImported(store, sites), true, 'an AI with nothing new counts as done');
+  // Done clears the checklist; the tour's own marks per AI still say what came in.
+  checklist.clearChecklist(store);
+  assert.equal(checklist.everyAIImported(store, sites), false);
+  for (const site of sites) store.setItem('importedProvidersV1:' + site, 'yes');
+  assert.equal(checklist.everyAIImported(store, sites), true);
+});
 
 test('the MCP bridge forwards the shared skill only to a host that announced skills', async t => {
   const previousChrome = globalThis.chrome;
@@ -2075,4 +2156,35 @@ test('shortcut keys have one spelling in English and German', async () => {
   assert.equal(keyLabel('⌥⇧U', 'de'), '⌥⇧U');
   assert.deepEqual(keyEquivalent('Alt+Umschalttaste+U', 'de'), { label: 'Alt+Umschalttaste+U', keys: 'Alt+Shift+U' });
   assert.deepEqual(keyEquivalent('Strg+Umschalttaste+L', 'en'), { label: 'Ctrl+Shift+L', keys: 'Control+Shift+L' });
+});
+
+test('bleib reads its own answer block from the AI page, and only a finished one (journey loop 4 P1-1)', async () => {
+  const { importAnswerText, answerWatcher } = await bundle('import-answer');
+  const block = (text, inside = '') => ({ textContent: text, parentElement: { closest: () => null },
+    closest: selector => inside && selector.includes(inside) ? {} : null });
+  const root = blocks => ({ querySelectorAll: () => blocks });
+  const answer = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en', about: [], preferences: ['I prefer short answers.'], memories: [] });
+  const prompt = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en', about: [], preferences: [], memories: [] });
+  assert.equal(importAnswerText('chatgpt', root([block(prompt), block(answer)])), answer);
+  assert.equal(importAnswerText('chatgpt', root([block(prompt)])), undefined, 'the prompt’s empty example is not an answer');
+  assert.equal(importAnswerText('chatgpt', root([block(answer, 'contenteditable')])), undefined, 'a draft is never read');
+  assert.equal(importAnswerText('chatgpt', root([block(answer.slice(0, -10))])), undefined, 'a block still being written is not read');
+  assert.equal(importAnswerText('claude', root([block(answer)])), undefined, 'another AI’s answer is not this one');
+  let now = 0;
+  const settle = answerWatcher(1000, () => now);
+  assert.equal(settle(answer), undefined);
+  now = 600;
+  assert.equal(settle(answer), undefined, 'it waits until the answer has stopped changing');
+  now = 1100;
+  assert.equal(settle(answer), answer);
+  assert.equal(settle(undefined), undefined);
+});
+
+test('a password or key left out of an import is shown with its middle hidden (journey loop 4 P2-6)', async () => {
+  const { maskSecret } = await ts('import-reveal-copy');
+  assert.equal(maskSecret('My API key is sk-proj-4f9Qx7Lm2iO'), 'My API key is sk-proj-••••2iO');
+  assert.equal(maskSecret('Mein Passwort ist Sommer2024!'), 'Mein Passwort ist Somme••••24!');
+  assert.equal(maskSecret('I use a password manager.'), 'I use a password manager.');
+  assert.equal(maskSecret('Mein API-Schlüssel ist sk-proj-4f9Qx7'), 'Mein API-Schlüssel ist sk-proj••••Qx7', 'words around the key stay readable');
+  assert.doesNotMatch(maskSecret('My token is ghp_abcdefghijklmnopqrstuvwxyz0123456789'), /abcdefghijklmnop/u);
 });

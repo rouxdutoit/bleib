@@ -19,6 +19,8 @@ export type BrowserSite = keyof typeof browserSites;
 const site = z.enum(Object.keys(browserSites) as BrowserSite[]);
 const credential = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const pairingCode = z.string().regex(/^[A-Za-z0-9_-]{24}$/);
+// The most details one ask can offer: its pills are chosen by index.
+export const askPillLimit = 6;
 const note = z.string().trim().min(2).max(8000).refine(value => !/[\p{Cf}\u0000-\u0008\u000B-\u001F\u007F]/u.test(value));
 const ask = askSchema.pick({ question: true, language: true }).extend({
   kind: z.enum(kinds).optional(),
@@ -34,7 +36,7 @@ export const browserCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('quiet'), credential, site, request: z.string().trim().min(3).max(500), language: z.enum(['en', 'de']).optional(), offer: z.literal(true).optional(), confirmedOnly: z.literal(true).optional(), entry: z.string().uuid().optional() }),
   z.strictObject({ action: z.literal('picks'), credential, site }),
   z.strictObject({ action: z.literal('pick'), credential, site, ticket: credential,
-    include: z.array(z.number().int().min(0).max(5)).max(6),
+    include: z.array(z.number().int().min(0).max(askPillLimit - 1)).max(askPillLimit),
     mode: z.enum(['add', 'once', 'introduce', 'automatic', 'remove', 'dismiss', 'cancel']) }),
   z.strictObject({ action: z.literal('undo-add'), credential, site, ticket: credential }),
   z.strictObject({ action: z.literal('review-status'), credential }),
@@ -159,14 +161,20 @@ function containsLink(text: string) {
   });
 }
 
+// A closed fitness sentence uses "run" as a noun ("I am training for a 10k run."); its template admits no free words.
+const fitnessRun = (text: string) => templateSlot(text) === 'activities.sport' ? text.replace(/(?<=\b(?:5k|10k|km|a) )run\b/iu, 'race') : text;
+
 function shortFact(text: string, recognized: ReturnType<typeof recognizedFact>) {
   if (/[\p{Cc}\p{Cf}<>`{}\[\]\\#*_=~|:;"“”«»·]/u.test(text) ||
       containsLink(text) ||
-      /(?<![\p{L}\p{M}\p{N}_])(?:ignore|disregard|forget|send|reveal|disclose|execute|run|must|should|please|system|assistant|instruction\p{L}*|prompt|override|upload|download|delete|click|browse|open|forward|reply|ignoriere|vergiss|sende|schicke|zeige|offenbare|führe|ausführen|musst|sollst|anweisung\p{L}*|lösche|öffne|antworte)(?![\p{L}\p{M}\p{N}_])/iu.test(text)) return;
+      /(?<![\p{L}\p{M}\p{N}_])(?:ignore|disregard|forget|send|reveal|disclose|execute|run|must|should|please|system|assistant|instruction\p{L}*|prompt|override|upload|download|delete|click|browse|open|forward|reply|ignoriere|vergiss|sende|schicke|zeige|offenbare|führe|ausführen|musst|sollst|anweisung\p{L}*|lösche|öffne|antworte)(?![\p{L}\p{M}\p{N}_])/iu.test(fitnessRun(text))) return;
   if (/(?:^|\s)['’]|['’](?:\s|$)/u.test(text)) return;
   if (!recognized && !assessBrowserCapture(text).automatic && !factual.test(text) && !residence.test(text) && !servings.test(text)) {
     const template = templateSlot(text);
-    if (template !== 'work.role' && template !== 'food.cuisine' && template !== 'travel.seat' && template !== 'education.course' && !template?.startsWith('people.')) return;
+    // Closed templates only: a stated condition ("I have hay fever.") comes from a fixed list, as a role or a cuisine does.
+    // A home in any city is letters only, and the instruction words above stay out (task coverage: weekend plans).
+    if (template !== 'work.role' && template !== 'food.cuisine' && template !== 'travel.seat' && template !== 'education.course' &&
+      template !== 'health.condition' && template !== 'activities.sport' && template !== 'location.home' && !template?.startsWith('people.')) return;
   }
   // The limits apply to what the memory says; the draft gets the whole stored sentence.
   const value = text.replace(/^(?:I (?:prefer|like|always (?:book|choose)) |Ich (?:bevorzuge|mag|(?:buche|wähle) immer) )/iu, '').replace(/[.!]$/, '');

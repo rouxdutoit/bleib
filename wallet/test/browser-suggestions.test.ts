@@ -294,3 +294,65 @@ it('uses an observed browser identity only as a hint, even if its old grant was 
   }
   await expect(pick(confirmed.ticket, [0], 'once')).resolves.toMatchObject({ state: 'released' });
 });
+
+// Tell bleib, as the person does from the bleib window: a Private fact is saved on its confirmation.
+async function tell(note: string) {
+  const first = await wallet.captureOwner(note);
+  if (first.state === 'confirm_save') return wallet.captureOwner(note, first.ticket);
+  return first;
+}
+const quiet = (request: string, language: 'en' | 'de') =>
+  wallet.quietBrowser({ action: 'quiet', credential: credential('claude'), site: 'claude', request, language });
+
+it('offers every memory a needed slot holds, Private ones as Private pills (journey loop 4 P1-3)', async () => {
+  scores = [];
+  await tell('I have asthma.');
+  expect(await quiet('Help me plan a hike in the Alps', 'en')).toMatchObject({ state: 'suggested', pills: [{ privateDetail: true }] });
+  await tell('I have hay fever.');
+  const hike = await quiet('Help me plan a hike in the Alps', 'en');
+  expect(hike).toMatchObject({ state: 'suggested', pills: [{ index: 0, privateDetail: true }, { index: 1, privateDetail: true }] });
+  await tell('Ich habe Heuschnupfen.');
+  await tell('Ich habe Asthma.');
+  const wandern = await quiet('Hilf mir, eine Wanderung in den Alpen zu planen', 'de');
+  expect(wandern).toMatchObject({ state: 'suggested' });
+  expect(wandern.state === 'suggested' && wandern.pills.length).toBe(4);
+  expect(wandern.state === 'suggested' && wandern.pills.every(pill => pill.privateDetail)).toBe(true);
+});
+
+it('offers both languages someone learns for practice, in English and German (journey loop 4 P1-3)', async () => {
+  scores = [];
+  await tell('I am learning Spanish.');
+  await tell('I am learning French.');
+  const practice = await quiet('Help me practise my Spanish', 'en');
+  expect(practice).toMatchObject({ state: 'suggested', pills: [{ detail: 'I am learning Spanish' }, { detail: 'I am learning French' }] });
+  const üben = await quiet('Hilf mir, mein Spanisch zu üben.', 'de');
+  expect(üben).toMatchObject({ state: 'suggested', pills: [{ detail: 'I am learning Spanish' }, { detail: 'I am learning French' }] });
+});
+
+it.each([['I live in Berlin.', 'I just moved to Hamburg'], ['Ich wohne in Berlin.', 'Ich bin gerade nach Hamburg gezogen'],
+  ['I live in Berlin.', 'I now live in Hamburg.'], ['Ich wohne in Berlin.', 'Ich wohne jetzt in Hamburg.']])(
+  'offers to update the home city %s when a chat says %s, and Undo brings it back (journey loop 4 P1-5)', async (home, moved) => {
+  const preview = await wallet.guidedImportPreview([home]);
+  await wallet.saveGuidedImport('ChatGPT', [home], [{ index: 0 }], preview.revision);
+  const before = (await wallet.entries()).find(entry => entry.title === home)!;
+  const offered = await capture(moved);
+  expect(offered).toMatchObject({ state: 'confirm_save', kind: 'location', replaces: home });
+  if (offered.state !== 'confirm_save') throw new Error('Expected an offer.');
+  const saved = await wallet.proposeBrowser({ action: 'propose', site: 'chatgpt', credential: credential('chatgpt'), note: moved, capture: 'offer', ticket: offered.ticket });
+  expect(saved).toMatchObject({ state: 'saved', kind: 'location' });
+  if (saved.state !== 'saved') throw new Error('Expected a save.');
+  const entries = await wallet.entries();
+  expect(entries.map(entry => entry.title)).not.toContain(home);
+  expect(entries.find(entry => entry.id === saved.id)).toMatchObject({ slot: 'location.home', sensitive: false });
+  expect(await wallet.undoCapture({ action: 'undo-save', site: 'chatgpt', credential: credential('chatgpt'), id: saved.id })).toEqual({ state: 'undone' });
+  expect((await wallet.entries()).find(entry => entry.id === before.id)).toMatchObject({ title: home });
+});
+
+it('never names a Private home on the page', async () => {
+  const told = await capture('I live in Berlin.');
+  if (told.state !== 'confirm_save') throw new Error('Expected an offer.');
+  await wallet.proposeBrowser({ action: 'propose', site: 'chatgpt', credential: credential('chatgpt'), note: 'I live in Berlin.', capture: 'offer', ticket: told.ticket });
+  const moved = await capture('I just moved to Hamburg');
+  expect(moved).toMatchObject({ state: 'confirm_save' });
+  expect(moved).not.toHaveProperty('replaces');
+});

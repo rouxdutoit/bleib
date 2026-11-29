@@ -3,14 +3,19 @@ import { replyStyleFact } from './everyday-facts.js';
 import { assessFact, foods } from './local-memory.js';
 import { plainQuotes } from './plain-text.js';
 
-export const servings = /^(?:(?:I|We) (?:usually )?cook for (?:one|two|three|four|[1-8])|(?:Ich koche|Wir kochen) (?:meistens |normalerweise )?für (?:eine Person|zwei|drei|vier|[1-8]))[.!]?$/iu;
+// How many someone cooks for, with when they do it: "I cook for two most weeknights." (classifier gaps, 0.9.8).
+const cookWhen = '(?: (?:most (?:nights|weeknights|evenings|days)|on weeknights|during the week|every (?:night|evening|day)|at home))?';
+const kochWann = '(?: (?:unter der woche|an wochentagen|abends|jeden abend|meistens|zu hause))?';
+export const servingsPattern = `(?:(?:i|we) (?:usually |mostly |normally )?cook for (?:one|two|three|four|[1-8])${cookWhen}` +
+  `|(?:ich koche|wir kochen) (?:meistens |normalerweise |meist )?für (?:eine person|zwei|drei|vier|[1-8])${kochWann})`;
+export const servings = new RegExp(`^${servingsPattern}[.!]?$`, 'iu');
 const regularSeatChoice = /^(?:I always (?:book|choose) (?:(?:an?|the) )?(?:aisle|window) seat|Ich (?:buche|wähle) immer einen? (?:Gang|Fenster)platz)[.!]?$/iu;
 const workStyle = /^(?:I prefer (?:brief meeting agendas|short status updates)|Ich bevorzuge (?:kurze Tagesordnungen|kurze Statusberichte))[.!]?$/iu;
 const formatPreference = /^(?:I prefer (?:(?:metric|imperial) units|(?:English|German) (?:replies|answers))|Ich bevorzuge (?:(?:metrische|imperiale) Einheiten|(?:englische|deutsche) Antworten))[.!]?$/iu;
 const ordinaryBrowserPreference = /^(?:I prefer (?:budget hotels|short answers|long answers)|Ich bevorzuge (?:günstige Hotels|kurze Antworten|lange Antworten)|I (?:like|love|prefer) spicy (?:food|meals)|Ich (?:mag|liebe) (?:scharfes Essen|es scharf))[.!]?$/iu;
 const guidedReplyStyles = /^(?:I prefer (?:detailed answers|answers of moderate length|a (?:casual|neutral|formal) tone in answers)|I write to AIs in (?:English|German|French|Spanish|Italian)|Ich bevorzuge (?:Antworten mittlerer Länge|ausführliche Antworten|einen (?:lockeren|neutralen|förmlichen) Ton in Antworten)|Ich schreibe auf (?:Englisch|Deutsch|Französisch|Spanisch|Italienisch) mit KI)[.!]?$/iu;
 // A short like or dislike of a food is a preference the person confirms before it is saved: "I love anchovies".
-const taste = /^(?:I (?:really )?(?:like|love|enjoy|prefer|hate|dislike|avoid|can['’]t stand|don['’]t (?:like|eat))|Ich (?:mag|liebe|esse gern|hasse|meide|esse kein\p{L}*))\s[\p{L} ,’'-]{2,60}[.!]?$/iu;
+const taste = /^(?:I (?:really )?(?:like|love|enjoy|prefer|hate|dislike|avoid|can['’]t stand|don['’]t (?:like|eat))|Ich (?:mag|liebe|esse (?:sehr |besonders )?(?:gern|gerne|am liebsten)|koche (?:gern|gerne)|hasse|meide|esse kein\p{L}*))\s[\p{L} ,’'-]{2,60}[.!]?$/iu;
 // A medicine taken regularly is a health detail worth keeping, so it gets Save to bleib? (Private) rather than nothing:
 // "I take metformin every morning", "Ich nehme jeden Morgen Metformin" (promise audit P22). It needs a medicine word, a
 // drug-like name or a dose, and a regular time, so "I take the train every morning" stays out.
@@ -39,7 +44,8 @@ export function assessBrowserCapture(text: string): ReturnType<typeof assessFact
   if (medicationFact(content)) return { kind: 'health' as const, automatic: false };
   if (/^(?:i prefer hotels under [€$£]\d{1,5})[.!]?$/iu.test(content)) return { kind: 'finances' as const, automatic: false };
   const fact = assessFact(content);
-  if (fact.automatic || fact.kind === 'location') return fact;
+  // A place or a travel habit or plan keeps its everyday kind ("I am planning a trip to Japan in April.").
+  if (fact.automatic || fact.kind === 'location' || fact.kind === 'activities') return fact;
   if (workStyle.test(content)) return { kind: 'work' as const, automatic: true };
   if (servings.test(content)) return { kind: 'preferences' as const, automatic: true };
   if (regularSeatChoice.test(content)) return { kind: 'preferences' as const, automatic: true, slot: 'seat' };
