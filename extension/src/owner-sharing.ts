@@ -9,6 +9,7 @@ import { bleibCard, cardPills, pillRemove } from './ui/bleib-card';
 import { actions, button, element, quietButton } from './ui/elements';
 import { kindLabels } from './owner-copy';
 import { complete } from './ui/button-state';
+import { focusQuietly } from './ui/focus';
 import { dialog, doneAction, kindLabel, kindPill, kindSymbol, paginate,
   type OwnerView, type Page } from './owner-controls';
 import { alert, description, field, input, password, section, select, switchField, symbolPill } from './ui/forms';
@@ -249,10 +250,13 @@ export function reconnectWindow(view: OwnerView, root: HTMLElement, site: Site) 
 }
 
 // A new window gets keyboard focus a moment after its first paint, so focusing at once can land nowhere.
+// A button bleib focuses shows no ring until the keyboard is used, as the reveal's primary does.
 function focusWhenShown(target: () => HTMLElement | undefined, signal: AbortSignal) {
   const place = () => {
     const field = target();
-    if (field && document.activeElement !== field && (document.activeElement === document.body || !document.activeElement)) field.focus();
+    if (!field || document.activeElement === field || document.activeElement && document.activeElement !== document.body) return;
+    if (field instanceof HTMLButtonElement) focusQuietly(field);
+    else field.focus();
   };
   requestAnimationFrame(place);
   addEventListener('focus', place, { once: true, signal });

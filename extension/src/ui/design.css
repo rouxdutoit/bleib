@@ -654,7 +654,8 @@ html:has(> body.popup) { overflow: hidden; }
 }
 .popup .popup-main > .module-list > .owner-cell .secondary { color: inherit; }
 /* A drill-in row's chevron trails at the row's edge, as a menu's submenu arrow does (loop 5 journey P2-14). */
-.popup .popup-main > .module-list > .owner-cell > .cell-copy { flex: 1; min-inline-size: 0; }
+/* A row with a detail ("Bring Your Memories" over "1 of 3 imported") stacks it, as a menu item's subtitle sits under it. */
+.popup .popup-main > .module-list > .owner-cell > .cell-copy { flex: 1; min-inline-size: 0; display: grid; gap: var(--rule); }
 .popup .popup-main > .module-list > .owner-cell > .chevron { margin-inline-end: 0; }
 /* The week's line is quiet secondary text under the search. */
 .popup .popup-status { margin: 0; color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
