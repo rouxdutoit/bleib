@@ -1782,7 +1782,7 @@ export class WalletCore {
       const plan = await planGuidedImport(store, facts, kept);
       return { revision: plan.revision, rows: plan.rows.map(({ conflicts, ...row }) => ({
         ...row, conflicts: conflicts.map(item => item.content), conflictSites: conflicts.map(item => item.site ?? null),
-      })) };
+      })), already: plan.already };
     }, authorize);
   }
 

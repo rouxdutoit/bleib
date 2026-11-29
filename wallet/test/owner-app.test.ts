@@ -492,6 +492,8 @@ it('keeps guided imports selective, private and reversible across AI providers',
   const next = ['Ich bevorzuge kurze Antworten.', 'I prefer long answers.', original[1]!];
   plan = await daemon.wallet.guidedImportPreview(next);
   expect(plan.rows.map(row => row.index)).toEqual([1, 2]);
+  // What the wallet already keeps is listed with the answer, so the reveal can count everything the AI kept (loop 3 P1-2).
+  expect(plan.already.map(({ index, content, kind }) => ({ index, content, kind }))).toEqual([{ index: 0, content: next[0], kind: 'preferences' }]);
   expect(plan.rows[0]?.conflicts).toEqual([original[0]]);
   expect(plan.rows[0]?.choiceNeeded).toBe(true);
   const saved = await daemon.wallet.saveGuidedImport('Claude', next, [{ index: 1, replace: true }, { index: 2 }], plan.revision);

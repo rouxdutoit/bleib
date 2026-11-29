@@ -193,9 +193,15 @@ export async function planGuidedImport(store: Store, facts: string[], kept: read
     if (requestedSlots.has(exclusiveAnswer(content))) existing.push({ entry, content, site: sourceSite((metadata.x_import as { format?: unknown } | undefined)?.format) });
   }
   const unique: string[] = [];
+  // What the answer holds that the wallet already keeps: counted and listed with the answer (loop 3 P1-2), never saved again.
+  const already: { index: number; content: string; kind: Kind; sensitive: boolean }[] = [];
   const rows = facts.flatMap((content, index) => {
-    if (known.has(index) || unique.some(text => equivalentAnswer(text, content))) return [];
+    if (unique.some(text => equivalentAnswer(text, content))) return [];
     unique.push(content);
+    if (known.has(index)) {
+      already.push({ index, content, ...classify(store, content) });
+      return [];
+    }
     const slot = exclusiveAnswer(content);
     const conflicts = slot ? existing.filter(row => exclusiveAnswer(row.content) === slot) : [];
     const choiceNeeded = !!slot && (conflicts.length > 0 || facts.some((other, ref) =>
@@ -204,7 +210,7 @@ export async function planGuidedImport(store: Store, facts: string[], kept: read
     return [{ index, content, kind, sensitive: sensitive || kept.includes(index), conflicts, choiceNeeded }];
   });
   const revision = sha256(JSON.stringify(rows));
-  return { rows, revision };
+  return { rows, revision, already };
 }
 
 export async function applyGuidedImport(store: Store, app: GuidedSource, facts: string[], selected: GuidedSelection[],
