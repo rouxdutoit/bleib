@@ -153,7 +153,6 @@ function connectApp(view: OwnerView, client: McpClient, name: string, paired?: P
   if (!command) return;
   dialog(view, name, modal => {
     const code = input('', 'password', 80);
-    code.required = true;
     code.autocomplete = 'off';
     const output = alert();
     const codeField = field(de ? 'Verbindungscode' : 'Connection code', code);

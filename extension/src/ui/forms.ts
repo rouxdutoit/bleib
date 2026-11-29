@@ -94,7 +94,6 @@ export function input(value = '', type = 'text', maximum = 1024) {
 export function password() {
   const control = input('', 'password');
   control.autocomplete = 'current-password';
-  control.required = true;
   return control;
 }
 

@@ -35,6 +35,7 @@ export function exportButton(view: OwnerView, file: FileAction, labels: ExportLa
       const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
       const output = alert();
       const save = doneAction(view, labels.save, labels.done, () => downloadFile(file, view.language, proof.run), output);
+      proof.watch(save);
       return { body: [...proof.controls, output], subtitle: labels.why, primary: save };
     });
   });
@@ -78,6 +79,7 @@ async function openReceiptExport(view: OwnerView, vault?: VaultStatus) {
     const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
     const feedback = alert();
     const save = doneAction(view, t('Export…', 'Exportieren …'), copy.exported, () => downloadFile('export-receipts', view.language, proof.run), feedback);
+    proof.watch(save);
     return { body: [...proof.controls, feedback], primary: save,
       subtitle: t('Receipts show what each AI got. Confirm it’s you to save them as one JSON file.',
         'Belege zeigen, was jede KI bekommen hat. Bestätige, dass du es bist, um sie als JSON-Datei zu speichern.') };

@@ -47,6 +47,10 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       const style = getComputedStyle(node);
       return style.pointerEvents !== 'none' || node.getAttribute('aria-hidden') !== 'true';
     }).map(() => 'guide outline must be decorative and pointer-transparent');
+    // No browser validation bubble anywhere (founder, loop 5): a required field must sit in a form that validates
+    // itself, and no bleib form leaves validation to the browser.
+    guideIssues.push(...[...root.querySelectorAll('[required]')].filter(node => !node.form?.noValidate).map(node => `${node.tagName.toLowerCase()} is required without novalidate`),
+      ...[...root.querySelectorAll('form')].filter(form => !form.noValidate).map(() => 'a form leaves validation to the browser'));
     const properties = getComputedStyle(surface);
     const variables = tokens.map(token => [token, properties.getPropertyValue(token).trim()]);
     const probe = document.createElement('span');

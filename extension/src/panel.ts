@@ -517,7 +517,6 @@ async function options() {
 
 function fillForm() {
   const question = input('', 'text', 500);
-  question.required = true;
   return { question, fields: [field(copy.topic, question)] };
 }
 

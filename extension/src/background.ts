@@ -789,6 +789,19 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     await vault.renewConsent();
     return reply('consent_required');
   }
+  // Forgot Passphrase? with no other way in: erase everything bleib keeps in this browser and start over, only from the
+  // bleib window and only while locked (founder, loop 5). It reveals nothing; whoever can use the browser could remove
+  // the extension just the same.
+  if (ownerTab && message.action === 'vault-start-over' && message.confirmed === true) {
+    if (await vault.ready()) return reply('denied');
+    tickets.clear();
+    await syncProviderScripts(false);
+    await chrome.alarms?.clearAll().catch(() => {});
+    await chrome.storage.session.clear();
+    await chrome.storage.local.clear();
+    await eraseDatabases();
+    return reply('owner_ok');
+  }
   if ((panel || ownerTab) && message.action === 'consent-status') {
     return reply(await syncProviderScripts() ? 'consent_granted' : 'consent_required');
   }
@@ -883,6 +896,28 @@ function interruptRelease(message: Record<string, unknown>, sender: chrome.runti
   const command = message.command as { action?: string } | undefined;
   if (owns && (['vault-delete-all', 'mcp-connect'].includes(String(message.action)) ||
       message.action === 'owner' && ['lock', 'delete-all', 'revoke'].includes(command?.action ?? ''))) invalidateReleases();
+}
+
+// Empties every IndexedDB database the extension keeps (the vault, the lock and policy store, the backup folder handle).
+// Clearing their stores, rather than deleting the databases, never waits on a connection another bleib page holds open.
+async function eraseDatabases() {
+  const names = (await indexedDB.databases?.().catch(() => []) ?? []).flatMap(database => database.name ? [database.name] : []);
+  for (const name of new Set([...names, 'bleib-vault', 'bleib-lock', 'bleib-backup-folder'])) {
+    const db = await new Promise<IDBDatabase | undefined>(resolve => {
+      const request = indexedDB.open(name);
+      request.onupgradeneeded = () => request.transaction?.abort();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = request.onblocked = () => resolve(undefined);
+    });
+    if (!db) continue;
+    const stores = [...db.objectStoreNames];
+    if (stores.length) await new Promise<void>(resolve => {
+      const tx = db.transaction(stores, 'readwrite');
+      for (const store of stores) tx.objectStore(store).clear();
+      tx.oncomplete = tx.onabort = tx.onerror = () => resolve();
+    });
+    db.close();
+  }
 }
 
 // Serialize lifecycle changes with routed wallet actions. Content messages never refresh unlock.

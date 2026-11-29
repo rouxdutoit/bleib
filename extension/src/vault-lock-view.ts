@@ -1,4 +1,4 @@
-import { button, element, submitButton } from './ui/elements';
+import { button, element, quietButton, submitButton } from './ui/elements';
 import { alert, field, password } from './ui/forms';
 import { mark } from './ui/icons';
 import { ownerCall } from './owner-transport';
@@ -19,6 +19,8 @@ export type LockSurface = {
   unlocked(): Promise<void>;
   // Open with Recovery Kit; `back` returns to the resting card.
   recover?(back: () => void): void;
+  // Forgot Passphrase?: the other ways in that exist, then Erase and Start Over (founder, loop 5: never a dead end).
+  forgot?(ways: { passkey?: () => void; recover?: () => void }): void;
 };
 
 export type LockHead = { nodes: Element[]; heading: HTMLElement; line: HTMLElement; resting: string };
@@ -46,25 +48,36 @@ function phraseUnlock(surface: LockSurface, other?: HTMLElement) {
   proof.setAttribute('aria-describedby', output.id);
   const form = element('form', '', 'unlock-form');
   const submit = submitButton(copy.unlock);
+  // Unlock stays dimmed until the field has text, so an empty submit can't happen (no browser bubble; founder, loop 5).
+  const ready = () => { submit.disabled = !proof.value; };
+  proof.addEventListener('input', ready);
+  ready();
   form.append(field(copy.passphrase, proof), output, setupActions(submit, other));
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (!event.isTrusted || submit.disabled) return;
+    if (!event.isTrusted || submit.disabled || !proof.value) return;
     submit.disabled = true;
     try {
-      const pending = ownerCall({ action: 'unlock', passphrase: proof.value });
-      proof.value = '';
-      const result = await pending;
-      if (surface.report(result, output)) await surface.unlocked();
-      else if (proof.isConnected) {
-        // The field says it holds the mistake while the error shows, and stops once the person types again (P2-19).
-        proof.setAttribute('aria-invalid', 'true');
-        proof.addEventListener('input', () => proof.removeAttribute('aria-invalid'), { once: true });
-        proof.focus();
-      }
-    } finally { submit.disabled = false; }
+      const result = await ownerCall({ action: 'unlock', passphrase: proof.value });
+      if (surface.report(result, output)) { proof.value = ''; await surface.unlocked(); }
+      else if (proof.isConnected) rejected(proof);
+    } finally { ready(); }
   });
   return form;
+}
+
+// A wrong passphrase, as the macOS login answers it: the field shakes (not with reduced motion), its text is selected so
+// typing replaces it, and the one-line reason sits under it. The field says it holds the mistake until the person types
+// again (P2-19).
+export function rejected(field: HTMLInputElement) {
+  field.setAttribute('aria-invalid', 'true');
+  field.addEventListener('input', () => field.removeAttribute('aria-invalid'), { once: true });
+  field.classList.remove('field-shake');
+  void field.offsetWidth;
+  field.classList.add('field-shake');
+  field.addEventListener('animationend', () => field.classList.remove('field-shake'), { once: true });
+  field.focus();
+  field.select();
 }
 
 // The lock card's controls: Other Ways to Unlock leading and the unlock action trailing on one line, as Setup
@@ -140,6 +153,15 @@ export function vaultUnlockControls(surface: LockSurface, panel: HTMLElement, he
     if (method === 'key') methods.append(setupActions(passkeyButton(), more));
     else if (vault?.passphrase !== false) methods.append(phraseUnlock(surface, more));
     else if (more) methods.append(setupActions(more));
+    // Forgot Passphrase? is quiet text under the field, as the macOS login offers its hint (founder, loop 5).
+    if (method === 'phrase' && vault?.passphrase !== false && surface.forgot) {
+      const forgot = quietButton(copy.forgot, () => surface.forgot!({
+        passkey: canUsePasskey && passkey ? () => { method = 'key'; render(true); } : undefined,
+        recover: vault?.kitSaved && surface.recover ? () => surface.recover!(back) : undefined,
+      }));
+      forgot.classList.add('lock-forgot');
+      methods.append(forgot);
+    }
     panel.replaceChildren(...intro, methods);
     if (labelledBy) panel.setAttribute('aria-labelledby', labelledBy);
     if (focus) panel.querySelector<HTMLElement>('[autofocus]')?.focus({ preventScroll: true });

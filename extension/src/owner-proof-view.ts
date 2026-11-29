@@ -5,6 +5,7 @@ import { ownerMessage } from './owner-transport';
 import { canUsePasskey, passkeyAction } from './passkey';
 import { vaultCopy } from './vault-copy';
 import { filePicker } from './ui/file-picker';
+import { rejected } from './vault-lock-view';
 import type { VaultStatus } from './vault-onboarding';
 
 export async function readKit(file?: File) {
@@ -57,7 +58,12 @@ export function ownerVerification(view: OwnerView, vault?: VaultStatus, method?:
   }
 
   function valid() {
-    if (!kit) return passkey ? true : passphrase?.reportValidity() ?? true;
+    // No browser bubble: an empty or short passphrase keeps focus in the field, whose primary stays dimmed (ready()).
+    if (!kit) {
+      if (passkey || !passphrase || passphrase.value.length >= passphrase.minLength && passphrase.value) return true;
+      passphrase.focus();
+      return false;
+    }
     if (kit.file) return true;
     kit.choose.focus();
     return false;
@@ -78,14 +84,25 @@ export function ownerVerification(view: OwnerView, vault?: VaultStatus, method?:
     }
     if (!passphrase) return { state: 'cancelled' };
     const value = passphrase.value;
-    passphrase.value = '';
-    if (message.action === 'owner') return ownerMessage({ ...message, command: { ...message.command as object, passphrase: value } });
-    return ownerMessage({ ...message, passphrase: value });
+    const reply = message.action === 'owner' ? await ownerMessage({ ...message, command: { ...message.command as object, passphrase: value } })
+      : await ownerMessage({ ...message, passphrase: value });
+    // A wrong passphrase shakes and selects the field (the macOS login); a right one leaves nothing behind.
+    if (reply.state === 'owner_ok') passphrase.value = '';
+    else if (reply.state !== 'cancelled' && passphrase.isConnected && !signal?.aborted) rejected(passphrase);
+    return reply;
+  }
+  // The primary stays dimmed until the proof can go: a passphrase typed, a kit chosen (no browser bubble; founder, loop 5).
+  function watch(primary: HTMLButtonElement) {
+    const update = () => { primary.disabled = !ready(); };
+    slot.addEventListener('input', update);
+    slot.addEventListener('change', update);
+    slot.addEventListener('click', () => queueMicrotask(update));
+    update();
   }
   // Which way this proof asks now: the device's passkey, or a field (passphrase or recovery kit) to fill in.
   const usesPasskey = () => Boolean(passkey);
   const passphraseField = () => passphrase?.isConnected ? passphrase : undefined;
-  return { controls, run, valid, ready, usesPasskey, passphraseField };
+  return { controls, run, valid, ready, usesPasskey, passphraseField, watch };
 }
 
 export function dialogSignal(dialog: HTMLDialogElement) {

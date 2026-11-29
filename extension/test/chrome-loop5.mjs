@@ -261,6 +261,44 @@ export async function checkGermanTaskFacts(build) {
   } finally { await s.close(); }
 }
 
+// Founder, loop 5: no browser validation bubble on the lock screen; a wrong passphrase shakes and selects the field with
+// bleib's own line; Forgot Passphrase? with no passkey or kit erases and starts over, behind its own alert.
+export async function checkUnlockFailStates(build, locale = 'en-US') {
+  const s = await session(build, { locale });
+  const de = locale.startsWith('de');
+  const t = (en, german) => de ? german : en;
+  try {
+    await s.owner.locator('.toolbar-lock').click();
+    const card = s.owner.locator('.lock-card');
+    const unlock = card.getByRole('button', { name: t('Unlock', 'Entsperren'), exact: true });
+    const field = card.getByLabel('Passphrase', { exact: true });
+    await field.waitFor();
+    assert.equal(await unlock.isDisabled(), true, 'Unlock is not dimmed while the field is empty');
+    assert.equal(await card.locator('form').evaluate(form => form.noValidate), true, 'the unlock form leaves validation to the browser');
+    await field.press('Enter');
+    assert.equal(await field.evaluate(node => node.validationMessage), '', 'the browser has a validation message ready');
+    await field.fill('not the passphrase at all');
+    assert.equal(await unlock.isEnabled(), true);
+    await unlock.click();
+    await card.locator('[role=alert]').filter({ hasText: /\S/u }).waitFor();
+    const after = await field.evaluate(node => ({ invalid: node.getAttribute('aria-invalid'), value: node.value,
+      selected: node.selectionStart === 0 && node.selectionEnd === node.value.length, focused: document.activeElement === node }));
+    assert.deepEqual(after, { invalid: 'true', value: 'not the passphrase at all', selected: true, focused: true }, 'a wrong passphrase is not answered as the macOS login does');
+    // Forgot Passphrase? on a bleib with no passkey and no kit saved: Erase and Start Over, behind its own alert.
+    await card.getByRole('button', { name: t('Forgot Passphrase?', 'Passphrase vergessen?'), exact: true }).click();
+    const alert = s.owner.getByRole('alertdialog', { name: t('Erase bleib and start over?', 'bleib löschen und neu beginnen?'), exact: true });
+    await alert.waitFor();
+    assert.match(await alert.innerText(), de ? /nicht wiederherstellen/u : /can’t be recovered/u);
+    await alert.getByRole('button', { name: t('Cancel', 'Abbrechen'), exact: true }).click();
+    await alert.waitFor({ state: 'detached' });
+    await card.getByRole('button', { name: t('Forgot Passphrase?', 'Passphrase vergessen?'), exact: true }).click();
+    await alert.getByRole('button', { name: t('Erase bleib and Start Over', 'bleib löschen und neu beginnen'), exact: true }).click();
+    await s.owner.getByRole('button', { name: t('Continue with Passkey', 'Mit Passkey fortfahren'), exact: true }).waitFor({ timeout: 15_000 });
+    const status = await s.owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' }));
+    assert.equal(status.value.phase, 'new', 'erasing left a bleib behind');
+  } finally { await s.close(); }
+}
+
 // A chat page whose bleib controls (in a closed shadow root) are found in the accessibility tree and clicked for real.
 async function chatPage(context, url = 'https://chatgpt.com/') {
   const page = await context.newPage();
@@ -355,5 +393,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'queue') { await checkApprovalQueue(build); console.log('loop 5 P2-4: a second approval waits its turn'); }
   if (!only || only === 'decline') { await checkDeclinePrivate(build); console.log('loop 5 journey P2-5: Not Now declines only the Private detail'); }
   if (!only || only === 'german') { await checkGermanTaskFacts(build); console.log('loop 5 journey P2-7: German task facts ask and update'); }
+  if (!only || only === 'unlock') { await checkUnlockFailStates(build); await checkUnlockFailStates(build, 'de-DE'); console.log('loop 5 founder: lock screen fail states'); }
   if (!only || only === 'dual') { await checkDualApproval(build); console.log('loop 5 P1-3: a passkey-and-passphrase vault approves with either one'); }
 }

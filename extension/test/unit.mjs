@@ -2185,6 +2185,19 @@ test('a training goal and whom you cook for read as short pills, beside "Vegetar
   assert.equal(shortLabel('I am vegetarian.', 'preferences', 'en').text, 'Vegetarian');
 });
 
+test('bleib shows no browser UI for its messages: no validation bubbles, alert() or confirm() (founder, loop 5)', async () => {
+  const { readdir } = await import('node:fs/promises');
+  const files = (await readdir(new URL('../src/', import.meta.url), { recursive: true })).filter(name => name.endsWith('.ts'));
+  const found = [];
+  for (const name of files) {
+    const source = await readFile(new URL(`../src/${name}`, import.meta.url), 'utf8');
+    const code = source.replace(/\/\/.*$/gmu, '').replace(/\/\*[\s\S]*?\*\//gu, '');
+    for (const [pattern, what] of [[/\.required\s*=\s*true|\brequired(?:=|\s*:\s*true)/u, 'required'], [/(?<![.\w])(?:window\.)?(?:alert|confirm|prompt)\(\s*['"`]/u, 'alert/confirm/prompt'],
+      [/\.reportValidity\(/u, 'reportValidity']]) if (pattern.test(code)) found.push(`${name}: ${what}`);
+  }
+  assert.deepEqual(found, []);
+});
+
 test('lines bleib left out for safety get a quiet line of their own, in English and German (loop 5 journey P2-1)', async () => {
   const { heldBackLine } = await ts('import-reveal-copy');
   assert.equal(heldBackLine('en', 1, 0), '1 secret left out');

@@ -18,6 +18,7 @@ import type { Reply } from './messages';
 import { deutsch, english } from './owner-copy';
 import { type Language, type OwnerView } from './owner-controls';
 import { alert, progress } from './ui/forms';
+import { showAlert } from './ui/dialog';
 import { review } from './owner-memories';
 import { memories, type LibraryOptions } from './owner-library';
 import { approvalWindow, approvals, reconnectWindow } from './owner-sharing';
@@ -215,13 +216,47 @@ function unlockCard(view: OwnerView, vault?: VaultStatus) {
   }
   const recovered = () => openSettings('unlockMethods', false);
   const recover = (back: () => void) => showRecovery(view, panel, back, recovered);
-  const controls = vaultUnlockControls({ language: view.language, report: view.report, unlocked: view.reload, recover }, panel, head, vault, Boolean(site));
+  const controls = vaultUnlockControls({ language: view.language, report: view.report, unlocked: view.reload, recover,
+    forgot: ways => forgotPassphrase(view, ways) }, panel, head, vault, Boolean(site));
   // The toolbar popup's Open with Recovery Kit lands here, on the recovery panel (a file chooser would close the popup).
   if (location.hash === '#recover') {
     history.replaceState(history.state, '', '#your');
     controls.recover();
   }
   return panel;
+}
+
+// Forgot Passphrase?, the Bitwarden model: bleib can't recover a passphrase, but it is never a dead end. The other ways in
+// that exist come first (the passkey, the recovery kit); Erase and Start Over is always last, behind its own alert.
+function forgotPassphrase(view: OwnerView, ways: { passkey?: () => void; recover?: () => void }) {
+  const copy = vaultCopy(view.language);
+  if (!ways.passkey && !ways.recover) { eraseAndStartOver(view); return; }
+  // The lock screen has no workspace; its alerts sit on the page itself.
+  showAlert(document.body, copy.forgotTitle, shell => {
+    const choose = (run: () => void) => () => { shell.close(); run(); };
+    const options = [
+      ...(ways.passkey ? [button(copy.withPasskey, choose(ways.passkey), true)] : []),
+      ...(ways.recover ? [button(copy.withRecovery, choose(ways.recover), !ways.passkey)] : []),
+    ];
+    const erase = button(copy.eraseOffer, choose(() => eraseAndStartOver(view)));
+    erase.classList.add('destructive');
+    return { message: copy.forgotMessage, cancel: button(view.copy.cancel, () => shell.close()), actions: [...options, erase] };
+  });
+}
+
+function eraseAndStartOver(view: OwnerView) {
+  const copy = vaultCopy(view.language);
+  showAlert(document.body, copy.eraseTitle, shell => {
+    const output = alert();
+    const erase = button(copy.eraseButton, async () => {
+      if (!view.report(await ownerMessage({ action: 'vault-start-over', confirmed: true }), output)) return;
+      shell.close();
+      location.hash = '';
+      location.reload();
+    });
+    erase.classList.add('destructive');
+    return { message: copy.eraseMessage, body: [output], cancel: button(view.copy.cancel, () => shell.close()), actions: [erase] };
+  });
 }
 
 function setupView(stage: HTMLElement, version: number): OwnerView {

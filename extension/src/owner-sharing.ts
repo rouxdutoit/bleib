@@ -99,6 +99,7 @@ function approvalDialog(view: OwnerView, item: Approval, vault?: VaultStatus) {
     deny.classList.remove('primary');
     deny.classList.add('plain');
     deny.autofocus = true;
+    proof?.watch(allow);
     const badge = element('div', '', 'actions');
     badge.append(...item.needed.map(kind => kindPill(view, kind)));
     const reason = element('div', '', 'request-reason');
@@ -211,6 +212,7 @@ export async function approvalWindow(view: OwnerView, root: HTMLElement, id: str
   const deny = doneAction(view, copy.notNow, copy.reviewed, () => run('no'), output);
   deny.classList.remove('primary');
   deny.classList.add('plain');
+  if (proof) proof.watch(allow);
   const head = approvalTile(item);
   head.classList.add('approve-glyph');
   const footer = actions(deny, allow);
@@ -446,23 +448,23 @@ function connectTool(view: OwnerView, tool: Tool) {
   const { copy } = view;
   dialog(view, `${copy.connect} · ${tool.name}`, () => {
     const destination = select([['', '—'], ['local', copy.onDevice], ['provider', copy.hosted]], '');
-    destination.required = true;
     const provider = input('', 'text', 100);
-    provider.required = true;
     const providerField = field(copy.provider, provider);
     providerField.hidden = true;
     destination.addEventListener('change', () => { providerField.hidden = destination.value !== 'provider'; });
     const proof = password();
     const output = alert();
+    // Connect stays dimmed until every field it needs has something in it, so nothing can be sent half filled.
     const connect = doneAction(view, copy.connect, copy.connected, () => {
-      if (!destination.reportValidity() || (destination.value === 'provider' && !provider.reportValidity()) || !proof.reportValidity()) {
-        return Promise.resolve({ state: 'cancelled' });
-      }
       const result = ownerCall({ action: 'connect-tool', client: tool.client, digest: tool.digest,
         destination: destination.value === 'local' ? 'local' : `provider:${provider.value.trim()}`, passphrase: proof.value });
       proof.value = '';
       return result;
     }, output);
+    const ready = () => { connect.disabled = !destination.value || destination.value === 'provider' && !provider.value.trim() || !proof.value; };
+    for (const control of [destination, provider, proof]) control.addEventListener('input', ready);
+    destination.addEventListener('change', ready);
+    ready();
     return [field(copy.where, destination), providerField, field(copy.passphrase, proof), actions(connect), output];
   });
 }

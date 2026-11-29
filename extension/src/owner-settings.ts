@@ -144,6 +144,7 @@ function backUpToFile(view: OwnerView, vault: VaultStatus, label: string, showLa
         if (finished(reply)) shell.close();
         else if (reply.state !== 'cancelled') view.report(reply, output);
       }, true);
+      proof.watch(save);
       return { body: [...proof.controls, output], primary: save,
         subtitle: t('Confirm it’s you, then choose where to save the encrypted copy.', 'Bestätige, dass du es bist, und wähle dann einen Ort für die verschlüsselte Kopie.') };
     });

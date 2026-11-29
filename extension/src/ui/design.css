@@ -2565,3 +2565,8 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   .pill { border: var(--rule) solid ButtonBorder !important; }
   :is(.chat-ask, .bleib-card) { border: var(--rule) solid CanvasText; }
 }
+
+/* A wrong passphrase shakes its field, as the macOS login does (founder, loop 5); no movement with reduced motion. */
+@keyframes field-shake { 0%, 100% { translate: 0; } 20%, 60% { translate: -8px; } 40%, 80% { translate: 8px; } }
+.field-shake { animation: field-shake 320ms var(--ease); }
+@media (prefers-reduced-motion: reduce) { .field-shake { animation: none; } }
