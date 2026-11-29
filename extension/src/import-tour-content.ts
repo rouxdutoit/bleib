@@ -145,7 +145,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     if (!switchTried && memoryState(site) === 'on') {
       switchTried = true;
       card(t(`Switching off ${providers[site].name}’s memory…`, `bleib schaltet das Gedächtnis von ${providers[site].name} aus …`));
-      void switchMemoryOff(site).then(off => { switchFailed = !off; previousState = undefined; if (!signal.aborted) renderSettings(site); });
+      void switchMemoryOff(site).then(outcome => { switchFailed = outcome !== 'off'; previousState = undefined; if (!signal.aborted) renderSettings(site); });
       return;
     }
     if (!switchTried && memoryState(site) === 'unknown' && performance.now() - settingsSince < 6000) {
