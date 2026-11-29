@@ -787,7 +787,7 @@ async function run(color) {
     if (ring !== 'none') (found[`${color} tell-bleib`] ??= []).push('the composer shows a ring on open');
     await tell.locator('textarea').fill('I love anchovies');
     await tell.locator('textarea').press('Enter');
-    await tell.getByRole('button', { name: 'Save', exact: true }).click();
+    // Telling bleib is saving: no Save to bleib? card in between (journey loop 4 P1-6).
     const saved = tell.locator('.chat-saved .pill');
     await saved.waitFor();
     const pill = await saved.evaluate(node => ({ text: node.textContent.trim(), symbol: node.querySelector('.symbol')?.dataset.symbol }));

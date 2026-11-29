@@ -1227,10 +1227,12 @@ async function ownerScreens(t, locale, options) {
   await compose.pressSequentially(de ? 'Ich habe Asthma.' : 'I have asthma.');
   await photo('memory-new');
   await compose.press('Enter');
-  await create.getByRole('heading', { name: de ? 'In bleib speichern?' : 'Save to bleib?' }).waitFor();
-  await create.getByRole('button', { name: de ? 'Nicht jetzt' : 'Not Now', exact: true }).click();
+  // Telling bleib is saving (journey loop 4 P1-6): both sentences are saved at once, the Private one as Private, and
+  // Save to bleib? never asks a second time.
   await create.getByRole('heading', { name: t.savedTo, exact: true }).waitFor();
-  await create.locator('.chat-saved .pill-remove').click();
+  await create.getByRole('heading', { name: de ? 'Als privat gespeichert' : 'Saved as Private', exact: true }).waitFor();
+  assert.equal(await create.getByRole('heading', { name: de ? 'In bleib speichern?' : 'Save to bleib?' }).count(), 0);
+  for (const card of await create.locator('.chat-saved .pill-remove').all()) await card.click();
   await create.locator('.chat-saved').waitFor({ state: 'detached' });
   assert.equal((await owner({ action: 'memory-index' })).items.some(entry => entry.title === teaDraft), false);
   await compose.fill(teaDraft);

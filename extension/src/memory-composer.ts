@@ -4,7 +4,7 @@ import { shortLabel } from './short-label';
 import { memoryStatements } from './detect';
 import { ownerCall } from './owner-transport';
 import type { OwnerView } from './owner-controls';
-import { actions, button, element } from './ui/elements';
+import { button, element } from './ui/elements';
 import { alert, symbolPill } from './ui/forms';
 import { chatPanel } from './ui/layout';
 import { cardPills, pillRemove } from './ui/bleib-card';
@@ -15,9 +15,9 @@ import { importRuleTitle, importWorkingRulesView, workingRuleForm } from './work
 import { menuButton } from './ui/menu';
 import { isRuleFile } from '../../wallet/src/working-rules';
 
-type Saved = { state: 'saved'; id: string; kind?: string; replaced?: { id: string; text: string } };
-type Offer = { state: 'confirm_save'; ticket: string; kind?: string };
-type Capture = Saved | Offer | { state: 'duplicate' };
+// Telling bleib is saving (journey loop 4 P1-6): every sentence is saved at once, Private when its kind is, with Undo.
+type Saved = { state: 'saved'; id: string; kind?: string; private?: true; replaced?: { id: string; text: string } };
+type Capture = Saved | { state: 'duplicate' };
 type Turn = { replies: HTMLElement; saved: { outcome: Saved; note: string }[] };
 
 export function memoryComposer(view: OwnerView, updated: (id?: string) => Promise<void>, closed: () => void) {
@@ -26,7 +26,6 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
   const log = element('div', '', 'chat-transcript');
   log.setAttribute('role', 'log');
   const output = alert();
-  const pending = new Set<string>();
   const kept = new Map<string, Saved>();
   let busy = false;
   let changed = false;
@@ -49,8 +48,8 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     return memory;
   };
 
-  async function capture(turn: Turn, note: string, ticket?: string) {
-    const result = await ownerCall({ action: 'capture-memory', note, ticket });
+  async function capture(turn: Turn, note: string) {
+    const result = await ownerCall({ action: 'capture-memory', note });
     if (!view.report(result, output)) return;
     const outcome = result.value as Capture;
     if (outcome.state === 'saved') {
@@ -58,8 +57,6 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
       kept.set(outcome.id, outcome);
       turn.saved.push({ outcome, note });
       renderSaved(turn);
-    } else if (outcome.state === 'confirm_save') {
-      offer(turn, note, outcome);
     } else if (outcome.state === 'duplicate') {
       turn.replies.append(element('p', t('Already in your bleib.', 'Schon in deinem bleib.'), 'secondary'));
     } else {
@@ -67,46 +64,25 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     }
   }
 
-  function offer(turn: Turn, note: string, { ticket, kind }: Offer) {
-    pending.add(ticket);
-    const finish = () => {
-      pending.delete(ticket);
-      const focused = card.contains(document.activeElement);
-      card.remove();
-      if (focused) composer.draft.focus();
-    };
-    const later = button(t('Not Now', 'Nicht jetzt'), finish);
-    const keep = button(copy.save, async () => {
-      if (busy) return;
-      later.disabled = busy = true;
-      try { await capture(turn, note, ticket); finish(); }
-      finally { later.disabled = busy = false; }
-    }, true);
-    later.classList.add('plain');
-    // With several asks open, each Save and Not Now says which sentence it answers (accessibility P2-10).
-    const sentence = note.trim().slice(0, 120);
-    keep.setAttribute('aria-description', sentence);
-    later.setAttribute('aria-description', sentence);
-    const footer = actions(later, keep);
-    footer.classList.add('save-footer');
-    const card = chatPanel(t('Save to bleib?', 'In bleib speichern?'), cardPills(memoryPill(note, kind)), footer);
-    turn.replies.append(card);
-  }
-
+  // One card for what was saved as everyday and one "Saved as Private" card, each pill's × its Undo.
   function renderSaved(turn: Turn) {
-    const previous = turn.replies.querySelector('.chat-saved');
-    if (!turn.saved.length) { previous?.remove(); return; }
-    const pills = cardPills(...turn.saved.map(item => {
-      const memory = memoryPill(item.note, item.outcome.kind);
-      pillRemove(memory, copy.undo + ': ' + item.note, () => undo(turn, item));
-      return memory;
-    }));
-    const replacements = turn.saved.flatMap(({ outcome }) => outcome.replaced
-      ? [element('p', t(`Replaced: ${outcome.replaced.text}`, `Ersetzt: ${outcome.replaced.text}`), 'secondary')] : []);
-    const saved = chatPanel(copy.savedYours, pills, ...replacements);
-    saved.classList.add('chat-saved');
-    if (previous) previous.replaceWith(saved);
-    else turn.replies.prepend(saved);
+    const cards = [false, true].flatMap(privately => {
+      const items = turn.saved.filter(item => Boolean(item.outcome.private) === privately);
+      if (!items.length) return [];
+      const pills = cardPills(...items.map(item => {
+        const memory = memoryPill(item.note, item.outcome.kind);
+        pillRemove(memory, copy.undo + ': ' + item.note, () => undo(turn, item));
+        return memory;
+      }));
+      const replacements = items.flatMap(({ outcome }) => outcome.replaced
+        ? [element('p', t(`Replaced: ${outcome.replaced.text}`, `Ersetzt: ${outcome.replaced.text}`), 'secondary')] : []);
+      const saved = chatPanel(privately ? copy.savedPrivate : copy.savedYours, pills, ...replacements);
+      saved.classList.add('chat-saved');
+      if (privately) saved.dataset.private = '';
+      return [saved];
+    });
+    turn.replies.querySelectorAll('.chat-saved').forEach(card => card.remove());
+    turn.replies.prepend(...cards);
   }
 
   async function undo(turn: Turn, item: Turn['saved'][number]) {
@@ -184,7 +160,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
 
   // Importing is its own sheet, so Tell bleib closes first (what it saved stays saved), then the import opens.
   function importAfter(file: File | undefined) {
-    if (busy || pending.size || composer.draft.value.trim()) {
+    if (busy || composer.draft.value.trim()) {
       output.textContent = t('Send or clear your draft first.', 'Sende oder leere zuerst deinen Entwurf.');
       return;
     }
@@ -238,7 +214,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     if (busy || confirmation?.open) return;
     // Escape in the rule form goes Back to the conversation.
     if (leaveRule) { leaveRule(); return; }
-    if (!composer.draft.value.trim() && !pending.size) { sheet.close(); return; }
+    if (!composer.draft.value.trim()) { sheet.close(); return; }
     confirmation = confirmDiscard(sheet, {
       title: t('Discard this draft?', 'Diesen Entwurf verwerfen?'),
       detail: t('Anything still waiting to be saved will be discarded.', 'Alles, was noch nicht gespeichert ist, wird verworfen.'),

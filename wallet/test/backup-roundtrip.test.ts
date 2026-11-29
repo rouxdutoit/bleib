@@ -51,11 +51,9 @@ async function fill() {
   const owner = await wallet.connectBrowser(() => true);
   const credential = browserCredential(owner, 'chatgpt');
   await wallet.proposeBrowser({ action: 'propose', site: 'chatgpt', credential, note: 'I prefer aisle seats', capture: 'offer' });
-  // Tell bleib, saved at once and saved after its confirmation as Private; one more is saved and undone.
+  // Tell bleib, saved at once, everyday and Private alike; one more is saved and undone.
   expect(await wallet.captureOwner('I prefer green tea.')).toMatchObject({ state: 'saved' });
-  const review = await wallet.captureOwner('I have asthma.');
-  if (review.state !== 'confirm_save') throw new Error(review.state);
-  expect(await wallet.captureOwner('I have asthma.', review.ticket)).toMatchObject({ state: 'saved' });
+  expect(await wallet.captureOwner('I have asthma.')).toMatchObject({ state: 'saved', private: true });
   const undone = await wallet.captureOwner('I prefer window seats.');
   if (undone.state !== 'saved') throw new Error(undone.state);
   await wallet.undoOwnerCapture(undone.id);

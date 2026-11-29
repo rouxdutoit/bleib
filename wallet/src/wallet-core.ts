@@ -1316,7 +1316,7 @@ export class WalletCore {
     await store.commit({ entries: [entry, ...(previous ? [{ ...previous, supersededBy: id }] : [])],
       memoryChanges: [{ id: randomUUID(), time, action: previous ? 'superseded' : 'saved', entry: { id, version: 1 },
         ...(previous ? { previous: { id: previous.id, version: previous.version } } : {}) }] });
-    return { state: 'saved' as const, id, kind: assessment.kind, ...(replaced && { replaced }) };
+    return { state: 'saved' as const, id, kind: assessment.kind, ...(replaced && { replaced }), ...(confirmedPrivate && { private: true as const }) };
   }
 
   // The everyday home a new one from a chat would replace: "I just moved to Hamburg" offers to update "I live in Berlin."
@@ -1354,6 +1354,9 @@ export class WalletCore {
     if (assessment.automatic && !store.privateKinds.has(assessment.kind) && !protectedSlot) {
       return this.saveCaptured(store, captureBy, note, assessment);
     }
+    // Telling bleib is saving: what the person tells bleib directly is saved at once, Private when its kind is, and
+    // Tell bleib offers Undo instead of asking "Save to bleib?" a second time (journey loop 4 P1-6).
+    if (captureBy === 'owner') return this.saveConfirmedCapture(store, captureBy, note, assessment, now);
     for (const [key, offer] of this.#captureOffers) if (offer.expires <= now) this.#captureOffers.delete(key);
     if (this.#captureOffers.size >= 256) return { state: 'unavailable' } as const;
     const key = secret();

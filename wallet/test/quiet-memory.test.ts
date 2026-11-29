@@ -474,17 +474,18 @@ it('reuses chat capture for owner drafts and keeps confirmation and undo scoped'
   expect(await ipc({ action: 'undo-save', credential, site: 'chatgpt', id: replacement.id })).toMatchObject({ state: 'stale' });
   expect(await wallet.undoOwnerCapture(replacement.id)).toEqual({ state: 'undone' });
   expect(await wallet.entries()).toMatchObject([{ id: first.id }]);
+  // Telling bleib is saving: a Private sentence is saved at once as Private, never asked about again (loop 4 P1-6).
   const privateNote = 'I have asthma.';
-  const review = await wallet.captureOwner(privateNote);
-  expect(review.state).toBe('confirm_save');
-  expect(await wallet.entries()).toHaveLength(1);
-  if (review.state !== 'confirm_save') return;
-  expect(await wallet.captureOwner('I have diabetes.', review.ticket)).toEqual({ state: 'stale' });
-  const saved = await wallet.captureOwner(privateNote, review.ticket);
-  expect(saved.state).toBe('saved');
+  const saved = await wallet.captureOwner(privateNote);
+  expect(saved).toMatchObject({ state: 'saved', kind: 'health', private: true });
   if (saved.state !== 'saved') return;
   expect(await wallet.memoryDetail(saved.id)).toMatchObject({ privateEntry: true, fixedPrivacy: true, sensitive: true });
   expect(await wallet.undoOwnerCapture(saved.id)).toEqual({ state: 'undone' });
+  // An everyday sentence bleib would not save by itself from a chat is saved at once too, and not Private.
+  const told = await wallet.captureOwner('I read the news every morning.');
+  expect(told).toMatchObject({ state: 'saved' });
+  expect(told).not.toHaveProperty('private');
+  expect(await wallet.captureOwner('I read the news every morning.')).toMatchObject({ state: 'duplicate' });
 });
 
 it('only keeps the selected entry from the verified conflict', async () => {
