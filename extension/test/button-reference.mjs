@@ -8,7 +8,7 @@ const [sitePath, output] = process.argv.slice(2);
 assert.ok(sitePath && output, 'Pass the site checkout directory and output directory');
 const site = resolve(sitePath);
 const gallery = new URL('../dist/ui-dev/ui-gallery.html', import.meta.url);
-const font = await readFile(resolve(site, 'public/fonts/inter-latin-variable.woff2'));
+const font = await readFile(resolve(site, 'src/assets/fonts/inter-latin-variable.woff2'));
 const css = (await readFile(resolve(site, 'src/styles/global.css'), 'utf8'))
   .replace('/fonts/inter-latin-variable.woff2', `data:font/woff2;base64,${font.toString('base64')}`);
 const crops = ['add', 'always-add', 'undo'];

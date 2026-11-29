@@ -24,7 +24,7 @@ const { answerItems, chatgptAnswer } = await extensionModule('tools/store-answer
 const viewport = { width: 1080, height: 548 };
 const provider = 'https://chatgpt.com';
 const releaseCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-const localFont = await readFile(join(root, 'site/public/fonts/inter-latin-variable.woff2'));
+const localFont = await readFile(join(root, 'site/src/assets/fonts/inter-latin-variable.woff2'));
 const headlines = {
   en: [
     'Your memories, in one private place.',

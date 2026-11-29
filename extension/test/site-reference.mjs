@@ -8,7 +8,7 @@ const [site, output] = process.argv.slice(2);
 assert.ok(site && output, 'Pass the site checkout and output directory');
 const read = (...path) => readFile(resolve(site, ...path), 'utf8');
 const global = (await read('src/styles/global.css')).replace('/fonts/inter-latin-variable.woff2',
-  'data:font/woff2;base64,' + (await readFile(resolve(site, 'public/fonts/inter-latin-variable.woff2'))).toString('base64'));
+  'data:font/woff2;base64,' + (await readFile(resolve(site, 'src/assets/fonts/inter-latin-variable.woff2'))).toString('base64'));
 const blocks = await Promise.all(['Composer', 'BleibCard', 'Window'].map(async component =>
   (await read(`src/components/${component}.astro`)).match(/<style>([\s\S]*?)<\/style>/u)[1].replace(/:global\(([^()]+)\)/gu, '$1')
     .replace(':global(.s1:not(.s2))', '.s1:not(.s2)')));
