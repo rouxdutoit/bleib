@@ -334,7 +334,7 @@ export async function checkAlwaysAddScope(dist, output, waitFor) {
       await owner.goto(`${base}/owner.html`);
       await owner.locator('.memory-row').filter({ hasText: 'I am vegetarian.' }).click();
       const content = owner.locator('.memory-detail-content');
-      await content.getByText('Shared with', { exact: true }).waitFor();
+      await content.getByText('Sharing', { exact: true }).waitFor();
       return content;
     };
     const sharingValue = async () => (await detail()).locator('.group-rows li, .group-rows > *').filter({ hasText: 'ChatGPT' }).first().innerText();

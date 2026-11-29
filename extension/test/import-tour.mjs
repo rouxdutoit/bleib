@@ -747,7 +747,7 @@ async function compactSharing(owner, locale) {
   const memory = owner.locator('.memory-choice').filter({ hasText: de ? 'Ich esse vegetarisch.' : 'I am vegetarian.' });
   await memory.click();
   // Passwords' model: the detail reads as text until Edit, where each AI's choice is a pop-up applied with Done.
-  const shared = owner.locator('.memory-detail-content .grouped-list').filter({ hasText: de ? 'Geteilt mit' : 'Shared with' });
+  const shared = owner.locator('.memory-detail-content .grouped-list').filter({ hasText: de ? 'Teilen' : 'Sharing' });
   await shared.waitFor();
   assert.equal(await shared.locator('button, input').count(), 0);
   await owner.locator('.memory-detail-toolbar').getByRole('button', { name: de ? 'Bearbeiten' : 'Edit', exact: true }).click();

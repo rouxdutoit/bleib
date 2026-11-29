@@ -339,7 +339,7 @@ async function c2({ owner, context, call }) {
   await sheet.getByRole('button', { name: /^(?:Save|Done)$/u }).click();
   await sheet.waitFor({ state: 'detached' });
   const detail = owner.locator('.memory-detail-content');
-  await detail.getByText('Shared with', { exact: true }).waitFor();
+  await detail.getByText('Sharing', { exact: true }).waitFor();
   assert.equal(await detail.getByText('Not shared yet', { exact: true }).count(), 0, 'C P0-2: a shared memory says it was never shared');
   assert.match(await detail.innerText(), /ChatGPT[\s\S]*Shared /u, 'C P0-2: Shared with names the AI that saw it');
   results.push('C P0-2 Shared with names the AI from the receipt, also after the memory turns Private');
@@ -474,7 +474,7 @@ async function p16({ owner }) {
   await owner.reload();
   await rows(owner).filter({ hasText: 'I am vegetarian.' }).click();
   const detail = owner.locator('.memory-detail-content');
-  const group = detail.locator('.grouped-list').filter({ has: owner.getByRole('heading', { name: 'Shared with', exact: true }) });
+  const group = detail.locator('.grouped-list').filter({ has: owner.getByRole('heading', { name: 'Sharing', exact: true }) });
   await group.waitFor();
   assert.equal(await group.locator('.group-rows .owner-cell').getByText('Not shared yet', { exact: true }).count(), 1,
     'P2-16: Shared with is not one grouped row reading “Not shared yet”');

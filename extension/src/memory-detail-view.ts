@@ -98,8 +98,10 @@ export function changeSharing(view: OwnerView, entry: MemoryDetail, agent: strin
 // Read: who gets this memory, as text. Edit (`choices` given): a pop-up per AI, applied with Done.
 function sharingPanel(view: OwnerView, entry: MemoryDetail, choices?: Choices) {
   const { language } = view;
-  const title = words(language, 'Shared with', 'Geteilt mit');
-  // Shared with follows the receipts, the same record as Activity, so it never says "not shared" about a memory an AI
+  // "Sharing", not "Shared with": the group lists how each connected AI gets this memory, shared yet or not (loop 5
+  // journey P2-14); a row says when it was shared.
+  const title = words(language, 'Sharing', 'Teilen');
+  // The dates follow the receipts, the same record as Activity, so it never says "not shared" about a memory an AI
   // has seen (journey C P0-2).
   const shared = new Map<string, string>();
   for (const receipt of entry.history) if (!shared.has(receipt.agent)) shared.set(receipt.agent, receipt.time);
