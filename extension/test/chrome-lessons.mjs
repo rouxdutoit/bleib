@@ -581,7 +581,18 @@ async function disconnectJourney({ owner, id, send, call }, context) {
   const access = owner.locator('[data-chat-access-sites] li').filter({ hasText: 'ChatGPT' });
   await access.getByText('Disconnected', { exact: true }).waitFor();
   assert.equal(await owner.getByRole('switch', { name: 'ChatGPT', exact: true }).isChecked(), false, 'Chat Access never reads On while off');
-  await button(notice, 'Turn On').click();
+  // Turn On only asks; bleib's own window reconnects with one click (loop 5 security P2-2).
+  const confirmIn = async press => {
+    const opened = context.waitForEvent('page');
+    await press();
+    const confirm = await opened;
+    await confirm.waitForURL(/#reconnect\/chatgpt$/u);
+    assert.equal(await status(chat), 'disconnected', 'Turn On in the chat reconnected before bleib’s window was confirmed');
+    const closed = confirm.waitForEvent('close');
+    await confirm.getByRole('button', { name: 'Turn On', exact: true }).click();
+    await closed;
+  };
+  await confirmIn(() => button(notice, 'Turn On').click());
   await waitFor(async () => await status(chat) === 'active', 'Turn On reconnects');
   await waitFor(() => askShowing(chat), 'the ask is back for the same task');
   assert.equal((await send({ action: 'setup-check' })).value.find(item => item.id === 'ai:chatgpt').state, 'ok');
@@ -594,7 +605,7 @@ async function disconnectJourney({ owner, id, send, call }, context) {
   await bleibReady(chat);
   await editor.click();
   await mark.click();
-  await chat.locator('aside [role=menuitem]', { hasText: 'Turn On' }).click();
+  await confirmIn(() => chat.locator('aside [role=menuitem]', { hasText: 'Turn On' }).click());
   await waitFor(async () => await status(chat) === 'active', 'the mark turns it on');
   assert.equal((await call({ action: 'owner', command: { action: 'revoke', target: agent.id } })).state, 'owner_ok');
   await owner.reload();
