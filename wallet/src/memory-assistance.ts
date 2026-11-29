@@ -1,6 +1,7 @@
 import { assessBrowserCapture } from './browser-capture.js';
 import { sensitiveKind, type Agent, type Entry, type Kind } from './domain.js';
 import { templateSlot } from './picker.js';
+import { everydayDevice, everydayRoutine } from './everyday-facts.js';
 import { cleanFact, foods, relevance } from './local-memory.js';
 import { classifyMemory, kindMatches } from './memory-kinds.js';
 import { plainQuotes } from './plain-text.js';
@@ -32,7 +33,8 @@ function namedKind(text: string): Kind | undefined {
   const specific = kindMatches(content).filter(kind => kind !== 'preferences');
   if (specific.length === 1 && !sensitiveKind(specific[0]!)) return specific[0]!;
   if (workFacts.test(content)) return 'work';
-  if (everydayActivities.test(content)) return 'activities';
+  if (everydayActivities.test(content) || everydayRoutine(content)) return 'activities';
+  if (everydayDevice(content)) return 'preferences';
 }
 
 // The kind a memory belongs to: always a real category, so "Private" stays the flag and never a bin for anything

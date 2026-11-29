@@ -178,12 +178,16 @@ const forms: Form[] = [
     `^(?:(?:always |please )?(?:answer|reply|respond|write)(?: to me)? in ${value}|i (?:prefer|like|want) (?:answers|replies|responses) in ${value}` +
     `|i prefer ${value} (?:answers|replies)|(?:always |please )?use ${value}|antworte (?:mir )?(?:immer |bitte |grundsätzlich )*(?:auf|in) ${value}` +
     `|(?:bitte )?(?:verwende|benutze|nutze|schreib|schreibe) (?:immer |bitte )*(?:in )?${value}` +
-    `|ich (?:mag|bevorzuge|möchte) (?:antworten (?:auf|in) ${value}|${value} antworten))$`, 'u') },
+    `|ich (?:mag|bevorzuge|möchte) (?:antworten (?:auf|in) ${value}|${value} antworten)` +
+    // The language the person writes in is the one answers should come back in: "I write in British English." (loop 3 P2-1).
+    `|i ${often}(?:write|speak)(?: to (?:you|ais?|chatbots?))? in ${value}|ich (?:schreibe|spreche) ${oft}(?:mit (?:dir|ki|kis) )?(?:auf|in) ${value})$`, 'u') },
   { slot: 'travel.luggage', values: luggage, pattern: value => new RegExp(
     `^(?:${value}(?: (?:luggage|bags?|baggage))? only|only ${value}(?: (?:luggage|bags?|baggage))?` +
     `|i ${often}(?:only )?(?:travel|fly|go|pack) (?:with )?(?:only )?(?:a )?${value}(?: (?:luggage|bags?|baggage))?(?: only)?` +
     `|i ${often}(?:only )?(?:take|bring|use) (?:a )?${value}(?: (?:luggage|bags?|baggage))?(?: only)?|i (?:never|don['’]t|do not) check (?:a )?bags?` +
-    `|nur ${value}|ich (?:reise|fliege|verreise) ${oft}nur mit ${value}|ich nehme ${oft}nur ${value} mit|ich gebe ${oft}kein gepäck auf)$`, 'u') },
+    `|i ${often}prefer (?:to travel with )?(?:a )?${value}(?: (?:luggage|bags?|baggage))?(?: only)?` +
+    `|nur ${value}|ich (?:reise|fliege|verreise) ${oft}nur mit ${value}|ich nehme ${oft}nur ${value} mit|ich gebe ${oft}kein gepäck auf` +
+    `|ich bevorzuge ${oft}(?:nur )?${value})$`, 'u') },
   { slot: 'food.dessert', values: sweets, pattern: value => new RegExp(
     `^(?:i ${often}(?:like|love|enjoy|prefer) ${value}|my (?:favorite|favourite) (?:dessert|sweet|treat|snack) is ${value}` +
     `|ich (?:mag|liebe|esse|nasche) ${oft}${value}|mein (?:lieblingsdessert|lieblingsnachtisch) ist ${value})$`, 'u') },
@@ -222,8 +226,29 @@ const replyStyle = new RegExp('^(?:' + [
   `(?:bitte )?(?:duz|duze) mich|(?:bitte )?sprich mich mit du an|du kannst mich duzen|(?:bitte )?(?:siez|sieze) mich|(?:bitte )?sprich mich mit sie an`,
 ].join('|') + ')$', 'u');
 
+// Devices and daily routines people mention about themselves: "I use a MacBook Pro.", "I read before bed." / "Ich
+// benutze ein iPhone.", "Ich lese abends." They name an everyday category, never Private (loop 3 P2-1). Closed lists only.
+const deviceName = '(?:macbook(?: pro| air)?|imac|mac(?: mini| studio| pro)?|iphone(?: \\d{1,2})?(?: pro(?: max)?| plus| mini)?|ipad(?: pro| air| mini)?|apple watch' +
+  '|android(?: phone| tablet)?|pixel(?: \\d{1,2})?(?: pro)?|samsung galaxy(?: [\\p{L}\\d]{1,6})?|galaxy phone|windows (?:laptop|pc|computer)|thinkpad|chromebook|surface(?: pro| laptop)?' +
+  '|linux(?: laptop| pc)?|kindle|e-reader|android-handy|android-smartphone|windows-laptop|windows-pc)';
+const deviceUse = new RegExp(`^(?:i ${often}(?:use|have|own|work on|work with|type on|write on) (?:an? |my )?${deviceName}(?: (?:at work|at home|for work|every day|daily))?` +
+  `|my (?:laptop|phone|computer|tablet) is (?:an? )?${deviceName}` +
+  `|ich (?:nutze|benutze|verwende|habe|arbeite (?:mit|an|auf)) ${oft}(?:ein(?:en|em)? |mein(?:en|em)? )?${deviceName}(?: (?:bei der arbeit|zu hause|jeden tag|täglich))?` +
+  `|mein (?:laptop|handy|computer|tablet|rechner) ist (?:ein )?${deviceName})$`, 'u');
+const routineWhen = '(?: (?:before bed|before (?:going to )?sleep|in the (?:morning|evening)s?|every (?:morning|evening|day|night|weekend)|at night|on weekends|after work|before work|daily|most days))';
+const routineAct = '(?:read|meditate|journal|stretch|go for (?:a )?(?:walk|run|swim)s?|take (?:a )?walks?|walk|run|jog|swim|do yoga|go to the gym|work out|cook|listen to (?:podcasts|music|audiobooks)|play (?:the )?(?:piano|guitar))';
+const zeit = '(?: (?:vor dem schlafen(?:gehen)?|morgens|abends|jeden (?:morgen|abend|tag)|am wochenende|nach der arbeit|vor der arbeit|täglich))';
+const routine = new RegExp(`^(?:i ${often}${routineAct}${routineWhen}+` +
+  `|ich ${oft}(?:lese|meditiere|gehe (?:spazieren|joggen|schwimmen|laufen|ins fitnessstudio)|jogge|laufe|schwimme|mache yoga|dehne mich|koche|höre (?:podcasts|musik|hörbücher)|spiele (?:klavier|gitarre))${zeit}+` +
+  `|(?:morgens|abends|vor dem schlafen(?:gehen)?|jeden (?:morgen|abend|tag)) (?:lese|meditiere|jogge|laufe|schwimme|koche) ich)$`, 'u');
+export const everydayDevice = (text: string) => deviceUse.test(statement(text));
+export const everydayRoutine = (text: string) => routine.test(statement(text));
+
 const statement = (text: string) => plainQuotes(text).trim().replace(/\s+/gu, ' ').replace(/[\s.!]+$/u, '').toLowerCase();
 export const replyStyleFact = (text: string) => replyTone.test(statement(text)) || replyStyle.test(statement(text));
+// How AIs should answer: length, units, language, tone and layout. An import groups these as preferences, whichever list
+// the AI put them in, so the reveal's count agrees with its headings (loop 3 P2-1).
+export const answerStyle = (text: string) => replyStyleFact(text) || Boolean(everydayFact(text)?.slot.startsWith('format.'));
 
 const compiled = forms.map(form => ({ ...form, regex: form.pattern(v(form.values)) }));
 

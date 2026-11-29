@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Entry } from '../src/domain.js';
+import { answerStyle } from '../src/everyday-facts.js';
 import { learnedChoice, memoryCategory, memoryDefaults, memoryKind, observeChoice, privateMemory, sensitiveMemory, tidySuggestions } from '../src/memory-assistance.js';
 
 it('prefills bilingual categories and protects sensitive or unknown details', () => {
@@ -12,6 +13,21 @@ it('prefills bilingual categories and protects sensitive or unknown details', ()
   expect(memoryDefaults('Some unfamiliar detail').sensitive).toBe(true);
   expect(privateMemory({ kind: 'work', sensitive: false }, new Set(['work']))).toBe(true);
   expect(privateMemory({ kind: 'health', sensitive: false }, new Set())).toBe(true);
+});
+
+it('keeps everyday writing, devices and routines out of Private on import (loop 3 P2-1)', () => {
+  for (const [note, kind] of [
+    ['I write in British English.', 'preferences'], ['Ich schreibe auf Deutsch.', 'preferences'],
+    ['I use a MacBook Pro.', 'preferences'], ['Ich benutze ein iPhone.', 'preferences'],
+    ['I read before bed.', 'activities'], ['Ich lese abends.', 'activities'],
+  ] as const) expect(memoryDefaults(note), note).toEqual({ kind, sensitive: false });
+  expect(memoryCategory({ kind: 'preferences', title: 'I prefer carry-on only.' })).toBe('travel');
+  expect(memoryDefaults('I take metformin every morning.')).toEqual({ kind: 'health', sensitive: true });
+  expect(memoryDefaults('I use my password manager every day.').sensitive).toBe(true);
+  for (const line of ['I prefer short answers.', 'I prefer metric units.', 'I write in British English.', 'I prefer bullet points.', 'Ich bevorzuge kurze Antworten.']) {
+    expect(answerStyle(line), line).toBe(true);
+  }
+  for (const line of ['I am vegetarian.', 'I use a MacBook Pro.', 'I read before bed.']) expect(answerStyle(line), line).toBe(false);
 });
 
 it('files food likes and dislikes under Food in English and German', () => {
