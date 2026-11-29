@@ -350,7 +350,7 @@ test('L10: the shipped registry names a version and both languages, and a settin
   // Loop 2 P2-10: every version Settings names has its lines, newest first.
   const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   const listed = (await whatsNewReply({ action: 'whats-new-list' }, version, area)).value;
-  assert.ok(listed.some(entry => entry.version === '0.9.7'), 'What’s New has no 0.9.7 lines');
+  assert.ok(listed.some(entry => entry.version === '0.9.8'), 'What’s New has no 0.9.8 lines');
   assert.deepEqual(listed.map(entry => entry.id), [...whatsNew].filter(entry => compareVersions(entry.version, version) <= 0)
     .sort((a, b) => compareVersions(b.version, a.version)).map(entry => entry.id));
 });

@@ -1,5 +1,13 @@
 # bleib extension changelog
 
+## 0.9.8 · 29 November 2026
+
+After an import, your library fills in behind the reveal at once and is full when you come back from the AI's settings. The reveal lists everything that AI kept, including what was already in your bleib (marked quietly), leads with the AI's mark and puts the founder's line right under the count; when a line couldn't be read or you left one out, it says "Now you own what you kept." and Show Unread Lines lists what's missing. Lines about how AIs should answer count as preferences, and everyday lines such as the language you write in, your devices and your routines are no longer Private.
+
+Coming back from the AI during an import reads your clipboard only when it holds the answer bleib asked for, so a copied password is left alone, and any line that looks like a password or key is never ticked to keep. The import checklist ends with Done and one primary. The in-page memory guide has one way out and a Done for when bleib can't see the switch. Imports read prose answers and ChatGPT's dated memories. The lock's button stays calm while the passkey sheet is up, the popup offers Use bleib with an AI once, and shortcut keys have one spelling (⌥⇧U on a Mac, Alt+Umschalttaste+U in German).
+
+German getting-there questions, cover letters and language practice get what English does, and a food you love reaches restaurant searches.
+
 ## 0.9.7 · 28 November 2026
 
 After an import, bleib shows what that AI kept about you, how many memories and preferences, and the list itself, then one click takes you to its memory switch, which you flip yourself: "Now you see what ChatGPT owns of yours. Now you own it all." The same for Claude and Gemini. Imports read every answer shape the AIs give, in English and German, say how many lines bleib couldn't read and let you add them; when you come back from the AI, bleib reads the answer you copied for you.
