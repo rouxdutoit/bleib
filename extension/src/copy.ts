@@ -20,6 +20,9 @@ const en = {
 
   review: 'Review in Your bleib', use: 'Use from bleib', fromBleib: 'From Your bleib', searchBleib: 'Search Your bleib…',
   privatePick: (category: string) => `${category} · Private`,
+  search: { search: 'Search Your bleib', clear: 'Clear Search', results: 'Memories', looking: 'Looking…',
+    nothing: 'Nothing in your bleib to add here yet.', none: (query: string) => `No memories match “${query}”.`,
+    count: (count: number) => count === 1 ? '1 memory' : `${count} memories` },
   paused: 'bleib paused here: the page changed.', reportChange: 'Report…',
   memoryOff: (name: string) => `${name}’s memory is off.`, memoryNotOff: (name: string) => `bleib couldn’t switch off ${name}’s memory here. Switch off the outlined switch.`,
   setup: 'Settings', wallet: 'Open bleib', ready: 'Your bleib is ready.',
@@ -85,6 +88,9 @@ const de: typeof en = {
 
   review: 'In deinem bleib prüfen', use: 'Aus bleib einfügen', fromBleib: 'Aus deinem bleib', searchBleib: 'In deinem bleib suchen …',
   privatePick: (category: string) => `${category} · Privat`,
+  search: { search: 'In deinem bleib suchen', clear: 'Suche leeren', results: 'Erinnerungen', looking: 'Wird gesucht …',
+    nothing: 'In deinem bleib gibt es hier noch nichts zum Einfügen.', none: (query: string) => `Keine Erinnerung passt zu „${query}“.`,
+    count: (count: number) => count === 1 ? '1 Erinnerung' : `${count} Erinnerungen` },
   paused: 'bleib pausiert hier, weil sich die Seite geändert hat.', reportChange: 'Melden …',
   memoryOff: (name: string) => `Das Gedächtnis von ${name} ist aus.`, memoryNotOff: (name: string) => `bleib konnte das Gedächtnis von ${name} hier nicht ausschalten. Schalte den markierten Schalter aus.`,
   setup: 'Einstellungen', wallet: 'Dein bleib öffnen', ready: 'Dein bleib ist bereit.',

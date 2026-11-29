@@ -101,6 +101,9 @@
   --search-width: 30rem;
   --sheet-width: 32rem;
   --floating-width: 23rem;
+  /* Search Your bleib at the composer: Safari's AutoFill Passwords sheet, about eight rows before it scrolls. */
+  --composer-search-width: 20rem;
+  --composer-search-height: 16rem;
   --popup-width: 21.5rem;
   --popup-max-height: 35rem;
   --window-width: 78rem;
@@ -2259,10 +2262,25 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .menu-items.has-checks { --menu-check-column: var(--space-5); }
 .menu-items:not(.has-checks) .menu-check { visibility: hidden; }
 .menu-item .menu-label { grid-column: 2; }
-.menu-item :is(.menu-submenu, .menu-shortcut) { grid-column: 3; }
-.menu-shortcut { margin-inline-start: var(--space-4); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
-.menu-items button:not(:disabled, [aria-disabled=true]):focus-visible .menu-shortcut,
-.menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover .menu-shortcut { color: inherit; }
+.menu-item :is(.menu-submenu, .menu-shortcut, .menu-detail) { grid-column: 3; }
+.menu-shortcut, .menu-detail { margin-inline-start: var(--space-4); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.menu-items button:not(:disabled, [aria-disabled=true]):focus-visible :is(.menu-shortcut, .menu-detail),
+.menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover :is(.menu-shortcut, .menu-detail) { color: inherit; }
+/* Search Your bleib at the composer (finding 27): the search field over the matches as menu rows, one glass sheet. */
+.composer-search {
+  inline-size: var(--composer-search-width);
+  padding: var(--menu-inset);
+  border-radius: var(--radius-group);
+}
+@supports (position-area: block-end) {
+  .composer-search[popover] { position-area: block-end span-inline-end; }
+  .composer-search.opens-up[popover] { position-area: block-start span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
+}
+.composer-search > * + * { margin-block-start: var(--menu-inset); }
+.composer-search-results { inline-size: auto; min-inline-size: 0; max-block-size: var(--composer-search-height); padding: 0; border-radius: 0; }
+.composer-search-results:empty { display: none; }
+.composer-search-row .menu-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.composer-search-results .inline-progress, .composer-search-empty { margin: 0; padding: var(--space-2) var(--menu-item-inset); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 .menu-item .menu-check { grid-column: 1; }
 .menu-submenu { margin-inline-start: var(--space-2); }
 .menu-items { max-block-size: var(--dialog-max-height); overflow: auto; }

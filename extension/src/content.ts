@@ -16,6 +16,7 @@ import { categoryName, pill, savedCard, shareCard, type AskExclusion } from './c
 import { announcer, cardSentence } from './ui/announcer';
 import { composerDescription, focusKeysLabel, makeToolbar, moveInToolbar } from './ask-toolbar';
 import { menuButton, type MenuEntry } from './ui/menu';
+import { composerSearch } from './ui/composer-search';
 import { mark } from './ui/icons';
 import { symbolPill } from './ui/forms';
 import type { TabStatus } from './tab-status';
@@ -184,10 +185,24 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       ...picks.map(pick => ({ label: pick.private ? copy.privatePick(categoryName(pick.category).name) : shortLabel(pick.detail!, pick.kind, language).text, name: true,
         run: () => usePick(pick.id) })),
       'separator' as const,
-      { label: copy.searchBleib, run: async () => { await manualFill(); } },
+      { label: copy.searchBleib, run: () => searchSheet.open(picksMenu.trigger) },
     ]));
     syncUse();
   }
+  // Search Your bleib searches in place, in a sheet at the key (finding 27): a result is offered exactly as a pick is.
+  const pickRow = (pick: Pick) => pick.private ? { id: pick.id, label: copy.privatePick(categoryName(pick.category).name) }
+    : { id: pick.id, label: shortLabel(pick.detail!, pick.kind, language).text, detail: categoryName(pick.category).name };
+  const searchSheet = composerSearch(copy.search, {
+    async find(query) {
+      const result = await request('composer-search', { query });
+      if (result.state === 'picks') return ((result as Reply & { picks?: Pick[] }).picks ?? []).map(pickRow);
+      if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) walletUnavailable(result.state, async () => searchSheet.open(picksMenu.trigger));
+      else showStatus(result.state);
+    },
+    choose: id => { void usePick(id); },
+    closed: () => syncUse(),
+  });
+  picksMenu.root.append(searchSheet.panel);
   // Alt+Shift+U at an empty composer opens the same menu at the key; with nothing to list, the search window
   // (journey B P1-8).
   async function openPicks() {

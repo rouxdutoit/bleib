@@ -85,6 +85,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--search-width` | `30rem` |
 | `--sheet-width` | `32rem` |
 | `--floating-width` | `23rem` |
+| `--composer-search-width` | `20rem` |
+| `--composer-search-height` | `16rem` |
 | `--popup-width` | `21.5rem` |
 | `--popup-max-height` | `35rem` |
 | `--window-width` | `78rem` |

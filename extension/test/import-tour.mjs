@@ -257,12 +257,11 @@ async function protectedConsent(owner, locale, site) {
   const ai = await context.newPage();
   await ai.goto(origin + fixturePaths[site].chat);
   await ai.getByRole('textbox', { name: 'Message' }).focus();
-  // With memories that fit, the key opens them as a menu; the search window is its last item (journey A P0-4).
-  const [panel] = await Promise.all([context.waitForEvent('page'), (async () => {
-    await byName(ai, t('Use from bleib', 'Aus bleib einfügen')).click();
-    const search = ai.getByRole('menuitem', { name: t('Search Your bleib…', 'In deinem bleib suchen …'), exact: true });
-    if (await search.isVisible().catch(() => false)) await search.click();
-  })()]);
+  // The fill window, as the popup's "Use from bleib in this chat" opens it; Search Your bleib searches in place (finding 27).
+  const [panel] = await Promise.all([context.waitForEvent('page'), context.serviceWorkers()[0].evaluate(async href => {
+    const tab = (await chrome.tabs.query({})).find(item => item.url === href);
+    return chrome.tabs.sendMessage(tab.id, { action: 'manual-fill', href }, { frameId: 0 });
+  }, ai.url())]);
   await panel.getByRole('textbox').fill('Asthma');
   await byName(panel, 'Preview').or(byName(panel, 'Vorschau')).click();
   const request = byName(panel, t('Review in Your bleib', 'In deinem bleib prüfen'));

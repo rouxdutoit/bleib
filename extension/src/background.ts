@@ -9,6 +9,7 @@ import { learningDraftLimit } from '../../wallet/src/rule-learning';
 import { isBackupAlarm, scheduledBackup, startBackupAlarm } from './folder-backup';
 import { browserCommand } from '../../wallet/src/browser-memory';
 import { runBrowserCore } from '../../wallet/src/browser-route';
+import { browserSearchQuery } from '../../wallet/src/browser-search';
 import { UserError } from '../../wallet/src/domain';
 import { relevance } from '../../wallet/src/local-memory';
 import { aboutDetail, aboutFacts } from '../../wallet/src/about-line';
@@ -96,6 +97,14 @@ async function walletRequest(request: Record<string, unknown>, target: Target): 
   const parsed = browserCommand.safeParse({ ...request, ...(requestScope && { requestScope }), site: target.site, credential });
   if (!parsed.success || !('site' in parsed.data)) return reply('invalid');
   return runBrowserCore(wallet, parsed.data);
+}
+
+async function walletSearch(query: string, target: Target): Promise<Reply> {
+  const access = await providerTextAccess(target.site);
+  if (access !== 'allowed') return reply(access);
+  const result = await vault.credential(target.site, target.recipient, target.container);
+  if (!('wallet' in result) || !result.wallet) return reply(result.state);
+  return result.wallet.searchBrowser(result.credential, target.site, query);
 }
 
 // One bleib window, as with Passwords: bring an open owner tab forward instead of adding another.
@@ -513,6 +522,13 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'composer-picks': {
       if (!await chatCheck(target, 'chat-check', { draft: '' })) return reply('changed');
       return walletRequest({ action: 'picks' }, target);
+    }
+    // Search Your bleib at the composer searches in place (finding 27); a result is then chosen as a pick is.
+    case 'composer-search': {
+      const query = browserSearchQuery.safeParse(message.query);
+      if (!query.success) return reply('invalid');
+      if (!await chatCheck(target, 'chat-check', { draft: '' })) return reply('changed');
+      return walletSearch(query.data, target);
     }
     case 'composer-pick': {
       if (typeof message.entry !== 'string' || !identifier.test(message.entry)) return reply('invalid');
