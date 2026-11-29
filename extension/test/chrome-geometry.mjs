@@ -300,7 +300,7 @@ async function sheets(page, color) {
 
 // The Activity receipt of a real three-detail add with a long purpose (loop 2 P1-3, P2-12): each label stays on one
 // line, a value trails or wraps onto its own line leading-aligned, Why names the task, the list row says what went,
-// Not shared lines up with what was sent, and Exact text and Receipt code open with the Mac disclosure chevron.
+// Not shared lines up with what was sent, and Exact text and More details open with the Mac disclosure chevron.
 async function activityReceipt(page, chat, cdp, say, color, base) {
   const key = `${color} ${say.locale} activity-receipt`;
   const inShadow = async (declaration, args = []) => {

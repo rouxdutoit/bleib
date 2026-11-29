@@ -1356,9 +1356,14 @@ async function activityFixture(page, locale) {
   }
   await page.bringToFront();
   await page.locator('[data-owner-route="receipts"]').click();
-  await page.locator('.weekly-widget').getByText(/details in receipts for|Angaben in Belegen für/u).waitFor();
+  // The figure says what it counts, in the receipts' own word (journey loop 4 P2-18).
+  await page.locator('.weekly-widget').getByText(/details? sent to|Angaben? an \d+ KIs? gesendet/u).waitFor();
   const inspector = page.locator('.activity-inspector');
   await inspector.locator('.receipt-card').waitFor();
+  // No jargon on the receipt: the account code and the receipt's ID wait under More details.
+  const receiptText = await inspector.locator('.receipt-card').innerText();
+  assert.doesNotMatch(receiptText, /Account hint|Kontohinweis|Receipt code|Belegcode/u);
+  await inspector.locator('.receipt-card summary').filter({ hasText: t('More details', 'Weitere Details') }).waitFor();
   assert.equal(await inspector.locator('.split-list .memory-choice').count(), 2);
   const active = inspector.locator('.split-list .memory-choice[aria-pressed="true"]');
   await page.emulateMedia({ colorScheme: 'dark' });

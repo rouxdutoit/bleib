@@ -60,7 +60,7 @@ export const english = {
   matchingCode: (code: string) => `Code ${code}`,
   connectEmpty: 'No browsers are waiting.',
   where: 'Where', onDevice: 'On this device', hosted: 'With an AI online', provider: 'AI',
-  who: 'Who', when: 'When', why: 'Why', shared: 'Shared', fingerprint: 'Receipt code', exactText: 'Exact text',
+  who: 'Who', when: 'When', why: 'Why', shared: 'Shared', fingerprint: 'More details', receiptId: 'Receipt ID', aiAccount: 'Account', exactText: 'Exact text',
   receiptEmpty: 'Your receipts will appear here after you share.', exportReceipts: 'Export Receipts', exported: 'Exported',
   verify: 'Verify Receipts', verified: 'Verified', changes: 'Changes to your memories',
   anyAI: 'All AIs', anyKind: 'All Categories', noMatchingReceipts: 'No receipts match these choices.',
@@ -88,7 +88,7 @@ export const english = {
   omitted: 'Some details were left out.', show: 'Review Request', refresh: 'Refresh', healthStayed: 'Health data stayed on this device.',
   healthShared: 'Health details were shared with an AI outside this device.', healthReview: 'Check this week’s receipts for private details.',
   weekly: 'This week',
-  facts: (facts: number, ais: number) => `${facts === 1 ? 'detail' : 'details'} shared with ${ais} ${ais === 1 ? 'AI' : 'AIs'}`,
+  facts: (facts: number, ais: number) => `${facts === 1 ? 'detail' : 'details'} sent to ${ais} ${ais === 1 ? 'AI' : 'AIs'}`,
 };
 
 export const deutsch: typeof english = {
@@ -150,7 +150,7 @@ export const deutsch: typeof english = {
   matchingCode: (code: string) => `Code ${code}`,
   connectEmpty: 'Es gibt keine offenen Anfragen.',
   where: 'Wo', onDevice: 'Auf diesem Gerät', hosted: 'Bei einer KI im Netz', provider: 'KI',
-  who: 'Wer', when: 'Wann', why: 'Warum', shared: 'Geteilt', fingerprint: 'Belegcode', exactText: 'Genauer Wortlaut',
+  who: 'Wer', when: 'Wann', why: 'Warum', shared: 'Geteilt', fingerprint: 'Weitere Details', receiptId: 'Beleg-ID', aiAccount: 'Konto', exactText: 'Genauer Wortlaut',
   receiptEmpty: 'Sobald du etwas teilst, findest du hier deine Belege.', exportReceipts: 'Belege exportieren', exported: 'Exportiert',
   verify: 'Belege prüfen', verified: 'Geprüft', changes: 'Änderungen an deinen Erinnerungen',
   anyAI: 'Alle KIs', anyKind: 'Alle Kategorien', noMatchingReceipts: 'Zu dieser Auswahl gibt es keine Belege.',
@@ -179,7 +179,7 @@ export const deutsch: typeof english = {
   healthShared: 'Gesundheitsdaten wurden mit einer KI außerhalb dieses Geräts geteilt.',
   healthReview: 'Prüfe die Belege dieser Woche auf private Angaben.',
   weekly: 'Diese Woche',
-  facts: (facts, ais) => `${facts === 1 ? 'Angabe' : 'Angaben'}, geteilt mit ${ais} ${ais === 1 ? 'KI' : 'KIs'}`,
+  facts: (facts, ais) => `${facts === 1 ? 'Angabe' : 'Angaben'} an ${ais} ${ais === 1 ? 'KI' : 'KIs'} gesendet`,
 };
 
 export type OwnerCopy = typeof english;
