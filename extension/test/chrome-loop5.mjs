@@ -57,7 +57,7 @@ async function unpacked(build, { clipboard = false } = {}) {
 // authenticator), and the owner page's own calls.
 // `memory`: ChatGPT's memory switch on its settings page, 'on' or 'off', or 'none' for a page bleib can't read; `stuck`
 // makes the switch ignore clicks.
-export async function session(build, { clipboard = false, passkey = false, locale = 'en-US', memory = 'on', stuck = false } = {}) {
+export async function session(build, { clipboard = false, passkey = false, locale = 'en-US', memory = 'on', stuck = false, signedOut = false } = {}) {
   const path = await unpacked(build, { clipboard });
   const browser = await brandedChrome(locale);
   const context = browser.context;
@@ -76,8 +76,9 @@ export async function session(build, { clipboard = false, passkey = false, local
         .replace('</main>', `<section aria-label="Personalization"><h2>Memory</h2>${control}</section>${marker}</main>`) });
     }
     const path = /^\/auth\/login/u.test(url.pathname) ? '/chatgpt/auth/login' : fixturePaths.chatgpt.chat;
-    const page = fixture(new URL(path + url.search, url.origin));
-    return route.fulfill({ contentType: 'text/html', body: url.searchParams.has('signedOut') || path !== fixturePaths.chatgpt.chat ? page : page.replace('</main>', `${marker}</main>`) });
+    const out = signedOut || url.searchParams.has('signedOut');
+    const page = fixture(new URL(path + (signedOut ? '?signedOut' : url.search), url.origin));
+    return route.fulfill({ contentType: 'text/html', body: out || path !== fixturePaths.chatgpt.chat ? page : page.replace('</main>', `${marker}</main>`) });
   });
   const id = await browser.install(path);
   const base = `chrome-extension://${id}`;
@@ -567,6 +568,47 @@ export async function checkSwitchOffFails(build) {
   } finally { await s.close(); }
 }
 
+// Spike, 29 Nov 2026: a signed-out ChatGPT still shows a composer. bleib types nothing there and offers Log In; and a
+// reply that finishes while the tab is hidden is read there.
+export async function checkSignedOutAndHidden(build) {
+  const out = await session(build, { clipboard: true, signedOut: true });
+  try {
+    await giveChatAccess(out.owner);
+    await out.owner.goto(`${out.base}/owner.html#bring`);
+    const proceed = out.owner.getByRole('button', { name: 'Continue', exact: true });
+    await proceed.waitFor();
+    for (const name of ['Claude', 'Gemini']) await out.owner.getByRole('checkbox', { name, exact: true }).uncheck();
+    const opened = out.context.waitForEvent('page');
+    await proceed.click();
+    const ai = await opened;
+    await waitFor(async () => (await chatCardText(ai)).includes('Sign in, and bleib will pick up from here.'), 'no sign-in notice on a signed-out page', 20_000);
+    assert.doesNotMatch(await ai.getByRole('textbox', { name: 'Message' }).textContent(), /bleib-import/u, 'bleib typed into a signed-out composer');
+    assert.match(await chatCardText(ai), /Log In/u);
+  } finally { await out.close(); }
+  const s = await session(build, { clipboard: true });
+  try {
+    await giveChatAccess(s.owner);
+    await s.owner.goto(`${s.base}/owner.html#bring`);
+    const proceed = s.owner.getByRole('button', { name: 'Continue', exact: true });
+    await proceed.waitFor();
+    for (const name of ['Claude', 'Gemini']) await s.owner.getByRole('checkbox', { name, exact: true }).uncheck();
+    const opened = s.context.waitForEvent('page');
+    await proceed.click();
+    const ai = await opened;
+    await waitFor(async () => /bleib-import/u.test(await ai.getByRole('textbox', { name: 'Message' }).textContent()), 'the prompt was not written', 20_000);
+    await ai.locator('#provider-send').click();
+    // The tab goes to the background as far as bleib can tell (its own world sees the page hidden), then the reply ends.
+    const cdp = await s.context.newCDPSession(ai);
+    const contexts = new Map();
+    cdp.on('Runtime.executionContextCreated', ({ context }) => contexts.set(context.id, context));
+    await cdp.send('Runtime.enable');
+    const isolated = [...contexts.values()].reverse().find(item => item.auxData?.type === 'isolated' && item.origin === `chrome-extension://${s.id}`);
+    await cdp.send('Runtime.evaluate', { contextId: isolated.id, expression: `Object.defineProperty(document, 'hidden', { get: () => true }); Object.defineProperty(document, 'visibilityState', { get: () => 'hidden' }); true` });
+    await ai.evaluate(text => window.fixtureReply(text), JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en', about: [], preferences: ['I prefer short answers.'], memories: [] }));
+    await s.owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true }).waitFor({ timeout: 20_000 });
+  } finally { await s.close(); }
+}
+
 // A chat page whose bleib controls (in a closed shadow root) are found in the accessibility tree and clicked for real.
 async function chatPage(context, url = 'https://chatgpt.com/') {
   const page = await context.newPage();
@@ -669,5 +711,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'volume') console.log('loop 5 spike: 400 items', await checkImportVolume(build));
   if (!only || only === 'empty') { for (const memory of ['off', 'on', 'none']) { await checkEmptyAnswer(build, memory); console.log('loop 5: empty answer, memory', memory); } }
   if (!only || only === 'switchfail') { await checkSwitchOffFails(build); console.log('loop 5: Switch It Off falls back honestly'); }
+  if (!only || only === 'signedout') { await checkSignedOutAndHidden(build); console.log('loop 5 spike: signed out with a composer, hidden tab'); }
   if (!only || only === 'dual') { await checkDualApproval(build); console.log('loop 5 P1-3: a passkey-and-passphrase vault approves with either one'); }
 }
