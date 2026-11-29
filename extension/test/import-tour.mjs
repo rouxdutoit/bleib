@@ -766,7 +766,7 @@ async function compactSharing(owner, locale) {
   // Edit is a sheet over the window (macOS 27), opened from the read view's Edit.
   const editor = owner.getByRole('dialog', { name: de ? 'Erinnerung bearbeiten' : 'Edit memory', exact: true });
   const chooser = editor.getByRole('button', {
-    name: de ? 'ChatGPT, Jedes Mal fragen' : 'ChatGPT, Ask Each Time', exact: true,
+    name: de ? 'ChatGPT, Vorschlagen' : 'ChatGPT, Suggest', exact: true,
   });
   await owner.bringToFront();
   let metrics;
@@ -792,7 +792,7 @@ async function compactSharing(owner, locale) {
   assert.ok(Math.abs(metrics.height - parseFloat(metrics.expected)) < 1, JSON.stringify(metrics));
   await capture(owner, locale, 'as-sharing-compact');
   await chooser.press('ArrowDown');
-  assert.equal(await owner.getByRole('menuitemradio', { name: de ? 'Jedes Mal fragen' : 'Ask Each Time' }).getAttribute('aria-checked'), 'true');
+  assert.equal(await owner.getByRole('menuitemradio', { name: de ? 'Vorschlagen' : 'Suggest' }).getAttribute('aria-checked'), 'true');
   await owner.keyboard.press('Escape');
   await editor.getByRole('button', { name: de ? 'Abbrechen' : 'Cancel', exact: true }).click();
   await editor.waitFor({ state: 'detached' });

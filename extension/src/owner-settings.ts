@@ -226,7 +226,7 @@ async function chatAccess(view: OwnerView) {
 type Defaults = Awaited<ReturnType<typeof sharingDefaults>>;
 
 // One row per AI account and category, each with the macOS pop-up button, as Safari's Websites settings list a pop-up
-// per website. A choice applies at once and holds from the next draft; Ask Each Time switches the category off there,
+// per website. A choice applies at once and holds from the next draft; Suggest switches the category off there,
 // including each of its memories' own Always Add (promise audit X04).
 function defaultsForm(view: OwnerView, defaults: Defaults, title: string) {
   const { language } = view;
@@ -248,8 +248,8 @@ function defaultsForm(view: OwnerView, defaults: Defaults, title: string) {
     render(item.active!);
     return [textPair(name), holder];
   }));
-  group.append(groupFooter(words(language, 'Choose Ask Each Time and bleib stops adding that category by itself in that AI.',
-    'Wähle „Jedes Mal fragen“, und bleib fügt diese Kategorie in dieser KI nicht mehr von selbst hinzu.')), output);
+  group.append(groupFooter(words(language, 'Choose Suggest and bleib stops adding that category by itself in that AI.',
+    'Wähle „Vorschlagen“, und bleib fügt diese Kategorie in dieser KI nicht mehr von selbst hinzu.')), output);
   return group;
 }
 

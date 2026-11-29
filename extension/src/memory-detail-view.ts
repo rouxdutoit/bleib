@@ -115,14 +115,15 @@ function sharingPanel(view: OwnerView, entry: MemoryDetail, choices?: Choices) {
   const others: [HTMLElement, HTMLElement][] = elsewhere.map(name => [textPair(name, sharedDetail(name)), element('span')]);
   return formGroup(title, [...entry.choices.map((ai): [HTMLElement, HTMLElement] => {
     // The value is what bleib really does for this AI account, in every build (promise audit X04).
-    if (!choices) return [textPair(ai.name, sharedDetail(ai.name)), value(sharingLabel(language, ai.choice))];
+    const label = (choice: SharingChoice) => sharingLabel(language, choice, entry.privateEntry);
+    if (!choices) return [textPair(ai.name, sharedDetail(ai.name)), value(label(ai.choice))];
     const holder = element('div');
     const render = () => {
       const options = (['always', 'ask'] as const).map(choice => ({
-        label: sharingLabel(language, choice), checked: choices[ai.id] === choice, disabled: choice === 'always' && !ai.allowed,
+        label: label(choice), checked: choices[ai.id] === choice, disabled: choice === 'always' && !ai.allowed,
         run: () => { choices[ai.id] = choice; render(); holder.querySelector('button')?.focus(); },
       }));
-      holder.replaceChildren(menuButton(sharingLabel(language, choices[ai.id]!), options, ai.name + ', ' + sharingLabel(language, choices[ai.id]!), 'popup').root);
+      holder.replaceChildren(menuButton(label(choices[ai.id]!), options, ai.name + ', ' + label(choices[ai.id]!), 'popup').root);
     };
     render();
     return [textPair(ai.name, sharedDetail(ai.name)), holder];

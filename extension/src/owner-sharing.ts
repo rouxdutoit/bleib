@@ -271,7 +271,7 @@ function AI(view: OwnerView, ai: Agent, paused: boolean): HTMLElement {
   automatic.checked = ai.automatic;
   automatic.disabled = !ai.introduced && !ai.automatic;
   let disconnected = false;
-  const status = () => disconnected ? copy.disconnected : paused ? copy.paused : automatic.checked ? copy.automatic : copy.askFirst;
+  const status = () => disconnected ? copy.disconnected : paused ? copy.paused : automatic.checked ? copy.automatic : copy.suggests;
   const badge = element('span', status(), 'secondary');
   badge.setAttribute('role', 'status');
   const output = alert();

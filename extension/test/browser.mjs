@@ -753,7 +753,7 @@ async function automaticAndShortcut(t, locale) {
   const toggle = row.getByRole('switch', { name: locale === 'en-US' ? 'Always add everyday details' : 'Alltägliche Angaben immer hinzufügen' });
   await toggle.uncheck();
   await settings.locator('.ai-settings-row').filter({ hasText: 'Gemini' }).getByText(
-    locale === 'en-US' ? 'Ask each time' : 'Jedes Mal fragen', { exact: true }).first().waitFor();
+    locale === 'en-US' ? 'Suggest' : 'Vorschlagen', { exact: true }).first().waitFor();
   await settings.close();
 
   const shortcut = await pageAt(url(fixturePaths.claude.chat));
@@ -1296,7 +1296,7 @@ async function ownerAssistances(page, t, photo, nav, de) {
     throw new Error(await page.locator('.review-split').innerText(), { cause: error });
   });
   await photo('learned-default');
-  await offer.getByRole('button', { name: de ? 'Jedes Mal fragen' : 'Ask Each Time', exact: true }).click();
+  await offer.getByRole('button', { name: de ? 'Vorschlagen' : 'Suggest', exact: true }).click();
   await offer.waitFor({ state: 'detached' });
   assert.equal((await owner({ action: 'sharing-defaults' })).some(item => item.id === ai.id && item.active === 'ask'), true);
 }
