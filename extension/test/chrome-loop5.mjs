@@ -7,6 +7,8 @@
 // - P1-2: the import reads only the bleib-import JSON in the AI's reply written after Send: never a block from before Send,
 //   in a sidebar or in the person's own message, never the prose around the JSON; a finished reply with no block offers
 //   Paste Answer.
+// - P1-3: a vault with both a passkey and a passphrase approves a Private detail with either one: the window offers the
+//   passkey first with Use a Passphrase Instead (focused once chosen), and Review accepts the passkey.
 // node test/chrome-loop5.mjs [unpacked-dir | release.zip] (chrome.mjs runs it in the gate on dist/chrome).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -154,6 +156,82 @@ export async function checkImportRead(build) {
   } finally { await s.close(); }
 }
 
+// A chat page whose bleib controls (in a closed shadow root) are found in the accessibility tree and clicked for real.
+async function chatPage(context, url = 'https://chatgpt.com/') {
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const cdp = await context.newCDPSession(page);
+  await page.goto(url);
+  await page.locator('html > div[popover]').waitFor({ state: 'attached', timeout: 20_000 });
+  const control = async (role, name) => (await cdp.send('Accessibility.getFullAXTree')).nodes
+    .find(node => !node.ignored && node.role?.value === role && node.name?.value === name);
+  const click = async (role, name) => {
+    const node = await waitFor(() => control(role, name), `no ${role} "${name}"`);
+    const { model: { border } } = await cdp.send('DOM.getBoxModel', { backendNodeId: node.backendDOMNodeId });
+    await page.mouse.click((border[0] + border[4]) / 2, (border[1] + border[5]) / 2);
+  };
+  return { page, click, editor: page.getByRole('textbox', { name: 'Message' }) };
+}
+
+export async function checkDualApproval(build) {
+  const s = await session(build, { passkey: true });
+  try {
+    await s.owner.goto(`${s.base}/owner.html#settings/unlockMethods`);
+    await s.owner.getByRole('button', { name: 'Add a Passphrase', exact: true }).click();
+    const sheet = s.owner.locator('dialog[open]');
+    await sheet.getByLabel('New Passphrase', { exact: false }).first().fill(phrase);
+    await sheet.getByLabel('Confirm', { exact: true }).fill(phrase);
+    await sheet.getByRole('button', { name: 'Add a Passphrase', exact: true }).click();
+    await waitFor(async () => (await s.owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' }))).value?.passphrase === true,
+      'the passphrase was not added', 20_000);
+    await s.owner.keyboard.press('Escape').catch(() => {});
+    assert.equal((await s.call({ action: 'new-memory', body: 'I am vegetarian.', kind: 'preferences', category: 'food', sensitive: true })).state, 'owner_ok');
+    await giveChatAccess(s.owner);
+
+    // The window: the passkey first, Use a Passphrase Instead one click away; the passphrase is accepted and focused.
+    const first = await chatPage(s.context, 'https://chatgpt.com/?dual-window');
+    await first.editor.pressSequentially('What should I cook tonight?');
+    const opened = s.context.waitForEvent('page');
+    await first.click('button', 'Add');
+    const win = await opened;
+    await win.waitForURL(/#approve\//u);
+    const panel = win.locator('.approve-card');
+    await panel.waitFor();
+    const usePhrase = panel.getByRole('button', { name: 'Use a Passphrase Instead', exact: true });
+    await usePhrase.waitFor({ timeout: 10_000 });
+    assert.match(await panel.innerText(), /Confirm with your passkey\./u, 'P1-3: the window offers the passkey first');
+    await usePhrase.click();
+    const field = panel.getByLabel('Passphrase', { exact: true });
+    assert.equal(await field.evaluate(node => document.activeElement === node), true, 'the passphrase field takes focus once chosen');
+    await field.fill(phrase);
+    const closed = win.waitForEvent('close');
+    await panel.getByRole('button', { name: 'Allow Once', exact: true }).click();
+    await closed;
+    await waitFor(async () => /vegetarian/u.test(await first.editor.innerText()), 'P1-3: the passphrase approval did not add the detail');
+    await first.page.close();
+
+    // Review in bleib, whose authenticator made this vault: the passkey is accepted without the passphrase.
+    const second = await chatPage(s.context, 'https://chatgpt.com/?dual-review');
+    await second.editor.pressSequentially('What should I cook tonight?');
+    const reopened = s.context.waitForEvent('page');
+    await second.click('button', 'Add');
+    const window2 = await reopened;
+    await window2.waitForURL(/#approve\//u);
+    await window2.close();
+    await s.owner.goto(`${s.base}/owner.html#approvals`);
+    await s.owner.reload();
+    await s.owner.locator('.request-card button').first().click({ timeout: 15_000 });
+    const review = s.owner.locator('dialog[open]');
+    await review.waitFor();
+    assert.equal(await review.getByRole('button', { name: 'Use a Passphrase Instead', exact: true }).count(), 1);
+    await review.getByRole('button', { name: 'Allow Once', exact: true }).click();
+    await review.waitFor({ state: 'detached', timeout: 20_000 }).catch(async () => {
+      throw new Error('P1-3: Review did not accept the passkey: ' + await review.innerText());
+    });
+    assert.equal((await s.call({ action: 'approvals' })).value.items.length, 0, 'the request is still waiting');
+  } finally { await s.close(); }
+}
+
 // bleib's chat card lives in a closed shadow root; the accessibility tree reads it as a person's screen reader does.
 async function chatCardText(page) {
   const cdp = await page.context().newCDPSession(page);
@@ -166,6 +244,7 @@ async function chatCardText(page) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = fileURLToPath(new URL('..', import.meta.url));
   const build = resolve(process.argv[2] ?? resolve(dir, 'dist/chrome'));
-  const timing = await checkImportRead(build);
-  console.log('loop 5 P1-1/P1-2: the import reads only the AI’s new reply and saves on the person’s choice', timing);
+  const only = process.argv[3];
+  if (!only || only === 'import') console.log('loop 5 P1-1/P1-2: the import reads only the AI’s new reply and saves on the person’s choice', await checkImportRead(build));
+  if (!only || only === 'dual') { await checkDualApproval(build); console.log('loop 5 P1-3: a passkey-and-passphrase vault approves with either one'); }
 }

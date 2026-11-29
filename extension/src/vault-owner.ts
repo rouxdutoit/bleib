@@ -110,9 +110,15 @@ export class VaultOwner {
     return this.vault.provePasskey(root, this.signedProof(root, message, caller));
   }
 
+  // A vault with both a passkey and a passphrase accepts either one (loop 5 security P1-3): a passkey proof is checked
+  // as on a passkey-only vault, bound to this action, and the passphrase stays the fallback.
+  private passkeyProof(root: VaultRoot, message: Record<string, unknown>) {
+    return Boolean(root.wrappers.passkey && message.proof !== undefined && message.passphrase === undefined);
+  }
+
   private async verifyOwner(root: VaultRoot, message: Record<string, unknown>, caller: string, allowRecovery = false) {
     if (allowRecovery && this.vault.recovered() && message.kit !== undefined) return this.vault.proveRecovery(root, message.kit);
-    if (root.wrappers.passphrase) return (await this.vault.provePassphrase(phrase(message.passphrase))).identity;
+    if (root.wrappers.passphrase && !this.passkeyProof(root, message)) return (await this.vault.provePassphrase(phrase(message.passphrase))).identity;
     return this.provePasskey(root, message, caller);
   }
 
@@ -353,7 +359,7 @@ export class VaultOwner {
         !(await wallet.approvals()).some(item => item.id === cmd.id && item.mcp)) return reply('denied');
     if (cmd.action === 'approve' && !cmd.passphrase && cmd.choice !== 'no') {
       const root = await this.root();
-      if (!root.wrappers.passphrase) {
+      if (!root.wrappers.passphrase || this.passkeyProof(root, message)) {
         const value = await wallet.approve(cmd.id, cmd.choice, false, undefined, async () => {
           await this.provePasskey(root, message, caller);
           return this.vault.activeNow();

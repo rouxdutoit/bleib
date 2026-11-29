@@ -190,8 +190,9 @@ export async function approvalWindow(view: OwnerView, root: HTMLElement, id: str
   }
   const controller = new AbortController();
   addEventListener('pagehide', () => controller.abort(), { once: true });
-  const passkey = Boolean(vault?.passkey && item.sensitiveKinds.length);
-  const proof = item.sensitiveKinds.length ? ownerVerification(view, vault, passkey ? 'passkey' : undefined, controller.signal) : undefined;
+  // The passkey first and, on a vault that also has a passphrase, Use a Passphrase as the fallback; either one is
+  // accepted (loop 5 security P1-3).
+  const proof = item.sensitiveKinds.length ? ownerVerification(view, vault, vault?.passkey && !vault.passphrase ? 'passkey' : undefined, controller.signal) : undefined;
   const output = alert();
   const heading = element('h1', approvalTitle(view, item));
   heading.id = `approve-${item.id}`;
@@ -215,9 +216,20 @@ export async function approvalWindow(view: OwnerView, root: HTMLElement, id: str
   footer.classList.add('setup-actions');
   panel.append(head, heading, task, quote, ...(proof?.controls ?? []), output, footer);
   document.title = approvalTitle(view, item);
-  // The passkey starts with the window; cancelling it leaves Allow Once to try again.
-  if (passkey) void run('once').then(reply => { if (reply.state !== 'cancelled' && view.report(reply, output)) complete(allow); });
-  else panel.querySelector<HTMLInputElement>('input[type="password"]')?.focus();
+  // The passkey starts with the window; cancelling it leaves Allow Once to try again. The passphrase field takes focus
+  // once it is on screen and the window has focus, so typing goes straight in (loop 5 journey P2-4).
+  if (proof?.usesPasskey()) void run('once').then(reply => { if (reply.state !== 'cancelled' && view.report(reply, output)) complete(allow); });
+  else focusWhenShown(() => proof?.passphraseField(), controller.signal);
+}
+
+// A new window gets keyboard focus a moment after its first paint, so focusing at once can land nowhere.
+function focusWhenShown(target: () => HTMLElement | undefined, signal: AbortSignal) {
+  const place = () => {
+    const field = target();
+    if (field && document.activeElement !== field && (document.activeElement === document.body || !document.activeElement)) field.focus();
+  };
+  requestAnimationFrame(place);
+  addEventListener('focus', place, { once: true, signal });
 }
 
 function AI(view: OwnerView, ai: Agent, paused: boolean): HTMLElement {

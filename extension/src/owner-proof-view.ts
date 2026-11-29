@@ -37,12 +37,15 @@ export function ownerVerification(view: OwnerView, vault?: VaultStatus, method?:
   }, { once: true });
   const phraseField = passphrase && field(view.copy.passphrase, passphrase);
   const slot = element('div', '', 'proof-method');
+  // Choosing the passphrase withdraws a passkey request still waiting for the device, so it never reports over the field.
+  let attempt = new AbortController();
   if (kit) slot.append(kit.root);
   else if (!passkey) slot.append(phraseField!);
   else {
     slot.append(element('p', copy.confirmPasskey, 'secondary'));
     if (passphrase && method !== 'passkey') slot.append(quietButton(copy.usePassphrase, () => {
       passkey = undefined;
+      attempt.abort();
       slot.replaceChildren(phraseField!);
       passphrase.focus();
     }));
@@ -69,14 +72,20 @@ export function ownerVerification(view: OwnerView, vault?: VaultStatus, method?:
       if (signal?.aborted) return { state: 'cancelled' };
       return text ? ownerMessage({ ...message, kit: text }) : { state: 'recovery_proof_failed' };
     }
-    if (passkey) return passkeyAction(passkey, message, signal);
+    if (passkey) {
+      attempt = new AbortController();
+      return passkeyAction(passkey, message, signal ? AbortSignal.any([signal, attempt.signal]) : attempt.signal);
+    }
     if (!passphrase) return { state: 'cancelled' };
     const value = passphrase.value;
     passphrase.value = '';
     if (message.action === 'owner') return ownerMessage({ ...message, command: { ...message.command as object, passphrase: value } });
     return ownerMessage({ ...message, passphrase: value });
   }
-  return { controls, run, valid, ready };
+  // Which way this proof asks now: the device's passkey, or a field (passphrase or recovery kit) to fill in.
+  const usesPasskey = () => Boolean(passkey);
+  const passphraseField = () => passphrase?.isConnected ? passphrase : undefined;
+  return { controls, run, valid, ready, usesPasskey, passphraseField };
 }
 
 export function dialogSignal(dialog: HTMLDialogElement) {
