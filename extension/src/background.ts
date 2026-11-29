@@ -1,3 +1,4 @@
+import { secretLine } from '../../wallet/src/draft-secrets';
 import { vaultWriter } from './vault-store';
 import { installationReply } from './site-installation';
 import { ComposerReleases } from './composer-release';
@@ -610,6 +611,8 @@ async function popupMemory(message: Record<string, unknown>): Promise<Reply> {
   }
   // Telling bleib from the popup's search is Tell bleib's own save, with its classification (journey loop 4 P1-6).
   if (message.action === 'popup-tell' && typeof message.note === 'string' && message.note.length <= 240) {
+    // The same check as the import's (loop 5 security P2-3): a likely password or key waits for Save Anyway.
+    if (message.anyway !== true && secretLine(message.note)) return { state: 'owner_ok', value: { state: 'secret' } };
     const told = await wallet.captureOwner(message.note, undefined, allowed);
     if (told.state === 'saved' && 'rule' in told) {
       popupToldRules.add(told.id);

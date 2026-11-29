@@ -146,28 +146,43 @@ function memorySearch(output: HTMLElement) {
     control.setAttribute('aria-label', de ? `„${text}“ in bleib speichern` : `Save “${text}” to bleib`);
     return control;
   };
-  // Saved at once, in place: the field clears for the next thing, and the card's pills undo, as in Tell bleib.
-  async function tell(notes: string[]) {
+  // Saved at once, in place: the field clears for the next thing, and the card's pills undo, as in Tell bleib. A line
+  // that looks like a password or key is not saved: a calm line says why, with Save Anyway (loop 5 security P2-3).
+  async function tell(notes: string[], anyway = false) {
     const version = ++revision;
     clearTimeout(timer);
     clearTimeout(loading);
     const saved: { told: Told; note: string }[] = [];
+    const held: string[] = [];
     let duplicate = false;
     for (const note of notes) {
-      const result = await send({ action: 'popup-tell', note });
+      const result = await send({ action: 'popup-tell', note, ...(anyway && { anyway: true }) });
       if (result.state !== 'owner_ok') { report(output, result.state === 'locked' ? 'locked' : 'request_failed'); return; }
       const outcome = result.value as TellOutcome;
       if (outcome.state === 'saved') saved.push({ told: outcome, note });
+      else if (outcome.state === 'secret') held.push(note);
       else duplicate = true;
     }
     if (version !== revision || !root.isConnected) return;
-    search.setValue('');
+    if (!held.length) search.setValue('');
     matches = [];
-    results.replaceChildren(...(saved.length ? [toldCard(saved)] : []),
+    const warning = held.length ? secretWarning(held) : undefined;
+    results.replaceChildren(...(saved.length ? [toldCard(saved)] : []), ...(warning ? [warning.node] : []),
       ...(duplicate ? [element('p', de ? 'Schon in deinem bleib.' : 'Already in your bleib.', 'status')] : []));
-    live.say(saved.length ? toldTitle(cardGroup(saved), language) : de ? 'Schon in deinem bleib.' : 'Already in your bleib.');
+    live.say([saved.length ? toldTitle(cardGroup(saved), language) : '', warning?.text ?? '',
+      duplicate ? de ? 'Schon in deinem bleib.' : 'Already in your bleib.' : ''].filter(Boolean).join(' '));
     search.control.focus();
   }
+  const secretWarning = (held: string[]) => {
+    const text = de ? 'Sieht aus wie ein Passwort oder Schlüssel, darum hat bleib es nicht gespeichert.'
+      : 'Looks like a password or key, so bleib didn’t save it.';
+    const anyway = button(de ? 'Trotzdem speichern' : 'Save Anyway', () => tell(held, true));
+    anyway.classList.add('plain');
+    // The popup's status row with its one trailing button, as the tab status draws it.
+    const node = element('p', '', 'popup-status popup-secret');
+    node.append(element('span', text), anyway);
+    return { node, text };
+  };
   const cardGroup = (saved: { told: Told }[]) => {
     const groups = new Set(saved.map(item => toldGroup(item.told)));
     return groups.size === 1 ? [...groups][0]! : 'everyday';

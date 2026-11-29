@@ -9,6 +9,7 @@
 //   Paste Answer.
 // - P1-3: a vault with both a passkey and a passphrase approves a Private detail with either one: the window offers the
 //   passkey first with Use a Passphrase Instead (focused once chosen), and Review accepts the passkey.
+// - P2-3: Tell bleib in the popup doesn't save a likely password or key by itself: a calm line says why, with Save Anyway.
 // node test/chrome-loop5.mjs [unpacked-dir | release.zip] (chrome.mjs runs it in the gate on dist/chrome).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -156,6 +157,35 @@ export async function checkImportRead(build) {
   } finally { await s.close(); }
 }
 
+export async function checkPopupTell(build) {
+  const s = await session(build);
+  try {
+    const popup = await s.context.newPage();
+    await popup.setViewportSize({ width: 380, height: 600 });
+    await popup.goto(`${s.base}/popup.html`);
+    await popup.locator('main#app > *').first().waitFor();
+    const field = popup.getByRole('searchbox').first();
+    const secrets = ['My GitHub token is ghp_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8.',
+      'AGE-SECRET-KEY-1QYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSZQGPQYQSHEJW0S', 'My password is Hunter2Hunter2!'];
+    for (const text of secrets) {
+      await field.fill(text);
+      await popup.locator('.popup-tell').waitFor();
+      await field.press('Enter');
+      await popup.locator('.popup-secret').getByText('Looks like a password or key, so bleib didn’t save it.', { exact: true }).waitFor();
+      assert.equal(await field.inputValue(), text, 'the text stays in the field to fix');
+      assert.deepEqual(await s.titles(), [], `P2-3: "${text.slice(0, 24)}…" was saved without a word`);
+    }
+    // Save Anyway is the person's choice; an everyday sentence still saves with Return.
+    await popup.locator('.popup-secret').getByRole('button', { name: 'Save Anyway', exact: true }).click();
+    await popup.locator('.popup-told').waitFor();
+    assert.equal((await s.titles()).length, 1);
+    await field.fill('I live in Porto.');
+    await popup.locator('.popup-tell').waitFor();
+    await field.press('Enter');
+    await waitFor(async () => (await s.titles()).includes('I live in Porto.'), 'an everyday sentence was not saved');
+  } finally { await s.close(); }
+}
+
 // A chat page whose bleib controls (in a closed shadow root) are found in the accessibility tree and clicked for real.
 async function chatPage(context, url = 'https://chatgpt.com/') {
   const page = await context.newPage();
@@ -246,5 +276,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const build = resolve(process.argv[2] ?? resolve(dir, 'dist/chrome'));
   const only = process.argv[3];
   if (!only || only === 'import') console.log('loop 5 P1-1/P1-2: the import reads only the AI’s new reply and saves on the person’s choice', await checkImportRead(build));
+  if (!only || only === 'tell') { await checkPopupTell(build); console.log('loop 5 P2-3: Tell bleib in the popup holds a likely secret for Save Anyway'); }
   if (!only || only === 'dual') { await checkDualApproval(build); console.log('loop 5 P1-3: a passkey-and-passphrase vault approves with either one'); }
 }
