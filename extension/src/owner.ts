@@ -320,7 +320,7 @@ async function render() {
     : lockedTitle(view.language, unlocked || vault?.phase === 'new' || vault?.phase === 'storage_lost');
   app.classList.toggle('owner-unlocked', unlocked);
   app.classList.remove('owner-window', 'lock-screen');
-  app.classList.toggle('unlock-window', Boolean(unlockFor() || approveFor()));
+  app.classList.toggle('unlock-window', Boolean(unlockFor() || approveFor() || reconnectFor()));
   flash = element('div', '', 'status-banner');
   info = alert();
   if (!unlocked) {

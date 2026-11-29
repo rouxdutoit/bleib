@@ -1323,13 +1323,15 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   display: grid; grid-template-columns: minmax(0, var(--proof-width)); justify-content: center; align-content: safe center;
   block-size: 100dvh; inline-size: 100%; padding: var(--panel-inset) var(--space-4); gap: var(--space-2);
 }
-.owner .lock-card { padding: var(--panel-inset); gap: var(--space-3); border: var(--rule) solid var(--line); border-radius: var(--radius-panel); }
+/* The lock panel is drawn as the setup panel is, one centred panel style (loop 5 journey P2-13): the cell fill, the
+   window corner and its soft shadow, no edge. */
+.owner .lock-card { padding: var(--panel-inset); gap: var(--space-3); border-radius: var(--radius-window); background: var(--cell); box-shadow: var(--chat-window-shadow); }
 .lock-screen > .status-banner:empty { display: none; }
 /* Opened from a chat's Unlock, the window is the lock panel alone, edge to edge, as a small Mac window (loop-1 P1-6),
    its card centred top to bottom (loop 2 P2-4) and titled at Title 2, as a small window's title. */
 .owner #app.lock-screen.unlock-window { grid-template-columns: minmax(0, 1fr); align-content: start; padding: 0; gap: 0; }
 .owner .unlock-window > .lock-card {
-  min-block-size: 100dvh; align-content: center; padding-block: var(--space-4); border: 0; border-radius: 0;
+  min-block-size: 100dvh; align-content: center; padding-block: var(--space-4); border: 0; border-radius: 0; box-shadow: none;
 }
 .owner .unlock-window > .lock-card > h1 { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
 .lock-card :is(.unlock-methods, .unlock-form) { display: grid; gap: var(--space-2); margin: 0; }
