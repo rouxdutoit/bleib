@@ -675,7 +675,7 @@ async function relevance(locale, { context, owner }) {
   await partner.locator('#provider-send').click();
   const offer = partner.locator('aside .save-offer');
   await offer.waitFor({ timeout: 5000 }).catch(() => { throw new Error('P1-3: no save offer for the partner’s name'); });
-  assert.deepEqual(await pillTexts(offer), [de ? 'Sam · Menschen' : 'Sam · People'], 'P2-4: the private save names what it saves');
+  assert.deepEqual(await pillTexts(offer), ['Sam · Partner'], 'P2-4: the private save names what it saves');
   assert.equal(await offer.locator('.pill [data-symbol=lock]').count(), 1, 'P2-4: the private save shows the lock');
   await shot(partner, `relevance-${locale}-private-save`);
   await partner.close();

@@ -186,8 +186,11 @@ test('one short label per memory, in English and German', () => {
     ['Antworte immer auf Deutsch.', 'preferences', 'German replies', 'Antworten auf Deutsch', 'tune'],
     ['I am vegetarian.', 'preferences', 'Vegetarian', 'Vegetarisch', 'eco'],
     ['I have asthma.', 'health', 'Asthma', 'Asthma', 'favorite'],
-    ['My partner is called Sam.', 'relationships', 'Sam · People', 'Sam · Menschen', 'person'],
-    ['Mein Partner heißt Sam.', 'relationships', 'Sam · People', 'Sam · Menschen', 'person'],
+    ['My partner is called Sam.', 'relationships', 'Sam · Partner', 'Sam · Partner', 'person'],
+    ['Mein Partner heißt Sam.', 'relationships', 'Sam · Partner', 'Sam · Partner', 'person'],
+    ['My sister is called Mia.', 'relationships', 'Mia · Sister', 'Mia · Schwester', 'person'],
+    ['Meine Schwester heißt Mia.', 'relationships', 'Mia · Sister', 'Mia · Schwester', 'person'],
+    ['My mum is called Ana.', 'relationships', 'Ana · Mum', 'Ana · Mama', 'person'],
   ]) {
     assert.deepEqual(shortLabel(memory, kind, 'en'), { text: en, symbol }, memory);
     assert.deepEqual(shortLabel(memory, kind, 'de'), { text: de, symbol }, memory);
@@ -328,8 +331,8 @@ const goldenDrafts = [
     'Such ein Restaurant in meiner Nähe', ['Vegetarisch', 'Berlin']],
   ['Find a café for brunch on Sunday', ['Vegetarian', 'Green tea'],
     'Such ein Café zum Brunch am Sonntag', ['Vegetarisch', 'Grüner Tee']],
-  ['Suggest a gift for my partner', ['🔒 Sam · People'],
-    'Such ein Geschenk für meinen Partner', ['🔒 Sam · Menschen']],
+  ['Suggest a gift for my partner', ['🔒 Sam · Partner'],
+    'Such ein Geschenk für meinen Partner', ['🔒 Sam · Partner']],
   ['Build a workout plan for home', ['🔒 Asthma'],
     'Erstell einen Trainingsplan für zu Hause', ['🔒 Asthma']],
   ['Can I take ibuprofen with my asthma?', ['🔒 Asthma'],
@@ -388,7 +391,8 @@ test('the golden set: everyday statements save quietly and private ones offer a 
     ['I prefer travelling by train.', 'en', 'quiet'], ['Ich reise am liebsten mit dem Zug.', 'de', 'quiet'],
     ['I cook with a cast-iron pan.', 'en', 'quiet'], ['Ich koche mit einer gusseisernen Pfanne.', 'de', 'quiet'],
     ['I prefer short answers.', 'en', 'quiet'], ['Ich mag kurze Antworten.', 'de', 'quiet'],
-    ['My partner is called Sam.', 'en', '🔒 Sam · People'], ['Mein Partner heißt Sam.', 'de', '🔒 Sam · Menschen'],
+    ['My partner is called Sam.', 'en', '🔒 Sam · Partner'], ['Mein Partner heißt Sam.', 'de', '🔒 Sam · Partner'],
+    ['My sister is called Mia.', 'en', '🔒 Mia · Sister'], ['Meine Schwester heißt Mia.', 'de', '🔒 Mia · Schwester'],
     ['I have asthma.', 'en', '🔒 Asthma'], ['Ich habe Asthma.', 'de', '🔒 Asthma'],
     ['I live in Berlin.', 'en', '🔒 Berlin'], ['Ich wohne in Berlin.', 'de', '🔒 Berlin'],
     ['Book a flight to Rome', 'en', undefined], ['Ich fahre morgen mit dem Zug nach Hamburg und brauche Tipps', 'de', undefined],
@@ -1357,8 +1361,9 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // shape the AIs reply in, EN and DE, and the review’s unread lines and paste step add about 25 KB (loop 2 P0-1, P1-1).
     // The lock card's mark and recovery view, Activity's receipt rows and the switches add about 3 KB (loop 2 P1-3, P1-6, P2-8).
     // The reveal's already-in-your-bleib and unread rows, everyday devices and routines, and the parser's prose and dated
-    // lines add about 7 KB (loop 3 P1-2, P2-1, P2-3, promise audit 3 N21).
-    for (const [file, maximum] of [['owner.js', 512 * 1024], ['background.js', 900 * 1024]]) {
+    // lines add about 7 KB (loop 3 P1-2, P2-1, P2-3, promise audit 3 N21). Fitness, pet, routine and residence forms, the
+    // slot guard and relation labels add about 3 KB (journey loop 4 P1-3, P2-18).
+    for (const [file, maximum] of [['owner.js', 516 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }

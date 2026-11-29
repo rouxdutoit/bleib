@@ -645,7 +645,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const footer = actions(skip, save);
     footer.classList.add('save-footer');
     const error = status('');
-    // A save from a chat is private, so the pill says what is saved with the lock: "🔒 Green tea", "🔒 Sam · People" (P2-4).
+    // A save from a chat is private, so the pill says what is saved with the lock: "🔒 Green tea", "🔒 Sam · Partner" (P2-4).
     const offer = card(copy.saveTitle, cardPills(exactPill(pill(note, kind, { ...shortLabel(note, kind, language), symbol: 'lock' }), note)), footer, error);
     offer.classList.add('save-offer');
     awaitingDraft = true;

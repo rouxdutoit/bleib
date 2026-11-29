@@ -247,11 +247,12 @@ const deviceUse = new RegExp(`^(?:i ${often}(?:use|have|own|work on|work with|ty
   `|ich (?:nutze|benutze|verwende|habe|arbeite (?:mit|an|auf)) ${oft}(?:ein(?:en|em)? |mein(?:en|em)? )?${deviceName}(?: (?:bei der arbeit|zu hause|jeden tag|täglich))?` +
   `|mein (?:laptop|handy|computer|tablet|rechner) ist (?:ein )?${deviceName})$`, 'u');
 const routineWhen = '(?: (?:before bed|before (?:going to )?sleep|in the (?:morning|evening)s?|every (?:morning|evening|day|night|weekend)|at night|on weekends|after work|before work|daily|most days))';
-const routineAct = '(?:read|meditate|journal|stretch|go for (?:a )?(?:walk|run|swim)s?|take (?:a )?walks?|walk|run|jog|swim|do yoga|go to the gym|work out|cook|listen to (?:podcasts|music|audiobooks)|play (?:the )?(?:piano|guitar))';
+const routineAct = '(?:read(?: the news| the paper| a newspaper| the newspaper)?|meditate|journal|stretch|go for (?:a )?(?:walk|run|swim)s?|take (?:a )?walks?|walk|run|jog|swim|do yoga|go to the gym|work out|cook|listen to (?:podcasts|music|audiobooks)|play (?:the )?(?:piano|guitar))';
 const zeit = '(?: (?:vor dem schlafen(?:gehen)?|morgens|abends|jeden (?:morgen|abend|tag)|am wochenende|nach der arbeit|vor der arbeit|täglich))';
 const routine = new RegExp(`^(?:i ${often}${routineAct}${routineWhen}+` +
-  `|ich ${oft}(?:lese|meditiere|gehe (?:spazieren|joggen|schwimmen|laufen|ins fitnessstudio)|jogge|laufe|schwimme|mache yoga|dehne mich|koche|höre (?:podcasts|musik|hörbücher)|spiele (?:klavier|gitarre))${zeit}+` +
-  `|(?:morgens|abends|vor dem schlafen(?:gehen)?|jeden (?:morgen|abend|tag)) (?:lese|meditiere|jogge|laufe|schwimme|koche) ich)$`, 'u');
+  `|ich ${oft}(?:lese(?: (?:die )?(?:nachrichten|zeitung))?|meditiere|gehe (?:spazieren|joggen|schwimmen|laufen|ins fitnessstudio)|jogge|laufe|schwimme|mache yoga|dehne mich|koche|höre (?:podcasts|musik|hörbücher)|spiele (?:klavier|gitarre))${zeit}+` +
+  `|ich ${oft}lese${zeit}+ (?:die )?(?:nachrichten|zeitung)` +
+  `|(?:morgens|abends|vor dem schlafen(?:gehen)?|jeden (?:morgen|abend|tag)) (?:lese|meditiere|jogge|laufe|schwimme|koche) ich(?: (?:die )?(?:nachrichten|zeitung))?)$`, 'u');
 export const everydayDevice = (text: string) => deviceUse.test(statement(text));
 export const everydayRoutine = (text: string) => routine.test(statement(text));
 

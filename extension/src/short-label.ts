@@ -8,7 +8,7 @@ import type { SymbolName } from './ui/icons';
 export type ShortLabel = { text: string; symbol: SymbolName };
 type Language = 'en' | 'de';
 
-// The pill for one memory, derived on this device: "Berlin", "Product designer", "Gangplatz", "Zug", "Sam · People"
+// The pill for one memory, derived on this device: "Berlin", "Product designer", "Gangplatz", "Zug", "Sam · Partner"
 // (review P2-3). The ask, Save to bleib?, the Saved tell, Use from bleib and receipts all name a memory with this
 // one function, so a row of pills never mixes labels and sentences. A memory it can't shorten keeps its sentence.
 
@@ -17,7 +17,17 @@ type Language = 'en' | 'de';
 const openings = ['', 'i prefer ', 'i like ', 'ich bevorzuge ', 'ich mag '];
 const residence = /^(?:i (?:live in|moved to|am based in|['’]m based in)|ich (?:wohne|lebe) (?:jetzt )?in|ich bin nach) (\p{L}[\p{L}'’ -]{1,40}?)(?: gezogen)?$/iu;
 const role = /^(?:i (?:work as|am|['’]m) an? |i work as |ich (?:arbeite als|bin) )(\p{L}[\p{L}-]*(?: \p{L}[\p{L}-]*){0,2})$/iu;
-const relation = '(?:partner(?:in)?|wife|husband|girlfriend|boyfriend|daughter|son|mother|father|mum|mom|dad|sister|brother|frau|mann|freundin|freund|tochter|sohn|mutter|vater|schwester|bruder)';
+// Who the person is to them stays in the pill, in the reader's language: "Mia · Sister" / "Mia · Schwester" (journey loop 4 P2-18).
+const relations: Readonly<Record<string, readonly [string, string]>> = {
+  partner: ['Partner', 'Partner'], partnerin: ['Partner', 'Partnerin'], wife: ['Wife', 'Frau'], frau: ['Wife', 'Frau'],
+  husband: ['Husband', 'Mann'], mann: ['Husband', 'Mann'], girlfriend: ['Girlfriend', 'Freundin'], freundin: ['Girlfriend', 'Freundin'],
+  boyfriend: ['Boyfriend', 'Freund'], freund: ['Boyfriend', 'Freund'], daughter: ['Daughter', 'Tochter'], tochter: ['Daughter', 'Tochter'],
+  son: ['Son', 'Sohn'], sohn: ['Son', 'Sohn'], mother: ['Mother', 'Mutter'], mutter: ['Mother', 'Mutter'], mum: ['Mum', 'Mama'],
+  mom: ['Mom', 'Mama'], mama: ['Mum', 'Mama'], father: ['Father', 'Vater'], vater: ['Father', 'Vater'], dad: ['Dad', 'Papa'],
+  papa: ['Dad', 'Papa'], sister: ['Sister', 'Schwester'], schwester: ['Sister', 'Schwester'], brother: ['Brother', 'Bruder'],
+  bruder: ['Brother', 'Bruder'],
+};
+const relation = `(${Object.keys(relations).sort((a, b) => b.length - a.length).join('|')})`;
 const person = new RegExp(`^(?:my|mein(?:e|er)?) ${relation}(?:['’]s name)? (?:is called|is named|is|heißt|ist) (\\p{Lu}\\p{Ll}{1,19})$`, 'iu');
 const condition = /^(?:i have|ich habe) (\p{L}[\p{L}-]*(?: \p{L}[\p{L}-]*)?)$/iu;
 // A like reads as its object, as the site shows "Aisle seat": "I love anchovies" becomes "Anchovies". A dislike
@@ -39,8 +49,8 @@ function everydayLabel(statement: string, language: Language): ShortLabel | unde
 function sentenceLabel(statement: string, kind: string | undefined, language: Language): ShortLabel | undefined {
   const place = residence.exec(statement)?.[1];
   if (place) return { text: capitalized(place, language), symbol: 'location_on' };
-  const name = person.exec(statement)?.[1];
-  if (name) return { text: `${name} · ${kindDetailLabel('relationships', language).text}`, symbol: 'person' };
+  const [, who, name] = person.exec(statement) ?? [];
+  if (who && name) return { text: `${name} · ${relations[who.toLowerCase()]![language === 'de' ? 1 : 0]}`, symbol: 'person' };
   const job = kind === 'work' && role.exec(statement)?.[1];
   if (job) return { text: capitalized(job, language), symbol: 'work' };
   const health = kind === 'health' && condition.exec(statement)?.[1];

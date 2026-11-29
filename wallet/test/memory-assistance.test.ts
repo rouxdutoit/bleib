@@ -108,7 +108,7 @@ it('learns after three distinct choices for the same direction and resets on cha
 
 it('files everyday memories under a real category and keeps only sensitive kinds Private (journey B P0-4, C P1-1)', () => {
   const expected: [string, string, boolean][] = [
-    ['I like hiking in the Alps.', 'activities', false], ['I have a dog named Max.', 'activities', false],
+    ['I like hiking in the Alps.', 'activities', false], ['I have a dog named Max.', 'preferences', false],
     ['8 years in UX.', 'work', false], ['I work as a product designer.', 'work', false], ['I live in Berlin.', 'location', false],
     ['I prefer rail travel.', 'preferences', false], ['I like a calm, direct tone.', 'preferences', false],
     ['Ich arbeite als Produktdesigner.', 'work', false], ['My name is Sam.', 'identity', true], ['I have asthma.', 'health', true], ['My partner is called Alex.', 'relationships', true],
@@ -135,4 +135,20 @@ it('keeps the store answer lines everyday in English and German (classifier gaps
   expect(assessBrowserCapture('I drink oat flat whites.')).toMatchObject({ kind: 'preferences', automatic: true });
   // Who someone lives with on its own still asks first.
   expect(memoryDefaults('I live with my partner.').sensitive).toBe(true);
+});
+
+it('files hay fever under Health, a sister under People, the news under Activities and a dog under Preferences (journey loop 4 P2-18)', () => {
+  for (const [note, kind, sensitive] of [
+    ['I have hay fever.', 'health', true], ['Ich habe Heuschnupfen.', 'health', true],
+    ['My sister is called Mia.', 'relationships', true], ['Meine Schwester heißt Mia.', 'relationships', true],
+    ['I read the news every morning.', 'activities', false], ['Ich lese jeden Morgen die Nachrichten.', 'activities', false],
+    ['I have a dog called Juno.', 'preferences', false], ['Ich habe einen Hund namens Miso.', 'preferences', false],
+    ['I have a dog allergy.', 'health', true],
+  ] as const) {
+    expect(memoryDefaults(note), note).toEqual({ kind, sensitive });
+    expect(memoryCategory({ kind, title: note }), note).toBe(kind);
+  }
+  // A memory saved Private before keeps its real category.
+  expect(memoryCategory({ kind: 'private', title: 'I have hay fever.' })).toBe('health');
+  expect(memoryCategory({ kind: 'private', title: 'My sister is called Mia.' })).toBe('relationships');
 });
