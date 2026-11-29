@@ -155,7 +155,7 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
       else if (!rows.isConnected) chrome.storage.onChanged.removeListener(watchAccounts);
     };
     if (!existing) chrome.storage.onChanged.addListener(watchAccounts);
-    // Founder: they can switch Memory off in each AI they brought in, and flip the switch there themselves.
+    // Each AI brought in can still have its Memory switched off from here; bleib does it after the tap (founder, loop 5).
     if (offers.size) void tourMessage('memory-choices').then(result => {
       const choices = (result.state === 'owner_ok' ? result.value : {}) as MemoryChoices;
       for (const site of memoryOffers(checklist, choices, sites)) {
