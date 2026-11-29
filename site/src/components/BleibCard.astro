@@ -8,23 +8,24 @@
  * With `ask` (the hero) it first appears as bleib's ask above the message box, the question and an Add button, as the
  * extension shows it; one step later Add dips as if tapped and turns into a drawn tick, and the title becomes what bleib
  * did. The button keeps the width of “Add”, so nothing moves.
- * Every notice has the same two parts (AGENTS.md): on top, the action in one short line beside bleib's 22px tile,
- * centred on it; below, the details as pills. Each pill's × shows only once it's added.
+ * Every notice reads like an iPhone notification (AGENTS.md): line one says what is happening, line two why or where
+ * (`sub`), and bleib's tile is as tall as both; neither line wraps, so the tile always matches them. The details
+ * follow as pills, and each pill's × shows only once it's added.
  * At step `at` it drops in from above and fades in, like an iPhone banner, into space it already holds, so nothing
  * around it moves. Spacing around it comes from --bleib-card-margin on the parent.
  */
 import Mark from './Mark.astro';
 import DrawTick from './DrawTick.astro';
 import { icon, type IconName } from './icons';
-interface Props { title: string; facts: { t: string; icon: string }[]; removable?: boolean; controls?: string; at?: 2 | 3; ask?: { q: string; add: string } }
-const { title, facts, removable = false, controls, at = 2, ask } = Astro.props;
+interface Props { title: string; sub: string; facts: { t: string; icon: string }[]; removable?: boolean; controls?: string; at?: 2 | 3; ask?: { q: string; add: string } }
+const { title, sub, facts, removable = false, controls, at = 2, ask } = Astro.props;
 const x = removable || Boolean(controls);
 /* A geometric ×: two strokes crossing at the exact centre of a 12px box, so it sits dead centre in its 18px circle. */
 const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 3l6 6M9 3l-6 6"/></svg>';
 ---
 <div class:list={['drop', `at-${at}`, { 'has-controls': controls, 'has-ask': ask }]}>
   <div class="fill">
-    <p class="fill-head" aria-hidden={controls ? 'true' : undefined}><span class="tile"><Mark size={12} /></span><span class="t-foot fill-title">{ask ? <span class="swap"><span class="q">{ask.q}</span><span class="a">{title}</span></span> : title}</span>{ask && <span class="add t-foot crossfade press at-3"><span>{ask.add}</span><span class="added" aria-hidden="true"><DrawTick /></span></span>}</p>
+    <p class="fill-head" aria-hidden={controls ? 'true' : undefined}><span class="tile"><Mark size={12} /></span><span class="t-foot fill-title">{ask ? <span class="swap"><span class="q">{ask.q}</span><span class="a">{title}</span></span> : title}</span>{ask && <span class="add t-foot crossfade press at-3"><span>{ask.add}</span><span class="added" aria-hidden="true"><DrawTick /></span></span>}<span class="t-foot sub">{sub}</span></p>
     <ul class="facts">{facts.map((f) => (
       <li class="t-foot" data-detail={f.t}>
         <span class="sym" set:html={icon(f.icon as IconName)} />
@@ -46,10 +47,14 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
   /* Two rows on every screen: the title, then each detail as a pill with its own symbol. */
   /* bleib's own notifications are always bleib yellow with black ink, in light and dark mode alike. */
   .fill { margin: var(--bleib-card-margin, 0); padding: 10px 10px 10px 12px; border-radius: 14px; background: #f6e79a; color: #0a0a0a; display: grid; gap: 8px; }
-  .fill-head { margin: 0; min-width: 0; display: flex; align-items: center; gap: 8px; }
+  /* Tile on the left, as tall as both lines; line one and the button on top, line two below across the full width. */
+  .fill-head { margin: 0; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 10px; }
   /* The app icon: bleib's black tile with the yellow mark, as on an iPhone notification. */
-  .tile { flex: none; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: #0a0a0a; color: #f6e79a; }
-  .fill-title { min-width: 0; color: rgba(10, 10, 10, .72); text-wrap: balance; }
+  .tile { grid-row: 1 / 3; width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; background: #0a0a0a; color: #f6e79a; }
+  .tile :global(svg) { width: 18px; height: auto; }
+  .fill-title { grid-column: 2; grid-row: 1; min-width: 0; color: #0a0a0a; font-weight: 600; }
+  .sub { grid-column: 2 / 4; grid-row: 2; min-width: 0; color: rgba(10, 10, 10, .72); }
+  .fill-title, .fill-title span, .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* The ask: question first, then what bleib did, in the same place; the Add button keeps its space so nothing moves. */
   .swap { display: grid; }
   .swap > span { grid-area: 1 / 1; align-self: center; transition: opacity var(--t-fade) var(--ease); }
@@ -57,7 +62,7 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
   :global(.s3) .has-ask .swap .q { opacity: 0; }
   :global(.s3) .has-ask .swap .a { opacity: 1; }
   /* Add dips when tapped (Press), then gives way to a drawn tick (Crossfade) as its fill settles to a pill's. */
-  .add { --delay: 0.18s; flex: none; margin-left: auto; padding: 3px 12px; border-radius: 999px; background: #0a0a0a; color: #f6e79a; font-weight: 600; white-space: nowrap; transition: background-color var(--t-fade) var(--ease) var(--delay), color var(--t-fade) var(--ease) var(--delay); }
+  .add { --delay: 0.18s; grid-column: 3; grid-row: 1; justify-self: end; padding: 3px 12px; border-radius: 999px; background: #0a0a0a; color: #f6e79a; font-weight: 600; white-space: nowrap; transition: background-color var(--t-fade) var(--ease) var(--delay), color var(--t-fade) var(--ease) var(--delay); }
   .add > * { justify-self: center; }
   .added { display: grid; place-items: center; }
   :global(.s3) .has-ask .add { background: rgba(255, 255, 255, .85); color: #0a0a0a; }

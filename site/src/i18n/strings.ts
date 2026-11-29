@@ -79,6 +79,7 @@ const en = {
     ask: 'Add to your message?',
     add: 'Add',
     title: 'Added for {ai}',
+    sub: 'Just what {ai} needs',
     attachment: 'About me',
     tabs: [
       {
@@ -146,8 +147,9 @@ const en = {
     },
     ask: {
       title: 'Share with Claude?',
-      action: 'Allow',
+      action: 'Share',
       done: 'Added',
+      sub: 'For your running plan',
       fact: 'Health notes',
       draft: 'Plan my running week.',
     },
@@ -181,6 +183,7 @@ const en = {
       app: 'Claude',
       said: 'I prefer short answers.',
       title: 'Saved to bleib',
+      sub: 'Encrypted on this device',
       fact: 'Short answers',
       icon: 'short_text',
     },
@@ -268,6 +271,7 @@ const de: Strings = {
     ask: 'Mitsenden?',
     add: 'Hinzufügen',
     title: 'Hinzugefügt',
+    sub: 'Nur das Nötige für {ai}',
     attachment: 'Über mich',
     tabs: [
       {
@@ -334,8 +338,9 @@ const de: Strings = {
     },
     ask: {
       title: 'Mit Claude teilen?',
-      action: 'Erlauben',
+      action: 'Teilen',
       done: 'Hinzugefügt',
+      sub: 'Für deinen Laufplan',
       fact: 'Gesundheitsnotizen',
       draft: 'Plane meine Laufwoche.',
     },
@@ -367,6 +372,7 @@ const de: Strings = {
       app: 'Claude',
       said: 'Ich mag kurze Antworten.',
       title: 'In bleib gespeichert',
+      sub: 'Verschlüsselt auf dem Gerät',
       fact: 'Kurze Antworten',
       icon: 'short_text',
     },
