@@ -115,7 +115,7 @@ DESKTOP_ONLY = re.compile(rb'desktop[ -]app|Touch ID|bleib-App', re.I)
 
 def check_promises(browser, archive, manifest):
     chrome = browser == 'chrome'
-    assert manifest['permissions'] == ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus'] + (['alarms'] if chrome else [])
+    assert manifest['permissions'] == ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', 'alarms']
     assert manifest['optional_permissions'] == ['nativeMessaging'] + (['clipboardRead'] if chrome else [])
     assert manifest['incognito'] == 'not_allowed'
     assert manifest['commands']['add-details']['suggested_key'] == {'default': 'Alt+Shift+U'}

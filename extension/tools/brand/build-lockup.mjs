@@ -20,7 +20,7 @@ const round = n => Number(n.toFixed(4));
 const path = data => `<path d="${data}"/>`;
 const svg = (width, height, content, ink) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" fill="${ink}">${content}</svg>\n`;
 
-const fontBytes = await readFile(join(source, 'public/fonts/inter-latin-variable.woff2'));
+const fontBytes = await readFile(join(source, 'src/assets/fonts/inter-latin-variable.woff2'));
 const font = create(await woff2.decompress(fontBytes)).getVariation({ wght: 600, opsz: size });
 const run = font.layout('bleib', ['ss01', 'cv11']);
 const scale = size / font.unitsPerEm;

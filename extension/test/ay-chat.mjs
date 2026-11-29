@@ -145,7 +145,8 @@ export async function checkAYRules({ context, origin, output, locale, byName, t 
       await offer.waitFor().catch(error => { throw new Error(`No task suggestions for ${locale} ${site} ${color}`, { cause: error }); });
       await expectComposerAsk(page, 'aside:not(.chat-tells) > .chat-add');
       if (site === 'claude') assert.equal(await offer.locator('.chat-ask-info .bleib-card-pills > li').count(), 2);
-      assert.match(await offer.locator('.chat-ask-info .bleib-card-pills').innerText(), detail, `${locale} ${site}`);
+      // Pill labels on an AI's page are generated content (loop 4 security P2-2); their text is in a hidden copy.
+      assert.match(await offer.locator('.chat-ask-info .bleib-card-pills').textContent(), detail, `${locale} ${site}`);
       assert.equal(await byName(page, t('Add', 'Hinzufügen')).count(), 1);
       if (site !== 'claude') assert.equal(await offer.getAttribute('data-first-share'), '');
       await page.screenshot({ path: join(output, 'moments', `${locale}-${color}-${site}-1280-task-rule.png`) });
