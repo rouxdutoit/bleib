@@ -497,14 +497,14 @@ async function whatsNewView({ owner, id, send }) {
   results.push('L10 What\'s New tells once at the top centre and opens Settings → Suggestions');
 }
 
-// L1 in Backup and Recovery: the alert, the Format pop-up, proof, the Save panel and the success moment. Then both
+// L1 in Backup and Recovery: the sheet, the Format pop-up, proof, the Save panel and the success moment. Then both
 // files again, read from disk: memories and every receipt with its sent state (promise audit X09).
 async function readableExportView({ owner, id, call }, context) {
   await owner.goto(ownerUrl(id) + '#settings/backup');
   await button(owner, 'Export Readable Copy…').click();
-  const sheet = owner.getByRole('alertdialog', { name: 'Export a readable copy?' });
+  const sheet = owner.getByRole('dialog', { name: 'Export a readable copy' });
   await sheet.getByText('This copy isn’t encrypted.', { exact: false }).waitFor();
-  await titleCase(owner, 'readable export alert');
+  await titleCase(owner, 'readable export sheet');
   await sheet.getByLabel('Format', { exact: true }).selectOption('markdown');
   await sheet.getByLabel('Passphrase', { exact: true }).fill(phrase);
   await recordSaves(owner);
@@ -533,7 +533,7 @@ async function readableExportView({ owner, id, call }, context) {
   assert.ok(kept.some(item => item.insertion === 'unsent'), 'the earlier lessons leave unsent receipts');
   await owner.waitForTimeout(1100);
   await button(owner, 'Export Readable Copy…').click();
-  const again = owner.getByRole('alertdialog', { name: 'Export a readable copy?' });
+  const again = owner.getByRole('dialog', { name: 'Export a readable copy' });
   await again.getByLabel('Passphrase', { exact: true }).fill(phrase);
   await recordSaves(owner);
   const downloads = [];

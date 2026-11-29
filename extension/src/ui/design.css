@@ -401,6 +401,8 @@
   --glass-edge: var(--hairline);
   --backdrop: rgb(0 0 0 / .38);
   --shadow: 0 8px 32px rgb(10 10 10 / .15);
+  /* A push button on a grouped row: the 1-step lift System Settings draws under its row commands. */
+  --control-shadow: 0 .5px 1px rgb(10 10 10 / .14);
   accent-color: var(--btn);
   color: var(--ink);
 }
@@ -444,6 +446,7 @@
     --danger: #ff9b9e;
     --backdrop: rgb(0 0 0 / .57);
     --shadow: 0 8px 32px rgb(0 0 0 / .4);
+    --control-shadow: 0 .5px 1px rgb(0 0 0 / .4);
   }
 }
 
@@ -555,6 +558,9 @@ button, .action {
 }
 .primary.soft-disabled:disabled { color: var(--muted); background: var(--fill); opacity: 1; }
 .plain { color: var(--ink); background: transparent; backdrop-filter: none; }
+/* Cancel and Not Now are one bordered push button in every sheet and alert footer, as macOS 27 draws them in a Mail
+   sheet, a Save panel and an NSAlert alike (loop 4 design P1-2): never quiet text in one and a capsule in the next. */
+:is(.sheet-actions, .alert-actions) > :is(button, .action).plain { color: var(--btn2-ink); background: var(--btn2); }
 a:not(.action, .primary) { color: var(--ink); }
 button:disabled { cursor: default; }
 button[aria-busy="true"]:not(.done) { cursor: wait; }
@@ -565,6 +571,9 @@ button:disabled, button[aria-busy="true"]:not(.done) { opacity: var(--dimmed-opa
   }
   :is(button, .action).primary:not(:disabled, .done):is(:hover, [data-state=hover]) { background-color: var(--button-primary-hover); }
   :is(button, .action).plain:not(:disabled, .done):is(:hover, [data-state=hover]) { background-color: var(--button-plain-hover); }
+  :is(.sheet-actions, .alert-actions) > :is(button, .action).plain:not(:disabled, .done):is(:hover, [data-state=hover]) {
+    background-color: var(--button-secondary-hover);
+  }
 }
 :is(button, .action):is(:active, [data-state=pressed]):not(:disabled, .done, .category-pill, .pop-up-face) { opacity: var(--button-pressed-opacity); }
 
@@ -738,11 +747,12 @@ html:has(> body.popup) { overflow: hidden; }
 .notice-x:is(:focus-visible, [data-state=focus]) { outline: var(--focus-ring-width) solid var(--focus); outline-offset: var(--focus-ring-offset); }
 .pill > .notice-x { margin-block: calc(-1 * var(--rule)); margin-inline: var(--bleib-card-remove-gap) 0; }
 :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x { background: var(--notice-x-fill); color: var(--notice-x-ink); }
-:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:is(:active, [data-state=pressed]):not(:disabled) { background: var(--notice-x-active); opacity: 1; }
 @media (hover: hover) {
   .notice-x:not(:disabled):is(:hover, [data-state=hover]) { background: var(--button-secondary-hover); }
   :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:not(:disabled):is(:hover, [data-state=hover]) { background: var(--notice-x-hover); }
 }
+/* Pressed comes after hover: a pointer that presses is also hovering, and the approved .26 must win (loop 4 design P2-1). */
+:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:is(:active, [data-state=pressed]):not(:disabled) { background: var(--notice-x-active); opacity: 1; }
 .surface:has(> .tour-card) { z-index: var(--z-provider); }
 /* TipKit's TipView (macOS 27), in bleib yellow: the symbol and the × sit on the title's first line, the message follows
    directly in the secondary colour, and actions are text buttons in a row after a hairline. Insets are 12 px all round. */
@@ -874,6 +884,8 @@ html:has(> body.popup) { overflow: hidden; }
   margin: 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis;
   font: var(--type-site-foot); letter-spacing: var(--track-site-foot); font-weight: var(--weight-semibold); white-space: nowrap;
 }
+/* A label on an AI's page, drawn as generated content so page script cannot find it (ui/page-text.ts). */
+.page-label::before { content: attr(data-label); }
 /* Spoken only: clipped to nothing, and its overflow hidden so a long exact sentence never makes a pill or the ask scroll. */
 .chat-ask-label-hidden {
   position: absolute; inset: 0; margin: 0; overflow: hidden; clip-path: inset(50%); pointer-events: none;
@@ -904,7 +916,9 @@ html:has(> body.popup) { overflow: hidden; }
   padding: var(--notice-primary-block) var(--notice-primary-inline); font-weight: var(--weight-semibold);
 }
 .bleib-card .chat-title { display: flex; align-items: center; gap: var(--bleib-card-gap); margin: 0; min-inline-size: 0; font: var(--type-site-foot); letter-spacing: var(--track-site-foot); }
-.chat-title-text { min-inline-size: 0; color: var(--notice-title); text-wrap: balance; }
+/* A card title runs the card's full width before it wraps, as a notification's does; balancing left the German working
+   rule question on two half-empty lines (loop 4 design P2-13). Pretty wrapping still avoids a lone last word. */
+.chat-title-text { min-inline-size: 0; color: var(--notice-title); text-wrap: pretty; }
 /* The app icon: bleib's black tile with the yellow mark, as on an iPhone notification. */
 .bleib-card-mark {
   display: grid; flex: none; place-items: center; inline-size: var(--bleib-card-tile); block-size: var(--bleib-card-tile);
@@ -1183,8 +1197,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   padding: var(--space-2) var(--row-inset); color: inherit; background: transparent; border: 0;
   font: var(--type-body); font-weight: var(--weight-medium); letter-spacing: var(--track-body); text-align: start; border-radius: 0; backdrop-filter: none;
 }
-.owner .group-rows > .owner-cell:first-child, .owner .group-rows > :first-child > .owner-cell { border-start-start-radius: var(--radius-group); border-start-end-radius: var(--radius-group); }
-.owner .group-rows > .owner-cell:last-child, .owner .group-rows > :last-child:not([open]) > .owner-cell { border-end-start-radius: var(--radius-group); border-end-end-radius: var(--radius-group); }
+/* A selection list (memories, Review, Activity) keeps one row shape wherever the row sits (loop 4 design P2-2). */
+.owner .group-rows:not(.selection-list) > .owner-cell:first-child, .owner .group-rows:not(.selection-list) > :first-child > .owner-cell { border-start-start-radius: var(--radius-group); border-start-end-radius: var(--radius-group); }
+.owner .group-rows:not(.selection-list) > .owner-cell:last-child, .owner .group-rows:not(.selection-list) > :last-child:not([open]) > .owner-cell { border-end-start-radius: var(--radius-group); border-end-end-radius: var(--radius-group); }
 .owner :is(button, summary).owner-cell:is(:focus-visible, [data-state=focus]) { outline: none; position: relative; }
 .owner :is(button, summary).owner-cell:is(:focus-visible, [data-state=focus])::after {
   content: ""; position: absolute; inset: var(--focus-row-inset); border-radius: var(--radius-control); pointer-events: none;
@@ -1330,6 +1345,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 :is(.unlock-window .lock-card, .popup-locked) .setup-actions > .menu-anchor > .menu-trigger {
   padding-inline-end: calc(var(--control-inline-inset) - var(--chevron-optical-inset));
+}
+/* One button size in the popover (loop 4 design P1-2): a sub-view's decision (Allow Access) is the small push button the
+   lock row uses, 32 px tall. */
+.popup .footer-actions > :is(button, .action) {
+  min-block-size: var(--control-height); padding-block: 0; padding-inline: var(--control-small-inset);
+  font: var(--type-control-small); letter-spacing: var(--track-footnote);
 }
 /* The popover's 312 px measure holds "Other Ways to Unlock" and "Unlock with Passkey" side by side at the small size. */
 .popup .popup-locked .setup-actions > button, .popup .popup-locked .setup-actions > .menu-anchor > .menu-trigger {
@@ -1682,7 +1703,7 @@ dialog > .card > .sheet-actions { flex: none; }
 .menu-trigger.form-popup {
   min-block-size: var(--form-popup-height);
   padding-block: 0;
-  background: var(--fill);
+  background: var(--btn2);
   backdrop-filter: none;
 }
 /* macOS 27 pop-up button: the current value on the quiet fill, no edge, and chevron.up.chevron.down centred on the
@@ -1700,7 +1721,7 @@ select {
   border: 0;
   border-radius: var(--button-radius);
   color: var(--btn2-ink);
-  background: var(--pop-up-chevron-image) no-repeat right calc(var(--form-popup-inset) - var(--pop-up-chevron-inset)) center / var(--button-icon-size) var(--button-icon-size), var(--fill);
+  background: var(--pop-up-chevron-image) no-repeat right calc(var(--form-popup-inset) - var(--pop-up-chevron-inset)) center / var(--button-icon-size) var(--button-icon-size), var(--btn2);
   font: var(--type-control);
   font-feature-settings: var(--button-font-features);
   letter-spacing: var(--track-control);
@@ -1711,7 +1732,7 @@ select:dir(rtl) { background-position: left calc(var(--form-popup-inset) - var(-
 select:disabled { opacity: var(--dimmed-opacity); cursor: default; }
 select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-pressed-opacity); }
 @media (hover: hover) {
-  :is(select, .menu-trigger.form-popup):not(:disabled):is(:hover, [data-state=hover]) { background-color: var(--fill-hover); }
+  :is(select, .menu-trigger.form-popup):not(:disabled):is(:hover, [data-state=hover]) { background-color: var(--button-secondary-hover); }
 }
 .pop-up-face, .pop-up-title > .pop-up-sizer { display: none; }
 .menu-items {
@@ -1837,7 +1858,8 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
   align-content: center;
   padding: var(--space-1);
   background: var(--fill);
-  border-radius: var(--radius-control);
+  /* One size, one shape: at 32 px the segmented control is a capsule like the pop-ups beside it (loop 4 design P2-3). */
+  border-radius: var(--capsule);
 }
 .segmented legend { position: absolute; clip-path: inset(50%); }
 .segmented .filter-pill, .segmented .filter-pill span {
@@ -1847,7 +1869,7 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
   padding-block: 0;
   font: var(--type-control); letter-spacing: var(--track-control);
   border: 0;
-  border-radius: var(--radius-segment);
+  border-radius: var(--capsule);
   background: transparent;
 }
 .segmented input:checked + span {
@@ -1859,7 +1881,7 @@ select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-
    Its menu is the macOS menu that menu.ts draws: the same panel, rows and highlight. */
 @supports (appearance: base-select) {
   select, ::picker(select) { appearance: base-select; }
-  select:has(> .pop-up-face) { display: inline-flex; padding: 0; background: var(--fill); }
+  select:has(> .pop-up-face) { display: inline-flex; padding: 0; background: var(--btn2); }
   select:has(> .pop-up-face)::picker-icon { display: none; }
   select > .pop-up-face {
     display: flex; align-items: center; gap: var(--button-gap);
@@ -2074,6 +2096,8 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 .owner-window > .split-workspace > * { flex: none; }
 .owner #app.owner-window > .split-workspace > .owner-toolbar { margin-block-end: 0; }
+/* Your bleib's window toolbar comes last in the document, for Tab, and first on screen. */
+.owner-window > .split-workspace > .compact-owner-toolbar { order: -1; }
 .owner .owner-window .split-list .group-rows.selection-list { background: transparent; }
 .owner-window > .split-workspace > .split-view { flex: 1; min-block-size: 0; }
 .owner-window .split-list, .owner-window .split-detail { min-block-size: 0; }
@@ -2311,7 +2335,13 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   padding: var(--space-1) var(--form-popup-inset);
   backdrop-filter: none;
 }
-.settings-form .owner-cell > :is(button, .action):not(.done, .primary) { background: var(--fill); }
+/* One secondary push button (loop 4 design P1-2): on a grouped row it is lifted off the grey group, the cell fill with a
+   hairline and a 1-step shadow, as System Settings draws its row commands and pop-ups; 12 px in at 32 px tall. */
+.settings-form .owner-cell > :is(button, .action, select):not(.done, .primary, .plain),
+.settings-form .owner-cell > .menu-anchor > .menu-trigger {
+  background-color: var(--cell); box-shadow: 0 0 0 var(--rule) var(--hairline), var(--control-shadow);
+}
+.settings-form .owner-cell > :is(button, .action):not(.done, .primary, .plain) { padding-inline: var(--control-inline-inset); }
 @media (min-width: 45em) {
   .owner #app.owner-window { grid-template-rows: minmax(0, 1fr); block-size: 100dvh; }
   .owner-window > .owner-nav {
@@ -2487,3 +2517,23 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   .owner .check-state { color: CanvasText; }
 }
 
+
+/* Forced colours (loop 4 design P1-1), as Increase Contrast and high-contrast themes draw macOS and Windows controls:
+   a selection is the system highlight, never weight alone, and every filled control keeps an edge. The selection
+   wins over the inactive-selection tint above, which would otherwise show its fill un-forced. */
+@media (forced-colors: active) {
+  :is(.owner-window, .gallery-sidebar) .owner-nav .nav-item { color: CanvasText; }
+  :is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current="page"],
+  .owner .memory-choice[aria-pressed="true"],
+  .popup .popup-provider-rows button[aria-pressed=true] {
+    background: Highlight !important; color: HighlightText !important; forced-color-adjust: none;
+  }
+  :is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current="page"] :is(.owner-icon, .secondary, .nav-count),
+  .owner .memory-choice[aria-pressed="true"] :is(.secondary, .owner-icon, .row-symbol),
+  .popup .popup-provider-rows button[aria-pressed=true] * { color: HighlightText !important; }
+  :is(button, .action):not(.plain, .owner-cell, .nav-item, .menu-item, .category-pill, .switch-control *),
+  .menu-trigger, .search-field input { border: var(--rule) solid ButtonBorder; }
+  /* The approved yellow-card pill has no border; in forced colours it needs one to be seen at all. */
+  .pill { border: var(--rule) solid ButtonBorder !important; }
+  :is(.chat-ask, .bleib-card) { border: var(--rule) solid CanvasText; }
+}

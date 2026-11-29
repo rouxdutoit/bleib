@@ -10,6 +10,7 @@ import { composerAnchor, composerFrame, guideOutline, leaveRoomForAsk } from './
 import { chatTells } from './ui/chat-tells';
 import { cardPills, exactPill, pillRemove } from './ui/bleib-card';
 import { receiptPopover } from './ui/receipt-popover';
+import { guardHost } from './ui/click-guard';
 import { shortLabel } from './short-label';
 import { categoryName, pill, savedCard, shareCard, type AskExclusion } from './cards';
 import { announcer, cardSentence } from './ui/announcer';
@@ -93,6 +94,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   shadow.append(anchor.proxy, controls, outline, tells.region, tipLayer, live.node);
   document.documentElement.append(host);
   host.showPopover?.();
+  guardHost(host);
   if (!isMemorySettings(initialRoute)) void recordTipEvent('chat-visit').then(() => recordTipEvent(visitEvent(initialRoute.site)));
   let typed = new TypedDraft();
   let href = '';

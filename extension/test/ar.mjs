@@ -89,6 +89,44 @@ test('draft detector flags Luhn-valid card numbers and AWS keys, and not look-al
     `${key} commit 445da6d15f55ecdf7f07d0633dfee40749ee2710`.replace(key, '')]) assert.deepEqual(inspectDraft(text), [], text);
 });
 
+// Loop 4 security P1-2 and P2-3: bleib's own recovery key, and the common key formats Gitleaks knows, typed or imported.
+test('draft detector flags age identities, common key formats, URL credentials, labelled secrets and seed phrases', () => {
+  // Fixed synthetic values with the right shape. None of them works anywhere.
+  const mix = (length, set = 'Q7pX2mK9vR4tL8nB3wZ6cF1hJ5dG0sYa') => Array.from({ length }, (_, i) => set[(i * 7 + 3) % set.length]).join('');
+  const bech = 'QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L';
+  const ageKey = 'AGE-SECRET-KEY-1' + mix(58, bech);
+  const samples = {
+    key: [ageKey, 'AGE-PLUGIN-YUBIKEY-1' + mix(40, bech),
+      'abandon ability able about above absent absorb abstract absurd abuse access accident',
+      'zoo wrong word winter vivid usual tunnel toast swim spirit soap shrimp\nrude price oven noble milk lucky jazz humble glory frog' +
+      ' engine dragon'],
+    token: ['glpat-' + mix(20), 'ya29.' + mix(120), 'whsec_' + mix(32), 'hf_' + mix(34, 'QpXmKvRtLnBwZcFhJdGsYaeiou'),
+      'SK' + mix(32, '0123456789abcdef'), 'SG.' + mix(22) + '.' + mix(43), 'shpat_' + mix(32, '0123456789abcdef'),
+      '7012345678:AA' + mix(33), 'https://hooks.slack.com/services/T0ABCDE12/B0FGHIJ34/' + mix(24),
+      'https://discord.com/api/webhooks/123456789012345678/' + mix(68), mix(40, 'Q7pX2mK9vR4tL8nB3wZ6cF1hJ5dG0sYa/+eUiOyE')],
+    password: ['postgres://admin:' + mix(16) + '@db.acme.internal:5432/prod'],
+  };
+  for (const [kind, values] of Object.entries(samples)) for (const value of values) {
+    const hits = inspectDraft('Here it is: ' + value);
+    assert.deepEqual(hits.map(hit => hit.kind), [kind], value);
+    // The range covers the whole secret; inside a URL, only the password.
+    const found = ('Here it is: ' + value).slice(hits[0].start, hits[0].end);
+    assert.ok(kind === 'password' ? value.includes(':' + found + '@') : found === value, `${value} → ${found}`);
+  }
+  for (const text of ['DefaultEndpointsProtocol=https;AccountName=acme;AccountKey=' + mix(86) + '==;EndpointSuffix=core.windows.net',
+    'client_secret: ' + mix(32), 'token=' + mix(40), 'SECRET_KEY = "' + mix(40) + '"']) {
+    assert.deepEqual(inspectDraft(text).map(hit => hit.kind), ['token'], text);
+  }
+  for (const text of [
+    // Stand-ins, IDs and everyday prose stay quiet, including runs of words that happen to be on the BIP-39 list.
+    'postgres://user:password@localhost/db', 'https://user:${PASS}@example.org', 'token: 123e4567-e89b-12d3-a456-426614174000',
+    'AGE-SECRET-KEY-1 is how a recovery key starts.', 'age1' + mix(58, bech).toLowerCase(),
+    'you can never have too much coffee before a long morning meeting with the whole team', 'abandon ability able about above absent absorb abstract absurd abuse access',
+    'I want to plan a trip with my family to the coast this summer and need ideas for kids',
+    'Please write a short story about a brave little robot who wants to learn how to dance at night',
+  ]) assert.deepEqual(inspectDraft(text), [], text);
+});
+
 test('draft detection is bounded, skips beyond the limit and finds the first 24 items', () => {
   assert.deepEqual(inspectDraft(' '.repeat(inspectionLimit) + token), []);
   const entries = Array(100).fill('j.tan@paperlake-mail.com').join(' ');

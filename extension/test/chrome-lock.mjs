@@ -131,6 +131,11 @@ async function run(path, output, locale, color) {
       await shot('setup-failed');
       throw new Error(`${prefix}: creating the bleib did not finish: ${(await page.locator('main').innerText()).slice(0, 400)}`, { cause: error });
     });
+    // Loop 4 design P2-6: from the window, the first Tab stop is in the list's column (its toolbar), never Lock.
+    await page.locator('.workspace').focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('.split-list')) && !document.activeElement.matches('.toolbar-lock')), true,
+      `${prefix}: the first Tab stop is ${await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName)}`);
     // A passphrase as well, so Other Ways to Unlock offers it and its row is measured too.
     await page.locator('.owner-nav').getByRole('link', { name: t.settings, exact: true }).click();
     await page.locator('[data-settings-link="unlockMethods"]').click();
@@ -142,6 +147,18 @@ async function run(path, output, locale, color) {
     await dialog.getByRole('button', { name: t.added, exact: true }).waitFor();
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
+
+    // Loop 4 journey P2-11: with a passkey and a passphrase, a fresh proof (here the readable export) asks for the
+    // passkey first and keeps the passphrase one click away.
+    await page.goto(base + '/owner.html#settings/backup');
+    await button(lang === 'de' ? 'Lesbare Kopie exportieren …' : 'Export Readable Copy…').click();
+    const proofDialog = page.locator('dialog[open]');
+    await proofDialog.getByText(lang === 'de' ? 'Bestätige mit deinem Passkey.' : 'Confirm with your passkey.', { exact: true }).waitFor();
+    assert.equal(await proofDialog.getByLabel(t.passphrase, { exact: true }).count(), 0, `${prefix}: the export asks for the passphrase although a passkey exists`);
+    await proofDialog.getByRole('button', { name: lang === 'de' ? 'Passphrase verwenden' : 'Use a Passphrase Instead', exact: true }).click();
+    await proofDialog.getByLabel(t.passphrase, { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await proofDialog.waitFor({ state: 'detached' });
 
     // The window's lock screen, resting.
     await page.locator('.toolbar-lock').click();
@@ -190,7 +207,14 @@ async function run(path, output, locale, color) {
     checkRow(failed, [t.other, t.retry], `${prefix} try again`);
     assert.equal(failed.line, t.failed);
     await shot('lock-passkey-try-again');
-    await button(t.retry).click();
+    // Loop 4 journey P2-14: switching to the passphrase leaves the passkey's error behind.
+    await button(t.other).click();
+    await page.getByRole('menuitem', { name: t.passphrase, exact: true }).click();
+    await page.getByLabel(t.passphrase, { exact: true }).waitFor();
+    assert.equal((await metrics()).line, t.resting, `${prefix}: the passkey's error stayed above the passphrase`);
+    await button(t.other).click();
+    await page.getByRole('menuitem', { name: t.passkey, exact: true }).click();
+    await button(t.passkey).click();
     await page.locator('.owner-nav').waitFor();
 
     // The passphrase: the field, then the same row.
@@ -247,10 +271,13 @@ async function run(path, output, locale, color) {
       labels: [...document.querySelectorAll('.popup-main > .module-list > .owner-cell')].map(row => row.querySelector('strong')?.textContent.trim() ?? row.textContent.trim()),
       symbols: document.querySelectorAll('.popup-main > .module-list .row-symbol').length,
       promoted: document.querySelectorAll('.popup-promoted').length,
+      // Loop 4 design P2-7: only the row that drills into a sub-view ends in a chevron.
+      drill: [...document.querySelectorAll('.popup-main > .module-list > .owner-cell')].filter(row => row.querySelector('.chevron'))
+        .map(row => row.querySelector('strong')?.textContent.trim() ?? row.textContent.trim()),
     }));
     await page.locator('[data-tip="popup-chat-access"]').waitFor();
     const day1 = await rows();
-    assert.deepEqual(day1, { labels: t.rows, symbols: 0, promoted: 0 }, `${prefix}: popup rows on day 1`);
+    assert.deepEqual(day1, { labels: t.rows, symbols: 0, promoted: 0, drill: [t.access] }, `${prefix}: popup rows on day 1`);
     await shot('popup-day1');
     // …and with the passphrase.
     await page.locator('.toolbar-lock').click();

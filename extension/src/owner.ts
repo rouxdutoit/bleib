@@ -275,10 +275,8 @@ async function hideMemories(reply?: Reply) {
   categoryCache = undefined;
   unlocked = false;
   await render();
-  if (reply) {
-    const copy = language() === 'de' ? deutsch : english;
-    info.textContent = desktopBuild && reply.state === 'offline' ? copy.offline : copy.owner_locked;
-  }
+  // The lock card says what to do; a second "Unlock your bleib to continue." above it only repeats it (loop 4 journey P2-13).
+  if (reply && desktopBuild && reply.state === 'offline') info.textContent = (language() === 'de' ? deutsch : english).offline;
 }
 
 async function render() {
@@ -435,6 +433,15 @@ async function render() {
       if (route === 'import-reply') void importAnswer(view, leave);
       else importPicker(view, undefined, undefined, route === 'next-ai');
     }
+  }
+  // In Your bleib, Tab follows the reading order (the list's toolbar, the list, the detail's toolbar) and reaches Lock
+  // last, so Tab then Space never locks by surprise; the window toolbar still draws first (loop 4 design P2-6). The
+  // library mounts its panes while it loads, so the toolbar moves after whatever it adds.
+  if (current === 'your') {
+    new MutationObserver((_, observer) => {
+      if (revision !== version) observer.disconnect();
+      else if (stage.lastElementChild !== toolbar) stage.append(toolbar);
+    }).observe(stage, { childList: true });
   }
   switch (current) {
     case 'your': {

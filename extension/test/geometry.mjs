@@ -27,12 +27,16 @@ export function geometryIssues(root = document) {
     });
     const range = document.createRange();
     let rect;
-    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-      range.selectNodeContents(text);
-      const next = range.getBoundingClientRect();
+    const add = next => {
       rect = rect ? { left: Math.min(rect.left, next.left), right: Math.max(rect.right, next.right),
         top: Math.min(rect.top, next.top), bottom: Math.max(rect.bottom, next.bottom) } : next;
+    };
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      range.selectNodeContents(text);
+      add(range.getBoundingClientRect());
     }
+    // On an AI's page a label is generated content (ui/page-text.ts): its box is the text's box.
+    for (const label of node.querySelectorAll('.page-label')) if (live(label)) add(label.getBoundingClientRect());
     return rect;
   };
   const centre = (a, b) => (a + b) / 2;
@@ -92,7 +96,7 @@ export function geometryIssues(root = document) {
 
   // Pop-up buttons (macOS 27): a menu pop-up or a select. The title and chevron.up.chevron.down (never a ▼) sit on the
   // control's centre line to ±0.5 px, the chevrons' ink sits as far from the trailing edge as the title from the leading
-  // one, and the control is the quiet fill with no edge. A pull-down keeps its single down chevron.
+  // one, and the control is the secondary button fill (lifted on a grouped row). A pull-down keeps its single down chevron.
   for (const control of all('.menu-trigger.form-popup, select').filter(live)) {
     const outer = box(control);
     const select = control.matches('select');
@@ -107,9 +111,14 @@ export function geometryIssues(root = document) {
       continue;
     }
     const style = getComputedStyle(control);
-    if (edges(style) || style.boxShadow !== 'none') issues.push(`${name(control)}: the pop-up draws an edge`);
-    const fills = ['var(--fill)', 'var(--fill-hover)', 'var(--fill-pressed)'].map(value => resolve(control.parentElement, 'background-color', value));
-    if (!fills.includes(style.backgroundColor)) issues.push(`${name(control)}: the pop-up is not on the quiet fill`);
+    // Loop 4 design P1-2: a pop-up is the one secondary push button. On a grouped Settings row it is lifted off the
+    // group (the cell fill, a hairline and a 1-step shadow); everywhere else it sits on the secondary fill, edgeless.
+    const lifted = control.matches('.settings-form .owner-cell > select, .settings-form .owner-cell > .menu-anchor > .menu-trigger');
+    if (edges(style) || !lifted && style.boxShadow !== 'none') issues.push(`${name(control)}: the pop-up draws an edge`);
+    const fills = (lifted ? ['var(--cell)', 'var(--button-secondary-hover)'] : ['var(--btn2)', 'var(--button-secondary-hover)'])
+      .map(value => resolve(control.parentElement, 'background-color', value));
+    if (!fills.includes(style.backgroundColor)) issues.push(`${name(control)}: the pop-up is not on the secondary button fill`);
+    if (lifted && style.boxShadow === 'none') issues.push(`${name(control)}: the pop-up on a grouped row is not lifted off the group`);
     const title = textBox(select ? control.querySelector('selectedcontent') ?? face : face);
     const ink = box(glyphs[0].querySelector('path'));
     if (!title) continue;

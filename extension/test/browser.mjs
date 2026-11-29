@@ -393,7 +393,8 @@ async function capture(t, note, label, save = true, width = 360, color = 'light'
   await page.getByRole('textbox', { name: 'Message' }).pressSequentially(note);
   await sendDraft(page);
   await page.getByText(t.savedTo, { exact: true }).or(page.getByText(t.alreadySaved, { exact: true })).waitFor();
-  await page.locator('.pill').getByText(label, { exact: true }).waitFor();
+  // On an AI's page the pill's label is generated content (loop 4 security P2-2), kept as its data-label.
+  await page.locator(`.pill .page-label[data-label=${JSON.stringify(label)}]`).waitFor();
   await axe(page, 'quiet saved note', width, color, 'aside');
   if (save) {
     assert.ok((await daemon.wallet.entries()).some(entry => entry.automaticCapture));

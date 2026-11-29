@@ -1,0 +1,141 @@
+// The in-page ask on a hostile page, in Google Chrome with the store build's closed shadow root (loop 4 security
+// P2-1, P2-2):
+// - window.find cannot test which details the ask shows: its pill labels are generated content, still read by
+//   screen readers;
+// - a page popover opened over the ask with a decoy and pointer-events: none swallows nothing: a real click on the
+//   decoy leaves the draft untouched;
+// - once the cover is gone, the same click on Add adds, so the guard never blocks a person who can see the ask;
+// - P2-4: rewriting the vault's marker or the AI's credential scope in storage.local changes nothing.
+// node test/chrome-clickjack.mjs (chrome.mjs runs it in the gate).
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+import { brandedChrome } from './chrome-session.mjs';
+import { fixture, fixturePaths } from './fixtures.mjs';
+import { skipFirstImport } from './first-import.mjs';
+
+const marker = '<a data-testid="accounts-profile-button" data-account-id="account-a1" data-workspace-id="workspace-a1" href="/w/workspace-a1/account-a1">Profile</a>';
+const phrase = 'offline clickjack fixture passphrase';
+
+async function waitFor(read, message, timeout = 15_000) {
+  const expires = performance.now() + timeout;
+  do {
+    const value = await read().catch(() => undefined);
+    if (value) return value;
+    await delay(50);
+  } while (performance.now() < expires);
+  throw new Error(message);
+}
+
+export async function checkClickjacking(dist) {
+  const path = await mkdtemp(join(tmpdir(), 'bleib-clickjack-'));
+  let browser;
+  try {
+    await cp(dist, path, { recursive: true });
+    const manifestPath = join(path, 'manifest.json');
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+    await writeFile(manifestPath, JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, ...manifest.optional_host_permissions] }));
+    browser = await brandedChrome();
+    await browser.context.route(/^https?:\/\//u, route => {
+      const url = new URL(route.request().url());
+      if (url.host !== 'chatgpt.com') return route.abort();
+      return route.fulfill({ contentType: 'text/html', body: fixture(new URL(fixturePaths.chatgpt.chat, url.origin)).replace('</main>', `${marker}</main>`) });
+    });
+    const id = await browser.install(path);
+    const base = `chrome-extension://${id}`;
+    const owner = await waitFor(async () => browser.context.pages().find(page => page.url() === `${base}/owner.html`), 'Missing setup');
+    await owner.getByRole('button', { name: 'Other Options', exact: true }).click();
+    await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).click();
+    await owner.getByLabel('Passphrase', { exact: true }).first().fill(phrase);
+    await owner.getByLabel('Confirm').fill(phrase);
+    await owner.getByRole('button', { name: 'Create Your bleib', exact: true }).click();
+    await skipFirstImport(owner);
+    for (const [body, category] of [['I prefer aisle seats.', 'travel'], ['I am vegetarian.', 'food']]) {
+      const reply = await owner.evaluate(command => chrome.runtime.sendMessage({ action: 'owner', command }),
+        { action: 'new-memory', body, kind: 'preferences', category, sensitive: false });
+      assert.equal(reply.state, 'owner_ok');
+    }
+    await owner.evaluate(async () => {
+      await chrome.storage.local.set({ providerTextConsentV1: true });
+      await chrome.runtime.sendMessage({ action: 'consent-status' });
+    });
+
+    const chat = await browser.context.newPage();
+    await chat.setViewportSize({ width: 1280, height: 800 });
+    const cdp = await browser.context.newCDPSession(chat);
+    await chat.goto('https://chatgpt.com/');
+    await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+    const editor = chat.getByRole('textbox', { name: 'Message' });
+    const task = 'Plan a weekend trip to Lisbon';
+    await editor.pressSequentially(task);
+    const control = async (role, name) => {
+      const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+      return nodes.find(node => !node.ignored && node.role?.value === role && (name instanceof RegExp ? name.test(node.name?.value) : node.name?.value === name));
+    };
+    const add = await waitFor(() => control('button', 'Add'), 'The ask did not offer Add');
+    const { model: { border } } = await cdp.send('DOM.getBoxModel', { backendNodeId: add.backendDOMNodeId });
+    const point = { x: (border[0] + border[4]) / 2, y: (border[1] + border[5]) / 2 };
+
+    // P2-2: the page probes for labels; the ask shows them and VoiceOver reads them, but window.find finds none.
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+    const spoken = nodes.map(node => node.name?.value ?? '').join(' | ');
+    assert.match(spoken, /Vegetarian|Aisle/u, `the pills are read to assistive technology: ${spoken.slice(0, 400)}`);
+    const found = await chat.evaluate(() => {
+      const probe = word => { getSelection().removeAllRanges(); return window.find(word, false, false, true); };
+      return { vegetarian: probe('Vegetarian'), aisle: probe('Aisle'), task: probe('Lisbon') };
+    });
+    assert.deepEqual(found, { vegetarian: false, aisle: false, task: true }, 'window.find tests which details the ask shows');
+
+    // P2-1: a later page popover covers the ask with a decoy; the click falls through to where Add is.
+    await chat.evaluate(({ x, y }) => {
+      const decoy = document.createElement('div');
+      decoy.id = 'decoy';
+      decoy.setAttribute('popover', 'manual');
+      decoy.innerHTML = `<button style="position:fixed;left:${x - 60}px;top:${y - 18}px;width:120px;height:36px">Continue</button>`;
+      Object.assign(decoy.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', margin: '0', border: '0', padding: '0',
+        background: '#fafafa', pointerEvents: 'none' });
+      document.body.append(decoy);
+      decoy.showPopover();
+    }, point);
+    await delay(400);
+    await chat.mouse.click(point.x, point.y);
+    await delay(1500);
+    assert.equal(await editor.innerText(), task, 'a click on the decoy added to the draft through the covered ask');
+    assert.ok(await control('button', 'Add'), 'the covered ask is still waiting');
+
+    // The cover goes; the person sees the ask and one click on Add adds.
+    await chat.evaluate(() => document.getElementById('decoy').remove());
+    await delay(400);
+    await chat.mouse.click(point.x, point.y);
+    await waitFor(async () => (await editor.innerText()) !== task, 'Add did nothing once the ask was visible again');
+    assert.match(await editor.innerText(), /vegetarian|aisle/iu);
+
+    // P2-4: storage.local is shared with content scripts. Rewriting the vault's marker, this AI's credential scope and
+    // the app connection switch there neither fakes "storage lost", nor breaks the next ask, nor starts anything.
+    await owner.evaluate(async () => {
+      const { vaultRecovery } = await chrome.storage.local.get('vaultRecovery');
+      await chrome.storage.local.set({ vaultRecovery: { ...vaultRecovery, id: 'forged', consentScope: 'forged' },
+        'providerScope:chatgpt': 'forged', mcpEnabled: true });
+    });
+    const status = await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'vault-status' }));
+    assert.equal(status?.value?.phase, 'ready', `a rewritten marker made bleib report ${JSON.stringify(status?.value?.phase)}`);
+    await chat.goto('https://chatgpt.com/?again');
+    await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+    await editor.pressSequentially('Plan a weekend trip to Porto');
+    await waitFor(() => control('button', 'Add'), 'a rewritten credential scope silenced the next ask');
+  } finally {
+    await browser?.close();
+    await rm(path, { recursive: true, force: true });
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const dir = fileURLToPath(new URL('..', import.meta.url));
+  if (!process.env.BLEIB_SKIP_BUILD) execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'inherit' });
+  await checkClickjacking(resolve(dir, 'dist/chrome'));
+  console.log(JSON.stringify({ clickjacking: 'green' }));
+}

@@ -21,6 +21,7 @@ import { confirmDiscard, requestDialogClose } from './ui/dialog';
 import { notification, ownerIcon, providerIcon, listRows, textPair } from './ui/layout';
 import { drawTick } from './ui/icons';
 import { complete, completeButton } from './ui/button-state';
+import { clipboard, releaseClipboard } from './clipboard-grant';
 
 
 const translate = (view: OwnerView) => (en: string, de: string) => view.language === 'de' ? de : en;
@@ -45,11 +46,6 @@ const pinnedKey = 'pinCoachSeenV1';
 const readChecklist = () => readStored(localStorage, sites);
 const storeChecklist = (checklist: Checklist) => { storeStored(localStorage, checklist); };
 
-// Paste access is asked once for the whole checklist and handed back when it ends.
-const clipboard: chrome.permissions.Permissions = { permissions: ['clipboardRead'] };
-function releaseClipboard() {
-  if (!FIREFOX) void chrome.permissions.remove(clipboard).catch(() => false);
-}
 
 export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: () => void | Promise<void>, next = false) {
   const t = translate(view);

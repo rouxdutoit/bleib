@@ -3,7 +3,7 @@ import { permissionExplanation, providerTextAccess, requestSite } from './provid
 import { providers, sites, type Site } from './providers';
 import { actions, button, element, quietButton } from './ui/elements';
 import { input, switchField } from './ui/forms';
-import { groupFooter, listRows, providerIcon, rowContent, rowList, status, textPair } from './ui/layout';
+import { chevron, groupFooter, listRows, providerIcon, rowContent, rowList, status, textPair } from './ui/layout';
 
 async function allow(site: Site) {
   if (!await requestSite(site)) return false;
@@ -33,8 +33,9 @@ export function siteAccessPopup(language: 'en' | 'de', subview: PopupSubview) {
     const current = (await send({ action: 'popup-site' })).site;
     if (rows.isConnected && current) await select(current);
   }
-  // A text-led command row, as macOS 27 menus hide item symbols (loop 2 P2-6).
-  const toggle = rowContent(button('', open), null, textPair(label));
+  // A text-led command row, as macOS 27 menus hide item symbols (loop 2 P2-6). It drills into a sub-view, so it ends in
+  // the chevron that says so, as bleib's navigation rows do; rows that open a window have none (loop 4 design P2-7).
+  const toggle = rowContent(button('', open), null, textPair(label), chevron());
   function leave() {
     clear();
     subview.hide();

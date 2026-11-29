@@ -364,3 +364,23 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
   assert.deepEqual(labels, [], name + ' title-style labels');
   desktopChecks++;
 }
+
+// Loop 4 design P1-1: in forced colours a selection is the system highlight (or at least an outline), never weight
+// alone, and every filled control keeps an edge. Runs in the page.
+export function forcedColoursIssues() {
+  const probe = document.createElement('span');
+  probe.style.color = 'Highlight';
+  document.body.append(probe);
+  const highlight = getComputedStyle(probe).color;
+  probe.remove();
+  const name = node => `${node.tagName.toLowerCase()}.${[...node.classList].join('.')}`;
+  const issues = [];
+  for (const node of document.querySelectorAll('.nav-item[aria-current="page"], .memory-choice[aria-pressed="true"], .popup-provider-rows [aria-pressed="true"]')) {
+    const style = getComputedStyle(node);
+    if (node.checkVisibility() && style.backgroundColor !== highlight && style.outlineStyle === 'none') issues.push(`${name(node)} is selected without the highlight`);
+  }
+  for (const node of document.querySelectorAll('button:not(.plain, .owner-cell, .nav-item, .menu-item, .category-pill), .menu-trigger, .search-field input, .pill')) {
+    if (node.checkVisibility() && node.closest('.switch-control') === null && parseFloat(getComputedStyle(node).borderTopWidth) < 1) issues.push(`${name(node)} has no edge`);
+  }
+  return issues;
+}

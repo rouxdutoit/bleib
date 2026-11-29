@@ -1,8 +1,8 @@
-import { element } from './ui/elements';
+import { element, quietButton } from './ui/elements';
 import { type OwnerView } from './owner-controls';
 import { field, password } from './ui/forms';
 import { ownerMessage } from './owner-transport';
-import { passkeyAction } from './passkey';
+import { canUsePasskey, passkeyAction } from './passkey';
 import { vaultCopy } from './vault-copy';
 import { filePicker } from './ui/file-picker';
 import type { VaultStatus } from './vault-onboarding';
@@ -19,28 +19,42 @@ export function newPassphrase() {
   return input;
 }
 
-export function ownerVerification(view: OwnerView, vault?: VaultStatus, method?: 'recovery' | 'passkey', signal?: AbortSignal,
+// Proof for an owner action. With a passkey on this vault it comes first, as Passwords asks for Touch ID before the
+// password; the passphrase stays one click away (loop 4 journey P2-11). `method` pins one way.
+export function ownerVerification(view: OwnerView, vault?: VaultStatus, method?: 'recovery' | 'passkey' | 'passphrase', signal?: AbortSignal,
   output?: HTMLElement) {
   const copy = vaultCopy(view.language);
   const kit = method === 'recovery' ? filePicker(copy.chooseKit, '.txt', () => {
     if (output) output.textContent = '';
   }) : undefined;
   if (kit) output?.classList.add('file-notice');
-  const passkey = !kit && (method === 'passkey' || vault?.passphrase === false) ? vault?.passkey : undefined;
-  const passphrase = kit || passkey ? undefined : password();
+  const firstPasskey = method === 'passkey' || vault?.passphrase === false || canUsePasskey && method !== 'passphrase';
+  let passkey = !kit && firstPasskey ? vault?.passkey : undefined;
+  const passphrase = kit || passkey && vault?.passphrase === false ? undefined : password();
   signal?.addEventListener('abort', () => {
     if (passphrase) passphrase.value = '';
     kit?.clear();
   }, { once: true });
-  const controls = kit ? [kit.root] : passphrase ? [field(view.copy.passphrase, passphrase)]
-    : [element('p', copy.confirmPasskey, 'secondary')];
+  const phraseField = passphrase && field(view.copy.passphrase, passphrase);
+  const slot = element('div', '', 'proof-method');
+  if (kit) slot.append(kit.root);
+  else if (!passkey) slot.append(phraseField!);
+  else {
+    slot.append(element('p', copy.confirmPasskey, 'secondary'));
+    if (passphrase && method !== 'passkey') slot.append(quietButton(copy.usePassphrase, () => {
+      passkey = undefined;
+      slot.replaceChildren(phraseField!);
+      passphrase.focus();
+    }));
+  }
+  const controls = [slot];
 
   function ready() {
-    return kit ? Boolean(kit.file) : passphrase?.checkValidity() ?? Boolean(passkey);
+    return kit ? Boolean(kit.file) : passkey ? true : passphrase?.checkValidity() ?? false;
   }
 
   function valid() {
-    if (!kit) return passphrase?.reportValidity() ?? true;
+    if (!kit) return passkey ? true : passphrase?.reportValidity() ?? true;
     if (kit.file) return true;
     kit.choose.focus();
     return false;

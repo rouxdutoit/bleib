@@ -14,6 +14,8 @@ import { checkChatSheet } from './chrome-av.mjs';
 import { checkAlwaysAddScope, checkStableAutomatic } from './chrome-fin4.mjs';
 import { checkRestoreRoundTrip } from './chrome-restore.mjs';
 import { checkLockSurfaces } from './chrome-lock.mjs';
+import { checkAutoLock } from './chrome-autolock.mjs';
+import { checkClickjacking } from './chrome-clickjack.mjs';
 import { checkWorkingRules } from './chrome-dev.mjs';
 import { skipFirstImport } from './first-import.mjs';
 
@@ -356,6 +358,10 @@ await checkStableAutomatic(resolve(dir, 'dist/chrome'), output, waitFor);
 await checkRestoreRoundTrip(resolve(dir, 'dist/chrome'));
 // Loop 2 P1-6, P2-4 to P2-6: the mark, one row and a calm waiting state on every lock surface; the popup unlocks in place.
 await checkLockSurfaces(resolve(dir, 'dist/chrome'), resolve(output, 'lock'));
+// Loop 4 security P1-1: Lock Automatically removes the key at the deadline with the worker stopped.
+await checkAutoLock(resolve(dir, 'dist/chrome'));
+// Loop 4 security P2-1, P2-2: a covered ask takes no click, and window.find cannot test its pills.
+await checkClickjacking(resolve(dir, 'dist/chrome'));
 await checkAlwaysAddScope(resolve(dir, 'dist/chrome'), output, waitFor);
 for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['light', 'dark']) {
   const browser = await brandedChrome(locale, color, !permissionDriver);

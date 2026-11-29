@@ -487,7 +487,8 @@ test('production manifests require the passkey host and keep AI sites optional',
     assert.equal(manifest.update_url, undefined);
     assert.deepEqual(manifest.host_permissions, ['https://bleib.dev/*']);
     assert.deepEqual(manifest.optional_host_permissions, ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*']);
-    assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', ...(browser === 'chrome' ? ['alarms'] : [])]);
+    // Loop 4 security P1-1: both browsers need alarms, which wakes the worker to lock at the deadline.
+    assert.deepEqual(manifest.permissions, ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus', 'alarms']);
     assert.equal(manifest.description, '__MSG_extensionDescription__');
     assert.deepEqual(manifest.optional_permissions, ['nativeMessaging', ...(browser === 'chrome' ? ['clipboardRead'] : [])]);
     assert.equal(manifest.content_scripts, undefined);
@@ -1358,7 +1359,9 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // The lock card's mark and recovery view, Activity's receipt rows and the switches add about 3 KB (loop 2 P1-3, P1-6, P2-8).
     // The reveal's already-in-your-bleib and unread rows, everyday devices and routines, and the parser's prose and dated
     // lines add about 7 KB (loop 3 P1-2, P2-1, P2-3, promise audit 3 N21).
-    for (const [file, maximum] of [['owner.js', 512 * 1024], ['background.js', 900 * 1024]]) {
+    // The secret check's BIP-39 word table and the added key formats, which the import review shares, add about 10 KB
+    // (loop 4 security P1-2, P2-3).
+    for (const [file, maximum] of [['owner.js', 544 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }
@@ -1493,6 +1496,43 @@ test('only trusted input on a bleib surface keeps the wallet open, at most twice
   assert.match(source, /state === 'locked'\) void serialize\(async \(\) => \{ if \(\(await vault\.lockSettings\(\)\)\.withDevice\) await lockNow\(\)/u,
     'bleib locks when the device locks, unless the person switched that off');
   assert.match(await readFile(new URL('../build.mjs', import.meta.url), 'utf8'), /'downloads', 'idle'/u);
+});
+
+test('Lock Automatically sets an alarm at each deadline, none for Never or quitting, and every idle change checks it', async () => {
+  const calls = [];
+  globalThis.chrome = { alarms: {
+    create: async (name, info) => { calls.push(['create', name, info]); },
+    clear: async name => { calls.push(['clear', name]); return true; },
+  } };
+  try {
+    const { scheduleLock, cancelLock, lockAlarm } = await bundle('lock-alarm');
+    const { noTimer } = await ts('lock-settings');
+    await scheduleLock(1_800_000_000_000);
+    await scheduleLock(noTimer);
+    await cancelLock();
+    assert.deepEqual(calls, [['create', lockAlarm, { when: 1_800_000_000_000 }], ['clear', lockAlarm], ['clear', lockAlarm]]);
+  } finally { delete globalThis.chrome; }
+  const session = await readFile(new URL('../src/vault-session.ts', import.meta.url), 'utf8');
+  // Unlock, a moved idle deadline and a changed choice each reschedule; locking removes the alarm with the key.
+  assert.equal(session.match(/scheduleLock\(expires\)/gu)?.length, 3);
+  assert.equal(session.match(/cancelLock\(\)/gu)?.length, 2);
+  const background = await readFile(new URL('../src/background.ts', import.meta.url), 'utf8');
+  assert.match(background, /chrome\.alarms\?\.onAlarm\.addListener\(\(\{ name \}\) => \{\n  if \(name === lockAlarm\) void checkDeadline\(\)/u);
+  assert.match(background, /else void checkDeadline\(\)/u, 'idle and active changes run the deadline check too');
+});
+
+test('a chat card title fills the card before it wraps (loop 4 design P2-13)', async () => {
+  const css = await readFile(new URL('../src/ui/design.css', import.meta.url), 'utf8');
+  const rule = css.match(/^\.chat-title-text \{[^}]*\}/mu)?.[0] ?? '';
+  assert.match(rule, /text-wrap: pretty/u);
+  assert.doesNotMatch(rule, /balance|max-inline-size/u, 'a balanced title leaves the right half of the card empty');
+});
+
+test('the idle lock screen says it once, in its card (loop 4 journey P2-13)', async () => {
+  const owner = await readFile(new URL('../src/owner.ts', import.meta.url), 'utf8');
+  const hide = owner.slice(owner.indexOf('async function hideMemories'), owner.indexOf('async function render()'));
+  assert.ok(hide.length > 0);
+  assert.doesNotMatch(hide, /owner_locked/u, 'a locked reply writes “Unlock your bleib to continue.” above the lock card');
 });
 
 test('Lock Automatically: ten minutes by default, each span idle-based, and only Never or no device lock warns', async () => {
@@ -1801,13 +1841,35 @@ test('the import checklist keeps its progress in storage until it is finished or
   assert.equal(checklist.readChecklist(store, sites), undefined, 'Done or Skip ends it');
 });
 
+// The extension's own IndexedDB, as lock-store.ts uses it: one object store, get, put and delete.
+function memoryIndexedDB() {
+  const records = new Map();
+  return { open() {
+    const request = {};
+    const db = { createObjectStore() {}, close() {}, transaction() {
+      const tx = { objectStore: () => ({
+        get: key => ({ result: records.get(key) }),
+        put: (value, key) => { records.set(key, value); return {}; },
+        delete: key => { records.delete(key); return {}; },
+      }) };
+      setTimeout(() => tx.oncomplete?.());
+      return tx;
+    } };
+    setTimeout(() => { request.result = db; request.onupgradeneeded?.(); request.onsuccess?.(); });
+    return request;
+  }, records };
+}
+
 test('the MCP bridge forwards the shared skill only to a host that announced skills', async t => {
   const previousChrome = globalThis.chrome;
-  t.after(() => { globalThis.chrome = previousChrome; });
+  const previousDB = globalThis.indexedDB;
+  t.after(() => { globalThis.chrome = previousChrome; globalThis.indexedDB = previousDB; });
+  globalThis.indexedDB = memoryIndexedDB();
   const session = {};
   const area = values => ({
     get: async keys => Object.fromEntries([keys].flat().map(key => [key, values[key]])),
     set: async more => Object.assign(values, more),
+    remove: async keys => { for (const key of [keys].flat()) delete values[key]; },
   });
   let host;
   globalThis.chrome = {
@@ -1852,6 +1914,62 @@ test('the MCP bridge forwards the shared skill only to a host that announced ski
   await current.syncRules();
   assert.equal(host.sent.at(-1).type, 'working-rule-files');
   current.stop();
+});
+
+test('a page that writes storage.local cannot switch the app connection on (loop 4 security P2-4)', async t => {
+  const previousChrome = globalThis.chrome;
+  const previousDB = globalThis.indexedDB;
+  t.after(() => { globalThis.chrome = previousChrome; globalThis.indexedDB = previousDB; });
+  const local = { mcpEnabled: true };
+  let connects = 0;
+  const install = () => {
+    globalThis.chrome = {
+      permissions: { contains: async () => true },
+      storage: { local: { get: async key => ({ [key]: local[key] }), remove: async key => { delete local[key]; } }, session: { get: async () => ({}) } },
+      alarms: { clear: async () => true, create: async () => {} },
+      runtime: { connectNative: () => { connects++; return { onDisconnect: { addListener() {} }, onMessage: { addListener() {} }, disconnect() {} }; } },
+    };
+  };
+  const { McpBridge } = await bundle('mcp-bridge', { FIREFOX: 'false', FIXTURE_ORIGIN: '""', GRANITE_ENABLED: 'false', GRANITE_FLOORS: '[]' });
+  const bridge = () => new McpBridge({ ready: async () => undefined, activeNow: () => false }, async task => task(), () => 1);
+  // A pairing from before 0.9.9 is adopted once and leaves storage.local.
+  globalThis.indexedDB = memoryIndexedDB();
+  install();
+  await bridge().start();
+  assert.equal(connects, 1);
+  assert.equal(local.mcpEnabled, undefined);
+  assert.equal(globalThis.indexedDB.records.get('policy:mcpEnabled'), true);
+  // Once decided, a key planted in storage.local starts nothing.
+  const unpaired = memoryIndexedDB();
+  globalThis.indexedDB = unpaired;
+  await bridge().start();
+  assert.equal(unpaired.records.get('policy:mcpEnabled'), false);
+  local.mcpEnabled = true;
+  connects = 0;
+  await bridge().start();
+  assert.equal(connects, 0, 'a page switched the app connection on through storage.local');
+  const source = await readFile(new URL('../src/mcp-bridge.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /storage\.local\.set\(\{ \[enabledKey\]/u, 'pairing records the switch in storage.local');
+});
+
+test('paste access goes back when the last bleib window closes mid-checklist (loop 4 security P2-5)', async t => {
+  const previousChrome = globalThis.chrome;
+  t.after(() => { globalThis.chrome = previousChrome; });
+  let granted = true;
+  let contexts = [];
+  globalThis.chrome = {
+    permissions: { contains: async () => granted, remove: async () => { granted = false; return true; } },
+    runtime: { getURL: path => 'chrome-extension://id/' + path, ContextType: { TAB: 'TAB' }, getContexts: async () => contexts },
+  };
+  const { releaseClipboardWithoutWindow } = await bundle('clipboard-grant', { FIREFOX: 'false' });
+  contexts = [{ tabId: 4, documentUrl: 'chrome-extension://id/owner.html#settings' }, { tabId: 7, documentUrl: 'chrome-extension://id/popup.html' }];
+  await releaseClipboardWithoutWindow(9);
+  assert.equal(granted, true, 'another bleib window still runs the checklist');
+  await releaseClipboardWithoutWindow(4);
+  assert.equal(granted, false, 'the last bleib window closed and paste access stayed');
+  const background = await readFile(new URL('../src/background.ts', import.meta.url), 'utf8');
+  assert.match(background, /tabs\.onRemoved\.addListener\(tab => \{\n  void releaseClipboardWithoutWindow\(tab\)/u);
+  assert.match(background, /onStartup\.addListener\(\(\) => \{\n  showLockMenu\(\);\n  void releaseClipboardWithoutWindow\(\)/u);
 });
 
 test('every pop-up draws the same chevron.up.chevron.down', async () => {

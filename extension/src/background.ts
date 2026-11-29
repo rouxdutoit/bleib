@@ -29,7 +29,9 @@ import { setupCheck } from './setup-check-service';
 import { skillReply } from './skill-service';
 import { runSetupFix } from './setup-check';
 import { recordInstall, whatsNewReply } from './whats-new';
-import { BrowserVault, memoryStorage } from './vault-session';
+import { BrowserVault, memoryStorage, renewProviderScope } from './vault-session';
+import { lockAlarm, scheduleLock } from './lock-alarm';
+import { releaseClipboardWithoutWindow } from './clipboard-grant';
 import { placeRoute } from './bleib-places';
 
 const life = 10 * 60_000;
@@ -867,6 +869,7 @@ chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
 });
 chrome.runtime.onStartup.addListener(() => {
   showLockMenu();
+  void releaseClipboardWithoutWindow().catch(() => {});
   void startBackupAlarm().catch(() => {});
   void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
 });
@@ -885,8 +888,16 @@ chrome.commands.onCommand.addListener(keyCommand);
 // tests press them through the same handlers.
 if (FIXTURE_ORIGIN) Object.assign(globalThis, { bleibBrowserEvents: { command: keyCommand, menu: lockMenuClicked, menuEnabled: () => lockMenuEnabled } });
 
-if (!FIREFOX) chrome.alarms?.onAlarm.addListener(({ name }) => {
-  if (isBackupAlarm(name)) queue = queue.then(() => scheduledBackup(vault)).catch(() => {});
+// The lock check that the deadline alarm, or any idle change, runs: ready() removes the key once the deadline passed,
+// and a deadline that moved since gets its alarm again.
+function checkDeadline() {
+  return serialize(async () => {
+    if (await vault.ready().catch(() => undefined)) await scheduleLock(vault.unlockDeadline());
+  });
+}
+chrome.alarms?.onAlarm.addListener(({ name }) => {
+  if (name === lockAlarm) void checkDeadline().catch(() => {});
+  else if (isBackupAlarm(name)) queue = queue.then(() => scheduledBackup(vault)).catch(() => {});
   else void serialize(() => mcp.alarm(name)).catch(() => {});
 });
 // L3: tabs hear about changes their page cannot see: lock, access, and the person's pauses and exclusions.
@@ -926,8 +937,7 @@ chrome.permissions.onRemoved.addListener(({ origins, permissions }) => {
   if (!affected.length) return;
   invalidateReleases();
   tickets.clear();
-  const scopes = Object.fromEntries(affected.map(site => [`providerScope:${site}`, crypto.randomUUID()]));
-  const changed = storage.set(scopes);
+  const changed = Promise.all(affected.map(renewProviderScope));
   queue = queue.then(async () => { await changed; await providerPermissionsChanged(); }).catch(() => {});
 });
 chrome.permissions.onAdded.addListener(({ origins, permissions }) => {
@@ -942,8 +952,10 @@ chrome.permissions.onAdded.addListener(({ origins, permissions }) => {
 });
 
 // Lock with the device, as the keychain does when the screen locks, unless the person switched that off.
+// Every other change (idle, active) runs the deadline check, which catches what the alarm's coarse timing misses.
 chrome.idle?.onStateChanged.addListener(state => {
   if (state === 'locked') void serialize(async () => { if ((await vault.lockSettings()).withDevice) await lockNow(); }).catch(() => {});
+  else void checkDeadline().catch(() => {});
 });
 chrome.contextMenus.onClicked.addListener(lockMenuClicked);
 chrome.windows.onRemoved.addListener(id => {
@@ -954,6 +966,7 @@ chrome.windows.onRemoved.addListener(id => {
 
 chrome.downloads.onChanged.addListener(delta => { void watchExport(delta)?.catch(() => {}); });
 chrome.tabs.onRemoved.addListener(tab => {
+  void releaseClipboardWithoutWindow(tab).catch(() => {});
   void memoryStorage.remove(tabAccountKey(tab)).catch(() => {});
   void forgetTab(tab).catch(() => {});
 });
