@@ -155,7 +155,7 @@ const en = {
     },
     receipt: {
       /* Scene 5: bleib's list of receipts, newest first; the health share from scene 4 is one of them. */
-      title: 'You shared',
+      title: 'Recently shared',
       rows: [
         { ai: 'Gemini', shared: 'Window seat, Train', time: 'Just now' },
         { ai: 'Claude', shared: 'Health notes, once', time: '20:15' },
@@ -348,7 +348,7 @@ const de: Strings = {
       draft: 'Plane meine Laufwoche.',
     },
     receipt: {
-      title: 'Du hast geteilt',
+      title: 'Kürzlich geteilt',
       rows: [
         { ai: 'Gemini', shared: 'Fensterplatz, Zug', time: 'Jetzt' },
         { ai: 'Claude', shared: 'Gesundheit, einmal', time: '20:15' },
