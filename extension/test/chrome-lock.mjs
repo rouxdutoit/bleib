@@ -161,6 +161,9 @@ async function run(path, output, locale, color) {
     assert.equal(await lastGet(), 'pending');
     checkRow(waiting, [t.other, t.passkey], `${prefix} waiting`);
     assert.deepEqual(waiting.primary, resting.primary, `${prefix}: the default button keeps its look and words while waiting`);
+    // Loop 3 P2-2: under the pointer that pressed it, too, the default button never looks dimmed or busy.
+    await unlock.hover();
+    assert.deepEqual((await metrics()).primary, resting.primary, `${prefix}: the default button looks dimmed while waiting under the pointer`);
     assert.deepEqual(waiting.disabled, [false, false], `${prefix}: both controls stay live while waiting`);
     await shot('lock-passkey-waiting');
     // Other Ways to Unlock withdraws the request and offers the alternatives.

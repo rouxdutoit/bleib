@@ -1302,6 +1302,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The default button keeps Setup Assistant's width where the row has room and gives way to the alternative's longer
    name, never narrower than its own words. */
 .lock-card .setup-actions > button.primary { flex: 1 1 auto; min-inline-size: max-content; max-inline-size: var(--setup-footer-primary); }
+/* While the passkey sheet is up the default button keeps its resting look: never dimmed as busy, never the hover shade
+   under the pointer that pressed it. The line above already says it is waiting (loop 3 P2-2). */
+.lock-waiting .setup-actions > button.primary:is([aria-busy="true"], :hover, [data-state=hover]) { opacity: 1; background-color: var(--btn); cursor: default; }
 /* In the chat's small unlock window and in the popover, the footer takes the regular control size, as macOS 27 resets
    controls inside popovers and as a small panel's buttons are: one 32 px height, 13 px labels, the regular inset. */
 :is(.unlock-window .lock-card, .popup-locked) .setup-actions > button,
