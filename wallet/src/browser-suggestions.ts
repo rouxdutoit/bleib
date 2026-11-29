@@ -29,8 +29,12 @@ async function chatRules(store: Store, now: number, ask: Ask, site?: BrowserSite
 type Candidate = { entry: Entry; body: string };
 export const alwaysAddLimit = 4;
 
+// Places ask first, every time (promises P22 and P30): a home city or another place joins a draft only when the person
+// presses Add in the ask, never by itself, so it is offered no Always Add (integration loop 4, task coverage).
+export const asksEveryTime = (kind: Kind) => kind === 'location';
+
 export async function alwaysAddCandidate(store: Store, entry: Entry, now: number): Promise<Candidate | undefined> {
-  if (!entry.slot || !isSlot(entry.slot)) return;
+  if (!entry.slot || !isSlot(entry.slot) || asksEveryTime(entry.kind)) return;
   const body = (await activeMemory(store, entry, now))?.trim();
   if (!body || browserFactSensitive(store, entry, body)) return;
   const preview = renderCandidates([{ entry, body }], store, { purpose: '', kinds: [entry.kind] });

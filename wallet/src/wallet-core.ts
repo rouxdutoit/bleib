@@ -20,7 +20,7 @@ import { assessBrowserCapture } from './browser-capture.js';
 import { aboutDetail, aboutFacts } from './about-line.js';
 import { browserCredential, browserFacts, browserReceiptPurpose, browserSites, projectBrowser, subsetBrowserProjection, type BrowserCommand, type BrowserSite } from './browser-memory.js';
 
-import { alwaysAddCandidate, alwaysAddLimit, browserPicks, chosenBrowser, suggestBrowser, revalidateSuggestion, type PinScope } from './browser-suggestions.js';
+import { alwaysAddCandidate, alwaysAddLimit, asksEveryTime, browserPicks, chosenBrowser, suggestBrowser, revalidateSuggestion, type PinScope } from './browser-suggestions.js';
 import { type LocalPicker, memorySlot, pickerAbstains, templateSlot } from './picker.js';
 import { isSlot, slotLabels } from './slots.js';
 import { highConfidence, learnChoices, type Observation } from './picker-learning.js';
@@ -806,7 +806,7 @@ export class WalletCore {
       if (receipt.agent_id !== agent.id || receipt.destination !== agent.destination.value || !receipt.content ||
           receipt.browser_write && !store.insertedBrowserReceipts.has(receipt.receipt_id)) continue;
       for (const kind of new Set(receipt.decisions?.filter(decision => decision.mode === 'once').map(decision => decision.kind))) {
-        if (!needed.has(kind) || receipt.sensitive_kinds?.includes(kind)) continue;
+        if (!needed.has(kind) || receipt.sensitive_kinds?.includes(kind) || asksEveryTime(kind)) continue;
         if (seen.has(kind)) {
           repeated.add(kind);
           needed.delete(kind);
@@ -1077,7 +1077,7 @@ export class WalletCore {
 
   private autoCandidate(store: Store, agent: Agent, id: string, { slot, score }: Observation, language: Ask['language']) {
     const entry = store.entries.get(id);
-    if (entry?.workingRule?.pack) return false;
+    if (entry?.workingRule?.pack || entry && asksEveryTime(entry.kind)) return false;
     // A kind-scoped Always Add covers the memories and categories the person chose, never others learned in that kind.
     return !!entry && effectiveChoice(entry, agent) !== 'ask' && (this.pinFor(entry, agent) ||
       entry.kind === workingRulesKind && Boolean(entry.workingRule) ||
