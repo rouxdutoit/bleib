@@ -195,10 +195,10 @@
   --switch-knob: var(--switch-thumb);
   --switch-pad: 2px;
   --switch-travel: calc(var(--switch-width) - var(--switch-thumb) - 2 * var(--switch-pad));
-  /* macOS switches take the accent colour: bleib yellow with the knob in black ink, as a card's text is, so the on state
-     reads at 3:1 against the yellow and the cell (loop 2 P2-8). */
-  --switch-checked-fill: var(--bleib);
-  --switch-checked-knob: var(--brand-ink);
+  /* Founder, loop 5: Apple colours where the meaning matters. A switch that is on is systemGreen with a white knob, as
+     macOS draws it, never bleib yellow. */
+  --switch-checked-fill: var(--system-green);
+  --switch-checked-knob: var(--switch-knob-color);
   --switch-edge: rgb(0 0 0 / .12);
   --switch-knob-color: #fff;
   --switch-shadow: 0 3px 8px rgb(0 0 0 / .15), 0 1px 1px rgb(0 0 0 / .16);
@@ -374,7 +374,8 @@
   --fill-pressed: rgb(var(--fill-rgb) / var(--fill-pressed-weight));
   --bleib-card-fill: var(--tell-fill);
   --bleib-card-secondary: var(--notice-secondary);
-  --ok: #34c759;
+  --system-green: #34c759;
+  --ok: var(--system-green);
   /* Setup Check's ok and warn symbols: macOS's accessible systemGreen and systemOrange, 3:1 or better on a group. */
   --check-ok: #248a3d;
   --caution: #c93400;
@@ -433,7 +434,8 @@
     --fill-weight: 24%;
     --fill-hover-weight: 32%;
     --fill-pressed-weight: 36%;
-    --ok: #30d158;
+    --system-green: #30d158;
+    --ok: var(--system-green);
     --check-ok: #30d158;
     --caution: #ff9f0a;
     --switch-edge: rgb(255 255 255 / .16);
@@ -720,6 +722,8 @@ html:has(> body.popup) { overflow: hidden; }
   --button-plain-hover: var(--notice-control); --button-secondary-hover: color-mix(in srgb, var(--notice-control), var(--notice-ink) var(--hover-ink-mix));
   --button-primary-hover: color-mix(in srgb, var(--notice-ink) var(--button-primary-mix), var(--button-primary-lift));
   --focus: var(--notice-ink); --selection-fill: var(--notice-ink); --selection-ink: var(--tell-fill);
+  /* On bleib yellow, systemGreen reaches only 1.8:1 (1.6:1 in dark), so a card's switch keeps black ink with a yellow
+     knob, which reads at 3:1 or better (loop 2 P2-8; founder asked to be told, loop 5). */
   --switch-checked-fill: var(--notice-ink); --switch-checked-knob: var(--tell-fill);
   background: var(--tell-fill); color: var(--notice-ink);
 }

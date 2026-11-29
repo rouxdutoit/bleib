@@ -169,8 +169,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--switch-knob` | `var(--switch-thumb)` |
 | `--switch-pad` | `2px` |
 | `--switch-travel` | `calc(var(--switch-width) - var(--switch-thumb) - 2 * var(--switch-pad))` |
-| `--switch-checked-fill` | `var(--bleib)`, `var(--notice-ink)` |
-| `--switch-checked-knob` | `var(--brand-ink)` |
+| `--switch-checked-fill` | `var(--system-green)`, `var(--notice-ink)` |
+| `--switch-checked-knob` | `var(--switch-knob-color)` |
 | `--switch-edge` | `rgb(0 0 0 / .12)`, `rgb(255 255 255 / .16)` |
 | `--switch-knob-color` | `#fff` |
 | `--switch-shadow` | `0 3px 8px rgb(0 0 0 / .15), 0 1px 1px rgb(0 0 0 / .16)` |
@@ -319,7 +319,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--fill-pressed` | `rgb(var(--fill-rgb) / var(--fill-pressed-weight))` |
 | `--bleib-card-fill` | `var(--tell-fill)` |
 | `--bleib-card-secondary` | `var(--notice-secondary)` |
-| `--ok` | `#34c759`, `#30d158` |
+| `--system-green` | `#34c759`, `#30d158` |
+| `--ok` | `var(--system-green)` |
 | `--check-ok` | `#248a3d`, `#30d158` |
 | `--caution` | `#c93400`, `#ff9f0a` |
 | `--btn` | `#0a0a0a`, `#f6e79a`, `var(--notice-ink)` |

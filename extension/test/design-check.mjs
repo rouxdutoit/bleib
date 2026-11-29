@@ -273,6 +273,19 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
             parseFloat(knob.width) + 2 * parseFloat(expected['switch-pad']) !== track.offsetHeight) {
           found(node, `switch must use the native library macOS ${size} control and site styling`);
         }
+        // Founder, loop 5: a switch that is on is Apple systemGreen with a white knob, never bleib yellow. On a yellow card,
+        // where green can't reach 3:1, it keeps the card's black ink with a yellow knob.
+        if (node.checked && track?.matches('.switch-track') && !node.disabled) {
+          const onCard = node.closest('.bleib-card, .chat-ask, .guidance-tip, .tour-card');
+          const probe = document.createElement('span');
+          probe.style.cssText = `display:none;background-color:var(${onCard ? '--notice-ink' : '--system-green'});color:${onCard ? 'var(--tell-fill)' : 'var(--switch-knob-color)'}`;
+          track.parentElement.append(probe);
+          const want = getComputedStyle(probe);
+          if (getComputedStyle(track).backgroundColor !== want.backgroundColor || knob.backgroundColor !== want.color) {
+            found(node, onCard ? 'a switch on a yellow card keeps black ink with a yellow knob' : 'a switch that is on is systemGreen with a white knob');
+          }
+          probe.remove();
+        }
       }
       if (node.matches('.chat-card:not(.chat-ask), .notification')) {
         const title = node.querySelector(':scope > .chat-title');
