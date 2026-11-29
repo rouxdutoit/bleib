@@ -4,7 +4,8 @@ import { exportGuides } from './export-guide-data';
 import { downloadQuery, matchesExport } from './export-download';
 import { grantSite, providerTextAccess } from './provider-consent';
 import { memorySettingsUrl, isMemorySettings } from './memory-guide';
-import { bleibImportBlock, importLimit } from '../../wallet/src/provider-reply';
+import { importLimit } from '../../wallet/src/provider-reply';
+import { answerObject } from './import-answer';
 
 const tourKey = 'importTourV1';
 const waitingKey = 'waitingExportsV1';
@@ -166,9 +167,10 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
     return { state: 'owner_ok', value: { stage: tour.stage, language: tour.language, example: tour.example, returning: tour.returning,
       position: tour.position, total: tour.total } };
   }
-  // The AI's answer, read by bleib from its own conversation: only the bleib-import block, only after the prompt was sent.
+  // The AI's answer, read by bleib from its own conversation: only the bleib-import JSON object, nothing around it, only
+  // after the prompt was sent (loop 5 security P1-2).
   if (action === 'tour-answer' && normal && tour.stage === 'sent' && typeof message.text === 'string' &&
-      message.text.length <= importLimit && bleibImportBlock(message.text)) {
+      message.text.length <= importLimit && answerObject(message.text, tour.site)) {
     await writeTour({ ...tour, answer: message.text }, 'review');
     await chrome.tabs.update(tour.owner, { url: ownerUrl('import-reply'), active: true });
     await focusWindowOf(tour.owner);

@@ -136,11 +136,7 @@ async function a2(session) {
   await ai.locator('#provider-send').click();
   // A P1-5 and journey loop 4 P1-1: after Send the card says bleib reads the answer itself; nobody copies it.
   await ai.getByText('bleib reads ChatGPT’s answer when it’s ready.', { exact: true }).waitFor({ timeout: 4000 });
-  await ai.evaluate(text => {
-    const pre = document.createElement('pre');
-    pre.textContent = text;
-    document.querySelector('.history').append(pre);
-  }, JSON.stringify(answer));
+  await ai.evaluate(text => window.fixtureReply(text), JSON.stringify(answer));
   const reveal = owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
   await reveal.waitFor({ timeout: 10_000 });
   // P0-3: everything is kept by default, ticked in the reveal itself; the health detail is kept as Private, not dropped.
@@ -153,10 +149,10 @@ async function a2(session) {
   }
   // The reveal (founder, 28 Nov) waits for the person; its one primary switches ChatGPT's Memory off.
   await reveal.getByText('5 memories, 1 preference', { exact: true }).waitFor();
-  // Loop 3 P1-1: the library behind the reveal already shows what was saved, before the sheet closes.
-  await waitFor(async () => (await rows(owner).count()) >= facts.length, 'loop 3 P1-1: the library behind the reveal is empty', 5000);
+  // Loop 5 security P1-1: opening the reveal saves nothing; the person's choice does.
   await delay(3000);
   assert.equal(await reveal.isVisible(), true, 'A: the reveal stays until the person chooses');
+  for (const fact of facts) assert.equal(await rows(owner).filter({ hasText: fact }).count(), 0, `loop 5 security P1-1: "${fact}" was saved before the person chose`);
   await byName(reveal, 'Switch Off ChatGPT’s Memory').click();
   const memory = ai.getByRole('switch').last();
   await memory.waitFor();
@@ -164,7 +160,7 @@ async function a2(session) {
   await owner.bringToFront();
   await waitFor(async () => (await rows(owner).count()) >= facts.length, 'loop 3 P1-1: bleib looks empty after Switch Off', 5000);
   assert.equal(await owner.getByText('Your memories will appear here.', { exact: true }).count(), 0);
-  results.push('loop 3 P1-1 the library fills in behind the reveal and is full when you come back after Switch Off');
+  results.push('loop 5 security P1-1 the reveal saves nothing until Switch Off; the library is full when you come back');
   await ai.bringToFront();
   await memory.click();
   await byName(ai, 'Continue').click({ timeout: 1500 }).catch(() => {});

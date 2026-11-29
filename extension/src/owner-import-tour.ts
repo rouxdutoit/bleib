@@ -263,7 +263,8 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
       primary = control;
     }
     async function review(text: string) {
-      const { facts, unread } = parseProviderReply(text, view.language);
+      // What bleib read from the AI's page is its bleib-import JSON alone; a paste is read in full (loop 5 security P1-2).
+      const { facts, unread } = parseProviderReply(text, view.language, { jsonOnly: text === answer });
       if (!facts.length) throw new Error('Empty reply');
       await rememberReviewed(text);
       reply.value = '';

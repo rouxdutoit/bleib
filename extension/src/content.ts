@@ -1373,10 +1373,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       page.state === 'chat' && page.editor === editor && editor.isConnected);
   }, listening);
   document.addEventListener('input', onInput, listening);
-  document.addEventListener('click', event => { if (event.isTrusted && isSendControl(event.target)) watchSend(); }, listening);
+  // The person's own Send also tells the import tour that its prompt has left (loop 5 security P1-2).
+  const tourSend = () => { const site = destination(location.href)?.site; if (site && page.state === 'chat') tour.sending(site, page.editor); };
+  document.addEventListener('click', event => { if (event.isTrusted && isSendControl(event.target)) { tourSend(); watchSend(); } }, listening);
   document.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.isTrusted && page.state === 'chat' &&
-      page.editor.contains(event.target as Node)) watchSend();
+      page.editor.contains(event.target as Node)) { tourSend(); watchSend(); }
   }, listening);
   document.addEventListener('input', syncUse, listening);
   document.addEventListener('focusin', syncUse, listening);

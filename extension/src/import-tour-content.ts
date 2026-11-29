@@ -1,6 +1,6 @@
 import { exportGuides } from './export-guide-data';
 import { importPrompt } from '../../wallet/src/provider-reply';
-import { answerWatcher, importAnswerText } from './import-answer';
+import { answerBaseline, answerWatcher, extendBaseline, importAnswerText, newReply, stillWriting, type AnswerBaseline } from './import-answer';
 import { draft, emptyDraft, insertDraft } from './insert';
 import { memoryGuide, memoryState, memorySwitches } from './memory-guide';
 import { send } from './messages';
@@ -34,19 +34,47 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
   let newTabRequested = false;
   let completedPractice = false;
-  // bleib reads its own answer block once the AI has finished writing it, so nobody copies it (journey loop 4 P1-1).
+  // bleib reads its own answer block once the AI has finished writing it, so nobody copies it (journey loop 4 P1-1), and
+  // only from the reply the AI wrote after Send (loop 5 security P1-2): the page as it was when the prompt was written,
+  // and again at Send, is the baseline nothing in which is ever read.
   let watchAnswer = answerWatcher();
+  let watchReply = answerWatcher(3000);
+  let baseline: AnswerBaseline | undefined;
+  let promptSent = false;
   let answerTimer: ReturnType<typeof setTimeout> | undefined;
   let answerSent = false;
+  let pasteOffered = false;
   async function readAnswer(site: Site) {
-    if (answerSent || signal.aborted || current?.stage !== 'sent') return;
-    const found = importAnswerText(site);
+    if (answerSent || signal.aborted || current?.stage !== 'sent' || !promptSent || !baseline) return;
+    const reply = newReply(site, baseline);
+    const writing = reply ? stillWriting(site, reply) : false;
+    const found = reply && !writing ? importAnswerText(site, reply, baseline) : undefined;
     const settled = watchAnswer(found);
+    // A finished reply with no clean bleib-import block: the person copies it and pastes it into bleib instead.
+    const finished = reply && !writing ? watchReply(reply.textContent?.trim() || undefined) : watchReply(undefined);
     clearTimeout(answerTimer);
-    if (found && !settled) answerTimer = setTimeout(() => { answerTimer = undefined; void readAnswer(site); }, 400);
-    if (!settled) return;
+    if (reply && !settled) answerTimer = setTimeout(() => { answerTimer = undefined; void readAnswer(site); }, 400);
+    if (!settled) { if (finished && !found) offerPaste(site); return; }
     answerSent = true;
     if ((await sendTour('answer', { text: settled })).state !== 'opened') answerSent = false;
+  }
+  function offerPaste(site: Site) {
+    const card = review?.closest('.chat-card');
+    const title = card?.querySelector('.chat-title-text');
+    if (pasteOffered || !review || !card || !title) return;
+    pasteOffered = true;
+    const name = providers[site].name;
+    title.textContent = t(`bleib couldn’t find the list in ${name}’s answer.`, `bleib hat die Liste in der Antwort von ${name} nicht gefunden.`);
+    const hint = card.querySelector('p');
+    if (hint) hint.textContent = t('Copy the answer, then paste it into bleib.', 'Kopiere die Antwort und füge sie dann in bleib ein.');
+    review.textContent = t('Paste Answer', 'Antwort einfügen');
+  }
+  // The person's own Send (a trusted click or Return): the prompt leaves now, so anything on the page is not its answer.
+  function sending(site: Site, editor: HTMLElement) {
+    if (current?.stage !== 'sent' || !baseline || promptSent || draft(editor) !== original) return;
+    extendBaseline(baseline);
+    promptSent = true;
+    void readAnswer(site);
   }
 
   const t = (en: string, de: string) => current?.language === 'de' ? de : en;
@@ -132,9 +160,11 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     if (current.stage === 'settings') { renderSettings(site); return; }
     const page = surface(route);
     if (previousState === current.stage && controls.querySelector('.chat-card')) {
-      if (current.stage === 'sent') void readAnswer(site);
       if (review?.isConnected && page.state === 'chat') {
         review.disabled = draft(page.editor) === original;
+        // A Send bleib didn't see (a provider's own shortcut): the prompt left the composer, and the baseline from when
+        // it was written still holds everything that was there before.
+        if (!review.disabled && current.stage === 'sent') promptSent ||= Boolean(baseline);
         // Once the prompt is sent, the card says the next step instead of "Press Send" (journey A P1-5).
         const card = review.closest('.chat-card');
         const title = card?.querySelector('.chat-title-text');
@@ -146,6 +176,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
           if (hint) hint.textContent = t('Your bleib opens by itself.', 'Dein bleib öffnet sich von selbst.');
         }
       }
+      if (current.stage === 'sent') void readAnswer(site);
       return;
     }
     const name = providers[site].name;
@@ -187,7 +218,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
         return;
       }
       if ((await sendTour('drafted')).state !== 'owner_ok' || signal.aborted) return;
-      if (!example) original = text;
+      if (!example) { original = text; baseline = answerBaseline(); promptSent = false; pasteOffered = false; }
       current.stage = example ? 'practice' : 'sent';
     }
     previousState = current.stage;
@@ -223,7 +254,9 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       if (lastRoute !== location.href) {
         lastRoute = location.href;
         watchAnswer = answerWatcher();
+        watchReply = answerWatcher(3000);
         answerSent = false;
+        pasteOffered = false;
         draftDeadline = performance.now() + 15_000;
         newTabRequested = false;
         previousState = undefined;
@@ -236,7 +269,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
   }
   signal.addEventListener('abort', () => { clearTimeout(draftTimer); clearTimeout(answerTimer); mark(); }, { once: true });
   return {
-    paint, skip, continued: (auto = true) => {
+    paint, skip, sending, continued: (auto = true) => {
       completedPractice = true;
       const next = skip(t('Continue Tour', 'Tour fortsetzen'), true);
       next.dataset.nextStep = '';

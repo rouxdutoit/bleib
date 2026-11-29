@@ -143,7 +143,7 @@ const revealExpected = {
     preferences: [t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')],
     memories: [t('I am vegetarian.', 'Ich esse vegetarisch.'), t('I have asthma.', 'Ich habe Asthma.')],
   } }),
-  claude: t => ({ count: t('1 memory, 2 preferences · 2 already in your bleib', '1 Erinnerung, 2 Vorlieben · 2 schon in deinem bleib'), figure: '3', already: 2, undo: false,
+  claude: t => ({ count: t('1 memory, 2 preferences · 2 already in your bleib', '1 Erinnerung, 2 Vorlieben · 2 schon in deinem bleib'), figure: '3', already: 2,
     known: [t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.'), t('I have asthma.', 'Ich habe Asthma.')], groups: {
     preferences: [t('I prefer long answers.', 'Ich bevorzuge lange Antworten.'), t('I prefer short answers.', 'Ich bevorzuge kurze Antworten.')],
     memories: [t('I have asthma.', 'Ich habe Asthma.')],
@@ -278,16 +278,9 @@ async function protectedConsent(owner, locale, site) {
 // The tour tab of the AI being imported: the first AI opens it, the next AIs follow in it (journey loop 4 P1-1).
 let tourTab;
 
-// What the AI answers to bleib's prompt, as the page shows it: a code block that streams in, then stops.
+// What the AI answers to bleib's prompt, as the page shows it: a new reply turn whose code block streams in, then stops.
 async function answerInPage(ai, text) {
-  await ai.evaluate(value => {
-    const pre = document.createElement('pre');
-    const code = document.createElement('code');
-    code.textContent = value.slice(0, Math.floor(value.length / 2));
-    pre.append(code);
-    document.querySelector('.history').append(pre);
-    setTimeout(() => { code.textContent = value; }, 600);
-  }, text);
+  await ai.evaluate(value => window.fixtureReply(value), text);
 }
 
 async function provider(page, locale, site, first) {
@@ -418,24 +411,15 @@ async function provider(page, locale, site, first) {
   const expected = revealExpected[site](t);
   await checkReveal(page, ai, { locale, provider: brand, ...expected });
   await capture(page, locale, 'ap-reveal-' + site);
-  // The library behind the reveal already holds the import (loop 3 P1-1).
+  // Opening the reveal saved nothing: the person's choice does (loop 5 security P1-1).
   const titles = async () => (await command(page, { action: 'memory-index' })).value.items.map(item => item.title);
-  if (first) assert.ok((await titles()).includes(fixedLine), 'the fixed line is saved with the answer');
+  const waiting = await titles();
+  for (const items of Object.values(expected.groups)) for (const item of items) {
+    if (!(expected.known ?? []).includes(item)) assert.ok(!waiting.includes(item), `the reveal saved "${item}" before the person chose`);
+  }
+  if (first) assert.ok(!waiting.includes(fixedLine), 'the fixed line waits for the person’s choice');
   // Not Now carries on for one AI per language (Gemini in English, Claude in German); every AI's primary is pressed in one.
   const later = !primary && (de ? site === 'claude' : site === 'gemini');
-  if (later && !de) {
-    // Undo Import takes the import back out, rows unticked; ticking them brings it back, with the count unchanged.
-    await byName(sheet, words.undo).click();
-    await page.waitForFunction(() => [...document.querySelectorAll('dialog.import-reveal input[type=checkbox]')].every(box => !box.checked));
-    await page.waitForTimeout(600);
-    const left = await titles();
-    for (const items of Object.values(expected.groups)) for (const item of items) {
-      if ((expected.known ?? []).includes(item)) assert.ok(left.includes(item), `Undo Import kept "${item}"`);
-      else assert.ok(!left.includes(item), `Undo Import removed "${item}"`);
-    }
-    for (const box of await sheet.locator('.import-reveal-row input[type=checkbox]').all()) await box.check();
-    assert.equal(await sheet.locator('.sheet-description-row > p').textContent(), expected.count);
-  }
   if (later) {
     // In German, Escape answers the reveal as Not Now does. Not Now saves and carries on; it never ends the import (P1-2).
     if (de) await page.keyboard.press('Escape');
@@ -455,6 +439,7 @@ async function provider(page, locale, site, first) {
   // The one primary saves what is ticked and opens that AI's Memory settings, where bleib's memory guide outlines the switch.
   await byName(sheet, words.primary).click();
   await sheet.waitFor({ state: 'detached' });
+  if (first) assert.ok((await titles()).includes(fixedLine), 'the primary saved the fixed line with the answer');
   const memory = ai.getByRole('switch').last();
   await memory.waitFor();
   assert.match(ai.url(), /settings|personalization/iu, 'the primary opens the AI’s Memory settings');

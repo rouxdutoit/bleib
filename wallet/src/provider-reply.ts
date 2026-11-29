@@ -568,9 +568,15 @@ function readJson(blocks: string[], out: Collector) {
  * line that says something but couldn't be used (a link, markup, too long, or no fact bleib can read), so the person can
  * see and add them; headings, preambles and closing remarks are not counted. Only an answer over the size limit throws.
  */
-export function parseProviderReply(text: string, language: ImportLanguage = 'en'): ProviderReply {
+export function parseProviderReply(text: string, language: ImportLanguage = 'en', options: { jsonOnly?: boolean } = {}): ProviderReply {
   bounded(text);
   const out = new Collector(answerLanguage(text, language));
+  // An answer bleib read from the AI's page is its bleib-import JSON object alone: nothing else is ever read as a fact
+  // (loop 5 security P1-2).
+  if (options.jsonOnly) {
+    readJson([text.trim()], out);
+    return { facts: out.facts, unread: out.unread };
+  }
   const blocks = jsonBlocks(text);
   if (!blocks.length || !readJson(blocks, out)) readText(text, out);
   else {

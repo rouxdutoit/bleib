@@ -37,8 +37,17 @@ const exchanges = [
   ['Can you give me the short version?', 'Clear the space, check your supplies, and try a small piece first. Then do the rest in two sessions.'],
   ['That works. What’s the first thing to do?', 'Pick a spot to lay everything out. Once you can see what you have, it’ll be easier to tell what you need.'],
 ];
-const conversation = exchanges.map(([question, answer]) =>
-  `<p class="user-message">${question}</p><p class="assistant-message">${answer}</p>`).join('');
+// Each AI marks its own turns as its real page does, so bleib can tell the AI's reply from the person's message (loop 5
+// security P1-2). The wrappers draw nothing.
+const turns = {
+  chatgpt: { user: ['<div class="turn" data-message-author-role="user">', '</div>'], ai: ['<div class="turn" data-message-author-role="assistant">', '</div>'] },
+  claude: { user: ['<div class="turn" data-testid="user-message">', '</div>'], ai: ['<div class="turn" data-is-streaming="false">', '</div>'] },
+  gemini: { user: ['<user-query class="turn">', '</user-query>'], ai: ['<model-response class="turn">', '</model-response>'] },
+};
+const conversation = site => exchanges.map(([question, answer]) => {
+  const turn = turns[site] ?? { user: ['', ''], ai: ['', ''] };
+  return `${turn.user[0]}<p class="user-message">${question}</p>${turn.user[1]}${turn.ai[0]}<p class="assistant-message">${answer}</p>${turn.ai[1]}`;
+}).join('');
 
 export function fixture(url) {
   const site = url.pathname.split('/')[1];
@@ -65,6 +74,7 @@ main:not(.conversation){padding:24px}
 dialog[open]{position:fixed;inset:56px auto auto 24px;max-height:80vh;overflow:auto}
 .conversation > h1{position:fixed;top:0;margin:0;padding:12px 24px;font-size:16px}
 .history{box-sizing:border-box;height:100dvh;overflow:auto;padding:72px max(16px,calc((100vw - var(--column))/2)) 240px}
+.history .turn{display:contents}
 .history p{max-width:85%;margin:0 0 24px}
 .history .user-message{margin-left:auto;width:max-content;border-radius:18px;background:var(--bubble);padding:12px 18px}
 .composer-dock{position:fixed;bottom:20px;left:50%;translate:-50%;width:min(var(--column),calc(100% - 32px));display:grid;gap:4px}
@@ -90,7 +100,7 @@ dialog[open]{position:fixed;inset:56px auto auto 24px;max-height:80vh;overflow:a
 @media(max-height:380px){.composer-dock{bottom:8px}}
 </style></head>
 <body><main class="${isChat ? 'conversation ' + site : ''}" ${url.searchParams.has('unknownAccount') ? '' : url.searchParams.has('freshRecipient') ? 'data-fixture-recipient="account-b"' : 'data-fixture-recipient="account-a"'} data-provider-memory="${url.searchParams.has('memoryOff') ? 'off' : 'on'}">${title}${isChat
-  ? `<section class="history" tabindex="0" aria-label="${name} conversation">${conversation}</section><div class="composer-dock">${content}</div>` : content}
+  ? `<section class="history" tabindex="0" aria-label="${name} conversation">${conversation(site)}</section><div class="composer-dock">${content}</div>` : content}
 <script>
 window.events = [];
 const historyPanel = document.querySelector('.history');
@@ -108,6 +118,50 @@ document.addEventListener('click', event => {
   // A person's own click is trusted; bleib clicking Send for them would not be.
   window.events.push({ type: event.isTrusted ? 'user-send' : 'script-send' });
 });
+// The AI's reply to what was sent, as its page writes it: a new reply turn whose code block streams in, marked as writing
+// until it is done. 'where' puts the block somewhere else instead, for the checks that it is never read there.
+const site = ${JSON.stringify(site)};
+const turns = ${JSON.stringify(turns[site] ?? null)};
+window.fixtureReply = (text, { before = '', after = '', where = 'reply', streamMs = 600 } = {}) => {
+  const pre = document.createElement('pre');
+  const code = document.createElement('code');
+  pre.append(code);
+  const body = document.createElement('div');
+  body.className = 'assistant-message';
+  body.append(...(before ? [Object.assign(document.createElement('p'), { textContent: before })] : []), pre,
+    ...(after ? [Object.assign(document.createElement('p'), { textContent: after })] : []));
+  const history = document.querySelector('.history');
+  if (where === 'nav') {
+    const nav = document.createElement('nav');
+    nav.setAttribute('aria-label', 'Chat history');
+    nav.append(pre);
+    document.body.prepend(nav);
+  } else if (where === 'user') {
+    const holder = document.createElement('template');
+    holder.innerHTML = turns.user[0] + turns.user[1];
+    const turn = holder.content.firstElementChild;
+    turn.append(pre);
+    history.append(turn);
+  } else {
+    const holder = document.createElement('template');
+    holder.innerHTML = turns.ai[0] + turns.ai[1];
+    const turn = holder.content.firstElementChild;
+    turn.append(body);
+    const writing = { chatgpt: () => body.classList.toggle('result-streaming', true), claude: () => turn.setAttribute('data-is-streaming', 'true'),
+      gemini: () => body.setAttribute('aria-busy', 'true') }[site];
+    writing?.();
+    history.append(turn);
+    code.textContent = text.slice(0, Math.floor(text.length / 2));
+    setTimeout(() => {
+      code.textContent = text;
+      body.classList.remove('result-streaming');
+      body.removeAttribute('aria-busy');
+      if (site === 'claude') turn.setAttribute('data-is-streaming', 'false');
+    }, streamMs);
+    return;
+  }
+  code.textContent = text;
+};
 function paintSend(editor) {
   const value = editor.value ?? editor.innerText;
   const empty = !value.trim();

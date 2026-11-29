@@ -16,6 +16,7 @@ import { checkRestoreRoundTrip } from './chrome-restore.mjs';
 import { checkLockSurfaces } from './chrome-lock.mjs';
 import { checkAutoLock } from './chrome-autolock.mjs';
 import { checkClickjacking } from './chrome-clickjack.mjs';
+import { checkImportRead } from './chrome-loop5.mjs';
 import { checkWorkingRules } from './chrome-dev.mjs';
 import { skipFirstImport } from './first-import.mjs';
 
@@ -362,6 +363,7 @@ await checkLockSurfaces(resolve(dir, 'dist/chrome'), resolve(output, 'lock'));
 await checkAutoLock(resolve(dir, 'dist/chrome'));
 // Loop 4 security P2-1, P2-2: a covered ask takes no click, and window.find cannot test its pills.
 await checkClickjacking(resolve(dir, 'dist/chrome'));
+await checkImportRead(resolve(dir, 'dist/chrome'));
 await checkAlwaysAddScope(resolve(dir, 'dist/chrome'), output, waitFor);
 for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['light', 'dark']) {
   const browser = await brandedChrome(locale, color, !permissionDriver);
