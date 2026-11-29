@@ -114,6 +114,14 @@ export const whatsNew: readonly WhatsNewEntry[] = [
     en: 'Changed: An import saves nothing until you switch off the AI’s memory or choose Not Now in the reveal. Lines that read like instructions to an AI wait unticked, as passwords and keys do.',
     de: 'Geändert: Ein Import speichert nichts, bis du in der Übersicht das Gedächtnis der KI ausschaltest oder „Nicht jetzt“ wählst. Zeilen, die wie Anweisungen an eine KI klingen, bleiben wie Passwörter und Schlüssel unangehakt.',
   } },
+  { id: 'suggested-passphrase', version: '0.9.10', kind: 'new', text: {
+    en: 'New: When you create your bleib, it suggests a strong passphrase you can copy into your password manager.',
+    de: 'Neu: Beim Erstellen schlägt bleib eine starke Passphrase vor, die du in deinen Passwort-Manager kopieren kannst.',
+  } },
+  { id: 'green-switches', version: '0.9.10', kind: 'default-changed', text: {
+    en: 'Changed: A switch that is on is green, as Apple draws it.',
+    de: 'Geändert: Ein eingeschalteter Schalter ist grün, wie Apple ihn zeichnet.',
+  } },
   { id: 'switch-off-for-you', version: '0.9.10', kind: 'default-changed', text: {
     en: 'Changed: After your tap on Switch Off, bleib switches off the AI’s own memory in the AI’s settings and checks the switch. If bleib can’t, it shows you the AI’s switch.',
     de: 'Geändert: Nach deinem Tipp auf „Ausschalten“ schaltet bleib das eigene Gedächtnis der KI auf deren Seite aus und prüft den Schalter. Klappt das nicht, zeigt bleib dir den Schalter der KI.',

@@ -13,6 +13,8 @@ Apple's pattern throughout: a dimmed primary until the step can go (never a brow
 | Phone QR never connects | The browser's own sheet; closing it is a cancel. | Try Again, or the passphrase | Founder (needs a phone) |
 | Passkey without PRF (or setup fails) | The passphrase step: "The passkey wasn't set up. You can use a passphrase instead." | Type a passphrase and Create, or Back to try the passkey | `checkPasskeyFailStates` (either branch); Founder: a provider without PRF |
 | Passphrase too weak or not matching | Create stays dimmed; the rule "Use at least 12 characters." sits above the field; a mismatch says "The passphrases don't match." | Keep typing | `chrome.mjs` setup; unit no-`required` rule |
+| Copying the suggested passphrase refused by the browser | The passphrase is selected in its field with "Select the passphrase, then copy it." | Copy with the keyboard, or Use This Passphrase anyway | Founder (needs a browser that refuses the clipboard); `checkSuggestedPassphrase` covers Copy |
+| The suggested passphrase not wanted | Choose My Own opens the two fields, each with a show/hide eye. | Type your own | `checkSuggestedPassphrase` (EN, DE) |
 
 ## Unlock
 

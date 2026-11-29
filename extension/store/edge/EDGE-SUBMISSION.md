@@ -84,7 +84,7 @@ Add English and German. Use the descriptions and search terms in [EDGE-EN.md](ED
 
 ## 5. Notes for certification
 
-Open bleib from the toolbar. Create your bleib with a passphrase, save the encrypted backup and recovery kit, and confirm both files. Use **+** in **Your bleib** to add a fictional everyday preference.
+Open bleib from the toolbar. Create your bleib with a passphrase (Use This Passphrase takes the one bleib suggests), save the encrypted backup and recovery kit, and confirm both files. Use **+** in **Your bleib** to add a fictional everyday preference.
 
 For the draft flow, use a dedicated test account for a supported site. Grant access in **Settings → AIs and tools**, enter a draft that matches the preference, and choose which detail to add. Review the receipt in **Activity**. You can inspect the draft without sending it. Import a sample file or review text deliberately copied into bleib. Check restore in a fresh profile. Share any account details with certification reviewers through Partner Center's private notes.
 

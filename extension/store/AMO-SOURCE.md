@@ -41,7 +41,7 @@ bleib does not collect telemetry, crash reports, site-wide browsing history or a
 
 ## Reviewer walkthrough
 
-1. Open the toolbar action and create your bleib in one step. Use a passkey in Firefox 150 or later with a compatible provider, or choose a passphrase. Add a fictional memory from **Your bleib** with **+**.
+1. Open the toolbar action and create your bleib in one step. Use a passkey in Firefox 150 or later with a compatible provider, or use the passphrase bleib suggests (Use This Passphrase), or Choose My Own. Add a fictional memory from **Your bleib** with **+**.
 2. For the chat flow, use a dedicated ChatGPT, Claude or Gemini test account supplied privately with the submission. Open **Settings → AIs and tools**, allow the provider and enable draft access. In a new chat, type a related question and inspect **About me** and **Activity** after adding a suggestion. A draft is enough to test this feature.
 3. Open **Settings → Backup and recovery** and choose **Set up protection**. Save both files in that sheet and restore them in a fresh Firefox profile. If Firefox asks where to save, choose a folder and wait for the completed download before continuing.
 
