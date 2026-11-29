@@ -179,6 +179,8 @@ async function reviewImport(context, owner, lang, t, capture) {
     await byName(sheet, t('Save to bleib', 'In bleib speichern')).click();
     await sheet.getByRole('heading', { name: t('This is what ChatGPT kept about you.', 'Das hat ChatGPT über dich gespeichert.'), exact: true }).waitFor();
     assert.equal(await sheet.locator('.sheet-description-row > p').textContent(), t('2 memories, 1 preference', '2 Erinnerungen, 1 Vorliebe'));
+    // Behind the reveal, the library already holds the three imported memories, and nothing else.
+    await until(async () => await owner.locator('.memory-row').count() === 3, 'the library behind the reveal shows the import');
     await capture(owner, 1, 'bleib');
     // Undo Import takes the sheet back to the review with nothing saved, so the next shots start from the same bleib.
     await byName(sheet, t('Undo Import', 'Import rückgängig machen')).click();
@@ -468,8 +470,10 @@ async function shootLanguage(lang, submission) {
       console.log(`Captured ${lang}/${files[index]}`);
     }
     await allowChatGPT(context, owner, id);
-    const { diet, travel } = await library(owner, t, capture);
+    // The import comes first, into a new bleib, so screenshot 2 shows what a first import really shows: the reveal over
+    // the library that fills in behind it with just what was imported (loop 3 P1-1).
     await reviewImport(context, owner, lang, t, capture);
+    const { diet, travel } = await library(owner, t, capture);
     await ownerCommand(owner, { action: 'delete', id: travel.id, version: travel.version });
     await ownerCommand(owner, { action: 'delete', id: diet.id, version: diet.version });
     await addMoment(context, owner, t, capture);
