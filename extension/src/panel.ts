@@ -24,7 +24,7 @@ import { copyPageReport, reportCopy } from './page-report';
 import { announcer } from './ui/announcer';
 import { memoryGuide } from './memory-guide';
 import { providers, sites, type Site } from './providers';
-import { progress, readChecklist } from './import-checklist';
+import { everyAIImported, progress, readChecklist } from './import-checklist';
 import { candidateFact } from './detect';
 import { tellNotes, toldGroup, toldTitle, type TellOutcome, type Told } from './tell-bleib';
 import { pill } from './cards';
@@ -284,11 +284,12 @@ async function popup(initialized: boolean, unlocked: boolean) {
   }
   header.append(popupLock(output));
   // Commands are text-led and keep one order on every day, as macOS 27 menus hide item symbols (loop 2 P2-6).
-  const shortcuts = [
+  // Once every AI is in, Bring Your Memories leaves the popup; Review → Import keeps it (journey loop 4 P2-10).
+  const shortcuts = ([
     ['wallet', copy.wallet],
     ['import-start', copy.bring],
     ['owner-settings', copy.setup],
-  ] as const;
+  ] as const).filter(([route]) => route !== 'import-start' || !everyAIImported(localStorage, sites));
   // An unfinished import checklist reopens from here with its progress (Migration Assistant keeps its list).
   const checklist = readChecklist(localStorage, sites);
   const imported = checklist && progress(checklist, sites);

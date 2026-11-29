@@ -1858,6 +1858,25 @@ test('the import checklist keeps its progress in storage until it is finished or
   assert.equal(checklist.readChecklist(store, sites), undefined, 'Done or Skip ends it');
 });
 
+test('the popup drops Bring Your Memories once every AI is in, even after Done clears the checklist', async () => {
+  const checklist = await ts('import-checklist');
+  const sites = ['chatgpt', 'claude', 'gemini'];
+  const memory = new Map();
+  const store = { getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value), removeItem: key => memory.delete(key) };
+  assert.equal(checklist.everyAIImported(store, sites), false, 'nothing imported yet');
+  let state = checklist.imported(checklist.imported(checklist.startChecklist(sites), 'chatgpt', 3), 'claude', 2);
+  checklist.storeChecklist(store, state);
+  assert.equal(checklist.everyAIImported(store, sites), false, 'Gemini is still to come');
+  state = checklist.imported(state, 'gemini', 0);
+  checklist.storeChecklist(store, state);
+  assert.equal(checklist.everyAIImported(store, sites), true, 'an AI with nothing new counts as done');
+  // Done clears the checklist; the tour's own marks per AI still say what came in.
+  checklist.clearChecklist(store);
+  assert.equal(checklist.everyAIImported(store, sites), false);
+  for (const site of sites) store.setItem('importedProvidersV1:' + site, 'yes');
+  assert.equal(checklist.everyAIImported(store, sites), true);
+});
+
 test('the MCP bridge forwards the shared skill only to a host that announced skills', async t => {
   const previousChrome = globalThis.chrome;
   t.after(() => { globalThis.chrome = previousChrome; });

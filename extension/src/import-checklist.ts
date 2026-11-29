@@ -69,3 +69,14 @@ export function memoryOffers(checklist: Checklist, choices: MemoryChoices, sites
 export function progress(checklist: Checklist, sites: readonly Site[]) {
   return { done: sites.filter(site => checklist.done[site] !== undefined).length, total: sites.length };
 }
+
+// The import tour marks each AI it brought in under this key with the AI's name (owner-import-tour.ts), and the mark
+// outlives the checklist, which Done clears.
+const importedKey = 'importedProvidersV1';
+
+// Every AI is in: the checklist finished each one, or the tour marked it. The popup then drops Bring Your Memories,
+// which stays in Review → Import (journey loop 4 P2-10).
+export function everyAIImported(store: Pick<Storage, 'getItem'>, sites: readonly Site[]) {
+  const checklist = readChecklist({ getItem: key => store.getItem(key), setItem: () => {}, removeItem: () => {} }, sites);
+  return sites.every(site => checklist?.done[site] !== undefined || store.getItem(`${importedKey}:${site}`) !== null);
+}
