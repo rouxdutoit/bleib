@@ -31,6 +31,7 @@ import { runSetupFix } from './setup-check';
 import { recordInstall, whatsNewReply } from './whats-new';
 import { BrowserVault, memoryStorage } from './vault-session';
 import { placeRoute } from './bleib-places';
+import { sentFact } from './detect';
 
 const life = 10 * 60_000;
 const receiptLife = 3 * 60 * 60_000;
@@ -349,9 +350,10 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'capture': {
       if (message.ticket && !scopedTicket(message.ticket, target)) return reply('stale');
       if (!message.ticket && quietOnSite(await loadAskPreferences(), site)) return reply('quiet');
-      // Only a message that was sent is saved, never a draft still being typed (loop 1 P1-7).
+      // Only a message that was sent is saved, never a draft still being typed (loop 1 P1-7): the whole message, or one
+      // fact it told on the way to a task, word for word (journey loop 4 P1-5).
       if (!sent || typeof message.note !== 'string' || typeof message.draft !== 'string' || message.draft.length > 1024 ||
-          message.note !== message.draft.trim()) return reply('changed');
+          !sentFact(message.note, message.draft)) return reply('changed');
       const result = await walletRequest({ action: 'propose', note: message.note, capture: 'offer', ticket: message.ticket }, target);
       if (result.ticket) remember(result.ticket, target);
       if (result.id) remember(result.id, target);

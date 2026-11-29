@@ -328,3 +328,31 @@ it('offers both languages someone learns for practice, in English and German (jo
   const üben = await quiet('Hilf mir, mein Spanisch zu üben.', 'de');
   expect(üben).toMatchObject({ state: 'suggested', pills: [{ detail: 'I am learning Spanish' }, { detail: 'I am learning French' }] });
 });
+
+it.each([['I live in Berlin.', 'I just moved to Hamburg'], ['Ich wohne in Berlin.', 'Ich bin gerade nach Hamburg gezogen'],
+  ['I live in Berlin.', 'I now live in Hamburg.'], ['Ich wohne in Berlin.', 'Ich wohne jetzt in Hamburg.']])(
+  'offers to update the home city %s when a chat says %s, and Undo brings it back (journey loop 4 P1-5)', async (home, moved) => {
+  const preview = await wallet.guidedImportPreview([home]);
+  await wallet.saveGuidedImport('ChatGPT', [home], [{ index: 0 }], preview.revision);
+  const before = (await wallet.entries()).find(entry => entry.title === home)!;
+  const offered = await capture(moved);
+  expect(offered).toMatchObject({ state: 'confirm_save', kind: 'location', replaces: home });
+  if (offered.state !== 'confirm_save') throw new Error('Expected an offer.');
+  const saved = await wallet.proposeBrowser({ action: 'propose', site: 'chatgpt', credential: credential('chatgpt'), note: moved, capture: 'offer', ticket: offered.ticket });
+  expect(saved).toMatchObject({ state: 'saved', kind: 'location' });
+  if (saved.state !== 'saved') throw new Error('Expected a save.');
+  const entries = await wallet.entries();
+  expect(entries.map(entry => entry.title)).not.toContain(home);
+  expect(entries.find(entry => entry.id === saved.id)).toMatchObject({ slot: 'location.home', sensitive: false });
+  expect(await wallet.undoCapture({ action: 'undo-save', site: 'chatgpt', credential: credential('chatgpt'), id: saved.id })).toEqual({ state: 'undone' });
+  expect((await wallet.entries()).find(entry => entry.id === before.id)).toMatchObject({ title: home });
+});
+
+it('never names a Private home on the page', async () => {
+  const told = await capture('I live in Berlin.');
+  if (told.state !== 'confirm_save') throw new Error('Expected an offer.');
+  await wallet.proposeBrowser({ action: 'propose', site: 'chatgpt', credential: credential('chatgpt'), note: 'I live in Berlin.', capture: 'offer', ticket: told.ticket });
+  const moved = await capture('I just moved to Hamburg');
+  expect(moved).toMatchObject({ state: 'confirm_save' });
+  expect(moved).not.toHaveProperty('replaces');
+});

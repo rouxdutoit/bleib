@@ -384,6 +384,36 @@ test('the golden set: 30 drafts in English and German get exactly the pills that
   }
 });
 
+// Journey loop 4 P1-5: a fact told on the way to a task is offered on its own, EN and DE, and the background takes only
+// a verbatim fact of the sent message.
+test('facts said inside a task are offered one by one, and only as words of the sent message', () => {
+  const { taskFacts, sentFact, shortLabel } = relevance;
+  for (const [draft, language, facts] of [
+    ['I like green tea in the morning. Suggest a breakfast for tomorrow.', 'en', ['I like green tea in the morning.']],
+    ['I just moved to Hamburg, can you suggest some cafés?', 'en', ['I just moved to Hamburg']],
+    ['I am vegetarian. I cook for two. What should I cook tonight?', 'en', ['I am vegetarian.', 'I cook for two.']],
+    ['Ich trinke morgens gern grünen Tee. Schlag mir ein Frühstück für morgen vor.', 'de', ['Ich trinke morgens gern grünen Tee.']],
+    ['Ich bin gerade nach Hamburg gezogen, kannst du mir ein paar Cafés empfehlen?', 'de', ['Ich bin gerade nach Hamburg gezogen']],
+    ['Ich wohne jetzt in Hamburg. Welche Cafés sind gut?', 'de', ['Ich wohne jetzt in Hamburg.']],
+    // No task, a task first, or a statement bleib can't place: nothing here (a lone fact keeps its own path).
+    ['I like green tea in the morning.', 'en', []], ['Plan dinner. I am vegetarian.', 'en', []],
+    ['I’m trying to write a cover letter. Can you help?', 'en', []], ['I have a question. Can you help?', 'en', []],
+    ['Ich habe eine Frage, kannst du mir helfen?', 'de', []],
+  ]) {
+    assert.deepEqual(taskFacts(draft, language), facts, draft);
+    for (const fact of facts) assert.equal(sentFact(fact, draft), true, fact);
+  }
+  assert.equal(sentFact('I just moved to Hamburg', 'I just moved to Hamburg'), true);
+  assert.equal(sentFact('I just moved to Hamburg', 'I just moved to Hamburg, can you suggest some cafés? Thanks'), true);
+  assert.equal(sentFact('I live in Berlin.', 'I just moved to Hamburg, can you suggest some cafés?'), false);
+  assert.equal(sentFact('I just moved', 'I just moved to Hamburg, can you suggest some cafés?'), false);
+  assert.equal(sentFact('Plan dinner.', 'Plan dinner. I am vegetarian.'), false);
+  for (const [note, language, label] of [['I just moved to Hamburg', 'en', 'Hamburg'], ['Ich bin gerade nach Hamburg gezogen', 'de', 'Hamburg'],
+    ['I live with my partner in Lisbon.', 'en', 'Lisbon'], ['Ich wohne mit meinem Partner in Lissabon.', 'de', 'Lissabon']]) {
+    assert.equal(shortLabel(note, 'location', language).text, label, note);
+  }
+});
+
 test('the golden set: everyday statements save quietly and private ones offer a save that names them', () => {
   const { candidateFact, assessBrowserCapture, memoryDefaults, shortLabel } = relevance;
   for (const [note, language, expected] of [

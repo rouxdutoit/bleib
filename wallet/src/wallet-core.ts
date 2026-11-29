@@ -137,7 +137,7 @@ export class WalletCore {
   #browserOffers = new Map<string, BrowserOffer>();
   #browserPreviews = new Map<string, BrowserPreview>();
   #scopedApprovals = new Set<string>();
-  #captureOffers = new Map<string, { agentId: string; digest: string; expires: number }>();
+  #captureOffers = new Map<string, { agentId: string; digest: string; expires: number; replaces?: { id: string; version: number } }>();
   #confirmedCaptureUndo = new Map<string, { agentId: string; id: string; expires: number }>();
   #importUndo = new Map<string, ImportUndo>();
   #workingImports = new Map<string, { name: string; rows: RuleRow[]; expires: number; agent?: AppSource }>();
@@ -1284,7 +1284,7 @@ export class WalletCore {
 
   // A confirmed save ("Save to bleib?", or something told to bleib that it can't place) is Private: it is offered when
   // it helps and asks each time, never added by itself (promise audit 2 P61b, N02, N03).
-  private async saveCaptured(store: Store, captureBy: string, content: string, assessment = assessFact(content), confirmedPrivate = false) {
+  private async saveCaptured(store: Store, captureBy: string, content: string, assessment = assessFact(content), confirmedPrivate = false, replace?: Entry) {
     const time = new Date(this.now()).toISOString();
     for (const entry of store.entries.values()) {
       if (!entry.supersededBy && cleanFact(splitMarkdown(await store.readEntry(entry)).body) === cleanFact(content)) {
@@ -1294,9 +1294,9 @@ export class WalletCore {
     const id = randomUUID();
     const slot = await this.classifySlot(content);
     const captureSlot = assessment.slot;
-    const previous = !confirmedPrivate && captureSlot && [...store.entries.values()].find(entry =>
+    const previous = replace ?? (!confirmedPrivate && captureSlot && [...store.entries.values()].find(entry =>
       replacementSlot(entry) === captureSlot && !entry.supersededBy && entry.automaticCapture &&
-      (entry.captureAgentId === captureBy || captureBy === 'owner') && entry.version === 1 && !entry.sensitive && !entry.ownerOnly);
+      (entry.captureAgentId === captureBy || captureBy === 'owner') && entry.version === 1 && !entry.sensitive && !entry.ownerOnly));
     const replaced = captureBy === 'owner' && previous
       ? { id: previous.id, text: splitMarkdown(await store.readEntry(previous)).body } : undefined;
     const markdown = formatMemory(content, { source: { origin: captureBy === 'owner' ? 'user' : 'chat', basis: 'provided', at: time } },
@@ -1310,7 +1310,21 @@ export class WalletCore {
     return { state: 'saved' as const, id, kind: assessment.kind, ...(replaced && { replaced }) };
   }
 
-  private captureFact(store: Store, captureBy: string, note: string, ticket?: string) {
+  // The everyday home a new one from a chat would replace: "I just moved to Hamburg" offers to update "I live in Berlin."
+  // (journey loop 4 P1-5). A Private home is never named on the page, so it is left as it is.
+  private async everydayHome(store: Store, note: string) {
+    let home: { entry: Entry; text: string } | undefined;
+    for (const entry of store.entries.values()) {
+      if (entry.supersededBy || entry.sensitive || entry.ownerOnly || store.privateKinds.has(entry.kind) || sensitiveKind(entry.kind) ||
+          replacementSlot(entry) !== 'residence' && entry.slot !== 'location.home') continue;
+      const text = splitMarkdown(await store.readEntry(entry)).body.trim();
+      if (assessFact(text).slot !== 'residence' || cleanFact(text) === cleanFact(note)) continue;
+      if (!home || (entry.addedAt ?? 0) > (home.entry.addedAt ?? 0)) home = { entry, text };
+    }
+    return home;
+  }
+
+  private async captureFact(store: Store, captureBy: string, note: string, ticket?: string) {
     const now = this.now();
     if (note.length > 240 || /[\p{Cc}\p{Cf}]/u.test(note)) return { state: 'invalid' } as const;
     const assessment = assessBrowserCapture(note);
@@ -1319,6 +1333,11 @@ export class WalletCore {
       const offer = this.#captureOffers.get(ticket);
       if (!offer || offer.agentId !== captureBy || offer.expires <= now || offer.digest !== digest) return { state: 'stale' } as const;
       this.#captureOffers.delete(ticket);
+      const previous = offer.replaces && store.entries.get(offer.replaces.id);
+      if (previous && previous.version === offer.replaces!.version && !previous.supersededBy) {
+        // The person chose Update: the new home takes the old one's place and stays as everyday as it was.
+        return this.saveCaptured(store, captureBy, note, { ...assessment, kind: 'location' }, false, previous);
+      }
       return this.saveConfirmedCapture(store, captureBy, note, assessment, now);
     }
     const protectedSlot = assessment.slot && [...store.entries.values()].some(entry => replacementSlot(entry) === assessment.slot &&
@@ -1329,9 +1348,11 @@ export class WalletCore {
     for (const [key, offer] of this.#captureOffers) if (offer.expires <= now) this.#captureOffers.delete(key);
     if (this.#captureOffers.size >= 256) return { state: 'unavailable' } as const;
     const key = secret();
-    this.#captureOffers.set(key, { agentId: captureBy, digest, expires: now + tenMinutes });
+    const home = captureBy !== 'owner' && assessment.slot === 'residence' ? await this.everydayHome(store, note) : undefined;
+    this.#captureOffers.set(key, { agentId: captureBy, digest, expires: now + tenMinutes,
+      ...(home && { replaces: { id: home.entry.id, version: home.entry.version } }) });
     // Tell bleib names the real category the memory will have, so a hobby shows Activities, not a lock.
-    return { state: 'confirm_save', ticket: key, kind: memoryDefaults(note).kind } as const;
+    return { state: 'confirm_save', ticket: key, kind: memoryDefaults(note).kind, ...(home && { replaces: home.text }) } as const;
   }
 
   captureOwner(note: string, ticket?: string, authorize?: OwnerGuard) {

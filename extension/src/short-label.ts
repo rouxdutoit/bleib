@@ -15,7 +15,8 @@ type Language = 'en' | 'de';
 // The wallet may hand over a projected fact ("travelling by train", "einen Gangplatz"); the everyday forms are whole
 // sentences, so the usual opening is put back before matching.
 const openings = ['', 'i prefer ', 'i like ', 'ich bevorzuge ', 'ich mag '];
-const residence = /^(?:i (?:live in|moved to|am based in|['’]m based in)|ich (?:wohne|lebe) (?:jetzt )?in|ich bin nach) (\p{L}[\p{L}'’ -]{1,40}?)(?: gezogen)?$/iu;
+// Also with whom and since when: "I live with my partner in Lisbon", "I just moved to Hamburg", "Ich bin gerade nach Hamburg gezogen".
+const residence = /^(?:i (?:(?:now |currently )?live (?:with [\p{L} ]{2,30}? )?in|(?:just |recently )?moved to|(?:have|['’]ve) (?:just |recently )?moved to|am based in|['’]m based in)|ich (?:wohne|lebe) (?:jetzt |seit kurzem |inzwischen )?(?:mit [\p{L} ]{2,30}? )?in|ich bin (?:gerade |kürzlich |neulich |vor kurzem |jetzt )?nach) (\p{L}[\p{L}'’ -]{1,40}?)(?: gezogen)?$/iu;
 const role = /^(?:i (?:work as|am|['’]m) an? |i work as |ich (?:arbeite als|bin) )(\p{L}[\p{L}-]*(?: \p{L}[\p{L}-]*){0,2})$/iu;
 // Who the person is to them stays in the pill, in the reader's language: "Mia · Sister" / "Mia · Schwester" (journey loop 4 P2-18).
 const relations: Readonly<Record<string, readonly [string, string]>> = {

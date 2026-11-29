@@ -22,7 +22,7 @@ import { chatPanel as card, notification, status } from './ui/layout';
 import { copy, language, statusPlace, statusText } from './copy';
 import { TypedDraft } from './typed-draft';
 import { inputPayload } from './draft-provenance';
-import { candidateFact, looksLikeCode } from './detect';
+import { candidateFact, looksLikeCode, taskFacts } from './detect';
 import { actions, button, element, link } from './ui/elements';
 import { draft, emptyDraft, prependDraft, replaceDraftRange, undoPrefix } from './insert';
 import { fromExtension, reply, reportUrl, send, type Reply } from './messages';
@@ -47,7 +47,7 @@ type Insertion = { editor: HTMLElement; prefix: string; tickets: string[]; parts
 type SentReceipt = { id: string; kept?: number[] };
 // A message seen to go: its draft as it was at Send or Return, where it was written, the fact it states and the
 // receipts whose text it still held.
-type SentDraft = { editor: HTMLElement; text: string; at: string; recipient?: string; fact?: string; receipts?: SentReceipt[] };
+type SentDraft = { editor: HTMLElement; text: string; at: string; recipient?: string; fact?: string; facts?: string[]; receipts?: SentReceipt[] };
 
 function initialize(signal: AbortSignal, muted: boolean, documentKey: string, stableAccount: (recipient?: string) => boolean) {
   const initialRoute = destination(location.href)!;
@@ -390,8 +390,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const text = draft(editor);
     if (!text.trim()) return;
     const typedText = heldFact?.editor === editor && heldFact.text === text ? undefined : typed.read(text, Date.now());
-    const fact = heldFact?.editor === editor && heldFact.text === text ? heldFact.note : typedText && candidateFact(typedText);
-    const sent: SentDraft = { editor, text, at: href, recipient: currentRecipient(), fact, receipts: sentReceipts(editor, text) };
+    // Facts told on the way to a task are offered one by one (journey loop 4 P1-5).
+    const facts = typedText ? taskFacts(typedText, language) : [];
+    const fact = heldFact?.editor === editor && heldFact.text === text ? heldFact.note : facts.length ? undefined : typedText && candidateFact(typedText);
+    const sent: SentDraft = { editor, text, at: href, recipient: currentRecipient(), fact, facts, receipts: sentReceipts(editor, text) };
     lastSend = { at: href, time: Date.now() };
     void composerEmptied(editor).then(gone => { if (gone && !signal.aborted) afterSend(sent); });
   }
@@ -420,6 +422,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     retireSentTell();
     if (sent.receipts?.length) void requestFrom(sent, 'composer-sent', { receipts: sent.receipts });
     if (sent.fact) void saveFact(sent, sent.fact);
+    else if (sent.facts?.length) void (async () => { for (const note of sent.facts!) await saveFact(sent, note); })();
   }
 
   // Requests about a sent message carry the address it was sent from, which a new chat may since have left.
@@ -584,7 +587,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     } else if (result.state === 'duplicate') {
       tells.show(savedCard(note, result.kind));
     } else if (result.state === 'confirm_save' && result.ticket) {
-      confirmSave(sent, note, result.ticket, result.kind);
+      confirmSave(sent, note, result.ticket, result.kind, result.replaces);
     } else if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) {
       lastCapture = '';
       walletUnavailable(result.state, () => saveFact(sent, note));
@@ -625,8 +628,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   }
 
   // Save to bleib? for a private fact asks once its message is sent, as Passwords asks after you submit.
-  function confirmSave(sent: SentDraft, note: string, ticket: string, kind: string | undefined) {
-    const save = button(copy.save, async () => {
+  // A new home offers to update the old one in the same card: "Update “I live in Berlin.” → Hamburg" (journey loop 4 P1-5).
+  function confirmSave(sent: SentDraft, note: string, ticket: string, kind: string | undefined, replaces?: string) {
+    const label = shortLabel(note, kind, language);
+    const save = button(replaces ? copy.update : copy.save, async () => {
       skip.disabled = true;
       const result = await requestFrom(sent, 'capture', { note, ticket, draft: sent.text });
       if (!save.isConnected) return;
@@ -646,7 +651,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     footer.classList.add('save-footer');
     const error = status('');
     // A save from a chat is private, so the pill says what is saved with the lock: "🔒 Green tea", "🔒 Sam · Partner" (P2-4).
-    const offer = card(copy.saveTitle, cardPills(exactPill(pill(note, kind, { ...shortLabel(note, kind, language), symbol: 'lock' }), note)), footer, error);
+    const offer = card(replaces ? copy.updateTitle(replaces, label.text) : copy.saveTitle,
+      cardPills(exactPill(pill(note, kind, replaces ? label : { ...label, symbol: 'lock' }), note)), footer, error);
     offer.classList.add('save-offer');
     awaitingDraft = true;
     controls.replaceChildren(offer);
@@ -1063,7 +1069,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         if (secret || !typedHere) return;
         const text = typed.read(draft(editor), Date.now());
         if (text === undefined) return;
-        const fact = candidateFact(text);
+        // A fact on the way to a task still lets the task get its ask; the fact is offered once the message is sent.
+        const fact = taskFacts(text, language).length ? undefined : candidateFact(text);
         if (fact) heldFact = { editor, text, note: fact };
         else {
           if (ruleCandidate(text)) ruleTimer = setTimeout(() => { void offerWorkingRule(editor, text, at); }, 500);
