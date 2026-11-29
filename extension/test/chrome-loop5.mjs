@@ -392,6 +392,48 @@ export async function checkPageChange(build) {
   } finally { await s.close(); }
 }
 
+// Founder, loop 5 fail states: a passkey that fails or is refused never strands the person. In setup the step offers
+// Try Again or the passphrase; on the lock screen of a passkey-only bleib, Try Again and Can't Use Your Passkey?, which
+// leads to Erase and Start Over when no kit was saved.
+export async function checkPasskeyFailStates(build) {
+  const browser = await brandedChrome();
+  const path = await unpacked(build);
+  try {
+    const id = await browser.install(path);
+    const owner = await waitFor(() => browser.context.pages().find(page => page.url() === `chrome-extension://${id}/owner.html`), 'no setup', 20_000);
+    const cdp = await browser.context.newCDPSession(owner);
+    await cdp.send('WebAuthn.enable');
+    const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1',
+      transport: 'usb', hasResidentKey: true, hasUserVerification: true, isUserVerified: false, hasPrf: true, automaticPresenceSimulation: true } });
+    await owner.getByRole('button', { name: 'Continue with Passkey', exact: true }).click({ timeout: 15_000 });
+    // The refused ceremony: either Try Again with the passphrase one menu away, or the passphrase step with its reason.
+    const retry = owner.getByRole('button', { name: 'Try Again', exact: true });
+    const phraseStep = owner.getByText('The passkey wasn’t set up. You can use a passphrase instead.', { exact: true });
+    await retry.or(phraseStep).first().waitFor({ timeout: 60_000 });
+    if (await retry.isVisible()) {
+      await owner.getByText('No passkey was created. Try again, or use a passphrase instead.', { exact: true }).waitFor();
+      await owner.getByRole('button', { name: 'Other Options', exact: true }).click();
+      await owner.getByRole('menuitem', { name: 'Use a Passphrase Instead' }).waitFor();
+    } else assert.equal(await owner.getByLabel('Passphrase', { exact: true }).first().isVisible(), true, 'the passphrase step has no field');
+  } finally {
+    await browser.close();
+    await rm(path, { recursive: true, force: true });
+  }
+  // A passkey-only bleib whose passkey is refused at unlock.
+  const s = await session(build, { passkey: true });
+  try {
+    const { cdp, authenticatorId } = s.authenticator;
+    const owner = s.owner;
+    await owner.locator('.toolbar-lock').click();
+    await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false });
+    await owner.getByRole('button', { name: 'Unlock with Passkey', exact: true }).click();
+    await owner.getByRole('button', { name: 'Try Again', exact: true }).waitFor({ timeout: 60_000 });
+    await owner.getByRole('button', { name: 'Other Ways to Unlock', exact: true }).click();
+    await owner.getByRole('menuitem', { name: 'Can’t Use Your Passkey?', exact: true }).click();
+    await owner.getByRole('alertdialog', { name: 'Erase bleib and start over?', exact: true }).waitFor();
+  } finally { await s.close(); }
+}
+
 // A chat page whose bleib controls (in a closed shadow root) are found in the accessibility tree and clicked for real.
 async function chatPage(context, url = 'https://chatgpt.com/') {
   const page = await context.newPage();
@@ -489,5 +531,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'unlock') { await checkUnlockFailStates(build); await checkUnlockFailStates(build, 'de-DE'); console.log('loop 5 founder: lock screen fail states'); }
   if (!only || only === 'bring') { await checkBringSheet(build); await checkBringSheet(build, 'de-DE'); console.log('loop 5 founder: Bring your memories'); }
   if (!only || only === 'report') { await checkPageChange(build); console.log('loop 5 founder: challenge pages and the page report'); }
+  if (!only || only === 'passkey') { await checkPasskeyFailStates(build); console.log('loop 5 founder: passkey fail states'); }
   if (!only || only === 'dual') { await checkDualApproval(build); console.log('loop 5 P1-3: a passkey-and-passphrase vault approves with either one'); }
 }
