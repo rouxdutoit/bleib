@@ -289,7 +289,8 @@ async function b4({ context, owner }) {
   await ai.keyboard.type('Help me write a cover letter for a senior design role', { delay: 15 });
   const row = ai.locator('aside .chat-card').filter({ has: ai.locator('.pill') });
   await row.waitFor();
-  const offered = await row.locator('.pill').allInnerTexts();
+  // On an AI's page a pill's label is generated content (loop 4 security P2-2); its text is in a hidden copy.
+  const offered = await row.locator('.pill').allTextContents();
   assert.ok(offered.some(text => /product designer/iu.test(text)), 'B P0-4: the job is offered: ' + offered.join(' | '));
   assert.ok(offered.every(text => !/ask/iu.test(text)), 'B P0-4: everyday details are offered as private details: ' + offered.join(' | '));
   await byName(ai, 'Add').click();
@@ -621,9 +622,10 @@ async function a4({ context, call }) {
   const menu = ai.getByRole('menu');
   await menu.getByText('From Your bleib', { exact: true }).waitFor();
   await shot(ai, 'a4-menu');
-  const items = await menu.getByRole('menuitem').allInnerTexts();
+  // Menu labels on an AI's page are generated content (loop 4 security P2-2); each item is named by its aria-label.
+  const items = await menu.getByRole('menuitem').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label') ?? ''));
   assert.ok(items.some(item => /aisle/iu.test(item)), 'A P0-4: the menu lists the aisle seat: ' + items.join(' | '));
-  await menu.getByRole('menuitem').filter({ hasText: /aisle/iu }).click();
+  await menu.getByRole('menuitem', { name: /aisle/iu }).click();
   await waitFor(async () => /About me/u.test(await editor.innerText()), 'A P0-4: choosing a memory does not add it to the draft');
   assert.match(await editor.innerText(), /aisle/iu);
   await shot(ai, 'a4-added');
