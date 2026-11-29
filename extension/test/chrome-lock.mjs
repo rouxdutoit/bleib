@@ -131,6 +131,11 @@ async function run(path, output, locale, color) {
       await shot('setup-failed');
       throw new Error(`${prefix}: creating the bleib did not finish: ${(await page.locator('main').innerText()).slice(0, 400)}`, { cause: error });
     });
+    // Loop 4 design P2-6: from the window, the first Tab stop is the list's search field, never Lock.
+    await page.locator('.workspace').focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement?.matches('input[type=search]')), true,
+      `${prefix}: the first Tab stop is ${await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName)}`);
     // A passphrase as well, so Other Ways to Unlock offers it and its row is measured too.
     await page.locator('.owner-nav').getByRole('link', { name: t.settings, exact: true }).click();
     await page.locator('[data-settings-link="unlockMethods"]').click();
@@ -247,10 +252,13 @@ async function run(path, output, locale, color) {
       labels: [...document.querySelectorAll('.popup-main > .module-list > .owner-cell')].map(row => row.querySelector('strong')?.textContent.trim() ?? row.textContent.trim()),
       symbols: document.querySelectorAll('.popup-main > .module-list .row-symbol').length,
       promoted: document.querySelectorAll('.popup-promoted').length,
+      // Loop 4 design P2-7: only the row that drills into a sub-view ends in a chevron.
+      drill: [...document.querySelectorAll('.popup-main > .module-list > .owner-cell')].filter(row => row.querySelector('.chevron'))
+        .map(row => row.querySelector('strong')?.textContent.trim() ?? row.textContent.trim()),
     }));
     await page.locator('[data-tip="popup-chat-access"]').waitFor();
     const day1 = await rows();
-    assert.deepEqual(day1, { labels: t.rows, symbols: 0, promoted: 0 }, `${prefix}: popup rows on day 1`);
+    assert.deepEqual(day1, { labels: t.rows, symbols: 0, promoted: 0, drill: [t.access] }, `${prefix}: popup rows on day 1`);
     await shot('popup-day1');
     // …and with the passphrase.
     await page.locator('.toolbar-lock').click();

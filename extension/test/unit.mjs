@@ -1521,6 +1521,20 @@ test('Lock Automatically sets an alarm at each deadline, none for Never or quitt
   assert.match(background, /else void checkDeadline\(\)/u, 'idle and active changes run the deadline check too');
 });
 
+test('a chat card title fills the card before it wraps (loop 4 design P2-13)', async () => {
+  const css = await readFile(new URL('../src/ui/design.css', import.meta.url), 'utf8');
+  const rule = css.match(/^\.chat-title-text \{[^}]*\}/mu)?.[0] ?? '';
+  assert.match(rule, /text-wrap: pretty/u);
+  assert.doesNotMatch(rule, /balance|max-inline-size/u, 'a balanced title leaves the right half of the card empty');
+});
+
+test('the idle lock screen says it once, in its card (loop 4 journey P2-13)', async () => {
+  const owner = await readFile(new URL('../src/owner.ts', import.meta.url), 'utf8');
+  const hide = owner.slice(owner.indexOf('async function hideMemories'), owner.indexOf('async function render()'));
+  assert.ok(hide.length > 0);
+  assert.doesNotMatch(hide, /owner_locked/u, 'a locked reply writes “Unlock your bleib to continue.” above the lock card');
+});
+
 test('Lock Automatically: ten minutes by default, each span idle-based, and only Never or no device lock warns', async () => {
   const { defaultLock, lockSettings, lockDeadline, idleLimit, lockIsSafe, lockChoices, noTimer } = await ts('lock-settings');
   // Installs that never chose, and stored values bleib does not know, follow the default: the old fifteen minutes is now ten.

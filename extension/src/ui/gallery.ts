@@ -119,6 +119,7 @@ function buttonStates() {
   const save = completeButton(text('Save', 'Speichern'), text('Saved', 'Gespeichert'), async () => complete(save));
   const done = completeButton(text('Add', 'Einfügen'), text('Added', 'Eingefügt'), async () => {});
   complete(done);
+  // bleib.dev's own buttons, compared with the site by button-reference.mjs; the in-page ask draws Always Add quieter.
   const reference = actions(
     button(text('Add', 'Hinzufügen'), () => {}, true),
     button(text('Always Add', 'Immer hinzufügen'), () => {}, true),
@@ -345,7 +346,10 @@ function displayStates() {
   ask.row.setAttribute('aria-description', text('Remove to dismiss.', 'Zum Schließen entfernen.'));
   const example = symbolPill(text('Aisle seat', 'Gangplatz'), 'flight');
   pillRemove(example, text('Leave out Aisle seat', 'Gangplatz weglassen'), () => { ask.row.hidden = true; });
-  ask.info.append(cardPills(example));
+  // Always Add as the product draws it in the ask (cards.ts shareCard): the quiet text button after the pills.
+  const always = askButton(text('Always Add', 'Immer hinzufügen'), () => {});
+  always.classList.add('share-always');
+  ask.info.append(cardPills(example), always);
   // L4: the ask's … menu, text-led: this site, then each category among its details.
   ask.addAction(menuButton('', [{ label: text('Not on This Site', 'Nicht auf dieser Website'), run() {} },
     { label: text('Don’t Suggest Travel', 'Reisen nicht vorschlagen'), run() {} }], text('More Options', 'Weitere Optionen'), 'more').root);
@@ -582,13 +586,14 @@ function tellState() {
   return spec(tells.region, measure(() => card, '--bleib-card-radius', 'radius', text('Corner', 'Ecke')));
 }
 
+// Setup Assistant's first and only step as the product shows it: create with a passkey, Other Options leading
+// (vault-onboarding.ts). Protect is a sheet now, never a step here (loop 4 design P2-14).
 function setupState() {
   const setup = setupPanel();
-  const back = button(text('Back', 'Zurück'), () => {});
-  back.classList.add('plain');
-  setupStep(setup, text('Protect your bleib', 'Schütze dein bleib'), [
-    element('p', text('Save a recovery kit so you can always open your bleib.', 'Sichere ein Wiederherstellungspaket, damit du dein bleib immer öffnen kannst.')),
-  ], setupActions(button(text('Continue', 'Fortfahren'), () => {}, true), back));
+  const other = menuButton(text('Other Options', 'Weitere Optionen'), [{ label: text('Use a Passphrase Instead', 'Passphrase verwenden'), run() {} }]);
+  setupStep(setup, text('Create your bleib', 'Erstelle dein bleib'), [
+    element('p', text('Confirm it’s you, for example with your device PIN.', 'Bestätige, dass du es bist, zum Beispiel mit deiner Geräte‑PIN.')),
+  ], setupActions(button(text('Continue with Passkey', 'Mit Passkey fortfahren'), () => {}, true), other.root));
   return spec(setup, measure(() => setup, '--proof-width', 'width', width), measure(() => setup, '--setup-height', 'height', height));
 }
 

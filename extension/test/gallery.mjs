@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
-import { checkDesktopDesign, checkStyleOwnership, reviewSizes } from './design-check.mjs';
+import { checkDesktopDesign, checkStyleOwnership, forcedColoursIssues, reviewSizes } from './design-check.mjs';
 import { checkTokenDocs } from './design-tokens.mjs';
 import { checkDesignRules } from './design-rules.mjs';
 import { crossInkIssues } from './cross-ink.mjs';
@@ -131,6 +131,38 @@ try {
       const material = page.locator('.notification').first();
       assert.equal(await material.evaluate(node => getComputedStyle(node).backdropFilter), 'none');
       await page.emulateMedia({ contrast: 'no-preference' });
+      // Loop 4 design P2-1: a real pointer press on a pill's × shows the approved pressed fill, not the hover fill.
+      const cross = page.locator('#chat .chat-ask .pill .notice-x, .chat-ask .pill .notice-x').first();
+      await cross.scrollIntoViewIfNeeded();
+      const fill = token => cross.evaluate((node, token) => {
+        const probe = document.createElement('span');
+        probe.style.backgroundColor = `var(${token})`;
+        node.parentElement.append(probe);
+        const value = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return value;
+      }, token);
+      await cross.hover();
+      assert.equal(await cross.evaluate(node => getComputedStyle(node).backgroundColor), await fill('--notice-x-hover'));
+      await page.mouse.down();
+      assert.equal(await cross.evaluate(node => getComputedStyle(node).backgroundColor), await fill('--notice-x-active'), 'the pressed × shows the hover fill');
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+      // Loop 4 design P2-3: at 32 px the segmented control and the pop-ups share one shape.
+      const radius = selector => page.locator(selector).first().evaluate(node => getComputedStyle(node).borderTopLeftRadius);
+      assert.equal(await radius('.segmented'), await radius('#menus .menu-trigger:not(.more-menu, .add-menu)'), 'segmented control and pop-up differ in shape');
+      // Loop 4 design P2-14: the gallery's ask draws Always Add as the product does, quiet, not as a filled capsule.
+      assert.equal(await page.locator('.chat-ask .share-always').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
+      // Loop 4 design P1-1: forced colours keep every selection and every control's edge, and the check catches a lost one.
+      await page.locator('#split-example .memory-choice').first().click();
+      await page.emulateMedia({ forcedColors: 'active' });
+      assert.ok(await page.locator('#sidebar .nav-item[aria-current="page"]').count(), 'the sidebar demo has a selection to check');
+      assert.deepEqual(await page.evaluate(forcedColoursIssues), [], 'forced colours');
+      await page.screenshot({ path: file.replace(/\.png$/u, '-forced-colours.png'), fullPage: true });
+      const lost = await page.addStyleTag({ content: '@media (forced-colors: active) { .owner .memory-choice[aria-pressed="true"] { background: Canvas !important; } .pill { border: 0 !important; } }' });
+      assert.equal((await page.evaluate(forcedColoursIssues)).length >= 2, true, 'the forced-colours check misses a lost selection and edge');
+      await lost.evaluate(node => node.remove());
+      await page.emulateMedia({ forcedColors: 'none' });
     }
     const menu = page.locator('#menus .menu-trigger:not(.more-menu, .add-menu)');
     await menu.click();
@@ -274,7 +306,7 @@ try {
       await page.mouse.move(0, 0);
     }
     // Every pop-up, a select or a menu pop-up in each state, left to right and right to left: the title and the macOS
-    // up/down chevrons centred, equal insets, the quiet fill and no edge; a pull-down keeps its one down chevron.
+    // up/down chevrons centred, equal insets, the secondary button fill; a pull-down keeps its one down chevron.
     const popUpIssue = issue => /pop-up|pull-down/u.test(issue);
     assert.deepEqual((await measuredIssues()).filter(popUpIssue), [], where + 'pop-up buttons');
     assert.ok(await page.locator('select:has(> .pop-up-face)').count() >= 8 && await page.locator('.menu-trigger.pop-up').count() >= 6);
