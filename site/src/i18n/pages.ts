@@ -203,7 +203,7 @@ const en: Docs = {
         id: 'suggestions',
         h: 'Suggestions on your device',
         blocks: [
-          { p: 'bleib picks what a chat needs with a small classifier built into the extension and simple rules for everyday tasks: trips, meals, cover letters, work email, gifts, fitness, shopping, going out, learning and health. It also learns from your choices, on this device. Nothing you type is sent anywhere for this.' },
+          { p: 'bleib picks what a chat needs with a small classifier built into the extension and simple rules for everyday tasks: trips, meals, cover letters, work email, fitness, shopping, going out, learning and health. It also learns from your choices, on this device. Nothing you type is sent anywhere for this.' },
           { p: 'Nothing bleib uses to choose sends what you write off your device. bleib never reads the AI’s answers on its own, and the check before you send a message follows fixed rules on your device.' },
         ],
       },
@@ -808,7 +808,7 @@ const de: Docs = {
         id: 'suggestions',
         h: 'Vorschläge auf deinem Gerät',
         blocks: [
-          { p: 'bleib wählt mit einer kleinen Klassifizierung, die in der Erweiterung steckt, und einfachen Regeln für Alltagsaufgaben aus, was ein Chat braucht: Reisen, Essen, Bewerbungen, Arbeitsmails, Geschenke, Fitness, Einkaufen, Ausgehen, Lernen und Gesundheit. Dabei lernt es aus deinen Entscheidungen, auf diesem Gerät. Nichts, was du schreibst, wird dafür irgendwohin gesendet.' },
+          { p: 'bleib wählt mit einer kleinen Klassifizierung, die in der Erweiterung steckt, und einfachen Regeln für Alltagsaufgaben aus, was ein Chat braucht: Reisen, Essen, Bewerbungen, Arbeitsmails, Fitness, Einkaufen, Ausgehen, Lernen und Gesundheit. Dabei lernt es aus deinen Entscheidungen, auf diesem Gerät. Nichts, was du schreibst, wird dafür irgendwohin gesendet.' },
           { p: 'Nichts, womit bleib auswählt, sendet, was du schreibst, von deinem Gerät weg. bleib liest die Antworten der KI nie von sich aus, und die Prüfung vor dem Senden folgt festen Regeln auf deinem Gerät.' },
         ],
       },
