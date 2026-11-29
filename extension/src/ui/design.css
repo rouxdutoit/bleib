@@ -1015,7 +1015,8 @@ input:not([type=checkbox], [type=radio]), textarea, pre {
   padding: var(--field-block-inset) var(--field-inset);
   font: var(--type-callout); letter-spacing: var(--track-callout);
 }
-textarea { resize: vertical; }
+/* A text view grows with what it holds, as macOS draws one in a sheet: no resize grip (loop 5 journey P2-13). */
+textarea { resize: none; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .check {
   display: flex;
