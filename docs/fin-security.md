@@ -73,3 +73,21 @@ SEC-02 is still open: the apex `bleib.dev` RP lets any bleib.dev origin, or an e
 ## APPLY · One proof in Protect your bleib
 
 Saving the recovery kit inside Protect your bleib now returns a one-time protect ticket with the kit. The ticket stands in for a second passphrase or passkey proof for the backup step that follows: choosing a backup folder or saving one encrypted backup. It is bound to the owner document that proved, the wallet generation and a five-minute expiry. Any presented ticket, right or wrong, retires the stored one. Locking, deleting everything and a new generation invalidate it. It can't export memories or receipts, change unlock methods or approve sharing. Those still need their own proof.
+
+## LOOP 4 · Lock on time, hostile pages, and bleib.dev as the passkey home
+
+- **Lock Automatically holds with nothing open.** Every idle deadline also sets a `chrome.alarms` alarm (Chrome and Firefox; Firefox now declares `alarms`). The alarm wakes the worker, which removes the identity from `chrome.storage.session` at the deadline; every idle-state change runs the same check. While unlocked the identity sits in `storage.session` as plaintext so a stopped worker can resume within the deadline, as Bitwarden's MV3 build keeps its key; trusted contexts only on Chrome, and it is gone once the deadline passes.
+- **The in-page ask on a hostile page.** A press on bleib's controls counts only if, as the pointer went down, nothing the page opened after bleib's layer covered it and bleib was the topmost hit. Pill and menu labels are drawn as generated content, which `window.find` and text fragments don't match. What remains: page script inside its own closed shadow root can still draw over the ask without bleib seeing the popover open; it still gets only details the person declined in that chat, and Private details still need the approval in the bleib window. AI sites can tell bleib is installed (its popover on `<html>` and the Inter font face); that is accepted, and the site's privacy page should say so.
+- **storage.local.** Content scripts share it, so the vault's id and consent scope, each AI's credential scope and the app-connection switch live in the extension's own IndexedDB. Chat Access consent, per-site pauses and the ask's exclusions are still read by content scripts from `storage.local`; a compromised page renderer could clear them, which un-pauses asks but never shares anything without a click.
+
+### bleib.dev hardening checklist (founder, before passkeys exist in the wild)
+
+bleib.dev is the passkey relying party. PRF secrecy rests on the random evaluation stored only in the local vault, so a bleib.dev page alone can't unwrap a vault; but the chain "stolen profile + control of bleib.dev + one passkey tap there" can. Treat the domain like a password manager's auth domain:
+
+1. Registrar lock (transfer and update lock) and two-factor on the registrar and DNS accounts; no shared logins.
+2. DNSSEC on the zone, and CAA records naming only the certificate authority you use.
+3. HSTS with `includeSubDomains; preload`, and submit bleib.dev to the preload list.
+4. A strict CSP on every page (`default-src 'self'`, no third-party scripts, no inline script), `frame-ancestors 'none'`, and no analytics or tag managers on the origin.
+5. No user-generated content and nothing uploaded by others on bleib.dev or any subdomain that shares its cookies or origin.
+6. Cloudflare (dedicated "bleib" account): scoped API tokens only, audit log on, alerts for DNS and Pages changes, and the Pages project restricted to the release branch.
+7. Decide before launch whether passkeys move to a dedicated subdomain that serves nothing (for example `id.bleib.dev`); changing the relying party later breaks every enrolled passkey.
