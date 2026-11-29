@@ -148,18 +148,24 @@ function backupForm(view: OwnerView, vault?: VaultStatus) {
 }
 
 // One row per provider with one control (rule 3): Check in {AI} opens that AI's Memory setting itself, so the row only
-// says the step left, switching it off.
-function providerMemory(view: OwnerView) {
+// says the step left, switching it off, or that its Memory is already off where bleib saw it off or you said Done
+// (journey loop 4 P2-18).
+async function providerMemory(view: OwnerView) {
   const t = (en: string, de: string) => words(view.language, en, de);
+  const found = desktop ? undefined : await ownerMessage({ action: 'tour-memory-choices' });
+  const choices = (found?.state === 'owner_ok' ? found.value : {}) as Partial<Record<string, string>>;
   const rows = listRows();
   for (const site of sites) {
     const { name } = providers[site];
     const label = t(`Check in ${name}`, `In ${name} prüfen`);
     const open = desktop ? button(label, async () => { view.report(await ownerMessage({ action: 'memory-settings', site })); })
       : link(label, memorySettingsUrl(site), true);
+    const off = choices[site] === 'off' || choices[site] === 'done';
     const item = element('li');
     item.dataset.providerMemory = site;
-    item.append(rowContent(element('div'), providerIcon(name), textPair(name, memorySteps(site, view.language).at(-1)), open));
+    if (off) item.dataset.memoryOff = '';
+    item.append(rowContent(element('div'), providerIcon(name),
+      textPair(name, off ? t('Memory is off', 'Gedächtnis ist aus') : memorySteps(site, view.language).at(-1)), open));
     rows.append(item);
   }
   // System Settings never repeats the pane's title as a group heading.
