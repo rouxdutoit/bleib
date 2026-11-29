@@ -58,8 +58,20 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   const list = selectionList(row => split.isCompact() ? row.focus() : void select(row.dataset.memory!, false, true),
     row => void enterEdit(row.dataset.memory!), row => {
       const item = entries.find(entry => entry.id === row.dataset.memory);
-      if (item) removeMemory(view, item, refresh);
+      if (item) removeMemory(view, item, afterDelete(item.id));
     });
+  // Delete keeps the person's place, as Mail and Passwords do (loop 5 journey P2-11): the next memory (or the one before
+  // it) is selected, and a keyboard user's focus moves to its row. Undo selects the restored memory.
+  const afterDelete = (id: string) => {
+    const shown = filtered().map(item => item.id);
+    const at = shown.indexOf(id);
+    const next = shown[at + 1] ?? shown[at - 1];
+    const keyboard = list.contains(document.activeElement) || document.activeElement === document.body;
+    return async (restored?: string) => {
+      await refresh(restored ?? next, Boolean(restored));
+      if (!restored && keyboard && selected) updateSelection(selected);
+    };
+  };
   const listBody = element('div', '', 'memory-list-body');
   const newButton = iconButton(t('New memory', 'Neue Erinnerung'), plusGlyph(), compose);
   newButton.classList.add('memory-add');
@@ -247,7 +259,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
         catch { view.banner(t('Could not copy this memory.', 'Die Erinnerung konnte nicht kopiert werden.')); }
     } };
     const edit = { label: copy.edit, run: () => enterEdit(entry.id) };
-    const erase = { label: copy.delete, destructive: true, run: () => removeMemory(view, entry, refresh) };
+    const erase = { label: copy.delete, destructive: true, run: () => removeMemory(view, entry, afterDelete(entry.id)) };
     const rule = value.workingRule;
     const menu = menuButton(t('Memory actions', 'Aktionen für die Erinnerung'), rule ? [
       ...(rule.pack ? [] : [edit]), copyValue, {

@@ -1227,9 +1227,15 @@ async function libraryFixture(page, locale) {
   await input.press('ControlOrMeta+Enter');
   await page.getByRole('heading', { name: modified, exact: true }).waitFor();
   // The Delete key deletes at once with Undo; no alert asks first (journey loop 4 P2-12).
+  const rowsBefore = await page.locator('.memory-row .memory-choice').evaluateAll(rows => rows.map(row => row.dataset.memory));
+  const deleted = await page.locator('.memory-row [aria-pressed=true]').getAttribute('data-memory');
+  const neighbour = rowsBefore[rowsBefore.indexOf(deleted) + 1] ?? rowsBefore[rowsBefore.indexOf(deleted) - 1];
   await page.locator('.memory-row [aria-pressed=true]').press('Delete');
   await page.locator('.status-banner .pill-remove').waitFor();
   assert.equal(await page.getByRole('alertdialog').count(), 0, 'the Delete key asks no question');
+  // Loop 5 journey P2-11: the next memory is selected and its row keeps the keyboard focus.
+  await page.waitForFunction(id => document.activeElement?.dataset?.memory === id && document.activeElement.getAttribute('aria-pressed') === 'true',
+    neighbour, { timeout: 5000 });
   await capture(page, locale, 'memory-deleted');
   await page.locator('.status-banner .pill-remove').press('ControlOrMeta+z');
   await page.getByRole('heading', { name: modified, exact: true }).waitFor();
