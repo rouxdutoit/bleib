@@ -7,7 +7,7 @@ import { geometryIssues } from './geometry.mjs';
 const possessive = name => /s$/iu.test(name) ? `${name}’` : `${name}’s`;
 export const revealWords = (locale, name) => locale === 'de-DE' ? {
   title: `Das hat ${name} über dich gespeichert.`, line: `Jetzt siehst du, was ${name} von dir hat. Jetzt gehört alles dir.`,
-  primary: `Gedächtnis von ${name} ausschalten`, notNow: 'Nicht jetzt', undo: 'Import rückgängig machen', already: 'Schon in deinem bleib',
+  primary: `Gedächtnis von ${name} ausschalten`, notNow: 'Nicht jetzt', undo: 'Import widerrufen', already: 'Schon in deinem bleib',
   groups: { about: 'Über dich', preferences: 'Wie KIs antworten sollen', memories: 'Erinnerungen' },
 } : {
   title: `This is what ${name} kept about you.`, line: `Now you see what ${name} owns of yours. Now you own it all.`,
@@ -71,6 +71,9 @@ export function revealIssues() {
     // A quiet button's label sits on the edge; its padding hangs past it by the negative margin.
     if (!near(action.right + parseFloat(getComputedStyle(undo).marginRight), right)) issues.push('the undo does not trail the count');
   }
+  // The count stays on one line beside its quiet undo, in German too (side-by-side check, loop 3).
+  if (count && parseFloat(getComputedStyle(count).lineHeight) && count.getBoundingClientRect().height > parseFloat(getComputedStyle(count).lineHeight) + 0.5)
+    issues.push('the count wraps onto a second line');
   const rows = [...card.querySelectorAll('.import-reveal-row')];
   if (rows.some(node => node.querySelector('input, button'))) issues.push('a reveal row has a control');
   return issues;

@@ -1920,7 +1920,9 @@ textarea.paste-field:not(:placeholder-shown) + .paste-keys { visibility: hidden;
 .sheet-description-row, .sheet-note-row { display: flex; align-items: center; justify-self: stretch; gap: var(--action-gap); min-inline-size: 0; }
 .owner :is(.sheet-description-row, .sheet-note-row) > p { flex: 1; min-inline-size: 0; margin: 0; }
 :is(.sheet-description-row, .sheet-note-row) > .quiet-action { flex: none; }
-.owner .sheet-header > .sheet-note-row { margin-block-start: var(--space-1); }
+.owner .sheet-header > .sheet-note-row { margin-block-start: var(--space-1); flex-wrap: wrap; row-gap: 0; }
+/* The closing line is a sentence: it takes the row, and its quiet control (Show Unread Lines) sits under it, leading. */
+.owner .sheet-note-row > .sheet-note { flex-basis: 100%; }
 .owner .sheet-note-row > .sheet-note {
   color: var(--label); text-wrap: pretty;
   font: var(--type-instructions); font-weight: var(--weight-medium); letter-spacing: var(--track-instructions);
@@ -1931,7 +1933,7 @@ textarea.paste-field:not(:placeholder-shown) + .paste-keys { visibility: hidden;
    statement leading and its pills trailing. */
 .owner .import-reveal-row { min-block-size: var(--row-height-single); padding-block: var(--space-1); }
 /* A row the AI kept that bleib already had reads quietly: secondary text and one plain pill (Photos' Already Imported). */
-.owner .import-reveal-row:is(.already, .unread) > .cell-copy { color: var(--muted); }
+.owner .import-reveal-row:is(.already, .left, .unread) > .cell-copy { color: var(--muted); }
 /* The review's unread lines: a count with Show Lines, then each line as an unticked row whose text can be fixed in place. */
 .import-review-tally { display: grid; }
 .owner .import-review-tally > p.secondary { margin: 0; }

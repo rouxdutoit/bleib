@@ -100,7 +100,10 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
       // An import from an AI ends in the reveal, which the sheet shows; the undo is handed to it.
       const items = [...saving.selection].sort((a, b) => a.index - b.index).map(item => ({ content: saving.facts[item.index]!, ...placed.get(item.index)! }));
       const left = unread.left();
-      options.saved(value, contents, { items: [...items, ...alreadyItems()], unread: left,
+      // Rows the person left unticked are still what the AI kept: listed quietly as not kept.
+      const kept = new Set(saving.selection.map(item => item.index));
+      const leftOut = rows.filter(row => !kept.has(row.index)).map(row => ({ content: row.content, ...placed.get(row.index)!, left: true }));
+      options.saved(value, contents, { items: [...items, ...leftOut, ...alreadyItems()], unread: left,
         complete: !left.length && rows.every(row => selection.has(row.index)), undo: !value.canUndo ? undefined : async (report, back) => {
         if (!view.report(await ownerCall({ action: 'undo-import', id: value.id }), report)) return;
         libraryChanged();

@@ -95,7 +95,7 @@ export const deutsch: typeof english = {
   invalidExport: 'Wähle eine kleinere, unterstützte Exportdatei oder füge deine Erinnerungen als Text ein.',
   exportSummary: (name, counts) =>
     `${counts.found} ${counts.found === 1 ? 'Erinnerung' : 'Erinnerungen'} aus ${name} gefunden: ${counts.kept} alltägliche übernommen · ${counts.sensitive} private zur Prüfung · ${counts.merged} doppelte oder ältere zusammengeführt`,
-  undoImport: 'Import rückgängig machen', importUndone: 'Import rückgängig gemacht', sensitiveImport: 'Private Erinnerungen prüfen',
+  undoImport: 'Import widerrufen', importUndone: 'Import rückgängig gemacht', sensitiveImport: 'Private Erinnerungen prüfen',
   removeAll: 'Alle entfernen', removeImportDetail: title => `${title} entfernen`,
   pendingImport: (name, count) => `${name} · ${count} ${count === 1 ? 'private Erinnerung' : 'private Erinnerungen'} zur Prüfung`,
   exportSource: (source: 'memory' | 'chat'): string => source === 'memory' ? 'Gespeicherte Erinnerung aus deinem Export' : 'Deine eigenen Worte aus einem exportierten Chat',

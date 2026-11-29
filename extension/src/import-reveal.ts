@@ -1,7 +1,7 @@
 import type { ImportGroup } from '../../wallet/src/provider-reply';
 import type { MemoryCategory } from '../../wallet/src/memory-assistance';
 import { kindPill, type OwnerView } from './owner-controls';
-import { alreadyPill, importGroupLabel, importGroupOrder, revealCount, revealLine, revealTitle, unreadHeading, unreadToggle } from './import-reveal-copy';
+import { alreadyPill, leftPill, importGroupLabel, importGroupOrder, revealCount, revealLine, revealTitle, unreadHeading, unreadToggle } from './import-reveal-copy';
 import { announcer } from './ui/announcer';
 import { restageSheet } from './ui/dialog';
 import { actions, element, pressButton, quietButton } from './ui/elements';
@@ -9,8 +9,9 @@ import { alert, symbolPill } from './ui/forms';
 import { listRows, providerIcon, rowContent, rowList } from './ui/layout';
 import type { Site } from './providers';
 
-// `already` marks what the AI kept that bleib already had: listed and counted with the rest, quietly (loop 3 P1-2).
-export type RevealItem = { content: string; group: ImportGroup; category: MemoryCategory; sensitive: boolean; already?: boolean };
+// `already` marks what the AI kept that bleib already had, `left` what the person left unticked: listed and counted with
+// the rest, quietly, so the reveal describes everything the AI kept (loop 3 P1-2).
+export type RevealItem = { content: string; group: ImportGroup; category: MemoryCategory; sensitive: boolean; already?: boolean; left?: boolean };
 type Reveal = {
   name: string;
   // The AI's own mark leads the sheet (loop 3 P2-7).
@@ -48,7 +49,7 @@ export function showReveal(view: OwnerView, shell: HTMLDialogElement, reveal: Re
   };
   let restore = () => {};
   const back = () => { shell.classList.remove('import-reveal'); shell.removeEventListener('cancel', dismiss); restore(); };
-  const undo = reveal.undo && quietButton(t('Undo Import', 'Import rückgängig machen'), () => reveal.undo!(output, back));
+  const undo = reveal.undo && quietButton(t('Undo Import', 'Import widerrufen'), () => reveal.undo!(output, back));
   const unreadSection = unread.length ? unreadRows(view, unread) : undefined;
   const toggle = unreadSection && quietButton(unreadToggle(view.language, unread.length, false), () => {
     unreadSection.hidden = !unreadSection.hidden;
@@ -82,13 +83,14 @@ function revealGroups(view: OwnerView, items: RevealItem[]) {
     if (!kept.length) return [];
     const rows = listRows();
     rows.classList.add('text-rows');
-    for (const item of [...kept.filter(entry => !entry.already), ...kept.filter(entry => entry.already)]) {
+    const quiet = (entry: RevealItem) => entry.already || entry.left;
+    for (const item of [...kept.filter(entry => !quiet(entry)), ...kept.filter(quiet)]) {
       const text = element('span', item.content, 'cell-copy');
       text.dir = 'auto';
-      const pills = item.already ? actions(symbolPill(alreadyPill(view.language))) : actions(kindPill(view, item.category),
-        ...(item.sensitive && item.category !== 'private' ? [symbolPill(view.language === 'de' ? 'Privat' : 'Private')] : []));
+      const pills = item.already ? actions(symbolPill(alreadyPill(view.language))) : item.left ? actions(symbolPill(leftPill(view.language)))
+        : actions(kindPill(view, item.category), ...(item.sensitive && item.category !== 'private' ? [symbolPill(view.language === 'de' ? 'Privat' : 'Private')] : []));
       const row = element('li');
-      row.append(rowContent(element('div', '', `import-review-row import-reveal-row${item.already ? ' already' : ''}`), null, text, pills));
+      row.append(rowContent(element('div', '', `import-review-row import-reveal-row${item.already ? ' already' : item.left ? ' left' : ''}`), null, text, pills));
       rows.append(row);
     }
     return [rowList(importGroupLabel(view.language, group), rows)];

@@ -26,6 +26,8 @@ export function revealCount(language: Language, memories: number, preferences: n
 const alreadyLabel = (language: Language) => words(language, 'already in your bleib', 'schon in deinem bleib');
 // The quiet pill on a row the AI kept that bleib already had.
 export const alreadyPill = (language: Language) => words(language, 'Already in your bleib', 'Schon in deinem bleib');
+// The quiet pill on a row the AI kept that the person left unticked in the review.
+export const leftPill = (language: Language) => words(language, 'Not kept', 'Nicht behalten');
 
 // The founder's line when everything the AI kept is now in bleib; when a line went unread or a row was left out, it says
 // only what is true: you own what you kept (promise audit 3 N21).

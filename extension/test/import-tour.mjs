@@ -692,7 +692,7 @@ async function questions(page, locale) {
   await sheet.locator('.sheet-actions').getByRole('button', { name: t(/^Save \d+ Memor(?:y|ies)$/u, /^\d+ Erinnerungen? speichern$/u) }).click();
   await sheet.locator('.notification').getByText(/Saved [0-9]|[0-9] Erinnerungen gespeichert/).waitFor();
   await capture(page, locale, 'ap-question-saved');
-  await byName(sheet, t('Undo import', 'Import rückgängig machen')).click();
+  await byName(sheet, t('Undo import', 'Import widerrufen')).click();
   await page.keyboard.press('Escape');
   flows++;
 }

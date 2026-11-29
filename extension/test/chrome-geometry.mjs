@@ -125,7 +125,7 @@ async function importConflict(page, color) {
   await page.getByRole('menuitem', { name: 'Import a Data Export', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Import a Data Export' });
   const file = JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
-    about: ['I grew up in Porto.'], preferences: ['I prefer long answers.'], memories: ['I prefer window seats.'] });
+    about: ['I grew up in Porto.'], preferences: ['I prefer long answers.'], memories: ['I prefer window seats.', 'I read https://news.example.com daily.'] });
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), sheet.getByRole('button', { name: 'Downloaded File', exact: true }).click()]);
   await chooser.setFiles({ name: 'bleib-import.json', mimeType: 'application/json', buffer: Buffer.from(file) });
   await sheet.getByRole('button', { name: 'Import Memories', exact: true }).click();
@@ -145,7 +145,7 @@ async function importConflict(page, color) {
   // The count says what the list shows: “How AIs should answer” rows are preferences, every other row a memory.
   const shown = await reveal.evaluate((node, answer) => {
     const sections = [...node.querySelectorAll('.sheet-body .grouped-list')];
-    const rows = section => section.querySelectorAll('.import-reveal-row').length;
+    const rows = section => section.querySelectorAll('.import-reveal-row:not(.unread)').length;
     const preferences = sections.filter(section => section.querySelector('.group-heading')?.textContent === answer).reduce((sum, section) => sum + rows(section), 0);
     const memories = sections.reduce((sum, section) => sum + rows(section), 0) - preferences;
     const part = (count, one, many) => count ? [`${count} ${count === 1 ? one : many}`] : [];
@@ -154,6 +154,19 @@ async function importConflict(page, color) {
       footer: [...node.querySelectorAll('.sheet-actions > *')].map(control => control.textContent.trim()) };
   }, words.groups.preferences);
   if (!shown.expected || shown.count !== shown.expected || JSON.stringify(shown.footer) !== JSON.stringify([words.notNow, words.primary])) issues.push('the reveal reads ' + JSON.stringify(shown));
+  // A row left unticked and a line bleib couldn't read: the closing line never says "all", and Show Unread Line lists
+  // the line under the list (promise audit 3 N21).
+  const note = await reveal.locator('.sheet-note').textContent();
+  if (note !== 'Now you see what ChatGPT owns of yours. Now you own what you kept.') issues.push('the closing line reads ' + JSON.stringify(note));
+  const show = reveal.getByRole('button', { name: 'Show Unread Line', exact: true });
+  if (!await show.count()) issues.push('the reveal has no Show Unread Line');
+  else {
+    await show.click();
+    const unread = await reveal.locator('.import-reveal-row.unread > .cell-copy').allTextContents();
+    if (JSON.stringify(unread) !== JSON.stringify(['I read https://news.example.com daily.'])) issues.push('the unread line reads ' + JSON.stringify(unread));
+    await measure(page, 'import-reveal-unread', color);
+    issues.push(...await page.evaluate(revealIssues));
+  }
   if (issues.length) (found[`${color} import-reveal`] ??= []).push(...issues);
   await reveal.getByRole('button', { name: words.notNow, exact: true }).click();
   await reveal.waitFor({ state: 'detached' });
