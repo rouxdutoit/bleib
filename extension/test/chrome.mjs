@@ -18,7 +18,7 @@ import { checkAutoLock } from './chrome-autolock.mjs';
 import { checkClickjacking } from './chrome-clickjack.mjs';
 import { checkApprovalQueue, checkDeclinePrivate, checkDualApproval, checkGermanTaskFacts, checkImportRead, checkPopupTell, checkUnlockFailStates, checkBringSheet, checkPageChange, checkPasskeyFailStates, checkImportTabClosed, checkImportVolume, checkEmptyAnswer, checkSwitchOffFails, checkSuggestedPassphrase, checkTourSwitchOff, checkSignedOutAndHidden } from './chrome-loop5.mjs';
 import { checkWorkingRules } from './chrome-dev.mjs';
-import { checkComposerSearch } from './chrome-library-select.mjs';
+import { checkComposerSearch, checkLibrarySelect } from './chrome-library-select.mjs';
 import { skipFirstImport } from './first-import.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
@@ -384,8 +384,12 @@ for (const locale of ['en-US', 'de-DE']) await checkSuggestedPassphrase(resolve(
 await checkTourSwitchOff(resolve(dir, 'dist/chrome'));
 await checkSignedOutAndHidden(resolve(dir, 'dist/chrome'));
 await checkAlwaysAddScope(resolve(dir, 'dist/chrome'), output, waitFor);
-// LOOPFIX 6 finding 27: Search Your bleib searches in place at the composer, EN and DE.
-for (const locale of ['en-US', 'de-DE']) await checkComposerSearch(resolve(dir, 'dist/chrome'), locale);
+// LOOPFIX 6 findings 27 and 31: Search Your bleib searches in place at the composer; Your bleib selects, deletes and
+// undoes many memories, and one AI's whole import, EN and DE.
+for (const locale of ['en-US', 'de-DE']) {
+  await checkComposerSearch(resolve(dir, 'dist/chrome'), locale);
+  await checkLibrarySelect(resolve(dir, 'dist/chrome'), locale);
+}
 for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['light', 'dark']) {
   const browser = await brandedChrome(locale, color, !permissionDriver);
   const consoleProblems = watchExtensionConsole(browser.context);

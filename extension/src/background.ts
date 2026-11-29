@@ -904,7 +904,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
       await returnAfterApproval(command.id, command.choice).catch(() => {});
     }
     if (result.state === 'owner_ok' && message.action === 'owner' && ['working-rule-save', 'working-rule-enabled', 'working-rules-import',
-      'delete', 'undo-delete', 'undo-import', 'mark-private', 'save-rule', 'remove-rule', 'revoke', 'remove-working-pack', 'capture-memory'].includes(command?.action ?? '')) {
+      'delete', 'delete-many', 'undo-delete', 'undo-import', 'mark-private', 'save-rule', 'remove-rule', 'revoke', 'remove-working-pack', 'capture-memory'].includes(command?.action ?? '')) {
       await mcp.syncRules().catch(() => {});
     }
     return result;

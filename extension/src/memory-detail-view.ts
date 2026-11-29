@@ -129,7 +129,7 @@ function sharingPanel(view: OwnerView, entry: MemoryDetail, choices?: Choices) {
   }), ...others]);
 }
 
-function historyPanel(view: OwnerView, entry: MemoryDetail, receipts: () => Promise<void>) {
+function historyPanel(view: OwnerView, entry: MemoryDetail, receipts: () => Promise<void>, removeImport?: (source: string) => Promise<void>) {
   const { language } = view;
   const labels: Record<string, string> = {
     user: words(language, 'Added by you', 'Von dir hinzugefügt'),
@@ -145,6 +145,14 @@ function historyPanel(view: OwnerView, entry: MemoryDetail, receipts: () => Prom
   const rows: [HTMLElement, HTMLElement][] = values.map(([label, value]) => [textPair(label), element('span', value, 'secondary')]);
   // Who saw it is in Shared with; History keeps the way to the receipts.
   if (entry.history.length) rows.push([textPair(view.copy.receipts), button(words(language, 'View', 'Ansehen'), receipts)]);
+  // On the source: the whole import it came from goes in one step, with one Undo.
+  const source = entry.origin === 'import' ? entry.source : undefined;
+  if (source && removeImport) {
+    const remove = button(words(language, 'Remove All…', 'Alle entfernen …'), () => removeImport(source));
+    remove.classList.add('destructive');
+    remove.setAttribute('aria-label', words(language, `Remove everything from ${source}’s import`, `Alles aus dem Import von ${source} entfernen`));
+    rows.push([textPair(words(language, `${source}’s import`, `Import von ${source}`)), remove]);
+  }
   if (!rows.length) return placeholderGroup(words(language, 'History', 'Verlauf'), words(language, 'No activity yet.', 'Noch keine Aktivität.'));
   return formGroup(words(language, 'History', 'Verlauf'), rows);
 }
@@ -171,7 +179,9 @@ function detailPrivacy(view: OwnerView, entry: MemoryDetail, update: Updated, ou
   return switchField(view.copy.private, toggle, false);
 }
 
-export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: Updated, back: () => void | Promise<void>, receipts: () => Promise<void>) {
+// `removeImport` takes out everything the import this memory came from brought (finding 31).
+export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: Updated, back: () => void | Promise<void>, receipts: () => Promise<void>,
+  removeImport?: (source: string) => Promise<void>) {
   const { copy, language } = view;
   const root = element('div', '', 'memory-detail-content');
   const title = element('h2', entry.body.trim(), 'memory-detail-title');
@@ -199,10 +209,10 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
     beforeLeave = undefined;
     tools.replaceChildren(backButton, ...(!entry.workingRule?.pack ? [editButton] : []));
     if (entry.workingRule) {
-      root.replaceChildren(titleRow, ...workingRuleDetails(view, entry, update), historyPanel(view, entry, receipts));
+      root.replaceChildren(titleRow, ...workingRuleDetails(view, entry, update), historyPanel(view, entry, receipts, removeImport));
       return;
     }
-    root.replaceChildren(titleRow, info, sharingPanel(view, entry), historyPanel(view, entry, receipts), output);
+    root.replaceChildren(titleRow, info, sharingPanel(view, entry), historyPanel(view, entry, receipts, removeImport), output);
   };
   // Edit is a sheet over the window (Passwords' Edit, macOS 27 sheets): the sentence, Details, who gets it and Delete at
   // the foot of the form; Cancel and Done trail the footer. Leaving a changed sheet asks first.

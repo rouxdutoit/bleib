@@ -16,6 +16,8 @@ import { exportReminder } from './owner-import-tour';
 import { kindLabel, kindSymbol, type OwnerView, type Page } from './owner-controls';
 import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { changeMemory, changeSharing, memoryDetailView, removeMemory } from './memory-detail-view';
+import { removeImport, removeMemories } from './memory-bulk-delete';
+import { memorySelection } from './owner-library-select';
 import { memoryComposer } from './memory-composer';
 import { mergeIdenticalCopies } from './memory-review';
 import { formatDate, words, type MemoryDetail, type MemoryIndex } from './memory-library-copy';
@@ -55,7 +57,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   let query = '';
   let limit = 80;
 
-  const list = selectionList(row => split.isCompact() ? row.focus() : void select(row.dataset.memory!, false, true),
+  const list = selectionList(row => split.isCompact() || selection.isActive() ? row.focus() : void select(row.dataset.memory!, false, true),
     row => void enterEdit(row.dataset.memory!), row => {
       const item = entries.find(entry => entry.id === row.dataset.memory);
       if (item) removeMemory(view, item, afterDelete(item.id));
@@ -72,6 +74,26 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       if (!restored && keyboard && selected) updateSelection(selected);
     };
   };
+  const selection = memorySelection(view, {
+    shown: () => filtered().map(({ id, version }) => ({ id, version })),
+    rows: () => [...list.querySelectorAll<HTMLButtonElement>('.memory-choice')],
+    current: () => selected,
+    changed: selectionChanged,
+    // One memory goes as Delete takes one, with no alert; more ask once. The index is read again at Delete, so the
+    // selection goes as it is now even if something changed elsewhere meanwhile.
+    remove: count => {
+      const only = count === 1 ? entries.find(entry => entry.id === selection.items()[0]?.id) : undefined;
+      if (only) void removeMemory(view, only, afterSelection);
+      else removeMemories(view, count, async () => { await refreshBehind(); return selection.items(); }, afterSelection);
+    },
+  });
+  // A Delete from Select ends Select and keeps the keyboard in the list, so ⌘Z is one key away; its Undo selects the
+  // first memory it brought back.
+  const afterSelection = async (restored?: string) => {
+    selection.leave();
+    await refresh(restored, Boolean(restored));
+    if (!restored) (list.querySelector<HTMLButtonElement>('.memory-choice[tabindex="0"]') ?? listBody.querySelector('button'))?.focus({ preventScroll: true });
+  };
   const listBody = element('div', '', 'memory-list-body');
   const newButton = iconButton(t('New memory', 'Neue Erinnerung'), plusGlyph(), compose);
   newButton.classList.add('memory-add');
@@ -84,16 +106,17 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
   const tips = element('div', '', 'library-tip');
   const duplicates = nudgeRow(t('Duplicate memories', 'Doppelte Erinnerungen'), button(t('Review', 'Prüfen'), options.review));
   duplicates.hidden = true;
-  const tools = actions(search.root, order, newButton);
+  const tools = actions(search.root, order, selection.start, newButton);
   tools.classList.add('memory-column-toolbar');
   let sheet: HTMLDialogElement | undefined;
-  header.append(tools, picker, duplicates, tips, nudge);
+  header.append(tools, selection.bar, picker, duplicates, tips, nudge);
   listBody.append(list);
   split.list.append(header, listBody);
   const context = element('div', '', 'memory-context');
-  split.list.append(context);
+  split.list.append(context, selection.footer);
   split.detail.append(emptyState(t('Select a memory', 'Wähle eine Erinnerung')));
   split.detail.firstElementChild?.classList.add('memory-detail-empty');
+  split.root.addEventListener('keydown', event => { selection.keydown(event); });
   stage.classList.add('split-workspace');
   stage.append(split.root);
   options.guard(async () => !detail || await detail.canLeave());
@@ -158,7 +181,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     list.replaceChildren(...items.slice(0, limit).map((entry, index) => {
       const row = element('li', '', 'memory-row');
       const active = selected === entry.id;
-      const trigger = button('', () => select(entry.id, true));
+      const trigger = button('', event => selection.click(entry.id, event) ? undefined : select(entry.id, true));
       trigger.classList.add('memory-choice');
       trigger.dataset.memory = entry.id;
       trigger.setAttribute('aria-pressed', String(active));
@@ -169,11 +192,13 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       else if (entry.lastUsed) metadata.push(t('Used', 'Verwendet') + ' ' + formatDate(entry.lastUsed, language));
       row.append(rowContent(trigger, ownerIcon(kindSymbol(memoryCategory(entry))), textPair(entry.title, metadata.join(' · '))));
       trigger.dataset.kind = memoryCategory(entry);
+      selection.decorate(trigger);
       contextMenu(trigger, (source, pointer) => openContext(entry, source, pointer));
       return row;
     }));
     listBody.replaceChildren(list);
     if (activeId) updateSelection(activeId);
+    if (selection.isActive()) selection.paint();
     if (!items.length) {
       const message = query ? t(`No results for “${search.control.value.trim()}”`, `Keine Ergebnisse für „${search.control.value.trim()}“`) :
         !entries.length ? copy.empty : t('No memories in this view.', 'In dieser Ansicht gibt es keine Erinnerungen.');
@@ -188,6 +213,16 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       listBody.append(placeholder);
       if (!entries.length) listBody.append(...remind);
     } else if (items.length > limit) listBody.append(actions(button(copy.more, () => { limit += 80; refreshRows(); })));
+  }
+
+  // Select shows the count where a memory's details would be, and ending it opens the first memory again.
+  function selectionChanged() {
+    tools.hidden = selection.isActive();
+    clearDetail();
+    if (selection.isActive()) split.detail.replaceChildren(selection.summary);
+    refreshRows();
+    // Ending Select catches up with what changed elsewhere meanwhile, and opens the first memory again.
+    if (!selection.isActive()) void refreshBehind();
   }
 
   function rerender(focus = false) {
@@ -215,7 +250,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
 
   function updateSelection(focus?: string) {
     for (const button of list.querySelectorAll<HTMLButtonElement>('.memory-choice')) {
-      button.setAttribute('aria-pressed', String(button.dataset.memory === selected));
+      if (!selection.isActive()) button.setAttribute('aria-pressed', String(button.dataset.memory === selected));
       button.tabIndex = button.dataset.memory === selected || !selected && button === list.querySelector('button') ? 0 : -1;
       if (focus && button.dataset.memory === focus) button.focus();
     }
@@ -237,7 +272,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     if (!split.isCompact() || focusDetail) split.showDetail(true);
     const value = await readDetail(id);
     if (!value || version !== detailVersion) return;
-    detail = memoryDetailView(view, value, refresh, back, () => options.receipts(id));
+    detail = memoryDetailView(view, value, refresh, back, () => options.receipts(id), imported => removeImport(view, imported, afterSelection));
     split.detail.replaceChildren(detail.tools, detail.root);
     if (focusDetail && split.isCompact()) detail.focus();
   }
@@ -260,6 +295,9 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     } };
     const edit = { label: copy.edit, run: () => enterEdit(entry.id) };
     const erase = { label: copy.delete, destructive: true, run: () => removeMemory(view, entry, afterDelete(entry.id)) };
+    const imported = value.origin === 'import' ? value.source : undefined;
+    const removeSource = imported ? [{ label: t(`Remove Everything from ${imported}’s Import…`, `Alles aus dem Import von ${imported} entfernen …`),
+      destructive: true, run: () => removeImport(view, imported, afterSelection) }] : [];
     const rule = value.workingRule;
     const menu = menuButton(t('Memory actions', 'Aktionen für die Erinnerung'), rule ? [
       ...(rule.pack ? [] : [edit]), copyValue, {
@@ -280,7 +318,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
         label: ai.name, checked: ai.choice === 'always', disabled: ai.choice !== 'always' && !ai.allowed,
         run: () => changeSharing(view, value, ai.id, ai.choice === 'always' ? 'ask' : 'always', refresh),
       })), disabled: !value.choices.length },
-      'separator', erase,
+      'separator', erase, ...removeSource,
     ] satisfies MenuEntry[]);
     menu.trigger.hidden = true;
     context.replaceChildren(menu.root);
@@ -411,6 +449,10 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       event.preventDefault();
       if (split.isCompact() && selected) void back().then(() => { if (!selected) search.control.focus(); });
       else search.control.focus();
+    } else if (event.key.toLowerCase() === 'a' && entries.length && !(event.target instanceof Element && event.target.closest('input, textarea'))) {
+      // ⌘A or Ctrl+A selects every memory in view, as in a Mac list; in the search field it selects the text.
+      event.preventDefault();
+      selection.selectAll();
     } else if (event.key.toLowerCase() === 'n') {
       event.preventDefault();
       void tipActionPerformed('shortcut-used');
@@ -435,7 +477,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     indexed = true;
     rerender();
     const first = filtered()[0]?.id;
-    if (!selected && first && !split.isCompact()) await select(first, false);
+    if (!selected && first && !split.isCompact() && !selection.isActive()) await select(first, false);
   }
   const behind = () => {
     if (!stage.isConnected) {
@@ -460,6 +502,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     if (mode === 'context') await openContext(entry, row, true);
     if (mode === 'new') compose();
     if (mode === 'category') { category = memoryCategory(entry); rerender(); }
+    if (mode === 'select') selection.selectAll();
     if (mode === 'search' || mode === 'no-results') {
       search.control.value = mode === 'search' ? entry.title.split(/\s+/u).at(-1) ?? entry.title : 'unknown 2042';
       search.control.dispatchEvent(new Event('input', { bubbles: true }));
