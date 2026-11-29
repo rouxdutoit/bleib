@@ -15,11 +15,14 @@ const checks = {
     chat: 'https://chatgpt.com/',
     account: 'button[aria-label="Open profile menu"]',
     composer: '[role="textbox"][contenteditable="true"][data-composer-markdown]',
-    temporary: '[data-testid="temporary-chat-button"]',
+    // The temporary-chat button lost its data-testid (real-site run, 30 Nov 2026, finding 30).
+    temporary: 'button[aria-label="Temporary chat"]',
     reply: '[data-markdown-text-style="assistant-message"]',
     finished: 'button[aria-label="Copy message"]',
     settings: 'https://chatgpt.com/settings/personalization',
     switches: ['Enable ChatGPT memory'],
+    // Either label of the chat-history switch counts; ChatGPT now writes "record history" (finding 12).
+    optionalSwitches: ['Reference saved memories', 'Reference chat history', 'Reference record history'],
     signIn: 'https://chatgpt.com/auth/login',
   },
   claude: {
@@ -53,6 +56,13 @@ const report = (site, what, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${site.padEnd(8)} ${what}${detail ? ` (${detail})` : ''}`);
 };
 const present = (page, selector, timeout = 8000) => page.locator(selector).first().waitFor({ state: 'attached', timeout }).then(() => true, () => false);
+// A switch by its accessible name, as bleib reads it (memory-guide.ts): its aria-label, or the text of the elements its
+// aria-labelledby names, which is how Claude labels its switches today (finding 30).
+const switchNamed = (page, label, timeout = 8000) => page.waitForFunction(name => [...document.querySelectorAll('[role="switch"]')].some(node => {
+  const ids = node.getAttribute('aria-labelledby');
+  const text = ids ? ids.trim().split(/\s+/u).map(id => document.getElementById(id)?.textContent ?? '').join(' ') : node.getAttribute('aria-label') ?? '';
+  return text.trim() === name;
+}), label, { timeout }).then(() => true, () => false);
 
 try {
   for (const [site, check] of Object.entries(checks)) {
@@ -69,8 +79,9 @@ try {
       if (check.finished) report(site, 'finished mark on an open conversation', await present(conversation, check.finished, 3000));
     } else console.log(`SKIP  ${site.padEnd(8)} reply marks (open a conversation with a finished reply to check them)`);
     await page.goto(check.settings, { waitUntil: 'domcontentloaded' });
-    for (const label of check.switches) {
-      report(site, `memory switch "${label}"`, await present(page, `[role="switch"][aria-label="${label}"]`));
+    for (const label of check.switches) report(site, `memory switch "${label}"`, await switchNamed(page, label));
+    for (const label of check.optionalSwitches ?? []) {
+      if (await switchNamed(page, label, 1500)) console.log(`INFO  ${site.padEnd(8)} memory switch "${label}" is shown`);
     }
     const login = await context.newPage();
     opened.push(login);
