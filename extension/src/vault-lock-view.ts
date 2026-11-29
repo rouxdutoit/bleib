@@ -147,12 +147,14 @@ export function vaultUnlockControls(surface: LockSurface, panel: HTMLElement, he
       ...(method === 'phrase' && canUsePasskey && passkey ? [{ label: copy.withPasskey, run: () => { method = 'key' as const; render(true); } }] : []),
       ...(vault && surface.recover ? [{ label: copy.withRecovery, run: () => surface.recover!(back) }] : []),
     ];
-    const forgotten = () => surface.forgot!({
-      passkey: canUsePasskey && passkey ? () => { method = 'key'; render(true); } : undefined,
+    const forgotten = (passkeyGone = false) => surface.forgot!({
+      passkey: canUsePasskey && passkey && !passkeyGone ? () => { method = 'key'; render(true); } : undefined,
       recover: vault?.kitSaved && surface.recover ? () => surface.recover!(back) : undefined,
     });
     const offerForgot = method === 'phrase' && vault?.passphrase !== false && surface.forgot;
-    if (offerForgot && surface.compact) alternatives.push({ label: copy.forgot, run: forgotten });
+    if (offerForgot && surface.compact) alternatives.push({ label: copy.forgot, run: () => forgotten() });
+    // A bleib that opens only with a passkey still has a way on when the passkey is gone: the kit, or Erase and Start Over.
+    if (method === 'key' && vault?.passphrase === false && surface.forgot) alternatives.push({ label: copy.lostPasskey, run: () => forgotten(true) });
     const more = alternatives.length ? menuButton(copy.otherWays, alternatives).root : undefined;
     // Choosing another way withdraws a passkey request still waiting, as Cancel on the system sheet would.
     more?.addEventListener('click', cancel, true);
@@ -163,7 +165,7 @@ export function vaultUnlockControls(surface: LockSurface, panel: HTMLElement, he
     else if (more) methods.append(setupActions(more));
     // Forgot Passphrase? is quiet text under the field, as the macOS login offers its hint (founder, loop 5).
     if (offerForgot && !surface.compact) {
-      const forgot = quietButton(copy.forgot, forgotten);
+      const forgot = quietButton(copy.forgot, () => forgotten());
       forgot.classList.add('lock-forgot');
       methods.append(forgot);
     }

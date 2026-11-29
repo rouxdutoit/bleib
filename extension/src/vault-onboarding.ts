@@ -137,6 +137,12 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
       const status = await ownerMessage({ action: 'vault-status' });
       if ((status.value as VaultStatus | undefined)?.phase === 'ready') await view.reload();
       else if (result.state !== 'cancelled') choosePhrase(true);
+      else {
+        // A cancelled or timed-out passkey sheet leaves Try Again and the passphrase, never a stuck step (founder, loop 5).
+        output.textContent = copy.passkeyCancelled;
+        const label = passkey.querySelector('.action-label');
+        if (label) label.textContent = copy.tryAgain;
+      }
       return { state: 'cancelled' };
     } finally { alternatives.trigger.disabled = false; }
   }, output, view.reload);
