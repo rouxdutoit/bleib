@@ -3,8 +3,9 @@ import { bleibCard } from './bleib-card';
 import { button, element } from './elements';
 
 const providerIcons: Record<string, string> = {
-  chatgpt: 'openai', openai: 'openai', claude: 'claude-color', anthropic: 'claude-color', gemini: 'gemini',
-  'claude desktop': 'claude-color', 'claude code': 'claude-color', 'codex cli': 'openai', 'gemini cli': 'gemini',
+  // Each AI's own mark in its own colours, as Apple lists services (founder, loop 5): OpenAI's is monochrome by design.
+  chatgpt: 'openai', openai: 'openai', claude: 'claude-color', anthropic: 'claude-color', gemini: 'gemini-color',
+  'claude desktop': 'claude-color', 'claude code': 'claude-color', 'codex cli': 'openai', 'gemini cli': 'gemini-color',
 };
 
 export function ownerIcon(symbol: SymbolName) {

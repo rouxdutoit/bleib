@@ -497,6 +497,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'whats-new-dismiss': return whatsNewReply(message, chrome.runtime.getManifest().version);
     case 'page-state':
       await recordPage(target.tab, site, href, message.recognised === true);
+      await recordSignIn(site, href, Boolean(target.recipient), message.recognised === true);
       return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status };
     case 'tab-status': return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status };
     // "bleib is off for ChatGPT · Turn On" asks bleib's window to reconnect this tab's own account (journey loop 4 P0-1);
@@ -896,6 +897,17 @@ function interruptRelease(message: Record<string, unknown>, sender: chrome.runti
   const command = message.command as { action?: string } | undefined;
   if (owns && (['vault-delete-all', 'mcp-connect'].includes(String(message.action)) ||
       message.action === 'owner' && ['lock', 'delete-all', 'revoke'].includes(command?.action ?? ''))) invalidateReleases();
+}
+
+// Whether this browser was last seen signed in to each AI, for Bring your memories (founder, loop 5): an account mark on
+// a recognised chat page is signed in; its sign-in page, or a chat with no account, is signed out. Session only.
+const signedInKey = 'aiSignedInV1';
+async function recordSignIn(site: Site, href: string, account: boolean, recognised: boolean) {
+  const signInPage = /\/(?:login|sign-in|auth)\b/iu.test(destination(href)?.path ?? '');
+  if (!account && !signInPage && !recognised) return;
+  const seen = ((await chrome.storage.session.get(signedInKey))[signedInKey] ?? {}) as Partial<Record<Site, boolean>>;
+  const now = account && recognised;
+  if (seen[site] !== now) await chrome.storage.session.set({ [signedInKey]: { ...seen, [site]: now } });
 }
 
 // Empties every IndexedDB database the extension keeps (the vault, the lock and policy store, the backup folder handle).

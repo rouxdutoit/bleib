@@ -62,7 +62,10 @@ export async function session(build, { clipboard = false, passkey = false, local
   await context.route(/^https?:\/\//u, route => {
     const url = new URL(route.request().url());
     if (url.host !== 'chatgpt.com') return route.abort();
-    return route.fulfill({ contentType: 'text/html', body: fixture(new URL(fixturePaths.chatgpt.chat + url.search, url.origin)).replace('</main>', `${marker}</main>`) });
+    // The sign-in page, and a signed-out chat (no account mark), as bleib's Log In and Sign In… meet them.
+    const path = /^\/auth\/login/u.test(url.pathname) ? '/chatgpt/auth/login' : fixturePaths.chatgpt.chat;
+    const page = fixture(new URL(path + url.search, url.origin));
+    return route.fulfill({ contentType: 'text/html', body: url.searchParams.has('signedOut') || path !== fixturePaths.chatgpt.chat ? page : page.replace('</main>', `${marker}</main>`) });
   });
   const id = await browser.install(path);
   const base = `chrome-extension://${id}`;
@@ -108,7 +111,7 @@ export async function checkImportRead(build) {
   try {
     await giveChatAccess(s.owner);
     await s.owner.goto(`${s.base}/owner.html#bring`);
-    const start = s.owner.getByRole('button', { name: 'Start', exact: true });
+    const start = s.owner.getByRole('button', { name: 'Continue', exact: true });
     await start.waitFor({ timeout: 15_000 });
     for (const name of ['ChatGPT', 'Claude', 'Gemini']) await s.owner.getByRole('checkbox', { name, exact: true }).setChecked(name === 'ChatGPT');
     // A ChatGPT tab is already open: the import reuses it and opens no second one (founder, loop 5).
@@ -302,6 +305,53 @@ export async function checkUnlockFailStates(build, locale = 'en-US') {
   } finally { await s.close(); }
 }
 
+// Founder, loop 5: Bring your memories as Internet Accounts lists accounts. One row per AI with a tick, its mark and its
+// account state; Sign In… opens the AI's own sign-in page in its open tab and the row turns Signed In by itself; unticked
+// rows dim; the privacy line and its plain-words sheet; Continue only while a ticked AI can be asked; Not Now bordered.
+export async function checkBringSheet(build, locale = 'en-US') {
+  const s = await session(build, { locale });
+  const de = locale.startsWith('de');
+  const t = (en, german) => de ? german : en;
+  try {
+    await giveChatAccess(s.owner);
+    const ai = await s.context.newPage();
+    await ai.goto('https://chatgpt.com/?signedOut');
+    await ai.locator('html > div[popover]').waitFor({ state: 'attached', timeout: 20_000 });
+    await delay(1500);
+    await s.owner.goto(`${s.base}/owner.html#bring`);
+    const sheet = s.owner.getByRole('dialog', { name: t('Bring your memories', 'Erinnerungen mitnehmen'), exact: true });
+    await sheet.waitFor();
+    await sheet.getByText(t('Choose the AIs you use. bleib asks each one what it remembers about you.', 'Wähle die KIs, die du nutzt. bleib fragt jede, was sie über dich weiß.'), { exact: true }).waitFor();
+    assert.equal(await sheet.getByText(/1 of 3|1 von 3/u).count(), 0, 'the sheet still counts steps');
+    assert.equal(await sheet.getByRole('button', { name: /^(?:Import|Importieren)/u }).count(), 0, 'rows still carry Import buttons');
+    const row = name => sheet.locator('.import-checklist-row').filter({ hasText: name });
+    const signIn = row('ChatGPT').getByRole('button', { name: t('Sign in to ChatGPT', 'Bei ChatGPT anmelden'), exact: true });
+    await signIn.waitFor({ timeout: 10_000 });
+    for (const name of ['ChatGPT', 'Claude', 'Gemini']) assert.equal(await row(name).locator('img.provider-icon').count(), 1, `${name} has no mark`);
+    assert.equal(await row('Gemini').locator('img').getAttribute('data-brand'), 'gemini-color', 'Gemini’s mark is not in its own colours');
+    await sheet.getByText(/^bleib (?:sends one question|stellt jeder KI)/u).waitFor();
+    await sheet.getByRole('button', { name: t('How bleib handles your data…', 'So geht bleib mit deinen Daten um …'), exact: true }).click();
+    const data = s.owner.getByRole('dialog', { name: t('How bleib handles your data', 'So geht bleib mit deinen Daten um'), exact: true });
+    await data.getByText(t('What is sent', 'Was gesendet wird'), { exact: true }).waitFor();
+    await data.getByRole('button', { name: t('Done', 'Fertig'), exact: true }).click();
+    await data.waitFor({ state: 'detached' });
+    // Unticking dims the row; Continue waits for an AI that can be asked.
+    await sheet.getByRole('checkbox', { name: 'Claude', exact: true }).uncheck();
+    assert.equal(await row('Claude').evaluate(node => node.classList.contains('unchosen')), true, 'an unticked row does not dim');
+    await sheet.getByRole('checkbox', { name: 'Gemini', exact: true }).uncheck();
+    const proceed = sheet.getByRole('button', { name: t('Continue', 'Weiter'), exact: true });
+    assert.equal(await proceed.isDisabled(), true, 'Continue goes with only a signed-out AI ticked');
+    assert.equal(await sheet.getByRole('button', { name: t('Not Now', 'Nicht jetzt'), exact: true }).evaluate(node => node.classList.contains('plain')), true);
+    // Sign In… opens ChatGPT's own sign-in page in the tab already open; signing in turns the row to Signed In.
+    await signIn.click();
+    await ai.waitForURL(/\/auth\/login/u, { timeout: 10_000 });
+    assert.equal(s.context.pages().filter(page => new URL(page.url()).host === 'chatgpt.com').length, 1, 'Sign In… opened a second tab');
+    await ai.goto('https://chatgpt.com/');
+    await row('ChatGPT').getByText(t('Signed In', 'Angemeldet'), { exact: true }).waitFor({ timeout: 15_000 });
+    assert.equal(await proceed.isEnabled(), true, 'Continue stays dimmed once ChatGPT is signed in');
+  } finally { await s.close(); }
+}
+
 // A chat page whose bleib controls (in a closed shadow root) are found in the accessibility tree and clicked for real.
 async function chatPage(context, url = 'https://chatgpt.com/') {
   const page = await context.newPage();
@@ -397,5 +447,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'decline') { await checkDeclinePrivate(build); console.log('loop 5 journey P2-5: Not Now declines only the Private detail'); }
   if (!only || only === 'german') { await checkGermanTaskFacts(build); console.log('loop 5 journey P2-7: German task facts ask and update'); }
   if (!only || only === 'unlock') { await checkUnlockFailStates(build); await checkUnlockFailStates(build, 'de-DE'); console.log('loop 5 founder: lock screen fail states'); }
+  if (!only || only === 'bring') { await checkBringSheet(build); await checkBringSheet(build, 'de-DE'); console.log('loop 5 founder: Bring your memories'); }
   if (!only || only === 'dual') { await checkDualApproval(build); console.log('loop 5 P1-3: a passkey-and-passphrase vault approves with either one'); }
 }

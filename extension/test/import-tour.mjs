@@ -287,7 +287,7 @@ async function provider(page, locale, site, first) {
   const de = locale === 'de-DE';
   const t = (en, german) => de ? german : en;
   const provider = brands[places.indexOf(site)];
-  const start = byName(page, t('Start', 'Starten'));
+  const start = byName(page, t('Continue', 'Weiter'));
   const started = performance.now();
   if (first) {
     // Every AI starts chosen; Start asks for all their site access at once and opens the first AI.
@@ -1130,7 +1130,7 @@ async function dailyMoments(owner, locale) {
 
 async function prepareDailyFixture(page, locale) {
   const t = (en, de) => locale === 'de-DE' ? de : en;
-  await byName(page, t('Skip', 'Überspringen')).click();
+  await byName(page, t('Not Now', 'Nicht jetzt')).click();
   await page.getByRole('navigation').waitFor();
   const options = await context.newPage();
   await options.goto(base + '/options.html');
@@ -1152,7 +1152,7 @@ async function ownerFrameFixture(page, locale) {
   const t = (en, german) => de ? german : en;
   const toolbar = page.locator('.owner-toolbar:visible');
   const route = id => page.locator(`[data-owner-route="${id}"]`);
-  await byName(page, t('Skip', 'Überspringen')).click();
+  await byName(page, t('Not Now', 'Nicht jetzt')).click();
   await page.locator('.owner-window').waitFor();
   await page.setViewportSize({ width: 1280, height: 800 });
   const rail = await page.locator('.owner-nav').boundingBox();
@@ -1182,7 +1182,7 @@ async function ownerFrameFixture(page, locale) {
 
 async function libraryFixture(page, locale) {
   const t = (en, german) => locale === 'de-DE' ? german : en;
-  await byName(page, t('Skip', 'Überspringen')).click();
+  await byName(page, t('Not Now', 'Nicht jetzt')).click();
   await page.locator('.owner-window').waitFor();
   await capture(page, locale, 'empty-library');
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -1243,7 +1243,7 @@ async function libraryFixture(page, locale) {
 
 async function lockFixture(page, locale) {
   const t = (en, german) => locale === 'de-DE' ? german : en;
-  await byName(page, t('Skip', 'Überspringen')).click();
+  await byName(page, t('Not Now', 'Nicht jetzt')).click();
   await page.locator('.toolbar-lock').click();
   const lock = page.locator('.lock-card');
   const passphrase = lock.locator('input[type=password]');
@@ -1266,7 +1266,7 @@ async function lockFixture(page, locale) {
 
 async function reviewFixture(page, locale) {
   const t = (en, german) => locale === 'de-DE' ? german : en;
-  await byName(page, t('Skip', 'Überspringen')).click();
+  await byName(page, t('Not Now', 'Nicht jetzt')).click();
   const review = page.locator('[data-owner-route="review"]');
   await review.click();
   await page.locator('.review-split').waitFor();
@@ -1357,7 +1357,7 @@ async function activityFixture(page, locale) {
 
 async function settingsFixture(page, locale) {
   const t = (en, german) => locale === 'de-DE' ? german : en;
-  await byName(page, t('Skip', 'Überspringen')).click();
+  await byName(page, t('Not Now', 'Nicht jetzt')).click();
   await page.locator('[data-owner-route="settings"]').click();
   await page.locator('[data-settings-link=backup]').waitFor();
   await capture(page, locale, 'settings-overview');
@@ -1379,7 +1379,7 @@ async function settingsFixture(page, locale) {
 
 async function dialogFixture(page, locale) {
   const t = (en, german) => locale === 'de-DE' ? german : en;
-  await byName(page, t('Skip', 'Überspringen')).click();
+  await byName(page, t('Not Now', 'Nicht jetzt')).click();
   await page.locator('[data-owner-route="settings"]').click();
   const open = byName(page, t('Delete Everything', 'Alles löschen'));
   await open.click();
@@ -1419,7 +1419,7 @@ async function importEdges(owner) {
     await owner.goto(base + '/owner.html?fixture-edge=' + mode + '#bring');
     await owner.bringToFront();
     for (const name of brands) await owner.getByRole('checkbox', { name, exact: true }).setChecked(name === brands[places.indexOf(site)]);
-    const label = byName(owner, 'Start');
+    const label = byName(owner, 'Continue');
     mockModes.set(site, mode);
     const existing = new Set(context.pages());
     const [first] = await Promise.all([context.waitForEvent('page'), label.click()]);

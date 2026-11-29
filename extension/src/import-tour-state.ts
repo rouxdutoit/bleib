@@ -1,5 +1,5 @@
 import { reply, type Reply } from './messages';
-import { destination, providers, sites, type Site } from './providers';
+import { destination, loginUrl, providers, sites, type Site } from './providers';
 import { exportGuides } from './export-guide-data';
 import { downloadQuery, matchesExport } from './export-download';
 import { grantSite, providerTextAccess } from './provider-consent';
@@ -122,6 +122,14 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
   const language = message.language === 'de' ? 'de' : 'en';
   if (owner && here !== undefined && validSite(message.site)) {
     if (action === 'tour-official') return requestExport(message.site, here, language);
+    // Sign In… on Bring your memories opens that AI's own sign-in page, in its open tab when there is one.
+    if (action === 'tour-sign-in') {
+      const url = loginUrl(message.site);
+      const tab = await openAiTab(message.site, sender.tab?.windowId);
+      if (tab !== undefined) await chrome.tabs.update(tab, { url, active: true });
+      else await chrome.tabs.create({ url, active: true, windowId: sender.tab?.windowId, index: sender.tab ? sender.tab.index + 1 : undefined });
+      return reply('opened');
+    }
     if (action === 'tour-start') {
       const site = message.site;
       if (message.allow === true && !await grantSite(site)) return reply('consent_required');

@@ -43,6 +43,11 @@ const readChecklist = () => readStored(localStorage, sites);
 const storeChecklist = (checklist: Checklist) => { storeStored(localStorage, checklist); };
 
 
+// "Bring your memories", as System Settings → Internet Accounts lists accounts and Setup Assistant ends a privacy step
+// (founder, loop 5). Screen 1 chooses and signs in: one row per AI with a leading tick, its mark and name, and a
+// trailing "Signed In" or "Sign In…" (the AI's own sign-in page); unticking dims the row. The privacy line sits above
+// the buttons with "How bleib handles your data…". Continue runs the chosen AIs in order by itself. Screen 2 (the same
+// sheet once the import runs) shows each row's progress and leads into the reveal; no step counter, no per-row Import.
 export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opened: boolean) => void | Promise<void>, next = false) {
   const t = translate(view);
   const title = t('Bring your memories', 'Erinnerungen mitnehmen');
@@ -55,8 +60,10 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
     const rows = listRows();
     rows.classList.add('import-checklist');
     const output = alert();
-    const intro = element('p', t('Choose the AIs whose memories you want to bring.', 'Wähle die KIs, deren Erinnerungen du mitnimmst.'));
+    const intro = element('p', t('Choose the AIs you use. bleib asks each one what it remembers about you.',
+      'Wähle die KIs, die du nutzt. bleib fragt jede, was sie über dich weiß.'));
     const selection = new Map<Site, HTMLInputElement>();
+    const signedIn: Partial<Record<Site, boolean>> = {};
     let checklist = existing ?? startChecklist([]);
     const finish = async () => {
       clearChecklist(localStorage);
@@ -64,7 +71,7 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
       close();
       if (mount) await skip?.(false);
     };
-    const after = button(t('Skip', 'Überspringen'), finish);
+    const after = button(t('Not Now', 'Nicht jetzt'), finish);
     after.classList.add('plain');
     const start = async (site: Site, granted: Promise<boolean>, allow = false): Promise<void> => {
       checklist = begin(checklist, site);
@@ -90,45 +97,66 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
     // The offline fixtures already hold their site access and can't answer a browser prompt, so they ask for sites only.
     const ask = (chosen: readonly Site[]) => chrome.permissions.request({ origins: [...new Set(chosen.map(sitePattern))],
       ...(!FIREFOX && !FIXTURE_ORIGIN && { permissions: clipboard.permissions }) }).catch(() => false);
-    // Migration Assistant's order: the checkbox (or the finished tick), the source's symbol, then its name.
     const offers = new Map<Site, HTMLElement>();
+    const statuses = new Map<Site, HTMLElement>();
+    // Continue goes once at least one ticked AI can be asked: signed in, or not seen signed out in this browser.
+    const ready = () => [...selection].some(([site, box]) => box.checked && signedIn[site] !== false);
     for (const site of sites) {
       const name = providers[site].name;
       const row = element('li', '', 'import-checklist-row');
       const count = checklist.done[site];
       if (existing) {
+        // Screen 2: what is happening with each AI, as a row of progress; nothing to press per row.
         const state = element('span', '', 'import-checklist-state done');
         if (count !== undefined) state.append(drawTick());
-        const detail = count === 0 ? t('Nothing new', 'Nichts Neues') : count !== undefined ? t(`${count} in your bleib`, `${count} in deinem bleib`)
-          : checklist.skipped.includes(site) ? t('Skipped', 'Übersprungen') : undefined;
+        const detail = count === 0 ? t('Nothing new', 'Nichts Neues') : count !== undefined ? t(`${count} found`, `${count} gefunden`)
+          : checklist.skipped.includes(site) || !checklist.selected.includes(site) ? t('Not used', 'Nicht genutzt')
+          : checklist.active === site ? t('Reading…', 'Wird gelesen …') : t('Waiting', 'Wartet');
         row.append(state, providerIcon(site), textPair(name, detail));
-        if (count === undefined) {
-          // Every AI not yet brought in stays one tap away, as the first one was.
-          const bring = button(t('Import', 'Importieren'), () => start(site, ask([site])));
-          bring.setAttribute('aria-label', t(`Import from ${name}`, `Aus ${name} importieren`));
-          row.append(bring);
-        } else offers.set(site, row);
+        if (count !== undefined) offers.set(site, row);
       } else {
         const control = input('', 'checkbox');
-        // Every AI starts chosen, as Migration Assistant does; unticking is the reversible choice.
         control.checked = true;
         selection.set(site, control);
         const choice = field(name, control, 'checkbox');
         control.after(providerIcon(site));
-        row.append(choice);
-        control.addEventListener('change', () => { primary.disabled = ![...selection.values()].some(item => item.checked); });
+        const status = element('span', '', 'import-account');
+        statuses.set(site, status);
+        row.append(choice, status);
+        control.addEventListener('change', () => {
+          row.classList.toggle('unchosen', !control.checked);
+          primary.disabled = !ready();
+        });
       }
       rows.append(row);
     }
-    // Founder: they can switch Memory off in each AI they brought in, and flip the switch there themselves. Once every
-    // AI is in, switching off the first one's Memory is the primary next step; the memory guide waits on that page.
+    // Each AI's account as this browser last saw it: "Signed In", or "Sign In…", which opens that AI's own sign-in page in
+    // its tab; the row turns to Signed In by itself once bleib sees the chat box there.
+    const paintAccounts = async () => {
+      const stored: Record<string, unknown> = await chrome.storage.session.get(signedInKey).catch(() => ({}));
+      const seen = stored[signedInKey] as Partial<Record<Site, boolean>> | undefined;
+      for (const [site, status] of statuses) {
+        signedIn[site] = seen?.[site];
+        if (seen?.[site] === true) status.replaceChildren(element('span', t('Signed In', 'Angemeldet'), 'secondary'));
+        else if (seen?.[site] === false) {
+          const signIn = button(t('Sign In…', 'Anmelden …'), async () => { await tourMessage('sign-in', { site }); });
+          signIn.classList.add('small');
+          signIn.setAttribute('aria-label', t(`Sign in to ${providers[site].name}`, `Bei ${providers[site].name} anmelden`));
+          status.replaceChildren(signIn);
+        } else status.replaceChildren();
+      }
+      primary.disabled = !ready();
+    };
+    const watchAccounts = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'session' && changes[signedInKey] && rows.isConnected) void paintAccounts();
+      else if (!rows.isConnected) chrome.storage.onChanged.removeListener(watchAccounts);
+    };
+    if (!existing) chrome.storage.onChanged.addListener(watchAccounts);
+    // Founder: they can switch Memory off in each AI they brought in, and flip the switch there themselves.
     if (offers.size) void tourMessage('memory-choices').then(result => {
       const choices = (result.state === 'owner_ok' ? result.value : {}) as MemoryChoices;
-      const offered = memoryOffers(checklist, choices, sites);
-      // Each remaining switch-off sits in its AI's row, one style for all (journey loop 4 P2-7).
-      for (const site of offered) {
+      for (const site of memoryOffers(checklist, choices, sites)) {
         const switchOff = link(t('Switch Off Memory…', 'Gedächtnis ausschalten …'), memorySettingsUrl(site), true);
-        // Its name is the words it shows (label in name); the row's AI describes it, so each row's link says which AI.
         const row = offers.get(site);
         const aiName = row?.querySelector<HTMLElement>('.cell-copy strong');
         if (aiName) {
@@ -139,14 +167,11 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
       }
     });
     const upcoming = pendingSite(checklist);
-    // Once every AI is in, Skip and Done mean the same: the footer keeps Done and, when an AI's Memory is still on, the
-    // one primary that switches it off; never three buttons (HIG Sheets, loop 3 P1-3).
     if (existing && !upcoming) after.hidden = true;
-    if (existing) intro.textContent = upcoming
-      ? `${existing.selected.indexOf(upcoming) + 1} ${t('of', 'von')} ${existing.selected.length}: ${providers[upcoming].name}`
+    if (existing) intro.textContent = upcoming ? t('bleib asks each AI in turn.', 'bleib fragt jede KI der Reihe nach.')
       : t('Your memories are in your bleib.', 'Deine Erinnerungen sind in deinem bleib.');
-    const primary = button(existing ? upcoming ? t('Continue', 'Weiter') : t('Done', 'Fertig') : t('Start', 'Starten'), async () => {
-      if (!existing) checklist = startChecklist(sites.filter(site => selection.get(site)?.checked));
+    const primary = button(existing ? upcoming ? t('Continue', 'Weiter') : t('Done', 'Fertig') : t('Continue', 'Weiter'), async () => {
+      if (!existing) checklist = startChecklist(sites.filter(site => selection.get(site)?.checked && signedIn[site] !== false));
       const site = pendingSite(checklist);
       const granted = site ? ask(checklist.selected) : undefined;
       if (!site) {
@@ -156,7 +181,9 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
       }
       await start(site, granted!);
     }, true);
-    return { body: [intro, rows, output], primary, after };
+    const notice = existing ? [] : [privacyNotice(view)];
+    if (!existing) void paintAccounts();
+    return { body: [intro, rows, ...notice, output], primary, after };
   };
   if (mount) {
     const picker = body(() => {});
@@ -166,6 +193,49 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
     const picker = body(() => shell.close());
     return { body: picker.body, primary: picker.primary, cancel: picker.after, initialFocus: 'title' };
   }, view.copy.close);
+}
+
+const signedInKey = 'aiSignedInV1';
+const mac = () => /Mac/u.test(navigator.platform);
+
+// Setup Assistant's privacy line above the buttons: what goes where, in one sentence, and the plain-words sheet.
+function privacyNotice(view: OwnerView) {
+  const t = translate(view);
+  const notice = element('div', '', 'import-privacy');
+  const glyph = ownerIcon('lock');
+  glyph.setAttribute('aria-hidden', 'true');
+  const line = element('p', mac()
+    ? t('bleib sends one question to each AI you choose and keeps what you choose from the answers, encrypted on this Mac. Nothing goes to bleib.',
+      'bleib stellt jeder KI, die du wählst, eine Frage und speichert, was du aus den Antworten behältst, verschlüsselt auf diesem Mac. Nichts geht an bleib.')
+    : t('bleib sends one question to each AI you choose and keeps what you choose from the answers, encrypted on this computer. Nothing goes to bleib.',
+      'bleib stellt jeder KI, die du wählst, eine Frage und speichert, was du aus den Antworten behältst, verschlüsselt auf diesem Computer. Nichts geht an bleib.'), 'secondary');
+  const more = quietButton(t('How bleib handles your data…', 'So geht bleib mit deinen Daten um …'), () => dataSheet(view));
+  const text = element('div', '', 'import-privacy-text');
+  text.append(line, more);
+  notice.append(glyph, text);
+  return notice;
+}
+
+// The plain-words sheet behind the privacy line: what is sent, to whom, what is kept and where, and the fallback.
+function dataSheet(view: OwnerView) {
+  const t = translate(view);
+  const place = mac() ? t('this Mac', 'diesem Mac') : t('this computer', 'diesem Computer');
+  dialog(view, t('How bleib handles your data', 'So geht bleib mit deinen Daten um'), () => {
+    const items = [
+      [t('What is sent', 'Was gesendet wird'), t('One question, bleib’s import prompt, in a new chat with each AI you choose. You press Send yourself, from your own account.',
+        'Eine Frage, die Import-Anfrage von bleib, in einem neuen Chat mit jeder KI, die du wählst. Du drückst selbst auf Senden, in deinem eigenen Konto.')],
+      [t('To whom', 'An wen'), t('Only to that AI. Nothing goes to bleib or anyone else.', 'Nur an diese KI. Nichts geht an bleib oder an andere.')],
+      [t('What bleib reads', 'Was bleib liest'), t('Only the list in that AI’s reply to the question, never other answers or your own messages.',
+        'Nur die Liste in der Antwort der KI auf diese Frage, nie andere Antworten oder deine eigenen Nachrichten.')],
+      [t('What is kept, and where', 'Was gespeichert wird und wo'), t(`Only the lines you keep in the review, encrypted in this browser on ${place}.`,
+        `Nur die Zeilen, die du in der Übersicht behältst, verschlüsselt in diesem Browser auf ${place}.`)],
+      [t('If bleib can’t read the answer', 'Wenn bleib die Antwort nicht lesen kann'), t('You copy the answer and choose Paste Answer; the same review follows.',
+        'Du kopierst die Antwort und wählst „Antwort einfügen“; danach folgt dieselbe Übersicht.')],
+    ];
+    const list = element('dl', '', 'data-plain');
+    for (const [term, detail] of items) list.append(element('dt', term), element('dd', detail));
+    return [list, link(t('Privacy at bleib.dev', 'Datenschutz auf bleib.dev'), view.language === 'de' ? 'https://bleib.dev/de/datenschutz' : 'https://bleib.dev/privacy', true)];
+  }, view.language === 'de' ? 'Fertig' : 'Done');
 }
 
 function sample(contents: string[]) {

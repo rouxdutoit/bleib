@@ -1234,7 +1234,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .owner-icon:where(:not(.button-icon)) { display: block; flex: none; inline-size: var(--owner-glyph); block-size: var(--owner-glyph); }
 @media (prefers-color-scheme: dark) {
-  .owner .provider-icon:is([data-brand="openai"], [data-brand="gemini"]) { filter: invert(1); }
+  .owner .provider-icon[data-brand="openai"] { filter: invert(1); }
   /* A selected row's glyph takes the selection ink: these marks are drawn in black, so they keep it on the yellow fill. */
   .owner :is([aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"]) .provider-icon { filter: none; }
 }
@@ -1663,6 +1663,18 @@ dialog > .card > .sheet-actions { flex: none; }
 /* A started checklist: the AI's name and its count or state, then one trailing action (Import, Turn Off Memory…). */
 .import-checklist-row > .cell-copy { flex: 1; min-inline-size: 0; }
 .import-checklist-row > :is(button, .action) { flex: none; }
+/* Bring your memories, as Internet Accounts lists accounts: a row unticked is not used and dims; its account state
+   trails ("Signed In" or a small Sign In… button). The privacy line sits above the buttons, as Setup Assistant's. */
+.import-checklist-row.unchosen > :not(.checkbox), .import-checklist-row.unchosen > .checkbox > :not(input) { opacity: var(--dimmed-opacity); }
+.import-checklist-row > .import-account { flex: none; }
+.import-account > button { min-block-size: var(--chat-ask-button-height); padding-inline: var(--control-inline-inset); }
+.owner .import-privacy { display: flex; align-items: flex-start; gap: var(--action-gap); margin-block-start: var(--space-3); }
+.owner .import-privacy > .owner-icon { flex: none; color: var(--muted); }
+.owner .import-privacy-text { display: grid; justify-items: start; gap: var(--space-1); }
+.owner .import-privacy-text > p { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.owner .data-plain { display: grid; gap: var(--space-2); margin: 0; }
+.owner .data-plain > dt { font-weight: var(--weight-semibold); }
+.owner .data-plain > dd { margin: 0 0 var(--space-1); color: var(--muted); }
 .import-checklist-state { display: grid; place-items: center; flex: none; inline-size: var(--checkbox-glyph); block-size: var(--checkbox-glyph); }
 .import-checklist-state > .tick { inline-size: 100%; block-size: 100%; padding: var(--rule); border-radius: var(--radius-round); color: var(--brand-ink); background: var(--bleib); }
 .owner .import-checklist > * + *::before { inset-inline: calc(var(--checkbox-glyph) + var(--owner-glyph) + 2 * var(--action-gap)) 0; }

@@ -633,7 +633,7 @@ async function run(color) {
     await page.reload();
     await picker.waitFor();
     await setupStep(page, 'import-picker', color, true);
-    await picker.getByRole('button', { name: 'Skip', exact: true }).click();
+    await picker.getByRole('button', { name: 'Not Now', exact: true }).click();
     await page.locator('.owner-nav').waitFor();
     // The setup moment is the window's tell (the one success primitive, loop 1 P1-12), never a HUD over the empty state,
     // and the library's first tip waits until it has gone (P2-8).

@@ -129,7 +129,7 @@ async function a2(session) {
     about: ['My name is Sam.', 'I work as a product designer.'], preferences: ['I prefer short answers.'],
     memories: ['I am vegetarian.', 'I have asthma.', 'I live in Berlin.'] };
   const opened = context.waitForEvent('page');
-  await byName(owner, 'Start').click();
+  await byName(owner, 'Continue').click();
   const ai = await opened;
   await ai.waitForURL(origin + fixturePaths.chatgpt.chat);
   await ai.getByText('bleib wrote this for you. Press Send.', { exact: true }).waitFor();

@@ -68,7 +68,7 @@ async function setupOwner(context, id, t) {
   await create.click();
   const bring = owner.getByRole('region', { name: t('Bring Your Memories', 'Erinnerungen mitnehmen') });
   await bring.waitFor();
-  await byName(bring, t('Skip', 'Überspringen')).click();
+  await byName(bring, t('Not Now', 'Nicht jetzt')).click();
   await owner.locator('.owner-nav').waitFor();
   return owner;
 }
@@ -141,7 +141,7 @@ async function reviewImport(context, owner, lang, t, capture) {
   });
   const [chat] = await Promise.all([
     context.waitForEvent('page'),
-    byName(owner, t('Start', 'Starten')).click(),
+    byName(owner, t('Continue', 'Weiter')).click(),
   ]).catch(async error => {
     await owner.screenshot({ path: join(output, 'start-failed.png') });
     throw new Error('Start opened no chat: ' + (await owner.locator('dialog[open], .setup-panel').first().innerText().catch(() => '')), { cause: error });
