@@ -1,3 +1,5 @@
+import { readChecklist } from './import-checklist';
+import { sites } from './providers';
 import { memoryCategory } from '../../wallet/src/memory-assistance';
 import { cleanFact, relevance } from '../../wallet/src/local-memory';
 import { actions, button, element, iconButton } from './ui/elements';
@@ -322,6 +324,15 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     nudge.hidden = repeats || tipShown;
   }
 
+  // Protect is offered only where the person sees it: never in this tab while they are in the AI's tab, nor during an
+  // import still going on there (loop 5 journey P2-2); the next time this tab shows, it gets its turn.
+  function protectSeen() {
+    const touring = Boolean(readChecklist(localStorage, sites)?.active);
+    if (document.visibilityState === 'visible' && !touring) return true;
+    if (!touring) document.addEventListener('visibilitychange', () => { if (stage.isConnected && document.visibilityState === 'visible') void libraryTip(); }, { once: true });
+    return false;
+  }
+
   // One tip at a time, chosen by the rules in tip-catalog.ts. The empty state already teaches adding.
   async function libraryTip(band = false) {
     if (desktop || !stage.isConnected) return;
@@ -336,7 +347,7 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
     }, { passphrase: protection === 'passphrase', shortcut: shortcutLabel() });
     const shown = await showTip(tipRules, 'library', contents, id => id === 'shortcut' ? { anchor: newButton, compact: node => tips.replaceChildren(node) } : { mount: node => tips.replaceChildren(node) }, {
       // While the duplicates row holds the band, only a tip that outranks it or points at a control may show.
-      'chat-access': Boolean(access), 'passkey-domain': false, protect: !band && Boolean(entries.length && protection && options.protect),
+      'chat-access': Boolean(access), 'passkey-domain': false, protect: !band && Boolean(entries.length && protection && options.protect) && protectSeen(),
       answers: !band && entries.length > 0,
       // Try it in a chat retires once bleib has added something in a chat.
       'try-chat': !band && entries.length > 0 && !entries.some(entry => entry.lastUsed), shortcut: entries.length > 0,

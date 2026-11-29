@@ -426,6 +426,12 @@ async function provider(page, locale, site, first) {
     else await byName(sheet, words.notNow).click();
     await sheet.waitFor({ state: 'detached' });
     assert.equal((await memoryChoices(page))[site], 'later', 'Not Now leaves that AI’s Memory as it was');
+    // Loop 5 journey P2-2: while the import goes on in the AI's tab, the library behind never uses up the Protect offer.
+    if (de) {
+      await page.waitForTimeout(800);
+      assert.equal((await page.evaluate(() => window.bleibFixtureOwner({ action: 'needs-protection' }))).state, 'tip',
+        'the Protect offer was used up in the bleib tab mid-import');
+    }
     assert.doesNotMatch(ai.url(), /settings|personalization/iu, 'Not Now never opens the AI’s settings');
     // Claude's "long answers" differs from what bleib has, and bleib's own stays by default (P2-4).
     const kept = await titles();
