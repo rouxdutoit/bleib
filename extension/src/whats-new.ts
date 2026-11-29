@@ -95,6 +95,21 @@ export const whatsNew: readonly WhatsNewEntry[] = [
   { id: 'import-reveal-all', version: '0.9.8', kind: 'new', text: {
     en: 'New: The reveal lists everything an AI kept, with what was already in your bleib, and your library fills in behind it.',
     de: 'Neu: Die Übersicht nach einem Import zeigt alles, was eine KI gespeichert hat, auch was schon in deinem bleib war, und deine Erinnerungen erscheinen sofort dahinter.',
+  } },  { id: 'import-reads-page', version: '0.9.9', kind: 'new', text: {
+    en: 'New: During an import, bleib reads the AI’s answer to its prompt from the chat itself, the reveal is where you review it, and Done goes straight on to the next AI.',
+    de: 'Neu: Beim Import liest bleib die Antwort der KI auf seine Anfrage direkt im Chat, du prüfst sie in der Übersicht, und danach geht es gleich mit der nächsten KI weiter.',
+  } },
+  { id: 'private-approval-window', version: '0.9.9', kind: 'default-changed', text: {
+    en: 'Changed: Add on a private detail opens a small bleib window over the chat at once, with your device’s own check.',
+    de: 'Geändert: „Hinzufügen“ bei einem privaten Detail öffnet sofort ein kleines bleib-Fenster über dem Chat, mit der Bestätigung deines Geräts.',
+  } },
+  { id: 'tell-saves', version: '0.9.9', kind: 'default-changed', text: {
+    en: 'Changed: What you tell bleib, in its window or the toolbar popup, is saved at once, with Undo.',
+    de: 'Geändert: Was du bleib erzählst, im Fenster oder im Popup in der Symbolleiste, wird sofort gespeichert, mit Rückgängig.',
+  } },
+  { id: 'places-ask', version: '0.9.9', kind: 'default-changed', text: {
+    en: 'Changed: Your home city and other places go into a message only when you choose Add, never by themselves.',
+    de: 'Geändert: Dein Wohnort und andere Orte kommen nur in eine Nachricht, wenn du „Hinzufügen“ wählst, nie von selbst.',
   } },
 ];
 

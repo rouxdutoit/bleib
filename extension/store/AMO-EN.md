@@ -22,7 +22,7 @@ Just enough, with a receipt. In a new chat, bleib suggests the details that fit,
 
 A warning before you send. If your draft looks like it holds a secret, such as an API key, bleib tells you and offers a placeholder instead.
 
-Encrypted on your device. Your bleib, the before-you-send check and your imports stay on your device. No bleib server holds your memory. bleib reads drafts only on the AI sites you allow. While you import or switch off an AI’s Memory, it also reads the settings page it guides you through. It never reads the AI’s answers on its own. It has access to bleib.dev from install, so your passkey works, and reads nothing there. Open your bleib with a passphrase or, in Firefox 150 and later, a compatible passkey. Keep an encrypted backup and recovery kit so you can restore in another profile.
+Encrypted on your device. Your bleib, the before-you-send check and your imports stay on your device. No bleib server holds your memory. bleib reads drafts only on the AI sites you allow. While you import or switch off an AI’s Memory, it also reads the settings page it guides you through. During an import you start, it reads only the AI’s answer to bleib’s import prompt, never any other answer. It has access to bleib.dev from install, so your passkey works, and reads nothing there. Open your bleib with a passphrase or, in Firefox 150 and later, a compatible passkey. Keep an encrypted backup and recovery kit so you can restore in another profile.
 
 You can also connect an AI app on your computer, such as a coding tool, and decide what it may receive, including the working rules you approve.
 

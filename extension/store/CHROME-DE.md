@@ -24,7 +24,7 @@ Nur das Nötige, mit Beleg. Im neuen Chat schlägt bleib passende Angaben vor, e
 
 Ein Hinweis vor dem Abschicken. Sieht dein Entwurf nach einem Geheimnis aus, etwa einem API-Schlüssel, sagt bleib dir Bescheid und bietet dir stattdessen einen Platzhalter an.
 
-Verschlüsselt auf deinem Gerät. Dein bleib, die Prüfung vor dem Abschicken und dein Import bleiben auf deinem Gerät. Kein Server von bleib hält dein Gedächtnis. bleib liest Entwürfe nur auf den KI-Seiten, die du erlaubst. Während du importierst oder das Gedächtnis einer KI ausschaltest, liest es auch die Einstellungsseite, durch die es dich führt. Die Antworten der KI liest es nie von sich aus. Auf bleib.dev hat es ab der Installation Zugriff, damit dein Passkey funktioniert, und liest dort nichts. Mit deiner verschlüsselten Sicherung und dem Wiederherstellungspaket nimmst du dein bleib in ein neues Browserprofil mit.
+Verschlüsselt auf deinem Gerät. Dein bleib, die Prüfung vor dem Abschicken und dein Import bleiben auf deinem Gerät. Kein Server von bleib hält dein Gedächtnis. bleib liest Entwürfe nur auf den KI-Seiten, die du erlaubst. Während du importierst oder das Gedächtnis einer KI ausschaltest, liest es auch die Einstellungsseite, durch die es dich führt. Bei einem Import, den du startest, liest es nur die Antwort der KI auf die Import-Anfrage von bleib, nie eine andere Antwort. Auf bleib.dev hat es ab der Installation Zugriff, damit dein Passkey funktioniert, und liest dort nichts. Mit deiner verschlüsselten Sicherung und dem Wiederherstellungspaket nimmst du dein bleib in ein neues Browserprofil mit.
 
 Du kannst auch ein KI-Programm auf deinem Computer verbinden, etwa eins zum Coden, und entscheidest, was es bekommt, auch die Arbeitsregeln, die du freigibst.
 

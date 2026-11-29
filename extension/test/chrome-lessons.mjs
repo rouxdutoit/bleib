@@ -620,7 +620,7 @@ async function whatsNewView({ owner, id, send }) {
   const { version } = await owner.evaluate(() => chrome.runtime.getManifest());
   const versions = await owner.locator('[data-settings-pane="whatsNew"] .cell-copy .secondary').allInnerTexts();
   assert.equal(versions[0], 'Version ' + version, 'loop 2 P2-10: What’s New does not lead with the installed version');
-  assert.ok(versions.includes('Version 0.9.8') && versions.includes('Version 0.9.7') && versions.includes('Version 0.9.6') && versions.includes('Version 0.9.5'), 'loop 2 P2-10: What’s New lacks a version: ' + versions.join(', '));
+  assert.ok(versions.includes('Version 0.9.9') && versions.includes('Version 0.9.8') && versions.includes('Version 0.9.7') && versions.includes('Version 0.9.6') && versions.includes('Version 0.9.5'), 'loop 2 P2-10: What’s New lacks a version: ' + versions.join(', '));
   await owner.evaluate(() => chrome.storage.local.set({ whatsNewV1: { queue: ['tab-adds'], seen: [] } }));
   // Only a hash changes, so the window is reloaded to open it afresh.
   await owner.goto(ownerUrl(id) + '#settings');
