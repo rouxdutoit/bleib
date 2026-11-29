@@ -36,6 +36,8 @@ const worth = [
   'Ich bin Vegetarierin.', 'Ich esse vegan', 'Ich bevorzuge einen Fensterplatz', 'Ich mag grünen Tee.',
   'Am liebsten reise ich mit dem Zug.', 'I only drink decaf.', 'Please use metric units.',
   'Ich vertrage keine Milch.', 'Ich stehe normalerweise um sechs Uhr auf.',
+  // Real-site finding 32: a German like in any word order.
+  'Ich sitze im Restaurant gern am Fenster.', 'Im Restaurant sitze ich gern am Fenster.', 'Im Zug sitze ich lieber am Gang.',
 ];
 const other = [
   'Can you help with an email?', 'I prefer aisle seats today', 'I prefer aisle seats in this story',
@@ -396,8 +398,17 @@ test('facts said inside a task are offered one by one, and only as words of the 
     ['Ich trinke morgens gern grünen Tee. Schlag mir ein Frühstück für morgen vor.', 'de', ['Ich trinke morgens gern grünen Tee.']],
     ['Ich bin gerade nach Hamburg gezogen, kannst du mir ein paar Cafés empfehlen?', 'de', ['Ich bin gerade nach Hamburg gezogen']],
     ['Ich wohne jetzt in Hamburg. Welche Cafés sind gut?', 'de', ['Ich wohne jetzt in Hamburg.']],
-    // No task, a task first, or a statement bleib can't place: nothing here (a lone fact keeps its own path).
-    ['I like green tea in the morning.', 'en', []], ['Plan dinner. I am vegetarian.', 'en', []],
+    // Real-site finding 19: the brief's own sentence, either order, across ";" and a dash, EN and DE; a Private fact too.
+    ['Book me a table for two on Friday; I’m allergic to peanuts.', 'en', ['I’m allergic to peanuts.']],
+    ['I’m allergic to peanuts. Book me a table for two on Friday.', 'en', ['I’m allergic to peanuts.']],
+    ['Book me a table for two on Friday — I’m allergic to peanuts.', 'en', ['I’m allergic to peanuts.']],
+    ['Book me a table for two on Friday, I’m allergic to peanuts.', 'en', ['I’m allergic to peanuts.']],
+    ['Buch mir einen Tisch für zwei am Freitag; ich bin allergisch gegen Erdnüsse.', 'de', ['ich bin allergisch gegen Erdnüsse.']],
+    ['Ich bin allergisch gegen Erdnüsse. Buch mir einen Tisch für zwei am Freitag.', 'de', ['Ich bin allergisch gegen Erdnüsse.']],
+    ['Buch mir einen Tisch für Freitag – ich sitze im Restaurant gern am Fenster.', 'de', ['ich sitze im Restaurant gern am Fenster.']],
+    ['Plan dinner. I am vegetarian.', 'en', ['I am vegetarian.']],
+    // No task, or a statement bleib can't place: nothing here (a lone fact keeps its own path).
+    ['I like green tea in the morning.', 'en', []], ['Book me a table; I’m not sure when.', 'en', []],
     ['I’m trying to write a cover letter. Can you help?', 'en', []], ['I have a question. Can you help?', 'en', []],
     ['Ich habe eine Frage, kannst du mir helfen?', 'de', []],
   ]) {
@@ -409,6 +420,7 @@ test('facts said inside a task are offered one by one, and only as words of the 
   assert.equal(sentFact('I live in Berlin.', 'I just moved to Hamburg, can you suggest some cafés?'), false);
   assert.equal(sentFact('I just moved', 'I just moved to Hamburg, can you suggest some cafés?'), false);
   assert.equal(sentFact('Plan dinner.', 'Plan dinner. I am vegetarian.'), false);
+  assert.equal(sentFact('Book me a table for two on Friday', 'Book me a table for two on Friday; I’m allergic to peanuts.'), false);
   for (const [note, language, label] of [['I just moved to Hamburg', 'en', 'Hamburg'], ['Ich bin gerade nach Hamburg gezogen', 'de', 'Hamburg'],
     ['I live with my partner in Lisbon.', 'en', 'Lisbon'], ['Ich wohne mit meinem Partner in Lissabon.', 'de', 'Lissabon']]) {
     assert.equal(shortLabel(note, 'location', language).text, label, note);
