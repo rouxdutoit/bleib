@@ -453,7 +453,7 @@ async function provider(page, locale, site, first) {
   assert.equal(await guide.getByText(/Personalization|Personalisierung|older layout|älteren Ansicht/u).count(), 0, 'the guide repeats a step bleib already took');
   await capture(ai, locale, 'ap-highlight-' + site, 'aside > .chat-card', 'providers');
   await memory.click();
-  await ai.locator('.tour-card').getByRole('status').filter({ hasText: t('Your bleib does, so do you.', 'Dein bleib behält sie – und du auch.') }).waitFor();
+  await ai.locator('.tour-card').getByRole('status').filter({ hasText: t('Your bleib keeps them, and so do you.', 'Dein bleib behält sie – und du auch.') }).waitFor();
   await capture(ai, locale, 'ap-off-' + site, 'aside > .chat-card', 'providers');
   // bleib carries on by itself two seconds after Memory goes off; Continue only gets there first.
   await byName(ai, t('Continue', 'Weiter')).click({ timeout: 1500 }).catch(() => {});
@@ -720,7 +720,7 @@ async function firefoxTour() {
     await toggle.waitFor();
     assert.equal(await toggle.getAttribute('aria-checked'), 'true');
     await toggle.click();
-    await ai.locator('.tour-card').getByRole('status').filter({ hasText: 'Your bleib does, so do you.' }).waitFor();
+    await ai.locator('.tour-card').getByRole('status').filter({ hasText: 'Your bleib keeps them, and so do you.' }).waitFor();
     await audit();
     await byName(ai, 'Continue').click({ timeout: 1500 }).catch(() => {});
     if (index === 0) {

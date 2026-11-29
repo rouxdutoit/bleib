@@ -137,7 +137,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       notice.setAttribute('role', 'status');
       // Decision 4: the founder's line, split as the headline and the ticked line. Switching Memory off stops new
       // memories; what the AI already saved stays there, so the headline says only that (journey A P1-7).
-      notice.append(drawTick(), element('span', t('Your bleib does, so do you.', 'Dein bleib behält sie – und du auch.')));
+      notice.append(drawTick(), element('span', t('Your bleib keeps them, and so do you.', 'Dein bleib behält sie – und du auch.')));
       card(t(`${name} won’t keep new memories.`, `${name} behält keine neuen Erinnerungen mehr.`), notice, actions(done));
       // bleib sees the switch flip, so it carries on by itself after a moment, as Setup Assistant does.
       setTimeout(() => { if (!signal.aborted && memoryState(site) === 'off' && done.isConnected) void advance(); }, 2000);
