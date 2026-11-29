@@ -1,4 +1,5 @@
 import { cardNumber, germanInsuranceId, germanTaxId, iban } from './draft-identifiers.js';
+import { bip39Prefixes } from './bip39-prefixes.js';
 
 export type SecretKind = 'token' | 'password' | 'key' | 'iban' | 'card' | 'address' | 'phone' | 'email' | 'tax' | 'insurance';
 export type Finding = { kind: SecretKind; start: number; end: number };
@@ -20,6 +21,8 @@ function entropy(value: string, floor: number) {
 }
 
 const token = (value: string) => entropy(value, 3);
+// Behind a bare "secret:" or "token:" label, an ID such as a UUID is not a credential.
+const labelledToken = (value: string) => token(value) && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(value);
 const password = (value: string) => (/[\d!@#$%^&*_+.-]/u.test(value) || /\s/u.test(value)) && entropy(value, 2.6);
 const email = (value: string) => !/@(?:example\.(?:com|net|org)|[^@]+\.(?:example|invalid|test)|localhost)$/iu.test(value);
 function phone(value: string) {
@@ -29,6 +32,9 @@ function phone(value: string) {
 }
 // An AWS secret access key is 40 characters of mixed-case base64; a git hash (lowercase hex) never qualifies.
 const awsSecret = (value: string) => /[a-z]/u.test(value) && /[A-Z]/u.test(value) && /[\d/+]/u.test(value) && new Set(value).size >= 16;
+// A credential inside a URL ("postgres://admin:…@host"), unless it is a stand-in such as "password" or "${PASS}".
+const urlSecret = (value: string) => !/^(?:\*+|x+|\.+|pass(?:word)?|secret|<[^>]*>|\$\{?[^}]*\}?|\{\{[^}]*\}\}|%[^%]+%)$/iu.test(value) &&
+  !examples.test(value.toLowerCase());
 function jwt(value: string) {
   try {
     const [header, , signature] = value.split('.');
@@ -38,10 +44,18 @@ function jwt(value: string) {
 }
 
 const rules: Rule[] = [
+  // bleib's own recovery key and any other age identity, in plain and plugin form (loop 4 security P1-2).
+  { kind: 'key', pattern: /\b(AGE-SECRET-KEY-1[02-9AC-HJ-NP-Z]{58}|AGE-PLUGIN-[A-Z0-9-]{1,40}-1[02-9AC-HJ-NP-Z]{20,600})(?![A-Za-z0-9])/gu },
   // Known formats checked against the MIT Gitleaks rules. No network validation.
   { kind: 'token', pattern: /\b((?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{82}|AIza[A-Za-z0-9_-]{35}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{20,128}|sk-(?:proj-|ant-api\d{2}-)?[A-Za-z0-9_-]{20,180}|xox[baprs]-[A-Za-z0-9-]{16,120}|npm_[A-Za-z0-9]{36}))(?![A-Za-z0-9_-])/gu, valid: token },
+  { kind: 'token', pattern: /\b((?:glpat-[A-Za-z0-9_-]{20}|ya29\.[A-Za-z0-9_-]{30,400}|whsec_[A-Za-z0-9+/]{32,88}|hf_[A-Za-z]{34}|SK[0-9a-fA-F]{32}|SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}|shp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}|\d{8,10}:AA[A-Za-z0-9_-]{33}))(?![A-Za-z0-9_-])/gu, valid: token },
+  // Webhook URLs carry their secret in the path: anyone holding one can post as the app.
+  { kind: 'token', pattern: /\b((?:https?:\/\/)?(?:hooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9]{8,12}\/[A-Za-z0-9]{8,12}\/[A-Za-z0-9]{20,40}|(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/\d{17,20}\/[A-Za-z0-9_-]{60,70}))(?![A-Za-z0-9_-])/gu },
+  { kind: 'token', pattern: /\bAccountKey=([A-Za-z0-9+/]{86}==)/gu, valid: token },
+  { kind: 'password', pattern: /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^/\s:@]{1,64}:([^/\s@]{3,128})@[A-Za-z0-9.-]/giu, valid: urlSecret },
   { kind: 'token', pattern: /\b(eyJ[A-Za-z0-9_-]{6,180}\.[A-Za-z0-9_-]{8,512}\.[A-Za-z0-9_-]{24,180})(?![A-Za-z0-9_-])/gu, valid: jwt },
   { kind: 'token', pattern: /\b(?:api[-_ ]?key|access[-_ ]?token|bearer|zugangstoken)\s{0,8}(?:[:=]\s{0,8})?["']?([A-Za-z0-9_+-]{24,160})(?![\w.-])/giu, valid: token },
+  { kind: 'token', pattern: /\b(?:client[-_ ]?secret|secret(?:[-_ ]?key)?|token|auth(?:[-_ ]?token)?)["']?\s{0,8}[:=]\s{0,8}["']?([A-Za-z0-9_+/.=-]{16,160})(?![\w.-])/giu, valid: labelledToken },
   { kind: 'password', pattern: /\b(?:password|passwort|kennwort)\s{0,8}(?:[:=]|\bis\b|\bist\b)\s{0,8}(?:"([^"\r\n]{8,160})"|'([^'\r\n]{8,160})'|([^\s<>"',;]{8,128}))/giu, valid: password },
   // AWS access key IDs have a fixed shape, so even the documentation's own example is flagged: it is one tap to keep.
   { kind: 'token', pattern: /\b((?:AKIA|ASIA)[A-Z0-9]{16})(?![A-Za-z0-9_-])/gu, valid: value => new Set(value.slice(4)).size >= 4 },
@@ -100,6 +114,31 @@ function awsSecrets(text: string, findings: Finding[]): Finding[] {
   return found;
 }
 
+// An AWS secret access key on its own: exactly 40 characters of mixed-case base64 with high entropy, nothing around it.
+function loneAwsSecrets(text: string): Finding[] {
+  return [...text.matchAll(/(?<![A-Za-z0-9/+=_.-])([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=_.-])/gu)]
+    .filter(match => awsSecret(match[1]!) && entropy(match[1]!, 4.2)).map(match => ({ kind: 'token' as const, start: match.index, end: match.index + 40 }));
+}
+
+// A wallet's recovery phrase: 12, 15, 18, 21 or 24 BIP-39 words in a row and nothing else in that run. Everyday prose
+// breaks such a run quickly with words that are not on the list ("I", "the", "to", "a").
+function seedPhrases(text: string): Finding[] {
+  const findings: Finding[] = [];
+  let run: { start: number; end: number }[] = [];
+  const close = () => {
+    if ([12, 15, 18, 21, 24].includes(run.length)) findings.push({ kind: 'key', start: run[0]!.start, end: run.at(-1)!.end });
+    run = [];
+  };
+  for (const match of text.matchAll(/[\p{L}\d'-]+/gu)) {
+    const word = match[0], start = match.index;
+    const listed = /^[a-z]{3,8}$/u.test(word) && bip39Prefixes.has(word.slice(0, 4).padEnd(4, '_'));
+    if (!listed || run.length && !/^\s+$/u.test(text.slice(run.at(-1)!.end, start))) close();
+    if (listed) run.push({ start, end: start + word.length });
+  }
+  close();
+  return findings;
+}
+
 export function inspectDraft(text: string): Finding[] {
   const bounded = text.slice(0, inspectionLimit);
   const findings = privateKeys(bounded).slice(0, 24);
@@ -119,7 +158,7 @@ export function inspectDraft(text: string): Finding[] {
       for (const card of cards(bounded)) if (add(card)) return findings.sort((a, b) => a.start - b.start);
     }
   }
-  for (const secret of awsSecrets(bounded, findings)) if (add(secret)) break;
+  for (const secret of [...awsSecrets(bounded, findings), ...loneAwsSecrets(bounded), ...seedPhrases(bounded)]) if (add(secret)) break;
   return findings.sort((a, b) => a.start - b.start);
 }
 

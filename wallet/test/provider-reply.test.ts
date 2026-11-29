@@ -188,9 +188,13 @@ describe('what the clipboard and the review may take (promise audit 3 N24)', () 
   it('flags secret lines and leaves memories alone', () => {
     for (const line of ['Password: hunter2', 'Passwort: 5b-X9r_N!qke', 'PIN: 4821', 'API key: sk-proj-abcdefghijklmnopqrstuvwxyz0123',
       'Card: 4111 1111 1111 1111', 'WiFi password: correct horse', 'Recovery code: 8F2K-9QZ1', 'Username: roux42',
-      'My GitHub token is ghp_abcdefghijklmnopqrstuvwxyz0123456789']) expect(secretLine(line), line).toBe(true);
+      'My GitHub token is ghp_abcdefghijklmnopqrstuvwxyz0123456789',
+      // Loop 4 security P1-2: bleib's own recovery key, and a wallet's seed phrase, never come in ticked.
+      'AGE-SECRET-KEY-1QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7LQPZRY9X8GF2TVDW0S3JN54KHCE',
+      'My seed is abandon ability able about above absent absorb abstract absurd abuse access accident',
+      'Database: postgres://admin:Xw4Jk8cGpR3hYmLq@db.acme.internal/prod']) expect(secretLine(line), line).toBe(true);
     for (const line of ['I am vegetarian.', 'I prefer short answers.', 'I use a password manager.', 'Hunter2 is not my password.',
-      'I read the news every morning.']) expect(secretLine(line), line).toBe(false);
+      'I read the news every morning.', 'I keep my recovery kit in a drawer.', 'I use age to encrypt my backups.']) expect(secretLine(line), line).toBe(false);
   });
 });
 
