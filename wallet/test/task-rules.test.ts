@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks';
 import { expect, it } from 'vitest';
 import { suggestBrowser } from '../src/browser-suggestions.js';
-import { browserFacts } from '../src/browser-memory.js';
+import { browserFacts, browserReceiptPurpose } from '../src/browser-memory.js';
 import { aboutDetail } from '../src/about-line.js';
 import { kinds, type Entry, type Kind } from '../src/domain.js';
 import type { JournalStore } from '../src/journal.js';
@@ -29,7 +29,7 @@ const examples: [string, string, string, string, Slot[]][] = [
   ['Compare trainers for me', 'Vergleiche Sneaker für mich',
     'How are trainers manufactured?', 'Wie werden Sneaker hergestellt?', ['money.budget', 'shopping.shoe_size']],
   ['Recommend a restaurant near me', 'Such ein Restaurant in meiner Nähe',
-    'What is a Michelin restaurant?', 'Was bedeutet Restaurant?', ['food.diet', 'location.home']],
+    'What is a Michelin restaurant?', 'Was bedeutet Restaurant?', ['food.diet', 'food.cuisine', 'location.home']],
   ['Help me study for an exam', 'Erstell mir einen Lernplan',
     'What is a study plan?', 'Was bedeutet Lernplan?', ['education.course', 'format.language']],
   // Promise audit P61b: a hike asks about health as a training plan does; packing also asks about medicine.
@@ -72,7 +72,25 @@ const siteDemos: [Language, string, Memory[], string[], Slot[]][] = [
     ['I love spicy food', 'I cook for two'], ['food.cuisine', 'food.servings']],
   ['de', 'Was soll ich heute Abend kochen?', [['Ich mag es scharf', 'preferences'], ['Ich koche für zwei', 'preferences']],
     ['Ich mag es scharf', 'Ich koche für zwei'], ['food.cuisine', 'food.servings']],
+  // Site testing on 0.9.7: the hero demos and wallet card in both languages.
+  ['de', 'Schreib ein Anschreiben für diese Stelle.', [['Ich arbeite im Produktdesign.', 'work']],
+    ['Ich arbeite im Produktdesign'], ['work.role']],
+  ['en', 'Find a restaurant for tonight.', [['I love Thai food.', 'preferences'], ['I am vegetarian.', 'preferences']],
+    ['I love Thai food', 'I am vegetarian'], ['food.cuisine', 'food.diet']],
+  ['de', 'Such mir ein Restaurant für heute Abend.', [['Ich mag thailändisches Essen.', 'preferences'], ['Ich esse vegetarisch.', 'preferences']],
+    ['Ich mag thailändisches Essen', 'Ich esse vegetarisch'], ['food.cuisine', 'food.diet']],
+  ['en', 'Help me practise my Spanish.', [['I am learning Spanish.', 'education'], ['Always answer in British English.', 'preferences']],
+    ['I am learning Spanish'], ['education.course']],
+  ['de', 'Hilf mir, mein Spanisch zu üben.', [['Ich lerne Spanisch.', 'education']], ['Ich lerne Spanisch'], ['education.course']],
+  ['de', 'Wie komme ich am Freitag nach Hamburg?', [['Ich reise am liebsten mit dem Zug.', 'preferences']], ['Ich reise am liebsten mit dem Zug'], ['travel.transport']],
 ];
+
+it('names the task in a receipt in German as in English, for getting there and practice (site testing, 0.9.7)', () => {
+  expect(browserReceiptPurpose('gemini', 'How do I get to Hamburg on Friday?', 'en')).toBe('Getting there');
+  expect(browserReceiptPurpose('gemini', 'Wie komme ich am Freitag nach Hamburg?', 'de')).toBe('Anreise');
+  expect(browserReceiptPurpose('claude', 'Help me practise my Spanish.', 'en')).toBe('Learning');
+  expect(browserReceiptPurpose('claude', 'Hilf mir, mein Spanisch zu üben.', 'de')).toBe('Lernen');
+});
 
 it.each(siteDemos)('matches the %s site demo %s through the sharing projection', async (language, question, memories, expected, expectedSlots) => {
   const store = memoryStore([...memories, ['I prefer green tea', 'preferences']]);

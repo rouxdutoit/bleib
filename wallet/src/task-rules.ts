@@ -42,7 +42,8 @@ const families = [
     label: { en: 'Getting there', de: 'Anreise' },
     intent: {
       en: /\bhow (?:do|can|should|would) (?:i|we) (?:best )?get (?:from \p{L}.{0,40} )?to \p{L}|\b(?:best|fastest|cheapest|easiest|quickest) way (?:to get |to travel )?(?:from|to) \p{L}|\b(?:get(?:ting)?|travel(?:l?ing)?|go(?:ing)?) from \p{L}.{0,40} to \p{L}|\b(?:route|journey|connections?) (?:from|to) \p{L}|\b(?:trains?|bus(?:es)?|ferr(?:y|ies)) (?:from|to) \p{L}/u,
-      de: /\bwie (?:komme|kommt|gelange|gelangt|fahre|reise|kommen) (?:ich|man|wir) (?:am besten |am schnellsten |am günstigsten |am einfachsten )?(?:von \p{L}.{0,40} )?(?:nach|zu[mr]?) \p{L}|\b(?:verbindung\p{L}*|anreise|route|zugverbindung\p{L}*|fahrt|weg) (?:von|nach) \p{L}|\bvon \p{L}.{0,40} nach \p{L}.{0,40} (?:fahren|kommen|reisen|gelangen)\b|\b(?:zug|züge|bus|busse|fähre) (?:von|nach) \p{L}/u,
+      // A day or time may sit before the destination, as in the site's demo: "Wie komme ich am Freitag nach Hamburg?".
+      de: /\bwie (?:komme|kommt|gelange|gelangt|fahre|reise|kommen) (?:ich|man|wir) (?:(?:am|diesen|diese|nächsten|nächste|kommenden|kommende) \p{L}+ |(?:morgen|heute|übermorgen|bald) )?(?:am besten |am schnellsten |am günstigsten |am einfachsten )?(?:von \p{L}.{0,40} )?(?:nach|zu[mr]?) \p{L}|\b(?:verbindung\p{L}*|anreise|route|zugverbindung\p{L}*|fahrt|weg) (?:von|nach) \p{L}|\bvon \p{L}.{0,40} nach \p{L}.{0,40} (?:fahren|kommen|reisen|gelangen)\b|\b(?:zug|züge|bus|busse|fähre) (?:von|nach) \p{L}/u,
     },
     slots: ['travel.transport'],
   }, {
@@ -133,17 +134,28 @@ const families = [
     },
     slots: [],
     when: [
+      // A restaurant asks what the person eats and which food they love: "I love Thai food." (site testing, 0.9.7).
       [{ en: /\b(?:restaurants?|caf[eé]s?|tables?|dinner|food)\b/u, de: /\b(?:restaurant\p{L}*|caf[eé]s?|tisch|abendessen|essen)\b/u }, 'food.diet'],
+      [{ en: /\b(?:restaurants?|dinner|food|takeaway|takeout)\b/u, de: /\b(?:restaurant\p{L}*|abendessen|essen)\b/u }, 'food.cuisine'],
       [{ en: /\b(?:caf[eé]s?|coffee shops?|tea ?rooms?|brunch)\b/u, de: /\b(?:caf[eé]s?|teestuben?|brunch)\b/u }, 'food.drink'],
       [{ en: /\b(?:near me|nearby|local|my area)\b/u, de: /\b(?:in meiner nähe|in der nähe|in meinem viertel|bei mir)\b/u }, 'location.home'],
     ],
   }, {
     label: { en: 'Learning', de: 'Lernen' },
     intent: {
-      en: /\b(?:teach me|help me (?:learn|study|revise)|study plan|prepare for (?:my|an) exam|practice my|practise my)\b/u,
+      en: /\b(?:teach me|help me (?:learn|study|revise)|study plan|prepare for (?:my|an) exam)\b/u,
       de: /\b(?:bring mir .{1,50} bei|hilf mir (?:beim |zu )?(?:lern\p{L}*|studier\p{L}*)|lernplan|für meine prüfung üben|möchte .{1,50} lernen)\b/u,
     },
     slots: ['education.course', 'format.language'],
+  }, {
+    // Practising what the person is learning gets what they learn, never the language answers should come back in:
+    // "Help me practise my Spanish." / "Hilf mir, mein Spanisch zu üben." (site testing, 0.9.7).
+    label: { en: 'Learning', de: 'Lernen' },
+    intent: {
+      en: /\b(?:practi[cs]e|improve|brush up(?: on)?|work on) (?:my|some) \p{L}+|\b(?:let['’]?s|can we|help me) (?:practi[cs]e|speak|talk in|chat in) \p{L}+/u,
+      de: /\bhilf mir,? (?:mein\p{L}* )?\p{L}+ zu (?:üben|verbessern|trainieren)|\b(?:üb|trainier)\p{L}* (?:mit mir )?mein\p{L}* \p{L}+|\bmein\p{L}* \p{L}+ (?:zu )?(?:üben|auffrischen|verbessern)\b|\blass uns \p{L}+ (?:üben|sprechen)/u,
+    },
+    slots: ['education.course'],
   }, {
     label: { en: 'Health question', de: 'Gesundheitsfrage' },
     intent: {

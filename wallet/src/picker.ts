@@ -16,6 +16,10 @@ export interface Picker {
 const rules: [Slot, RegExp][] = [
   ['travel.seat', /^(?:(?:i prefer|i always (?:choose|book)|ich bevorzuge|ich (?:buche|wähle|nehme) (?:im flieger )?immer) )?(?:an? |einen? )?(?:aisle seats?|window seats?|gangplatz|fensterplatz)$/iu],
   ['work.role', /^(?:i (?:am|work as) an? |i['’]m an? |ich (?:bin|arbeite als) )(?:product designer|software (?:developer|engineer)|teacher|nurse|accountant|projektmanager(?:in)?|produktdesigner(?:in)?|softwareentwickler(?:in)?|lehrer(?:in)?|pflegefachkraft|buchhalter(?:in)?)$/iu],
+  // The field someone works in is their role for a cover letter too: "Ich arbeite im Produktdesign." (site testing, 0.9.7).
+  ['work.role', /^(?:i work in (?:product design|design|ux design|marketing|sales|hr|healthcare|journalism|software development|tech|it|finance|retail|education)|ich arbeite (?:im|in der) (?:produktdesign|design|ux-design|marketing|vertrieb|personalwesen|gesundheitswesen|journalismus|softwareentwicklung|it|finanzbranche|einzelhandel|bildung))$/iu],
+  // What the person is learning, for practice and study: "I'm learning Spanish.", "Ich lerne Spanisch." (site testing, 0.9.7).
+  ['education.course', /^(?:(?:i(?: am|['’]m)(?: currently)? learning|i (?:study|learn)|learning|learns|ich lerne(?: gerade)?|lernt?) (?:spanish|french|german|italian|portuguese|japanese|chinese|mandarin|korean|arabic|dutch|russian|english|greek|turkish|spanisch|französisch|deutsch|italienisch|portugiesisch|japanisch|chinesisch|koreanisch|arabisch|niederländisch|russisch|englisch|griechisch|türkisch))$/iu],
   ['food.cuisine', /^(?:i (?:like|love|prefer) spicy (?:food|meals)|ich (?:mag|liebe) (?:scharfes essen|es scharf))$/iu],
   ['food.diet', /^(?:(?:i am|i['’]m|ich esse|ich bin) (?:a )?)?(?:vegetarian|vegan|vegetarisch|vegetarier(?:in)?|veganer(?:in)?)$/iu],
   ['food.drink', /^(?:i (?:prefer|like) (?:mint|green|black|jasmine) tea|ich (?:bevorzuge|mag) (?:grünen|schwarzen) tee)$/iu],

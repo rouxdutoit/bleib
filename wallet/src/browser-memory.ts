@@ -60,7 +60,7 @@ export function browserReceiptPurpose(site: BrowserSite, question?: string, lang
   const name = browserSites[site].name;
   const fallback = language === 'de' ? `Neuer Chat in ${name}` : `New chat on ${name}`;
   const text = question?.normalize('NFKC').trim();
-  if (!text || text.length > 120 || text.split(/\s+/u).length > 12 || !/^[\p{L} .!?-]+$/u.test(text)) return fallback;
+  if (!text || text.length > 120 || text.split(/\s+/u).length > 12 || !/^[\p{L} ,.!?-]+$/u.test(text)) return fallback;
   const place = weekend.exec(text)?.[1]?.toLocaleLowerCase('en');
   if (place) {
     const destination = place[0]!.toLocaleUpperCase('en') + place.slice(1);
@@ -166,7 +166,7 @@ function shortFact(text: string, recognized: ReturnType<typeof recognizedFact>) 
   if (/(?:^|\s)['’]|['’](?:\s|$)/u.test(text)) return;
   if (!recognized && !assessBrowserCapture(text).automatic && !factual.test(text) && !residence.test(text) && !servings.test(text)) {
     const template = templateSlot(text);
-    if (template !== 'work.role' && template !== 'food.cuisine' && template !== 'travel.seat' && !template?.startsWith('people.')) return;
+    if (template !== 'work.role' && template !== 'food.cuisine' && template !== 'travel.seat' && template !== 'education.course' && !template?.startsWith('people.')) return;
   }
   // The limits apply to what the memory says; the draft gets the whole stored sentence.
   const value = text.replace(/^(?:I (?:prefer|like|always (?:book|choose)) |Ich (?:bevorzuge|mag|(?:buche|wähle) immer) )/iu, '').replace(/[.!]$/, '');
