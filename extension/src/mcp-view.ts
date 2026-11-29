@@ -8,7 +8,7 @@ import { dialog, kindSymbol, type OwnerView, type Page } from './owner-controls'
 import { dialogSignal, ownerVerification } from './owner-proof-view';
 import { ownerCall } from './owner-transport';
 import { bleibCard, cardPills } from './ui/bleib-card';
-import { actions, button, element } from './ui/elements';
+import { actions, button, element, setLines } from './ui/elements';
 import { alert, field, input, symbolPill } from './ui/forms';
 import { groupFooter, listRows, navigationRow, notification, providerIcon, rowList, textPair } from './ui/layout';
 import type { VaultStatus } from './vault-onboarding';
@@ -36,7 +36,7 @@ export async function appRequestCard(language: 'en' | 'de') {
   return notification(de ? `${item.agentName} fragt nach Erinnerungen.` : `${item.agentName} is asking for memories.`,
     actions(button(de ? 'Prüfen' : 'Review', async () => {
       if ((await send({ action: 'mcp-open', id: item.id })).state !== 'opened') {
-        output.textContent = de ? 'Die Anfrage ist abgelaufen.' : 'This request has expired.';
+        setLines(output, de ? 'Die Anfrage ist abgelaufen.' : 'This request has expired.');
       }
     }, true)), output);
 }

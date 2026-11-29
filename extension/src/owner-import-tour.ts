@@ -12,7 +12,7 @@ import { begin, clearChecklist, emptyMemoryKey, imported, memoryOffers, nothingA
   storeChecklist as storeStored, type Checklist, type MemoryChoices } from './import-checklist';
 import { setupActions, setupStep, type VaultStatus } from './vault-onboarding';
 import { protectWallet } from './owner-protection';
-import { actions, button, element, link, quietButton } from './ui/elements';
+import { actions, button, element, link, quietButton, setLines } from './ui/elements';
 import { alert, field, fieldError, input } from './ui/forms';
 import { confirmDiscard, requestDialogClose } from './ui/dialog';
 import { notification, ownerIcon, providerIcon, listRows, successTell, textPair } from './ui/layout';
@@ -456,7 +456,7 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
         await checkAnswer();
       } catch {
         if (!shell.open) return;
-        output.textContent = t(`Press ${pasteKeys(view.language)} to paste ${name}’s answer.`, `Drück ${pasteKeys(view.language)}, um die Antwort von ${name} einzufügen.`);
+        setLines(output, t(`Press ${pasteKeys(view.language)} to paste ${name}’s answer.`, `Drück ${pasteKeys(view.language)}, um die Antwort von ${name} einzufügen.`));
         output.setAttribute('role', 'status');
         reply.focus();
       }
@@ -577,7 +577,7 @@ async function finishTour(view: OwnerView) {
     const done = completeButton(t('Done', 'Fertig'), t('Pinned', 'Angepinnt'), async () => {
       const result = await chrome.action.getUserSettings().catch(() => undefined);
       if (!result?.isOnToolbar) {
-        report.textContent = t('Open Extensions and pin bleib.', 'Öffne „Erweiterungen“ und pinne bleib an.');
+        setLines(report, t('Open Extensions and pin bleib.', 'Öffne „Erweiterungen“ und pinne bleib an.'));
         return;
       }
       localStorage.setItem(pinnedKey, 'yes');

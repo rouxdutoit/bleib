@@ -1,4 +1,4 @@
-import { button, element } from './ui/elements';
+import { button, element, setLines } from './ui/elements';
 import { dialog, doneAction, type OwnerView } from './owner-controls';
 import { alert, field } from './ui/forms';
 import { formGroup, successMoment, textPair } from './ui/layout';
@@ -53,7 +53,7 @@ function changeMethod(view: OwnerView, vault: VaultStatus, action: Change, title
       const check = (left = false) => {
         const typed = confirmation!.value;
         const wrong = Boolean(typed) && typed !== passphrase.value && (left || typed.length >= passphrase.value.length);
-        mismatch.textContent = wrong ? words(view.language, 'The passphrases don’t match.', 'Die Passphrasen stimmen nicht überein.') : '';
+        setLines(mismatch, wrong ? words(view.language, 'The passphrases don’t match.', 'Die Passphrasen stimmen nicht überein.') : '');
         if (wrong) confirmation!.setAttribute('aria-invalid', 'true');
         else confirmation!.removeAttribute('aria-invalid');
         save.disabled = !matches() || !proof.ready();

@@ -7,7 +7,7 @@ import type { Kind } from '../../wallet/src/domain';
 import type { GuidedSource, GuidedSelection, ImportSummary } from '../../wallet/src/provider-import';
 import { doneAction, kindPill, type OwnerView } from './owner-controls';
 import { ownerCall } from './owner-transport';
-import { actions, element, quietButton } from './ui/elements';
+import { actions, element, quietButton, setLines } from './ui/elements';
 import { listRows, notification, rowContent, rowList } from './ui/layout';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { alert, field, input, symbolPill } from './ui/forms';
@@ -86,7 +86,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     if (result.state !== 'review_changed') return result;
     await showGuidedReview(view, root, provider, facts, options);
     const refreshed = root.querySelector('[role=alert]');
-    if (refreshed) refreshed.textContent = t('Your bleib changed. Review your selection again.', 'Dein bleib hat sich geändert. Prüfe deine Auswahl noch einmal.');
+    if (refreshed) setLines(refreshed, t('Your bleib changed. Review your selection again.', 'Dein bleib hat sich geändert. Prüfe deine Auswahl noch einmal.'));
     return { state: 'cancelled' };
   }, output, result => {
     void recordImported(provider);
@@ -277,7 +277,7 @@ function unreadRow(view: OwnerView, line: string, rows: { check: HTMLInputElemen
     return t('Remove the code to add this line.', 'Entferne den Code, um diese Zeile hinzuzufügen.');
   };
   const show = (message: string) => {
-    hint.textContent = message;
+    setLines(hint, message);
     extra.hidden = !message;
     if (message) { text.setAttribute('aria-invalid', 'true'); text.setAttribute('aria-describedby', hint.id); }
     else { text.removeAttribute('aria-invalid'); text.removeAttribute('aria-describedby'); }

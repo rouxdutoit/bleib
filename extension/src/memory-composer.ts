@@ -4,7 +4,7 @@ import { shortLabel } from './short-label';
 import { tellNotes, toldGroup, toldGroups, toldTitle, type TellOutcome, type Told } from './tell-bleib';
 import { ownerCall } from './owner-transport';
 import type { OwnerView } from './owner-controls';
-import { button, element } from './ui/elements';
+import { button, element, setLines } from './ui/elements';
 import { alert, symbolPill } from './ui/forms';
 import { chatPanel } from './ui/layout';
 import { cardPills, pillRemove } from './ui/bleib-card';
@@ -57,7 +57,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     } else if (outcome.state === 'duplicate') {
       turn.replies.append(element('p', t('Already in your bleib.', 'Schon in deinem bleib.'), 'secondary'));
     } else {
-      output.textContent = t('That memory could not be saved.', 'Diese Erinnerung konnte nicht gespeichert werden.');
+      setLines(output, t('That memory could not be saved.', 'Diese Erinnerung konnte nicht gespeichert werden.'));
     }
   }
 
@@ -91,7 +91,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
         : { action: 'undo-capture-memory', id: item.outcome.id });
       if (!view.report(result, output)) return;
       if (!item.outcome.rule && (result.value as { state: string }).state !== 'undone') {
-        output.textContent = t('That memory has changed since you saved it.', 'Diese Erinnerung hat sich seit dem Speichern geändert.');
+        setLines(output, t('That memory has changed since you saved it.', 'Diese Erinnerung hat sich seit dem Speichern geändert.'));
         return;
       }
       kept.delete(item.outcome.id);
@@ -160,7 +160,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
   // Importing is its own sheet, so Tell bleib closes first (what it saved stays saved), then the import opens.
   function importAfter(file: File | undefined) {
     if (busy || composer.draft.value.trim()) {
-      output.textContent = t('Send or clear your draft first.', 'Sende oder leere zuerst deinen Entwurf.');
+      setLines(output, t('Send or clear your draft first.', 'Sende oder leere zuerst deinen Entwurf.'));
       return;
     }
     sheet.addEventListener('close', () => importWorkingRulesView(view, file), { once: true });
@@ -171,7 +171,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
     if (busy) return;
     const notes = tellNotes(text, view.language);
     if (!notes) {
-      output.textContent = t('Try up to ten short details, one per line.', 'Schreib bis zu zehn kurze Angaben, eine pro Zeile.');
+      setLines(output, t('Try up to ten short details, one per line.', 'Schreib bis zu zehn kurze Angaben, eine pro Zeile.'));
       return;
     }
     const bubble = element('p', text, 'chat-bubble');
@@ -203,7 +203,7 @@ export function memoryComposer(view: OwnerView, updated: (id?: string) => Promis
   sheet.classList.add('memory-composer');
   acceptFileDrop(sheet, file => {
     if (!isRuleFile(file.name) && !isSkillZip(file.name)) {
-      output.textContent = t('Choose a supported rules file or skill zip.', 'Wähle eine passende Regeldatei oder Skill-ZIP.');
+      setLines(output, t('Choose a supported rules file or skill zip.', 'Wähle eine passende Regeldatei oder Skill-ZIP.'));
       return;
     }
     importAfter(file);

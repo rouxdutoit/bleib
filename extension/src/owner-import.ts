@@ -1,7 +1,7 @@
 import { recordImported } from './tip-catalog';
 import type { ImportSummary } from '../../wallet/src/provider-import';
 import type { Kind } from '../../wallet/src/domain';
-import { actions, button, element, link } from './ui/elements';
+import { actions, button, element, link, setLines } from './ui/elements';
 import { memoryGuide } from './memory-guide';
 import { dialog, doneAction, kindPill, paginate, type OwnerView } from './owner-controls';
 import { alert, field, section, select, symbolPill } from './ui/forms';
@@ -69,7 +69,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
         async () => {
           const result = await ownerMessage({ action: 'tour-official', site: site(), language: view.language });
           if (result.state === 'opened') {
-            output.textContent = view.language === 'de' ? 'Der Downloadlink kommt per E-Mail.' : 'The download link arrives by email.';
+            setLines(output, view.language === 'de' ? 'Der Downloadlink kommt per E-Mail.' : 'The download link arrives by email.');
             output.setAttribute('role', 'status');
           } else view.report(result, output);
         }));
@@ -81,7 +81,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
     const importFile = doneAction(view, copy.reviewFile, copy.fileReviewed, async () => {
       const chosen = file.file;
       if (!chosen) {
-        output.textContent = copy.chooseExport;
+        setLines(output, copy.chooseExport);
         return { state: 'cancelled' };
       }
       provider.disabled = file.choose.disabled = true;
@@ -91,7 +91,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
           if (/["]format["]\s*:\s*["]bleib-import["]/u.test(text)) {
             const parsed = parseImportFile(text);
             if (!parsed.facts.length) {
-              output.textContent = copy.emptyExport;
+              setLines(output, copy.emptyExport);
               return { state: 'cancelled' };
             }
             if (!shell.open || !shell.isConnected) return { state: 'cancelled' };
@@ -117,12 +117,12 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
         const entries = await providerExport(site(), chosen);
         if (!shell.open || !shell.isConnected) return { state: 'cancelled' };
         if (!entries.length) {
-          output.textContent = copy.emptyExport;
+          setLines(output, copy.emptyExport);
           return { state: 'cancelled' };
         }
         return await ownerCall({ action: 'import-provider-export', provider: providers[site()].name, entries });
       } catch {
-        output.textContent = copy.invalidExport;
+        setLines(output, copy.invalidExport);
         return { state: 'cancelled' };
       } finally {
         provider.disabled = file.choose.disabled = false;

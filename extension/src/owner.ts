@@ -11,7 +11,7 @@ import { showRecovery } from './vault-recovery-view';
 import { firstImportKey, setupActions, setupPanel, welcome, type VaultStatus } from './vault-onboarding';
 import { protectWallet } from './owner-protection';
 import { vaultCopy, vaultError } from './vault-copy';
-import { actions, button, element, iconButton } from './ui/elements';
+import { actions, button, element, iconButton, setLines } from './ui/elements';
 import { announcer, cardSentence } from './ui/announcer';
 import { materialSymbol } from './ui/icons';
 import type { Reply } from './messages';
@@ -217,14 +217,14 @@ function reportWindow(view: OwnerView, root: HTMLElement, chosen: Site[], step: 
     const report = text();
     try {
       await navigator.clipboard.writeText(report);
-      output.textContent = words.copied;
+      setLines(output, words.copied);
     } catch {
       // The report is all in one field, selected, ready for the keyboard's copy.
       details.value = report;
       what.value = '';
       details.focus();
       details.select();
-      output.textContent = words.select;
+      setLines(output, words.select);
     }
   }, true);
   const done = button(view.language === 'de' ? 'Fertig' : 'Done', () => window.close());
@@ -326,7 +326,7 @@ function setupView(stage: HTMLElement, version: number): OwnerView {
       }
       const text = copy[reply.state as keyof typeof copy];
       const target = output ?? info;
-      target.textContent = vaultError(lang, reply.state) ?? (typeof text === 'string' ? text : copy.unavailable);
+      setLines(target, vaultError(lang, reply.state) ?? (typeof text === 'string' ? text : copy.unavailable));
       // Full storage names Backup and Recovery, so the line carries the button that opens it.
       if (reply.state === 'storage_full' && !desktop) target.append(' ', button(copy.backupLabel, () => openSettings('backup')));
       return false;
@@ -371,7 +371,7 @@ async function hideMemories(reply?: Reply) {
   unlocked = false;
   await render();
   // The lock card says what to do; a second "Unlock your bleib to continue." above it only repeats it (loop 4 journey P2-13).
-  if (reply && desktopBuild && reply.state === 'offline') info.textContent = (language() === 'de' ? deutsch : english).offline;
+  if (reply && desktopBuild && reply.state === 'offline') setLines(info, (language() === 'de' ? deutsch : english).offline);
 }
 
 async function render() {

@@ -17,7 +17,7 @@ import { showTip, visibleTip } from './ui/tips';
 import { tipContents, tipRules } from './tip-catalog';
 import { duration } from './ui/position';
 import { copy, language, statusPlace, statusText } from './copy';
-import { actions, button, buttonLabel, element, iconButton } from './ui/elements';
+import { actions, button, buttonLabel, element, iconButton, setLines } from './ui/elements';
 import { materialSymbol } from './ui/icons';
 import { commandKey, lockTooltip } from './lock-keys';
 import { send } from './messages';
@@ -194,7 +194,7 @@ function memorySearch(output: HTMLElement) {
       pillRemove(memory, (de ? deutsch : english).undo + ': ' + item.note, async () => {
         const result = await send({ action: 'popup-untell', id: item.told.id });
         if (result.state !== 'owner_ok' || (result.value as { state?: string }).state !== 'undone') {
-          output.textContent = de ? 'Das hat sich seit dem Speichern geändert.' : 'That has changed since you saved it.';
+          setLines(output, de ? 'Das hat sich seit dem Speichern geändert.' : 'That has changed since you saved it.');
           return;
         }
         memory.remove();
@@ -260,7 +260,7 @@ async function lockedPopup(module: HTMLElement) {
   if (!module.isConnected) return;
   const report = (reply: { state: string }, output: HTMLElement = head.line) => {
     if (reply.state === 'owner_ok') return true;
-    if (reply.state !== 'cancelled') output.textContent = vaultError(language, reply.state) ?? vaultError(language, 'request_failed')!;
+    if (reply.state !== 'cancelled') setLines(output, vaultError(language, reply.state) ?? vaultError(language, 'request_failed')!);
     return false;
   };
   vaultUnlockControls({
@@ -496,7 +496,7 @@ async function options() {
       if (!event.isTrusted) return;
       if ((await send({ action: 'enable', site, enabled: toggle.checked })).state !== 'updated') {
         toggle.checked = !toggle.checked;
-        output.textContent = copy.unavailable;
+        setLines(output, copy.unavailable);
       }
     });
     prefs.append(field(providers[site].name, toggle));
@@ -504,7 +504,7 @@ async function options() {
   const withdraw = button(copy.consentWithdraw, async () => {
     const result = await send({ action: 'consent-withdraw' });
     if (result.state === 'consent_required') window.location.reload();
-    else output.textContent = copy.unavailable;
+    else setLines(output, copy.unavailable);
   });
   app.classList.add('stack');
   const title = element('h1');
@@ -570,7 +570,7 @@ async function fill() {
     if (!session.current(version, !document.hidden)) return;
     requesting = false;
     if (result.state === 'approval_required' && result.grant_request_id) {
-      output.textContent = copy.approval;
+      setLines(output, copy.approval);
       resultPanel.append(actions(action('approve', copy.request, output, { id: result.grant_request_id }, true),
         button(copy.check, showPreview)));
     } else if (result.state === 'preview' && result.content && result.ticket && result.previewUntil &&
@@ -598,7 +598,7 @@ async function fill() {
 
   function invalidate() {
     clear();
-    if (!document.hidden) output.textContent = copy.changed;
+    if (!document.hidden) setLines(output, copy.changed);
   }
 
   function watchPreview(version: number, ticket: string, until: number) {
@@ -644,11 +644,11 @@ async function openPanel() {
   // Before a vault exists, reading drafts means nothing, so the popup asks for setup alone (journey loop 4 P2-1).
   if (!FIXTURE_ORIGIN || current.state === 'consent_granted' || popupPage && !initialized) return showPanel();
   const output = status();
-  if (current.state !== 'consent_required') output.textContent = copy.unavailable;
+  if (current.state !== 'consent_required') setLines(output, copy.unavailable);
   const allow = button(copy.consentAllow, async () => {
     const result = await send({ action: 'consent-accept' });
     if (result.state !== 'consent_granted') {
-      output.textContent = copy.unavailable;
+      setLines(output, copy.unavailable);
       return;
     }
     app.replaceChildren();

@@ -1,4 +1,4 @@
-import { element, iconButton } from './elements';
+import { element, iconButton, setLines } from './elements';
 import { crossGlyph, mark } from './icons';
 
 const removal = new WeakMap<HTMLButtonElement, () => Promise<void>>();
@@ -8,7 +8,8 @@ export function bleibCard(title: string, ...body: HTMLElement[]) {
   const tile = element('span', '', 'bleib-card-mark');
   tile.append(mark());
   const heading = element('h2', '', 'chat-title');
-  heading.append(tile, element('span', title, 'chat-title-text'));
+  // One sentence per line (founder, loop 5): a two-sentence title breaks after the first.
+  heading.append(tile, setLines(element('span', '', 'chat-title-text'), title));
   const card = element('section', '', 'chat-card bleib-card');
   card.dataset.ui = 'bleib-card';
   card.append(heading, ...body);

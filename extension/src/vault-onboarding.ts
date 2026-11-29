@@ -1,5 +1,5 @@
 import { sentenceCase } from './copy-case';
-import { button, element, submitButton } from './ui/elements';
+import { button, element, submitButton, setLines } from './ui/elements';
 import { setupActions, setupPanel, setupStep } from './ui/setup';
 import { menuButton } from './ui/menu';
 import { doneAction, type OwnerView } from './owner-controls';
@@ -95,7 +95,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
       sessionStorage.setItem(firstImportKey, '1');
       await view.reload();
     });
-    output.textContent = failed ? copy.passkeySetupFailed : '';
+    setLines(output, failed ? copy.passkeySetupFailed : '');
     // The step's line names the rule, so the field points at it (P2-19).
     const rule = element('p', copy.firstProof);
     rule.id = 'passphrase-rule';
@@ -108,7 +108,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
     const check = (left = false) => {
       const typed = confirmation.value;
       const wrong = Boolean(typed) && typed !== passphrase.value && (left || typed.length >= passphrase.value.length);
-      mismatch.textContent = wrong ? de ? 'Die Passphrasen stimmen nicht überein.' : 'The passphrases don’t match.' : '';
+      setLines(mismatch, wrong ? de ? 'Die Passphrasen stimmen nicht überein.' : 'The passphrases don’t match.' : '');
       if (wrong) confirmation.setAttribute('aria-invalid', 'true');
       else confirmation.removeAttribute('aria-invalid');
       submit.disabled = !passphrase.checkValidity() || confirmation.value !== passphrase.value;
@@ -139,7 +139,7 @@ export function welcome(view: OwnerView, lost: boolean, passkeyOffered: boolean)
       else if (result.state !== 'cancelled') choosePhrase(true);
       else {
         // A cancelled or timed-out passkey sheet leaves Try Again and the passphrase, never a stuck step (founder, loop 5).
-        output.textContent = copy.passkeyCancelled;
+        setLines(output, copy.passkeyCancelled);
         const label = passkey.querySelector('.action-label');
         if (label) label.textContent = copy.tryAgain;
       }

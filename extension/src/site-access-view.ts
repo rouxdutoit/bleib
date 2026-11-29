@@ -1,7 +1,7 @@
 import { send } from './messages';
 import { permissionExplanation, providerTextAccess, requestSite } from './provider-consent';
 import { providers, sites, type Site } from './providers';
-import { actions, button, element, quietButton } from './ui/elements';
+import { actions, button, element, quietButton, setLines } from './ui/elements';
 import { input, switchField } from './ui/forms';
 import { chevron, groupFooter, listRows, providerIcon, rowContent, rowList, status, textPair } from './ui/layout';
 
@@ -62,7 +62,7 @@ export function siteAccessPopup(language: 'en' | 'de', subview: PopupSubview) {
     if ((await send({ action: 'provider-prepare', site })).state !== 'ready' || !rows.isConnected || tick !== revision) return;
     const grant = button(t('Allow Access', 'Zugriff erlauben'), async () => {
       if (await requestSite(site)) await send({ action: 'provider-finish', site });
-      else result.textContent = t('You can allow access later.', 'Du kannst den Zugriff später erlauben.');
+      else setLines(result, t('You can allow access later.', 'Du kannst den Zugriff später erlauben.'));
     }, true);
     choose.replaceChildren(element('p', permissionExplanation(site, language)), footer(grant));
   }
@@ -110,7 +110,7 @@ export function chatAccessPane(language: 'en' | 'de') {
     main.disabled = true;
     const answer = await send({ action: on ? 'consent-accept' : 'consent-withdraw' });
     const changed = answer.state === (on ? 'consent_granted' : 'consent_required');
-    result.textContent = changed ? '' : t('Chat access stayed as it was.', 'Der Chat-Zugriff bleibt wie bisher.');
+    setLines(result, changed ? '' : t('Chat access stayed as it was.', 'Der Chat-Zugriff bleibt wie bisher.'));
     main.disabled = false;
     show(changed ? on : !on);
     await render();
@@ -126,7 +126,7 @@ export function chatAccessPane(language: 'en' | 'de') {
       const on = control.checked;
       // The browser's prompt needs this click: ask before awaiting anything else.
       const changed = on ? await allow(site) : (await send({ action: 'provider-remove', site })).state === 'updated';
-      result.textContent = changed ? '' : t('Chat access stayed as it was.', 'Der Chat-Zugriff bleibt wie bisher.');
+      setLines(result, changed ? '' : t('Chat access stayed as it was.', 'Der Chat-Zugriff bleibt wie bisher.'));
       await render();
     });
     const item = element('li');

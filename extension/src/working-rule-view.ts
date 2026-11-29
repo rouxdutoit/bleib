@@ -2,7 +2,7 @@ import { isRuleFile, ruleFileLimit, type RuleFields, type RuleMeta, type RuleRow
 import { dialog, doneAction, type OwnerView } from './owner-controls';
 import type { MemoryDetail } from './memory-library-copy';
 import { ownerCall } from './owner-transport';
-import { actions, button, element } from './ui/elements';
+import { actions, button, element, setLines } from './ui/elements';
 import { alert, field, input, select, switchField, symbolPill } from './ui/forms';
 import { filePicker } from './ui/file-picker';
 import { cardPills, pillRemove } from './ui/bleib-card';
@@ -267,7 +267,7 @@ export function importWorkingRulesView(view: OwnerView, supplied?: File | Workin
           if (!shell.open || !view.report(result, output)) return;
           review(result.value as WorkingImportReview);
           if (skills?.left.length) host.prepend(element('p', skillsLeftOut(skills.left, view.language), 'secondary'));
-        } catch { output.textContent = t('This file could not be read.', 'Diese Datei ließ sich nicht lesen.'); }
+        } catch { setLines(output, t('This file could not be read.', 'Diese Datei ließ sich nicht lesen.')); }
         finally { inspect.disabled = false; }
       }, true);
       if (supplied) host.append(element('p', supplied.name));

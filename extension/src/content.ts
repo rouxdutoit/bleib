@@ -24,7 +24,7 @@ import { copy, language, statusPlace, statusText } from './copy';
 import { TypedDraft } from './typed-draft';
 import { inputPayload } from './draft-provenance';
 import { candidateFact, looksLikeCode, taskFacts } from './detect';
-import { actions, button, element } from './ui/elements';
+import { actions, button, element, setLines } from './ui/elements';
 import { draft, emptyDraft, prependDraft, replaceDraftRange, undoPrefix } from './insert';
 import { fromExtension, reply, send, type Reply } from './messages';
 import { challengePage } from './page-challenge';
@@ -729,7 +729,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       if (!save.isConnected) return;
       skip.disabled = false;
       if (result.state !== 'saved' && result.state !== 'duplicate') {
-        error.textContent = statusText(result.state);
+        setLines(error, statusText(result.state));
         return;
       }
       awaitingDraft = false;

@@ -251,10 +251,18 @@ try {
     }
     if (language === 'en' && colorScheme === 'light' && width === 1280) {
       const drift = await page.addStyleTag({ content: '.switch-track::after { width: 25px; } .site-composer { border-radius: 18px; } .bleib-card { padding: 4px; }' });
+      // Two sentences run together on one line in a short block (founder, loop 5: one sentence per line).
+      await chat.evaluate(sheet => {
+        const joined = document.createElement('p');
+        joined.className = 'secondary drift-sentences';
+        joined.textContent = 'bleib saved it. You can change it later.';
+        sheet.querySelector('.bleib-card, .chat-card')?.append(joined) ?? sheet.append(joined);
+      });
       await assert.rejects(checkDesktopDesign(page, 'site geometry drift'), error =>
         /switch must use/u.test(error.message) && /composer must match/u.test(error.message) &&
-        /notification must use the website BleibCard/u.test(error.message));
+        /notification must use the website BleibCard/u.test(error.message) && /one sentence per line/u.test(error.message));
       await drift.evaluate(node => node.remove());
+      await chat.evaluate(sheet => sheet.querySelector('.drift-sentences')?.remove());
     }
     await page.screenshot({ path: file.replace(/\.png$/u, '-chat.png') });
     await page.keyboard.press('Escape');

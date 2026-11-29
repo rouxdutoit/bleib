@@ -565,7 +565,7 @@ export async function checkSwitchOffFails(build) {
     const opened = await s.owner.evaluate(() => chrome.runtime.sendMessage({ action: 'memory-switch-off', site: 'chatgpt' }));
     assert.equal(opened.state, 'opened');
     const ai = await waitFor(() => s.context.pages().find(page => page.url().includes('/settings/personalization')), 'no settings tab', 15_000);
-    await waitFor(async () => (await chatCardText(ai)).includes('bleib couldn’t switch off ChatGPT’s memory here. Switch off the outlined switch.'), 'no honest fallback', 15_000);
+    await waitFor(async () => /bleib couldn’t switch off ChatGPT’s memory here\.[\s|]*Switch off the outlined switch\./u.test(await chatCardText(ai)), 'no honest fallback', 15_000);
     assert.equal(await ai.getByRole('switch').getAttribute('aria-checked'), 'true');
     assert.doesNotMatch(await chatCardText(ai), /memory is off\./u, 'a stuck switch was reported off');
   } finally { await s.close(); }

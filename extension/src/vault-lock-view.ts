@@ -1,4 +1,4 @@
-import { button, element, quietButton, submitButton } from './ui/elements';
+import { button, element, quietButton, submitButton, setLines } from './ui/elements';
 import { alert, field, password } from './ui/forms';
 import { mark } from './ui/icons';
 import { ownerCall } from './owner-transport';
@@ -99,7 +99,7 @@ export function vaultUnlockControls(surface: LockSurface, panel: HTMLElement, he
   let start: (() => Promise<void>) | undefined;
 
   const rest = () => {
-    head.line.textContent = head.resting;
+    setLines(head.line, head.resting);
     panel.classList.remove('lock-waiting');
   };
   function cancel() {
@@ -123,7 +123,7 @@ export function vaultUnlockControls(surface: LockSurface, panel: HTMLElement, he
     start = async () => {
       if (!passkey || ceremony) return;
       const stop = ceremony = new AbortController();
-      head.line.textContent = copy.waitingPasskey;
+      setLines(head.line, copy.waitingPasskey);
       panel.classList.add('lock-waiting');
       const result = await passkeyAction(passkey, { action: 'vault-passkey-unlock' }, stop.signal);
       if (stop.signal.aborted || !unlock.isConnected) return;

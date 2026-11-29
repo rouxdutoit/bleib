@@ -1,6 +1,6 @@
 import { complete, completeButton } from './ui/button-state';
 import { bleibCard, cardPills, pillRemove } from './ui/bleib-card';
-import { actions, button } from './ui/elements';
+import { actions, button, setLines } from './ui/elements';
 import { editablePill, symbolPill } from './ui/forms';
 import { status } from './ui/layout';
 import type { Reply } from './messages';
@@ -29,7 +29,7 @@ export function workingRuleAsk(language: 'en' | 'de', offer: RuleOffer, decide: 
     try { result = await finish('save'); }
     finally { saving = false; }
     if (result.state === 'locked') {
-      hint.textContent = t('bleib is locked.', 'bleib ist gesperrt.');
+      setLines(hint, t('bleib is locked.', 'bleib ist gesperrt.'));
       footer.replaceChildren(skip, button(t('Unlock and Save', 'Entsperren und speichern'), () => unlock(approve), true));
       return;
     }

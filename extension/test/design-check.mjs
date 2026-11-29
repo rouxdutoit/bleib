@@ -258,6 +258,21 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
     const nodes = [surface, ...surface.querySelectorAll('*')].filter(node => node instanceof HTMLElement && visible(node));
     for (const node of nodes) {
       const computed = getComputedStyle(node);
+      // Founder, loop 5: one sentence per line in short blocks. A second sentence starts its own line, so no single run
+      // of text in a short block holds a sentence break.
+      if (node.matches('p, li, dd, small, figcaption, .secondary, .chat-title-text, [role=alert], [role=status]') &&
+          !node.closest('[contenteditable], textarea, pre, code, .memory-detail-text, .history') && (node.textContent ?? '').length <= 320) {
+        for (const child of node.childNodes) {
+          if (child.nodeType !== Node.TEXT_NODE) continue;
+          const text = child.data;
+          for (const match of text.matchAll(/([.!?…✓])(\s+)(?=[\p{Lu}„“"‘(]|bleib\b)/gu)) {
+            const before = text.slice(0, match.index + 1);
+            if (/(?:\be\.g|\bi\.e|\bz\.\s?B|\bu\.\s?a|\bbzw|\betc|\bvs|\bNr|\bca|\bDr|\bSt|\bMr|\bMrs|\bNo)\.$/u.test(before)) continue;
+            found(node, `one sentence per line: "${text.trim().slice(0, 80)}"`);
+            break;
+          }
+        }
+      }
       if (node.matches('[role=switch]')) {
         const track = node.nextElementSibling;
         const knob = track && getComputedStyle(track, '::after');

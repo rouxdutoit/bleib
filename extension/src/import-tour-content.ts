@@ -5,7 +5,7 @@ import { draft, emptyDraft, insertDraft } from './insert';
 import { memoryGuide, memoryState, memorySwitches, settledMemoryState, switchMemoryOff } from './memory-guide';
 import { send } from './messages';
 import { destination, loginUrl, providers, signedIn, surface, visible, type Site } from './providers';
-import { actions, button, element } from './ui/elements';
+import { actions, button, element, setLines } from './ui/elements';
 import { chatPanel, status } from './ui/layout';
 import { placeGuideOutline, placePopover } from './ui/position';
 import { drawTick } from './ui/icons';
@@ -74,7 +74,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     const name = providers[site].name;
     title.textContent = t(`bleib couldn’t find the list in ${name}’s answer.`, `bleib hat die Liste in der Antwort von ${name} nicht gefunden.`);
     const hint = card.querySelector('p');
-    if (hint) hint.textContent = t('Copy the answer, then paste it into bleib.', 'Kopiere die Antwort und füge sie dann in bleib ein.');
+    if (hint) setLines(hint, t('Copy the answer, then paste it into bleib.', 'Kopiere die Antwort und füge sie dann in bleib ein.'));
     review.textContent = t('Paste Answer', 'Antwort einfügen');
   }
   // The person's own Send (a trusted click or Return): the prompt leaves now, so anything on the page is not its answer.
@@ -216,7 +216,7 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
           const name = providers[site].name;
           title.textContent = t(`bleib reads ${name}’s answer when it’s ready.`, `bleib liest die Antwort von ${name}, sobald sie fertig ist.`);
           const hint = card.querySelector('p');
-          if (hint) hint.textContent = t('Your bleib opens by itself.', 'Dein bleib öffnet sich von selbst.');
+          if (hint) setLines(hint, t('Your bleib opens by itself.', 'Dein bleib öffnet sich von selbst.'));
         }
       }
       if (current.stage === 'sent') void readAnswer(site);

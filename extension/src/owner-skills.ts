@@ -4,7 +4,7 @@ import { send } from './messages';
 import { dialog, doneAction, type OwnerView } from './owner-controls';
 import { ownerCall } from './owner-transport';
 import { providers, type Site } from './providers';
-import { actions, button, element, link } from './ui/elements';
+import { actions, button, element, link, setLines } from './ui/elements';
 import { alert, select } from './ui/forms';
 import { chevron, formGroup, listRows, ownerIcon, providerIcon, rowContent, rowList, status, textPair } from './ui/layout';
 import { fileBase64, saveFile } from './vault-files';
@@ -123,7 +123,7 @@ function instructionsGroup(view: OwnerView, trimmed: Record<InstructionVendor, T
       const vendor = instructionVendor(site, plan.value);
       const { text, omitted, cap: limit } = trimmed[vendor];
       try { await navigator.clipboard.writeText(text); }
-      catch { result.textContent = t('Couldn’t copy the instructions.', 'Die Anweisungen ließen sich nicht kopieren.'); return; }
+      catch { setLines(result, t('Couldn’t copy the instructions.', 'Die Anweisungen ließen sich nicht kopieren.')); return; }
       const cap = new Intl.NumberFormat(view.language).format(limit);
       // The line names the app's settings, so it ends in the link that opens them (no dead ends).
       const open = link(t(`Open ${name} Settings`, `Einstellungen von ${name} öffnen`), settingsLinks[site], true);

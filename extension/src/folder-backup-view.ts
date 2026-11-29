@@ -3,7 +3,7 @@ import type { Directory } from './folder-backup-files';
 import { dialog, doneAction, type OwnerView } from './owner-controls';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
 import { ownerMessage } from './owner-transport';
-import { button, element } from './ui/elements';
+import { button, element, setLines } from './ui/elements';
 import { alert, input, switchField } from './ui/forms';
 import { formGroup, textPair } from './ui/layout';
 import { formatDateTime, words } from './memory-library-copy';
@@ -60,7 +60,7 @@ export function automaticBackupControl(view: OwnerView, vault?: VaultStatus) {
     current = answer.value as BackupState | undefined;
     toggle.checked = current?.active === true;
     toggle.disabled = false;
-    status.textContent = statusText(view.language, current, vault?.backupAt);
+    setLines(status, statusText(view.language, current, vault?.backupAt));
     const name = folder.querySelector('.secondary');
     if (name) name.textContent = current?.name ?? t('No folder chosen', 'Kein Ordner ausgewählt');
     pick.textContent = current?.issue === 'permission' ? t('Choose Again…', 'Erneut auswählen …') : t('Choose…', 'Auswählen …');
