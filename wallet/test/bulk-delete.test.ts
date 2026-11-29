@@ -2,10 +2,12 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { browserCredential } from '../src/browser-memory.js';
 import { prepareKit } from '../src/store.js';
 import { Wallet } from '../src/wallet.js';
 
 // Finding 31: one Delete takes out many memories, or one AI's whole import, and one Undo brings back exactly those.
+// Finding 27: Search Your bleib at the composer finds memories by their words, Private ones by category only.
 const passphrase = 'synthetic bulk delete wallet';
 let root: string;
 let wallet: Wallet;
@@ -76,4 +78,28 @@ it('lists each AI’s import, so all of ChatGPT’s import goes in one Delete an
   expect((await wallet.importSources()).map(item => item.source)).toEqual(['Claude']);
   await wallet.undoDeletion(token);
   expect(await live()).toHaveLength(5);
+});
+
+it('searches what this AI may be offered by its words, folding case and accents, and names a Private one by category', async () => {
+  await wallet.connectBrowser(() => true);
+  const account = 'a'.repeat(32);
+  const credential = browserCredential('search ' + account, 'claude');
+  await expect(wallet.browserCredentialFor('claude', credential, account)).resolves.toEqual({ state: 'ready' });
+  await wallet.newMemory('I have asthma.', 'health', true, undefined);
+  await wallet.newMemory('I prefer aisle seats.', undefined, false, undefined);
+  await wallet.newMemory('Ich trinke gern Café au lait.', undefined, false, undefined);
+  const search = async (query: string) => {
+    const result = await wallet.searchBrowser(credential, 'claude', query);
+    if (result.state !== 'picks') throw new Error(`Expected picks, received ${result.state}`);
+    return result.picks;
+  };
+  const [asthma, ...others] = await search('asthma');
+  expect(others).toEqual([]);
+  expect(asthma).toMatchObject({ category: 'health', private: true });
+  expect(asthma).not.toHaveProperty('detail');
+  expect((await search('AISLE seats')).map(pick => pick.detail)).toEqual([expect.stringMatching(/aisle/iu)]);
+  expect(await search('cafe')).toHaveLength(1);
+  expect(await search('window')).toEqual([]);
+  expect(await search('  ')).toHaveLength(3);
+  await expect(wallet.searchBrowser(browserCredential('someone else', 'claude'), 'claude', 'asthma')).resolves.toEqual({ state: 'denied' });
 });

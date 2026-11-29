@@ -28,6 +28,7 @@ import { highConfidence, learnChoices, type Observation } from './picker-learnin
 import { applyGuidedImport, importDetails, planGuidedImport, settleImport, undoImport, type GuidedSelection, type GuidedSource, type ImportUndo, type ProviderDetail } from './provider-import.js';
 
 import { taskAbstains, type TaskPick } from './task-rules.js';
+import { searchBrowser } from './browser-search.js';
 
 const tenMinutes = 10 * 60 * 1000;
 const grantLifetime = 90 * 24 * 60 * 60 * 1000;
@@ -1058,6 +1059,11 @@ export class WalletCore {
   picksBrowser(input: Extract<BrowserCommand, { action: 'picks' }>) {
     return this.withAgent(input.credential, async (store, agent) =>
       ({ state: 'picks', picks: await browserPicks(store, this.now(), agent.id, entry => this.pinFor(entry, agent), input.site) }) as const, input.site);
+  }
+
+  searchBrowser(credential: string, site: BrowserSite, query: string) {
+    return this.withAgent(credential, async (store, agent) =>
+      ({ state: 'picks', picks: await searchBrowser(store, this.now(), agent.id, entry => this.pinFor(entry, agent), query, site) }) as const, site);
   }
 
   private hasAutomaticGrants(store: Store, agent: Agent, ask: Ask, projection: Preview, now: number) {
