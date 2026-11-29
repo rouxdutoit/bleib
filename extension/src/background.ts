@@ -540,6 +540,9 @@ async function release(binding: Binding, key: string, ticket: unknown) {
   return reply('inserted');
 }
 
+// Rules told from the popup in this worker's life, so the popup's Undo deletes only a rule it saved itself.
+const popupToldRules = new Set<string>();
+
 async function popupMemory(message: Record<string, unknown>): Promise<Reply> {
   const wallet = await vault.ready();
   if (!wallet) return reply('locked');
@@ -547,6 +550,21 @@ async function popupMemory(message: Record<string, unknown>): Promise<Reply> {
   if (message.action === 'popup-memory' && typeof message.id === 'string' && identifier.test(message.id)) {
     const { body } = await wallet.memoryDetail(message.id, allowed);
     return { state: 'owner_ok', value: body };
+  }
+  // Telling bleib from the popup's search is Tell bleib's own save, with its classification (journey loop 4 P1-6).
+  if (message.action === 'popup-tell' && typeof message.note === 'string' && message.note.length <= 240) {
+    const told = await wallet.captureOwner(message.note, undefined, allowed);
+    if (told.state === 'saved' && 'rule' in told) {
+      popupToldRules.add(told.id);
+      await mcp.syncRules().catch(() => {});
+    }
+    return { state: 'owner_ok', value: told };
+  }
+  if (message.action === 'popup-untell' && typeof message.id === 'string' && identifier.test(message.id)) {
+    if (!popupToldRules.delete(message.id)) return { state: 'owner_ok', value: await wallet.undoOwnerCapture(message.id, allowed) };
+    await wallet.deleteEntry(message.id, 1, allowed);
+    await mcp.syncRules().catch(() => {});
+    return { state: 'owner_ok', value: { state: 'undone' } };
   }
   if (message.action !== 'popup-search' || typeof message.query !== 'string' || message.query.length > 120) return reply('invalid');
   const query = message.query.trim().toLocaleLowerCase();
@@ -736,12 +754,12 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
       await returnAfterApproval(command.id, command.choice).catch(() => {});
     }
     if (result.state === 'owner_ok' && message.action === 'owner' && ['working-rule-save', 'working-rule-enabled', 'working-rules-import',
-      'delete', 'undo-delete', 'undo-import', 'mark-private', 'save-rule', 'remove-rule', 'revoke', 'remove-working-pack'].includes(command?.action ?? '')) {
+      'delete', 'undo-delete', 'undo-import', 'mark-private', 'save-rule', 'remove-rule', 'revoke', 'remove-working-pack', 'capture-memory'].includes(command?.action ?? '')) {
       await mcp.syncRules().catch(() => {});
     }
     return result;
   }
-  if (panel && !options && ['popup-search', 'popup-memory'].includes(String(message.action))) return popupMemory(message);
+  if (panel && !options && ['popup-search', 'popup-memory', 'popup-tell', 'popup-untell'].includes(String(message.action))) return popupMemory(message);
   if (panel && FIXTURE_ORIGIN && !['wallet', 'access', 'open-place', 'import-start', 'setup-status'].includes(String(message.action)) &&
       await providerTextAccess() !== 'allowed') return reply('consent_required');
   if (panel) return settings(message, options);

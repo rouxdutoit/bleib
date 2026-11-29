@@ -8,7 +8,7 @@ import { consentKey, providerTextAccess } from './provider-consent';
 import { appRequestCard, watchAppRequests } from './mcp-view';
 import { siteAccessPopup, type PopupSubview } from './site-access-view';
 import { complete, completeButton, waitForCompletion } from './ui/button-state';
-import { field, inlineProgress, input, searchField } from './ui/forms';
+import { field, inlineProgress, input, searchField, symbolPill } from './ui/forms';
 import { brandLockup } from './ui/brand';
 import { detailHeading, notification, panel as card, rowContent, status, textPair } from './ui/layout';
 import { markIcon } from './ui/owner-symbols';
@@ -25,6 +25,11 @@ import { announcer } from './ui/announcer';
 import { memoryGuide } from './memory-guide';
 import { providers, sites, type Site } from './providers';
 import { progress, readChecklist } from './import-checklist';
+import { candidateFact } from './detect';
+import { tellNotes, toldGroup, toldTitle, type TellOutcome, type Told } from './tell-bleib';
+import { pill } from './cards';
+import { shortLabel } from './short-label';
+import { cardPills, pillRemove } from './ui/bleib-card';
 
 document.documentElement.lang = language;
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -63,6 +68,13 @@ function popupLock(output: HTMLElement) {
 }
 const setupTitle = language === 'de' ? 'bleib einrichten' : 'Set up bleib';
 
+// Search text that reads as a sentence, or that nothing matches, is something to tell bleib.
+function tellable(query: string, matched: number) {
+  const text = query.trim();
+  const sentence = /\s/u.test(text) && (/[.!]$/u.test(text) || Boolean(candidateFact(text)) || text.split(/\s+/u).length >= 4);
+  return sentence || !matched ? tellNotes(text, language) : undefined;
+}
+
 function memorySearch(output: HTMLElement) {
   const de = language === 'de';
   const search = searchField(de ? 'Erinnerungen suchen' : 'Search memories', 120, de ? 'Suche leeren' : 'Clear Search', de ? 'Suchen' : 'Search');
@@ -95,7 +107,9 @@ function memorySearch(output: HTMLElement) {
     if (result.state !== 'owner_ok') { results.replaceChildren(); return; }
     matches = result.value as typeof matches;
     const count = matches.length;
-    live.say(!count ? (de ? 'Keine passenden Erinnerungen.' : 'No matching memories.')
+    const offered = tellable(query, count);
+    live.say(offered && !count ? (de ? `„${query.trim()}“ in bleib speichern` : `Save “${query.trim()}” to bleib`)
+      : !count ? (de ? 'Keine passenden Erinnerungen.' : 'No matching memories.')
       : de ? `${count} ${count === 1 ? 'Erinnerung' : 'Erinnerungen'}` : `${count} ${count === 1 ? 'memory' : 'memories'}`);
     results.replaceChildren(...matches.map(memory => {
       // A private memory shows its category; the first click reveals it, as the Passwords menu reveals a password.
@@ -118,8 +132,64 @@ function memorySearch(output: HTMLElement) {
       } else show(memory.title!);
       return control;
     }));
-    if (!matches.length) results.append(element('p', de ? 'Keine passenden Erinnerungen.' : 'No matching memories.', 'status'));
+    // A sentence, or text nothing matches, can be told to bleib right here: its row leads and Return saves it (P1-6).
+    if (offered) results.prepend(tellRow(query, offered));
+    else if (!count) results.append(element('p', de ? 'Keine passenden Erinnerungen.' : 'No matching memories.', 'status'));
   }
+  const tellRow = (query: string, notes: string[]) => {
+    const text = query.trim();
+    const shown = text.length > 60 ? text.slice(0, 59).trimEnd() + '…' : text;
+    const control = button('', () => tell(notes));
+    control.classList.add('popup-tell');
+    control.append(buttonLabel(de ? `„${shown}“ in bleib speichern` : `Save “${shown}” to bleib`));
+    control.setAttribute('aria-label', de ? `„${text}“ in bleib speichern` : `Save “${text}” to bleib`);
+    return control;
+  };
+  // Saved at once, in place: the field clears for the next thing, and the card's pills undo, as in Tell bleib.
+  async function tell(notes: string[]) {
+    const version = ++revision;
+    clearTimeout(timer);
+    clearTimeout(loading);
+    const saved: { told: Told; note: string }[] = [];
+    let duplicate = false;
+    for (const note of notes) {
+      const result = await send({ action: 'popup-tell', note });
+      if (result.state !== 'owner_ok') { report(output, result.state === 'locked' ? 'locked' : 'request_failed'); return; }
+      const outcome = result.value as TellOutcome;
+      if (outcome.state === 'saved') saved.push({ told: outcome, note });
+      else duplicate = true;
+    }
+    if (version !== revision || !root.isConnected) return;
+    search.control.value = '';
+    matches = [];
+    results.replaceChildren(...(saved.length ? [toldCard(saved)] : []),
+      ...(duplicate ? [element('p', de ? 'Schon in deinem bleib.' : 'Already in your bleib.', 'status')] : []));
+    live.say(saved.length ? toldTitle(cardGroup(saved), language) : de ? 'Schon in deinem bleib.' : 'Already in your bleib.');
+    search.control.focus();
+  }
+  const cardGroup = (saved: { told: Told }[]) => {
+    const groups = new Set(saved.map(item => toldGroup(item.told)));
+    return groups.size === 1 ? [...groups][0]! : 'everyday';
+  };
+  const toldCard = (saved: { told: Told; note: string }[]) => {
+    const card = notification(toldTitle(cardGroup(saved), language), cardPills(...saved.map(item => {
+      const memory = toldGroup(item.told) === 'rule' ? symbolPill(item.note, 'checklist')
+        : pill('', item.told.kind, shortLabel(item.note, item.told.kind, language));
+      pillRemove(memory, (de ? 'Widerrufen: ' : 'Undo: ') + item.note, async () => {
+        const result = await send({ action: 'popup-untell', id: item.told.id });
+        if (result.state !== 'owner_ok' || (result.value as { state?: string }).state !== 'undone') {
+          output.textContent = de ? 'Das hat sich seit dem Speichern geändert.' : 'That has changed since you saved it.';
+          return;
+        }
+        memory.remove();
+        if (!card.querySelector('.pill')) card.remove();
+        search.control.focus();
+      });
+      return memory;
+    })));
+    card.classList.add('popup-told');
+    return card;
+  };
   search.control.addEventListener('input', () => {
     const version = ++revision;
     matches = [];
@@ -130,7 +200,7 @@ function memorySearch(output: HTMLElement) {
   });
   search.control.addEventListener('keydown', event => {
     if (!event.isTrusted || event.isComposing) return;
-    if (event.key === 'ArrowDown' && matches.length) {
+    if (event.key === 'ArrowDown' && results.querySelector('button')) {
       event.preventDefault();
       results.querySelector('button')?.focus();
     } else if (event.key === 'Escape' && search.control.value) {
@@ -144,7 +214,10 @@ function memorySearch(output: HTMLElement) {
         clearTimeout(timer);
         const version = ++revision;
         if (!matches.length) { clearTimeout(loading); await refresh(query, version); }
-        if (version === revision && matches[0]) await copyMemory(matches[0]);
+        if (version !== revision) return;
+        const notes = tellable(query, matches.length);
+        if (notes) await tell(notes);
+        else if (matches[0]) await copyMemory(matches[0]);
       })();
     }
   });
