@@ -15,7 +15,7 @@ export async function setupCheck(vault: BrowserVault): Promise<Reply> {
   return { state: 'ready', value: setupRows({
     access: Object.fromEntries(sites.map((site, index) => [site, access[index]!])) as Record<Site, string>, disconnected,
     recognition: (stored[recognitionKey] ?? {}) as Recognition,
-    kitSaved: status.kitSaved === true, backupAt: status.backupAt, folder,
+    kitSaved: status.kitSaved === true, protectionOffered: status.protectionOffered === true, backupAt: status.backupAt, folder,
     lock, deviceSignal: Boolean(chrome.idle?.onStateChanged), now: Date.now(),
   }) };
 }

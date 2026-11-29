@@ -290,7 +290,8 @@ export async function settings(view: OwnerView, languagePicker: HTMLElement, nav
   const [defaults, checks] = await Promise.all([sharingDefaults(view), desktop ? undefined : readSetupCheck()]);
   if (!form.isConnected) return;
   const row = (key: SettingsPane, value?: string) => detailRow(names[key], key, navigation.open, value);
-  // Setup Check's glyph says what its value says: a warning while anything is left to fix (System Settings' alert badge).
+  // Setup Check's glyph says what its value says: a warning only while something needs the person (System Settings'
+  // alert badge). A new bleib's suggestions are never a warning (design loop 4 P2-9).
   const checkRowSymbol = () => ownerSymbol(checks?.some(item => item.state === 'warn') ? 'setupCheckOpen' : 'setupCheck');
   // The row says how your bleib opens today, as Touch ID & Password shows what is set up.
   const method = vault?.passkey ? 'Passkey' : vault?.passphrase ? copy.passphrase : undefined;

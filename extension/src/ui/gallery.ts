@@ -696,7 +696,10 @@ function settingsListStates() {
   // As Setup Check names its rows: the item, with its state underneath (loop 2 P2-9).
   checks.append(checkRow(true, text('Done', 'Erledigt'), 'ChatGPT', text('Allowed', 'Erlaubt')),
     checkRow(false, text('Needs attention', 'Braucht Aufmerksamkeit'), text('Recovery kit', 'Wiederherstellungspaket'),
-      text('Not saved yet', 'Noch nicht gesichert'), button(text('Fix…', 'Beheben …'), () => {})));
+      text('Not saved yet', 'Noch nicht gesichert'), button(text('Fix…', 'Beheben …'), () => {})),
+    // A new bleib's first backup is a calm suggestion until Protect is offered (design loop 4 P2-9).
+    checkRow('suggest', text('Suggested', 'Empfohlen'), text('Backup', 'Sicherung'),
+      text('No backup yet', 'Noch keine Sicherung'), button(text('Set Up…', 'Einrichten …'), () => {})));
   // How Your bleib Opens → Lock: the checked "Lock after" pop-up, the device switch and, while Never is on, the footer.
   let after = text('Never', 'Nie');
   const lockAfter = element('div');

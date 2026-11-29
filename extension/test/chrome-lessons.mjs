@@ -343,8 +343,9 @@ async function setupAndNews({ send }) {
   const rows = Object.fromEntries(check.value.map(row => [row.id, row]));
   for (const site of ['chatgpt', 'claude', 'gemini']) assert.equal(rows[`ai:${site}`].state, 'ok', site);
   assert.deepEqual(rows['page-recognised'], { id: 'page-recognised', state: 'warn', fix: 'report-page', sites: ['gemini'] });
-  assert.equal(rows['recovery-kit'].state, 'warn');
-  assert.equal(rows['backup-recent'].state, 'warn');
+  // Design loop 4 P2-9: before Protect is offered, a new bleib's kit and backup are suggestions, not problems.
+  assert.equal(rows['recovery-kit'].state, 'suggest');
+  assert.equal(rows['backup-recent'].state, 'suggest');
   assert.equal(rows['lock-timer'].state, 'ok');
   assert.deepEqual(await send({ action: 'whats-new' }), { state: 'quiet' }, 'a fresh install has nothing to be told');
   results.push('L7 setup check rows and L10 What\'s New answer the owner window');
@@ -448,27 +449,31 @@ async function suggestionsView({ owner, id, send }) {
 async function setupCheckView({ owner, id }) {
   await owner.goto(ownerUrl(id) + '#settings');
   const row = owner.locator('[data-settings-link="setupCheck"]');
-  assert.match(await row.innerText(), /\d+ to fix/u);
+  // Design loop 4 P2-9: the count is only what needs the person, here the changed page, never the kit and backup.
+  assert.match(await row.innerText(), /\b1 to fix/u);
   // Loop 1 P2-11: the row's glyph agrees with its value: a warning while anything is left to fix.
   assert.equal(await row.locator('.row-symbol').getAttribute('data-symbol'), 'warning', 'P2-11: Setup Check shows a tick while it says “to fix”');
   await row.click();
   await owner.locator('[data-check-id]').first().waitFor();
   assert.equal(await owner.locator('[data-check-id="ai:chatgpt"]').getAttribute('data-check'), 'ok');
   const kit = owner.locator('[data-check-id="recovery-kit"]');
-  assert.equal(await kit.getAttribute('data-check'), 'warn');
-  assert.equal(await kit.getByRole('img', { name: 'Needs attention' }).count(), 1, 'the warning symbol is named');
+  // Design loop 4 P2-9: a suggestion is calm, an information glyph in secondary ink.
+  assert.equal(await kit.getAttribute('data-check'), 'suggest');
+  assert.equal(await kit.getByRole('img', { name: 'Suggested' }).count(), 1, 'the suggestion symbol is named');
+  assert.equal(await kit.locator('[data-symbol="info"]').count(), 1);
+  assert.equal(await owner.locator('[data-check-id="page-recognised"]').getByRole('img', { name: 'Needs attention' }).count(), 1, 'the warning symbol is named');
   // Loop 2 P2-9: each title names the thing checked and its state is the secondary line, never a title that isn't true.
   const lines = async check => (await owner.locator(`[data-check-id="${check}"] .cell-copy`).innerText()).split('\n');
   assert.deepEqual(await lines('ai:chatgpt'), ['ChatGPT', 'Allowed'], 'P2-9: the AI row');
   assert.deepEqual(await lines('recovery-kit'), ['Recovery kit', 'Not saved yet'], 'P2-9: the kit row');
   assert.deepEqual(await lines('backup-recent'), ['Backup', 'No backup yet'], 'P2-9: the backup row');
   assert.equal(await owner.getByText('Everything’s set up.', { exact: true }).count(), 0);
-  for (const warn of await owner.locator('[data-check="warn"]').all()) {
+  for (const warn of await owner.locator('[data-check="warn"], [data-check="suggest"]').all()) {
     const id = await warn.getAttribute('data-check-id');
     if (id !== 'lock-timer') assert.equal(await warn.locator('button, a').count(), 1, `${id} has its fix`);
   }
   await titleCase(owner, 'Setup Check');
-  await kit.getByRole('button', { name: 'Fix…' }).click();
+  await kit.getByRole('button', { name: 'Set Up…' }).click();
   await owner.getByRole('dialog', { name: 'Protect your bleib' }).waitFor();
   await owner.keyboard.press('Escape');
   await owner.getByRole('dialog').waitFor({ state: 'detached' });

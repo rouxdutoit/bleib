@@ -22,11 +22,12 @@ export async function readSetupCheck() {
   return reply.state === 'ready' ? reply.value as SetupRow[] : undefined;
 }
 
-// The overview row's value: how many checks need something, as Passwords counts its recommendations.
+// The overview row's value: how many checks need something, as Passwords counts its recommendations. Suggestions
+// are never counted, and while any is open nothing claims All set (design loop 4 P2-9).
 export function setupCheckValue(language: 'en' | 'de', rows?: readonly SetupRow[]) {
   if (!rows) return undefined;
   const open = rows.filter(row => row.state === 'warn').length;
-  if (!open) return words(language, 'All set', 'Alles eingerichtet');
+  if (!open) return rows.some(row => row.state === 'suggest') ? undefined : words(language, 'All set', 'Alles eingerichtet');
   return words(language, `${open} to fix`, `${open} zu beheben`);
 }
 
@@ -68,7 +69,7 @@ function detail(row: SetupRow, view: OwnerView, vault: VaultStatus | undefined, 
 
 // Each warn row's button does the fix itself where it can, and otherwise opens the pane or sheet where it is done.
 function fixControl(row: SetupRow, view: OwnerView, vault: VaultStatus | undefined, open: Open, t: T) {
-  const fix = t('Fix…', 'Beheben …');
+  const fix = row.state === 'suggest' ? t('Set Up…', 'Einrichten …') : t('Fix…', 'Beheben …');
   const done = () => view.reload();
   switch (row.fix) {
     case 'allow-ai': {
@@ -112,7 +113,7 @@ export async function setupCheckPane(view: OwnerView, vault: VaultStatus | undef
     return [formGroup('', [[textPair(t('This setting didn’t load. Try again.', 'Diese Einstellung wurde nicht geladen. Versuch es noch einmal.')),
       button(t('Try Again', 'Erneut versuchen'), () => view.reload())]])];
   }
-  const states = { ok: t('Done', 'Erledigt'), warn: t('Needs attention', 'Braucht Aufmerksamkeit') };
+  const states = { ok: t('Done', 'Erledigt'), warn: t('Needs attention', 'Braucht Aufmerksamkeit'), suggest: t('Suggested', 'Empfohlen') };
   const groups = [
     { title: t('AIs', 'KIs'), ids: (row: SetupRow) => row.id.startsWith('ai') || row.id === 'page-recognised' },
     { title: t('Backup and recovery', 'Sicherung und Wiederherstellung'), ids: (row: SetupRow) => row.id === 'recovery-kit' || row.id === 'backup-recent' },
@@ -126,7 +127,7 @@ export async function setupCheckPane(view: OwnerView, vault: VaultStatus | undef
       const ok = row.state === 'ok';
       // The lock row names a setting, so even when it passes it opens Lock Automatically (rule 9).
       const change = row.id === 'lock-timer' ? button(t('Change…', 'Ändern …'), () => open('unlockMethods')) : undefined;
-      const item = checkRow(ok, ok ? states.ok : states.warn, title(row, t), detail(row, view, vault, t),
+      const item = checkRow(row.state === 'suggest' ? 'suggest' : ok, states[row.state], title(row, t), detail(row, view, vault, t),
         ok ? change : fixControl(row, view, vault, open, t));
       item.dataset.checkId = row.id;
       list.append(item);

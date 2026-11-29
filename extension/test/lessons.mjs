@@ -292,7 +292,7 @@ test('L7: the setup check gives one ok or warn row per item, each with the actio
   const now = Date.UTC(2026, 10, 27);
   const healthy = {
     access: { chatgpt: 'allowed', claude: 'allowed', gemini: 'consent_required' }, recognition: { chatgpt: { recognised: true } },
-    kitSaved: true, backupAt: now - 2 * 86_400_000, lock: { after: '10', withDevice: true }, deviceSignal: true, now,
+    kitSaved: true, protectionOffered: true, backupAt: now - 2 * 86_400_000, lock: { after: '10', withDevice: true }, deviceSignal: true, now,
   };
   const rows = setupRows(healthy);
   assert.deepEqual(rows.map(row => [row.id, row.state, row.fix]), [
@@ -318,6 +318,14 @@ test('L7: the setup check gives one ok or warn row per item, each with the actio
   assert.deepEqual(setupRows({ ...healthy, folder: { issue: 'permission' } }).find(row => row.id === 'backup-recent'),
     { id: 'backup-recent', state: 'warn', fix: 'fix-backup-folder' });
   for (const row of troubled) assert.ok(row.fix === 'report-page' || setupFixSection[row.fix], row.fix);
+  // Design loop 4 P2-9: a brand-new bleib has nothing to fix. Its kit and first backup are suggestions until Protect is
+  // offered; a backup that went stale, a paused folder or Never stay real warnings.
+  const dayOne = setupRows({ ...healthy, kitSaved: false, backupAt: undefined, protectionOffered: false });
+  assert.deepEqual(dayOne.filter(row => row.state !== 'ok').map(row => [row.id, row.state]),
+    [['recovery-kit', 'suggest'], ['backup-recent', 'suggest']]);
+  assert.equal(setupRows({ ...healthy, protectionOffered: false, backupAt: now - 8 * 86_400_000 }).find(row => row.id === 'backup-recent').state, 'warn');
+  assert.equal(setupRows({ ...healthy, protectionOffered: false, folder: { issue: 'permission' } }).find(row => row.id === 'backup-recent').state, 'warn');
+  assert.equal(setupRows({ ...healthy, kitSaved: false }).find(row => row.id === 'recovery-kit').state, 'warn', 'after Protect was offered');
   // Journey loop 4 P0-1: a disconnected AI is never "Allowed"; its row is the Reconnect.
   const away = setupRows({ ...healthy, disconnected: ['claude'] });
   assert.deepEqual(away.slice(0, 2).map(row => [row.id, row.state, row.fix]), [['ai:chatgpt', 'ok', 'allow-ai'], ['ai:claude', 'warn', 'reconnect-ai']]);

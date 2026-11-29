@@ -2479,6 +2479,8 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 /* Settings lists added with the competitor lessons (L4, L7): removable rows and checks. Kept as one block for merges. */
 .owner .check-state[data-state="ok"] { color: var(--check-ok); }
 .owner .check-state[data-state="warn"] { color: var(--caution); }
+/* A suggestion (a new bleib's kit and backup before Protect is offered) is calm secondary ink (design loop 4 P2-9). */
+.owner .check-state[data-state="suggest"] { color: var(--label-2); }
 .owner .owner-cell > .row-remove {
   display: grid; place-items: center; flex: none; inline-size: var(--control-height); min-block-size: var(--control-height); padding: 0;
   border-radius: var(--radius-round); background: var(--fill); backdrop-filter: none;
