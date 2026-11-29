@@ -175,7 +175,7 @@ function memorySearch(output: HTMLElement) {
     const card = notification(toldTitle(cardGroup(saved), language), cardPills(...saved.map(item => {
       const memory = toldGroup(item.told) === 'rule' ? symbolPill(item.note, 'checklist')
         : pill('', item.told.kind, shortLabel(item.note, item.told.kind, language));
-      pillRemove(memory, (de ? 'Widerrufen: ' : 'Undo: ') + item.note, async () => {
+      pillRemove(memory, (de ? deutsch : english).undo + ': ' + item.note, async () => {
         const result = await send({ action: 'popup-untell', id: item.told.id });
         if (result.state !== 'owner_ok' || (result.value as { state?: string }).state !== 'undone') {
           output.textContent = de ? 'Das hat sich seit dem Speichern geändert.' : 'That has changed since you saved it.';
