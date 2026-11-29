@@ -195,6 +195,13 @@ export function importPicker(view: OwnerView, mount?: HTMLElement, skip?: (opene
   }, view.copy.close);
 }
 
+// The AI's tab closed mid-import: the sheet shows where it stands, and Continue opens that AI again.
+export function importPaused(view: OwnerView) {
+  const checklist = readChecklist();
+  if (checklist?.active) storeChecklist({ ...checklist, active: undefined });
+  importPicker(view);
+}
+
 const signedInKey = 'aiSignedInV1';
 const mac = () => /Mac/u.test(navigator.platform);
 

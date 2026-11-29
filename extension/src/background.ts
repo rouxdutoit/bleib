@@ -23,7 +23,7 @@ import { withProofDerivation } from './vault-crypto';
 import { VaultOwner } from './vault-owner';
 import { deriveInWorker, proofChannel, type DeriveKey } from './vault-proof';
 import { serveProof } from './vault-proof-port';
-import { handleTour, watchExport } from './import-tour-state';
+import { handleTour, watchExport, tourTabClosed } from './import-tour-state';
 import { askExclusionFromChat, askPreferenceReply, askPreferencesKey, loadAskPreferences, quietOnSite, withCategories, withoutExcludedKinds } from './ask-preferences';
 import { forgetTab, pushStatuses, recordPage, statusFor } from './tab-status-service';
 import { setupCheck } from './setup-check-service';
@@ -1170,4 +1170,5 @@ chrome.tabs.onRemoved.addListener(tab => {
   void releaseClipboardWithoutWindow(tab).catch(() => {});
   void memoryStorage.remove(sites.map(site => tabAccountKey(tab, site))).catch(() => {});
   void forgetTab(tab).catch(() => {});
+  void tourTabClosed(tab).catch(() => {});
 });

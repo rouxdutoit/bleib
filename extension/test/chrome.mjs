@@ -16,7 +16,7 @@ import { checkRestoreRoundTrip } from './chrome-restore.mjs';
 import { checkLockSurfaces } from './chrome-lock.mjs';
 import { checkAutoLock } from './chrome-autolock.mjs';
 import { checkClickjacking } from './chrome-clickjack.mjs';
-import { checkApprovalQueue, checkDeclinePrivate, checkDualApproval, checkGermanTaskFacts, checkImportRead, checkPopupTell, checkUnlockFailStates, checkBringSheet, checkPageChange, checkPasskeyFailStates } from './chrome-loop5.mjs';
+import { checkApprovalQueue, checkDeclinePrivate, checkDualApproval, checkGermanTaskFacts, checkImportRead, checkPopupTell, checkUnlockFailStates, checkBringSheet, checkPageChange, checkPasskeyFailStates, checkImportTabClosed } from './chrome-loop5.mjs';
 import { checkWorkingRules } from './chrome-dev.mjs';
 import { skipFirstImport } from './first-import.mjs';
 
@@ -375,6 +375,7 @@ await checkBringSheet(resolve(dir, 'dist/chrome'));
 await checkBringSheet(resolve(dir, 'dist/chrome'), 'de-DE');
 await checkPageChange(resolve(dir, 'dist/chrome'));
 await checkPasskeyFailStates(resolve(dir, 'dist/chrome'));
+await checkImportTabClosed(resolve(dir, 'dist/chrome'));
 await checkAlwaysAddScope(resolve(dir, 'dist/chrome'), output, waitFor);
 for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['light', 'dark']) {
   const browser = await brandedChrome(locale, color, !permissionDriver);

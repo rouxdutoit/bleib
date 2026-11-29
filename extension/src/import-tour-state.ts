@@ -68,6 +68,17 @@ function updateWaiting(change: (waiting: Waiting) => void) {
   return run;
 }
 
+// The AI's tab was closed before its answer came: the bleib window opens Bring your memories on that AI, where
+// Continue opens it again; never a tour waiting on a tab that is gone (founder, loop 5 fail states).
+export async function tourTabClosed(tab: number) {
+  const tour = await getTour();
+  if (!tour || tour.tab !== tab || !['draft', 'sent'].includes(tour.stage)) return;
+  await session.remove(tourKey);
+  await chrome.tabs.update(tour.owner, { url: ownerUrl('import-paused'), active: true }).catch(() => {});
+  const { windowId } = await chrome.tabs.get(tour.owner).catch(() => ({ windowId: undefined }));
+  if (windowId !== undefined) await chrome.windows.update(windowId, { focused: true }).catch(() => {});
+}
+
 export function watchExport(delta: chrome.downloads.DownloadDelta) {
   if (delta.state?.current !== 'complete') return;
   return (async () => {

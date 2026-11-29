@@ -434,6 +434,29 @@ export async function checkPasskeyFailStates(build) {
   } finally { await s.close(); }
 }
 
+// Founder, loop 5 fail states: the AI's tab closed mid-import brings Bring your memories back, where Continue opens it again.
+export async function checkImportTabClosed(build) {
+  const s = await session(build, { clipboard: true });
+  try {
+    await giveChatAccess(s.owner);
+    await s.owner.goto(`${s.base}/owner.html#bring`);
+    const proceed = s.owner.getByRole('button', { name: 'Continue', exact: true });
+    await proceed.waitFor();
+    for (const name of ['Claude', 'Gemini']) await s.owner.getByRole('checkbox', { name, exact: true }).uncheck();
+    let opened = s.context.waitForEvent('page');
+    await proceed.click();
+    let ai = await opened;
+    await waitFor(async () => /bleib-import/u.test(await ai.getByRole('textbox', { name: 'Message' }).textContent()), 'the prompt was not written', 20_000);
+    await ai.close();
+    const sheet = s.owner.getByRole('dialog', { name: 'Bring your memories', exact: true });
+    await sheet.waitFor({ timeout: 10_000 });
+    opened = s.context.waitForEvent('page');
+    await sheet.getByRole('button', { name: 'Continue', exact: true }).click();
+    ai = await opened;
+    await waitFor(async () => /bleib-import/u.test(await ai.getByRole('textbox', { name: 'Message' }).textContent()), 'Continue did not open ChatGPT again', 20_000);
+  } finally { await s.close(); }
+}
+
 // A chat page whose bleib controls (in a closed shadow root) are found in the accessibility tree and clicked for real.
 async function chatPage(context, url = 'https://chatgpt.com/') {
   const page = await context.newPage();
@@ -532,5 +555,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'bring') { await checkBringSheet(build); await checkBringSheet(build, 'de-DE'); console.log('loop 5 founder: Bring your memories'); }
   if (!only || only === 'report') { await checkPageChange(build); console.log('loop 5 founder: challenge pages and the page report'); }
   if (!only || only === 'passkey') { await checkPasskeyFailStates(build); console.log('loop 5 founder: passkey fail states'); }
+  if (!only || only === 'closed') { await checkImportTabClosed(build); console.log('loop 5 founder: AI tab closed mid-import'); }
   if (!only || only === 'dual') { await checkDualApproval(build); console.log('loop 5 P1-3: a passkey-and-passphrase vault approves with either one'); }
 }

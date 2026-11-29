@@ -33,7 +33,7 @@ import { ownerSymbol } from './ui/owner-symbols';
 import { notification, ownerFrame, ownerToolbar, successTell } from './ui/layout';
 import { importDialog } from './owner-import';
 import { providers, sites, type Site } from './providers';
-import { importAnswer, importDone, importPicker } from './owner-import-tour';
+import { importAnswer, importDone, importPaused, importPicker } from './owner-import-tour';
 import { desktop, endSession, ownClient, ownerCall, ownerMessage } from './owner-transport';
 import { ruleUpdatesKey } from './working-rule-ask';
 import { chatTells } from './ui/chat-tells';
@@ -556,10 +556,11 @@ async function render() {
       history.replaceState(null, '', 'owner.html');
       void importDone(view);
     }
-    if (['import-reply', 'bring', 'next-ai'].includes(route)) {
+    if (['import-reply', 'bring', 'next-ai', 'import-paused'].includes(route)) {
       const leave = () => { history.replaceState(null, '', 'owner.html'); };
       leave();
       if (route === 'import-reply') void importAnswer(view, leave);
+      else if (route === 'import-paused') importPaused(view);
       else importPicker(view, undefined, undefined, route === 'next-ai');
     }
   }
