@@ -2355,9 +2355,12 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   backdrop-filter: none;
 }
 /* One secondary push button (loop 4 design P1-2): on a grouped row it is lifted off the grey group, the cell fill with a
-   hairline and a 1-step shadow, as System Settings draws its row commands and pop-ups; 12 px in at 32 px tall. */
+   hairline and a 1-step shadow, as System Settings draws its row commands and pop-ups; 12 px in at 32 px tall. Every
+   pop-up on a grouped row is drawn this way: the memory record, the Edit sheet and the reveal's choices too (loop 5
+   journey P2-12). */
 .settings-form .owner-cell > :is(button, .action, select):not(.done, .primary, .plain),
-.settings-form .owner-cell > .menu-anchor > .menu-trigger {
+.settings-form .owner-cell > .menu-anchor > .menu-trigger,
+.owner .group-rows :is(select, .menu-trigger.form-popup):not(.plain) {
   background-color: var(--cell); box-shadow: 0 0 0 var(--rule) var(--hairline), var(--control-shadow);
 }
 .settings-form .owner-cell > :is(button, .action):not(.done, .primary, .plain) { padding-inline: var(--control-inline-inset); }
