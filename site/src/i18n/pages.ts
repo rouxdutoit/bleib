@@ -134,6 +134,7 @@ const en: Docs = {
       {
         h: 'What bleib changes',
         blocks: [
+          { p: 'Your AI already remembers you. bleib makes that memory yours.' },
           { never: [
             'Your memory lives in your bleib, encrypted on your device. Only your key opens it.',
             'You see every detail, and you can change or delete any of it.',
@@ -748,6 +749,7 @@ const de: Docs = {
       {
         h: 'Was bleib ändert',
         blocks: [
+          { p: 'Deine KI merkt sich dich schon. bleib macht dieses Gedächtnis zu deinem.' },
           { never: [
             'Dein Gedächtnis liegt in deinem bleib, verschlüsselt auf deinem Gerät. Nur dein Schlüssel öffnet es.',
             'Du siehst jedes Detail und kannst alles ändern oder löschen.',
