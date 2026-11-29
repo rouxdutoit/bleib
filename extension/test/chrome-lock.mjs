@@ -277,8 +277,9 @@ async function run(path, output, locale, color) {
     await tip.waitFor();
     assert.deepEqual(await rows(), day1, `${prefix}: popup rows on day 2 keep day 1's order`);
     await shot('popup-day2');
-    // The tip's Choose AIs opens the site-access subview.
-    await tip.locator('.tip-action').click();
+    // Loop 3 P2-4: the tip points at the row and has no button of its own; the row opens the site-access subview.
+    assert.equal(await tip.locator('.tip-action').count(), 0, `${prefix}: the popup offers Use bleib with an AI twice`);
+    await page.getByRole('button', { name: lang === 'de' ? 'bleib mit einer KI nutzen' : 'Use bleib with an AI' }).click();
     await page.getByRole('button', { name: 'ChatGPT', exact: true }).waitFor();
 
     // The real toolbar popup, locked: the same card.

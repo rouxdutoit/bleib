@@ -256,14 +256,13 @@ async function popup(initialized: boolean, unlocked: boolean) {
     main.append(notice);
   }
   const protection = site ? undefined : await send({ action: 'needs-protection' });
-  // Until an AI is allowed bleib does nothing in chats; a tip says so, while Use bleib with an AI keeps its place.
+  // Until an AI is allowed bleib does nothing in chats; a tip says so and points at Use bleib with an AI, which keeps its place.
   const noAI = access ? !(await Promise.all(sites.map(site => providerTextAccess(site)))).includes('allowed') : false;
   // One tip at a time: Protect your bleib when it is due, else choosing the AIs, else Connect an app for someone who
   // codes with AIs.
   if (!site && module.isConnected) {
     const shown = await showTip(tipRules, 'popup', tipContents(language, {
       protect: async () => { await send({ action: 'owner-backup' }); },
-      'popup-chat-access': () => access?.open(),
       'connect-app': async () => { await send({ action: 'access' }); },
     }, { passphrase: protection?.value === 'passphrase' }), { mount: node => main.append(node) },
     { protect: protection?.state === 'tip', 'popup-chat-access': noAI });

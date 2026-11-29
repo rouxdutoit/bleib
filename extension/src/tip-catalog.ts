@@ -70,9 +70,11 @@ export function tipContents(language: Language, actions: Actions = {}, options: 
     'chat-access': { title: t('Use bleib in your AIs', 'Nutze bleib in deinen KIs'),
       message: t('Choose the AIs where bleib can check your drafts.', 'Wähl die KIs, in denen bleib deine Entwürfe prüfen darf.'),
       action: action('chat-access', t('Choose AIs', 'KIs auswählen')) },
+    // The popup's row Use bleib with an AI is the way in, so this tip points at it and carries no button of its own: one
+    // action is never offered twice (loop 3 P2-4).
     'popup-chat-access': { title: t('Use bleib in your AIs', 'Nutze bleib in deinen KIs'),
-      message: t('Choose the AIs where bleib can check your drafts.', 'Wähl die KIs, in denen bleib deine Entwürfe prüfen darf.'),
-      action: action('popup-chat-access', t('Choose AIs', 'KIs auswählen')) },
+      message: t('Choose Use bleib with an AI to pick the AIs where bleib can check your drafts.',
+        'Wähl „bleib mit einer KI nutzen“, um die KIs festzulegen, in denen bleib deine Entwürfe prüfen darf.') },
     'passkey-domain': { title: t('Move your passkey to bleib.dev', 'Passkey zu bleib.dev verschieben'),
       message: t('So your password manager can offer it on every device.', 'Damit dein Passwortmanager ihn auf jedem Gerät anbietet.'),
       action: action('passkey-domain', t('Move Passkey', 'Passkey verschieben')) },
