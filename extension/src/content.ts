@@ -521,6 +521,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         autoOffAsked = true;
         void autoSwitchOff(route.site);
       }
+      // During an import the tour paints its own card here and carries on once Memory is off; the plain guide would
+      // cover that card and stop the tour (seen with the AI tab in view).
+      if (tour.blocking()) return;
       controls.replaceChildren(memoryGuide(route.site, observedMemory));
       // The import checklist stops offering "Switch Off Memory" once the person has switched it off here.
       if (observedMemory === 'off') void send({ action: 'tour-memory-off' });
@@ -587,7 +590,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       observedMemory = undefined;
       resting();
       if (saveOffer) { controls.replaceChildren(saveOffer); awaitingDraft = true; }
-    } else if (route && isMemorySettings(route) && !document.hidden && memoryState(route.site) !== observedMemory) resting();
+    } else if (route && isMemorySettings(route) && !document.hidden && !tour.blocking() && memoryState(route.site) !== observedMemory) resting();
     // A chat route without its composer means the page changed, unless a dialog or settings simply cover it.
     if (route && providers[route.site].route.test(route.path) && !document.hidden) {
       if (next.state === 'chat') tabState.observe(true);

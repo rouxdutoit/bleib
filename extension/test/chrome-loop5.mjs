@@ -568,6 +568,38 @@ export async function checkSwitchOffFails(build) {
   } finally { await s.close(); }
 }
 
+// Founder law, loop 5: after the reveal's Switch Off, bleib switches the memory off itself with the AI tab in view. The
+// tour's own card says so and carries on; the plain memory guide never covers it (it did when the tab was visible).
+export async function checkTourSwitchOff(build) {
+  const s = await session(build, { clipboard: true, memory: 'on' });
+  try {
+    await giveChatAccess(s.owner);
+    await s.owner.goto(`${s.base}/owner.html#bring`);
+    const start = s.owner.getByRole('button', { name: 'Continue', exact: true });
+    await start.waitFor({ timeout: 15_000 });
+    for (const name of ['Claude', 'Gemini']) await s.owner.getByRole('checkbox', { name, exact: true }).uncheck();
+    const opened = s.context.waitForEvent('page');
+    await start.click();
+    const ai = await opened;
+    const composer = ai.getByRole('textbox', { name: 'Message' });
+    await waitFor(async () => /bleib-import/u.test(await composer.textContent()), 'the prompt was not written', 20_000);
+    await ai.bringToFront();
+    await ai.locator('#provider-send').click();
+    await ai.evaluate(text => window.fixtureReply(text), JSON.stringify({ format: 'bleib-import', version: 1, source: 'chatgpt', language: 'en',
+      about: [], preferences: ['I prefer short answers.'], memories: ['I am vegetarian.'] }));
+    const reveal = s.owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
+    await reveal.waitFor({ timeout: 15_000 });
+    await reveal.getByRole('button', { name: 'Switch Off ChatGPT’s Memory', exact: true }).click();
+    await ai.bringToFront();
+    await ai.waitForURL(/settings\/personalization/u, { timeout: 15_000 });
+    await waitFor(async () => (await chatCardText(ai)).includes('ChatGPT won’t keep new memories.'), 'the tour card did not say the memory is off', 15_000);
+    assert.equal(await ai.getByRole('switch').getAttribute('aria-checked'), 'false', 'bleib did not switch the memory off');
+    assert.doesNotMatch(await chatCardText(ai), /Switch off Memory in ChatGPT\?/u, 'the plain memory guide covered the tour');
+    // The tour carries on by itself: the try-it example in a chat.
+    await ai.waitForURL(url => !/settings/u.test(url.pathname), { timeout: 15_000 });
+  } finally { await s.close(); }
+}
+
 // Spike, 29 Nov 2026: a signed-out ChatGPT still shows a composer. bleib types nothing there and offers Log In; and a
 // reply that finishes while the tab is hidden is read there.
 export async function checkSignedOutAndHidden(build) {
@@ -710,6 +742,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'closed') { await checkImportTabClosed(build); console.log('loop 5 founder: AI tab closed mid-import'); }
   if (!only || only === 'volume') console.log('loop 5 spike: 400 items', await checkImportVolume(build));
   if (!only || only === 'empty') { for (const memory of ['off', 'on', 'none']) { await checkEmptyAnswer(build, memory); console.log('loop 5: empty answer, memory', memory); } }
+  if (!only || only === 'tourswitch') { await checkTourSwitchOff(build); console.log('loop 5: the tour switches memory off with the tab in view'); }
   if (!only || only === 'switchfail') { await checkSwitchOffFails(build); console.log('loop 5: Switch It Off falls back honestly'); }
   if (!only || only === 'signedout') { await checkSignedOutAndHidden(build); console.log('loop 5 spike: signed out with a composer, hidden tab'); }
   if (!only || only === 'dual') { await checkDualApproval(build); console.log('loop 5 P1-3: a passkey-and-passphrase vault approves with either one'); }
