@@ -303,8 +303,8 @@ async function c1({ owner }) {
   await rows(owner).first().waitFor();
   await rows(owner).filter({ hasText: 'I am vegetarian.' }).click();
   await owner.locator('.memory-detail-toolbar').getByRole('button', { name: 'Edit', exact: true }).click();
+  // Delete deletes at once and the tell carries Undo; no alert asks first (journey loop 4 P2-12).
   await owner.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
-  await owner.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
   const tell = owner.locator('.status-banner .bleib-card');
   await tell.getByText('Gone from your bleib.', { exact: true }).waitFor();
   const covered = await tell.evaluate(card => [card.querySelector('h2'), ...card.querySelectorAll('button')].filter(node => {
