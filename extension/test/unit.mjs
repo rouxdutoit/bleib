@@ -1359,7 +1359,9 @@ test('owner UI and background bundles stay within their byte budgets', async () 
     // The lock card's mark and recovery view, Activity's receipt rows and the switches add about 3 KB (loop 2 P1-3, P1-6, P2-8).
     // The reveal's already-in-your-bleib and unread rows, everyday devices and routines, and the parser's prose and dated
     // lines add about 7 KB (loop 3 P1-2, P2-1, P2-3, promise audit 3 N21).
-    for (const [file, maximum] of [['owner.js', 512 * 1024], ['background.js', 900 * 1024]]) {
+    // The secret check's BIP-39 word table and the added key formats, which the import review shares, add about 10 KB
+    // (loop 4 security P1-2, P2-3).
+    for (const [file, maximum] of [['owner.js', 544 * 1024], ['background.js', 900 * 1024]]) {
       const script = await readFile(new URL(`../dist/${browser}/${file}`, import.meta.url));
       assert.ok(script.byteLength < maximum, `${browser}/${file} was ${script.byteLength} bytes`);
     }
