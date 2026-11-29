@@ -1869,6 +1869,7 @@ test('the MCP bridge forwards the shared skill only to a host that announced ski
   const area = values => ({
     get: async keys => Object.fromEntries([keys].flat().map(key => [key, values[key]])),
     set: async more => Object.assign(values, more),
+    remove: async keys => { for (const key of [keys].flat()) delete values[key]; },
   });
   let host;
   globalThis.chrome = {

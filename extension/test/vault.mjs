@@ -708,7 +708,7 @@ async function passkeyOwnerActions(flow) {
   await page.keyboard.press('Escape');
   // The one export route: Backup and Recovery → Export Readable Copy…, the Passwords-style alert.
   await page.getByRole('button', { name: 'Export Readable Copy…', exact: true }).click();
-  const readable = page.getByRole('alertdialog', { name: 'Export a readable copy?', exact: true });
+  const readable = page.getByRole('dialog', { name: 'Export a readable copy', exact: true });
   assert.equal(await readable.getByLabel('Passphrase', { exact: true }).count(), 0);
   await readable.getByLabel('Format', { exact: true }).selectOption('markdown');
   const markdown = await download(page, 'Export…', join(root, 'passkey-export.md'), readable);
@@ -1089,7 +1089,7 @@ async function browserArchive(page, identity, receipt, run) {
   await page.keyboard.press('Escape');
   await settingsRecoveryKit(page, identity);
   await page.getByRole('button', { name: 'Export Readable Copy…', exact: true }).click();
-  const readable = page.getByRole('alertdialog', { name: 'Export a readable copy?', exact: true });
+  const readable = page.getByRole('dialog', { name: 'Export a readable copy', exact: true });
   await readable.getByLabel('Passphrase', { exact: true }).fill(phrase);
   await readable.getByLabel('Format', { exact: true }).selectOption('markdown');
   const plaintext = await download(page, 'Export…', join(root, 'export.md'), readable);

@@ -1,21 +1,21 @@
 import { words } from './memory-library-copy';
-import type { OwnerView } from './owner-controls';
 import { dialogSignal, ownerVerification } from './owner-proof-view';
 import { readableExportNote, requestReadableExport, type ReadableFormat } from './readable-export';
-import { requestDialogClose, showAlert } from './ui/dialog';
-import { button } from './ui/elements';
+import { button, element } from './ui/elements';
+import { dialog, type OwnerView } from './owner-controls';
 import { alert, field, select } from './ui/forms';
 import { successTell, textPair } from './ui/layout';
 import { saveFile } from './vault-files';
 import type { VaultStatus } from './vault-onboarding';
 
-// L1, as Passwords' File → Export All Passwords…: a warning alert that says the file is readable by anyone, the
-// format, fresh proof, then one Save panel per file (Markdown first).
+// L1, as Passwords' File → Export All Passwords…: the format and fresh proof, then one Save panel per file (Markdown
+// first). A task with fields is a sheet, as Back Up Automatically and Save Recovery Kit are; the warning that the file
+// is readable by anyone is its caution line (loop 4 design P2-4).
 const formats: Record<string, ReadableFormat[]> = { both: ['markdown', 'json'], markdown: ['markdown'], json: ['json'] };
 
-function exportAlert(view: OwnerView, vault?: VaultStatus) {
+function exportSheet(view: OwnerView, vault?: VaultStatus) {
   const t = (en: string, de: string) => words(view.language, en, de);
-  showAlert(view.stage, t('Export a readable copy?', 'Lesbare Kopie exportieren?'), shell => {
+  dialog(view, t('Export a readable copy', 'Lesbare Kopie exportieren'), shell => {
     const format = select([['both', t('Markdown and JSON', 'Markdown und JSON')], ['markdown', 'Markdown (.md)'],
       ['json', 'JSON (.json)']], 'both');
     const proof = ownerVerification(view, vault, undefined, dialogSignal(shell));
@@ -32,16 +32,15 @@ function exportAlert(view: OwnerView, vault?: VaultStatus) {
       view.banner(...successTell(t('Exported. It’s readable, so keep it somewhere safe.',
         'Exportiert. Die Kopie ist lesbar, bewahre sie sicher auf.')));
     }, true);
-    const cancel = button(view.copy.cancel, () => requestDialogClose(shell));
-    return { message: readableExportNote[view.language], body: [field(t('Format', 'Format'), format), ...proof.controls, output],
-      cancel, actions: [save], wide: true };
+    const caution = element('p', readableExportNote[view.language], 'secondary');
+    return { body: [caution, field(t('Format', 'Format'), format), ...proof.controls, output], primary: save };
   });
 }
 
 // The row under the encrypted backup in Backup and Recovery.
 export function readableExportRow(view: OwnerView, vault?: VaultStatus) {
   const t = (en: string, de: string) => words(view.language, en, de);
-  const open = button(t('Export Readable Copy…', 'Lesbare Kopie exportieren …'), () => exportAlert(view, vault));
+  const open = button(t('Export Readable Copy…', 'Lesbare Kopie exportieren …'), () => exportSheet(view, vault));
   open.setAttribute('aria-haspopup', 'dialog');
   return [textPair(t('Readable copy', 'Lesbare Kopie'), t('Markdown and JSON you can open anywhere. Not encrypted.',
     'Markdown und JSON, die du überall öffnen kannst. Nicht verschlüsselt.')), open] as const;

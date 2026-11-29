@@ -275,10 +275,8 @@ async function hideMemories(reply?: Reply) {
   categoryCache = undefined;
   unlocked = false;
   await render();
-  if (reply) {
-    const copy = language() === 'de' ? deutsch : english;
-    info.textContent = desktopBuild && reply.state === 'offline' ? copy.offline : copy.owner_locked;
-  }
+  // The lock card says what to do; a second "Unlock your bleib to continue." above it only repeats it (loop 4 journey P2-13).
+  if (reply && desktopBuild && reply.state === 'offline') info.textContent = (language() === 'de' ? deutsch : english).offline;
 }
 
 async function render() {

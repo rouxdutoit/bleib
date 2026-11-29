@@ -148,6 +148,18 @@ async function run(path, output, locale, color) {
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
 
+    // Loop 4 journey P2-11: with a passkey and a passphrase, a fresh proof (here the readable export) asks for the
+    // passkey first and keeps the passphrase one click away.
+    await page.goto(base + '/owner.html#settings/backup');
+    await button(lang === 'de' ? 'Lesbare Kopie exportieren …' : 'Export Readable Copy…').click();
+    const proofDialog = page.locator('dialog[open]');
+    await proofDialog.getByText(lang === 'de' ? 'Bestätige mit deinem Passkey.' : 'Confirm with your passkey.', { exact: true }).waitFor();
+    assert.equal(await proofDialog.getByLabel(t.passphrase, { exact: true }).count(), 0, `${prefix}: the export asks for the passphrase although a passkey exists`);
+    await proofDialog.getByRole('button', { name: lang === 'de' ? 'Passphrase verwenden' : 'Use a Passphrase Instead', exact: true }).click();
+    await proofDialog.getByLabel(t.passphrase, { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await proofDialog.waitFor({ state: 'detached' });
+
     // The window's lock screen, resting.
     await page.locator('.toolbar-lock').click();
     const unlock = button(t.passkey);
@@ -195,7 +207,14 @@ async function run(path, output, locale, color) {
     checkRow(failed, [t.other, t.retry], `${prefix} try again`);
     assert.equal(failed.line, t.failed);
     await shot('lock-passkey-try-again');
-    await button(t.retry).click();
+    // Loop 4 journey P2-14: switching to the passphrase leaves the passkey's error behind.
+    await button(t.other).click();
+    await page.getByRole('menuitem', { name: t.passphrase, exact: true }).click();
+    await page.getByLabel(t.passphrase, { exact: true }).waitFor();
+    assert.equal((await metrics()).line, t.resting, `${prefix}: the passkey's error stayed above the passphrase`);
+    await button(t.other).click();
+    await page.getByRole('menuitem', { name: t.passkey, exact: true }).click();
+    await button(t.passkey).click();
     await page.locator('.owner-nav').waitFor();
 
     // The passphrase: the field, then the same row.

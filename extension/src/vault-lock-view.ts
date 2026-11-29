@@ -124,6 +124,8 @@ export function vaultUnlockControls(surface: LockSurface, panel: HTMLElement, he
 
   function render(focus = false) {
     cancel();
+    // Another way to unlock starts clean: a failed passkey's sentence never sits above the passphrase (loop 4 journey P2-14).
+    rest();
     const owner = surface.language === 'de' ? deutsch : english;
     const alternatives = [
       ...(method === 'key' && vault?.passphrase ? [{ label: owner.passphrase, run: () => { method = 'phrase' as const; render(true); } }] : []),
