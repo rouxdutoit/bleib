@@ -13,7 +13,7 @@ const temp = await mkdtemp(join(tmpdir(), 'bleib-firefox-passkey-'));
 const hash = text => createHash('sha256').update(text).digest('hex');
 const elements = {
   create: ['css selector', '.setup-actions .primary'],
-  skip: ['xpath', '//button[normalize-space()="Skip"]'],
+  skip: ['xpath', '//button[normalize-space()="Not Now"]'],
   lock: ['css selector', '.toolbar-lock'],
   unlock: ['css selector', '.lock-card button.primary'],
 };

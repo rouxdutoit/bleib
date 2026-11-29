@@ -65,8 +65,8 @@
   try {
     await waitFor(() => document.querySelector('.setup-actions .primary'));
     await report('create');
-    // A created bleib ends on Bring Your Memories. Its Skip needs a trusted click, so the runner presses it.
-    const skip = () => [...document.querySelectorAll('button')].find(button => button.textContent === 'Skip');
+    // A created bleib ends on Bring Your Memories. Its Not Now needs a trusted click, so the runner presses it.
+    const skip = () => [...document.querySelectorAll('button')].find(button => button.textContent === 'Not Now');
     const result = await waitFor(() => document.querySelector('.setup-form input[type="password"]') ?? skip());
     if (result instanceof HTMLInputElement) {
       await report('fallback');

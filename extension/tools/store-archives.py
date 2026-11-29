@@ -17,7 +17,7 @@ FILES = {
     'picker/save-static.bin', 'picker/request-static.bin',
     'fonts/OFL.txt', 'fonts/inter-latin-variable.woff2',
     'owner-icons/LICENSE.txt', 'owner-icons/claude-color.svg',
-    'owner-icons/gemini.svg', 'owner-icons/openai.svg',
+    'owner-icons/gemini-color.svg', 'owner-icons/openai.svg',
 } | {
     f'icons/{size}.png'
     for size in (16, 19, 32, 38, 48, 96, 128)
