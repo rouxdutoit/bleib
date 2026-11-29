@@ -21,7 +21,7 @@ import { actions, button, buttonLabel, element, iconButton } from './ui/elements
 import { materialSymbol } from './ui/icons';
 import { commandKey, lockTooltip } from './lock-keys';
 import { send } from './messages';
-import { copyPageReport, reportCopy } from './page-report';
+import { reportCopy } from './page-report';
 import { announcer } from './ui/announcer';
 import { memoryGuide } from './memory-guide';
 import { providers, sites, type Site } from './providers';
@@ -402,9 +402,11 @@ async function tabStatusRow(main: HTMLElement, output: HTMLElement) {
     if (result.state === 'updated') void tabStatusRow(main, output).then(() => row.remove());
     else report(output, result.state);
   });
-  // Journey loop 4 P2-17: copies a report anyone can email, instead of a GitHub page most people can't use.
-  const reportLink = button(reportCopy(language).copy, async () => {
-    output.textContent = await copyPageReport([site], language);
+  // Report a Page Change opens bleib's own small window with the report to copy (founder, loop 5).
+  const reportLink = button(reportCopy(language).open, async () => {
+    const opened = await send({ action: 'open-report', sites: [site] });
+    if (opened.state === 'opened') window.close();
+    else report(output, opened.state);
   });
   const states: Record<string, [string, HTMLElement?]> = {
     active: [de ? `Aktiv in ${name}` : `Active on ${name}`],

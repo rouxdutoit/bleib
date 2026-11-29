@@ -1,7 +1,8 @@
+import { ownerMessage } from './owner-transport';
 import type { SettingsPane } from './bleib-places';
 import { formatDate, words } from './memory-library-copy';
 import { send } from './messages';
-import { copyPageReport, reportCopy } from './page-report';
+import { reportCopy } from './page-report';
 import type { OwnerView } from './owner-controls';
 import { protectWallet } from './owner-protection';
 import { requestSite } from './provider-consent';
@@ -94,8 +95,9 @@ function fixControl(row: SetupRow, view: OwnerView, vault: VaultStatus | undefin
       else view.report(result);
     });
     // Journey loop 4 P2-17: a report anyone can email, copied on the device, never a GitHub page.
-    case 'report-page': return button(reportCopy(view.language).copy, async () => {
-      view.banner(await copyPageReport(row.sites ?? [], view.language));
+    case 'report-page': return button(reportCopy(view.language).open, async () => {
+      const opened = await ownerMessage({ action: 'open-report', sites: row.sites ?? [] });
+      if (opened.state !== 'opened') view.report(opened);
     });
     case 'save-recovery-kit': return vault ? button(fix, () => protectWallet(view, vault)) : undefined;
     case 'back-up-now': return vault && (!vault.backupAt || !vault.kitSaved)

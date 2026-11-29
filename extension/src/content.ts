@@ -27,7 +27,7 @@ import { candidateFact, looksLikeCode, taskFacts } from './detect';
 import { actions, button, element } from './ui/elements';
 import { draft, emptyDraft, prependDraft, replaceDraftRange, undoPrefix } from './insert';
 import { fromExtension, reply, send, type Reply } from './messages';
-import { copyPageReport, reportCopy } from './page-report';
+import { challengePage } from './page-challenge';
 import { isMemorySettings, memoryGuide, memoryState } from './memory-guide';
 import { onConsentWithdrawn } from './provider-consent';
 import { importTourContent, insertTourDraft } from './import-tour-content';
@@ -523,10 +523,13 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     } else if (page.state === 'chat') {
       controls.replaceChildren();
       syncUse();
+    } else if (challengePage()) {
+      // A "Verify you are human" or consent step: bleib waits quietly and carries on once the chat box appears.
+      controls.replaceChildren();
     } else {
-      // Journey loop 4 P2-17: a report anyone can send, copied on the device, never a GitHub page.
+      // Report a Page Change opens bleib's own small window, which can't fail: what happened, the details, Copy.
       const site = destination(href)?.site ?? initialRoute.site;
-      show(copy.paused, button(reportCopy(language).copy, async () => { show(await copyPageReport([site], language)); }));
+      show(copy.paused, button(copy.reportChange, async () => { await request('page-report', { site, step: tour.blocking() ? 'import' : 'chat' }); }));
     }
   }
 
@@ -571,7 +574,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     // A chat route without its composer means the page changed, unless a dialog or settings simply cover it.
     if (route && providers[route.site].route.test(route.path) && !document.hidden) {
       if (next.state === 'chat') tabState.observe(true);
-      else if (!/^#settings/iu.test(route.hash) && !document.querySelector('[role="dialog"], dialog[open]')) tabState.observe(false);
+      else if (!/^#settings/iu.test(route.hash) && !document.querySelector('[role="dialog"], dialog[open]') && !challengePage()) tabState.observe(false);
     }
     if (changed || placement() !== placedFor) positionControls();
     void tour.paint().then(() => { if (touring()) positionControls(); });

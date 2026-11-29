@@ -20,7 +20,7 @@ const en = {
 
   review: 'Review in Your bleib', use: 'Use from bleib', fromBleib: 'From Your bleib', searchBleib: 'Search Your bleib…',
   privatePick: (category: string) => `${category} · Private`,
-  paused: 'bleib paused here: the page changed.',
+  paused: 'bleib paused here: the page changed.', reportChange: 'Report…',
   setup: 'Settings', wallet: 'Open bleib', ready: 'Your bleib is ready.',
   storage_lost: 'Open your bleib to restore your memories from a backup.',
   storage_full: 'Your bleib is out of space.',
@@ -84,7 +84,7 @@ const de: typeof en = {
 
   review: 'In deinem bleib prüfen', use: 'Aus bleib einfügen', fromBleib: 'Aus deinem bleib', searchBleib: 'In deinem bleib suchen …',
   privatePick: (category: string) => `${category} · Privat`,
-  paused: 'bleib pausiert hier, weil sich die Seite geändert hat.',
+  paused: 'bleib pausiert hier, weil sich die Seite geändert hat.', reportChange: 'Melden …',
   setup: 'Einstellungen', wallet: 'Dein bleib öffnen', ready: 'Dein bleib ist bereit.',
   storage_lost: 'Öffne dein bleib, um deine Erinnerungen aus einer Sicherung wiederherzustellen.',
   storage_full: 'Dein bleib hat keinen freien Speicher mehr.',

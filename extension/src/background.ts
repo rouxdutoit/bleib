@@ -18,7 +18,7 @@ import { fromExtension, reply, type Binding, type Reply } from './messages';
 import { grantSite, injectAfterUpdate, providerPermissionsChanged, providerTextAccess, sitePattern, syncProviderScripts } from './provider-consent';
 import { passkeyOriginPermission } from './passkey-rp';
 import { syncSiteMarker } from './site-marker-registration';
-import { destination, providers, sites, type Site } from './providers';
+import { destination, providers, sites, sites as sitesList, type Site } from './providers';
 import { withProofDerivation } from './vault-crypto';
 import { VaultOwner } from './vault-owner';
 import { deriveInWorker, proofChannel, type DeriveKey } from './vault-proof';
@@ -201,6 +201,17 @@ async function nextApproval(queue: Waiting[]) {
   const pending = wallet ? new Set((await wallet.approvals()).map(item => item.id)) : new Set<string>();
   const [next, ...rest] = queue.filter(item => pending.has(item.id));
   if (next) await openApproval(next, rest, true);
+}
+
+// Report a Page Change opens bleib's own small window (founder, loop 5): what happened, the details, Copy. It never
+// fails and sends nothing anywhere.
+const reportWindow = { width: 460, height: 560 };
+async function openReport(sites: unknown, step: unknown, tab?: number) {
+  const chosen = Array.isArray(sites) ? sites.filter((site): site is Site => (sitesList as readonly string[]).includes(site)) : [];
+  if (!chosen.length) return reply('invalid');
+  const route = `owner.html#report/${chosen.join(',')}/${step === 'import' ? 'import' : 'chat'}`;
+  await chrome.windows.create({ url: chrome.runtime.getURL(route), type: 'popup', ...(tab !== undefined ? await centredOnChat(tab, reportWindow) : reportWindow) });
+  return reply('opened');
 }
 
 async function returnAfterApproval(id: unknown, choice: unknown) {
@@ -506,6 +517,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       const status = (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status;
       return status === 'disconnected' ? reconnectFromChat(target) : { state: 'ready', value: status };
     }
+    case 'page-report': return openReport([site], message.step, target.tab);
     case 'share-hint': {
       const shortcut = (await chrome.commands.getAll()).find(command => command.name === 'add-details')?.shortcut;
       return { state: 'ready', value: { shortcut, privacy: await privacyHint() } };
@@ -763,6 +775,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   }
   if (ownerTab && message.action === 'provider-settings') return openWallet('settings/chatAccess');
   if (ownerTab && message.action === 'reconnect-confirm') return confirmReconnect(message.site);
+  if ((ownerTab || panel && !options) && message.action === 'open-report') return openReport(message.sites, 'chat');
   if ((panel || ownerTab) && message.action === 'consent-accept') {
     const site = message.site as Site;
     // Switching an AI's chat access on also reconnects it where the person had disconnected it (journey loop 4 P0-1).

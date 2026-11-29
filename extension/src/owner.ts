@@ -11,14 +11,15 @@ import { showRecovery } from './vault-recovery-view';
 import { firstImportKey, setupActions, setupPanel, welcome, type VaultStatus } from './vault-onboarding';
 import { protectWallet } from './owner-protection';
 import { vaultCopy, vaultError } from './vault-copy';
-import { button, element, iconButton } from './ui/elements';
+import { actions, button, element, iconButton } from './ui/elements';
 import { announcer, cardSentence } from './ui/announcer';
 import { materialSymbol } from './ui/icons';
 import type { Reply } from './messages';
 import { deutsch, english } from './owner-copy';
 import { type Language, type OwnerView } from './owner-controls';
-import { alert, progress } from './ui/forms';
+import { alert, field, progress } from './ui/forms';
 import { showAlert } from './ui/dialog';
+import { pageReport, reportCopy } from './page-report';
 import { review } from './owner-memories';
 import { memories, type LibraryOptions } from './owner-library';
 import { approvalWindow, approvals, reconnectWindow } from './owner-sharing';
@@ -188,6 +189,53 @@ function reconnectFor() {
   return !desktop && page === 'reconnect' && sites.includes(target as Site) ? target as Site : undefined;
 }
 
+// Opened from Report a Page Change (a chat, the popup or Setup Check), the window is only the report.
+function reportFor() {
+  const [page, list, step] = location.hash.slice(1).split('/');
+  const chosen = (list ?? '').split(',').filter((site): site is Site => sites.includes(site as Site));
+  return !desktop && page === 'report' && chosen.length ? { sites: chosen, step: step === 'import' ? 'import' : 'chat' } : undefined;
+}
+
+// The report to send, built on the device: what happened in the person's words, then the technical details, both
+// editable, and Copy. When the clipboard refuses, the whole report stays selected with how to copy it; never a dead end.
+function reportWindow(view: OwnerView, root: HTMLElement, chosen: Site[], step: string) {
+  const words = reportCopy(view.language);
+  const panel = element('section', '', 'card lock-card approve-card report-card');
+  root.replaceChildren(panel);
+  const heading = element('h1', words.title);
+  heading.id = 'report-title';
+  panel.setAttribute('aria-labelledby', heading.id);
+  const what = element('textarea', '', 'report-what');
+  what.rows = 3;
+  const details = element('textarea', pageReport(chosen, view.language, chrome.runtime.getManifest().version, navigator.userAgent, new Date(), step), 'report-details');
+  details.rows = 8;
+  details.spellcheck = false;
+  const output = element('p', '', 'secondary report-status');
+  output.setAttribute('role', 'status');
+  const text = () => [what.value.trim(), details.value.trim()].filter(Boolean).join('\n\n');
+  const copy = button(words.copy, async () => {
+    const report = text();
+    try {
+      await navigator.clipboard.writeText(report);
+      output.textContent = words.copied;
+    } catch {
+      // The report is all in one field, selected, ready for the keyboard's copy.
+      details.value = report;
+      what.value = '';
+      details.focus();
+      details.select();
+      output.textContent = words.select;
+    }
+  }, true);
+  const done = button(view.language === 'de' ? 'Fertig' : 'Done', () => window.close());
+  done.classList.add('plain');
+  const footer = actions(done, copy);
+  footer.classList.add('setup-actions');
+  panel.append(heading, field(words.what, what), field(words.details, details), output, footer);
+  document.title = words.title;
+  what.focus();
+}
+
 // Opened from a chat's Unlock, the window is only the lock panel, named for what unlocking does there (loop-1 P1-6).
 function unlockFor() {
   const [page, target] = location.hash.slice(1).split('/');
@@ -355,9 +403,19 @@ async function render() {
     : lockedTitle(view.language, unlocked || vault?.phase === 'new' || vault?.phase === 'storage_lost');
   app.classList.toggle('owner-unlocked', unlocked);
   app.classList.remove('owner-window', 'lock-screen');
-  app.classList.toggle('unlock-window', Boolean(unlockFor() || approveFor() || reconnectFor()));
+  app.classList.toggle('unlock-window', Boolean(unlockFor() || approveFor() || reconnectFor() || reportFor()));
   flash = element('div', '', 'status-banner');
   info = alert();
+  // Report a Page Change works locked or not: it holds nothing from the vault (founder, loop 5).
+  const reporting = reportFor();
+  if (reporting) {
+    app.classList.add('lock-screen');
+    const panel = element('div', '', 'stack');
+    app.replaceChildren(info, flash, panel);
+    reportWindow(view, panel, reporting.sites, reporting.step);
+    panel.replaceWith(...panel.childNodes);
+    return;
+  }
   if (!unlocked) {
     const settingUp = vault?.phase === 'new' || vault?.phase === 'storage_lost';
     const passkeyOffered = vault?.phase === 'new' && await offerPasskey();

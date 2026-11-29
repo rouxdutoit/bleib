@@ -408,22 +408,33 @@ test('L7: a fix from the popup opens its place in the owner window and refuses u
   assert.deepEqual(opened, ['protect', 'settings/chatAccess', 'settings/ais', 'settings/setupCheck']);
 });
 
-test('P2-17: a page report names the AI, the part, bleib and the browser, and nothing from the page or the person', async () => {
-  const { pageReport, browserName, reportCopy } = await bundle('page-report');
+test('P2-17, loop 5: a page report names the AI host, the step, the check, bleib, the browser and the system, and nothing from the page or the person', async () => {
+  const { pageReport, browserName, systemName, reportCopy } = await bundle('page-report');
   const chrome = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
   assert.equal(browserName(chrome), 'Chrome 158');
   assert.equal(browserName(chrome + ' Edg/158.0.1.2'), 'Edge 158');
   assert.equal(browserName(chrome.replace('Chrome/', 'HeadlessChrome/')), 'Chrome 158');
   assert.equal(browserName('Mozilla/5.0 (X11; Linux x86_64; rv:153.0) Gecko/20100101 Firefox/153.0'), 'Firefox 153');
+  assert.equal(systemName('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), 'macOS');
   const date = new Date('2026-11-29T10:00:00Z');
-  assert.equal(pageReport(['chatgpt'], 'en', '0.9.9', chrome, date), ['bleib: page change', 'AI: ChatGPT (chatgpt.com)',
-    'What changed: bleib can’t find the message box.', 'bleib version: 0.9.9', 'Browser: Chrome 158', 'Date: 2026-11-29'].join('\n'));
-  const german = pageReport(['claude', 'gemini'], 'de', '0.9.9', chrome, date);
+  assert.equal(pageReport(['chatgpt'], 'en', '0.9.10', chrome, date, 'import'), ['bleib: page change', 'AI: ChatGPT (chatgpt.com)', 'Step: import',
+    'Page check: a chat page has no message box.', 'bleib version: 0.9.10', 'Browser: Chrome 158', 'System: Linux', 'Date: 2026-11-29'].join('\n'));
+  const german = pageReport(['claude', 'gemini'], 'de', '0.9.10', chrome, date);
   assert.match(german, /^KI: Claude \(claude\.ai\), Gemini \(gemini\.google\.com\)$/mu);
-  assert.match(german, /bleib findet das Eingabefeld nicht\./u);
-  assert.doesNotMatch(german + pageReport(['chatgpt'], 'en', '0.9.9', chrome, date), /github|https?:|X11|Linux/iu);
+  assert.match(german, /fehlt das Eingabefeld\./u);
+  assert.doesNotMatch(german + pageReport(['chatgpt'], 'en', '0.9.10', chrome, date), /github|https?:|X11|\/c\//iu);
   assert.equal(reportCopy('en').copy, 'Copy Report');
-  assert.match(reportCopy('de').copied, /^Bericht kopiert\. Füg ihn in eine E-Mail an hello@bleib\.dev ein\.$/u);
+  assert.match(reportCopy('de').copied, /^Kopiert\. Füg den Bericht in eine E-Mail an hello@bleib\.dev ein\.$/u);
+  assert.doesNotMatch(JSON.stringify([reportCopy('en'), reportCopy('de')]), /couldn’t copy|konnte .* nicht kopieren/u, 'a dead end');
+});
+
+test('loop 5: a Cloudflare, Turnstile or Google check page is a challenge, never a page change', async () => {
+  const { challengePage } = await bundle('page-challenge');
+  const page = (title, body = '') => ({ title, querySelector: selector => body && selector.split(', ').some(part => body.includes(part.replace(/[#.]/u, ''))) ? {} : null });
+  assert.equal(challengePage(page('Just a moment...')), true);
+  assert.equal(challengePage(page('ChatGPT', 'challenge-form')), true);
+  assert.equal(challengePage(page('ChatGPT', 'cf-turnstile')), true);
+  assert.equal(challengePage(page('ChatGPT')), false);
 });
 
 test('L10: an update queues each new default once, a fresh install queues nothing, and dismissing retires it', async () => {

@@ -63,6 +63,9 @@ export async function session(build, { clipboard = false, passkey = false, local
     const url = new URL(route.request().url());
     if (url.host !== 'chatgpt.com') return route.abort();
     // The sign-in page, and a signed-out chat (no account mark), as bleib's Log In and Sign In… meet them.
+    // Cloudflare's check before the chat, as chatgpt.com shows it.
+    if (url.searchParams.has('challenge')) return route.fulfill({ contentType: 'text/html',
+      body: '<!doctype html><html lang="en"><head><title>Just a moment...</title></head><body><div id="challenge-stage"><h1>Verify you are human</h1></div></body></html>' });
     const path = /^\/auth\/login/u.test(url.pathname) ? '/chatgpt/auth/login' : fixturePaths.chatgpt.chat;
     const page = fixture(new URL(path + url.search, url.origin));
     return route.fulfill({ contentType: 'text/html', body: url.searchParams.has('signedOut') || path !== fixturePaths.chatgpt.chat ? page : page.replace('</main>', `${marker}</main>`) });
@@ -352,6 +355,43 @@ export async function checkBringSheet(build, locale = 'en-US') {
   } finally { await s.close(); }
 }
 
+// Founder, loop 5: a "Verify you are human" page is never "the page changed"; Report a Page Change opens bleib's own
+// window with the report (what happened, editable details with no page path), and Copy never ends in a dead end.
+export async function checkPageChange(build) {
+  const s = await session(build);
+  try {
+    await giveChatAccess(s.owner);
+    const challenge = await s.context.newPage();
+    await challenge.goto('https://chatgpt.com/?challenge');
+    await delay(5000);
+    assert.doesNotMatch(await chatCardText(challenge), /paused here|page changed/u, 'a Cloudflare check page reads as a page change');
+    await challenge.close();
+    const changed = await s.context.newPage();
+    await changed.setViewportSize({ width: 1280, height: 800 });
+    await changed.goto('https://chatgpt.com/?unknown');
+    await changed.locator('html > div[popover]').waitFor({ state: 'attached', timeout: 20_000 });
+    await waitFor(async () => (await chatCardText(changed)).includes('bleib paused here: the page changed.'), 'no page-changed card', 15_000);
+    const opened = s.context.waitForEvent('page');
+    const cdp = await s.context.newCDPSession(changed);
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+    const report = nodes.find(node => node.role?.value === 'button' && node.name?.value === 'Report…');
+    const { model: { border } } = await cdp.send('DOM.getBoxModel', { backendNodeId: report.backendDOMNodeId });
+    await changed.mouse.click((border[0] + border[4]) / 2, (border[1] + border[5]) / 2);
+    const window = await opened;
+    await window.waitForURL(/#report\/chatgpt\/chat$/u);
+    const card = window.locator('.report-card');
+    await card.getByRole('heading', { name: 'Report a page change', exact: true }).waitFor();
+    const details = await card.getByLabel('Technical details', { exact: true }).inputValue();
+    assert.match(details, /ChatGPT \(chatgpt\.com\)/u);
+    assert.match(details, /System: /u);
+    assert.doesNotMatch(details, /unknown|https?:|\/c\//u, 'the report carries the page address');
+    await card.getByLabel('What happened?', { exact: true }).fill('The chat box disappeared.');
+    await card.getByRole('button', { name: 'Copy Report', exact: true }).click();
+    const status = await waitFor(async () => (await card.locator('.report-status').textContent()) || undefined, 'Copy said nothing');
+    assert.match(status, /^(?:Copied\.|The report is selected\.)/u, `Copy ended in: ${status}`);
+  } finally { await s.close(); }
+}
+
 // A chat page whose bleib controls (in a closed shadow root) are found in the accessibility tree and clicked for real.
 async function chatPage(context, url = 'https://chatgpt.com/') {
   const page = await context.newPage();
@@ -448,5 +488,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!only || only === 'german') { await checkGermanTaskFacts(build); console.log('loop 5 journey P2-7: German task facts ask and update'); }
   if (!only || only === 'unlock') { await checkUnlockFailStates(build); await checkUnlockFailStates(build, 'de-DE'); console.log('loop 5 founder: lock screen fail states'); }
   if (!only || only === 'bring') { await checkBringSheet(build); await checkBringSheet(build, 'de-DE'); console.log('loop 5 founder: Bring your memories'); }
+  if (!only || only === 'report') { await checkPageChange(build); console.log('loop 5 founder: challenge pages and the page report'); }
   if (!only || only === 'dual') { await checkDualApproval(build); console.log('loop 5 P1-3: a passkey-and-passphrase vault approves with either one'); }
 }
