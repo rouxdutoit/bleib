@@ -1,5 +1,6 @@
 import { day, tipActionPerformed, type TipContent, type TipRule } from './ui/tips';
 import { providers, sites, type Site } from './providers';
+import { addKeyLabel } from './lock-keys';
 
 // Every tip bleib shows, in priority order per surface. Events are counted locally.
 export const tipRules: TipRule[] = [
@@ -121,8 +122,8 @@ export function tipContents(language: Language, actions: Actions = {}, options: 
         'Eine Regel bekommt jede KI, die du nutzt, wenn sie passt. Du kannst sie jederzeit ändern.'),
       action: action('working-rules', t('Working Rules', 'Arbeitsregeln')) },
     'use-from-bleib': { title: addFromBleib(language),
-      message: t(`Choose what this AI should know. Or press ${options.fillShortcut ?? 'Alt+Shift+U'}.`,
-        `Wähl, was diese KI wissen soll. Oder drück ${options.fillShortcut ?? 'Alt+Shift+U'}.`) },
+      message: t(`Choose what this AI should know. Or press ${options.fillShortcut ?? addKeyLabel(language)}.`,
+        `Wähl, was diese KI wissen soll. Oder drück ${options.fillShortcut ?? addKeyLabel(language)}.`) },
     'connect-app': { title: t('Use bleib in your coding tools', 'Nutze bleib in deinen Coding-Tools'),
       message: t('Connect Claude Code, Cursor or Codex, and they follow your rules too.',
         'Verbinde Claude Code, Cursor oder Codex, dann halten auch sie sich an deine Regeln.'),

@@ -54,7 +54,7 @@ function popupLock(output: HTMLElement) {
   });
   lock.classList.add('plain', 'toolbar-lock');
   lock.title = lockTooltip(language);
-  void commandKey('lock').then(key => {
+  void commandKey('lock', language).then(key => {
     lock.title = lockTooltip(language, key);
     if (key) lock.setAttribute('aria-keyshortcuts', key.keys);
   });

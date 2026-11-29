@@ -1940,3 +1940,14 @@ test('the import reveal counts what came in and names the AI in English and Germ
   for (const language of ['en', 'de']) assert.doesNotMatch(revealLine(language, 'Gemini', false), /\ball\b|alles/u);
 });
 
+// Loop 3 P2-6: one spelling for a key everywhere: menu symbols on a Mac, Apple's German modifier names elsewhere.
+test('shortcut keys have one spelling in English and German', async () => {
+  const { keyLabel, keyEquivalent } = await ts('lock-keys');
+  assert.equal(keyLabel('Alt+Shift+U', 'de'), 'Alt+Umschalttaste+U');
+  assert.equal(keyLabel('Alt+Umschalttaste+U', 'de'), 'Alt+Umschalttaste+U');
+  assert.equal(keyLabel('Alt+Umschalt+U', 'en'), 'Alt+Shift+U');
+  assert.equal(keyLabel('Ctrl+Shift+L', 'de'), 'Strg+Umschalttaste+L');
+  assert.equal(keyLabel('⌥⇧U', 'de'), '⌥⇧U');
+  assert.deepEqual(keyEquivalent('Alt+Umschalttaste+U', 'de'), { label: 'Alt+Umschalttaste+U', keys: 'Alt+Shift+U' });
+  assert.deepEqual(keyEquivalent('Strg+Umschalttaste+L', 'en'), { label: 'Ctrl+Shift+L', keys: 'Control+Shift+L' });
+});

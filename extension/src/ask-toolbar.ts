@@ -44,7 +44,7 @@ export function moveInToolbar(event: KeyboardEvent, root: HTMLElement) {
 // The key path as the platform names it, for the composer's description and the spoken ask.
 export function focusKeysLabel(language: 'en' | 'de', mac = /Mac/u.test(navigator.platform)) {
   if (mac) return language === 'de' ? 'Wahl-Umschalt-Abwärtspfeil' : 'Option-Shift-Down Arrow';
-  return language === 'de' ? 'Alt+Umschalt+Abwärtspfeil' : 'Alt+Shift+Down Arrow';
+  return language === 'de' ? 'Alt+Umschalttaste+Abwärtspfeil' : 'Alt+Shift+Down Arrow';
 }
 
 // A hidden node outside the shadow root that the provider's editor points at with aria-describedby while something

@@ -41,7 +41,7 @@ function changeShortcuts(view: OwnerView) {
 // Keyboard → Keyboard Shortcuts lists them, and the browser's page where they change.
 export async function keyboardShortcuts(view: OwnerView): Promise<HTMLElement[]> {
   const t = (en: string, de: string) => words(view.language, en, de);
-  const [lock, add] = await Promise.all([commandKey('lock'), commandKey('add-details')]);
+  const [lock, add] = await Promise.all([commandKey('lock', view.language), commandKey('add-details', view.language)]);
   const key = (equivalent?: KeyEquivalent) => element('span', equivalent?.label ?? t('None', 'Keiner'), 'secondary');
   const change = changeShortcuts(view);
   const group = formGroup('', [[textPair(t('Lock bleib', 'bleib sperren')), key(lock)],

@@ -68,7 +68,7 @@ let lockShortcut: (() => Promise<void>) | undefined;
 // chrome://extensions/shortcuts shows at once. The desktop owner has no browser commands and handles the same key itself.
 let lockKey: KeyEquivalent | undefined = desktop ? pageLockKey : undefined;
 async function readLockKey() {
-  if (!desktop) lockKey = await commandKey('lock');
+  if (!desktop) lockKey = await commandKey('lock', language() === 'de' ? 'de' : 'en');
 }
 function showLockKey(lock: HTMLElement) {
   lock.title = lockTooltip(language(), lockKey);

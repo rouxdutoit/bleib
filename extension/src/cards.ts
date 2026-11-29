@@ -9,6 +9,7 @@ import type { SuggestedPill } from './messages';
 import { shortLabel, type ShortLabel } from './short-label';
 import { kindLabels, kindSymbol } from './owner-copy';
 import { menuButton } from './ui/menu';
+import { keyLabel } from './lock-keys';
 
 export function pill(fact: string, kind?: string, explicit?: ShortLabel) {
   const detail = explicit ?? shortLabel(fact, kind, language);
@@ -155,7 +156,8 @@ export function shareCard(suggestions: SuggestedPill[], first: boolean, provider
       if (privacy && !completion) { privacyNote = copy.privateInBleib; describe(); }
       const keys = [...(tab ? ['Tab'] : []), ...(shortcut ? [shortcutKeys(shortcut)] : [])];
       if (!keys.length) return;
-      addOnce.title = copy.shortcut(tab && shortcut ? copy.tabOr(shortcut) : shortcut ?? 'Tab');
+      const named = shortcut && keyLabel(shortcut, language === 'de' ? 'de' : 'en');
+      addOnce.title = copy.shortcut(tab && named ? copy.tabOr(named) : named || 'Tab');
       addOnce.setAttribute('aria-keyshortcuts', keys.join(' '));
     },
   };
