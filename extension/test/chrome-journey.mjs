@@ -265,9 +265,13 @@ async function b3({ context }) {
   assert.equal(await focusedDraft(ai), true, 'B P0-3: a click on a pill’s × moved the keyboard out of the composer');
   await ai.keyboard.type(' soon', { delay: 15 });
   assert.match(await draftText(ai), /Lisbon soon/u, 'B P0-3: typing after a click on × reaches the draft');
+  // Add opens the small approval window (journey loop 4 P1-4); the chat keeps its caret in the draft behind it.
+  const approval = context.waitForEvent('page');
   await byName(ai, 'Add').click();
-  await ai.locator('aside .chat-ask').filter({ hasText: /review|check/iu }).first().waitFor();
+  await ai.locator('aside .chat-ask').filter({ hasText: /confirm in the bleib window/iu }).first().waitFor();
+  const window = await approval;
   assert.equal(await focusedDraft(ai), true, 'B P0-3: Add moved the keyboard out of the composer');
+  await window.close();
   await ai.keyboard.type(' with friends', { delay: 15 });
   assert.match(await draftText(ai), /with friends/u, 'B P0-3: typing after Add reaches the draft');
   await ai.close();
@@ -508,30 +512,42 @@ async function p19({ owner, context, base }) {
   results.push('P2-19 Activity hides its filters until the first receipt, then shows them on one line');
 }
 
-// C P1-14: approving a private share is one step. Allow (with the passphrase) closes the alert, brings the chat back and
-// adds the detail there by itself: no disabled "✓ Allowed", no Close, no Check Again.
+// C P1-14 and journey loop 4 P1-4: a Private detail is approved in place. Add opens a small window over the chat with the
+// exact text and the verification (here the passphrase; with a passkey it starts at once), Allow Once closes it, and the
+// chat adds the detail by itself: no card to press first, no owner tab, no Check Again.
 async function c14({ owner, context }) {
   const ai = await chat(context, 'chatgpt');
   const editor = ai.getByRole('textbox', { name: 'Message' });
   await editor.click();
   await ai.keyboard.type('What should I cook tonight?', { delay: 15 });
+  const ownerUrl = owner.url();
+  const opened = context.waitForEvent('page');
   await byName(ai, 'Add').click();
-  const review = byName(ai, 'Review in Your bleib');
-  await review.waitFor();
+  const window = await opened;
+  await window.waitForURL(/owner\.html#approve\//u);
+  const frame = await context.serviceWorkers()[0].evaluate(async () => (await chrome.windows.getAll({ populate: true }))
+    .filter(item => item.tabs?.some(tab => tab.url?.includes('#approve/'))).map(({ type, width, height }) => ({ type, width, height })));
+  // Headless Chrome draws popup windows at its default size, so the 440 × 460 window (60 px of it title bar) is set here.
+  assert.ok(frame.length === 1 && frame[0].type === 'popup', 'P1-4: the approval is its own small window: ' + JSON.stringify(frame));
+  await window.setViewportSize({ width: 440, height: 400 });
+  await ai.getByText('Confirm in the bleib window.', { exact: true }).waitFor();
   assert.equal(await byName(ai, 'Check Again').count(), 0, 'C P1-14: the chat still asks the person to Check Again');
-  await review.click();
-  const alert = owner.getByRole('alertdialog');
-  await alert.waitFor();
-  assert.equal(await alert.locator('blockquote').innerText(), 'About me: I am vegetarian.', 'C P1-14: the shared text is not quoted read-only text');
-  assert.equal(await alert.locator('pre, textarea, input[type=text]').count(), 0, 'C P1-14: the shared text is drawn like a field');
-  await alert.getByLabel('Passphrase', { exact: true }).fill(phrase);
-  await alert.getByRole('button', { name: 'Allow Once', exact: true }).click();
-  await alert.waitFor({ state: 'detached' }).catch(() => { throw new Error('C P1-14: the alert stays open after Allow'); });
+  assert.equal(owner.url(), ownerUrl, 'P1-4: the bleib tab is not brought forward for the approval');
+  const panel = window.locator('.approve-card');
+  await panel.waitFor();
+  assert.equal(await panel.locator('blockquote').innerText(), 'About me: I am vegetarian.', 'C P1-14: the shared text is not quoted read-only text');
+  assert.equal(await panel.locator('pre, textarea, input[type=text]').count(), 0, 'C P1-14: the shared text is drawn like a field');
+  await shot(window, 'p1-4-approve-window');
+  assert.equal(await window.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth), true,
+    'P1-4: the approval fits its small window');
+  await panel.getByLabel('Passphrase', { exact: true }).fill(phrase);
+  await panel.getByRole('button', { name: 'Allow Once', exact: true }).click();
+  await window.waitForEvent('close', { timeout: 10_000 }).catch(() => { throw new Error('P1-4: the approval window stays open after Allow'); });
   await waitFor(async () => /About me: I am vegetarian/u.test(await editor.innerText()), 'C P1-14: back in the chat, the detail was not added');
   await ai.getByRole('heading', { name: 'Added', exact: true }).waitFor();
   assert.equal(await ai.evaluate(() => document.visibilityState), 'visible', 'C P1-14: the chat tab did not come back');
   await ai.close();
-  results.push('C P1-14 Allow closes the alert, returns to the chat and adds the private detail there, with no Check Again');
+  results.push('P1-4 Add on a Private detail opens the small approval window; Allow Once closes it and the chat adds the detail');
 }
 
 // C P1-16: a rule pack names who made it and says plainly when nobody signed it, in the one sheet that lists its rules

@@ -20,7 +20,7 @@ import { type Language, type OwnerView } from './owner-controls';
 import { alert, progress } from './ui/forms';
 import { review } from './owner-memories';
 import { memories, type LibraryOptions } from './owner-library';
-import { approvals } from './owner-sharing';
+import { approvalWindow, approvals } from './owner-sharing';
 import { receipts } from './owner-files-view';
 import { settings, settingsPane, settingsTitle, type SettingsPane } from './owner-settings';
 import { menuButton } from './ui/menu';
@@ -175,6 +175,12 @@ function focusSettingsRow(pane: SettingsPane) {
   app.querySelector<HTMLElement>(`[data-settings-link="${pane}"]`)?.focus();
 }
 
+// Opened from a chat's Add on a Private detail, the window is only that approval (journey loop 4 P1-4).
+function approveFor() {
+  const [page, target] = location.hash.slice(1).split('/');
+  return !desktop && page === 'approve' && /^[a-f0-9-]{36}$/u.test(target ?? '') ? target : undefined;
+}
+
 // Opened from a chat's Unlock, the window is only the lock panel, named for what unlocking does there (loop-1 P1-6).
 function unlockFor() {
   const [page, target] = location.hash.slice(1).split('/');
@@ -310,7 +316,7 @@ async function render() {
     : lockedTitle(view.language, unlocked || vault?.phase === 'new' || vault?.phase === 'storage_lost');
   app.classList.toggle('owner-unlocked', unlocked);
   app.classList.remove('owner-window', 'lock-screen');
-  app.classList.toggle('unlock-window', Boolean(unlockFor()));
+  app.classList.toggle('unlock-window', Boolean(unlockFor() || approveFor()));
   flash = element('div', '', 'status-banner');
   info = alert();
   if (!unlocked) {
@@ -326,14 +332,25 @@ async function render() {
     if (result && result.state !== 'owner_ok') view.report(result);
     return;
   }
+  const approving = approveFor();
+  if (approving) {
+    const panel = element('div', '', 'stack');
+    app.classList.add('lock-screen');
+    app.replaceChildren(info, flash, panel);
+    await approvalWindow(view, panel, approving, vault);
+    panel.replaceWith(...panel.childNodes);
+    return;
+  }
   // Right after creation, Setup Assistant's last page brings memories in before the wallet opens (founder decision 10).
   if (!desktop && vault && sessionStorage.getItem(firstImportKey)) {
     const panel = setupPanel();
     app.classList.remove('owner-unlocked');
     app.replaceChildren(info, flash, panel);
-    importPicker({ ...view, stage: panel }, panel, async () => {
+    importPicker({ ...view, stage: panel }, panel, async opened => {
       sessionStorage.removeItem(firstImportKey);
-      sessionStorage.setItem(welcomeKey, '1');
+      // When Start has opened an AI, the moment waits for the import's own closing line, where it is seen (journey loop 4
+      // P2-3); only a skipped import gets the welcome now.
+      if (!opened) sessionStorage.setItem(welcomeKey, '1');
       await view.reload();
     });
     return;

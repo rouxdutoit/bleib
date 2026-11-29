@@ -8,6 +8,7 @@ import type { Wallet } from '../../wallet/src/wallet';
 import { bleibCard, cardPills, pillRemove } from './ui/bleib-card';
 import { actions, button, element, quietButton } from './ui/elements';
 import { kindLabels } from './owner-copy';
+import { complete } from './ui/button-state';
 import { dialog, doneAction, kindLabel, kindPill, kindSymbol, paginate,
   type OwnerView, type Page } from './owner-controls';
 import { alert, description, field, input, password, section, select, switchField, symbolPill } from './ui/forms';
@@ -172,6 +173,51 @@ function disconnectedTell(view: OwnerView, ai: Agent, paused: boolean, row: HTML
   const pill = symbolPill(ai.name);
   pillRemove(pill, `${copy.undo}: ${ai.name}`, () => reconnectRow(view, ai, paused, row));
   view.banner(copy.offFor(ai.name), cardPills(pill));
+}
+
+// Add on a Private detail in a chat opens this small window and nothing else (journey loop 4 P1-4): what goes out, quoted
+// exactly, the chat it is for, and the device's own verification. With a passkey it starts at once, as AutoFill asks for
+// Touch ID, and verifying is the Allow; the passphrase is the fallback. Deciding closes the window back to the chat.
+export async function approvalWindow(view: OwnerView, root: HTMLElement, id: string, vault?: VaultStatus) {
+  const { copy } = view;
+  const result = await ownerCall({ action: 'approvals', id });
+  const item = result.state === 'owner_ok' ? (result.value as Page<Approval>).items[0] : undefined;
+  const panel = element('section', '', 'card lock-card approve-card');
+  root.replaceChildren(panel);
+  if (!item || item.mcp) {
+    panel.append(element('p', copy.approvalEmpty));
+    return;
+  }
+  const controller = new AbortController();
+  addEventListener('pagehide', () => controller.abort(), { once: true });
+  const passkey = Boolean(vault?.passkey && item.sensitiveKinds.length);
+  const proof = item.sensitiveKinds.length ? ownerVerification(view, vault, passkey ? 'passkey' : undefined, controller.signal) : undefined;
+  const output = alert();
+  const heading = element('h1', approvalTitle(view, item));
+  heading.id = `approve-${item.id}`;
+  panel.setAttribute('aria-labelledby', heading.id);
+  const task = element('p', item.ownerTask ? copy.sharingTask(item.ownerTask) : item.ask.purpose, 'secondary');
+  task.dir = 'auto';
+  const quote = element('blockquote', item.content || copy.nothingShared, 'shared-quote');
+  quote.dir = 'auto';
+  const run = (choice: 'once' | 'no') => {
+    const command = { action: 'approve', id: item.id, choice } as const;
+    return choice !== 'no' && proof ? proof.run({ action: 'owner', command }) : ownerCall(command);
+  };
+  // The worker closes this window once the decision is in and brings the chat forward, where the detail goes in by itself.
+  const allow = doneAction(view, copy.allow, copy.allowed, () => run('once'), output);
+  const deny = doneAction(view, copy.notNow, copy.reviewed, () => run('no'), output);
+  deny.classList.remove('primary');
+  deny.classList.add('plain');
+  const head = approvalTile(item);
+  head.classList.add('approve-glyph');
+  const footer = actions(deny, allow);
+  footer.classList.add('setup-actions');
+  panel.append(head, heading, task, quote, ...(proof?.controls ?? []), output, footer);
+  document.title = approvalTitle(view, item);
+  // The passkey starts with the window; cancelling it leaves Allow Once to try again.
+  if (passkey) void run('once').then(reply => { if (reply.state !== 'cancelled' && view.report(reply, output)) complete(allow); });
+  else panel.querySelector<HTMLInputElement>('input[type="password"]')?.focus();
 }
 
 function AI(view: OwnerView, ai: Agent, paused: boolean): HTMLElement {

@@ -939,9 +939,12 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         insert(result);
       } finally { running = false; }
     };
-    const ask = chatAsk(copy.reviewNeeded, copy.notNow, dismiss, true);
-    const review = askButton(copy.request, async () => { await request('approval', { id }); }, true);
+    // Add already said yes: the small approval window opens at once with the device's own verification, and this row
+    // only waits for it, with the window one click away if it went behind (journey loop 4 P1-4).
+    const ask = chatAsk(copy.approveWaiting, copy.notNow, dismiss, true);
+    const review = askButton(copy.showWindow, async () => { await request('approval', { id }); }, true);
     ask.addAction(review);
+    void request('approval', { id });
     approvalWait = { id, run, dismiss: async () => {
       if (approvalWait?.id === id) approvalWait = undefined;
       if (ask.row.isConnected) await dismiss();

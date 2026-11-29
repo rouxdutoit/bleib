@@ -160,13 +160,30 @@ async function returnAfterUnlock() {
 
 // Review in Your bleib from a chat: once the person decides, bleib returns to that chat, which adds the detail by itself.
 const approvalReturnKey = 'approvalReturn';
-type ApprovalReturn = { tab: number; id: string };
+type ApprovalReturn = { tab: number; id: string; window?: number };
+// A Private detail is approved in place (journey loop 4 P1-4): Add opens a small window, centred on the chat, with the
+// exact text and the device's own verification (the passkey starts at once), and it closes back to the chat.
+const approveWindow = { width: 440, height: 460 };
+async function approveFromChat(target: Target, id: string) {
+  const saved = (await memoryStorage.get(approvalReturnKey))[approvalReturnKey] as ApprovalReturn | undefined;
+  const open = saved?.window !== undefined && await chrome.windows.get(saved.window).catch(() => undefined);
+  if (open && open.id !== undefined && saved?.id === id) {
+    await chrome.windows.update(open.id, { focused: true });
+    return reply('opened');
+  }
+  if (open && open.id !== undefined) await chrome.windows.remove(open.id).catch(() => {});
+  const created = await chrome.windows.create({ url: chrome.runtime.getURL(`owner.html#approve/${id}`), type: 'popup',
+    ...await centredOnChat(target.tab, approveWindow) });
+  await memoryStorage.set({ [approvalReturnKey]: { tab: target.tab, id, window: created?.id } satisfies ApprovalReturn });
+  return reply('opened');
+}
 
 async function returnAfterApproval(id: unknown, choice: unknown) {
   if (typeof id !== 'string') return;
   const saved = (await memoryStorage.get(approvalReturnKey))[approvalReturnKey] as ApprovalReturn | undefined;
   const returning = saved?.id === id ? saved.tab : undefined;
   if (returning !== undefined) await memoryStorage.remove(approvalReturnKey);
+  if (returning !== undefined && saved?.window !== undefined) await chrome.windows.remove(saved.window).catch(() => {});
   // Every chat waiting on this request hears the decision, wherever it was made (the chat it came from, Review, the popup).
   const waiting = new Set([...tickets.values()].filter(item => item.approval === id).map(item => JSON.parse(item.key)[0] as number));
   if (returning !== undefined) waiting.add(returning);
@@ -455,8 +472,7 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       if (typeof message.id !== 'string' || ![...tickets.values()].some(item => item.approval === message.id && item.key === targetKey(target))) {
         return reply('invalid');
       }
-      await memoryStorage.set({ [approvalReturnKey]: { tab: target.tab, id: message.id } satisfies ApprovalReturn });
-      return openWallet('approvals', message.id);
+      return approveFromChat(target, message.id);
     }
     case 'wallet': return openWallet();
     case 'open-place': return openPlace(message.place);

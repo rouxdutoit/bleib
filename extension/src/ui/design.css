@@ -1667,11 +1667,16 @@ dialog > .card > .sheet-actions { flex: none; }
 
 .owner dialog.alert-panel.sharing-proof { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--proof-width)); }
 .owner .sharing-dialog .sheet-header > .owner-icon { inline-size: var(--space-8); block-size: var(--space-8); }
-.owner .sharing-dialog .shared-quote {
+.owner :is(.sharing-dialog, .approve-card) .shared-quote {
   margin: 0; padding-inline-start: var(--space-3); border-inline-start: calc(var(--rule) * 3) solid var(--line);
   color: var(--label); font: var(--type-callout); letter-spacing: var(--track-callout); white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .owner .sharing-dialog .sheet-actions > button.done { background: var(--bleib); color: var(--brand-ink); }
+/* A Private detail's approval from a chat is this window alone, as the unlock window is (journey loop 4 P1-4). */
+.owner .unlock-window > .approve-card { justify-items: center; text-align: center; }
+.owner .unlock-window > .approve-card > .approve-glyph { inline-size: var(--space-8); block-size: var(--space-8); }
+.owner .unlock-window > .approve-card > :is(.shared-quote, label, .setup-actions) { justify-self: stretch; text-align: start; }
+.owner .unlock-window > .approve-card .setup-actions > button.done { background: var(--bleib); color: var(--brand-ink); }
 .owner .alert-actions { justify-content: end; }
 .owner .alert-actions > button.done { background: var(--bleib); color: var(--brand-ink); }
 .owner .setting-choice { flex-wrap: wrap; }
