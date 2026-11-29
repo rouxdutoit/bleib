@@ -89,3 +89,18 @@ it('keeps the approval window for a Private detail every time, on known and unkn
     await expect(add(credential, site, 'Plan a run for my asthma')).resolves.toMatchObject({ picked: { state: 'approval_required' } });
   }
 });
+
+it('lists each AI once under Sharing, however many accounts reached it, and Suggest applies to all of them', async () => {
+  await unknownAccount('chatgpt');
+  await knownAccount('gemini');
+  await unknownAccount('gemini');
+  const entry = (await wallet.entries())[0]!;
+  const detail = await wallet.memoryDetail(entry.id, () => true);
+  expect(detail.choices.map(row => row.name).sort()).toEqual(['ChatGPT', 'Claude', 'Gemini']);
+  const gemini = detail.choices.find(row => row.name === 'Gemini')!;
+  await wallet.memorySharing(entry.id, entry.version, gemini.id, 'ask', () => true);
+  const agents = (await wallet.grants()).agents.filter(agent => agent.browserSite === 'gemini');
+  const after = (await wallet.entries()).find(item => item.id === entry.id)!;
+  expect(agents).toHaveLength(3);
+  expect(agents.map(agent => after.sharing?.[agent.id])).toEqual(['ask', 'ask', 'ask']);
+});
