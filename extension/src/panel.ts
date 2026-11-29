@@ -66,7 +66,7 @@ function popupLock(output: HTMLElement) {
   });
   return lock;
 }
-const setupTitle = language === 'de' ? 'bleib einrichten' : 'Set up bleib';
+const setupTitle = language === 'de' ? 'bleib einrichten' : 'Set Up bleib';
 
 // Search text that reads as a sentence, or that nothing matches, is something to tell bleib.
 function tellable(query: string, matched: number) {
@@ -275,7 +275,9 @@ async function popup(initialized: boolean, unlocked: boolean) {
     return;
   }
   if (!unlocked) {
-    module.append(element('p', de ? 'Richte dein bleib fertig ein.' : 'Finish setting up your bleib.'),
+    // Before setup there is nothing to allow yet: one line and one primary (journey loop 4 P2-1).
+    module.append(element('p', de ? 'Richte bleib ein, damit dein KI-Gedächtnis auf diesem Gerät bleibt.'
+      : 'Set up bleib to keep your AI memory on this device.'),
       actions(action('wallet', setupTitle, output, undefined, true)), output);
     performance.mark('bleib-popup-interactive');
     return;
@@ -621,9 +623,9 @@ async function openPanel() {
   const initialized = state?.state === 'ready';
   const unlocked = initialized && (state.value as { unlocked?: boolean })?.unlocked === true;
   const showPanel = () => popupPage ? popup(initialized, unlocked) : options();
-  if (!FIXTURE_ORIGIN || current.state === 'consent_granted') return showPanel();
+  // Before a vault exists, reading drafts means nothing, so the popup asks for setup alone (journey loop 4 P2-1).
+  if (!FIXTURE_ORIGIN || current.state === 'consent_granted' || popupPage && !initialized) return showPanel();
   const output = status();
-  const needsSetup = popupPage && !initialized;
   if (current.state !== 'consent_required') output.textContent = copy.unavailable;
   const allow = button(copy.consentAllow, async () => {
     const result = await send({ action: 'consent-accept' });
@@ -638,7 +640,7 @@ async function openPanel() {
     app.querySelector('h1')?.focus();
   }, true);
   app.append(card(element('h1', copy.consentTitle), element('p', copy.consentRead), element('p', copy.consentLocal), element('p', copy.consentFill),
-    actions(allow, action('wallet', needsSetup ? setupTitle : copy.wallet, output)), output));
+    actions(allow, action('wallet', copy.wallet, output)), output));
   if (popupPage) performance.mark('bleib-popup-interactive');
   if (!document.body.classList.contains('popup')) {
     app.classList.add('stack');
