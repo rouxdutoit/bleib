@@ -14,7 +14,7 @@ import { aboutDetail, aboutFacts } from '../../wallet/src/about-line';
 import { sha256 } from '../../wallet/src/primitives';
 import type { ChatScope } from './chat-scope';
 import { fromExtension, reply, type Binding, type Reply } from './messages';
-import { grantSite, providerPermissionsChanged, providerTextAccess, sitePattern, syncProviderScripts } from './provider-consent';
+import { grantSite, injectAfterUpdate, providerPermissionsChanged, providerTextAccess, sitePattern, syncProviderScripts } from './provider-consent';
 import { passkeyOriginPermission } from './passkey-rp';
 import { syncSiteMarker } from './site-marker-registration';
 import { destination, providers, sites, type Site } from './providers';
@@ -887,7 +887,9 @@ chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
   void startBackupAlarm().catch(() => {});
   void recordInstall(reason, previousVersion, chrome.runtime.getManifest().version).catch(() => {});
   void openFirstSetup(reason).catch(error => console.error('bleib could not open setup', error));
-  void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
+  // Journey loop 4 P2-16: after an update, open AI tabs get the new version instead of going silent.
+  void restoreProviderScripts().then(() => reason === 'update' ? injectAfterUpdate() : undefined)
+    .catch(error => console.error('bleib could not restore chat access', error));
 });
 chrome.runtime.onStartup.addListener(() => {
   showLockMenu();
@@ -907,7 +909,9 @@ function keyCommand(command: string, tab?: chrome.tabs.Tab) {
 chrome.commands.onCommand.addListener(keyCommand);
 // Headless Chrome delivers neither browser keys nor the toolbar icon's menu, so fixture builds let the real-Chrome
 // tests press them through the same handlers.
-if (FIXTURE_ORIGIN) Object.assign(globalThis, { bleibBrowserEvents: { command: keyCommand, menu: lockMenuClicked, menuEnabled: () => lockMenuEnabled } });
+// A CDP-loaded extension doesn't come back after runtime.reload(), so the update's injection is pressed the same way.
+if (FIXTURE_ORIGIN) Object.assign(globalThis, { bleibBrowserEvents: { command: keyCommand, menu: lockMenuClicked, menuEnabled: () => lockMenuEnabled,
+  updated: injectAfterUpdate } });
 
 if (!FIREFOX) chrome.alarms?.onAlarm.addListener(({ name }) => {
   if (isBackupAlarm(name)) queue = queue.then(() => scheduledBackup(vault)).catch(() => {});

@@ -1,7 +1,7 @@
 // Competitor lessons in real Chrome on the offline provider fixtures: the readable export (L1), each tab's status and
 // keystroke latency with bleib on and off (L3), the ask's keys and sticky exclusions (L4), the setup check (L7) and
 // What's New (L10), then the owner window's Settings views for them and the skills export and import.
-// node test/chrome-lessons.mjs [--no-latency | --only-latency | --only-lock | --only-access | --only-disconnect]   BLEIB_LATENCY_ROUNDS sets the typing rounds.
+// node test/chrome-lessons.mjs [--no-latency | --only-latency | --only-lock | --only-access | --only-disconnect | --only-update]   BLEIB_LATENCY_ROUNDS sets the typing rounds.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { crc32 } from 'node:zlib';
@@ -155,6 +155,23 @@ async function statuses({ call, send }, context) {
   assert.match(report, /^bleib: page change\nAI: Gemini \(gemini\.google\.com\)\nWhat changed: bleib can’t find the message box\.\nbleib version: \d+\.\d+\.\d+\nBrowser: Chrome \d+\nDate: \d{4}-\d{2}-\d{2}$/u);
   await changed.close();
   results.push('L3 status: active, locked, paused-on-site and page-changed reach the page; the popup reads the same');
+}
+
+// Journey loop 4 P2-16: after an update the worker injects the new version into open AI tabs. Injected into a tab
+// that already runs this version, it adds no second set of controls and the ask keeps working.
+async function updateInjection({ worker }, context) {
+  const chat = await chatPage(context, 'claude');
+  await bleibReady(chat);
+  await waitFor(async () => await status(chat) === 'active', 'active before the update');
+  await worker.evaluate(() => globalThis.bleibBrowserEvents.updated());
+  await delay(500);
+  assert.equal(await chat.locator('html > div[popover]').count(), 1, 'one set of bleib controls after the injection');
+  const editor = chat.getByRole('textbox', { name: 'Message' });
+  await editor.pressSequentially(query);
+  await waitFor(() => askShowing(chat), 'the ask after the injection');
+  assert.equal(await chat.locator('aside .chat-add').count(), 1);
+  await chat.close();
+  results.push('P2-16 an update injects into open AI tabs without doubling the controls; the ask keeps working');
 }
 
 async function popupStatus({ worker, id }, browser) {
@@ -930,13 +947,15 @@ try {
   for (const browser of [on, off]) await browser.context.route(/^https?:\/\//u, route =>
     new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   const bleib = await setUp(on);
-  const only = ['--only-access', '--only-lock', '--only-latency', '--only-disconnect'].find(flag => process.argv.includes(flag));
+  const only = ['--only-access', '--only-lock', '--only-latency', '--only-disconnect', '--only-update'].find(flag => process.argv.includes(flag));
   if (only === '--only-access') await askAccess(bleib, on.context);
   else if (only === '--only-disconnect') await disconnectJourney(bleib, on.context);
+  else if (only === '--only-update') await updateInjection(bleib, on.context);
   else if (only === '--only-lock') await lockViews(bleib, on);
   else if (!process.argv.includes('--only-latency')) {
     await readableExport(bleib);
     await statuses(bleib, on.context);
+    await updateInjection(bleib, on.context);
     await popupStatus(bleib, on);
     await keys(bleib, on.context);
     await askAccess(bleib, on.context);

@@ -263,6 +263,52 @@ test('L3: a disconnected account is checked by its own tab and remembered for th
   assert.deepEqual(Object.keys(session.data), []);
 });
 
+test('P2-16: one content instance per version runs in a tab, and an update replaces the old version\'s controls', async () => {
+  const { claimTab, orphanHosts } = await bundle('content-instance');
+  const tab = {};
+  assert.equal(claimTab(tab, '0.9.9', () => true), true, 'a fresh tab starts');
+  assert.equal(claimTab(tab, '0.9.9', () => true), false, 'a second injection of the same version does nothing');
+  tab.bleibContent.live = () => false;
+  assert.equal(claimTab(tab, '0.9.9', () => true), true, 'an orphaned instance of the same version is replaced');
+  assert.equal(claimTab(tab, '0.10.0', () => true), true, 'an update starts the new version');
+  assert.equal(tab.bleibContent.version, '0.10.0');
+  const shadow = hasControls => ({ querySelector: selector => hasControls && selector === ':scope > aside.surface' ? {} : null });
+  const old = { name: 'old bleib', shadow: shadow(true) };
+  const page = { name: 'the page\'s own popover', shadow: shadow(false) };
+  const plain = { name: 'no shadow' };
+  const root = { querySelectorAll: selector => selector === ':scope > div[popover]' ? [old, page, plain] : [] };
+  assert.deepEqual(orphanHosts(root, host => host.shadow).map(host => host.name), ['old bleib'], 'only bleib\'s controls go');
+});
+
+test('P2-16: after an update the new version goes into open tabs of allowed and paused AIs only', async t => {
+  const { injectAfterUpdate } = await bundle('provider-consent');
+  const local = { providerTextConsentV1: true, 'muted:claude': true };
+  const injected = [];
+  const tabs = [
+    { id: 1, url: 'https://chatgpt.com/c/1' }, { id: 2, url: 'https://chatgpt.com/', incognito: true },
+    { id: 3, url: 'https://chatgpt.com/', discarded: true }, { id: 4, url: 'https://claude.ai/new' },
+    { id: 5, url: 'https://gemini.google.com/app' }, { id: 6, url: 'https://chatgpt.com/c/2' },
+  ];
+  const previous = globalThis.chrome;
+  globalThis.chrome = {
+    storage: { local: { get: async keys => Object.fromEntries([keys].flat().filter(key => key in local).map(key => [key, local[key]])) } },
+    permissions: { contains: async ({ origins }) => !origins[0].includes('gemini') },
+    tabs: { query: async ({ url }) => tabs.filter(tab => tab.url.startsWith(url.replace('/*', ''))) },
+    scripting: { executeScript: async ({ target, files }) => {
+      injected.push([target.tabId, files[0]]);
+      if (target.tabId === 1) throw new Error('Cannot access this page');
+    } },
+  };
+  t.after(() => { globalThis.chrome = previous; });
+  await injectAfterUpdate();
+  assert.deepEqual(injected, [[1, 'content.js'], [6, 'content.js'], [4, 'content.js']],
+    'one failed tab does not stop the rest; incognito, discarded and not-allowed AIs are left alone');
+  injected.length = 0;
+  delete local.providerTextConsentV1;
+  await injectAfterUpdate();
+  assert.deepEqual(injected, [], 'nothing goes in with chat access off');
+});
+
 test('L3: the page reporter sends one message when recognition settles, and ignores a composer that only blinks', async () => {
   const { pageReporter } = await bundle('tab-status');
   const timers = new Map();

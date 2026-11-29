@@ -56,6 +56,7 @@ const en = {
   moreOptions: 'More Options', notOnSite: 'Not on This Site', dontSuggest: (kind: string) => `Don’t Suggest ${kind}`,
   notHere: 'bleib won’t suggest here anymore.', notKind: (kind: string) => `bleib won’t suggest ${kind} anymore.`,
   pausedHere: 'bleib is paused on this site', resumeHere: 'Resume on This Site',
+  updated: 'bleib was updated.', reload: 'Reload',
   offFor: (name: string) => `bleib is off for ${name}`, turnOn: 'Turn On', onFor: (name: string) => `bleib is on for ${name}.`,
   receipt: (provider: string) => ({ button: 'View Receipt', title: 'Added for ' + provider, loading: 'Opening receipt…',
     unavailable: 'Open Activity to see this receipt.', state: 'Added to a draft · not sent', sent: 'Sent with your message',
@@ -119,6 +120,7 @@ const de: typeof en = {
   moreOptions: 'Weitere Optionen', notOnSite: 'Nicht auf dieser Website', dontSuggest: (kind: string) => `${kind} nicht vorschlagen`,
   notHere: 'bleib schlägt hier nichts mehr vor.', notKind: (kind: string) => `bleib schlägt ${kind} nicht mehr vor.`,
   pausedHere: 'bleib ist auf dieser Website pausiert', resumeHere: 'Auf dieser Website fortsetzen',
+  updated: 'bleib wurde aktualisiert.', reload: 'Neu laden',
   offFor: (name: string) => `bleib ist für ${name} ausgeschaltet`, turnOn: 'Einschalten', onFor: (name: string) => `bleib ist für ${name} eingeschaltet.`,
   // A link names where it goes, as Apple's "Show in Finder": no quoted destination (loop 1 P2-7).
   receipt: (provider: string) => ({ button: 'Beleg ansehen', title: 'Für ' + provider + ' hinzugefügt', loading: 'Beleg wird geöffnet …',

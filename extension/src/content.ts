@@ -37,6 +37,7 @@ import { workingRuleAsk, type RuleOffer } from './working-rule-ask';
 import { activityReporter } from './vault-activity';
 import { cycleChoices, detailKey, nextCycleStep, shortcutAction, tabAdds, watchTabAdds } from './ask-keys';
 import { watchTabStatus } from './tab-status';
+import { claimTab, extensionLive, openShadow, orphanHosts } from './content-instance';
 import { afterPaint } from './after-paint';
 import { typingPauses } from './typing-pause';
 
@@ -281,6 +282,16 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const resting = !controls.firstElementChild || controls.firstElementChild === shown && controls.childElementCount === 1;
     const wanted = page.state === 'chat' && resting && !tour.blocking() && emptyDraft(page.editor) &&
       (editorFocused() || Boolean(shown?.contains(shadow.activeElement) || shown?.querySelector(':popover-open')));
+    // An update this tab missed leaves this script without bleib: the mark's place says so, with a one-tap reload.
+    if (wanted && !extensionLive()) {
+      if (!controls.querySelector('.bleib-updated')) {
+        const notice = notification(copy.updated, actions(button(copy.reload, () => location.reload(), true)));
+        notice.classList.add('bleib-updated');
+        controls.replaceChildren(notice);
+        positionBanner();
+      }
+      return;
+    }
     if (wanted && picksFor !== href && !pausedHere() && !switchedOff()) { picksFor = href; void loadPicks(); }
     if (wanted !== Boolean(shown) || wanted && shown !== key) {
       if (wanted) controls.replaceChildren(key);
@@ -1444,6 +1455,9 @@ async function startControls() {
       account.state === 'stable_account' ? stable : () => false);
   } catch { active.abort(); }
 }
-const isolated = globalThis as typeof globalThis & { bleibStartControls?: () => Promise<void> };
-if (!isolated.bleibStartControls) isolated.bleibStartControls = startControls;
-void isolated.bleibStartControls();
+// One instance per extension version (journey loop 4 P2-16): a second injection of this version does nothing, and an
+// update's injection replaces the old version's controls.
+if (claimTab(globalThis as Parameters<typeof claimTab>[0], chrome.runtime.getManifest().version)) {
+  for (const host of orphanHosts(document.documentElement, openShadow)) host.remove();
+  void startControls();
+}
