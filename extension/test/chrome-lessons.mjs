@@ -16,7 +16,7 @@ import { skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
-const port = Number(process.env.BLEIB_LESSONS_PORT ?? 59123);
+const port = Number(process.env.BLEIB_LESSONS_PORT ?? 65440);
 const origin = `http://127.0.0.1:${port}`;
 const phrase = 'offline lessons fixture passphrase';
 const query = 'Plan a weekend in Lisbon';

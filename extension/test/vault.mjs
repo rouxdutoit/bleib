@@ -19,7 +19,7 @@ const dir = fileURLToPath(new URL('..', import.meta.url));
 const root = await mkdtemp(join(tmpdir(), 'bleib-vault-test-'));
 const artifacts = process.env.BLEIB_ARTIFACTS ?? resolve(dir, 'test/artifacts/vault');
 const host = createServer((request, response) => response.end(fixture(new URL(request.url, 'http://127.0.0.1'))));
-host.listen(Number(process.env.BLEIB_VAULT_PORT ?? 0), '127.0.0.1');
+host.listen(Number(process.env.BLEIB_VAULT_PORT ?? 65420), '127.0.0.1');
 await once(host, 'listening');
 const origin = `http://127.0.0.1:${host.address().port}`;
 const phrase = 'synthetic browser vault passphrase';

@@ -22,7 +22,7 @@ const server = createServer((req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.end(fixture(new URL(req.url, 'http://127.0.0.1')));
 });
-server.listen(Number(process.env.BLEIB_BROWSER_PORT ?? 0), '127.0.0.1');
+server.listen(Number(process.env.BLEIB_BROWSER_PORT ?? 65410), '127.0.0.1');
 await once(server, 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;
 const url = path => origin + path;

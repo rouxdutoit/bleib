@@ -25,9 +25,9 @@ const label = 'Smarter suggestions';
 
 async function fixtureServer() {
   const server = createServer((request, response) => response.end(fixture(new URL(request.url, 'http://127.0.0.1'))));
-  const start = Number(process.env.BLEIB_PORT_BASE ?? 47000);
+  const start = Number(process.env.BLEIB_PORT_BASE ?? 65460);
   for (let attempt = 0; attempt < 20; attempt++) {
-    server.listen(start + randomInt(100), '127.0.0.1');
+    server.listen(start + randomInt(Math.min(40, 65536 - start)), '127.0.0.1');
     try { await once(server, 'listening'); return server; }
     catch (error) { if (error.code !== 'EADDRINUSE') throw error; }
   }

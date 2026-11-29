@@ -1,12 +1,12 @@
 // The components sheet opens in the local preview (npm run preview), in real Chrome, from the switcher and its own URL.
-// BLEIB_PREVIEW_PORT picks the port (default 54640); BLEIB_CHROMIUM picks the browser.
+// BLEIB_PREVIEW_PORT picks the port (default 65470); BLEIB_CHROMIUM picks the browser.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const extension = fileURLToPath(new URL('..', import.meta.url));
-const port = process.env.BLEIB_PREVIEW_PORT ?? '54640';
+const port = process.env.BLEIB_PREVIEW_PORT ?? '65470';
 const origin = `http://localhost:${port}`;
 const server = spawn(process.execPath, ['preview/server.mjs'], { cwd: extension, env: { ...process.env, BLEIB_PREVIEW_PORT: port }, stdio: ['ignore', 'pipe', 'inherit'] });
 let browser;

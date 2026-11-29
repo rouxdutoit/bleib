@@ -1,6 +1,6 @@
 // The journey reviews' P0 steps replayed in real Chrome on the offline provider fixtures (reviews/journey a, b, c).
 // Each check reproduces the step a person took and fails on the behaviour the review found.
-// node test/chrome-journey.mjs [--only=a1,a2,…]   BLEIB_JOURNEY_PORT picks the fixture port (default 59400).
+// node test/chrome-journey.mjs [--only=a1,a2,…]   BLEIB_JOURNEY_PORT picks the fixture port (default 65430; harness ports stay in 65000–65535).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -13,7 +13,7 @@ import { skipFirstImport } from './first-import.mjs';
 import { titleCaseIssues } from './title-case.mjs';
 
 const dir = fileURLToPath(new URL('..', import.meta.url));
-const port = Number(process.env.BLEIB_JOURNEY_PORT ?? 59400);
+const port = Number(process.env.BLEIB_JOURNEY_PORT ?? 65430);
 const origin = `http://127.0.0.1:${port}`;
 const phrase = 'offline journey fixture passphrase';
 const only = process.argv.find(value => value.startsWith('--only='))?.slice(7).split(',');

@@ -92,7 +92,7 @@ const server = createServer((request, response) => {
   </script></main>`);
   response.end(body);
 });
-server.listen(Number(process.env.BLEIB_PORT_BASE ?? 0), '127.0.0.1');
+server.listen(Number(process.env.BLEIB_PORT_BASE ?? 65400), '127.0.0.1');
 await once(server, 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;
 const suite = stable ? 'chrome-' + randomBytes(6).toString('hex')

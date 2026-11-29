@@ -532,4 +532,4 @@ if (process.env.BLEIB_CHROME_PERMISSIONS_ONLY === '1') process.exit(0);
 execFileSync(process.execPath, ['test/chrome-geometry.mjs'], { cwd: dir, stdio: 'inherit',
   env: { ...process.env, BLEIB_SKIP_BUILD: '1', BLEIB_ARTIFACTS: resolve(output, 'geometry') } });
 execFileSync(process.execPath, ['test/import-tour.mjs'], { cwd: dir, stdio: 'inherit',
-  env: { ...process.env, BLEIB_REAL_CHROME: '1', BLEIB_ARTIFACTS: output } });
+  env: { ...process.env, BLEIB_PORT_BASE: process.env.BLEIB_PORT_BASE ?? '65400', BLEIB_REAL_CHROME: '1', BLEIB_ARTIFACTS: output } });
