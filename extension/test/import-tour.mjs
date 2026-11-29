@@ -471,6 +471,10 @@ async function provider(page, locale, site, first) {
   }
   assert.equal(await memory.getAttribute('aria-checked'), 'true');
   await ai.locator('.guide-outline:visible').waitFor();
+  // Loop 3 P2-5: the memory guide has one way out, Not Now, and no × beside it.
+  const guide = ai.locator('aside > .chat-card');
+  assert.equal(await guide.locator('.tip-dismiss').count(), 0, 'the memory guide has a second dismissal');
+  assert.equal(await byName(guide, t('Not Now', 'Nicht jetzt')).count(), 1);
   await capture(ai, locale, 'ap-highlight-' + site, 'aside > .chat-card', 'providers');
   await memory.click();
   await ai.locator('.tour-card').getByRole('status').filter({ hasText: t('Your bleib does, so do you.', 'Dein bleib behält sie – und du auch.') }).waitFor();

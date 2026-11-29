@@ -42,11 +42,14 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
     reset();
   }
   const skip = (label = t('Skip Tour', 'Tour überspringen'), next = false) => button(label, () => skipTour(next));
-  const show = (node: HTMLElement, dismiss = () => skipTour(true), label = t('Skip Tour', 'Tour überspringen')) => {
+  // `dismiss: null` leaves the card without its ×, where the card's own Not Now is the one way out (loop 3 P2-5).
+  const show = (node: HTMLElement, dismiss: (() => void) | null = () => skipTour(true), label = t('Skip Tour', 'Tour überspringen')) => {
     node.classList.add('tour-card');
-    const close = noticeClose(label, dismiss);
-    close.classList.add('tip-dismiss');
-    node.querySelector('h2')?.append(close);
+    if (dismiss) {
+      const close = noticeClose(label, dismiss);
+      close.classList.add('tip-dismiss');
+      node.querySelector('h2')?.append(close);
+    }
     controls.replaceChildren(node);
   };
   const card = (title: string, ...nodes: HTMLElement[]) => show(chatPanel(title, ...nodes));
@@ -95,7 +98,14 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
       card(t(`${name} won’t keep new memories.`, `${name} behält keine neuen Erinnerungen mehr.`), notice, actions(done));
       // bleib sees the switch flip, so it carries on by itself after a moment, as Setup Assistant does.
       setTimeout(() => { if (!signal.aborted && memoryState(site) === 'off' && done.isConnected) void advance(); }, 2000);
-    } else show(memoryGuide(site, state, true, current?.language, undefined, actions(done), true));
+    } else {
+      // One way out (Not Now, which carries the tour on) and, where bleib can't see the switch to confirm it, a way
+      // forward once the person has switched Memory off themselves (loop 3 P2-5).
+      const later = button(t('Not Now', 'Nicht jetzt'), async () => { await sendTour('continue', {}); });
+      later.classList.add('plain');
+      const forward = state === 'unknown' ? [button(t('Done', 'Fertig'), async () => { await sendTour('continue', { off: false }); }, true)] : [];
+      show(memoryGuide(site, state, true, current?.language, undefined, actions(later, ...forward), true), null);
+    }
 
   }
 
