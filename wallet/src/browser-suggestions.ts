@@ -3,7 +3,7 @@ import type { Ask, Entry, Kind, Preview } from './domain.js';
 import { memoryCategory, type MemoryCategory } from './memory-assistance.js';
 import type { JournalStore as Store } from './journal.js';
 import { aboutDetail } from './about-line.js';
-import { browserFacts, browserFactSensitive, draftProjection, noPersonalDetails, projectBrowser, type BrowserSite } from './browser-memory.js';
+import { askPillLimit, browserFacts, browserFactSensitive, draftProjection, noPersonalDetails, projectBrowser, type BrowserSite } from './browser-memory.js';
 import { pickerAbstains, rankedNeeds, type SlotScore, type SuggestionScores } from './picker.js';
 import { isSlot, type Slot } from './slots.js';
 import { taskAbstains, taskNeeds, type TaskPick } from './task-rules.js';
@@ -48,7 +48,9 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
   const slots = new Set([...rules.map(({ slot }) => slot), ...(scores ?? []).filter(({ score }) => score >= floor).map(({ slot }) => slot)]);
   const pins: Candidate[] = [];
   const pinTasks = new Map<string, TaskPick>();
-  const available = new Map<Slot, Candidate | null>();
+  // Two memories in one slot are the normal case (two health conditions, two languages): the ask offers them all,
+  // never none (journey loop 4 P1-3).
+  const available = new Map<Slot, Candidate[]>();
   for (const entry of store.entries.values()) {
     if (keptFromAIs(entry) || entry.supersededBy || !ask.kinds.includes(entry.kind) || !availableToProvider(entry, site)) continue;
     const scope = usePins && pins.length < alwaysAddLimit ? pinFor(entry) : undefined;
@@ -61,10 +63,10 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
         continue;
       }
     }
-    if (!entry.slot || !isSlot(entry.slot) || !slots.has(entry.slot) || available.get(entry.slot) === null) continue;
+    if (!entry.slot || !isSlot(entry.slot) || !slots.has(entry.slot)) continue;
     const body = (await activeMemory(store, entry, now))?.trim();
     if (!body || /[\r\n]/u.test(body) || body.length > 240) continue;
-    available.set(entry.slot, available.has(entry.slot) ? null : { entry, body });
+    available.set(entry.slot, [...available.get(entry.slot) ?? [], { entry, body }]);
   }
   const pinned = new Set(pins.map(({ entry }) => entry.id));
   pins.push(...await chatRules(store, now, ask, site));
@@ -83,16 +85,21 @@ export async function suggestBrowser(store: Store, ask: Ask, now: number, predic
     }
     return { ...renderSuggestions(pins, store, ask, pinned), scored: [], pinned, tasks };
   }
-  const eligible = new Set([...available].flatMap(([slot, item]) => item ? [slot] : []));
+  // A slot the task needs by an authored rule offers every memory in it; a slot only the model guessed still needs one
+  // clear memory, so a large import doesn't flood a guess with near misses.
+  const matchedRules = rules.filter(({ slot }) => available.has(slot));
+  const needed = new Set(matchedRules.map(({ slot }) => slot));
+  const eligible = new Set([...available].flatMap(([slot, items]) => needed.has(slot) || items.length === 1 ? [slot] : []));
   const modelPicks = rankedNeeds(scores ?? [], eligible, model?.floors);
-  const matchedRules = rules.filter(({ slot }) => eligible.has(slot));
   const picks = new Set([...matchedRules, ...modelPicks].map(({ slot }) => slot));
-  const candidates = [...pins, ...[...picks].map(slot => available.get(slot)!)];
-  const tasks = new Map([...pinTasks, ...matchedRules.map(rule => [available.get(rule.slot)!.entry.id, rule] as const)]);
+  const candidates = [...pins, ...[...picks].flatMap(slot => available.get(slot)!)].slice(0, Math.max(pins.length, askPillLimit));
+  const chosen = new Set(candidates.map(({ entry }) => entry.id));
+  const tasks = new Map([...pinTasks, ...matchedRules.flatMap(rule => available.get(rule.slot)!
+    .filter(({ entry }) => chosen.has(entry.id)).map(({ entry }) => [entry.id, rule] as const))]);
   const result = renderSuggestions(candidates, store, ask, pinned, tasks);
   const released = new Set(result.projection.entries.map(ref => ref.id));
   for (const id of tasks.keys()) if (!released.has(id)) tasks.delete(id);
-  return { ...result, pinned, tasks, scored: model ? [] : modelPicks.filter(({ slot }) => released.has(available.get(slot)!.entry.id)) };
+  return { ...result, pinned, tasks, scored: model ? [] : modelPicks.filter(({ slot }) => available.get(slot)!.some(({ entry }) => released.has(entry.id))) };
 }
 
 function renderSuggestions(candidates: Candidate[], store: Store, ask: Ask, pinned: Set<string>, tasks?: ReadonlyMap<string, TaskPick>) {

@@ -294,3 +294,37 @@ it('uses an observed browser identity only as a hint, even if its old grant was 
   }
   await expect(pick(confirmed.ticket, [0], 'once')).resolves.toMatchObject({ state: 'released' });
 });
+
+// Tell bleib, as the person does from the bleib window: a Private fact is saved on its confirmation.
+async function tell(note: string) {
+  const first = await wallet.captureOwner(note);
+  if (first.state === 'confirm_save') return wallet.captureOwner(note, first.ticket);
+  return first;
+}
+const quiet = (request: string, language: 'en' | 'de') =>
+  wallet.quietBrowser({ action: 'quiet', credential: credential('claude'), site: 'claude', request, language });
+
+it('offers every memory a needed slot holds, Private ones as Private pills (journey loop 4 P1-3)', async () => {
+  scores = [];
+  await tell('I have asthma.');
+  expect(await quiet('Help me plan a hike in the Alps', 'en')).toMatchObject({ state: 'suggested', pills: [{ privateDetail: true }] });
+  await tell('I have hay fever.');
+  const hike = await quiet('Help me plan a hike in the Alps', 'en');
+  expect(hike).toMatchObject({ state: 'suggested', pills: [{ index: 0, privateDetail: true }, { index: 1, privateDetail: true }] });
+  await tell('Ich habe Heuschnupfen.');
+  await tell('Ich habe Asthma.');
+  const wandern = await quiet('Hilf mir, eine Wanderung in den Alpen zu planen', 'de');
+  expect(wandern).toMatchObject({ state: 'suggested' });
+  expect(wandern.state === 'suggested' && wandern.pills.length).toBe(4);
+  expect(wandern.state === 'suggested' && wandern.pills.every(pill => pill.privateDetail)).toBe(true);
+});
+
+it('offers both languages someone learns for practice, in English and German (journey loop 4 P1-3)', async () => {
+  scores = [];
+  await tell('I am learning Spanish.');
+  await tell('I am learning French.');
+  const practice = await quiet('Help me practise my Spanish', 'en');
+  expect(practice).toMatchObject({ state: 'suggested', pills: [{ detail: 'I am learning Spanish' }, { detail: 'I am learning French' }] });
+  const üben = await quiet('Hilf mir, mein Spanisch zu üben.', 'de');
+  expect(üben).toMatchObject({ state: 'suggested', pills: [{ detail: 'I am learning Spanish' }, { detail: 'I am learning French' }] });
+});
