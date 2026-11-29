@@ -111,9 +111,11 @@ export function geometryIssues(root = document) {
       continue;
     }
     const style = getComputedStyle(control);
-    // Loop 4 design P1-2: a pop-up is the one secondary push button. On a grouped Settings row it is lifted off the
-    // group (the cell fill, a hairline and a 1-step shadow); everywhere else it sits on the secondary fill, edgeless.
-    const lifted = control.matches('.settings-form .owner-cell > select, .settings-form .owner-cell > .menu-anchor > .menu-trigger');
+    // Loop 4 design P1-2: a pop-up is the one secondary push button. On a grouped row (Settings, the memory record, the
+    // Edit sheet, the reveal; loop 5 journey P2-12) it is lifted off the group (the cell fill, a hairline and a 1-step
+    // shadow); everywhere else it sits on the secondary fill, edgeless.
+    const lifted = control.matches('.settings-form .owner-cell > select, .settings-form .owner-cell > .menu-anchor > .menu-trigger, ' +
+      '.owner .group-rows :is(select, .menu-trigger.form-popup):not(.plain)');
     if (edges(style) || !lifted && style.boxShadow !== 'none') issues.push(`${name(control)}: the pop-up draws an edge`);
     const fills = (lifted ? ['var(--cell)', 'var(--button-secondary-hover)'] : ['var(--btn2)', 'var(--button-secondary-hover)'])
       .map(value => resolve(control.parentElement, 'background-color', value));
