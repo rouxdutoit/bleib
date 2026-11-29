@@ -1224,7 +1224,7 @@ async function ownerScreens(t, locale, options) {
   const teaDraft = de ? 'Ich bevorzuge grünen Tee' : 'I prefer green tea';
   await compose.fill(teaDraft);
   await compose.press('Shift+Enter');
-  await compose.pressSequentially(de ? 'Ich habe Asthma.' : 'I have asthma.');
+  await compose.pressSequentially(de ? 'Ich habe eine Erdnussallergie.' : 'I have a peanut allergy.');
   await photo('memory-new');
   await compose.press('Enter');
   // Telling bleib is saving (journey loop 4 P1-6): both sentences are saved at once, the Private one as Private, and
@@ -1232,7 +1232,11 @@ async function ownerScreens(t, locale, options) {
   await create.getByRole('heading', { name: t.savedTo, exact: true }).waitFor();
   await create.getByRole('heading', { name: de ? 'Als privat gespeichert' : 'Saved as private', exact: true }).waitFor();
   assert.equal(await create.getByRole('heading', { name: de ? 'In bleib speichern?' : 'Save to bleib?' }).count(), 0);
-  for (const card of await create.locator('.chat-saved .pill-remove').all()) await card.click();
+  // Each pill's × is its Undo; the cards redraw after each, so take them out one at a time.
+  for (let left = 2; left > 0; left--) {
+    await create.locator('.chat-saved .pill-remove').first().click();
+    await create.locator('.chat-saved .pill-remove').nth(left - 1).waitFor({ state: 'detached' });
+  }
   await create.locator('.chat-saved').waitFor({ state: 'detached' });
   assert.equal((await owner({ action: 'memory-index' })).items.some(entry => entry.title === teaDraft), false);
   await compose.fill(teaDraft);
