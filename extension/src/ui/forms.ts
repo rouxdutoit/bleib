@@ -187,8 +187,9 @@ export function searchField(label: string, maximum = 120, clearLabel?: string, p
   control.setAttribute('aria-label', label);
   const root = element('div', '', 'search-field');
   root.append(ownerIcon('search'), control);
+  let clear: HTMLButtonElement | undefined;
   if (clearLabel) {
-    const clear = iconButton(clearLabel, closeGlyph(), () => {
+    clear = iconButton(clearLabel, closeGlyph(), () => {
       control.value = '';
       control.dispatchEvent(new Event('input', { bubbles: true }));
       control.focus();
@@ -196,7 +197,7 @@ export function searchField(label: string, maximum = 120, clearLabel?: string, p
     root.classList.add('clearable-search');
     clear.classList.add('search-clear');
     clear.hidden = true;
-    control.addEventListener('input', () => { clear.hidden = !control.value; });
+    control.addEventListener('input', () => { clear!.hidden = !control.value; });
     root.append(clear);
   }
   // A search field stays the quiet fill capsule while you type in it: the ring shows only when Tab brings you there,
@@ -210,7 +211,13 @@ export function searchField(label: string, maximum = 120, clearLabel?: string, p
     quiet();
     control.focus({ preventScroll: true });
   }
-  return { root, control, focusForSearch };
+  // A value set by bleib, such as the field clearing after a save, shows or hides the clear button as typing does,
+  // without the input event that would start a new search.
+  function setValue(value: string) {
+    control.value = value;
+    if (clear) clear.hidden = !value;
+  }
+  return { root, control, focusForSearch, setValue };
 }
 
 

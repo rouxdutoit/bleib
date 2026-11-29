@@ -302,6 +302,7 @@ async function run(path, output, locale, color) {
     const told = page.locator('.popup-told');
     await told.getByRole('heading', { name: de ? 'Gespeichert. Jetzt gehört es dir.' : 'Saved. It’s yours now.', exact: true }).waitFor();
     assert.equal(await search.inputValue(), '', `${prefix}: the field clears for the next thing`);
+    assert.equal(await page.locator('.search-clear').count(), 1); assert.equal(await page.locator('.search-clear').isHidden(), true, `${prefix}: the empty search field still shows its clear button`);
     assert.ok((await found(de ? 'Jasmintee' : 'jasmine')).value.length, `${prefix}: the popup saved the sentence`);
     await shot('popup-told');
     // The pill's × is the 18 px circle every bleib card uses, never a stretched result-row button.

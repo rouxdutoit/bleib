@@ -161,7 +161,7 @@ function memorySearch(output: HTMLElement) {
       else duplicate = true;
     }
     if (version !== revision || !root.isConnected) return;
-    search.control.value = '';
+    search.setValue('');
     matches = [];
     results.replaceChildren(...(saved.length ? [toldCard(saved)] : []),
       ...(duplicate ? [element('p', de ? 'Schon in deinem bleib.' : 'Already in your bleib.', 'status')] : []));
