@@ -281,7 +281,7 @@ async function sheetFooter(sheet, color, name) {
     (found[`${color} ${name}`] ??= []).push('the footer reads ' + JSON.stringify(footer));
 }
 
-// Edit opens a sheet over the window (macOS 27); Delete in it asks with NSAlert, which opens on Cancel.
+// Edit opens a sheet over the window (macOS 27). Delete in it deletes at once with Undo, so no alert opens (loop 4 P2-12).
 async function sheets(page, color) {
   await page.locator('.memory-choice').filter({ hasText: 'I prefer aisle seats.' }).click();
   await page.locator('.memory-detail-toolbar').getByRole('button', { name: 'Edit', exact: true }).click();
@@ -289,16 +289,6 @@ async function sheets(page, color) {
   await editor.locator('textarea').waitFor();
   await measure(page, 'memory-edit-sheet', color);
   await sheetFooter(editor, color, 'memory-edit-sheet');
-  await editor.getByRole('button', { name: 'Delete', exact: true }).click();
-  const remove = page.getByRole('alertdialog', { name: 'Delete this memory?', exact: true });
-  await remove.waitFor();
-  await measure(page, 'memory-delete-alert', color);
-  if (!await remove.getByRole('button', { name: 'Cancel', exact: true }).evaluate(node => node === document.activeElement))
-    (found[`${color} memory-delete-alert`] ??= []).push('the alert does not open on Cancel');
-  await remove.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await remove.waitFor({ state: 'detached' });
-  if (!await editor.getByRole('button', { name: 'Delete', exact: true }).evaluate(node => node === document.activeElement))
-    (found[`${color} memory-delete-alert`] ??= []).push('Cancel does not return focus to Delete');
   await page.setViewportSize({ width: 360, height: 800 });
   await measure(page, 'memory-edit-sheet-360', color);
   const width = await editor.evaluate(node => node.getBoundingClientRect().width);

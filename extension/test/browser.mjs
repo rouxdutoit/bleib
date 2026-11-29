@@ -1397,16 +1397,28 @@ async function ownerMemoryChanges(page, t, photo, nav, control, healthRow, origi
   await detail.getByText(literal, { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => window.untrustedExecuted), undefined);
   await detail.getByRole('button', { name: t.owner.edit, exact: true }).click();
+  // Delete deletes at once and the tell carries Undo; no alert asks first (journey loop 4 P2-12).
+  const editedRow = page.locator('.memory-row').filter({ hasText: literal });
   await editor.getByRole('button', { name: t.owner.delete, exact: true }).click();
-  const confirmation = page.locator('dialog.memory-delete');
-  await confirmation.waitFor();
+  await editedRow.waitFor({ state: 'detached' });
+  assert.equal(await page.getByRole('alertdialog').count(), 0, 'Delete asks no question');
+  await page.locator('.status-banner .pill-remove').waitFor();
   await photo('memory-delete');
   await sized(page, 1280, 'light');
-  const editedRow = page.locator('.memory-row').filter({ hasText: literal });
-  await confirmation.getByRole('button', { name: t.owner.delete, exact: true }).click();
-  await editedRow.waitFor({ state: 'detached' });
   await page.locator('.status-banner .pill-remove').press('Enter');
   await editedRow.waitFor();
+  // Private and the category change right in the record: select, then flip (journey loop 4 P2-12).
+  const tea = page.locator('.memory-row').filter({ hasText: 'I like tea.' });
+  await tea.click();
+  const teaEntry = async () => (await daemon.wallet.entries()).find(item => item.title === 'I like tea.');
+  assert.equal(Boolean((await teaEntry()).sensitive), false);
+  await detail.locator('.check').filter({ has: page.getByRole('switch', { name: /^(?:Private|Privat)$/u }) }).click();
+  for (let tries = 0; tries < 50 && !(await teaEntry())?.sensitive; tries++) await setTimeout(100);
+  assert.equal((await teaEntry()).sensitive, true, 'the detail pane’s Private switch marks the memory Private');
+  await detail.getByRole('switch', { name: /^(?:Private|Privat)$/u }).waitFor({ state: 'attached' });
+  await detail.locator('.check').filter({ has: page.getByRole('switch', { name: /^(?:Private|Privat)$/u }) }).click();
+  for (let tries = 0; tries < 50 && (await teaEntry())?.sensitive; tries++) await setTimeout(100);
+  assert.equal((await teaEntry()).sensitive, false);
 }
 
 async function ownerSettings(page, t, photo, nav, control, locale) {

@@ -5,7 +5,7 @@ import { actions, button, element } from './ui/elements';
 import { alert, field, input, switchField, symbolPill } from './ui/forms';
 import { cardPills, pillRemove } from './ui/bleib-card';
 import { formGroup, lockedValue, navigationRow, ownerIcon, placeholderGroup, textPair } from './ui/layout';
-import { confirmEditedMemory, showAlert } from './ui/dialog';
+import { confirmEditedMemory } from './ui/dialog';
 import { menuButton } from './ui/menu';
 import { dialog, kindLabel, kindSymbol, type OwnerView } from './owner-controls';
 import { kindLabels } from './owner-copy';
@@ -67,33 +67,24 @@ export function changeMemory(view: OwnerView, entry: MemoryDetail, patch: Partia
   });
 }
 
-export function removeMemory(view: OwnerView, entry: Entry, update: Updated) {
+// Delete takes the memory out at once and the tell carries Undo, so no alert asks first (journey loop 4 P2-12; Mail and
+// Photos delete with Undo too). The Delete key and the context menu come here as well.
+export async function removeMemory(view: OwnerView, entry: Entry, update: Updated) {
   // A pack's rule goes with its pack (Delete key, context menu): one alert removes every rule the pack brought.
   if (entry.workingRule?.pack) return removePack(view, entry, update);
-  const { copy, language } = view;
-  const shell = showAlert(view.stage, words(language, 'Delete this memory?', 'Diese Erinnerung löschen?'), dialog => {
-    const output = alert();
-    const erase = button(copy.delete, async () => {
-      const reply = await ownerCall({ action: 'delete', id: entry.id, version: entry.version });
-      if (!view.report(reply, output)) return;
-      dialog.close();
-      await update();
-      const { token } = reply.value as { token: string };
-      const memory = symbolPill(entry.title, kindSymbol(memoryCategory(entry)));
-      pillRemove(memory, copy.undo + ': ' + entry.title, async () => {
-        if (!view.report(await ownerCall({ action: 'undo-delete', token }))) return;
-        await update(entry.id);
-        view.banner(copy.restored);
-      });
-      // The undo stays one Command-Z away; moving focus into the tell would hold it on screen (journey C P0-1).
-      view.banner(copy.gone, cardPills(memory));
-    });
-    erase.classList.add('destructive');
-    const cancel = button(copy.cancel, () => dialog.close());
-    // The tell after Delete carries the undo, so the alert names only the memory (decision 3).
-    return { object: entry.title, body: [output], cancel, actions: [erase] };
+  const { copy } = view;
+  const reply = await ownerCall({ action: 'delete', id: entry.id, version: entry.version });
+  if (!view.report(reply)) return;
+  await update();
+  const { token } = reply.value as { token: string };
+  const memory = symbolPill(entry.title, kindSymbol(memoryCategory(entry)));
+  pillRemove(memory, copy.undo + ': ' + entry.title, async () => {
+    if (!view.report(await ownerCall({ action: 'undo-delete', token }))) return;
+    await update(entry.id);
+    view.banner(copy.restored);
   });
-  shell.classList.add('memory-delete');
+  // The undo stays one Command-Z away; moving focus into the tell would hold it on screen (journey C P0-1).
+  view.banner(copy.gone, cardPills(memory));
 }
 
 export function changeSharing(view: OwnerView, entry: MemoryDetail, agent: string, choice: SharingChoice | null, update: Updated) {
@@ -154,6 +145,28 @@ function historyPanel(view: OwnerView, entry: MemoryDetail, receipts: () => Prom
   return formGroup(words(language, 'History', 'Verlauf'), rows);
 }
 
+// Category and Private change right in the record, as Reminders' info pane does, so marking a memory Private is two
+// clicks, not Edit, the switch and Done (journey loop 4 P2-12). The Edit sheet keeps both for a fuller change.
+function detailCategory(view: OwnerView, entry: MemoryDetail, update: Updated, output: HTMLElement) {
+  return categoryMenu(view, memoryCategory(entry), category => {
+    if (category === memoryCategory(entry)) return;
+    const forced = Boolean(privacyReason(view, entry, category, entry.body));
+    return changeMemory(view, entry, { category, sensitive: forced || entry.privateEntry, ownerOnly: entry.ownerOnly }, update, output);
+  });
+}
+
+function detailPrivacy(view: OwnerView, entry: MemoryDetail, update: Updated, output: HTMLElement) {
+  const toggle = input('', 'checkbox');
+  toggle.checked = entry.privateEntry;
+  toggle.addEventListener('change', async event => {
+    if (!event.isTrusted) return;
+    toggle.disabled = true;
+    await changeMemory(view, entry, { sensitive: toggle.checked, ownerOnly: toggle.checked && entry.ownerOnly }, update, output);
+    if (toggle.isConnected) { toggle.checked = entry.privateEntry; toggle.disabled = false; }
+  });
+  return switchField(view.copy.private, toggle, false);
+}
+
 export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: Updated, back: () => void | Promise<void>, receipts: () => Promise<void>) {
   const { copy, language } = view;
   const root = element('div', '', 'memory-detail-content');
@@ -172,8 +185,9 @@ export function memoryDetailView(view: OwnerView, entry: MemoryDetail, update: U
   // A kind that is always private shows a lock and its value, never a switch that cannot move (blueprint 02).
   const alwaysPrivate = () => lockedValue(words(language, 'Always private', 'Immer privat'));
   const info = formGroup(words(language, 'Details', 'Details'), [
-    [textPair(copy.kind), value(kindLabel(view, memoryCategory(entry)))],
-    [textPair(copy.private), entry.fixedPrivacy ? alwaysPrivate() : value(entry.privateEntry ? words(language, 'On', 'Ein') : words(language, 'Off', 'Aus'))],
+    [textPair(copy.kind), detailCategory(view, entry, update, output)],
+    [textPair(copy.private), entry.fixedPrivacy || privacyReason(view, entry, memoryCategory(entry), entry.body) ? alwaysPrivate()
+      : detailPrivacy(view, entry, update, output)],
   ]);
   let beforeLeave: (() => Promise<boolean>) | undefined;
   let confirmation: Promise<boolean> | undefined;
