@@ -9,7 +9,7 @@ import { ownerMessage } from './owner-transport';
 import { dialog, type OwnerView } from './owner-controls';
 import { providers, sites, type Site } from './providers';
 import { begin, clearChecklist, imported, memoryOffers, pendingSite, readChecklist as readStored, returned, startChecklist,
-  storeChecklist as storeStored, undone, type Checklist, type MemoryChoices } from './import-checklist';
+  storeChecklist as storeStored, type Checklist, type MemoryChoices } from './import-checklist';
 import { memorySettingsUrl } from './memory-guide';
 import { setupActions, setupStep } from './vault-onboarding';
 import { actions, button, element, link, quietButton } from './ui/elements';
@@ -302,7 +302,8 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
           if (count) localStorage.setItem(providerKey, 'yes');
           else if (!previouslyImported) localStorage.removeItem(providerKey);
           const checklist = readChecklist();
-          if (checklist) storeChecklist(count ? imported(checklist, site, count) : undone(checklist, site));
+          // This AI is done either way: what is in bleib from it now, or nothing new (it still offers Switch Off Memory).
+          if (checklist) storeChecklist(imported(checklist, site, count));
         } });
       if (!shown && !shell.classList.contains('import-reveal')) { revealing = false; step.hidden = false; }
     }

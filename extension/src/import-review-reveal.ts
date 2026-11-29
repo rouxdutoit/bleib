@@ -144,6 +144,6 @@ export async function revealImport(view: OwnerView, shell: HTMLDialogElement, re
       live?.refresh();
       await settle();
     } });
-  if (!items.some(item => !item.already)) return true;
+  if (!items.some(item => !item.already)) { options.saved(0); return true; }
   return settle();
 }
