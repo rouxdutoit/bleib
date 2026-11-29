@@ -321,7 +321,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     afterInput.settle();
     editing = true;
     try { return insertTourDraft(editor, text); } finally { editing = false; }
-  }, (editor, text) => quietFill(editor, text, location.href), resting);
+  }, (editor, text) => showWhatFits(editor, text), resting);
 
   // A failed step that names a place shows the button that opens it.
   function showStatus(state: string) {
@@ -487,6 +487,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   function afterSend(sent: SentDraft) {
     heldFact = undefined;
+    startOver();
     retireSentTell();
     if (sent.receipts?.length) void requestFrom(sent, 'composer-sent', { receipts: sent.receipts });
     if (sent.fact) void saveFact(sent, sent.fact);
@@ -766,6 +767,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   async function quietFill(editor: HTMLElement, original: string, at: string) {
     if (inspectDraft(original).length) return;
     const route = newChat();
+    // bleib's line taken out by hand leaves nothing filled, however the page emptied the box.
+    if (filled && !(insertion?.editor === editor && original.startsWith(insertion.prefix))) startOver();
     if (filled || !route || original === attempted || original.length < 3 || original.length > 500) return;
     attempted = original;
     const recipient = currentRecipient();
@@ -784,6 +787,17 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
       walletUnavailable(result.state, () => quietFill(editor, draft(editor), at));
     } else if (result.state === 'denied') void offerTurnOn();
     if (shortcutDraft?.editor === editor && shortcutDraft.text === original) shortcutDraft = undefined;
+  }
+
+  // Show What bleib Can Add always answers (real-site finding 11): the ask, the one already showing, or that nothing fits.
+  async function showWhatFits(editor: HTMLElement, text: string) {
+    const showing = controls.querySelector<HTMLElement>(':scope > .chat-add:not([data-refreshing]) .share-confirm');
+    if (showing) { showing.focus({ preventScroll: true }); return; }
+    attempted = '';
+    await quietFill(editor, text, location.href);
+    if (!signal.aborted && !controls.querySelector(':scope > .chat-card:not(.tour-card)') && !tells.region.childElementCount) {
+      tells.show(notification(copy.nothingFits));
+    }
   }
 
   async function offerChoice(site: NonNullable<ReturnType<typeof newChat>>['site'], editor: HTMLElement,
@@ -1172,6 +1186,8 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     heldFact = undefined;
     shortcutDraft = undefined;
     keyCycle = undefined;
+    // An emptied box starts over: the same task typed again, or a new one after an Add, gets its ask (real-site finding 28).
+    if (emptyDraft(page.editor)) startOver();
     // Typing on keeps the add ask where it is: it is checked again for the new draft and changes in place, or goes
     // quietly if nothing fits. Only its own × or Escape count as "Not Now".
     if (awaitingDraft) {
@@ -1212,6 +1228,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
             controls.querySelector(':scope > [data-refreshing]')) resting();
       }
     }, 115);
+  }
+
+  function startOver() {
+    filled = false;
+    attempted = '';
   }
 
   // Reading the draft now would make the page lay out mid-keystroke; it is read once the edit is drawn.
