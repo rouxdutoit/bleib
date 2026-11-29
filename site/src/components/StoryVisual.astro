@@ -33,7 +33,9 @@ const cx = (n: number) => `reveal at-${n}`;
  *  point is the change itself: the scramble, and the ask before the tap (scripts/story.ts). */
 const replay = scene === 0 || scene === 3 ? { 'data-replay': '' } : {};
 const play = { ...replay, 'data-sv': '', 'data-steps': STEPS[scene], 'data-interval': INTERVAL[scene], 'data-start': START[scene], 'data-gaps': GAPS[scene] || undefined, 'data-step': '0' };
-const chat = scene === 1;
+/** Scenes 2 and 4 hold their finished height inside the chat itself, so the message box stays at the bottom and only
+ *  the space above it fills; the tray around them never grows. */
+const chat = scene === 1 || scene === 3;
 /** What each finished card shows, in words, for screen readers (the card itself is a hidden picture). */
 const names = c.any.providers.map((p) => p.name).join(', ');
 const caption = [
@@ -116,7 +118,7 @@ const caption = [
         /* It only asks when it matters: you type a request that needs your health notes, and before it goes, bleib's
            yellow notice drops in above the message box to ask, as all its notices do; Share is tapped and the notes
            land in the message as bleib's About me attachment, as in the hero. */
-        <div class="card need-draft">
+        <div class="card need-draft" {...play}>
           <BleibCard title={c.ask.done} sub={c.ask.sub} facts={[{ t: c.ask.fact, icon: 'favorite' }]} ask={{ q: c.ask.title, add: c.ask.action }} removable />
           <Composer typed={c.ask.draft} filled><AttachChip title={t(lang).preview.attachment} facts={c.ask.fact} /></Composer>
         </div>
@@ -265,7 +267,8 @@ const caption = [
   .seal :global(.ch) { position: relative; display: inline-block; text-align: center; }
   .seal :global(.ch.sg) { visibility: hidden; }
   .seal :global(.ch.sg::after) { position: absolute; inset-block-start: 0; inset-inline-start: 50%; transform: translateX(-50%); visibility: visible; color: var(--label-2); font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-weight: 400; line-height: normal; letter-spacing: 0; content: attr(data-g); }
-  .need-draft { --bleib-card-margin: 0 0 8px; padding: 12px 14px 14px; }
+  .need-draft { --bleib-card-margin: 0 0 8px; padding: 12px 14px 14px; display: flex; flex-direction: column; justify-content: flex-end; }
+  .need-draft > :global(*) { flex: none; }
   .used { padding: 8px 16px 0; }
   /* The provider's name crossfades in step with the strip. */
   .swap { display: inline-grid; }
