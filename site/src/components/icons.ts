@@ -34,7 +34,7 @@ import luggage from '@material-symbols/svg-400/rounded/luggage-fill.svg?raw';
 import contentCopy from '@material-symbols/svg-400/rounded/content_copy.svg?raw';
 import download from '@material-symbols/svg-400/rounded/download.svg?raw';
 import train from '@material-symbols/svg-400/rounded/train-fill.svg?raw';
-import pets from '@material-symbols/svg-400/rounded/pets-fill.svg?raw';
+import directions_run from '@material-symbols/svg-400/rounded/directions_run.svg?raw';
 import straighten from '@material-symbols/svg-400/rounded/straighten-fill.svg?raw';
 import language from '@material-symbols/svg-400/rounded/language.svg?raw';
 import menuBook from '@material-symbols/svg-400/rounded/menu_book-fill.svg?raw';
@@ -62,7 +62,7 @@ const raw = {
   arrow_upward: arrowUpward,
   sync,
   download,
-  pets,
+  directions_run,
   train,
   straighten,
   language,

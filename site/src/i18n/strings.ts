@@ -135,11 +135,11 @@ const en = {
     wallet: {
       title: 'Your bleib',
       rows: [
-        /* bleib's own categories (Activities, Learning, Travel), and the kids as bleib stores them: Private. */
-        { k: 'Activities', v: 'A dog named Bruno', icon: 'pets', from: 'Gemini' },
-        { k: 'Learning', v: 'Learning Spanish', icon: 'translate', from: 'Claude' },
-        { k: 'Travel', v: 'Prefers the train', icon: 'train', from: 'ChatGPT' },
-        { k: 'Private', v: 'Two kids, 4 and 7', icon: 'lock', locked: true, from: 'ChatGPT' },
+        /* bleib's own categories and symbols (Activities is the extension's running figure), with short made-up lines. */
+        { k: 'Activities', v: 'Sunday runs', icon: 'directions_run', from: 'Gemini' },
+        { k: 'Learning', v: 'Learns German', icon: 'translate', from: 'Claude' },
+        { k: 'Travel', v: 'Window seat', icon: 'train', from: 'ChatGPT' },
+        { k: 'Private', v: 'A health detail', icon: 'lock', locked: true, from: 'ChatGPT' },
       ],
       fromLabel: 'From',
       footer: 'Encrypted on this device.',
@@ -334,10 +334,10 @@ const de: Strings = {
     wallet: {
       title: 'Dein bleib',
       rows: [
-        { k: 'Aktivitäten', v: 'Hund Bruno', icon: 'pets', from: 'Gemini' },
-        { k: 'Lernen', v: 'Lernt Spanisch', icon: 'translate', from: 'Claude' },
-        { k: 'Reisen', v: 'Fährt gern Zug', icon: 'train', from: 'ChatGPT' },
-        { k: 'Privat', v: 'Zwei Kinder', icon: 'lock', locked: true, from: 'ChatGPT' },
+        { k: 'Aktivitäten', v: 'Läuft sonntags', icon: 'directions_run', from: 'Gemini' },
+        { k: 'Lernen', v: 'Lernt Englisch', icon: 'translate', from: 'Claude' },
+        { k: 'Reisen', v: 'Fensterplatz', icon: 'train', from: 'ChatGPT' },
+        { k: 'Privat', v: 'Ein Arzttermin', icon: 'lock', locked: true, from: 'ChatGPT' },
       ],
       fromLabel: 'Von',
       footer: 'Verschlüsselt auf diesem Gerät.',

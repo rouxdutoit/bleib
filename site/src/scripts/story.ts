@@ -11,6 +11,8 @@
  * Each headline symbol ([data-fx]) plays its effect once, as it comes into view (StoryScene.astro).
  * With reduced motion the final state shows at once, and if reduced motion is turned on while a scene is playing,
  * every scene jumps to its final state.
+ * A data-replay scene (the memory card) plays again each time it comes back into view, and it still plays with reduced
+ * motion: each value then fades into its dots instead of scrambling.
  */
 const START = 500;
 const STEP = 900;
@@ -24,11 +26,23 @@ const DOT = '•';
 /** fazit.dev's wordmark decode, run the other way: left to right, each character of el flickers through glyphs for
  *  200ms (a new one every 42ms, 18ms after the one before), then settles on a dot, as the value is stored encrypted.
  *  With data-dots every value ends on the same number of dots (the rest close up), so none gives away its length.
- *  Each character's space eases from its letter's width to the dot's, so the line closes up smoothly. */
+ *  Each character's space eases from its letter's width to the dot's, so the line closes up smoothly.
+ *  With reduced motion the words crossfade into the dots in place instead. */
 const scramble = (el: HTMLElement) => {
   const text = (el.dataset.text ??= el.textContent ?? '');
   const dots = Number(el.dataset.dots ?? [...text].length);
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = DOT.repeat(dots); return; }
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const words = Object.assign(document.createElement('span'), { textContent: text });
+    const sealed = Object.assign(document.createElement('span'), { textContent: DOT.repeat(dots) });
+    const pair = Object.assign(document.createElement('span'), { className: 'xf' });
+    pair.append(words, sealed);
+    el.replaceChildren(pair);
+    const fade = { duration: 700, easing: 'ease-in-out', fill: 'forwards' } as const;
+    words.animate({ opacity: [1, 0] }, fade);
+    sealed.animate({ opacity: [0, 1] }, fade);
+    window.setTimeout(() => { if (pair.parentElement === el) el.textContent = DOT.repeat(dots); }, 760);
+    return;
+  }
   requestAnimationFrame((start) => {
     const chars = [...text].map((char) => Object.assign(document.createElement('span'), { className: 'ch', textContent: char }));
     el.replaceChildren(...chars);
@@ -77,6 +91,7 @@ const timers = new WeakMap<HTMLElement, number[]>();
 /** Scenes that have started playing, so a change to reduced motion can finish them. */
 const started = new Set<HTMLElement>();
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const replays = (sv: HTMLElement) => sv.dataset.replay !== undefined;
 const later = (sv: HTMLElement, fn: () => void, ms: number) => timers.get(sv)?.push(window.setTimeout(fn, ms));
 
 /** Types el's data-type text from `at` ms, with the rhythm of rouxdutoit.com; returns when it ends. */
@@ -109,7 +124,7 @@ export function finish(sv: HTMLElement): void {
 /** Plays a scene from the start (or shows it finished, with reduced motion). */
 export function play(sv: HTMLElement): void {
   started.add(sv);
-  if (motion.matches) {
+  if (motion.matches && !replays(sv)) {
     finish(sv);
     return;
   }
@@ -131,14 +146,26 @@ export function play(sv: HTMLElement): void {
 // Reduced motion turned on mid-sequence: every scene that has started jumps to its end, and symbols stop where they end.
 motion.addEventListener('change', () => {
   if (!motion.matches) return;
-  started.forEach(finish);
+  started.forEach((sv) => { if (!replays(sv)) finish(sv); });
   document.querySelectorAll<HTMLElement>('[data-fx]').forEach((el) => el.classList.add('on'));
 });
 
-/** Plays every [data-sv] scene once, when it comes into view (the hero, data-sv="hero", after the first scroll). */
+/** Plays every [data-sv] scene once, when it comes into view (the hero, data-sv="hero", after the first scroll);
+ *  a data-replay scene goes back to its start once it is out of view and plays again when it comes back. */
 export function initStory(): void {
-  const scenes = document.querySelectorAll<HTMLElement>('[data-sv]');
+  const all = [...document.querySelectorAll<HTMLElement>('[data-sv]')];
+  const scenes = all.filter((sv) => !replays(sv));
   const symbols = document.querySelectorAll<HTMLElement>('[data-fx]');
+  const live = new Set<HTMLElement>();
+  const again = new IntersectionObserver(
+    (entries) => entries.forEach((e) => {
+      const sv = e.target as HTMLElement;
+      if (e.intersectionRatio >= 0.6 && !live.has(sv)) { live.add(sv); play(sv); }
+      else if (!e.isIntersecting && live.has(sv)) { live.delete(sv); started.delete(sv); reset(sv); }
+    }),
+    { threshold: [0, 0.6] },
+  );
+  all.filter(replays).forEach((sv) => again.observe(sv));
   if (motion.matches) {
     scenes.forEach(play);
     symbols.forEach((el) => el.classList.add('on'));
