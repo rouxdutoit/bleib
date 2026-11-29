@@ -184,7 +184,7 @@ const en: Docs = {
           { p: 'Mention “I prefer aisle seats” in a chat, and bleib saves it quietly, with a × right there to undo it. A few everyday preferences save this way: your seat, diet, drinks, units, answer length and tone.' },
           { p: 'Some AI memory writes itself from your chats. In bleib, nothing is saved without you seeing it, and you decide what stays.' },
           { p: 'Anything else asks first, in place: “Save to bleib?” That includes health, money, people, places and anything bleib isn’t sure about. What you save this way stays private: bleib asks before it shares it.' },
-          { p: 'You can also bring in what ChatGPT, Claude and Gemini remember about you. bleib opens each one with a question ready. You press Send, copy the answer and choose Paste answer. Or use each one’s own data export (Google Takeout for Gemini) and drop the file into bleib. bleib reads it on your device, and you keep what’s right.' },
+          { p: 'You can also bring in what ChatGPT, Claude and Gemini remember about you. bleib opens each one with a question ready. You press Send, and bleib reads the answer to its question from the chat and shows you what it found. If it can’t, copy the answer and choose Paste answer. Or use each one’s own data export (Google Takeout for Gemini) and drop the file into bleib. bleib reads it on your device, and you keep what’s right.' },
         ],
       },
       {
@@ -198,14 +198,14 @@ const en: Docs = {
       {
         id: 'permissions',
         h: 'Share just enough',
-        blocks: [{ p: 'bleib finds the smallest useful part of your memory on your device and suggests it just above the message box. Nothing goes in until you tap Add. Once you’ve added the same kind of detail twice in an account, you can choose Always add, and bleib adds that kind to new chats there by itself. Private and sensitive details always ask.' }],
+        blocks: [{ p: 'bleib finds the smallest useful part of your memory on your device and suggests it just above the message box. Nothing goes in until you tap Add. Once you’ve added the same kind of detail twice in an account, you can choose Always add, and bleib adds that kind to new chats there by itself. Places, and private and sensitive details, always ask.' }],
       },
       {
         id: 'suggestions',
         h: 'Suggestions on your device',
         blocks: [
           { p: 'bleib picks what a chat needs with a small classifier built into the extension and simple rules for everyday tasks: trips, meals, cover letters, going out, learning and health. It also learns from your choices, on this device. Nothing you type is sent anywhere for this.' },
-          { p: 'Nothing bleib uses to choose sends what you write off your device. bleib never reads the AI’s answers on its own, and the check before you send a message follows fixed rules on your device.' },
+          { p: 'Nothing bleib uses to choose sends what you write off your device. bleib reads an AI’s answer only during an import you start, and then only the answer to its import prompt. The check before you send a message follows fixed rules on your device.' },
         ],
       },
       {
@@ -622,8 +622,8 @@ const en: Docs = {
         blocks: [
           { p: 'bleib reads your drafts only on the AI sites you allow. It asks for chatgpt.com, claude.ai and gemini.google.com one at a time, and you can take access back at any time. While you import or switch off an AI’s Memory, it also reads the settings page it guides you through.' },
           { p: 'On those sites, bleib checks what you type in the draft, on your device. It finds relevant memories, recognises preferences to save and spots likely secrets, such as passwords or card numbers, before you send. This check runs on your device and doesn’t store what it finds. If you tell bleib something isn’t a secret, it keeps a salted fingerprint of it until you close the browser, so it doesn’t ask again.' },
-          { p: 'When you bring in your memories, bleib reads the export file you choose, or the answer you paste with Paste answer. Chrome and Edge read the clipboard, if you allow it, only while an import is open: when you choose Paste answer, or when you come back from the AI, and then only to look for the answer bleib asked for. bleib keeps it only if it is that answer; anything else, like a copied password, is left alone and not stored. bleib hands the permission back when the import ends. In Firefox you paste the answer yourself. Everything is processed on your device, and nothing is uploaded.' },
-          { p: 'Suggestions are worked out on your device by a small classifier built into bleib, which learns from your choices on this device. Nothing you write is sent anywhere for this. bleib never reads the AI’s answers on its own.' },
+          { p: 'When you bring in your memories, bleib reads the export file you choose, or the answer to its import prompt. During an import you start, bleib reads that answer from the chat page once the AI has finished writing it, and no other answer. If that doesn’t work, you can copy the answer and choose Paste answer. Chrome and Edge read the clipboard, if you allow it, only while an import is open: when you choose Paste answer, or when you come back from the AI, and then only to look for that answer. bleib keeps it only if it is that answer; anything else, like a copied password, is left alone and not stored. bleib hands the permission back when the import ends. In Firefox you paste the answer yourself. Everything is processed on your device, and nothing is uploaded.' },
+          { p: 'Suggestions are worked out on your device by a small classifier built into bleib, which learns from your choices on this device. Nothing you write is sent anywhere for this. During an import you start, bleib reads only the answer to its import prompt, never any other answer.' },
           { p: 'bleib has access to bleib.dev from install, so your passkey works. It reads nothing there. If you choose a passkey, your browser saves it under the name bleib.dev, and your password manager or security key holds it. No memory or wallet data goes to bleib.dev. bleib.dev can also ask whether bleib is installed and which version. It learns nothing else.' },
         ],
       },
@@ -643,7 +643,7 @@ const en: Docs = {
         h: 'What AI providers can see',
         blocks: [
           { p: 'bleib picks the relevant minimum on your device and saves a receipt before adding anything. As soon as it places details in an AI’s message box, the AI provider can read them, even before you press Send. You can remove them from the draft, but the provider may already have seen them. The provider’s privacy policy applies to what it receives.' },
-          { p: 'ChatGPT, Claude and Gemini can tell bleib is installed when it shows on their page: they can see the layer bleib draws there and the font it loads for it.' },
+          { p: 'ChatGPT, Claude and Gemini can tell bleib is installed when it shows on their page: they can see the layer bleib draws there and the font it loads for it. They can’t read what bleib shows there; a detail reaches them only when you add it to your message.' },
           { p: 'If you choose Always add for a kind of detail, bleib adds it to new chats in that account by itself. To tell accounts apart, it reads account hints on the page, and the receipt keeps a one-way fingerprint of that hint.' },
           { p: 'If you connect an AI app on your computer, it starts on Ask and gets only details your choices allow. bleib asks each time before sharing private details. The app may keep or forward what it receives.' },
         ],
@@ -800,7 +800,7 @@ const de: Docs = {
           { p: 'Schreib im Chat zum Beispiel „Ich buche immer einen Gangplatz“, und bleib speichert es im Hintergrund. Mit dem × daneben machst du es direkt rückgängig. So speichert bleib ein paar alltägliche Vorlieben: Sitzplatz, Ernährung, Getränke, Maßeinheiten, Antwortlänge und Ton.' },
           { p: 'Manches KI-Gedächtnis schreibt sich aus deinen Chats von selbst. In bleib wird nichts gespeichert, ohne dass du es siehst, und du entscheidest, was bleibt.' },
           { p: 'Bei allem anderen fragt bleib vorher, direkt im Chat: „In bleib speichern?“ Das gilt für Gesundheit, Geld, Menschen, Orte und alles, was bleib nicht sicher einordnen kann. Was du so speicherst, bleibt privat: Bevor bleib es teilt, fragt es dich.' },
-          { p: 'Du kannst auch mitnehmen, was ChatGPT, Claude und Gemini über dich wissen. bleib öffnet jede KI mit einer fertigen Frage. Du schickst sie ab, kopierst die Antwort und wählst „Antwort einfügen“. Oder du nutzt den Datenexport des Anbieters (bei Gemini Google Takeout) und ziehst die Datei in bleib. bleib liest alles auf deinem Gerät, und du behältst, was stimmt.' },
+          { p: 'Du kannst auch mitnehmen, was ChatGPT, Claude und Gemini über dich wissen. bleib öffnet jede KI mit einer fertigen Frage. Du schickst sie ab, und bleib liest die Antwort auf seine Frage aus dem Chat und zeigt dir, was es gefunden hat. Klappt das nicht, kopierst du die Antwort und wählst „Antwort einfügen“. Oder du nutzt den Datenexport des Anbieters (bei Gemini Google Takeout) und ziehst die Datei in bleib. bleib liest alles auf deinem Gerät, und du behältst, was stimmt.' },
         ],
       },
       {
@@ -814,14 +814,14 @@ const de: Docs = {
       {
         id: 'permissions',
         h: 'Nur das Nötige teilen',
-        blocks: [{ p: 'bleib sucht auf deinem Gerät den kleinsten nützlichen Teil deines Gedächtnisses und schlägt ihn direkt über dem Nachrichtenfeld vor. Nichts kommt hinein, bevor du auf „Hinzufügen“ tippst. Hast du Angaben derselben Art in einem Konto zweimal hinzugefügt, kannst du „Immer hinzufügen“ wählen. Dann ergänzt bleib diese Art dort in neuen Chats von selbst. Bei privaten und sensiblen Angaben fragt bleib immer.' }],
+        blocks: [{ p: 'bleib sucht auf deinem Gerät den kleinsten nützlichen Teil deines Gedächtnisses und schlägt ihn direkt über dem Nachrichtenfeld vor. Nichts kommt hinein, bevor du auf „Hinzufügen“ tippst. Hast du Angaben derselben Art in einem Konto zweimal hinzugefügt, kannst du „Immer hinzufügen“ wählen. Dann ergänzt bleib diese Art dort in neuen Chats von selbst. Bei Orten und bei privaten und sensiblen Angaben fragt bleib immer.' }],
       },
       {
         id: 'suggestions',
         h: 'Vorschläge auf deinem Gerät',
         blocks: [
           { p: 'bleib wählt mit einer kleinen Klassifizierung, die in der Erweiterung steckt, und einfachen Regeln für Alltagsaufgaben aus, was ein Chat braucht: Reisen, Essen, Bewerbungen, Ausgehen, Lernen und Gesundheit. Dabei lernt es aus deinen Entscheidungen, auf diesem Gerät. Nichts, was du schreibst, wird dafür irgendwohin gesendet.' },
-          { p: 'Nichts, womit bleib auswählt, sendet, was du schreibst, von deinem Gerät weg. bleib liest die Antworten der KI nie von sich aus, und die Prüfung vor dem Senden folgt festen Regeln auf deinem Gerät.' },
+          { p: 'Nichts, womit bleib auswählt, sendet, was du schreibst, von deinem Gerät weg. bleib liest eine Antwort der KI nur während eines Imports, den du startest, und dann nur die Antwort auf seine Import-Frage. Die Prüfung vor dem Senden folgt festen Regeln auf deinem Gerät.' },
         ],
       },
       {
@@ -1238,8 +1238,8 @@ const de: Docs = {
         blocks: [
           { p: 'bleib liest deine Entwürfe nur auf den KI-Seiten, die du erlaubst. Es fragt für chatgpt.com, claude.ai und gemini.google.com einzeln, und du kannst den Zugriff jederzeit zurücknehmen. Während du importierst oder das Gedächtnis einer KI ausschaltest, liest es auch die Einstellungsseite, durch die es dich führt.' },
           { p: 'Auf diesen Seiten prüft bleib auf deinem Gerät, was du in den Entwurf schreibst. So findet es passende Erinnerungen, erkennt Vorlieben, die es speichern kann, und bemerkt vor dem Senden mögliche Geheimnisse wie Passwörter oder Kartennummern. Diese Prüfung läuft auf deinem Gerät und speichert nicht, was sie findet. Sagst du bleib, dass etwas kein Geheimnis ist, behält es bis zum Schließen des Browsers einen gesalzenen Fingerabdruck davon, damit es nicht noch einmal fragt.' },
-          { p: 'Wenn du deine Erinnerungen mitnimmst, liest bleib die Exportdatei, die du auswählst, oder die Antwort, die du mit „Antwort einfügen“ einfügst. Chrome und Edge lesen die Zwischenablage, wenn du es erlaubst, nur während ein Import offen ist: wenn du „Antwort einfügen“ wählst, oder wenn du von der KI zurückkommst, und dann nur, um nach der Antwort zu sehen, um die bleib gebeten hat. bleib behält sie nur, wenn es diese Antwort ist; alles andere, etwa ein kopiertes Passwort, bleibt unberührt und wird nicht gespeichert. Wenn der Import fertig ist, gibt bleib die Berechtigung zurück. In Firefox fügst du die Antwort selbst ein. Alles wird auf deinem Gerät verarbeitet, nichts wird hochgeladen.' },
-          { p: 'Vorschläge entstehen auf deinem Gerät, mit einer kleinen Klassifizierung in bleib, die auf diesem Gerät aus deinen Entscheidungen lernt. Nichts, was du schreibst, wird dafür irgendwohin gesendet. bleib liest die Antworten der KI nie von sich aus.' },
+          { p: 'Wenn du deine Erinnerungen mitnimmst, liest bleib die Exportdatei, die du auswählst, oder die Antwort auf seine Import-Frage. Während eines Imports, den du startest, liest bleib diese Antwort von der Chat-Seite, sobald die KI sie fertig geschrieben hat, und keine andere Antwort. Klappt das nicht, kannst du die Antwort kopieren und „Antwort einfügen“ wählen. Chrome und Edge lesen die Zwischenablage, wenn du es erlaubst, nur während ein Import offen ist: wenn du „Antwort einfügen“ wählst, oder wenn du von der KI zurückkommst, und dann nur, um nach dieser Antwort zu sehen. bleib behält sie nur, wenn es diese Antwort ist; alles andere, etwa ein kopiertes Passwort, bleibt unberührt und wird nicht gespeichert. Wenn der Import fertig ist, gibt bleib die Berechtigung zurück. In Firefox fügst du die Antwort selbst ein. Alles wird auf deinem Gerät verarbeitet, nichts wird hochgeladen.' },
+          { p: 'Vorschläge entstehen auf deinem Gerät, mit einer kleinen Klassifizierung in bleib, die auf diesem Gerät aus deinen Entscheidungen lernt. Nichts, was du schreibst, wird dafür irgendwohin gesendet. Während eines Imports, den du startest, liest bleib nur die Antwort auf seine Import-Frage, nie eine andere Antwort.' },
           { p: 'Auf bleib.dev hat bleib ab der Installation Zugriff, damit dein Passkey funktioniert. Dort liest es nichts. Wählst du einen Passkey, speichert dein Browser ihn unter dem Namen bleib.dev, und dein Passwortmanager oder Sicherheitsschlüssel bewahrt ihn auf. Keine Daten aus deinem Gedächtnis oder Wallet gehen an bleib.dev. bleib.dev kann außerdem fragen, ob bleib installiert ist und in welcher Version. Mehr erfährt die Website nicht.' },
         ],
       },
@@ -1259,7 +1259,7 @@ const de: Docs = {
         h: 'Was KI-Anbieter sehen können',
         blocks: [
           { p: 'bleib wählt auf deinem Gerät nur das Nötige aus und speichert einen Beleg, bevor es etwas einfügt. Sobald bleib Angaben in das Nachrichtenfeld einer KI einfügt, kann der Anbieter sie lesen, auch bevor du auf Senden tippst. Du kannst sie aus dem Entwurf entfernen, doch der Anbieter kann sie dann schon gesehen haben. Für erhaltene Daten gilt die Datenschutzerklärung des jeweiligen Anbieters.' },
-          { p: 'ChatGPT, Claude und Gemini können erkennen, dass bleib installiert ist, wenn es auf ihrer Seite erscheint: Sie sehen die Ebene, die bleib dort zeigt, und die Schrift, die es dafür lädt.' },
+          { p: 'ChatGPT, Claude und Gemini können erkennen, dass bleib installiert ist, wenn es auf ihrer Seite erscheint: Sie sehen die Ebene, die bleib dort zeigt, und die Schrift, die es dafür lädt. Lesen, was bleib dort zeigt, können sie nicht; eine Angabe erreicht sie erst, wenn du sie zu deiner Nachricht hinzufügst.' },
           { p: 'Wählst du für eine Art von Angaben „Immer hinzufügen“, ergänzt bleib sie in neuen Chats dieses Kontos von selbst. Um Konten auseinanderzuhalten, liest es Kontohinweise auf der Seite, und der Beleg behält einen Einweg-Fingerabdruck dieses Hinweises.' },
           { p: 'Wenn du eine KI-App auf deinem Rechner verbindest, fragt bleib anfangs jedes Mal nach, und die App bekommt nur Angaben, die deine Freigaben erlauben. Bei privaten Angaben fragt bleib jedes Mal. Die App kann die Angaben behalten oder weitergeben.' },
         ],
