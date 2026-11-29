@@ -292,6 +292,8 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--z-menu` | `1` |
 | `--z-provider` | `2147483647` |
 | `--ease` | `cubic-bezier(.2, .8, .2, 1)` |
+| `--shake-distance` | `var(--space-2)` |
+| `--shake-time` | `320ms` |
 | `--spring` | `cubic-bezier(.34, 1.56, .64, 1)` |
 | `--fade` | `220ms` |
 | `--press` | `120ms` |

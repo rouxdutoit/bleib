@@ -342,6 +342,9 @@
   --z-provider: 2147483647;
   /* Motion and material */
   --ease: cubic-bezier(.2, .8, .2, 1);
+  /* A wrong passphrase's shake, as the macOS login's. */
+  --shake-distance: var(--space-2);
+  --shake-time: 320ms;
   --spring: cubic-bezier(.34, 1.56, .64, 1);
   --fade: 220ms;
   --press: 120ms;
@@ -2579,8 +2582,8 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 }
 
 /* A wrong passphrase shakes its field, as the macOS login does (founder, loop 5); no movement with reduced motion. */
-@keyframes field-shake { 0%, 100% { translate: 0; } 20%, 60% { translate: -8px; } 40%, 80% { translate: 8px; } }
-.field-shake { animation: field-shake 320ms var(--ease); }
+@keyframes field-shake { 0%, 100% { translate: 0; } 20%, 60% { translate: calc(-1 * var(--shake-distance)); } 40%, 80% { translate: var(--shake-distance); } }
+.field-shake { animation: field-shake var(--shake-time) var(--ease); }
 @media (prefers-reduced-motion: reduce) { .field-shake { animation: none; } }
 /* Forgot Passphrase? sits centred under the unlock row as quiet text, as the macOS login offers its help. */
 .lock-card .unlock-methods > .lock-forgot { justify-self: center; }
