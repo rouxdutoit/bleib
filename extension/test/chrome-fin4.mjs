@@ -312,7 +312,7 @@ export async function checkAlwaysAddScope(dist, output, waitFor) {
       }
       await asks(text, 'A cooking draft does not offer the diet');
       await click('button', index === 2 ? 'Always Add' : 'Add');
-      await waitFor(() => control('heading', 'Added'), `Missing added confirmation (${new URL(href).host}, attempt ${attempt + 1})`);
+      await waitFor(() => control('heading', 'Added'), `Missing added confirmation (cooking draft ${index + 1})`);
       await waitFor(async () => (await receipts())[0]?.insertion === 'unsent', 'The add is not confirmed');
     }
     // P61: a request whose task does not need the diet gets nothing, and no receipt is written for it.

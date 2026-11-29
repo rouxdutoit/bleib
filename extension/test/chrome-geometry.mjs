@@ -421,15 +421,20 @@ function switchInk(input) {
   const track = input.nextElementSibling;
   let cell = track;
   while (cell && ['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(cell).backgroundColor)) cell = cell.parentElement;
+  // Founder, loop 5: a switch that is on is Apple systemGreen with a white knob; on a yellow card, the card's black ink
+  // with a yellow knob (green reaches only 1.8:1 on the yellow).
+  const onCard = input.closest('.bleib-card, .chat-ask, .guidance-tip, .tour-card');
   const probe = document.createElement('span');
-  probe.style.color = 'var(--bleib)';
+  probe.style.color = onCard ? 'var(--notice-ink)' : 'var(--system-green)';
+  probe.style.backgroundColor = onCard ? 'var(--tell-fill)' : 'var(--switch-knob-color)';
   track.append(probe);
   const accent = getComputedStyle(probe).color;
+  const knobColour = getComputedStyle(probe).backgroundColor;
   probe.remove();
   const fill = getComputedStyle(track).backgroundColor;
   const knob = getComputedStyle(track, '::after').backgroundColor;
   const surface = getComputedStyle(cell ?? document.body).backgroundColor;
-  return { fill, accent, knobOnFill: contrast(knob, fill), state: Math.max(contrast(fill, surface), contrast(knob, surface)) };
+  return { fill, accent, knob, knobColour, onCard: Boolean(onCard), knobOnFill: contrast(knob, fill), state: Math.max(contrast(fill, surface), contrast(knob, surface)) };
 }
 
 async function switchesIn(page, scope, where, key) {
@@ -452,8 +457,9 @@ async function switchesIn(page, scope, where, key) {
     flipped++;
     const ink = async () => {
       const value = await target.evaluate(switchInk);
-      if (value.fill !== value.accent || value.knobOnFill < 3 || value.state < 3)
-        problems.push(`${where} “${name}” on is not bleib yellow with a 3:1 knob: ${JSON.stringify(value)}`);
+      // On a yellow card the switch keeps 3:1; elsewhere it is Apple's own green and white, as macOS draws it.
+      if (value.fill !== value.accent || value.knob !== value.knobColour || value.onCard && (value.knobOnFill < 3 || value.state < 3))
+        problems.push(`${where} “${name}” on is not ${value.onCard ? 'black ink with a 3:1 knob' : 'systemGreen with a white knob'}: ${JSON.stringify(value)}`);
     };
     if (was) await ink();
     const before = await page.evaluate(switchSnapshot, scope);

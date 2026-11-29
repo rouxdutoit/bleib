@@ -261,7 +261,7 @@ export async function checkDesktopDesign(page, name, selector = 'body') {
       // Founder, loop 5: one sentence per line in short blocks. A second sentence starts its own line, so no single run
       // of text in a short block holds a sentence break.
       if (node.matches('p, li, dd, small, figcaption, .secondary, .chat-title-text, [role=alert], [role=status]') &&
-          !node.closest('[contenteditable], textarea, pre, code, .memory-detail-text, .history') && (node.textContent ?? '').length <= 320) {
+          !node.closest('[contenteditable], textarea, pre, code, .memory-detail-text, .history, .visually-hidden') && (node.textContent ?? '').length <= 320) {
         for (const child of node.childNodes) {
           if (child.nodeType !== Node.TEXT_NODE) continue;
           const text = child.data;
