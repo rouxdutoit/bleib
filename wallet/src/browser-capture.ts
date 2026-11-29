@@ -31,7 +31,7 @@ const medicationStatement = new RegExp(`^(?:i (?:take|have to take|need to take)
 export const medicationFact = (text: string) => medicationStatement.test(plainQuotes(text).trim().replace(/\s+/gu, ' ').replace(/[\s.!]+$/u, ''));
 
 const privateKinds: [Kind, RegExp][] = [
-  ['credentials', /\b(?:password|passphrase|api key|access token|recovery code|passwort|kennwort|zugangsdaten)\b/iu],
+  ['credentials', /\b(?:password|passphrase|api key|access token|recovery code|passwort|kennwort|zugangsdaten|api[- ]?schlüssel|zugriffstoken|zugangstoken)(?!\p{L})/iu],
   ['health', /\b(?:asthma|diabetes|health|doctor|allerg\p{L}*|therapy|medication|gesundheit|arzt|therapie|medikament\p{L}*)\b/iu],
   ['finances', /\b(?:salary|income|bank|debt|budget|mortgage|gehalt|einkommen|schulden|konto|\p{L}*budget)\b/iu],
   ['relationships', /\b(?:partner\p{L}*|spouse|family|children|parents?|familie|kinder|eltern)\b/iu],

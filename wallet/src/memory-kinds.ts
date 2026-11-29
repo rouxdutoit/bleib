@@ -9,7 +9,8 @@ const weekdays = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday';
 const wochentage = 'montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag';
 const categories: [Kind, RegExp][] = [
   ['credentials', kindWords('password|passphrase|api key|access token|recovery code',
-    `${L}(?:passwort|kennwort|zugangsdaten|wiederherstellungscode)`)],
+    // German joins or hyphenates the key: "API-Schlüssel", "Zugriffstoken" (integration loop 4: the DE reveal).
+    `${L}(?:passwort|kennwort|zugangsdaten|wiederherstellungscode|api[- ]?schlüssel|zugriffstoken|zugangstoken)`)],
   ['health', kindWords('health|doctor|medication|diagnos\\w*|dentist|allerg\\w*|therapy|illness',
     `${L}(?:gesundheit|medikament|diagnose|allergi|therapie|krank)|ärzt|arzt`)],
   ['finances', kindWords('financ\\w*|mortgage|salary|bank|income|tax|debt',

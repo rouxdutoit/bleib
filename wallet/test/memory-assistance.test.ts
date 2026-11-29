@@ -3,6 +3,7 @@ import type { Entry } from '../src/domain.js';
 import { answerStyle } from '../src/everyday-facts.js';
 import { assessBrowserCapture } from '../src/browser-capture.js';
 import { templateSlot } from '../src/picker.js';
+import { classifyMemory } from '../src/memory-kinds.js';
 import { learnedChoice, memoryCategory, memoryDefaults, memoryKind, observeChoice, privateMemory, sensitiveMemory, tidySuggestions } from '../src/memory-assistance.js';
 
 it('prefills bilingual categories and protects sensitive or unknown details', () => {
@@ -151,4 +152,13 @@ it('files hay fever under Health, a sister under People, the news under Activiti
   // A memory saved Private before keeps its real category.
   expect(memoryCategory({ kind: 'private', title: 'I have hay fever.' })).toBe('health');
   expect(memoryCategory({ kind: 'private', title: 'My sister is called Mia.' })).toBe('relationships');
+});
+
+it('files an API key as Sign-in details in German as in English (integration loop 4, the DE reveal)', () => {
+  for (const line of ['My API key is sk-proj-4f9Qx7Lm2iO8vBc3Tq9W.', 'Mein API-Schlüssel ist sk-proj-4f9Qx7Lm2iO8vBc3Tq9W.',
+    'Mein API Schlüssel lautet sk-proj-4f9Qx7Lm2iO8vBc3Tq9W.', 'Mein Zugriffstoken ist ghp_abc.']) {
+    expect(memoryKind(line), line).toBe('credentials');
+    expect(classifyMemory(line).kind, line).toBe('credentials');
+    expect(assessBrowserCapture(line).kind, line).toBe('credentials');
+  }
 });
