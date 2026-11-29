@@ -89,12 +89,19 @@ export async function pasteAnswer(page, { locale, provider }, text, auto) {
   await page.evaluate(value => navigator.clipboard.writeText(value), text);
   await page.evaluate(() => { location.hash = 'import-reply'; location.reload(); });
   const box = page.getByRole('textbox', { name: t(`${provider}’s answer`, `Antwort von ${provider}`), exact: true });
-  if (auto) {
+  // Only the answer the prompt asks for (its bleib-import block) is read from the clipboard by itself (promise audit 3 N24).
+  if (auto && /"format"\s*:\s*"bleib-import"/u.test(text)) {
     // Read for the person: the review (or, for an answer with nothing to keep, the waiting box) is all they see.
     await page.locator('.import-review-row').first().or(box).first().waitFor();
     return box;
   }
   await box.waitFor();
+  if (auto) {
+    // Anything else in the clipboard is left alone until the person pastes it.
+    await page.waitForTimeout(800);
+    assert.equal(await box.inputValue(), '', 'bleib never reads a clipboard that holds no bleib answer');
+    assert.equal(await page.locator('.import-review-row').count(), 0, 'nothing is reviewed before the person pastes');
+  }
   await page.keyboard.press('ControlOrMeta+V');
   return box;
 }
@@ -118,6 +125,17 @@ export async function checkAnswerShapes(page, { locale, provider, capture, site,
     assert.equal(await sheet.locator('.import-unread-notice').count(), 0, `${locale} ${name}: nothing left unread`);
     await sheet.getByText(t(`${facts.length} found · ${facts.length} kept`, `${facts.length} gefunden · ${facts.length} behalten`), { exact: true }).waitFor();
   }
+
+  // A copied password or key is never read by itself and never ticked: the row waits, saying why (promise audit 3 N24).
+  const secret = t('Password: 5b-X9r_N!qke', 'Passwort: 5b-X9r_N!qke');
+  if (auto) await pasteAnswer(page, { locale, provider }, secret, auto);
+  await pasteAnswer(page, { locale, provider }, `- ${t('I prefer aisle seats.', 'Ich bevorzuge einen Gangplatz.')}\n- ${secret}`, auto);
+  await sheet.locator('.import-review-row').first().waitFor();
+  const secretRow = sheet.getByRole('checkbox', { name: secret, exact: true });
+  assert.equal(await secretRow.isChecked(), false, 'a line that looks like a password is not ticked');
+  await sheet.getByText(t('Looks like a password or key, so bleib leaves it out unless you tick it.',
+    'Sieht aus wie ein Passwort oder Schlüssel. bleib lässt es weg, außer du hakst es an.'), { exact: true }).waitFor();
+  await sheet.getByText(t('2 found · 1 kept', '2 gefunden · 1 behalten'), { exact: true }).waitFor();
 
   // 2 of 5: the count says so, Show Lines lists the three unticked, and a fixed line ticks itself and counts.
   const [text, facts, unread] = set.partly;

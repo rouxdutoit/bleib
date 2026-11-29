@@ -3,7 +3,7 @@ import { protectWallet } from './owner-protection';
 import type { VaultStatus } from './vault-onboarding';
 import { exclusiveAnswer } from '../../wallet/src/guided-answers';
 import { providerCopy } from './copy';
-import { importPrompt, parseProviderReply } from '../../wallet/src/provider-reply';
+import { bleibImportBlock, importPrompt, parseProviderReply } from '../../wallet/src/provider-reply';
 import { showGuidedReview } from './guided-import-view';
 import { showReveal } from './import-reveal';
 import { switchOffMemory } from './import-reveal-copy';
@@ -242,12 +242,13 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
     });
     let pasteAllowed = FIREFOX;
     // Do it for the person: where bleib may read the clipboard, the answer they copied is read when they come back from
-    // the AI. Only a new answer with something to keep is taken; anything else in the clipboard is left alone. Firefox
-    // asks for every read, so there the box and Paste Answer wait for the person.
+    // the AI. Only the answer the prompt asks for (its bleib-import JSON block), new and with something to keep, is taken;
+    // anything else in the clipboard, a copied password included, is left alone and waits for Paste Answer (promise
+    // audit 3 N24). Firefox asks for every read, so there the box and Paste Answer wait for the person.
     const readCopied = async () => {
       if (FIREFOX || !pasteAllowed || !shell.open || !document.hasFocus() || reply.value.trim() || choices.hasChildNodes()) return;
       const text = await navigator.clipboard.readText().catch(() => '');
-      if (!text.trim() || !shell.open || reply.value.trim() || choices.hasChildNodes() || await reviewedBefore(text)) return;
+      if (!bleibImportBlock(text) || !shell.open || reply.value.trim() || choices.hasChildNodes() || await reviewedBefore(text)) return;
       try { if (!parseProviderReply(text, view.language).facts.length) return; } catch { return; }
       reply.value = text;
       await checkAnswer();

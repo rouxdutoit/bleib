@@ -13,7 +13,8 @@ import { alert, field, input, symbolPill } from './ui/forms';
 import { importGroupLabel, importGroupOrder } from './import-reveal-copy';
 import type { RevealItem } from './import-reveal';
 
-type ReviewRow = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[]; conflictSites: (string | null)[] };
+type ReviewRow = { index: number; content: string; kind: Kind; sensitive: boolean; choiceNeeded: boolean; conflicts: string[];
+  conflictSites: (string | null)[]; secret?: boolean };
 type Plan = { revision: string; rows: ReviewRow[] };
 type Saved = ImportSummary & { canUndo: boolean };
 // What an import from an AI brought in, for the reveal: each kept item as the review grouped it, and the import's undo,
@@ -124,8 +125,9 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
   for (const row of rows) {
     const check = input('', 'checkbox');
     // Everything comes over, as Safari's import does; sensitive kinds are kept Private, never dropped (journey A P0-3).
-    // Only a real conflict between two answers waits for the person's choice.
-    check.checked = !row.choiceNeeded;
+    // Only a real conflict between two answers, or a line that looks like a password or key (promise audit 3 N24), waits
+    // for the person's choice.
+    check.checked = !row.choiceNeeded && !row.secret;
     if (check.checked) selection.set(row.index, { index: row.index });
     const { group, category } = place(row);
     if (options.compact && !row.choiceNeeded) continue;
@@ -156,6 +158,8 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     } else if (row.choiceNeeded) {
       extra.append(secondaryLine(t('This differs from another answer. Choose what to keep.', 'Eine andere Angabe widerspricht dieser. Wähle aus, was du behalten möchtest.')));
     }
+    if (row.secret) extra.append(secondaryLine(t('Looks like a password or key, so bleib leaves it out unless you tick it.',
+      'Sieht aus wie ein Passwort oder Schlüssel. bleib lässt es weg, außer du hakst es an.')));
     const update = () => {
       replace.disabled = !check.checked;
       if (!check.checked) { replace.checked = false; selection.delete(row.index); }
