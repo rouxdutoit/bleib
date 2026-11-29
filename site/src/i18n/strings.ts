@@ -78,7 +78,7 @@ const en = {
     examples: 'Examples',
     ask: 'Add to your message?',
     add: 'Add',
-    title: 'Added just what {ai} needs',
+    title: 'Added for {ai}',
     attachment: 'About me',
     tabs: [
       {
@@ -145,9 +145,9 @@ const en = {
       footer: 'Encrypted on this device.',
     },
     ask: {
-      title: 'Share your health notes with Claude?',
+      title: 'Share with Claude?',
       action: 'Allow',
-      done: 'Added once for Claude',
+      done: 'Added',
       fact: 'Health notes',
       draft: 'Plan my running week.',
     },
@@ -265,9 +265,9 @@ const de: Strings = {
   },
   preview: {
     examples: 'Beispiele',
-    ask: 'Zum Entwurf hinzufügen?',
+    ask: 'Mitsenden?',
     add: 'Hinzufügen',
-    title: 'Nur das Nötige für {ai}',
+    title: 'Hinzugefügt',
     attachment: 'Über mich',
     tabs: [
       {
@@ -333,9 +333,9 @@ const de: Strings = {
       footer: 'Verschlüsselt auf diesem Gerät.',
     },
     ask: {
-      title: 'Gesundheitsnotizen mit Claude teilen?',
+      title: 'Mit Claude teilen?',
       action: 'Erlauben',
-      done: 'Einmal für Claude hinzugefügt',
+      done: 'Hinzugefügt',
       fact: 'Gesundheitsnotizen',
       draft: 'Plane meine Laufwoche.',
     },

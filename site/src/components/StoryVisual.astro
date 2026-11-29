@@ -116,7 +116,7 @@ const caption = [
            yellow notice drops in above the message box to ask, as all its notices do; Allow once is tapped and the notice
            says what it added. One question, one tap. */
         <div class="card need-draft">
-          <BleibCard title={c.ask.done} facts={[{ t: c.ask.fact, icon: 'favorite' }]} ask={{ q: c.ask.title, add: c.ask.action }} />
+          <BleibCard title={c.ask.done} facts={[{ t: c.ask.fact, icon: 'favorite' }]} ask={{ q: c.ask.title, add: c.ask.action }} removable />
           <Composer typed={c.ask.draft} filled />
         </div>
       )}

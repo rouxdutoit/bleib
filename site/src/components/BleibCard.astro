@@ -8,6 +8,8 @@
  * With `ask` (the hero) it first appears as bleib's ask above the message box, the question and an Add button, as the
  * extension shows it; one step later Add dips as if tapped and turns into a drawn tick, and the title becomes what bleib
  * did. The button keeps the width of “Add”, so nothing moves.
+ * Every notice has the same two parts (AGENTS.md): on top, the action in one short line beside bleib's 22px tile,
+ * centred on it; below, the details as pills. Each pill's × shows only once it's added.
  * At step `at` it drops in from above and fades in, like an iPhone banner, into space it already holds, so nothing
  * around it moves. Spacing around it comes from --bleib-card-margin on the parent.
  */
@@ -50,7 +52,7 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
   .fill-title { min-width: 0; color: rgba(10, 10, 10, .72); text-wrap: balance; }
   /* The ask: question first, then what bleib did, in the same place; the Add button keeps its space so nothing moves. */
   .swap { display: grid; }
-  .swap > span { grid-area: 1 / 1; transition: opacity var(--t-fade) var(--ease); }
+  .swap > span { grid-area: 1 / 1; align-self: center; transition: opacity var(--t-fade) var(--ease); }
   .swap .a { opacity: 0; }
   :global(.s3) .has-ask .swap .q { opacity: 0; }
   :global(.s3) .has-ask .swap .a { opacity: 1; }
@@ -66,6 +68,11 @@ const cross = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false" fil
   /* A removable pill ends in a small ×, like a token in Mail's To field: tap it to leave that detail out. */
   /* 4px on the right, as above and below, so the circle sits centred in the pill's rounded end. */
   .facts li:has(.x) { padding-right: 4px; }
+  /* An ask's pills get their × once added: nothing can be taken out before it's in. */
+  .has-ask .x { display: none; }
+  :global(.s3) .has-ask .x { display: grid; }
+  .has-ask .facts li:has(.x) { padding-right: 10px; }
+  :global(.s3) .has-ask .facts li:has(.x) { padding-right: 4px; }
   .x { position: relative; display: grid; place-items: center; width: 18px; height: 18px; margin: -1px 0 -1px 1px; padding: 0; border: 0; border-radius: 50%; background: rgba(10, 10, 10, .14); color: rgba(10, 10, 10, .85); font: inherit; }
   .x :global(svg) { width: 12px; height: 12px; display: block; }
   /* The button answers a 44px tap around the 18px circle it shows. */
