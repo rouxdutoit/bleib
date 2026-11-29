@@ -532,7 +532,8 @@ export async function chatMoments({ color, locale, output, found }) {
             const title = de ? '„Ich wohne in Berlin.“ auf Hamburg aktualisieren' : 'Update “I live in Berlin.” → Hamburg';
             if (!text?.includes(title)) problems.push(`the move offers ${JSON.stringify(text)}`);
             await clickShadow('.save-offer .save-footer .primary');
-            const item = await stored(moved);
+            // A move is kept as the home it names (loop 5 journey P2-14).
+            const item = await stored(de ? 'Ich wohne in Hamburg.' : 'I live in Hamburg.');
             const titles = (await command({ action: 'memory-index' })).items.map(memory => memory.title);
             if (!item || item.privateEntry) problems.push(`the new home is stored as ${JSON.stringify(item && { private: item.privateEntry })}`);
             if (titles.includes(home)) problems.push('the old home stayed after Update');

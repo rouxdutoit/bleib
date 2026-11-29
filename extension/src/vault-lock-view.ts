@@ -21,6 +21,8 @@ export type LockSurface = {
   recover?(back: () => void): void;
   // Forgot Passphrase?: the other ways in that exist, then Erase and Start Over (founder, loop 5: never a dead end).
   forgot?(ways: { passkey?: () => void; recover?: () => void }): void;
+  // The small unlock window over a chat: Forgot Passphrase? joins Other Ways to Unlock instead of taking a line.
+  compact?: boolean;
 };
 
 export type LockHead = { nodes: Element[]; heading: HTMLElement; line: HTMLElement; resting: string };
@@ -145,6 +147,12 @@ export function vaultUnlockControls(surface: LockSurface, panel: HTMLElement, he
       ...(method === 'phrase' && canUsePasskey && passkey ? [{ label: copy.withPasskey, run: () => { method = 'key' as const; render(true); } }] : []),
       ...(vault && surface.recover ? [{ label: copy.withRecovery, run: () => surface.recover!(back) }] : []),
     ];
+    const forgotten = () => surface.forgot!({
+      passkey: canUsePasskey && passkey ? () => { method = 'key'; render(true); } : undefined,
+      recover: vault?.kitSaved && surface.recover ? () => surface.recover!(back) : undefined,
+    });
+    const offerForgot = method === 'phrase' && vault?.passphrase !== false && surface.forgot;
+    if (offerForgot && surface.compact) alternatives.push({ label: copy.forgot, run: forgotten });
     const more = alternatives.length ? menuButton(copy.otherWays, alternatives).root : undefined;
     // Choosing another way withdraws a passkey request still waiting, as Cancel on the system sheet would.
     more?.addEventListener('click', cancel, true);
@@ -154,11 +162,8 @@ export function vaultUnlockControls(surface: LockSurface, panel: HTMLElement, he
     else if (vault?.passphrase !== false) methods.append(phraseUnlock(surface, more));
     else if (more) methods.append(setupActions(more));
     // Forgot Passphrase? is quiet text under the field, as the macOS login offers its hint (founder, loop 5).
-    if (method === 'phrase' && vault?.passphrase !== false && surface.forgot) {
-      const forgot = quietButton(copy.forgot, () => surface.forgot!({
-        passkey: canUsePasskey && passkey ? () => { method = 'key'; render(true); } : undefined,
-        recover: vault?.kitSaved && surface.recover ? () => surface.recover!(back) : undefined,
-      }));
+    if (offerForgot && !surface.compact) {
+      const forgot = quietButton(copy.forgot, forgotten);
       forgot.classList.add('lock-forgot');
       methods.append(forgot);
     }

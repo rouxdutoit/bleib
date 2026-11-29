@@ -217,7 +217,7 @@ function unlockCard(view: OwnerView, vault?: VaultStatus) {
   const recovered = () => openSettings('unlockMethods', false);
   const recover = (back: () => void) => showRecovery(view, panel, back, recovered);
   const controls = vaultUnlockControls({ language: view.language, report: view.report, unlocked: view.reload, recover,
-    forgot: ways => forgotPassphrase(view, ways) }, panel, head, vault, Boolean(site));
+    forgot: ways => forgotPassphrase(view, ways), compact: Boolean(site) }, panel, head, vault, Boolean(site));
   // The toolbar popup's Open with Recovery Kit lands here, on the recovery panel (a file chooser would close the popup).
   if (location.hash === '#recover') {
     history.replaceState(history.state, '', '#your');

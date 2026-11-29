@@ -2570,3 +2570,5 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 @keyframes field-shake { 0%, 100% { translate: 0; } 20%, 60% { translate: -8px; } 40%, 80% { translate: 8px; } }
 .field-shake { animation: field-shake 320ms var(--ease); }
 @media (prefers-reduced-motion: reduce) { .field-shake { animation: none; } }
+/* Forgot Passphrase? sits centred under the unlock row as quiet text, as the macOS login offers its help. */
+.lock-card .unlock-methods > .lock-forgot { justify-self: center; }
