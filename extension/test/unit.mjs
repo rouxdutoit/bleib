@@ -2198,6 +2198,26 @@ test('bleib shows no browser UI for its messages: no validation bubbles, alert()
   assert.deepEqual(found, []);
 });
 
+test('Log In opens each AI’s own sign-in page by its known address, and the fixtures serve one there (founder, loop 5)', async () => {
+  const { fixture } = await import('./fixtures.mjs');
+  const real = await bundle('providers', { FIXTURE_ORIGIN: '""', FIREFOX: 'false' });
+  const local = await bundle('providers', { FIXTURE_ORIGIN: JSON.stringify('http://127.0.0.1:65399'), FIREFOX: 'false' });
+  for (const site of real.sites) {
+    const page = fixture(new URL(local.loginUrl(site)));
+    assert.match(page, /data-fixture-page="sign-in"/u, `${site}: the login address is not a sign-in page`);
+    assert.doesNotMatch(page, /<div[^>]*contenteditable="true"/u, `${site}: the sign-in page has a message box`);
+    const url = new URL(real.loginUrl(site));
+    assert.equal(url.protocol, 'https:');
+    if (site === 'gemini') {
+      assert.equal(url.host, 'accounts.google.com');
+      assert.equal(new URL(url.searchParams.get('continue')).origin, real.providers.gemini.origin, 'Google’s sign-in returns to Gemini');
+    } else {
+      assert.equal(url.origin, real.providers[site].origin);
+      assert.match(url.pathname, /login|sign-in|auth/iu, `${site}: the tour would not recognise its own sign-in page`);
+    }
+  }
+});
+
 test('lines bleib left out for safety get a quiet line of their own, in English and German (loop 5 journey P2-1)', async () => {
   const { heldBackLine } = await ts('import-reveal-copy');
   assert.equal(heldBackLine('en', 1, 0), '1 secret left out');

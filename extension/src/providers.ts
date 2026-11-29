@@ -14,6 +14,15 @@ export const providers = {
 export type Site = keyof typeof providers;
 export const sites = Object.keys(providers) as Site[];
 
+// Each AI's own sign-in page, by its known address: bleib opens it and never points at or clicks the AI's own buttons
+// (founder, loop 5). Google's sign-in returns to Gemini by itself.
+const logins: Record<Site, string> = {
+  chatgpt: 'https://chatgpt.com/auth/login',
+  claude: 'https://claude.ai/login',
+  gemini: 'https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fgemini.google.com%2Fapp',
+};
+export const loginUrl = (site: Site) => FIXTURE_ORIGIN ? `${FIXTURE_ORIGIN}/${site}/login` : logins[site];
+
 export function destination(href: string): { site: Site; path: string; hash: string } | undefined {
   const url = new URL(href);
   if (FIXTURE_ORIGIN && url.origin === FIXTURE_ORIGIN) {

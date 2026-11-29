@@ -4,7 +4,7 @@ import { answerBaseline, answerWatcher, extendBaseline, importAnswerText, newRep
 import { draft, emptyDraft, insertDraft } from './insert';
 import { memoryGuide, memoryState, memorySwitches } from './memory-guide';
 import { send } from './messages';
-import { destination, providers, surface, visible, type Site } from './providers';
+import { destination, loginUrl, providers, surface, visible, type Site } from './providers';
 import { actions, button, element } from './ui/elements';
 import { chatPanel, status } from './ui/layout';
 import { placeGuideOutline, placePopover } from './ui/position';
@@ -189,7 +189,9 @@ export function importTourContent(controls: HTMLElement, outline: HTMLElement, s
         const next = signIn ? 'sign-in' : expired ? 'slow' : 'loading';
         if (previousState === next) return;
         previousState = next;
-        if (signIn) card(t('Sign in, and bleib will pick up from here.', 'Melde dich an. Danach macht bleib hier weiter.'));
+        // One way forward: the AI's own sign-in page; bleib carries on by itself once the chat box is back.
+        if (signIn) card(t('Sign in, and bleib will pick up from here.', 'Melde dich an. Danach macht bleib hier weiter.'),
+          actions(button(t('Log In', 'Anmelden'), () => { location.assign(loginUrl(site)); }, true)));
         else if (expired) card(t('The message box didn’t open.', 'Das Nachrichtenfeld hat sich nicht geöffnet.'),
           actions(button(t('Try Again', 'Noch einmal versuchen'), () => location.reload(), true)));
         else card(t(`Opening a chat in ${name}…`, `bleib öffnet einen Chat in ${name} …`));

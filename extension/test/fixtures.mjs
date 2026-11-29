@@ -26,6 +26,9 @@ const memories = {
 <li data-testid="saved-info-item"><p>I avoid spicy food.</p><button aria-label="Edit instruction">Edit</button></li></ul></section>`,
 };
 
+const signIn = site => `<section data-fixture-page="sign-in"><h2>Log in to ${{ chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' }[site] ?? site}</h2>
+<form><label>Email <input type="email" autocomplete="username"></label><button type="submit">Continue</button></form></section>`;
+
 const exchanges = [
   ['Can you help me plan a small home project?', 'Start by picking one thing that will make the biggest difference. Give it its own afternoon so there’s room for a break.'],
   ['What should go on the list?', 'Write down the supplies you have first. Then list what you’ll need and where you can get it.'],
@@ -56,12 +59,14 @@ export function fixture(url) {
   else if (url.searchParams.has('textarea')) content = '<textarea id="prompt-textarea" aria-label="Message"></textarea>';
   else if (url.searchParams.has('ambiguous')) content += content;
   else if (url.searchParams.has('memory') || /settings|saved-info/.test(url.pathname)) content = memories[site];
+  // Each AI's sign-in page, where bleib's Log In leads (loginUrl): a form and no message box.
+  if (/^\/[a-z]+\/(?:login|auth\/login)\/?$/u.test(url.pathname)) content = signIn(site);
   if (url.searchParams.has('memorySwitch')) {
     const label = { chatgpt: 'Enable memory', claude: 'Memory from chats', gemini: 'Past Gemini chats' }[site];
     const control = `<button type="button" role="switch" aria-label="${label}" aria-checked="${url.searchParams.get('memorySwitch') === 'on'}">${label}</button>`;
     content = site === 'chatgpt' ? content.replace('</dialog>', `${control}</dialog>`) : content + control;
   }
-  const isChat = content !== memories[site] && !/settings|saved-info/.test(url.pathname) && !url.searchParams.has('memory');
+  const isChat = content !== memories[site] && !/settings|saved-info|login/.test(url.pathname) && !url.searchParams.has('memory');
   const name = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' }[site] ?? 'Local fixture';
   const title = isChat ? '<h1>' + name + '</h1>' : '<h1>' + name + ' settings</h1>';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Local fixture</title>
