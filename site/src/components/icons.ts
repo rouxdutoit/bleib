@@ -38,6 +38,9 @@ import directions_run from '@material-symbols/svg-400/rounded/directions_run.svg
 import straighten from '@material-symbols/svg-400/rounded/straighten-fill.svg?raw';
 import language from '@material-symbols/svg-400/rounded/language.svg?raw';
 import menuBook from '@material-symbols/svg-400/rounded/menu_book-fill.svg?raw';
+import ticket from '@material-symbols/svg-400/rounded/confirmation_number-fill.svg?raw';
+import timer from '@material-symbols/svg-400/rounded/timer-fill.svg?raw';
+import quiet from '@material-symbols/svg-400/rounded/volume_off-fill.svg?raw';
 import shortText from '@material-symbols/svg-400/rounded/short_text.svg?raw';
 
 const raw = {
@@ -69,6 +72,9 @@ const raw = {
   menu_book: menuBook,
   short_text: shortText,
   airline_seat: airlineSeat,
+  ticket,
+  timer,
+  volume_off: quiet,
   eco,
   location_on: locationOn,
   group,

@@ -17,11 +17,11 @@ import { t, type Lang } from '../i18n/strings';
 interface Props { lang: Lang; scene: number; tray?: boolean }
 const { lang, scene, tray = false } = Astro.props;
 const c = t(lang).cards;
-const STEPS = [1, 3, c.any.providers.length - 1, 3, 0, 3];
+const STEPS = [1, 3, c.any.providers.length - 1, 2, 1, 3];
 const INTERVAL = [900, 900, 1250, 900, 900, 1000];
 /** Reading time: before step 1, the card as it first appears; GAPS, what a step reveals (see scripts/story.ts). */
 const START = [2600, 1000, 2200, 800, 1000, 1600];
-const GAPS = ['', ',900', '', '700,2400', '', ''];
+const GAPS = ['', ',900', '', '700', '', ''];
 
 import { icon, type IconName } from './icons';
 const svg = (name: string, cls = 'g') => icon(name as IconName, cls);
@@ -39,13 +39,13 @@ const caption = [
   `${c.wallet.title}: ${c.wallet.rows.map((r) => `${r.k}, ${r.v}, ${c.wallet.fromLabel} ${r.from}`).join('; ')}. ${c.wallet.footer}`,
   `${c.propose.app}: “${c.propose.said}” ${c.propose.title}: ${c.propose.fact}.`,
   `${c.wallet.title}: ${c.any.rows.map((r) => `${r.k}, ${r.v}`).join('; ')}. ${c.any.usedBy} ${names}. ${c.any.caption}`,
-  `${c.ask.draft} ${c.ask.title} ${c.ask.action}: ${c.ask.done}, ${c.ask.fact}.`,
-  `${c.receipt.title}, ${c.receipt.time}. ${c.receipt.purpose}. ${c.receipt.shared.map((x) => x.t).join(', ')}. ${c.receipt.notShared}.`,
-  `${c.off.imported}, ${c.off.from}. ${names}: ${c.off.setting} off. ${c.off.note}`,
+  `${c.ask.draft} ${c.ask.title} ${c.ask.sub}: ${c.ask.fact}.`,
+  `${c.receipt.title}: ${c.receipt.rows.map((r) => `${r.ai}, ${r.shared}, ${r.time}`).join('; ')}. ${c.receipt.footer}`,
+  `${c.off.yours}: ${c.off.imported}, ${c.off.from}. ${c.off.theirs}: ${names}, off.`,
 ][scene];
 ---
 <div class="sv" {...(chat ? {} : play)}>
-  <div class={scene === 5 && !tray ? undefined : 'tray'}>
+  <div class={scene === 5 && !tray ? 'bare' : 'tray'}>
     <p class="sr-only">{caption}</p>
     <div class="stack" aria-hidden="true">
       {scene === 0 && (
@@ -113,35 +113,42 @@ const caption = [
 
       {scene === 3 && (
         /* It only asks when it matters: you type a request that needs your health notes, and before it goes, bleib's
-           yellow notice drops in above the message box to ask, as all its notices do; Allow once is tapped and the notice
-           says what it added. One question, one tap. */
+           yellow notice drops in above the message box to ask, as all its notices do. It ends on the question: the
+           point is that bleib asks. */
         <div class="card need-draft">
-          <BleibCard title={c.ask.done} sub={c.ask.sub} facts={[{ t: c.ask.fact, icon: 'favorite' }]} ask={{ q: c.ask.title, add: c.ask.action }} removable />
+          <BleibCard title={c.ask.title} sub={c.ask.sub} facts={[{ t: c.ask.fact, icon: 'favorite' }]} ask={{ q: c.ask.title, add: c.ask.action }} />
           <Composer typed={c.ask.draft} filled />
         </div>
       )}
 
       {scene === 4 && (
-        /* One receipt, like a notification: who and what for, the details that went, and what stayed private. A record of
-           something already done, so it doesn't move. */
-        <div class="card note">
-          <div class="note-head">
-            <span class="app ntile"><Mark size={22} /></span>
-            <div class="note-id"><p class="t-headline">{c.receipt.title}</p><p class="t-sub c-2">{c.receipt.purpose}</p></div>
-            <p class="t-foot c-2 time">{c.receipt.time}</p>
-          </div>
-          <p class="receipt-facts">{c.receipt.shared.map((x) => (
-            <span class="pill-fact t-foot"><span class="pill-sym" set:html={svg(x.icon)} />{x.t}</span>
-          ))}</p>
-          <p class="t-foot c-2 not"><span class="inline-g" set:html={svg('lock')} />{c.receipt.notShared}</p>
+        /* A receipt for every share: bleib's list of receipts, like Wallet's latest transactions: each AI, what it was
+           given, and when. The newest arrives on top. */
+        <div class="card list-card rcpt-card">
+          <p class="head"><span class="t-headline">{c.receipt.title}</span></p>
+          <ul class="group">
+            {c.receipt.rows.map((r, i) => {
+              const p = c.any.providers.find((x) => x.name === r.ai);
+              const row = (
+                <div class="cell">
+                  <img class:list={['app', { mono: !p?.color }]} src={p?.color || p?.icon} alt="" width="42" height="42" />
+                  <span class="cell-k"><span class="t-body">{r.ai}</span><span class="t-sub c-2 blk">{r.shared}</span></span>
+                  <span class="t-sub c-2 rtime">{r.time}</span>
+                </div>
+              );
+              return i === 0 ? <li class={cx(1)}><div class="reveal-in">{row}</div></li> : <li>{row}</li>;
+            })}
+          </ul>
+          <p class="t-foot c-2 sec-f"><span class="inline-g" set:html={svg('lock')} />{c.receipt.footer}</p>
         </div>
       )}
 
       {scene === 5 && (
-        /* Import first, then switch off. bleib's row ends in a capsule the size of the switches below, like the App
-           Store's Get button: its download symbol fills with a progress ring and becomes a centred tick; then each AI's
-           own Memory switch goes off. */
+        /* Two groups, as in Settings. Your bleib: one row whose capsule, the size of the switches below and like the App
+           Store's Get button, fills with a progress ring and ends on a tick in bleib yellow. Then, in each AI's settings,
+           its memory switch goes off, one after another. */
         <div class="card list-card switch-card">
+          <p class="t-foot c-2 sec-h">{c.off.yours}</p>
           <ul class="group">
             <li class="cell imp">
               <span class="btile"><Mark size={20} /></span>
@@ -156,15 +163,17 @@ const caption = [
                 </span>
               </span>
             </li>
+          </ul>
+          <p class="t-foot c-2 sec-h sec-2">{c.off.theirs}</p>
+          <ul class="group">
             {c.any.providers.map((p, i) => (
-              <li class="cell">
+              <li class="cell ai">
                 <img class:list={['app', { mono: !p.color }]} src={p.color || p.icon} alt="" width="42" height="42" />
                 <span class="cell-k"><span class="t-body">{p.name}</span><span class="t-sub c-2 blk">{c.off.setting}</span></span>
                 <span class="toggle at-3" style={`--delay: ${i * 0.35}s`} />
               </li>
             ))}
           </ul>
-          <p class="t-foot c-2 sec-f"><span class="inline-g" set:html={svg('lock')} />{c.off.note}</p>
         </div>
       )}
     </div>
@@ -197,10 +206,20 @@ const caption = [
   .sec-h { padding: 0 16px 6px; font-weight: 600; }
   .sec-h.inner { padding: 14px 0 6px; }
   /* Each AI's own memory switch, as it sits in that AI's settings. */
-  .switch-card .cell { min-height: 56px; }
+  .switch-card .cell, .rcpt-card .cell { min-height: 56px; }
+  .sec-2 { padding-top: 14px; }
+  /* On the black band scene 6 has no tray, but keeps a tray's inset, so its card is as wide as every other card. */
+  .bare { padding: 28px; }
+  @media (max-width: 767px) { .bare { padding: 16px; } }
+  .rcpt-card .blk { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rtime { flex: none; }
+  /* Until the newest receipt arrives, the row below it is the first one and has no line above it. */
+  [data-step='0'] .rcpt-card li.at-1 + li .cell::before { opacity: 0; }
   /* The Get → progress → done capsule: exactly the switch's size, on the same centre line, its symbol centred. */
   .ttl { display: inline-grid; }
-  .get { flex: none; margin-inline-start: auto; width: 51px; height: 31px; border-radius: 999px; background: var(--fill); color: var(--label); display: grid; place-items: center; }
+  .get { flex: none; margin-inline-start: auto; width: 51px; height: 31px; border-radius: 999px; background: var(--fill); color: var(--label); display: grid; place-items: center; transition: background-color var(--t-fade) var(--ease), color var(--t-fade) var(--ease); }
+  /* Done: the capsule turns bleib yellow as the tick draws, like every finished choice. */
+  :global(.s2) .get { background: #f6e79a; color: #0a0a0a; }
   .get .crossfade { place-items: center; }
   .dl, .tk { display: grid; }
   .dl :global(svg), .ring, .tk :global(.draw-tick) { width: 18px; height: 18px; display: block; }
@@ -272,33 +291,8 @@ const caption = [
   .import-card .cell { min-height: 56px; }
   .from { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
 
-  /* Notification */
-  /* On the marketing site the light theme's page and tray are already yellow, so here a notice is a white card like
-     every other; in dark mode it is bleib yellow with black ink, as bleib's notifications are in the product. */
-  .note { padding: 14px 16px 16px; }
-  :root[data-theme='dark'] .note { --cell: #f6e79a; --label: #0a0a0a; --label-2: rgb(10 10 10 / 0.64); --fill: rgb(255 255 255 / 0.85); --tile: #fffbea; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme='light']) .note { --cell: #f6e79a; --label: #0a0a0a; --label-2: rgb(10 10 10 / 0.64); --fill: rgb(255 255 255 / 0.85); --tile: #fffbea; }
-  }
-  .note-head { display: flex; align-items: center; gap: 10px; }
-  .note-id { flex: 1; min-width: 0; }
-  /* A quiet status capsule, as iOS marks a state. */
-  /* A status, not a detail: plain secondary text like Settings' "Automatic", so it never reads as a second pill. */
-  .auto { flex: none; color: var(--label-2); }
   /* An AI's icon tile is as tall as the two lines of text beside it (title and detail). */
   .app { width: 42px; height: 42px; border-radius: 10px; padding: 7px; background: var(--tile, var(--fill)); flex: none; }
-  .app-tall { width: 50px; height: 50px; border-radius: 12px; padding: 9px; }
-  /* bleib's notifications carry bleib's own app icon, its black tile with the yellow mark, in both themes. */
-  .ntile { display: grid; place-items: center; padding: 0; background: #0a0a0a; color: #f6e79a; }
-  /* The detail as a pill, with Automatic at the end of the same line, so the title keeps the full width. */
-  .later-fact { margin-top: 4px !important; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
-  .pill-fact { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 8px; border-radius: 999px; background: var(--fill); color: var(--label); font-weight: 500; }
-  .pill-sym { display: grid; color: var(--label-2); }
-  .pill-sym :global(.g) { width: 14px; height: 14px; }
-  /* Receipt: the shared details line up with the title, the private note sits under them. */
-  .time { align-self: flex-start; }
-  .receipt-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0 52px !important; }
-  .not { padding: 10px 0 0 52px; display: flex; align-items: center; gap: 5px; }
 
   /* Quiet saving */
   /* Scene 2: a chat window, as in the hero. The message lands just after send is pressed. */

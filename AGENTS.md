@@ -64,14 +64,14 @@ Static checks, offline trust-boundary tests, dependency audits and browser fixtu
 
 ## Website and product: bleib notifications are always bleib yellow (founder instruction, 26 Nov 2026)
 
-Every notification bleib shows is bleib yellow with black ink, in light mode and dark mode alike. That covers banners, "Saved to bleib" and "Added" cards, "{AI} used {group}" notices and receipts, on the website and in the extension. The colours never follow the theme.
+Every notification bleib shows is bleib yellow with black ink, in light mode and dark mode alike. That covers banners, "Saved to your bleib" and "Added" cards, "{AI} used {group}" notices and receipts, on the website and in the extension. The colours never follow the theme.
 
 | Part | Value |
 | --- | --- |
 | Card background | `#f6e79a` (bleib yellow), both themes |
 | Primary text | `#0a0a0a` |
 | Secondary text (card title, purpose, time, "Automatic") | `rgb(10 10 10 / 0.72)` for titles, `rgb(10 10 10 / 0.64)` for metadata; both pass 4.5:1 |
-| Text | Like an iPhone notification, always two lines beside the tile, neither ever wrapping: line one says what is happening, in Footnote semibold `#0a0a0a` ("Share with Claude?", "Saved to bleib", "Added"); line two says why or where, in the title grey ("For your running plan", "Encrypted on this device"). The details follow below as pills ("Health notes"). An ask's answer is a black capsule button on the right of line one that repeats the verb ("Share"). Both lines must fit at 320px in German too; anything longer belongs in a pill or nowhere |
+| Text | Like an iPhone notification, always two lines beside the tile, neither ever wrapping: line one says what is happening, in Footnote semibold `#0a0a0a` ("Share with Claude?", "Saved to your bleib", "Added"); line two says why or where, in the title grey ("For your running plan", "Encrypted on this device"). The details follow below as pills ("Health notes"). An ask's answer is a black capsule button on the right of line one that repeats the verb ("Share"). Both lines must fit at 320px in German too; anything longer belongs in a pill or nowhere |
 | bleib's app icon | black tile `#0a0a0a`, 36px, radius 9px (as tall as the two text lines), with the bleib mark in `#f6e79a` at 18px. Always black tile and yellow mark, never a plain or washed-out mark |
 | Another app's icon (for example Claude in a receipt) | that app's logo on a cream tile `#fffbea`, 42px, radius 10px (50px, radius 12px beside two lines of text) |
 | Detail pills | capsule, `rgb(255 255 255 / 0.85)` background, no border, `#0a0a0a` text at weight 500, Footnote 13/18; leading symbol 14px in `rgb(10 10 10 / 0.62)`. The same in both themes |

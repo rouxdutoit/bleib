@@ -84,15 +84,15 @@ const en = {
     tabs: [
       {
         ai: 'Gemini', icon: 'gemini-color', typed: 'How do I get to Hamburg on Friday?',
-        facts: [{ t: 'Train', icon: 'train' }],
+        facts: [{ t: 'Deutschland-Ticket', icon: 'ticket' }, { t: 'Window seat', icon: 'airline_seat' }],
       },
       {
         ai: 'Claude', icon: 'claude-color', typed: 'Find a restaurant for tonight.',
-        facts: [{ t: 'Vegetarian', icon: 'eco' }],
+        facts: [{ t: 'Vegetarian', icon: 'eco' }, { t: 'Quiet places', icon: 'volume_off' }],
       },
       {
         ai: 'ChatGPT', icon: 'openai', typed: 'What should I cook tonight?',
-        facts: [{ t: 'Spicy food', icon: 'restaurant' }, { t: 'Cooks for two', icon: 'group' }],
+        facts: [{ t: 'Spicy food', icon: 'restaurant' }, { t: 'Cooks for two', icon: 'group' }, { t: '30 minutes max', icon: 'timer' }],
       },
     ],
   },
@@ -148,17 +148,19 @@ const en = {
     ask: {
       title: 'Share with Claude?',
       action: 'Share',
-      done: 'Added',
       sub: 'For your running plan',
       fact: 'Health notes',
       draft: 'Plan my running week.',
     },
     receipt: {
-      title: 'Added for Gemini',
-      purpose: 'For your Lisbon trip',
-      time: '21:40',
-      shared: [{ t: 'Aisle seat', icon: 'airline_seat' }, { t: 'Carry-on only', icon: 'luggage' }],
-      notShared: 'Not shared: Work, Health',
+      /* Scene 5: bleib's list of receipts, newest first; the health share from scene 4 is one of them. */
+      title: 'You shared',
+      rows: [
+        { ai: 'Gemini', shared: 'Window seat, Train', time: 'Just now' },
+        { ai: 'Claude', shared: 'Health notes, once', time: '20:15' },
+        { ai: 'ChatGPT', shared: 'Short answers', time: 'Yesterday' },
+      ],
+      footer: 'Kept on this device.',
     },
     any: {
       /** Scene 3: choices about how any AI should answer, which you'd otherwise set again in every new one. */
@@ -178,11 +180,11 @@ const en = {
       /** One request per AI, in the providers' order (Claude, Gemini, ChatGPT); each gets the same bleib chip. */
       drafts: ['Find a dinner spot in Lisbon.', 'Plan a weekend in Lisbon for me.', 'What should I cook tonight?'],
     },
-    off: { setting: 'Memory', note: 'Switched off in each AI’s own settings.', import: 'Import to your bleib', imported: 'Imported to your bleib', from: 'From Claude, Gemini and ChatGPT' },
+    off: { yours: 'Your bleib', import: 'Import', imported: 'Imported', from: 'From 3 AIs', theirs: 'In each AI’s settings', setting: 'Memory' },
     propose: {
       app: 'Claude',
       said: 'I prefer short answers.',
-      title: 'Saved to bleib',
+      title: 'Saved to your bleib',
       sub: 'Encrypted on this device',
       fact: 'Short answers',
       icon: 'short_text',
@@ -276,15 +278,15 @@ const de: Strings = {
     tabs: [
       {
         ai: 'Gemini', icon: 'gemini-color', typed: 'Wie komme ich am Freitag nach Hamburg?',
-        facts: [{ t: 'Zug', icon: 'train' }],
+        facts: [{ t: 'Deutschlandticket', icon: 'ticket' }, { t: 'Fensterplatz', icon: 'airline_seat' }],
       },
       {
         ai: 'Claude', icon: 'claude-color', typed: 'Such mir ein Restaurant für heute Abend.',
-        facts: [{ t: 'Vegetarisch', icon: 'eco' }],
+        facts: [{ t: 'Vegetarisch', icon: 'eco' }, { t: 'Ruhige Lokale', icon: 'volume_off' }],
       },
       {
         ai: 'ChatGPT', icon: 'openai', typed: 'Was soll ich heute Abend kochen?',
-        facts: [{ t: 'Scharfes Essen', icon: 'restaurant' }, { t: 'Kocht für zwei', icon: 'group' }],
+        facts: [{ t: 'Scharfes Essen', icon: 'restaurant' }, { t: 'Kocht für zwei', icon: 'group' }, { t: 'Max. 30 Minuten', icon: 'timer' }],
       },
     ],
   },
@@ -339,17 +341,18 @@ const de: Strings = {
     ask: {
       title: 'Mit Claude teilen?',
       action: 'Teilen',
-      done: 'Hinzugefügt',
       sub: 'Für deinen Laufplan',
       fact: 'Gesundheitsnotizen',
       draft: 'Plane meine Laufwoche.',
     },
     receipt: {
-      title: 'Für Gemini hinzugefügt',
-      purpose: 'Für deine Lissabon-Reise',
-      time: '21:40',
-      shared: [{ t: 'Gangplatz', icon: 'airline_seat' }, { t: 'Nur Handgepäck', icon: 'luggage' }],
-      notShared: 'Nicht geteilt: Arbeit, Gesundheit',
+      title: 'Du hast geteilt',
+      rows: [
+        { ai: 'Gemini', shared: 'Fensterplatz, Zug', time: 'Jetzt' },
+        { ai: 'Claude', shared: 'Gesundheit, einmal', time: '20:15' },
+        { ai: 'ChatGPT', shared: 'Kurze Antworten', time: 'Gestern' },
+      ],
+      footer: 'Auf diesem Gerät gespeichert.',
     },
     any: {
       rows: [
@@ -367,11 +370,11 @@ const de: Strings = {
       added: 'Aus deinem bleib hinzugefügt',
       drafts: ['Such mir ein Restaurant in Lissabon.', 'Plane ein Wochenende in Lissabon für mich.', 'Was soll ich heute Abend kochen?'],
     },
-    off: { setting: 'Gedächtnis', note: 'In den Einstellungen jeder KI ausgeschaltet.', import: 'In dein bleib importieren', imported: 'In dein bleib importiert', from: 'Von Claude, Gemini und ChatGPT' },
+    off: { yours: 'Dein bleib', import: 'Importieren', imported: 'Importiert', from: 'Von 3 KIs', theirs: 'In den Einstellungen jeder KI', setting: 'Gedächtnis' },
     propose: {
       app: 'Claude',
       said: 'Ich mag kurze Antworten.',
-      title: 'In bleib gespeichert',
+      title: 'In deinem bleib gespeichert',
       sub: 'Verschlüsselt auf dem Gerät',
       fact: 'Kurze Antworten',
       icon: 'short_text',
