@@ -1,6 +1,10 @@
 # bleib wallet
 
-bleib keeps your notes in an encrypted local wallet. An agent can ask for a short excerpt. You see the excerpt and destination before granting access. Open **Receipts** to see what was shared.
+bleib keeps your notes in an encrypted local wallet. bleib selects short relevant excerpts locally. You can explicitly introduce each AI for automatic ordinary sharing; Allow Once stays limited to one request. Sensitive, private and uncertain content needs approval for each disclosure. Open **Receipts** to see what was shared.
+
+## Connect an AI app to the browser wallet
+
+Use `npm pack` to build the local pilot package and follow the guide below. When this build is published, run `npx @bleib/wallet connect claude-code` or select `claude-desktop`, `codex`, `cursor`, or `gemini`. The setup stages a local stdio connector and registers a Native Messaging host, then prints a code for **Settings → AIs and tools → Connect an app** in bleib. The browser owns the encrypted wallet, approval and receipt. See the [pilot instructions](../docs/pilot/mcp-en.md) for the unpublished package, Chrome extension ID and reconnection steps.
 
 ## Try the core loop
 
@@ -41,16 +45,24 @@ Run these from the repository root on Linux or macOS with Node 20 or newer.
 - `bleib import hermes <workspace-or-profile>` reads native `memories/` files or shared workspace memory. For OpenClaw, pass the workspace itself. The importer reads `USER.md`, `MEMORY.md`, and dated notes where present. Imported notes without a recognized category go into **Unsorted private notes**. Classify them in the editor when appropriate. Repeating an import skips previously imported source paths.
 - Open **Rules** to review and save a plain-word rule such as “Never share health with hosted models.”
 - Run `bleib summary` for this week's summary and `bleib verify-receipts` to check the on-disk receipt chain. Use **Export Receipts** or `bleib export-receipts` to export disclosure records with DPV categories and fingerprints.
-- Open **Suggestions** to review agent suggestions or paste memory copied from ChatGPT or Claude.
+- Open **Suggestions** to review agent suggestions or paste memory copied from ChatGPT, Claude or Gemini.
 - `bleib lock` clears the unlocked session. By default it also ends after 15 minutes without owner activity. Set `bleib serve --idle-minutes <minutes>` to choose another interval.
 - To reset a forgotten passphrase, start the daemon and run `bleib recover <kit-file>`. Keep a separate backup of the encrypted wallet as well as the kit.
-- `bleib connect` gives both stdio and Streamable HTTP settings. Stdio uses `BLEIB_AGENT_TOKEN`. HTTP uses its own bearer header. Both use the same local daemon.
+- `bleib connect` prints local stdio settings. Stdio keeps `BLEIB_AGENT_TOKEN` between the paired app and the wallet’s private Unix socket.
+
+## Browser extension
+
+Use the wallet from this checkout with the [Chrome and Firefox extension](../extension/README.md). Its browser-owned connection flow asks for one owner confirmation and completes without copying a pairing code. The native companion connects over the owner socket. Browser providers have separate sharing choices in **AIs and tools**. A browser receipt records the draft text released to the named site.
+
+The Linux desktop package is built with `npm run build:desktop`. It bundles Node and a native GTK window using packaged owner assets. Enter your passphrase in the system dialog to open your bleib. The macOS app uses an AppKit window and a Keychain helper with user-presence controls. Signing and native acceptance are release gates. [Desktop install and first-run guide](../extension/README.md)
+
+**Connect Tools** detects supported configurations and writes setup entries after confirmation. **Access** can mark any kind private. **Suggestions → Keep All** keeps sensitive or uncertain notes private. **What your AI saw** includes the weekly reassurance and memory-change history.
 
 ## Data and access
 
-The wallet stores encrypted Markdown and an encrypted journal under `~/.bleib/`. Notes are excerpts of up to one matching line per requested category. Ongoing access applies to the paired agent, destination and kind of information. Every receipt records the stated purpose. Ongoing access lapses after 90 days without a disclosure. Sensitive categories require a separate confirmation for ongoing access. Approvals are made in the local page. Supported clients can show the link through elicitation.
+The wallet stores encrypted Markdown and an encrypted journal under `~/.bleib/`. Each answer contains at most two locally matching excerpts, with no more than one per category. Automatic ordinary sharing requires an explicit introduction for that AI and destination; receipt history never grants it. Owner-private kinds, notes and uncertain classifications require fresh approval. Every receipt records the stated purpose. Optional remembered grants lapse after 90 days without a disclosure; ordinary automatic eligibility still follows the recorded AI introduction. Sensitive categories use single-request approval even when older ongoing grants exist. Approvals are made in the local page. Supported clients can show the link through elicitation.
 
-Ordinary pairings produce declared receipts. Proxy pairings record the observed provider, host, model and exact request fingerprint. The receipt records the exact text prepared for release and is saved before handoff. The authenticated checkpoint detects missing receipted history. Comparing a complete restored snapshot with a previous export requires keeping that export separately. The wallet binds to IPv4 loopback. Treat other software running in your OS account as having the same access you do, and isolate agents that can execute arbitrary local commands.
+Ordinary pairings produce declared receipts. Proxy pairings record the observed provider, host, model and exact request fingerprint. The receipt records the exact text prepared for release and is saved before handoff. The authenticated checkpoint detects missing receipted history. Comparing a complete restored snapshot with a previous export requires keeping that export separately. The shipped CLI and desktop use private Unix sockets. Treat other software running in your OS account as having the same access you do, and isolate agents that can execute arbitrary local commands.
 
 ## Development
 
@@ -63,3 +75,9 @@ npm run build
 npx playwright install chromium
 npm run test:browser
 ```
+
+## Security boundary
+
+The private socket serves the desktop app and CLI. The extension opens its owner tab through its allowlisted native host and keeps its authorized session in memory. The daemon requires fresh confirmation for sensitive approvals, exports, backups, installed-tool connections and deleting everything. Linux keeps unlock and recovery secrets out of the login keyring. The agent socket is separate from the owner socket and checks directory ownership and socket permissions before sending a credential. Programmatic loopback HTTP needs an independently authenticated transport before use outside local development. Replace old HTTP configurations with stdio and revoke any credentials that might have been sent to another local process.
+
+The private Unix owner socket trusts all programs running under your OS account. While your wallet is unlocked, those programs can open an owner session, read receipts, approve sharing, pair or revoke agents, and import notes. The socket requires the passphrase for unlock and the recovery identity for passphrase reset. Run agents that can execute arbitrary local commands under a separate OS account or in a sandbox that blocks the wallet and its socket.

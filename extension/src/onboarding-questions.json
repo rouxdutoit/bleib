@@ -1,0 +1,565 @@
+[
+  {
+    "id": "answers",
+    "title": {
+      "en": "How AIs should answer",
+      "de": "Wie KIs antworten sollen"
+    },
+    "groups": [
+      {
+        "id": "length",
+        "title": {
+          "en": "Length",
+          "de": "Länge"
+        },
+        "multiple": false,
+        "options": [
+          {
+            "id": "short",
+            "label": {
+              "en": "Short",
+              "de": "Kurz"
+            },
+            "memory": {
+              "en": "I prefer short answers.",
+              "de": "Ich bevorzuge kurze Antworten."
+            }
+          },
+          {
+            "id": "balanced",
+            "label": {
+              "en": "Balanced",
+              "de": "Ausgewogen"
+            },
+            "memory": {
+              "en": "I prefer answers of moderate length.",
+              "de": "Ich bevorzuge Antworten mittlerer Länge."
+            }
+          },
+          {
+            "id": "detailed",
+            "label": {
+              "en": "Detailed",
+              "de": "Ausführlich"
+            },
+            "memory": {
+              "en": "I prefer detailed answers.",
+              "de": "Ich bevorzuge ausführliche Antworten."
+            }
+          }
+        ]
+      },
+      {
+        "id": "tone",
+        "title": {
+          "en": "Tone",
+          "de": "Ton"
+        },
+        "multiple": false,
+        "options": [
+          {
+            "id": "casual",
+            "label": {
+              "en": "Casual",
+              "de": "Locker"
+            },
+            "memory": {
+              "en": "I prefer a casual tone in answers.",
+              "de": "Ich bevorzuge einen lockeren Ton in Antworten."
+            }
+          },
+          {
+            "id": "neutral",
+            "label": {
+              "en": "Neutral",
+              "de": "Neutral"
+            },
+            "memory": {
+              "en": "I prefer a neutral tone in answers.",
+              "de": "Ich bevorzuge einen neutralen Ton in Antworten."
+            }
+          },
+          {
+            "id": "formal",
+            "label": {
+              "en": "Formal",
+              "de": "Förmlich"
+            },
+            "memory": {
+              "en": "I prefer a formal tone in answers.",
+              "de": "Ich bevorzuge einen förmlichen Ton in Antworten."
+            }
+          }
+        ]
+      },
+      {
+        "id": "units",
+        "title": {
+          "en": "Units",
+          "de": "Einheiten"
+        },
+        "multiple": false,
+        "options": [
+          {
+            "id": "metric",
+            "label": {
+              "en": "Metric",
+              "de": "Metrisch"
+            },
+            "memory": {
+              "en": "I prefer metric units.",
+              "de": "Ich bevorzuge metrische Einheiten."
+            }
+          },
+          {
+            "id": "imperial",
+            "label": {
+              "en": "Imperial",
+              "de": "Angloamerikanisch"
+            },
+            "memory": {
+              "en": "I prefer imperial units.",
+              "de": "Ich bevorzuge imperiale Einheiten."
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "food",
+    "title": {
+      "en": "Food",
+      "de": "Essen"
+    },
+    "groups": [
+      {
+        "id": "diet",
+        "title": {
+          "en": "How you eat",
+          "de": "Wie du dich ernährst"
+        },
+        "multiple": false,
+        "options": [
+          {
+            "id": "everything",
+            "label": {
+              "en": "Everything",
+              "de": "Alles"
+            },
+            "memory": {
+              "en": "I eat everything.",
+              "de": "Ich esse alles."
+            }
+          },
+          {
+            "id": "vegetarian",
+            "label": {
+              "en": "Vegetarian",
+              "de": "Vegetarisch"
+            },
+            "memory": {
+              "en": "I'm vegetarian.",
+              "de": "Ich esse vegetarisch."
+            }
+          },
+          {
+            "id": "vegan",
+            "label": {
+              "en": "Vegan",
+              "de": "Vegan"
+            },
+            "memory": {
+              "en": "I'm vegan.",
+              "de": "Ich esse vegan."
+            }
+          },
+          {
+            "id": "pescatarian",
+            "label": {
+              "en": "Pescatarian",
+              "de": "Pescetarisch"
+            },
+            "memory": {
+              "en": "I eat fish but no meat.",
+              "de": "Ich esse Fisch, aber kein Fleisch."
+            }
+          },
+          {
+            "id": "halal",
+            "label": {
+              "en": "Halal",
+              "de": "Halal"
+            },
+            "memory": {
+              "en": "I eat halal food.",
+              "de": "Ich esse halal."
+            }
+          },
+          {
+            "id": "kosher",
+            "label": {
+              "en": "Kosher",
+              "de": "Koscher"
+            },
+            "memory": {
+              "en": "I eat kosher food.",
+              "de": "Ich esse koscher."
+            }
+          }
+        ]
+      },
+      {
+        "id": "avoid",
+        "title": {
+          "en": "What you avoid",
+          "de": "Was du meidest"
+        },
+        "multiple": true,
+        "options": [
+          {
+            "id": "nuts",
+            "label": {
+              "en": "Nuts",
+              "de": "Nüsse"
+            },
+            "memory": {
+              "en": "I avoid nuts.",
+              "de": "Ich meide Nüsse."
+            }
+          },
+          {
+            "id": "dairy",
+            "label": {
+              "en": "Dairy",
+              "de": "Milchprodukte"
+            },
+            "memory": {
+              "en": "I avoid dairy.",
+              "de": "Ich meide Milchprodukte."
+            }
+          },
+          {
+            "id": "gluten",
+            "label": {
+              "en": "Gluten",
+              "de": "Gluten"
+            },
+            "memory": {
+              "en": "I avoid gluten.",
+              "de": "Ich meide Gluten."
+            }
+          },
+          {
+            "id": "alcohol",
+            "label": {
+              "en": "Alcohol",
+              "de": "Alkohol"
+            },
+            "memory": {
+              "en": "I avoid alcohol.",
+              "de": "Ich meide Alkohol."
+            }
+          },
+          {
+            "id": "spicy",
+            "label": {
+              "en": "Spicy food",
+              "de": "scharfes Essen"
+            },
+            "memory": {
+              "en": "I avoid spicy food.",
+              "de": "Ich meide scharfes Essen."
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "travel",
+    "title": {
+      "en": "Travel",
+      "de": "Reisen"
+    },
+    "groups": [
+      {
+        "id": "seat",
+        "title": {
+          "en": "Plane seat",
+          "de": "Sitzplatz im Flugzeug"
+        },
+        "multiple": false,
+        "options": [
+          {
+            "id": "aisle",
+            "label": {
+              "en": "Aisle",
+              "de": "Gang"
+            },
+            "memory": {
+              "en": "I prefer an aisle seat.",
+              "de": "Ich bevorzuge einen Gangplatz."
+            }
+          },
+          {
+            "id": "window",
+            "label": {
+              "en": "Window",
+              "de": "Fenster"
+            },
+            "memory": {
+              "en": "I prefer a window seat.",
+              "de": "Ich bevorzuge einen Fensterplatz."
+            }
+          },
+          {
+            "id": "either",
+            "label": {
+              "en": "No preference",
+              "de": "Egal"
+            },
+            "memory": {
+              "en": "I have no plane seat preference.",
+              "de": "Mir ist der Sitzplatz im Flugzeug egal."
+            }
+          }
+        ]
+      },
+      {
+        "id": "hotel",
+        "title": {
+          "en": "Hotel budget",
+          "de": "Hotelbudget"
+        },
+        "multiple": false,
+        "options": [
+          {
+            "id": "budget",
+            "label": {
+              "en": "Budget",
+              "de": "Günstig"
+            },
+            "memory": {
+              "en": "I prefer budget hotels.",
+              "de": "Ich bevorzuge günstige Hotels."
+            }
+          },
+          {
+            "id": "mid",
+            "label": {
+              "en": "Mid-range",
+              "de": "Mittelklasse"
+            },
+            "memory": {
+              "en": "I prefer mid-range hotels.",
+              "de": "Ich bevorzuge Mittelklassehotels."
+            }
+          },
+          {
+            "id": "premium",
+            "label": {
+              "en": "Premium",
+              "de": "Gehoben"
+            },
+            "memory": {
+              "en": "I prefer premium hotels.",
+              "de": "Ich bevorzuge gehobene Hotels."
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "work",
+    "title": {
+      "en": "Work",
+      "de": "Arbeit"
+    },
+    "groups": [
+      {
+        "id": "role",
+        "title": {
+          "en": "Your role",
+          "de": "Deine Tätigkeit"
+        },
+        "multiple": false,
+        "options": [
+          {
+            "id": "student",
+            "label": {
+              "en": "Student",
+              "de": "Studium"
+            },
+            "memory": {
+              "en": "I am a student.",
+              "de": "Ich studiere."
+            }
+          },
+          {
+            "id": "education",
+            "label": {
+              "en": "Education",
+              "de": "Bildung"
+            },
+            "memory": {
+              "en": "I work in education.",
+              "de": "Ich arbeite im Bildungsbereich."
+            }
+          },
+          {
+            "id": "design",
+            "label": {
+              "en": "Design",
+              "de": "Design"
+            },
+            "memory": {
+              "en": "I work in design.",
+              "de": "Ich arbeite im Design."
+            }
+          },
+          {
+            "id": "technology",
+            "label": {
+              "en": "Technology",
+              "de": "Technik"
+            },
+            "memory": {
+              "en": "I work in technology.",
+              "de": "Ich arbeite im technischen Bereich."
+            }
+          },
+          {
+            "id": "business",
+            "label": {
+              "en": "Business",
+              "de": "Wirtschaft"
+            },
+            "memory": {
+              "en": "I work in business.",
+              "de": "Ich arbeite in der Wirtschaft."
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-tone",
+        "title": {
+          "en": "Writing tone",
+          "de": "Ton beim Schreiben"
+        },
+        "multiple": false,
+        "options": [
+          {
+            "id": "plain",
+            "label": {
+              "en": "Plain",
+              "de": "Einfach"
+            },
+            "memory": {
+              "en": "I prefer to write plainly at work.",
+              "de": "Ich schreibe bei der Arbeit gern einfach."
+            }
+          },
+          {
+            "id": "friendly",
+            "label": {
+              "en": "Friendly",
+              "de": "Freundlich"
+            },
+            "memory": {
+              "en": "I prefer to write in a friendly tone at work.",
+              "de": "Ich schreibe bei der Arbeit gern freundlich."
+            }
+          },
+          {
+            "id": "formal",
+            "label": {
+              "en": "Formal",
+              "de": "Förmlich"
+            },
+            "memory": {
+              "en": "I prefer to write formally at work.",
+              "de": "Ich schreibe bei der Arbeit gern förmlich."
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "language",
+    "title": {
+      "en": "Language",
+      "de": "Sprache"
+    },
+    "groups": [
+      {
+        "id": "language",
+        "title": {
+          "en": "Languages you write to AIs in",
+          "de": "In diesen Sprachen schreibst du mit KI"
+        },
+        "multiple": true,
+        "options": [
+          {
+            "id": "en",
+            "label": {
+              "en": "English",
+              "de": "Englisch"
+            },
+            "memory": {
+              "en": "I write to AIs in English.",
+              "de": "Ich schreibe auf Englisch mit KI."
+            }
+          },
+          {
+            "id": "de",
+            "label": {
+              "en": "German",
+              "de": "Deutsch"
+            },
+            "memory": {
+              "en": "I write to AIs in German.",
+              "de": "Ich schreibe auf Deutsch mit KI."
+            }
+          },
+          {
+            "id": "fr",
+            "label": {
+              "en": "French",
+              "de": "Französisch"
+            },
+            "memory": {
+              "en": "I write to AIs in French.",
+              "de": "Ich schreibe auf Französisch mit KI."
+            }
+          },
+          {
+            "id": "es",
+            "label": {
+              "en": "Spanish",
+              "de": "Spanisch"
+            },
+            "memory": {
+              "en": "I write to AIs in Spanish.",
+              "de": "Ich schreibe auf Spanisch mit KI."
+            }
+          },
+          {
+            "id": "it",
+            "label": {
+              "en": "Italian",
+              "de": "Italienisch"
+            },
+            "memory": {
+              "en": "I write to AIs in Italian.",
+              "de": "Ich schreibe auf Italienisch mit KI."
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

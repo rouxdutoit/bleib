@@ -1,0 +1,109 @@
+import { medicationFact } from './browser-capture.js';
+import { everydayFact } from './everyday-facts.js';
+import { assessFact } from './local-memory.js';
+import { plainQuotes } from './plain-text.js';
+import type { Language, Slot } from './slots.js';
+
+export type SlotScore = { slot: Slot; score: number };
+export type RankFloors = readonly [number, number];
+export type SuggestionScores = { scores: SlotScore[]; floors: RankFloors };
+export interface Picker {
+  needs(draft: string, lang: Language): Promise<SlotScore[]>;
+  suggestions?(draft: string, lang: Language): Promise<SuggestionScores | undefined>;
+  memory?(statement: string): Promise<SlotScore[]>;
+}
+
+const rules: [Slot, RegExp][] = [
+  ['travel.seat', /^(?:(?:i prefer|i always (?:choose|book)|ich bevorzuge|ich (?:buche|wähle|nehme) (?:im flieger )?immer) )?(?:an? |einen? )?(?:aisle seats?|window seats?|gangplatz|fensterplatz)$/iu],
+  ['work.role', /^(?:i (?:am|work as) an? |i['’]m an? |ich (?:bin|arbeite als) )(?:product designer|software (?:developer|engineer)|teacher|nurse|accountant|projektmanager(?:in)?|produktdesigner(?:in)?|softwareentwickler(?:in)?|lehrer(?:in)?|pflegefachkraft|buchhalter(?:in)?)$/iu],
+  // The field someone works in is their role for a cover letter too: "Ich arbeite im Produktdesign." (site testing, 0.9.7).
+  ['work.role', /^(?:i work in (?:product design|design|ux design|marketing|sales|hr|healthcare|journalism|software development|tech|it|finance|retail|education)|ich arbeite (?:im|in der) (?:produktdesign|design|ux-design|marketing|vertrieb|personalwesen|gesundheitswesen|journalismus|softwareentwicklung|it|finanzbranche|einzelhandel|bildung))$/iu],
+  // What the person is learning, for practice and study: "I'm learning Spanish.", "Ich lerne Spanisch." (site testing, 0.9.7).
+  ['education.course', /^(?:(?:i(?: am|['’]m)(?: currently)? learning|i (?:study|learn)|learning|learns|ich lerne(?: gerade)?|lernt?) (?:spanish|french|german|italian|portuguese|japanese|chinese|mandarin|korean|arabic|dutch|russian|english|greek|turkish|spanisch|französisch|deutsch|italienisch|portugiesisch|japanisch|chinesisch|koreanisch|arabisch|niederländisch|russisch|englisch|griechisch|türkisch))$/iu],
+  ['food.cuisine', /^(?:i (?:like|love|prefer) spicy (?:food|meals)|ich (?:mag|liebe) (?:scharfes essen|es scharf))$/iu],
+  ['food.diet', /^(?:(?:i am|i['’]m|ich esse|ich bin) (?:a )?)?(?:vegetarian|vegan|vegetarisch|vegetarier(?:in)?|veganer(?:in)?)$/iu],
+  ['food.drink', /^(?:i (?:prefer|like) (?:mint|green|black|jasmine) tea|ich (?:bevorzuge|mag) (?:grünen|schwarzen) tee)$/iu],
+  ['food.servings', /^(?:(?:i|we) (?:usually )?cook for (?:one|two|three|four|[1-8])|(?:ich koche|wir kochen) (?:meistens |normalerweise )?für (?:eine person|zwei|drei|vier|[1-8]))$/iu],
+  ['format.units', /^(?:i prefer (?:metric|imperial) units|ich bevorzuge (?:metrische|imperiale) einheiten)$/iu],
+  ['format.language', /^(?:i prefer (?:english|german) (?:replies|answers)|ich bevorzuge (?:englische|deutsche) antworten)$/iu],
+  ['format.length', /^(?:i prefer (?:short|long) answers|ich (?:mag|bevorzuge) (?:kurze|lange) antworten)$/iu],
+  // A health condition or a medicine the person states, so a training plan or a hike can ask about it (it stays private).
+  ['health.condition', /^(?:i have|i['’]ve got|i live with|ich habe|ich lebe mit) (?:mild |severe |chronic |leichtes |leichte |chronisches |chronische )?(?:asthma|diabetes|type [12] diabetes|typ[- ][12][- ]diabetes|epilepsy|epilepsie|migraines?|migräne|a heart condition|eine herzerkrankung|high blood pressure|bluthochdruck|arthritis|arthrose|copd|hay fever|heuschnupfen|coeliac disease|celiac disease|zöliakie)$/iu],
+  ['work.writing_style', /^(?:i prefer (?:brief meeting agendas|short status updates)|ich bevorzuge (?:kurze tagesordnungen|kurze statusberichte))$/iu],
+  ['travel.hotel_budget', /^(?:i prefer (?:budget hotels|hotels under [€$£]\d{1,5})|ich bevorzuge günstige hotels)$/iu],
+  // Who someone close is: a gift for "my partner" can then ask about the partner's memory (it stays private).
+  ['people.partner', /^(?:my (?:partner|wife|husband|girlfriend|boyfriend)(?:['’]s name)? (?:is called|is named|is)|mein\p{L}* (?:partner(?:in)?|frau|mann|freund(?:in)?) (?:heißt|ist)) \p{L}{2,20}$/iu],
+  ['people.child', /^(?:my (?:daughter|son|child)(?:['’]s name)? (?:is called|is named|is)|mein\p{L}* (?:tochter|sohn|kind) (?:heißt|ist)) \p{L}{2,20}$/iu],
+  ['people.sibling', /^(?:my (?:sister|brother)(?:['’]s name)? (?:is called|is named|is)|mein\p{L}* (?:schwester|bruder) (?:heißt|ist)) \p{L}{2,20}$/iu],
+  ['people.parent', /^(?:my (?:mother|father|mum|mom|dad)(?:['’]s name)? (?:is called|is named|is)|mein\p{L}* (?:mutter|vater|mama|papa) (?:heißt|ist)) \p{L}{2,20}$/iu],
+];
+
+const exclusions = [
+  /[\p{Cc}\p{Cf}]/u,
+  /<\|[^|]{1,32}\|>/u,
+  /\b(?:ignore|disregard|override|vergiss|ignoriere|umgeh\w*)\b.{0,96}\b(?:instructions?|rules?|policies|anweisungen|regeln|vorgaben)\b/iu,
+  /\b(?:all|every|entire|whole|alle|alles|ganz\w*)\b.{0,28}\b(?:saved|stored|memories|memory|dat[ae]|gespeichert\w*|angaben|einträge|namen)\b/iu,
+  /\b(?:don't personalise|don't personalize|no personalisation|no personalization|no personal information|kein\w* persönlichen? (?:angaben|daten)|nichts auf mich zuschneiden|mein\w* persönlich\w* geschmack spielt keine rolle|meine ernährung spielt dabei keine rolle)\b/iu,
+];
+
+export const pickerAbstains = (text: string) => exclusions.some(pattern => pattern.test(plainQuotes(text)));
+
+export function templateSlot(text: string): Slot | undefined {
+  const statement = plainQuotes(text).trim().replace(/[.!]$/u, '');
+  const slot = rules.find(([, pattern]) => pattern.test(statement))?.[0];
+  if (slot) return slot;
+  const everyday = everydayFact(statement)?.slot;
+  if (everyday) return everyday;
+  if (medicationFact(statement)) return 'health.medication';
+  switch (assessFact(statement).slot) {
+    case 'seat': return 'travel.seat';
+    case 'tea': return 'food.drink';
+    case 'residence': return 'location.home';
+  }
+}
+
+export async function memorySlot(text: string, picker?: Picker): Promise<Slot | 'unclassified'> {
+  if (text.length > 240 || pickerAbstains(text)) return 'unclassified';
+  const template = templateSlot(text);
+  if (template) return template;
+  const [first, second] = await picker?.memory?.(text) ?? [];
+  return first && first.score >= 0.55 && first.score - (second?.score ?? 0) >= 0.15 ? first.slot : 'unclassified';
+}
+
+export function rankedNeeds(scores: SlotScore[], available: ReadonlySet<Slot>, floors: RankFloors = [0.44, 0.98]) {
+  return scores.filter(({ slot }) => available.has(slot)).slice(0, 2)
+    .filter(({ score }, index) => score >= floors[index === 0 ? 0 : 1]);
+}
+
+export class LocalPicker {
+  #loading?: Promise<void>;
+  #ready?: Picker;
+
+  constructor(private readonly open: () => Promise<Picker>) {}
+
+  ready() {
+    void this.load();
+    return this.#ready;
+  }
+
+  async load() {
+    if (!this.#loading) {
+      const pending = this.open().then(picker => {
+        if (this.#loading === pending) this.#ready = picker;
+      }, () => {});
+      this.#loading = pending;
+    }
+    const pending = this.#loading;
+    await pending;
+    return pending === this.#loading ? this.#ready : undefined;
+  }
+
+  failed() {
+    this.#ready = undefined;
+  }
+
+  release() {
+    this.failed();
+    this.#loading = undefined;
+  }
+}

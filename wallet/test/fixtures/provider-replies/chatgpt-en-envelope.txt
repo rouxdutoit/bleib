@@ -1,0 +1,15 @@
+```json
+{
+  "format": "bleib-import",
+  "version": 1,
+  "source": "chatgpt",
+  "language": "en",
+  "about": ["I am Sam.", "I work as a product designer."],
+  "preferences": ["I prefer short answers.", "I prefer metric units."],
+  "memories": [
+    "I am vegetarian.",
+    {"text": "I prefer aisle seats.", "category": "travel"},
+    "I have a dog named Max."
+  ]
+}
+```

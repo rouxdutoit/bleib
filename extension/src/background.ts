@@ -1,0 +1,959 @@
+import { vaultWriter } from './vault-store';
+import { installationReply } from './site-installation';
+import { ComposerReleases } from './composer-release';
+import { appConnectionsKey } from './mcp-command';
+import { McpBridge } from './mcp-bridge';
+import { draftExceptions, draftExceptionsKey } from './draft-exceptions';
+import { learningDraftLimit } from '../../wallet/src/rule-learning';
+import { isBackupAlarm, scheduledBackup, startBackupAlarm } from './folder-backup';
+import { browserCommand } from '../../wallet/src/browser-memory';
+import { runBrowserCore } from '../../wallet/src/browser-route';
+import { UserError } from '../../wallet/src/domain';
+import { relevance } from '../../wallet/src/local-memory';
+import { aboutDetail, aboutFacts } from '../../wallet/src/about-line';
+import { sha256 } from '../../wallet/src/primitives';
+import type { ChatScope } from './chat-scope';
+import { fromExtension, reply, type Binding, type Reply } from './messages';
+import { grantSite, providerPermissionsChanged, providerTextAccess, sitePattern, syncProviderScripts } from './provider-consent';
+import { passkeyOriginPermission } from './passkey-rp';
+import { syncSiteMarker } from './site-marker-registration';
+import { destination, providers, sites, type Site } from './providers';
+import { withProofDerivation } from './vault-crypto';
+import { VaultOwner } from './vault-owner';
+import { deriveInWorker, proofChannel, type DeriveKey } from './vault-proof';
+import { serveProof } from './vault-proof-port';
+import { handleTour, watchExport } from './import-tour-state';
+import { askExclusionFromChat, askPreferenceReply, askPreferencesKey, loadAskPreferences, quietOnSite, withCategories, withoutExcludedKinds } from './ask-preferences';
+import { forgetTab, pushStatuses, recordPage, statusFor } from './tab-status-service';
+import { setupCheck } from './setup-check-service';
+import { skillReply } from './skill-service';
+import { runSetupFix } from './setup-check';
+import { recordInstall, whatsNewReply } from './whats-new';
+import { BrowserVault, memoryStorage } from './vault-session';
+import { placeRoute } from './bleib-places';
+
+const life = 10 * 60_000;
+const receiptLife = 3 * 60 * 60_000;
+const identifier = /^[0-9a-f-]{36}$/u;
+const token = /^[A-Za-z0-9_-]{43}$/u;
+const storage = chrome.storage.local;
+const vault = new BrowserVault();
+const owner = new VaultOwner(vault);
+type Target = ChatScope & { tab: number; site: Site; container?: string; documentId?: string };
+type TabAccount = { document: string; marker?: string; blocked: boolean };
+type Ticket = { key: string; expires: number; draft?: string; afterAutomatic?: string; approval?: string; receipt?: true };
+const tickets = new Map<string, Ticket>();
+let releaseGeneration = 0;
+const composerReleases = new ComposerReleases();
+const mcp = new McpBridge(vault, serialize, () => releaseGeneration);
+
+const targetKey = ({ tab, href, document, recipient, documentId, container }: Target) =>
+  JSON.stringify([tab, href, document, recipient, documentId, container]);
+
+const tabAccountKey = (tab: number) => `tab-account:${tab}`;
+const accountMarker = ({ site, recipient, container }: Target) => recipient && sha256(JSON.stringify([site, recipient, container]));
+
+async function tabAccount(target: Target) {
+  const key = tabAccountKey(target.tab);
+  return (await memoryStorage.get(key))[key] as TabAccount | undefined;
+}
+
+async function trackTabAccount(target: Target, message: Record<string, unknown>) {
+  const key = tabAccountKey(target.tab);
+  const prior = await tabAccount(target);
+  if (message.action === 'account-changed') {
+    if (prior?.document === target.document && !prior.blocked) await memoryStorage.set({ [key]: { ...prior, blocked: true } });
+    return reply('ready');
+  }
+  if (prior?.document === target.document) return reply(prior.blocked ? 'ask_account' : 'stable_account');
+  const marker = accountMarker(target);
+  const same = marker !== undefined && marker === prior?.marker;
+  const blocked = !marker || message.eligible !== true || Boolean(prior && (!same || prior.blocked && message.reload !== true));
+  await memoryStorage.set({ [key]: { document: target.document, marker, blocked } satisfies TabAccount });
+  return reply(blocked ? 'ask_account' : 'stable_account');
+}
+
+async function stableTabAccount(target: Target) {
+  const saved = await tabAccount(target);
+  return saved?.document === target.document && !saved.blocked && saved.marker === accountMarker(target);
+}
+
+async function walletRequest(request: Record<string, unknown>, target: Target): Promise<Reply> {
+  const access = await providerTextAccess(target.site);
+  if (access !== 'allowed') return reply(access);
+  const result = await vault.credential(target.site, target.recipient, target.container);
+  if (!('wallet' in result) || !result.wallet) return reply(result.state);
+  const { wallet, credential, generation } = result;
+  const requestScope = typeof request.requestScope === 'string' ? sha256(generation + request.requestScope) : undefined;
+  const parsed = browserCommand.safeParse({ ...request, ...(requestScope && { requestScope }), site: target.site, credential });
+  if (!parsed.success || !('site' in parsed.data)) return reply('invalid');
+  return runBrowserCore(wallet, parsed.data);
+}
+
+// One bleib window, as with Passwords: bring an open owner tab forward instead of adding another.
+async function ownerTab() {
+  if (!chrome.runtime.getContexts) return;
+  const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.TAB] }).catch(() => []);
+  return contexts.find(context => context.tabId >= 0 && context.documentUrl?.split('#')[0] === chrome.runtime.getURL('owner.html') &&
+    !context.incognito);
+}
+
+async function openWallet(section = '', id?: string) {
+  if (id && (!identifier.test(id) || !['approvals', 'receipt'].includes(section))) return reply('invalid');
+  const url = chrome.runtime.getURL('owner.html' + (section ? `#${section}${id ? '/' + id : ''}` : ''));
+  const open = await ownerTab();
+  if (!open) {
+    await chrome.tabs.create({ url });
+    return reply('opened');
+  }
+  await chrome.tabs.update(open.tabId, { active: true, ...(open.documentUrl !== url && { url }) });
+  await chrome.windows.update(open.windowId, { focused: true }).catch(() => {});
+  return reply('opened');
+}
+
+// A tip or status line takes the person to the exact place it names, in one click.
+function openPlace(place: unknown) {
+  const route = placeRoute(place);
+  return route ? openWallet(route) : reply('invalid');
+}
+
+// Unlock from chat opens a small unlock window, then returns to the chat so its ask runs again.
+const unlockReturnKey = 'unlockReturn';
+type UnlockReturn = { tab: number; window?: number };
+
+async function unlockFromChat(target: Target) {
+  if (await vault.ready()) return reply('ready');
+  const saved = (await memoryStorage.get(unlockReturnKey))[unlockReturnKey] as UnlockReturn | undefined;
+  const existing = saved?.window !== undefined && await chrome.windows.get(saved.window).catch(() => undefined);
+  if (existing && existing.id !== undefined) {
+    await memoryStorage.set({ [unlockReturnKey]: { tab: target.tab, window: existing.id } satisfies UnlockReturn });
+    await chrome.windows.update(existing.id, { focused: true });
+    return reply('opened');
+  }
+  const created = await chrome.windows.create({ url: chrome.runtime.getURL(`owner.html#unlock/${target.site}`), type: 'popup',
+    ...await centredOnChat(target.tab, unlockWindow) });
+  await memoryStorage.set({ [unlockReturnKey]: { tab: target.tab, window: created?.id } satisfies UnlockReturn });
+  return reply('opened');
+}
+
+// The unlock window is only the lock panel, as small as AutoFill's Touch ID prompt, centred on the chat it came from
+// (loop-1 P1-6). Chrome and Firefox both size popup windows from their outer frame.
+const unlockWindow = { width: 400, height: 340 };
+async function centredOnChat(tab: number, size: { width: number; height: number }) {
+  const chat = await chrome.tabs.get(tab).then(({ windowId }) => chrome.windows.get(windowId)).catch(() => undefined);
+  if (chat?.left === undefined || chat.top === undefined || !chat.width || !chat.height) return size;
+  return { ...size, left: Math.round(chat.left + (chat.width - size.width) / 2), top: Math.round(chat.top + (chat.height - size.height) / 2) };
+}
+
+async function returnAfterUnlock() {
+  const saved = (await memoryStorage.get(unlockReturnKey))[unlockReturnKey] as UnlockReturn | undefined;
+  if (!saved || !await vault.ready()) return;
+  await memoryStorage.remove(unlockReturnKey);
+  if (saved.window !== undefined) await chrome.windows.remove(saved.window).catch(() => {});
+  const tab = await chrome.tabs.get(saved.tab).catch(() => undefined);
+  if (!tab?.id) return;
+  await chrome.tabs.update(tab.id, { active: true });
+  await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  void chrome.tabs.sendMessage(tab.id, { action: 'vault-unlocked' }, { frameId: 0 }).catch(() => {});
+}
+
+// Review in Your bleib from a chat: once the person decides, bleib returns to that chat, which adds the detail by itself.
+const approvalReturnKey = 'approvalReturn';
+type ApprovalReturn = { tab: number; id: string };
+
+async function returnAfterApproval(id: unknown, choice: unknown) {
+  if (typeof id !== 'string') return;
+  const saved = (await memoryStorage.get(approvalReturnKey))[approvalReturnKey] as ApprovalReturn | undefined;
+  const returning = saved?.id === id ? saved.tab : undefined;
+  if (returning !== undefined) await memoryStorage.remove(approvalReturnKey);
+  // Every chat waiting on this request hears the decision, wherever it was made (the chat it came from, Review, the popup).
+  const waiting = new Set([...tickets.values()].filter(item => item.approval === id).map(item => JSON.parse(item.key)[0] as number));
+  if (returning !== undefined) waiting.add(returning);
+  for (const tabId of waiting) {
+    const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+    if (!tab?.id) continue;
+    if (tab.id === returning) {
+      await chrome.tabs.update(tab.id, { active: true });
+      await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+    }
+    void chrome.tabs.sendMessage(tab.id, { action: 'approval-decided', id, allowed: choice !== 'no' }, { frameId: 0 }).catch(() => {});
+  }
+}
+
+async function lockNow() {
+  invalidateReleases();
+  await owner.handle({ action: 'owner', command: { action: 'lock' } }, 'system');
+}
+
+// Lock bleib in the toolbar icon's own menu (right-click), next to Chrome's Pin and Manage Extension. It is greyed out
+// while bleib is locked, as a Mac menu item that does not apply is.
+const lockMenu = 'lock';
+let lockMenuEnabled = false;
+function showLockMenu() {
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({ id: lockMenu, title: chrome.i18n.getMessage('lockBleib'), contexts: ['action'], enabled: false },
+      () => { void chrome.runtime.lastError; void serialize(async () => updateLockMenu(Boolean(await vault.ready().catch(() => undefined)))); });
+  });
+}
+function updateLockMenu(enabled: boolean) {
+  lockMenuEnabled = enabled;
+  chrome.contextMenus.update(lockMenu, { enabled }, () => { void chrome.runtime.lastError; });
+}
+function lockMenuClicked({ menuItemId }: { menuItemId: string | number }) {
+  if (menuItemId === lockMenu) void serialize(lockNow).catch(() => {});
+}
+
+async function createBinding(target: Target, editor: string) {
+  const current = await memoryStorage.get();
+  const old = Object.entries(current).filter(([key, value]) => key.startsWith('fill:') && (value as Binding).expires <= Date.now());
+  if (old.length) await memoryStorage.remove(old.map(([key]) => key));
+  if (Object.keys(current).filter(key => key.startsWith('fill:')).length - old.length >= 40) return reply('unavailable');
+  const key = crypto.randomUUID();
+  await memoryStorage.set({ [`fill:${key}`]: { ...target, target: editor, expires: Date.now() + life } satisfies Binding });
+  await chrome.tabs.create({ url: chrome.runtime.getURL(`fill.html#${key}`), openerTabId: target.tab });
+  return reply('opened');
+}
+
+async function privacyHint() {
+  const { privacyHints } = await storage.get({ privacyHints: 0 });
+  const count = typeof privacyHints === 'number' ? privacyHints : 0;
+  if (count >= 3) return false;
+  await storage.set({ privacyHints: count + 1 });
+  return true;
+}
+
+async function chatCheck(target: Target, action: string, fields: Record<string, unknown>, generation?: number) {
+  try {
+    if (await providerTextAccess(target.site) !== 'allowed' || (await chrome.tabs.get(target.tab)).url !== target.href) return;
+    if (generation !== undefined && (generation !== releaseGeneration || !vault.activeNow())) return;
+    const { href, document, recipient, documentId } = target;
+    const response = await chrome.tabs.sendMessage(target.tab, { action, href, document, recipient, ...fields },
+      { frameId: 0, ...(documentId ? { documentId } : {}) });
+    if (response?.ok === true) return { stableAccount: Boolean(recipient) && response.stableAccount === true && await stableTabAccount(target) };
+  } catch { return; }
+}
+
+async function activeChat(target: Target, action: string, fields: Record<string, unknown> = {}, generation?: number) {
+  const check = await chatCheck(target, action, fields, generation);
+  return Boolean(check && (fields.accountCheck !== true || check.stableAccount));
+}
+
+function remember(value: string, target: Target, draft?: string) {
+  const now = Date.now();
+  for (const [key, item] of tickets) if (item.expires <= now) tickets.delete(key);
+  if (tickets.size >= 256) tickets.delete(tickets.keys().next().value!);
+  tickets.set(value, { key: targetKey(target), expires: now + life, draft: draft === undefined ? undefined : sha256(draft) });
+}
+
+function scopedTicket(value: unknown, target: Target) {
+  if (typeof value !== 'string' || !token.test(value) && !identifier.test(value)) return;
+  const item = tickets.get(value);
+  if (item?.expires && item.expires > Date.now() && item.key === targetKey(target)) return item;
+}
+
+// A receipt stays reachable from its chat for as long as a draft may wait before it is sent.
+function rememberReceipt(id: string | undefined, target: Target) {
+  if (!id || !identifier.test(id)) return;
+  remember(id, target);
+  Object.assign(tickets.get(id)!, { receipt: true, expires: Date.now() + receiptLife });
+}
+
+async function chatReceipt(target: Target, id: unknown, action: unknown) {
+  if (typeof id !== 'string' || !scopedTicket(id, target)?.receipt || !await activeChat(target, 'chat-check')) return reply('stale');
+  if (action === 'receipt-open') return openWallet('receipt', id);
+  const generation = releaseGeneration;
+  const wallet = await vault.ready();
+  if (!wallet) return reply('locked');
+  const allowed = () => generation === releaseGeneration && vault.activeNow();
+  const [receipt] = await wallet.activityReceipts(id, allowed);
+  if (!receipt || receipt.browser_site !== target.site || !await activeChat(target, 'chat-check', {}, generation) || !allowed()) return reply('stale');
+  // Each detail as the ask named it; a detail that asked first is named by its kind only, as in the ask.
+  const facts = aboutFacts(receipt.content, receipt.entries.length);
+  const details = receipt.kinds.map((kind, index) => ({ kind,
+    ...(facts?.[index] && !receipt.sensitive_kinds?.includes(kind) && { detail: aboutDetail(facts[index]) }) }));
+  return { state: 'ready', value: { time: receipt.time, purpose: receipt.purpose, exact: receipt.content, details,
+    sent: receipt.insertion === 'sent' } };
+}
+
+function scope(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string): Target | undefined {
+  const tab = sender.tab?.id;
+  if (sender.frameId !== 0 || tab === undefined || typeof message.href !== 'string' ||
+      typeof message.document !== 'string' || !identifier.test(message.document)) return;
+  const route = destination(url);
+  const current = destination(message.href);
+  if (!route || !current || route.site !== current.site || sender.origin && sender.origin !== new URL(message.href).origin) return;
+  const cookieStoreId = (sender.tab as chrome.tabs.Tab & { cookieStoreId?: string }).cookieStoreId;
+  const recipient = typeof message.recipient === 'string' && /^[A-Za-z0-9_-]{1,100}$/u.test(message.recipient) ? message.recipient : undefined;
+  return { tab, href: message.href, document: message.document, site: current.site, recipient,
+    documentId: sender.documentId, container: cookieStoreId };
+}
+
+async function choice(message: Record<string, unknown>, target: Target) {
+  const item = scopedTicket(message.ticket, target);
+  if (!item) return reply('stale');
+  const { mode, include, draft } = message;
+  const cancel = mode === 'cancel' || mode === 'dismiss' || mode === 'remove';
+  const accountCheck = mode === 'automatic' || mode === 'introduce';
+  if (!cancel && (typeof draft !== 'string' || draft.length > 4096 ||
+      ![item.draft, item.afterAutomatic].includes(sha256(draft)) || !await activeChat(target, 'chat-check', { draft, accountCheck }))) return reply('changed');
+  const generation = releaseGeneration;
+  const result = await walletRequest({ action: 'pick', ticket: message.ticket, include, mode }, target);
+  if (result.grant_request_id) item.approval = result.grant_request_id;
+  if (result.state !== 'released') return result;
+  if (generation !== releaseGeneration || !await vault.ready() || !await activeChat(target, 'chat-check', { draft, accountCheck }, generation) || generation !== releaseGeneration || !vault.activeNow()) return reply('released_but_changed');
+  if (result.undo) remember(result.undo, target);
+  rememberReceipt(result.receipt_id, target);
+  if (mode === 'automatic') item.afterAutomatic = sha256(result.content + '\n' + draft);
+  else tickets.delete(message.ticket as string);
+  const { content, receipt_id, ...metadata } = result;
+  if (!content || !receipt_id) return reply('released_but_changed');
+  const writeTicket = composerRelease(target, generation, content, receipt_id, mode === 'automatic');
+  return writeTicket ? { ...metadata, receipt_id, writeTicket } : reply('released_but_changed');
+}
+
+function composerRelease(target: Target, generation: number, content: string, receipt_id: string, automatic = false) {
+  return composerReleases.issue({ key: targetKey(target), generation }, { content, receipt_id, automatic }, vault.unlockDeadline(), Date.now());
+}
+
+async function claimComposerRelease(message: Record<string, unknown>, sender: chrome.runtime.MessageSender) {
+  if (typeof message.writeTicket !== 'string' || !identifier.test(message.writeTicket) || !sender.url ||
+      (await chatAccessStatus(sender)).state !== 'allowed') return reply('released_but_changed');
+  const target = scope(message, sender, sender.url);
+  if (!target) return reply('released_but_changed');
+  const stable = message.stableAccount === true && await stableTabAccount(target);
+  if (!vault.activeNow()) return reply('released_but_changed');
+  return composerReleases.claim(message.writeTicket, { key: targetKey(target), generation: releaseGeneration }, Date.now(), stable) ??
+    reply('released_but_changed');
+}
+
+// A sent message is answered for the address it was sent from: sending the first message moves a new chat to its own
+// address, and the save or receipt for that message still belongs to it (loop 1 P1-7, P1-8).
+const afterSend = new Set(['capture', 'undo-save', 'composer-sent']);
+
+async function chatMessage(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, url: string) {
+  const target = scope(message, sender, url);
+  const sent = message.sent === true && afterSend.has(String(message.action));
+  if (!target || !sent && (await chrome.tabs.get(target.tab)).url !== target.href) return reply('changed');
+  const { site, href } = target;
+  if (message.action === 'account-document' || message.action === 'account-changed') {
+    if (sender.documentLifecycle && sender.documentLifecycle !== 'active') return reply('changed');
+    const access = await providerTextAccess(site);
+    return access === 'allowed' || access === 'quiet' ? trackTabAccount(target, message) : reply(access);
+  }
+  if (!providers[site].route.test(destination(href)!.path)) return reply('changed');
+  switch (message.action) {
+    case 'draft-guard-preferences':
+    case 'draft-guard-exception':
+      if (await providerTextAccess(site) !== 'allowed') return reply('consent_required');
+      return draftExceptions(message.action, message.digest);
+    case 'capture': {
+      if (message.ticket && !scopedTicket(message.ticket, target)) return reply('stale');
+      if (!message.ticket && quietOnSite(await loadAskPreferences(), site)) return reply('quiet');
+      // Only a message that was sent is saved, never a draft still being typed (loop 1 P1-7).
+      if (!sent || typeof message.note !== 'string' || typeof message.draft !== 'string' || message.draft.length > 1024 ||
+          message.note !== message.draft.trim()) return reply('changed');
+      const result = await walletRequest({ action: 'propose', note: message.note, capture: 'offer', ticket: message.ticket }, target);
+      if (result.ticket) remember(result.ticket, target);
+      if (result.id) remember(result.id, target);
+      if (result.undo) remember(result.undo, target);
+      return result.state === 'saved' && await vault.protectionNotice('chat').catch(() => undefined)
+        ? { ...result, suggestProtection: true as const } : result;
+    }
+    case 'working-rule-observe': {
+      if (quietOnSite(await loadAskPreferences(), site)) return reply('quiet');
+      if (typeof message.draft !== 'string' || message.draft.length > learningDraftLimit ||
+          !await activeChat(target, 'chat-check', { draft: message.draft })) return reply('changed');
+      const { pathname } = new URL(href);
+      const fresh = ['/', '/new', '/new/', '/app', '/app/'].includes(pathname);
+      const session = JSON.stringify([site, target.container, target.recipient, pathname, fresh ? target.document : undefined]);
+      const value = await (await vault.ready())?.observeBrowserRule(message.draft, session, targetKey(target));
+      return value ? { state: 'suggested', value } : reply('quiet');
+    }
+    case 'working-rule-choice':
+      return await activeChat(target, 'chat-check') ? ruleChoice(message, targetKey(target)) : reply('changed');
+    case 'undo-save':
+      return scopedTicket(message.id, target) && (!message.ticket || scopedTicket(message.ticket, target)) &&
+          (sent || await activeChat(target, 'chat-check'))
+        ? walletRequest({ action: 'undo-save', id: message.id, ticket: message.ticket }, target) : reply('stale');
+    case 'quiet-fill': {
+      if (typeof message.request !== 'string') return reply('changed');
+      const preferences = await loadAskPreferences();
+      if (quietOnSite(preferences, site)) return reply('quiet');
+      const check = await chatCheck(target, 'chat-check', { draft: message.request, accountCheck: true });
+      if (!check) return reply('changed');
+      const offered = await walletRequest({ action: 'quiet', request: message.request, language: message.language, offer: true,
+        ...(!check.stableAccount && { confirmedOnly: true }) }, target);
+      const result = withCategories(withoutExcludedKinds(offered, preferences));
+      // An offer left with nothing to ask about is let go at once, so its ticket never reaches the page.
+      if (offered.ticket && !result.ticket) await walletRequest({ action: 'pick', ticket: offered.ticket, include: [], mode: 'cancel' }, target);
+      if (result.ticket) remember(result.ticket, target, message.request);
+      return result;
+    }
+    // Use from bleib at an empty composer lists what fits this AI, and a choice is offered as an ask would offer it
+    // (journey A P0-4), so receipts and approvals stay exactly as for any add.
+    case 'composer-picks': {
+      if (!await chatCheck(target, 'chat-check', { draft: '' })) return reply('changed');
+      return walletRequest({ action: 'picks' }, target);
+    }
+    case 'composer-pick': {
+      if (typeof message.entry !== 'string' || !identifier.test(message.entry)) return reply('invalid');
+      const check = await chatCheck(target, 'chat-check', { draft: '', accountCheck: true });
+      if (!check) return reply('changed');
+      const offered = withCategories(await walletRequest({ action: 'quiet', request: 'Use from bleib', entry: message.entry,
+        language: message.language, offer: true, ...(!check.stableAccount && { confirmedOnly: true }) }, target));
+      if (offered.ticket) remember(offered.ticket, target, '');
+      return offered;
+    }
+    case 'ask-exclude': return askExclusionFromChat(site, message.change);
+    case 'whats-new':
+    case 'whats-new-dismiss': return whatsNewReply(message, chrome.runtime.getManifest().version);
+    case 'page-state':
+      await recordPage(target.tab, site, href, message.recognised === true);
+      return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready())))?.status };
+    case 'tab-status': return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready())))?.status };
+    case 'share-hint': {
+      const shortcut = (await chrome.commands.getAll()).find(command => command.name === 'add-details')?.shortcut;
+      return { state: 'ready', value: { shortcut, privacy: await privacyHint() } };
+    }
+    case 'undo-add':
+      return scopedTicket(message.ticket, target) ? walletRequest({ action: 'undo-add', ticket: message.ticket }, target) : reply('stale');
+    case 'quiet-choice': return choice(message, target);
+    // The message holding bleib's text was seen to go: its receipts now count as shared (loop 1 P1-8).
+    case 'composer-sent': {
+      const items = Array.isArray(message.receipts) ? message.receipts.slice(0, 16) as { id?: unknown; kept?: unknown }[] : [];
+      const wallet = sent ? await vault.ready() : undefined;
+      if (!wallet) return reply(sent ? 'locked' : 'denied');
+      for (const { id, kept } of items) {
+        if (typeof id !== 'string' || !scopedTicket(id, target)?.receipt) continue;
+        const subset = Array.isArray(kept) && kept.every(Number.isInteger) ? kept as number[] : undefined;
+        await wallet.acknowledgeBrowserSend(id, subset, () => vault.activeNow());
+      }
+      return reply('ready');
+    }
+    case 'composer-inserted': {
+      if (typeof message.writeTicket !== 'string' || !identifier.test(message.writeTicket)) return reply('denied');
+      const generation = releaseGeneration;
+      const id = composerReleases.inserted(message.writeTicket, { key: targetKey(target), generation }, Date.now());
+      const wallet = id && await vault.ready();
+      if (!id || !wallet) return reply('changed');
+      await wallet.acknowledgeBrowserWrite(id, () => generation === releaseGeneration && vault.activeNow());
+      return reply('ready');
+    }
+    case 'receipt-meta':
+    case 'receipt-open': return chatReceipt(target, message.id, message.action);
+    case 'approval': {
+      if (typeof message.id !== 'string' || ![...tickets.values()].some(item => item.approval === message.id && item.key === targetKey(target))) {
+        return reply('invalid');
+      }
+      await memoryStorage.set({ [approvalReturnKey]: { tab: target.tab, id: message.id } satisfies ApprovalReturn });
+      return openWallet('approvals', message.id);
+    }
+    case 'wallet': return openWallet();
+    case 'open-place': return openPlace(message.place);
+    // The import nudge for an AI not yet imported opens the import picker.
+    case 'import-start': return await activeChat(target, 'chat-check') ? openWallet('bring') : reply('denied');
+    case 'unlock-from-chat': return await activeChat(target, 'chat-check') ? unlockFromChat(target) : reply('changed');
+    case 'vault-activity': return reply(await vault.touch() ? 'ready' : 'locked');
+    case 'protect-wallet': return await activeChat(target, 'chat-check') ? openWallet('protect') : reply('denied');
+    case 'activity': return openWallet('receipts');
+    case 'suggestions': return openWallet('review');
+    case 'fill':
+      return typeof message.target === 'string' && identifier.test(message.target) && await activeChat(target, 'chat-check')
+        ? createBinding(target, message.target) : reply('denied');
+    default: return reply('denied');
+  }
+}
+
+async function ruleChoice(message: Record<string, unknown>, scope: string): Promise<Reply> {
+  if (typeof message.ticket !== 'string' || !identifier.test(message.ticket) ||
+      !['save', 'dismiss', 'undo'].includes(String(message.mode)) ||
+      message.mode === 'save' && (typeof message.text !== 'string' || message.text.length > 180)) return reply('invalid');
+  const wallet = await vault.ready();
+  if (!wallet) return reply('locked');
+  const result = await wallet.decideRuleOffer(message.ticket, scope,
+    message.mode === 'save' ? message.text as string : undefined, message.mode === 'undo');
+  if (result.state === 'saved' || result.state === 'undone') await mcp.syncRules().catch(() => {});
+  if (scope === 'popup' && ['saved', 'dismissed'].includes(result.state)) await mcp.updateBadge().catch(() => {});
+  return { state: result.state, value: result };
+}
+
+async function fillMessage(message: Record<string, unknown>, senderUrl: URL) {
+  const id = senderUrl.hash.slice(1);
+  if (!identifier.test(id)) return reply('changed');
+  const key = `fill:${id}`;
+  const binding = (await memoryStorage.get(key))[key] as Binding | undefined;
+  if (!binding || binding.expires <= Date.now() || !await activeChat(binding, 'check', { target: binding.target })) return reply('changed');
+  const currentPreview = () => binding.ticket === message.ticket && binding.previewSession !== undefined &&
+    binding.previewSession === vault.sessionGeneration() && binding.previewEpoch === releaseGeneration && vault.activeNow();
+  switch (message.action) {
+    case 'preview-valid': return reply(currentPreview() ? 'ready' : 'changed');
+    case 'destination': return { state: 'ready', site: binding.site };
+    case 'preview': {
+      if (typeof message.question !== 'string' || message.question.trim().length < 3 || message.question.length > 500) return reply('invalid');
+      const question = message.question.trim();
+      const generation = releaseGeneration;
+      const result = await walletRequest({ action: 'preview', ask: { question, language: message.language },
+        requestScope: sha256(key + targetKey(binding)) }, binding);
+      const exact = result.state === 'preview' && result.ticket;
+      const previewSession = exact ? vault.sessionGeneration() : undefined;
+      if (exact && (!previewSession || !await activeChat(binding, 'check', { target: binding.target }, generation))) {
+        return reply('changed');
+      }
+      await memoryStorage.set({ [key]: { ...binding, question, ticket: result.ticket, approval: result.grant_request_id,
+        previewSession, previewEpoch: generation } });
+      if (!exact) return result;
+      if (generation !== releaseGeneration || previewSession !== vault.sessionGeneration() || !vault.activeNow()) return reply('changed');
+      return { ...result, previewUntil: Math.min(binding.expires, vault.unlockDeadline()) };
+    }
+    case 'approve':
+      return typeof message.id === 'string' && message.id === binding.approval ? openWallet('approvals', message.id) : reply('invalid');
+    case 'insert': return currentPreview() ? release(binding, key, message.ticket) : reply('changed');
+    default: return reply('denied');
+  }
+}
+
+async function release(binding: Binding, key: string, ticket: unknown) {
+  if (typeof ticket !== 'string' || ticket !== binding.ticket || !binding.question || !token.test(ticket)) return reply('invalid');
+  const generation = releaseGeneration;
+  const result = await walletRequest({ action: 'release', ticket }, binding);
+  if (result.state !== 'released' || typeof result.content !== 'string') return result;
+  await memoryStorage.remove(key);
+  if (!result.receipt_id || generation !== releaseGeneration || !await vault.ready() || generation !== releaseGeneration) {
+    return reply('released_but_changed');
+  }
+  const writeTicket = composerRelease(binding, generation, result.content + '\n' + binding.question, result.receipt_id);
+  if (!writeTicket || !await activeChat(binding, 'insert', { target: binding.target, writeTicket, original: binding.question }, generation)) {
+    return reply('released_but_changed');
+  }
+  rememberReceipt(result.receipt_id, binding);
+  await chrome.tabs.update(binding.tab, { active: true }).catch(() => undefined);
+  return reply('inserted');
+}
+
+async function popupMemory(message: Record<string, unknown>): Promise<Reply> {
+  const wallet = await vault.ready();
+  if (!wallet) return reply('locked');
+  const allowed = () => vault.activeNow();
+  if (message.action === 'popup-memory' && typeof message.id === 'string' && identifier.test(message.id)) {
+    const { body } = await wallet.memoryDetail(message.id, allowed);
+    return { state: 'owner_ok', value: body };
+  }
+  if (message.action !== 'popup-search' || typeof message.query !== 'string' || message.query.length > 120) return reply('invalid');
+  const query = message.query.trim().toLocaleLowerCase();
+  const lang = message.language === 'de' ? 'de' : 'en';
+  const [entries, found] = await Promise.all([wallet.memoryIndex(allowed), query ? wallet.memorySearch(query, lang, allowed) : []]);
+  const byMeaning = new Set(found);
+  const matches = entries.filter(entry => !query || entry.title.toLocaleLowerCase(lang).includes(query) ||
+    byMeaning.has(entry.id) || relevance(query, entry.title, entry.kind));
+  // A private memory is listed by its category until the person reveals it (journey B P1-6).
+  return { state: 'owner_ok', value: matches.slice(0, 5).map(({ id, title, kind, sensitive, ownerOnly }) =>
+    sensitive || ownerOnly ? { id, kind, private: true } : { id, title }) };
+}
+
+const popupSiteKey = 'popupSiteRequest';
+type PendingSiteRequest = { site: Site; expires: number };
+async function openRequestedSite(site: Site) {
+  const pending = (await memoryStorage.get(popupSiteKey))[popupSiteKey] as PendingSiteRequest | undefined;
+  if (pending?.site !== site || pending.expires <= Date.now()) return reply('changed');
+  if (!await grantSite(site)) return reply('consent_required');
+  await memoryStorage.remove(popupSiteKey);
+  await chrome.tabs.create({ url: providers[site].origin + providers[site].chat });
+  return reply('opened');
+}
+
+async function settings(message: Record<string, unknown>, options: boolean): Promise<Reply> {
+  switch (message.action) {
+    case 'setup-status': {
+      if (!(await vault.recovery())) return reply('setup_required');
+      return { state: 'ready', value: { unlocked: Boolean(await vault.ready()) } };
+    }
+    case 'review-status': return (await vault.ready())?.browserOverview() ?? reply('locked');
+    case 'import-start': return openWallet('bring');
+    case 'status': return reply((await vault.ready()) ? 'ready' : 'locked');
+    case 'wallet': return openWallet();
+    case 'access': return openWallet('ais');
+    case 'open-place': return openPlace(message.place);
+    case 'owner-settings': return openWallet('settings');
+    case 'owner-backup': return openWallet('protect');
+    // L3: the active tab's status for the popup.
+    case 'popup-tab-status': {
+      if (options) return reply('denied');
+      const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      const result = active?.id !== undefined && !active.incognito && active.url ? await statusFor(active.id, active.url, Boolean(await vault.ready())) : undefined;
+      return result ? { state: 'ready', site: result.site, value: result.status } : reply('quiet');
+    }
+    case 'popup-site': {
+      if (options) return reply('denied');
+      const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      const site = active?.url && destination(active.url)?.site;
+      return site ? { state: 'ready', site } : reply('quiet');
+    }
+    // Use from bleib in this chat: the popup's route to manual fill in the active chat.
+    case 'popup-chat-fill': {
+      if (options) return reply('denied');
+      const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      const site = active?.url && destination(active.url)?.site;
+      if (!site || active.id === undefined || active.incognito) return reply('quiet');
+      if (await providerTextAccess(site) !== 'allowed') return reply('consent_required');
+      const response = await chrome.tabs.sendMessage(active.id, { action: 'manual-fill', href: active.url }, { frameId: 0 }).catch(() => undefined) as { ok?: boolean } | undefined;
+      return reply(response?.ok ? 'opened' : 'changed');
+    }
+    case 'provider-prepare': {
+      const site = message.site as Site;
+      if (options || !sites.includes(site)) return reply('denied');
+      await memoryStorage.set({ [popupSiteKey]: { site, expires: Date.now() + 2 * 60_000 } });
+      return reply('ready');
+    }
+    case 'provider-finish':
+      return !options && sites.includes(message.site as Site) ? openRequestedSite(message.site as Site) : reply('denied');
+    case 'provider-open': {
+      const site = message.site as Site;
+      if (!sites.includes(site) || await providerTextAccess(site) !== 'allowed') return reply('consent_required');
+      await chrome.tabs.create({ url: providers[site].origin + providers[site].chat });
+      return reply('opened');
+    }
+    case 'enable':
+      if (!options || !sites.includes(message.site as Site)) return reply('invalid');
+      await storage.set({ [`muted:${message.site}`]: message.enabled !== true });
+      return reply('updated');
+    default: return reply('denied');
+  }
+}
+
+async function routeMessage(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, derive?: DeriveKey): Promise<Reply> {
+  if (!message || typeof message !== 'object' || !sender.url || !fromExtension(sender) || sender.tab?.incognito) return reply('denied');
+  const url = new URL(sender.url);
+  const base = new URL(chrome.runtime.getURL('/'));
+  const owned = url.protocol === base.protocol && url.host === base.host && (sender.frameId ?? 0) === 0;
+  const options = owned && url.pathname === '/options.html';
+  const panel = options || owned && url.pathname === '/popup.html';
+  const ownerTab = owned && url.pathname === '/owner.html' && sender.tab?.id !== undefined;
+  // The window asks whether Protect is due without using it up, and says when its tip actually showed.
+  if (message.action === 'needs-protection' && (ownerTab || panel && !options)) {
+    const value = await vault.protectionNotice(ownerTab ? 'owner' : 'popup', false);
+    return value ? { state: 'tip', value } : reply('quiet');
+  }
+  // The window and the popup each use up the offer only once its tip is on screen (loop 2 P1-4).
+  if (message.action === 'protection-shown' && (ownerTab || panel && !options)) {
+    return await vault.protectionNotice(ownerTab ? 'owner' : 'popup') ? reply('updated') : reply('quiet');
+  }
+  if (typeof message.action === 'string' && message.action.startsWith('tour-')) {
+    if (!['tour-exports', 'tour-export-dismiss', 'tour-clear', 'tour-open-export'].includes(message.action) &&
+        !await vault.ready()) return reply('owner_locked');
+    return handleTour(message, sender, ownerTab, panel);
+  }
+  if (ownerTab && message.action === 'provider-settings') return openWallet('settings/chatAccess');
+  if ((panel || ownerTab) && message.action === 'consent-accept') {
+    const site = message.site as Site;
+    if (sites.includes(site)) return reply(await grantSite(site) ? 'consent_granted' : 'consent_required');
+    // Settings → Chat Access's main switch turns chat access back on for the sites that keep their permission.
+    if ((FIXTURE_ORIGIN && panel) || (ownerTab && site === undefined)) {
+      await syncProviderScripts(true);
+      return reply('consent_granted');
+    }
+    return reply('invalid');
+  }
+  if ((options || ownerTab) && message.action === 'provider-remove' && sites.includes(message.site as Site)) {
+    // Off gives the site back to the browser. A host the browser keeps granted (a policy or a test build) is muted, so
+    // switching a site off always takes bleib out of it; switching it on again clears both.
+    const origins = [sitePattern(message.site as Site)];
+    await chrome.permissions.remove({ origins }).catch(() => false);
+    await storage.set({ [`muted:${message.site}`]: true });
+    await syncProviderScripts();
+    return reply('updated');
+  }
+  if ((options || ownerTab) && message.action === 'consent-withdraw') {
+    tickets.clear();
+    await chrome.storage.session.remove(['importTourV1', popupSiteKey, draftExceptionsKey]);
+    await syncProviderScripts(false);
+    await vault.renewConsent();
+    return reply('consent_required');
+  }
+  if ((panel || ownerTab) && message.action === 'consent-status') {
+    return reply(await syncProviderScripts() ? 'consent_granted' : 'consent_required');
+  }
+  if ((ownerTab || panel && !options) && message.action === 'vault-activity') return reply(await vault.touch() ? 'ready' : 'locked');
+  if (panel && !options && message.action === 'lock-now') {
+    await lockNow();
+    return reply('locked');
+  }
+  // The popup unlocks in place, as the Passwords menu-bar window does: it reads the lock state and sends the lock's own
+  // requests (passkey or passphrase), nothing else of the bleib window's. Recovery needs a file, so it opens the window.
+  if (panel && !options && popupUnlockRequest(message)) {
+    return withProofDerivation(FIREFOX ? deriveInWorker : derive, () => owner.handle(message, `popup:${sender.documentId ?? ''}`));
+  }
+  if (panel && !options && message.action === 'unlock-recovery') return openWallet('recover');
+  if ((panel || ownerTab) && message.action === 'mcp-pending') return { state: 'ready', value: await mcp.pending() };
+  if (panel && !options && message.action === 'working-rule-pending') {
+    return { state: 'ready', value: await (await vault.ready())?.pendingRuleOffer() };
+  }
+  if (panel && !options && message.action === 'working-rule-choice') return ruleChoice(message, 'popup');
+  if ((panel || ownerTab) && message.action === 'mcp-open') {
+    const item = (await mcp.pending()).find(request => request.id === message.id);
+    return item ? openWallet('approvals', item.id) : reply('invalid');
+  }
+  if ((ownerTab || panel) && ['ask-preferences', 'ask-preference-change'].includes(String(message.action))) {
+    return askPreferenceReply(message);
+  }
+  if ((ownerTab || panel) && message.action === 'setup-check') return setupCheck(vault);
+  if (ownerTab && ['skill-zip-preview', 'skill-zip-export', 'skill-instructions'].includes(String(message.action))) return skillReply(message);
+  if ((ownerTab || panel) && ['whats-new', 'whats-new-dismiss', 'whats-new-list'].includes(String(message.action))) {
+    return whatsNewReply(message, chrome.runtime.getManifest().version);
+  }
+  if (panel && !options && message.action === 'setup-fix') return runSetupFix(message.fix, section => openWallet(section), url => chrome.tabs.create({ url }));
+  if (ownerTab && message.action === 'mcp-connections') return { state: 'ready', value: await mcp.connections() };
+  if (ownerTab && message.action === 'mcp-connect') {
+    const result = await mcp.pair(message.code, message.learn === true, message.sync === true);
+    await mcp.refresh().catch(() => {});
+    return result;
+  }
+  if (ownerTab && message.action === 'mcp-rule-settings') return mcp.settings(message.id, message.learn === true, message.sync === true);
+  if (ownerTab) {
+    const result = await withProofDerivation(FIREFOX ? deriveInWorker : derive,
+      () => owner.handle(message, `${sender.tab!.id}:${sender.documentId ?? ''}`));
+    const command = message.command as { action?: string; id?: unknown; choice?: unknown } | undefined;
+    if (result.state === 'owner_ok' && message.action === 'owner' &&
+        ['approve', 'revoke', 'lock', 'delete-all'].includes(command?.action ?? '')) await mcp.refresh().catch(() => {});
+    if (result.state === 'owner_ok' && message.action === 'owner' && command?.action === 'approve') {
+      await returnAfterApproval(command.id, command.choice).catch(() => {});
+    }
+    if (result.state === 'owner_ok' && message.action === 'owner' && ['working-rule-save', 'working-rule-enabled', 'working-rules-import',
+      'delete', 'undo-delete', 'undo-import', 'mark-private', 'save-rule', 'remove-rule', 'revoke', 'remove-working-pack'].includes(command?.action ?? '')) {
+      await mcp.syncRules().catch(() => {});
+    }
+    return result;
+  }
+  if (panel && !options && ['popup-search', 'popup-memory'].includes(String(message.action))) return popupMemory(message);
+  if (panel && FIXTURE_ORIGIN && !['wallet', 'access', 'open-place', 'import-start', 'setup-status'].includes(String(message.action)) &&
+      await providerTextAccess() !== 'allowed') return reply('consent_required');
+  if (panel) return settings(message, options);
+  if (await providerTextAccess() !== 'allowed') return reply('consent_required');
+  if (!owned) return chatMessage(message, sender, url.href);
+  if (url.pathname === '/fill.html') return fillMessage(message, url);
+  return reply('denied');
+}
+
+function popupUnlockRequest(message: Record<string, unknown>) {
+  const command = message.command as { action?: unknown } | undefined;
+  return message.action === 'vault-status' || message.action === 'vault-passkey-unlock' ||
+    message.action === 'vault-passkey-challenge' && message.unlock === true || message.action === 'owner' && command?.action === 'unlock';
+}
+
+function invalidateReleases() {
+  releaseGeneration++;
+  composerReleases.invalidate();
+}
+
+function interruptRelease(message: Record<string, unknown>, sender: chrome.runtime.MessageSender) {
+  if (!message || !fromExtension(sender) || sender.tab?.incognito || (sender.frameId ?? 0) !== 0 || !sender.url) return;
+  const page = sender.url.split('#')[0]?.split('?')[0];
+  const owns = page === chrome.runtime.getURL('owner.html') && sender.tab?.id !== undefined;
+  const options = page === chrome.runtime.getURL('options.html');
+  if ((owns || options) && message.action === 'provider-remove') invalidateReleases();
+  if ((owns || options) && message.action === 'consent-withdraw') {
+    invalidateReleases();
+    return storage.remove('providerTextConsentV1');
+  }
+  if (options && message.action === 'enable' && message.enabled !== true && sites.includes(message.site as Site)) {
+    invalidateReleases();
+    return storage.set({ [`muted:${message.site}`]: true });
+  }
+  const command = message.command as { action?: string } | undefined;
+  if (owns && (['vault-delete-all', 'mcp-connect'].includes(String(message.action)) ||
+      message.action === 'owner' && ['lock', 'delete-all', 'revoke'].includes(command?.action ?? ''))) invalidateReleases();
+}
+
+// Serialize lifecycle changes with routed wallet actions. Content messages never refresh unlock.
+let queue = Promise.resolve();
+function serialize<T>(task: () => Promise<T>) {
+  const run = queue.then(task);
+  queue = run.then(() => {}, () => {});
+  return run;
+}
+
+function dispatch(message: Record<string, unknown>, sender: chrome.runtime.MessageSender, derive?: DeriveKey) {
+  const interrupted = interruptRelease(message, sender);
+  return serialize(async () => {
+    await interrupted;
+    // The window's name only marks whose write this is; it is not part of the request (passkey proofs digest it).
+    const { client, ...request } = message;
+    vaultWriter(typeof client === 'string' ? client : undefined);
+    try { return await routeMessage(request, sender, derive); } finally { vaultWriter(); }
+  }).catch(error => {
+    const known = error instanceof UserError && /^[a-z_]+$/.test(error.message);
+    return reply(known ? error.message : error instanceof UserError ? 'request_failed' : 'unavailable');
+  });
+}
+
+async function chatAccessStatus(sender: chrome.runtime.MessageSender) {
+  if (!fromExtension(sender) || sender.frameId !== 0 || !sender.url || sender.tab?.id === undefined || sender.tab.incognito) return reply('denied');
+  const route = destination(sender.url);
+  // Chrome keeps a content script's sender URL from its last full load, while a chat's own navigation (a new chat
+  // moving to its own address after the first message) changes the tab's: the tab must still show the same AI.
+  const tab = (await chrome.tabs.get(sender.tab.id)).url;
+  if (!route || !tab || sender.origin && sender.origin !== new URL(sender.url).origin ||
+      new URL(tab).origin !== new URL(sender.url).origin || destination(tab)?.site !== route.site) return reply('denied');
+  return reply(await providerTextAccess(route.site));
+}
+
+const badgeTimers = new Map<number, ReturnType<typeof setTimeout>>();
+async function tellBadge(sender: chrome.runtime.MessageSender) {
+  const tabId = sender.tab?.id;
+  if (tabId === undefined || (await chatAccessStatus(sender)).state !== 'allowed') return reply('denied');
+  clearTimeout(badgeTimers.get(tabId));
+  const timer = setTimeout(() => {
+    if (badgeTimers.get(tabId) !== timer) return;
+    badgeTimers.delete(tabId);
+    void chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {});
+  }, 2000);
+  badgeTimers.set(tabId, timer);
+  await chrome.action.setBadgeText({ tabId, text: '✓' });
+  return reply('updated');
+}
+
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  // This read-only check also serves content while the worker awaits an exact-draft response.
+  if (message?.action === 'chat-access-status') void chatAccessStatus(sender).then(respond, () => respond(reply('denied')));
+  else if (message?.action === 'claim-composer-release') void claimComposerRelease(message, sender)
+    .then(respond, () => respond(reply('released_but_changed')));
+  else if (message?.action === 'chat-tell-badge') void tellBadge(sender).then(respond, () => respond(reply('denied')));
+  else void dispatch(message, sender).then(respond);
+  return true;
+});
+
+if (!FIREFOX && !FIXTURE_ORIGIN) chrome.runtime.onMessageExternal.addListener((message, sender, respond) => {
+  const installed = installationReply(message, sender, chrome.runtime.getManifest().version);
+  if (installed) respond(installed);
+});
+
+if (!FIREFOX) chrome.runtime.onConnect.addListener(port => {
+  if (port.name !== proofChannel) return;
+  const sender = port.sender;
+  // The bleib window and the popup, which unlocks in place with a passphrase too.
+  const page = sender?.url?.split(/[?#]/u, 1)[0];
+  const ownerPage = page === chrome.runtime.getURL('owner.html') && sender?.tab?.id !== undefined;
+  if (!sender || !fromExtension(sender) || sender.tab?.incognito || sender.frameId !== 0 || !ownerPage && page !== chrome.runtime.getURL('popup.html')) {
+    port.disconnect();
+    return;
+  }
+  serveProof(port, (message, derive) => dispatch(message, sender, derive));
+});
+
+async function restoreProviderScripts() {
+  await syncProviderScripts();
+  if (FIREFOX) await serialize(syncSiteMarker);
+}
+
+async function openFirstSetup(reason: string) {
+  if (reason !== 'install' && reason !== 'update') return;
+  const { firstSetupOpened } = await storage.get('firstSetupOpened');
+  if (firstSetupOpened || (await vault.recovery())) return;
+  const url = chrome.runtime.getURL('owner.html');
+  try {
+    await openWallet();
+  } catch (error) {
+    console.warn('bleib could not open setup in the current window', error);
+    await chrome.windows.create({ url, type: 'normal' });
+  }
+  await storage.set({ firstSetupOpened: true });
+}
+
+chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
+  showLockMenu();
+  void startBackupAlarm().catch(() => {});
+  void recordInstall(reason, previousVersion, chrome.runtime.getManifest().version).catch(() => {});
+  void openFirstSetup(reason).catch(error => console.error('bleib could not open setup', error));
+  void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
+});
+chrome.runtime.onStartup.addListener(() => {
+  showLockMenu();
+  void startBackupAlarm().catch(() => {});
+  void restoreProviderScripts().catch(error => console.error('bleib could not restore chat access', error));
+});
+
+function keyCommand(command: string, tab?: chrome.tabs.Tab) {
+  if (command === 'lock') void serialize(lockNow).catch(() => {});
+  if (command !== 'add-details') return;
+  void (async () => {
+    const active = tab ?? (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+    if (active?.id === undefined || !active.url || !destination(active.url)) return;
+    await chrome.tabs.sendMessage(active.id, { action: 'add-shortcut', href: active.url }, { frameId: 0 });
+  })().catch(() => {});
+}
+chrome.commands.onCommand.addListener(keyCommand);
+// Headless Chrome delivers neither browser keys nor the toolbar icon's menu, so fixture builds let the real-Chrome
+// tests press them through the same handlers.
+if (FIXTURE_ORIGIN) Object.assign(globalThis, { bleibBrowserEvents: { command: keyCommand, menu: lockMenuClicked, menuEnabled: () => lockMenuEnabled } });
+
+if (!FIREFOX) chrome.alarms?.onAlarm.addListener(({ name }) => {
+  if (isBackupAlarm(name)) queue = queue.then(() => scheduledBackup(vault)).catch(() => {});
+  else void serialize(() => mcp.alarm(name)).catch(() => {});
+});
+// L3: tabs hear about changes their page cannot see: lock, access, and the person's pauses and exclusions.
+function statusesChanged(changes: Record<string, chrome.storage.StorageChange>, area: string) {
+  const keys = Object.keys(changes);
+  return area === 'session' ? keys.includes('vaultUnlock')
+    : area === 'local' && keys.some(key => key === askPreferencesKey || key.startsWith('muted:') ||
+      ['providerTextConsentV1', 'providerPermissionsChanged'].includes(key));
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (statusesChanged(changes, area)) void serialize(async () => pushStatuses(Boolean(await vault.ready().catch(() => undefined)))).catch(() => {});
+  if (area === 'session' && changes.vaultUnlock && Boolean(changes.vaultUnlock.newValue) !== Boolean(changes.vaultUnlock.oldValue)) {
+    updateLockMenu(Boolean(changes.vaultUnlock.newValue));
+  }
+  if (area === 'session' && changes.vaultUnlock?.newValue && !changes.vaultUnlock.oldValue) {
+    void serialize(() => mcp.syncRules(true)).catch(() => {});
+    void serialize(returnAfterUnlock).catch(() => {});
+  }
+  if (area === 'session' && changes.vaultUnlock?.oldValue && !changes.vaultUnlock.newValue) {
+    composerReleases.invalidate();
+    void serialize(() => mcp.refresh()).catch(() => {});
+  }
+});
+void mcp.start().catch(() => {});
+
+chrome.permissions.onRemoved.addListener(({ origins, permissions }) => {
+  if (FIREFOX && origins?.includes(passkeyOriginPermission)) void serialize(syncSiteMarker).catch(() => {});
+  if (permissions?.includes('nativeMessaging')) {
+    invalidateReleases();
+    mcp.stop();
+    void serialize(async () => {
+      await memoryStorage.remove(appConnectionsKey);
+      await mcp.refresh();
+    }).catch(() => {});
+  }
+  const affected = sites.filter(site => origins?.includes(sitePattern(site)));
+  if (!affected.length) return;
+  invalidateReleases();
+  tickets.clear();
+  const scopes = Object.fromEntries(affected.map(site => [`providerScope:${site}`, crypto.randomUUID()]));
+  const changed = storage.set(scopes);
+  queue = queue.then(async () => { await changed; await providerPermissionsChanged(); }).catch(() => {});
+});
+chrome.permissions.onAdded.addListener(({ origins, permissions }) => {
+  if (FIREFOX && origins?.includes(passkeyOriginPermission)) void serialize(syncSiteMarker).catch(() => {});
+  if (permissions?.includes('nativeMessaging')) void mcp.start().catch(() => {});
+  if (!sites.some(site => origins?.includes(sitePattern(site)))) return;
+  queue = queue.then(async () => {
+    const pending = (await memoryStorage.get(popupSiteKey))[popupSiteKey] as PendingSiteRequest | undefined;
+    if (pending && sites.includes(pending.site) && origins?.includes(sitePattern(pending.site))) await openRequestedSite(pending.site);
+    await providerPermissionsChanged();
+  }).catch(() => {});
+});
+
+// Lock with the device, as the keychain does when the screen locks, unless the person switched that off.
+chrome.idle?.onStateChanged.addListener(state => {
+  if (state === 'locked') void serialize(async () => { if ((await vault.lockSettings()).withDevice) await lockNow(); }).catch(() => {});
+});
+chrome.contextMenus.onClicked.addListener(lockMenuClicked);
+chrome.windows.onRemoved.addListener(id => {
+  void memoryStorage.get(unlockReturnKey).then(async stored => {
+    if ((stored[unlockReturnKey] as UnlockReturn | undefined)?.window === id) await memoryStorage.remove(unlockReturnKey);
+  }).catch(() => {});
+});
+
+chrome.downloads.onChanged.addListener(delta => { void watchExport(delta)?.catch(() => {}); });
+chrome.tabs.onRemoved.addListener(tab => {
+  void memoryStorage.remove(tabAccountKey(tab)).catch(() => {});
+  void forgetTab(tab).catch(() => {});
+});

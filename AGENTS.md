@@ -1,12 +1,68 @@
-# Instructions for coding agents (Codex and others)
+# Working on bleib
 
-This file is read automatically by Codex. It holds the design rules every builder in this repository must follow, on the website (`site/`) and in the product (browser extension, wallet UI).
+Read [the project scope](.planning/PROJECT.md) and the current phase's CONTEXT before changing the wallet or extension.
 
-## Rule No. 1: Apple Human Interface Guidelines
+## UI rules
 
-All UI follows Apple's Human Interface Guidelines as Apple itself would build it: the iOS type ramp, semantic label colours, an 8pt grid, 44pt hit targets, concentric corner radii, Apple's own component patterns, sentence case (never all caps), and WCAG 2.2 AA. The full rule is in `.claude/CLAUDE.md` under "Rule No. 1"; read it before building any UI.
+Every view starts from the Apple app it corresponds to. Only colours, our buttons and pills, and words change.
 
-## bleib notifications are always bleib yellow (founder instruction, 26 Nov 2026)
+Every surface has a [blueprint](docs/design/blueprints/README.md). Build from it in the listed order and write a blueprint before adding a new surface. [Founder decisions](docs/design/blueprints/00-founder-decisions.md) take precedence over the surface blueprints. Apply the [cross-surface rules](docs/design/blueprints/00-rules.md) throughout.
+
+> How do we help the user to the maximum, while staying out of their way to make their experience more private, safer and better.
+
+> Anything we want to do, if the answer is 'we can do it for the user' we should basically be doing it.
+>
+> Least friction to get going, maximum output immediately after having some experience of it.
+
+- Keep every design value in [`extension/src/ui/design.css`](extension/src/ui/design.css). Compose shared components and layout patterns, and regenerate `docs/design/tokens.md` when a token changes.
+- Before building a component or screen, look in `extension/src/ui/`, then check browser-native controls, then maintained MIT or Apache-2.0 libraries. Build new only when none fits and record why in `docs/design/apple-spec.md`.
+- Use the public Apple HIG and macOS 27 as the desktop reference with bleib colours. Use installed system typography where available. Keep Apple kits, bundled Apple fonts and Apple symbols out of this cross-platform product.
+- Every new component belongs in the shared library with a developer gallery entry and automated checks.
+- Keep one trailing primary action, aligned rows and stable feedback. Use native sheets and guarded cancellation, return focus, and keep chat overlays clear of the editor and Send. Verify each surface in Chrome in English and German, light and dark, at both desktop sizes and at 360 px. Check keyboard use, zoom, reduced motion and forced colours.
+- Do as much as possible for the user, on the device: automate, pre-fill and suggest; the person confirms or corrects with one tap and can undo. Everything else follows Apple.
+
+## Code
+
+- Give each module one job. Keep functions short enough to read on one screen. Add an abstraction when it removes complexity from today's code.
+- Remove dead code and commented-out code. Record deferred work in the phase CONTEXT.
+- Use names to describe what the code does. Use comments to explain why a choice matters.
+- Keep user-facing errors to one plain sentence. Keep extension copy in English and German, using “du” in German.
+- Treat provider content as untrusted text. Keep notes and receipts in the encrypted wallet. Select the relevant minimum locally. Ask on the first disclosure to an AI and for each sensitive disclosure, including owner-private kinds and uncertain classifications. Commit receipts before disclosures.
+- Each principle has a test or review check that can fail the change. Use lint and static analysis for dead code, type checking for contracts, and focused tests for behavior and trust boundaries. Review module boundaries, function size, comments and copy in the diff.
+- Stop every server and browser you start before finishing the run.
+- Keep automated tests offline and use dedicated test accounts only for the separately scheduled provider watcher.
+- Make one logical change per commit. Include `Co-Authored-By: Codex (gpt-6.2-sol) <noreply@openai.com>` on Codex work.
+
+## Dependencies
+
+| Package | Job |
+| --- | --- |
+| `@modelcontextprotocol/sdk` | Runs the wallet's MCP stdio and HTTP transports. |
+| `age-encryption` | Encrypts wallet notes and its transaction journal in the age format. |
+| `yaml` | Reads and writes portable memory frontmatter. |
+| `zod` | Validates data at storage and request boundaries. |
+| `typescript` | Checks contracts and builds the wallet. |
+| `esbuild` | Bundles static extension assets and the local MCP connector runtime. |
+| `@types/chrome` | Types the WebExtension APIs used by Chrome and Firefox. |
+| `@types/node` | Types the wallet's Node APIs. |
+| `eslint`, `typescript-eslint` | Check the wallet's TypeScript for correctness and dead bindings. |
+| `vitest` | Runs wallet tests in isolated workers. |
+| `vite` override | Keeps Vitest's transform engine compatible with Node 20. |
+| `playwright` | Drives offline browser flows and the isolated compatibility watcher. |
+| `@axe-core/playwright` | Checks rendered surfaces for accessibility regressions. |
+
+## Desktop runtime
+
+- `libc6`, `libgcc-s1` and `libstdc++6` supply the bundled Linux Node binary’s system runtime.
+- `zenity` supplies the Linux desktop confirmation dialog.
+- `libsecret-tools` reads and removes prototype keyring items only during an owner-confirmed migration; Linux does not store new unlock or recovery secrets there.
+- `xdg-utils` opens the local wallet in the user's Linux browser.
+- `dpkg` and `dpkg-deb` produce an installable Linux package with declared runtime dependencies.
+- The macOS build uses Apple's Swift compiler, Security, LocalAuthentication, AppKit and AppleScript for the signed companion and system dialogs.
+
+Static checks, offline trust-boundary tests, dependency audits and browser fixtures enforce the rules above. Native keyring prompts, OS distribution and store installation also require platform acceptance checks recorded in the phase verification.
+
+## Website and product: bleib notifications are always bleib yellow (founder instruction, 26 Nov 2026)
 
 Every notification bleib shows is bleib yellow with black ink, in light mode and dark mode alike. That covers banners, "Saved to bleib" and "Added" cards, "{AI} used {group}" notices and receipts, on the website and in the extension. The colours never follow the theme.
 
@@ -17,8 +73,8 @@ Every notification bleib shows is bleib yellow with black ink, in light mode and
 | Secondary text (card title, purpose, time, "Automatic") | `rgb(10 10 10 / 0.72)` for titles, `rgb(10 10 10 / 0.64)` for metadata; both pass 4.5:1 |
 | bleib's app icon | black tile `#0a0a0a`, 22px, radius 6px, with the bleib mark in `#f6e79a` at 12px. Always black tile and yellow mark, never a plain or washed-out mark |
 | Another app's icon (for example Claude in a receipt) | that app's logo on a cream tile `#fffbea`, 42px, radius 10px (50px, radius 12px beside two lines of text) |
-| Detail pills | capsule, `rgb(255 255 255 / 0.6)` background, `#0a0a0a` text at weight 500, Footnote 13/18; leading symbol 14px in `rgb(10 10 10 / 0.62)`. The same in both themes |
-| Remove × on a pill | 18px circle in `rgb(10 10 10 / 0.1)`, 12px close glyph in `rgb(10 10 10 / 0.72)`. Keep circle and glyph sizes an even difference apart so the × lands on whole pixels and sits dead centre |
+| Detail pills | capsule, `rgb(255 255 255 / 0.85)` background, no border, `#0a0a0a` text at weight 500, Footnote 13/18; leading symbol 14px in `rgb(10 10 10 / 0.62)`. The same in both themes |
+| Remove × on a pill | 18px circle in `rgb(10 10 10 / 0.14)` (hover 0.20, pressed 0.26), geometric close glyph in `rgb(10 10 10 / 0.85)`. Keep circle and glyph sizes an even difference apart so the × lands on whole pixels and sits dead centre |
 | Corner radius | 14px for a card inside a chat window; 22px for a card in a tray (concentric with the tray) |
 | Motion | drops in from above (opacity 0 and `translateY(-14px)` to rest) into space it already holds, so nothing around it moves; no movement with reduced motion |
 

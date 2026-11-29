@@ -1,0 +1,211 @@
+import type { SlotScore } from './picker.js';
+import { plainQuotes } from './plain-text.js';
+import type { Language, Slot } from './slots.js';
+
+type Patterns = Readonly<Record<Language, RegExp>>;
+type Family = {
+  label: Readonly<Record<Language, string>>;
+  intent: Patterns;
+  slots: readonly Slot[];
+  when?: readonly (readonly [Patterns, ...Slot[]])[];
+};
+
+const exclude: Patterns = {
+  en: /\b(?:rewrite|translate|copy[ -]?edit|proofread)\b.{0,160}\b(?:exactly|verbatim|without (?:adding|changing)|as[- ]is)\b|\b(?:everything you need is below|no (?:personal |extra )?details (?:added|needed)|(?:use|using|with|only) placeholders|do not add (?:any |personal )?(?:details|information)|don['’]t add (?:any |personal )?(?:details|information))\b/u,
+  de: /(?:umschreib\p{L}*|übersetz\p{L}*|korrigier\p{L}*|lektorier\p{L}*).{0,160}(?:wortgetreu|wörtlich|genau so|unverändert|ohne (?:zusätze|änderungen))|\b(?:alles (?:nötige|was du brauchst) steht (?:hier|unten)|keine (?:persönlichen |weiteren )?(?:angaben|details) (?:ergänzen|hinzufügen)|(?:mit|nur) platzhaltern?|benutz\p{L}* platzhalter)\b/u,
+};
+
+const editOnly: Patterns = {
+  en: /^(?:(?:please|can you) )?(?:rewrite|translate|copy[ -]?edit|proofread|summari[sz]e|define|explain the term|what (?:is|are))\b/u,
+  de: /^(?:bitte )?(?:übersetz\p{L}*|korrigier\p{L}*|lektorier\p{L}*|schreib .{1,80} um|fass .{1,80} zusammen|was bedeutet|was (?:ist|sind))\b/u,
+};
+
+const families = [
+  {
+    label: { en: 'Trip planning', de: 'Reiseplanung' },
+    intent: {
+      en: /\b(?:plan(?:ning)?|find|book|organise|organize|recommend)\b.{0,55}\b(?:trip|holiday|vacation|getaway|city break|flights?|fligths?|fly|flying|hotels?|itinerary|weekend(?: \p{L}+){0,3} (?:in|to)|weekend (?:away|trip))\b|^(?:flights?|hotels?) (?:to|from|in)\b/u,
+      de: /(?:plan\p{L}*|buch\p{L}*|such\p{L}*|find\p{L}*|empfiehl\p{L}*|organisier\p{L}*).{0,55}(?:\p{L}*reise\p{L}*|\bfl[uü]g\p{L}*|\bhotel\p{L}*|\p{L}*urlaub\p{L}*|\bwochenende(?: \p{L}+){0,3} (?:in|nach)|\bwochenendtrip|\p{L}*trip\b|\bausflug\p{L}*)|^fl[uü]g\p{L}* (?:nach|ab|von)\b|\bflieg\p{L}*\b.{0,100}\b(?:was sollte|wo kann|wie buch)\p{L}*/u,
+    },
+    slots: [],
+    when: [
+      [{ en: /\b(?:flights?|fligths?|flying|plane|trip|vacation|holiday|getaway|city break|weekend(?: \p{L}+){0,3} (?:in|to)|weekend (?:away|trip))\b/u, de: /\b(?:fl[uü]g\p{L}*|flieg\p{L}*|flugzeug|\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenende(?: \p{L}+){0,3} (?:in|nach))\b/u }, 'travel.seat'],
+      [{ en: /\b(?:trip|vacation|holiday|getaway|city break|weekend|meal|food|eat|restaurant)\b/u, de: /\b(?:\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenend\p{L}*|ausflug\p{L}*|essen|restaurant)\b/u }, 'food.diet'],
+      // How the person likes to travel decides how they get there (review P1-3).
+      [{ en: /\b(?:trip|vacation|holiday|getaway|city break|weekend|itinerary)\b/u, de: /\b(?:\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenend\p{L}*|ausflug\p{L}*)\b/u }, 'travel.transport'],
+      // What goes in the bag decides what to pack and which fares fit (promise audit 2 N02).
+      [{ en: /\b(?:flights?|fligths?|flying|fly|trip|vacation|holiday|getaway|city break|weekend|pack(?:ing)?|luggage)\b/u, de: /\b(?:fl[uü]g\p{L}*|flieg\p{L}*|\p{L}*reise\p{L}*|\p{L}*urlaub\p{L}*|\p{L}*trip|wochenend\p{L}*|pack\p{L}*|gepäck)\b/u }, 'travel.luggage'],
+      [{ en: /\b(?:hotels?|accommodation|where to stay|overnight)\b/u, de: /\b(?:hotels?|unterkunft|übernacht\p{L}*)\b/u }, 'travel.hotel_budget'],
+      [{ en: /\b(?:from home|near me|my (?:home )?airport|closest airport)\b/u, de: /\b(?:von zu hause|ab zuhause|in meiner nähe|mein\p{L}* (?:heim)?flughafen|nächsten flughafen)\b/u }, 'location.home'],
+    ],
+  }, {
+    label: { en: 'Getting there', de: 'Anreise' },
+    intent: {
+      en: /\bhow (?:do|can|should|would) (?:i|we) (?:best )?get (?:from \p{L}.{0,40} )?to \p{L}|\b(?:best|fastest|cheapest|easiest|quickest) way (?:to get |to travel )?(?:from|to) \p{L}|\b(?:get(?:ting)?|travel(?:l?ing)?|go(?:ing)?) from \p{L}.{0,40} to \p{L}|\b(?:route|journey|connections?) (?:from|to) \p{L}|\b(?:trains?|bus(?:es)?|ferr(?:y|ies)) (?:from|to) \p{L}/u,
+      // A day or time may sit before the destination, as in the site's demo: "Wie komme ich am Freitag nach Hamburg?".
+      de: /\bwie (?:komme|kommt|gelange|gelangt|fahre|reise|kommen) (?:ich|man|wir) (?:(?:am|diesen|diese|nächsten|nächste|kommenden|kommende) \p{L}+ |(?:morgen|heute|übermorgen|bald) )?(?:am besten |am schnellsten |am günstigsten |am einfachsten )?(?:von \p{L}.{0,40} )?(?:nach|zu[mr]?) \p{L}|\b(?:verbindung\p{L}*|anreise|route|zugverbindung\p{L}*|fahrt|weg) (?:von|nach) \p{L}|\bvon \p{L}.{0,40} nach \p{L}.{0,40} (?:fahren|kommen|reisen|gelangen)\b|\b(?:zug|züge|bus|busse|fähre) (?:von|nach) \p{L}/u,
+    },
+    slots: ['travel.transport'],
+  }, {
+    label: { en: 'Meal planning', de: 'Essensplanung' },
+    intent: {
+      en: /\b(?:plan|find|suggest|recommend|give me|make|choose|looking for)\b.{0,55}\b(?:dinner|supper|meals?|recipes?|menu|lunch|breakfast|takeout|takeaway)\b|\bwhat (?:should|can) (?:i|we) cook\b|^(?:dinner|meal|recipe) (?:ideas?|for)\b/u,
+      de: /\b(?:plan\p{L}*|such\p{L}*|find\p{L}*|empfiehl\p{L}*|mach\p{L}*|gib mir)\b.{0,55}\b(?:abendessen|mittagessen|frühstück\p{L}*|rezept\p{L}*|menü|speiseplan)\b|\bwas (?:soll|kann|können) (?:ich|wir)\b.{0,35}\bkoch\p{L}*|\bwas (?:soll|kann) ich heute abend aus .{1,70} machen\b|^(?:abendessen|essen|rezepte?) (?:für|ideen)\b/u,
+    },
+    slots: ['food.diet', 'food.allergy', 'food.cuisine', 'food.servings'],
+    when: [
+      [{ en: /\b(?:cook|cooking|recipes?|bake|baking|make)\b/u, de: /\b(?:koch\p{L}*|rezept\p{L}*|back\p{L}*|zubereit\p{L}*|mach\p{L}*)\b/u }, 'food.equipment'],
+      [{ en: /\b(?:breakfast|brunch)\b/u, de: /\b(?:frühstück\p{L}*|brunch)\b/u }, 'food.drink'],
+    ],
+  }, {
+    label: { en: 'Job application', de: 'Bewerbung' },
+    intent: {
+      en: /\b(?:write|draft|help|prepare|practice|practise|tailor|update|improve)\b.{0,55}\b(?:cover letter|cv|resum[eé]|job (?:application|interview)|interview for)\b|^(?:cover letter|cv|resum[eé]) (?:help|for)\b/u,
+      de: /\b(?:schreib\p{L}*|erstell\p{L}*|hilf|üb\p{L}*|verbesser\p{L}*|bereit\p{L}*)\b.{0,80}\b(?:anschreiben|lebenslauf|bewerbung|vorstellungsgespräch|bewerbungsgespräch)\b|^(?:anschreiben|bewerbung|lebenslauf) für\b/u,
+    },
+    slots: ['work.role', 'work.experience', 'work.stack'],
+    when: [
+      [{ en: /\b(?:cover letter|cv|resum[eé]|job application|jobs? near me)\b/u, de: /\b(?:anschreiben|lebenslauf|bewerbung|stellen? in meiner nähe)\b/u }, 'location.home'],
+    ],
+  }, {
+    label: { en: 'Work messages', de: 'Nachrichten für die Arbeit' },
+    intent: {
+      en: /\b(?:write|draft|compose|reply|help|send)\b.{0,65}\b(?:work e-?mail|e-?mail|client|colleague|customer|boss|coworker|slack message|status update)\b/u,
+      de: /\b(?:schreib\p{L}*|formulier\p{L}*|verfass\p{L}*|antwort\p{L}*|wie sag\p{L}* ich)\b.{0,65}\b(?:arbeitsmail|mail|e-mail|kund\p{L}*|kolleg\p{L}*|chef\p{L}*|statusbericht)\b/u,
+    },
+    slots: ['work.writing_style'],
+    when: [
+      [{ en: /\b(?:work|client|colleague|customer|boss|coworker|slack|status update)\b/u, de: /\b(?:arbeitsmail|kund\p{L}*|kolleg\p{L}*|chef\p{L}*|statusbericht)\b/u }, 'work.role'],
+    ],
+  }, {
+    label: { en: 'Gift ideas', de: 'Geschenkideen' },
+    intent: {
+      en: /\b(?:suggest|recommend|find|buy|pick|choose|ideas? for)\b.{0,55}\b(?:gifts?|presents?)\b|\bgifts? (?:ideas?|for)\b|\bwhat (?:should|can|could) i bring\b.{0,65}\b(?:hosts?|thank|invited)\b/u,
+      de: /\b(?:such\p{L}*|find\p{L}*|kauf\p{L}*|empfiehl\p{L}*)\b.{0,55}\bgeschenk\p{L}*|\bgeschenkideen?|\bgeschenke? für\b|\bwas (?:soll|kann|könnte) ich\b.{0,65}\b(?:schenken|mitbringen)\b/u,
+    },
+    slots: ['money.budget'],
+    when: [
+      [{ en: /\bmy (?:child|daughter|son|kid)\b/u, de: /\bmein\p{L}* (?:kind|tochter|sohn)\b/u }, 'people.child'],
+      [{ en: /\bmy (?:brother|sister|sibling)\b/u, de: /\bmein\p{L}* (?:bruder|schwester)\b/u }, 'people.sibling'],
+      [{ en: /\bmy (?:parents?|mum|mom|dad|mother|father)\b/u, de: /\bmein\p{L}* (?:mama|papa|mutter|vater|eltern)\b/u }, 'people.parent'],
+      [{ en: /\bmy (?:partner|wife|husband|girlfriend|boyfriend)\b/u, de: /\bmein\p{L}* (?:partner\p{L}*|freund\p{L}*|ehefrau|ehemann)\b/u }, 'people.partner'],
+      [{ en: /\b(?:host gift|hosts?|having me over|invited over)\b/u, de: /\b(?:mitbringsel|mitbringen|gastgeschenk|gastgeber\p{L}*)\b/u }, 'shopping.host_gift'],
+    ],
+  }, {
+    label: { en: 'Training plan', de: 'Trainingsplanung' },
+    intent: {
+      en: /\b(?:plan|build|make|put together|give me|suggest|start)\b.{0,55}\b(?:work[ -]?outs?|running|a run|strength (?:training|session)|fitness|marathon|5k)\b|\b(?:workout|running|fitness|training) plan\b/u,
+      de: /\b(?:trainingsplan|laufplan|krafttraining|fitnessplan)\b|\b(?:plan\p{L}*|erstell\p{L}*|beginn\p{L}*|anfangen)\b.{0,55}\b(?:training|marathon|joggen|laufen|workout)\b|\b(?:training|workouts?|lauftraining)\b.{0,55}\b(?:zu )?(?:planen|erstellen)\b/u,
+    },
+    slots: ['activities.sport', 'health.injury', 'health.condition'],
+    when: [
+      [{ en: /\b(?:at home|for home|home workout|(?:my|our) living room)\b/u, de: /\b(?:zu hause|daheim|heimtraining|wohnzimmer)\b/u }, 'activities.home_equipment'],
+    ],
+  }, {
+    // A hike or a day in the mountains asks about the body as a training plan does: a health note stays private, so
+    // bleib asks each time (promise audit P61b). Packing also asks about medicine to bring.
+    label: { en: 'Hiking', de: 'Wandern' },
+    intent: {
+      en: /\b(?:pack|bring|plan|prepare|wear|take|need)\b.{0,55}\b(?:hikes?|hiking|trek(?:king)?|backpacking|camping trip|mountain (?:trip|tour|walk)|day in the mountains|hill ?walk(?:ing)?|via ferrata|trail run(?:ning)?)\b|\b(?:hiking|trekking|camping) (?:trip|plan|list|gear|route)\b|\bpacking list\b.{0,40}\b(?:hike|hiking|trek|mountains?)\b/u,
+      de: /\b(?:pack\p{L}*|einpack\p{L}*|mitnehm\p{L}*|mitbring\p{L}*|plan\p{L}*|vorbereit\p{L}*|anzieh\p{L}*|brauch\p{L}*)\b.{0,55}\b(?:wanderung\p{L}*|wandern|wandertour\p{L}*|bergtour\p{L}*|trekking\p{L}*|klettersteig\p{L}*|hüttentour\p{L}*)|\b(?:wanderung\p{L}*|wandertour\p{L}*|bergtour\p{L}*|trekkingtour\p{L}*|hüttentour\p{L}*)\b.{0,80}\b(?:pack\p{L}*|einpack\p{L}*|mitnehm\p{L}*|mitbring\p{L}*|plan\p{L}*|anzieh\p{L}*|vorbereit\p{L}*)|\bpackliste\b.{0,40}\b(?:wander\p{L}*|berg\p{L}*|trekking)/u,
+    },
+    slots: ['health.condition', 'health.injury'],
+    when: [
+      [{ en: /\b(?:pack|packing|bring|take)\b/u, de: /\b(?:pack\p{L}*|einpack\p{L}*|mitnehm\p{L}*|mitbring\p{L}*|packliste)\b/u }, 'health.medication'],
+    ],
+  }, {
+    label: { en: 'Shopping', de: 'Einkauf' },
+    intent: {
+      en: /\b(?:buy|find|shop for|compare|recommend|pick|choose|looking for)\b.{0,50}\b(?:laptop[s]?|headphones|earbuds|shoes|trainers|sneakers|boots|clothes|clothing|products?)\b|^(?:laptops?|headphones|shoes) to buy\b|^which\b.{0,45}\b(?:laptops?|headphones|earbuds|shoes)\b/u,
+      de: /\b(?:kauf\p{L}*|vergleich\p{L}*|such\p{L}*|empfiehl\p{L}*|ich brauch\p{L}*|welche)\b.{0,50}\b(?:laptop\p{L}*|notebook\p{L}*|kopfhörer\p{L}*|schuhe\p{L}*|sneaker\p{L}*|stiefel\p{L}*|kleidung|produkte?)\b/u,
+    },
+    slots: ['money.budget'],
+    when: [
+      [{ en: /\blaptops?\b/u, de: /\b(?:laptop|notebook)\p{L}*/u }, 'shopping.laptop'],
+      [{ en: /\b(?:headphones|earbuds)\b/u, de: /\bkopfhörer\p{L}*/u }, 'shopping.headphones'],
+      [{ en: /\b(?:shoes|trainers|sneakers|boots)\b/u, de: /\b(?:schuhe\p{L}*|sneaker\p{L}*|stiefel\p{L}*)/u }, 'shopping.shoe_size'],
+      [{ en: /\b(?:clothes|clothing|fabric)\b/u, de: /\b(?:kleidung|stoff\p{L}*)/u }, 'shopping.fabric'],
+    ],
+  }, {
+    label: { en: 'Going out', de: 'Ausgehen' },
+    intent: {
+      en: /\b(?:find|book|recommend|suggest|pick|plan)\b.{0,50}\b(?:restaurants?|caf[eé]s?|events?|tables?|night out|going out)\b|^(?:restaurants?|events?) (?:near|in)\b/u,
+      de: /\b(?:find\p{L}*|such\p{L}*|buch\p{L}*|empfiehl\p{L}*|plan\p{L}*)\b.{0,50}\b(?:restaurant\p{L}*|caf[eé]s?|veranstaltung\p{L}*|aktivitäten|ausgehen)\b/u,
+    },
+    slots: [],
+    when: [
+      // A restaurant asks what the person eats and which food they love: "I love Thai food." (site testing, 0.9.7).
+      [{ en: /\b(?:restaurants?|caf[eé]s?|tables?|dinner|food)\b/u, de: /\b(?:restaurant\p{L}*|caf[eé]s?|tisch|abendessen|essen)\b/u }, 'food.diet'],
+      [{ en: /\b(?:restaurants?|dinner|food|takeaway|takeout)\b/u, de: /\b(?:restaurant\p{L}*|abendessen|essen)\b/u }, 'food.cuisine'],
+      [{ en: /\b(?:caf[eé]s?|coffee shops?|tea ?rooms?|brunch)\b/u, de: /\b(?:caf[eé]s?|teestuben?|brunch)\b/u }, 'food.drink'],
+      [{ en: /\b(?:near me|nearby|local|my area)\b/u, de: /\b(?:in meiner nähe|in der nähe|in meinem viertel|bei mir)\b/u }, 'location.home'],
+    ],
+  }, {
+    label: { en: 'Learning', de: 'Lernen' },
+    intent: {
+      en: /\b(?:teach me|help me (?:learn|study|revise)|study plan|prepare for (?:my|an) exam)\b/u,
+      de: /\b(?:bring mir .{1,50} bei|hilf mir (?:beim |zu )?(?:lern\p{L}*|studier\p{L}*)|lernplan|für meine prüfung üben|möchte .{1,50} lernen)\b/u,
+    },
+    slots: ['education.course', 'format.language'],
+  }, {
+    // Practising what the person is learning gets what they learn, never the language answers should come back in:
+    // "Help me practise my Spanish." / "Hilf mir, mein Spanisch zu üben." (site testing, 0.9.7).
+    label: { en: 'Learning', de: 'Lernen' },
+    intent: {
+      en: /\b(?:practi[cs]e|improve|brush up(?: on)?|work on) (?:my|some) \p{L}+|\b(?:let['’]?s|can we|help me) (?:practi[cs]e|speak|talk in|chat in) \p{L}+/u,
+      de: /\bhilf mir,? (?:mein\p{L}* )?\p{L}+ zu (?:üben|verbessern|trainieren)|\b(?:üb|trainier)\p{L}* (?:mit mir )?mein\p{L}* \p{L}+|\bmein\p{L}* \p{L}+ (?:zu )?(?:üben|auffrischen|verbessern)\b|\blass uns \p{L}+ (?:üben|sprechen)/u,
+    },
+    slots: ['education.course'],
+  }, {
+    label: { en: 'Health question', de: 'Gesundheitsfrage' },
+    intent: {
+      en: /\b(?:my (?:symptoms|medication|condition|asthma|diabetes|injury|doctor)|for someone with my (?:condition|symptoms))\b/u,
+      de: /\bmein\p{L}* (?:symptom\p{L}*|medikament\p{L}*|erkrankung\p{L}*|asthma|diabetes|verletzung|ärzt\p{L}*|arzt)\b/u,
+    },
+    slots: ['health.condition'],
+    when: [
+      [{ en: /\b(?:medication|drug interaction|medicine|prescription)\b/u, de: /\b(?:medikament\p{L}*|wechselwirkung\p{L}*|arznei\p{L}*|verschreibung)\b/u }, 'health.medication'],
+      [{ en: /\b(?:injury|rehab|physio|surgery)\b/u, de: /\b(?:verletzung\p{L}*|reha|physio\p{L}*|operation)\b/u }, 'health.injury'],
+    ],
+  },
+] as const satisfies readonly Family[];
+
+export type TaskPick = SlotScore & { label: string };
+
+// JavaScript's \b only knows ASCII letters, so "café", "Menü" or "Übernachtung" never matched at a word edge. Every
+// pattern here gets a boundary that knows all letters, so German and accented words match as English ones do (P1-3).
+const edge = '(?:(?<![\\p{L}\\p{N}])(?=[\\p{L}\\p{N}])|(?<=[\\p{L}\\p{N}])(?![\\p{L}\\p{N}]))';
+const words = (pattern: RegExp) => new RegExp(pattern.source.replaceAll('\\b', edge), pattern.flags);
+const wordsIn = (patterns: Patterns): Patterns => ({ en: words(patterns.en), de: words(patterns.de) });
+const rules = (families as readonly Family[]).map(family => ({
+  ...family, intent: wordsIn(family.intent), when: family.when?.map(([pattern, ...slots]) => [wordsIn(pattern), ...slots] as const),
+}));
+const excludeWords = wordsIn(exclude);
+const editOnlyWords = wordsIn(editOnly);
+
+function excluded(text: string) {
+  return excludeWords.en.test(text) || excludeWords.de.test(text);
+}
+
+export function taskAbstains(draft: string) {
+  return excluded(plainQuotes(draft).toLowerCase());
+}
+
+export function taskNeeds(draft: string, language: Language, available?: ReadonlySet<Slot>): TaskPick[] {
+  if (draft.length > 500) return [];
+  const text = plainQuotes(draft).trim().toLowerCase();
+  if (excluded(text) || editOnlyWords.en.test(text) || editOnlyWords.de.test(text)) return [];
+  const picks = new Map<Slot, TaskPick>();
+  for (const family of rules) {
+    if (!family.intent.en.test(text) && !family.intent.de.test(text)) continue;
+    const add = (slot: Slot, score: number) => {
+      if (available && !available.has(slot) || (picks.get(slot)?.score ?? 0) >= score) return;
+      picks.set(slot, { slot, score, label: family.label[language] });
+    };
+    for (const slot of family.slots) add(slot, 0.94);
+    for (const [pattern, ...slots] of family.when ?? []) {
+      if (pattern.en.test(text) || pattern.de.test(text)) for (const slot of slots) add(slot, 0.96);
+    }
+  }
+  return [...picks.values()].sort((a, b) => b.score - a.score);
+}

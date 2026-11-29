@@ -20,12 +20,12 @@ export function clientName(input: string | undefined): Client {
   return client;
 }
 
-export function setupSnippet(client: Client, home: string, origin: string, credential: string, executable: string, cli: string) {
+export function setupSnippet(client: Client, home: string, credential: string, executable: string, cli: string) {
   const stdio = { command: executable, args: [cli, 'mcp'], env: { BLEIB_HOME: home, BLEIB_AGENT_TOKEN: credential } };
   let snippet;
   if (client === 'openclaw') {
     snippet = JSON.stringify({ mcp: { servers: { bleib: {
-      url: `${origin}/mcp`, transport: 'streamable-http', headers: { Authorization: `Bearer ${credential}` },
+      ...stdio, transport: 'stdio',
     } } } }, null, 2);
   } else if (client === 'hermes') {
     snippet = stringify({ mcp_servers: { bleib: stdio } });

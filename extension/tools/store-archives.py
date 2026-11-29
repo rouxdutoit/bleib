@@ -1,0 +1,199 @@
+from hashlib import sha256
+from pathlib import Path
+import json
+import re
+import sys
+from zipfile import ZipFile, ZipInfo
+
+
+DIST = Path('dist')
+VERSION = json.loads(Path('package.json').read_text())['version']
+FILES = {
+    'manifest.json', 'background.js', 'content.js', 'panel.js', 'owner.js',
+    'vault-proof-worker.js', 'design.css', 'popup.html', 'options.html',
+    'fill.html', 'owner.html', 'LICENSE', 'LICENSE-argon2-browser', 'LICENSE-argon2-reference', 'SUPPORT.txt',
+    'THIRD-PARTY-NOTICES.txt',
+    '_locales/en/messages.json', '_locales/de/messages.json',
+    'picker/save-static.bin', 'picker/request-static.bin',
+    'fonts/OFL.txt', 'fonts/inter-latin-variable.woff2',
+    'owner-icons/LICENSE.txt', 'owner-icons/claude-color.svg',
+    'owner-icons/gemini.svg', 'owner-icons/openai.svg',
+} | {
+    f'icons/{size}.png'
+    for size in (16, 19, 32, 38, 48, 96, 128)
+}
+NOTICES = 'THIRD-PARTY-NOTICES.txt'
+# Shipped as files or inlined data, so esbuild's metafile does not list them.
+COMPONENTS = (
+    'Inter (OFL-1.1)', 'LobeHub Icons (MIT)', 'Google Material Symbols Rounded (Apache-2.0)',
+    'Argon2 reference implementation (CC0-1.0 OR Apache-2.0)', 'IBM Granite Embedding 97M Multilingual R2 (Apache-2.0)',
+)
+SEPARATOR = '\n\n' + '-' * 72 + '\n\n'
+ARCHIVES = (
+    ('chrome', 'chrome-web-store', '.zip'),
+    ('chrome', 'chrome-pilot', '.zip'),
+    ('firefox', 'firefox-amo', '.xpi'),
+)
+
+
+def browser_files(browser):
+    return FILES | ({'site-installation-marker.js'} if browser == 'firefox' else set())
+
+
+def archive_path(label, suffix):
+    return DIST / 'store' / f'bleib-{VERSION}-{label}{suffix}'
+
+
+def release_file(browser, label, name):
+    contents = (DIST / browser / name).read_bytes()
+    if name == 'manifest.json' and label == 'chrome-web-store':
+        manifest = json.loads(contents)
+        del manifest['key']
+        return (json.dumps(manifest, ensure_ascii=False, indent=2) + '\n').encode()
+    return contents
+
+
+def create_archives():
+    (DIST / 'store').mkdir(exist_ok=True)
+    for browser, label, suffix in ARCHIVES:
+        path = archive_path(label, suffix)
+        with ZipFile(path, 'w') as archive:
+            # Fixed timestamps, mode and ordering make the stored ZIP reproducible.
+            for name in sorted(browser_files(browser)):
+                entry = ZipInfo(name)
+                entry.create_system = 3
+                entry.external_attr = 0o100644 << 16
+                archive.writestr(entry, release_file(browser, label, name))
+        print(f'{sha256(path.read_bytes()).hexdigest()}  {path}')
+
+
+def licence_file(name):
+    for root in (Path('node_modules'), Path('../wallet/node_modules')):
+        for file in ('LICENSE', 'LICENSE.md', 'LICENSE.txt'):
+            if (root / name / file).is_file():
+                return (root / name / file).read_text().strip()
+    return None
+
+
+def check_notices(browser, notices):
+    sections = {part.split('\n', 1)[0]: part for part in notices.split(SEPARATOR)}
+    packages = json.loads((DIST / 'third-party' / f'{browser}.json').read_text())
+    assert {'age-encryption', 'argon2-browser', 'zod'} <= {item['name'] for item in packages}, 'Bundled package list is incomplete'
+    for item in packages:
+        heading = f"== {item['name']} {item['version']} ({item['license']})"
+        assert heading in sections, f'{NOTICES} is missing {heading}'
+        text = licence_file(item['name'])
+        assert text is None or text in sections[heading], f"{NOTICES} lacks the licence text of {item['name']}"
+        assert len(sections[heading]) > 400, f"{NOTICES} has no licence text for {item['name']}"
+    for component in COMPONENTS:
+        assert f'== {component}' in sections, f'{NOTICES} is missing {component}'
+        assert len(sections[f'== {component}']) > 400, f'{NOTICES} has no licence text for {component}'
+    assert 'IBM' in notices and 'granite-embedding-97m-multilingual-r2' in notices
+
+
+def check_source_archive():
+    # The AMO source ZIP is git-archived from a commit, so it carries the checked-in copy of the notices.
+    assert Path(NOTICES).read_bytes() == (DIST / 'firefox' / NOTICES).read_bytes(), f'Run npm run package to refresh extension/{NOTICES}'
+    script = Path('tools/amo-source.sh').read_text()
+    for name in (f'extension/{NOTICES}', 'LICENSE', 'LICENSE-APACHE', 'extension/assets', 'site/public/fonts/OFL.txt'):
+        assert name in script, f'amo-source.sh does not include {name}'
+    path = DIST / 'store' / f'bleib-{VERSION}-firefox-source.zip'
+    if path.exists():
+        with ZipFile(path) as archive:
+            for name in (f'extension/{NOTICES}', 'LICENSE', 'LICENSE-APACHE', 'extension/assets/fonts/OFL.txt',
+                         'extension/assets/LICENSE-argon2-reference', 'extension/src/owner-icons/LICENSE.txt'):
+                assert name in archive.namelist(), f'{path} is missing {name}'
+        print(f'Checked source archive: {path}')
+
+
+# Promises the site and listings make that the package itself can prove (see reviews/promises.md).
+NETWORK = re.compile(rb'sendBeacon|WebSocket|XMLHttpRequest|importScripts|new Function\(|[^\w.$]eval\(|EventSource')
+JUSTIFIED = (Path('CHROMEWEBSTORE.md'), Path('store/edge/EDGE-SUBMISSION.md'))
+# There is no desktop app and no Touch ID unlock, so the store package never names them (promise audit P49).
+DESKTOP_ONLY = re.compile(rb'desktop[ -]app|Touch ID|bleib-App', re.I)
+
+
+def check_promises(browser, archive, manifest):
+    chrome = browser == 'chrome'
+    assert manifest['permissions'] == ['storage', 'scripting', 'unlimitedStorage', 'downloads', 'idle', 'contextMenus'] + (['alarms'] if chrome else [])
+    assert manifest['optional_permissions'] == ['nativeMessaging'] + (['clipboardRead'] if chrome else [])
+    assert manifest['incognito'] == 'not_allowed'
+    assert manifest['commands']['add-details']['suggested_key'] == {'default': 'Alt+Shift+U'}
+    assert manifest['commands']['lock']['suggested_key'] == {'default': 'Alt+Shift+L'}
+    # Chrome ignores suggested keys past the fourth.
+    assert sum('suggested_key' in command for command in manifest['commands'].values()) <= 4
+    policy = manifest['content_security_policy']['extension_pages']
+    assert "connect-src 'self';" in policy and "script-src 'self' 'wasm-unsafe-eval';" in policy, policy
+    assert 'web_accessible_resources' not in manifest
+    assert not any(name.startswith('picker/granite/') or name.endswith('.onnx') for name in archive.namelist()), 'Store builds ship no model'
+    if not chrome:
+        assert 'gecko_android' not in manifest['browser_specific_settings']
+    for name in archive.namelist():
+        if name.endswith(('.js', '.html', '.json', '.css')):
+            found = DESKTOP_ONLY.search(archive.read(name))
+            assert not found, f'{name} promises desktop-only {found.group().decode()!r}'
+        if name.endswith('.js'):
+            code = archive.read(name)
+            assert not NETWORK.search(code), f'{name} can reach the network or load remote code'
+            assert code.count(b'fetch(') == code.count(b'fetch(chrome.runtime.getURL('), f'{name} fetches something outside the package'
+    if chrome:
+        entries = manifest['permissions'] + manifest['optional_permissions'] + manifest['host_permissions'] + manifest['optional_host_permissions']
+        optional = set(manifest['optional_permissions'] + manifest['optional_host_permissions'])
+        for document in JUSTIFIED:
+            text = document.read_text()
+            for entry in entries:
+                row = re.search(rf'^\| `{re.escape(entry)}`( \(optional\))? \|', text, re.M)
+                assert row, f'{document} does not justify {entry}'
+                assert bool(row.group(1)) == (entry in optional), f'{document} marks {entry} wrongly as required or optional'
+
+
+def check_archives():
+    for browser, label, suffix in ARCHIVES:
+        path = archive_path(label, suffix)
+        root = DIST / browser
+        built = {file.relative_to(root).as_posix() for file in root.rglob('*') if file.is_file()}
+        expected = browser_files(browser)
+        assert built == expected, f'Unexpected build files in {root}: {sorted(built ^ expected)}'
+        with ZipFile(path) as archive:
+            assert archive.namelist() == sorted(browser_files(browser)), f'Unexpected files in {path}'
+            assert archive.read('SUPPORT.txt') == Path('assets/SUPPORT.txt').read_bytes()
+            check_notices(browser, archive.read(NOTICES).decode())
+            for name in expected:
+                assert archive.read(name) == release_file(browser, label, name), name
+                if name.endswith('.js'):
+                    assert not re.search(rb'bleibFixtureOwner|bleibPreviewOwner|http://127\.0\.0\.1|http://localhost:4400', archive.read(name)), name
+            manifest = json.loads(archive.read('manifest.json'))
+            assert manifest['version'] == VERSION
+            check_promises(browser, archive, manifest)
+            assert 'update_url' not in manifest
+            for field in ('name', 'short_name', 'description'):
+                assert 'chrome' not in manifest.get(field, '').casefold(), field
+            for locale in ('en', 'de'):
+                messages = json.loads(archive.read(f'_locales/{locale}/messages.json'))
+                description = messages['extensionDescription']['message']
+                assert 0 < len(description) <= 132
+                assert 'chrome' not in description.casefold(), locale
+            assert manifest['optional_host_permissions'] == [
+                'https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*',
+            ]
+            assert manifest['host_permissions'] == ['https://bleib.dev/*']
+            assert ('key' in manifest) == (label == 'chrome-pilot')
+            if label == 'chrome-pilot':
+                public_key = Path('assets/chrome-pilot-key.txt').read_text().strip()
+                assert manifest['key'] == public_key
+            if browser == 'chrome':
+                assert manifest['externally_connectable'] == {'matches': ['https://bleib.dev/*']}
+                assert 'content_scripts' not in manifest
+            if browser == 'firefox':
+                assert 'content_scripts' not in manifest
+                assert 'externally_connectable' not in manifest
+                gecko = manifest['browser_specific_settings']['gecko']
+                assert (gecko['id'], gecko['strict_min_version']) == ('bleib@bleib.dev', '140.0')
+        print(f'Checked release contents: {path}')
+    check_source_archive()
+
+
+if __name__ == '__main__':
+    if '--check' not in sys.argv:
+        create_archives()
+    check_archives()

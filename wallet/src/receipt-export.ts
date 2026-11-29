@@ -1,3 +1,4 @@
+import { byteLength } from './primitives.js';
 import type { Kind, Receipt } from './domain.js';
 
 const dpv = 'https://w3id.org/dpv#';
@@ -16,9 +17,10 @@ const categories: Record<Kind, string> = {
   relationships: pd + 'Relationship',
   credentials: pd + 'Authenticating',
   private: dpv + 'PersonalData',
+  'working-rules': pd + 'Preference',
 };
 
-export function exportReceipts(receipts: Iterable<Receipt>, chain: { count: number; head: string | null }) {
+export function exportReceipts(receipts: Iterable<Receipt>, chain: { count: number; head: string | null }, includeContent = false) {
   return {
     format: 'bleib-consent-disclosure/1',
     references: {
@@ -38,18 +40,21 @@ export function exportReceipts(receipts: Iterable<Receipt>, chain: { count: numb
         provider: receipt.provider, model: receipt.model, host: receipt.destination_host,
       },
       purpose: receipt.purpose,
-      actions: [dpv + 'Disclose'],
+      ...(receipt.working_rules && { working_rules: receipt.working_rules }),
+      actions: receipt.content ? [dpv + 'Disclose'] : [],
       resources: receipt.entries.map((entry, index) => ({
         id: entry.id, version: entry.version, category: categories[receipt.kinds[index]!],
       })),
-      decision: 'allow',
+      decision: receipt.content ? 'allow' : 'withheld',
       consent: {
         grant_ids: receipt.grant_ids, decisions: receipt.decisions,
       },
-      disclosed_at: receipt.time,
+      disclosed_at: receipt.content ? receipt.time : undefined,
+      ...(includeContent ? { content: receipt.content, not_shared_kinds: receipt.not_shared_kinds } : {}),
+      skipped: receipt.skipped,
       evidence: {
         projection: {
-          encoding: 'utf-8', byte_length: Buffer.byteLength(receipt.content),
+          encoding: 'utf-8', byte_length: byteLength(receipt.content),
           digest: { algorithm: 'sha-256', hex: receipt.content_digest },
         },
         outbound_payload_digest: receipt.outbound_digest ? { algorithm: 'sha-256', hex: receipt.outbound_digest } : undefined,

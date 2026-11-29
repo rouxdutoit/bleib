@@ -1,0 +1,6 @@
+```json
+{
+  "about": ["I work as a product designer.",],
+  "preferences": ["I prefer short answers."],
+  "memories": ["I am vegetarian.", "I prefer aisle seats."
+```

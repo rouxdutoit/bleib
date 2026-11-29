@@ -1,0 +1,2489 @@
+@font-face {
+  font-family: "bleib Inter";
+  src: url("fonts/inter-latin-variable.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root, :host {
+  color-scheme: light dark;
+  /* Type */
+  --font-ui: -apple-system, BlinkMacSystemFont, "bleib Inter", system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  /* Line heights are rounded up, so each line is a whole number of pixels rather than 1/64 px short. */
+  --type-large-title: var(--weight-bold) 1.625rem/1.2307693 var(--font-ui);
+  --type-title: var(--weight-bold) 1.375rem/1.1818182 var(--font-ui);
+  --type-title-2: var(--weight-bold) 1.0625rem/1.294118 var(--font-ui);
+  /* macOS Title 3 (15/20, semibold when emphasised): the reveal's title, leading into its hero figure. */
+  --type-title-3: var(--weight-semibold) .9375rem/1.3333334 var(--font-ui);
+  --type-instructions: var(--weight-regular) .9375rem/1.3333334 var(--font-ui);
+  --type-body: var(--weight-regular) .8125rem/1.2307693 var(--font-ui);
+  --type-headline: var(--weight-semibold) .8125rem/1.2307693 var(--font-ui);
+  --type-callout: var(--type-body);
+  --type-subhead: var(--type-body);
+  --type-display-number: var(--type-large-title);
+  /* One hero figure per moment, as Safari's Privacy Report and Health's highlights set theirs: 56/60, bold, tight. */
+  --type-hero-number: var(--weight-bold) 3.5rem/1.0714286 var(--font-ui);
+  --type-footnote: var(--weight-regular) .75rem/1.25 var(--font-ui);
+  --type-section-label: var(--weight-semibold) .75rem/1.25 var(--font-ui);
+  --type-site-body: var(--weight-regular) 17px/22px var(--font-ui);
+  --type-site-foot: var(--weight-regular) 13px/18px var(--font-ui);
+  /* 14/20 keeps the half-leading whole (3 px) and the 8 px block inset whole, so labels centre exactly in the 36 px capsule. */
+  --type-button: var(--weight-medium) .875rem/1.4285715 var(--font-ui);
+  /* One control size for rows, toolbars, pop-ups and segmented controls (macOS regular, 13 pt). */
+  --type-control: var(--weight-medium) .8125rem/1.2307693 var(--font-ui);
+  /* macOS small, 12 pt: the popover's lock footer, where two regular controls can't share its 312 px measure. */
+  --type-control-small: var(--weight-medium) .75rem/1.3333334 var(--font-ui);
+  --type-code: var(--weight-regular) .8125rem/1.2307693 var(--font-mono);
+  --track-large-title: .008em;
+  --track-title: -.012em;
+  --track-title-2: -.026em;
+  --track-title-3: var(--track-instructions);
+  --track-instructions: -.016em;
+  --track-body: -.006em;
+  --track-headline: var(--track-body);
+  --track-callout: var(--track-body);
+  --track-subhead: var(--track-body);
+  --track-display-number: var(--track-large-title);
+  --track-hero-number: -.024em;
+  --track-footnote: 0;
+  --track-section-label: var(--track-footnote);
+  --track-site-body: -.025em;
+  --track-site-foot: -.006em;
+  --track-button: -.01em;
+  --track-control: var(--track-body);
+  /* Space and geometry */
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-16: 4rem;
+  --space-12: 3rem;
+  --target: 2rem;
+  /* A touch-size row (the compact navigation trigger, the site composer). */
+  --target-large: 2.75rem;
+  /* macOS large control size: the one primary capsule per view, a step above the 32 px regular control. */
+  --target-capsule: 2.25rem;
+  --target-accessory: 1.5rem;
+  --control-height: var(--target);
+  --control-inline-inset: var(--space-3);
+  --control-small-inset: .625rem;
+  --radius-control: .5rem;
+  --radius-group: .75rem;
+  --radius-panel: 1rem;
+  --radius-window: 1.25rem;
+  /* Concentric corners: a child set in from a rounded parent takes its radius less the inset (macOS 27). */
+  --radius-sheet-body: calc(var(--radius-panel) - var(--rule));
+  --radius-segment: calc(var(--radius-control) - var(--space-1));
+  --radius-menu-item: calc(var(--radius-group) - var(--menu-inset));
+  --capsule: 999px;
+  --rule: 1px;
+  --guide-block: 0px;
+  --guide-inline: 0px;
+  --focus-width: 2px;
+  /* macOS's keyboard focus ring: thin, just outside a control; on a row it is drawn inside, rounded, so it never boxes the row. */
+  --focus-ring-width: .09375rem;
+  --focus-ring-offset: var(--rule);
+  --focus-row-inset: var(--space-1);
+  --readable: 43rem;
+  --form-width: 48rem;
+  /* System Settings centres its pane's content in a readable column. */
+  --settings-width: var(--memory-detail-width);
+  --search-width: 30rem;
+  --sheet-width: 32rem;
+  --floating-width: 23rem;
+  --popup-width: 21.5rem;
+  --popup-max-height: 35rem;
+  --window-width: 78rem;
+  --nav-width: 13rem;
+  --alert-width: 25rem;
+  /* NSAlert's compact width (about 260 pt, apple-reference §13) for a plain decision; --alert-width when it has fields. */
+  --alert-compact-width: 16.25rem;
+  --alert-glyph: var(--space-8);
+  /* The AI's mark leads the reveal's title on its line, at the title's line height. */
+  --reveal-mark: var(--space-5);
+  /* macOS 27's soft scroll edge: how far a scrolling body's content fades out under a fixed header or footer. */
+  --scroll-edge: var(--space-6);
+  --scroll-edge-top: 0%;
+  /* The reveal's rhythm: title to figure, count to the founder's line, and the extra step before the list. */
+  --reveal-figure-gap: var(--space-2);
+  --reveal-statement-gap: var(--space-4);
+  --reveal-list-gap: var(--space-2);
+  --scroll-edge-bottom: 0%;
+  --proof-width: 28rem;
+  --setup-height: 25rem;
+  --setup-footer-primary: 13rem;
+  /* Setup Assistant's large symbol over each page's title: a 64 px mark (the symbol box is 80/90 of the drawing). */
+  --setup-mark: calc(var(--space-16) * 80 / 90);
+  --setup-content-gap: var(--section-gap);
+  --menu-width: 9rem;
+  --app-icon: 4.5rem;
+  --row-height: 3rem;
+  --row-height-single: 2.5rem;
+  --toolbar-height: 3.5rem;
+  --window-gutter: var(--space-8);
+  --z-toolbar: 2;
+  --memory-list-width: 22rem;
+  --memory-row-height: var(--row-height-single);
+  --memory-search-height: var(--control-height);
+  --memory-detail-width: 42rem;
+  --owner-pane-width: calc(var(--memory-list-width) + var(--memory-detail-width));
+  --split-compact: 0;
+  --search-glyph: var(--owner-glyph);
+  --form-popup-height: var(--control-height);
+  --form-popup-inset: var(--space-2);
+  --checkbox-glyph: var(--space-4);
+  --memory-pill-gap: .3125rem;
+  --memory-pill-inline-end: .625rem;
+  --memory-pill-icon: var(--button-icon-size);
+  --memory-toolbar-icon-target: var(--control-height);
+  --sidebar-indent: var(--space-4);
+  --owner-glyph: 1.125rem;
+  --row-inset: var(--space-4);
+  --row-gap: var(--space-3);
+  --row-text-inset: calc(var(--row-inset) + var(--owner-glyph) + var(--row-gap));
+  --compact-glyph: .875rem;
+  --removable-inset: calc(var(--target-accessory) + var(--space-1));
+  --field-inset: var(--space-3);
+  --field-block-inset: var(--space-1);
+  /* The import's paste box: six 20 px lines of --type-instructions and an 8 px inset per edge (blueprint 08). */
+  --paste-field-line: 1.25rem;
+  --paste-field-height: calc(6 * var(--paste-field-line) + 2 * var(--space-2));
+  --symbol-size: 1em;
+  /* One line of the element's own text, so a line that is briefly empty keeps its place. */
+  --one-line: 1lh;
+  --disclosure-open-angle: 135deg;
+  --disclosure-angle: 45deg;
+  --reading-length: 67ch;
+  /* Shares of a row: an identity pill and a settings row's control never take more. */
+  --identity-pill-max: 45%;
+  --settings-control-max: 60%;
+  --dialog-max-height: 90dvh;
+  --lock-top-responsive: 9vh;
+  --window-gutter-responsive: 4vw;
+  --group-inset: var(--space-5);
+  --divider-inset: .625rem;
+  --action-gap: var(--space-2);
+  --section-gap: var(--space-4);
+  --panel-inset: var(--space-6);
+  --menu-inset: .375rem;
+  --menu-trigger-width: var(--menu-width);
+  --menu-check-column: 0;
+  --menu-item-inset: var(--space-2);
+  --menu-item-height: var(--target-accessory);
+  --setup-action-gap: var(--space-6);
+  /* macOS 27 switch sizes with .toggle styling from site/src/styles/global.css (measurement in apple-spec.md).
+     Mini for a single row in a grouped form; regular for the one primary setting that leads a pane or group. */
+  --switch-mini-width: 36px;
+  --switch-mini-height: 16px;
+  --switch-mini-thumb: 12px;
+  --switch-regular-width: 48px;
+  --switch-regular-height: 22px;
+  --switch-regular-thumb: 18px;
+  --switch-width: var(--switch-mini-width);
+  --switch-height: var(--switch-mini-height);
+  --switch-thumb: var(--switch-mini-thumb);
+  --switch-knob: var(--switch-thumb);
+  --switch-pad: 2px;
+  --switch-travel: calc(var(--switch-width) - var(--switch-thumb) - 2 * var(--switch-pad));
+  /* macOS switches take the accent colour: bleib yellow with the knob in black ink, as a card's text is, so the on state
+     reads at 3:1 against the yellow and the cell (loop 2 P2-8). */
+  --switch-checked-fill: var(--bleib);
+  --switch-checked-knob: var(--brand-ink);
+  --switch-edge: rgb(0 0 0 / .12);
+  --switch-knob-color: #fff;
+  --switch-shadow: 0 3px 8px rgb(0 0 0 / .15), 0 1px 1px rgb(0 0 0 / .16);
+  --switch-time: 700ms;
+  --switch-pressed-scale: .92;
+  /* Composer.astro, Window.astro and StoryVisual.astro on the site. */
+  --chat-window-width: 38rem;
+  --radius-chat-window: var(--radius-window);
+  --chat-window-shadow: 0 30px 80px -30px rgb(10 10 10 / .32), 0 2px 6px rgb(10 10 10 / .06);
+  --chat-zoom-start: .96;
+  --radius-chat-bubble: 18px;
+  --chat-bubble-width: 80%;
+  --composer-radius: 1.375rem;
+  --radius-composer: var(--composer-radius);
+  --radius-round: 50%;
+  --composer-gap: .625rem;
+  --composer-send-size: 1.75rem;
+  --composer-send: var(--composer-send-size);
+  --composer-icon: 18px;
+  --composer-draft-max: 9rem;
+  --composer-backdrop: blur(8px);
+  --composer-fade: 400ms;
+  --composer-focus: color-mix(in srgb, var(--focus) 40%, transparent);
+  /* BleibCard.astro and DrawTick.astro on the site. */
+  --radius-chat-card: 14px;
+  /* BleibCard.astro on the site. */
+  --chat-facts-gap: 6px;
+  --bleib-card-gap: var(--space-2);
+  --bleib-card-inset: var(--divider-inset);
+  --bleib-card-leading: var(--space-3);
+  --bleib-card-radius: var(--button-icon-size);
+  --bleib-card-tile: var(--notice-tile);
+  --bleib-card-tile-radius: var(--notice-tile-radius);
+  --bleib-card-mark: var(--space-3);
+  --bleib-card-remove: var(--notice-x);
+  --bleib-card-remove-gap: var(--rule);
+  --bleib-card-remove-symbol: var(--notice-x-glyph);
+  --tick-lag: 120ms;
+  --chat-sheet-motion: 280ms;
+  --notification-time: 6000ms;
+  /* A tell that carries a tip stays this long in all, counted from when it appeared (loop-1 P2-2). */
+  --notification-tip-time: 8000ms;
+  --chat-ask-height: var(--space-10);
+  /* The ask's controls are the site's Add capsule: 3 px above and below its 18 px line. */
+  --chat-ask-button-height: var(--target-accessory);
+  --chat-ask-mark: var(--space-4);
+  --chat-ask-radius: var(--radius-group);
+  /* The trailing control sits as far from the row's end as from its top and bottom, concentric with the corner. */
+  --chat-ask-inset: calc((var(--chat-ask-height) - var(--chat-ask-button-height)) / 2);
+  --chat-ask-close-inset: calc((var(--chat-ask-height) - var(--notice-x)) / 2);
+  --chat-ask-gap: var(--space-1);
+  --chat-anchor-gap: var(--space-2);
+  --chat-tell-inset: var(--space-3);
+  /* A window tell sits in the trailing corner under the toolbar band (macOS banners, apple-reference §17); in a narrow
+     window it runs the width less 8 px a side. */
+  --window-tell-inset: var(--space-3);
+  --window-tell-narrow-inset: var(--space-2);
+  --tell-fill: var(--bleib);
+  --tell-ink: var(--brand-ink);
+  /* A yellow surface under the pointer takes this much of its ink. */
+  --hover-ink-mix: 6%;
+  --tell-fill-hover: color-mix(in srgb, var(--tell-fill), var(--tell-ink) var(--hover-ink-mix));
+  /* The yellow-card profile from site/src/components/BleibCard.astro: every notification, ask and tip is bleib yellow
+     with black ink, in light and dark mode alike (founder item 20). */
+  --notice-ink: #0a0a0a;
+  --notice-title: rgb(10 10 10 / .72);
+  --notice-secondary: var(--notice-title);
+  --notice-symbol: rgb(10 10 10 / .62);
+  --notice-symbol-size: 14px;
+  --notice-tile: 22px;
+  --notice-tile-radius: 6px;
+  /* Pills on yellow: no edge, fully round, 4 / 10 / 4 / 8. */
+  --notice-pill: rgb(255 255 255 / .85);
+  --notice-pill-block: 4px;
+  --notice-pill-start: 8px;
+  --notice-pill-end: 10px;
+  /* A removable pill ends 4 px after its ×, as above and below, so the circle sits centred in the pill's rounded end. */
+  --notice-pill-end-removable: 4px;
+  --notice-control: rgb(10 10 10 / .08);
+  /* Every × on yellow is one family: an 18 px circle with a 12 px geometric cross and a 28 px invisible hit area. */
+  --notice-x: 18px;
+  --notice-x-glyph: 12px;
+  --notice-x-stroke: 1.6;
+  --notice-x-fill: rgb(10 10 10 / .14);
+  --notice-x-hover: rgb(10 10 10 / .20);
+  --notice-x-active: rgb(10 10 10 / .26);
+  --notice-x-ink: rgb(10 10 10 / .85);
+  --notice-x-target: 28px;
+  /* Add and Replace: the black capsule with yellow text. */
+  --notice-primary-block: 3px;
+  --notice-primary-inline: 12px;
+  /* TipKit TipView on yellow: symmetric 12 px insets, actions as text buttons after a hairline. */
+  --notice-action: var(--notice-ink);
+  --notice-hairline: rgb(10 10 10 / .14);
+  --tip-inset: var(--space-3);
+  --tip-glyph: var(--space-4);
+  /* The headline's line height, which the tip's symbol and × centre on. */
+  --tip-title-line: var(--space-4);
+  /* The editable rule pill grows with its text up to this width. */
+  --notice-edit-max: 20rem;
+  --typeahead-time: 500ms;
+  --progress-diameter: var(--space-4);
+  --progress-period: 800ms;
+  --busy-delay: 200ms;
+  --comparison-column: calc(var(--sheet-width) / 2);
+  --full-turn: 1turn;
+  --composer-bottom: 0px;
+  --composer-width: 100vw;
+  --anchor-block: auto;
+  --anchor-inline: auto;
+  /* Set by the tip engine: where a popover tip's arrow meets its control. */
+  --tip-arrow: 50%;
+  --tip-arrow-angle: 45deg;
+  --preserved-height: 0;
+  --chevron-size: .45rem;
+  --chevron-optical-inset: calc(var(--button-icon-size) / 4);
+  /* chevron.up.chevron.down (icons.ts popUpChevrons): its ink leaves 7.5 of 24 units empty at each side. */
+  --pop-up-chevron-inset: calc(var(--button-icon-size) * 7.5 / 24);
+  --pop-up-chevron-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a0a0a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 9 12 4.5 16.5 9M7.5 15 12 19.5 16.5 15'/%3E%3C/svg%3E");
+  --dimmed-opacity: .64;
+  /* Approved .btn, .btn-primary and .btn-secondary in site/src/styles/global.css. */
+  --button-radius: var(--capsule);
+  --button-height: var(--target-capsule);
+  --button-block-inset: var(--space-2);
+  --button-inline-inset: var(--space-5);
+  --button-gap: var(--space-2);
+  --button-icon-size: var(--compact-glyph);
+  --button-icon-stroke: 2px;
+  --button-font-features: "ss01", "cv11";
+  --button-icon-align: calc(.5ex + .04em - var(--button-icon-size) / 2);
+  --button-plain-hover: color-mix(in srgb, var(--ink) 7%, transparent);
+  --button-primary-mix: 84%;
+  --button-primary-lift: #fff;
+  --button-primary-hover: color-mix(in srgb, var(--btn) var(--button-primary-mix), var(--button-primary-lift));
+  --button-secondary-hover: color-mix(in srgb, var(--btn2), var(--btn2-ink) 7%);
+  --button-colour-time: 200ms;
+  --button-opacity-time: 100ms;
+  --button-pressed-opacity: .8;
+  --button-material: blur(12px);
+  --z-menu: 1;
+  --z-provider: 2147483647;
+  /* Motion and material */
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+  --fade: 220ms;
+  --press: 120ms;
+  --glass-filter: blur(22px) saturate(1.25);
+  /* Palette from bleib.dev. Use muted ink for small text on both the page and cards. */
+  --page: #f6e79a;
+  --tray: #efdc7e;
+  --card: #ffffff;
+  --cell: #ffffff;
+  --ink: #0a0a0a;
+  --ink-rgb: 10 10 10;
+  --muted: rgb(var(--ink-rgb) / 0.68);
+  --on-card-muted: rgb(10 10 10 / 0.6);
+  --label: #000000;
+  --label-2: rgb(60 60 67 / 0.6);
+  /* Placeholder text, as macOS's tertiary label. */
+  --label-3: rgb(60 60 67 / 0.3);
+  --hairline: rgb(60 60 67 / 0.16);
+  --fill-rgb: 118 118 128;
+  --fill-weight: 12%;
+  --fill: rgb(var(--fill-rgb) / var(--fill-weight));
+  /* One step darker for a pointer over a filled control (macOS secondary fill). */
+  --fill-hover-weight: 16%;
+  --fill-hover: rgb(var(--fill-rgb) / var(--fill-hover-weight));
+  /* Pressed takes one more step (macOS system fill), so a pressed pill darkens rather than fades. */
+  --fill-pressed-weight: 20%;
+  --fill-pressed: rgb(var(--fill-rgb) / var(--fill-pressed-weight));
+  --bleib-card-fill: var(--tell-fill);
+  --bleib-card-secondary: var(--notice-secondary);
+  --ok: #34c759;
+  /* Setup Check's ok and warn symbols: macOS's accessible systemGreen and systemOrange, 3:1 or better on a group. */
+  --check-ok: #248a3d;
+  --caution: #c93400;
+  --btn: #0a0a0a;
+  --btn-ink: #ffffff;
+  --btn2: rgb(0 0 0 / .06);
+  --btn2-ink: #0a0a0a;
+  --selection-fill: var(--bleib);
+  --selection-ink: var(--brand-ink);
+  --selection-fill-hover: color-mix(in srgb, var(--selection-fill), var(--selection-ink) var(--hover-ink-mix));
+  --selection-fill-pressed: color-mix(in srgb, var(--selection-fill), var(--selection-ink) calc(2 * var(--hover-ink-mix)));
+  /* bleib's accent for sidebar symbols: the brand yellow, deepened in light mode to keep 3:1 on the sidebar. */
+  --sidebar-glyph: #806600;
+  --focus: #0a0a0a;
+  --bleib: #f6e79a;
+  --brand-ink: #0a0a0a;
+  --brand-color: var(--brand-ink);
+  --brand-lockup-height: var(--space-6);
+  --brand-lockup-width: calc(var(--space-16) + var(--space-3));
+  --control: var(--fill);
+  --line: var(--hairline);
+  --owner-border: var(--on-card-muted);
+  --owner-sidebar: color-mix(in srgb, var(--cell) 94%, var(--ink));
+  --owner-group: color-mix(in srgb, var(--cell) 95%, var(--ink));
+  --danger: #b21b28;
+  --glass: color-mix(in srgb, var(--cell) 96%, transparent);
+  --glass-edge: var(--hairline);
+  --backdrop: rgb(0 0 0 / .38);
+  --shadow: 0 8px 32px rgb(10 10 10 / .15);
+  accent-color: var(--btn);
+  color: var(--ink);
+}
+
+@supports (vertical-align: 1cap) {
+  :root, :host {
+    --button-icon-align: calc((1cap + 1ex) / 4 - var(--button-icon-size) / 2);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root, :host {
+    --page: #0a0a0a;
+    --tray: #121212;
+    --card: #181818;
+    --ink: #f5f1e6;
+    --brand-color: var(--bleib);
+    --ink-rgb: 245 241 230;
+    --on-card-muted: rgb(245 241 230 / 0.66);
+    --cell: #1c1c1e;
+    --label: #ffffff;
+    --label-2: rgb(235 235 245 / 0.6);
+    --label-3: rgb(235 235 245 / 0.3);
+    --hairline: rgb(84 84 88 / 0.45);
+    --fill-weight: 24%;
+    --fill-hover-weight: 32%;
+    --fill-pressed-weight: 36%;
+    --ok: #30d158;
+    --check-ok: #30d158;
+    --caution: #ff9f0a;
+    --switch-edge: rgb(255 255 255 / .16);
+    --chat-window-shadow: none;
+    --btn: #f6e79a;
+    --btn-ink: #0a0a0a;
+    --btn2: rgb(255 255 255 / .12);
+    --btn2-ink: #f5f1e6;
+    --selection-fill: var(--bleib);
+    --sidebar-glyph: var(--bleib);
+    --focus: #f6e79a;
+    --pop-up-chevron-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f5f1e6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7.5 9 12 4.5 16.5 9M7.5 15 12 19.5 16.5 15'/%3E%3C/svg%3E");
+    --danger: #ff9b9e;
+    --backdrop: rgb(0 0 0 / .57);
+    --shadow: 0 8px 32px rgb(0 0 0 / .4);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root, :host {
+    --glass: var(--cell);
+    --button-material: none;
+    --btn2: var(--cell);
+    --glass-filter: none;
+    --composer-backdrop: none;
+    --glass-edge: var(--owner-border);
+    --line: var(--owner-border);
+  }
+}
+
+/* The window's own colours under a second name, resolved per theme here, so a menu opened from a yellow card can take
+   them back (the card re-themes ink, highlight and ring for its own controls only). */
+:root, :host {
+  --window-ink: var(--ink);
+  --window-label: var(--label);
+  --window-label-2: var(--label-2);
+  --window-muted: var(--muted);
+  --window-fill: var(--fill);
+  --window-cell: var(--cell);
+  --window-line: var(--line);
+  --window-hairline: var(--hairline);
+  --window-selection-fill: var(--selection-fill);
+  --window-selection-ink: var(--selection-ink);
+  --window-focus: var(--focus);
+  --window-brand-color: var(--brand-color);
+  --window-btn2: var(--btn2);
+  --window-btn2-ink: var(--btn2-ink);
+  --window-on-card-muted: var(--on-card-muted);
+}
+
+/* Important shadow declarations win over the host document's author rules. */
+:host {
+  all: initial !important;
+  position: fixed !important;
+  inset: auto var(--space-4) var(--space-4) auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  isolation: isolate !important;
+  z-index: var(--z-provider) !important;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--page); font: var(--type-body); letter-spacing: var(--track-body); }
+main { inline-size: min(100%, var(--readable)); margin-inline: auto; padding: var(--space-6); }
+h1, h2, h3, p, pre { margin: 0; }
+h1 { font: var(--type-large-title); letter-spacing: var(--track-large-title);  }
+h2 { font: var(--type-title-2); letter-spacing: var(--track-title-2);  }
+h3 { font: var(--type-headline); letter-spacing: var(--track-headline); }
+.secondary, .status { color: var(--muted); font: var(--type-subhead); letter-spacing: var(--track-subhead); }
+.stack { display: grid; gap: var(--space-4); min-inline-size: 0; }
+.card {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  padding: var(--space-5);
+  border-radius: var(--radius-group);
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+.glass {
+  background: var(--glass);
+}
+.glass, .surface .card {
+  border: var(--rule) solid var(--glass-edge);
+  box-shadow: var(--shadow);
+  backdrop-filter: var(--glass-filter);
+}
+@supports (corner-shape: squircle) {
+  :is(.card, dialog) { corner-shape: squircle; }
+}
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--action-gap); }
+button, .action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--button-gap);
+  min-block-size: var(--control-height);
+  min-inline-size: var(--target-accessory);
+  max-inline-size: 100%;
+  border: 0;
+  padding: 0 var(--control-inline-inset);
+  border-radius: var(--button-radius);
+  color: var(--btn2-ink);
+  background: var(--btn2);
+  backdrop-filter: var(--button-material);
+  font: var(--type-control);
+  font-feature-settings: var(--button-font-features);
+  letter-spacing: var(--track-control);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--button-colour-time) var(--ease), opacity var(--button-opacity-time) var(--ease);
+}
+.primary { color: var(--btn-ink); background: var(--btn); backdrop-filter: none; }
+/* Footers carry the site's capsule at the Mac large size; every button in one footer shares that size. */
+:is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions, .empty-state) > :is(button, .action),
+:is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions) > .menu-anchor > .menu-trigger {
+  min-block-size: var(--button-height);
+  padding: var(--button-block-inset) var(--button-inline-inset);
+  font: var(--type-button);
+  letter-spacing: var(--track-button);
+}
+.primary.soft-disabled:disabled { color: var(--muted); background: var(--fill); opacity: 1; }
+.plain { color: var(--ink); background: transparent; backdrop-filter: none; }
+a:not(.action, .primary) { color: var(--ink); }
+button:disabled { cursor: default; }
+button[aria-busy="true"]:not(.done) { cursor: wait; }
+button:disabled, button[aria-busy="true"]:not(.done) { opacity: var(--dimmed-opacity); }
+@media (hover: hover) {
+  :is(button, .action):where(:not(.owner-cell, .nav-item, .menu-item, .close, .category-pill, .pop-up-face, :disabled, .done)):is(:hover, [data-state=hover]) {
+    background-color: var(--button-secondary-hover);
+  }
+  :is(button, .action).primary:not(:disabled, .done):is(:hover, [data-state=hover]) { background-color: var(--button-primary-hover); }
+  :is(button, .action).plain:not(:disabled, .done):is(:hover, [data-state=hover]) { background-color: var(--button-plain-hover); }
+}
+:is(button, .action):is(:active, [data-state=pressed]):not(:disabled, .done, .category-pill, .pop-up-face) { opacity: var(--button-pressed-opacity); }
+
+/* Inline alignment follows each font's baseline, cap height and x-height. */
+.button-icon {
+  display: inline-block;
+  inline-size: var(--button-icon-size);
+  block-size: var(--button-icon-size);
+  vertical-align: var(--button-icon-align);
+  color: currentColor;
+}
+.button-icon + .button-label { margin-inline-start: var(--button-gap); }
+.button-label + .button-icon { margin-inline-start: var(--button-gap); }
+.button-stroke {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--button-icon-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* A Safari popover sizes to its content: the window is as tall as the module, up to its cap, and only the module
+   scrolls, vertically. Nothing in it is wider than the popover, so it never shows a horizontal scroller. */
+html:has(> body.popup), body.popup { inline-size: var(--popup-width); background: var(--cell); }
+html:has(> body.popup) { overflow: hidden; }
+.popup main { padding: 0; }
+.popup .card { overflow-wrap: normal; word-break: normal; }
+.popup .popup-module > *, .popup :is(.popup-main, .popup-subview) > * { min-inline-size: 0; max-inline-size: 100%; }
+.popup .popup-module {
+  max-block-size: var(--popup-max-height); overflow: hidden auto; overscroll-behavior: contain;
+  padding: var(--space-4); gap: var(--space-3); background: var(--cell); border-radius: var(--radius-group);
+}
+.popup .popup-module > .actions { justify-content: end; }
+.popup .popup-feedback:empty { display: none; }
+.popup .popup-feedback { font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.popup h1 { font: var(--type-headline); letter-spacing: var(--track-headline); }
+.popup .module-list > button { backdrop-filter: none; }
+.popup .glass { border-radius: var(--radius-panel); }
+.module-title {
+  display: flex; align-items: center; gap: var(--space-2); --symbol-size: var(--owner-glyph);
+  font: var(--type-title-2); letter-spacing: var(--track-title-2);
+}
+.module-list { display: grid; gap: var(--button-gap); }
+.module-list > button { justify-content: start; text-align: start; }
+.popup-provider-options { display: grid; gap: var(--action-gap); }
+.popup :is(.module-list, .popup-provider-rows) > .owner-cell {
+  display: flex; align-items: center; justify-content: start; min-block-size: var(--row-height-single); padding: var(--space-1) var(--space-2);
+  gap: var(--row-gap); border-radius: var(--radius-control); background: transparent; backdrop-filter: none;
+  color: var(--ink); font: var(--type-headline); letter-spacing: var(--track-headline); text-align: start;
+}
+.popup .owner-cell strong { font: inherit; letter-spacing: inherit; }
+.popup .popup-provider-rows { display: grid; gap: var(--menu-inset); }
+.popup .popup-provider-rows button[aria-pressed=true] { background: var(--selection-fill); color: var(--selection-ink); }
+.popup .popup-provider-options .actions { justify-content: end; }
+.popup-provider-options:empty, .popup-provider-options > .status:empty { display: none; }
+.popup :is(.popup-main, .popup-subview) { display: grid; gap: var(--space-3); min-inline-size: 0; }
+.popup .popup-header { display: flex; align-items: center; min-block-size: var(--target); }
+/* L3: the active AI's status as one quiet row, the mark leading and the change trailing. */
+.popup .popup-tab-status {
+  display: flex; align-items: center; gap: var(--row-gap); min-block-size: var(--control-height); padding: 0 var(--space-2);
+  border-radius: var(--radius-control); background: var(--fill); font: var(--type-body); letter-spacing: var(--track-body);
+}
+.popup .popup-tab-status > .cell-copy { flex: 1; min-inline-size: 0; }
+.popup .popup-tab-status strong { font-weight: var(--weight-regular); }
+.popup .popup-tab-status > :is(button, a) { flex: none; min-block-size: var(--chat-ask-button-height); }
+.popup .popup-header .pane-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
+/* The popup's commands are menu rows, as in Passwords' menu-bar window and a Safari extension popover: the control
+   height, one symbol column on the content edge, regular labels, and the menu's full-width highlight inset by
+   --menu-inset from the popover's edge. */
+.popup .popup-main > .module-list { gap: 0; margin-inline: calc(var(--menu-inset) - var(--space-4)); }
+.popup .popup-main > .module-list > .owner-cell {
+  min-block-size: var(--control-height); padding-block: 0; padding-inline: calc(var(--space-4) - var(--menu-inset));
+  border-radius: var(--radius-menu-item); font: var(--type-body); letter-spacing: var(--track-body);
+}
+.popup .popup-main > .module-list > .owner-cell:not(:disabled):is(:hover, :focus-visible, [data-state=hover], [data-state=focus]) {
+  background: var(--selection-fill); color: var(--selection-ink); outline: none;
+}
+.popup .popup-main > .module-list > .owner-cell .secondary { color: inherit; }
+/* The week's line is quiet secondary text under the search. */
+.popup .popup-status { margin: 0; color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.popup .popup-status:empty { display: none; }
+.popup .popup-status:has(> button) { display: flex; align-items: center; gap: var(--row-gap); }
+.popup .popup-status > span { flex: 1; min-inline-size: 0; }
+.popup .popup-status > button { flex: none; min-block-size: var(--target); }
+.chevron {
+  flex: none;
+  inline-size: var(--chevron-size);
+  block-size: var(--chevron-size);
+  margin-inline: var(--space-1);
+  border: solid var(--on-card-muted);
+  border-width: var(--rule) var(--rule) 0 0;
+  transform: rotate(var(--disclosure-angle));
+}
+
+.surface {
+  position: fixed;
+  inset: var(--anchor-block) max(var(--space-3), env(safe-area-inset-right)) max(var(--space-3), env(safe-area-inset-bottom)) var(--anchor-inline);
+  inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3)));
+  max-block-size: calc(100dvh - 2 * var(--space-3));
+  z-index: var(--z-provider);
+  scroll-margin: var(--space-2);
+  color: var(--ink);
+  font: var(--type-body); letter-spacing: var(--track-body);
+  text-align: start;
+}
+.composer-anchor {
+  position: fixed;
+  inset: var(--anchor-block) auto auto var(--anchor-inline);
+  anchor-name: --bleib-composer;
+  pointer-events: none;
+}
+.surface[data-composer-attached] {
+  inset: auto auto var(--composer-bottom) var(--anchor-inline);
+  inline-size: min(var(--floating-width), var(--composer-width));
+  max-block-size: calc(100dvh - var(--composer-bottom) - var(--chat-anchor-gap));
+}
+@supports (bottom: anchor(top)) {
+  .surface[data-composer-attached] {
+    position-anchor: --bleib-composer;
+    bottom: calc(anchor(top, calc(var(--composer-bottom) - var(--chat-anchor-gap))) + var(--chat-anchor-gap));
+    left: anchor(left, var(--anchor-inline));
+  }
+}
+.surface.chat-tells, .surface:has(> .tour-card), .receipt-popover .popover-panel.chat-receipt-tell {
+  inset: max(var(--chat-tell-inset), env(safe-area-inset-top)) 0 auto;
+  margin-inline: auto;
+  inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3)));
+  max-block-size: calc(100dvh - 2 * var(--chat-tell-inset));
+}
+/* The yellow-card profile: every bleib notification, ask and tip re-themes its controls to black ink on bleib yellow. */
+:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) {
+  --ink: var(--notice-ink); --label: var(--notice-ink); --brand-color: var(--notice-ink);
+  --label-2: var(--notice-symbol); --muted: var(--notice-secondary); --on-card-muted: var(--notice-secondary);
+  --cell: var(--notice-pill); --fill: var(--notice-pill); --line: var(--notice-hairline); --hairline: var(--notice-hairline);
+  --btn: var(--notice-ink); --btn-ink: var(--tell-fill); --btn2: var(--notice-control); --btn2-ink: var(--notice-ink);
+  --button-plain-hover: var(--notice-control); --button-secondary-hover: color-mix(in srgb, var(--notice-control), var(--notice-ink) var(--hover-ink-mix));
+  --button-primary-hover: color-mix(in srgb, var(--notice-ink) var(--button-primary-mix), var(--button-primary-lift));
+  --focus: var(--notice-ink); --selection-fill: var(--notice-ink); --selection-ink: var(--tell-fill);
+  --switch-checked-fill: var(--notice-ink); --switch-checked-knob: var(--tell-fill);
+  background: var(--tell-fill); color: var(--notice-ink);
+}
+/* A menu opened from a yellow card is the window's menu, as every other menu: its own ink, highlight and ring. */
+:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .menu-items {
+  --ink: var(--window-ink); --label: var(--window-label); --label-2: var(--window-label-2); --muted: var(--window-muted);
+  --fill: var(--window-fill); --cell: var(--window-cell); --line: var(--window-line); --hairline: var(--window-hairline);
+  --selection-fill: var(--window-selection-fill); --selection-ink: var(--window-selection-ink); --focus: var(--window-focus);
+  --brand-color: var(--window-brand-color); --btn2: var(--window-btn2); --btn2-ink: var(--window-btn2-ink);
+  --on-card-muted: var(--window-on-card-muted);
+  color: var(--window-ink);
+}
+/* Pills on yellow: white at 85 %, no edge, black text at weight 500, 4 / 10 / 4 / 8, fully round. */
+:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .pill {
+  padding: var(--notice-pill-block) var(--notice-pill-end) var(--notice-pill-block) var(--notice-pill-start);
+  border: 0; border-radius: var(--capsule); box-shadow: none; background: var(--notice-pill); color: var(--notice-ink);
+  font-weight: var(--weight-medium);
+}
+:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .pill .symbol {
+  inline-size: var(--notice-symbol-size); block-size: var(--notice-symbol-size); color: var(--notice-symbol);
+}
+.pill:has(> .notice-x) { padding-inline-end: var(--notice-pill-end-removable); }
+/* Every × is one family, as on bleib.dev: an 18 px circle with a geometric 12 px cross centred in it, and an invisible
+   28 px hit area around it. A pill's × gives back a pixel above and below so the pill keeps its text line's height. */
+.notice-x {
+  position: relative; display: grid; place-items: center; flex: none; padding: 0;
+  inline-size: var(--notice-x); block-size: var(--notice-x); min-inline-size: var(--notice-x); min-block-size: var(--notice-x);
+  border-radius: var(--radius-round); background: var(--fill); color: var(--label-2); backdrop-filter: none;
+  transition: background-color var(--button-colour-time) var(--ease);
+}
+.notice-x::after { content: ""; position: absolute; inset: calc((var(--notice-x) - var(--notice-x-target)) / 2); border-radius: var(--radius-round); }
+.notice-x > .cross-glyph { display: block; inline-size: var(--notice-x-glyph); block-size: var(--notice-x-glyph); }
+.notice-x:is(:focus-visible, [data-state=focus]) { outline: var(--focus-ring-width) solid var(--focus); outline-offset: var(--focus-ring-offset); }
+.pill > .notice-x { margin-block: calc(-1 * var(--rule)); margin-inline: var(--bleib-card-remove-gap) 0; }
+:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x { background: var(--notice-x-fill); color: var(--notice-x-ink); }
+:is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:is(:active, [data-state=pressed]):not(:disabled) { background: var(--notice-x-active); opacity: 1; }
+@media (hover: hover) {
+  .notice-x:not(:disabled):is(:hover, [data-state=hover]) { background: var(--button-secondary-hover); }
+  :is(.bleib-card, .chat-ask, .guidance-tip, .tour-card) .notice-x:not(:disabled):is(:hover, [data-state=hover]) { background: var(--notice-x-hover); }
+}
+.surface:has(> .tour-card) { z-index: var(--z-provider); }
+/* TipKit's TipView (macOS 27), in bleib yellow: the symbol and the × sit on the title's first line, the message follows
+   directly in the secondary colour, and actions are text buttons in a row after a hairline. Insets are 12 px all round. */
+.guidance-tip {
+  --symbol-size: var(--tip-glyph);
+  display: grid; grid-template-columns: var(--tip-glyph) minmax(0, 1fr) var(--notice-x);
+  align-items: start; gap: 0 var(--space-2); padding: var(--tip-inset);
+  border-radius: var(--radius-group);
+}
+.guidance-tip > .symbol { grid-area: 1 / 1; margin-block-start: calc((var(--tip-title-line) - var(--tip-glyph)) / 2); color: var(--notice-ink); }
+.guidance-tip > h2 { grid-area: 1 / 2; margin: 0; font: var(--type-headline); letter-spacing: var(--track-headline); }
+/* The × gives back the pixel it stands out above and below the title's line, so the message follows the title directly. */
+.guidance-tip > .tip-dismiss { grid-area: 1 / 3; margin-block: calc((var(--tip-title-line) - var(--notice-x)) / 2); }
+.guidance-tip > p { grid-column: 2 / -1; margin: 0; color: var(--notice-secondary); font: var(--type-body); letter-spacing: var(--track-body); }
+.tip-actions {
+  grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4);
+  margin-block: var(--space-2) calc((var(--tip-title-line) - var(--target-accessory)) / 2);
+  padding-block-start: var(--space-1); border-block-start: var(--rule) solid var(--notice-hairline);
+}
+.tip-actions > .tip-action {
+  min-block-size: var(--target-accessory); padding: 0; background: transparent; backdrop-filter: none;
+  color: var(--notice-action); font: var(--type-body); letter-spacing: var(--track-body);
+}
+@media (hover: hover) { .tip-actions > .tip-action:not(:disabled):hover { background: transparent; text-decoration: underline; } }
+/* A popover tip is only its yellow card and an arrow at its control: no popover edge, no scroller, its own wrapping. */
+.tip-popover {
+  inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3))); padding: 0; border: 0; background: transparent; box-shadow: none; backdrop-filter: none;
+  overflow: visible; white-space: normal; text-align: start;
+  /* Its own ink, so a tip placed inside a provider's page never inherits the page's text colour. */
+  color: var(--notice-ink);
+}
+.anchored-popover.tip-popover[popover] { margin-block-start: var(--space-2); }
+.anchored-popover.tip-popover.tip-above[popover] { margin-block: 0 var(--space-2); }
+.tip-popover > .guidance-tip { position: relative; box-shadow: var(--shadow); }
+.tip-popover > .guidance-tip::before {
+  content: ""; position: absolute; inset-block-start: calc(var(--space-3) / -2); left: clamp(var(--space-4), var(--tip-arrow), calc(100% - var(--space-4)));
+  inline-size: var(--space-3); block-size: var(--space-3); translate: -50% 0; rotate: var(--tip-arrow-angle); border-radius: var(--focus-width); background: inherit;
+}
+.tip-popover.tip-above > .guidance-tip::before { inset-block: auto calc(var(--space-3) / -2); }
+/* A chat tip folds into the card it explains, TipKit's inline tip as one section of that card: one yellow card, never
+   two stacked (loop-1 P2-1). Over an ask it is the card's first section, so the ask's row stays on the composer; in
+   a tell it is the last, under what it explains. A hairline parts the two. */
+.surface.quiet:has(> .ask-tip) {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; justify-items: stretch;
+  min-inline-size: min(var(--floating-width), var(--composer-width, 100vw), calc(100vw - 2 * var(--space-3)));
+  border-radius: var(--radius-group); box-shadow: var(--shadow);
+}
+/* The tip takes the card's width rather than setting it. */
+.surface > .ask-tip { contain: inline-size; border-end-start-radius: 0; border-end-end-radius: 0; border-block-end: var(--rule) solid var(--notice-hairline); }
+.surface > .ask-tip + :is(.chat-ask, .bleib-card, .card) { border-start-start-radius: 0; border-start-end-radius: 0; box-shadow: none; border-block-start: 0; }
+.surface > .ask-tip + .chat-ask > .chat-ask-info { flex: 1; }
+/* One × per card: over a row with its own × (the before-you-send warning), the folded tip has none. Using the row,
+   its × included, retires the tip (loop-2 P2-2). */
+.surface > .ask-tip:has(+ .chat-ask > .chat-ask-dismiss) > .tip-dismiss { display: none; }
+/* In a tell the tip runs to the card's edges, with its own symmetric insets, so its symbol lines up with the tell's. */
+.bleib-card > .card-tip {
+  margin: 0 calc(-1 * var(--bleib-card-inset)) calc(-1 * var(--bleib-card-inset)) calc(-1 * var(--bleib-card-leading));
+  border-radius: 0 0 var(--bleib-card-radius) var(--bleib-card-radius); background: transparent;
+  border-block-start: var(--rule) solid var(--notice-hairline);
+}
+.queue-tip:empty { display: none; }
+/* The chat's popover tips hang in the top layer; their layer takes no room on the page. */
+.chat-tip-layer { display: contents; }
+.memory-list-header > .library-tip { padding-inline: var(--space-3); }
+.tour-card .tip-dismiss { margin-inline-start: auto; }
+.chat-tells > .bleib-card, .tour-card { animation: chat-tell-enter var(--fade) var(--ease); }
+.chat-tells > .bleib-card .bleib-card-pills { flex-wrap: wrap; }
+@keyframes chat-tell-enter {
+  from { opacity: 0; transform: translateY(calc(-1 * var(--space-2))); }
+}
+.surface[data-composer-attached] { scroll-margin: var(--chat-anchor-gap); }
+.surface:empty { display: none; }
+.surface.quiet:not(:has(.card, .bleib-card)) { inline-size: max-content; max-inline-size: calc(100vw - 2 * var(--space-3)); }
+.surface:not([data-composer-attached]):has(.card, .bleib-card) { inline-size: min(var(--floating-width), calc(100vw - 2 * var(--space-3))); }
+.surface > .status { padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--cell); }
+.surface :is(.card, .bleib-card) { max-block-size: inherit; overflow: auto; overscroll-behavior: contain; }
+.bleib-card {
+  display: grid; min-inline-size: 0; align-content: start; gap: var(--bleib-card-gap);
+  padding: var(--bleib-card-inset) var(--bleib-card-inset) var(--bleib-card-inset) var(--bleib-card-leading);
+  border-radius: var(--bleib-card-radius); corner-shape: round;
+  background: var(--bleib-card-fill);
+}
+.bleib-card > .status:empty { display: none; }
+.chat-card:has(> .complete-action) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.chat-card > :not(.chat-title, .complete-action) { grid-column: 1 / -1; }
+.quiet-action {
+  min-block-size: var(--control-height); padding: 0 var(--space-2); margin-inline: calc(-1 * var(--space-2));
+  font: var(--type-control); letter-spacing: var(--track-control);
+}
+.chat-ask .quiet-action { margin-inline: 0; }
+.surface.quiet:has(> .chat-ask) {
+  inline-size: max-content;
+  max-inline-size: min(var(--composer-width, 100vw), calc(100vw - 2 * var(--space-3)));
+}
+.chat-ask {
+  box-sizing: border-box;
+  display: flex; align-items: center; position: relative;
+  block-size: var(--chat-ask-height); min-inline-size: 0; max-inline-size: 100%; gap: var(--chat-ask-gap);
+  padding-inline: var(--space-2) var(--chat-ask-inset);
+  border: 0; border-radius: var(--chat-ask-radius);
+  box-shadow: var(--shadow);
+}
+.chat-ask:has(> .chat-ask-dismiss:last-child) { padding-inline-end: var(--chat-ask-close-inset); }
+.chat-ask > .brand-mark { --symbol-size: var(--chat-ask-mark); }
+.chat-ask > .chat-ask-symbol { --symbol-size: var(--chat-ask-mark); color: var(--ink); }
+/* The … is the ask's 24 px accessory, as tall as the row's other controls and shaped like its ×. */
+.chat-ask .more-menu { flex: none; inline-size: var(--target-accessory); min-inline-size: var(--target-accessory); min-block-size: var(--chat-ask-button-height); padding: 0; }
+:is(.more-menu, .add-menu) .button-icon { inline-size: var(--compact-glyph); block-size: var(--compact-glyph); }
+.menu-trigger.add-menu {
+  inline-size: var(--composer-send-size); min-inline-size: var(--composer-send-size); min-block-size: var(--composer-send-size);
+  padding: 0; border-radius: var(--capsule); background: var(--fill);
+}
+/* Use from bleib at the focused, empty composer: the 28 px yellow app tile with the black mark (AutoFill's key). */
+.composer-use {
+  display: grid; place-items: center; inline-size: var(--composer-send-size); block-size: var(--composer-send-size);
+  min-block-size: var(--composer-send-size); padding: 0; border-radius: var(--capsule);
+  background: var(--tell-fill); color: var(--tell-ink); box-shadow: var(--shadow); backdrop-filter: none;
+}
+.composer-use:hover { background: var(--tell-fill-hover); }
+.composer-use > .brand-mark { --symbol-size: var(--chat-ask-mark); color: inherit; }
+/* With memories to list, the same key is a menu trigger (journey A P0-4); it keeps the key's centred glyph. */
+.menu-trigger.composer-use { display: grid; place-items: center; gap: 0; padding: 0; }
+/* L3: paused on this site, the key keeps its place and turns grey, as a dimmed AutoFill key; it opens a menu. */
+.menu-trigger.composer-use.composer-status {
+  display: grid; place-items: center; gap: 0; padding: 0; background: var(--btn2); color: var(--label-2);
+}
+@media (hover: hover) { .composer-use.composer-status:hover { background: var(--button-secondary-hover); } }
+.chat-ask-label {
+  margin: 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis;
+  font: var(--type-site-foot); letter-spacing: var(--track-site-foot); font-weight: var(--weight-semibold); white-space: nowrap;
+}
+/* Spoken only: clipped to nothing, and its overflow hidden so a long exact sentence never makes a pill or the ask scroll. */
+.chat-ask-label-hidden {
+  position: absolute; inset: 0; margin: 0; overflow: hidden; clip-path: inset(50%); pointer-events: none;
+}
+/* Spoken only, anywhere: each surface's one mounted status (rule 7) and the composer's key description. Pinned to the
+   corner, so a status spoken at the end of the page never makes the window scroll by its 1 px. */
+.visually-hidden {
+  position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: var(--rule); block-size: var(--rule); margin: 0; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none;
+}
+.chat-ask-info {
+  display: flex; align-items: center; min-inline-size: 0; gap: var(--chat-ask-gap);
+  overflow-x: auto; scrollbar-width: thin; padding: var(--space-1); scroll-padding-inline: var(--space-1);
+}
+.chat-ask-info:empty, .chat-ask-short-label { display: none; }
+@media (max-width: 400px) {
+  .chat-ask-full-label { display: none; }
+  .chat-ask-short-label { display: inline; }
+}
+.chat-ask-info .bleib-card-pills { flex: none; flex-wrap: nowrap; }
+.chat-ask-info .pill { white-space: nowrap; }
+.chat-ask .chat-ask-button {
+  flex: none; min-block-size: var(--chat-ask-button-height); padding-block: 0; padding-inline: var(--space-2);
+  font: var(--type-site-foot); font-weight: var(--weight-medium); letter-spacing: var(--track-site-foot);
+}
+/* Add and Replace are the site's Add: the black capsule with yellow text, 3 / 12, weight 600. */
+.chat-ask .chat-ask-button.primary {
+  padding: var(--notice-primary-block) var(--notice-primary-inline); font-weight: var(--weight-semibold);
+}
+.bleib-card .chat-title { display: flex; align-items: center; gap: var(--bleib-card-gap); margin: 0; min-inline-size: 0; font: var(--type-site-foot); letter-spacing: var(--track-site-foot); }
+.chat-title-text { min-inline-size: 0; color: var(--notice-title); text-wrap: balance; }
+/* The app icon: bleib's black tile with the yellow mark, as on an iPhone notification. */
+.bleib-card-mark {
+  display: grid; flex: none; place-items: center; inline-size: var(--bleib-card-tile); block-size: var(--bleib-card-tile);
+  border-radius: var(--bleib-card-tile-radius); background: var(--notice-ink); color: var(--tell-fill);
+}
+.bleib-card-mark .brand-mark { --symbol-size: var(--bleib-card-mark); color: inherit; }
+.bleib-card-pills { display: flex; flex-wrap: wrap; gap: var(--chat-facts-gap); padding: 0; margin: 0; list-style: none; }
+.bleib-card-pills > li { min-inline-size: 0; max-inline-size: 100%; }
+/* The editable rule pill is as wide as its words and grows as you type, up to its maximum. */
+.bleib-card-pills input.pill[data-ui=pill] {
+  field-sizing: content; inline-size: auto; min-inline-size: var(--target-accessory); max-inline-size: min(100%, var(--notice-edit-max));
+  min-block-size: var(--target-accessory);
+}
+.chat-card :is(button, .action) { white-space: nowrap; }
+.brand-mark {
+  flex: none;
+  display: block;
+  inline-size: var(--symbol-size);
+  block-size: auto;
+  color: var(--ink);
+}
+.brand-lockup { display: block; inline-size: var(--brand-lockup-width); block-size: var(--brand-lockup-height); color: var(--brand-color); }
+.pill, .chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--capsule);
+  background: var(--fill);
+  color: var(--label);
+  font: var(--type-footnote); letter-spacing: var(--track-footnote);
+}
+.pill {
+  overflow-wrap: anywhere; gap: var(--memory-pill-gap);
+  padding-inline: var(--space-2) var(--memory-pill-inline-end);
+  font: var(--type-site-foot); font-weight: var(--weight-medium); letter-spacing: var(--track-site-foot);
+}
+.pill .symbol { inline-size: var(--memory-pill-icon); block-size: var(--memory-pill-icon); }
+.bleib-card.chat-card .pill { background: var(--cell); }
+.chat-card .actions:has(> .pill) { gap: var(--chat-facts-gap); }
+.chip { white-space: nowrap; }
+.symbol { flex: none; display: block; inline-size: var(--symbol-size); block-size: var(--symbol-size); color: var(--on-card-muted); }
+:is(.pill, .chip):has(> .close) { padding-inline-end: var(--removable-inset); }
+:is(.pill, .chip) > .close {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: var(--focus-width);
+  transform: translateY(-50%);
+  inline-size: var(--target-accessory);
+  min-block-size: var(--target-accessory);
+  padding: 0;
+  background: transparent;
+  backdrop-filter: none;
+  font: var(--type-button); letter-spacing: var(--track-button);
+}
+.complete-action { display: inline-grid; place-items: center; }
+.complete-action > span { grid-area: 1 / 1; transition: opacity var(--fade) var(--ease); }
+.done-label { opacity: 0; }
+.complete-action.done { background: var(--bleib); color: var(--brand-ink); backdrop-filter: none; cursor: default; }
+.complete-action.done .action-label { opacity: 0; }
+.complete-action.done .done-label { opacity: 1; }
+.tick:not(.button-icon) { flex: none; display: block; inline-size: var(--button-icon-size); block-size: var(--button-icon-size); }
+.tick path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset var(--composer-fade) var(--ease) var(--tick-lag);
+}
+.done .tick path { stroke-dashoffset: 0; }
+@starting-style { .done .tick path { stroke-dashoffset: 1; } }
+.save-footer { justify-content: end; margin-block-start: var(--space-1); }
+.save-exact, .share-exact, .receipt-exact { overflow-wrap: anywhere; white-space: pre-wrap; }
+.memory-steps { margin: 0; padding-inline-start: var(--space-6); }
+.memory-steps li + li { margin-block-start: var(--space-1); }
+.chat-tells[data-ask-has-priority] { visibility: hidden; }
+
+label { font: var(--type-subhead); letter-spacing: var(--track-subhead); font-weight: var(--weight-semibold); }
+label > span { display: block; margin-block-end: var(--space-2); }
+input:not([type=checkbox], [type=radio]), textarea, pre {
+  color: var(--label);
+  background: var(--cell);
+  border: var(--rule) solid var(--owner-border);
+  border-radius: var(--radius-control);
+  min-block-size: var(--target);
+  inline-size: 100%;
+  padding: var(--field-block-inset) var(--field-inset);
+  font: var(--type-callout); letter-spacing: var(--track-callout);
+}
+textarea { resize: vertical; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.check {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: var(--target);
+}
+.check span { margin: 0; }
+.switch-control {
+  position: relative;
+  flex: none;
+  display: block;
+  inline-size: var(--switch-width);
+  block-size: var(--switch-height);
+}
+.switch-control.regular {
+  --switch-width: var(--switch-regular-width);
+  --switch-height: var(--switch-regular-height);
+  --switch-thumb: var(--switch-regular-thumb);
+  --switch-knob: var(--switch-thumb);
+  --switch-travel: calc(var(--switch-width) - var(--switch-thumb) - 2 * var(--switch-pad));
+}
+.switch-control input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  color: var(--label);
+  opacity: 0;
+  cursor: pointer;
+}
+.switch-track {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--capsule);
+  background: var(--fill);
+  box-shadow: inset 0 0 0 var(--rule) var(--switch-edge);
+  pointer-events: none;
+  transition: background-color var(--switch-time) var(--ease);
+}
+.switch-track::after {
+  content: "";
+  position: absolute;
+  inset-block-start: var(--switch-pad);
+  inset-inline-start: var(--switch-pad);
+  inline-size: var(--switch-knob);
+  block-size: var(--switch-knob);
+  border-radius: var(--radius-round);
+  background: var(--switch-knob-color);
+  box-shadow: var(--switch-shadow);
+  transition: transform var(--switch-time) var(--ease), background-color var(--switch-time) var(--ease), scale var(--chat-sheet-motion) var(--spring);
+}
+/* With Increase Contrast the off track's edge takes the row's border colour, so the off state reads at 3:1 (P2-17). */
+@media (prefers-contrast: more) { .switch-track { box-shadow: inset 0 0 0 var(--rule) var(--owner-border); } }
+.switch-control input:checked + .switch-track { background: var(--switch-checked-fill); }
+.switch-control input:checked + .switch-track::after { transform: translateX(var(--switch-travel)); background: var(--switch-checked-knob); }
+.switch-control input:is(:active, [data-state=pressed]) + .switch-track::after { scale: var(--switch-pressed-scale); }
+.switch-control input:is(:focus-visible, [data-state=focus]) + .switch-track {
+  outline: var(--focus-ring-width) solid var(--focus);
+  outline-offset: var(--focus-ring-offset);
+}
+.switch-control input:disabled + .switch-track { opacity: var(--dimmed-opacity); }
+.switch-control input:disabled { cursor: default; }
+.owner-cell > .check:has(.switch-control) { padding-block: var(--space-1); }
+/* [data-state=hover|pressed|focus] draws a state at rest for the component gallery, with the same values as the real state. */
+:is(:focus-visible, [data-state=focus]) { outline: var(--focus-ring-width) solid var(--focus); outline-offset: var(--focus-ring-offset); }
+/* A text field's ring sits right on its edge, as macOS draws it. */
+:is(input:not([type=checkbox], [type=radio]), textarea):is(:focus-visible, [data-state=focus]) { outline-offset: 0; }
+[data-quiet-focus]:focus-visible { outline: none; }
+[hidden] { display: none !important; }
+@media (forced-colors: active) {
+  .switch-control input { opacity: 1; }
+  .switch-track { visibility: hidden; }
+  :focus-visible { outline-color: Highlight; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Window, grouped forms and panels */
+.owner { min-block-size: 100dvh; }
+.owner #app {
+  inline-size: min(100%, var(--window-width));
+  padding: 0 clamp(var(--space-3), var(--window-gutter-responsive), var(--space-8)) var(--space-10);
+}
+.owner .app-header {
+  display: flex; justify-content: space-between; align-items: center; gap: var(--space-3);
+  min-block-size: var(--toolbar-height); border-block-end: var(--rule) solid var(--line);
+}
+.owner-logo { gap: var(--space-2); display: flex; align-items: center; font: var(--type-title-2); letter-spacing: var(--track-title-2);  }
+.owner-nav {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1);
+  padding: var(--space-1); margin-block: var(--space-3) var(--space-6); border-radius: var(--radius-group); background: var(--tray); border: var(--rule) solid var(--glass-edge); backdrop-filter: var(--glass-filter);
+}
+.owner .owner-nav button {
+  min-inline-size: 0; min-block-size: var(--target); padding: var(--space-1); gap: var(--space-2); border-radius: var(--radius-control);
+  color: var(--muted); background: transparent; backdrop-filter: none; font: var(--type-footnote); letter-spacing: var(--track-footnote); font-weight: var(--weight-medium); white-space: nowrap; position: relative; flex-direction: column;
+}
+.owner .owner-nav button[aria-current="page"] {
+  background: var(--selection-fill); color: var(--selection-ink);
+}
+.owner .owner-nav .owner-icon { display: block; }
+/* One column the window's width: a long title ellipsizes rather than widening the pane past the window. */
+.owner .workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-4); min-inline-size: 0; }
+.owner .workspace > p { max-inline-size: var(--reading-length); }
+.owner h1 { overflow-wrap: anywhere; }
+.owner h1:focus-visible { outline-offset: var(--space-1); }
+.owner h2 { font: var(--type-headline); letter-spacing: var(--track-headline); overflow-wrap: anywhere; }
+.owner h3 { font: var(--type-subhead); letter-spacing: var(--track-subhead); font-weight: var(--weight-semibold); }
+.owner .stack { min-inline-size: 0; }
+.owner .workspace > div:empty, .owner .workspace > div:has(> :only-child:empty) { display: none; }
+
+@media (min-width: 45em) {
+  .owner #app.owner-unlocked {
+    display: grid;
+    inline-size: 100%;
+    padding: 0;
+    grid-template-columns: var(--nav-width) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    min-block-size: 100dvh;
+  }
+  .owner .app-header {
+    grid-column: 1 / -1;
+    position: sticky;
+    inset-block-start: 0;
+    z-index: var(--z-toolbar);
+    padding-inline: var(--window-gutter);
+    background: var(--glass);
+    backdrop-filter: var(--glass-filter);
+  }
+  .owner-nav {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    margin: 0;
+    padding: var(--space-3);
+    border: 0;
+    border-inline-end: var(--rule) solid var(--glass-edge);
+    border-radius: 0;
+  }
+  .owner .owner-nav button {
+    flex-direction: row;
+    justify-content: start;
+    padding: var(--space-2) var(--space-3);
+    text-align: start;
+    font: var(--type-subhead); font-weight: var(--weight-medium);
+    letter-spacing: var(--track-subhead);
+  }
+  .owner .owner-nav .owner-icon { color: currentColor; }
+  .owner-unlocked > .workspace {
+    inline-size: 100%;
+    padding: var(--panel-inset) var(--window-gutter) var(--space-10);
+  }
+}
+.grouped-form { display: grid; inline-size: min(100%, var(--form-width)); gap: var(--section-gap); min-inline-size: 0; }
+.grouped-list { display: grid; gap: var(--space-2); min-inline-size: 0; }
+.owner .group-heading {
+  padding-inline: var(--row-inset);
+  font: var(--type-footnote);
+  letter-spacing: var(--track-footnote);
+  font-weight: var(--weight-semibold);
+  color: var(--muted);
+}
+.owner .group-rows { margin: 0; padding: 0; list-style: none; background: var(--cell); border-radius: var(--radius-group); }
+.owner .group-rows > * { min-inline-size: 0; position: relative; }
+.owner .group-rows > * + *::before {
+  content: "";
+  position: absolute;
+  /* Logical insets, so the rule starts at the label in a right-to-left layout too. */
+  inset-block: 0 auto;
+  inset-inline: var(--row-text-inset) var(--divider-inset);
+  border-block-start: var(--rule) solid var(--line);
+  pointer-events: none;
+}
+.owner .text-rows > * + *::before { inset-inline-start: var(--row-inset); }
+.owner .owner-cell {
+  display: flex; align-items: center; gap: var(--row-gap); width: 100%; min-block-size: var(--row-height); min-inline-size: 0;
+  padding: var(--space-2) var(--row-inset); color: inherit; background: transparent; border: 0;
+  font: var(--type-body); font-weight: var(--weight-medium); letter-spacing: var(--track-body); text-align: start; border-radius: 0; backdrop-filter: none;
+}
+.owner .group-rows > .owner-cell:first-child, .owner .group-rows > :first-child > .owner-cell { border-start-start-radius: var(--radius-group); border-start-end-radius: var(--radius-group); }
+.owner .group-rows > .owner-cell:last-child, .owner .group-rows > :last-child:not([open]) > .owner-cell { border-end-start-radius: var(--radius-group); border-end-end-radius: var(--radius-group); }
+.owner :is(button, summary).owner-cell:is(:focus-visible, [data-state=focus]) { outline: none; position: relative; }
+.owner :is(button, summary).owner-cell:is(:focus-visible, [data-state=focus])::after {
+  content: ""; position: absolute; inset: var(--focus-row-inset); border-radius: var(--radius-control); pointer-events: none;
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--focus);
+}
+/* On a selected row the ring takes the selection ink, so it shows on bleib yellow in both themes. */
+.owner .owner-cell:is([aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"]):is(:focus-visible, [data-state=focus])::after { box-shadow: inset 0 0 0 var(--focus-ring-width) var(--selection-ink); }
+/* Any other selected control keeps a ring that shows on its yellow: dark mode's focus colour is the selection's own (P1-2). */
+:is([aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"]):is(:focus-visible, [data-state=focus]) { outline-color: var(--selection-ink); }
+@media (forced-colors: active) {
+  .owner :is(button, summary).owner-cell:is(:focus-visible, [data-state=focus])::after { border: var(--focus-ring-width) solid Highlight; box-shadow: none; }
+}
+.row-accessory { display: flex; align-items: center; gap: var(--row-gap); }
+.owner .cell-copy { min-inline-size: 0; flex: 1; display: grid; gap: var(--rule); overflow-wrap: anywhere; }
+.owner .cell-copy strong { font: var(--type-callout); letter-spacing: var(--track-callout);  font-weight: var(--weight-semibold); }
+.owner button.owner-cell .cell-copy strong { font-weight: var(--weight-medium); }
+.owner .cell-copy .secondary { font-weight: var(--weight-regular); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+/* A label and its value (Where, When, Why): the label never folds; the value trails, and a long value wraps beside
+   it, leading-aligned (System Settings' About rows). */
+.owner .text-rows .owner-cell > .cell-copy:not(:has(.secondary)):has(+ span.secondary) { flex: none; white-space: nowrap; }
+.owner .text-rows .owner-cell > .cell-copy:not(:has(.secondary)) + span.secondary {
+  flex: 0 1 auto; min-inline-size: 0; margin-inline-start: auto; text-align: start; overflow-wrap: anywhere;
+}
+.owner .tool-row { min-block-size: var(--row-height-single); }
+.owner .tool-row h3 { flex: 1; font: var(--type-callout); letter-spacing: var(--track-callout); }
+
+.owner-icon:where(:not(.button-icon)) { display: block; flex: none; inline-size: var(--owner-glyph); block-size: var(--owner-glyph); }
+@media (prefers-color-scheme: dark) {
+  .owner .provider-icon:is([data-brand="openai"], [data-brand="gemini"]) { filter: invert(1); }
+  /* A selected row's glyph takes the selection ink: these marks are drawn in black, so they keep it on the yellow fill. */
+  .owner :is([aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"]) .provider-icon { filter: none; }
+}
+.owner .encryption-note, .owner .widget-privacy { display: flex; align-items: center; gap: var(--space-2); }
+.owner .encryption-note .owner-icon, .owner .widget-privacy .owner-icon { inline-size: var(--compact-glyph); block-size: var(--compact-glyph); }
+.owner .memory-groups { display: grid; gap: var(--space-3); }
+.owner .memory-original { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.owner .request-card {
+  justify-items: start; text-align: start; gap: var(--action-gap); padding: var(--space-5) var(--space-5) var(--space-4);
+  inline-size: min(100%, var(--sheet-width)); justify-self: center;
+}
+.owner .request-card .actions { margin-block-start: var(--space-2); }
+.owner .request-card > .owner-icon {
+  inline-size: var(--target-accessory);
+  block-size: var(--target-accessory);
+}
+.owner .request-purpose { overflow-wrap: anywhere; }
+.owner .request-reason { display: grid; gap: var(--space-1); }
+
+.owner .sharing-dialog h2:focus { outline: none; }
+.owner .review-card pre { background: var(--cell); }
+.owner .card-identity { display: flex; align-items: center; gap: var(--space-3); }
+.owner .card-identity h2 { flex: 1; min-inline-size: 0; }
+
+.owner .weekly-widget {
+  padding: var(--space-4); gap: var(--space-1); inline-size: min(100%, var(--form-width));
+  background: var(--owner-group); color: var(--ink);
+}
+.owner .widget-heading { display: flex; align-items: center; gap: var(--space-2); font: var(--type-section-label); letter-spacing: var(--track-section-label); }
+.owner .weekly-total strong {
+  font: var(--type-display-number); letter-spacing: var(--track-display-number);
+  font-variant-numeric: tabular-nums; margin-inline-end: var(--space-1);
+}
+.owner .receipt-filters { display: flex; align-items: center; flex-wrap: wrap; gap: var(--action-gap); }
+.review-split[data-empty] { grid-template-columns: minmax(0, 1fr); }
+.review-split[data-empty] > .split-detail { display: none; }
+.activity-switchers { display: flex; align-items: center; flex-wrap: wrap; gap: var(--action-gap); }
+.activity-switchers .search-field { inline-size: min(100%, var(--memory-list-width)); }
+.activity-inspector .receipt-card { gap: var(--section-gap); }
+.activity-inspector .receipt-disclosure summary { min-block-size: var(--target-accessory); }
+.filter-pills { display: flex; flex-wrap: wrap; gap: var(--space-1); min-inline-size: 0; padding: 0; margin: 0; border: 0; }
+.filter-pills legend { padding: 0; margin-block-end: var(--space-1); font: var(--type-footnote); letter-spacing: var(--track-footnote); font-weight: var(--weight-semibold); color: var(--muted); }
+.filter-pill { display: grid; align-items: center; position: relative; min-inline-size: var(--target); max-inline-size: 100%; }
+.filter-pill input { position: absolute; inset: 0; margin: 0; inline-size: 100%; block-size: 100%; opacity: 0; cursor: pointer; }
+/* Radio pills share the counted pill's look: the quiet fill, bleib yellow when chosen, never an edge or inset ring. */
+.filter-pill span, .owner .filter-categories > summary {
+  display: flex; align-items: center; justify-content: center; min-block-size: var(--target);
+  background: var(--fill); color: var(--label); border: 0;
+  border-radius: var(--capsule); padding: var(--space-1) var(--space-3); margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); font-weight: var(--weight-semibold); overflow-wrap: anywhere;
+}
+.filter-pill input:checked + span { background: var(--selection-fill); color: var(--selection-ink); box-shadow: none; }
+.filter-pill input:is(:focus-visible, [data-state=focus]) + span { outline: var(--focus-ring-width) solid var(--focus); outline-offset: var(--focus-ring-offset); }
+.owner .filter-categories { min-inline-size: 0; max-inline-size: 100%; }
+.owner .filter-categories[open] { flex: 1 0 100%; }
+.owner .filter-categories > summary { display: list-item; inline-size: fit-content; padding-inline: var(--space-3); }
+.owner .filter-categories[open] > .filter-pills { margin-block: var(--space-2); }
+.owner .receipt-list { gap: var(--space-3); }
+@media (min-width: 1050px) {
+  .owner .receipt-list { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .owner .receipt-list > :only-child { grid-column: 1 / -1; }
+}
+.owner .receipt-card { gap: var(--space-2); }
+.owner .receipt-card .card-identity { margin-block-end: var(--space-1); }
+.owner .receipt-card dl { grid-template-columns: auto minmax(0, 1fr); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.owner .receipt-card dd { text-align: end; }
+.owner .receipt-disclosure code { font-family: var(--font-mono); }
+.owner .receipt-withheld { display: grid; gap: var(--space-2); padding-block-start: var(--space-1); }
+.owner .receipt-withheld h3 { display: flex; align-items: center; gap: var(--space-2); }
+.owner .receipt-withheld .owner-icon { inline-size: var(--compact-glyph); block-size: var(--compact-glyph); }
+.owner .shared-values { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.owner .receipt-disclosure + .receipt-withheld { padding-block-start: 0; }
+.owner .receipt-disclosure summary, .owner .history-disclosure summary {
+  color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote);
+}
+/* The Mac disclosure (Finder's Get Info): a chevron that turns down as the section opens, never the HTML triangle. */
+.owner .receipt-disclosure > summary { display: flex; align-items: center; gap: var(--space-2); list-style: none; }
+.owner .receipt-disclosure > summary::-webkit-details-marker { display: none; }
+.owner .receipt-disclosure > summary .chevron { margin: 0; border-color: var(--muted); }
+.owner .receipt-disclosure:dir(rtl) > summary .chevron { transform: rotate(calc(var(--disclosure-angle) + var(--full-turn) / 2)); }
+.owner .receipt-disclosure[open] > summary .chevron { transform: rotate(var(--disclosure-open-angle)); }
+.owner .receipt-disclosure code { overflow-wrap: anywhere; }
+.owner .history-disclosure { gap: var(--focus-width); padding-block: 0; }
+
+.owner #app.lock-screen {
+  display: grid; grid-template-columns: minmax(0, var(--proof-width)); justify-content: center; align-content: safe center;
+  block-size: 100dvh; inline-size: 100%; padding: var(--panel-inset) var(--space-4); gap: var(--space-2);
+}
+.owner .lock-card { padding: var(--panel-inset); gap: var(--space-3); border: var(--rule) solid var(--line); border-radius: var(--radius-panel); }
+.lock-screen > .status-banner:empty { display: none; }
+/* Opened from a chat's Unlock, the window is the lock panel alone, edge to edge, as a small Mac window (loop-1 P1-6),
+   its card centred top to bottom (loop 2 P2-4) and titled at Title 2, as a small window's title. */
+.owner #app.lock-screen.unlock-window { grid-template-columns: minmax(0, 1fr); align-content: start; padding: 0; gap: 0; }
+.owner .unlock-window > .lock-card {
+  min-block-size: 100dvh; align-content: center; padding-block: var(--space-4); border: 0; border-radius: 0;
+}
+.owner .unlock-window > .lock-card > h1 { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
+.lock-card :is(.unlock-methods, .unlock-form) { display: grid; gap: var(--space-2); margin: 0; }
+/* The footer is Setup Assistant's: one centre line, the alternative leading and the unlock action trailing, on every
+   lock surface (loop 2 P1-6). It wraps only when even the compact size can't hold both, as at 200% zoom. */
+.lock-card .setup-actions { margin-block-start: var(--space-2); gap: var(--action-gap); }
+/* The default button keeps Setup Assistant's width where the row has room and gives way to the alternative's longer
+   name, never narrower than its own words. */
+.lock-card .setup-actions > button.primary { flex: 1 1 auto; min-inline-size: max-content; max-inline-size: var(--setup-footer-primary); }
+/* While the passkey sheet is up the default button keeps its resting look: never dimmed as busy, never the hover shade
+   under the pointer that pressed it. The line above already says it is waiting (loop 3 P2-2). */
+.lock-waiting .setup-actions > button.primary:is([aria-busy="true"], :hover, [data-state=hover]) { opacity: 1; background-color: var(--btn); cursor: default; }
+/* In the chat's small unlock window and in the popover, the footer takes the regular control size, as macOS 27 resets
+   controls inside popovers and as a small panel's buttons are: one 32 px height, 13 px labels, the regular inset. */
+:is(.unlock-window .lock-card, .popup-locked) .setup-actions > button,
+:is(.unlock-window .lock-card, .popup-locked) .setup-actions > .menu-anchor > .menu-trigger {
+  min-block-size: var(--control-height); block-size: var(--control-height); padding-block: 0;
+  padding-inline: var(--control-inline-inset); font: var(--type-control); letter-spacing: var(--track-control);
+}
+:is(.unlock-window .lock-card, .popup-locked) .setup-actions > .menu-anchor > .menu-trigger {
+  padding-inline-end: calc(var(--control-inline-inset) - var(--chevron-optical-inset));
+}
+/* The popover's 312 px measure holds "Other Ways to Unlock" and "Unlock with Passkey" side by side at the small size. */
+.popup .popup-locked .setup-actions > button, .popup .popup-locked .setup-actions > .menu-anchor > .menu-trigger {
+  padding-inline: var(--control-small-inset); font: var(--type-control-small); letter-spacing: var(--track-footnote);
+}
+.popup .popup-locked .setup-actions > .menu-anchor > .menu-trigger { padding-inline-end: calc(var(--control-small-inset) - var(--chevron-optical-inset)); }
+.popup-locked .setup-actions .button-label + .button-icon { margin-inline-start: var(--space-1); }
+/* Recovery replaces the panel's contents rather than stacking a sheet on it (login window). */
+.owner .lock-recovery { display: grid; gap: var(--space-3); }
+.owner .lock-recovery > h1 { font: var(--type-title); letter-spacing: var(--track-title); }
+.owner .lock-recovery .recovery-explanation { font: var(--type-body); letter-spacing: var(--track-body); }
+/* Every lock surface leads with the bleib mark at Setup Assistant's size (loop 2 P1-6). Passwords centres its locked
+   state: the mark, "Passwords Is Locked" and its one line, as Setup Assistant centres its pages; the field and the
+   footer keep their edges. The line keeps its height while empty, so "Waiting for your passkey…" moves nothing. */
+.lock-card { --symbol-size: var(--setup-mark); }
+.lock-card > :is(.lock-mark, h1, .lock-line) { justify-self: center; text-align: center; }
+/* Sized to the popover: Title 2 and the body line, as the Passwords menu-bar window's locked state. */
+.popup .popup-locked > h1 { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
+.popup .popup-locked > .lock-line { font: var(--type-body); letter-spacing: var(--track-body); }
+.lock-card > .lock-line { margin: 0; min-block-size: var(--one-line); text-wrap: pretty; font: var(--type-instructions); letter-spacing: var(--track-instructions); }
+.owner .restore-link { padding-block-start: var(--space-1); border-block-start: var(--rule) solid var(--line); }
+.owner .restore-link summary { color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.owner .restore-link .actions { margin-block-start: var(--space-2); }
+.owner .notice { margin-block: var(--space-1); }
+.owner [role="alert"]:empty:not(.file-notice),
+.owner [role="status"]:empty:not(.file-selection) { display: none; }
+.owner .status-banner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.owner .status-banner:empty { display: none; }
+
+:is(.owner, .popup) dialog {
+  padding: 0; border: var(--rule) solid var(--owner-border); inline-size: min(calc(100vw - 2 * var(--space-3)), var(--sheet-width)); max-block-size: var(--dialog-max-height);
+  border-radius: var(--radius-panel); background: var(--card); color: var(--ink); box-shadow: var(--shadow);
+}
+:is(.owner, .popup) dialog::backdrop { background: var(--backdrop); }
+/* A window sheet (blueprint 15): fixed header, one scrolling body, fixed footer. The body keeps a focus ring's
+   width of room inside its scroll edge so a ring is never clipped. */
+:is(.owner, .popup) dialog:is(.sheet, .alert-panel) > .card {
+  display: flex; flex-direction: column; gap: var(--space-4);
+  max-block-size: calc(var(--dialog-max-height) - 2 * var(--rule));
+}
+.sheet-header { display: grid; flex: none; justify-items: start; gap: var(--space-2); min-inline-size: 0; }
+.sheet-header > * { margin: 0; }
+.sheet-body {
+  display: grid; flex: 1 1 auto; align-content: start; gap: var(--space-4); min-block-size: 0; min-inline-size: 0; overflow: auto;
+  margin: calc(-1 * var(--space-1)); padding: var(--space-1);
+}
+dialog > .card > .sheet-actions { flex: none; }
+.sheet-body:empty { display: none; }
+/* An alert's error line takes no room until it has something to say. */
+.alert-panel .sheet-body:not(:has(:not(:empty))) { display: none; }
+/* The one alert is NSAlert: compact, centred, the app's mark over a short title and its consequence, equal buttons.
+   Wide only makes room for an accessory (typed confirmation, proof), which reads from the leading edge below. */
+:is(.owner, .popup) dialog.alert-panel { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--alert-compact-width)); }
+:is(.owner, .popup) dialog.alert-panel.alert-wide { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--alert-width)); }
+:is(.owner, .popup) dialog.alert-panel > .card { padding: var(--space-5); }
+.alert-panel .sheet-header, .alert-panel:not(.alert-wide) .sheet-body { justify-items: center; text-align: center; }
+/* The first-share consent is a record to read (task, destination, the exact text), so it reads from the leading edge. */
+.alert-panel.sharing-dialog .sheet-header { justify-items: start; text-align: start; }
+.alert-panel .alert-glyph { inline-size: var(--alert-glyph); block-size: var(--alert-glyph); color: var(--ink); }
+.alert-panel .sheet-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
+.alert-text { display: grid; gap: var(--space-1); }
+.alert-text > p { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.alert-text > .alert-object { color: var(--ink); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.alert-panel .sheet-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.alert-panel .sheet-actions.alert-stacked { display: flex; flex-direction: column-reverse; }
+.alert-panel .sheet-actions > button { white-space: normal; }
+/* In a narrow window or the toolbar popup a sheet takes the full width, as an iPhone-size sheet does. */
+@media (max-width: 400px) {
+  :is(.owner, .popup) dialog.sheet { inline-size: 100vw; max-inline-size: 100vw; }
+}
+.mcp-approval:modal { overscroll-behavior: contain; }
+.mcp-approval::backdrop { overflow: hidden; overscroll-behavior: contain; }
+:is(.owner, .popup) dialog:not(.chat-sheet) .card { padding: var(--panel-inset); border: 0; }
+/* The sheet's body fills it, so its corners follow the sheet's inner edge (concentric). */
+:is(.owner, .popup) dialog:not(.chat-sheet) > .card { border-radius: var(--radius-sheet-body); }
+.owner dialog.chat-sheet {
+  inline-size: min(calc(100vw - 2 * var(--space-3)), var(--chat-window-width));
+  border-radius: var(--radius-chat-window);
+  border: 0;
+  corner-shape: round;
+  padding: var(--space-6);
+  background: var(--cell);
+  color: var(--label);
+  box-shadow: var(--chat-window-shadow);
+  opacity: 0;
+  scale: var(--chat-zoom-start);
+  overflow: hidden;
+  transition: opacity var(--chat-sheet-motion) var(--ease), scale var(--chat-sheet-motion) var(--spring),
+    display var(--chat-sheet-motion) allow-discrete, overlay var(--chat-sheet-motion) allow-discrete;
+}
+.owner dialog.chat-sheet[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  opacity: 1;
+  scale: 1;
+}
+.owner dialog.chat-sheet::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+  transition: background-color var(--chat-sheet-motion) var(--ease), backdrop-filter var(--chat-sheet-motion) var(--ease),
+    display var(--chat-sheet-motion) allow-discrete, overlay var(--chat-sheet-motion) allow-discrete;
+}
+.owner dialog.chat-sheet[open]::backdrop { background: var(--backdrop); backdrop-filter: var(--composer-backdrop); }
+@starting-style {
+  .owner dialog.chat-sheet[open] { opacity: 0; scale: var(--chat-zoom-start); }
+  .owner dialog.chat-sheet[open]::backdrop { background: transparent; backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .owner dialog.chat-sheet, .owner dialog.chat-sheet[open] { scale: 1; }
+  .owner dialog.chat-sheet {
+    transition: opacity var(--press) var(--ease),
+      display var(--press) allow-discrete, overlay var(--press) allow-discrete !important;
+  }
+  .owner dialog.chat-sheet::backdrop {
+    transition: background-color var(--press) var(--ease),
+      display var(--press) allow-discrete, overlay var(--press) allow-discrete !important;
+  }
+  @starting-style { .owner dialog.chat-sheet[open] { scale: 1; } }
+}
+.chat-sheet-header { display: flex; align-items: center; gap: var(--space-2); }
+.chat-sheet-header > button:last-child { margin-inline-start: auto; }
+.chat-sheet-header h2 { font: var(--type-title); letter-spacing: var(--track-title); }
+/* Add a Working Rule in Tell bleib takes the conversation's place: its fields, then Back and Save trailing. */
+.chat-rule-form { display: grid; gap: var(--space-4); }
+/* Messages' rhythm: every bubble and reply 8 px apart, each as wide as its words. */
+.chat-transcript { display: grid; gap: var(--space-2); overflow: auto; min-block-size: 0; }
+.chat-transcript:empty, .chat-replies:empty { display: none; }
+.chat-bubble {
+  justify-self: end;
+  max-inline-size: var(--chat-bubble-width);
+  padding: var(--space-2) var(--compact-glyph);
+  border-radius: var(--radius-chat-bubble);
+  background: var(--fill);
+  font: var(--type-site-body); letter-spacing: var(--track-site-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-replies { display: grid; gap: var(--space-2); justify-items: start; min-inline-size: 0; }
+.chat-replies .chat-card { max-inline-size: 100%; }
+.site-composer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--composer-gap);
+  min-block-size: var(--target-large);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-radius: var(--radius-composer);
+  box-shadow: inset 0 0 0 var(--rule) var(--hairline);
+}
+.site-composer textarea {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+  max-block-size: var(--composer-draft-max);
+  resize: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--label);
+  caret-color: var(--label);
+  font: var(--type-site-body);
+  letter-spacing: var(--track-site-body);
+  field-sizing: content;
+}
+.site-composer:has(> .menu-anchor:first-child) { padding-inline-start: var(--space-2); }
+/* Messages' field: a hairline capsule that stays quiet while you type. Only focus reached with the keyboard shows a
+   soft ring, never focus bleib places on open. */
+.site-composer textarea:focus-visible { outline: none; }
+.site-composer[data-keyboard-focus] { outline: var(--focus-ring-width) solid var(--composer-focus); outline-offset: var(--rule); }
+.site-composer .composer-send:hover:not(:disabled) { background: var(--label); }
+.site-composer .composer-send {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--composer-send);
+  block-size: var(--composer-send);
+  min-block-size: var(--composer-send);
+  padding: 0;
+  border-radius: var(--radius-round);
+  background: var(--label);
+  color: var(--cell);
+  backdrop-filter: none;
+  transition: background-color var(--composer-fade) var(--ease), color var(--composer-fade) var(--ease);
+}
+.site-composer .composer-send:disabled { opacity: 1; background: var(--fill); color: var(--label-2); }
+.composer-send svg { display: block; inline-size: var(--composer-icon); block-size: var(--composer-icon); fill: currentColor; }
+@media (max-width: 37em) {
+  .owner dialog.chat-sheet {
+    inline-size: 100%;
+    block-size: 100dvh;
+    max-inline-size: none;
+    max-block-size: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    padding: var(--space-4);
+  }
+  .chat-sheet .site-composer { margin-block-start: auto; }
+}
+.sheet-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: var(--action-gap); }
+.owner .sheet-actions > button { white-space: nowrap; }
+.file-picker { display: grid; justify-items: start; gap: var(--space-2); min-inline-size: 0; }
+.file-selection {
+  display: flex; align-items: center; gap: var(--space-2);
+  max-inline-size: 100%; overflow-wrap: anywhere; font: var(--type-subhead); letter-spacing: var(--track-subhead);
+}
+.file-selection .tick {
+  inline-size: var(--target-accessory); block-size: var(--target-accessory);
+  padding: var(--space-1); border-radius: 50%; color: var(--brand-ink); background: var(--bleib);
+}
+.file-selection:empty, .file-notice:empty { display: block; position: absolute; }
+.file-notice { color: var(--danger); }
+
+.owner details > summary { cursor: pointer; min-block-size: var(--target); padding-block: var(--space-3); font-weight: var(--weight-semibold); }
+.owner dl { display: grid; grid-template-columns: minmax(min-content, var(--app-icon)) minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: 0; }
+.owner dt { font-weight: var(--weight-semibold); }
+.owner dd { min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
+.owner .destructive { color: var(--danger); }
+.owner .destructive .row-symbol { color: var(--danger); }
+.owner .destructive .cell-copy strong { color: var(--danger); }
+.owner .grant-row { margin-block: var(--space-1); }
+
+@media (hover: hover) {
+  .owner :is(button.owner-cell, summary.owner-cell):not([aria-pressed=true]):is(:hover, [data-state=hover]) { background: var(--control); }
+  .owner .owner-nav button:not([aria-current]):hover { background: var(--card); }
+}
+@media (max-width: 400px) {
+  :root, :host { --row-inset: var(--space-3); --row-gap: var(--space-2); }
+  .owner .receipt-tools { justify-content: flex-start; }
+  .owner .cell-copy strong { font: var(--type-subhead); letter-spacing: var(--track-subhead); font-weight: var(--weight-semibold); }
+  .owner .card-identity > .pill { max-inline-size: var(--identity-pill-max); }
+}
+@media (forced-colors: active) {
+  .owner .owner-nav button[aria-current="page"] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+  .filter-pill input:checked + span { border: var(--focus-width) solid Highlight; }
+}
+
+.owner .sharing-details { padding: 0; }
+.owner .sharing-details summary { font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.owner .sharing-details > div { padding: 0 var(--space-3) var(--space-3); }
+.owner .sharing-details h3 { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+
+.owner .import-sensitive > div { padding: 0 var(--space-3) var(--space-3); }
+.owner .import-private { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); }
+.owner .import-private li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--space-1) var(--space-2);
+  padding-block: var(--space-2); border-block-end: var(--rule) solid var(--owner-border); }
+.owner .import-private .pill { justify-self: start; }
+.owner .import-private li p { grid-column: 1; overflow-wrap: anywhere; }
+.owner .import-review-commands { grid-column: 1 / -1; justify-content: end; }
+.owner .import-summary:focus { outline: none; }
+
+
+.owner #app:has(> .setup-flow) {
+  display: grid;
+  grid-template-columns: minmax(0, var(--proof-width));
+  justify-content: center;
+  align-content: safe center;
+  min-block-size: 100dvh;
+  padding-block: var(--panel-inset);
+  gap: var(--action-gap);
+}
+.setup-flow {
+  inline-size: min(100%, var(--proof-width));
+  margin-inline: auto;
+  padding: var(--panel-inset);
+  gap: var(--setup-content-gap);
+  text-align: start;
+  border-radius: var(--radius-window);
+  background: var(--cell);
+  box-shadow: var(--chat-window-shadow);
+}
+/* Every step is the same fixed panel: title, a body that scrolls on short screens, and a footer that never moves. */
+.setup-flow {
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; align-items: start;
+  block-size: min(var(--setup-height), calc(100dvh - 2 * var(--panel-inset))); overflow: hidden;
+}
+.setup-form { display: contents; }
+.setup-body {
+  display: flex; flex-direction: column; gap: var(--setup-content-gap); align-self: stretch; min-block-size: 0; overflow: auto;
+  /* Room for a field's focus ring inside the scrolling body. */
+  margin: calc(-2 * var(--focus-width)); padding: calc(2 * var(--focus-width));
+}
+.setup-body > * { flex: none; }
+/* Restore's two files sit as one group, each chosen name beside its button, so the page fits the panel. */
+.restore-files { display: grid; gap: var(--space-2); }
+.restore-files > .file-picker { display: flex; flex-wrap: wrap; align-items: center; }
+/* The primary keeps Setup Assistant's width and grows on one line for a longer German label, never wrapping. */
+:is(.setup-flow, .lock-card) .setup-actions > .primary {
+  min-inline-size: min(var(--setup-footer-primary), 100%);
+  block-size: var(--button-height); white-space: nowrap;
+}
+/* Migration Assistant's list: checkbox (or the finished tick), the source's symbol, its name; rules start at the name. */
+.import-checklist { display: grid; }
+.import-checklist-row { display: flex; align-items: center; gap: var(--action-gap); min-block-size: var(--row-height-single); }
+.import-checklist-row > .checkbox { flex: 1; min-block-size: var(--row-height-single); }
+/* A started checklist: the AI's name and its count or state, then one trailing action (Import, Turn Off Memory…). */
+.import-checklist-row > .cell-copy { flex: 1; min-inline-size: 0; }
+.import-checklist-row > :is(button, .action) { flex: none; }
+.import-checklist-state { display: grid; place-items: center; flex: none; inline-size: var(--checkbox-glyph); block-size: var(--checkbox-glyph); }
+.import-checklist-state > .tick { inline-size: 100%; block-size: 100%; padding: var(--rule); border-radius: var(--radius-round); color: var(--brand-ink); background: var(--bleib); }
+.owner .import-checklist > * + *::before { inset-inline: calc(var(--checkbox-glyph) + var(--owner-glyph) + 2 * var(--action-gap)) 0; }
+.dialog-initial-title:focus { outline: none; }
+.library-tip:empty { display: none; }
+.setup-success { display: flex; align-items: center; gap: var(--space-2); margin: 0; }
+.setup-flow :is(h1, [role=alert]):focus:not(:focus-visible) { outline: none; }
+/* Setup Assistant centres a large symbol over the title on every page (loop 1 P2-9), and its one-sentence description
+   under them; lists and fields below keep the leading edge. */
+.setup-title {
+  --symbol-size: var(--setup-mark);
+  display: grid;
+  align-items: start;
+  justify-items: center;
+  gap: var(--space-2);
+  text-align: center;
+  font: var(--type-large-title);
+  letter-spacing: var(--track-large-title);
+}
+.setup-body > p:first-child { text-align: center; }
+/* Restore carries two files and a field, so its mark steps down to keep the field in the fixed panel. */
+.setup-flow:has(.restore-files) .setup-title { --symbol-size: calc(var(--space-8) * 80 / 90); }
+.setup-title h1 { font: inherit; letter-spacing: inherit; }
+.setup-actions { display: flex; justify-content: space-between; flex-wrap: wrap; }
+.setup-actions > .primary:last-child { margin-inline-start: auto; }
+@media (min-width: 45em) {
+  :is(.setup-flow, .lock-card) .setup-actions { flex-wrap: nowrap; }
+}
+/* The panel's full measure: a line breaks only where it must, never early to even out the last line (P2-24). */
+.owner .setup-flow p { font: var(--type-instructions); letter-spacing: var(--track-instructions); text-wrap: wrap; }
+
+.owner dialog.alert-panel.sharing-proof { inline-size: min(calc(100vw - 2 * var(--space-3)), var(--proof-width)); }
+.owner .sharing-dialog .sheet-header > .owner-icon { inline-size: var(--space-8); block-size: var(--space-8); }
+.owner .sharing-dialog .shared-quote {
+  margin: 0; padding-inline-start: var(--space-3); border-inline-start: calc(var(--rule) * 3) solid var(--line);
+  color: var(--label); font: var(--type-callout); letter-spacing: var(--track-callout); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.owner .sharing-dialog .sheet-actions > button.done { background: var(--bleib); color: var(--brand-ink); }
+.owner .alert-actions { justify-content: end; }
+.owner .alert-actions > button.done { background: var(--bleib); color: var(--brand-ink); }
+.owner .setting-choice { flex-wrap: wrap; }
+.owner .setting-choice .cell-copy { min-inline-size: max-content; }
+.owner .setting-choice .language-menu { min-inline-size: 0; }
+.language-menu { margin-inline-start: auto; }
+.menu-anchor { position: relative; }
+.menu-trigger { white-space: nowrap; }
+.menu-trigger.form-popup {
+  min-block-size: var(--form-popup-height);
+  padding-block: 0;
+  background: var(--fill);
+  backdrop-filter: none;
+}
+/* macOS 27 pop-up button: the current value on the quiet fill, no edge, and chevron.up.chevron.down centred on the
+   control at the trailing edge, set in so its ink sits as far from that edge as the title from the leading one. */
+.pop-up .button-line { display: inline-flex; align-items: center; }
+.pop-up .pop-up-chevrons { flex: none; vertical-align: middle; }
+select {
+  appearance: none;
+  /* As wide as its longest choice, as NSPopUpButton is, never stretched by a grid or a column. */
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  min-block-size: var(--form-popup-height);
+  padding-block: 0;
+  padding-inline: var(--form-popup-inset) calc(var(--form-popup-inset) - var(--pop-up-chevron-inset) + var(--button-icon-size) + var(--button-gap));
+  border: 0;
+  border-radius: var(--button-radius);
+  color: var(--btn2-ink);
+  background: var(--pop-up-chevron-image) no-repeat right calc(var(--form-popup-inset) - var(--pop-up-chevron-inset)) center / var(--button-icon-size) var(--button-icon-size), var(--fill);
+  font: var(--type-control);
+  font-feature-settings: var(--button-font-features);
+  letter-spacing: var(--track-control);
+  cursor: pointer;
+  transition: background-color var(--button-colour-time) var(--ease);
+}
+select:dir(rtl) { background-position: left calc(var(--form-popup-inset) - var(--pop-up-chevron-inset)) center, 0 0; }
+select:disabled { opacity: var(--dimmed-opacity); cursor: default; }
+select:is(:active, [data-state=pressed]):not(:disabled) { opacity: var(--button-pressed-opacity); }
+@media (hover: hover) {
+  :is(select, .menu-trigger.form-popup):not(:disabled):is(:hover, [data-state=hover]) { background-color: var(--fill-hover); }
+}
+.pop-up-face, .pop-up-title > .pop-up-sizer { display: none; }
+.menu-items {
+  inline-size: max-content;
+  min-inline-size: min(var(--menu-trigger-width, var(--menu-width)), calc(100vw - 2 * var(--space-3)));
+  padding: var(--menu-inset);
+  border-radius: var(--radius-group);
+}
+.anchored-popover {
+  position: absolute;
+  z-index: var(--z-menu);
+  inset: calc(100% + var(--menu-inset)) 0 auto auto;
+  max-inline-size: calc(100vw - 2 * var(--space-3));
+}
+.popover-panel { inline-size: var(--floating-width); }
+/* The panel only positions and shadows the yellow card, so no glass fill or edge shows around it (loop-2 P2-3). */
+.receipt-popover .popover-panel { padding: 0; border: 0; background: none; backdrop-filter: none; max-block-size: var(--dialog-max-height); overflow: auto; color: var(--ink); }
+/* The panel only carries the site's card, edge to edge, so it takes the card's corner. */
+.receipt-popover .popover-panel { border-radius: var(--radius-chat-card); }
+.receipt-popover .popover-panel[popover] { position-area: none; }
+.receipt-popover .popover-panel.chat-receipt-tell {
+  position: fixed;
+  visibility: visible;
+}
+.chat-tells:has(.chat-receipt-tell:popover-open) { visibility: hidden; }
+.receipt-peek { display: grid; gap: var(--bleib-card-gap); }
+.receipt-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-2); margin: 0; }
+.receipt-line > .secondary { font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.receipt-disclosure { justify-self: start; justify-content: start; gap: var(--space-2); }
+.receipt-disclosure .chevron { margin: 0; transition: transform var(--fade) var(--ease); }
+.receipt-disclosure[aria-expanded="true"] .chevron { transform: rotate(var(--disclosure-open-angle)); }
+.receipt-peek > .save-exact { margin: 0; }
+/* The title takes focus when the popover opens, so the ring never outlines the whole card (P1-10). */
+.receipt-popover .popover-panel:focus, .receipt-popover .chat-title:focus { outline: none; }
+.receipt-popover .bleib-card > .quiet-action { justify-self: start; }
+/* A popover inside a chat surface must not inherit the surface's composer point; only the fallback sets its own. */
+.anchored-popover { --anchor-block: auto; --anchor-inline: auto; }
+.anchored-popover[popover] {
+  position: fixed;
+  margin: 0;
+  inset: var(--anchor-block) auto auto var(--anchor-inline);
+  scroll-margin: var(--menu-inset);
+}
+@supports (position-area: block-end) {
+  .anchored-popover[popover] {
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+.menu-items:focus { outline: none; }
+@supports (position-area: block-end) {
+  .menu-items[popover] { position-area: block-end span-inline-end; }
+  /* On a row that sits on the composer a menu opens upward and keeps the draft and Send in view (loop 1 P2-6). */
+  .menu-items.opens-up[popover] { position-area: block-start span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
+  /* A tip extends toward the trailing side and stays below its control, so its arrow always points up at it. */
+  .tip-popover[popover] { position-area: block-end span-inline-end; position-try-fallbacks: flip-inline; }
+  /* Over a chat ask the tip opens upward, centred on the control it teaches and kept inside the window. */
+  .tip-popover.tip-above[popover] { position-area: block-start; position-try-fallbacks: block-start span-inline-end, block-start span-inline-start; }
+}
+.menu-items button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: var(--space-2);
+  justify-items: start;
+  inline-size: 100%;
+  min-block-size: var(--menu-item-height);
+  padding: 0 var(--menu-item-inset);
+  background: transparent;
+  backdrop-filter: none;
+  border-radius: var(--radius-menu-item);
+  font: var(--type-body);
+  letter-spacing: var(--track-body);
+  text-align: start;
+}
+.menu-items button:not(:disabled, [aria-disabled=true]):focus-visible,
+.menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover {
+  background: var(--selection-fill);
+  color: var(--selection-ink);
+  outline: none;
+}
+/* The keyboard's item also carries the ring, so it reads at more than 3:1 on the menu's glass in light mode (P1-3). */
+.menu-items button:not(:disabled, [aria-disabled=true]):focus-visible { box-shadow: inset 0 0 0 var(--focus-ring-width) var(--selection-ink); }
+/* A dimmed item stays in the menu for the keyboard and VoiceOver (P2-12): it takes the ring, never the selection. */
+.menu-items button[aria-disabled=true] { opacity: var(--dimmed-opacity); cursor: default; }
+.menu-items button[aria-disabled=true]:focus-visible { outline: none; box-shadow: inset 0 0 0 var(--focus-ring-width) var(--focus); }
+.menu-items:not([data-pointer-open]):has(button:hover:not(:disabled, [aria-disabled=true])) button:focus-visible:not(:hover) {
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+}
+@media (forced-colors: active) {
+  .menu-items button:not(:disabled, [aria-disabled=true]):focus-visible,
+  .menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+.menu-separator { margin: var(--menu-inset) var(--menu-item-inset); border-block-start: var(--rule) solid var(--line); }
+
+.search-field { display: flex; align-items: center; position: relative; }
+.search-field .owner-icon {
+  position: absolute; inset-inline-start: var(--space-3); color: var(--label-2);
+  inline-size: var(--search-glyph); block-size: var(--search-glyph); pointer-events: none;
+}
+.workspace > .search-field { inline-size: min(100%, var(--search-width)); }
+/* macOS 27 toolbar search: a capsule on the quiet fill with no edge, the magnifier in secondary ink and the
+   placeholder in tertiary. Its ring is the keyboard's, never shown for the focus the window gives it on load. */
+.search-field input {
+  inline-size: 100%; min-inline-size: 0;
+  min-block-size: var(--memory-search-height);
+  padding-inline-start: var(--space-10);
+  border: 0;
+  border-radius: var(--capsule);
+  box-shadow: none;
+  background: var(--fill);
+}
+.search-field input::placeholder { color: var(--label-3); opacity: 1; }
+.search-field input[data-initial-focus]:focus { outline: none; }
+
+.segmented {
+  block-size: var(--form-popup-height);
+  align-content: center;
+  padding: var(--space-1);
+  background: var(--fill);
+  border-radius: var(--radius-control);
+}
+.segmented legend { position: absolute; clip-path: inset(50%); }
+.segmented .filter-pill, .segmented .filter-pill span {
+  min-block-size: var(--target-accessory);
+}
+.segmented .filter-pill span {
+  padding-block: 0;
+  font: var(--type-control); letter-spacing: var(--track-control);
+  border: 0;
+  border-radius: var(--radius-segment);
+  background: transparent;
+}
+.segmented input:checked + span {
+  /* The selected segment is a fill, never an outline that reads as a focus ring. */
+  background: var(--selection-fill); color: var(--selection-ink); box-shadow: none;
+}
+
+/* A customizable select draws its own face (forms.ts select): the title as wide as the longest choice, and the chevrons.
+   Its menu is the macOS menu that menu.ts draws: the same panel, rows and highlight. */
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select; }
+  select:has(> .pop-up-face) { display: inline-flex; padding: 0; background: var(--fill); }
+  select:has(> .pop-up-face)::picker-icon { display: none; }
+  select > .pop-up-face {
+    display: flex; align-items: center; gap: var(--button-gap);
+    inline-size: 100%; min-block-size: var(--form-popup-height);
+    padding-block: 0;
+    padding-inline: var(--form-popup-inset) calc(var(--form-popup-inset) - var(--pop-up-chevron-inset));
+    border-radius: inherit;
+    color: inherit; background: transparent; backdrop-filter: none;
+    font: inherit; letter-spacing: inherit;
+  }
+  .pop-up-title { display: grid; flex: auto; justify-items: start; min-inline-size: 0; }
+  .pop-up-title > * { grid-area: 1 / 1; max-inline-size: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .pop-up-title > .pop-up-sizer { display: block; visibility: hidden; }
+  ::picker(select) {
+    border: var(--rule) solid var(--glass-edge);
+    padding: var(--menu-inset);
+    border-radius: var(--radius-group);
+    background: var(--glass);
+    box-shadow: var(--shadow);
+    backdrop-filter: var(--glass-filter);
+  }
+  select option {
+    min-block-size: var(--menu-item-height);
+    padding: 0 var(--menu-item-inset);
+    border-radius: var(--radius-menu-item);
+    font: var(--type-body);
+    letter-spacing: var(--track-body);
+  }
+  select option:is(:hover, :focus-visible) { background: var(--selection-fill); color: var(--selection-ink); outline: none; }
+}
+progress { max-inline-size: 100%; accent-color: var(--btn); }
+:where(.empty-state, .notification) { display: grid; gap: var(--action-gap); }
+.checkbox { display: flex; align-items: center; gap: var(--action-gap); min-block-size: var(--target-accessory); }
+.checkbox span { margin: 0; }
+.checkbox input {
+  inline-size: var(--checkbox-glyph); block-size: var(--checkbox-glyph); margin: 0; flex: none;
+  accent-color: var(--bleib);
+}
+.import-review-scroll { min-block-size: 0; overflow: auto; }
+.import-review-row > .cell-copy .checkbox { flex: 1; min-inline-size: 0; min-block-size: var(--row-height-single); overflow-wrap: anywhere; }
+.import-review-row > .actions { justify-content: end; }
+.import-review-row > .cell-copy .checkbox span { min-inline-size: 0; }
+/* Conflict lines and Replace sit on the row's text edge, past its checkbox. */
+.import-review-extra {
+  display: grid; justify-items: start; gap: var(--space-1);
+  padding: 0 var(--row-inset) var(--space-3) calc(var(--row-inset) + var(--checkbox-glyph) + var(--action-gap));
+}
+.owner .import-review-extra > .secondary { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); overflow-wrap: anywhere; }
+.import-review-extra > .checkbox { margin-block-start: var(--space-1); }
+[aria-invalid="true"] { outline: var(--rule) solid var(--danger); }
+/* The import's paste step: a borderless well with the paste keys in its corner until something is pasted. */
+.paste-step { display: grid; }
+.paste-box { position: relative; display: grid; }
+textarea.paste-field {
+  min-block-size: var(--paste-field-height); padding: var(--space-2); border: 0; border-radius: var(--radius-control);
+  background: var(--fill); resize: none; font: var(--type-instructions); letter-spacing: var(--track-instructions);
+}
+textarea.paste-field::placeholder { color: var(--label-2); }
+.paste-keys {
+  position: absolute; inset-inline-end: var(--space-2); inset-block-end: var(--space-2); pointer-events: none;
+  color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote);
+}
+textarea.paste-field:not(:placeholder-shown) + .paste-keys { visibility: hidden; }
+/* A field's error sits 8 px under it: the warning glyph, one sentence, and its action trailing. */
+.field-error {
+  display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--control-height); margin-block-start: var(--space-2);
+  font: var(--type-body); letter-spacing: var(--track-body);
+}
+.field-error-glyph { flex: none; inline-size: var(--symbol-size); block-size: var(--symbol-size); color: var(--danger); }
+.owner .field-error > p { flex: 1; min-inline-size: 0; margin: 0; color: var(--label); font: var(--type-body); letter-spacing: var(--track-body); }
+.field-error > button { flex: none; }
+/* A sheet's next step (restageSheet): an optional symbol leading the title on its line, an optional hero figure, the
+   description with one quiet control beside it, and the closing statement under it, so the header is the moment and the
+   list comes last (loop 3 P2-7). */
+.sheet-description-row, .sheet-note-row { display: flex; align-items: center; justify-self: stretch; gap: var(--action-gap); min-inline-size: 0; }
+.owner :is(.sheet-description-row, .sheet-note-row) > p { flex: 1; min-inline-size: 0; margin: 0; }
+:is(.sheet-description-row, .sheet-note-row) > .quiet-action { flex: none; }
+.owner .sheet-header > .sheet-note-row { flex-wrap: wrap; row-gap: 0; }
+/* The closing statement takes the row, one sentence per line, and its quiet control (Show Unread Lines) sits under it. */
+.owner .sheet-note-row > .sheet-note { flex-basis: 100%; color: var(--ink); text-wrap: balance; font: var(--type-title-2); letter-spacing: var(--track-title-2); }
+.sheet-note-line { display: block; }
+/* The reveal is a summary moment, centred, as Safari's Privacy Report and Setup Assistant's privacy page are: the AI's
+   mark and the title on one line, one hero figure (how much it kept), the count spelled out with its quiet Undo Import
+   beside it, then the founder's line as the headline statement. The list below starts a step further down than a plain
+   sheet's body, and only it reads from the leading edge. */
+.owner dialog.import-reveal .sheet-header { justify-items: center; gap: 0; margin-block-end: var(--reveal-list-gap); text-align: center; }
+.owner dialog.import-reveal .sheet-title-row { justify-content: center; gap: var(--space-2); }
+.owner dialog.import-reveal .sheet-title-row > .sheet-title { font: var(--type-title-3); letter-spacing: var(--track-title-3); }
+.owner .sheet-title-row > .reveal-glyph { flex: none; inline-size: var(--reveal-mark); block-size: var(--reveal-mark); }
+.owner .sheet-header > .reveal-figure {
+  margin-block-start: var(--reveal-figure-gap); color: var(--ink); font: var(--type-hero-number); letter-spacing: var(--track-hero-number);
+  font-variant-numeric: tabular-nums;
+}
+.owner dialog.import-reveal .sheet-header > .sheet-description-row { justify-content: center; justify-self: center; max-inline-size: 100%; }
+.owner dialog.import-reveal .sheet-description-row > p { flex: 0 1 auto; }
+.owner dialog.import-reveal .sheet-header > .sheet-note-row { justify-content: center; row-gap: var(--space-1); margin-block-start: var(--reveal-statement-gap); }
+/* In a short window the moment tightens (a smaller figure, closer steps), so the list still shows a run of rows. */
+@media (max-height: 40rem) {
+  :root {
+    --type-hero-number: var(--weight-bold) 2.5rem/1.1 var(--font-ui);
+    --reveal-figure-gap: var(--space-1);
+    --reveal-statement-gap: var(--space-3);
+    --reveal-list-gap: 0px;
+  }
+}
+/* The soft scroll edge: what scrolls on past the body's top or bottom fades out under the header or the footer. */
+.owner dialog.import-reveal .sheet-body[data-more-above] { --scroll-edge-top: var(--scroll-edge); }
+.owner dialog.import-reveal .sheet-body[data-more-below] { --scroll-edge-bottom: var(--scroll-edge); }
+.owner dialog.import-reveal .sheet-body:is([data-more-above], [data-more-below]) {
+  mask-image: linear-gradient(to bottom, transparent, var(--ink) var(--scroll-edge-top), var(--ink) calc(100% - var(--scroll-edge-bottom)), transparent);
+}
+/* The reveal lists what came in, read-only, under the review's headings: one-line rows at the 40 px list height with the
+   statement leading and its pills trailing. */
+.owner .import-reveal-row { min-block-size: var(--row-height-single); padding-block: var(--space-1); }
+/* A row the AI kept that bleib already had reads quietly: secondary text and one plain pill (Photos' Already Imported). */
+.owner .import-reveal-row:is(.already, .left, .unread) > .cell-copy { color: var(--muted); }
+/* The review's unread lines: a count with Show Lines, then each line as an unticked row whose text can be fixed in place. */
+.import-review-tally { display: grid; }
+.owner .import-review-tally > p.secondary { margin: 0; }
+.import-unread-notice { display: flex; align-items: center; gap: var(--action-gap); min-block-size: var(--control-height); }
+.owner .import-unread-notice > p { flex: 1; min-inline-size: 0; margin: 0; }
+/* Show Lines stays inside the scrolling body, so it never adds a sideways scroll. */
+.owner .import-unread-notice > .quiet-action { margin-inline: 0; }
+.owner .import-unread-copy { display: flex; align-items: center; gap: var(--action-gap); min-block-size: var(--row-height-single); }
+/* Only the checkbox is the label here, a 24 px target centred on the 16 px box, so the box and the line's text sit where a
+   found row's do; the line's text, not the label, takes the row's width. */
+.import-review-row > .import-unread-copy > .checkbox {
+  flex: none; justify-content: center; min-inline-size: var(--target-accessory);
+  margin-inline: calc((var(--checkbox-glyph) - var(--target-accessory)) / 2);
+}
+/* The line's text is a 24 px target: one 16 px line with 4 px above and below. */
+textarea.import-unread-text {
+  flex: 1; min-inline-size: 0; min-block-size: var(--target-accessory); inline-size: auto; margin: 0; border: 0; border-radius: var(--rule);
+  padding: calc((var(--target-accessory) - var(--space-4)) / 2) 0;
+  background: transparent; color: var(--label); resize: none; field-sizing: content; overflow-wrap: anywhere;
+  font: var(--type-subhead); letter-spacing: var(--track-subhead);
+}
+.gallery-title { grid-column: 1 / -1; }
+/* A list column specimen at Your bleib's list width, on the list's own surface. */
+.gallery-column { inline-size: min(100%, var(--memory-list-width)); background: var(--cell); border-radius: var(--radius-group); overflow: hidden; }
+/* The components sheet (ui/gallery.ts): specimens with live measurements, the token scales and the state grid. */
+.gallery-wide { grid-column: 1 / -1; }
+.gallery-appearance { flex: none; }
+.gallery-subhead { margin-block-start: var(--space-2); }
+.gallery-spec { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); min-inline-size: 0; }
+.gallery-spec > button { justify-self: start; }
+.gallery-measure { margin: 0; color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); font-variant-numeric: tabular-nums; }
+.gallery-measure[data-match="false"] { color: var(--danger); }
+.gallery-tokens { display: grid; gap: var(--space-3); }
+.gallery-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-4); }
+.gallery-bar { block-size: var(--space-2); border-radius: var(--capsule); background: var(--label-2); }
+.gallery-box { inline-size: var(--space-16); border-radius: var(--radius-control); background: var(--fill); }
+.gallery-corner { inline-size: var(--space-16); block-size: var(--space-10); background: var(--fill); }
+.gallery-swatch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--floating-width)), 1fr)); gap: var(--space-3); }
+.gallery-theme {
+  display: grid; align-content: start; gap: var(--space-2); padding: var(--space-4);
+  border-radius: var(--radius-group); background: var(--cell); color: var(--ink); box-shadow: inset 0 0 0 var(--rule) var(--hairline);
+}
+.gallery-swatch { display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; }
+.gallery-chip {
+  flex: none; inline-size: var(--target); block-size: var(--target-accessory);
+  border-radius: var(--radius-segment); box-shadow: inset 0 0 0 var(--rule) var(--hairline);
+}
+.gallery-states {
+  display: grid; grid-template-columns: max-content repeat(5, minmax(var(--menu-width), 1fr)); gap: var(--space-3);
+  align-items: center; overflow-x: auto; padding: calc(2 * var(--focus-width));
+}
+.gallery-state { display: flex; min-inline-size: 0; }
+.gallery-state > .search-field { flex: 1; }
+.gallery-state-label { margin: 0; font: var(--type-headline); letter-spacing: var(--track-headline); }
+.gallery-variant { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-group); background: var(--owner-group); }
+.gallery-sidebar > .owner-nav {
+  grid-template-columns: minmax(0, 1fr); align-content: start; inline-size: min(100%, var(--nav-width));
+  margin: 0; padding: var(--space-3); border: 0; border-radius: var(--radius-group); background: var(--owner-sidebar); backdrop-filter: none;
+}
+.gallery-sidebar .owner-nav .nav-item { flex-direction: row; }
+.surface.chat-tells.gallery-static { position: static; inset: auto; margin: 0; z-index: auto; inline-size: min(100%, var(--floating-width)); max-block-size: none; }
+@media (min-width: 68em) {
+  .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+.owner-nav :is(button, .action) { min-inline-size: 0; justify-content: start; }
+.owner-nav .action { overflow-wrap: anywhere; }
+
+.inline-progress { display: flex; align-items: center; gap: var(--action-gap); min-block-size: var(--target); }
+progress:indeterminate {
+  appearance: none;
+  inline-size: var(--progress-diameter);
+  block-size: var(--progress-diameter);
+  border: var(--focus-width) solid var(--line);
+  border-block-start-color: var(--ink);
+  border-radius: var(--capsule);
+  background: transparent;
+  animation: spin var(--progress-period) linear infinite;
+}
+progress:indeterminate::-webkit-progress-bar { background: transparent; }
+progress:indeterminate::-moz-progress-bar { background: transparent; }
+@keyframes spin { to { transform: rotate(var(--full-turn)); } }
+
+.popover-panel[popover]:not(:popover-open) { display: none; }
+
+
+/* The memory library keeps the controls and selection with the list. */
+.split-view {
+  display: grid;
+  grid-template-columns: var(--memory-list-width) minmax(0, 1fr);
+  min-inline-size: 0;
+  background: var(--card);
+}
+/* Split panes fill the window under its toolbar. The window never scrolls: the list and the detail scroll on their own (blueprint 01). */
+.owner #app.owner-window > .split-workspace {
+  display: flex; flex-direction: column; gap: 0; padding: 0; block-size: 100dvh; overflow: hidden;
+}
+.owner-window > .split-workspace > * { flex: none; }
+.owner #app.owner-window > .split-workspace > .owner-toolbar { margin-block-end: 0; }
+.owner .owner-window .split-list .group-rows.selection-list { background: transparent; }
+.owner-window > .split-workspace > .split-view { flex: 1; min-block-size: 0; }
+.owner-window .split-list, .owner-window .split-detail { min-block-size: 0; }
+.owner-window .split-detail { overflow: auto; }
+.split-workspace > :is(.notice, [role="alert"]) { padding-inline: var(--window-gutter); }
+/* A pane's own filters are a second toolbar band, so the split always starts on a rule. */
+.owner-window > .split-workspace > .receipt-filters {
+  min-block-size: var(--toolbar-height); padding-inline: var(--window-gutter); border-block-end: var(--rule) solid var(--line);
+}
+.split-list {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  min-block-size: 0;
+  border-inline-end: var(--rule) solid var(--line);
+  background: var(--cell);
+}
+.memory-list-header > .actions { flex-wrap: nowrap; }
+.memory-list-header .search-field { flex: 1; min-inline-size: 0; }
+.clearable-search input { padding-inline-end: var(--space-10); }
+.clearable-search input::-webkit-search-cancel-button { display: none; }
+.search-clear {
+  position: absolute;
+  inset-inline-end: var(--space-2);
+  padding: 0;
+  min-block-size: var(--target-accessory);
+  inline-size: var(--target-accessory);
+  background: transparent;
+  backdrop-filter: none;
+}
+.memory-add, .toolbar-lock { inline-size: var(--memory-toolbar-icon-target); padding: 0; justify-content: center; }
+/* Lock ends the window toolbar (Passwords, Safari): painted last at once, and moved last in the DOM once the pane is in. */
+.owner-toolbar > .toolbar-lock { order: 1; }
+.popup .popup-header > .toolbar-lock { margin-inline-start: auto; }
+.category-pill {
+  padding: 0;
+  min-block-size: var(--target);
+  flex: none;
+  background: transparent;
+  backdrop-filter: none;
+}
+.category-pill .pill {
+  font-weight: var(--weight-medium);
+  gap: var(--memory-pill-gap);
+  padding-inline: var(--space-2) var(--memory-pill-inline-end);
+  white-space: nowrap;
+}
+.category-pill .symbol { inline-size: var(--memory-pill-icon); block-size: var(--memory-pill-icon); }
+/* A counted pill is the quiet fill, or bleib yellow with black ink when selected: never an edge, an outline or an
+   inset ring. The button around it only widens the target, so hover, press and the keyboard ring draw on the pill. */
+.category-pill .pill { border: 0; box-shadow: none; outline: 0; }
+.category-pill[aria-pressed="true"] .pill { background: var(--selection-fill); color: var(--selection-ink); }
+.category-pill[aria-pressed="true"] .symbol { color: inherit; }
+.category-pill:is(:focus-visible, [data-state=focus]) { outline: none; }
+.category-pill:is(:focus-visible, [data-state=focus]) .pill { outline: var(--focus-ring-width) solid var(--focus); outline-offset: var(--focus-ring-offset); }
+@media (hover: hover) {
+  .category-pill:not(:disabled):is(:hover, [data-state=hover]) .pill { background: var(--fill-hover); }
+  .category-pill[aria-pressed="true"]:not(:disabled):is(:hover, [data-state=hover]) .pill { background: var(--selection-fill-hover); }
+}
+.category-pill:not(:disabled):is(:active, [data-state=pressed]) .pill { background: var(--fill-pressed); }
+.category-pill[aria-pressed="true"]:not(:disabled):is(:active, [data-state=pressed]) .pill { background: var(--selection-fill-pressed); }
+.pill-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.category-pill[aria-pressed="true"] .pill-count { color: var(--notice-secondary); }
+.menu-heading { padding: var(--space-1) var(--menu-item-inset); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.menu-items .menu-item { grid-template-columns: var(--menu-check-column, 0) minmax(0, 1fr) auto; column-gap: 0; }
+.menu-items.has-checks { --menu-check-column: var(--space-5); }
+.menu-items:not(.has-checks) .menu-check { visibility: hidden; }
+.menu-item .menu-label { grid-column: 2; }
+.menu-item :is(.menu-submenu, .menu-shortcut) { grid-column: 3; }
+.menu-shortcut { margin-inline-start: var(--space-4); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.menu-items button:not(:disabled, [aria-disabled=true]):focus-visible .menu-shortcut,
+.menu-items:not([data-pointer-open]) button:not(:disabled, [aria-disabled=true]):hover .menu-shortcut { color: inherit; }
+.menu-item .menu-check { grid-column: 1; }
+.menu-submenu { margin-inline-start: var(--space-2); }
+.menu-items { max-block-size: var(--dialog-max-height); overflow: auto; }
+.split-detail { min-inline-size: 0; min-block-size: 0; padding: var(--panel-inset) var(--window-gutter); }
+.memory-detail-content { display: grid; align-content: start; gap: var(--section-gap); max-inline-size: var(--memory-detail-width); }
+.owner h2.memory-detail-title { font: var(--type-large-title); letter-spacing: var(--track-large-title); }
+.memory-detail-title:focus { outline: none; }
+.memory-detail-toolbar { justify-content: end; }
+.memory-detail-empty { margin-block: var(--space-12); text-align: center; }
+.memory-context:empty { display: none; }
+.memory-list-body { overflow: auto; min-inline-size: 0; padding: var(--space-2); min-block-size: 0; }
+.owner .selection-list { background: transparent; }
+.owner .selection-list > *::before { display: none; }
+.owner button.memory-choice {
+  min-block-size: var(--memory-row-height);
+  border-radius: var(--radius-control);
+  padding-block: var(--space-1);
+}
+.owner .memory-choice .cell-copy { overflow: hidden; }
+.owner .memory-choice .cell-copy > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.owner .memory-choice[aria-pressed="true"] { background: var(--selection-fill); color: var(--selection-ink); }
+.owner .memory-choice[aria-pressed="true"] .secondary { color: inherit; }
+.split-back { display: none; }
+@media (max-width: 59.999em) {
+  .split-view {
+    --split-compact: 1;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .split-list { border-inline-end: 0; }
+  .split-view:not(.split-has-selection) .split-detail,
+  .split-view.split-has-selection .split-list { display: none; }
+  .split-back { display: inline-flex; margin-inline-end: auto; }
+}
+.tidy-preview { margin: 0; padding-inline-start: var(--space-5); overflow-wrap: anywhere; }
+#split-example { grid-column: 1 / -1; }
+#split-example .split-view { block-size: auto; min-block-size: var(--toolbar-height); }
+
+.guide-outline {
+  position: fixed;
+  inset: var(--anchor-block) auto auto var(--anchor-inline);
+  block-size: var(--guide-block);
+  inline-size: var(--guide-inline);
+  pointer-events: none;
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-width);
+  border-radius: var(--radius-control);
+}
+
+:host .guide-outline[hidden] { display: none; }
+
+/* The browser owns the window title. The wallet owns its sidebar and pane tools. */
+.owner #app.owner-window > .workspace:focus { outline: none; }
+.owner-window > .workspace { background: var(--card); }
+.owner-window .status-banner, body.owner:has(> .owner-window) > .surface.chat-tells {
+  /* Tells sit top right under the toolbar band, as macOS banners do, clear of the list band, the detail heading and
+     every toolbar control (loop 1 P1-10), and above every sticky toolbar. */
+  position: fixed; z-index: calc(var(--z-toolbar) + 2);
+  inset: calc(var(--toolbar-height) + var(--window-tell-inset)) var(--window-tell-inset) auto auto;
+  inline-size: max-content; max-inline-size: min(var(--floating-width), calc(100vw - 2 * var(--window-tell-inset)));
+  margin: 0; padding: 0;
+}
+/* Without the split, Back, Edit and the heading fill the top of the window, so the tell comes in at its foot instead
+   (Mail's Undo Send on a narrow screen); at 400 px and below it runs the width less 8 px a side. */
+@media (max-width: 44.999em) {
+  .owner-window .status-banner, body.owner:has(> .owner-window) > .surface.chat-tells {
+    inset: auto 0 var(--window-tell-narrow-inset); margin-inline: auto;
+    max-inline-size: min(var(--floating-width), calc(100vw - 2 * var(--window-tell-narrow-inset)));
+  }
+}
+@media (max-width: 400px) {
+  .owner-window .status-banner, body.owner:has(> .owner-window) > .surface.chat-tells {
+    inline-size: auto; max-inline-size: none; inset-inline: var(--window-tell-narrow-inset);
+  }
+  .owner-window .status-banner > * { flex: 1 1 auto; }
+}
+.owner-window > .owner-nav { background: var(--owner-sidebar); }
+.owner-toolbar {
+  display: flex; align-items: center; min-block-size: var(--toolbar-height); gap: var(--action-gap);
+  position: sticky; inset-block-start: 0; z-index: var(--z-toolbar);
+  background: var(--card); border-block-end: var(--rule) solid var(--line);
+}
+.owner-toolbar .detail-heading { min-inline-size: 0; }
+/* Everything after the title is the trailing segment, in source order. */
+.owner-toolbar > .detail-heading { margin-inline-end: auto; }
+/* Review and Activity lists share Your bleib's list insets and rows. */
+.review-split .split-list { display: grid; align-content: start; grid-template-rows: none; gap: var(--space-3); padding: var(--space-2); overflow: auto; }
+.review-split .split-detail { padding: var(--panel-inset) var(--window-gutter); }
+.review-split .split-detail > .card { max-inline-size: var(--memory-detail-width); padding: 0; }
+.review-split .split-detail .card:not(.empty-state) > h2 { font: var(--type-title); letter-spacing: var(--track-title); }
+.review-split .split-detail .actions { justify-content: end; }
+.review-split .split-back { margin-block-end: var(--space-2); }
+.review-conflict-choice { min-inline-size: 0; border: 0; padding: 0; }
+.memory-comparison {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--comparison-column)), 1fr));
+  gap: var(--rule); background: var(--line); border-radius: var(--radius-group); overflow: hidden;
+}
+.memory-comparison > section { padding: var(--space-4); background: var(--owner-group); display: grid; gap: var(--space-2); }
+.owner .memory-comparison h3 { font: var(--type-section-label); letter-spacing: var(--track-section-label); }
+.comparison-text { font: var(--type-instructions); letter-spacing: var(--track-instructions); overflow-wrap: anywhere; white-space: pre-wrap; }
+/* The toolbar band over the sidebar: no title (founder item 11) and no commands; it keeps the sidebar rows under the toolbar line. */
+.owner-nav-heading {
+  min-block-size: var(--toolbar-height); display: flex; align-items: center; justify-content: end; padding-inline: var(--space-3);
+  margin-block-end: calc(-1 * var(--space-1));
+}
+.owner .owner-nav-heading .pane-title { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
+/* macOS 27 sidebar: regular rows, the heavier weight only on the selected row, symbols in the accent colour. */
+:is(.owner-window, .gallery-sidebar) .owner-nav .nav-item {
+  position: relative; display: flex; align-items: center; justify-content: start; min-block-size: var(--row-height-single);
+  padding: var(--space-1) var(--space-3); gap: var(--row-gap); border-radius: var(--radius-control); backdrop-filter: none;
+  background: transparent; color: var(--ink); text-align: start; font: var(--type-body); letter-spacing: var(--track-body);
+}
+:is(.owner-window, .gallery-sidebar) .owner-nav .nav-item .owner-icon { color: var(--sidebar-glyph); }
+:is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current="page"] {
+  background: var(--selection-fill); color: var(--selection-ink); font-weight: var(--weight-semibold);
+}
+:is(.owner-window, .gallery-sidebar) .owner-nav .nav-item[aria-current="page"] .owner-icon { color: currentColor; }
+/* One selection in bleib yellow at a time (loop 1 P2-21): as in a macOS window, only the list in use takes the accent.
+   While the content shows a selected row or has a list's focus, the sidebar's selection is the inactive grey unless the
+   sidebar itself has focus; while the sidebar has focus, the content's selection is grey. */
+.owner-window:is(:has(.workspace .memory-choice[aria-pressed="true"]), :has(.split-view .owner-cell:focus)):not(:has(.owner-nav:focus-within))
+  .owner-nav .nav-item[aria-current="page"],
+.owner-window:has(.owner-nav:focus-within) .workspace .memory-choice[aria-pressed="true"] { background: var(--fill); color: var(--ink); }
+.owner-window:is(:has(.workspace .memory-choice[aria-pressed="true"]), :has(.split-view .owner-cell:focus)):not(:has(.owner-nav:focus-within))
+  .owner-nav .nav-item[aria-current="page"] .owner-icon { color: var(--sidebar-glyph); }
+.owner-window:is(:has(.workspace .memory-choice[aria-pressed="true"]), :has(.split-view .owner-cell:focus)):not(:has(.owner-nav:focus-within))
+  :is(.owner-nav .nav-item[aria-current="page"] > .nav-count, .sidebar-section > .nav-item[aria-current="page"] + .sidebar-disclosure) { color: var(--muted); }
+/* A sidebar row's name ellipsizes; a count trails in the secondary colour (Passwords' All, Passkeys, Codes). */
+.owner-nav .nav-item > .nav-label { flex: 1; min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.owner-nav .nav-item > .nav-count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.owner-nav .nav-item[aria-current="page"] > .nav-count { color: var(--notice-secondary); }
+/* Your bleib folds out into its categories, one level down, and folds back with Mail's and Finder's section chevron. */
+.sidebar-section, .sidebar-children { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+:is(.owner-window, .gallery-sidebar) .owner-nav .sidebar-child { padding-inline-start: calc(var(--space-3) + var(--sidebar-indent)); }
+:is(.owner-window, .gallery-sidebar) .owner-nav .sidebar-section > .nav-item[aria-controls] { padding-inline-end: calc(var(--space-2) + var(--target-accessory)); }
+.owner-nav .sidebar-section > .sidebar-disclosure {
+  position: absolute; inset-block-start: calc((var(--row-height-single) - var(--target-accessory)) / 2); inset-inline-end: var(--space-2);
+  inline-size: var(--target-accessory); min-inline-size: var(--target-accessory); min-block-size: var(--target-accessory);
+  padding: 0; border-radius: var(--radius-segment); color: var(--muted); background: transparent; backdrop-filter: none;
+  visibility: hidden; opacity: 0; transition: opacity var(--fade) var(--ease), visibility var(--fade) var(--ease);
+}
+.sidebar-disclosure svg { rotate: calc(2 * var(--disclosure-angle)); transition: rotate var(--fade) var(--ease); }
+.sidebar-disclosure:dir(rtl) svg { scale: -1 1; rotate: calc(-2 * var(--disclosure-angle)); }
+.sidebar-section.collapsed > .sidebar-disclosure svg { rotate: none; }
+.sidebar-section > .nav-item[aria-current="page"] + .sidebar-disclosure { color: var(--selection-ink); }
+.sidebar-section:is(:hover, :focus-within, [data-state=hover]) > .sidebar-disclosure { visibility: visible; opacity: 1; }
+/* Without a sidebar (below 45em) the categories are one pop-up button at the head of the list. */
+.category-popup { display: flex; margin-inline: var(--space-3); }
+@media (min-width: 45em) { .split-workspace .category-popup { display: none; } }
+.compact-owner-menu { display: none; }
+.compact-owner-menu .menu-trigger { inline-size: var(--target-large); padding-inline: 0; }
+.owner .owner-window .grouped-list .group-rows { background: var(--owner-group); }
+.owner .pane-title { font: var(--type-headline); letter-spacing: var(--track-headline); }
+.detail-heading { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--target); }
+.owner .detail-heading .pane-title { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
+.detail-heading .pane-title:focus { outline: none; }
+.detail-back { min-block-size: var(--target); inline-size: var(--target); padding: 0; }
+.detail-back .chevron { transform: rotate(calc(var(--disclosure-angle) + var(--full-turn) / 2)); }
+.settings-form .owner-cell > :last-child:not(.cell-copy, .chevron) { flex-shrink: 0; }
+.settings-form .owner-cell > :is(button, .action) {
+  max-inline-size: var(--settings-control-max);
+  min-block-size: var(--form-popup-height);
+  padding: var(--space-1) var(--form-popup-inset);
+  backdrop-filter: none;
+}
+.settings-form .owner-cell > :is(button, .action):not(.done, .primary) { background: var(--fill); }
+@media (min-width: 45em) {
+  .owner #app.owner-window { grid-template-rows: minmax(0, 1fr); block-size: 100dvh; }
+  .owner-window > .owner-nav {
+    grid-row: 1;
+    position: sticky;
+    inset-block-start: 0;
+    block-size: 100dvh;
+    padding-block-start: 0;
+    grid-auto-rows: auto;
+    align-content: start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  /* A long category list scrolls under the toolbar band, which stays. */
+  .owner-window > .owner-nav > .owner-nav-heading { position: sticky; inset-block-start: 0; z-index: var(--z-toolbar); background: var(--owner-sidebar); }
+  .owner-window > .workspace { grid-row: 1; overflow: auto; padding: 0 0 var(--space-10); }
+  .owner-window > .workspace:not(.split-workspace) > :not(.owner-toolbar, dialog) {
+    margin-inline: var(--window-gutter);
+    max-inline-size: calc(100% - 2 * var(--window-gutter));
+  }
+  .owner-window > .workspace > .owner-toolbar {
+    padding-inline: var(--window-gutter);
+    margin-block-end: calc(var(--panel-inset) - var(--section-gap));
+  }
+  /* Your bleib's column toolbars make the window's band, so its own toolbar keeps only Lock, floating at the band's trailing end. */
+  .owner-window > .split-workspace { position: relative; }
+  .owner-window > .workspace > .compact-owner-toolbar:not(:has(.mcp-ask:not([hidden]))) {
+    position: absolute; inset-block-start: 0; inset-inline-end: 0; z-index: calc(var(--z-toolbar) + 1);
+    margin: 0; padding-inline: 0 var(--window-gutter); background: transparent; border: 0;
+  }
+  .owner-window > .workspace > .compact-owner-toolbar:not(:has(.mcp-ask:not([hidden]))) > .detail-heading { display: none; }
+  /* The band's own trailing slot keeps Lock's room, one toolbar item and the action gap wide. */
+  .owner-window > .split-workspace:has(> .compact-owner-toolbar) :is(.memory-detail-toolbar, .split-view[data-empty] .memory-column-toolbar)::after {
+    content: ''; flex: none; inline-size: var(--memory-toolbar-icon-target);
+  }
+  .owner-window > .workspace:not(.split-workspace) > .settings-form.grouped-form { margin-inline: auto; }
+}
+.settings-form { --form-width: var(--settings-width); }
+@media (max-width: 44.999em) {
+  .owner #app.owner-window { inline-size: 100%; padding: 0; }
+  .owner-window > .owner-nav { display: none; }
+  .owner-window > .workspace:not(.split-workspace) { padding-inline: var(--space-4); }
+  .owner-window > .workspace > .owner-toolbar {
+    margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4);
+  }
+  .owner-window > .split-workspace > .owner-toolbar { margin-inline: 0; }
+  .owner-window .compact-owner-menu { display: block; }
+}
+
+.memory-list-header { padding: 0 0 var(--space-2); }
+/* Your bleib's two toolbar segments make the same 56 px band and rule as every other pane. */
+.memory-column-toolbar {
+  display: flex;
+  align-items: center;
+  block-size: var(--toolbar-height);
+  padding-inline: var(--space-3);
+  margin: 0;
+  border-block-end: var(--rule) solid var(--line);
+}
+.memory-detail-toolbar { position: sticky; inset-block-start: 0; z-index: var(--z-toolbar); background: var(--card); margin: 0; }
+.memory-list-header { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+.memory-list-header > :empty { display: none; }
+/* A nudge is one row of status inset like the rail, its action trailing. */
+.nudge-row {
+  display: flex; align-items: center; gap: var(--action-gap); min-block-size: var(--row-height-single);
+  margin-inline: var(--space-3); padding-inline: var(--space-3) var(--space-1); border-radius: var(--radius-group); background: var(--fill);
+}
+.nudge-row > p { flex: 1; min-inline-size: 0; margin: 0; font: var(--type-body); letter-spacing: var(--track-body); }
+.split-detail { padding: 0; }
+.memory-detail-content { padding: var(--panel-inset) var(--window-gutter); margin-inline: 0; }
+.owner button.memory-choice:has(.secondary) { min-block-size: var(--row-height); }
+.memory-list-body .empty-state > button { justify-self: center; }
+.memory-detail-toolbar { padding-inline: var(--window-gutter); }
+.memory-detail-heading { display: flex; align-items: center; gap: var(--row-gap); }
+.memory-detail-content .grouped-list .check { flex-direction: row; }
+.memory-detail-content .category-pill { min-block-size: var(--target); }
+.memory-detail-content .group-rows .owner-cell { min-block-size: var(--row-height); padding-block: 0; }
+.memory-detail-content .group-rows .owner-cell > .secondary { text-align: end; }
+@media (max-width: 44.999em) {
+  .memory-detail-content, .memory-detail-toolbar { padding-inline: var(--space-4); }
+}
+.popup-search-results:empty { display: none; }
+.popup-search-results button { text-align: start; min-inline-size: 0; }
+.popup .popup-search-results button {
+  display: flex; justify-content: space-between; min-block-size: var(--row-height-single);
+  padding: var(--space-1) var(--space-2); border-radius: var(--radius-control);
+  background: var(--fill); color: var(--ink); font: var(--type-body); font-weight: var(--weight-medium);
+  letter-spacing: var(--track-body);
+}
+.popup-search-results .button-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.surface[data-no-room] { visibility: hidden; }
+/* Empty states are one centred sentence and at most one primary, on the pane surface. */
+.empty-state { justify-items: center; text-align: center; padding: var(--space-6) 0; background: transparent; }
+.empty-state > h2 { color: var(--muted); font: var(--type-body); letter-spacing: var(--track-body); }
+.split-view[data-empty] { grid-template-columns: minmax(0, 1fr); }
+.split-view[data-empty] > .split-detail { display: none; }
+.split-view[data-empty] .memory-list-body { display: grid; align-content: center; }
+.split-view[data-empty] .split-list { border-inline-end: 0; }
+.split-view[data-empty] .split-list { background: transparent; }
+.owner .review-split[data-empty] { background: transparent; }
+/* Every sheet shares one leading title style (blueprint 15). */
+.owner dialog:not(.alert-panel) .sheet-title { font: var(--type-title); letter-spacing: var(--track-title); }
+.success-moment { display: grid; justify-items: center; gap: var(--space-2); padding-block: var(--space-4); text-align: center; }
+.success-moment > .tick { inline-size: var(--space-8); block-size: var(--space-8); padding: var(--space-1); border-radius: var(--radius-round); color: var(--brand-ink); background: var(--bleib); }
+.owner .success-moment > h3 { font: var(--type-title-2); letter-spacing: var(--track-title-2); }
+/* Pop-ups: the chevron's drawing leaves a quarter of its box empty, so the trailing inset gives that back. */
+.menu-trigger { padding-inline-end: calc(var(--control-inline-inset) - var(--chevron-optical-inset)); }
+.menu-trigger.form-popup { padding-inline: var(--form-popup-inset) calc(var(--form-popup-inset) - var(--chevron-optical-inset)); }
+.menu-trigger.pop-up { padding-inline: var(--form-popup-inset) calc(var(--form-popup-inset) - var(--pop-up-chevron-inset)); }
+:is(.setup-actions, .sheet-actions, .alert-actions, .footer-actions) > .menu-anchor > .menu-trigger {
+  padding-inline-end: calc(var(--button-inline-inset) - var(--chevron-optical-inset));
+}
+/* An empty bleib has nothing to search or sort: the toolbar keeps only New. */
+.split-view[data-empty] .memory-column-toolbar { justify-content: end; }
+.split-view[data-empty] .memory-column-toolbar > :not(.memory-add) { display: none; }
+/* Empty groups and group footers: one quiet line on the row text inset (System Settings). */
+.owner .placeholder-row { min-block-size: var(--row-height-single); }
+.owner .owner-cell.placeholder-row > .secondary:last-child { flex: 1 1 auto; min-inline-size: 0; margin-inline-start: 0; font: var(--type-body); letter-spacing: var(--track-body); white-space: normal; overflow-wrap: break-word; }
+.owner .group-footer {
+  margin: 0; padding-inline: var(--row-inset); color: var(--muted); font: var(--type-footnote); letter-spacing: var(--track-footnote);
+}
+/* A footer's inline link back to the control it is about, in the footer's own type (System Settings' "Learn More…"). */
+.owner .group-footer > .footer-link { color: var(--ink); text-decoration: underline; }
+/* With one column, the band and its tip sit on the window gutter like every other pane. */
+.split-view[data-empty] .memory-column-toolbar { padding-inline: var(--window-gutter); }
+.split-view[data-empty] .memory-list-header > .library-tip { padding-inline: var(--window-gutter); }
+.owner .locked-value { display: inline-flex; align-items: center; gap: var(--space-1); }
+.owner .locked-value > .owner-icon { inline-size: var(--compact-glyph); block-size: var(--compact-glyph); }
+/* A command to copy scrolls on one line inside its pill; Copy sits inside, trailing. */
+/* bleib.dev's command pill: the command, then an icon-only Copy at the control height whose glyph turns into the
+   yellow tick for a moment. */
+.copy-pill {
+  position: relative; display: flex; align-items: center; gap: var(--action-gap); min-inline-size: 0;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); border-radius: var(--capsule); background: var(--fill);
+}
+.copy-pill > code {
+  flex: 1; min-inline-size: 0; white-space: pre; overflow-x: auto; scrollbar-width: none;
+  font: var(--type-code);
+}
+/* A mask reads only alpha, so any opaque ink draws the fade. */
+.copy-pill > code[data-cut] { mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--space-8)), transparent); }
+.copy-pill > .copy-command {
+  display: grid; place-items: center; flex: none; padding: 0;
+  inline-size: var(--control-height); min-inline-size: var(--control-height); block-size: var(--control-height);
+  border-radius: var(--radius-round); background: transparent; color: var(--label);
+  transition: background-color var(--fade) var(--ease), color var(--fade) var(--ease);
+}
+.copy-command > svg { grid-area: 1 / 1; transition: opacity var(--fade) var(--ease); }
+.copy-command > .copy-tick, .copy-command.done > .copy-glyph { opacity: 0; }
+.copy-command.done > .copy-tick { opacity: 1; }
+.copy-pill > .copy-command.done { background: var(--bleib); color: var(--brand-ink); }
+.copy-announce { position: absolute; inset: 0; clip-path: inset(50%); pointer-events: none; }
+.sheet-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--action-gap); }
+/* An empty status or confirmation slot under a group takes no room, so every group keeps the same rhythm. */
+.owner .grouped-list > :empty:not(.group-rows) { display: none; }
+/* A toolbar title never breaks; on a phone-width window the bulk command steps aside for it (each item still merges on its own). */
+.owner-toolbar .pane-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.owner-toolbar > :is(button, .menu-anchor) { flex: none; white-space: nowrap; }
+@media (max-width: 44.999em) {
+  .owner-toolbar > .review-bulk { display: none; }
+  .review-split .split-detail { padding-inline: var(--space-4); }
+  .owner-window > .split-workspace > .receipt-filters { padding-inline: var(--space-4); }
+}
+
+/* Settings lists added with the competitor lessons (L4, L7): removable rows and checks. Kept as one block for merges. */
+.owner .check-state[data-state="ok"] { color: var(--check-ok); }
+.owner .check-state[data-state="warn"] { color: var(--caution); }
+.owner .owner-cell > .row-remove {
+  display: grid; place-items: center; flex: none; inline-size: var(--control-height); min-block-size: var(--control-height); padding: 0;
+  border-radius: var(--radius-round); background: var(--fill); backdrop-filter: none;
+}
+@media (forced-colors: active) {
+  .owner .check-state { color: CanvasText; }
+}
+

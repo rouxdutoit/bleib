@@ -2,6 +2,8 @@
 // Exports early-access signups from the private `bleib-signups` Bunny Storage zone as CSV on stdout.
 // Usage: BUNNY_SIGNUPS_PASSWORD=... npm run export-signups > signups.csv
 // The password is the zone's storage password (Bunny dashboard > Storage > bleib-signups > Access).
+import { signupCsvCell } from './signup-csv.mjs';
+
 const key = process.env.BUNNY_SIGNUPS_PASSWORD;
 if (!key) {
   console.error('Set BUNNY_SIGNUPS_PASSWORD to the bleib-signups storage password.');
@@ -16,6 +18,5 @@ const get = async (url) => {
 const files = (await get(base)).filter((f) => !f.IsDirectory && f.ObjectName.endsWith('.json'));
 const rows = await Promise.all(files.map((f) => get(base + encodeURIComponent(f.ObjectName))));
 rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
 console.log('email,lang,createdAt');
-for (const r of rows) console.log([r.email, r.lang, r.createdAt].map(q).join(','));
+for (const r of rows) console.log([r.email, r.lang, r.createdAt].map(signupCsvCell).join(','));

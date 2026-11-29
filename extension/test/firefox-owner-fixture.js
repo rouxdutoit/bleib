@@ -1,0 +1,88 @@
+// Loaded only in the temporary Firefox test add-on. Marionette can read its URL
+// but Firefox bars WebDriver script execution in extension-owned documents.
+(async () => {
+  const send = message => new Promise(resolve => chrome.runtime.sendMessage(message, resolve));
+  const command = command => send({ action: 'owner', command });
+  const phrase = 'synthetic wallet test passphrase';
+  const result = {};
+  const report = () => history.replaceState({}, '', '?fixture=' + encodeURIComponent(JSON.stringify(result)));
+  const check = (condition, message) => { if (!condition) throw new Error(message); };
+  async function scan() {
+    const audit = await axe.run({ runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] });
+    check(!audit.violations.length, JSON.stringify(audit.violations.map(item => item.id)));
+    result.scans = (result.scans ?? 0) + 1;
+  }
+  try {
+    const heading = () => document.querySelector('h1')?.textContent;
+    for (let index = 0; index < 25 && !heading(); index++) await new Promise(resolve => setTimeout(resolve, 100));
+    check(['Choose a passphrase', 'Create your bleib'].includes(heading()), 'First-run offers an available unlock method');
+    await scan();
+    // bleib.dev is granted at install for passkeys, and its installation marker is the only script before consent.
+    const scripts = await chrome.scripting.getRegisteredContentScripts();
+    check(scripts.every(script => script.id === 'bleib-installation-marker'), 'Chat scripts need prior consent');
+    check((await browser.permissions.getAll()).origins.includes('https://bleib.dev/*'), 'Passkey site access is granted at install');
+    const before = await send({ action: 'vault-status' });
+    check(before.value?.phase === 'new', 'Initial status: ' + JSON.stringify(before));
+    check(before.value.storagePersistence === 'persistent', 'Persistent extension storage');
+    await scan();
+    const setup = await send({ action: 'vault-create', passphrase: phrase });
+    check(setup?.state === 'owner_ok', 'Setup: ' + setup?.state + ' ' + setup?.value);
+    const created = await send({ action: 'vault-status' });
+    check(created.value.phase === 'ready' && created.value.unlocked && !created.value.kitSaved, 'Wallet opens in one step');
+    const recovery = await send({ action: 'vault-recovery-kit', passphrase: phrase });
+    check(recovery?.state === 'owner_ok', 'Get recovery kit: ' + recovery?.state);
+    const { kit, ticket } = recovery.value;
+    check(kit.includes('Recovery key:'), 'Recovery kit');
+    const kitUrl = URL.createObjectURL(new Blob([kit], { type: 'text/plain' }));
+    check((await send({ action: 'vault-recovery-bind', ticket, url: kitUrl })).state === 'owner_ok', 'Bind recovery kit download');
+    check((await send({ action: 'vault-recovery-confirm', ticket, downloadId: 0 })).state === 'invalid', 'Reject missing recovery download');
+    const kitDownloadId = await chrome.downloads.download({ url: kitUrl, filename: 'fixture-kit.txt', saveAs: false });
+    for (let index = 0; index < 50; index++) {
+      const [item] = await browser.downloads.search({ id: kitDownloadId });
+      if (item?.state === 'complete') break;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    check((await send({ action: 'vault-recovery-confirm', ticket, downloadId: kitDownloadId })).state === 'owner_ok', 'Recovery confirmation');
+    URL.revokeObjectURL(kitUrl);
+    check((await send({ action: 'vault-status' })).value.kitSaved, 'Kit verified after the download');
+    check(!(await send({ action: 'vault-status' })).value.backupAt, 'Backup is optional after setup');
+    check((await browser.downloads.search({ id: kitDownloadId })).length === 0, 'Download history erased');
+    const archive = await send({ action: 'owner-file', file: 'backup', passphrase: phrase });
+    check(archive?.state === 'owner_ok', 'Backup: ' + archive?.state);
+    check(atob(archive.value.data).startsWith('age-encryption.org/v1'), 'Encrypted backup format');
+    check((await command({ action: 'lock' })).state === 'owner_ok', 'Lock');
+    check(!(await command({ action: 'owner-status' })).value.unlocked, 'Locked session');
+    check((await command({ action: 'unlock', passphrase: phrase })).state === 'owner_ok', 'Passphrase unlock');
+    check(Boolean((await browser.storage.session.get('vaultUnlock')).vaultUnlock?.identity), 'Trusted session holds the unlock');
+    await chrome.scripting.registerContentScripts([{ id: 'session-probe', matches: chrome.runtime.getManifest().host_permissions.filter(host => host.startsWith('http://127.0.0.1')),
+      js: ['fixture-session.js'], persistAcrossSessions: false }]);
+    check(!(await send({ action: 'vault-status' })).value.passkey, 'Firefox passphrase only');
+    const nav = document.querySelector('nav');
+    check(!nav, 'First-run page still contains its original setup surface');
+    if (typeof globalThis.bleibFirefoxAP === 'function') {
+      const reportTour = () => history.replaceState({}, '', '#ap-fixture=' + encodeURIComponent(JSON.stringify(result)));
+      await globalThis.bleibFirefoxAP({ send, command, check, result, report: reportTour });
+      return;
+    }
+    // The fixture's consent surface is the old options page; bleib's own routes open Settings → Chat Access instead.
+    await chrome.runtime.openOptionsPage();
+    result.ready = true;
+    report();
+    setInterval(async () => {
+      try {
+        const entries = await command({ action: 'entries' });
+        const receipts = await command({ action: 'verify-receipts' });
+        result.entries = entries.value.items.length;
+        result.receipts = receipts.value.count;
+        result.head = receipts.value.head;
+        report();
+      } catch (error) {
+        result.error = error.message;
+        report();
+      }
+    }, 400);
+  } catch (error) {
+    result.error = error.message;
+    report();
+  }
+})();

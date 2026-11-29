@@ -2,7 +2,7 @@
 
 **One memory for every AI. Kept by you.**
 
-bleib is a free, open source wallet for what your AIs know about you. Your notes stay encrypted on your own device. Any AI app or agent can use them through one local door. The first time an AI needs a kind of information, bleib asks you. Every time something is shared, it writes a receipt: which AI, which model, exactly what, and why.
+bleib is a free, open source wallet for what your AIs know about you. Your notes stay encrypted on your own device. Any AI app or agent can use them through one local door. You introduce each AI once. bleib then shares the relevant ordinary minimum and asks again for sensitive or private information. Every time something is shared, it writes a receipt: which AI, which model, exactly what, and why.
 
 "bleib" is German for "stay". Your memory stays with you when you change AI.
 
@@ -13,6 +13,7 @@ bleib is a free, open source wallet for what your AIs know about you. Your notes
 | Folder | What |
 |---|---|
 | [`wallet/`](wallet/) | The wallet: encrypted notes, the local MCP door, permissions, plain-word rules, the model proxy, receipts. Start with [`wallet/README.md`](wallet/README.md). |
+| [`extension/`](extension/) | Chrome and Firefox save, fill and memory import from ChatGPT, Claude and Gemini. See the [trial install](extension/README.md). |
 | [`site/`](site/) | The website, [bleib.dev](https://bleib.dev) (Astro, static). |
 | [`docs/`](docs/) | Brief, research, legal notes and drafts. |
 | [`.planning/`](.planning/) | Requirements, roadmap and phase plans. |

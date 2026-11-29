@@ -40,8 +40,3 @@ export function text(res: ServerResponse, status: number, data: string) {
   res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end(data);
 }
-
-export function redirect(res: ServerResponse, target: string) {
-  res.writeHead(303, { Location: target });
-  res.end();
-}

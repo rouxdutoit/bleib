@@ -1,11 +1,11 @@
-import { constants } from 'node:fs';
-import { lstat, open, readdir, realpath, stat } from 'node:fs/promises';
-import { basename, join, relative } from 'node:path';
+import { relevance, safeExcerpt } from './local-memory.js';
 import { parse, stringify } from 'yaml';
-import { z } from 'zod';
-import { kindSchema, normalize, sensitiveKind, sha256, UserError } from './domain.js';
+import * as z from 'zod';
+import { normalize, sensitiveKind, UserError } from './domain.js';
+import type { BrowserSite } from './browser-memory.js';
 import type { Ask, Entry, Kind, Preview } from './domain.js';
-import { missing, type Store } from './store.js';
+import type { JournalStore as Store } from './journal.js';
+import { byteLength } from './primitives.js';
 
 export const maxMemoryBytes = 128 * 1024;
 type Metadata = Record<string, unknown>;
@@ -45,7 +45,7 @@ export function formatMemory(body: string, metadata: Metadata, options: {
   id: string; title: string; kind: Kind; sensitive: boolean; updated: string; created: string;
   importedFrom?: { format: ImportDialect; file: string; digest: string };
 }) {
-  if (Buffer.byteLength(body) > maxMemoryBytes) throw new UserError('This note is too large.');
+  if (byteLength(body) > maxMemoryBytes) throw new UserError('This note is too large.');
   const { id, title, kind, sensitive, updated, created, importedFrom } = options;
   const source = object(metadata.source);
   const basis = pcpSource.shape.basis.safeParse(source.basis).data;
@@ -74,84 +74,6 @@ export function formatMemory(body: string, metadata: Metadata, options: {
 
 export type ImportDialect = 'openclaw' | 'hermes';
 
-async function safeImportFile(path: string) {
-  try {
-    const info = await lstat(path);
-    if (!info.isFile()) return;
-    const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-    try {
-      const details = await file.stat();
-      if (!details.isFile() || details.size > maxMemoryBytes) {
-        throw new UserError('A workspace note is larger than 128 KiB or is not a regular file.');
-      }
-      const buffer = Buffer.alloc(maxMemoryBytes + 1);
-      let size = 0;
-      while (size < buffer.length) {
-        const { bytesRead } = await file.read(buffer, size, buffer.length - size);
-        if (!bytesRead) break;
-        size += bytesRead;
-      }
-      if (size > maxMemoryBytes) throw new UserError('A workspace note is larger than 128 KiB.');
-      try {
-        return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer.subarray(0, size));
-      } catch {
-        throw new UserError('Workspace notes must use UTF-8.');
-      }
-    } finally {
-      await file.close();
-    }
-  } catch (error) {
-    if (missing(error) || (error as NodeJS.ErrnoException).code === 'ELOOP') return;
-    if (error instanceof UserError) throw error;
-    throw new UserError('A workspace note could not be read.');
-  }
-}
-
-async function workspaceFiles(root: string, dialect: ImportDialect) {
-  const paths = [join(root, 'USER.md'), join(root, 'MEMORY.md')];
-  for (const subdir of dialect === 'hermes' ? ['memories', 'memory'] : ['memory']) {
-    const directory = join(root, subdir);
-    if (!await lstat(directory).then(info => info.isDirectory(), error => {
-      if (missing(error)) return false;
-      throw error;
-    })) continue;
-    if (subdir === 'memories') paths.push(join(directory, 'USER.md'), join(directory, 'MEMORY.md'));
-    const daily = (await readdir(directory)).filter(name => /^\d{4}-\d{2}-\d{2}\.md$/.test(name)).sort();
-    if (daily.length > 366) throw new UserError('Import up to 366 daily notes at a time.');
-    paths.push(...daily.map(file => join(directory, file)));
-  }
-  return paths;
-}
-
-export async function readWorkspace(path: string, dialect: ImportDialect) {
-  const root = await realpath(path).catch(() => { throw new UserError('That workspace could not be opened.'); });
-  if (!(await stat(root)).isDirectory()) throw new UserError('Choose a workspace directory.');
-  const files = [];
-  for (const file of await workspaceFiles(root, dialect)) {
-    const markdown = await safeImportFile(file);
-    if (!markdown?.trim()) continue;
-    let parsed;
-    try {
-      parsed = splitMarkdown(markdown);
-    } catch {
-      throw new UserError(`The frontmatter in ${basename(file)} is invalid.`);
-    }
-    const { body, metadata } = parsed;
-    const category = kindSchema.safeParse(metadata.x_category ?? metadata.category);
-    const kind = category.data ?? 'private';
-    const name = relative(root, file).replaceAll('\\', '/');
-    files.push({
-      body, metadata, kind,
-      sensitive: sensitiveKind(kind) || metadata.sensitivity === 'sensitive',
-      sourceId: sha256(`${dialect}\0${root}\0${name}`), sourceDigest: sha256(markdown),
-      title: typeof metadata.title === 'string' && metadata.title.trim() ? metadata.title.trim().slice(0, 120) : name,
-      name,
-    });
-  }
-  if (!files.length) throw new UserError('No supported workspace notes were found.');
-  return files;
-}
-
 const stopWords = new Set([
   'a', 'an', 'and', 'are', 'about', 'be', 'can', 'could', 'does', 'for', 'from', 'have', 'how',
   'in', 'is', 'it', 'my', 'of', 'on', 'or', 'please', 'that', 'the', 'this', 'to', 'was', 'what',
@@ -170,17 +92,33 @@ const dateExpired = (input: unknown, now: number, endOfDay = false) => {
   return !Number.isFinite(parsed) || parsed < now;
 };
 
-export async function project(store: Store, ask: Ask, now: number): Promise<Preview> {
+// An everyday memory kept out of every AI (an export the person chose not to share). A Private memory is never kept
+// out this way: it is offered and asks each time, as "Save to bleib?" promises (promise audit 2 P61b, N02, N03), even
+// one an earlier version stored as owner-only.
+export const keptFromAIs = (entry: Pick<Entry, 'ownerOnly' | 'sensitive'>) => entry.ownerOnly === true && !entry.sensitive;
+
+export async function activeMemory(store: Store, entry: Entry, now: number) {
+  if (keptFromAIs(entry) || entry.supersededBy) return;
+  const { body, metadata } = splitMarkdown(await store.readEntry(entry));
+  if (metadata.lifecycle === 'archived' || metadata.lifecycle === 'stale' ||
+      dateExpired(metadata.valid_until, now, true) || dateExpired(metadata.expires, now) ||
+      (metadata.valid_from !== undefined &&
+       (!Number.isFinite(Date.parse(String(metadata.valid_from))) || Date.parse(String(metadata.valid_from)) > now))) return;
+  return body;
+}
+
+export function availableToProvider(entry: Entry, site?: BrowserSite) {
+  return !entry.providerScope || entry.providerScope === site;
+}
+
+export async function project(store: Store, ask: Ask, now: number, site?: BrowserSite): Promise<Preview> {
   const query = words(ask.question || ask.purpose);
   const terms = [...new Set(query.filter(word => word.length > 1 && !stopWords.has(word)))];
   const matching = new Map<Kind, { entry: Entry; line: string; score: number }>();
   for (const entry of store.entries.values()) {
-    if (entry.ownerOnly || !ask.kinds.includes(entry.kind)) continue;
-    const { body, metadata } = splitMarkdown(await store.readEntry(entry));
-    if (metadata.lifecycle === 'archived' || metadata.lifecycle === 'stale' ||
-        dateExpired(metadata.valid_until, now, true) || dateExpired(metadata.expires, now) ||
-        (metadata.valid_from !== undefined &&
-         (!Number.isFinite(Date.parse(String(metadata.valid_from))) || Date.parse(String(metadata.valid_from)) > now))) continue;
+    if (keptFromAIs(entry) || entry.supersededBy || entry.kind === 'working-rules' || !ask.kinds.includes(entry.kind) || !availableToProvider(entry, site)) continue;
+    const body = await activeMemory(store, entry, now);
+    if (body === undefined) continue;
     let fence = '';
     for (const raw of body.split(/\r?\n/)) {
       const trimmed = raw.trim();
@@ -193,18 +131,20 @@ export async function project(store: Store, ask: Ask, now: number): Promise<Prev
       if (fence || !eligibleLine(trimmed)) continue;
       const line = trimmed.replace(/^(?:[-*+] |\d+\. )/, '');
       const tokens = new Set(words(line));
-      const score = terms.filter(term => tokens.has(term)).length + (ask.question ? 0 : 1);
+      const score = relevance(ask.question || ask.purpose, line, entry.kind)
+        ? 1 + terms.filter(term => tokens.has(term)).length : 0;
       if (score > (matching.get(entry.kind)?.score ?? 0)) matching.set(entry.kind, { entry, line, score });
     }
   }
   const selected = ask.kinds.flatMap(kind => {
     const match = matching.get(kind);
     return match ? [match] : [];
-  });
+  }).sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id)).slice(0, 2);
   return {
     content: selected.map(item => item.line).join('\n'),
     entries: selected.map(({ entry: { id, version } }) => ({ id, version })),
     releasedKinds: selected.map(item => item.entry.kind),
-    sensitiveKinds: ask.kinds.filter(kind => sensitiveKind(kind) || matching.get(kind)?.entry.sensitive),
+    sensitiveKinds: selected.filter(item => store.privateKinds.has(item.entry.kind) || sensitiveKind(item.entry.kind) || item.entry.sensitive ||
+      !safeExcerpt(item.line, item.entry.kind)).map(item => item.entry.kind),
   };
 }

@@ -18,6 +18,8 @@ let origin: string;
 let host: string;
 const upstreamRequests: { raw: Buffer; auth?: string; path?: string; persisted: boolean }[] = [];
 let failReceiptWrite = false;
+let expireDuringReceipt = false;
+let now = 0;
 const upstream = createServer(async (req, res) => {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -43,18 +45,20 @@ beforeAll(async () => {
   const kit = join(root, 'kit.txt');
   const setup = await prepareKit(home, kit);
   await setup.confirm(/Confirmation word: (\S+)/.exec(await readFile(kit, 'utf8'))![1]!, passphrase);
-  await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>(resolve => upstream.listen(Number(process.env.BLEIB_TRACER_PORT ?? 0), '127.0.0.1', resolve));
   const address = upstream.address();
   if (!address || typeof address === 'string') throw new Error('Upstream did not start');
   host = `127.0.0.1:${address.port}`;
+  now = Date.now();
   daemon = await startDaemon(home, {
-    idleMs: 60_000,
+    idleMs: 60_000, now: () => now,
     routes: proxyRoutes({
       BLEIB_OPENAI_UPSTREAM: `http://${host}/v1/chat/completions`, BLEIB_OPENAI_API_KEY: 'upstream-openai-key',
       BLEIB_ANTHROPIC_UPSTREAM: `http://${host}/v1/messages`, BLEIB_ANTHROPIC_API_KEY: 'upstream-anthropic-key',
     }),
     beforeCommit(change) {
       if (failReceiptWrite && change.receipts?.length) throw new Error('simulated receipt write failure');
+      if (expireDuringReceipt && change.receipts?.length) now += 60_001;
     },
   });
   origin = daemon.origin;
@@ -90,21 +94,7 @@ function proxy(token: string, model: string, content: string, protocol: 'openai'
   });
 }
 
-async function ownerCookie() {
-  const path = await callOwner(home, { action: 'ui' }) as string;
-  const response = await fetch(origin + path, { redirect: 'manual' });
-  return response.headers.get('set-cookie')!.split(';')[0]!;
-}
-
 it('traces owner rule confirmation, MCP reference, exact observed release and timeline', async () => {
-  const cookie = await ownerCookie();
-  const get = (path: string) => fetch(origin + path, { headers: { Cookie: cookie } }).then(response => response.text());
-  const put = (fields: Record<string, string>) => fetch(`${origin}/rules`, {
-    method: 'POST', redirect: 'manual', headers: {
-      Cookie: cookie, Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded',
-    }, body: new URLSearchParams(fields),
-  });
-  const field = (html: string, name: string) => new RegExp(`name="${name}" value="([^"]+)"`).exec(html)![1]!;
   const token = await pair('Tracer agent', 'openai', 'actual-model');
   const sdk = new Client({ name: 'phase3-tracer', version: '1' });
   await sdk.connect(new StreamableHTTPClientTransport(new URL(`${origin}/mcp`), {
@@ -114,16 +104,16 @@ it('traces owner rule confirmation, MCP reference, exact observed release and ti
     const context = (arguments_: Ask) => sdk.callTool({ name: 'bleib_context_request', arguments: arguments_ });
     const health: Ask = { kinds: ['health'], purpose: 'Plan visit' };
     const rule = 'Never share health';
-    const preview = await (await put({ action: 'preview-rule', rule, csrf: field(await get('/rules'), 'csrf') })).text();
-    expect(preview).toContain('Block health for all agents.');
+    const preview = await callOwner(home, { action: 'preview-rule', text: rule }) as { policy: unknown; fingerprint: string };
+    expect(preview.policy).toMatchObject({ type: 'block', kind: 'health' });
     expect(await daemon.wallet.rules()).toEqual([]);
-    expect((await put({ action: 'save-rule', rule, csrf: field(preview, 'csrf'), fingerprint: field(preview, 'fingerprint') })).status).toBe(303);
-    expect((await context(health)).structuredContent).toEqual({ state: 'denied' });
+    await callOwner(home, { action: 'save-rule', text: rule, fingerprint: preview.fingerprint });
+    expect((await context(health)).structuredContent).toEqual({ state: 'no_match' });
     expect((await sdk.listTools()).tools.map(tool => tool.name)).toEqual([
       'bleib_status', 'bleib_context_request', 'bleib_propose_memory',
     ]);
     const request = (await context(preference)).structuredContent as ToolReply;
-    await daemon.wallet.approve(pending(request), 'once', false);
+    await callOwner(home, { action: 'approve', id: pending(request), choice: 'once' });
     const ready = await context(preference);
     expect(ready.structuredContent).toEqual({ state: 'proxy_ready' });
     const marker = (ready.content as { text: string }[])[0]!.text;
@@ -131,7 +121,7 @@ it('traces owner rule confirmation, MCP reference, exact observed release and ti
     expect(await daemon.wallet.receipts()).toEqual([]);
     expect((await proxy(token, 'other-model', marker)).status).toBe(409);
     expect(upstreamRequests).toEqual([]);
-    expect(await get('/approvals')).toContain('bleib blocked Tracer agent');
+    expect(await callOwner(home, { action: 'destination-alerts' })).toMatchObject([{ name: 'Tracer agent' }]);
     expect((await proxy(token, 'actual-model', marker)).status).toBe(200);
     const [outbound] = upstreamRequests;
     expect(outbound).toMatchObject({ auth: 'Bearer upstream-openai-key', path: '/v1/chat/completions', persisted: true });
@@ -142,9 +132,9 @@ it('traces owner rule confirmation, MCP reference, exact observed release and ti
       destination_basis: 'observed', provider: 'OpenAI', model: 'actual-model', destination_host: host,
       purpose: 'Pick tea', content_digest: sha256('My preferred tea is jasmine.'), outbound_digest: sha256(outbound!.raw),
     });
-    expect(await get(`/receipts?agent=${receipt!.agent_id}&kind=preferences`)).toContain('Tracer agent');
-    expect(await get('/receipts?kind=health')).not.toContain(`/receipts/${receipt!.receipt_id}`);
-    expect(await get(`/receipts/${receipt!.receipt_id}`)).toContain('(observed)');
+    expect(await callOwner(home, { action: 'receipts', agent: receipt!.agent_id, kind: 'preferences' })).toEqual([receipt]);
+    expect(await callOwner(home, { action: 'receipts', kind: 'health' })).toEqual([]);
+    expect(await callOwner(home, { action: 'receipts', id: receipt!.receipt_id })).toMatchObject([{ destination_basis: 'observed' }]);
     expect(await callOwner(home, { action: 'summary' })).toMatchObject({ facts: 1, agents: 1 });
     expect((await proxy(token, 'actual-model', marker)).status).toBe(200);
     expect(upstreamRequests).toHaveLength(2);
@@ -158,10 +148,10 @@ it('traces owner rule confirmation, MCP reference, exact observed release and ti
 
 it('checks stored rules before existing grants and binds agent exceptions by identity', async () => {
   const hosted = await pair('Hosted Claude', undefined, undefined, 'provider:Anthropic');
-  const health: Ask = { kinds: ['health'], purpose: 'Health question' };
+  const health: Ask = { kinds: ['private'], purpose: 'Find my dentist visit' };
   await daemon.wallet.removeRule((await daemon.wallet.rules())[0]!.id);
-  await daemon.wallet.approve(pending(await daemon.wallet.ask(hosted, health)), 'always', true);
-  const rule = await daemon.wallet.previewRule('never share health with hosted models');
+  await daemon.wallet.approve(pending(await daemon.wallet.ask(hosted, health)), 'once', false);
+  const rule = await daemon.wallet.previewRule('never share private with hosted models');
   await daemon.wallet.saveRule(rule.text, rule.fingerprint);
   expect(await daemon.wallet.ask(hosted, health)).toEqual({ state: 'denied' });
   const allowed = await pair('Claude');
@@ -169,8 +159,8 @@ it('checks stored rules before existing grants and binds agent exceptions by ide
   await daemon.wallet.saveRule(only.text, only.fingerprint);
   const sameName = await pair('Claude');
   const work: Ask = { kinds: ['work'], purpose: 'Check work' };
-  expect(await daemon.wallet.ask(allowed, work)).toMatchObject({ state: 'approval_required' });
-  expect(await daemon.wallet.ask(sameName, work)).toEqual({ state: 'denied' });
+  expect(await daemon.wallet.ask(allowed, work)).toMatchObject({ state: 'no_match' });
+  expect(await daemon.wallet.ask(sameName, work)).toEqual({ state: 'no_match' });
   const budget = await daemon.wallet.previewRule('keep dinner plans under €30');
   await daemon.wallet.saveRule(budget.text, budget.fingerprint);
   const dinner = { ...preference, purpose: 'Make dinner plans' };
@@ -204,4 +194,36 @@ it('streams Anthropic responses, binds the reference to its agent and stops on r
   expect(await response.text()).toBe('data: streamed\n\n');
   expect(upstreamRequests.at(-1)).toMatchObject({ auth: 'upstream-anthropic-key', path: '/v1/messages', persisted: true });
   expect((await daemon.wallet.receipts())[0]).toMatchObject({ model: 'observed-claude', destination_basis: 'observed' });
+});
+
+it('holds plaintext and proxy dispatch if unlock expires during receipt persistence', async () => {
+  const plain = await pair('Deadline plain fixture');
+  const routed = await pair('Deadline proxy fixture', 'openai');
+  const request = { ...preference, purpose: 'Deadline fixture' };
+  await daemon.wallet.approve(pending(await daemon.wallet.ask(plain, request)), 'once', false);
+  const before = (await daemon.wallet.verifyReceipts()).count;
+  expireDuringReceipt = true;
+  try {
+    expect(await daemon.wallet.ask(plain, request)).toEqual({ state: 'locked' });
+  } finally {
+    expireDuringReceipt = false;
+  }
+  await daemon.wallet.unlock(passphrase);
+  expect((await daemon.wallet.verifyReceipts()).count).toBe(before + 1);
+  expect(await daemon.wallet.ask(plain, request)).toMatchObject({ state: 'approval_required' });
+  await daemon.wallet.approve(pending(await daemon.wallet.ask(routed, request)), 'once', false);
+  const ready = await daemon.wallet.ask(routed, request);
+  if (ready.state !== 'proxy_ready') throw new Error('Missing reference');
+  const calls = upstreamRequests.length;
+  expireDuringReceipt = true;
+  try {
+    const response = await proxy(routed, 'observed-model', ready.reference);
+    expect(response.ok).toBe(false);
+    expect(await response.text()).not.toContain('jasmine');
+    expect(upstreamRequests).toHaveLength(calls);
+  } finally {
+    expireDuringReceipt = false;
+  }
+  await daemon.wallet.unlock(passphrase);
+  expect((await daemon.wallet.verifyReceipts()).count).toBe(before + 2);
 });

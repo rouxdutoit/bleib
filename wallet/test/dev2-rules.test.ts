@@ -1,0 +1,75 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, it } from 'vitest';
+import { learnInstruction, ruleCandidate, sameInstruction } from '../src/rule-learning.js';
+import { installPromptHook, readHookObservation } from '../src/prompt-hooks.js';
+import { ruleFilePath, syncManagedRuleFile } from '../src/rules-file.js';
+
+it.each([
+  ['Do it how Apple would', 'Make this look like Apple would'],
+  ['Mach es wie Apple', 'Gestalte es im Stil von Apple'],
+  ['Use human language', 'Schreib in natürlicher Sprache'],
+  ['No bullet points', 'Vermeide Aufzählungen'],
+  ['Write concise replies', 'Please write concise replies.'],
+])('recognizes repeated meaning across chats for %s without retaining the draft', (first, second) => {
+  const one = ruleCandidate(first)!;
+  const two = ruleCandidate(second)!;
+  expect(sameInstruction(one, two)).toBe(true);
+  const record = learnInstruction([], one, 'scope-one', 1, () => 'first')!;
+  expect(record.offered).toBe(false);
+  expect(learnInstruction(record.rows, two, 'scope-one', 2, () => 'unused')).toBeUndefined();
+  const repeated = learnInstruction(record.rows, two, 'scope-two', 3, () => 'unused')!;
+  expect(repeated.offered).toBe(true);
+  expect(repeated.rows[0]).not.toHaveProperty('text');
+  expect(JSON.stringify(repeated.rows)).not.toContain(second);
+  expect(learnInstruction(repeated.rows, one, 'scope-three', 4, () => 'unused')).toBeUndefined();
+});
+
+it.each(['From now on use plain language', 'Always use natural language', 'Never use bullets', 'Ab jetzt schreib in natürlicher Sprache',
+  'No, I said use human language', 'Nein, ich habe gesagt, mach es wie Apple', 'Immer in kurzen Absätzen schreiben'])('offers a standing correction on its own: %s', text => {
+  const candidate = ruleCandidate(text)!;
+  expect(candidate.explicit).toBe(true);
+  expect(learnInstruction([], candidate, 'one', 1, () => 'token')?.offered).toBe(true);
+});
+
+it.each(['Write a cover letter for this job', 'Write in a formal style just this once', 'Always use my salary in replies',
+  'Always send my password: secret-only-fixture', 'Always call ghp_M7K4dfT9nYaqE3bH8Xrv6Q2C5Pnm0uLAZ18s', 'Use bullets for this reply'])
+('keeps ordinary requests and private or secret examples out: %s', prompt => expect(ruleCandidate(prompt)).toBeUndefined());
+
+it.each([
+  ['claude-code', '.claude/settings.json', 'UserPromptSubmit', 'session_id'],
+  ['codex', '.codex/hooks.json', 'UserPromptSubmit', 'session_id'],
+  ['cursor', '.cursor/hooks.json', 'beforeSubmitPrompt', 'conversation_id'],
+  ['gemini', '.gemini/settings.json', 'BeforeAgent', 'session_id'],
+] as const)('installs only one %s hook and reads only its user prompt event', async (client, path, event, field) => {
+  const root = await mkdtemp(join(tmpdir(), 'bleib-dev2-hook-'));
+  try {
+    await installPromptHook(client, root, '/local/connector.cjs', '/local/bleib');
+    const first = await readFile(join(root, path), 'utf8');
+    await installPromptHook(client, root, '/local/connector.cjs', '/local/bleib');
+    expect(await readFile(join(root, path), 'utf8')).toBe(first);
+    expect(JSON.parse(first).hooks[event]).toHaveLength(1);
+    const payload = { hook_event_name: event, [field]: 'test-session', prompt: 'Use human language', transcript_path: '/never/read' };
+    const observation = readHookObservation(client, payload);
+    expect(observation).toEqual({ action: 'working-rule-observation', session: expect.stringMatching(/^[0-9a-f]{64}$/u), draft: payload.prompt });
+    expect(readHookObservation(client, { ...payload, hook_event_name: 'AfterModel' })).toBeUndefined();
+    expect(readHookObservation(client, { ...payload, prompt: 'Always use password: test-secret' })).toBeUndefined();
+    expect(first).not.toContain(payload.prompt);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+it('adds, refreshes and clears the managed block while keeping the person’s file', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bleib-dev2-sync-'));
+  try {
+    expect(await syncManagedRuleFile('claude-code', root, '- Use plain language.')).toBe('written');
+    const file = ruleFilePath('claude-code', root);
+    const custom = '# My existing words\n\nKeep this unchanged.\n';
+    await writeFile(file, custom + await readFile(file, 'utf8'));
+    expect(await syncManagedRuleFile('claude-code', root, '- Use plain language.')).toBe('unchanged');
+    expect(await syncManagedRuleFile('claude-code', root, '- Use short sentences.')).toBe('written');
+    expect(await readFile(file, 'utf8')).toContain('- Use short sentences.');
+    expect(await syncManagedRuleFile('claude-code', root, '')).toBe('written');
+    expect(await readFile(file, 'utf8')).toBe(custom);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
