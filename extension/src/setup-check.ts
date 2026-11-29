@@ -17,9 +17,9 @@ export type SetupInput = {
   // The last time bleib looked at each AI's chat page, whether it found the composer.
   recognition: Partial<Record<Site, { recognised: boolean }>>;
   kitSaved: boolean;
-  // Whether bleib has offered Protect yet. Until then a new bleib's missing kit and backup are suggestions, not
-  // problems: System Settings badges only what needs action.
-  protectionOffered: boolean;
+  // When bleib first offered Protect. Until a day after that, a new bleib's missing kit and backup are suggestions, not
+  // problems: System Settings badges only what needs action, and day one never ends on "2 to fix" (loop 5 journey P2-2).
+  protectionOfferedAt?: number;
   backupAt?: number;
   folder?: { issue?: string };
   // The person's Lock Automatically choice, and whether the browser reports the device locking at all.
@@ -43,7 +43,7 @@ export function setupRows(input: SetupInput): SetupRow[] {
     : [{ id: 'ai-access', state: 'warn', fix: 'allow-ai' }];
   const changed = chosen.filter(site => input.recognition[site]?.recognised === false);
   const backupFresh = input.backupAt !== undefined && input.now - input.backupAt < backupFreshFor;
-  const missing = input.protectionOffered ? 'warn' : 'suggest';
+  const missing = input.protectionOfferedAt !== undefined && input.now - input.protectionOfferedAt >= 86_400_000 ? 'warn' : 'suggest';
   // A check that depends on another shows once its parent passes: pages are recognised only in an AI you allowed.
   return [
     ...ais,

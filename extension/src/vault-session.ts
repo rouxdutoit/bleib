@@ -123,7 +123,7 @@ export class BrowserVault {
     const unlocked = await this.ready();
     const { passkey, passphrase } = root.wrappers;
     return { phase: 'ready', unlocked: Boolean(unlocked),
-      storagePersistence, kitSaved: marker?.ready === true, backupAt: marker?.backupAt, protectionOffered: marker?.protectionNotice !== undefined,
+      storagePersistence, kitSaved: marker?.ready === true, backupAt: marker?.backupAt, protectionOffered: marker?.protectionNotice !== undefined, protectionOfferedAt: marker?.protectionNotice,
       passphrase: Boolean(passphrase), viaRecovery: this.recovered(),
       passkey: passkey && { id: passkey.id, rpId: passkey.rpId, evaluation: passkey.evaluation, algorithm: passkey.algorithm, publicKey: passkey.publicKey } };
   }
