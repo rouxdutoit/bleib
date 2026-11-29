@@ -2,9 +2,9 @@
 
 ## 0.9.7 · 28 November 2026
 
-After an import, bleib shows what that AI kept about you, how many memories and preferences, and the list itself, then one click switches its memory off: "Now you see what ChatGPT owns of yours. Now you own it all." The same for Claude and Gemini. Imports read every answer shape the AIs give, in English and German, say how many lines bleib couldn't read and let you add them; when you come back from the AI, bleib reads the answer you copied for you.
+After an import, bleib shows what that AI kept about you, how many memories and preferences, and the list itself, then one click takes you to its memory switch, which you flip yourself: "Now you see what ChatGPT owns of yours. Now you own it all." The same for Claude and Gemini. Imports read every answer shape the AIs give, in English and German, say how many lines bleib couldn't read and let you add them; when you come back from the AI, bleib reads the answer you copied for you.
 
-What you keep with Save to bleib? is offered when a chat needs it, and bleib asks before it adds anything private. More everyday memories save by themselves: how you pack ("Carry-on only."), how answers should sound, foods you like, travel habits and places, and German imports land in their everyday kinds. Accents, dead keys, IME text and dictation keep bleib working for your draft, and a key pressed right after Add no longer loses the Add.
+What you keep with Save to bleib? is offered when a chat needs it, and bleib asks before it adds anything private. More everyday memories save by themselves: how you pack ("Carry-on only."), how you like to travel, foods you like and how long answers should be; places you travel to ask first. German imports land in their everyday kinds. Accents, dead keys, IME text and dictation keep bleib working for your draft, and a key pressed right after Add no longer loses the Add.
 
 Every lock surface leads with the bleib mark, keeps Other Ways to Unlock beside the unlock button and stays calm while the passkey sheet is up; the popup unlocks in place. Activity's receipt reads like the chat's, switches are bleib yellow and confirm themselves without moving a row, Setup Check names each item with its state underneath, and the add shortcut has one name everywhere.
 

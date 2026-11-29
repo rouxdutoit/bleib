@@ -69,20 +69,32 @@ export const whatsNew: readonly WhatsNewEntry[] = [
     de: 'Neu: Die Prüfung vor dem Senden erkennt auch Kartennummern und AWS-Schlüssel.',
   } },
   { id: 'import-reveal', version: '0.9.7', kind: 'new', text: {
-    en: 'New: After an import, bleib shows what the AI kept about you, and one click switches its memory off.',
-    de: 'Neu: Nach einem Import zeigt bleib, was die KI über dich gespeichert hat, und ein Klick schaltet ihr Gedächtnis aus.',
+    en: 'New: After an import, bleib shows what the AI kept about you, and one click takes you to its memory switch.',
+    de: 'Neu: Nach einem Import zeigt bleib, was die KI über dich gespeichert hat, und ein Klick bringt dich zu ihrem Gedächtnis-Schalter.',
   } },
   { id: 'private-offered', version: '0.9.7', kind: 'default-changed', settings: 'settings/defaults', text: {
     en: 'Changed: What you keep with Save to bleib? is offered when a chat needs it. bleib asks before it adds anything private.',
     de: 'Geändert: Was du mit „In bleib speichern?“ behältst, wird angeboten, wenn ein Chat es braucht. Bevor bleib etwas Privates hinzufügt, fragt es dich.',
   } },
   { id: 'more-everyday', version: '0.9.7', kind: 'default-changed', settings: 'settings/defaults', text: {
-    en: 'Changed: More everyday memories save by themselves, such as how you pack, how answers should sound, foods you like and places you travel to.',
-    de: 'Geändert: Mehr alltägliche Erinnerungen werden von selbst gespeichert, etwa wie du packst, wie Antworten klingen sollen, was du gern isst und wohin du reist.',
+    en: 'Changed: More everyday memories save by themselves, such as how you pack, how you like to travel, foods you like and how long answers should be. Places you travel to ask first.',
+    de: 'Geändert: Mehr alltägliche Erinnerungen werden von selbst gespeichert, etwa wie du packst, wie du am liebsten reist, was du gern isst und wie lang Antworten sein sollen. Bei Orten, an die du reist, fragt bleib zuerst.',
   } },
   { id: 'import-reads-answer', version: '0.9.7', kind: 'new', text: {
     en: 'New: When you come back from the AI during an import, bleib reads the answer you copied for you.',
     de: 'Neu: Kommst du während eines Imports von der KI zurück, liest bleib die kopierte Antwort für dich ein.',
+  } },
+  { id: 'import-secrets', version: '0.9.8', kind: 'default-changed', text: {
+    en: 'Changed: An import reads your clipboard only when it holds the answer bleib asked for, and never ticks a line that looks like a password or key.',
+    de: 'Geändert: Ein Import liest die Zwischenablage nur, wenn sie die Antwort enthält, um die bleib gebeten hat, und hakt nie eine Zeile an, die wie ein Passwort oder Schlüssel aussieht.',
+  } },
+  { id: 'import-everyday', version: '0.9.8', kind: 'default-changed', text: {
+    en: 'Changed: Imports keep everyday lines, such as the language you write in, your devices and your routines, out of Private.',
+    de: 'Geändert: Importe lassen alltägliche Angaben wie die Sprache, in der du schreibst, deine Geräte und deine Gewohnheiten nicht privat.',
+  } },
+  { id: 'import-reveal-all', version: '0.9.8', kind: 'new', text: {
+    en: 'New: The reveal lists everything an AI kept, with what was already in your bleib, and your library fills in behind it.',
+    de: 'Neu: Die Übersicht nach einem Import zeigt alles, was eine KI gespeichert hat, auch was schon in deinem bleib war, und deine Erinnerungen erscheinen sofort dahinter.',
   } },
 ];
 
