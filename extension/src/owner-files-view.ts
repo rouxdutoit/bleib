@@ -245,8 +245,9 @@ function sharedLabels(language: OwnerView['language'], entry: ActivityReceipt) {
 // A list row reads as a person would say it: the task, then what went ("Trip planning · Aisle seat, Vegetarian, Train").
 function receiptSubtitle(view: OwnerView, entry: ActivityReceipt) {
   const t = (en: string, de: string) => view.language === 'de' ? de : en;
-  const shared = sharedLabels(view.language, entry).map(label => label.text).join(', ');
-  const unsent = entry.insertion === 'unsent' || entry.insertion === 'unconfirmed' ? t('Not sent', 'Nicht gesendet') : '';
+  // A receipt where nothing went says so, so it never reads like a share (loop 5 journey P2-14).
+  const shared = entry.content ? sharedLabels(view.language, entry).map(label => label.text).join(', ') : t('Nothing shared', 'Nichts geteilt');
+  const unsent = entry.content && (entry.insertion === 'unsent' || entry.insertion === 'unconfirmed') ? t('Not sent', 'Nicht gesendet') : '';
   return [purposeTasks(entry.purpose).join(', '), shared, unsent].filter(Boolean).join(' · ');
 }
 
