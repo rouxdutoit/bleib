@@ -497,7 +497,7 @@ const en: Docs = {
               per: 'a year',
               alt: 'or €5 a month',
               lede: 'bleib inside every AI app, and on your phone.',
-              points: ['Everything in Free', 'Every AI app you use, on your computer and phone', 'Encrypted on your device before it leaves, so we can’t read it'],
+              points: ['Everything in Free', 'Every AI app you use, on your computer and phone', 'Encrypted with your key. What an AI uses is opened only while it asks'],
               how: 'Try it free for 14 days in bleib, no card needed. bleib asks when you first use it.',
             },
           },
@@ -518,7 +518,7 @@ const en: Docs = {
       {
         when: 'before',
         h: 'Coming: bleib everywhere',
-        blocks: [{ p: 'A paid plan will bring your bleib into every AI app and onto your phone. Your device will encrypt your memory before it leaves, so we can’t read it.' }],
+        blocks: [{ p: 'A paid plan will bring your bleib into every AI app and onto your phone. Your memory stays encrypted with your key. What you let an AI use is opened on our servers only while that AI asks for it, then handed over and forgotten.' }],
       },
       {
         when: 'before',
@@ -612,7 +612,7 @@ const en: Docs = {
         blocks: [
           { p: 'bleib reads your drafts only on the AI sites you allow. It asks for chatgpt.com, claude.ai and gemini.google.com one at a time, and you can take access back at any time. While you import or switch off an AI’s Memory, it also reads the settings page it guides you through.' },
           { p: 'On those sites, bleib checks what you type in the draft, on your device. It finds relevant memories, recognises preferences to save and spots likely secrets, such as passwords or card numbers, before you send. This check runs on your device and doesn’t store what it finds. If you tell bleib something isn’t a secret, it keeps a salted fingerprint of it until you close the browser, so it doesn’t ask again.' },
-          { p: 'When you bring in your memories, bleib reads the export file you choose, or the answer you paste with Paste answer. Chrome and Edge read the clipboard, if you allow it, only when you choose Paste answer. bleib hands the permission back when the import ends. In Firefox you paste the answer yourself. Everything is processed on your device, and nothing is uploaded.' },
+          { p: 'When you bring in your memories, bleib reads the export file you choose, or the answer you paste with Paste answer. Chrome and Edge read the clipboard, if you allow it, only while an import is open: when you choose Paste answer, or when you come back to the import, to check for the answer block bleib asked the AI for. bleib uses it only if it is that block; anything else is left alone and not stored. bleib hands the permission back when the import ends. In Firefox you paste the answer yourself. Everything is processed on your device, and nothing is uploaded.' },
           { p: 'Suggestions are worked out on your device by a small classifier built into bleib, which learns from your choices on this device. Nothing you write is sent anywhere for this. bleib never reads the AI’s answers on its own.' },
           { p: 'bleib has access to bleib.dev from install, so your passkey works. It reads nothing there. If you choose a passkey, your browser saves it under the name bleib.dev, and your password manager or security key holds it. No memory or wallet data goes to bleib.dev. bleib.dev can also ask whether bleib is installed and which version. It learns nothing else.' },
         ],
@@ -1102,7 +1102,7 @@ const de: Docs = {
               per: 'im Jahr',
               alt: 'oder 5 € im Monat',
               lede: 'bleib in jeder KI-App und auf deinem Handy.',
-              points: ['Alles aus Kostenlos', 'Jede KI-App, die du nutzt, auf Computer und Handy', 'Auf deinem Gerät verschlüsselt, bevor es das Gerät verlässt, deshalb können wir es nicht lesen'],
+              points: ['Alles aus Kostenlos', 'Jede KI-App, die du nutzt, auf Computer und Handy', 'Mit deinem Schlüssel verschlüsselt. Was eine KI nutzt, wird nur geöffnet, während sie danach fragt'],
               how: 'Teste es 14 Tage kostenlos in bleib, ohne Karte. bleib fragt, wenn du es zum ersten Mal nutzt.',
             },
           },
@@ -1123,7 +1123,7 @@ const de: Docs = {
       {
         when: 'before',
         h: 'Bald: bleib überall',
-        blocks: [{ p: 'Ein Bezahltarif wird dein bleib in jede KI-App und auf dein Handy bringen. Dein Gerät wird dein Gedächtnis verschlüsseln, bevor es das Gerät verlässt, deshalb können wir es nicht lesen.' }],
+        blocks: [{ p: 'Ein Bezahltarif wird dein bleib in jede KI-App und auf dein Handy bringen. Dein Gedächtnis bleibt mit deinem Schlüssel verschlüsselt. Was du einer KI erlaubst, wird auf unseren Servern nur geöffnet, während diese KI danach fragt, dann übergeben und vergessen.' }],
       },
       {
         when: 'before',
@@ -1217,7 +1217,7 @@ const de: Docs = {
         blocks: [
           { p: 'bleib liest deine Entwürfe nur auf den KI-Seiten, die du erlaubst. Es fragt für chatgpt.com, claude.ai und gemini.google.com einzeln, und du kannst den Zugriff jederzeit zurücknehmen. Während du importierst oder das Gedächtnis einer KI ausschaltest, liest es auch die Einstellungsseite, durch die es dich führt.' },
           { p: 'Auf diesen Seiten prüft bleib auf deinem Gerät, was du in den Entwurf schreibst. So findet es passende Erinnerungen, erkennt Vorlieben, die es speichern kann, und bemerkt vor dem Senden mögliche Geheimnisse wie Passwörter oder Kartennummern. Diese Prüfung läuft auf deinem Gerät und speichert nicht, was sie findet. Sagst du bleib, dass etwas kein Geheimnis ist, behält es bis zum Schließen des Browsers einen gesalzenen Fingerabdruck davon, damit es nicht noch einmal fragt.' },
-          { p: 'Wenn du deine Erinnerungen mitnimmst, liest bleib die Exportdatei, die du auswählst, oder die Antwort, die du mit „Antwort einfügen“ einfügst. Chrome und Edge lesen die Zwischenablage, wenn du es erlaubst, nur dann, wenn du „Antwort einfügen“ wählst. Wenn der Import fertig ist, gibt bleib die Berechtigung zurück. In Firefox fügst du die Antwort selbst ein. Alles wird auf deinem Gerät verarbeitet, nichts wird hochgeladen.' },
+          { p: 'Wenn du deine Erinnerungen mitnimmst, liest bleib die Exportdatei, die du auswählst, oder die Antwort, die du mit „Antwort einfügen“ einfügst. Chrome und Edge lesen die Zwischenablage, wenn du es erlaubst, nur während ein Import offen ist: wenn du „Antwort einfügen“ wählst, oder wenn du zum Import zurückkommst, um nach dem Antwortblock zu sehen, um den bleib die KI gebeten hat. bleib nutzt sie nur, wenn es dieser Block ist; alles andere bleibt unberührt und wird nicht gespeichert. Wenn der Import fertig ist, gibt bleib die Berechtigung zurück. In Firefox fügst du die Antwort selbst ein. Alles wird auf deinem Gerät verarbeitet, nichts wird hochgeladen.' },
           { p: 'Vorschläge entstehen auf deinem Gerät, mit einer kleinen Klassifizierung in bleib, die auf diesem Gerät aus deinen Entscheidungen lernt. Nichts, was du schreibst, wird dafür irgendwohin gesendet. bleib liest die Antworten der KI nie von sich aus.' },
           { p: 'Auf bleib.dev hat bleib ab der Installation Zugriff, damit dein Passkey funktioniert. Dort liest es nichts. Wählst du einen Passkey, speichert dein Browser ihn unter dem Namen bleib.dev, und dein Passwortmanager oder Sicherheitsschlüssel bewahrt ihn auf. Keine Daten aus deinem Gedächtnis oder Wallet gehen an bleib.dev. bleib.dev kann außerdem fragen, ob bleib installiert ist und in welcher Version. Mehr erfährt die Website nicht.' },
         ],
