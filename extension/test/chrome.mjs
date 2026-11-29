@@ -16,7 +16,7 @@ import { checkRestoreRoundTrip } from './chrome-restore.mjs';
 import { checkLockSurfaces } from './chrome-lock.mjs';
 import { checkAutoLock } from './chrome-autolock.mjs';
 import { checkClickjacking } from './chrome-clickjack.mjs';
-import { checkDualApproval, checkImportRead, checkPopupTell } from './chrome-loop5.mjs';
+import { checkApprovalQueue, checkDualApproval, checkImportRead, checkPopupTell } from './chrome-loop5.mjs';
 import { checkWorkingRules } from './chrome-dev.mjs';
 import { skipFirstImport } from './first-import.mjs';
 
@@ -366,6 +366,7 @@ await checkClickjacking(resolve(dir, 'dist/chrome'));
 await checkImportRead(resolve(dir, 'dist/chrome'));
 await checkDualApproval(resolve(dir, 'dist/chrome'));
 await checkPopupTell(resolve(dir, 'dist/chrome'));
+await checkApprovalQueue(resolve(dir, 'dist/chrome'));
 await checkAlwaysAddScope(resolve(dir, 'dist/chrome'), output, waitFor);
 for (const [i, locale] of ['en-US', 'de-DE'].entries()) for (const color of ['light', 'dark']) {
   const browser = await brandedChrome(locale, color, !permissionDriver);

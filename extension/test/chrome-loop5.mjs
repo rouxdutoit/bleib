@@ -10,6 +10,9 @@
 // - P1-3: a vault with both a passkey and a passphrase approves a Private detail with either one: the window offers the
 //   passkey first with Use a Passphrase Instead (focused once chosen), and Review accepts the passkey.
 // - P2-3: Tell bleib in the popup doesn't save a likely password or key by itself: a calm line says why, with Save Anyway.
+// - P2-4: a second chat's approval waits for the open window instead of replacing it, and its window starts nothing by
+//   itself once the first is decided.
+// - Journey P2-4: on a passphrase vault the window opens with its field focused.
 // node test/chrome-loop5.mjs [unpacked-dir | release.zip] (chrome.mjs runs it in the gate on dist/chrome).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -186,6 +189,40 @@ export async function checkPopupTell(build) {
   } finally { await s.close(); }
 }
 
+export async function checkApprovalQueue(build) {
+  const s = await session(build);
+  try {
+    assert.equal((await s.call({ action: 'new-memory', body: 'I am vegetarian.', kind: 'preferences', category: 'food', sensitive: true })).state, 'owner_ok');
+    assert.equal((await s.call({ action: 'new-memory', body: 'I have asthma.', kind: 'health', sensitive: true })).state, 'owner_ok');
+    await giveChatAccess(s.owner);
+    const approvals = () => s.context.pages().filter(page => page.url().includes('#approve/'));
+    const a = await chatPage(s.context, 'https://chatgpt.com/?tab-a');
+    await a.editor.pressSequentially('What should I cook tonight?');
+    const openedA = s.context.waitForEvent('page');
+    await a.click('button', 'Add');
+    const first = await openedA;
+    await first.waitForURL(/#approve\/[0-9a-f-]{36}$/u);
+    const field = first.locator('.approve-card').getByLabel('Passphrase', { exact: true });
+    await waitFor(() => field.evaluate(node => document.activeElement === node), 'journey P2-4: the passphrase field is not focused');
+    const b = await chatPage(s.context, 'https://chatgpt.com/?tab-b');
+    await b.editor.pressSequentially('Plan a hike for this weekend.');
+    await b.click('button', 'Add');
+    await delay(1500);
+    assert.equal(approvals().length, 1, 'P2-4: a second window opened');
+    assert.equal(first.isClosed(), false, 'P2-4: the second request closed the first window');
+    assert.match(await first.locator('.approve-card').innerText(), /vegetarian/u, 'P2-4: the open window changed to the second request');
+    // The first is decided; the second request's window follows, waiting for the person.
+    const openedB = s.context.waitForEvent('page');
+    await field.fill(phrase);
+    await first.locator('.approve-card').getByRole('button', { name: 'Allow Once', exact: true }).click();
+    const second = await openedB;
+    await second.waitForURL(/#approve\/[0-9a-f-]{36}\/next$/u);
+    await waitFor(async () => /vegetarian/u.test(await a.editor.innerText()), 'the first chat did not get its detail');
+    assert.match(await second.locator('.approve-card').innerText(), /asthma/u, 'the waiting window is not the second request');
+    assert.doesNotMatch(await b.editor.innerText(), /asthma/u);
+  } finally { await s.close(); }
+}
+
 // A chat page whose bleib controls (in a closed shadow root) are found in the accessibility tree and clicked for real.
 async function chatPage(context, url = 'https://chatgpt.com/') {
   const page = await context.newPage();
@@ -277,5 +314,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const only = process.argv[3];
   if (!only || only === 'import') console.log('loop 5 P1-1/P1-2: the import reads only the AI’s new reply and saves on the person’s choice', await checkImportRead(build));
   if (!only || only === 'tell') { await checkPopupTell(build); console.log('loop 5 P2-3: Tell bleib in the popup holds a likely secret for Save Anyway'); }
+  if (!only || only === 'queue') { await checkApprovalQueue(build); console.log('loop 5 P2-4: a second approval waits its turn'); }
   if (!only || only === 'dual') { await checkDualApproval(build); console.log('loop 5 P1-3: a passkey-and-passphrase vault approves with either one'); }
 }

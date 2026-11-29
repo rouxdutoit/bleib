@@ -164,22 +164,65 @@ async function returnAfterUnlock() {
 
 // Review in Your bleib from a chat: once the person decides, bleib returns to that chat, which adds the detail by itself.
 const approvalReturnKey = 'approvalReturn';
-type ApprovalReturn = { tab: number; id: string; window?: number };
+type Waiting = { tab: number; id: string };
+// `queue`: requests from other chats that came while this window was open. They wait their turn instead of replacing it
+// (loop 5 security P2-4), so no chat is left waiting with no window.
+type ApprovalReturn = Waiting & { window?: number; queue?: Waiting[] };
 // A Private detail is approved in place (journey loop 4 P1-4): Add opens a small window, centred on the chat, with the
 // exact text and the device's own verification (the passkey starts at once), and it closes back to the chat.
 const approveWindow = { width: 440, height: 460 };
 async function approveFromChat(target: Target, id: string) {
   const saved = (await memoryStorage.get(approvalReturnKey))[approvalReturnKey] as ApprovalReturn | undefined;
   const open = saved?.window !== undefined && await chrome.windows.get(saved.window).catch(() => undefined);
-  if (open && open.id !== undefined && saved?.id === id) {
+  if (open && open.id !== undefined && saved) {
+    if (saved.id !== id) {
+      const queue = [...(saved.queue ?? []).filter(item => item.id !== id), { tab: target.tab, id }];
+      await memoryStorage.set({ [approvalReturnKey]: { ...saved, queue } satisfies ApprovalReturn });
+    }
     await chrome.windows.update(open.id, { focused: true });
     return reply('opened');
   }
-  if (open && open.id !== undefined) await chrome.windows.remove(open.id).catch(() => {});
-  const created = await chrome.windows.create({ url: chrome.runtime.getURL(`owner.html#approve/${id}`), type: 'popup',
-    ...await centredOnChat(target.tab, approveWindow) });
-  await memoryStorage.set({ [approvalReturnKey]: { tab: target.tab, id, window: created?.id } satisfies ApprovalReturn });
+  await openApproval({ tab: target.tab, id }, saved?.queue?.filter(item => item.id !== id) ?? [], false);
   return reply('opened');
+}
+
+// A window that opens after another was decided starts nothing by itself: the person sees whose request it is first.
+async function openApproval(next: Waiting, queue: Waiting[], waited: boolean) {
+  const created = await chrome.windows.create({ url: chrome.runtime.getURL(`owner.html#approve/${next.id}${waited ? '/next' : ''}`), type: 'popup',
+    ...await centredOnChat(next.tab, approveWindow) });
+  await memoryStorage.set({ [approvalReturnKey]: { ...next, window: created?.id, queue } satisfies ApprovalReturn });
+}
+
+// The next request still waiting, once the window before it is gone.
+async function nextApproval(queue: Waiting[]) {
+  const wallet = await vault.ready();
+  const pending = wallet ? new Set((await wallet.approvals()).map(item => item.id)) : new Set<string>();
+  const [next, ...rest] = queue.filter(item => pending.has(item.id));
+  if (next) await openApproval(next, rest, true);
+}
+
+async function returnAfterApproval(id: unknown, choice: unknown) {
+  if (typeof id !== 'string') return;
+  const saved = (await memoryStorage.get(approvalReturnKey))[approvalReturnKey] as ApprovalReturn | undefined;
+  const returning = saved?.id === id ? saved.tab : undefined;
+  if (returning !== undefined) await memoryStorage.remove(approvalReturnKey);
+  if (returning !== undefined && saved?.window !== undefined) await chrome.windows.remove(saved.window).catch(() => {});
+  // Every chat waiting on this request hears the decision, wherever it was made (the chat it came from, Review, the popup).
+  const waiting = new Set([...tickets.values()].filter(item => item.approval === id).map(item => JSON.parse(item.key)[0] as number));
+  if (returning !== undefined) waiting.add(returning);
+  for (const tabId of waiting) {
+    const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+    if (!tab?.id) continue;
+    if (tab.id === returning) {
+      await chrome.tabs.update(tab.id, { active: true });
+      await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+    }
+    void chrome.tabs.sendMessage(tab.id, { action: 'approval-decided', id, allowed: choice !== 'no' }, { frameId: 0 }).catch(() => {});
+  }
+  if (returning !== undefined && saved?.queue?.length) await nextApproval(saved.queue);
+  else if (saved && returning === undefined && saved.queue?.some(item => item.id === id)) {
+    await memoryStorage.set({ [approvalReturnKey]: { ...saved, queue: saved.queue.filter(item => item.id !== id) } satisfies ApprovalReturn });
+  }
 }
 
 // Turn On in a chat is confirmed in bleib's own small window (loop 5 security P2-2): the page can't undo a Disconnect
@@ -218,26 +261,6 @@ async function confirmReconnect(site: unknown) {
     void chrome.tabs.sendMessage(tab.id, { action: 'site-reconnected' }, { frameId: 0 }).catch(() => {});
   }
   return reply('updated');
-}
-
-async function returnAfterApproval(id: unknown, choice: unknown) {
-  if (typeof id !== 'string') return;
-  const saved = (await memoryStorage.get(approvalReturnKey))[approvalReturnKey] as ApprovalReturn | undefined;
-  const returning = saved?.id === id ? saved.tab : undefined;
-  if (returning !== undefined) await memoryStorage.remove(approvalReturnKey);
-  if (returning !== undefined && saved?.window !== undefined) await chrome.windows.remove(saved.window).catch(() => {});
-  // Every chat waiting on this request hears the decision, wherever it was made (the chat it came from, Review, the popup).
-  const waiting = new Set([...tickets.values()].filter(item => item.approval === id).map(item => JSON.parse(item.key)[0] as number));
-  if (returning !== undefined) waiting.add(returning);
-  for (const tabId of waiting) {
-    const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-    if (!tab?.id) continue;
-    if (tab.id === returning) {
-      await chrome.tabs.update(tab.id, { active: true });
-      await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
-    }
-    void chrome.tabs.sendMessage(tab.id, { action: 'approval-decided', id, allowed: choice !== 'no' }, { frameId: 0 }).catch(() => {});
-  }
 }
 
 async function lockNow() {
@@ -1070,6 +1093,13 @@ chrome.contextMenus.onClicked.addListener(lockMenuClicked);
 chrome.windows.onRemoved.addListener(id => {
   void memoryStorage.get(unlockReturnKey).then(async stored => {
     if ((stored[unlockReturnKey] as UnlockReturn | undefined)?.window === id) await memoryStorage.remove(unlockReturnKey);
+  }).catch(() => {});
+  // An approval window closed without a decision hands over to the next request waiting (loop 5 security P2-4).
+  void serialize(async () => {
+    const saved = (await memoryStorage.get(approvalReturnKey))[approvalReturnKey] as ApprovalReturn | undefined;
+    if (saved?.window !== id) return;
+    await memoryStorage.remove(approvalReturnKey);
+    if (saved.queue?.length) await nextApproval(saved.queue);
   }).catch(() => {});
 });
 

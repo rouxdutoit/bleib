@@ -218,8 +218,11 @@ export async function approvalWindow(view: OwnerView, root: HTMLElement, id: str
   document.title = approvalTitle(view, item);
   // The passkey starts with the window; cancelling it leaves Allow Once to try again. The passphrase field takes focus
   // once it is on screen and the window has focus, so typing goes straight in (loop 5 journey P2-4).
-  if (proof?.usesPasskey()) void run('once').then(reply => { if (reply.state !== 'cancelled' && view.report(reply, output)) complete(allow); });
-  else focusWhenShown(() => proof?.passphraseField(), controller.signal);
+  // A window that waited for another one starts nothing by itself (loop 5 security P2-4): the person reads whose request
+  // it is, then Allow Once asks for the passkey.
+  const waited = location.hash.split('/')[2] === 'next';
+  if (proof?.usesPasskey() && !waited) void run('once').then(reply => { if (reply.state !== 'cancelled' && view.report(reply, output)) complete(allow); });
+  else focusWhenShown(() => proof?.passphraseField() ?? allow, controller.signal);
 }
 
 // Turn On in a chat whose AI was disconnected: bleib's own small window asks once, and Turn On reconnects that chat's
