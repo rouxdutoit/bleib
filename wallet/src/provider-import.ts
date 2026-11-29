@@ -3,6 +3,7 @@ import { canonical, UserError, type Entry, type Kind, type Proposal } from './do
 import { memoryDefaults } from './memory-assistance.js';
 import type { BrowserSite } from './browser-memory.js';
 import { cleanFact } from './local-memory.js';
+import { secretLine } from './draft-secrets.js';
 import { formatMemory, splitMarkdown } from './memory.js';
 import type { MemoryApp } from './paste.js';
 import { equivalentAnswer, exclusiveAnswer } from './guided-answers.js';
@@ -207,7 +208,9 @@ export async function planGuidedImport(store: Store, facts: string[], kept: read
     const choiceNeeded = !!slot && (conflicts.length > 0 || facts.some((other, ref) =>
       ref !== index && exclusiveAnswer(other) === slot && !equivalentAnswer(content, other)));
     const { kind, sensitive } = classify(store, content);
-    return [{ index, content, kind, sensitive: sensitive || kept.includes(index), conflicts, choiceNeeded }];
+    // A password, key or card number in an answer is never ticked for the person (promise audit 3 N24).
+    const secret = secretLine(content);
+    return [{ index, content, kind, sensitive: sensitive || secret || kept.includes(index), conflicts, choiceNeeded, secret }];
   });
   const revision = sha256(JSON.stringify(rows));
   return { rows, revision, already };

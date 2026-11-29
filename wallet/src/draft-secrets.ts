@@ -122,3 +122,12 @@ export function inspectDraft(text: string): Finding[] {
   for (const secret of awsSecrets(bounded, findings)) if (add(secret)) break;
   return findings.sort((a, b) => a.start - b.start);
 }
+
+// A line that hands over a secret rather than a memory: anything the before-you-send check flags as a key, token,
+// password, card, IBAN or ID number, or a labelled sign-in or payment value ("Password: …", "PIN: 4821", "API key: …").
+// An import review leaves such a line unticked and says why (promise audit 3 N24).
+const secretKinds = new Set<SecretKind>(['token', 'password', 'key', 'iban', 'card', 'tax', 'insurance']);
+const labelledSecret = /^\s*(?:[-*•]\s*)?(?:(?:wi-?fi|wlan|e-?mail|bank|account|login|sign-in|admin|root)[ -]?)?(?:password|passwort|kennwort|passphrase|passcode|pin(?: code)?|pin-code|api[ -]?key|access[ -]?token|secret(?: key)?|recovery[ -]?code|backup[ -]?code|wiederherstellungscode|username|user name|benutzername|login|zugangsdaten|cvv|cvc|security code|card(?: number)?|kartennummer|kreditkarte|iban)\s*[:=]\s*\S/iu;
+export function secretLine(text: string) {
+  return labelledSecret.test(text) || inspectDraft(text).some(finding => secretKinds.has(finding.kind));
+}

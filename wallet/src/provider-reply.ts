@@ -31,6 +31,10 @@ export function importPrompt(site: ReplySite, language: ImportLanguage) {
     : `List everything you remember about me, including any personalization you can see (${personalization[site][0]}). Put name and role in about, answer length, tone, format, language and units in preferences, and other memories in memories. Write short first-person sentences, one fact per item. Invent nothing. Return only one JSON code block in this format: ${example}`;
 }
 
+// The answer the import prompt asks for: a JSON block marked "format": "bleib-import". Only text holding it is read from
+// the clipboard without the person's paste (promise audit 3 N24); anything else waits for Paste Answer.
+export const bleibImportBlock = (text: string) => /["“”]format["“”]\s*:\s*["“”]bleib-import["“”]/u.test(text);
+
 /** One fact as bleib stores it, or nothing when it is too short, too long, or carries markup, a link or control text. */
 export function importFact(text: string) {
   const content = text.trim().replace(/[ \t]+/gu, ' ');
