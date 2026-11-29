@@ -134,7 +134,9 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
     if (action === 'tour-memory' && tour.stage === 'review') {
       if (message.later !== true) return tourMove(tour, 'settings', memorySettingsUrl(tour.site));
       await recordMemoryChoice(tour.site, 'later');
-      return beginExample(tour, tour.example);
+      // Not Now is pressed in the owner window itself, so the window opens the checklist when its sheet has closed
+      // instead of being sent to #next-ai while the sheet is still up (loop 3 P2-8).
+      return beginExample(tour, tour.example, true);
     }
     if (action === 'tour-example-type' && tour.stage === 'review') {
       const example = exampleType(message.example);
@@ -199,10 +201,11 @@ function exampleType(value: unknown) {
   return value === 'flight' || value === 'dinner' || value === 'work' ? value : 'weekend';
 }
 
-async function beginExample(tour: Tour, type: unknown) {
+async function beginExample(tour: Tour, type: unknown, inOwner = false) {
   const { importCoachSeenV1 } = await store.get('importCoachSeenV1');
   if (importCoachSeenV1 === true) {
     await session.remove(tourKey);
+    if (inOwner) return { state: 'opened', value: 'next-ai' };
     await chrome.tabs.update(tour.owner, { url: ownerUrl('next-ai'), active: true });
     return reply('opened');
   }

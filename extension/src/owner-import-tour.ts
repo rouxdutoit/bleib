@@ -320,8 +320,11 @@ export async function importAnswer(view: OwnerView, leave: () => void) {
           const move = (later: boolean) => async () => {
             await tourMessage('example-type', { example: sample(contents) });
             const result = await tourMessage('memory', later ? { later } : {});
-            if (result.state === 'opened') { continueTour = true; shell.close(); }
-            else view.report(result, report);
+            if (result.state !== 'opened') { view.report(result, report); return; }
+            continueTour = true;
+            // The checklist returns on the sheet's own close, never on a timer or a navigation racing it (loop 3 P2-8).
+            if (result.value === 'next-ai') shell.addEventListener('close', () => importPicker(view, undefined, undefined, true), { once: true });
+            shell.close();
           };
           const notNow = button(t('Not Now', 'Nicht jetzt'), move(true));
           notNow.classList.add('plain');
