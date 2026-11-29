@@ -20,7 +20,9 @@ type Choices = Record<string, SharingChoice>;
 // In Edit, a value is the macOS pop-up button: its title is the current value, with the up/down chevrons. Private is
 // the switch beside it, never a category (journey C P1-1), and Working Rules are made in their own form.
 export function categoryMenu(view: OwnerView, current: MemoryCategory, change: (category: MemoryCategory) => void | Promise<void>) {
-  const offered = (Object.keys(kindLabels) as MemoryCategory[]).filter(category => category !== 'working-rules' && category !== 'private');
+  // In the order of their names, as a pop-up of peers is (loop 5 journey P2-14).
+  const offered = (Object.keys(kindLabels) as MemoryCategory[]).filter(category => category !== 'working-rules' && category !== 'private')
+    .sort((a, b) => kindLabel(view, a).localeCompare(kindLabel(view, b), view.language));
   const menu = menuButton(kindLabel(view, current), offered.map(category => ({
     label: kindLabel(view, category), name: true, checked: category === current, run: () => change(category),
   })), view.copy.kind + ', ' + kindLabel(view, current), 'popup');
