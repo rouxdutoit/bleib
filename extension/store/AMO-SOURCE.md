@@ -6,7 +6,7 @@ For support, email [support@bleib.dev](mailto:support@bleib.dev).
 
 The `https://bleib.dev/*` host permission is requested at install, because passkeys use bleib.dev as their relying party. It lets Firefox 150 or later save and use the passkey under bleib.dev. Credential checks run inside the extension. While the grant is in place, the installation marker on bleib.dev only tells the site that the extension is installed. If you withdraw the grant in Add-ons, bleib asks again when you choose a passkey. Passphrase remains available.
 
-The `idle` permission locks bleib as soon as the device’s screen locks; the person can switch this off in Settings. bleib reads only the locked state and never records activity. Separately, bleib locks itself after the idle time the person chooses (10 minutes unless they change it). The `contextMenus` permission adds one Lock bleib item to the menu of bleib’s own toolbar icon. The keyboard commands are Add suggested details (Alt+Shift+U) and Lock bleib (Alt+Shift+L).
+The `idle` permission locks bleib as soon as the device’s screen locks; the person can switch this off in Settings. bleib reads only the locked state and never records activity. Separately, bleib locks itself after the idle time the person chooses (10 minutes unless they change it). The `alarms` permission wakes the background page at that deadline so the unlock key is removed on time even when no bleib page is open. The `contextMenus` permission adds one Lock bleib item to the menu of bleib’s own toolbar icon. The keyboard commands are Add suggested details (Alt+Shift+U) and Lock bleib (Alt+Shift+L).
 
 ## Build from the source ZIP
 
@@ -20,6 +20,11 @@ npm --prefix extension run test:package
 ```
 
 The unsigned AMO upload is `extension/dist/store/bleib-0.9.8-firefox-amo.xpi`. `npm run package` uses the pinned lockfiles, bundles the checked-in source and writes archive members in sorted order with fixed file metadata. `web-ext lint` runs against the exact Firefox build in `extension/dist/firefox`. The build after dependency installation is offline and uses no browser, credentials or model download. Regenerate the source ZIP from the exact candidate commit using `extension/tools/amo-source.sh` at the repository root. Every archive, including the source ZIP, carries `THIRD-PARTY-NOTICES.txt` with the licence of each bundled package, font, icon set and the Granite model credit. `npm run test:package` fails if a notice is missing or the checked-in copy is stale.
+
+## WebAssembly and data files
+
+- **Argon2id (vault proof).** `vault-proof-worker.js` embeds, as base64, the unmodified `dist/argon2-simd.wasm` from the npm package `argon2-browser` 1.18.0 (MIT, https://github.com/antelle/argon2-browser), SHA-256 `b1a948019a8f4a798401f3f6abc669d8ed5b2ffb3f6b59d08b7f74b6834f8620`. After `npm --prefix extension ci` the same file is at `extension/node_modules/argon2-browser/dist/argon2-simd.wasm`; `extension/src/vault-argon2.ts` imports it and esbuild inlines it. It derives the passphrase key on the device (m = 48 MiB, t = 2, p = 1). The CSP allows `'wasm-unsafe-eval'` for this module only; there is no `eval`.
+- **Classifier tables.** `picker/request-static.bin` and `picker/save-static.bin` (418,200 bytes each) are data, not code: quantized linear tables that rank memory categories on the device. They come from the checked-in source (`extension/picker/README.md` names their origin), and `extension/src/browser-picker.ts` checks each file's SHA-256 before use.
 
 ## Data collection and transmission
 
