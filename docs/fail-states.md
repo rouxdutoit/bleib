@@ -32,15 +32,31 @@ Apple's pattern throughout: a dimmed primary until the step can go (never a brow
 | One AI signed out | Its row: Sign In… (opens the AI's own sign-in page in its open tab); the row turns to "Signed In" by itself when the chat box shows. | Sign In…, or untick it and Continue | `checkBringSheet` (EN, DE) |
 | All chosen AIs signed out | Continue stays dimmed; each row has Sign In…. | Sign In… | `checkBringSheet` |
 | Sign-in tab closed | The row still says Sign In…. | Sign In… again | `checkBringSheet` (same control) |
-| Signed out in the AI tab | "Sign in, and bleib will pick up from here." with Log In (the AI's known sign-in address); bleib carries on when the chat box appears. | Log In | unit "Log In opens each AI's own sign-in page"; Founder: real providers |
+| Signed out in the AI tab, even with a chat box showing (ChatGPT lets signed-out people type) | bleib checks the AI's own account control before it drafts: with none after a short wait, "Sign in, and bleib will pick up from here." with Log In (the AI's known sign-in address, in the same tab); bleib drafts once the account control appears. Nothing is typed into a signed-out chat. | Log In | `checkSignedOutAndHidden`; unit "Log In opens each AI's own sign-in page"; Founder: real providers (`tools/live-canary.mjs`) |
+| The AI tab is in the background while the answer is written | bleib reads the finished answer anyway; the card is there when the tab comes back. | Nothing to do | `checkSignedOutAndHidden` |
 | A "Verify you are human" or consent page | Nothing: bleib waits quietly and never says the page changed. | Carries on by itself | `checkPageChange`; unit `challengePage` |
 | Site access refused at Continue | The sheet explains what access is for, with Allow Chat Access. | Allow Chat Access | `import-tour.mjs` consent |
 | No answer yet | "bleib reads ChatGPT's answer when it's ready." with Review the Answer (the paste step). | Wait, or Review the Answer | `checkImportRead` |
 | Answer without the list, cut off, an error or rate-limit reply | Once the reply has finished: "bleib couldn't find the list in ChatGPT's answer." with Paste Answer. | Copy the answer, Paste Answer | `checkImportRead` |
 | Answer with lines bleib can't read | The reveal's "Show Unread Lines"; a fixed line ticks itself. | Fix it in place | `import-tour.mjs`, `import-paste.mjs` |
+| The AI remembers nothing (every list empty), memory switch off | No reveal and no tick list. bleib looks at the AI's memory switch in the same tab without clicking anything, then: "Claude remembers nothing about you, and its memory is off ✓". | The run goes on to the next AI | `checkEmptyAnswer` (off) |
+| The AI remembers nothing, memory switch on | "Claude remembers nothing yet, but its memory is on." and, at the end of the run, Switch It Off…, which switches it off for you and checks it. | Switch It Off… | `checkEmptyAnswer` (on) |
+| The AI remembers nothing, switch not found (page changed, Gemini, signed out of settings) | "Claude remembers nothing about you ✓"; bleib never guesses that memory is on. | The run goes on | `checkEmptyAnswer` (unknown) |
+| Every chosen AI remembers nothing | "Your AIs remember nothing about you." then Protect your bleib (skipped while a memory is still on, so Switch It Off… stays in view). | Switch It Off…, or Done | `checkEmptyAnswer` |
+| A very long answer (hundreds of lines; the cap is 1,000) | All lines come in; the reveal groups them by category, shows the first ones and Show All N; rows that need a decision are always shown. | Show All N | `checkImportVolume` (400 lines); unit importItemsLimit |
 | AI tab closed mid-import | The bleib window comes forward on Bring your memories. | Continue opens that AI again | `checkImportTabClosed` |
 | One AI fails mid-run | Its row stays "Waiting" or shows "Not used" after Not Now; the run goes on to the next AI. | Continue | `import-tour.mjs` (Not Now carries on) |
 | Closing the bleib tab before choosing in the reveal | Nothing is saved. | Bring your memories again | `checkImportRead` (nothing saved while the reveal waits) |
+
+## Switching memory off (after Switch Off or Switch It Off…)
+
+| Fail | What bleib shows | Way forward | Test |
+| --- | --- | --- | --- |
+| Normal case | After the person's one tap, bleib opens the AI's memory settings, switches each memory switch off, reads them again and says "ChatGPT's memory is off ✓". Two switches (Claude, Gemini) are switched together. Nothing is ever deleted. | — | `import-tour.mjs` (on → off, verified) |
+| The switch doesn't turn off, or isn't found | "bleib couldn't switch it off here. Switch off the outlined switch." with the switch outlined (the old guide); bleib never says it's off unless it read it off. | Flip the outlined switch | `checkSwitchOffFails` (EN); `import-tour.mjs` (DE) |
+| Settings page signed out or changed | No switch is found, so bleib falls back the same way and never claims it's off. | The AI's own settings | `checkSwitchOffFails` (same path); Founder: `tools/live-canary.mjs` |
+| Gemini Apps Activity | A guide only: bleib links to the activity page and says what to switch; it never clicks there. | The AI's own page | Founder (the activity link is real Google, not in fixtures); `browser.mjs` memory guide for Gemini |
+| Deleting what an AI remembers | bleib never deletes; the guide shows where to delete on the AI's own page. | The AI's own page | `browser.mjs` memory guide (no delete control is ever clicked) |
 
 ## Approval window (a Private detail from a chat)
 
@@ -76,5 +92,6 @@ Apple's pattern throughout: a dimmed primary until the step can go (never a brow
 | --- | --- | --- | --- |
 | Extension updated mid-session | Open AI tabs keep working, or show "bleib was updated" with Reload. | Reload | `lessons.mjs` (claimTab); Founder: a real store update |
 | The AI's page changed | "bleib paused here: the page changed." with Report…, which opens bleib's own window: "What happened?", the editable details (version, browser, system, the AI's host, the step, the page check; no page content or address), and Copy Report. If the clipboard refuses, the report sits selected with how to copy it. | Copy Report, email hello@bleib.dev | `checkPageChange`; `lessons.mjs` page report |
+| A provider changed its page under bleib (selectors) | bleib pauses with the page-change line rather than typing into the wrong place. The founder's live canary checks each provider's account control, chat box, temporary chat, reply marks and memory switches read-only. | Report…; founder runs `node extension/tools/live-canary.mjs` | Founder: `tools/live-canary.mjs` (documented in HANDOFF) |
 | Storage full | "Storage is full. Check your backup, then free up space." | Open bleib (the message's button) | Founder (filling the disk) |
 | Storage missing or IndexedDB blocked | "Your bleib's storage is missing or damaged. Choose your backup and recovery kit to restore it." on the setup panel. | Restore from Backup… | Founder (damaging the profile) |
