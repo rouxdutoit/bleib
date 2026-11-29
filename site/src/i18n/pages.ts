@@ -135,7 +135,7 @@ const en: Docs = {
         h: 'What bleib changes',
         blocks: [
           { never: [
-            'Your memory lives in your bleib, encrypted on your device. We can’t read it.',
+            'Your memory lives in your bleib, encrypted on your device. Only your key opens it.',
             'You see every detail, and you can change or delete any of it.',
             'Each AI gets only what a request needs, and a receipt shows what went.',
             'Health and other sensitive details always ask first.',
@@ -497,11 +497,20 @@ const en: Docs = {
               per: 'a year',
               alt: 'or €5 a month',
               lede: 'bleib inside every AI app, and on your phone.',
-              points: ['Everything in Free', 'Every AI app you use, on your computer and phone', 'Encrypted with your key. What an AI uses is opened only while it asks'],
+              points: ['Everything in Free', 'Every AI app you use, on your computer and phone', 'Encrypted on your device. Only your key opens it'],
               how: 'Try it free for 14 days in bleib, no card needed. bleib asks when you first use it.',
             },
           },
         }],
+      },
+      {
+        when: 'paid',
+        h: 'Where your memory goes',
+        blocks: [{ list: [
+          'In the extension: your memory never reaches our servers. bleib adds what you allow to the chat, on your computer.',
+          'In AI apps: your memory is encrypted on your device, and only your key opens it. What you let an AI use passes through our servers for the moment it’s handed over, then it’s gone.',
+          'Either way, each AI gets the least it needs, and you get a receipt. Free never limits your privacy.',
+        ] }],
       },
       {
         when: 'paid',
@@ -518,7 +527,7 @@ const en: Docs = {
       {
         when: 'before',
         h: 'Coming: bleib everywhere',
-        blocks: [{ p: 'A paid plan will bring your bleib into every AI app and onto your phone. Your memory stays encrypted with your key. What you let an AI use is opened on our servers only while that AI asks for it, then handed over and forgotten.' }],
+        blocks: [{ p: 'A paid plan will bring your bleib into every AI app and onto your phone. Your memory stays encrypted on your device, and only your key opens it. In an AI app, what you let that AI use passes through our servers for the moment it’s handed over, then it’s gone. Each AI gets the least it needs, and you get a receipt.' }],
       },
       {
         when: 'before',
@@ -740,7 +749,7 @@ const de: Docs = {
         h: 'Was bleib ändert',
         blocks: [
           { never: [
-            'Dein Gedächtnis liegt in deinem bleib, verschlüsselt auf deinem Gerät. Wir können es nicht lesen.',
+            'Dein Gedächtnis liegt in deinem bleib, verschlüsselt auf deinem Gerät. Nur dein Schlüssel öffnet es.',
             'Du siehst jedes Detail und kannst alles ändern oder löschen.',
             'Jede KI bekommt nur, was eine Anfrage braucht, und ein Beleg zeigt, was geteilt wurde.',
             'Gesundheit und andere sensible Details fragen immer zuerst.',
@@ -1102,11 +1111,20 @@ const de: Docs = {
               per: 'im Jahr',
               alt: 'oder 5 € im Monat',
               lede: 'bleib in jeder KI-App und auf deinem Handy.',
-              points: ['Alles aus Kostenlos', 'Jede KI-App, die du nutzt, auf Computer und Handy', 'Mit deinem Schlüssel verschlüsselt. Was eine KI nutzt, wird nur geöffnet, während sie danach fragt'],
+              points: ['Alles aus Kostenlos', 'Jede KI-App, die du nutzt, auf Computer und Handy', 'Auf deinem Gerät verschlüsselt. Nur dein Schlüssel öffnet es'],
               how: 'Teste es 14 Tage kostenlos in bleib, ohne Karte. bleib fragt, wenn du es zum ersten Mal nutzt.',
             },
           },
         }],
+      },
+      {
+        when: 'paid',
+        h: 'Wohin dein Gedächtnis geht',
+        blocks: [{ list: [
+          'In der Erweiterung: Dein Gedächtnis erreicht unsere Server nie. bleib fügt, was du erlaubst, auf deinem Computer in den Chat ein.',
+          'In KI-Apps: Dein Gedächtnis ist auf deinem Gerät verschlüsselt, und nur dein Schlüssel öffnet es. Was du einer KI erlaubst, geht für den Moment der Übergabe über unsere Server, dann ist es weg.',
+          'So oder so bekommt jede KI das Wenigste, was sie braucht, und du bekommst einen Beleg. Kostenlos heißt nie weniger Privatsphäre.',
+        ] }],
       },
       {
         when: 'paid',
@@ -1123,7 +1141,7 @@ const de: Docs = {
       {
         when: 'before',
         h: 'Bald: bleib überall',
-        blocks: [{ p: 'Ein Bezahltarif wird dein bleib in jede KI-App und auf dein Handy bringen. Dein Gedächtnis bleibt mit deinem Schlüssel verschlüsselt. Was du einer KI erlaubst, wird auf unseren Servern nur geöffnet, während diese KI danach fragt, dann übergeben und vergessen.' }],
+        blocks: [{ p: 'Ein Bezahltarif wird dein bleib in jede KI-App und auf dein Handy bringen. Dein Gedächtnis bleibt auf deinem Gerät verschlüsselt, und nur dein Schlüssel öffnet es. In einer KI-App geht, was du dieser KI erlaubst, für den Moment der Übergabe über unsere Server, dann ist es weg. Jede KI bekommt das Wenigste, was sie braucht, und du bekommst einen Beleg.' }],
       },
       {
         when: 'before',
