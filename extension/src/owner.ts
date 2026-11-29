@@ -20,7 +20,7 @@ import { type Language, type OwnerView } from './owner-controls';
 import { alert, progress } from './ui/forms';
 import { review } from './owner-memories';
 import { memories, type LibraryOptions } from './owner-library';
-import { approvalWindow, approvals } from './owner-sharing';
+import { approvalWindow, approvals, reconnectWindow } from './owner-sharing';
 import { receipts } from './owner-files-view';
 import { settings, settingsPane, settingsTitle, type SettingsPane } from './owner-settings';
 import { menuButton } from './ui/menu';
@@ -181,6 +181,12 @@ function approveFor() {
   return !desktop && page === 'approve' && /^[a-f0-9-]{36}$/u.test(target ?? '') ? target : undefined;
 }
 
+// Opened from Turn On in a chat whose AI was disconnected, the window is only that confirmation (loop 5 security P2-2).
+function reconnectFor() {
+  const [page, target] = location.hash.slice(1).split('/');
+  return !desktop && page === 'reconnect' && sites.includes(target as Site) ? target as Site : undefined;
+}
+
 // Opened from a chat's Unlock, the window is only the lock panel, named for what unlocking does there (loop-1 P1-6).
 function unlockFor() {
   const [page, target] = location.hash.slice(1).split('/');
@@ -328,6 +334,15 @@ async function render() {
     app.replaceChildren(info, flash, panel);
     if (!settingUp) focusLockDefault(panel);
     if (result && result.state !== 'owner_ok') view.report(result);
+    return;
+  }
+  const reconnecting = reconnectFor();
+  if (reconnecting) {
+    const panel = element('div', '', 'stack');
+    app.classList.add('lock-screen');
+    app.replaceChildren(info, flash, panel);
+    reconnectWindow(view, panel, reconnecting);
+    panel.replaceWith(...panel.childNodes);
     return;
   }
   const approving = approveFor();

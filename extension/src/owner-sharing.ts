@@ -14,9 +14,9 @@ import { dialog, doneAction, kindLabel, kindPill, kindSymbol, paginate,
 import { alert, description, field, input, password, section, select, switchField, symbolPill } from './ui/forms';
 import { showAlert } from './ui/dialog';
 import { chevron, groupFooter, ownerIcon, placeholderRow, providerIcon, rowContent, rowList, textPair } from './ui/layout';
-import { desktop, ownerCall } from './owner-transport';
+import { desktop, ownerCall, ownerMessage } from './owner-transport';
 import { providerTextAccess } from './provider-consent';
-import { sites, type Site } from './providers';
+import { providers, sites, type Site } from './providers';
 
 type Grants = Awaited<ReturnType<Wallet['grants']>>;
 type Tool = Awaited<ReturnType<Wallet['installedClients']>>[number];
@@ -220,6 +220,29 @@ export async function approvalWindow(view: OwnerView, root: HTMLElement, id: str
   // once it is on screen and the window has focus, so typing goes straight in (loop 5 journey P2-4).
   if (proof?.usesPasskey()) void run('once').then(reply => { if (reply.state !== 'cancelled' && view.report(reply, output)) complete(allow); });
   else focusWhenShown(() => proof?.passphraseField(), controller.signal);
+}
+
+// Turn On in a chat whose AI was disconnected: bleib's own small window asks once, and Turn On reconnects that chat's
+// account; the worker then closes the window and the chat says bleib is on (loop 5 security P2-2).
+export function reconnectWindow(view: OwnerView, root: HTMLElement, site: Site) {
+  const { copy } = view;
+  const name = providers[site].name;
+  const panel = element('section', '', 'card lock-card approve-card');
+  root.replaceChildren(panel);
+  const heading = element('h1', copy.turnOnTitle(name));
+  heading.id = `reconnect-${site}`;
+  panel.setAttribute('aria-labelledby', heading.id);
+  const head = providerIcon(site);
+  head.classList.add('approve-glyph');
+  const output = alert();
+  const turnOn = doneAction(view, copy.turnOn, copy.reconnected, () => ownerMessage({ action: 'reconnect-confirm', site }), output);
+  const notNow = button(copy.notNow, () => window.close());
+  notNow.classList.add('plain');
+  const footer = actions(notNow, turnOn);
+  footer.classList.add('setup-actions');
+  panel.append(head, heading, element('p', copy.turnOnLine(name), 'secondary'), output, footer);
+  document.title = copy.turnOnTitle(name);
+  focusWhenShown(() => turnOn, new AbortController().signal);
 }
 
 // A new window gets keyboard focus a moment after its first paint, so focusing at once can land nowhere.

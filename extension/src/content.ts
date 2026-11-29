@@ -235,11 +235,16 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   // Journey loop 4 P0-1: an AI disconnected in Settings says so at the composer and turns back on from there.
   const switchedOff = () => tabStatus === 'disconnected';
   let offTold = false;
+  // Turn On asks bleib's own window, where one click reconnects (loop 5 security P2-2); the chat follows when it does.
   async function turnOn() {
-    const site = destination(href)?.site;
     const result = await request('reconnect-site');
-    if (result.state === 'locked') return walletUnavailable('locked', turnOn);
-    if (result.state !== 'ready' || !site) return showStatus(result.state);
+    if (result.state === 'opened') return;
+    if (result.state !== 'ready') return showStatus(result.state);
+    await turnedOn();
+  }
+  async function turnedOn() {
+    const site = destination(href)?.site;
+    if (!site) return;
     await tabState.refresh();
     if (switchedOff()) return;
     attempted = '';
@@ -1259,6 +1264,10 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
         respond({ ok: approvalWait?.id === message.id });
         const waiting = approvalWait?.id === message.id ? approvalWait : undefined;
         return void (message.allowed === true ? waiting?.run() : waiting?.dismiss());
+      }
+      if (message?.action === 'site-reconnected') {
+        respond({ ok: true });
+        return void turnedOn();
       }
       if (message?.action === 'vault-unlocked') {
         // Answer first: the worker sends this while it holds its queue, and the ask needs that queue.

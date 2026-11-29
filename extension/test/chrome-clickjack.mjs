@@ -94,8 +94,13 @@ export async function checkClickjacking(dist) {
     });
     assert.deepEqual(found, { vegetarian: false, aisle: false, task: true }, 'window.find tests which details the ask shows');
 
-    // P2-1: a later page popover covers the ask with a decoy; the click falls through to where Add is.
+    // P2-1: a later page popover covers the ask with a decoy; the click falls through to where Add is. The page also
+    // swallows the popover's toggle event before bleib can hear it (loop 5 security P2-1).
     const cover = at => chat.evaluate(({ x, y }) => {
+      if (!window.swallowing) {
+        window.swallowing = true;
+        window.addEventListener('toggle', event => { if (event.target.id === 'decoy') event.stopImmediatePropagation(); }, true);
+      }
       const decoy = document.createElement('div');
       decoy.id = 'decoy';
       decoy.setAttribute('popover', 'manual');
@@ -165,6 +170,7 @@ export async function checkClickjacking(dist) {
     await editor.pressSequentially('What should I cook tonight?');
     const privateAdd = await centre(await waitFor(() => control('button', 'Add'), 'no ask for the Private detail'));
     const approvals = () => browser.context.pages().filter(page => page.url().includes('#approve/')).length;
+    const reconnectWindows = () => browser.context.pages().filter(page => page.url().includes('#reconnect/'));
     await cover(privateAdd);
     await delay(400);
     await chat.mouse.click(privateAdd.x, privateAdd.y);
@@ -177,14 +183,27 @@ export async function checkClickjacking(dist) {
     await waitFor(() => approvals() === 1, 'Add on the visible ask did not open the approval window');
     for (const page of browser.context.pages().filter(page => page.url().includes('#approve/'))) await page.close();
 
-    // Turn On in the composer mark's menu of a disconnected ChatGPT acts only while nothing covers it.
+    // Turn On in the composer mark's menu of a disconnected ChatGPT acts only while nothing covers it, and only asks:
+    // bleib's own window reconnects (loop 5 security P2-2).
     const grants = await call({ action: 'grants' });
     const agent = grants.value.agents.find(item => item.browserSite === 'chatgpt' && !item.disconnected);
     assert.equal((await call({ action: 'revoke', target: agent.id })).state, 'owner_ok');
     const disconnected = async () => (await owner.evaluate(() => chrome.runtime.sendMessage({ action: 'disconnected-sites' }))).value.includes('chatgpt');
     await waitFor(disconnected, 'ChatGPT did not disconnect');
+    const contexts = new Map();
+    cdp.on('Runtime.executionContextCreated', ({ context }) => contexts.set(context.id, context));
+    cdp.on('Runtime.executionContextsCleared', () => contexts.clear());
+    await cdp.send('Runtime.enable');
     await chat.goto('https://chatgpt.com/?off');
     await chat.locator('html > div[popover]').waitFor({ state: 'attached' });
+    // The content-script world, as a compromised page renderer can run it, can't undo Disconnect by itself.
+    const isolated = [...contexts.values()].reverse().find(item => item.auxData?.type === 'isolated' && item.origin === `chrome-extension://${id}`);
+    assert.ok(isolated, 'no bleib content-script world on the page');
+    const reconnectForge = await cdp.send('Runtime.evaluate', { contextId: isolated.id, awaitPromise: true, returnByValue: true, expression:
+      `chrome.runtime.sendMessage({ action: 'reconnect-site', href: location.href, document: crypto.randomUUID() })` });
+    await delay(800);
+    assert.equal(await disconnected(), true, `the content-script world reconnected ChatGPT: ${JSON.stringify(reconnectForge.result?.value)}`);
+    for (const page of reconnectWindows()) await page.close();
     await editor.click();
     const mark = await waitFor(() => control('button', 'bleib is off for ChatGPT'), 'the composer mark does not say bleib is off');
     const markAt = await centre(mark);
@@ -194,13 +213,24 @@ export async function checkClickjacking(dist) {
     await delay(400);
     await chat.mouse.click(turnOn.x, turnOn.y);
     await delay(1500);
+    assert.equal(reconnectWindows().length, 0, 'a click on the decoy asked to turn bleib on through the covered menu');
     assert.equal(await disconnected(), true, 'a click on the decoy turned bleib on through the covered menu');
     await uncover();
     await delay(400);
     if (!await control('menuitem', 'Turn On')) await chat.mouse.click(markAt.x, markAt.y);
     const visible = await centre(await waitFor(() => control('menuitem', 'Turn On'), 'the menu is gone'));
+    const asked = browser.context.waitForEvent('page');
     await chat.mouse.click(visible.x, visible.y);
-    await waitFor(async () => !await disconnected(), 'Turn On in the visible menu did not reconnect');
+    const confirmWindow = await asked;
+    await confirmWindow.waitForURL(/#reconnect\/chatgpt$/u);
+    assert.equal(await disconnected(), true, 'Turn On in the chat reconnected before bleib’s window was confirmed');
+    const confirm = confirmWindow.getByRole('button', { name: 'Turn On', exact: true });
+    await confirmWindow.getByRole('heading', { name: 'Turn On bleib for ChatGPT?', exact: true }).waitFor();
+    const closed = confirmWindow.waitForEvent('close');
+    await confirm.click();
+    await closed;
+    await waitFor(async () => !await disconnected(), 'Turn On in bleib’s window did not reconnect');
+    await waitFor(() => control('StaticText', 'bleib is on for ChatGPT.'), 'the chat did not say bleib is on');
   } finally {
     await browser?.close();
     await rm(path, { recursive: true, force: true });

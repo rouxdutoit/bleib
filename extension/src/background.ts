@@ -181,6 +181,44 @@ async function approveFromChat(target: Target, id: string) {
   return reply('opened');
 }
 
+// Turn On in a chat is confirmed in bleib's own small window (loop 5 security P2-2): the page can't undo a Disconnect
+// by itself, so the chat only asks, and the window (an extension page) reconnects this tab's own account.
+const reconnectReturnKey = 'reconnectReturn';
+type ReconnectReturn = { tab: number; site: Site; recipient?: string; container?: string; window?: number };
+const reconnectWindow = { width: 400, height: 300 };
+async function reconnectFromChat(target: Target) {
+  const saved = (await memoryStorage.get(reconnectReturnKey))[reconnectReturnKey] as ReconnectReturn | undefined;
+  const open = saved?.window !== undefined && await chrome.windows.get(saved.window).catch(() => undefined);
+  const next = { tab: target.tab, site: target.site, recipient: target.recipient, container: target.container };
+  if (open && open.id !== undefined && saved?.site === target.site) {
+    await memoryStorage.set({ [reconnectReturnKey]: { ...next, window: open.id } satisfies ReconnectReturn });
+    await chrome.windows.update(open.id, { focused: true });
+    return reply('opened');
+  }
+  if (open && open.id !== undefined) await chrome.windows.remove(open.id).catch(() => {});
+  const created = await chrome.windows.create({ url: chrome.runtime.getURL(`owner.html#reconnect/${target.site}`), type: 'popup',
+    ...await centredOnChat(target.tab, reconnectWindow) });
+  await memoryStorage.set({ [reconnectReturnKey]: { ...next, window: created?.id } satisfies ReconnectReturn });
+  return reply('opened');
+}
+
+async function confirmReconnect(site: unknown) {
+  const saved = (await memoryStorage.get(reconnectReturnKey))[reconnectReturnKey] as ReconnectReturn | undefined;
+  if (!saved || saved.site !== site) return reply('changed');
+  const result = await vault.reconnect(saved.site, saved.recipient, saved.container);
+  if (result.state === 'locked') return reply('locked');
+  await memoryStorage.remove(reconnectReturnKey);
+  await pushStatuses(true);
+  if (saved.window !== undefined) await chrome.windows.remove(saved.window).catch(() => {});
+  const tab = await chrome.tabs.get(saved.tab).catch(() => undefined);
+  if (tab?.id !== undefined) {
+    await chrome.tabs.update(tab.id, { active: true });
+    await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+    void chrome.tabs.sendMessage(tab.id, { action: 'site-reconnected' }, { frameId: 0 }).catch(() => {});
+  }
+  return reply('updated');
+}
+
 async function returnAfterApproval(id: unknown, choice: unknown) {
   if (typeof id !== 'string') return;
   const saved = (await memoryStorage.get(approvalReturnKey))[approvalReturnKey] as ApprovalReturn | undefined;
@@ -435,11 +473,11 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
       await recordPage(target.tab, site, href, message.recognised === true);
       return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status };
     case 'tab-status': return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status };
-    // "bleib is off for ChatGPT · Turn On": reconnects only this tab's own account (journey loop 4 P0-1).
+    // "bleib is off for ChatGPT · Turn On" asks bleib's window to reconnect this tab's own account (journey loop 4 P0-1);
+    // the chat itself never can (loop 5 security P2-2).
     case 'reconnect-site': {
-      const result = await vault.reconnect(site, target.recipient, target.container);
-      if (result.state === 'locked') return reply('locked');
-      return { state: 'ready', value: (await statusFor(target.tab, href, true, accountOff(target)))?.status };
+      const status = (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status;
+      return status === 'disconnected' ? reconnectFromChat(target) : { state: 'ready', value: status };
     }
     case 'share-hint': {
       const shortcut = (await chrome.commands.getAll()).find(command => command.name === 'add-details')?.shortcut;
@@ -695,6 +733,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     return handleTour(message, sender, ownerTab, panel);
   }
   if (ownerTab && message.action === 'provider-settings') return openWallet('settings/chatAccess');
+  if (ownerTab && message.action === 'reconnect-confirm') return confirmReconnect(message.site);
   if ((panel || ownerTab) && message.action === 'consent-accept') {
     const site = message.site as Site;
     // Switching an AI's chat access on also reconnects it where the person had disconnected it (journey loop 4 P0-1).
