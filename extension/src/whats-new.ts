@@ -80,23 +80,22 @@ export const whatsNew: readonly WhatsNewEntry[] = [
     en: 'Changed: More everyday memories save by themselves, such as how you pack, how you like to travel, foods you like and how long answers should be. Places you travel to ask first.',
     de: 'Geändert: Mehr alltägliche Erinnerungen werden von selbst gespeichert, etwa wie du packst, wie du am liebsten reist, was du gern isst und wie lang Antworten sein sollen. Bei Orten, an die du reist, fragt bleib zuerst.',
   } },
-  { id: 'import-reads-answer', version: '0.9.7', kind: 'new', text: {
-    en: 'New: When you come back from the AI during an import, bleib reads the answer you copied for you.',
-    de: 'Neu: Kommst du während eines Imports von der KI zurück, liest bleib die kopierte Antwort für dich ein.',
-  } },
+  // Rewritten for 0.9.10: bleib now reads the answer from the chat, so the clipboard part no longer holds (loop 5 P2-10).
   { id: 'import-secrets', version: '0.9.8', kind: 'default-changed', text: {
-    en: 'Changed: An import reads your clipboard only when it holds the answer bleib asked for, and never ticks a line that looks like a password or key.',
-    de: 'Geändert: Ein Import liest die Zwischenablage nur, wenn sie die Antwort enthält, um die bleib gebeten hat, und hakt nie eine Zeile an, die wie ein Passwort oder Schlüssel aussieht.',
+    en: 'Changed: An import never ticks a line that looks like a password or key.',
+    de: 'Geändert: Ein Import hakt nie eine Zeile an, die wie ein Passwort oder Schlüssel aussieht.',
   } },
   { id: 'import-everyday', version: '0.9.8', kind: 'default-changed', text: {
     en: 'Changed: Imports keep everyday lines, such as the language you write in, your devices and your routines, out of Private.',
     de: 'Geändert: Importe lassen alltägliche Angaben wie die Sprache, in der du schreibst, deine Geräte und deine Gewohnheiten nicht privat.',
   } },
+  // Rewritten for 0.9.10: the library fills in once you choose, not behind the reveal (loop 5 P2-10).
   { id: 'import-reveal-all', version: '0.9.8', kind: 'new', text: {
-    en: 'New: The reveal lists everything an AI kept, with what was already in your bleib, and your library fills in behind it.',
-    de: 'Neu: Die Übersicht nach einem Import zeigt alles, was eine KI gespeichert hat, auch was schon in deinem bleib war, und deine Erinnerungen erscheinen sofort dahinter.',
-  } },  { id: 'import-reads-page', version: '0.9.9', kind: 'new', text: {
-    en: 'New: During an import, bleib reads the AI’s answer to its prompt from the chat itself, the reveal is where you review it, and Done goes straight on to the next AI.',
+    en: 'New: The reveal lists everything an AI kept, with what was already in your bleib.',
+    de: 'Neu: Die Übersicht nach einem Import zeigt alles, was eine KI gespeichert hat, auch was schon in deinem bleib war.',
+  } },
+  { id: 'import-reads-page', version: '0.9.9', kind: 'new', text: {
+    en: 'New: During an import, bleib reads the AI’s answer to its prompt from the chat itself, you review it in the reveal, and the import goes straight on to the next AI.',
     de: 'Neu: Beim Import liest bleib die Antwort der KI auf seine Anfrage direkt im Chat, du prüfst sie in der Übersicht, und danach geht es gleich mit der nächsten KI weiter.',
   } },
   { id: 'private-approval-window', version: '0.9.9', kind: 'default-changed', text: {
@@ -110,6 +109,18 @@ export const whatsNew: readonly WhatsNewEntry[] = [
   { id: 'places-ask', version: '0.9.9', kind: 'default-changed', text: {
     en: 'Changed: Your home city and other places go into a message only when you choose Add, never by themselves.',
     de: 'Geändert: Dein Wohnort und andere Orte kommen nur in eine Nachricht, wenn du „Hinzufügen“ wählst, nie von selbst.',
+  } },
+  { id: 'import-saves-on-choice', version: '0.9.10', kind: 'default-changed', text: {
+    en: 'Changed: An import saves nothing until you switch off the AI’s memory or choose Not Now in the reveal. Lines that read like instructions to an AI wait unticked, as passwords and keys do.',
+    de: 'Geändert: Ein Import speichert nichts, bis du in der Übersicht das Gedächtnis der KI ausschaltest oder „Nicht jetzt“ wählst. Zeilen, die wie Anweisungen an eine KI klingen, bleiben wie Passwörter und Schlüssel unangehakt.',
+  } },
+  { id: 'turn-on-window', version: '0.9.10', kind: 'default-changed', text: {
+    en: 'Changed: Turn On in a chat asks in a small bleib window before an AI you disconnected gets your memories again.',
+    de: 'Geändert: „Einschalten“ in einem Chat fragt in einem kleinen bleib-Fenster, bevor eine getrennte KI wieder deine Erinnerungen bekommt.',
+  } },
+  { id: 'popup-secrets', version: '0.9.10', kind: 'default-changed', text: {
+    en: 'Changed: The toolbar popup doesn’t save what looks like a password or key unless you choose Save Anyway.',
+    de: 'Geändert: Das Popup in der Symbolleiste speichert nichts, was wie ein Passwort oder Schlüssel aussieht, außer du wählst „Trotzdem speichern“.',
   } },
 ];
 
