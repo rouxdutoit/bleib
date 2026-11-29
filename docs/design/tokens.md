@@ -100,7 +100,7 @@ Additional values are appearance and accessibility overrides in stylesheet order
 | `--reveal-list-gap` | `var(--space-2)`, `0px` |
 | `--scroll-edge-bottom` | `0%` |
 | `--proof-width` | `28rem` |
-| `--setup-height` | `25rem` |
+| `--setup-height` | `31rem` |
 | `--setup-footer-primary` | `13rem` |
 | `--setup-mark` | `calc(var(--space-16) * 80 / 90)` |
 | `--setup-content-gap` | `var(--section-gap)` |

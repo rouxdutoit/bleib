@@ -76,7 +76,7 @@ async function measure(page, name, color) {
 }
 
 // Every Setup Assistant page is one fixed panel with the trailing primary in the same place.
-const setupFrame = { width: 448, height: 400 };
+const setupFrame = { width: 448, height: 496 };
 let setupPrimary;
 const setupLeading = {};
 async function setupStep(page, name, color, loaded = false) {

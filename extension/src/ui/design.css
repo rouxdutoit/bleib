@@ -120,7 +120,8 @@
   --reveal-list-gap: var(--space-2);
   --scroll-edge-bottom: 0%;
   --proof-width: 28rem;
-  --setup-height: 25rem;
+  /* Tall enough for Bring your memories with its three AIs and the privacy note, in German too (loop 5). */
+  --setup-height: 31rem;
   --setup-footer-primary: 13rem;
   /* Setup Assistant's large symbol over each page's title: a 64 px mark (the symbol box is 80/90 of the drawing). */
   --setup-mark: calc(var(--space-16) * 80 / 90);
@@ -1678,7 +1679,7 @@ dialog > .card > .sheet-actions { flex: none; }
 .owner .import-privacy { display: flex; align-items: flex-start; gap: var(--action-gap); margin-block-start: var(--space-3); }
 .owner .import-privacy > .owner-icon { flex: none; color: var(--muted); }
 .owner .import-privacy-text { display: grid; justify-items: start; gap: var(--space-1); }
-.owner .import-privacy-text > p { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); }
+.owner :is(.setup-flow, .sheet-card, dialog) .import-privacy-text > p, .owner .import-privacy-text > p { margin: 0; font: var(--type-footnote); letter-spacing: var(--track-footnote); }
 .owner .import-privacy-link { font: var(--type-footnote); letter-spacing: var(--track-footnote); color: var(--ink); }
 .owner .setup-footer-stack { display: grid; gap: var(--space-2); }
 .owner .setup-footer-stack > .import-privacy { margin: 0; }
