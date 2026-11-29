@@ -34,6 +34,17 @@ async function writeTour(tour: Tour, stage: Stage) {
   await session.set({ [tourKey]: { ...tour, stage, expires: Date.now() + duration } });
 }
 
+// The open tab of this AI, the person's window first, brought forward; nothing when none is open.
+export async function openAiTab(site: Site, windowId?: number) {
+  const origin = FIXTURE_ORIGIN ? new URL(FIXTURE_ORIGIN) : new URL(providers[site].origin);
+  const pattern = `${origin.protocol}//${origin.hostname}/${FIXTURE_ORIGIN ? `${site}/` : ''}*`;
+  const open = (await chrome.tabs.query({ url: pattern }).catch(() => [])).filter(tab => !tab.incognito && tab.id !== undefined);
+  const tab = open.find(item => item.windowId === windowId) ?? open[0];
+  if (!tab?.id) return undefined;
+  await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  return tab.id;
+}
+
 async function tourMove(tour: Tour, stage: Stage, url: string) {
   await writeTour(tour, stage);
   const same = (await chrome.tabs.get(tour.tab)).url === url;
@@ -115,8 +126,9 @@ export async function handleTour(message: Record<string, unknown>, sender: chrom
       const site = message.site;
       if (message.allow === true && !await grantSite(site)) return reply('consent_required');
       if (await providerTextAccess(site) !== 'allowed') return reply('consent_required');
-      const tab = (await chrome.tabs.create({ url: 'about:blank', active: true, ...(!FIREFOX && { openerTabId: here }),
-        windowId: sender.tab?.windowId, index: sender.tab ? sender.tab.index + 1 : undefined })).id;
+      // An AI tab that is already open is reused and brought forward; a second one is never opened (founder, loop 5).
+      const tab = await openAiTab(site, sender.tab?.windowId) ?? (await chrome.tabs.create({ url: 'about:blank', active: true,
+        ...(!FIREFOX && { openerTabId: here }), windowId: sender.tab?.windowId, index: sender.tab ? sender.tab.index + 1 : undefined })).id;
       if (tab === undefined) return reply('unavailable');
       const queue = Array.isArray(message.queue) ? [...new Set(message.queue.filter(validSite))].filter(item => item !== site) : [];
       return tourMove({ site, stage: 'draft', tab, owner: here, language, expires: 0, checklist: message.checklist === true,

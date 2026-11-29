@@ -111,12 +111,15 @@ export async function checkImportRead(build) {
     const start = s.owner.getByRole('button', { name: 'Start', exact: true });
     await start.waitFor({ timeout: 15_000 });
     for (const name of ['ChatGPT', 'Claude', 'Gemini']) await s.owner.getByRole('checkbox', { name, exact: true }).setChecked(name === 'ChatGPT');
-    const opened = s.context.waitForEvent('page');
+    // A ChatGPT tab is already open: the import reuses it and opens no second one (founder, loop 5).
+    const ai = await s.context.newPage();
+    await ai.goto('https://chatgpt.com/');
+    await s.owner.bringToFront();
     await start.click();
-    const ai = await opened;
     await ai.waitForURL(/chatgpt\.com/u, { timeout: 15_000 });
     const composer = ai.getByRole('textbox', { name: 'Message' });
     await waitFor(async () => /bleib-import/u.test(await composer.textContent()), 'the prompt was not written', 20_000);
+    assert.equal(s.context.pages().filter(page => new URL(page.url()).host === 'chatgpt.com').length, 1, 'the import opened a second ChatGPT tab');
     const reveal = s.owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
     // An earlier reply in the same chat already holds a block, before Send (the reviewer's "early").
     await ai.evaluate(text => window.fixtureReply(text, { streamMs: 0 }), planted('early'));
