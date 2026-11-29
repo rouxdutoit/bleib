@@ -182,9 +182,7 @@ const caption = [
 </div>
 
 <style>
-  .sv { width: 100%; display: flex; flex-direction: column; }
-  /* The tray fills the scene's reserved, finished height from the start, so its frame never grows as a card opens. */
-  .sv > .tray { flex: 1; }
+  .sv { width: 100%; }
   /* Cards are pictures of the product: on phones and short screens they shrink so the finished card fits in view. */
   @media (max-width: 767px) { .sv { zoom: 0.86; } }
   @media (min-width: 768px) and (max-height: 760px) { .sv { zoom: 0.9; } }
