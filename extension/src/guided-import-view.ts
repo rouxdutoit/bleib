@@ -20,6 +20,8 @@ type Saved = ImportSummary & { canUndo: boolean };
 // What an import from an AI brought in, for the reveal: each kept item as the review grouped it, and the import's undo,
 // which reports into the reveal and steps the sheet back (`back`) before the review returns.
 type Finished = { items: RevealItem[]; undo?: (report: HTMLElement, back: () => void) => Promise<void> };
+// The library behind the sheet shows what an import changed at once, before the reveal (loop 3 P1-1).
+export const libraryChanged = () => document.dispatchEvent(new Event('bleib-library-changed'));
 type Options = { compact?: boolean; groups?: ImportGroup[]; saveLabel?: string; private?: number[]; primary?: (control: HTMLButtonElement) => void;
   saved(summary: Saved, contents: string[], finished: Finished): void; undone?: () => void;
   // Lines of the answer bleib couldn't read: counted, and listed unticked behind Show Lines so the person can fix and add them.
@@ -75,6 +77,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
     return { state: 'cancelled' };
   }, output, result => {
     void recordImported(provider);
+    libraryChanged();
     if (!root.isConnected) return;
     list.replaceChildren();
     const value = result.value as Saved;
@@ -85,6 +88,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
       const items = [...saving.selection].sort((a, b) => a.index - b.index).map(item => ({ content: saving.facts[item.index]!, ...placed.get(item.index)! }));
       options.saved(value, contents, { items, undo: !value.canUndo ? undefined : async (report, back) => {
         if (!view.report(await ownerCall({ action: 'undo-import', id: value.id }), report)) return;
+        libraryChanged();
         back();
         options.undone?.();
         await showGuidedReview(view, root, provider, facts, options);
@@ -97,6 +101,7 @@ export async function showGuidedReview(view: OwnerView, root: HTMLElement, provi
       const imported = symbolPill(t(count === 1 ? '1 memory' : `${count} memories`, count === 1 ? '1 Erinnerung' : `${count} Erinnerungen`));
       pillRemove(imported, view.copy.undoImport, async () => {
         if (!view.report(await ownerCall({ action: 'undo-import', id: value.id }), output)) return;
+        libraryChanged();
         options.undone?.();
         await showGuidedReview(view, root, provider, facts, options);
       });

@@ -556,6 +556,11 @@ async function start() {
       if (area === 'session' && changes.vaultUnlock?.newValue && !changes.vaultUnlock.oldValue && !unlocked && app.classList.contains('lock-screen') &&
         !document.querySelector('dialog[open]')) void render();
     });
+    // An import saved in a sheet changes what the sidebar counts; Your bleib recounts behind the sheet (loop 3 P1-1).
+    document.addEventListener('bleib-library-changed', () => {
+      categoryCache = undefined;
+      if (current !== 'your') recountCategories?.();
+    });
     // A merge or undo in Review changes what the sidebar counts; Your bleib recounts on its own refresh.
     document.addEventListener('bleib-memories-changed', () => {
       categoryCache = undefined;

@@ -394,6 +394,37 @@ export async function memories(view: OwnerView, options: LibraryOptions) {
       compose();
     }
   });
+  // An import saved in a sheet over the library fills it in at once, behind the sheet, and so does coming back to this
+  // window: the sidebar's categories and the rows never contradict what the sheet just said (loop 3 P1-1). Only the index
+  // is read again; nothing takes focus, and tips and merges wait for the library's own refresh.
+  async function refreshBehind() {
+    const ticket = ++indexVersion;
+    const accumulated: MemoryIndex[] = [];
+    let offset: number | null = 0;
+    do {
+      const reply = await ownerCall({ action: 'memory-index', offset });
+      if (!stage.isConnected || ticket !== indexVersion || reply.state !== 'owner_ok') return;
+      const page = reply.value as Page<MemoryIndex>;
+      accumulated.push(...page.items);
+      offset = page.next;
+    } while (offset !== null);
+    entries = accumulated;
+    indexed = true;
+    rerender();
+    const first = filtered()[0]?.id;
+    if (!selected && first && !split.isCompact()) await select(first, false);
+  }
+  const behind = () => {
+    if (!stage.isConnected) {
+      document.removeEventListener('bleib-library-changed', behind);
+      document.removeEventListener('visibilitychange', returned);
+      return;
+    }
+    void refreshBehind();
+  };
+  const returned = () => { if (!document.hidden && document.querySelector('dialog[open]')) behind(); };
+  document.addEventListener('bleib-library-changed', behind);
+  document.addEventListener('visibilitychange', returned);
   const savedSelection = sessionStorage.getItem('bleib-selected-memory');
   await refresh(savedSelection ?? undefined, !split.isCompact());
   if (FIXTURE_ORIGIN && /^http:\/\/localhost:\d+$/u.test(FIXTURE_ORIGIN)) Object.assign(globalThis, { async bleibPreviewOwner(mode: string) {

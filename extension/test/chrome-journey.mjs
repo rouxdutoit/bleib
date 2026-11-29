@@ -158,11 +158,19 @@ async function a2(session) {
   await byName(owner, 'Save to bleib').click();
   const reveal = owner.getByRole('dialog', { name: 'This is what ChatGPT kept about you.', exact: true });
   await reveal.getByText('5 memories, 1 preference', { exact: true }).waitFor();
+  // Loop 3 P1-1: the library behind the reveal already shows what was saved, before the sheet closes.
+  await waitFor(async () => (await rows(owner).count()) >= facts.length, 'loop 3 P1-1: the library behind the reveal is empty', 5000);
   await delay(3000);
   assert.equal(await reveal.isVisible(), true, 'A: the reveal stays until the person chooses');
   await byName(reveal, 'Switch Off ChatGPT’s Memory').click();
   const memory = ai.getByRole('switch').last();
   await memory.waitFor();
+  // Loop 3 P1-1: coming back to bleib before finishing the memory guide shows a full library, not an empty one.
+  await owner.bringToFront();
+  await waitFor(async () => (await rows(owner).count()) >= facts.length, 'loop 3 P1-1: bleib looks empty after Switch Off', 5000);
+  assert.equal(await owner.getByText('Your memories will appear here.', { exact: true }).count(), 0);
+  results.push('loop 3 P1-1 the library fills in behind the reveal and is full when you come back after Switch Off');
+  await ai.bringToFront();
   await memory.click();
   await byName(ai, 'Continue').click({ timeout: 1500 }).catch(() => {});
   await byName(ai, 'Add').click();

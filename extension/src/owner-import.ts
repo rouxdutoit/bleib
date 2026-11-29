@@ -14,7 +14,7 @@ import { providerExport } from './provider-export';
 import { providers, sites, type Site } from './providers';
 
 import { exportGuides } from './export-guide-data';
-import { showGuidedReview } from './guided-import-view';
+import { libraryChanged, showGuidedReview } from './guided-import-view';
 import { showReveal } from './import-reveal';
 import { switchOffMemory } from './import-reveal-copy';
 import { memoryCategory } from '../../wallet/src/memory-assistance';
@@ -126,6 +126,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
     }, output, async reply => {
       if (guided) await ownerMessage({ action: 'tour-export-dismiss', site: site() });
       void recordImported(providers[site()].name);
+      libraryChanged();
       file.clear();
       const summary = reply.value as ImportSummary & { canUndo: boolean; added?: { content: string; kind: Kind }[] };
       const chosen = site();
@@ -139,6 +140,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
         showReveal(view, shell, { name: providers[chosen].name, items, after: summary.sensitive ? [review] : [],
           footer: revealFooter(view, shell, chosen), undo: !summary.canUndo ? undefined : async (report, back) => {
             if (!view.report(await ownerCall({ action: 'undo-import', id: summary.id }), report)) return;
+            libraryChanged();
             back();
             undone();
           } });
@@ -156,6 +158,7 @@ export function importDialog(view: OwnerView, selected: Site = 'chatgpt', guided
       notice.tabIndex = -1;
       if (summary.canUndo) pillRemove(detail, copy.undoImport, async () => {
         if (!view.report(await ownerCall({ action: 'undo-import', id: summary.id }), output)) return;
+        libraryChanged();
         review.replaceChildren();
         undone();
       });
