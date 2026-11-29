@@ -694,9 +694,9 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     if (result.state === 'saved' && result.id) {
       showSaved(sent, note, result);
     } else if (result.state === 'duplicate') {
-      tells.show(savedCard(note, result.kind));
+      tells.show(savedCard(note, result.kind), undefined, true);
     } else if (result.state === 'confirm_save' && result.ticket) {
-      confirmSave(sent, note, result.ticket, result.kind, result.replaces);
+      confirmSave(sent, note, result.ticket, result.kind, result.replaces, result.everyday);
     } else if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) {
       lastCapture = '';
       walletUnavailable(result.state, () => saveFact(sent, note));
@@ -738,7 +738,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
 
   // Save to bleib? for a private fact asks once its message is sent, as Passwords asks after you submit.
   // A new home offers to update the old one in the same card: "Update “I live in Berlin.” → Hamburg" (journey loop 4 P1-5).
-  function confirmSave(sent: SentDraft, note: string, ticket: string, kind: string | undefined, replaces?: string) {
+  function confirmSave(sent: SentDraft, note: string, ticket: string, kind: string | undefined, replaces?: string, everyday?: true) {
     const label = shortLabel(note, kind, language);
     const save = button(replaces ? copy.update : copy.save, async () => {
       skip.disabled = true;
@@ -759,15 +759,17 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const footer = actions(skip, save);
     footer.classList.add('save-footer');
     const error = status('');
-    // A save from a chat is private, so the pill says what is saved with the lock: "🔒 Green tea", "🔒 Sam · Partner" (P2-4).
+    // A Private save says what is saved with the lock: "🔒 Asthma", "🔒 Sam · Partner" (P2-4). An everyday like keeps
+    // its own symbol, and its tip says bleib asks this once (real-site finding 32).
     const offer = card(replaces ? copy.updateTitle(replaces, label.text) : copy.saveTitle,
-      cardPills(exactPill(pill(note, kind, replaces ? label : { ...label, symbol: 'lock' }), note)), footer, error);
+      cardPills(exactPill(pill(note, kind, replaces || everyday ? label : { ...label, symbol: 'lock' }), note)), footer, error);
     offer.classList.add('save-offer');
     awaitingDraft = true;
     controls.replaceChildren(offer);
     positionBanner();
     askUsed(offer, 'save-ask-used');
-    chatTip('save-ask-shown', ['first-save-ask'], () => askTip(offer));
+    if (everyday) chatTip('everyday-save-ask-shown', ['everyday-save-ask'], () => askTip(offer));
+    else chatTip('save-ask-shown', ['first-save-ask'], () => askTip(offer));
   }
 
   const newChat = () => {

@@ -1798,6 +1798,13 @@ test('journey tips: each chat moment teaches once at its control, nudges wait, a
   assert.equal(chat('working-rule'), 'working-rule');
   state.events['save-ask-shown'] = 1;
   assert.equal(chat('first-save-ask'), 'first-save-ask');
+  // Real-site finding 32: an everyday line's Save to bleib? gets a tip that fits it, never "Private things ask first".
+  state.events['everyday-save-ask-shown'] = 1;
+  assert.equal(chat('everyday-save-ask'), 'everyday-save-ask');
+  for (const language of ['en', 'de']) {
+    const { title, message } = tipContents(language, {})['everyday-save-ask'];
+    assert.doesNotMatch(title + ' ' + message, /privat/iu, language);
+  }
 
   // Nudges keep the day's cooldown and wait for use.
   state.events['chat-visit'] = 3;

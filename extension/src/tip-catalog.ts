@@ -32,6 +32,7 @@ export const tipRules: TipRule[] = [
   { id: 'first-card', surface: 'chat', after: { 'chat-ask-shown': 1 }, invalidatedBy: ['chat-added', 'add-ask-used'], cooldown: 0 },
   { id: 'first-automatic', surface: 'chat', after: { 'chat-automatic': 1 }, cooldown: 0 },
   { id: 'first-save-ask', surface: 'chat', after: { 'save-ask-shown': 1 }, invalidatedBy: ['save-ask-used'], cooldown: 0 },
+  { id: 'everyday-save-ask', surface: 'chat', after: { 'everyday-save-ask-shown': 1 }, invalidatedBy: ['save-ask-used'], cooldown: 0 },
   { id: 'first-saved', surface: 'chat', after: { 'chat-saved': 1 }, cooldown: 0 },
   { id: 'working-rule', surface: 'chat', after: { 'rule-offered': 1 }, invalidatedBy: ['rule-saved', 'rule-ask-used'], cooldown: 0 },
   // Gentle nudges wait for the day's cooldown: manual fill after a few visits, an AI not yet imported after days of use.
@@ -124,6 +125,9 @@ export function tipContents(language: Language, actions: Actions = {}, options: 
       action: action('sharing-defaults', t('Sharing Defaults', 'Voreinstellungen zum Teilen')) },
     'first-save-ask': { title: t('Private things ask first', 'Privates fragt zuerst'),
       message: t('Save keeps it in your bleib, where only you can open it.', 'Speichern legt es in dein bleib. Nur du kannst es öffnen.') },
+    'everyday-save-ask': { title: t('bleib asks once', 'bleib fragt einmal'),
+      message: t('After this, bleib keeps everyday things you tell your AI by itself. Each one has Undo.',
+        'Danach behält bleib Alltägliches, das du deiner KI sagst, von selbst. Jedes lässt sich rückgängig machen.') },
     'working-rule': { title: t('Say it once', 'Einmal sagen reicht'),
       message: t('A rule goes to every AI you use, when it fits. You can change it any time.',
         'Eine Regel bekommt jede KI, die du nutzt, wenn sie passt. Du kannst sie jederzeit ändern.'),
