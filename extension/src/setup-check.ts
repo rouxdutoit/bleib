@@ -4,13 +4,15 @@ import { lockIsSafe, type LockSettings } from './lock-settings';
 
 // L7: one Settings screen of ticks, like System Settings' checks. Each row is ok or warn and names the action that
 // fixes it, so a warn row links straight to its fix.
-export type SetupFix = 'allow-ai' | 'resume-ai' | 'report-page' | 'save-recovery-kit' | 'back-up-now' | 'fix-backup-folder' | 'lock-settings';
+export type SetupFix = 'allow-ai' | 'resume-ai' | 'reconnect-ai' | 'report-page' | 'save-recovery-kit' | 'back-up-now' | 'fix-backup-folder' | 'lock-settings';
 export type SetupRowId = `ai:${Site}` | 'ai-access' | 'page-recognised' | 'recovery-kit' | 'backup-recent' | 'lock-timer';
 export type SetupRow = { id: SetupRowId; state: 'ok' | 'warn'; fix: SetupFix; site?: Site; sites?: Site[]; lock?: LockSettings & { deviceSignal: boolean } };
 
 export type SetupInput = {
   // providerTextAccess per AI: 'allowed', 'quiet' (paused by the person) or 'consent_required'.
   access: Record<Site, string>;
+  // AIs the person disconnected in Settings → AIs and Tools (every account of that AI), known while unlocked.
+  disconnected?: readonly Site[];
   // The last time bleib looked at each AI's chat page, whether it found the composer.
   recognition: Partial<Record<Site, { recognised: boolean }>>;
   kitSaved: boolean;
@@ -31,8 +33,9 @@ export function setupRows(input: SetupInput): SetupRow[] {
   // Only AIs the person has allowed or paused get a row; an AI they never chose is not a problem to fix.
   const chosen = sites.filter(site => input.access[site] === 'allowed' || input.access[site] === 'quiet');
   const ais: SetupRow[] = chosen.length
-    ? chosen.map(site => input.access[site] === 'allowed' ? { id: `ai:${site}`, state: 'ok', fix: 'allow-ai', site }
-      : { id: `ai:${site}`, state: 'warn', fix: 'resume-ai', site })
+    ? chosen.map(site => input.disconnected?.includes(site) ? { id: `ai:${site}`, state: 'warn', fix: 'reconnect-ai', site }
+      : input.access[site] === 'allowed' ? { id: `ai:${site}`, state: 'ok', fix: 'allow-ai', site }
+        : { id: `ai:${site}`, state: 'warn', fix: 'resume-ai', site })
     : [{ id: 'ai-access', state: 'warn', fix: 'allow-ai' }];
   const changed = chosen.filter(site => input.recognition[site]?.recognised === false);
   const backupFresh = input.backupAt !== undefined && input.now - input.backupAt < backupFreshFor;
@@ -50,11 +53,11 @@ export function setupRows(input: SetupInput): SetupRow[] {
 
 // Where each fix lives in the owner window; report-page opens the public report form instead.
 export const setupFixSection: Record<Exclude<SetupFix, 'report-page'>, string> = {
-  'allow-ai': 'settings/chatAccess', 'resume-ai': 'settings/chatAccess', 'save-recovery-kit': 'protect', 'back-up-now': 'protect',
+  'allow-ai': 'settings/chatAccess', 'resume-ai': 'settings/chatAccess', 'reconnect-ai': 'settings/ais', 'save-recovery-kit': 'protect', 'back-up-now': 'protect',
   'fix-backup-folder': 'protect', 'lock-settings': 'settings/unlockMethods',
 };
 
-const fixes: readonly string[] = ['allow-ai', 'resume-ai', 'report-page', 'save-recovery-kit', 'back-up-now', 'fix-backup-folder', 'lock-settings'];
+const fixes: readonly string[] = ['allow-ai', 'resume-ai', 'reconnect-ai', 'report-page', 'save-recovery-kit', 'back-up-now', 'fix-backup-folder', 'lock-settings'];
 
 // From the popup, a fix opens its place in the owner window, or the report form for a changed page.
 export async function runSetupFix(fix: unknown, open: (section: string) => Promise<Reply>,

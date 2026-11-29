@@ -14,18 +14,29 @@ export async function recordPage(tab: number, site: Site, href: string, recognis
   ]);
 }
 
-export async function statusFor(tab: number, href: string, unlocked: boolean): Promise<{ site: Site; status: TabStatus } | undefined> {
+const disconnectedKey = (tab: number) => `tab-disconnected:${tab}`;
+
+// Only a request from the tab knows its account, so `check` runs there and is remembered for the tab; the popup
+// and pushes read what the tab last found.
+export async function statusFor(tab: number, href: string, unlocked: boolean,
+  check?: (site: Site) => Promise<boolean>): Promise<{ site: Site; status: TabStatus } | undefined> {
   const site = destination(href)?.site;
   if (!site) return;
   const key = pageReportKey(tab);
-  const [access, preferences, stored] = await Promise.all([providerTextAccess(site), loadAskPreferences(), session().get(key)]);
+  const [access, preferences, stored] = await Promise.all([providerTextAccess(site), loadAskPreferences(),
+    session().get([key, disconnectedKey(tab)])]);
+  let disconnected = stored[disconnectedKey(tab)] === site;
+  if (unlocked && check) {
+    disconnected = await check(site);
+    await (disconnected ? session().set({ [disconnectedKey(tab)]: site }) : session().remove(disconnectedKey(tab)));
+  }
   const report = stored[key] as PageReport | undefined;
   const recognised = report?.site === site && report.href === href ? report.recognised : undefined;
-  return { site, status: tabStatus({ access, notOnSite: quietOnSite(preferences, site), recognised, unlocked }) };
+  return { site, status: tabStatus({ access, notOnSite: quietOnSite(preferences, site), recognised, unlocked, disconnected }) };
 }
 
 export async function forgetTab(tab: number) {
-  await session().remove(pageReportKey(tab));
+  await session().remove([pageReportKey(tab), disconnectedKey(tab)]);
 }
 
 // Tells every reporting AI tab its status after a change it cannot see itself (lock, access, preferences).
@@ -36,6 +47,8 @@ export async function pushStatuses(unlocked: boolean) {
     const current = await chrome.tabs.get(tab).catch(() => undefined);
     if (!current?.url || current.incognito) return forgetTab(tab);
     const result = await statusFor(tab, current.url, unlocked);
-    if (result) await chrome.tabs.sendMessage(tab, { action: 'tab-status', status: result.status }, { frameId: 0 }).catch(() => {});
+    // Disconnecting or reconnecting in bleib changes the tab's account, which only the tab can check: it asks again.
+    const status = result?.status === 'active' || result?.status === 'disconnected' ? undefined : result?.status;
+    if (result) await chrome.tabs.sendMessage(tab, { action: 'tab-status', status }, { frameId: 0 }).catch(() => {});
   }));
 }

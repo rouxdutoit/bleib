@@ -405,9 +405,11 @@ async function run(locale) {
     }
 
     await owner.goto(base + '/owner.html#ais');
-    const connected = owner.locator('.grouped-list').filter({ has: owner.getByRole('heading', { name: t('Connected AIs', 'Verbundene KIs'), exact: true }) });
+    const connected = owner.locator('.grouped-list').filter({ has: owner.getByRole('heading', { name: t('AIs', 'KIs'), exact: true }) });
     await connected.getByRole('button', { name: new RegExp(name) }).click();
     await sheet.getByRole('button', { name: t('Disconnect', 'Trennen'), exact: true }).click();
+    // Journey loop 4 P0-1: Disconnect asks first; a coding tool pairs again, so its alert promises no reconnect.
+    await owner.getByRole('alertdialog').getByRole('button', { name: t('Disconnect', 'Trennen'), exact: true }).click();
     await until(async () => state(await ask(ordinary)) === 'denied', 'Revoked app could still ask');
     assert.equal(state(await sdk.callTool({ name: 'bleib_propose_memory', arguments: proposal })), 'denied');
     await browser.close();

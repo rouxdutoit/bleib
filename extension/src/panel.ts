@@ -303,6 +303,12 @@ async function tabStatusRow(main: HTMLElement, output: HTMLElement) {
     if (after.value === 'paused-on-site') close(await send({ action: 'open-place', place: 'chatAccess' }));
     else void tabStatusRow(main, output).then(() => row.remove());
   });
+  // Journey loop 4 P0-1: an AI disconnected in Settings turns back on here, for every account of that AI.
+  const turnOn = button(de ? 'Einschalten' : 'Turn On', async () => {
+    const result = await send({ action: 'popup-reconnect' });
+    if (result.state === 'updated') void tabStatusRow(main, output).then(() => row.remove());
+    else report(output, result.state);
+  });
   const reportLink = element('a', de ? 'Melden …' : 'Report…', 'button');
   reportLink.href = reportUrl;
   reportLink.target = '_blank';
@@ -311,6 +317,7 @@ async function tabStatusRow(main: HTMLElement, output: HTMLElement) {
     active: [de ? `Aktiv in ${name}` : `Active on ${name}`],
     'paused-on-site': [de ? `In ${name} pausiert` : `Paused on ${name}`, resume],
     'needs-access': [de ? `bleib braucht Zugriff auf ${name}` : `bleib needs access to ${name}`, allow],
+    disconnected: [de ? `bleib ist für ${name} ausgeschaltet` : `bleib is off for ${name}`, turnOn],
     'page-changed': [de ? `${name} hat seine Seite geändert` : `${name} changed its page`, reportLink],
   };
   const state = states[String(found.value)];

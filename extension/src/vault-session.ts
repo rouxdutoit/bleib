@@ -345,17 +345,34 @@ export class BrowserVault {
     if (wallet) await wallet.withdrawBrowserConsent(() => {});
   }
 
-  async credential(site: Site, recipient?: string, container?: string) {
-    if (!await this.ready() || !this.active) return { state: 'locked' } as const;
+  private async siteCredential(site: Site, recipient?: string, container?: string) {
+    if (!await this.ready() || !this.active) return;
     const marker = await this.recovery();
     const account = recipient && sha256(canonical([recipient, container])).slice(0, 32);
     const key = `providerScope:${site}`;
     const siteScope = (await chrome.storage.local.get(key))[key] as string | undefined;
     const scope = siteScope ? [site, account, container, marker?.consentScope, siteScope] : [site, account, container, marker?.consentScope];
-    if (!this.active) return { state: 'locked' } as const;
-    const credential = base64url(authenticate(this.active.identity, canonical(scope)));
+    if (!this.active) return;
+    return { account, credential: base64url(authenticate(this.active.identity, canonical(scope))), generation: this.active.generation };
+  }
+
+  async credential(site: Site, recipient?: string, container?: string) {
+    const found = await this.siteCredential(site, recipient, container);
+    if (!found) return { state: 'locked' } as const;
+    const { account, credential, generation } = found;
     const result = await this.wallet.browserCredentialFor(site, credential, account);
     if (result.state !== 'ready') return { state: result.state };
-    return { state: 'ready' as const, credential, generation: this.active.generation, wallet: this.wallet };
+    return { state: 'ready' as const, credential, generation, wallet: this.wallet };
+  }
+
+  async disconnected(site: Site, recipient?: string, container?: string) {
+    const found = await this.siteCredential(site, recipient, container);
+    return found ? this.wallet.browserDisconnected(site, found.credential) : false;
+  }
+
+  // "Turn On" in a chat reconnects that chat's own account (journey loop 4 P0-1).
+  async reconnect(site: Site, recipient?: string, container?: string) {
+    const found = await this.siteCredential(site, recipient, container);
+    return found ? this.wallet.reconnectBrowser(site, found.credential) : { state: 'locked' } as const;
   }
 }

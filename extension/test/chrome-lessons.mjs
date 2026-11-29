@@ -1,7 +1,7 @@
 // Competitor lessons in real Chrome on the offline provider fixtures: the readable export (L1), each tab's status and
 // keystroke latency with bleib on and off (L3), the ask's keys and sticky exclusions (L4), the setup check (L7) and
 // What's New (L10), then the owner window's Settings views for them and the skills export and import.
-// node test/chrome-lessons.mjs [--no-latency | --only-latency | --only-lock]   BLEIB_LATENCY_ROUNDS sets the typing rounds.
+// node test/chrome-lessons.mjs [--no-latency | --only-latency | --only-lock | --only-access | --only-disconnect]   BLEIB_LATENCY_ROUNDS sets the typing rounds.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { crc32 } from 'node:zlib';
@@ -475,6 +475,105 @@ async function setupCheckView({ owner, id }) {
   results.push('L7 Setup Check shows ticks and warnings, each warning with its fix');
 }
 
+// Journey loop 4 P0-1: Disconnect asks first, leaves an Undo and a Reconnect, and every place tells the truth: the
+// chat says bleib is off and turns it back on, Setup Check and Chat Access read Disconnected, and Chat Access on reconnects.
+async function disconnectJourney({ owner, id, send, call }, context) {
+  const chat = await chatPage(context, 'chatgpt');
+  await bleibReady(chat);
+  const editor = chat.getByRole('textbox', { name: 'Message' });
+  await editor.pressSequentially(query);
+  await waitFor(() => askShowing(chat), 'ask before Disconnect');
+  await owner.goto(ownerUrl(id) + '#ais');
+  const row = owner.locator('.ai-settings-row').filter({ hasText: 'ChatGPT' }).first();
+  await row.click();
+  const sheet = owner.getByRole('dialog', { name: 'ChatGPT' });
+  const disconnect = button(sheet, 'Disconnect');
+  assert.deepEqual(await disconnect.evaluate(node => [node.classList.contains('destructive'), node.classList.contains('primary')]), [true, false],
+    'Disconnect is red text, never the black primary');
+  await disconnect.click();
+  const alert = owner.getByRole('alertdialog', { name: 'Disconnect ChatGPT?' });
+  await alert.getByText('bleib stops adding to ChatGPT in this account. You can reconnect any time.', { exact: true }).waitFor();
+  await titleCase(owner, 'Disconnect alert');
+  await button(alert, 'Cancel').click();
+  await alert.waitFor({ state: 'detached' });
+  assert.equal(await disconnect.isVisible(), true, 'Cancel leaves the AI connected');
+  await disconnect.click();
+  await button(alert, 'Disconnect').click();
+  const tell = owner.locator('.status-banner .notification');
+  // The sheet offers Reconnect in place; back in the list the row says Disconnected and the tell carries the Undo.
+  await button(sheet, 'Reconnect').click();
+  await disconnect.waitFor();
+  await disconnect.click();
+  await button(alert, 'Disconnect').click();
+  await button(sheet, 'Reconnect').waitFor();
+  await button(sheet, 'Done').click();
+  const away = owner.locator('.ai-settings-row[data-disconnected]').filter({ hasText: 'ChatGPT' });
+  await away.getByText('Disconnected', { exact: true }).waitFor();
+  assert.equal(await owner.evaluate(() => document.activeElement?.textContent), 'Reconnect', 'focus lands on the row’s Reconnect');
+  await tell.getByText('bleib is off for ChatGPT.', { exact: true }).waitFor();
+  await titleCase(owner, 'AIs with a disconnected AI');
+  // Undo is the tell's pill ×, as after Delete.
+  await tell.getByRole('button', { name: 'Undo: ChatGPT' }).click();
+  await owner.locator('.status-banner .notification').getByText('Reconnected', { exact: true }).waitFor();
+  await owner.locator('.ai-settings-row:not([data-disconnected])').filter({ hasText: 'ChatGPT' }).first().click();
+  await disconnect.click();
+  await button(alert, 'Disconnect').click();
+  await button(sheet, 'Done').click();
+  await away.getByText('Disconnected', { exact: true }).waitFor();
+
+  // The chat says so at the composer and when a task is typed, and turns back on from there.
+  await waitFor(async () => await status(chat) === 'disconnected', 'the open chat hears it is off');
+  await chat.reload();
+  await bleibReady(chat);
+  await waitFor(async () => await status(chat) === 'disconnected', 'disconnected after a reload');
+  await editor.click();
+  const mark = chat.locator('aside .composer-status');
+  await mark.waitFor();
+  assert.equal(await mark.getAttribute('aria-label'), 'bleib is off for ChatGPT');
+  await editor.pressSequentially(query);
+  const notice = chat.locator('aside .notification').filter({ hasText: 'bleib is off for ChatGPT' });
+  await notice.waitFor();
+  assert.equal(await chat.locator('aside .chat-add').count(), 0, 'no ask while off');
+  const checked = await send({ action: 'setup-check' });
+  assert.deepEqual(checked.value.find(item => item.id === 'ai:chatgpt'), { id: 'ai:chatgpt', state: 'warn', fix: 'reconnect-ai', site: 'chatgpt' });
+  await owner.goto(ownerUrl(id) + '#settings/setupCheck');
+  assert.deepEqual((await owner.locator('[data-check-id="ai:chatgpt"] .cell-copy').innerText()).split('\n'), ['ChatGPT', 'Disconnected']);
+  await owner.locator('[data-check-id="ai:chatgpt"]').getByRole('button', { name: 'Reconnect', exact: true }).waitFor();
+  await owner.goto(ownerUrl(id) + '#settings/chatAccess');
+  const access = owner.locator('[data-chat-access-sites] li').filter({ hasText: 'ChatGPT' });
+  await access.getByText('Disconnected', { exact: true }).waitFor();
+  assert.equal(await owner.getByRole('switch', { name: 'ChatGPT', exact: true }).isChecked(), false, 'Chat Access never reads On while off');
+  await button(notice, 'Turn On').click();
+  await waitFor(async () => await status(chat) === 'active', 'Turn On reconnects');
+  await waitFor(() => askShowing(chat), 'the ask is back for the same task');
+  assert.equal((await send({ action: 'setup-check' })).value.find(item => item.id === 'ai:chatgpt').state, 'ok');
+
+  // From the composer's mark, and then from Chat Access and the AIs row.
+  const agent = (await call({ action: 'owner', command: { action: 'grants' } })).value.agents.find(item => item.browserSite === 'chatgpt' && !item.disconnected);
+  assert.equal((await call({ action: 'owner', command: { action: 'revoke', target: agent.id } })).state, 'owner_ok');
+  await waitFor(async () => await status(chat) === 'disconnected', 'disconnected again');
+  await chat.reload();
+  await bleibReady(chat);
+  await editor.click();
+  await mark.click();
+  await chat.locator('aside [role=menuitem]', { hasText: 'Turn On' }).click();
+  await waitFor(async () => await status(chat) === 'active', 'the mark turns it on');
+  assert.equal((await call({ action: 'owner', command: { action: 'revoke', target: agent.id } })).state, 'owner_ok');
+  await owner.reload();
+  await owner.getByRole('switch', { name: 'ChatGPT', exact: true }).waitFor();
+  await waitFor(async () => !await owner.getByRole('switch', { name: 'ChatGPT', exact: true }).isChecked(), 'switch reads off');
+  await owner.getByRole('switch', { name: 'ChatGPT', exact: true }).check();
+  await waitFor(async () => (await send({ action: 'disconnected-sites' })).value.length === 0, 'Chat Access on reconnects');
+  await waitFor(async () => await status(chat) === 'active', 'the chat hears it is on');
+  assert.equal((await call({ action: 'owner', command: { action: 'revoke', target: agent.id } })).state, 'owner_ok');
+  await owner.goto(ownerUrl(id) + '#ais');
+  await button(owner.locator('.ai-settings-row[data-disconnected]').filter({ hasText: 'ChatGPT' }), 'Reconnect').click();
+  await owner.locator('.ai-settings-row:not([data-disconnected])').filter({ hasText: 'ChatGPT' }).first().waitFor();
+  await waitFor(async () => await status(chat) === 'active', 'Reconnect in the list reaches the chat');
+  await chat.close();
+  results.push('P0-1 Disconnect asks, undoes and reconnects; the chat, Setup Check and Chat Access say Disconnected; Turn On, the mark, Chat Access and Reconnect bring it back');
+}
+
 // L10: the one-time tell at the top centre on open, retired as it shows, with Settings opening the place it names.
 async function whatsNewView({ owner, id, send }) {
   await owner.goto(ownerUrl(id) + '#settings/whatsNew');
@@ -808,8 +907,9 @@ try {
   for (const browser of [on, off]) await browser.context.route(/^https?:\/\//u, route =>
     new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   const bleib = await setUp(on);
-  const only = ['--only-access', '--only-lock', '--only-latency'].find(flag => process.argv.includes(flag));
+  const only = ['--only-access', '--only-lock', '--only-latency', '--only-disconnect'].find(flag => process.argv.includes(flag));
   if (only === '--only-access') await askAccess(bleib, on.context);
+  else if (only === '--only-disconnect') await disconnectJourney(bleib, on.context);
   else if (only === '--only-lock') await lockViews(bleib, on);
   else if (!process.argv.includes('--only-latency')) {
     await readableExport(bleib);
@@ -821,6 +921,7 @@ try {
     await setupAndNews(bleib);
     await suggestionsView(bleib);
     await setupCheckView(bleib);
+    await disconnectJourney(bleib, on.context);
     await whatsNewView(bleib);
     await readableExportView(bleib, on.context);
     await skillsViews(bleib);

@@ -378,7 +378,7 @@ function displayStates() {
   const emptyRow = element('li');
   emptyRow.append(placeholderRow(text('Connected AIs will appear here.', 'Verbundene KIs erscheinen hier.')));
   placeholder.append(emptyRow);
-  const emptyGroup = rowList(text('Connected AIs', 'Verbundene KIs'), placeholder);
+  const emptyGroup = rowList(text('AIs', 'KIs'), placeholder);
   emptyGroup.append(groupFooter(text('bleib asks before any AI sees something private.', 'bleib fragt, bevor eine KI etwas Privates sieht.')));
   const nudge = nudgeRow(text('Duplicate memories', 'Doppelte Erinnerungen'), button(text('Review', 'Prüfen'), () => {}));
   const learned = chatPanel(text('Make it a working rule?', 'Als Arbeitsregel merken?'),

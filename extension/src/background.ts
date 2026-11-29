@@ -327,6 +327,8 @@ async function claimComposerRelease(message: Record<string, unknown>, sender: ch
     reply('released_but_changed');
 }
 
+const accountOff = (target: Target) => (site: Site) => vault.disconnected(site, target.recipient, target.container);
+
 // A sent message is answered for the address it was sent from: sending the first message moves a new chat to its own
 // address, and the save or receipt for that message still belongs to it (loop 1 P1-7, P1-8).
 const afterSend = new Set(['capture', 'undo-save', 'composer-sent']);
@@ -411,8 +413,14 @@ async function chatMessage(message: Record<string, unknown>, sender: chrome.runt
     case 'whats-new-dismiss': return whatsNewReply(message, chrome.runtime.getManifest().version);
     case 'page-state':
       await recordPage(target.tab, site, href, message.recognised === true);
-      return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready())))?.status };
-    case 'tab-status': return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready())))?.status };
+      return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status };
+    case 'tab-status': return { state: 'ready', value: (await statusFor(target.tab, href, Boolean(await vault.ready()), accountOff(target)))?.status };
+    // "bleib is off for ChatGPT · Turn On": reconnects only this tab's own account (journey loop 4 P0-1).
+    case 'reconnect-site': {
+      const result = await vault.reconnect(site, target.recipient, target.container);
+      if (result.state === 'locked') return reply('locked');
+      return { state: 'ready', value: (await statusFor(target.tab, href, true, accountOff(target)))?.status };
+    }
     case 'share-hint': {
       const shortcut = (await chrome.commands.getAll()).find(command => command.name === 'add-details')?.shortcut;
       return { state: 'ready', value: { shortcut, privacy: await privacyHint() } };
@@ -584,6 +592,11 @@ async function settings(message: Record<string, unknown>, options: boolean): Pro
       const result = active?.id !== undefined && !active.incognito && active.url ? await statusFor(active.id, active.url, Boolean(await vault.ready())) : undefined;
       return result ? { state: 'ready', site: result.site, value: result.status } : reply('quiet');
     }
+    case 'popup-reconnect': {
+      const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      const site = active?.url && destination(active.url)?.site;
+      return !options && site && await reconnectSite(site) ? reply('updated') : reply('denied');
+    }
     case 'popup-site': {
       if (options) return reply('denied');
       const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -647,7 +660,8 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
   if (ownerTab && message.action === 'provider-settings') return openWallet('settings/chatAccess');
   if ((panel || ownerTab) && message.action === 'consent-accept') {
     const site = message.site as Site;
-    if (sites.includes(site)) return reply(await grantSite(site) ? 'consent_granted' : 'consent_required');
+    // Switching an AI's chat access on also reconnects it where the person had disconnected it (journey loop 4 P0-1).
+    if (sites.includes(site)) return reply(await grantSite(site) && await reconnectSite(site) ? 'consent_granted' : 'consent_required');
     // Settings → Chat Access's main switch turns chat access back on for the sites that keep their permission.
     if ((FIXTURE_ORIGIN && panel) || (ownerTab && site === undefined)) {
       await syncProviderScripts(true);
@@ -698,6 +712,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     return askPreferenceReply(message);
   }
   if ((ownerTab || panel) && message.action === 'setup-check') return setupCheck(vault);
+  if ((ownerTab || panel) && message.action === 'disconnected-sites') return { state: 'ready', value: await (await vault.ready())?.disconnectedSites() ?? [] };
   if (ownerTab && ['skill-zip-preview', 'skill-zip-export', 'skill-instructions'].includes(String(message.action))) return skillReply(message);
   if ((ownerTab || panel) && ['whats-new', 'whats-new-dismiss', 'whats-new-list'].includes(String(message.action))) {
     return whatsNewReply(message, chrome.runtime.getManifest().version);
@@ -716,6 +731,7 @@ async function routeMessage(message: Record<string, unknown>, sender: chrome.run
     const command = message.command as { action?: string; id?: unknown; choice?: unknown } | undefined;
     if (result.state === 'owner_ok' && message.action === 'owner' &&
         ['approve', 'revoke', 'lock', 'delete-all'].includes(command?.action ?? '')) await mcp.refresh().catch(() => {});
+    if (result.state === 'owner_ok' && message.action === 'owner' && ['revoke', 'reconnect'].includes(command?.action ?? '')) await pushStatuses(true);
     if (result.state === 'owner_ok' && message.action === 'owner' && command?.action === 'approve') {
       await returnAfterApproval(command.id, command.choice).catch(() => {});
     }
@@ -785,6 +801,12 @@ function dispatch(message: Record<string, unknown>, sender: chrome.runtime.Messa
     const known = error instanceof UserError && /^[a-z_]+$/.test(error.message);
     return reply(known ? error.message : error instanceof UserError ? 'request_failed' : 'unavailable');
   });
+}
+
+async function reconnectSite(site: Site) {
+  const wallet = await vault.ready();
+  if (wallet && (await wallet.reconnectBrowser(site)).state === 'reconnected') await pushStatuses(true);
+  return true;
 }
 
 async function chatAccessStatus(sender: chrome.runtime.MessageSender) {

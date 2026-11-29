@@ -5,12 +5,13 @@ import type { VaultStatus } from './vault-onboarding';
 import type { Approval, Destination, Entry, Kind } from '../../wallet/src/domain';
 import type { BrowserConnections } from '../../wallet/src/browser-connections';
 import type { Wallet } from '../../wallet/src/wallet';
-import { bleibCard } from './ui/bleib-card';
-import { actions, button, element } from './ui/elements';
+import { bleibCard, cardPills, pillRemove } from './ui/bleib-card';
+import { actions, button, element, quietButton } from './ui/elements';
 import { kindLabels } from './owner-copy';
 import { dialog, doneAction, kindLabel, kindPill, kindSymbol, paginate,
   type OwnerView, type Page } from './owner-controls';
-import { alert, description, field, input, password, section, select, switchField } from './ui/forms';
+import { alert, description, field, input, password, section, select, switchField, symbolPill } from './ui/forms';
+import { showAlert } from './ui/dialog';
 import { chevron, groupFooter, ownerIcon, placeholderRow, providerIcon, rowContent, rowList, textPair } from './ui/layout';
 import { desktop, ownerCall } from './owner-transport';
 import { providerTextAccess } from './provider-consent';
@@ -120,12 +121,67 @@ function approvalDialog(view: OwnerView, item: Approval, vault?: VaultStatus) {
   }, { once: true });
 }
 
-function AI(view: OwnerView, ai: Grants['agents'][number], paused: boolean) {
+type Agent = Grants['agents'][number];
+
+// Disconnect asks first and names what stops, as macOS asks before removing a login item (journey loop 4 P0-1).
+// Resolves true once the AI is disconnected.
+function confirmDisconnect(view: OwnerView, ai: Agent) {
   const { copy } = view;
+  return new Promise<boolean>(resolve => {
+    let disconnected = false;
+    const shell = showAlert(view.stage, copy.disconnectTitle(ai.name), alertDialog => {
+      const output = alert();
+      const disconnect = button(copy.disconnect, async () => {
+        if (!view.report(await ownerCall({ action: 'revoke', target: ai.id }), output)) return;
+        disconnected = true;
+        alertDialog.close();
+      });
+      disconnect.classList.add('destructive');
+      // A coding tool pairs again with a new code, so only a browser AI promises a reconnect.
+      return { message: ai.browserSite ? copy.disconnectMessage(ai.name) : copy.disconnectAppMessage(ai.name), body: [output],
+        cancel: button(copy.cancel, () => alertDialog.close()), actions: [disconnect] };
+    });
+    shell.classList.add('ai-disconnect');
+    shell.addEventListener('close', () => resolve(disconnected), { once: true });
+  });
+}
+
+// Reconnects an AI and puts its connected row where `row` was. Rows change in place, so the view and its tells stay
+// current (a full reload would retire the tell carrying the Undo).
+async function reconnectRow(view: OwnerView, ai: Agent, paused: boolean, row: HTMLElement) {
+  if (!view.report(await ownerCall({ action: 'reconnect', id: ai.id }))) return;
+  const next = AI(view, { ...ai, disconnected: false }, paused);
+  const focused = row.contains(document.activeElement);
+  row.replaceWith(next);
+  if (focused) next.focus();
+  view.banner(view.copy.reconnected);
+}
+
+// A disconnected AI keeps its row, saying so, with the one button that undoes it.
+function disconnectedRow(view: OwnerView, ai: Agent, paused: boolean) {
+  const { copy } = view;
+  const row = element('div', '', 'ai-settings-row');
+  const reconnect = button(copy.reconnect, () => reconnectRow(view, ai, paused, row));
+  row.dataset.disconnected = '';
+  return rowContent(row, providerIcon(ai.name, ai.destination.provider), textPair(ai.name, copy.disconnected), reconnect);
+}
+
+// The tell after Disconnect carries the Undo, as Delete's does: the AI's pill, whose × reconnects it.
+function disconnectedTell(view: OwnerView, ai: Agent, paused: boolean, row: HTMLElement) {
+  const { copy } = view;
+  const pill = symbolPill(ai.name);
+  pillRemove(pill, `${copy.undo}: ${ai.name}`, () => reconnectRow(view, ai, paused, row));
+  view.banner(copy.offFor(ai.name), cardPills(pill));
+}
+
+function AI(view: OwnerView, ai: Agent, paused: boolean): HTMLElement {
+  const { copy } = view;
+  if (ai.disconnected) return disconnectedRow(view, ai, paused);
   const automatic = input('', 'checkbox');
   automatic.checked = ai.automatic;
   automatic.disabled = !ai.introduced && !ai.automatic;
-  const status = () => paused ? copy.paused : automatic.checked ? copy.automatic : copy.askFirst;
+  let disconnected = false;
+  const status = () => disconnected ? copy.disconnected : paused ? copy.paused : automatic.checked ? copy.automatic : copy.askFirst;
   const badge = element('span', status(), 'secondary');
   badge.setAttribute('role', 'status');
   const output = alert();
@@ -139,14 +195,41 @@ function AI(view: OwnerView, ai: Grants['agents'][number], paused: boolean) {
   });
   const toggle = field(copy.automaticChoice, automatic);
   toggle.hidden = !ai.browserSite;
-  const disconnect = doneAction(view, copy.disconnect, copy.disconnected, () => ownerCall({ action: 'revoke', target: ai.id }), output, () => {
-    toggle.hidden = true;
-    badge.textContent = copy.disconnected;
+  const choice = actions();
+  let sheet: HTMLDialogElement | undefined;
+  // The open sheet shows the AI's state in place; the list follows when the sheet closes.
+  const show = (off: boolean) => {
+    disconnected = off;
+    toggle.hidden = off || !ai.browserSite;
+    badge.textContent = status();
+    choice.replaceChildren(off ? reconnect : disconnect);
+  };
+  // Destructive and quiet, as Apple draws Remove in a sheet: red text, never the black primary.
+  const disconnect = quietButton(copy.disconnect, async () => {
+    if (!await confirmDisconnect(view, ai)) return;
+    show(true);
+    // A coding tool leaves the list; it pairs again with a new code.
+    if (!ai.browserSite) sheet?.close();
+  });
+  disconnect.classList.add('destructive');
+  const reconnect = button(copy.reconnect, async () => {
+    if (view.report(await ownerCall({ action: 'reconnect', id: ai.id }), output)) show(false);
   });
   const open = button('', () => {
-    dialog(view, ai.name, () => [description([[copy.where, destinationLabel(view, ai.destination)]]),
+    show(false);
+    sheet = dialog(view, ai.name, () => [description([[copy.where, destinationLabel(view, ai.destination)]]),
       ...(paused ? [element('p', copy.pausedHere, 'secondary')] : []),
-      toggle, actions(disconnect), output]);
+      // Its switch and Disconnect act at once, so the sheet closes with Done, never a Cancel that undoes nothing.
+      toggle, choice, output], view.language === 'de' ? 'Fertig' : 'Done');
+    sheet.addEventListener('close', () => {
+      if (!disconnected) return;
+      if (!ai.browserSite) { void view.reload(); return; }
+      // Back in the list, the row says Disconnected and the tell carries the Undo (journey loop 4 P0-1).
+      const row = disconnectedRow(view, ai, paused);
+      open.replaceWith(row);
+      row.querySelector('button')?.focus({ preventScroll: true });
+      disconnectedTell(view, ai, paused, row);
+    }, { once: true });
   });
   open.classList.add('ai-settings-row', 'navigation-row');
   open.setAttribute('aria-haspopup', 'dialog');

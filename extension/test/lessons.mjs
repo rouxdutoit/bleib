@@ -218,7 +218,7 @@ test('L4: Alt+Shift+U adds, pressing again cycles each detail and back to all, a
 
 test('L3: each tab has one status, in the order the person can act on it', async () => {
   const { tabStatus, tabStatuses } = await bundle('tab-status');
-  assert.deepEqual(tabStatuses, ['active', 'paused-on-site', 'needs-access', 'page-changed', 'locked']);
+  assert.deepEqual(tabStatuses, ['active', 'paused-on-site', 'needs-access', 'disconnected', 'page-changed', 'locked']);
   const ready = { access: 'allowed', notOnSite: false, recognised: true, unlocked: true };
   assert.equal(tabStatus(ready), 'active');
   assert.equal(tabStatus({ ...ready, recognised: undefined }), 'active', 'a page not yet looked at is not reported as changed');
@@ -227,6 +227,40 @@ test('L3: each tab has one status, in the order the person can act on it', async
   assert.equal(tabStatus({ ...ready, notOnSite: true, recognised: false, unlocked: false }), 'paused-on-site');
   assert.equal(tabStatus({ ...ready, access: 'quiet' }), 'paused-on-site');
   assert.equal(tabStatus({ ...ready, access: 'consent_required', notOnSite: true }), 'needs-access');
+  // Journey loop 4 P0-1: a disconnected account says so (Turn On reconnects it), before a pause it would not lift.
+  assert.equal(tabStatus({ ...ready, disconnected: true }), 'disconnected');
+  assert.equal(tabStatus({ ...ready, disconnected: true, access: 'quiet', recognised: false }), 'disconnected');
+  assert.equal(tabStatus({ ...ready, disconnected: true, unlocked: false }), 'locked', 'only an open bleib knows the account');
+  assert.equal(tabStatus({ ...ready, disconnected: true, access: 'consent_required' }), 'needs-access');
+});
+
+test('L3: a disconnected account is checked by its own tab and remembered for the popup; pushes ask the tab again', async t => {
+  const service = await bundle('tab-status-service');
+  const area = (initial = {}) => {
+    const data = { ...initial };
+    const keys = key => key === undefined || key === null ? Object.keys(data) : Array.isArray(key) ? key : [key];
+    return { data, get: async key => Object.fromEntries(keys(key).filter(name => name in data).map(name => [name, data[name]])),
+      set: async values => { Object.assign(data, values); }, remove: async key => { for (const name of keys(key)) delete data[name]; } };
+  };
+  const local = area({ providerTextConsentV1: true });
+  const session = area();
+  const sent = [];
+  const previous = globalThis.chrome;
+  globalThis.chrome = { storage: { local, session }, permissions: { contains: async () => true },
+    tabs: { get: async () => ({ url: 'https://chatgpt.com/' }), sendMessage: async (tab, message) => { sent.push([tab, message]); } } };
+  t.after(() => { globalThis.chrome = previous; });
+  const off = async () => true;
+  assert.equal((await service.statusFor(7, 'https://chatgpt.com/', true, off)).status, 'disconnected');
+  assert.equal((await service.statusFor(7, 'https://chatgpt.com/', true)).status, 'disconnected', 'the popup reads what the tab found');
+  assert.equal((await service.statusFor(7, 'https://chatgpt.com/', false)).status, 'locked');
+  assert.equal((await service.statusFor(8, 'https://chatgpt.com/', true)).status, 'active', 'another tab has its own account');
+  await service.recordPage(7, 'chatgpt', 'https://chatgpt.com/', true);
+  await service.pushStatuses(true);
+  assert.deepEqual(sent, [[7, { action: 'tab-status', status: undefined }]], 'only the tab knows its account, so it asks again');
+  assert.equal((await service.statusFor(7, 'https://chatgpt.com/', true, async () => false)).status, 'active');
+  assert.equal((await service.statusFor(7, 'https://chatgpt.com/', true)).status, 'active', 'Turn On clears what the popup reads');
+  await service.forgetTab(7);
+  assert.deepEqual(Object.keys(session.data), []);
 });
 
 test('L3: the page reporter sends one message when recognition settles, and ignores a composer that only blinks', async () => {
@@ -284,6 +318,10 @@ test('L7: the setup check gives one ok or warn row per item, each with the actio
   assert.deepEqual(setupRows({ ...healthy, folder: { issue: 'permission' } }).find(row => row.id === 'backup-recent'),
     { id: 'backup-recent', state: 'warn', fix: 'fix-backup-folder' });
   for (const row of troubled) assert.ok(row.fix === 'report-page' || setupFixSection[row.fix], row.fix);
+  // Journey loop 4 P0-1: a disconnected AI is never "Allowed"; its row is the Reconnect.
+  const away = setupRows({ ...healthy, disconnected: ['claude'] });
+  assert.deepEqual(away.slice(0, 2).map(row => [row.id, row.state, row.fix]), [['ai:chatgpt', 'ok', 'allow-ai'], ['ai:claude', 'warn', 'reconnect-ai']]);
+  assert.equal(setupFixSection['reconnect-ai'], 'settings/ais');
 });
 
 test('L7: a fix from the popup opens its place in the owner window and refuses unknown actions', async () => {

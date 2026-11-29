@@ -62,7 +62,7 @@ function detail(row: SetupRow, view: OwnerView, vault: VaultStatus | undefined, 
     }
     // What locks bleib today, and on a warning what that leaves open.
     case 'lock-timer': return row.lock && (ok ? lockSummary(row.lock, t) : `${lockSummary(row.lock, t)}. ${lockWarning(row.lock, t)}`);
-    default: return ok ? t('Allowed', 'Erlaubt') : t('Paused', 'Pausiert');
+    default: return ok ? t('Allowed', 'Erlaubt') : row.fix === 'reconnect-ai' ? t('Disconnected', 'Getrennt') : t('Paused', 'Pausiert');
   }
 }
 
@@ -80,6 +80,12 @@ function fixControl(row: SetupRow, view: OwnerView, vault: VaultStatus | undefin
         await done();
       });
     }
+    // Reconnect is the fix itself, named as the AIs list names it.
+    case 'reconnect-ai': return button(t('Reconnect', 'Erneut verbinden'), async () => {
+      const result = await send({ action: 'consent-accept', site: row.site });
+      if (result.state === 'consent_granted') await done();
+      else view.report(result);
+    });
     case 'resume-ai': return button(fix, async () => {
       const result = await send({ action: 'consent-accept', site: row.site });
       if (result.state === 'consent_granted') await done();

@@ -186,6 +186,11 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   // (journey B P1-8).
   async function openPicks() {
     if (picksFor !== href) await loadPicks();
+    if (switchedOff()) {
+      if (!statusMark.root.isConnected) { controls.replaceChildren(restingControl()); positionBanner(); }
+      statusMark.open(false);
+      return;
+    }
     if (!pickEntries.length || pausedHere()) { await manualFill(); return; }
     if (!picksMenu.root.isConnected) { controls.replaceChildren(picksMenu.root); positionBanner(); }
     picksMenu.open(false);
@@ -221,9 +226,41 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
   statusMark.trigger.addEventListener('pointerdown', event => event.preventDefault());
   statusMark.root.classList.add('composer-status-anchor');
   const pausedHere = () => tabStatus === 'paused-on-site' || muted;
-  function restingControl() {
-    if (!pausedHere()) return pickEntries.length ? picksMenu.root : use;
+  // Journey loop 4 P0-1: an AI disconnected in Settings says so at the composer and turns back on from there.
+  const switchedOff = () => tabStatus === 'disconnected';
+  let offTold = false;
+  async function turnOn() {
     const site = destination(href)?.site;
+    const result = await request('reconnect-site');
+    if (result.state === 'locked') return walletUnavailable('locked', turnOn);
+    if (result.state !== 'ready' || !site) return showStatus(result.state);
+    await tabState.refresh();
+    if (switchedOff()) return;
+    attempted = '';
+    if (page.state === 'chat' && !emptyDraft(page.editor)) resting();
+    tells.show(notification(copy.onFor(providers[site].name)));
+    if (page.state === 'chat' && !emptyDraft(page.editor)) void quietFill(page.editor, draft(page.editor), href);
+  }
+  async function offerTurnOn() {
+    await tabState.refresh();
+    const site = destination(href)?.site;
+    if (!switchedOff() || offTold || page.state !== 'chat' || !site) return;
+    offTold = true;
+    show(copy.offFor(providers[site].name), button(copy.turnOn, turnOn, true));
+    positionBanner();
+  }
+  function restingControl() {
+    const site = destination(href)?.site;
+    const label = switchedOff() && site ? copy.offFor(providers[site].name) : copy.pausedHere;
+    statusMark.trigger.dataset.status = switchedOff() ? 'disconnected' : 'paused-on-site';
+    statusMark.trigger.setAttribute('aria-label', label);
+    statusMark.trigger.title = label;
+    if (switchedOff()) {
+      statusEntries.splice(0, statusEntries.length, { heading: label }, { label: copy.turnOn, run: turnOn }, 'separator',
+        { label: copy.wallet, run: async () => { await request('wallet'); } });
+      return statusMark.root;
+    }
+    if (!pausedHere()) return pickEntries.length ? picksMenu.root : use;
     statusEntries.splice(0, statusEntries.length,
       { label: copy.resumeHere, run: async () => {
         if (muted) await request('open-place', { place: 'ais' });
@@ -243,7 +280,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     const resting = !controls.firstElementChild || controls.firstElementChild === shown && controls.childElementCount === 1;
     const wanted = page.state === 'chat' && resting && !tour.blocking() && emptyDraft(page.editor) &&
       (editorFocused() || Boolean(shown?.contains(shadow.activeElement) || shown?.querySelector(':popover-open')));
-    if (wanted && picksFor !== href && !pausedHere()) { picksFor = href; void loadPicks(); }
+    if (wanted && picksFor !== href && !pausedHere() && !switchedOff()) { picksFor = href; void loadPicks(); }
     if (wanted !== Boolean(shown) || wanted && shown !== key) {
       if (wanted) controls.replaceChildren(key);
       else shown?.remove();
@@ -685,7 +722,7 @@ function initialize(signal: AbortSignal, muted: boolean, documentKey: string, st
     } else if (['locked', 'storage_lost', 'storage_full'].includes(result.state)) {
       if (attempted === original) attempted = '';
       walletUnavailable(result.state, () => quietFill(editor, draft(editor), at));
-    }
+    } else if (result.state === 'denied') void offerTurnOn();
     if (shortcutDraft?.editor === editor && shortcutDraft.text === original) shortcutDraft = undefined;
   }
 
