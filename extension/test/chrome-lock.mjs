@@ -284,7 +284,7 @@ async function run(path, output, locale, color) {
     await search.fill(sensitive);
     await tellRow.filter({ hasText: sensitive }).waitFor();
     await search.press('Enter');
-    await told.getByRole('heading', { name: de ? 'Als privat gespeichert' : 'Saved as Private', exact: true }).waitFor();
+    await told.getByRole('heading', { name: de ? 'Als privat gespeichert' : 'Saved as private', exact: true }).waitFor();
     await told.locator('.pill-remove').click();
     await told.waitFor({ state: 'detached' });
 

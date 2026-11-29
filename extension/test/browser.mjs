@@ -1230,7 +1230,7 @@ async function ownerScreens(t, locale, options) {
   // Telling bleib is saving (journey loop 4 P1-6): both sentences are saved at once, the Private one as Private, and
   // Save to bleib? never asks a second time.
   await create.getByRole('heading', { name: t.savedTo, exact: true }).waitFor();
-  await create.getByRole('heading', { name: de ? 'Als privat gespeichert' : 'Saved as Private', exact: true }).waitFor();
+  await create.getByRole('heading', { name: de ? 'Als privat gespeichert' : 'Saved as private', exact: true }).waitFor();
   assert.equal(await create.getByRole('heading', { name: de ? 'In bleib speichern?' : 'Save to bleib?' }).count(), 0);
   for (const card of await create.locator('.chat-saved .pill-remove').all()) await card.click();
   await create.locator('.chat-saved').waitFor({ state: 'detached' });

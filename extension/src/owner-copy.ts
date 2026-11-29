@@ -22,7 +22,7 @@ export const english = {
   choose_file: 'Choose a new file outside your bleib.', share_first: 'Share once with this AI before you switch on Always Add.',
   unavailable: 'bleib couldn’t do that. Try again.', encrypted: 'Encrypted on this device. Only you have access.',
   empty: 'Your memories will appear here.', private: 'Private', entry: 'Memory', onlyYou: 'Only you can see this', edit: 'Edit', save: 'Save',
-  saved: 'Saved', savedYours: 'Saved. It’s yours now.', savedPrivate: 'Saved as Private', savedRule: 'Saved as a rule', gone: 'Gone from your bleib.',
+  saved: 'Saved', savedYours: 'Saved. It’s yours now.', savedPrivate: 'Saved as private', savedRule: 'Saved as a rule', gone: 'Gone from your bleib.',
   backedUp: 'Backed up. Lose the laptop, keep the memories.',
   title: 'Title', kind: 'Category', delete: 'Delete', deleted: 'Deleted', undo: 'Undo', restored: 'Restored',
   close: 'Close', navigation: 'Main navigation',
